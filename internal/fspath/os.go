@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -63,8 +64,9 @@ type statCall struct {
 // statCallKey names one shared call: the same path is shared separately by
 // StatContext and StatOpenContext, which can fail differently.
 type statCallKey struct {
-	name string
-	open bool
+	revision bool
+	name     string
+	open     bool
 }
 
 var (
@@ -358,6 +360,58 @@ func DecodeAll(args []string) []string {
 		return args
 	}
 	return out
+}
+
+// FileStamp identifies the open file and changes to its permissions, ownership or links.
+type FileStamp struct {
+	ID, Device, Links uint64
+	Mode, UID, GID    uint32
+}
+
+// FileRevision identifies a local file and its change time for in-memory
+// caches. The file may be nil when stat reports both. On other platforms
+// a missing handle returns false. A revision is local to this host.
+// The file ID alone can survive metadata updates. It does not establish
+// that the contents are unchanged.
+func FileRevision(file *os.File, info os.FileInfo) (revision string, stamp FileStamp, ok bool) {
+	return fileRevision(file, info)
+}
+
+// CurrentFileRevision rechecks the file at a path without leaving the
+// caller blocked on a stalled mount. Windows needs an open handle to read
+// a file ID. Other platforms can use the ordinary shared stat.
+func CurrentFileRevision(ctx context.Context, name string) (string, error) {
+	if runtime.GOOS != "windows" {
+		info, err := StatContext(ctx, name)
+		if err != nil {
+			return "", err
+		}
+		rev, _, _ := FileRevision(nil, info)
+		return rev, nil
+	}
+
+	type withRevision struct {
+		os.FileInfo
+		revision string
+	}
+	info, err := sharedStat(ctx, statCallKey{name: name, revision: true}, func(name string) (os.FileInfo, error) {
+		f, err := Open(name)
+		if err != nil {
+			return nil, err
+		}
+		defer func() { _ = f.Close() }()
+		info, err := f.Stat()
+		if err != nil {
+			return nil, err
+		}
+		rev, _, _ := FileRevision(f, info)
+		return withRevision{info, rev}, nil
+	}, nil)
+	if err != nil {
+		return "", err
+	}
+	local, _ := info.(withRevision)
+	return local.revision, nil
 }
 
 // SameFile is os.SameFile for FileInfo values that may come from this

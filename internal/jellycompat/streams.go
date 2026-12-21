@@ -3302,7 +3302,15 @@ func (h *PlaybackHandler) ensureTranscodeManifestWithToneMapMode(
 	}
 
 	// Registration lets Stop and concurrent readers find a process that
-	// startup may still replace. Let readers retry until its recipe is saved.
+	// startup may still replace. Wait for the one that wins: a player whose
+	// first request timed out gives up after a few quick refusals.
+	if h.waitForCompatLocalStart(ctx, playSession.UpstreamSessionID) {
+		transcodeSession = h.tm.GetTranscodeSession(playSession.UpstreamSessionID)
+		if transcodeSession == nil || !compatTranscodeSessionUsesToneMapMode(transcodeSession, requiredToneMapMode) ||
+			!compatLiveTranscodeMatchesAudioSource(transcodeSession, source) {
+			return nil, playback.ErrManifestNotReady
+		}
+	}
 	if _, starting := h.compatLocalStarts.Load(playSession.UpstreamSessionID); starting {
 		return nil, playback.ErrManifestNotReady
 	}
@@ -3333,6 +3341,28 @@ func (h *PlaybackHandler) ensureTranscodeManifestWithToneMapMode(
 }
 
 var compatManifestStartupTimeout = playback.ManifestStartupTimeout
+
+// waitForCompatLocalStart waits for another request's local start to finish,
+// for as long as that start may take or until ctx ends. It reports whether
+// there was one to wait for.
+func (h *PlaybackHandler) waitForCompatLocalStart(ctx context.Context, upstreamSessionID string) bool {
+	value, starting := h.compatLocalStarts.Load(upstreamSessionID)
+	if !starting {
+		return false
+	}
+	done, ok := value.(chan struct{})
+	if !ok {
+		return false
+	}
+	timeout := time.NewTimer(time.Duration(playback.MaxAutoTranscodeStartupStages) * compatManifestStartupTimeout)
+	defer timeout.Stop()
+	select {
+	case <-done:
+	case <-ctx.Done():
+	case <-timeout.C:
+	}
+	return true
+}
 
 // errCompatUpstreamSessionGone means a rebuilt or newly started transcode was
 // closed because the play's native session went away while it was starting.
@@ -3559,8 +3589,12 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 	}
 	// Mark the start before registration. Keep the same marker across
 	// retries and leave a superseding start's marker alone.
-	h.compatLocalStarts.Store(upstreamSessionID, transcodeSession)
-	defer h.compatLocalStarts.CompareAndDelete(upstreamSessionID, transcodeSession)
+	started := make(chan struct{})
+	h.compatLocalStarts.Store(upstreamSessionID, started)
+	defer func() {
+		h.compatLocalStarts.CompareAndDelete(upstreamSessionID, started)
+		close(started)
+	}()
 	if !h.tm.RegisterTranscodeSession(upstreamSessionID, transcodeSession) {
 		unlock()
 		return nil, context.Canceled

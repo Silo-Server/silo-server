@@ -75,6 +75,28 @@ func (f *fakeNotInterested) UnmarkNotInterested(_ context.Context, viewer handle
 	return nil
 }
 
+func (f *fakeNotInterested) PatchNotInterested(ctx context.Context, viewer handlers.PersonalListViewer, addIDs, removeIDs []string) error {
+	for _, id := range addIDs {
+		if f.missing[id] {
+			return &handlers.APIError{Status: http.StatusNotFound, Code: "not_found", Message: "Item not found"}
+		}
+		if strings.HasPrefix(id, "episode:") {
+			return &handlers.APIError{Status: http.StatusUnprocessableEntity, Code: "validation_failed", Message: "Only a movie or series can be marked Not interested"}
+		}
+	}
+	for _, id := range addIDs {
+		if err := f.MarkNotInterested(ctx, viewer, id); err != nil {
+			return err
+		}
+	}
+	for _, id := range removeIDs {
+		if err := f.UnmarkNotInterested(ctx, viewer, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func notInterestedRows() []userstore.NotInterestedEntry {
 	return []userstore.NotInterestedEntry{
 		{ProfileID: "p-owner", MediaItemID: "movie:c", AddedAt: "2026-01-02T03:04:05Z"},

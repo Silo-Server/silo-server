@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -423,6 +424,7 @@ type TranscodeSession struct {
 	copyDurationIndex    copyManifestDurationIndex
 	copyTimelineMu       sync.Mutex
 	copyTimeline         observedCopyTimeline
+	parsedPlaylist       atomic.Pointer[parsedManifest]
 	segmentGeneration    uint64
 	segmentIncarnation   string
 	// dv81Converted maps each media segment a DV7ToDV81BitstreamFilter
@@ -453,6 +455,8 @@ type TranscodeSession struct {
 	// playlist through a temp file and rename on every write, so a manifest that
 	// is still this same file was not written by the current process.
 	inheritedManifest os.FileInfo
+	// firstPlaylist can wake a fresh remux wait. The files still decide readiness.
+	firstPlaylist <-chan struct{}
 	// hwWorkloadDevice is the device this session's GPU workload is counted
 	// against, or empty when it holds none. Each replacement ffmpeg process
 	// reacquires this same device rather than re-running selection, so a restart
@@ -681,6 +685,8 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 		return nil, encoderErr
 	}
 	opts = resolveBitmapSubtitleFit(opts)
+	// A previous launch may have held a different GPU or fewer reservations.
+	opts.sdrCaps.qsvSubtitleScale = sdrCapUnset
 	// SDR bitmap composition can select CPU decode. Resolve it before
 	// probing a hardware deinterlacer that those frames cannot use.
 	if opts, encoderErr = resolveSDRCapabilitiesContext(ctx, opts); encoderErr != nil {
@@ -811,6 +817,9 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 	s.stdinPipe = stdinPipe
 	s.generationStartedAt = startedAt
 	s.inheritedManifest = inheritedManifest
+	if opts.FastStart && copyGroups == nil && !opts.AudioOnly && strings.EqualFold(opts.TargetCodecVideo, "copy") {
+		s.firstPlaylist = watchFirstPlaylist(opts.OutputDir)
+	}
 	s.startSubtitleSpanLocked(opts)
 	s.saveSubtitleSpans()
 	s.logFFmpegEvent(ctx, "ffmpeg process started", "")
@@ -836,7 +845,7 @@ func (s *TranscodeSession) monitorFFmpeg(ctx context.Context, cmd *exec.Cmd, don
 			defer close(assemblyFinished)
 			// A run that stops assembling would copy on for nothing, so stop
 			// FFmpeg. s.cancel is this run's until done closes.
-			assemblyErr = groups.watch(processExited, func() {
+			assemblyErr = groups.watch(ctx, run.InputPath, processExited, func() {
 				s.mu.Lock()
 				cancel := s.cancel
 				s.mu.Unlock()
@@ -847,10 +856,17 @@ func (s *TranscodeSession) monitorFFmpeg(ctx context.Context, cmd *exec.Cmd, don
 		}()
 	}
 	waitErr := cmd.Wait()
-	if s.copyGroups != nil && ctx.Err() != nil {
-		// Stopped to replace or close the session, not finished: nothing
-		// waits for the groups it copied ahead.
-		s.copyGroups.stopRun()
+	if groups := s.copyGroups; groups != nil {
+		// A short read can exit zero. A later seek that cancels this
+		// run must not make its incomplete last segment reusable.
+		if waitErr == nil && groups.processFailed.Load() {
+			waitErr = errors.New("keyframe playlist: FFmpeg stopped on a demux error")
+		} else if waitErr != nil && (ctx.Err() == nil || cmd.ProcessState == nil || cmd.ProcessState.Exited()) {
+			// A seek can cancel the monitor after the process has
+			// exited. Preserve its error even if the pipe closed
+			// before the last diagnostic reached the reader.
+			groups.processFailed.Store(true)
+		}
 	}
 	// The child no longer owns the device once Wait returns. Release before
 	// flushing/logging so slow diagnostics cannot make the allocator count a
@@ -868,6 +884,14 @@ func (s *TranscodeSession) monitorFFmpeg(ctx context.Context, cmd *exec.Cmd, don
 			waitErr = fmt.Errorf("keyframe playlist: %w", assemblyErr)
 		}
 	}
+	if groups := s.copyGroups; groups != nil {
+		if waitErr == nil && ctx.Err() == nil {
+			if err := groups.checkEnd(); err != nil {
+				waitErr = fmt.Errorf("keyframe playlist: %w", err)
+			}
+		}
+		groups.finishRun()
+	}
 	processmetrics.Record(processmetrics.Transcode, cmd.ProcessState, waitErr, ctx.Err())
 	demuxError := s.flushStderr(ctx)
 	// FFmpeg that exits 0 without a demux error read its input to the end:
@@ -877,6 +901,10 @@ func (s *TranscodeSession) monitorFFmpeg(ctx context.Context, cmd *exec.Cmd, don
 	s.mu.Lock()
 	s.running = false
 	s.waitErr = waitErr
+	if waitErr != nil && ctx.Err() == nil && run.HWAccel == transcodeHWQSV &&
+		run.sdrCaps.qsvImages != nil && s.stderr != nil {
+		run.sdrCaps.qsvImages.recordFailure(run, s.stderr.String())
+	}
 	if endedCleanly {
 		s.learnStreamEndLocked(run, inherited, startedAt)
 	}
@@ -1003,13 +1031,13 @@ func resolveSoftwareVideoDecode(opts TranscodeOpts) TranscodeOpts {
 // after CPU decoding, but must upload their frames explicitly rather than
 // requesting unprobed VideoToolbox decoder surfaces.
 func resolveVideoToolboxToneMapDecode(opts TranscodeOpts) TranscodeOpts {
-	if opts.ToneMapMode == tonemap.ModeHardware && opts.HWAccel == transcodeHWVideoToolbox && !videoToolboxToneMapHardwareDecodeSupported(opts) {
+	if opts.ToneMapMode == tonemap.ModeHardware && opts.HWAccel == transcodeHWVideoToolbox && !sourceIsHEVCMain10(opts) {
 		opts.SoftwareVideoDecode = true
 	}
 	return opts
 }
 
-func videoToolboxToneMapHardwareDecodeSupported(opts TranscodeOpts) bool {
+func sourceIsHEVCMain10(opts TranscodeOpts) bool {
 	return normalizeCodecV3(opts.SourceVideoCodec) == transcodeCodecHEVC &&
 		normalizeVideoProfile(opts.SourceVideoProfile) == "main10" &&
 		opts.SourceVideoBitDepth == 10
@@ -1453,19 +1481,16 @@ func resolveEffectiveTranscodeHWAccel(opts TranscodeOpts) string {
 }
 
 func resolveEffectiveTranscodeHWAccelContext(ctx context.Context, opts TranscodeOpts) string {
+	if opts.HWAccel == "" {
+		return ""
+	}
+	if skipsVideoHardware(opts) {
+		return HWAccelNone
+	}
 	// The device goes with the backend: resolution probes it, so a host whose
 	// first render node belongs to another vendor is not verified on hardware
 	// the transcode will never open.
 	hwAccel := ResolveHWAccelWithFFmpegContext(ctx, opts.HWAccel, opts.FFmpegPath, opts.HWDevice)
-	if hwAccel == "" {
-		return ""
-	}
-	if strings.EqualFold(opts.TargetCodecVideo, "copy") {
-		return HWAccelNone
-	}
-	if IsMPEG4Part2VideoCodec(opts.SourceVideoCodec) {
-		return HWAccelNone
-	}
 	if hwAccel == transcodeHWVideoToolbox {
 		// A frozen HEVC tone-map recipe retains its GPU graph; the target
 		// validation after allocation can encode its converted frames on CPU.
@@ -1623,11 +1648,10 @@ func transcodeDisablesAutorotate(opts TranscodeOpts) bool {
 }
 
 // sourceNeedsScale reports whether TargetResolution may require scaling.
-// When autorotation is disabled (-noautorotate), coded height is the height
-// seen by filters, so matching SourceVideoHeight skips scaling safely. When
-// autorotation can run (CPU, VideoToolbox, VAAPI, NVENC software decode), a
-// 90/270-degree display matrix swaps width and height before -vf, so only skip
-// scaling if both coded width and height already match targetHeight.
+// With -noautorotate, a matching height still needs scaling for an odd
+// width. Otherwise QSV crops down instead of rounding up like scale=-2.
+// With autorotation, a display matrix can swap the dimensions before -vf,
+// so only skip scaling when both dimensions match the target height.
 func sourceNeedsScale(opts TranscodeOpts) bool {
 	targetHeight, ok := scaleTargetHeight(opts.TargetResolution)
 	if !ok {
@@ -1637,7 +1661,7 @@ func sourceNeedsScale(opts TranscodeOpts) bool {
 		return true
 	}
 	if transcodeDisablesAutorotate(opts) {
-		return false
+		return opts.SourceVideoWidth > 0 && opts.SourceVideoWidth%2 != 0
 	}
 	return opts.SourceVideoWidth <= 0 || opts.SourceVideoWidth != targetHeight
 }
@@ -1656,8 +1680,8 @@ func segmentGOPFrames(opts TranscodeOpts) int {
 	if segDur <= 0 {
 		segDur = defaultSegmentDuration
 	}
-	if opts.SourceFrameRate > 0 && opts.SourceFrameRate <= 240 {
-		if gop := int(math.Round(opts.SourceFrameRate * float64(segDur))); gop > 0 {
+	if fps := PlausibleFrameRate(opts.SourceFrameRate); fps > 0 {
+		if gop := int(math.Round(fps * float64(segDur))); gop > 0 {
 			return gop
 		}
 	}
@@ -1832,6 +1856,12 @@ func appendHWAccelArgs(args []string, opts TranscodeOpts) []string {
 		args = append(args, "-filter_hw_device", "va")
 		if !opts.SoftwareVideoDecode {
 			args = append(args, "-hwaccel", "vaapi", "-hwaccel_output_format", "vaapi")
+			// Each extra host decode thread retains a 4K surface. Leave
+			// room for concurrent subtitle jobs on the A310.
+			if opts.sdrCaps.qsvOneThread &&
+				!opts.gpuSubtitleScaleFailed && opts.ToneMapMode == "" {
+				args = append(args, "-threads:v:0", "1")
+			}
 		}
 		args = append(args, "-noautorotate")
 	case "vaapi":
@@ -1849,7 +1879,9 @@ func appendHWAccelArgs(args []string, opts TranscodeOpts) []string {
 			args = append(args, "-hwaccel", "vaapi", "-hwaccel_output_format", "vaapi")
 			// One host thread reduces decoder buffering for film. At 60 fps it
 			// delayed the first HLS segment on Radeon, so retain auto threading.
-			if opts.sdrCaps.amdVAAPI == sdrCapYes && opts.SourceVideoProgressive &&
+			if opts.sdrCaps.amdTextThreads {
+				args = append(args, "-threads:v", "1", "-filter_threads", "4")
+			} else if opts.sdrCaps.amdVAAPI == sdrCapYes && opts.SourceVideoProgressive &&
 				opts.SourceFrameRate > 0 && opts.SourceFrameRate <= 30 &&
 				!opts.SubtitleBurnIn && isAVCOrHEVCSource(opts.SourceVideoCodec) {
 				args = append(args, "-threads:v", "1")
@@ -1887,11 +1919,6 @@ func appendHWAccelArgs(args []string, opts TranscodeOpts) []string {
 			args = append(args, "-hwaccel_device", hwDevice)
 		}
 		if opts.ToneMapMode == "" {
-			if !opts.preparedFileEncode &&
-				(!opts.SubtitleBurnIn || opts.SubtitleTrackIndex < 0) &&
-				NormalizeTranscodePreset(opts.TranscodePreset) == TranscodePresetSpeed {
-				args = append(args, "-hwaccel_flags", "+unsafe_output")
-			}
 			args = append(args, "-threads", "1")
 		}
 	case transcodeHWVideoToolbox:
@@ -2114,19 +2141,31 @@ func appendToneMapHWVideoArgs(args []string, opts TranscodeOpts, codec string, h
 	}
 }
 
-// With high frame rate UHD input, queuing four 720p frames costs less
-// than synchronizing slices on every picture. Keep slices at lower bitrates
-// where frame threading loses detail in motion.
-func useHDRFrameThreads(opts TranscodeOpts, codec string, threads int) bool {
+// Frame workers avoid synchronizing slices on every picture.
+// For 24 fps PQ movies, trellis quantization preserves fine detail at the
+// highest 720p bitrate. Keep slices at lower rates to protect motion.
+func hdrFrameX264Params(opts TranscodeOpts, codec string, threads int) string {
 	if !opts.FastStart || codec != transcodeCodecH264 || threads < 8 ||
 		opts.ToneMapMode != tonemap.ModeSoftware || opts.ToneMapFilter != tonemap.SoftwareFilterSilo ||
 		!opts.SourceVideoProgressive || opts.SubtitleBurnIn || opts.SourceVideoHeight != 2160 {
-		return false
+		return ""
 	}
 	height, ok := scaleTargetHeight(opts.TargetResolution)
-	return ok && height == 720 && opts.SourceFrameRate >= 50 && opts.SourceFrameRate <= 60 &&
+	if !ok || height != 720 {
+		return ""
+	}
+	const frames = fastStartX264Params + ":sliced-threads=0"
+	if opts.SourceFrameRate >= 50 && opts.SourceFrameRate <= 60 &&
 		opts.TargetBitrateKbps >= 2000 && opts.TargetBitrateKbps <= 4000 &&
-		(opts.ToneMapSourceKind == tonemap.SourcePQ || opts.ToneMapSourceKind == tonemap.SourceHLG)
+		(opts.ToneMapSourceKind == tonemap.SourcePQ || opts.ToneMapSourceKind == tonemap.SourceHLG) {
+		return frames
+	}
+	if opts.TargetBitrateKbps == 4000 && opts.SegmentDuration == defaultSegmentDuration &&
+		opts.SourceFrameRate >= 23.976 && opts.SourceFrameRate <= 24 &&
+		opts.ToneMapSourceKind == tonemap.SourcePQ && opts.SourceVideoWidth == 3840 && sourceIsHEVCMain10(opts) {
+		return frames + ":trellis=1"
+	}
+	return ""
 }
 
 func appendToneMapCPUCodecArgs(args []string, opts TranscodeOpts, codec, preset string) []string {
@@ -2134,9 +2173,9 @@ func appendToneMapCPUCodecArgs(args []string, opts TranscodeOpts, codec, preset 
 	fastParams := fastStartX264Params + ":sliced-threads=1"
 	if !opts.preparedFileEncode {
 		threads = softwareEncodeThreadLimit(opts)
-		if useHDRFrameThreads(opts, codec, threads) {
+		if frames := hdrFrameX264Params(opts, codec, threads); frames != "" {
 			args = append(args, "-threads", "4", "-filter_threads", "8")
-			fastParams = fastStartX264Params + ":sliced-threads=0"
+			fastParams = frames
 		} else {
 			args = appendCPUEncodeThreadArgs(args, opts, codec, threads)
 		}
@@ -2163,7 +2202,7 @@ func appendToneMapCPUCodecArgs(args []string, opts TranscodeOpts, codec, preset 
 	if opts.FastStart {
 		x264Params = fastParams
 	}
-	return append(args, "-level", "4.1", "-x264-params", x264Params)
+	return append(args, "-x264-params", x264Params)
 }
 
 func appendToneMapVideoArgs(args []string, opts TranscodeOpts, codec string, hasBitrateCap bool) []string {
@@ -2542,8 +2581,6 @@ func appendCPUHEVCVideoArgs(args []string, opts TranscodeOpts, preset string, en
 
 func appendCPUH264VideoArgs(args []string, opts TranscodeOpts, preset string) []string {
 	if opts.preparedFileEncode {
-		// Level 4.1 caps H.264 at 1080p30; a download may be 4K or 60 fps,
-		// so libx264 picks the level from the actual output instead.
 		return append(args, "-c:v", "libx264", "-preset", encoderPresetMedium, "-crf", "23", "-pix_fmt", "yuv420p", "-profile:v", "high")
 	}
 	x264Preset, crf, lookahead := "faster", "22", 15
@@ -2560,7 +2597,6 @@ func appendCPUH264VideoArgs(args []string, opts TranscodeOpts, preset string) []
 		"-crf", crf,
 		"-pix_fmt", "yuv420p",
 		"-profile:v", "high",
-		"-level", "4.1",
 		"-x264-params", x264Params,
 	)
 }
@@ -3920,11 +3956,6 @@ func sdrTextDownscaleSize(opts TranscodeOpts) (width, height int, ok bool) {
 	return width, height, ok && width > 0
 }
 
-func qsvSubtitleScaleFilter(format string, width, height int) string {
-	return fmt.Sprintf("scale_vaapi=format=%s,hwmap=derive_device=opencl:mode=read,%s=w=%d:h=%d:algo=lanczos:format=nv12,hwdownload,format=nv12",
-		format, siloScaleOpenCLFilterName, width, height)
-}
-
 // appendSubtitleBurnInArgs scales before rendering text so libass sees
 // the final frame size. Bitmap tracks have a separate overlay graph.
 func appendSubtitleBurnInArgs(args []string, opts TranscodeOpts) []string {
@@ -3937,12 +3968,19 @@ func appendSubtitleBurnInArgs(args []string, opts TranscodeOpts) []string {
 		input := "format=yuv420p"
 		if !opts.SoftwareVideoDecode {
 			input = hwSurfaceToCPUFilter(opts)
-			if downscale && opts.HWAccel == transcodeHWQSV && opts.sdrCaps.qsvSubtitleScale == sdrCapYes {
+			if downscale && opts.HWAccel == transcodeHWQSV {
+				switch opts.sdrCaps.qsvSubtitleScale {
+				case sdrCapYes:
+					input = qsvSubtitleScaleFilter(tonemap.SurfaceDownloadPixelFormat(opts.SourceVideoBitDepth), width, height)
+					scale = ""
+				case qsvSubtitleVAAPI:
+					input, scale = arcSubtitleScaleFilter, ""
+				}
 				// Both dimensions are fixed. An automatic software scaler cannot
 				// accept QSV frames when a size change rebuilds the graph.
-				args = append(args, "-noautoscale")
-				input = qsvSubtitleScaleFilter(tonemap.SurfaceDownloadPixelFormat(opts.SourceVideoBitDepth), width, height)
-				scale = ""
+				if scale == "" {
+					args = append(args, "-noautoscale")
+				}
 			}
 		}
 		upload := "format=nv12,hwupload"
@@ -4313,7 +4351,7 @@ func (s *TranscodeSession) getManifest(currentGeneration bool) ([]byte, error) {
 	if currentGeneration {
 		inherited = s.inheritedManifest
 	}
-	data, err := readManifestFile(manifestPath, inherited)
+	data, _, err := readManifestFile(manifestPath, inherited)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil, s.startupMediaErrorLocked()
@@ -4402,26 +4440,36 @@ func statManifest(outputDir string) os.FileInfo {
 	return info
 }
 
-// readManifestFile reads a playlist. When the open file is still inherited,
+// Limit the size hint and the retained playlist. FFmpeg's 50,000 ordinary
+// segment entries fit in this budget. Larger playlists still parse normally.
+const maxCachedManifestBytes = 2 << 20
+
+// readManifestFile reads a playlist and its metadata from the same descriptor.
+// When the open file is still inherited,
 // it reports os.ErrNotExist without reading the old playlist, which a startup
 // wait would otherwise read in full on every check. The comparison uses the
 // open file: FFmpeg replaces the playlist by rename, so a separate Stat by path
 // could describe a newer file than the bytes returned and let an inherited
 // playlist pass as current.
-func readManifestFile(path string, inherited os.FileInfo) ([]byte, error) {
+func readManifestFile(path string, inherited os.FileInfo) ([]byte, os.FileInfo, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer func() { _ = f.Close() }()
 	info, err := f.Stat()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if inherited != nil && sameManifestFile(info, inherited) {
-		return nil, os.ErrNotExist
+		return nil, info, os.ErrNotExist
 	}
-	return io.ReadAll(f)
+	// Size the read from the open playlist. Allow ReadFrom's final EOF
+	// probe without growing the buffer again.
+	var data bytes.Buffer
+	data.Grow(int(min(info.Size(), maxCachedManifestBytes)) + bytes.MinRead)
+	_, err = data.ReadFrom(f)
+	return data.Bytes(), info, err
 }
 
 // sameManifestFile reports whether current is still the inherited playlist.
@@ -4473,7 +4521,13 @@ func (s *TranscodeSession) WaitForGenerationManifestContext(ctx context.Context,
 
 func (s *TranscodeSession) waitForManifest(ctx context.Context, timeout time.Duration, currentGeneration bool) ([]byte, error) {
 	deadline := time.After(timeout)
-	for {
+	ready := s.firstPlaylist
+	if s.copyGroups != nil {
+		ready = s.copyGroups.firstSegmentReady()
+	}
+	copyOnly := s.copyGroups == nil && s.IsCopyVideo()
+	var nextPoll <-chan time.Time
+	for poll := 0; ; {
 		manifest, err := s.getManifest(currentGeneration)
 		if err == nil {
 			return manifest, nil
@@ -4482,6 +4536,17 @@ func (s *TranscodeSession) waitForManifest(ctx context.Context, timeout time.Dur
 			return nil, err
 		}
 
+		// An ordinary remux can publish between early checks. Split only
+		// the second and third intervals, then resume the regular cadence.
+		// A wakeup must not postpone a check if the media is still missing.
+		if nextPoll == nil {
+			delay := outputPollInterval
+			if copyOnly && poll >= 1 && poll <= 4 {
+				delay /= 2
+			}
+			nextPoll = time.After(delay)
+			poll++
+		}
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()
@@ -4492,7 +4557,10 @@ func (s *TranscodeSession) waitForManifest(ctx context.Context, timeout time.Dur
 				return s.getManifest(true)
 			}
 			return nil, s.manifestTimeoutError(timeout)
-		case <-time.After(outputPollInterval):
+		case <-ready:
+			ready = nil
+		case <-nextPoll:
+			nextPoll = nil
 		}
 	}
 }
@@ -4537,6 +4605,9 @@ func (s *TranscodeSession) buildPlaybackManifest(ctx context.Context, segPrefix,
 func (s *TranscodeSession) buildVideoPlaylist(ctx context.Context, segPrefix, rawQuery string) ([]byte, error) {
 	opts := s.Opts()
 	if s.copyPlan != nil {
+		if s.copyGroups != nil && s.copyGroups.refused() {
+			return nil, ErrTranscodeFailed
+		}
 		return s.copyPlan.manifest(opts, segPrefix, rawQuery), nil
 	}
 	if strings.EqualFold(opts.TargetCodecVideo, "copy") ||
@@ -4977,12 +5048,33 @@ type manifestTimeline struct {
 	entries       []manifestSegmentEntry
 }
 
+type parsedManifest struct {
+	data     []byte
+	timeline manifestTimeline
+}
+
+// fileTimeline takes ownership of the bytes read from stream.m3u8. Cache
+// only the pure parse, never segment availability, timing or generation.
+// Comparing bytes handles replacements of the same length and timestamp.
+func (s *TranscodeSession) fileTimeline(data []byte) (manifestTimeline, error) {
+	if previous := s.parsedPlaylist.Load(); previous != nil && bytes.Equal(data, previous.data) {
+		return previous.timeline, nil
+	}
+	timeline, err := parseManifestTimeline(data)
+	if err == nil && len(data) <= maxCachedManifestBytes && len(timeline.entries) <= maxSyntheticManifestSegments {
+		s.parsedPlaylist.Store(&parsedManifest{data: data, timeline: timeline})
+	}
+	return timeline, err
+}
+
 func parseManifestTimeline(manifest []byte) (manifestTimeline, error) {
 	if err := validateManifestHeader(manifest); err != nil {
 		return manifestTimeline{}, err
 	}
 
-	timeline := manifestTimeline{}
+	// FFmpeg writes a duration and a URI line per segment.
+	estimate := min(bytes.Count(manifest, []byte("\n"))/2, maxSyntheticManifestSegments)
+	timeline := manifestTimeline{entries: make([]manifestSegmentEntry, 0, estimate)}
 	currentNumber := 0
 	var pendingDuration float64
 	var haveDuration bool
@@ -5004,9 +5096,9 @@ func parseManifestTimeline(manifest []byte) (manifestTimeline, error) {
 			continue
 		}
 
-		if bytes.HasPrefix(trimmed, []byte("#EXTINF:")) {
-			value := strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(string(trimmed), "#EXTINF:"), ","))
-			duration, err := strconv.ParseFloat(value, 64)
+		if rest, ok := bytes.CutPrefix(trimmed, []byte("#EXTINF:")); ok {
+			value := bytes.TrimSpace(bytes.TrimSuffix(rest, []byte(",")))
+			duration, err := strconv.ParseFloat(string(value), 64)
 			if err != nil {
 				return manifestTimeline{}, fmt.Errorf("parse segment duration %q: %w", value, err)
 			}
@@ -5121,18 +5213,19 @@ func (s *TranscodeSession) SegmentProgress(time.Time) SegmentProgress {
 	}
 
 	manifestPath := filepath.Join(s.outputDir, "stream.m3u8")
-	manifestInfo, statErr := os.Stat(manifestPath)
-	if statErr != nil {
-		return progress
+	manifest, info, err := readManifestFile(manifestPath, nil)
+	if info == nil && !os.IsNotExist(err) {
+		// An unreadable playlist can still exist.
+		info = statManifest(s.outputDir)
 	}
-	progress.HasManifest = true
-	progress.ManifestModTime = manifestInfo.ModTime()
-
-	manifest, err := os.ReadFile(manifestPath)
+	if info != nil {
+		progress.HasManifest = true
+		progress.ManifestModTime = info.ModTime()
+	}
 	if err != nil {
 		return progress
 	}
-	timeline, err := parseManifestTimeline(manifest)
+	timeline, err := s.fileTimeline(manifest)
 	if err != nil {
 		return progress
 	}
@@ -5279,7 +5372,7 @@ func (s *TranscodeSession) learnStreamEndLocked(opts TranscodeOpts, inherited os
 		!CanGenerateSyntheticManifest(opts.TotalDuration, opts.SegmentDuration) {
 		return
 	}
-	manifest, err := readManifestFile(filepath.Join(s.outputDir, "stream.m3u8"), inherited)
+	manifest, _, err := readManifestFile(filepath.Join(s.outputDir, "stream.m3u8"), inherited)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			s.learnEndBeforeLocked(opts)
@@ -6091,23 +6184,23 @@ func (s *TranscodeSession) restart(
 	if compositeOnCPU {
 		opts.gpuCompositeFailed = true
 	}
-	// A tone-map recipe is valid only for the frozen source revision. Recheck it
-	// while the current process is still serving so replacement bytes can never
-	// displace a valid generation or inherit its cached preflight verdict. The
-	// recheck is bounded by a restart-specific budget shorter than the caller's
-	// segment wait and detached from request cancellation so a client disconnect
-	// cannot abort a restart mid-flight.
+	// Validate before stopping a working generation. A planned remux
+	// can retain segments from that generation across seeks, so it must
+	// never fill a gap with bytes from a replacement file.
 	validationCtx, cancelValidation := context.WithTimeout(context.WithoutCancel(ctx), restartToneMapValidationTimeout)
-	if err := validateToneMapSource(validationCtx, opts); err != nil {
-		cancelValidation()
+	if s.copyPlan != nil {
+		flight.err = s.copyPlan.checkSource(validationCtx, opts.InputPath)
+	} else if err := validateToneMapSource(validationCtx, opts); err != nil {
 		flight.err = fmt.Errorf("validate tone-map source before restart: %w", err)
+	}
+	cancelValidation()
+	if flight.err != nil {
 		s.mu.Lock()
 		s.restarting = nil
 		s.mu.Unlock()
 		close(flight.done)
 		return flight.err
 	}
-	cancelValidation()
 	previousThrottleSeconds := s.StopThrottler()
 	if s.copyGroups != nil && done != nil {
 		// Let the run being replaced set the session's timeline first.
@@ -6218,7 +6311,7 @@ func (s *TranscodeSession) restart(
 	// viewer may have joined or left since the previous generation.
 	if opts.HWAccel == transcodeHWQSV {
 		opts.sdrCaps.qsvDecodeAhead = sdrCapFlag(qsvDecodeAhead(opts, effectiveTargetVideoCodec(opts)))
-		opts.sdrCaps.qsvSubtitleScale = qsvSubtitleScaleCapability(context.WithoutCancel(ctx), ResolveFFmpegPath(opts.FFmpegPath), opts)
+		opts.sdrCaps.qsvSubtitleScale, opts.sdrCaps.qsvOneThread, opts.sdrCaps.qsvImages = qsvSubtitleScaleCapability(context.WithoutCancel(ctx), ResolveFFmpegPath(opts.FFmpegPath), opts)
 	}
 	args := buildFFmpegArgs(opts)
 	bin := opts.FFmpegPath
@@ -6718,7 +6811,7 @@ func (s *TranscodeSession) manifestTimelineSnapshot() (float64, manifestTimeline
 		return 0, manifestTimeline{}, fmt.Errorf("read manifest: %w", err)
 	}
 
-	timeline, err := parseManifestTimeline(manifest)
+	timeline, err := s.fileTimeline(manifest)
 	if err != nil {
 		return 0, manifestTimeline{}, fmt.Errorf("parse manifest timeline: %w", err)
 	}
@@ -6963,7 +7056,6 @@ type ffmpegStderrWriter struct {
 }
 
 func (w *ffmpegStderrWriter) line(line string) {
-	w.demuxError = w.demuxError || strings.Contains(line, ffmpegDemuxErrorLine)
 	w.session.logFFmpegLine(w.ctx, line)
 }
 
@@ -6971,7 +7063,16 @@ func (w *ffmpegStderrWriter) Write(p []byte) (int, error) {
 	if len(p) == 0 {
 		return 0, nil
 	}
+	// The sink can block while the copy assembler serves a playlist.
+	// Check the new bytes first, including a marker split across writes.
+	start := max(0, len(w.partial)-len(ffmpegDemuxErrorLine)+1)
 	w.partial = append(w.partial, p...)
+	if !w.demuxError && bytes.Contains(w.partial[start:], []byte(ffmpegDemuxErrorLine)) {
+		w.demuxError = true
+		if w.session != nil && w.session.copyGroups != nil {
+			w.session.copyGroups.processFailed.Store(true)
+		}
+	}
 	for {
 		idx := bytes.IndexByte(w.partial, '\n')
 		if idx < 0 {
