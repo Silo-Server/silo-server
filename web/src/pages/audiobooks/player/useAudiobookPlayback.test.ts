@@ -373,11 +373,9 @@ describe("useAudiobookPlayback", () => {
     vi.mocked(fetch).mockClear();
     unmount();
     await flushAsyncWork();
-    expect(reportBookProgress).toHaveBeenCalledExactlyOnceWith({
-      contentId: "c",
-      positionSeconds: 42,
-      durationSeconds: 600,
-    });
+    expect(reportBookProgress).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ contentId: "c", positionSeconds: 42, durationSeconds: 600 }),
+    );
     const progressCalls = vi
       .mocked(fetch)
       .mock.calls.filter(([url]) => String(url).includes("/progress"));

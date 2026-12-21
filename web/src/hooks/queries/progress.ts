@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueries, useQueryClient } from "@tanstack/react-query";
 import type { ItemDetail } from "@/api/types";
+import { StaleApiRequestContextError, type ProfileRequestContextSnapshot } from "@/api/client";
 import { v2, type V2Result } from "@/api/v2/request";
 import { catalogKeys, progressKeys } from "./keys";
 import { fetchCatalogItemDetail } from "./catalogRead";
@@ -77,6 +78,12 @@ interface ReportMediaProgressVars {
   positionSeconds: number;
   durationSeconds: number;
   forceOverwrite?: boolean;
+  /**
+   * The profile that listened, captured with the position. Null, when no
+   * session can carry it, refuses the write: it must not go out as whoever is
+   * active when it is sent.
+   */
+  profileContext: ProfileRequestContextSnapshot | null;
 }
 
 export function useReportMediaProgress() {
@@ -87,8 +94,11 @@ export function useReportMediaProgress() {
       positionSeconds,
       durationSeconds,
       forceOverwrite = true,
+      profileContext,
     }: ReportMediaProgressVars) => {
+      if (!profileContext) throw new StaleApiRequestContextError();
       const result = await v2("POST /api/v2/sync/progress", {
+        profileContext,
         body: {
           items: [
             {
