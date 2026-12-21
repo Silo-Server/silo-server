@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { openSoftwareHEVC, type SoftwareHEVCConfig } from "./softwareHEVC";
 
 // Four synthetic 64x64 full-range Main10 pictures from libx265. The two B
@@ -19,6 +19,8 @@ const packets = [
   "AAAAEgIB4ESX4YMUcgLj90xCeadiFg==",
   "AAAACwAB4CT/+iwX4PPU",
 ].map((value) => Buffer.from(value, "base64"));
+
+afterEach(() => vi.unstubAllGlobals());
 
 it("drains reordered HEVC pictures with their timestamps, sample precision and range", async () => {
   const decoder = await openSoftwareHEVC(config);
@@ -62,6 +64,55 @@ it("copies the first visible sample after a two-pixel HEVC left crop", async () 
     const { buffer, offsets, width } = picture.planes;
     expect(width).toBe(62);
     expect(new DataView(buffer).getUint16(offsets[0], true)).toBe(321);
+  } finally {
+    decoder.close();
+  }
+});
+
+it("hands an untagged ten-bit SDR picture to a browser with eight-bit frames as BT.709", async () => {
+  // One red 1280x720 Main10 picture from libx265, with no colour description.
+  const description = Buffer.from(
+    "AQIgAAAAkAAAAAAAXfAA/P36+gAADwOgAAEAGEABDAH//wIgAAADAJAAAAMAAAMAXZWYCaEAAQArQgEBAiAAAAMAkAAAAwAAAwBdoAKAgC0TZZWaSTK8BaAgAAADACAAAAMDIaIAAQAHRAHBcrRiQA==",
+    "base64",
+  );
+  const packet = Buffer.from(
+    "AAABGigBrx0YaVdZVVRRNNJK98+A//HMH8peFzOVrr6zWG148ECGSYwAAAMAAAMAAAMAAAMAAT2oF5YDTE4agAAAAwAAAwAAAwAAAwAACfiTC5NAAAADAAADAAADAAADAAADAABIwIcAAAMAAAMAAAMAAAMAAAMAAAMAAaMAAAMAAAMAAAMAAAMAAAMAAAMAALWAAAADAAADAAADAAADAAADAAADAAvYAAADAAADAAADAAADAAADAAADAFHAAAADAAADAAADAAADAAADAAADATkAAAMAAAMAAAMAAAMAAAMAAAMCygAAAwAAAwAAAwAAAwAAAwAABHQAAAMAAAMAAAMAAAMAAAMAAAdsAAADAAADAAADAAADAAADAAAnoA==",
+    "base64",
+  );
+  vi.stubGlobal(
+    "VideoFrame",
+    class {
+      constructor(
+        readonly data: ArrayBuffer,
+        readonly init: VideoFrameBufferInit,
+      ) {
+        // Firefox 162 has no ten-bit VideoFrame.
+        if (init.format !== "I420") throw new DOMException("unsupported", "NotSupportedError");
+      }
+    },
+  );
+  const decoder = await openSoftwareHEVC({
+    ...config,
+    description,
+    width: 1280,
+    height: 720,
+    transfer: "sdr",
+    colorSpace: {},
+  });
+  try {
+    const [picture] = [...decoder.decode(packet, 0, 40000), ...decoder.flush()];
+    if (picture?.kind !== "frame") throw new Error("Expected an SDR frame");
+    const { data, init } = picture.frame as unknown as {
+      data: ArrayBuffer;
+      init: VideoFrameBufferInit;
+    };
+    const luma = 1280 * 720;
+    const samples = new Uint8Array(data);
+    expect([samples[0], samples[luma], samples[luma * 1.25]]).toEqual([81, 90, 240]);
+    expect(init).toMatchObject({
+      format: "I420",
+      colorSpace: { primaries: "bt709", transfer: "bt709", matrix: "bt709", fullRange: false },
+    });
   } finally {
     decoder.close();
   }

@@ -142,9 +142,13 @@ describe("EnginePlayer", () => {
     vi.restoreAllMocks();
   });
 
-  function start(onFailure = vi.fn(), muted = false) {
+  function start(
+    onFailure = vi.fn(),
+    muted = false,
+    video: Partial<EngineSourceSpec["video"]> = {},
+  ) {
     const player = new EnginePlayer({
-      source: { ...source },
+      source: { ...source, video: { ...source.video, ...video } },
       surface: document.createElement("div"),
       element,
       volume: 1,
@@ -493,6 +497,36 @@ describe("EnginePlayer", () => {
     await vi.advanceTimersByTimeAsync(100);
     expect(onFailure).toHaveBeenCalledWith(
       expect.objectContaining({ classification: "browser_engine_read_failed" }),
+    );
+    audioOutput.contextTime = 0;
+    player.destroy();
+  });
+
+  it("fails the route when software decoding cannot keep up with fast playback", async () => {
+    audioOutput.resumes = true;
+    audioOutput.state = "suspended";
+    audioOutput.contextTime = 0;
+    const { player, worker, onFailure } = start(vi.fn(), false, { softwareHEVC: true });
+    await open(worker, true);
+    worker.emit({ type: "frame", generation: worker.generation, frame: fakeFrame(0) });
+    worker.emit({ type: "audio-buffered", generation: worker.generation });
+    await settle();
+    await player.play();
+    (player as unknown as { onWorklet(message: unknown): void }).onWorklet({
+      type: "clock",
+      generation: worker.generation,
+      contextTime: 0,
+      mediaTime: 0,
+      advancing: true,
+    });
+    audioOutput.contextTime = 2;
+    await vi.advanceTimersByTimeAsync(100);
+    expect(onFailure).not.toHaveBeenCalled();
+    audioOutput.contextTime = 4;
+    await vi.advanceTimersByTimeAsync(100);
+    // A read failure would reconnect to the decoder that is too slow.
+    expect(onFailure).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ classification: "browser_engine_video_decode_failed" }),
     );
     audioOutput.contextTime = 0;
     player.destroy();
