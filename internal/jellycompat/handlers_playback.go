@@ -264,14 +264,36 @@ type nodeRoutingAssignmentSetter interface {
 // mirroring it onto the native session used by admin and session sync views.
 // Child HLS requests trust the durable compat marker, so its write is fatal;
 // the native mirror remains best-effort as it was before route markers existed.
-func (h *PlaybackHandler) recordNodeRoutingAssignment(ctx context.Context, playSessionID, sessionID string, assignment playback.NodeRoutingAssignment) error {
+func (h *PlaybackHandler) recordNodeRoutingAssignment(ctx context.Context, play *PlaybackSession, worker *compatWorkerRoute, assignment playback.NodeRoutingAssignment) error {
+	playSessionID, sessionID := play.ID, play.UpstreamSessionID
 	assignment.NetworkProvider = new(netaccess.PathFromContext(ctx).Provider)
 	if h.playbackStore != nil {
-		if err := h.playbackStore.Update(playSessionID, func(current *PlaybackSession) error {
+		if worker != nil && ctx.Err() != nil && play.RoutingAssignment != nil {
+			return errUpstreamReplaced
+		}
+		err := h.playbackStore.Update(playSessionID, func(current *PlaybackSession) error {
+			// The worker may have moved while this reader fetched the
+			// playlist. Compare against the row we are about to update.
+			if worker != nil && !worker.matches(current, play) {
+				return errUpstreamReplaced
+			}
 			committed := assignment
 			current.RoutingAssignment = &committed
 			return nil
-		}); err != nil {
+		})
+		if err != nil {
+			// A failed durable write can already be visible in memory.
+			// Only restore this attempt, never a subsequent route change.
+			if worker != nil && !errors.Is(err, errUpstreamReplaced) && !errors.Is(err, ErrSessionNotFound) {
+				restoreErr := h.playbackStore.Update(playSessionID, func(current *PlaybackSession) error {
+					if worker.matches(current, play) &&
+						reflect.DeepEqual(current.RoutingAssignment, &assignment) {
+						current.RoutingAssignment = play.RoutingAssignment
+					}
+					return nil
+				})
+				err = errors.Join(err, restoreErr)
+			}
 			return fmt.Errorf("persist Jellyfin-compatible node route: %w", err)
 		}
 	}
@@ -1134,19 +1156,10 @@ func (h *PlaybackHandler) compatTranscodeEligibility(
 	}, nil
 }
 
-func (h *PlaybackHandler) resolveCompatHLSRouteWithPolicy(
-	ctx context.Context,
-	session *playback.Session,
-	file *models.MediaFile,
-	source PlaybackMediaSource,
-	requiredToneMapMode tonemap.Mode,
-	excludedNodes map[string]struct{},
-	excludedShapes map[string]struct{},
-	policy config.PlaybackRoutingPolicy,
-) (noderouting.Decision, error) {
-	return h.resolveCompatHLSRouteOnNodeWithPolicy(
-		ctx, session, file, source, requiredToneMapMode, "", excludedNodes, excludedShapes, policy,
-	)
+type compatWorkerRead struct {
+	play      *PlaybackSession
+	published bool
+	stopped   *compatWorkerRoute
 }
 
 // resolveCompatHLSRouteOnNodeWithPolicy optionally pins worker execution to an
@@ -1161,6 +1174,7 @@ func (h *PlaybackHandler) resolveCompatHLSRouteOnNodeWithPolicy(
 	source PlaybackMediaSource,
 	requiredToneMapMode tonemap.Mode,
 	requiredTranscodeURL string,
+	reader compatWorkerRead,
 	excludedNodes map[string]struct{},
 	excludedShapes map[string]struct{},
 	policy config.PlaybackRoutingPolicy,
@@ -1168,6 +1182,16 @@ func (h *PlaybackHandler) resolveCompatHLSRouteOnNodeWithPolicy(
 	request, err := h.compatHLSResolveRequest(
 		ctx, session, file, source, requiredToneMapMode, requiredTranscodeURL, excludedNodes, excludedShapes, policy,
 	)
+	// A retry must not adopt the failed job. Check for a replacement
+	// after slow capability discovery, before reserving any capacity.
+	if reader.stopped != nil {
+		if clearErr := h.forgetStoppedCompatWorker(reader.play, reader.stopped); clearErr != nil {
+			return noderouting.Decision{}, fmt.Errorf("%w: %w", playback.ErrManifestNotReady, clearErr)
+		}
+		// Keep the request's snapshot in sync with the cleared play.
+		// Retries now compete with fresh starts for the same upstream.
+		reader.play.TranscodeStarted = false
+	}
 	// A canceled capability request can leave only part of the node
 	// inventory. Resolving that inventory can move a running worker or
 	// release its reservation before the handler notices the cancellation.
@@ -1177,6 +1201,10 @@ func (h *PlaybackHandler) resolveCompatHLSRouteOnNodeWithPolicy(
 	if err != nil {
 		return noderouting.Decision{}, err
 	}
+	// Reuse only a serving worker. Otherwise retain normal assignment
+	// and error handling for an unhealthy, missing or drained node.
+	request.ReadCurrentTranscode = reader.published && h.compatWorkerServing(request.CurrentTranscodeURL)
+	request.ExclusiveStart = reader.play != nil && !reader.play.TranscodeStarted
 	return noderouting.Resolve(noderouting.AdaptSessionPlanner(h.NodePlanner), request)
 }
 

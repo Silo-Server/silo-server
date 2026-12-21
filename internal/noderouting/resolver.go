@@ -114,6 +114,8 @@ type ResolveRequest struct {
 	Request
 	SessionID              string
 	CurrentTranscodeURL    string
+	ReadCurrentTranscode   bool
+	ExclusiveStart         bool
 	EstimatedBitrateKbps   int
 	TranscodeEligible      func(*nodepool.Node) bool
 	ProxyEligible          func(*nodepool.Node) bool
@@ -196,6 +198,8 @@ func Resolve(planner nodepool.RoutePlanner, request ResolveRequest) (Decision, e
 		plan := planner.PlanRoute(nodepool.RouteRequest{
 			SessionID:            request.SessionID,
 			CurrentTranscodeURL:  request.CurrentTranscodeURL,
+			ReadCurrentTranscode: request.ReadCurrentTranscode,
+			ExclusiveStart:       request.ExclusiveStart,
 			EstimatedBitrateKbps: request.EstimatedBitrateKbps,
 			NeedsTranscode:       shape.NeedsTranscodeNode(),
 			NeedsProxy:           shape.NeedsProxyNode(),
@@ -204,6 +208,9 @@ func Resolve(planner nodepool.RoutePlanner, request ResolveRequest) (Decision, e
 			JobKind:              request.jobKind(),
 			Unreachable:          request.UnreachableNodes,
 		})
+		if plan.StartInProgress {
+			return decided(request.Workload, Decision{Plan: plan, Outcome: OutcomeCapacityUnavailable})
+		}
 		if shape.NeedsTranscodeNode() != (plan.TranscodeNode != nil) ||
 			shape.NeedsProxyNode() != (plan.ProxyNode != nil) {
 			continue

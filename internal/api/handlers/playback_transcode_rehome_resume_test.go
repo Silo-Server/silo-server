@@ -124,7 +124,7 @@ func TestPlannedMoveAtAttemptLimit(t *testing.T) {
 		{"one untried", maxRehomeAttemptsV3 + 1, http.StatusBadGateway},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			nodes := []*nodepool.Node{pooledNode(1, unreachableNodeURL(t))}
+			nodes := make([]*nodepool.Node, 1, tc.candidates+1)
 			var workers []*fakeRehomeNode
 			for i := range tc.candidates {
 				worker := newFakeRehomeNode(t, false)
@@ -133,6 +133,9 @@ func TestPlannedMoveAtAttemptLimit(t *testing.T) {
 				node.MaxJobs = new(1)
 				nodes = append(nodes, node)
 			}
+			// Claim all live ports first. Otherwise a worker can reuse
+			// the closed port and serve a segment without a move.
+			nodes[0] = pooledNode(1, unreachableNodeURL(t))
 			f := newPlannedMoveFixture(t, nodes, false)
 			if rr := f.segment("seg_00003.ts"); rr.Code != tc.want {
 				t.Fatalf("got %d for %d workers, want %d", rr.Code, tc.candidates, tc.want)

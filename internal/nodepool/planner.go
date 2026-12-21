@@ -14,6 +14,11 @@ import (
 type Plan struct {
 	TranscodeNode *Node
 	ProxyNode     *Node
+	// ReusesTranscode permits reads of a published job only. No capacity
+	// for a new transcode was reserved.
+	ReusesTranscode bool
+	// A concurrent request has already reserved this session's worker.
+	StartInProgress bool
 	// Reservation is the capacity reservation this selection made, if any.
 	Reservation Reservation
 }
@@ -23,15 +28,42 @@ type Plan struct {
 // caller that gives back what it reserved releases only its own, even when the
 // newer reservation charges the same node. The zero value identifies none.
 type Reservation struct {
-	held *reservation
+	owner     *Planner
+	sessionID string
+	held      *reservation
+	// Restore the prior route if this reader abandons its selection.
+	restore bool
+}
+
+// Even an older handle may update a pending rollback. Only its planner
+// and session can release it, under the lock that owns that history.
+func (r Reservation) belongsTo(p *Planner, sessionID string) bool {
+	return p != nil && r.owner == p && r.sessionID == sessionID && r.held != nil
+}
+
+// WorkerReplaced reports whether another start reserved a newer job for
+// this session. A redirect can change without replacing its worker.
+func (r Reservation) WorkerReplaced() bool {
+	if r.owner == nil {
+		return false
+	}
+	r.owner.mu.Lock()
+	defer r.owner.mu.Unlock()
+	current := r.owner.reserved[r.sessionID].workerReservation()
+	return current != nil && current != r.held.workerReservation()
 }
 
 // RouteRequest describes the exact node topology a higher-level routing
 // decision needs. Nodepool does not infer playback workload or fallback: it
 // reserves only the requested transcode and proxy halves.
 type RouteRequest struct {
-	SessionID            string
-	CurrentTranscodeURL  string
+	SessionID           string
+	CurrentTranscodeURL string
+	// ReadCurrentTranscode allows a published job on CurrentTranscodeURL
+	// to serve another reader even when it fills the reported job cap.
+	ReadCurrentTranscode bool
+	// An initial manifest request may not replace a sibling's worker.
+	ExclusiveStart       bool
 	EstimatedBitrateKbps int
 	NeedsTranscode       bool
 	NeedsProxy           bool
@@ -94,6 +126,13 @@ type reservation struct {
 	kind         JobKind // the transcode half's job kind; empty when unknown
 	kbps         int     // estimated stream bitrate, counted against the proxy
 	createdAt    time.Time
+	// A redirect shares the original job's identity and start time.
+	// Keep only its first reservation, never the whole redirect history.
+	worker *reservation
+	// Only in-flight redirects retain a rollback link. A cancellation
+	// unlinks its reservation, and a successful redirect ends the chain.
+	proxyPending bool
+	rollback     *reservation
 }
 
 const (
@@ -342,7 +381,7 @@ func (p *Planner) PlanSessionWith(sessionID, currentTranscodeURL string, needsTr
 			res.kbps = estBitrateKbps
 		}
 		p.reserved[sessionID] = res
-		plan.Reservation = Reservation{held: res}
+		plan.Reservation = Reservation{owner: p, sessionID: sessionID, held: res}
 	}
 	return plan
 }
@@ -359,10 +398,6 @@ func (p *Planner) PlanRoute(request RouteRequest) Plan {
 
 	now := p.now()
 	p.pruneReservations(now)
-	// Drop this session's own reservation before computing loads so a
-	// re-plan doesn't count the session against its current node.
-	delete(p.reserved, request.SessionID)
-
 	if request.EstimatedBitrateKbps < 0 {
 		request.EstimatedBitrateKbps = 0
 	}
@@ -399,15 +434,28 @@ func (p *Planner) PlanRoute(request RouteRequest) Plan {
 		transcodes = filterNodes(transcodes, request.TranscodeEligible)
 	}
 	if request.ProxyEligible != nil {
+		all := proxies
 		proxies = filterNodes(proxies, request.ProxyEligible)
+		if request.NeedsTranscode && len(proxies) != len(all) {
+			restrictProxyGroups(groupHealthy, all, proxies)
+		}
 	}
+	if request.ReadCurrentTranscode && request.NeedsTranscode && request.SessionID != "" && request.CurrentTranscodeURL != "" {
+		return p.planCurrentRead(request, transcodes, proxies, groupHealthy, now)
+	}
+	if request.ExclusiveStart && request.NeedsTranscode {
+		if previous := p.reserved[request.SessionID]; previous != nil && previous.transcodeURL != "" {
+			return Plan{StartInProgress: true}
+		}
+	}
+	// A new plan replaces this session's outstanding reservation.
+	delete(p.reserved, request.SessionID)
 	switch {
 	case request.NeedsTranscode && request.NeedsProxy:
 		plan.TranscodeNode = p.pickTranscode(transcodes, pooledTranscodes, proxies, groupHealthy,
 			request.CurrentTranscodeURL, request.JobKind, request.EstimatedBitrateKbps, now)
 		if plan.TranscodeNode != nil {
-			plan.ProxyNode = p.pickProxy(proxies, groupHealthy, plan.TranscodeNode.Group,
-				request.EstimatedBitrateKbps, now)
+			plan.ProxyNode = p.pickProxy(proxies, groupHealthy, plan.TranscodeNode.Group, request.EstimatedBitrateKbps, now)
 			if plan.ProxyNode == nil {
 				plan.TranscodeNode = nil
 			}
@@ -418,7 +466,6 @@ func (p *Planner) PlanRoute(request RouteRequest) Plan {
 	case request.NeedsProxy:
 		plan.ProxyNode = p.pickProxy(proxies, groupHealthy, nil, request.EstimatedBitrateKbps, now)
 	}
-
 	if plan.TranscodeNode != nil || plan.ProxyNode != nil {
 		res := &reservation{createdAt: now}
 		if plan.TranscodeNode != nil {
@@ -428,11 +475,71 @@ func (p *Planner) PlanRoute(request RouteRequest) Plan {
 		if plan.ProxyNode != nil {
 			res.proxyURL = plan.ProxyNode.URL
 			res.kbps = request.EstimatedBitrateKbps
+			res.proxyPending = request.ExclusiveStart
 		}
 		p.reserved[request.SessionID] = res
-		plan.Reservation = Reservation{held: res}
+		plan.Reservation = Reservation{owner: p, sessionID: request.SessionID, held: res}
 	}
 	return plan
+}
+
+// A worker with a configured proxy in its group must stay in that group.
+// If the client cannot reach any of those proxies, try another route.
+func restrictProxyGroups(healthy map[string]bool, all, reachable []*Node) {
+	available := make(map[string]bool)
+	for _, n := range reachable {
+		if n.Group != nil {
+			available[*n.Group] = true
+		}
+	}
+	for _, n := range all {
+		if n.Group != nil && !available[*n.Group] {
+			healthy[*n.Group] = false
+		}
+	}
+}
+
+// A read stays on its published worker. If its group has no usable
+// proxy, let the resolver try API egress without reserving a new job.
+func (p *Planner) planCurrentRead(request RouteRequest, transcodes, proxies []*Node, groupHealthy map[string]bool, now time.Time) Plan {
+	for _, n := range transcodes {
+		if !sameNodeURL(n.URL, request.CurrentTranscodeURL) || !admitsSession(n, request.CurrentTranscodeURL) ||
+			!p.transcodeRoutable(n, nil, groupHealthy, 0, now) {
+			continue
+		}
+		previous := p.reserved[request.SessionID]
+		plan := Plan{TranscodeNode: n, ReusesTranscode: true}
+		if !request.NeedsProxy {
+			// A published worker can outlive its reservation. Keep the
+			// session identity so even that reader can detect a new start.
+			plan.Reservation = Reservation{owner: p, sessionID: request.SessionID}
+			if previous != nil && (previous.transcodeURL == "" || sameNodeURL(previous.transcodeURL, n.URL)) {
+				plan.Reservation.held = previous
+			}
+			return plan
+		}
+		// Count neither this session's proxy slot nor its bandwidth twice.
+		delete(p.reserved, request.SessionID)
+		proxy := p.pickProxy(proxies, groupHealthy, n.Group, request.EstimatedBitrateKbps, now)
+		if proxy == nil {
+			if previous != nil {
+				p.reserved[request.SessionID] = previous
+			}
+			return Plan{}
+		}
+		res := &reservation{proxyURL: proxy.URL, kbps: request.EstimatedBitrateKbps, createdAt: now,
+			proxyPending: true, rollback: previous}
+		// An unreported job may already have moved to another worker.
+		if previous != nil && previous.transcodeURL != "" {
+			res.transcodeURL, res.kind = previous.transcodeURL, previous.kind
+			res.worker = previous.workerReservation()
+		}
+		p.reserved[request.SessionID] = res
+		plan.ProxyNode = proxy
+		plan.Reservation = Reservation{owner: p, sessionID: request.SessionID, held: res, restore: true}
+		return plan
+	}
+	return Plan{}
 }
 
 // PlanTranscodeSessionWithLocalEgress selects and reserves only a transcode
@@ -514,12 +621,36 @@ func (p *Planner) ReleaseSession(sessionID string) {
 // session to a concurrent replan uses it: the replan's selection replaced the
 // reservation under the same session id, and that one must stand.
 func (p *Planner) ReleaseReservation(sessionID string, held Reservation) {
-	if p == nil || held.held == nil {
+	if !held.belongsTo(p, sessionID) {
 		return
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.reserved[sessionID] == held.held {
+	var previous *reservation
+	if held.restore {
+		previous = held.held.rollback
+	}
+	current := p.reserved[sessionID]
+	if current != held.held {
+		// A relay can fail while a redirect commits. Release that job
+		// even if its proxy changed, but never a replacement on the same node.
+		if !held.restore && held.held.transcodeURL != "" && current.workerReservation() == held.held.workerReservation() {
+			delete(p.reserved, sessionID)
+			return
+		}
+		// A newer reader may still roll back. Remove the canceled
+		// reservation without disturbing the readers ahead of it.
+		for next := current; next != nil; next = next.rollback {
+			if next.rollback == held.held {
+				next.rollback = previous
+				break
+			}
+		}
+		return
+	}
+	if previous != nil {
+		p.reserved[sessionID] = previous
+	} else {
 		delete(p.reserved, sessionID)
 	}
 }
@@ -532,18 +663,58 @@ func (p *Planner) ReleaseReservation(sessionID string, held Reservation) {
 // byte will cross it — enough grant-store failures and a healthy proxy looks
 // saturated. The transcode node is still running the job, so its half stands.
 func (p *Planner) ReleaseSessionProxy(sessionID string) {
+	p.releaseSessionProxy(sessionID, nil)
+}
+
+// CommitReservationEgress records the route that reached a manifest reader.
+// A simultaneous API read replaces the last committed proxy, leaving pending
+// redirects charged until they commit or roll back.
+func (p *Planner) CommitReservationEgress(sessionID string, selected Reservation, proxy bool) {
+	if !selected.belongsTo(p, sessionID) {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	res := selected.held
+	if proxy {
+		res.proxyPending, res.rollback = false, nil
+		return
+	}
+	for res != nil && res.proxyPending {
+		res = res.rollback
+	}
+	p.clearProxy(sessionID, res)
+}
+
+// ReleaseReservationProxy returns an unused proxy reservation without
+// releasing a started worker or a concurrent request's replacement.
+func (p *Planner) ReleaseReservationProxy(sessionID string, selected Reservation) {
+	if selected.belongsTo(p, sessionID) {
+		p.releaseSessionProxy(sessionID, selected.held)
+	}
+}
+
+func (p *Planner) releaseSessionProxy(sessionID string, selected *reservation) {
 	if p == nil {
 		return
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	res, ok := p.reserved[sessionID]
-	if !ok {
+	res := selected
+	if res == nil {
+		res = p.reserved[sessionID]
+	}
+	p.clearProxy(sessionID, res)
+}
+
+func (p *Planner) clearProxy(sessionID string, res *reservation) {
+	if res == nil {
 		return
 	}
+	// A newer read can still restore this reservation when canceled.
 	res.proxyURL = ""
 	res.kbps = 0
-	if res.transcodeURL == "" {
+	if res.transcodeURL == "" && p.reserved[sessionID] == res {
 		// Nothing left to bridge; drop the entry rather than wait out its age.
 		delete(p.reserved, sessionID)
 	}
@@ -962,7 +1133,13 @@ func (p *Planner) pickLocalEgressTranscode(transcodes, pool []*Node, groupHealth
 // directly (ReserveTranscodeWorkWith's non-streaming reservations) intentionally
 // keep the historical behavior.
 func (p *Planner) transcodeEligible(n *Node, proxies []*Node, groupHealthy map[string]bool, estKbps int, now time.Time) bool {
-	if !n.Healthy || !n.Enabled || !p.transcodes.HasKey(n) || !p.underCap(n, now) {
+	return p.underCap(n, now) && p.transcodeRoutable(n, proxies, groupHealthy, estKbps, now)
+}
+
+// transcodeRoutable checks the requirements shared by new jobs and reads
+// of a job the node already runs.
+func (p *Planner) transcodeRoutable(n *Node, proxies []*Node, groupHealthy map[string]bool, estKbps int, now time.Time) bool {
+	if !n.Healthy || !n.Enabled || !p.transcodes.HasKey(n) {
 		return false
 	}
 	if n.Group == nil {
@@ -1090,18 +1267,32 @@ func (p *Planner) pendingTranscodeReservations(n *Node, kind JobKind, now time.T
 	})
 }
 
+func (r *reservation) workerReservation() *reservation {
+	if r == nil || r.transcodeURL == "" {
+		return nil
+	}
+	if r.worker != nil {
+		return r.worker
+	}
+	return r
+}
+
 // pendingReservations counts the unexpired reservations on n that match and
 // that n's last health report does not include yet.
 func (p *Planner) pendingReservations(n *Node, now time.Time, match func(*reservation) bool) int {
 	pending := 0
 	for _, res := range p.reserved {
-		if now.Sub(res.createdAt) > maxReservationAge {
-			continue
-		}
 		if !match(res) {
 			continue
 		}
-		if n.LastHealthCheck != nil && n.LastHealthCheck.After(res.createdAt) {
+		at := res.createdAt
+		if res.transcodeURL == n.URL && res.worker != nil {
+			at = res.worker.createdAt
+		}
+		if now.Sub(at) > maxReservationAge {
+			continue
+		}
+		if n.LastHealthCheck != nil && n.LastHealthCheck.After(at) {
 			continue // a newer health report already reflects this session
 		}
 		pending++

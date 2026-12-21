@@ -327,6 +327,78 @@ func TestMasterManifestGatesUnhealthyRemoteAdoption(t *testing.T) {
 	}
 }
 
+func TestMasterManifestReusesWorkerAtJobCap(t *testing.T) {
+	h, mgr, store := newRemoteTranscodeHandler(t, "", &stubRecipeNodeStore{})
+	var starts, reads, stops atomic.Int32
+	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/transcode/start":
+			starts.Add(1)
+			writeJSON(w, http.StatusAccepted, transcodenode.TranscodeStartResponse{RequireAudioTrack: true})
+		case r.URL.Path == "/transcode/upstream-1/master.m3u8":
+			if reads.Add(1) == 3 {
+				// The viewer selected another file while the old worker was reading.
+				if err := store.Update("play-1", func(p *PlaybackSession) error {
+					p.UpstreamSessionID = "replacement"
+					p.TranscodeStarted = false
+					p.Recipe, p.RoutingAssignment = nil, nil
+					return nil
+				}); err != nil {
+					t.Error(err)
+				}
+			}
+			_, _ = w.Write([]byte("#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,\nseg_00000.ts\n"))
+		case r.Method == http.MethodDelete:
+			stops.Add(1)
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(node.Close)
+	workers := nodepooltest.NewTranscodePool()
+	workers.SetNodes([]*nodepool.Node{{ID: 1, URL: node.URL, Enabled: true, Healthy: true, MaxJobs: new(1)}})
+	h.NodePlanner = nodepool.NewPlanner(nodepool.NewProxyPool(), workers)
+	requireCompatWorkerRouting(h)
+	source := testRemoteTranscodeSource()
+	for _, id := range []string{"1", "2"} {
+		store.Put(PlaybackSession{
+			ID: "play-" + id, CompatToken: "compat-token", RouteItemID: "item", MediaSources: []PlaybackMediaSource{source},
+			UpstreamSessionID: "upstream-" + id, UpstreamPlayMethod: "transcode",
+		})
+	}
+	second := *mgr.sessions["upstream-1"]
+	second.ID = "upstream-2"
+	mgr.sessions[second.ID] = &second
+	get := func(id string) int {
+		session := &Session{Token: "compat-token", StreamAppUserID: 7, ProfileID: "profile-1"}
+		req := httptest.NewRequestWithContext(context.WithValue(t.Context(), compatSessionKey, session), http.MethodGet,
+			"/Videos/item/master.m3u8?PlaySessionId=play-"+id+"&MediaSourceId="+source.ID, nil)
+		rr := httptest.NewRecorder()
+		h.HandleMasterManifest(rr, req)
+		return rr.Code
+	}
+	if code := get("1"); code != http.StatusOK {
+		t.Fatalf("initial manifest status = %d", code)
+	}
+	// The node now reports the job started by the first GET. A second
+	// play needs a free slot, but another reader of this play does not.
+	workers.ApplyHealthReport(1, node.URL, nodepool.HealthReport{Healthy: true, ActiveJobs: 1}, time.Now())
+	if code := get("2"); code != http.StatusServiceUnavailable {
+		t.Errorf("new play status = %d, want 503", code)
+	}
+	if code := get("1"); code != http.StatusOK || starts.Load() != 1 || reads.Load() != 2 || stops.Load() != 0 {
+		t.Fatalf("repeat status = %d, starts = %d, reads = %d, stops = %d", code, starts.Load(), reads.Load(), stops.Load())
+	}
+
+	if code := get("1"); code != http.StatusServiceUnavailable {
+		t.Fatalf("obsolete playlist status = %d, want 503", code)
+	}
+	if play, ok := store.Get("play-1"); !ok || play.UpstreamSessionID != "replacement" || play.RoutingAssignment != nil {
+		t.Fatal("response from the old worker replaced or ended the new play")
+	}
+}
+
 func TestCanceledMasterManifestKeepsPublishedRemoteTranscode(t *testing.T) {
 	const playlist = "/transcode/upstream-1/master.m3u8"
 	for _, tc := range []struct {

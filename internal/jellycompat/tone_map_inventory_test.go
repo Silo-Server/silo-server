@@ -156,9 +156,9 @@ func TestResolveCompatHLSRouteFallsBackToSoftwareCapacity(t *testing.T) {
 	policy := config.DefaultPlaybackRoutingPolicy()
 	policy.VideoTranscodeExecution = config.PlaybackExecutionWorkerOnly
 	policy.VideoTranscodeEgress = config.PlaybackEgressAPIOnly
-	decision, err := handler.resolveCompatHLSRouteWithPolicy(
+	decision, err := handler.resolveCompatHLSRouteOnNodeWithPolicy(
 		context.Background(), &playback.Session{ID: "compat-capacity"}, file,
-		PlaybackMediaSource{Version: catalog.FileVersion{Bitrate: file.Bitrate}}, "", nil, nil, policy,
+		PlaybackMediaSource{Version: catalog.FileVersion{Bitrate: file.Bitrate}}, "", "", compatWorkerRead{}, nil, nil, policy,
 	)
 	if err != nil || !decision.Selected() || decision.Plan.TranscodeNode == nil || decision.Plan.TranscodeNode.URL != software.URL {
 		t.Fatalf("decision = %+v error = %v, want software worker fallback", decision, err)
