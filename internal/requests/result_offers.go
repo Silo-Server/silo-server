@@ -158,7 +158,7 @@ func (s *Service) resultActions(ctx context.Context, req Request, fc *fulfillCon
 		return nil
 	}
 	routes := fc.routesFor(req.MediaType)
-	if fc.standardOn || len(routes) == 0 {
+	if len(routes) == 0 || fc.standardOn && !fc.settings.ForceDualQuality {
 		if in := fc.singleDestination(req.MediaType); in != nil {
 			return s.singleResultActions(ctx, fc, req.MediaType, *in)
 		}
@@ -166,14 +166,22 @@ func (s *Service) resultActions(ctx context.Context, req Request, fc *fulfillCon
 	var out []resultAction
 	req.RequesterChoices.Intent = &VersionIntent{}
 	picks := selectActions(routes, req)
+	// Standard and imported tier routes synthesize a required HD default
+	// for automatic orders. Preserve its binding, but only require both
+	// tiers on explicit orders when the administrator forces a pair.
+	tierRoutes := !hasActions(routes)
+	if tierRoutes && fc.settings.ForceDualQuality && len(picks) != 2 {
+		return nil
+	}
 	variants := make(map[string][]*v1.FulfillmentVariant)
 	for _, pick := range picks {
 		if fc.settings.ForceDualQuality && (pick.Slot == legacyStandardSlot || pick.Slot == versionUHD) {
 			pick.Required = true
 		}
+		required := pick.Required && (!tierRoutes || fc.settings.ForceDualQuality)
 		in := integrationByID(fc, pick.IntegrationID)
 		if in == nil {
-			if pick.Required {
+			if required {
 				return nil
 			}
 			continue
@@ -189,18 +197,19 @@ func (s *Service) resultActions(ctx context.Context, req Request, fc *fulfillCon
 		}
 		i := slices.IndexFunc(offers, func(v *v1.FulfillmentVariant) bool { return v.Id == id })
 		if i < 0 {
-			if pick.Required {
+			if required {
 				return nil
 			}
 			continue
 		}
 		a, err := describeResultAction(*in, pick, offers[i])
 		if err != nil {
-			if pick.Required {
+			if required {
 				return nil
 			}
 			continue
 		}
+		a.pick.Required = required
 		out = append(out, a)
 	}
 	return out

@@ -44,7 +44,7 @@ func profileSource(in Integration, revision string) string {
 // overrides under the row lock without another provider call.
 func profileFieldSource(in Integration, d *v1.DescribeConnectionResponse, key string) string {
 	source := profileSource(in, d.Revision)
-	if in.supportsResults || d.FieldRoles[key] != "" {
+	if !legacyProfileField(in, key) && (in.supportsResults || d.FieldRoles[key] != "") {
 		return source + ":" + optionID(key)
 	}
 	return source

@@ -34,7 +34,12 @@ func resultRef(in Integration, resultID string) string {
 
 func safeResultLabel(in Integration, v *v1.FulfillmentVariant) string {
 	label := strings.TrimSpace(safeOptionLabel(v.GetLabel(), ""))
-	if label == "" || privateOptionLabel(in, label, in.BaseURL) || rejectCredentialEcho(in.APIKeyRef, label) != nil {
+	if label == "" || label == in.ID || label == in.BaseURL || rejectCredentialEcho(in.APIKeyRef, label) != nil {
+		return ""
+	}
+	// The provider publishes the label of a requestable variant. An
+	// administrator may also use that label as the connection name.
+	if !v.GetRequestable() && strings.EqualFold(label, in.Name) {
 		return ""
 	}
 	return label

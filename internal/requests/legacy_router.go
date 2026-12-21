@@ -158,6 +158,12 @@ func legacyConnectionFor(in Integration) legacyConnection {
 	return legacyConnection{kind: legacyKind(in), tiered: tiered, uhd: legacySupportsUHD(in)}
 }
 
+// Policies saved before field roles were available identify the profile
+// field by its original provider and key.
+func legacyProfileField(in Integration, key string) bool {
+	return isLegacyArr(in) && key == "quality_profile_id" || isLegacySeerr(in) && key == "profile_id"
+}
+
 // Only original revision 1 providers rely on field names. Negotiated
 // providers can use those names for unrelated controls.
 func legacyFieldRole(key string) string {

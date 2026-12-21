@@ -150,6 +150,7 @@ func TestPickProviderResult(t *testing.T) {
 	st := newFakeStore()
 	in := routerInst("desk")
 	in.PluginID, in.CapabilityID = "example.library", "languages"
+	in.Name = "French dub" // A connection may be named after the result it supplies.
 	st.integrations = []Integration{in}
 	s := newTestService(st)
 	s.store = &previewActivationStore{fakeStore: st, settings: RoutingSettings{Mode: RoutingStandard, PlanMovies: true}}
@@ -204,6 +205,93 @@ func TestPickProviderResult(t *testing.T) {
 	delete(grants, fr)
 	if !errors.Is(s.recheckRequestAccess(ctx, *req), errUnavailableVersion) {
 		t.Fatal("revoked result permission still permitted dispatch")
+	}
+}
+
+type tierResultPlanner struct{ resultPlanner }
+
+func (p tierResultPlanner) DescribeConnection(ctx context.Context, in *v1.DescribeConnectionRequest, opts ...grpc.CallOption) (*v1.DescribeConnectionResponse, error) {
+	d, err := p.resultPlanner.DescribeConnection(ctx, in, opts...)
+	if err != nil {
+		return nil, err
+	}
+	if in.Connection.Config.GetFields()[configIs4K].GetBoolValue() {
+		d.Variants = d.Variants[1:]
+	} else {
+		d.Variants = d.Variants[:1]
+	}
+	return d, nil
+}
+
+func TestIndependentTierResults(t *testing.T) {
+	for _, mode := range []RoutingMode{RoutingStandard, RoutingAdvanced} {
+		t.Run(string(mode), func(t *testing.T) { testTierResults(t, mode) })
+	}
+}
+
+func testTierResults(t *testing.T, mode RoutingMode) {
+	st := newFakeStore()
+	st.integrations = []Integration{routerInst("west"), routerInst("east")}
+	for i := range st.integrations {
+		st.integrations[i].PluginID = "silo.requests.arr"
+		st.integrations[i].PluginConfig = map[string]any{configServiceKind: kindRadarr, configIs4K: i == 1}
+	}
+	st.routes = []Route{{ID: "fallback-movie", MediaType: MediaTypeMovie, Enabled: true, IsFallback: true,
+		HD: RouteDestination{IntegrationID: "west"}, UHD: RouteDestination{IntegrationID: "east"}}}
+	p := tierResultPlanner{resultPlanner{samplePlanner{variants: []*v1.FulfillmentVariant{
+		{Id: "standard", ResultId: "standard", Label: "Standard", Requestable: true, IsDefault: true, Attributes: &v1.FulfillmentAttributes{MaxHeight: 2159}},
+		{Id: "uhd", ResultId: "uhd", Label: "4K", Requestable: true, IsDefault: true, Attributes: &v1.FulfillmentAttributes{Height: 2160}},
+	}}}}
+	s := newTestService(st)
+	s.store = &previewActivationStore{fakeStore: st, settings: RoutingSettings{Mode: mode, PlanMovies: true}}
+	s.SetRouterProvider(resultProvider{groupingProvider{orderProvider{&fakeRouterProvider{}, p.samplePlanner}, p}})
+	s.SetEntitlementResolver(fixedCeiling{q: "720p"})
+	ctx := t.Context()
+	viewer := Viewer{UserID: 1, ProfileID: "viewer"}
+	hd, uhd := resultRef(st.integrations[0], "standard"), resultRef(st.integrations[1], "uhd")
+	grants := map[string]VersionRule{uhd: {Allowed: new(true), RequireApproval: new(true)}}
+	st.settings.VersionPolicy = &VersionPolicy{Results: grants}
+	offers := func() []VersionOffer {
+		t.Helper()
+		got, err := s.RequesterOptions(ctx, viewer, MediaTypeMovie, 550)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.Versions
+	}
+	st.settings.ForceDualQuality = true
+	if got := offers(); len(got) != 0 {
+		t.Errorf("forced pair offered without permission for Standard: %+v", got)
+	}
+	grants[hd] = VersionRule{Allowed: new(true)}
+	if got := offers(); len(got) != 2 || len(got[0].Includes) != 1 || !got[0].RequiresApproval || len(got[1].Includes) != 1 {
+		t.Errorf("forced pair lost a required companion or review: %+v", got)
+	}
+	st.integrations[0].Enabled = false
+	st.routes[0].HD = RouteDestination{}
+	if got := offers(); len(got) != 0 {
+		t.Errorf("offered half of a forced pair: %+v", got)
+	}
+	st.integrations[0].Enabled = true
+	st.routes[0].HD = RouteDestination{IntegrationID: "west"}
+	st.settings.ForceDualQuality = false
+	delete(grants, hd)
+	got := offers()
+	if len(got) != 1 || got[0].Selection != uhd || len(got[0].Includes) != 0 {
+		t.Fatalf("4K should be independently requestable: %+v", got)
+	}
+	input := fightClubInput
+	input.Intent = &CreateVersionIntent{Version: 2, Selection: uhd, Offer: got[0].Token}
+	req, err := s.CreateRequest(ctx, viewer, input)
+	if err != nil || req.Status != StatusPending {
+		t.Fatalf("4K selection: %+v, %v", req, err)
+	}
+	fc, err := s.newFulfillContext(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if jobs, _, err := s.planOrders(ctx, *req, fc); err != nil || len(jobs) != 1 || jobs[0].IntegrationID != "east" || jobs[0].Quality != Quality2160p {
+		t.Fatalf("wrong 4K order: %+v, %v", jobs, err)
 	}
 }
 

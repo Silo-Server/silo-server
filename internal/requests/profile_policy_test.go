@@ -1,6 +1,7 @@
 package requests
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"testing"
@@ -12,6 +13,7 @@ import (
 
 type roleRouter struct {
 	*optionPlanner
+	profileKey     string
 	dropFolderRole bool
 	replaceResult  bool
 	approverOnly   bool
@@ -25,11 +27,12 @@ func (r *roleRouter) DescribeConnection(ctx context.Context, req *v1.DescribeCon
 	if err != nil {
 		return nil, err
 	}
-	d.RequesterFields[0].Key = "preset"
+	key := cmp.Or(r.profileKey, "preset")
+	d.RequesterFields[0].Key = key
 	d.RequesterFields[1].Key = "shelf"
 	d.RequesterFields[1].Options[0].Label = "Private films"
 	d.RouteFields = []*v1.AdminFormField{d.RequesterFields[0]}
-	d.FieldRoles = map[string]string{"preset": fulfillment.FieldRoleProfile, "shelf": fulfillment.FieldRoleFolder}
+	d.FieldRoles = map[string]string{key: fulfillment.FieldRoleProfile, "shelf": fulfillment.FieldRoleFolder}
 	if r.approverOnly {
 		d.RequesterFields = d.RequesterFields[1:]
 	}
@@ -100,6 +103,39 @@ func TestDeclaredFieldRoles(t *testing.T) {
 	d, err = s.DescribeIntegration(ctx, routeAdmin, *in, MediaTypeMovie)
 	if err != nil || len(d.ProfileCatalogs) != 1 {
 		t.Fatalf("approver-only profile has no admin policy catalog: %v", err)
+	}
+}
+
+func TestProfilePolicyAfterProviderUpgrade(t *testing.T) {
+	for capability, key := range map[string]string{"arr": "quality_profile_id", "seerr": "profile_id"} {
+		t.Run(capability, func(t *testing.T) {
+			s, st, p := optionFixtureFor("silo.requests." + capability)
+			st.integrations, st.routes = st.integrations[:1], nil
+			in := &st.integrations[0]
+			in.CapabilityID = capability
+			in.RequestOptions = map[string]string{key: choiceRequester}
+			policy := ProfilePolicy{Source: profileSource(*in, p.version), Default: "9", Allowed: []string{"9"}}
+			in.ProfilePolicies = map[string]ProfilePolicy{"movie:regular": policy}
+
+			// The same downstream server now publishes results and field roles.
+			p.variants[0].ResultId = "original"
+			r := &roleRouter{optionPlanner: p, profileKey: key}
+			s.SetRouterProvider(resultProvider{groupingProvider{orderProvider{&fakeRouterProvider{}, p.samplePlanner}, r}})
+			ctx := t.Context()
+			desc, err := s.DescribeIntegration(ctx, routeAdmin, *in, MediaTypeMovie)
+			if err != nil || !desc.acceptsProfilePolicy("movie:regular", policy) {
+				t.Errorf("unchanged profile restriction cannot be saved: %v", err)
+			}
+			viewer := Viewer{UserID: 1, ProfileID: "viewer"}
+			offer, err := s.RequesterOptions(ctx, viewer, MediaTypeMovie, 550)
+			if err != nil || len(offer.Options) != 1 || !offer.Options[0].SingleProfile || offer.Options[0].Choices[0].Label != "Small" {
+				t.Errorf("lost the saved profile restriction: %+v, %v", offer.Options, err)
+			}
+			r.profileKey = "preset"
+			if _, err := s.RequesterOptions(ctx, viewer, MediaTypeMovie, 550); !errors.Is(err, errStaleOptions) {
+				t.Fatalf("profile policy transferred to a different field: %v", err)
+			}
+		})
 	}
 }
 
