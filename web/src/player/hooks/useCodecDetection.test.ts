@@ -125,6 +125,28 @@ it.each([
   },
 );
 
+it("uses an HDR answer that arrives after the deadline for the next player", async () => {
+  vi.useFakeTimers();
+  // A browser's first decoder query can take seconds while its GPU process starts.
+  const decodingInfo = ({ video }: MediaDecodingConfiguration) =>
+    video?.hdrMetadataType
+      ? new Promise((resolve) => setTimeout(() => resolve(supported), 1_500))
+      : Promise.resolve(supported);
+  vi.stubGlobal("navigator", { userAgent: "test", mediaCapabilities: { decodingInfo } });
+  void prewarmCodecDetection();
+  await vi.advanceTimersByTimeAsync(2_000);
+  const early = renderHook(useCodecDetection);
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(early.result.current.settled).toBe(true);
+  expect(early.result.current.hdrDetails.hdr10_max_frame_rate).toBe(24);
+  early.unmount();
+
+  await vi.advanceTimersByTimeAsync(2_000);
+  const next = renderHook(useCodecDetection);
+  expect(next.result.current.settled).toBe(true);
+  expect(next.result.current.hdrDetails.hdr10_max_frame_rate).toBe(60);
+});
+
 it("does not let a previous display overwrite the next player's HDR limits", async () => {
   const display = Object.assign(new EventTarget(), { matches: false });
   vi.stubGlobal("matchMedia", () => display);
