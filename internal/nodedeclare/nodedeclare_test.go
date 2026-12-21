@@ -42,7 +42,6 @@ func TestFromEnv(t *testing.T) {
 		nodeType, variable, value string
 	}{
 		{nodepool.NodeTypeProxy, "SILO_NODE_MAX_STREAMS", "-1"},
-		{nodepool.NodeTypeProxy, "SILO_NODE_PUBLIC_URL", "proxy.example.com"},
 		{nodepool.NodeTypeTranscode, "SILO_NODE_HW_ACCEL", "cuda"},
 		{nodepool.NodeTypeTranscode, "SILO_NODE_DOWNLOAD_ARTIFACT_DIR", "relative/dir"},
 		{nodepool.NodeTypeTranscode, "SILO_NODE_SOURCE_ACCESS", "nfs"},

@@ -785,6 +785,12 @@ func mergeStepArgs(sql, sourceID, canonicalID string) []any {
 	}
 }
 
+// mergedCustomTagsSQL is the custom tags of the rows dest and src together:
+// dest's, then src's that dest lacks. Tags are stored normalized, so they
+// compare exactly. A merge keeps both rows' tags so a tag that hides the
+// title from a profile survives it.
+const mergedCustomTagsSQL = `dest.custom_tags || ARRAY(SELECT unnest(src.custom_tags) EXCEPT SELECT unnest(dest.custom_tags))`
+
 var mediaItemMergeSteps = []mediaItemMergeStep{
 	// A provider ID is unique per (provider, provider_id, item_type), so the
 	// source row itself blocks inserting a copy for the canonical item. Move
@@ -810,6 +816,7 @@ var mediaItemMergeSteps = []mediaItemMergeStep{
 			    tmdb_id = COALESCE(NULLIF(dest.tmdb_id, ''), src.tmdb_id),
 			    tvdb_id = COALESCE(NULLIF(dest.tvdb_id, ''), src.tvdb_id),
 			    identity_chosen_at = GREATEST(dest.identity_chosen_at, src.identity_chosen_at),
+			    custom_tags = ` + mergedCustomTagsSQL + `,
 			    updated_at = NOW()
 			FROM media_items src
 			WHERE dest.content_id = $2 AND src.content_id = $1`},
@@ -838,6 +845,15 @@ var mediaItemMergeSteps = []mediaItemMergeStep{
 			    source_rank = LEAST(library_collection_items.source_rank, EXCLUDED.source_rank),
 			    updated_at = NOW()`},
 	{"delete source collection items", `DELETE FROM library_collection_items WHERE media_item_id = $1`},
+	{"merge custom overlay items", `
+			INSERT INTO custom_overlay_items (content_id, overlay_id, value, rank)
+			SELECT $2, overlay_id, value, rank
+			FROM custom_overlay_items
+			WHERE content_id = $1
+			ON CONFLICT (content_id, overlay_id) DO UPDATE
+			SET value = COALESCE(custom_overlay_items.value, EXCLUDED.value),
+			    rank  = LEAST(custom_overlay_items.rank, EXCLUDED.rank)`},
+	{"delete source custom overlay items", `DELETE FROM custom_overlay_items WHERE content_id = $1`},
 	{"merge personal collection items", `
 			INSERT INTO user_personal_collection_items (user_id, collection_id, media_item_id, sub_item_id, position, added_at)
 			SELECT user_id, collection_id, $2, sub_item_id, MIN(position), MIN(added_at)

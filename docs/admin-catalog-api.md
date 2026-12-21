@@ -34,6 +34,21 @@ concurrent additions and removals may change later pages. A missing configured
 local seed directory returns an empty listing; a missing explicitly browsed
 directory returns not found.
 
+## Catalog item lookup
+
+`POST /api/v2/admin/catalog/items/lookup` (`lookupAdminCatalogItems`) resolves
+up to 200 internal or external references (`content_id`, `imdb_id`, `tvdb_id`,
+or `tmdb_id` with `type` `movie` or `series`) in request order, optionally
+scoped to `library_id`. Each title appears once, at its first match. If several
+references identify the same title, the result positions can differ from the
+request positions. Unresolved or ambiguous references are returned in
+`unmatched` correlated by zero-based request `index`. `include_people` and
+`include_file_paths` follow the same rules as `listAdminCatalogItems`
+(`include_file_paths` requires a login session, an unscoped key, or
+`admin:catalog:paths`). Admitted to `admin:monitor:read` and
+`admin:catalog:paths`, and advertised by `item_lookup` and
+`item_lookup_max_items` on `GET /api/v2/admin/catalog/capabilities`.
+
 ## Catalog item listing
 
 `GET /api/v2/admin/catalog/items` (`listAdminCatalogItems`) lets an administrator,
@@ -156,8 +171,10 @@ that rule, `item_metadata_reset`, true when
 `POST /api/v2/admin/items/{id}/refresh-metadata` accepts `mode: "reset"`,
 `metadata_listing`, true when `GET /api/v2/admin/metadata/items` is served,
 `image_slot_locks`, true when `locked_fields` takes one lock per image and an
-image pick locks only that image, and `episode_stills`, true when an episode's
-image list offers stills and an upload accepts `type: "still"`.
+image pick locks only that image, `episode_stills`, true when an episode's
+image list offers stills and an upload accepts `type: "still"`, and
+`custom_tags`, true when the metadata update accepts `custom_tags` and
+`GET /api/v2/catalog/custom-tags` is served.
 
 ## Metadata item listing
 
@@ -502,7 +519,10 @@ dates. `null` on any other field preserves its value. Explicit empty strings,
 zeroes, and empty arrays remain edits. An air timezone must be empty or a valid
 IANA timezone. A date must be a `YYYY-MM-DD` calendar date; any other string,
 an empty one included, is `422 validation_failed` at that member and nothing is
-written. `imdb_id`, `tmdb_id` and `tvdb_id` are stored trimmed, an IMDb ID in
+written. `custom_tags` replaces a movie's or series' custom tags
+([catalog-api.md](catalog-api.md#custom-tags)); for a season, an episode or
+another item type it is `422 validation_failed` at `body.custom_tags`, and
+nothing is written. `imdb_id`, `tmdb_id` and `tvdb_id` are stored trimmed, an IMDb ID in
 lowercase, and a TMDB ID without the slug of a TMDB URL (`550-fight-club` saves as
 `550`). An empty string clears the ID. Any other value that isn't an IMDb title ID
 (`tt` and 7 to 10 digits) or a positive TMDB or TVDB number is

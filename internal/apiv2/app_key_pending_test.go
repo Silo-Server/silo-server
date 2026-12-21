@@ -2,12 +2,16 @@ package apiv2
 
 import (
 	"context"
+	"crypto/mlkem"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/Silo-Server/silo-server/internal/api/handlers"
+	"github.com/Silo-Server/silo-server/internal/appkeys"
 	"github.com/Silo-Server/silo-server/internal/auth"
+	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -61,6 +65,8 @@ func keyCreatingRoutes() []struct{ method, path, body string } {
 // an administrator account with a single unprotected profile; with several
 // profiles, or a PIN, an administrator names the main profile like anyone.
 func TestKeyCreatingRoutesNeedVerifiedMainProfile(t *testing.T) {
+	keys := &fakeAppKeys{}
+	h := NewHandler(appKeyDeps(keys))
 	routes := keyCreatingRoutes()
 	locked := with(bearer(householdToken), "X-Profile-Id", "p-primary-locked")
 	for _, tc := range []struct {
@@ -81,8 +87,8 @@ func TestKeyCreatingRoutesNeedVerifiedMainProfile(t *testing.T) {
 	} {
 		for _, route := range routes {
 			t.Run(tc.name+" "+route.path, func(t *testing.T) {
-				keys := &fakeAppKeys{enabled: true, households: tc.households, err: auth.ErrPersonKeyConflict, pendingErr: auth.ErrPersonKeyConflict}
-				rec := do(t, NewHandler(appKeyDeps(keys)), route.method, Prefix+route.path, route.body, tc.headers)
+				*keys = fakeAppKeys{enabled: true, households: tc.households, err: auth.ErrPersonKeyConflict, pendingErr: auth.ErrPersonKeyConflict}
+				rec := do(t, h, route.method, Prefix+route.path, route.body, tc.headers)
 				if tc.refused != nil {
 					requireProblem(t, rec, *tc.refused)
 					if keys.calls != 0 {
@@ -104,11 +110,13 @@ func TestKeyCreatingRoutesNeedVerifiedMainProfile(t *testing.T) {
 // and then be refused anyway.
 func TestKeyCreatingRoutesRefuseTheSessionBeforeTheProfile(t *testing.T) {
 	secondary := with(bearer(householdToken), "X-Profile-Id", "p-kid")
+	keys := &fakeAppKeys{enabled: true, manageErr: auth.ErrSessionNotAllowed}
+	h := NewHandler(appKeyDeps(keys))
 	for _, route := range keyCreatingRoutes() {
 		t.Run(route.path, func(t *testing.T) {
-			keys := &fakeAppKeys{enabled: true, manageErr: auth.ErrSessionNotAllowed}
+			keys.calls = 0
 			for _, headers := range []map[string]string{secondary, bearer(householdToken)} {
-				requireProblem(t, do(t, NewHandler(appKeyDeps(keys)), route.method, Prefix+route.path, route.body, headers), TypePermissionDenied)
+				requireProblem(t, do(t, h, route.method, Prefix+route.path, route.body, headers), TypePermissionDenied)
 			}
 			if keys.calls != 0 {
 				t.Fatal("the service ran for a refused session")
@@ -123,16 +131,31 @@ func TestKeyCreatingRoutesRefuseTheSessionBeforeTheProfile(t *testing.T) {
 // operation that finds the profile changed answers
 // profile_verification_required, and the app verifies the profile again.
 func TestKeyCreatingRoutesPassTheCheckedProfile(t *testing.T) {
+	reply, err := mlkem.GenerateKey768()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Enrollment seals a reply after the profile check succeeds.
+	enrolled := &handlers.AppKeyAnswer{Result: &auth.KeySignInResult{
+		Status: appkeys.ReplySignedIn, User: &models.User{ID: 2},
+		DeviceID: "0c5f1a52-7e0c-4f0e-9f43-2f1f6f0c7d11",
+		ReplyKey: reply.EncapsulationKey(), Challenge: make([]byte, appkeys.ChallengeSize),
+	}}
+	keys := &fakeAppKeys{}
+	h := NewHandler(appKeyDeps(keys))
 	verified := with(with(bearer(householdToken), "X-Profile-Id", "p-primary-locked"), "X-Profile-Token", "ptok")
 	for _, route := range keyCreatingRoutes() {
 		t.Run(route.path, func(t *testing.T) {
-			keys := &fakeAppKeys{enabled: true, err: auth.ErrActingProfileChanged, pendingErr: auth.ErrActingProfileChanged, appCodeErr: auth.ErrActingProfileChanged}
-			requireProblem(t, do(t, NewHandler(appKeyDeps(keys)), route.method, Prefix+route.path, route.body, verified), TypeProfileVerificationRequired)
+			*keys = fakeAppKeys{enabled: true, err: auth.ErrActingProfileChanged, pendingErr: auth.ErrActingProfileChanged, appCodeErr: auth.ErrActingProfileChanged}
+			requireProblem(t, do(t, h, route.method, Prefix+route.path, route.body, verified), TypeProfileVerificationRequired)
 			if keys.acting.ID != "p-primary-locked" {
 				t.Fatalf("the operation got profile %q, want the one the route checked", keys.acting.ID)
 			}
-			keys = &fakeAppKeys{enabled: true, acting: auth.ActingProfile{ID: "unset"}}
-			do(t, NewHandler(appKeyDeps(keys)), route.method, Prefix+route.path, route.body, bearer(adminToken))
+			*keys = fakeAppKeys{enabled: true, acting: auth.ActingProfile{ID: "unset"}, answer: enrolled}
+			rec := do(t, h, route.method, Prefix+route.path, route.body, bearer(adminToken))
+			if rec.Code != http.StatusOK && rec.Code != http.StatusNoContent {
+				t.Fatalf("with no profile named: %d %s", rec.Code, rec.Body)
+			}
 			if keys.calls != 1 || keys.acting != (auth.ActingProfile{}) {
 				t.Fatalf("with no profile named: calls %d, profile %+v", keys.calls, keys.acting)
 			}
@@ -170,11 +193,13 @@ func TestPendingKeyRoutesRefusals(t *testing.T) {
 		{method: http.MethodPost, path: pendingKeyPath + "/approve", body: `{}`},
 		{method: http.MethodPost, path: pendingKeyPath + "/deny", body: `{}`},
 	}
+	keys := &fakeAppKeys{}
+	h := NewHandler(appKeyDeps(keys))
 	for _, route := range routes {
 		for _, token := range []string{apiKeyToken, impersonatedToken, remotePlaybackToken} {
 			t.Run(token+" "+route.method+" "+route.path, func(t *testing.T) {
-				keys := &fakeAppKeys{enabled: true}
-				requireProblem(t, do(t, NewHandler(appKeyDeps(keys)), route.method, Prefix+route.path, route.body, bearer(token)), TypePermissionDenied)
+				*keys = fakeAppKeys{enabled: true}
+				requireProblem(t, do(t, h, route.method, Prefix+route.path, route.body, bearer(token)), TypePermissionDenied)
 				if keys.calls != 0 {
 					t.Fatal("service ran")
 				}
@@ -192,8 +217,8 @@ func TestPendingKeyRoutesRefusals(t *testing.T) {
 				continue
 			}
 			t.Run(tc.err.Error()+" "+route.method+" "+route.path, func(t *testing.T) {
-				keys := &fakeAppKeys{enabled: true, pendingErr: tc.err}
-				requireProblem(t, do(t, NewHandler(appKeyDeps(keys)), route.method, Prefix+route.path, route.body, mainProfile(adminToken)), tc.want)
+				*keys = fakeAppKeys{enabled: true, pendingErr: tc.err}
+				requireProblem(t, do(t, h, route.method, Prefix+route.path, route.body, mainProfile(adminToken)), tc.want)
 			})
 		}
 	}

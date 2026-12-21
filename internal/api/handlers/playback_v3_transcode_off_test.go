@@ -88,7 +88,47 @@ func TestStartV3TranscodingOffPlaysAnotherVersion(t *testing.T) {
 			if refused.Terminal == nil || refused.Terminal.Reason != playback.TerminalTranscodingDisabledV3 {
 				t.Fatalf("start without another version = %+v; want terminal %s", refused, playback.TerminalTranscodingDisabledV3)
 			}
+			// An unprobed alternate's retryable failure must not mask the
+			// requested version's non-retryable refusal.
+			alternate.CodecVideo = ""
+			alternate.VideoTracks = nil
+			refused = start(source, alternate)
+			if refused.Terminal == nil || refused.Terminal.Reason != playback.TerminalTranscodingDisabledV3 || refused.Terminal.Retryable {
+				t.Fatalf("start with an unprobed alternate = %+v; want non-retryable %s", refused.Terminal, playback.TerminalTranscodingDisabledV3)
+			}
 		})
+	}
+}
+
+// After the lower copy fails, report why the requested file cannot serve 720p.
+func TestStartV3LowerVersionCannotServeQuality(t *testing.T) {
+	source := uhdSourceFileV3(t)
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: source})
+	// Missing metadata on the lower copy must not hide a missing converter.
+	alternate := lowerAlternateFileV3(source)
+	alternate.CodecVideo = ""
+	alternate.VideoTracks = nil
+	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{
+		source.ContentID: {source, alternate},
+	}}
+	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{
+		"allow_4k_transcode": "true", config.PlaybackPreferLowerVersionTranscodeSettingKey: "true",
+	}}
+	handler.PlaybackConfig = playbackTestConfig("", "")
+	presetLocalRegistryV3(handler, playback.NewTransformationRegistryV3(nil))
+	handler.ItemAccess = allowAllPlaybackItemAccess{}
+	request := v3HandlerStartRequest()
+	request.QualityPreference = "720p"
+	request.ClientPlaybackContext.Deliveries[playback.DeliveryClassHLSV3] = playback.DeliveryCapabilityV3{
+		Enabled: true, SupportedOnDevice: true, Containers: []string{"hls"},
+		VideoCodecs: []string{"h264"}, AudioDecodeCodecs: []string{"aac"},
+	}
+	response, err := handler.startPlaybackV2ForTest(t, request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if response.Terminal == nil || response.Terminal.Reason != "conversion_tool_unavailable" || !response.Terminal.Retryable {
+		t.Fatalf("terminal = %+v, want retryable conversion_tool_unavailable", response.Terminal)
 	}
 }
 

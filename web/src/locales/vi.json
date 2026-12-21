@@ -2768,7 +2768,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "Làm mờ hình thu nhỏ của tập cho đến khi bạn bắt đầu xem, để hình ảnh không tiết lộ nội dung."
+      "value": "Làm mờ hình thu nhỏ của tập cho đến khi bạn bắt đầu xem."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2792,7 +2792,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "Ngôn ngữ dự phòng Silo ưu tiên cho tiêu đề, mô tả và ảnh minh họa."
+      "value": "Ngôn ngữ ưu tiên cho tiêu đề, mô tả và ảnh minh họa khi có."
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2822,7 +2822,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "Hiển thị độ tuổi người xem tối thiểu được khuyến nghị từ một dịch vụ tư vấn, như Common Sense Media, trên trang chi tiết mục."
+      "value": "Hiển thị độ tuổi người xem được khuyến nghị trên trang nội dung. Không giới hạn việc phát."
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -2942,7 +2942,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "Hiển thị phần Sách nói trong thanh điều hướng."
+      "value": "Hiển thị thư viện sách nói trong thanh điều hướng."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -3935,6 +3935,18 @@
       "value": "Số tập trên phim bộ chưa xem"
     }
   ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "Tùy chọn riêng cho từng hồ sơ, ghi đè huy hiệu áp phích tùy chỉnh do máy chủ xác định."
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "Huy hiệu áp phích tùy chỉnh"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -4332,7 +4344,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Phát tập tiếp theo"
+      "value": "Phát mục tiếp theo"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -69866,6 +69878,152 @@
       "value": "Màu sắc"
     }
   ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "Xóa"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "Thao tác này xóa lớp phủ tùy chỉnh và các huy hiệu đã gán của nó khỏi mọi thẻ. Hình ảnh đã tải lên vẫn nằm trong thư viện hình ảnh."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "Xóa “"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”?"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 0,
+      "value": "Xóa "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 0,
+      "value": "Quản lý huy hiệu áp phích tùy chỉnh được xác định qua API v2 bằng khóa API "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "admin:overlays"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", dựa trên danh sách nội dung cụ thể hoặc bộ sưu tập và thường được các công cụ bên ngoài như Kometa giữ đồng bộ."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "Chưa có lớp phủ tùy chỉnh nào. Hãy xác định chúng qua API v2 hoặc kết nối công cụ lớp phủ bên thứ ba bằng khóa API admin:overlays."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "Không thể xóa lớp phủ tùy chỉnh."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "Không thể cập nhật lớp phủ tùy chỉnh."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "Lớp phủ tùy chỉnh"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "Đang tải lớp phủ tùy chỉnh…"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "API · Mục cụ thể"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "API · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "Bộ sưu tập"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "Bộ sưu tập nguồn đã bị xóa."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " nội dung"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " nội dung"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.appearance.loading": [
     {
       "type": 0,
@@ -77732,6 +77890,44 @@
       "value": "Bỏ qua tiến độ dưới mức này."
     }
   ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "Đơn vị"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "phút kể từ khi bắt đầu phát"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "phút kể từ khi bắt đầu phát"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% thời lượng"
+    }
+  ],
   "web.admin.settings.providers.clear": [
     {
       "type": 0,
@@ -83801,7 +83997,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "Hiển thị trong Tiếp tục xem sau khi xem (%)"
+      "value": "Hiển thị trong Tiếp tục xem sau"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [
@@ -102176,6 +102372,24 @@
       "value": "server"
     }
   ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "Đã sao chép địa chỉ"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "Không thể sao chép địa chỉ. Chọn địa chỉ và sao chép thủ công."
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "Trên iPhone, iPad hoặc Mac, chọn Đăng nhập bằng mã trong Silo. Nếu bạn đang dùng chính thiết bị này, hãy dán địa chỉ máy chủ và mã."
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -102186,6 +102400,12 @@
     {
       "type": 0,
       "value": "Đã sao chép mã"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "Sao chép địa chỉ"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -102222,6 +102442,18 @@
     {
       "type": 0,
       "value": "Nhập mã thủ công"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "Nhập địa chỉ máy chủ và mã trong Silo để tạo tài khoản. Bất kỳ ai có mã này đều có thể tham gia thay bạn. Hãy giữ bí mật mã này."
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "Nhập địa chỉ máy chủ và mã trong Silo để đăng nhập. Bất kỳ ai có mã này đều có thể đăng nhập vào tài khoản này. Hãy giữ bí mật mã này."
     }
   ],
   "web.auth.appCode.noScanCode": [
@@ -133481,6 +133713,12 @@
       "value": "Thêm quốc gia…"
     }
   ],
+  "web.item.editMetadata.addCustomTag": [
+    {
+      "type": 0,
+      "value": "Thêm thẻ…"
+    }
+  ],
   "web.item.editMetadata.addGenre": [
     {
       "type": 0,
@@ -133527,6 +133765,18 @@
     {
       "type": 0,
       "value": "Quốc gia"
+    }
+  ],
+  "web.item.editMetadata.customTags": [
+    {
+      "type": 0,
+      "value": "Thẻ tùy chỉnh"
+    }
+  ],
+  "web.item.editMetadata.customTagsHint": [
+    {
+      "type": 0,
+      "value": "Nhãn do bạn tự đặt. Làm mới siêu dữ liệu không bao giờ thay đổi chúng, và hồ sơ có thể ẩn các tựa mang các nhãn này."
     }
   ],
   "web.item.editMetadata.episodeNumber": [
@@ -141997,6 +142247,12 @@
       "value": "Không thể cho phép các nội dung của bộ sưu tập"
     }
   ],
+  "web.profiles.allowances.hiddenByTag": [
+    {
+      "type": 0,
+      "value": "Bị ẩn do một thẻ"
+    }
+  ],
   "web.profiles.allowances.noLibraryAccess": [
     {
       "type": 0,
@@ -142743,6 +142999,24 @@
       "value": "Cấu hình bộ nhớ S3 riêng tư cho ảnh đại diện để bật ảnh đại diện hồ sơ tải lên."
     }
   ],
+  "web.profiles.excludedTags.hint": [
+    {
+      "type": 0,
+      "value": "Hồ sơ này không thể xem hoặc phát các tựa mang bất kỳ thẻ tùy chỉnh nào trong số này."
+    }
+  ],
+  "web.profiles.excludedTags.required": [
+    {
+      "type": 0,
+      "value": "Chọn ít nhất một thẻ."
+    }
+  ],
+  "web.profiles.excludedTags.title": [
+    {
+      "type": 0,
+      "value": "Ẩn các tựa có thẻ"
+    }
+  ],
   "web.profiles.helpers.access.advisoryAgeMax": [
     {
       "type": 0,
@@ -142777,6 +143051,48 @@
     {
       "type": 0,
       "value": "Mọi chất lượng"
+    }
+  ],
+  "web.profiles.helpers.access.hiddenTags": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ẩn "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " thẻ"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ẩn "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " thẻ"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.helpers.access.libraries": [
@@ -153923,6 +154239,12 @@
     {
       "type": 0,
       "value": "Năm"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "Tùy chỉnh"
     }
   ],
   "web.settings.overlays.category.metadata.description": [

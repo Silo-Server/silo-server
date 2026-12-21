@@ -31,7 +31,12 @@ serves as External. The key matches case-insensitively; any other key returns
 built from configuration alone, so routes that need further dependencies, such
 as `GET /Persons/{name}` and `POST /Library/Media/Updated`, are not in it.
 `internal/jellycompat/router.go`
-owns registration; the native `/api/v2` contract is separate.
+owns registration; the native `/api/v2` contract is separate. Unmatched
+`/api/v2/*` requests arriving on the Jellyfin compatibility listener answer
+`404` with an `application/problem+json` body whose `type` is
+`https://siloserver.org/docs/api/v2/problems/jellyfin_compat_endpoint` so
+first-party Silo apps can direct users to the main Silo server address rather
+than treating the response as a v1-only server.
 
 ## Users and avatars
 

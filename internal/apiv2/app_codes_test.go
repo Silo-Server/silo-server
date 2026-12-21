@@ -13,6 +13,11 @@ import (
 // app create a new key. Apps tell them apart by errors[0].code and location,
 // never by the detail, so each cause is pinned here.
 func TestAppCodeConflictCauses(t *testing.T) {
+	keys := &fakeAppKeys{}
+	invites := fixtureInvitations()
+	deps := appKeyDeps(keys)
+	deps.Invitations = invites
+	h := NewHandler(deps)
 	redeemBody := `{"person_key":"` + testPersonKey + `","message":{"kid":"zT321tSgcB7emUH9k0B0oA","payload":"eyJ9","sig":"c2ln","device_sig":"c2ln"}}`
 	for _, tc := range []struct {
 		name, path, body       string
@@ -31,11 +36,10 @@ func TestAppCodeConflictCauses(t *testing.T) {
 			invitationErr: &auth.NameTakenError{Field: "email"}, code: codeDuplicate, location: "body.email"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			deps := appKeyDeps(&fakeAppKeys{enabled: true, err: tc.keysErr})
-			invites := fixtureInvitations()
+			*keys = fakeAppKeys{enabled: true, err: tc.keysErr}
+			*invites = *fixtureInvitations()
 			invites.appCodeErr = tc.invitationErr
-			deps.Invitations = invites
-			p := requireProblem(t, do(t, NewHandler(deps), http.MethodPost, Prefix+tc.path, tc.body, nil), TypeConflict)
+			p := requireProblem(t, do(t, h, http.MethodPost, Prefix+tc.path, tc.body, nil), TypeConflict)
 			if len(p.Errors) != 1 || p.Errors[0].Code != tc.code || p.Errors[0].Location != tc.location {
 				t.Fatalf("errors = %+v, want %s at %s", p.Errors, tc.code, tc.location)
 			}

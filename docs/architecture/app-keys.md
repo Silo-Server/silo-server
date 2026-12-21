@@ -2428,9 +2428,11 @@ revision, and the pool-level profile update the avatar routes use, both take
 it before the profile row. A profile delete takes it too, and then locks the
 account row before the profile row. An administrator's change of the account's
 username takes it before the account row, since it may rename the main
-profile. A writer that does not take that lock locks the account row before
-any profile row, the set's own order: approving a device sign-in, an allowance
-change, and creating an API key for a profile. Deleting an account takes the
+profile. An allowance change takes the preference-settings lock before the
+account row so a profile save can finish advancing the account's access
+revision while it holds the manager's profile row. Approving a device sign-in
+and creating an API key for a profile both lock the account row before any
+profile row without taking the preference-settings lock. Deleting an account takes the
 preference-settings lock before the account row at both deletion sites, so a
 set and an account deletion run one after the other rather than deadlocking.
 The set still starts over when PostgreSQL aborts it as a deadlock victim, as a

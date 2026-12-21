@@ -2735,7 +2735,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "Buramkan thumbnail episode hingga Anda mulai menontonnya, agar gambarnya tidak membocorkan cerita."
+      "value": "Buramkan thumbnail episode hingga Anda mulai menontonnya."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2759,7 +2759,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "Bahasa cadangan yang diutamakan Silo untuk judul, deskripsi, dan artwork."
+      "value": "Bahasa yang diutamakan untuk judul, deskripsi, dan artwork jika tersedia."
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2789,7 +2789,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "Tampilkan usia minimum penonton yang disarankan dari layanan panduan, seperti Common Sense Media, di detail item."
+      "value": "Tampilkan usia penonton yang disarankan di halaman judul. Tidak membatasi pemutaran."
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -2909,7 +2909,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "Tampilkan bagian Buku audio di navigasi."
+      "value": "Tampilkan perpustakaan buku audio di navigasi."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -3902,6 +3902,18 @@
       "value": "Jumlah episode pada serial yang belum ditonton"
     }
   ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "Penggantian per profil untuk lencana poster kustom yang ditentukan server."
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "Lencana poster kustom"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -4299,7 +4311,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Putar episode berikutnya"
+      "value": "Putar berikutnya"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -62475,6 +62487,141 @@
       "value": "Warna"
     }
   ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "Hapus"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "Tindakan ini menghapus overlay kustom beserta penetapan lencananya dari semua kartu. Gambar yang diunggah tetap ada di perpustakaan gambar."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "Hapus “"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”?"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 0,
+      "value": "Hapus "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 0,
+      "value": "Kelola lencana poster kustom yang ditentukan melalui API v2 dengan kunci API "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "admin:overlays"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", didukung oleh daftar judul eksplisit atau koleksi, dan sering kali disinkronkan oleh alat eksternal seperti Kometa."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "Belum ada overlay kustom. Tentukan melalui API v2 atau hubungkan alat overlay pihak ketiga dengan kunci API admin:overlays."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "Gagal menghapus overlay kustom."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "Gagal memperbarui overlay kustom."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "Overlay kustom"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "Memuat overlay kustom…"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "API · Item eksplisit"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "API · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "Koleksi"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "Koleksi pendukung telah dihapus."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " judul"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.appearance.loading": [
     {
       "type": 0,
@@ -70173,6 +70320,36 @@
       "value": "Progres di bawah nilai ini diabaikan."
     }
   ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "Satuan"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "menit pemutaran"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% dari durasi"
+    }
+  ],
   "web.admin.settings.providers.clear": [
     {
       "type": 0,
@@ -76151,7 +76328,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "Tampilkan di Lanjutkan menonton setelah (%)"
+      "value": "Tampilkan di Lanjutkan menonton setelah"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [
@@ -93283,6 +93460,24 @@
       "value": "server"
     }
   ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "Alamat disalin"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat menyalin alamat. Pilih alamat itu dan salin secara manual."
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "Di iPhone, iPad, atau Mac, pilih “Masuk dengan kode” di Silo. Jika Anda menggunakan perangkat yang sama, tempel alamat server dan kode."
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -93293,6 +93488,12 @@
     {
       "type": 0,
       "value": "Kode disalin"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "Salin alamat"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -93329,6 +93530,18 @@
     {
       "type": 0,
       "value": "Masukkan kode secara manual"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "Masukkan alamat server dan kode di Silo untuk membuat akun Anda. Siapa pun yang memiliki kode ini dapat bergabung sebagai Anda. Jaga kerahasiaannya."
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "Masukkan alamat server dan kode di Silo untuk masuk. Siapa pun yang memiliki kode ini dapat masuk ke akun ini. Jaga kerahasiaannya."
     }
   ],
   "web.auth.appCode.noScanCode": [
@@ -121766,6 +121979,12 @@
       "value": "Tambahkan negara…"
     }
   ],
+  "web.item.editMetadata.addCustomTag": [
+    {
+      "type": 0,
+      "value": "Tambahkan tag…"
+    }
+  ],
   "web.item.editMetadata.addGenre": [
     {
       "type": 0,
@@ -121812,6 +122031,18 @@
     {
       "type": 0,
       "value": "Negara"
+    }
+  ],
+  "web.item.editMetadata.customTags": [
+    {
+      "type": 0,
+      "value": "Tag kustom"
+    }
+  ],
+  "web.item.editMetadata.customTagsHint": [
+    {
+      "type": 0,
+      "value": "Label buatan Anda sendiri. Pembaruan metadata tidak pernah mengubahnya, dan profil dapat menyembunyikan judul yang memiliki tag ini."
     }
   ],
   "web.item.editMetadata.episodeNumber": [
@@ -129688,6 +129919,12 @@
       "value": "Gagal mengizinkan judul di koleksi"
     }
   ],
+  "web.profiles.allowances.hiddenByTag": [
+    {
+      "type": 0,
+      "value": "Disembunyikan oleh tag"
+    }
+  ],
   "web.profiles.allowances.noLibraryAccess": [
     {
       "type": 0,
@@ -130358,6 +130595,24 @@
       "value": "Konfigurasikan penyimpanan avatar S3 privat untuk mengaktifkan avatar profil yang diunggah."
     }
   ],
+  "web.profiles.excludedTags.hint": [
+    {
+      "type": 0,
+      "value": "Profil ini tidak dapat melihat atau memutar judul yang memiliki salah satu tag kustom ini."
+    }
+  ],
+  "web.profiles.excludedTags.required": [
+    {
+      "type": 0,
+      "value": "Pilih setidaknya satu tag."
+    }
+  ],
+  "web.profiles.excludedTags.title": [
+    {
+      "type": 0,
+      "value": "Sembunyikan judul dengan tag"
+    }
+  ],
   "web.profiles.helpers.access.advisoryAgeMax": [
     {
       "type": 0,
@@ -130392,6 +130647,32 @@
     {
       "type": 0,
       "value": "Kualitas apa pun"
+    }
+  ],
+  "web.profiles.helpers.access.hiddenTags": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Menyembunyikan "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " tag"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.helpers.access.libraries": [
@@ -141018,6 +141299,12 @@
     {
       "type": 0,
       "value": "Tahun"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "Kustom"
     }
   ],
   "web.settings.overlays.category.metadata.description": [

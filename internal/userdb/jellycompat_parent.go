@@ -8,26 +8,24 @@ import (
 )
 
 func (s *SQLiteUserStore) ApplyJellycompatParent(ctx context.Context, profileID string, edit userstore.JellycompatParentEdit) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
+	if edit.Played && len(edit.Targets) > 0 {
+		return s.withPlaybackWrite(ctx, func(tx preferenceSettingsExecutor, writtenAt time.Time) error {
+			if _, err := markWatchedBatchTx(ctx, tx, profileID, edit.Targets, edit.History, writtenAt, nil); err != nil {
+				return err
+			}
+			return setJellycompatFavorite(ctx, tx, profileID, edit.MediaItemID, edit.IsFavorite)
+		})
 	}
-	defer func() { _ = tx.Rollback() }()
-	if edit.Played {
-		if _, err := markWatchedBatchTx(ctx, tx, profileID, edit.Targets, edit.History); err != nil {
-			return err
+	return s.withImmediateSettingsTransaction(ctx, func(tx preferenceSettingsExecutor) error {
+		if len(edit.Targets) > 0 {
+			ids := make([]string, 0, len(edit.Targets))
+			for _, target := range edit.Targets {
+				ids = append(ids, target.MediaItemID)
+			}
+			if err := clearWatchedState(ctx, tx, profileID, ids, time.Now().UTC()); err != nil {
+				return err
+			}
 		}
-	} else if len(edit.Targets) > 0 {
-		ids := make([]string, 0, len(edit.Targets))
-		for _, target := range edit.Targets {
-			ids = append(ids, target.MediaItemID)
-		}
-		if err := clearWatchedState(ctx, tx, profileID, ids, time.Now().UTC()); err != nil {
-			return err
-		}
-	}
-	if err := setJellycompatFavorite(ctx, tx, profileID, edit.MediaItemID, edit.IsFavorite); err != nil {
-		return err
-	}
-	return tx.Commit()
+		return setJellycompatFavorite(ctx, tx, profileID, edit.MediaItemID, edit.IsFavorite)
+	})
 }

@@ -107,6 +107,39 @@ describe("ItemGrid scroll anchoring", () => {
     expect(onTopRowChange).toHaveBeenLastCalledWith(40, 41);
   });
 
+  // A notice pinned above the grid once it has mounted (a page that couldn't
+  // load) covers its first row, so the top row is the one below the notice.
+  it("measures a sticky notice that appears after the grid mounts", () => {
+    const gridRef = createRef<ItemGridHandle>();
+    const onTopRowChange = vi.fn();
+    const { rerender } = render(
+      <ItemGrid
+        items={items}
+        gridRef={gridRef}
+        onTopRowChange={onTopRowChange}
+        stickyInsetKey={false}
+      />,
+    );
+    act(() => gridRef.current?.scrollToItem(40));
+    expect(onTopRowChange).toHaveBeenLastCalledWith(40, 41);
+
+    const notice = document.createElement("div");
+    notice.setAttribute("data-sticky-header", "");
+    notice.style.position = "sticky";
+    notice.style.top = "0px";
+    // Its own rect: the suite's getBoundingClientRect spy is shared by every element.
+    notice.getBoundingClientRect = () => ({ top: 0, height: 340 }) as DOMRect;
+    document.body.append(notice);
+    try {
+      rerender(
+        <ItemGrid items={items} gridRef={gridRef} onTopRowChange={onTopRowChange} stickyInsetKey />,
+      );
+      expect(onTopRowChange).toHaveBeenLastCalledWith(42, 43);
+    } finally {
+      notice.remove();
+    }
+  });
+
   it("keeps the visible row when a windowed page arrives while scrolled", () => {
     const pages = new Map([[0, items.slice(0, 100)]]);
     const props = {

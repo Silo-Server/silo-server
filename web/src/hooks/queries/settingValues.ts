@@ -704,6 +704,7 @@ export type SettingsCapabilities = Pick<
       | "supports_idempotent_writes"
       | "supports_atomic_shortcuts"
       | "supports_device_rename"
+      | "supports_custom_overlays"
     >
   >;
 

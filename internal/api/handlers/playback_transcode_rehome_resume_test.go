@@ -100,7 +100,7 @@ func newPlannedMoveFixture(t *testing.T, nodes []*nodepool.Node, resume bool) *r
 		cfg.Routing.RemuxExecution = config.PlaybackExecutionWorkerOnly
 		return cfg
 	}
-	card, _ := verifiedStreamCardFromToken(f.token, f.session.ID, f.handler.JWTSecret)
+	card, _ := verifiedStreamCard(nil, f.token, f.session.ID, f.handler.JWTSecret)
 	card.PlayMethod, card.CopyFMP4RecipeVersion = streamtoken.PlayMethodCopyFMP4Transcode, playback.CopyFMP4RecipeVersion
 	card.SourceVideoCodec, card.TargetCodecVideo, card.TargetCodecAudio = "h264", "copy", "copy"
 	timeline := plannedMoveTimeline

@@ -40,6 +40,7 @@ All paths below are absolute. Errors are RFC 9457 problem documents; a rejected 
 | `getSettingValue`                        | `GET /api/v2/settings/values/{key}`                  |
 | `updateSettingValue`                     | `PUT /api/v2/settings/values/{key}`                  |
 | `deleteSettingValue`                     | `DELETE /api/v2/settings/values/{key}`               |
+| `updateSettingValues`                    | `PUT /api/v2/settings/values/batch`                  |
 
 The admin projection is not part of the settings
 section; it has its own operations, `listAdminUserSettingValues` (`GET /api/v2/admin/users/{id}/settings/values`),
@@ -57,10 +58,10 @@ with `Cache-Control: private, no-cache`. It does not answer a conditional `If-No
 with `304`, so a client compares the `ETag` (or the capability document's `contract_etag`)
 itself and re-fetches.
 
-`GET /api/v2/settings/contract/capabilities` returns eleven settings-specific members plus the
-common `revision`, `state` and `allowed` fields. The previous numeric `revision` is now
-`manifest_revision`; string `revision` identifies the complete authorized capability document.
-All fourteen fields are present, and `scopes` and `client_families` are never null. This capability
+`GET /api/v2/settings/contract/capabilities` reports settings features alongside the
+common `revision`, `state` and `allowed` fields. The numeric `manifest_revision` identifies
+the settings manifest. The string `revision` identifies the complete authorized capability
+document. The `scopes` and `client_families` arrays are never null. This capability
 read supports `ETag` and `If-None-Match` revalidation with `Cache-Control: private, no-cache`;
 a matching authorized representation returns a bodyless `304`.
 
@@ -86,6 +87,7 @@ is illustrative):
     "web"
   ],
   "supports_batched_effective": true,
+  "supports_batched_writes": true,
   "supports_idempotent_writes": true,
   "supports_atomic_shortcuts": true,
   "supports_device_rename": true,
@@ -99,13 +101,14 @@ gates the shortcut editor on `supports_atomic_shortcuts`. Read `supports_idempot
 care: no settings write declares `X-Silo-Mutation-Id` (see "Writes have no mutation id" below),
 so a client must not rely on replay semantics while the flag is `true`. The web client masks the
 flag to `false` for exactly this reason. `supports_overlay_images` says the server keeps the card overlay image library
-described under "Overlay configuration" below.
+described under "Overlay configuration" below, and `supports_custom_overlays` says the server supports
+custom card overlays and the `ui.custom_card_overlays` profile override setting (settings manifest revision 38).
 
 ### Overlay configuration
 
 `GET /api/v2/settings/overlay-config` returns the server-wide card overlay defaults: `enabled`,
 `defaults` (the administrator's `ui.card_overlays` document as a JSON string, absent when none
-is set), `quick_actions_enabled` and `quick_actions_default`, and two more members:
+is set), `quick_actions_enabled` and `quick_actions_default`, and three more members:
 
 - `images` lists the card overlay image library in upload order, always present and possibly
   empty. Each entry has `ref`, `name`, `url`, `width` and `height`. A card overlay document names
@@ -114,9 +117,14 @@ is set), `quick_actions_enabled` and `quick_actions_default`, and two more membe
   of failing the configuration every card depends on.
 - `image_uploads_available` says whether the server has the asset storage
   `uploadAdminOverlayImage` needs. Without it the library stays empty.
+- `custom_overlays` lists the viewer-safe definitions of server-defined custom card overlays in
+  display order (omitting admin-only fields such as `collection_id`, `managed_by`, counts,
+  and status diagnostics). Profiles store sparse per-overlay overrides
+  under `ui.custom_card_overlays`.
 
-Administrators manage the library with `uploadAdminOverlayImage` and `deleteAdminOverlayImage`;
-see [admin-api.md](admin-api.md#card-overlay-images).
+Administrators manage the image library and custom overlays under `/api/v2/admin/overlay-images`
+and `/api/v2/admin/overlays`; see [admin-api.md](admin-api.md#card-overlay-images) and
+[admin-api.md](admin-api.md#custom-card-overlays).
 
 ### Query parameters are repeated, not comma-separated
 
@@ -198,6 +206,18 @@ nodes, a node that can read its settings answers with the previous default for a
 after the event, so a client that keeps what it read should read once more after that. The server
 applies the same value wherever it reads the setting itself, such as the Next Up row and ordering in
 home sections and in Jellyfin `/Shows/NextUp`.
+
+### Batch writes
+
+When `supports_batched_writes` is true, `PUT /api/v2/settings/values/batch` accepts
+an `entries` array with 1 to 200 writes or clears. Each entry names a `key`, a
+`scope`, any identifiers the scope needs, and either a `value` or `"delete": true`.
+The response lists the resulting values in request order. The flag describes server
+support. A session may read the contract without permission to write settings.
+
+The same profile and device checks apply as for a single write. If two entries address
+the same stored value or any entry fails validation, the server rejects the entire
+batch. Use the dedicated shortcut operation for `nav.shortcuts`.
 
 ### Batch effective resolution
 
@@ -303,7 +323,8 @@ An empty `contexts` list is refused at the schema (`resolve_effective_settings_c
 
 A key the settings contract does not define is request input, not a missing resource, so the
 server answers `422` `validation_failed` at the key's declared location: `query.keys` on the list
-and effective GETs, `body.keys` on the batch POST, `path.key` on the single-key operations. The
+and effective GETs, `body.keys` on the batch POST, `body.entries[i].key` on the batch PUT, and
+`path.key` on writes to an individual key. The
 same rule covers the whole-document refusal of `nav.shortcuts` on `updateSettingValue` and
 `deleteSettingValue` and every other rejected request member.
 
@@ -798,6 +819,11 @@ return `x-silo-original` for an explicit null because writing an empty string cl
 The series endpoint requires a saved audio track preference. Without one it returns `404`,
 even if the client set a language through the generic settings API. Use `getSettingValue`
 with `scope=profile_series` and `series_id` to read that override independently.
+
+Manifest revision 36 adds `tvos` to the `platforms` of `playback.connection_path`, so Apple TV
+offers the same Automatic and Direct only choice as iOS, macOS, Android and Android TV. The key's
+values, scope and default are unchanged. `platforms` only tells a client whether to show a
+control. Enrollment never read it and accepts either connection path from any device.
 
 ### Explicit values
 

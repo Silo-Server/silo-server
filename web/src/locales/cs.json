@@ -2834,7 +2834,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "Rozmaže náhled dílu, dokud ho nezačnete sledovat, aby obrázek neprozradil děj."
+      "value": "Rozmaže náhled dílu, dokud ho nezačnete sledovat."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2858,7 +2858,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "Záložní jazyk, kterému Silo dává přednost u názvů, popisů a obrázků."
+      "value": "Preferovaný jazyk názvů, popisů a obrázků, pokud je k dispozici."
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2888,7 +2888,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "Zobrazí v detailu položky doporučený minimální věk diváka od hodnoticí služby, například Common Sense Media."
+      "value": "Zobrazí na stránkách titulů doporučený věk diváků. Přehrávání neomezuje."
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -3008,7 +3008,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "Zobrazí sekci Audioknihy v navigaci."
+      "value": "Zobrazí knihovny audioknih v navigaci."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -4001,6 +4001,18 @@
       "value": "Počty dílů u nezačatých seriálů"
     }
   ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "Úpravy vlastních odznaků na plakátech definovaných serverem pro jednotlivé profily."
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "Vlastní odznaky na plakátech"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -4398,7 +4410,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Přehrát další díl"
+      "value": "Přehrát další"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -84458,6 +84470,174 @@
       "value": "Barvy"
     }
   ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "Smazat"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "Tímto se vlastní překryv a jeho přiřazení odznaků odeberou ze všech karet. Nahrané obrázky zůstanou v knihovně obrázků."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "Smazat „"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "“?"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 0,
+      "value": "Smazat "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 0,
+      "value": "Spravujte vlastní odznaky na plakátech definované přes API v2 pomocí klíče API s oprávněním "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "admin:overlays"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ". Odznaky vycházejí z explicitních seznamů titulů nebo z kolekcí a často je synchronizují externí nástroje, jako je Kometa."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "Zatím žádné vlastní překryvy. Definujte je přes API v2 nebo připojte nástroj třetí strany pro překryvy s klíčem API admin:overlays."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "Vlastní překryv se nepodařilo smazat."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "Vlastní překryv se nepodařilo aktualizovat."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "Vlastní překryvy"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "Načítání vlastních překryvů…"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "API · Explicitní položky"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "API · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "Kolekce"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "Podkladová kolekce byla smazána."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " titul"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tituly"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " titulu"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " titulů"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.appearance.loading": [
     {
       "type": 0,
@@ -92631,13 +92811,67 @@
   "web.admin.settings.playback.watch.minResume": [
     {
       "type": 0,
-      "value": "Zobrazit v Pokračovat ve sledování od"
+      "value": "Zobrazit v řadě Pokračovat ve sledování po"
     }
   ],
   "web.admin.settings.playback.watch.minResumeDescription": [
     {
       "type": 0,
       "value": "Nižší průběh se ignoruje."
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "Jednotka"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minutě přehrávání"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minutách přehrávání"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minuty přehrávání"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minutách přehrávání"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% délky"
     }
   ],
   "web.admin.settings.providers.clear": [
@@ -98787,7 +99021,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "Zobrazit v řadě Pokračovat ve sledování po (%)"
+      "value": "Zobrazit v řadě Pokračovat ve sledování po"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [
@@ -119648,6 +119882,24 @@
       "value": "server"
     }
   ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "Adresa zkopírována"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "Adresu se nepodařilo zkopírovat. Označte ji a zkopírujte ručně."
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "Na iPhonu, iPadu nebo Macu vyberte v aplikaci Silo možnost Přihlásit se kódem. Pokud jste na stejném zařízení, vložte adresu serveru a kód."
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -119658,6 +119910,12 @@
     {
       "type": 0,
       "value": "Kód byl zkopírován"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "Kopírovat adresu"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -119694,6 +119952,18 @@
     {
       "type": 0,
       "value": "Zadat kód ručně"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "Pro vytvoření účtu zadejte v aplikaci Silo adresu serveru a kód. Kdokoli s tímto kódem se může připojit místo vás. Uchovejte ho v soukromí."
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "Pro přihlášení zadejte v aplikaci Silo adresu serveru a kód. Kdokoli s tímto kódem se může přihlásit k tomuto účtu. Uchovejte ho v soukromí."
     }
   ],
   "web.auth.appCode.noScanCode": [
@@ -156495,6 +156765,12 @@
       "value": "Přidat zemi…"
     }
   ],
+  "web.item.editMetadata.addCustomTag": [
+    {
+      "type": 0,
+      "value": "Přidat štítek…"
+    }
+  ],
   "web.item.editMetadata.addGenre": [
     {
       "type": 0,
@@ -156541,6 +156817,18 @@
     {
       "type": 0,
       "value": "Země"
+    }
+  ],
+  "web.item.editMetadata.customTags": [
+    {
+      "type": 0,
+      "value": "Vlastní štítky"
+    }
+  ],
+  "web.item.editMetadata.customTagsHint": [
+    {
+      "type": 0,
+      "value": "Vaše vlastní štítky. Obnovení metadat je nikdy nezmění a profil může tituly s těmito štítky skrýt."
     }
   ],
   "web.item.editMetadata.episodeNumber": [
@@ -166167,6 +166455,12 @@
       "value": "Nepodařilo se povolit tituly kolekce"
     }
   ],
+  "web.profiles.allowances.hiddenByTag": [
+    {
+      "type": 0,
+      "value": "Skryto štítkem"
+    }
+  ],
   "web.profiles.allowances.noLibraryAccess": [
     {
       "type": 0,
@@ -167065,6 +167359,24 @@
       "value": "Pro nahrávání avatarů profilů nastavte soukromé úložiště avatarů S3."
     }
   ],
+  "web.profiles.excludedTags.hint": [
+    {
+      "type": 0,
+      "value": "Tento profil nemůže zobrazit ani přehrát tituly, které mají některý z těchto vlastních štítků."
+    }
+  ],
+  "web.profiles.excludedTags.required": [
+    {
+      "type": 0,
+      "value": "Vyberte alespoň jeden štítek."
+    }
+  ],
+  "web.profiles.excludedTags.title": [
+    {
+      "type": 0,
+      "value": "Skrýt tituly se štítky"
+    }
+  ],
   "web.profiles.helpers.access.advisoryAgeMax": [
     {
       "type": 0,
@@ -167099,6 +167411,80 @@
     {
       "type": 0,
       "value": "Libovolná kvalita"
+    }
+  ],
+  "web.profiles.helpers.access.hiddenTags": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Skrývá "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " štítek"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Skrývá "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " štítky"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Skrývá "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " štítku"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Skrývá "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " štítků"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.helpers.access.libraries": [
@@ -179463,6 +179849,12 @@
     {
       "type": 0,
       "value": "Rok"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "Vlastní"
     }
   ],
   "web.settings.overlays.category.metadata.description": [
