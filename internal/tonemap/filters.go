@@ -3,6 +3,7 @@ package tonemap
 import (
 	"bytes"
 	"cmp"
+	"iter"
 	"strconv"
 	"strings"
 )
@@ -105,12 +106,34 @@ func SoftwareFilterScaled(kind SourceKind, filterName string, height int) string
 	return SoftwareConversionFilterScaled(kind, filterName, height) + "," + HDRMetadataRemovalFilter()
 }
 
-// FilterListingHas reports whether an FFmpeg -filters listing contains an exact
-// filter name rather than an incidental textual match.
+// FilterNames yields the name column of each FFmpeg -filters entry.
+// Descriptions can mention other filters, so ignore the rest of the line.
+func FilterNames(output []byte) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		for line := range bytes.Lines(output) {
+			var flags, name []byte
+			for field := range bytes.FieldsSeq(line) {
+				if flags == nil {
+					flags = field
+					continue
+				}
+				if name == nil {
+					name = field
+					continue
+				}
+				if bytes.Contains(field, []byte("->")) && !yield(string(name)) {
+					return
+				}
+				break
+			}
+		}
+	}
+}
+
+// FilterListingHas reports whether FFmpeg listed this exact filter.
 func FilterListingHas(output []byte, name string) bool {
-	for _, line := range bytes.Split(output, []byte{'\n'}) {
-		fields := bytes.Fields(line)
-		if len(fields) >= 3 && bytes.Contains(fields[2], []byte("->")) && strings.EqualFold(string(fields[1]), name) {
+	for filter := range FilterNames(output) {
+		if strings.EqualFold(filter, name) {
 			return true
 		}
 	}

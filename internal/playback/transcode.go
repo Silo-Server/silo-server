@@ -912,6 +912,10 @@ func (s *TranscodeSession) monitorFFmpeg(ctx context.Context, cmd *exec.Cmd, don
 	endedCleanly := waitErr == nil && !demuxError && ctx.Err() == nil
 	s.running = false
 	s.waitErr = waitErr
+	if waitErr != nil && ctx.Err() == nil && run.HWAccel == transcodeHWQSV &&
+		run.sdrCaps.qsvImages != nil && s.stderr != nil {
+		run.sdrCaps.qsvImages.recordFailure(run, s.stderr.String())
+	}
 	if endedCleanly {
 		s.learnStreamEndLocked(run, inherited, startedAt)
 	}
@@ -1871,8 +1875,8 @@ func appendHWAccelArgs(args []string, opts TranscodeOpts) []string {
 		if !opts.SoftwareVideoDecode {
 			args = append(args, "-hwaccel", "vaapi", "-hwaccel_output_format", "vaapi")
 			// Each extra host decode thread retains a 4K surface. Leave
-			// room for concurrent OpenCL subtitle jobs on the A310.
-			if opts.sdrCaps.qsvOneThread && opts.sdrCaps.qsvSubtitleScale == sdrCapYes &&
+			// room for concurrent subtitle jobs on the A310.
+			if opts.sdrCaps.qsvOneThread &&
 				!opts.gpuSubtitleScaleFailed && opts.ToneMapMode == "" {
 				args = append(args, "-threads:v:0", "1")
 			}
@@ -1896,7 +1900,9 @@ func appendHWAccelArgs(args []string, opts TranscodeOpts) []string {
 			args = append(args, "-hwaccel", "vaapi", "-hwaccel_output_format", "vaapi")
 			// One host thread reduces decoder buffering for film. At 60 fps it
 			// delayed the first HLS segment on Radeon, so retain auto threading.
-			if opts.sdrCaps.amdVAAPI == sdrCapYes && opts.SourceVideoProgressive &&
+			if opts.sdrCaps.amdTextThreads {
+				args = append(args, "-threads:v", "1", "-filter_threads", "4")
+			} else if opts.sdrCaps.amdVAAPI == sdrCapYes && opts.SourceVideoProgressive &&
 				opts.SourceFrameRate > 0 && opts.SourceFrameRate <= 30 &&
 				!opts.SubtitleBurnIn && isAVCOrHEVCSource(opts.SourceVideoCodec) {
 				args = append(args, "-threads:v", "1")
@@ -2161,19 +2167,31 @@ func appendToneMapHWVideoArgs(args []string, opts TranscodeOpts, codec string, h
 	}
 }
 
-// With high frame rate UHD input, queuing four 720p frames costs less
-// than synchronizing slices on every picture. Keep slices at lower bitrates
-// where frame threading loses detail in motion.
-func useHDRFrameThreads(opts TranscodeOpts, codec string, threads int) bool {
+// Frame workers avoid synchronizing slices on every picture.
+// For 24 fps PQ movies, trellis quantization preserves fine detail at the
+// highest 720p bitrate. Keep slices at lower rates to protect motion.
+func hdrFrameX264Params(opts TranscodeOpts, codec string, threads int) string {
 	if !opts.FastStart || codec != transcodeCodecH264 || threads < 8 ||
 		opts.ToneMapMode != tonemap.ModeSoftware || opts.ToneMapFilter != tonemap.SoftwareFilterSilo ||
 		!opts.SourceVideoProgressive || opts.SubtitleBurnIn || opts.SourceVideoHeight != 2160 {
-		return false
+		return ""
 	}
 	height, ok := scaleTargetHeight(opts.TargetResolution)
-	return ok && height == 720 && opts.SourceFrameRate >= 50 && opts.SourceFrameRate <= 60 &&
+	if !ok || height != 720 {
+		return ""
+	}
+	const frames = fastStartX264Params + ":sliced-threads=0"
+	if opts.SourceFrameRate >= 50 && opts.SourceFrameRate <= 60 &&
 		opts.TargetBitrateKbps >= 2000 && opts.TargetBitrateKbps <= 4000 &&
-		(opts.ToneMapSourceKind == tonemap.SourcePQ || opts.ToneMapSourceKind == tonemap.SourceHLG)
+		(opts.ToneMapSourceKind == tonemap.SourcePQ || opts.ToneMapSourceKind == tonemap.SourceHLG) {
+		return frames
+	}
+	if opts.TargetBitrateKbps == 4000 && opts.SegmentDuration == defaultSegmentDuration &&
+		opts.SourceFrameRate >= 23.976 && opts.SourceFrameRate <= 24 &&
+		opts.ToneMapSourceKind == tonemap.SourcePQ && opts.SourceVideoWidth == 3840 && sourceIsHEVCMain10(opts) {
+		return frames + ":trellis=1"
+	}
+	return ""
 }
 
 func appendToneMapCPUCodecArgs(args []string, opts TranscodeOpts, codec, preset string) []string {
@@ -2181,9 +2199,9 @@ func appendToneMapCPUCodecArgs(args []string, opts TranscodeOpts, codec, preset 
 	fastParams := fastStartX264Params + ":sliced-threads=1"
 	if !opts.preparedFileEncode {
 		threads = softwareEncodeThreadLimit(opts)
-		if useHDRFrameThreads(opts, codec, threads) {
+		if frames := hdrFrameX264Params(opts, codec, threads); frames != "" {
 			args = append(args, "-threads", "4", "-filter_threads", "8")
-			fastParams = fastStartX264Params + ":sliced-threads=0"
+			fastParams = frames
 		} else {
 			args = appendCPUEncodeThreadArgs(args, opts, codec, threads)
 		}
@@ -3970,11 +3988,6 @@ func sdrTextDownscaleSize(opts TranscodeOpts) (width, height int, ok bool) {
 	return width, height, ok && width > 0
 }
 
-func qsvSubtitleScaleFilter(format string, width, height int) string {
-	return fmt.Sprintf("scale_vaapi=format=%s,hwmap=derive_device=opencl:mode=read,%s=w=%d:h=%d:algo=lanczos:format=nv12,hwdownload,format=nv12",
-		format, siloScaleOpenCLFilterName, width, height)
-}
-
 // appendSubtitleBurnInArgs scales before rendering text so libass sees
 // the final frame size. Bitmap tracks have a separate overlay graph.
 func appendSubtitleBurnInArgs(args []string, opts TranscodeOpts) []string {
@@ -3987,12 +4000,19 @@ func appendSubtitleBurnInArgs(args []string, opts TranscodeOpts) []string {
 		input := "format=yuv420p"
 		if !opts.SoftwareVideoDecode {
 			input = hwSurfaceToCPUFilter(opts)
-			if downscale && opts.HWAccel == transcodeHWQSV && opts.sdrCaps.qsvSubtitleScale == sdrCapYes {
+			if downscale && opts.HWAccel == transcodeHWQSV {
+				switch opts.sdrCaps.qsvSubtitleScale {
+				case sdrCapYes:
+					input = qsvSubtitleScaleFilter(tonemap.SurfaceDownloadPixelFormat(opts.SourceVideoBitDepth), width, height)
+					scale = ""
+				case qsvSubtitleVAAPI:
+					input, scale = arcSubtitleScaleFilter, ""
+				}
 				// Both dimensions are fixed. An automatic software scaler cannot
 				// accept QSV frames when a size change rebuilds the graph.
-				args = append(args, "-noautoscale")
-				input = qsvSubtitleScaleFilter(tonemap.SurfaceDownloadPixelFormat(opts.SourceVideoBitDepth), width, height)
-				scale = ""
+				if scale == "" {
+					args = append(args, "-noautoscale")
+				}
 			}
 		}
 		upload := "format=nv12,hwupload"
@@ -6257,7 +6277,7 @@ func (s *TranscodeSession) restart(
 	// viewer may have joined or left since the previous generation.
 	if opts.HWAccel == transcodeHWQSV {
 		opts.sdrCaps.qsvDecodeAhead = sdrCapFlag(qsvDecodeAhead(opts, effectiveTargetVideoCodec(opts)))
-		opts.sdrCaps.qsvSubtitleScale, opts.sdrCaps.qsvOneThread = qsvSubtitleScaleCapability(context.WithoutCancel(ctx), ResolveFFmpegPath(opts.FFmpegPath), opts)
+		opts.sdrCaps.qsvSubtitleScale, opts.sdrCaps.qsvOneThread, opts.sdrCaps.qsvImages = qsvSubtitleScaleCapability(context.WithoutCancel(ctx), ResolveFFmpegPath(opts.FFmpegPath), opts)
 	}
 	args := buildFFmpegArgs(opts)
 	bin := opts.FFmpegPath

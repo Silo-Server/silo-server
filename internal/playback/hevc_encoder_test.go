@@ -351,22 +351,49 @@ func TestNVENCHEVCAdmissionUsesSelectedPreset(t *testing.T) {
 }
 
 func TestNVENCHEVCAdmissionRechecksPreviousDevice(t *testing.T) {
-	setupHEVCEncoderTest(t)
-	opts := nvencSDRBaseOpts()
-	opts.FFmpegPath, _ = hevcEncoderTestFFmpeg(t, true, false)
-	opts.HWDevice = "1"
-	opts.TargetCodecVideo = transcodeCodecHEVC
-	opts.TranscodePreset = TranscodePresetBalanced
-	opts.sdrCaps.nvencHEVCSplitEnc = sdrCapYes
-	withSDRCapabilitySeams(t, func() {
-		nvencHEVCSplitEncodeSupported = func(context.Context, string, string) bool { return false }
-	})
-	resolved, err := resolveHEVCTranscodeEncoder(t.Context(), opts)
-	if err != nil {
-		t.Fatal(err)
-	}
-	args := strings.Join(buildFFmpegArgs(resolved), " ")
-	if !strings.Contains(args, "-c:v hevc_nvenc") || strings.Contains(args, "-split_encode_mode") {
-		t.Fatalf("expected plain HEVC when split encoding is unavailable:\n%s", args)
+	for _, tc := range []struct {
+		name           string
+		status, probes int
+	}{
+		{"verified plain HEVC", 0, 1},
+		{"failed after warning", 1, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setupHEVCEncoderTest(t)
+			withSDRCapabilitySeams(t, func() { nvencHEVCSplitEncodeSupported = probeNVENCHEVCSplitEncode })
+			dir := t.TempDir()
+			bin, logPath := filepath.Join(dir, "ffmpeg"), filepath.Join(dir, "commands")
+			script := fmt.Sprintf(`#!/bin/sh
+echo "$*" >> %q
+case " $* " in
+*' -split_encode_mode 2 '*)
+    echo 'Split frame encoding (split_encode_mode=2) requires >1 NVENC engine (device reports 1); falling back to auto' >&2
+    exit %d ;;
+esac
+exit 0
+`, logPath, tc.status)
+			if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			opts := nvencSDRBaseOpts()
+			opts.FFmpegPath, opts.HWDevice = bin, "1"
+			opts.TargetCodecVideo, opts.TranscodePreset = transcodeCodecHEVC, TranscodePresetBalanced
+			opts.sdrCaps.nvencHEVCSplitEnc = sdrCapYes
+			// Startup can already have probed the newly selected GPU.
+			probeNVENCHEVCSplitEncode(t.Context(), bin, opts.HWDevice)
+			resolved, err := resolveHEVCTranscodeEncoder(t.Context(), opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			args := strings.Join(buildFFmpegArgs(resolved), " ")
+			assertTokens(t, args, []string{"-c:v hevc_nvenc", "-preset p4"}, []string{"-split_encode_mode"})
+			calls, err := os.ReadFile(logPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Count(string(calls), "-c:v hevc_nvenc") != tc.probes {
+				t.Fatalf("want %d HEVC probes, got:\n%s", tc.probes, calls)
+			}
+		})
 	}
 }
