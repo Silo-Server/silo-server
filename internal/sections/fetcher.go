@@ -551,8 +551,7 @@ func (f *Fetcher) fetchContinueWatchingSection(ctx context.Context, resolved Res
 
 	effectiveLibID := libraryID
 	effectiveLibraryIDs := libraryIDs
-	// A LibraryScope already lies within the config's libraries, and replacing
-	// it would bring back the ones it leaves out.
+	// A LibraryScope already lies within the config's libraries.
 	if effectiveLibID == nil && len(configLibraryIDs) > 0 && resolved.LibraryScope == nil {
 		effectiveLibraryIDs = configLibraryIDs
 	}

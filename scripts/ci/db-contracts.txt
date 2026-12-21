@@ -2649,6 +2649,8 @@
 ./internal/api/handlers TestPatchUnmatchedItemsIgnoredDB
 ./internal/api/handlers TestPatchNotInterestedDB
 ./internal/api/handlers TestApplyWatchedBatchDB
+./internal/api/handlers TestHomeLibraryChoiceDB
+./internal/api/handlers TestHomeLibraryChoiceEpisodesDB
 ./internal/catalog TestLookupAdminCatalogItemsDB
 ./internal/catalog TestPatchCustomTagsBatchDB
 ./internal/catalog TestDetailServiceGetItemCardsByIDsDB

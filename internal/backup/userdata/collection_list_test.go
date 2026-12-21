@@ -23,3 +23,20 @@ func TestRemapCollectionListSkipsOversizedList(t *testing.T) {
 		t.Fatalf("total=%d kept=%d err=%v, want %d, 0, nil", total, kept, err, len(entries))
 	}
 }
+
+// A restored row keeps leaving out the libraries that exist here, and never
+// widens a row that showed only libraries this server does not have.
+func TestRemapQueryLibrariesLibraryChoice(t *testing.T) {
+	toLocal := func(id int) (int, bool) { return id + 10, id < 5 }
+	for config, want := range map[string]string{
+		`{"library_choice":{"library_ids":[1,7],"mode":"except"}}`: `{"library_choice":{"library_ids":[11],"mode":"except"}}`,
+		`{"library_choice":{"library_ids":[1,7],"mode":"only"}}`:   `{"library_choice":{"library_ids":[11],"mode":"only"}}`,
+		`{"library_choice":{"library_ids":[7],"mode":"except"}}`:   `{"library_choice":{"mode":"all"}}`,
+		`{"library_choice":{"library_ids":[7],"mode":"only"}}`:     ``,
+	} {
+		got, ok := RemapQueryLibraries(json.RawMessage(config), toLocal)
+		if ok != (want != "") || string(got) != want {
+			t.Errorf("%s = %s, %v; want %q", config, got, ok, want)
+		}
+	}
+}

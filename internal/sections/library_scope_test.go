@@ -1,0 +1,133 @@
+package sections
+
+import (
+	"encoding/json"
+	"fmt"
+	"reflect"
+	"testing"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
+)
+
+func TestScopeHomeRows(t *testing.T) {
+	everyLibrary := []int{1, 2, 3}
+	for _, tc := range []struct {
+		name         string
+		sectionType  SectionType
+		config       string
+		homeExcluded []int
+		viewer       catalog.AccessFilter
+		want         []int // nil: the row is left on its ordinary path
+		dropped      bool
+	}{
+		{name: "nothing left out", config: `{"media_scope":"movie"}`},
+		{name: "older include filter alone", config: `{"filter_library_ids":[1]}`},
+		{name: "explicit all", config: `{"library_choice":{"mode":"all"}}`},
+		{name: "except", config: `{"library_choice":{"mode":"except","library_ids":[1]}}`, want: []int{2, 3}},
+		{name: "only", config: `{"library_choice":{"mode":"only","library_ids":[1]}}`, want: []int{1}},
+		{name: "home-wide", config: `{}`, homeExcluded: []int{2}, want: []int{1, 3}},
+		{name: "home-wide within an older include filter", config: `{"filter_library_ids":[1,2]}`, homeExcluded: []int{2}, want: []int{1}},
+		{name: "home-wide wins over only", config: `{"library_choice":{"mode":"only","library_ids":[1,2]}}`, homeExcluded: []int{2}, want: []int{1}},
+		{name: "home-wide leaves only nothing", config: `{"library_choice":{"mode":"only","library_ids":[2]}}`, homeExcluded: []int{2}, dropped: true},
+		{name: "only cannot widen access", config: `{"library_choice":{"mode":"only","library_ids":[2,3]}}`,
+			viewer: catalog.AccessFilter{AllowedLibraryIDs: []int{1, 2}}, want: []int{2}},
+		{name: "only an inaccessible library", config: `{"library_choice":{"mode":"only","library_ids":[3]}}`,
+			viewer: catalog.AccessFilter{AllowedLibraryIDs: []int{1, 2}}, dropped: true},
+		{name: "a library the profile hid stays hidden", config: `{"library_choice":{"mode":"except","library_ids":[1]}}`,
+			viewer: catalog.AccessFilter{DisabledLibraryIDs: []int{2}}, want: []int{3}},
+		{name: "deleted libraries leave nothing out", config: `{"library_choice":{"mode":"except","library_ids":[9]}}`, homeExcluded: []int{8}},
+		{name: "a row of collections", sectionType: SectionCollectionPosters, config: `{}`, homeExcluded: everyLibrary},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sectionType := tc.sectionType
+			if sectionType == "" {
+				sectionType = SectionRecentlyAdded
+			}
+			row := ResolvedSection{ID: "row", SectionType: sectionType, Config: json.RawMessage(tc.config)}
+			reads := 0
+			got, err := ScopeHomeRows([]ResolvedSection{row, row}, tc.homeExcluded, tc.viewer, func() ([]int, error) {
+				reads++
+				return everyLibrary, nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.dropped {
+				if len(got) != 0 {
+					t.Fatalf("rows = %+v, want none", got)
+				}
+				return
+			}
+			want := row
+			want.LibraryScope = tc.want
+			if len(got) != 2 || !reflect.DeepEqual(got[0], want) {
+				t.Fatalf("rows = %+v, want scope %v and nothing else changed", got, tc.want)
+			}
+			if reads > 1 || (reads > 0 && tc.viewer.AllowedLibraryIDs != nil) {
+				t.Fatalf("listed the libraries %d times", reads)
+			}
+		})
+	}
+}
+
+// A profile's library choice on a server row leaves the administrator's rules
+// and sort in charge, also after the administrator edits them; any other saved
+// config still replaces the server row's whole.
+func TestProfileLibraryChoiceKeepsTheAdminConfig(t *testing.T) {
+	const rules = `"filter_type":"movie","match":"all","groups":[{"match":"all","rules":[{"field":"year","op":"gte","value":%s}]}],"sort":"title","order":"asc","filter_library_ids":[1]`
+	admin := &PageSection{ID: "smart", Scope: scopeHome, SectionType: SectionCustomFilter}
+	resolve := func(config string) (json.RawMessage, bool) {
+		overrides := []ProfileSectionOverride{{ID: "o", SectionID: admin.ID, Config: json.RawMessage(config)}}
+		home, settings := Resolve([]*PageSection{admin}, overrides), ResolveForSettings([]*PageSection{admin}, overrides)
+		if string(home[0].Config) != string(settings[0].Config) {
+			t.Fatalf("Home config %s, settings config %s", home[0].Config, settings[0].Config)
+		}
+		return home[0].Config, home[0].Customized
+	}
+	for _, year := range []string{"1990", "2010"} {
+		admin.Config = json.RawMessage(`{` + fmt.Sprintf(rules, year) + `}`)
+		want, err := ParseQueryDefinition(admin.Config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for choice, libraries := range map[string][]int{
+			`{"library_choice":{"mode":"all"}}`:                      nil,
+			`{"library_choice":{"mode":"except","library_ids":[1]}}`: nil,
+			`{"library_choice":{"mode":"only","library_ids":[2]}}`:   {2},
+		} {
+			config, customized := resolve(choice)
+			got, err := ParseQueryDefinition(config)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want.LibraryIDs = libraries
+			if !reflect.DeepEqual(got, want) || !customized {
+				t.Errorf("%s over %s = %+v (customized %v), want %+v", choice, year, got, customized, want)
+			}
+		}
+	}
+
+	whole := `{"media_scope":"series","library_ids":[3]}`
+	if got, _ := resolve(whole); string(got) != whole {
+		t.Errorf("whole override = %s, want it unchanged", got)
+	}
+}
+
+func TestLibraryPagesIgnoreLibraryChoices(t *testing.T) {
+	admin := []*PageSection{
+		{ID: "own", Scope: scopeLibrary, SectionType: SectionRecentlyAdded, Config: json.RawMessage(`{"library_choice":{"mode":"only","library_ids":[9]},"media_scope":"movie"}`)},
+		{ID: "overlaid", Scope: scopeLibrary, SectionType: SectionRecentlyAdded, Config: json.RawMessage(`{"media_scope":"movie"}`)},
+	}
+	rows := Resolve(admin, []ProfileSectionOverride{
+		{ID: "o", Scope: scopeLibrary, SectionID: "overlaid", Config: json.RawMessage(`{"library_choice":{"mode":"only","library_ids":[9]}}`)},
+		{ID: "mine", Scope: scopeLibrary, UserSectionType: SectionRecentlyAdded, UserConfig: json.RawMessage(`{"library_choice":{"mode":"only","library_ids":[9]},"media_scope":"movie"}`)},
+	})
+	if len(rows) != 3 {
+		t.Fatalf("rows = %+v", rows)
+	}
+	for _, row := range rows {
+		if string(row.Config) != `{"media_scope":"movie"}` {
+			t.Errorf("%s config = %s, want the choice ignored", row.ID, row.Config)
+		}
+	}
+}
