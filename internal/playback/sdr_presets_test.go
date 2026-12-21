@@ -1360,7 +1360,7 @@ func TestFastHDR720pX264Workers(t *testing.T) {
 	}
 	args := strings.Join(buildFFmpegArgs(opts), " ")
 	if runtime.NumCPU() >= 8 {
-		assertTokens(t, args, []string{"-threads 4 -filter_threads 8 -c:v libx264", "sync-lookahead=0:rc-lookahead=0:sliced-threads=0"}, nil)
+		assertTokens(t, args, []string{"-threads 4 -filter_threads 8 -c:v libx264", "sync-lookahead=0:rc-lookahead=0:sliced-threads=0"}, []string{"trellis=1"})
 	} else {
 		assertTokens(t, args, []string{"sliced-threads=1"}, nil)
 	}
@@ -1368,7 +1368,18 @@ func TestFastHDR720pX264Workers(t *testing.T) {
 	opts.TargetBitrateKbps = 1500
 	assertTokens(t, strings.Join(buildFFmpegArgs(opts), " "), []string{"sliced-threads=1"}, nil)
 	opts.TargetBitrateKbps = 2000
+	opts.SourceVideoProfile = "Main 10"
 	opts.SourceFrameRate = 24000.0 / 1001
+	assertTokens(t, strings.Join(buildFFmpegArgs(opts), " "), []string{"sliced-threads=1"}, nil)
+
+	opts.TargetBitrateKbps = 4000
+	args = strings.Join(buildFFmpegArgs(opts), " ")
+	if runtime.NumCPU() >= 8 {
+		assertTokens(t, args, []string{"-threads 4 -filter_threads 8 -c:v libx264", "sync-lookahead=0:rc-lookahead=0:sliced-threads=0:trellis=1"}, nil)
+	} else {
+		assertTokens(t, args, []string{"sliced-threads=1"}, nil)
+	}
+	opts.ToneMapSourceKind = tonemap.SourceHLG
 	assertTokens(t, strings.Join(buildFFmpegArgs(opts), " "), []string{"sliced-threads=1"}, nil)
 }
 

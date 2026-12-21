@@ -1009,13 +1009,13 @@ func resolveSoftwareVideoDecode(opts TranscodeOpts) TranscodeOpts {
 // after CPU decoding, but must upload their frames explicitly rather than
 // requesting unprobed VideoToolbox decoder surfaces.
 func resolveVideoToolboxToneMapDecode(opts TranscodeOpts) TranscodeOpts {
-	if opts.ToneMapMode == tonemap.ModeHardware && opts.HWAccel == transcodeHWVideoToolbox && !videoToolboxToneMapHardwareDecodeSupported(opts) {
+	if opts.ToneMapMode == tonemap.ModeHardware && opts.HWAccel == transcodeHWVideoToolbox && !sourceIsHEVCMain10(opts) {
 		opts.SoftwareVideoDecode = true
 	}
 	return opts
 }
 
-func videoToolboxToneMapHardwareDecodeSupported(opts TranscodeOpts) bool {
+func sourceIsHEVCMain10(opts TranscodeOpts) bool {
 	return normalizeCodecV3(opts.SourceVideoCodec) == transcodeCodecHEVC &&
 		normalizeVideoProfile(opts.SourceVideoProfile) == "main10" &&
 		opts.SourceVideoBitDepth == 10
@@ -2128,19 +2128,31 @@ func appendToneMapHWVideoArgs(args []string, opts TranscodeOpts, codec string, h
 	}
 }
 
-// With high frame rate UHD input, queuing four 720p frames costs less
-// than synchronizing slices on every picture. Keep slices at lower bitrates
-// where frame threading loses detail in motion.
-func useHDRFrameThreads(opts TranscodeOpts, codec string, threads int) bool {
+// Frame workers avoid synchronizing slices on every picture.
+// For 24 fps PQ movies, trellis quantization preserves fine detail at the
+// highest 720p bitrate. Keep slices at lower rates to protect motion.
+func hdrFrameX264Params(opts TranscodeOpts, codec string, threads int) string {
 	if !opts.FastStart || codec != transcodeCodecH264 || threads < 8 ||
 		opts.ToneMapMode != tonemap.ModeSoftware || opts.ToneMapFilter != tonemap.SoftwareFilterSilo ||
 		!opts.SourceVideoProgressive || opts.SubtitleBurnIn || opts.SourceVideoHeight != 2160 {
-		return false
+		return ""
 	}
 	height, ok := scaleTargetHeight(opts.TargetResolution)
-	return ok && height == 720 && opts.SourceFrameRate >= 50 && opts.SourceFrameRate <= 60 &&
+	if !ok || height != 720 {
+		return ""
+	}
+	const frames = fastStartX264Params + ":sliced-threads=0"
+	if opts.SourceFrameRate >= 50 && opts.SourceFrameRate <= 60 &&
 		opts.TargetBitrateKbps >= 2000 && opts.TargetBitrateKbps <= 4000 &&
-		(opts.ToneMapSourceKind == tonemap.SourcePQ || opts.ToneMapSourceKind == tonemap.SourceHLG)
+		(opts.ToneMapSourceKind == tonemap.SourcePQ || opts.ToneMapSourceKind == tonemap.SourceHLG) {
+		return frames
+	}
+	if opts.TargetBitrateKbps == 4000 && opts.SegmentDuration == defaultSegmentDuration &&
+		opts.SourceFrameRate >= 23.976 && opts.SourceFrameRate <= 24 &&
+		opts.ToneMapSourceKind == tonemap.SourcePQ && opts.SourceVideoWidth == 3840 && sourceIsHEVCMain10(opts) {
+		return frames + ":trellis=1"
+	}
+	return ""
 }
 
 func appendToneMapCPUCodecArgs(args []string, opts TranscodeOpts, codec, preset string) []string {
@@ -2148,9 +2160,9 @@ func appendToneMapCPUCodecArgs(args []string, opts TranscodeOpts, codec, preset 
 	fastParams := fastStartX264Params + ":sliced-threads=1"
 	if !opts.preparedFileEncode {
 		threads = softwareEncodeThreadLimit(opts)
-		if useHDRFrameThreads(opts, codec, threads) {
+		if frames := hdrFrameX264Params(opts, codec, threads); frames != "" {
 			args = append(args, "-threads", "4", "-filter_threads", "8")
-			fastParams = fastStartX264Params + ":sliced-threads=0"
+			fastParams = frames
 		} else {
 			args = appendCPUEncodeThreadArgs(args, opts, codec, threads)
 		}
