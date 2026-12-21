@@ -34,6 +34,8 @@ const READINESS_TIMEOUT_MS = 20_000;
  * as a read failure, which reconnects instead of waiting forever.
  */
 const STALL_TIMEOUT_MS = 20_000;
+/** How long a stalled worker has to answer before its decoder counts as hung. */
+const WORKER_REPLY_TIMEOUT_MS = 2_000;
 /** While the tab is hidden, due frames are still released at this cadence. */
 const HIDDEN_TICK_MS = 100;
 // Paused with its picture up, the engine has nothing to present, so the loop
@@ -197,6 +199,8 @@ export class EnginePlayer {
   private hiddenTimer: ReturnType<typeof setInterval> | null = null;
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private readinessTimer: ReturnType<typeof setTimeout> | null = null;
+  /** A stall waiting to learn whether the worker still answers. */
+  private stall: { message: string; timer: ReturnType<typeof setTimeout> } | null = null;
   /** When the current wait for data began, while playing; null otherwise. */
   private waitingSince: number | null = null;
   private lastTimeupdate = 0;
@@ -408,7 +412,7 @@ export class EnginePlayer {
     // otherwise leave the seek pending for good. Reported as a read failure,
     // it reconnects once the stream has played.
     this.armReadinessDeadline(() =>
-      this.fail(ENGINE_READ_FAILED, "The browser engine could not resume after a seek in time."),
+      this.failStalled("The browser engine could not resume after a seek in time."),
     );
     this.dispatch("seeking");
     this.beginGeneration(target);
@@ -463,6 +467,7 @@ export class EnginePlayer {
     this.stopPresentationTimers();
     this.clearReadinessDeadline();
     this.clearDecoderRestart();
+    clearTimeout(this.stall?.timer);
     document.removeEventListener("visibilitychange", this.onVisibilityChange);
     this.resizeObserver.disconnect();
     this.resolutionQuery?.removeEventListener("change", this.onResolutionChange);
@@ -526,6 +531,7 @@ export class EnginePlayer {
     this.stopPresentationTimers();
     this.clearReadinessDeadline();
     this.clearDecoderRestart();
+    clearTimeout(this.stall?.timer);
     this.renderer?.stop();
     for (const picture of this.queue) this.release(picture);
     this.queue = [];
@@ -538,6 +544,22 @@ export class EnginePlayer {
     // follows media events, a playing engine says it stopped.
     this.onFailure({ classification, message, decoder_name: "silo-web-engine" });
     if (wasPlaying && !this.disposed && !this.pausedValue) this.settlePaused();
+  }
+
+  /**
+   * Fails a wait for data as a read failure, which reconnects, once the worker
+   * shows it can still answer. A worker that cannot is held by a decoder call
+   * that never returned. Reconnecting would open the same decoder again, so
+   * that fails the route instead.
+   */
+  private failStalled(message: string): void {
+    if (this.stopped || this.stall) return;
+    const timer = setTimeout(
+      () => this.fail(ENGINE_PAGE_FAILURES.worker, "The decode worker stopped responding."),
+      WORKER_REPLY_TIMEOUT_MS,
+    );
+    this.stall = { message, timer };
+    this.post({ type: "ping" });
   }
 
   private onWorker(message: WorkerToPageMessage): void {
@@ -590,6 +612,9 @@ export class EnginePlayer {
         return;
       case "audio-buffered":
         if (message.generation === this.generation) this.audioBuffered = true;
+        return;
+      case "pong":
+        if (this.stall) this.fail(ENGINE_READ_FAILED, this.stall.message);
         return;
       case "read-failed":
         // The page treats this like the element's own \`stalled\`: the
@@ -999,7 +1024,7 @@ export class EnginePlayer {
     if (this.waitingValue && !this.pausedValue && !this.seekingValue) {
       this.waitingSince ??= performance.now();
       if (performance.now() - this.waitingSince > STALL_TIMEOUT_MS) {
-        this.fail(ENGINE_READ_FAILED, "The browser engine stopped receiving data.");
+        this.failStalled("The browser engine stopped receiving data.");
         return;
       }
     } else {
@@ -1051,7 +1076,7 @@ export class EnginePlayer {
       ) {
         // Live audio keeps the clock going when video stops arriving, so the
         // stall shows as a picture that has fallen this far behind it.
-        this.fail(ENGINE_READ_FAILED, "The browser engine stopped receiving video.");
+        this.failStalled("The browser engine stopped receiving video.");
         return;
       }
     }

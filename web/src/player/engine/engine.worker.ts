@@ -774,6 +774,8 @@ scope.onmessage = (event: MessageEvent<PageToWorkerMessage>) => {
     case "planes-released":
       if (planePool.length < MAX_FRAMES_IN_FLIGHT) planePool.push(message.buffer);
       return;
+    case "ping":
+      return post({ type: "pong" });
     case "close":
       generation += 1;
       stopRun();
