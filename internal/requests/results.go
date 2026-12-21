@@ -28,11 +28,11 @@ func (r *resultRequirement) UnmarshalJSON(raw []byte) error {
 	var decoded known
 	d := json.NewDecoder(bytes.NewReader(raw))
 	d.DisallowUnknownFields()
-	if err := d.Decode(&decoded); err != nil || decoded.PluginID == "" || decoded.CapabilityID == "" {
+	if d.Decode(&decoded) == nil && decoded.PluginID != "" && decoded.CapabilityID != "" {
+		*r = resultRequirement(decoded)
+	} else {
 		*r = resultRequirement{unsupported: bytes.Clone(raw)}
-		return nil
 	}
-	*r = resultRequirement(decoded)
 	return nil
 }
 
@@ -121,6 +121,24 @@ func addRequirement(results []resultRequirement, r resultRequirement) ([]resultR
 	}
 	r.Attributes = proto.CloneOf(r.Attributes)
 	return append(results, r), nil
+}
+
+func (c *optionCatalog) requireResult(in Integration, variant *v1.FulfillmentVariant) error {
+	r := resultRequirement{PluginID: in.PluginID, CapabilityID: in.CapabilityID, ResultID: variant.ResultId, Attributes: variant.Attributes}
+	// A mixed plan must include the legacy provider's promised copy too.
+	if !in.supportsResults && variant.Is_4K && r.Attributes.GetHeight() == 0 {
+		r.Attributes = proto.CloneOf(r.Attributes)
+		if r.Attributes == nil {
+			r.Attributes = &v1.FulfillmentAttributes{}
+		}
+		r.Attributes.Height = 2160
+	}
+	if err := rejectCredentialEcho(in.APIKeyRef, r); err != nil {
+		return err
+	}
+	var err error
+	c.required, err = addRequirement(c.required, r)
+	return err
 }
 
 // An offer can change between discovery and Plan, even with the same

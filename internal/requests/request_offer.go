@@ -361,20 +361,7 @@ func (catalog *optionCatalog) addDestination(ctx context.Context, resolver Fulfi
 	}
 	for _, action := range plan.Actions {
 		if catalog.bindResults && action.Required {
-			variant := dest.offers[action.VariantId]
-			r := resultRequirement{PluginID: in.PluginID, CapabilityID: in.CapabilityID, ResultID: variant.ResultId, Attributes: variant.Attributes}
-			if !in.supportsResults && variant.Is_4K && r.Attributes.GetHeight() == 0 {
-				r.Attributes = proto.CloneOf(r.Attributes)
-				if r.Attributes == nil {
-					r.Attributes = &v1.FulfillmentAttributes{}
-				}
-				r.Attributes.Height = 2160
-			}
-			if err := rejectCredentialEcho(in.APIKeyRef, r); err != nil {
-				return err
-			}
-			catalog.required, err = addRequirement(catalog.required, r)
-			if err != nil {
+			if err := catalog.requireResult(in, dest.offers[action.VariantId]); err != nil {
 				return err
 			}
 		}

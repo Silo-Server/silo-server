@@ -89,7 +89,7 @@ func (reg *Registry) listRequestOptions(ctx context.Context, in *RequestOptionLi
 	if in.Seasons != "" {
 		for part := range strings.SplitSeq(in.Seasons, ",") {
 			season, err := strconv.Atoi(part)
-			if in.MediaType != "series" || err != nil || season < 1 || len(seasons) >= 200 {
+			if mediarequests.MediaType(in.MediaType) != mediarequests.MediaTypeSeries || err != nil || season < 1 || len(seasons) >= 200 {
 				return nil, NewProblem(TypeValidationFailed, "Use up to 200 positive season numbers for a series.").WithErrors(ProblemError{Location: "query.seasons", Code: codeInvalid, Detail: "Invalid season selection."})
 			}
 			seasons = append(seasons, season)
