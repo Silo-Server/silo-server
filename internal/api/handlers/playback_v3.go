@@ -1020,7 +1020,7 @@ func (h *PlaybackHandler) warmPlaybackCapabilitiesV3(ctx context.Context) {
 	// Keep ordinary SDR playback warm independently of the tone-map probe: its
 	// smoke graph has different filters and may already be satisfied by cache.
 	cfg := h.playbackConfig()
-	if err := playback.WarmHardwareEncoder(ctx, cfg.FFmpegPath, cfg.HWAccel, cfg.HWDevice); err != nil {
+	if err := playback.WarmHardwareEncoder(ctx, cfg.FFmpegPath, cfg.HWAccel, cfg.HWDevice, cfg.TranscodePreset); err != nil {
 		slog.DebugContext(ctx, "protocol v3 hardware encoder warmup failed", "component", "api", "error", err)
 	}
 	var targets []v3NodeCapabilityKey
@@ -4754,6 +4754,8 @@ func (h *PlaybackHandler) softwareToneMapRetryOptsV3(ctx context.Context, opts p
 }
 
 type localTransportStartupFailureV3 struct {
+	decodeRetry   *playback.AutoTranscodePipeline
+	deadline      time.Time
 	cause         error
 	failedToStart bool
 	wasRunning    bool
@@ -4781,7 +4783,8 @@ func (h *PlaybackHandler) startReadyLocalPlaybackTransportV3(ctx context.Context
 		)
 		return nil, &localTransportStartupFailureV3{cause: err, failedToStart: true}
 	}
-	if _, err := ts.WaitForManifestContext(ctx, playback.ManifestStartupTimeout); err != nil {
+	manifestDeadline := spawnFinishedAt.Add(playback.ManifestStartupTimeout)
+	if _, err := ts.WaitForManifestContext(ctx, time.Until(manifestDeadline)); err != nil {
 		slog.InfoContext(ctx, "playback transport startup timing",
 			logComponentKey, playbackLogValueV3,
 			requestIDLogKeyV3, chimw.GetReqID(ctx),
@@ -4794,6 +4797,8 @@ func (h *PlaybackHandler) startReadyLocalPlaybackTransportV3(ctx context.Context
 			"outcome", "readiness_failed",
 		)
 		failure := &localTransportStartupFailureV3{
+			decodeRetry:  ts.DecodeRetryPipeline(opts, err),
+			deadline:     manifestDeadline,
 			cause:        err,
 			wasRunning:   ts.IsRunning(),
 			failedDevice: ts.Opts().HWDevice,
@@ -4828,10 +4833,11 @@ func (h *PlaybackHandler) newAutoTranscodePipelineV3(ctx context.Context, opts p
 // pipeline until one path produces its first manifest. Failed attempts are
 // closed by the pipeline loop, so the failure carries the same cleanup
 // guarantee as startReadyLocalPlaybackTransportV3.
-func (h *PlaybackHandler) startReadyAutoLocalPlaybackTransportV3(ctx context.Context, pipeline *playback.AutoTranscodePipeline) (*playback.TranscodeSession, *localTransportStartupFailureV3) {
+func (h *PlaybackHandler) startReadyAutoLocalPlaybackTransportV3(ctx context.Context, pipeline *playback.AutoTranscodePipeline, stageDeadline time.Time) (*playback.TranscodeSession, *localTransportStartupFailureV3) {
 	startedAt := time.Now()
 	attempts := 0
 	ts, err := playback.StartReadyTranscode(ctx, pipeline, playback.TranscodeStartup{
+		StageDeadline: stageDeadline,
 		Start: func(ctx context.Context, opts playback.TranscodeOpts) (*playback.TranscodeSession, error) {
 			attempts++
 			return h.startLocalPlaybackTransport(ctx, opts)
@@ -4917,7 +4923,7 @@ func (h *PlaybackHandler) prepareLocalTransportV3(r *http.Request, session *play
 		// hw_accel=auto walks GPU decode and encode, CPU decode with GPU
 		// encode, then software, so the legacy retry below never applies. An
 		// enabled pipeline never carries a tone-map recipe.
-		ts, startupFailure = h.startReadyAutoLocalPlaybackTransportV3(r.Context(), autoPipeline)
+		ts, startupFailure = h.startReadyAutoLocalPlaybackTransportV3(r.Context(), autoPipeline, time.Time{})
 		if startupFailure != nil {
 			unlock()
 			if startupFailure.failedToStart {
@@ -4974,17 +4980,20 @@ func (h *PlaybackHandler) prepareLocalTransportV3(r *http.Request, session *play
 		} else if startupFailure.wasRunning {
 			unlock()
 			return preparedTransportV3{}, transportErr
-		} else if decodeRetry := playback.NewSoftwareDecodeRetryPipeline(opts, startupFailure.cause); decodeRetry.Enabled() {
-			// The GPU's decoder cannot take this source (NVDEC without HEVC
-			// on a Maxwell card, for example), so repeating the command fails
-			// again. Decode on the CPU and keep the hardware encoder, then
-			// fall back to software, as hw_accel=auto would.
-			slog.WarnContext(r.Context(), "hardware decoder rejected the source during startup; retrying with CPU decoding",
+		} else if decodeRetry := startupFailure.decodeRetry; decodeRetry.Enabled() {
+			// A subtitle filter retry continues the original hardware stage.
+			// A decoder rejection starts a fresh CPU decode stage.
+			deadline, retry := decodeRetry.ResumeHardwareStage(startupFailure.deadline, startupFailure.failedDevice)
+			if !retry {
+				unlock()
+				return preparedTransportV3{}, transportErr
+			}
+			slog.WarnContext(r.Context(), "hardware transcode failed during startup; trying a safer path",
 				logComponentKey, playbackLogValueV3,
 				"playback_session_id", session.ID,
 				"failed_device", startupFailure.failedDevice,
 				"error", startupFailure.cause)
-			ts, startupFailure = h.startReadyAutoLocalPlaybackTransportV3(r.Context(), decodeRetry)
+			ts, startupFailure = h.startReadyAutoLocalPlaybackTransportV3(r.Context(), decodeRetry, deadline)
 			if startupFailure != nil {
 				unlock()
 				if startupFailure.failedToStart {

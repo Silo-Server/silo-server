@@ -3636,10 +3636,9 @@ func (h *PlaybackHandler) newCompatAutoTranscodePipeline(ctx context.Context, op
 // and a second encoder would duplicate it. It returns the ready (or slow)
 // session, or the live successor another caller installed instead.
 //
-// A disabled pipeline is an explicit hardware backend. It has no safer path
-// unless the GPU decoder rejected the source, which walks
-// playback.NewSoftwareDecodeRetryPipeline. Any other early exit returns the
-// registered session as an unwaited start would, for its exit monitor to end.
+// An explicit backend retries a rejected decoder or a failed GPU subtitle
+// filter through playback.NewSoftwareDecodeRetryPipeline. For any other
+// early exit, leave the registered session to its exit monitor.
 func (h *PlaybackHandler) awaitCompatAutoTranscode(
 	ctx context.Context,
 	upstreamSessionID string,
@@ -3648,8 +3647,16 @@ func (h *PlaybackHandler) awaitCompatAutoTranscode(
 	pipeline *playback.AutoTranscodePipeline,
 	transcodeSession *playback.TranscodeSession,
 ) (*playback.TranscodeSession, *playback.TranscodeSession, error) {
+	var stageDeadline time.Time
 	for {
-		_, readyErr := transcodeSession.WaitForGenerationManifest(compatManifestStartupTimeout)
+		if stageDeadline.IsZero() {
+			stageDeadline = time.Now().Add(compatManifestStartupTimeout)
+		}
+		remaining := time.Until(stageDeadline)
+		if remaining < 0 {
+			remaining = 0
+		}
+		_, readyErr := transcodeSession.WaitForGenerationManifest(remaining)
 		if readyErr == nil {
 			pipeline.RememberSuccess()
 			return transcodeSession, nil, nil
@@ -3659,13 +3666,11 @@ func (h *PlaybackHandler) awaitCompatAutoTranscode(
 				"component", "jellycompat", "playback_session_id", upstreamSessionID, "error", readyErr)
 			return transcodeSession, nil, nil
 		}
-		failedDevice := transcodeSession.Opts().HWDevice
-		advanced := true
-		if pipeline.Enabled() {
-			advanced = pipeline.RetryOnCPUComposite(readyErr) || pipeline.AdvanceAfterFailure(failedDevice)
-		} else {
-			// An explicit backend: only a decoder rejection has a safer path.
-			pipeline = playback.NewSoftwareDecodeRetryPipeline(pipeline.Current(), readyErr)
+		failed := transcodeSession.Opts()
+		failedDevice := failed.HWDevice
+		explicit := !pipeline.Enabled()
+		if explicit {
+			pipeline = transcodeSession.DecodeRetryPipeline(pipeline.Current(), readyErr)
 			if !pipeline.Enabled() {
 				return transcodeSession, nil, nil
 			}
@@ -3684,10 +3689,25 @@ func (h *PlaybackHandler) awaitCompatAutoTranscode(
 			}
 			return nil, nil, readyErr
 		}
-		h.tm.CloseTranscodeSessionIf(upstreamSessionID, transcodeSession, "")
-		if !advanced {
+		if !h.tm.CloseTranscodeSessionIf(upstreamSessionID, transcodeSession, "") {
 			replaceUnlock()
-			return nil, nil, readyErr
+			return nil, nil, playback.ErrSessionSuperseded
+		}
+		// Waiting for the lock or reaping FFmpeg can consume the remaining
+		// hardware time. Only a change of decode stage starts a fresh wait.
+		if explicit {
+			var retry bool
+			stageDeadline, retry = pipeline.ResumeHardwareStage(stageDeadline, failedDevice)
+			if !retry {
+				replaceUnlock()
+				return nil, nil, readyErr
+			}
+		} else if !time.Now().Before(stageDeadline) || !pipeline.RetryOnCPUComposite(readyErr) {
+			if !pipeline.AdvanceAfterExit(failed) {
+				replaceUnlock()
+				return nil, nil, readyErr
+			}
+			stageDeadline = time.Time{}
 		}
 		next := pipeline.Current()
 		slog.WarnContext(ctx, "compat transcode exited during startup; trying a safer path",

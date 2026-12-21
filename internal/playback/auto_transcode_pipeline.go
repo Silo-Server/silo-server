@@ -2,7 +2,6 @@ package playback
 
 import (
 	"context"
-	"errors"
 	"strconv"
 	"strings"
 	"sync"
@@ -20,10 +19,11 @@ const (
 	autoTranscodeSoftware
 )
 
-// MaxAutoTranscodeStartupAttempts is the most FFmpeg processes one startup
-// under hw_accel=auto can wait on: one per execution path. Callers that bound
-// a whole readiness-gated start size their budget to it.
-const MaxAutoTranscodeStartupAttempts = int(autoTranscodeSoftware) + 1
+// MaxAutoTranscodeStartupStages counts full manifest waits. The hardware
+// stage can start two extra processes, one for each optional subtitle
+// filter, but they share its deadline.
+const MaxAutoTranscodeStartupStages = int(autoTranscodeSoftware) + 1
+const MaxAutoTranscodeStartupAttempts = MaxAutoTranscodeStartupStages + 2
 
 const (
 	autoTranscodePreferenceTTL  = 15 * time.Minute
@@ -157,17 +157,11 @@ func (pipeline *AutoTranscodePipeline) Current() TranscodeOpts {
 	return opts
 }
 
-// RetryOnCPUComposite keeps the current path and moves bitmap subtitle burn-in
-// to the CPU composite when cause is a failed overlay_cuda composite
-// (ErrGPUCompositeFailed), so a full-hardware stage keeps GPU decode instead
-// of advancing to CPU decode. It reports whether the next attempt changed and
-// applies once per pipeline; call it before AdvanceAfterFailure.
+// RetryOnCPUComposite keeps GPU decoding and retries just the failed
+// subtitle stage, using the stock scaler or the CPU compositor. Each stage
+// may fall back only once per pipeline, before AdvanceAfterFailure.
 func (pipeline *AutoTranscodePipeline) RetryOnCPUComposite(cause error) bool {
-	if !pipeline.Enabled() || pipeline.base.gpuCompositeFailed || !errors.Is(cause, ErrGPUCompositeFailed) {
-		return false
-	}
-	pipeline.base.gpuCompositeFailed = true
-	return true
+	return pipeline.Enabled() && pipeline.base.retryGPUSubtitleFilter(cause)
 }
 
 // AdvanceAfterFailure selects the next safer path after FFmpeg exited before
@@ -187,6 +181,35 @@ func (pipeline *AutoTranscodePipeline) AdvanceAfterFailure(failedDevice string) 
 		pipeline.base.AvoidHWDevice = strings.TrimSpace(failedDevice)
 	}
 	return true
+}
+
+// AdvanceAfterExit skips an identical retry when the selected device
+// already required CPU decoding, for example for a Radeon bitmap overlay.
+// A second configured GPU can still run the mixed stage.
+func (pipeline *AutoTranscodePipeline) AdvanceAfterExit(failed TranscodeOpts) bool {
+	return pipeline.AdvanceAfterFailure(failed.HWDevice) && pipeline.selectDistinctRetry(failed)
+}
+
+// Device selection can move an attempt to CPU decode or full software
+// after the pipeline was built. In that case a mixed retry needs a
+// different GPU. Do not repeat an exhausted software fallback.
+func (pipeline *AutoTranscodePipeline) selectDistinctRetry(failed TranscodeOpts) bool {
+	if pipeline.stages[pipeline.index] != autoTranscodeMixed {
+		return failed.HWAccel != HWAccelNone
+	}
+	if !failed.SoftwareVideoDecode && failed.HWAccel != HWAccelNone {
+		return true
+	}
+	devices := ParseHWDeviceSet(pipeline.base.HWDevice)
+	if devices.Multi() && hwAccelBalancesRenderDevices(pipeline.base.HWAccel) {
+		for _, device := range devices.balanceCandidates(pipeline.base.HWAccel) {
+			if device != failed.HWDevice {
+				pipeline.base.AvoidHWDevice = failed.HWDevice
+				return true
+			}
+		}
+	}
+	return failed.HWAccel != HWAccelNone && pipeline.AdvanceAfterFailure(failed.HWDevice)
 }
 
 // RememberSuccess records the current path after its manifest was ready. A

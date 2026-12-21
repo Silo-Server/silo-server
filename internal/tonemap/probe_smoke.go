@@ -60,8 +60,7 @@ func hardwareSmokeArgs(fixturePath, backend, filter, hardwareDevice string, kind
 		if cudaDevice == "" {
 			cudaDevice = "0"
 		}
-		base = append(base, CUDAInitDeviceArgs("cu", cudaDevice)...)
-		base = append(base, "-filter_hw_device", "cu", "-hwaccel", "cuda", "-hwaccel_output_format", "cuda")
+		base = append(base, CUDADecodeDeviceArgs("cu", cudaDevice)...)
 	case BackendVideoToolbox:
 		base = append(base, "-hwaccel", BackendVideoToolbox, "-hwaccel_output_format", "videotoolbox_vld")
 	}
@@ -84,7 +83,7 @@ func hardwareSmokeFilter(backend, filter string, kind SourceKind, sourceVideoBit
 	}
 	if backend == BackendNVENC {
 		if IsSDRSource(kind) && !CUDASupportsSDR(filter) {
-			return "hwdownload,format=" + NVENCSoftwareFallbackPixelFormat(sourceVideoBitDepth) + "," + SoftwareFilter(kind, "") + ",format=nv12,hwupload_cuda"
+			return "hwdownload,format=" + NVENCSoftwareFallbackPixelFormat(sourceVideoBitDepth) + "," + SoftwareFilter(kind, "") + ",format=nv12,hwupload"
 		}
 		return SourceParameters(kind) + "," + CUDAFilterWith(filter, kind, 0) + "," + HDRMetadataRemovalFilter()
 	}

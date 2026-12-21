@@ -200,7 +200,9 @@ func VulkanFilter(kind SourceKind, height int) string {
 // VulkanDownloadFilter is VulkanFilter ending in system memory, for graphs
 // that render subtitles on the CPU after tone mapping.
 func VulkanDownloadFilter(kind SourceKind, height int) string {
-	return vulkanToneMapFilter(kind, height) + ",hwdownload,format=" + pixelFormatNV12
+	// Let libplacebo write NV12 into a software frame. An explicit hwdownload
+	// forces it to allocate a Vulkan output surface and copy it back first.
+	return vulkanToneMapFilter(kind, height) + ",format=" + pixelFormatNV12
 }
 
 // vulkanToneMapFilter ends with the tone-mapped frame on the Vulkan device as
@@ -385,6 +387,13 @@ func CUDAInitDeviceArgs(alias, device string) []string {
 		spec += ":" + trimmed
 	}
 	return []string{initHWDeviceFlag, spec}
+}
+
+// CUDADecodeDeviceArgs binds decoding and generic hwupload filters to
+// the same CUDA context. A standalone hwupload_cuda opens GPU zero.
+func CUDADecodeDeviceArgs(alias, device string) []string {
+	return append(CUDAInitDeviceArgs(alias, device), "-filter_hw_device", alias,
+		"-hwaccel", "cuda", "-hwaccel_device", alias, "-hwaccel_output_format", "cuda")
 }
 
 // VAAPIOpenCLInitArgs declares the OpenCL device a VAAPI graph derives from

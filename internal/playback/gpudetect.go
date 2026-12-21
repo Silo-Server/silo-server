@@ -79,6 +79,9 @@ type hardwareProbeResult struct {
 type hwProbeResult struct {
 	available bool
 	reason    string
+	// A successful command can establish a fixed hardware limit. Retry
+	// command failures, but keep this verdict until the device or binary changes.
+	hardwareLimit bool
 }
 
 type hwProbeCacheEntry struct {
@@ -1035,6 +1038,20 @@ func ffmpegSupportsBackendContext(ctx context.Context, backend, ffmpegPath, devi
 	if !ok {
 		return false, "unsupported hardware backend " + backend
 	}
+	if backend == transcodeHWVAAPI && isAMDDRMDevice(device) {
+		// A successful capped H.264 encode also verifies the backend.
+		// If VBR fails, try the driver's default mode so CBR and uncapped
+		// jobs can still use the device. Both paths fit the two-command budget.
+		if vaapiRateControlAvailable(ctx, ffmpegPath, device, encoderH264VAAPI, vaapiRateControlVBR) {
+			return true, ""
+		}
+		if ctx != nil && ctx.Err() != nil {
+			return false, ctx.Err().Error()
+		}
+		probe = hwBackendProbe{commandCount: 1, run: func(ctx context.Context, path, device string, timeout time.Duration) hwProbeResult {
+			return smokeEncodeResult(ctx, path, transcodeHWVAAPI, device, timeout)
+		}}
+	}
 	return cachedHardwareProbeContext(ctx, backend, ffmpegPath, device, probe)
 }
 
@@ -1085,7 +1102,7 @@ func cachedHardwareProbeContext(ctx context.Context, backend, ffmpegPath, device
 		defer cancel()
 		result := probe.run(probeCtx, ffmpegPath, device, commandTimeout)
 		entry := hwProbeCacheEntry{result: result}
-		if !result.available {
+		if !result.available && !result.hardwareLimit {
 			entry.expiresAt = now().Add(negativeTTL)
 		}
 		hwProbeCache.Lock()
@@ -1148,7 +1165,7 @@ func HWProbesInFlight() int {
 }
 
 func hwProbeCacheEntryCurrent(entry hwProbeCacheEntry, now time.Time) bool {
-	return entry.result.available || now.Before(entry.expiresAt)
+	return entry.expiresAt.IsZero() || now.Before(entry.expiresAt)
 }
 
 // InvalidateHWProbeCache drops every cached backend verdict so the next
@@ -1436,9 +1453,8 @@ func normalizeFFmpegPath(ffmpegPath string) string {
 	return ffmpegPath
 }
 
-// probeFFmpegNVENCContext verifies the CUDA decode, scaling, and encode path a
-// NVENC transcode depends on. NVENC selects its GPU through CUDA, so the
-// candidate device path is not part of the command line.
+// probeFFmpegNVENCContext verifies the CUDA decode, scaling, and encode path an
+// NVENC transcode uses on the selected CUDA device.
 func probeFFmpegNVENCContext(ctx context.Context, ffmpegPath, device string, commandTimeout time.Duration) hwProbeResult {
 	if output, err := runFFmpegProbe(ctx, commandTimeout, ffmpegPath, "-hide_banner", "-hwaccels"); err != nil {
 		return hwProbeResult{reason: "hwaccels probe failed: " + FormatFFmpegProbeFailure(err, output)}
@@ -1458,8 +1474,8 @@ func probeFFmpegNVENCContext(ctx context.Context, ffmpegPath, device string, com
 		return hwProbeResult{reason: "filters probe failed: " + FormatFFmpegProbeFailure(err, output)}
 	} else if !ffmpegOutputHasToken(output, "scale_cuda") {
 		return hwProbeResult{reason: "scale_cuda filter unavailable"}
-	} else if !ffmpegOutputHasToken(output, "hwupload_cuda") {
-		return hwProbeResult{reason: "hwupload_cuda filter unavailable"}
+	} else if !ffmpegOutputHasToken(output, "hwupload") {
+		return hwProbeResult{reason: "hwupload filter unavailable"}
 	}
 
 	return smokeEncodeResult(ctx, ffmpegPath, transcodeHWNVENC, device, commandTimeout)

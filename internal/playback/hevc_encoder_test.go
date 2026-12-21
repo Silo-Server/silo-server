@@ -250,6 +250,7 @@ func TestVAAPIRateControlFallsBackToCBRThenSoftware(t *testing.T) {
 		wantErr  bool
 	}{
 		{name: "vbr", vbr: true, cbr: true, wantMode: vaapiRateControlVBR, wantHW: transcodeHWVAAPI},
+		{name: "HEVC requires explicit VBR", codec: transcodeCodecHEVC, vbr: true, wantMode: vaapiRateControlVBR, wantHW: transcodeHWVAAPI},
 		{name: "cbr only", cbr: true, wantMode: vaapiRateControlCBR, wantHW: transcodeHWVAAPI},
 		{name: "neither", wantHW: transcodeHWNone},
 		{name: "neither, hardware tone map", toneMap: tonemap.ModeHardware, wantHW: transcodeHWVAAPI, wantSW: true},
@@ -266,7 +267,7 @@ func TestVAAPIRateControlFallsBackToCBRThenSoftware(t *testing.T) {
 				return 1
 			}
 			ffmpeg := filepath.Join(t.TempDir(), "ffmpeg")
-			script := fmt.Sprintf("#!/bin/sh\ncase \" $* \" in\n*' -rc_mode VBR '*) exit %d ;;\n*' -rc_mode CBR '*) exit %d ;;\n*' -c:v libx265 '*) exit %d ;;\n*' -c:v libx264 '*) exit %d ;;\nesac\n", exit(tc.vbr), exit(tc.cbr), exit(tc.x265), exit(!tc.noX264))
+			script := fmt.Sprintf("#!/bin/sh\ncase \" $* \" in\n*' -rc_mode VBR '*) exit %d ;;\n*' -rc_mode CBR '*) exit %d ;;\n*' -c:v hevc_vaapi '*) exit 1 ;;\n*' -c:v libx265 '*) exit %d ;;\n*' -c:v libx264 '*) exit %d ;;\nesac\n", exit(tc.vbr), exit(tc.cbr), exit(tc.x265), exit(!tc.noX264))
 			if err := os.WriteFile(ffmpeg, []byte(script), 0o755); err != nil {
 				t.Fatal(err)
 			}
@@ -278,7 +279,10 @@ func TestVAAPIRateControlFallsBackToCBRThenSoftware(t *testing.T) {
 				FFmpegPath: ffmpeg, HWAccel: transcodeHWVAAPI, HWDevice: "selected-device",
 				TargetCodecVideo: codec, TargetBitrateKbps: 5000, ToneMapMode: tc.toneMap,
 			}
-			resolved, err := resolveVAAPIRateControl(context.Background(), opts)
+			resolved, err := resolveHEVCTranscodeEncoder(t.Context(), opts)
+			if err == nil {
+				resolved, err = resolveVAAPIRateControl(t.Context(), resolved)
+			}
 			if tc.wantErr {
 				if err == nil {
 					t.Fatalf("software fallback started without a working software encoder: %#v", resolved)
@@ -299,5 +303,70 @@ func TestVAAPIRateControlFallsBackToCBRThenSoftware(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestNVENCHEVCAdmissionUsesSelectedPreset(t *testing.T) {
+	for _, tc := range []struct {
+		name, preset, option string
+		prepared             bool
+	}{
+		{"split", TranscodePresetBalanced, "-split_encode_mode 2", false},
+		{"temporal filter", TranscodePresetQuality, "-tf_level 4", false},
+		{"download", TranscodePresetBalanced, "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setupHEVCEncoderTest(t)
+			bin, logPath := hevcEncoderTestFFmpeg(t, true, false)
+			withSDRCapabilitySeams(t, func() {
+				nvencHEVCSplitEncodeSupported = probeNVENCHEVCSplitEncode
+				nvencHEVCQualityTFSupported = probeNVENCHEVCQualityTF
+			})
+			opts := nvencSDRBaseOpts()
+			opts.FFmpegPath, opts.HWDevice = bin, "1"
+			opts.TargetCodecVideo, opts.TranscodePreset = transcodeCodecHEVC, tc.preset
+			opts.preparedFileEncode = tc.prepared
+			resolved, err := resolveHEVCTranscodeEncoder(t.Context(), opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = resolveSDRCapabilitiesContext(t.Context(), resolved)
+			if err != nil {
+				t.Fatal(err)
+			}
+			log, err := os.ReadFile(logPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			calls := string(log)
+			if strings.Count(calls, "-c:v hevc_nvenc") != 1 ||
+				!strings.Contains(calls, "-init_hw_device cuda=cu:1 -filter_hw_device cu") ||
+				!strings.Contains(calls, "-vf hwupload ") ||
+				!strings.Contains(calls, tc.option) ||
+				(tc.prepared && strings.Contains(calls, "-split_encode_mode")) {
+				t.Fatalf("unexpected HEVC probes for device 1:\n%s", calls)
+			}
+		})
+	}
+}
+
+func TestNVENCHEVCAdmissionRechecksPreviousDevice(t *testing.T) {
+	setupHEVCEncoderTest(t)
+	opts := nvencSDRBaseOpts()
+	opts.FFmpegPath, _ = hevcEncoderTestFFmpeg(t, true, false)
+	opts.HWDevice = "1"
+	opts.TargetCodecVideo = transcodeCodecHEVC
+	opts.TranscodePreset = TranscodePresetBalanced
+	opts.sdrCaps.nvencHEVCSplitEnc = sdrCapYes
+	withSDRCapabilitySeams(t, func() {
+		nvencHEVCSplitEncodeSupported = func(context.Context, string, string) bool { return false }
+	})
+	resolved, err := resolveHEVCTranscodeEncoder(t.Context(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := strings.Join(buildFFmpegArgs(resolved), " ")
+	if !strings.Contains(args, "-c:v hevc_nvenc") || strings.Contains(args, "-split_encode_mode") {
+		t.Fatalf("expected plain HEVC when split encoding is unavailable:\n%s", args)
 	}
 }
