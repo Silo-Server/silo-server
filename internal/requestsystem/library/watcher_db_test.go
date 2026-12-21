@@ -59,6 +59,8 @@ var lossCases = map[string]func(w *world, title *pluginv1.RequestTitle, library 
 		w.news("the 4K copy", title)
 		w.gone(uhd)
 		w.quiet("just deleted")
+		w.file(library, item, "720p", "en")
+		w.news("a lesser copy", title)
 		w.pass(Grace)
 		w.news("after the grace", title)
 	},
