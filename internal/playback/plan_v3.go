@@ -1813,9 +1813,11 @@ func deliverySupportsPlanV3(request StartRequestV3, deliveryClass string, plan P
 		webPlaybackV3(request) && HasFeatureV3(capability.Features, FeatureH2648BitOnlyV3) {
 		return false
 	}
-	// The web player probes native HDR10 only for HEVC Main 10. Its AV1
-	// and VP9 claims can still support a client-managed original.
-	if explicit && plan.Claims.Video.HDR10 && video != transcodeCodecHEVC && webPlaybackV3(request) {
+	// The web player probes native HDR10 only for HEVC Main 10. A codec its
+	// presenter handles is played that way instead. For any other codec the
+	// native copy is the only route that keeps HDR.
+	if explicit && plan.Claims.Video.HDR10 && video != transcodeCodecHEVC && webPlaybackV3(request) &&
+		clientManagesOriginalDynamicRangeV3(plan.Source, request) {
 		return false
 	}
 	if codec := strings.TrimSpace(plan.EffectiveRecipe.AudioCodec); codec != "" &&

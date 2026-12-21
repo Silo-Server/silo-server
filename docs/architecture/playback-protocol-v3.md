@@ -801,8 +801,9 @@ codes unmapped. Native Dolby Vision requires a definitive media-element
 answer for `dvh1.05.06` or `dvh1.08.06`. The latter covers Profile 8.1 only.
 Safari uses this evidence for native HLS and declares `native_hls_playback_v1`.
 Other browsers use the evidence for progressive playback. An MSE answer
-cannot by itself authorize a media-element original. An HEVC probe cannot
-authorize a native AV1 or VP9 HDR10 remux on the updated web client.
+cannot by itself authorize a media-element original. The HEVC probe says
+nothing about AV1 or VP9, so a native HDR10 remux of those codecs is offered
+only when the client makes no `client_managed_dynamic_range_<codec>_v1` claim.
 
 A server advertising `codec_managed_dynamic_range_v1` accepts
 `client_managed_dynamic_range_<codec>_v1` on `original_http`, with
