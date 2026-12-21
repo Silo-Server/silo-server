@@ -1,6 +1,6 @@
-//go:build darwin
+//go:build freebsd
 
-package playback
+package fspath
 
 import (
 	"fmt"
@@ -8,14 +8,14 @@ import (
 	"syscall"
 )
 
-func directPlayFilesystemRevision(_ *os.File, info os.FileInfo) (string, bool) {
+func fileRevision(_ *os.File, info os.FileInfo) (string, bool) {
 	stat, ok := info.Sys().(*syscall.Stat_t)
 	if !ok {
 		return "", false
 	}
 	return fmt.Sprintf(
-		"darwin:%x:%x:%x:%x:%x:%x",
-		uint64(stat.Dev),
+		"freebsd:%x:%x:%x:%x:%x:%x",
+		stat.Dev,
 		stat.Ino,
 		stat.Ctimespec.Sec,
 		stat.Ctimespec.Nsec,

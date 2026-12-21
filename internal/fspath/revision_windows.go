@@ -1,6 +1,6 @@
 //go:build windows
 
-package playback
+package fspath
 
 import (
 	"fmt"
@@ -18,7 +18,10 @@ type windowsFileBasicInfo struct {
 	FileAttributes uint32
 }
 
-func directPlayFilesystemRevision(file *os.File, _ os.FileInfo) (string, bool) {
+func fileRevision(file *os.File, _ os.FileInfo) (string, bool) {
+	if file == nil {
+		return "", false
+	}
 	handle := windows.Handle(file.Fd())
 
 	var identity windows.ByHandleFileInformation

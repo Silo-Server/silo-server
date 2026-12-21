@@ -1,9 +1,11 @@
 package playback
 
 import (
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -51,15 +53,27 @@ func (r *fmp4GroupReader) start(group []byte) (float64, error) {
 	return float64(pts) / float64(r.timescale), nil
 }
 
-func (r *fmp4GroupReader) join(groups [][]byte, shift float64) ([]byte, error) {
-	joined, err := joinFMP4Groups(groups)
-	if err != nil {
-		return nil, err
-	}
+func (r *fmp4GroupReader) join(w io.Writer, groups [][]byte, shift float64) error {
+	// A run on the plan's original timeline can write the boxes straight
+	// to the temporary segment. Only a shifted run needs to edit them.
 	if math.Abs(shift) <= 1e-6 {
-		return joined, nil
+		return joinFMP4Groups(w, groups)
 	}
-	return shiftFMP4Decode(joined, shift, r.scales, r.trackID)
+	var joined bytes.Buffer
+	size := 0
+	for _, g := range groups {
+		size += len(g)
+	}
+	joined.Grow(size)
+	if err := joinFMP4Groups(&joined, groups); err != nil {
+		return err
+	}
+	data, err := shiftFMP4Decode(joined.Bytes(), shift, r.scales, r.trackID)
+	if err != nil {
+		return err
+	}
+	_, err = w.Write(data)
+	return err
 }
 
 const (
@@ -262,16 +276,11 @@ func firstCompositionOffset(traf []byte) (int64, error) {
 // segment: every moof and mdat in order, the first group's styp, and no sidx,
 // whose byte references would be wrong in the joined file. Fragment data
 // offsets are relative to each moof, so whole moof/mdat pairs move freely.
-func joinFMP4Groups(groups [][]byte) ([]byte, error) {
-	size := 0
-	for _, g := range groups {
-		size += len(g)
-	}
-	out := make([]byte, 0, size)
+func joinFMP4Groups(w io.Writer, groups [][]byte) error {
 	for i, g := range groups {
 		boxes, err := fmp4Boxes(g)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		for _, b := range boxes {
 			switch b.typ {
@@ -282,10 +291,12 @@ func joinFMP4Groups(groups [][]byte) ([]byte, error) {
 					continue
 				}
 			}
-			out = append(out, b.raw...)
+			if _, err := w.Write(b.raw); err != nil {
+				return err
+			}
 		}
 	}
-	return out, nil
+	return nil
 }
 
 // fmp4TrackTimescales maps each track's ID to its media timescale, from an

@@ -831,7 +831,7 @@ func (s *TranscodeSession) monitorFFmpeg(ctx context.Context, cmd *exec.Cmd, don
 			defer close(assemblyFinished)
 			// A run that stops assembling would copy on for nothing, so stop
 			// FFmpeg. s.cancel is this run's until done closes.
-			assemblyErr = groups.watch(processExited, func() {
+			assemblyErr = groups.watch(ctx, run.InputPath, processExited, func() {
 				s.mu.Lock()
 				cancel := s.cancel
 				s.mu.Unlock()
@@ -842,16 +842,21 @@ func (s *TranscodeSession) monitorFFmpeg(ctx context.Context, cmd *exec.Cmd, don
 		}()
 	}
 	waitErr := cmd.Wait()
-	if s.copyGroups != nil && ctx.Err() != nil {
-		// Stopped to replace or close the session, not finished: nothing
-		// waits for the groups it copied ahead.
-		s.copyGroups.stopRun()
+	if s.copyGroups != nil && waitErr != nil && ctx.Err() == nil {
+		s.copyGroups.processFailed.Store(true)
 	}
 	// The child no longer owns the device once Wait returns. Release before
 	// flushing/logging so slow diagnostics cannot make the allocator count a
 	// process that has already exited.
 	releaseHWDevice()
+	demuxError := s.flushStderr(ctx)
 	if processExited != nil {
+		if demuxError && ctx.Err() == nil {
+			s.copyGroups.processFailed.Store(true)
+			if waitErr == nil {
+				waitErr = errors.New("keyframe playlist: FFmpeg stopped on a demux error")
+			}
+		}
 		// The final groups remain to be assembled after FFmpeg exits. Keep
 		// waiters alive and prevent another run from replacing these groups
 		// until the watcher has finished its final scan and stopped.
@@ -863,8 +868,15 @@ func (s *TranscodeSession) monitorFFmpeg(ctx context.Context, cmd *exec.Cmd, don
 			waitErr = fmt.Errorf("keyframe playlist: %w", assemblyErr)
 		}
 	}
+	if groups := s.copyGroups; groups != nil {
+		if waitErr == nil && ctx.Err() == nil {
+			if err := groups.checkEnd(); err != nil {
+				waitErr = fmt.Errorf("keyframe playlist: %w", err)
+			}
+		}
+		groups.finishRun()
+	}
 	processmetrics.Record(processmetrics.Transcode, cmd.ProcessState, waitErr, ctx.Err())
-	demuxError := s.flushStderr(ctx)
 	// FFmpeg that exits 0 without a demux error read its input to the end:
 	// being stopped or replaced kills it, and a failed read logs
 	// ffmpegDemuxErrorLine before an exit 0 that only looks clean.
@@ -1448,19 +1460,16 @@ func resolveEffectiveTranscodeHWAccel(opts TranscodeOpts) string {
 }
 
 func resolveEffectiveTranscodeHWAccelContext(ctx context.Context, opts TranscodeOpts) string {
+	if opts.HWAccel == "" {
+		return ""
+	}
+	if skipsVideoHardware(opts) {
+		return HWAccelNone
+	}
 	// The device goes with the backend: resolution probes it, so a host whose
 	// first render node belongs to another vendor is not verified on hardware
 	// the transcode will never open.
 	hwAccel := ResolveHWAccelWithFFmpegContext(ctx, opts.HWAccel, opts.FFmpegPath, opts.HWDevice)
-	if hwAccel == "" {
-		return ""
-	}
-	if strings.EqualFold(opts.TargetCodecVideo, "copy") {
-		return HWAccelNone
-	}
-	if IsMPEG4Part2VideoCodec(opts.SourceVideoCodec) {
-		return HWAccelNone
-	}
 	if hwAccel == transcodeHWVideoToolbox {
 		// A frozen HEVC tone-map recipe retains its GPU graph; the target
 		// validation after allocation can encode its converted frames on CPU.
@@ -4387,7 +4396,12 @@ func (s *TranscodeSession) WaitForGenerationManifestContext(ctx context.Context,
 
 func (s *TranscodeSession) waitForManifest(ctx context.Context, timeout time.Duration, currentGeneration bool) ([]byte, error) {
 	deadline := time.After(timeout)
-	for {
+	var ready <-chan struct{}
+	if s.copyGroups != nil {
+		ready = s.copyGroups.firstSegmentReady()
+	}
+	copyOnly := s.copyGroups == nil && s.IsCopyVideo()
+	for poll := 0; ; poll++ {
 		manifest, err := s.getManifest(currentGeneration)
 		if err == nil {
 			return manifest, nil
@@ -4396,12 +4410,20 @@ func (s *TranscodeSession) waitForManifest(ctx context.Context, timeout time.Dur
 			return nil, err
 		}
 
+		// An ordinary remux can publish between early checks. Split only
+		// the second and third intervals, then resume the regular cadence.
+		delay := outputPollInterval
+		if copyOnly && poll >= 1 && poll <= 4 {
+			delay /= 2
+		}
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		case <-deadline:
 			return nil, s.manifestTimeoutError(timeout)
-		case <-time.After(outputPollInterval):
+		case <-ready:
+			ready = nil
+		case <-time.After(delay):
 		}
 	}
 }
@@ -4440,6 +4462,9 @@ func (s *TranscodeSession) buildPlaybackManifest(segPrefix, rawQuery string) ([]
 func (s *TranscodeSession) buildVideoPlaylist(segPrefix, rawQuery string) ([]byte, error) {
 	opts := s.Opts()
 	if s.copyPlan != nil {
+		if s.copyGroups != nil && s.copyGroups.failed() {
+			return nil, ErrTranscodeFailed
+		}
 		return s.copyPlan.manifest(opts, segPrefix, rawQuery), nil
 	}
 	if strings.EqualFold(opts.TargetCodecVideo, "copy") ||
@@ -5981,23 +6006,23 @@ func (s *TranscodeSession) restart(
 	if compositeOnCPU {
 		opts.gpuCompositeFailed = true
 	}
-	// A tone-map recipe is valid only for the frozen source revision. Recheck it
-	// while the current process is still serving so replacement bytes can never
-	// displace a valid generation or inherit its cached preflight verdict. The
-	// recheck is bounded by a restart-specific budget shorter than the caller's
-	// segment wait and detached from request cancellation so a client disconnect
-	// cannot abort a restart mid-flight.
+	// Validate before stopping a working generation. A planned remux
+	// can retain segments from that generation across seeks, so it must
+	// never fill a gap with bytes from a replacement file.
 	validationCtx, cancelValidation := context.WithTimeout(context.WithoutCancel(ctx), restartToneMapValidationTimeout)
-	if err := validateToneMapSource(validationCtx, opts); err != nil {
-		cancelValidation()
+	if s.copyPlan != nil {
+		flight.err = checkCopySource(validationCtx, opts.InputPath, s.copyPlan.sourceRevision)
+	} else if err := validateToneMapSource(validationCtx, opts); err != nil {
 		flight.err = fmt.Errorf("validate tone-map source before restart: %w", err)
+	}
+	cancelValidation()
+	if flight.err != nil {
 		s.mu.Lock()
 		s.restarting = nil
 		s.mu.Unlock()
 		close(flight.done)
 		return flight.err
 	}
-	cancelValidation()
 	previousThrottleSeconds := s.StopThrottler()
 	if s.copyGroups != nil && done != nil {
 		// Let the run being replaced set the session's timeline first.

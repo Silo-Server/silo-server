@@ -3,6 +3,7 @@ package playback
 import (
 	"bytes"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -103,7 +104,7 @@ func TestMPEGTSGroupsStartAndShift(t *testing.T) {
 		"partial packet": group[:len(group)-1],
 		"lost sync":      append([]byte{0}, group[1:]...),
 	} {
-		if _, err := reader.join([][]byte{bad}, 0); !errors.Is(err, errMPEGTS) {
+		if err := reader.join(io.Discard, [][]byte{bad}, 0); !errors.Is(err, errMPEGTS) {
 			t.Fatalf("%s: join err = %v, want errMPEGTS", name, err)
 		}
 	}
@@ -160,12 +161,13 @@ func TestContinuityPaddingPreservesShortPES(t *testing.T) {
 	start := tsGroup(9000, 8000, 7000, 6000)[2*mpegtsPacketSize : 3*mpegtsPacketSize]
 	payload := []byte{0, 0, 1, 0xe0, 0, 0, 0x80, 0xc0, 10, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}
 	tail := tsPacket(0x100, false, []byte{0}, payload)
-	joined, err := (mpegtsGroupReader{}).join([][]byte{start, tail}, 0)
+	var joined bytes.Buffer
+	err := (mpegtsGroupReader{}).join(&joined, [][]byte{start, tail}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var got []byte
-	err = mpegtsPackets(joined, func(p mpegtsPacket) (bool, error) {
+	err = mpegtsPackets(joined.Bytes(), func(p mpegtsPacket) (bool, error) {
 		if !p.pusi {
 			got = append(got, p.payload...)
 		}

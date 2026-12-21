@@ -1329,6 +1329,12 @@ func videoToolboxProbeCacheKey(execPath string) string {
 	return strconv.FormatUint(hwProbeGeneration(), 10) + "\x00" + execPath + "\x00" + ffmpegIdentityKey(execPath)
 }
 
+// A remux and an MPEG-4 Part 2 transcode never use a GPU. Keep initial
+// selection and retry planning from probing hardware for either recipe.
+func skipsVideoHardware(opts TranscodeOpts) bool {
+	return strings.EqualFold(opts.TargetCodecVideo, codecCopyV3) || IsMPEG4Part2VideoCodec(opts.SourceVideoCodec)
+}
+
 // StartupRetryHWAccel returns the acceleration for the single retry after a
 // transcode dies before producing its first segment. VideoToolbox has no
 // alternate render device to move to, and neither has QSV or VAAPI on a host
@@ -1339,7 +1345,7 @@ func videoToolboxProbeCacheKey(execPath string) string {
 // as a complete software recipe instead. Every other accel keeps its
 // configured value and moves render devices via AvoidHWDevice.
 func StartupRetryHWAccel(opts TranscodeOpts) string {
-	if opts.ToneMapMode == tonemap.ModeHardware {
+	if opts.ToneMapMode == tonemap.ModeHardware || skipsVideoHardware(opts) {
 		return opts.HWAccel
 	}
 	switch ResolveHWAccelWithFFmpeg(opts.HWAccel, opts.FFmpegPath, opts.HWDevice) {

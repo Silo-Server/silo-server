@@ -1,6 +1,6 @@
-//go:build freebsd
+//go:build linux
 
-package playback
+package fspath
 
 import (
 	"fmt"
@@ -8,17 +8,17 @@ import (
 	"syscall"
 )
 
-func directPlayFilesystemRevision(_ *os.File, info os.FileInfo) (string, bool) {
+func fileRevision(_ *os.File, info os.FileInfo) (string, bool) {
 	stat, ok := info.Sys().(*syscall.Stat_t)
 	if !ok {
 		return "", false
 	}
 	return fmt.Sprintf(
-		"freebsd:%x:%x:%x:%x:%x:%x",
+		"linux:%x:%x:%x:%x:%x:%x",
 		stat.Dev,
 		stat.Ino,
-		stat.Ctimespec.Sec,
-		stat.Ctimespec.Nsec,
+		stat.Ctim.Sec,
+		stat.Ctim.Nsec,
 		info.ModTime().UnixNano(),
 		info.Size(),
 	), true

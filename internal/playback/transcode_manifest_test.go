@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/tonemap"
@@ -78,6 +79,32 @@ func writeManifestFixture(t *testing.T, dir, manifest string, files ...string) {
 			t.Fatalf("write %s: %v", name, err)
 		}
 	}
+}
+
+// A fast remux can publish after the first poll, with less than a whole
+// interval left on the request. Wait for the actual media file.
+func TestCopyManifestFindsMediaInTheSecondInterval(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		dir := t.TempDir()
+		s := &TranscodeSession{outputDir: dir, running: true, opts: TranscodeOpts{TargetCodecVideo: "copy"}}
+		writeManifestFixture(t, dir, copyFragmentTimelineManifest, "init.mp4")
+		done := make(chan error, 1)
+		go func() {
+			_, err := s.WaitForGenerationManifestContext(t.Context(), 19*time.Millisecond)
+			done <- err
+		}()
+		select {
+		case err := <-done:
+			t.Fatalf("ready without a segment: %v", err)
+		case <-time.After(11 * time.Millisecond):
+		}
+		if err := os.WriteFile(filepath.Join(dir, "seg_00009.m4s"), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	})
 }
 
 func TestBuildPlaybackManifest_AdvancedCopyGenerationKeepsHistoricalRemountPosition(t *testing.T) {

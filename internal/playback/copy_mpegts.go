@@ -3,6 +3,7 @@ package playback
 import (
 	"errors"
 	"fmt"
+	"io"
 	"math"
 )
 
@@ -62,22 +63,15 @@ func mpegtsPlannable(videoEnd float64) bool {
 	return videoEnd+float64(HLSMPEGTSTimestampOffset90k)/90_000+anchorShift < float64(mpegtsClockWrap)/90_000
 }
 
-func (mpegtsGroupReader) join(groups [][]byte, shift float64) ([]byte, error) {
-	out, err := joinMPEGTSPackets(groups)
-	if err != nil {
-		return nil, err
-	}
-	if err := shiftMPEGTS(out, int64(math.Round(shift*90_000))); err != nil {
-		return nil, err
-	}
-	return out, nil
+func (mpegtsGroupReader) join(w io.Writer, groups [][]byte, shift float64) error {
+	return joinMPEGTSPackets(w, groups, int64(math.Round(shift*90_000)))
 }
 
 // A seek can assemble either neighbor first, even on another node. Start
 // each PID at zero and end it at 15, so the four-bit counter continues at
 // every join without reading or rewriting a neighbor (RFC 8216 §3).
 // Only packets with payload advance the counter.
-func joinMPEGTSPackets(groups [][]byte) ([]byte, error) {
+func joinMPEGTSPackets(w io.Writer, groups [][]byte, ticks int64) error {
 	const nullPID = 0x1fff
 	var extra, next [nullPID]byte
 	size := 0
@@ -90,18 +84,39 @@ func joinMPEGTSPackets(groups [][]byte) ([]byte, error) {
 			return false, nil
 		})
 		if err != nil {
-			return nil, err
+			return err
 		}
 	}
 	for _, n := range &extra {
 		size += int(n) * mpegtsPacketSize
 	}
 	if size > maxPlannedSegmentBytes {
-		return nil, errPlannedSegmentTooLarge
+		return errPlannedSegmentTooLarge
 	}
-	out := make([]byte, 0, size)
+	// Timestamps lie within one packet and the counters live across writes.
+	// Leave space for a packet and up to 15 padding packets.
+	const chunkSize = 64 << 10
+	out := make([]byte, 0, min(size, chunkSize+16*mpegtsPacketSize))
+	written := 0
+	flush := func() error {
+		// Counting packets above already checked them.
+		if ticks != 0 {
+			if err := shiftMPEGTS(out, ticks); err != nil {
+				return err
+			}
+		}
+		n, err := w.Write(out)
+		written += n
+		out = out[:0]
+		return err
+	}
 	for _, group := range groups {
 		for len(group) != 0 {
+			if len(out) >= chunkSize {
+				if err := flush(); err != nil {
+					return err
+				}
+			}
 			p := group[:mpegtsPacketSize]
 			group = group[mpegtsPacketSize:]
 			pid := uint16(p[1]&0x1f)<<8 | uint16(p[2])
@@ -127,10 +142,10 @@ func joinMPEGTSPackets(groups [][]byte) ([]byte, error) {
 			}
 		}
 	}
-	if len(out) != size {
-		return nil, fmt.Errorf("%w: no packet can carry the continuity padding", errMPEGTS)
+	if written+len(out) != size {
+		return fmt.Errorf("%w: no packet can carry the continuity padding", errMPEGTS)
 	}
-	return out, nil
+	return flush()
 }
 
 // FFmpeg starts its program tables with a zero pointer and the table ID.

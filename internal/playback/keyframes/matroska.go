@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"os"
 	"slices"
 
 	"github.com/Silo-Server/silo-server/internal/matroska"
@@ -134,12 +135,20 @@ func ReadMatroska(ctx context.Context, r io.ReaderAt, size int64) (Index, error)
 // don't, and a file whose tail fails that walk still has usable keyframes for
 // them.
 func readPlanIndex(ctx context.Context, r io.ReaderAt, size int64) (Index, error) {
+	_, local := r.(*os.File)
 	r = wrapContextReader(ctx, r)
 	m, err := readMatroska(ctx, r, size)
 	if err != nil {
 		return Index{}, err
 	}
-	end, err := tailVideoEnd(ctx, r, m.segStart, m.segEnd, m.video, m.ticks, m.clusters)
+	// A short clip can finish while the first segment is being served.
+	// Check all cues within the relay cache budget or on a local file
+	// with few cues over a short span. Long titles keep sampled reads.
+	spanTicks := m.ticks[len(m.ticks)-1] - m.ticks[0]
+	spanSeconds := float64(spanTicks) * float64(m.timescale) / 1e9
+	shortLocal := local && len(m.ticks) <= maxShortPlanCues && spanSeconds <= maxShortPlanSpanSeconds
+	checkAll := m.segEnd-m.segStart <= compactCueBytes || shortLocal
+	end, err := m.tailVideoEnd(ctx, r, checkAll)
 	if err != nil {
 		return Index{}, err
 	}
