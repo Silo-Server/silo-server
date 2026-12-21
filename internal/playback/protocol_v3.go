@@ -200,6 +200,9 @@ const (
 // codec it accepts. An empty list rules out that type of stream.
 const FeatureExplicitCodecListsV3 = "explicit_codec_lists_v1"
 
+// FeatureH2648BitOnlyV3 restricts H.264 copies on one web delivery to 8 bits.
+const FeatureH2648BitOnlyV3 = "h264_8bit_only_v1"
+
 // FeatureCodecManagedRangeV3 advertises codec-specific presentation claims
 // on original_http. The generic claim remains valid for older clients.
 const FeatureCodecManagedRangeV3 = "codec_managed_dynamic_range_v1"
@@ -400,7 +403,7 @@ func ServerFeaturesV3() []string {
 // advertises and honors only on /api/v2. They postdate the /api/v1 freeze, so
 // the frozen surface neither advertises nor negotiates them.
 func NativeServerFeaturesV3() []string {
-	return append(ServerFeaturesV3(), FeatureBufferingQualityV1, FeaturePlaybackPlanSummaryV1, FeatureSubripSidecarV3, FeatureMarkerThumbnailsV3, FeatureHLSSubtitleRenditionsV3, FeaturePlanActiveQualityV3, FeatureHLSRemuxSubtitleRenditionsV3, FeatureHLSCopyMPEGTSV3, FeatureHLSVariableSubstitutionV3, FeatureCodecChannelCeilingsV3, FeatureNativeEmbeddedLimitationsV3, FeatureHLSSubtitleRenditionsAllV3, FeatureProgressiveRangeRefusalV3, FeatureSurroundBitstreamConversionV3, FeatureParallelRangeOriginV1, FeaturePausedTimeoutV3, FeatureHLSTransportMarkerV3, FeatureDV8BaseLayerCompatibilityIDsV3, FeatureConnectionRecoveryV1, FeatureExplicitCodecListsV3, FeatureCodecManagedRangeV3)
+	return append(ServerFeaturesV3(), FeatureBufferingQualityV1, FeaturePlaybackPlanSummaryV1, FeatureSubripSidecarV3, FeatureMarkerThumbnailsV3, FeatureHLSSubtitleRenditionsV3, FeaturePlanActiveQualityV3, FeatureHLSRemuxSubtitleRenditionsV3, FeatureHLSCopyMPEGTSV3, FeatureHLSVariableSubstitutionV3, FeatureCodecChannelCeilingsV3, FeatureNativeEmbeddedLimitationsV3, FeatureHLSSubtitleRenditionsAllV3, FeatureProgressiveRangeRefusalV3, FeatureSurroundBitstreamConversionV3, FeatureParallelRangeOriginV1, FeaturePausedTimeoutV3, FeatureHLSTransportMarkerV3, FeatureDV8BaseLayerCompatibilityIDsV3, FeatureConnectionRecoveryV1, FeatureExplicitCodecListsV3, FeatureCodecManagedRangeV3, FeatureH2648BitOnlyV3)
 }
 
 // HLSVariableSubstitutionV3 reports whether the request's hls delivery

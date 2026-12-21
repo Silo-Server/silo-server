@@ -15,6 +15,7 @@
 
 import {
   CLAIM_CLIENT_SELECTED_AUDIO_TRACK_V3,
+  FEATURE_H264_8BIT_ONLY_V3,
   FEATURE_PROGRESSIVE_RANGE_REFUSAL_V3,
   PROTOCOL_V3,
   type ClientCodecCapabilitiesV3,
@@ -88,11 +89,9 @@ export interface WebCapabilityProbe {
   codecsVideo: string[];
   /** Video codecs supported specifically by direct media-element playback. */
   progressiveCodecsVideo: string[];
-  /**
-   * Bit depths each probed codec decodes, for codecs whose deeper profile
-   * browsers often refuse (H.264 High 10). Absent codecs are unconstrained.
-   */
-  videoBitDepths?: Record<string, number[]>;
+  /** H.264 High 10 support in the media element and MediaSource respectively. */
+  h264High10?: boolean;
+  mseH264High10?: boolean;
   /** Audio codec names the browser reported support for. */
   codecsAudio: string[];
   /** Codecs accepted by MediaSource, independent of the media element. */
@@ -139,14 +138,13 @@ export function buildClientCapabilitiesV3(
     probe.mseCodecsVideo ?? [],
     engine?.videoCodecs ?? [],
   );
-  // The server reads `hardware` only on the strict tiers.
-  const videoDecode: VideoDecodeCapabilityV3[] = Object.entries(probe.videoBitDepths ?? {}).map(
-    ([codec, bitDepths]) => ({
-      codec,
-      bit_depths: bitDepths,
-      hardware: false,
-    }),
-  );
+  // Report all usable depths first. Each delivery then narrows this list.
+  const videoDecode: VideoDecodeCapabilityV3[] = [];
+  if (codecsVideo.includes("h264")) {
+    const high10 =
+      probe.h264High10 || probe.mseH264High10 || engine?.hdrVideoCodecs.includes("h264");
+    videoDecode.push({ codec: "h264", bit_depths: high10 ? [8, 10] : [8], hardware: false });
+  }
   return {
     video_evidence: "declared",
     audio_evidence: "declared",
@@ -164,7 +162,9 @@ export function buildClientCapabilitiesV3(
 function buildDeliveryCapability(
   probe: WebCapabilityProbe,
   overrides: Partial<DeliveryCapabilityV3>,
+  high10 = probe.h264High10,
 ): DeliveryCapabilityV3 {
+  const video = overrides.video_codecs ?? probe.codecsVideo;
   return {
     enabled: true,
     supported_on_device: true,
@@ -184,7 +184,11 @@ function buildDeliveryCapability(
     ...overrides,
     // Older clients used an empty list to inherit device-wide capabilities.
     // Our probes distinguish a tested empty set from untested formats.
-    features: ["explicit_codec_lists_v1", ...(overrides.features ?? [])],
+    features: [
+      "explicit_codec_lists_v1",
+      ...(video.includes("h264") && !high10 ? [FEATURE_H264_8BIT_ONLY_V3] : []),
+      ...(overrides.features ?? []),
+    ],
   };
 }
 
@@ -202,6 +206,9 @@ function engineOriginalOverrides(
     audio_decode_codecs: union(probe.codecsAudio, engine.audioCodecs),
     validated_claims: [
       CLAIM_CLIENT_SELECTED_AUDIO_TRACK_V3,
+      ...(probe.h264High10 && !engine.hdrVideoCodecs.includes("h264")
+        ? ["native_only_h264_high10_v1"]
+        : []),
       ...(engine.hdr && (!probe.hdr || (probe.graphicsHDR && engine.hdrOutput))
         ? engine.hdrVideoCodecs.map((codec) => `client_managed_dynamic_range_${codec}_v1`)
         : []),
@@ -259,6 +266,7 @@ export function buildDeliveriesV3(
     original_http: buildDeliveryCapability(
       probe,
       engine ? engineOriginalOverrides(probe, original, engine) : original,
+      probe.h264High10 || engine?.hdrVideoCodecs.includes("h264"),
     ),
     progressive: buildDeliveryCapability(probe, {
       video_codecs: probe.progressiveCodecsVideo,
@@ -272,15 +280,19 @@ export function buildDeliveriesV3(
           ? [FEATURE_PROGRESSIVE_RANGE_REFUSAL_V3]
           : [],
     }),
-    hls: buildDeliveryCapability(probe, {
-      supported_on_device: probe.hls,
-      ...(probe.hls ? {} : { failure_reason: "media_source_extensions_unavailable" }),
-      containers: ["hls"],
-      video_codecs: hlsVideoCodecs,
-      audio_decode_codecs: hlsAudioCodecs,
-      features: nativeHLSPreferred ? ["native_hls_playback_v1"] : [],
-      hdr_details: hlsHDRDetails,
-    }),
+    hls: buildDeliveryCapability(
+      probe,
+      {
+        supported_on_device: probe.hls,
+        ...(probe.hls ? {} : { failure_reason: "media_source_extensions_unavailable" }),
+        containers: ["hls"],
+        video_codecs: hlsVideoCodecs,
+        audio_decode_codecs: hlsAudioCodecs,
+        features: nativeHLSPreferred ? ["native_hls_playback_v1"] : [],
+        hdr_details: hlsHDRDetails,
+      },
+      nativeHLSPreferred ? probe.h264High10 : probe.mseH264High10,
+    ),
   };
 }
 

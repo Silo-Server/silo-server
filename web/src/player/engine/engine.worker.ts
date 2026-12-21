@@ -25,6 +25,7 @@ import {
   createAudioDecoder,
   createAudioMixer,
   readAudioFacts,
+  matchVideoTrack,
   serverVideoCodec,
   toBytes,
   type AudioDecoderAdapter,
@@ -109,6 +110,7 @@ let audioTrack: InputAudioTrack | null = null;
 /** Audio track facts, read once with Mediabunny's async getters. */
 let audioFacts: AudioFacts | null = null;
 let videoConfig: VideoDecoderConfig | null = null;
+let verifyVideoCrop = false;
 /**
  * Container time at player position 0. The server counts positions from the
  * start of the file, as ffmpeg's seeks do, so a file whose packets begin at
@@ -127,7 +129,7 @@ let framesInFlight = 0;
 let audioPostedSeconds = 0;
 let audioConsumedSeconds = 0;
 const waker = new Waker();
-let activeVideoDecoder: VideoDecoder | null = null;
+let closeWebCodecsVideo: (() => void) | null = null;
 let activeAudioDecoder: AudioDecoderAdapter | null = null;
 
 function post(message: WorkerToPageMessage, transfer: Transferable[] = []): void {
@@ -144,6 +146,13 @@ function fail(run: number | null, error: unknown, fallback: string): void {
     source?.url,
   );
   post({ type: "error", generation: run, classification, message });
+}
+
+function wrongVideoTrack(): EngineFailure {
+  return new EngineFailure(
+    ENGINE_FAILURES.videoUnsupported,
+    "The first video track does not match the planned stream.",
+  );
 }
 
 async function open(spec: EngineSourceSpec): Promise<void> {
@@ -190,17 +199,15 @@ async function open(spec: EngineSourceSpec): Promise<void> {
   const videoCodec = await serverVideoCodec(videoTrack, spec.video.stripDolbyVision);
   const codedWidth = await videoTrack.getCodedWidth();
   const codedHeight = await videoTrack.getCodedHeight();
-  if (
-    videoCodec !== spec.video.codec ||
-    (videoTracks.length > 1 &&
-      ((spec.video.width > 0 && codedWidth !== spec.video.width) ||
-        (spec.video.height > 0 && codedHeight !== spec.video.height)))
-  ) {
-    throw new EngineFailure(
-      ENGINE_FAILURES.videoUnsupported,
-      "The first video track does not match the planned stream.",
-    );
-  }
+  const match = matchVideoTrack(
+    spec.video,
+    videoCodec,
+    codedWidth,
+    codedHeight,
+    videoTracks.length,
+  );
+  if (!match) throw wrongVideoTrack();
+  verifyVideoCrop = match === "check-crop";
 
   if (spec.audio) {
     const tracks = await input.getAudioTracks();
@@ -305,9 +312,8 @@ function playerTime(packet: EncodedPacket): number {
 }
 
 function stopRun(): void {
-  const video = activeVideoDecoder;
-  activeVideoDecoder = null;
-  if (video && video.state !== "closed") video.close();
+  closeWebCodecsVideo?.();
+  closeWebCodecsVideo = null;
   const audio = activeAudioDecoder;
   activeAudioDecoder = null;
   audio?.close();
@@ -434,46 +440,69 @@ async function decodeVideo(
   const skipBefore = start.recoveryPoint ? startPacket.timestamp : -Infinity;
   let decodedPicture = false;
   let rejected = false;
+  let cropMismatch = false;
 
   // Frames are handed over strictly in output order; copying planes is async.
   let delivery = Promise.resolve();
   const usePlanes = source!.video.transfer !== "sdr";
-  const decoder = new VideoDecoder({
-    output: (frame) => {
-      decodedPicture = true;
+  let preroll: VideoFrame | null = null;
+  let sentPicture = false;
+  const deliver = (frame: VideoFrame) => {
+    sentPicture = true;
+    preroll = null;
+    framesInFlight += 1;
+    delivery = delivery.then(async () => {
       if (run !== generation) {
         frame.close();
         return;
       }
-      const end = (frame.timestamp + (frame.duration ?? 0)) / 1e6;
-      if (end <= position - 0.001) {
-        // Decoded only as a reference for the frames after the seek target.
+      if (usePlanes && frame.format && RAW_PLANE_FORMATS.test(frame.format)) {
+        try {
+          const planes = await copyPlanes(frame);
+          frame.close();
+          if (run !== generation) {
+            planePool.push(planes.buffer);
+            return;
+          }
+          post({ type: "planes", generation: run, planes }, [planes.buffer]);
+          return;
+        } catch {
+          // Some GPU-backed frames report a format they cannot copy; fall
+          // through and hand the frame over for import instead.
+        }
+      }
+      post({ type: "frame", generation: run, frame }, [frame]);
+    });
+  };
+  const decoder = new VideoDecoder({
+    output: (frame) => {
+      if (run !== generation) {
         frame.close();
         return;
       }
-      framesInFlight += 1;
-      delivery = delivery.then(async () => {
-        if (run !== generation) {
-          frame.close();
-          return;
-        }
-        if (usePlanes && frame.format && RAW_PLANE_FORMATS.test(frame.format)) {
-          try {
-            const planes = await copyPlanes(frame);
-            frame.close();
-            if (run !== generation) {
-              planePool.push(planes.buffer);
-              return;
-            }
-            post({ type: "planes", generation: run, planes }, [planes.buffer]);
-            return;
-          } catch {
-            // Some GPU-backed frames report a format they cannot copy; fall
-            // through and hand the frame over for import instead.
-          }
-        }
-        post({ type: "frame", generation: run, frame }, [frame]);
-      });
+      // visibleRect is in source pixels, before rotation or pixel aspect ratio.
+      if (
+        !decodedPicture &&
+        verifyVideoCrop &&
+        (frame.visibleRect?.width !== source!.video.width ||
+          frame.visibleRect.height !== source!.video.height)
+      ) {
+        cropMismatch = true;
+        frame.close();
+        decoder.close();
+        waker.wake();
+        fail(run, wrongVideoTrack(), "");
+        return;
+      }
+      decodedPicture = true;
+      preroll?.close();
+      if ((frame.timestamp + (frame.duration ?? 0)) / 1e6 <= position - 0.001) {
+        // Keep a picture if the resume position falls in an audio-only tail.
+        if (sentPicture) frame.close();
+        else preroll = frame;
+        return;
+      }
+      deliver(frame);
     },
     error: (error) => {
       if (start.recoveryPoint && !decodedPicture && run === generation) {
@@ -484,7 +513,10 @@ async function decodeVideo(
       fail(run, error, ENGINE_FAILURES.videoDecode);
     },
   });
-  activeVideoDecoder = decoder;
+  closeWebCodecsVideo = () => {
+    preroll?.close();
+    if (decoder.state !== "closed") decoder.close();
+  };
   decoder.addEventListener("dequeue", () => waker.wake());
   decoder.configure(config);
 
@@ -524,9 +556,11 @@ async function decodeVideo(
   try {
     await decoder.flush();
   } catch (error) {
+    if (cropMismatch) return "done"; // Closing on the first output aborts an in-flight flush.
     if (rejected) return "rejected";
     throw error;
   }
+  if (run === generation && preroll) deliver(preroll);
   await delivery;
   if (run === generation) post({ type: "video-ended", generation: run });
   return "done";

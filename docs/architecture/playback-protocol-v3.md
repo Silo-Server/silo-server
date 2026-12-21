@@ -884,6 +884,17 @@ The delivery feature `explicit_codec_lists_v1` makes an empty video or audio
 codec list authoritative. Without it, empty lists keep the legacy fallback
 to device-wide support. This matters when only MSE accepts a codec.
 
+The web player lists the H.264 bit depths available across its decoders
+in `video_decode`. On a delivery with `h264_8bit_only_v1`, it accepts only
+8-bit H.264 copies. An 8-bit H.264 transcode remains eligible even when the
+source is High 10. Servers advertise support for this restriction under the
+same feature name. When only the native player accepts High 10, the web
+client adds `native_only_h264_high10_v1` to the original's validated claims.
+That original must use a native container, native audio and the default
+audio track. With older servers the web player retains a native High 10
+claim. Otherwise it limits all paths to 8 bits when any active H.264
+delivery requires it. Older servers cannot express both limits at once.
+
 Both booleans must be true for the class to be eligible; they are separate
 because "the user turned HLS off" and "this device has no HLS player" call for
 different degradation warnings and different diagnostics. A class the client

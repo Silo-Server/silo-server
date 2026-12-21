@@ -18,18 +18,24 @@ poster artwork. The artwork is intended to use generic original scenes and
 avoid copyrighted movie/show posters, recognizable actors, franchise
 characters, provider logos, and readable in-image third-party branding.
 
+## Browser decoder sources
+
+Each production web build makes the player licenses available at
+`/licenses/player.txt` and the matching source and relinking files at
+`/licenses/player-source.zip`. The [rebuild instructions](web/wasm/README.txt)
+explain how to substitute a modified FFmpeg library. The archive includes
+[FFmpeg 8.1.3](https://ffmpeg.org/releases/ffmpeg-8.1.3.tar.xz), the C bridges,
+build scripts, modified Mediabunny sources, and the license texts and
+notices for the linked libraries and Emscripten runtime.
+
 ## FFmpeg audio decoders (WebAssembly)
 
 `web/src/player/engine/wasm/silo-audio-decoders.wasm` and its JavaScript glue
-are compiled from FFmpeg (https://ffmpeg.org/), licensed under the GNU Lesser
-General Public License, version 2.1 or later. The build enables only the
-AC-3, E-AC-3, DTS, TrueHD and MLP decoders from `libavcodec` and `libavutil`,
-with no GPL components. The FFmpeg release tag and configure options are in
-`web/wasm/audio-decoders/build.sh`, the exact upstream commit is recorded in
-`web/src/player/engine/wasm/silo-audio-decoders.ffmpeg-revision`, and
-`web/wasm/audio-decoders/bridge.c` is the only code linked against it. The
-corresponding FFmpeg source is available from the FFmpeg project at that tag,
-and the build script reproduces the binary from it.
+use FFmpeg's AC-3, E-AC-3, DTS, TrueHD and MLP decoders under the GNU Lesser
+General Public License, version 2.1 or later. The [build script](web/wasm/audio-decoders/build.sh)
+links `bridge.c` with `libavcodec` and `libavutil` without GPL components.
+The commit corresponding to the included release is recorded in
+`web/src/player/engine/wasm/silo-audio-decoders.ffmpeg-revision`.
 
 ## Mediabunny
 

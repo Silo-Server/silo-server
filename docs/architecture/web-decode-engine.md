@@ -29,8 +29,12 @@ The engine adds to the existing `declared`-tier capability block
   `explicit_codec_lists_v1` accepts only the video and audio codecs it lists.
 - The device-level `client_capabilities` lists carry the same additions,
   because the planner reads them before narrowing each route by its delivery
-  class. `progressive` and `hls` keep the media element's own lists, so remux
-  and transcode routes are unchanged.
+  class. Progressive MP4 and native HLS use the media element's probes.
+  HLS through hls.js uses MediaSource's probes.
+- H.264 High 10 requires a separate decoder probe even on SDR. The player
+  marks each H.264 delivery that supports only 8 bits with
+  `h264_8bit_only_v1`. An original can use either the media element or
+  WebCodecs. The player checks the selected decoder's depth before loading it.
 
 The probe (`web/src/player/engine/capabilities.ts`) asks WebCodecs
 `isConfigSupported` and checks the HDR presenter: a hardware (non-fallback)
@@ -301,13 +305,29 @@ HLG tag on an extended route triggers a replan.
 - Profile 5 requires native Dolby Vision or server conversion. A missing
   decoder configuration triggers recovery onto another available route.
 
+## Distributing the browser decoders
+
+The Vite build emits `/licenses/player.txt` and `/licenses/player-source.zip`
+alongside the worker. The server embeds both in the same binary as the
+player. The archive contains the complete FFmpeg source release, relinking
+scripts, Silo bridges, patches, modified Mediabunny sources and license
+texts. These files download only on request. The archive uses ZIP since
+the web server reserves `.gz` and `.br` for compressed sidecars.
+
+On a decoder update, verify the [upstream signature](https://ffmpeg.org/download.html),
+update the archive, commit pins, notices and checksums together, and
+[rebuild the affected modules](../../web/wasm/README.txt). Verify a clean
+rebuild from the resulting ZIP against the hashes in the notice.
+`pnpm run budget:check` verifies the production files and source package.
+Review patent and trademark permissions separately for each distribution.
+
 ## FFmpeg audio decoders
 
 `web/src/player/engine/wasm/silo-audio-decoders.{mjs,wasm}` are built from a
 pinned FFmpeg release with only the `ac3`, `eac3`, `dca`, `truehd` and `mlp`
 decoders enabled, plus `web/wasm/audio-decoders/bridge.c`. They are committed
 so the web build never needs Emscripten. Rebuild them with
-`web/wasm/audio-decoders/build.sh` (Docker) after changing the FFmpeg tag, the
+`web/wasm/audio-decoders/build.sh` (Docker) after changing the FFmpeg release, the
 decoder set, or the bridge; the FFmpeg commit is recorded in
 `silo-audio-decoders.ffmpeg-revision`. FFmpeg is LGPL-2.1-or-later; see
 `THIRD_PARTY_NOTICES.md`.

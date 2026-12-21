@@ -95,13 +95,17 @@ export class EngineAudioOutput {
   audibleContextTime(): number {
     const stamp = this.context.getOutputTimestamp?.();
     if (stamp && stamp.contextTime && stamp.performanceTime) {
-      return stamp.contextTime + (performance.now() - stamp.performanceTime) / 1000;
+      // A timestamp can stay frozen through an interruption and the first
+      // tick after resume. Playback cannot advance past the rendered samples.
+      const estimate = stamp.contextTime + (performance.now() - stamp.performanceTime) / 1000;
+      if (estimate <= this.context.currentTime) return estimate;
     }
     const latency = this.context.outputLatency || this.context.baseLatency || 0;
     return this.context.currentTime - latency;
   }
 
   close(): void {
+    this.context.onstatechange = null;
     this.node.port.onmessage = null;
     this.node.onprocessorerror = null;
     this.node.disconnect();

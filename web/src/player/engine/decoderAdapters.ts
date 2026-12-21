@@ -3,6 +3,7 @@
  * paths produce planar samples at player time and share the same output mix.
  */
 import type { EncodedPacket, InputAudioTrack, InputVideoTrack } from "mediabunny";
+import type { EngineSourceSpec } from "./source";
 import type { EngineMediaInfo } from "./protocol";
 import wasmUrl from "./wasm/silo-audio-decoders.wasm?url";
 import {
@@ -248,4 +249,24 @@ export function createAudioMixer(position: number, output: AudioFacts) {
     if (samples.length === 0) return;
     return { timestamp, samples };
   };
+}
+
+/** The scanner reports visible pixels. A container can include the last
+ * coding block's padding. Only the decoder can confirm that crop. */
+export function matchVideoTrack(
+  video: EngineSourceSpec["video"],
+  codec: string | null,
+  codedWidth: number,
+  codedHeight: number,
+  count: number,
+): "match" | "check-crop" | null {
+  if (codec !== video.codec) return null;
+  const { width, height } = video;
+  const sameSize = (width <= 0 || codedWidth === width) && (height <= 0 || codedHeight === height);
+  if (count === 1 || sameSize) return "match";
+  // H.264 can code pairs of macroblock rows. HEVC uses blocks up to 64 pixels.
+  const block = codec === "h264" ? 32 : codec === "hevc" ? 64 : 0;
+  const fits = (visible: number, coded: number) =>
+    visible > 0 && coded >= visible && coded - visible < block;
+  return fits(width, codedWidth) && fits(height, codedHeight) ? "check-crop" : null;
 }

@@ -146,6 +146,9 @@ export const FEATURE_PLAN_INVALIDATED_V3 = "plan_invalidated_v1";
  */
 export const FEATURE_PROGRESSIVE_RANGE_REFUSAL_V3 = "progressive_range_refusal_v1";
 
+/** This delivery can copy only 8-bit H.264, even if another decoder accepts High 10. */
+export const FEATURE_H264_8BIT_ONLY_V3 = "h264_8bit_only_v1";
+
 /**
  * `original_http` validated claim: the client maps `selected_tracks.audio.index`
  * onto the file's own audio tracks, so a non-default track needs no remux.

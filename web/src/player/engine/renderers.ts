@@ -37,12 +37,22 @@ export interface Viewport {
   devicePixels: { width: number; height: number } | null;
 }
 
+type DrawValidation = (error: string | null) => void;
+type DrawResult = boolean | "validating";
+
 export interface FrameRenderer {
   /**
    * Draws `picture` letterboxed for the viewport. Never takes ownership of it.
-   * Returns false while waiting for a replacement GPU, throws on failure.
+   * Returns false while waiting for a replacement GPU. For a first picture
+   * WebGPU returns "validating" and reports the result to `onValidated` if
+   * the device is still current. Synchronous renderers finish on return.
    */
-  draw(picture: EnginePicture, size: PictureSize, viewport: Viewport): void | boolean;
+  draw(
+    picture: EnginePicture,
+    size: PictureSize,
+    viewport: Viewport,
+    onValidated?: DrawValidation,
+  ): void | DrawResult;
   /** The engine failed: keep the picture on screen, but start nothing new. */
   stop(): void;
   destroy(): void;
@@ -1186,8 +1196,12 @@ export class WebGPURenderer implements FrameRenderer, DeviceHolder {
     }
   }
 
-  /** Draws `picture`; false when there is nothing to draw with (a device being replaced). */
-  draw(picture: EnginePicture, size: PictureSize, viewport: Viewport): boolean {
+  draw(
+    picture: EnginePicture,
+    size: PictureSize,
+    viewport: Viewport,
+    onValidated?: DrawValidation,
+  ): DrawResult {
     const entry = this.entry;
     const presenter = this.presenter;
     if (!entry || !presenter || this.failed || this.halted) return false;
@@ -1210,15 +1224,16 @@ export class WebGPURenderer implements FrameRenderer, DeviceHolder {
     } finally {
       void device.popErrorScope().then(
         (error) => {
-          if (!error) return;
-          entry.error ??= error.message;
-          if (entry === this.entry) this.deviceError(error.message);
+          if (error) entry.error ??= error.message;
+          if (entry !== this.entry || this.failed || this.halted) return;
+          if (onValidated) onValidated(error?.message ?? null);
+          else if (error) this.deviceError(error.message);
         },
         // A lost device rejects the pop; the loss itself is handled above.
         () => {},
       );
     }
-    return true;
+    return onValidated ? "validating" : true;
   }
 
   stop(): void {
@@ -1357,7 +1372,12 @@ export class HDRPresenter implements FrameRenderer {
     }
   }
 
-  draw(picture: EnginePicture, size: PictureSize, viewport: Viewport): boolean {
+  draw(
+    picture: EnginePicture,
+    size: PictureSize,
+    viewport: Viewport,
+    onValidated?: DrawValidation,
+  ): DrawResult {
     // A decoder can report the requested sRGB tag even after converting
     // the source to 8-bit RGB. Neither copying nor importing can recover
     // the original HDR codes from such an image.
@@ -1369,11 +1389,12 @@ export class HDRPresenter implements FrameRenderer {
     }
     switch (routePicture(picture)) {
       case "planes":
-      case "frame":
+      case "frame": {
         // While a lost device is being replaced, the last picture stays up.
-        if (!this.gpu.draw(picture, size, viewport)) return false;
-        this.show(this.gpu.element);
-        return true;
+        const result = this.gpu.draw(picture, size, viewport, onValidated);
+        if (result) this.show(this.gpu.element);
+        return result;
+      }
       case "browser": {
         if (this.output === "hdr") {
           throw new Error(
