@@ -185,6 +185,13 @@ runs:
       shell: bash
       run: make embed-stub
 
+    # parpkg expects two lines from go list. Resolve missing modules first
+    # so download notices cannot become part of its package metadata.
+    - name: Resolve Go test dependencies after a module cache miss
+      if: github.job == 'go-test' && steps.modules.outputs.cache-hit != 'true'
+      shell: bash
+      run: go list -mod=readonly -deps -test ./internal/apiv2 ./internal/api/handlers >/dev/null
+
     # Nothing compiles without libvips, so the wait only guards against an
     # install that never reports back; apt times out and retries a stalled
     # download itself. When the runner image has no cached packages, the
