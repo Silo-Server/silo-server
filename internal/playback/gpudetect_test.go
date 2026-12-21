@@ -22,21 +22,23 @@ type hwAccelTestEnv struct {
 }
 
 type fakeFFmpegProbe struct {
-	cuda         bool
-	qsvHWAccel   bool
-	vaapiHWAccel bool
-	h264NVENC    bool
-	hevcNVENC    bool
-	h264QSV      bool
-	hevcQSV      bool
-	h264VAAPI    bool
-	scaleCUDA    bool
-	uploadCUDA   bool
-	overlayCUDA  bool
-	videotoolbox bool
-	h264VT       bool
-	hevcVT       bool
-	smokeOK      bool
+	cuda                bool
+	qsvHWAccel          bool
+	vaapiHWAccel        bool
+	h264NVENC           bool
+	hevcNVENC           bool
+	h264QSV             bool
+	hevcQSV             bool
+	h264VAAPI           bool
+	scaleCUDA           bool
+	high10NVDEC         bool
+	high10MissingOption bool
+	uploadCUDA          bool
+	overlayCUDA         bool
+	videotoolbox        bool
+	h264VT              bool
+	hevcVT              bool
+	smokeOK             bool
 	// smokeFailures names encoders whose smoke encode fails even when smokeOK
 	// is set, modeling a listed encoder with no working driver behind it.
 	smokeFailures []string
@@ -549,6 +551,9 @@ func writeFakeFFmpegScript(t *testing.T, path, logPath string, probe fakeFFmpegP
 	}
 	script += "    exit 0 ;;\n"
 	script += "  *-filters*)\n"
+	if probe.high10NVDEC {
+		script += "    echo ' ... transpose_cuda V->V transpose'\n    echo ' ... silo_scale_cuda V->V scale'\n"
+	}
 	if probe.scaleCUDA {
 		script += "    echo ' ... scale_cuda V->V GPU video scaling'\n"
 	}
@@ -556,6 +561,11 @@ func writeFakeFFmpegScript(t *testing.T, path, logPath string, probe fakeFFmpegP
 		script += "    echo ' ... hwupload V->V upload hardware frames'\n"
 	}
 	script += "    exit 0 ;;\n"
+	if probe.high10MissingOption {
+		script += "  *'data:video/h264'*) echo \"Unrecognized option 'silo_autorotate_cuda'\" >&2; exit 1 ;;\n"
+	} else if probe.high10NVDEC {
+		script += "  *'-silo_autorotate_cuda'*'data:video/h264'*) echo '#dimensions 0: 72x128'; echo 'frame=1'; echo 'progress=end'; exit 0 ;;\n"
+	}
 	for _, encoder := range []string{"h264_nvenc", "h264_qsv", "h264_vaapi", "h264_videotoolbox", "hevc_videotoolbox"} {
 		script += fmt.Sprintf("  *%s*)\n", encoder)
 		if probe.smokeOK && !slices.Contains(probe.smokeFailures, encoder) {

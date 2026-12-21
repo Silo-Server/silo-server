@@ -49,6 +49,52 @@ func startupTestOpts() TranscodeOpts {
 	return opts
 }
 
+// When no pictures reach HLS, FFmpeg can still flush a video playlist
+// with zero duration and an audio-only segment. The pipeline must retry
+// even if the process has already exited successfully.
+func TestStartReadyTranscodeRejectsEmptyVideo(t *testing.T) {
+	for _, test := range []struct {
+		name, duration, media string
+	}{
+		{"no video", "0.000000", "audio only"},
+		{"missing file", "2", ""},
+		{"invalid duration", "NaN", "empty video"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			opts := startupTestOpts()
+			opts.FastStart = true
+			pipeline := newResolvedAutoTranscodePipeline(opts, newAutoTranscodePipelineCache())
+			attempts := 0
+			start := func(_ context.Context, current TranscodeOpts) (*TranscodeSession, error) {
+				attempts++
+				dir := t.TempDir()
+				session := fakeStartupSession(t, current, dir, false, false)
+				session.waitErr = nil
+				duration, media := "0.042", "one frame"
+				if attempts == 1 {
+					duration, media = test.duration, test.media
+				}
+				playlist := strings.Replace(startupTestManifest, "#EXTINF:2,", "#EXTINF:"+duration+",", 1)
+				writeManifestFixture(t, dir, playlist)
+				if media != "" {
+					if err := os.WriteFile(filepath.Join(dir, "seg_00000.ts"), []byte(media), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				return session, nil
+			}
+			session, err := StartReadyTranscode(t.Context(), pipeline, TranscodeStartup{Start: start, Timeout: time.Second})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = session.Close() })
+			if attempts != 2 || !session.Opts().SoftwareVideoDecode {
+				t.Fatalf("expected a single mixed retry, got %d attempts", attempts)
+			}
+		})
+	}
+}
+
 func TestStartReadyTranscodeSpawnErrorIsTerminal(t *testing.T) {
 	spawnErr := errors.New("mkdir failed")
 	for name, failOn := range map[string]int{"first attempt": 1, "after an exit": 2} {

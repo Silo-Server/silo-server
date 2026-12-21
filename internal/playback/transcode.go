@@ -162,6 +162,9 @@ type TranscodeOpts struct {
 	// stream tokens never freeze it: a reconstruct under auto rebuilds the
 	// pipeline and derives it again from live configuration.
 	nvencSoftwareDecode bool
+	// Only the fresh generation can decode High 10 on CUDA. Keep the
+	// identity of the file whose first frame passed the source check.
+	nvdecHigh10 os.FileInfo
 	// gpuCompositeFailed moves NVENC bitmap subtitle burn-in from overlay_cuda
 	// to the CPU composite after a generation that composited on CUDA could
 	// not configure its filter graph (see gpuCompositeFailure). Hardware
@@ -741,6 +744,10 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 		opts.copyGroupPrefix = copyGroups.startRun(opts.StartSegmentNumber, audioRecipeKey(opts), 0)
 	}
 
+	if opts.nvdecHigh10 != nil && !opts.high10SourceCurrent(ctx) {
+		opts.resetHigh10NVDEC()
+	}
+
 	// The synchronous source guard above is bounded by the caller's startup
 	// context. Once it succeeds, keep the established behavior where the
 	// transcode process outlives a disconnected manifest request.
@@ -991,6 +998,9 @@ func SourceVideoProgressive(file *models.MediaFile) bool {
 }
 
 func resolveSoftwareVideoDecode(opts TranscodeOpts) TranscodeOpts {
+	if opts.nvdecHigh10 != nil && opts.HWAccel == transcodeHWNVENC && high10NVDECCandidate(opts) {
+		return opts
+	}
 	if RequiresSoftwareVideoDecode(opts.SourceVideoCodec, opts.SourceVideoProfile, opts.SourceVideoBitDepth) {
 		opts.SoftwareVideoDecode = true
 	}
@@ -1614,7 +1624,7 @@ func transcodeDisablesAutorotate(opts TranscodeOpts) bool {
 	case transcodeHWQSV:
 		return true
 	case transcodeHWNVENC:
-		return !opts.SoftwareVideoDecode
+		return !opts.SoftwareVideoDecode && opts.nvdecHigh10 == nil
 	case transcodeHWVAAPI:
 		return opts.SoftwareVideoDecode && opts.gpuDecodeFailed
 	default:
@@ -1878,11 +1888,13 @@ func appendHWAccelArgs(args []string, opts TranscodeOpts) []string {
 			}
 			return args
 		}
-		args = append(args,
-			"-hwaccel", "cuda",
-			"-hwaccel_output_format", "cuda",
-			"-noautorotate",
-		)
+		args = append(args, "-hwaccel", "cuda", "-hwaccel_output_format", "cuda")
+		if opts.nvdecHigh10 != nil {
+			// A later H.264 IDR can carry a different display orientation.
+			args = append(args, high10AutoRotateCUDA, "-abort_on", "partial_hls")
+		} else {
+			args = append(args, "-noautorotate")
+		}
 		if hwDevice := strings.TrimSpace(opts.HWDevice); hwDevice != "" {
 			args = append(args, "-hwaccel_device", hwDevice)
 		}
@@ -4314,22 +4326,17 @@ func (s *TranscodeSession) getManifest(currentGeneration bool) ([]byte, error) {
 	data, err := readManifestFile(manifestPath, inherited)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			if !s.running {
-				if s.restarting != nil {
-					return nil, ErrManifestNotReady
-				}
-				if s.waitErr != nil {
-					retained := s.stderr.String()
-					if stderr := truncateStderr(retained); stderr != "" {
-						return nil, classifyGenerationFailure(fmt.Errorf("%w: %w (stderr: %s)", ErrTranscodeFailed, s.waitErr, stderr), s.opts, retained)
-					}
-					return nil, fmt.Errorf("%w: %w", ErrTranscodeFailed, s.waitErr)
-				}
-				return nil, ErrTranscodeFailed
-			}
-			return nil, ErrManifestNotReady
+			return nil, s.startupMediaErrorLocked()
 		}
 		return nil, fmt.Errorf("read manifest: %w", err)
+	}
+
+	// An encoder can exit cleanly after writing audio but no pictures.
+	// Accept a short final segment only if this generation produced media.
+	if currentGeneration && s.opts.FastStart && !s.opts.AudioOnly && !audiobookHLS(s.opts) && !strings.EqualFold(s.opts.TargetCodecVideo, "copy") {
+		if !positiveFirstDuration(data) || (!s.running && !startupFilesReady(data, s.outputDir, 1)) {
+			return nil, s.startupMediaErrorLocked()
+		}
 	}
 
 	requiredSegments := startupSegmentRequirement(s.opts)
@@ -4350,6 +4357,41 @@ func (s *TranscodeSession) getManifest(currentGeneration bool) ([]byte, error) {
 	}
 
 	return data, nil
+}
+
+// startupMediaErrorLocked preserves the exit diagnostics used to choose
+// the next decoder or compositor. The caller holds s.mu.
+func (s *TranscodeSession) startupMediaErrorLocked() error {
+	if s.running || s.restarting != nil {
+		return ErrManifestNotReady
+	}
+	if s.waitErr == nil {
+		return ErrTranscodeFailed
+	}
+	if s.stderr != nil {
+		retained := s.stderr.String()
+		if stderr := truncateStderr(retained); stderr != "" {
+			return classifyGenerationFailure(fmt.Errorf("%w: %w (stderr: %s)", ErrTranscodeFailed, s.waitErr, stderr), s.opts, retained)
+		}
+	}
+	return fmt.Errorf("%w: %w", ErrTranscodeFailed, s.waitErr)
+}
+
+// A single frame can have a positive duration even when TARGETDURATION
+// rounds to zero. Read just the first entry of a potentially long playlist.
+func positiveFirstDuration(data []byte) bool {
+	for line := range bytes.SplitSeq(data, []byte("\n")) {
+		line = bytes.TrimSpace(line)
+		if value, found := bytes.CutPrefix(line, []byte("#EXTINF:")); found {
+			duration, _, _ := bytes.Cut(value, []byte(","))
+			seconds, err := strconv.ParseFloat(string(bytes.TrimSpace(duration)), 64)
+			return err == nil && seconds > 0 && !math.IsInf(seconds, 1)
+		}
+		if len(line) != 0 && line[0] != '#' {
+			break
+		}
+	}
+	return false
 }
 
 // statManifest returns the output directory's current stream.m3u8, or nil.
@@ -4904,7 +4946,7 @@ func startupFilesReady(manifest []byte, outputDir string, requiredSegments int) 
 
 	for _, name := range files {
 		info, err := os.Stat(filepath.Join(outputDir, name))
-		if err != nil || info.Size() <= 0 {
+		if err != nil || !info.Mode().IsRegular() || info.Size() <= 0 {
 			return false
 		}
 	}
@@ -5782,6 +5824,7 @@ type emittedStreamRecipe struct {
 	toneMapFilter   string
 	hwAccel         string
 	softwareEncode  bool
+	nvdecHigh10     bool
 }
 
 func emittedRecipeOf(opts TranscodeOpts) emittedStreamRecipe {
@@ -5792,6 +5835,7 @@ func emittedRecipeOf(opts TranscodeOpts) emittedStreamRecipe {
 		toneMapFilter:   strings.TrimSpace(opts.ToneMapFilter),
 		hwAccel:         strings.ToLower(strings.TrimSpace(opts.HWAccel)),
 		softwareEncode:  opts.softwareEncode,
+		nvdecHigh10:     opts.nvdecHigh10 != nil,
 	}
 }
 
@@ -6133,6 +6177,8 @@ func (s *TranscodeSession) restart(
 		opts.CopySeekAnchorResolved = copySeekAnchorResolved
 	}
 	opts.FastStart = false // a seek restart is not a fresh start
+	// The first frame cannot establish orientation after a seek.
+	opts.resetHigh10NVDEC()
 	if subtitleRenditionActive(opts) {
 		s.mu.Lock()
 		opts.subtitleCueFile = subtitleCueFileName(s.subtitleCueBase + s.segmentGeneration)

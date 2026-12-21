@@ -1482,6 +1482,52 @@ func probeFFmpegNVENCContext(ctx context.Context, ffmpegPath, device string, com
 }
 
 const (
+	high10AutoRotateCUDA = "-silo_autorotate_cuda"
+	high10NVDECBackend   = "nvdec:h264_high10"
+)
+
+// Reuse only a current negative verdict. A cached success still needs
+// fresh metadata and a file revision check on every playback start.
+func high10NVDECUnavailable(bin, hwDevice string) bool {
+	device := ParseHWDeviceSet(hwDevice).First()
+	if device != "" && !isCUDADeviceIdentity(device) {
+		return true
+	}
+	hwProbeCache.Lock()
+	defer hwProbeCache.Unlock()
+	key := hwProbeCacheKey(hwProbeCache.generation, normalizeFFmpegPath(bin), high10NVDECBackend, device)
+	entry, ok := hwProbeCache.entries[key]
+	return ok && !entry.result.available && hwProbeCacheEntryCurrent(entry, hwProbeNow())
+}
+
+// One progressive 256x144 High 10 IDR, preceded by a 90 degree orientation
+// SEI. Scaling the rotated 144x256 frame to height 128 gives 72x128.
+// A decoder that ignores the matrix would instead produce 228x128.
+const high10NVDECFixture = "data:video/h264;base64,AAAAAWduAAymzZQQE7ARAAADAAEAAAMAMA8UKZYAAAABaOvjyyLAAAAAAQYvAwgACYAAAAABZYiEADv//uOr+BLnxzozSQTZtGNPzxSXbPITNxyv/gd9NYjG7+F4e1abFz2tgAAAXoCSykF682E="
+
+func supportsHigh10NVDEC(ctx context.Context, bin, hwDevice string) bool {
+	device := ParseHWDeviceSet(hwDevice).First()
+	if device != "" && !isCUDADeviceIdentity(device) {
+		return false
+	}
+	probe := hwBackendProbe{commandCount: 1, run: func(pctx context.Context, path, dev string, timeout time.Duration) hwProbeResult {
+		args := []string{ffmpegFlagHideBanner, ffmpegFlagNoStdin, ffmpegFlagLogLevel, ffmpegLogLevelError, "-xerror", "-abort_on", "empty_output+partial_hls"}
+		args = append(args, tonemap.CUDADecodeDeviceArgs(nvencFilterDeviceAlias, dev)...)
+		args = append(args, high10AutoRotateCUDA, "-threads", "1", "-protocol_whitelist", "data", "-f", "h264", "-i", high10NVDECFixture, videoFilterOption, "silo_scale_cuda=w=-2:h=128:algo=lanczos:format=nv12,hwdownload,format=nv12", ffmpegVideoFramesArg, "1", "-progress", "pipe:2", "-f", "framecrc", "-")
+		output, err := runFFmpegProbe(pctx, timeout, path, args...)
+		if err != nil {
+			return hwProbeResult{reason: FormatFFmpegProbeFailure(err, output), hardwareLimit: strings.Contains(string(output), "Hardware is lacking required capabilities") || strings.Contains(string(output), "Unrecognized option 'silo_autorotate_cuda'")}
+		}
+		if !ffmpegOutputHasToken(output, "72x128") || !ffmpegOutputHasToken(output, "frame=1") || !ffmpegOutputHasToken(output, "progress=end") {
+			return hwProbeResult{reason: "no correctly oriented High 10 frame"}
+		}
+		return hwProbeResult{available: true}
+	}}
+	available, _ := cachedHardwareProbeContext(ctx, high10NVDECBackend, bin, device, probe)
+	return available
+}
+
+const (
 	overlayCUDAProbeBackend = "nvenc_overlay_cuda"
 	// overlayCUDAProbeCommandMultiplier widens the single CUDA overlay smoke
 	// command beyond the ordinary 3s probe timeout so cold CUDA driver/PTX
