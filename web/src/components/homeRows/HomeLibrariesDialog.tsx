@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -46,6 +46,16 @@ export function HomeLibrariesDialog({
   // Opened without a Radix trigger, so it hands focus back itself.
   const [opener] = useState(() => document.activeElement);
   const [ids, setIds] = useState<number[]>([...excludedIds]);
+  // `busy` arrives a moment after a save starts, and a second click can beat it.
+  const saving = useRef(false);
+  useEffect(() => {
+    if (!busy) saving.current = false;
+  }, [busy]);
+  function save() {
+    if (saving.current) return;
+    saving.current = true;
+    onSave(ids);
+  }
   const nothingLeft =
     libraries.length > 0 && libraries.every((library) => ids.includes(library.id));
   const gone = nothingLeft
@@ -112,7 +122,7 @@ export function HomeLibrariesDialog({
           <Button variant="outline" disabled={busy} onClick={onClose}>
             {t("common.cancel")}
           </Button>
-          <Button disabled={busy || nothingLeft} onClick={() => onSave(ids)}>
+          <Button disabled={busy || nothingLeft} onClick={save}>
             {t("common.save")}
           </Button>
         </DialogFooter>

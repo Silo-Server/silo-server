@@ -1,4 +1,5 @@
-import { render, screen } from "@testing-library/react";
+import { useState } from "react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import type { HomeRow } from "@/lib/homeRows/types";
@@ -76,4 +77,53 @@ it("warns about rows whose media type no library left can hold", async () => {
   );
   await user.click(screen.getByRole("checkbox", { name: "TV Shows" }));
   expect(screen.getByText(/It has nothing else to show/)).toHaveTextContent(/^New shows\./);
+});
+
+it("sends one save for a double click, and lets a failed one be tried again", async () => {
+  const user = userEvent.setup();
+  const onSave = vi.fn();
+  const dialog = (busy: boolean) => (
+    <HomeLibrariesDialog
+      libraries={[{ id: 1, name: "Movies" }]}
+      excludedIds={[]}
+      rows={[]}
+      busy={busy}
+      onSave={onSave}
+      onClose={() => {}}
+    />
+  );
+  const { rerender } = render(dialog(false));
+  await user.dblClick(screen.getByRole("button", { name: "Save" }));
+  expect(onSave).toHaveBeenCalledTimes(1);
+
+  rerender(dialog(true));
+  rerender(dialog(false));
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  expect(onSave).toHaveBeenCalledTimes(2);
+});
+
+it("gives focus back to the button that opened it", async () => {
+  const user = userEvent.setup();
+  function Page() {
+    const [open, setOpen] = useState(false);
+    return (
+      <>
+        <button onClick={() => setOpen(true)}>Change</button>
+        {open ? (
+          <HomeLibrariesDialog
+            libraries={[{ id: 1, name: "Movies" }]}
+            excludedIds={[]}
+            rows={[]}
+            busy={false}
+            onSave={() => {}}
+            onClose={() => setOpen(false)}
+          />
+        ) : null}
+      </>
+    );
+  }
+  render(<Page />);
+  await user.click(screen.getByRole("button", { name: "Change" }));
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Change" })).toHaveFocus());
 });
