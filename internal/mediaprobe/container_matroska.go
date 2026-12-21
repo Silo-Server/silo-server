@@ -223,7 +223,11 @@ func (f *mkvProbeFile) fullProbe(ctx context.Context, p *ContainerProbe) *Contai
 		s.Index = i
 		p.Streams = append(p.Streams, s)
 		p.MatroskaTracks = append(p.MatroskaTracks, MatroskaTrack{
-			Number: t.entry.Number, Type: t.entry.Type, CodecID: t.entry.CodecID, LanguageBCP47: t.entry.LanguageBCP47,
+			Number:          t.entry.Number,
+			Type:            t.entry.Type,
+			CodecID:         t.entry.CodecID,
+			LanguageBCP47:   t.entry.LanguageBCP47,
+			HearingImpaired: t.entry.HearingImpaired,
 		})
 	}
 	if !f.readFontAttachments(ctx, p) {

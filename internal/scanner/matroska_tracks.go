@@ -83,10 +83,11 @@ func ffmpegCreatesMatroskaStream(track mediaprobe.MatroskaTrack) bool {
 // entry's canonical LanguageBCP47 tag, empty when it has none or the match
 // can't corroborate the codec.
 type matroskaSubtitleMatch struct {
-	ID        string
-	Codec     string
-	IndexOnly bool
-	Language  string
+	ID              string
+	Codec           string
+	IndexOnly       bool
+	Language        string
+	HearingImpaired bool
 }
 
 // matroskaSubtitleTrackIDs matches each probed subtitle stream to its
@@ -154,8 +155,13 @@ func matroskaSubtitleTrackIDs(tracks []mediaprobe.MatroskaTrack, videoStreams, a
 			// FFmpeg probes a CodecID it doesn't recognize as a stream with
 			// no codec, so only such a stream corroborates it.
 			if indexCodec := matroska.IndexOnlySubtitleCodec(track.CodecID); indexCodec != "" && sub.Codec == "" {
-				matches[i] = matroskaSubtitleMatch{ID: strconv.FormatUint(track.Number, 10), Codec: indexCodec, IndexOnly: true,
-					Language: lang.CanonicalTag(track.LanguageBCP47)}
+				matches[i] = matroskaSubtitleMatch{
+					ID:              strconv.FormatUint(track.Number, 10),
+					Codec:           indexCodec,
+					IndexOnly:       true,
+					Language:        lang.CanonicalTag(track.LanguageBCP47),
+					HearingImpaired: track.HearingImpaired,
+				}
 			}
 			continue
 		}
@@ -164,6 +170,7 @@ func matroskaSubtitleTrackIDs(tracks []mediaprobe.MatroskaTrack, videoStreams, a
 				errMatroskaLayoutMismatch, sub.Index, sub.Codec, track.Number, track.CodecID)
 		}
 		matches[i].Language = lang.CanonicalTag(track.LanguageBCP47)
+		matches[i].HearingImpaired = track.HearingImpaired
 		if unresolvableMatroskaCodecIDs[track.CodecID] {
 			continue
 		}
@@ -315,6 +322,9 @@ func mergeMatroskaSubtitleTracks(tracks []mediaprobe.MatroskaTrack, probe *Probe
 		track := &probe.SubtitleTracks[i]
 		if matches[i].Language != "" {
 			track.Language = matches[i].Language
+		}
+		if matches[i].HearingImpaired {
+			track.HearingImpaired = true
 		}
 		if track.ContainerTrackID != "" {
 			continue

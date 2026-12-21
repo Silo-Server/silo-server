@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -29,8 +31,10 @@ const (
 	// matroskaTrackMatcherVersion is recorded with each check. Bump it when
 	// the matching rules change, so files checked under the old rules are
 	// read once more. Version 2 matches tracks FFprobe left without a codec
-	// to the ones the server reads through the index.
-	matroskaTrackMatcherVersion = 2
+	// to the ones the server reads through the index. Version 3 also fills
+	// hearing_impaired from Matroska FlagHearingImpaired on subtitle tracks
+	// probed before Silo read that disposition.
+	matroskaTrackMatcherVersion = 3
 )
 
 // matroskaBackfillTrackCodecs are the subtitle codecs, as FFmpeg names them,
@@ -78,8 +82,11 @@ var errMatroskaTrackStorageStalled = errors.New("media storage is not responding
 type MatroskaTrackBackfillResult struct {
 	// Checked is the number of candidate files examined.
 	Checked int `json:"checked"`
-	// Updated is the number of files that gained at least one ID.
+	// Updated is the number of files that gained at least one ID or flag.
 	Updated int `json:"updated"`
+	// Unchanged files matched their probed streams and already carried every
+	// track ID and flag the backfill records.
+	Unchanged int `json:"unchanged,omitempty"`
 	// Unmatched files had a readable Tracks element that did not match the
 	// probed streams with certainty, or matched without a corroborated codec.
 	Unmatched int `json:"unmatched"`
@@ -96,18 +103,18 @@ type MatroskaTrackBackfillResult struct {
 	TimedOut int `json:"timed_out"`
 }
 
-// MatroskaTrackBackfiller records Matroska TrackNumbers on subtitle tracks
-// probed before the scanner read them, with the codec of a track FFprobe
-// couldn't name that the server reads through the index. It reads only each
-// file's Tracks element and leaves the rest of the probe alone.
+// MatroskaTrackBackfiller records Matroska TrackNumbers and FlagHearingImpaired
+// on subtitle tracks probed before the scanner read them, with the codec of a
+// track FFprobe couldn't name that the server reads through the index. It reads
+// only each file's Tracks element and leaves the rest of the probe alone.
 //
 // Candidates are present MKV files with a subtitle track in
-// matroskaBackfillTrackCodecs that lacks a container track ID and no check
-// recorded for the row as it now stands. A pass is resumable by construction:
-// a file drops out once it is checked, and an interrupted pass resumes with
-// the files it did not reach. A check is recorded against the file's size and
-// mtime and its stored tracks, so a file is read again only when a scan
-// reprobes it or its tracks change.
+// matroskaBackfillTrackCodecs lacking a container track ID, or any subtitle
+// track not yet marked hearing_impaired, and no check recorded for the row as
+// it now stands. A pass is resumable by construction: a file drops out once it
+// is checked, and an interrupted pass resumes with the files it did not reach.
+// A check is recorded against the file's size and mtime and its stored tracks,
+// so a file is read again only when a scan reprobes it or its tracks change.
 type MatroskaTrackBackfiller struct {
 	pool    *pgxpool.Pool
 	workers int
@@ -139,6 +146,7 @@ type matroskaTrackOutcome int
 
 const (
 	matroskaTrackOutcomeUpdated matroskaTrackOutcome = iota
+	matroskaTrackOutcomeUnchanged
 	matroskaTrackOutcomeUnmatched
 	matroskaTrackOutcomeChanged
 	matroskaTrackOutcomeFailed
@@ -190,6 +198,8 @@ func (b *MatroskaTrackBackfiller) Run(ctx context.Context, progress func(Matrosk
 				switch outcome {
 				case matroskaTrackOutcomeUpdated:
 					result.Updated++
+				case matroskaTrackOutcomeUnchanged:
+					result.Unchanged++
 				case matroskaTrackOutcomeUnmatched:
 					result.Unmatched++
 				case matroskaTrackOutcomeChanged:
@@ -235,8 +245,9 @@ func (b *MatroskaTrackBackfiller) loadCandidates(ctx context.Context, afterID in
 		  AND jsonb_typeof(mf.subtitle_tracks) = 'array'
 		  AND EXISTS (
 			SELECT 1 FROM jsonb_array_elements(mf.subtitle_tracks) t
-			WHERE COALESCE(t->>'container_track_id', '') = ''
-			  AND lower(COALESCE(t->>'codec', '')) = ANY($3::text[])
+			WHERE (COALESCE(t->>'container_track_id', '') = ''
+			  AND lower(COALESCE(t->>'codec', '')) = ANY($3::text[]))
+			   OR COALESCE(t->>'hearing_impaired', '') <> 'true'
 		  )
 		  AND NOT EXISTS (
 			SELECT 1 FROM matroska_track_backfill_checks c
@@ -336,21 +347,12 @@ func (b *MatroskaTrackBackfiller) backfillFile(ctx context.Context, c matroskaTr
 	}
 
 	// Each element's patch: the fields the match sets, or none.
-	patches := make([]map[string]any, len(c.subtitleTracks))
-	changed := false
-	for i, track := range c.subtitleTracks {
-		patches[i] = map[string]any{}
-		if track.ContainerTrackID != "" || matches[i].ID == "" {
-			continue
-		}
-		patches[i]["container_track_id"] = matches[i].ID
-		if matches[i].IndexOnly {
-			patches[i]["codec"], patches[i]["index_only"] = matches[i].Codec, true
-		}
-		changed = true
-	}
+	patches, changed, missingID := buildMatroskaSubtitlePatches(c.subtitleTracks, matches)
 	if !changed {
-		return b.recordCheck(ctx, c, matroskaTrackOutcomeUnmatched)
+		if missingID {
+			return b.recordCheck(ctx, c, matroskaTrackOutcomeUnmatched)
+		}
+		return b.recordCheck(ctx, c, matroskaTrackOutcomeUnchanged)
 	}
 	patchJSON, err := json.Marshal(patches)
 	if err != nil {
@@ -404,4 +406,26 @@ func (b *MatroskaTrackBackfiller) recordCheck(ctx context.Context, c matroskaTra
 		return 0, fmt.Errorf("recording Matroska track check for file %d: %w", c.id, err)
 	}
 	return outcome, nil
+}
+
+func buildMatroskaSubtitlePatches(tracks []models.SubtitleTrack, matches []matroskaSubtitleMatch) (patches []map[string]any, changed, missingID bool) {
+	patches = make([]map[string]any, len(tracks))
+	for i, track := range tracks {
+		patch := map[string]any{}
+		if track.ContainerTrackID == "" && matches[i].ID != "" {
+			patch["container_track_id"] = matches[i].ID
+			if matches[i].IndexOnly {
+				patch["codec"], patch["index_only"] = matches[i].Codec, true
+			}
+			changed = true
+		} else if track.ContainerTrackID == "" && slices.Contains(matroskaBackfillTrackCodecs, strings.ToLower(track.Codec)) {
+			missingID = true
+		}
+		if !track.HearingImpaired && matches[i].HearingImpaired {
+			patch["hearing_impaired"] = true
+			changed = true
+		}
+		patches[i] = patch
+	}
+	return patches, changed, missingID
 }
