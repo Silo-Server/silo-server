@@ -316,11 +316,22 @@ scripts, Silo bridges, patches, modified Mediabunny sources and license
 texts. These files download only on request. The archive uses ZIP since
 the web server reserves `.gz` and `.br` for compressed sidecars.
 
+Each build from the archive writes a `SHA256SUMS` file beside its script.
+It covers the upstream archive, build scripts, bridge, patches, generated
+JavaScript and WebAssembly. Vite checks the files against that record
+before publishing the notice. The release check also compares the
+notice and emitted modules with the recorded build, including the
+Brotli and gzip copies when present.
+
+Use `FFMPEG_SOURCE_DIR` for local experiments. For a modified distribution,
+put the changes in `ffmpeg.patch` beside each affected build script, unset
+`FFMPEG_SOURCE_DIR` and rebuild. The archive includes the patch. Check
+for stale files with `pnpm run budget:check` after the web build.
+
 On a decoder update, verify the [upstream signature](https://ffmpeg.org/download.html),
 update the archive, commit pins, notices and checksums together, and
 [rebuild the affected modules](../../web/wasm/README.txt). Verify a clean
 rebuild from the resulting ZIP against the hashes in the notice.
-`pnpm run budget:check` verifies the production files and source package.
 Review patent and trademark permissions separately for each distribution.
 
 ## FFmpeg audio decoders

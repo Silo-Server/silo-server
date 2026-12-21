@@ -13,9 +13,9 @@ compiled to WebAssembly for the web player's browser decode engine
   release identified by `silo-audio-decoders.ffmpeg-revision`. The [rebuild
   instructions](../README.txt) cover modified libraries and local Emscripten.
 
-The outputs are committed, so `pnpm build` never needs Emscripten. Rebuild only
-when changing the bundled source release, the decoder set, or `bridge.c`, then run the
-decoder tests:
+The outputs are committed, so `pnpm build` never needs Emscripten. After a
+change to the source, patches, bridge or build scripts, rebuild and commit
+`SHA256SUMS` with the outputs. Run the decoder tests before submitting:
 
 ```sh
 web/wasm/audio-decoders/build.sh

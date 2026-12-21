@@ -71,6 +71,9 @@ HevcDecoder *hevc_open(const uint8_t *config, int size, int width, int height) {
 #endif
   ctx->max_pixels = MAX_WIDTH * MAX_CODED_HEIGHT;
   ctx->get_buffer2 = get_buffer;
+  // The worker copies visible rows byte by byte. Preserve exact left crops
+  // even when the first sample is not aligned for SIMD loads.
+  ctx->flags |= AV_CODEC_FLAG_UNALIGNED;
   ctx->err_recognition = AV_EF_EXPLODE;
   ctx->pkt_timebase = (AVRational){1, 1000000};
   ctx->extradata = av_mallocz(size + AV_INPUT_BUFFER_PADDING_SIZE);
