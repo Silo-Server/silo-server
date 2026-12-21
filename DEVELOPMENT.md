@@ -65,7 +65,9 @@ it and refuses to start if it cannot, for example when `pg_dump` 18 is not
 installed (the dev Compose file runs PostgreSQL in a container, so the host may
 have no client). For local development, add `SILO_BACKUP_BEFORE_UPGRADE=false`
 to `.env`, or turn off **Back up before upgrades** on the Backups page.
-`SILO_SKIP_BACKUP_BEFORE_MIGRATE=true` skips it for one start. See
+To skip it for one start only, run
+`SILO_SKIP_BACKUP_BEFORE_MIGRATE=true make dev-backend`; in `.env` it would
+skip the backup on every start. See
 [backups](docs/architecture/backups.md#before-upgrades).
 
 The source-built backend listens on `:8080`, while the Vite proxy defaults to
