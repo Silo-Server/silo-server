@@ -99,6 +99,17 @@ func TestOrderProgressDatabase(t *testing.T) {
 }
 
 func TestStalePreparedOrderDatabase(t *testing.T) {
+	t.Run("unknown requirement", func(t *testing.T) {
+		_, repo, _, jobs := rejectedPlan(t)
+		ctx := t.Context()
+		_, err := repo.pool.Exec(ctx, `UPDATE media_request_targets SET job=jsonb_set(job,'{Job,attributes}','{"future_constraint":true}') WHERE id=$1`, jobs[1].ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := repo.ReopenFailed(ctx, jobs[1].RequestID, Viewer{}); !errors.Is(err, ErrInvalidState) {
+			t.Fatalf("retry of an unreadable requirement: %v", err)
+		}
+	})
 	for _, change := range []string{"address", "installation", "revision"} {
 		t.Run(change, func(t *testing.T) {
 			repo, pool := routerRebindRepository(t)

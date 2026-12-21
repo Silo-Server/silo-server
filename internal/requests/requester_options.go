@@ -7,20 +7,23 @@ import (
 	"strings"
 
 	v1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
+	"github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/fulfillment"
 )
 
 // RequesterChoices is private storage. A value can be an upstream ID or a
 // folder. Clients receive only labels and opaque, scoped offer references.
 type RequesterChoices struct {
-	OriginalIntent   *VersionIntent    `json:"original_intent,omitempty"`
-	AutomaticVersion string            `json:"automatic_version,omitempty"`
-	Intent           *VersionIntent    `json:"intent,omitempty"`
-	Version          int               `json:"version,omitempty"`
-	IntegrationID    string            `json:"integration_id,omitempty"` // single-destination representation
-	Choices          []RequesterChoice `json:"choices,omitempty"`
+	RequiredResults  []resultRequirement `json:"required_results,omitempty"`
+	OriginalIntent   *VersionIntent      `json:"original_intent,omitempty"`
+	AutomaticVersion string              `json:"automatic_version,omitempty"`
+	Intent           *VersionIntent      `json:"intent,omitempty"`
+	Version          int                 `json:"version,omitempty"`
+	IntegrationID    string              `json:"integration_id,omitempty"` // single-destination representation
+	Choices          []RequesterChoice   `json:"choices,omitempty"`
 }
 
 type RequesterChoice struct {
+	Role        string `json:"role,omitempty"`
 	Version     string `json:"version,omitempty"`
 	Key         string `json:"key"`
 	Label       string `json:"label"`
@@ -34,7 +37,12 @@ type RequesterChoice struct {
 	Action      string `json:"action,omitempty"`
 }
 
-func (c RequesterChoice) IsQualityProfile() bool { return qualityProfileKey(c.Key) }
+func (c RequesterChoice) IsQualityProfile() bool {
+	if c.Role == "" {
+		return legacyFieldRole(c.Key) == fulfillment.FieldRoleProfile
+	}
+	return c.Role == fulfillment.FieldRoleProfile
+}
 
 type RequestProfile struct {
 	Version, Label, SelectedBy string
@@ -132,6 +140,11 @@ func (s *Service) selectOptions(ctx context.Context, req Request, viewer Viewer,
 	}
 	catalog, err := s.requestCatalog(ctx, req, fc)
 	if err != nil {
+		// The legacy fallbacks below omit all choices. A result provider
+		// must first describe what would satisfy the request.
+		if catalog.bindResults {
+			return RequesterChoices{}, false, err
+		}
 		// Watchlist and older clients have no picker. Keep their requests
 		// pending until an administrator fixes the missing profile.
 		if req.ID == "" && !supplied && errors.Is(err, errNoCompatibleProfile) {
@@ -179,6 +192,9 @@ func (f optionField) previous(req Request) (int, RequesterChoice, bool) {
 			continue
 		}
 		legacy := req.RequesterChoices.Version == 0 && req.RequesterChoices.IntegrationID == f.IntegrationID
+		if legacy && legacyFieldRole(c.Key) != f.role {
+			return i, expiredChoice(req, c), false
+		}
 		if !legacy && c.Binding != f.Binding {
 			if c.Action != "" && c.Action == f.Action {
 				return i, expiredChoice(req, c), false
@@ -195,6 +211,7 @@ func (f optionField) previous(req Request) (int, RequesterChoice, bool) {
 		}
 		c.Version, c.Destination = f.Version, f.Destination
 		c.Binding, c.Action = f.Binding, f.Action
+		c.Role = f.role
 		return i, c, true
 	}
 	return -1, RequesterChoice{}, false
@@ -212,7 +229,7 @@ func (f optionField) selected(viewer Viewer, admin bool, token, key, pick string
 	if i < 0 {
 		return RequesterChoice{}, errStaleOptions
 	}
-	return RequesterChoice{Version: f.Version, Key: f.Field.Key, Label: safeOptionLabel(f.Field.Label, "Setting"), Value: f.Field.Options[i].Value, ValueLabel: f.label(i, false), Binding: f.Binding, Action: f.Action, Destination: f.Destination, ByAdmin: admin, ActorID: viewer.UserID, ProfileID: viewer.ProfileID}, nil
+	return RequesterChoice{Role: f.role, Version: f.Version, Key: f.Field.Key, Label: safeOptionLabel(f.Field.Label, "Setting"), Value: f.Field.Options[i].Value, ValueLabel: f.label(i, false), Binding: f.Binding, Action: f.Action, Destination: f.Destination, ByAdmin: admin, ActorID: viewer.UserID, ProfileID: viewer.ProfileID}, nil
 }
 
 func (c *optionCatalog) selectValues(req Request, viewer Viewer, admin bool, token string, picks map[string]string) (RequesterChoices, bool, error) {
@@ -220,7 +237,10 @@ func (c *optionCatalog) selectValues(req Request, viewer Viewer, admin bool, tok
 	if token != offer.Token && (token != "" || len(picks) > 0) {
 		return RequesterChoices{}, false, errStaleOptions
 	}
-	result := RequesterChoices{Intent: req.RequesterChoices.Intent, AutomaticVersion: req.RequesterChoices.AutomaticVersion}
+	if saved := req.RequesterChoices.RequiredResults; len(saved) != 0 && !sameResults(saved, c.required) {
+		return RequesterChoices{}, false, errStaleOptions
+	}
+	result := RequesterChoices{Intent: req.RequesterChoices.Intent, AutomaticVersion: req.RequesterChoices.AutomaticVersion, RequiredResults: c.required}
 	if admin && result.Intent != nil {
 		approved := *result.Intent
 		approved.RequiresApproval = true
@@ -392,4 +412,6 @@ func (s *Service) UpdatePendingOptions(ctx context.Context, viewer Viewer, id, o
 	return s.withLibraryContent(ctx, updated), nil
 }
 
-func (r RequesterChoices) bound() bool { return r.Intent != nil || len(r.Choices) > 0 }
+func (r RequesterChoices) bound() bool {
+	return r.Intent != nil || len(r.Choices) > 0 || len(r.RequiredResults) > 0
+}

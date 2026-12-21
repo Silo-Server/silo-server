@@ -3,7 +3,6 @@ package requests
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -80,8 +79,8 @@ func lockRetiredOrder(ctx context.Context, tx pgx.Tx, o OrderRetirement) error {
 	if in.Enabled && bound {
 		return &InvalidStateError{Detail: "The order's provider is still enabled and installed."}
 	}
-	var saved plannedJob
-	if json.Unmarshal(raw, &saved) != nil || saved.Job == nil || saved.Job.ConnectionId != o.ConnectionID || in.InstallationID == nil || saved.Installation != *in.InstallationID || saved.PluginID != in.PluginID || saved.Capability != in.CapabilityID || saved.Address != sha256.Sum256([]byte(in.BaseURL)) {
+	saved, err := readStoredPlan(raw)
+	if err != nil || saved.Job.ConnectionId != o.ConnectionID || in.InstallationID == nil || saved.Installation != *in.InstallationID || saved.PluginID != in.PluginID || saved.Capability != in.CapabilityID || saved.Address != sha256.Sum256([]byte(in.BaseURL)) {
 		return &InvalidStateError{Detail: "The connection does not match the original order."}
 	}
 	return nil

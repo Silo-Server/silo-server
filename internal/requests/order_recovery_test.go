@@ -9,9 +9,11 @@ import (
 
 func TestAdminOrderRecoveryDatabase(t *testing.T) {
 	repo, pool := lifecycleTestRepository(t)
+	enableOrderRequests(t, repo)
 	ctx := t.Context()
 	client := &lostReply{samplePlanner: samplePlanner{variants: []*v1.FulfillmentVariant{{Id: "order", Label: "Manual order", IsDefault: true}}}}
 	svc := NewService(repo, nil, nil)
+	svc.SetUserRepository(requestUserRepo{})
 	svc.SetRouterProvider(recoverProvider{orderProvider{&fakeRouterProvider{}, client.samplePlanner}, client})
 	svc.SetEntitlementResolver(fixedCeiling{q: "1080p"})
 	desk := routerInst("desk")

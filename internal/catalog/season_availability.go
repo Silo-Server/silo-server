@@ -36,18 +36,28 @@ type Availability struct {
 // (ScopeFilesToLibrary), presentation library narrow both presence branches
 // so a badge never counts holdings the viewer cannot reach there.
 func (r *ItemRepository) SeriesSeasonAvailability(ctx context.Context, seriesContentIDs []string, filter AccessFilter) (map[string]map[int]SeasonAvailability, error) {
-	return r.seriesSeasonAvailability(ctx, seriesContentIDs, filter, nil)
+	if r == nil || r.pool == nil {
+		return map[string]map[int]SeasonAvailability{}, nil
+	}
+	return seriesSeasonAvailability(ctx, r.pool, seriesContentIDs, filter, nil)
 }
 
 // DeliveredSeasons includes explicitly requestable specials, keeping the
 // normal catalog badge query's season-zero exclusion unchanged.
 func (r *ItemRepository) DeliveredSeasons(ctx context.Context, seriesContentIDs []string, requirements DeliveryRequirements) (map[string]map[int]SeasonAvailability, error) {
-	return r.seriesSeasonAvailability(ctx, seriesContentIDs, AccessFilter{}, &requirements)
+	if r == nil || r.pool == nil {
+		return map[string]map[int]SeasonAvailability{}, nil
+	}
+	return DeliverySnapshot{db: r.pool}.DeliveredSeasons(ctx, seriesContentIDs, requirements)
 }
 
-func (r *ItemRepository) seriesSeasonAvailability(ctx context.Context, seriesContentIDs []string, filter AccessFilter, requirements *DeliveryRequirements) (map[string]map[int]SeasonAvailability, error) {
+func (s DeliverySnapshot) DeliveredSeasons(ctx context.Context, seriesContentIDs []string, requirements DeliveryRequirements) (map[string]map[int]SeasonAvailability, error) {
+	return seriesSeasonAvailability(ctx, s.db, seriesContentIDs, AccessFilter{}, &requirements)
+}
+
+func seriesSeasonAvailability(ctx context.Context, db rowQuerier, seriesContentIDs []string, filter AccessFilter, requirements *DeliveryRequirements) (map[string]map[int]SeasonAvailability, error) {
 	out := map[string]map[int]SeasonAvailability{}
-	if r == nil || r.pool == nil || len(seriesContentIDs) == 0 {
+	if len(seriesContentIDs) == 0 {
 		return out, nil
 	}
 	if filter.AllowedLibraryIDs != nil && len(filter.AllowedLibraryIDs) == 0 {
@@ -80,7 +90,7 @@ func (r *ItemRepository) seriesSeasonAvailability(ctx context.Context, seriesCon
 	// episodes. As a filter on the covered eps scan, the check ran as a
 	// subplan over every requested episode once per parked (unlisted)
 	// episode, quadratic once a reordering parks many of them.
-	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
+	rows, err := db.Query(ctx, fmt.Sprintf(`
 		WITH eps AS MATERIALIZED (
 			SELECT content_id, series_id, season_number, episode_number, air_date,
 			       unlisted, metadata_source,

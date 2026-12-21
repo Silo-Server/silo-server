@@ -909,11 +909,12 @@ func (s *Service) CreateRequest(ctx context.Context, viewer Viewer, input Create
 	}
 	draft.RequesterChoices = choices
 	if choices.Intent != nil && match.Available {
-		files, err := s.existingVersions(ctx, draft.MediaType, match)
+		offer := VersionOffer{VersionIntent: *choices.Intent, required: choices.RequiredResults}
+		files, err := s.existingVersions(ctx, draft.MediaType, match, []VersionOffer{offer})
 		if err != nil {
 			return nil, err
 		}
-		if files.overlaps(&draft) {
+		if files.overlaps(offer, draft.Seasons) {
 			return nil, ErrAlreadyAvailable
 		}
 	}
@@ -1128,7 +1129,7 @@ func (s *Service) attachLibraryContent(ctx context.Context, reqs ...*Request) er
 		if req == nil || req.TMDBID <= 0 {
 			continue
 		}
-		if req.Status == StatusCompleted && (req.RequesterChoices.deliveryIntent() != nil || s.deliveryLookup() != nil && req.requiredIntent() != nil) {
+		if req.Status == StatusCompleted && (req.hasPlannedOrders() || len(req.RequesterChoices.RequiredResults) > 0 || req.RequesterChoices.deliveryIntent() != nil || s.deliveryLookup() != nil && req.requiredIntent() != nil) {
 			completed[req.MediaType] = append(completed[req.MediaType], req)
 			req.LibraryContentID = ""
 			req.SeasonProgress = nil
@@ -1182,7 +1183,7 @@ func (s *Service) loadAutomaticOrders(ctx context.Context, reqs []*Request) erro
 	// without targets. Infer remaining tiers after a copy closure in one batch.
 	var unloaded []*Request
 	for _, r := range reqs {
-		if r != nil && (r.Status == StatusCompleted || r.Outcome == OutcomeFailed) && r.Targets == nil && r.RequesterChoices.deliveryIntent() == nil {
+		if r != nil && (r.Status == StatusCompleted || r.Outcome == OutcomeFailed) && r.Targets == nil {
 			unloaded = append(unloaded, r)
 		}
 	}
@@ -2456,7 +2457,7 @@ func (s *Service) submitAfterCommit(ctx context.Context, req Request, actor View
 // or submission must wait for the library. Explicit orders verify each version
 // independently, so ordinary season totals cannot settle them.
 func (s *Service) seasonSubmission(ctx context.Context, fc *fulfillContext, req Request) (missing, wait bool, err error) {
-	if req.RequesterChoices.Intent != nil || req.MediaType != MediaTypeSeries || len(req.Seasons) == 0 {
+	if req.RequesterChoices.Intent != nil || len(req.RequesterChoices.RequiredResults) > 0 || req.MediaType != MediaTypeSeries || len(req.Seasons) == 0 {
 		return false, false, nil
 	}
 	matches, err := s.lookupPresence(ctx, req.MediaType, []PresenceCandidate{requestPresenceCandidate(req)})
@@ -2493,7 +2494,7 @@ func (s *Service) submitApprovedRequest(ctx context.Context, req Request, actor 
 		return &req, nil
 	}
 	// A scan can satisfy a selection while it is waiting for approval.
-	if req.RequesterChoices.deliveryIntent() != nil {
+	if req.RequesterChoices.deliveryIntent() != nil || len(req.RequesterChoices.RequiredResults) > 0 {
 		delivered := map[string]bool{}
 		if err := s.waitingVersions(ctx, req.MediaType, []*Request{&req}, delivered); err != nil {
 			return nil, err
@@ -3219,7 +3220,10 @@ func (s *Service) presentRequests(ctx context.Context, reqs []*Request) (map[str
 		if err := s.waitingVersions(ctx, mediaType, group, out); err != nil {
 			return nil, err
 		}
-		group = slices.DeleteFunc(group, func(r *Request) bool { return r.requiredIntent() != nil })
+		group = slices.DeleteFunc(group, func(r *Request) bool {
+			_, checked := out[r.ID]
+			return checked
+		})
 		if len(group) == 0 {
 			continue
 		}

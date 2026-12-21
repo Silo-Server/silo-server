@@ -62,6 +62,7 @@ func rejectedPlan(t *testing.T) (*Service, *Repository, *retryPlanner, []Target)
 	}
 	planner := &retryPlanner{samplePlanner: samplePlanner{variants: []*v1.FulfillmentVariant{{Id: "original", Label: "Original"}, {Id: "dub", Label: "Dub"}}}}
 	svc := NewService(repo, nil, nil)
+	svc.SetUserRepository(requestUserRepo{})
 	svc.SetRouterProvider(groupingProvider{orderProvider{&fakeRouterProvider{}, planner.samplePlanner}, planner})
 	fc, err := svc.newFulfillContext(ctx)
 	if err != nil {
@@ -86,6 +87,28 @@ func rejectedPlan(t *testing.T) (*Service, *Repository, *retryPlanner, []Target)
 		t.Fatal(err)
 	}
 	return svc, repo, planner, jobs
+}
+
+func TestReplanRetainsResultAndRecovery(t *testing.T) {
+	// The same route and variant can now refer to a different result or
+	// provider account. A retry must not transfer the saved operation key.
+	const original = `{"Job":{"result_id":"dub","recovery":{"owner_binding":"AQ=="}}}`
+	old := Target{Status: StatusFailed, Dispatch: dispatchRejected, OperationKey: "old", Job: []byte(original)}
+	next := Target{OperationKey: "new", Job: []byte(original)}
+	if changes, err := matchRejectedOrders([]Target{old}, []Target{next}); err != nil || len(changes) != 1 || changes[0].next.OperationKey != old.OperationKey {
+		t.Fatalf("unchanged result lost its original operation: %v", err)
+	}
+	for name, saved := range map[string]string{
+		"different result":   `{"Job":{"result_id":"other","recovery":{"owner_binding":"AQ=="}}}`,
+		"different owner":    `{"Job":{"result_id":"dub","recovery":{"owner_binding":"Ag=="}}}`,
+		"changed replay":     `{"Job":{"result_id":"dub","recovery":{"owner_binding":"AQ==","replay_safe":true}}}`,
+		"unknown constraint": `{"Job":{"result_id":"dub","recovery":{"owner_binding":"AQ==","future":true}}}`,
+	} {
+		old.Job = []byte(saved)
+		if _, err := matchRejectedOrders([]Target{old}, []Target{next}); !errors.Is(err, errOrderPlanChanged) {
+			t.Errorf("%s: expected order change, got %v", name, err)
+		}
+	}
 }
 
 func TestAdminReplanDatabase(t *testing.T) {
@@ -162,6 +185,7 @@ func TestAutomaticRetryRoutingDatabase(t *testing.T) {
 		{"mode changed", `UPDATE request_routing SET mode='standard'`, true},
 		{"movies paused", `UPDATE request_routing SET plan_movies=false`, false},
 		{"series enabled", `UPDATE request_routing SET plan_series=true`, false},
+		{"requester profile removed", `SELECT 1`, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			svc, repo, planner, _ := rejectedPlan(t)
@@ -180,6 +204,9 @@ func TestAutomaticRetryRoutingDatabase(t *testing.T) {
 				t.Fatal(err)
 			}
 			// Simulate an edit after the worker read its routing snapshot.
+			if tc.name == "requester profile removed" {
+				svc.SetProfileStores(profileBlockStores{})
+			}
 			if _, err = repo.pool.Exec(ctx, tc.edit+`; UPDATE media_request_targets SET retry_after=now() WHERE dispatch='prepared'`); err != nil {
 				t.Fatal(err)
 			}

@@ -2,7 +2,6 @@ package requests
 
 import (
 	"context"
-	"encoding/json"
 	"slices"
 	"time"
 
@@ -65,7 +64,50 @@ func (r *Repository) observeOperation(ctx context.Context, t Target, dispatch st
 	return r.observeOrderProgress(ctx, t, dispatch, status, ref, message, nil, "")
 }
 
+const dispatchVerified = "verified"
+
+type orderObservation struct {
+	dispatch string
+	status   Status
+	ref      string
+	message  string
+	progress *DownloadProgress
+	reuse    string
+	present  []string
+	missing  []Target
+}
+
+// A file can disappear between scans. Reopen only previously verified
+// siblings from this snapshot and keep their provider references for lookup.
+// Only unsent work can return to prepared. A retry deadline survives
+// verification and is cleared by the next successful dispatch claim.
+func (r *Repository) verifyDeliveredOrder(ctx context.Context, req Request, t Target, delivered map[string]bool) error {
+	if !delivered[t.OperationKey] {
+		return ErrInvalidState
+	}
+	obs := orderObservation{dispatch: dispatchVerified, status: StatusCompleted, ref: t.ExternalID, present: []string{t.OperationKey}}
+	if t.Optional {
+		// A late optional delivery cannot reopen a completed request.
+		return r.recordOrder(ctx, t, obs)
+	}
+	for _, sibling := range req.Targets {
+		if sibling.OperationKey == t.OperationKey || sibling.Closed || sibling.Optional {
+			continue
+		}
+		if found, checked := delivered[sibling.OperationKey]; found {
+			obs.present = append(obs.present, sibling.OperationKey)
+		} else if checked && sibling.Dispatch == dispatchVerified {
+			obs.missing = append(obs.missing, sibling)
+		}
+	}
+	return r.recordOrder(ctx, t, obs)
+}
+
 func (r *Repository) observeOrderProgress(ctx context.Context, t Target, dispatch string, status Status, ref, message string, progress *DownloadProgress, reuse string) error {
+	return r.recordOrder(ctx, t, orderObservation{dispatch: dispatch, status: status, ref: ref, message: message, progress: progress, reuse: reuse})
+}
+
+func (r *Repository) recordOrder(ctx context.Context, t Target, obs orderObservation) error {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -74,6 +116,15 @@ func (r *Repository) observeOrderProgress(ctx context.Context, t Target, dispatc
 	if _, err = tx.Exec(ctx, `SELECT id FROM media_requests WHERE id=$1 FOR UPDATE`, t.RequestID); err != nil {
 		return err
 	}
+	for _, missing := range obs.missing {
+		if _, err := tx.Exec(ctx, `UPDATE media_request_targets SET status='queued',updated_at=now(),
+ dispatch=CASE WHEN (attempt=0 OR retry_after IS NOT NULL) AND external_id='' THEN 'prepared' ELSE 'accepted' END
+ WHERE request_id=$1 AND id=$2 AND operation_key=$3 AND attempt=$4 AND updated_at=$5
+ AND dispatch='verified' AND status='completed' AND job->>'optional' IS DISTINCT FROM 'true'`,
+			t.RequestID, missing.ID, missing.OperationKey, missing.Attempt, missing.UpdatedAt); err != nil {
+			return err
+		}
+	}
 	// Two lookups can report the same status with different progress.
 	// Only the first observation of this snapshot may update the order.
 	var observedAt *time.Time
@@ -81,24 +132,31 @@ func (r *Repository) observeOrderProgress(ctx context.Context, t Target, dispatc
 		observedAt = &t.UpdatedAt
 	}
 	var clearProgress string
-	if progress == nil {
+	if obs.progress == nil {
 		clearProgress = ", " + clearTargetDownload
 	}
-	tag, err := tx.Exec(ctx, `UPDATE media_request_targets SET dispatch=$1,status=$2,
+	// A second worker may have verified another target after this scan.
+	// Never combine its verdict with a scan that could not confirm that file.
+	tag, err := tx.Exec(ctx, `UPDATE media_request_targets t SET dispatch=$1,status=$2,
  external_id=COALESCE(NULLIF($3,''),external_id),last_error=$4,updated_at=now()`+clearProgress+`
  WHERE id=$5 AND operation_key=$6 AND dispatch=$7 AND attempt=$8 AND status=$9
  AND (external_id='' OR $3='' OR external_id=$3)
- AND ($10::timestamptz IS NULL OR updated_at=$10)`, dispatch, status, ref, message, t.ID, t.OperationKey, t.Dispatch, t.Attempt, t.Status, observedAt)
+ AND ($10::timestamptz IS NULL OR updated_at=$10)
+ AND ($11::text[] IS NULL OR t.job->>'optional'='true' OR NOT EXISTS (
+   SELECT 1 FROM media_request_targets sibling WHERE sibling.request_id=t.request_id
+   AND sibling.dispatch='verified' AND sibling.job->>'optional' IS DISTINCT FROM 'true'
+   AND sibling.operation_key <> ALL($11)
+ ))`, obs.dispatch, obs.status, obs.ref, obs.message, t.ID, t.OperationKey, t.Dispatch, t.Attempt, t.Status, observedAt, obs.present)
 	if err != nil || tag.RowsAffected() == 0 {
 		return err
 	}
-	if reuse != "" {
-		if err = r.recordReuse(ctx, tx, t, reuse); err != nil {
+	if obs.reuse != "" {
+		if err = r.recordReuse(ctx, tx, t, obs.reuse); err != nil {
 			return err
 		}
 	}
-	if progress != nil {
-		if err = updateTargetDownload(ctx, tx, t.ID, progress); err != nil {
+	if obs.progress != nil {
+		if err = updateTargetDownload(ctx, tx, t.ID, obs.progress); err != nil {
 			return err
 		}
 	}
@@ -154,9 +212,10 @@ func validateOrderRetry(ctx context.Context, tx pgx.Tx, req *Request, ids []int6
 		if err := rows.Scan(&raw, &in.Enabled, &in.InstallationID, &in.Revision, &in.PluginID, &in.CapabilityID, &in.BaseURL, &in.SupportedMediaTypes, &revision, &revisions); err != nil {
 			return err
 		}
-		var job plannedJob
-		if err := json.Unmarshal(raw, &job); err != nil {
-			return err
+		job, err := readStoredPlan(raw)
+		if err != nil {
+			// A replan cannot safely compare an unreadable requirement.
+			return ErrInvalidState
 		}
 		if len(job.RoutingRevisions) > 0 && !slices.Equal(job.RoutingRevisions, revisions) {
 			return errOrderPlanChanged

@@ -27853,14 +27853,14 @@
             "type": "boolean"
           },
           "fulfillment_views": {
-            "description": "Whether this caller can filter on all, queued and available and request fulfillment counts.",
+            "description": "Whether this caller can filter on all, queued and available and request fulfillment counts. Treat an absent value as false.",
             "type": "boolean"
           },
           "guarded_configuration": {
             "type": "boolean"
           },
           "integration_descriptions": {
-            "description": "Whether administrators can inspect request integrations using describeRequestIntegration.",
+            "description": "Whether administrators can inspect request integrations using describeRequestIntegration. Treat an absent value as false.",
             "type": "boolean"
           },
           "order_recovery": {
@@ -27903,8 +27903,6 @@
           }
         },
         "required": [
-          "fulfillment_views",
-          "integration_descriptions",
           "available",
           "guarded_configuration",
           "routing",

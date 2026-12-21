@@ -28262,11 +28262,11 @@ export interface components {
       discover_layout: boolean;
       /** @description Whether an mdblist Discover row takes list.order. Send it only when true */
       discover_list_order: boolean;
-      /** @description Whether this caller can filter on all, queued and available and request fulfillment counts. */
-      fulfillment_views: boolean;
+      /** @description Whether this caller can filter on all, queued and available and request fulfillment counts. Treat an absent value as false. */
+      fulfillment_views?: boolean;
       guarded_configuration: boolean;
-      /** @description Whether administrators can inspect request integrations using describeRequestIntegration. */
-      integration_descriptions: boolean;
+      /** @description Whether administrators can inspect request integrations using describeRequestIntegration. Treat an absent value as false. */
+      integration_descriptions?: boolean;
       /** @description An unscoped administrator can recheck one planned order or confirm its rejection. */
       order_recovery?: boolean;
       /** @description Whether this server supports per-destination quality profile restrictions on request integrations and route actions. */

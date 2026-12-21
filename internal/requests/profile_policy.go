@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	v1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
+	"github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/fulfillment"
 	"google.golang.org/protobuf/types/known/structpb"
 )
 
@@ -38,6 +39,43 @@ func profileSource(in Integration, revision string) string {
 	return optionID(in.CapabilityID, in.InstallationID, strings.TrimRight(in.BaseURL, "/"), revision)
 }
 
+// The policy source travels through clients as an opaque binding. Include
+// the declared field in that binding so a route transaction can identify
+// overrides under the row lock without another provider call.
+func profileFieldSource(in Integration, d *v1.DescribeConnectionResponse, key string) string {
+	source := profileSource(in, d.Revision)
+	if in.supportsResults || d.FieldRoles[key] != "" {
+		return source + ":" + optionID(key)
+	}
+	return source
+}
+
+func (p ProfilePolicy) appliesTo(key string) bool {
+	if _, field, declared := strings.Cut(p.Source, ":"); declared {
+		return field == optionID(key)
+	}
+	return legacyFieldRole(key) == fulfillment.FieldRoleProfile
+}
+
+// There is one profile policy per destination. A provider may offer the
+// same field to both roles, or reserve it for the approver.
+func (in Integration) profileField(d *v1.DescribeConnectionResponse) *v1.AdminFormField {
+	var profile *v1.AdminFormField
+	for _, fields := range [][]*v1.AdminFormField{d.RequesterFields, d.ApproverFields} {
+		for _, f := range fields {
+			if in.fieldRole(d, f.Key) != fulfillment.FieldRoleProfile {
+				continue
+			}
+			if profile == nil {
+				profile = f
+			} else if profile.Key != f.Key {
+				return nil
+			}
+		}
+	}
+	return profile
+}
+
 func (in Integration) hasOptions(media MediaType) bool {
 	return len(in.RequestOptions) > 0 || in.restrictedProfiles(media)
 }
@@ -56,26 +94,26 @@ func (c *optionCatalog) restrictProfiles(in Integration, media MediaType, a *v1.
 	if !restricted && rule == nil {
 		return nil
 	}
-	source := profileSource(in, d.Revision)
-	if (restricted && server.Source != source) || (rule != nil && rule.Source != source) {
+	profile := in.profileField(d)
+	if profile == nil {
+		return errStaleOptions
+	}
+	key := profile.Key
+	source := profileFieldSource(in, d, key)
+	if restricted && server.Source != source || rule != nil && rule.Source != source {
 		return errStaleOptions
 	}
 	fallback := server.Default
 	if rule != nil {
 		fallback = rule.Default
 	}
-	var key string
+	if value, ok := a.Overrides.AsMap()[key]; ok {
+		fallback = fmt.Sprint(value)
+	}
 	for _, fields := range [][]*v1.AdminFormField{d.RequesterFields, d.ApproverFields} {
 		for _, field := range fields {
-			if !qualityProfileKey(field.Key) {
+			if field.Key != key {
 				continue
-			}
-			if key != "" && key != field.Key {
-				return errStaleOptions
-			}
-			key = field.Key
-			if value, ok := a.Overrides.AsMap()[key]; ok {
-				fallback = fmt.Sprint(value)
 			}
 			field.Options = slices.DeleteFunc(field.Options, func(v *v1.AdminFormOption) bool {
 				return restricted && !slices.Contains(server.Allowed, v.Value) || rule != nil && !slices.Contains(rule.Allowed, v.Value)
@@ -85,9 +123,6 @@ func (c *optionCatalog) restrictProfiles(in Integration, media MediaType, a *v1.
 			}
 			field.DefaultValue = structpb.NewStringValue(fallback)
 		}
-	}
-	if key == "" {
-		return errStaleOptions
 	}
 	if c.defaults == nil {
 		c.defaults = map[string]actionSettings{}
@@ -104,16 +139,31 @@ type ProfileCatalog struct {
 	Profiles  []RouterOption `json:"profiles"`
 }
 
-func describeProfileAction(ctx context.Context, client v1.RequestFulfillmentClient, conn *v1.RouterConnection, capability, media, variant string, overrides *structpb.Struct) (*v1.DescribeConnectionResponse, error) {
-	plan := &v1.PlanRequest{CapabilityId: capability, Connections: []*v1.RouterConnection{conn}, Request: &v1.RequestDescriptor{MediaType: media}}
-	action := &v1.FulfillmentAction{Id: variant, ConnectionId: conn.Id, VariantId: variant, Overrides: overrides}
-	return describeOptionFields(ctx, client, plan, action)
+func (d *IntegrationDescription) destinationAction(connection, variant string, overrides *structpb.Struct) (*v1.FulfillmentAction, error) {
+	a := &v1.FulfillmentAction{Id: variant, ConnectionId: connection, VariantId: variant, Overrides: overrides}
+	if d.host != nil {
+		i := slices.IndexFunc(d.descriptor.Variants, func(v *v1.FulfillmentVariant) bool { return v.Id == variant })
+		if i < 0 || fulfillment.BindAction(a, d.descriptor.Variants[i]) != nil {
+			return nil, errStaleOptions
+		}
+		a.DescriptionRevision = d.descriptor.Revision
+	}
+	return a, nil
+}
+
+func (d *IntegrationDescription) describeProfileAction(ctx context.Context, client v1.RequestFulfillmentClient, conn *v1.RouterConnection, capability, media, variant string, overrides *structpb.Struct) (*v1.DescribeConnectionResponse, error) {
+	plan := &v1.PlanRequest{CapabilityId: capability, Connections: []*v1.RouterConnection{conn}, Request: &v1.RequestDescriptor{MediaType: media}, Host: d.host}
+	action, err := d.destinationAction(conn.Id, variant, overrides)
+	if err != nil {
+		return nil, err
+	}
+	return describeOptionFields(ctx, client, plan, action, d.descriptor.GetFieldRoles())
 }
 
 // Only the admin receives raw IDs. Fetch the choices for each configured
 // destination, since the connection-level descriptor only declares fields.
 func (d *IntegrationDescription) loadProfileCatalogs(ctx context.Context, in Integration, media MediaType, client v1.RequestFulfillmentClient, conn *v1.RouterConnection) {
-	if !slices.ContainsFunc(d.RequesterFields, func(f IntegrationRouteControl) bool { return qualityProfileKey(f.Key) }) {
+	if in.profileField(d.descriptor) == nil {
 		return
 	}
 	for _, kind := range d.MediaTypes {
@@ -121,21 +171,20 @@ func (d *IntegrationDescription) loadProfileCatalogs(ctx context.Context, in Int
 			continue
 		}
 		for _, variant := range d.Variants {
-			desc, err := describeProfileAction(ctx, client, conn, in.CapabilityID, kind, variant.ID, nil)
+			desc, err := d.describeProfileAction(ctx, client, conn, in.CapabilityID, kind, variant.ID, nil)
 			if err != nil {
 				// A missing destination may be what the admin is fixing.
 				continue
 			}
-			for _, f := range desc.RequesterFields {
-				if !qualityProfileKey(f.Key) || f.Secret {
-					continue
-				}
-				catalog := ProfileCatalog{MediaType: kind, VariantID: variant.ID, Source: profileSource(in, desc.Revision), Default: f.DefaultValue.GetStringValue(), Profiles: []RouterOption{}}
-				for _, v := range f.Options {
-					catalog.Profiles = append(catalog.Profiles, RouterOption{Value: v.Value, Label: v.Label})
-				}
-				d.ProfileCatalogs = append(d.ProfileCatalogs, catalog)
+			f := in.profileField(desc)
+			if f == nil {
+				continue
 			}
+			catalog := ProfileCatalog{MediaType: kind, VariantID: variant.ID, Source: profileFieldSource(in, desc, f.Key), Default: f.DefaultValue.GetStringValue(), Profiles: []RouterOption{}}
+			for _, v := range f.Options {
+				catalog.Profiles = append(catalog.Profiles, RouterOption{Value: v.Value, Label: v.Label})
+			}
+			d.ProfileCatalogs = append(d.ProfileCatalogs, catalog)
 		}
 	}
 }
@@ -177,7 +226,7 @@ func (a RouteAction) profilesFit(in Integration, media MediaType) bool {
 		return false
 	}
 	for key, value := range a.Overrides {
-		if qualityProfileKey(key) && !slices.Contains(policy.Allowed, fmt.Sprint(value)) {
+		if policy.appliesTo(key) && !slices.Contains(policy.Allowed, fmt.Sprint(value)) {
 			return false
 		}
 	}
@@ -241,13 +290,19 @@ func (r *Route) resolveProfilePolicies(previous *Route) {
 	}
 }
 
+func (a RouteAction) effectiveProfilePolicy(in Integration, media MediaType) (ProfilePolicy, bool) {
+	if a.ProfilePolicy != nil {
+		return *a.ProfilePolicy, true
+	}
+	policy, restricted := in.ProfilePolicies[profilePolicyKey(media, a.VariantID)]
+	return policy, restricted
+}
+
 // A route can replace the downstream server. Membership on the connection's
 // default destination is not proof that the same IDs belong to the override.
 func (s *Service) checkProfileSource(ctx context.Context, in Integration, media MediaType, a RouteAction) error {
-	policy, restricted := in.ProfilePolicies[profilePolicyKey(media, a.VariantID)]
-	if a.ProfilePolicy != nil {
-		policy = *a.ProfilePolicy
-	} else if !restricted {
+	policy, restricted := a.effectiveProfilePolicy(in, media)
+	if !restricted {
 		return nil
 	}
 	conn, err := resolvedConnection(in)
@@ -266,11 +321,31 @@ func (s *Service) checkProfileSource(ctx context.Context, in Integration, media 
 	if err != nil {
 		return ErrInvalidInput
 	}
-	d, err := describeProfileAction(ctx, client, conn, in.CapabilityID, string(media), a.VariantID, overrides)
+	features, err := s.routerFeatures(ctx, &fulfillContext{}, *in.InstallationID, in.CapabilityID)
+	if err != nil || features.FulfillmentRevision != 1 {
+		return ErrIntegrationUnreachable
+	}
+	in.supportsResults = features.SupportsResults
+	desc := &IntegrationDescription{host: in.fulfillmentHost()}
+	if desc.host != nil {
+		desc.descriptor, err = client.DescribeConnection(ctx, &v1.DescribeConnectionRequest{
+			CapabilityId: in.CapabilityID, Connection: conn, MediaType: string(media), Host: desc.host,
+		})
+		if err != nil || len(desc.descriptor.GetDiagnostics()) > 0 || fulfillment.ValidateDescriptionForHost(desc.host, desc.descriptor) != nil {
+			return ErrIntegrationUnreachable
+		}
+	}
+	return desc.checkProfileSource(ctx, client, conn, in, media, a.VariantID, overrides, policy.Source)
+}
+
+func (desc *IntegrationDescription) checkProfileSource(ctx context.Context, client v1.RequestFulfillmentClient, conn *v1.RouterConnection, in Integration, media MediaType, variant string, overrides *structpb.Struct, source string) error {
+	in.supportsResults = desc.host != nil
+	d, err := desc.describeProfileAction(ctx, client, conn, in.CapabilityID, string(media), variant, overrides)
 	if err != nil {
 		return err
 	}
-	if policy.Source != profileSource(in, d.Revision) {
+	f := in.profileField(d)
+	if f == nil || source != profileFieldSource(in, d, f.Key) {
 		return optionError("profile_policies", "Select the downstream server in the server settings before restricting profiles.")
 	}
 	return nil

@@ -220,7 +220,7 @@ func (s *Service) viewerRequestAccess(ctx context.Context, userID int) (requestA
 	if err != nil {
 		return requestAccess{}, err
 	}
-	if user == nil {
+	if user == nil || !user.Enabled {
 		return requestAccess{}, nil
 	}
 	effective, err := access.EffectivePolicyForUser(ctx, user, s.groupProvider)

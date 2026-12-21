@@ -13,9 +13,9 @@ import (
 // results scan more history, so amortize the catalog round trips there.
 const deliveryScanLimit = 500
 
-// Legacy orders have no durable verification state. Filter them after the
-// batched catalog read, continuing from the last candidate when a page
-// contains too few matches. The HTTP cursor still names the last emitted row.
+// Filter after the batched catalog read, continuing from the last candidate
+// when a page contains too few matches. A verified file can disappear.
+// The HTTP cursor still names the last emitted row.
 func (s *Service) listDeliveryView(ctx context.Context, filter ListFilter) ([]*Request, error) {
 	limit, skip := filter.Limit, filter.Offset
 	filter.Limit, filter.Offset = maxRequestListLimit, 0
@@ -26,7 +26,11 @@ func (s *Service) listDeliveryView(ctx context.Context, filter ListFilter) ([]*R
 			return nil, err
 		}
 		for _, req := range page {
-			if !req.hasPlannedOrders() && req.legacyDeliveryView() != filter.View {
+			if req.hasPlannedOrders() {
+				if filter.View == AdminViewAvailable && s.deliveryLookup() != nil && req.State() != StateAvailable {
+					continue
+				}
+			} else if req.legacyDeliveryView() != filter.View {
 				continue
 			}
 			if skip > 0 {
@@ -60,12 +64,24 @@ func (r *Request) hasPlannedOrders() bool {
 // batched catalog and season lookups, with no writes to the catalog.
 func (s *Service) countLegacyDelivery(ctx context.Context, counts AdminViewCounts) (AdminViewCounts, error) {
 	filter := ListFilter{View: adminViewLegacyPresence, Limit: deliveryScanLimit}
+	if s.deliveryLookup() != nil {
+		// Include completed plans in this same scan. SQL counts prior
+		// confirmations, but the Available view requires current evidence.
+		filter.View = AdminViewAvailable
+		counts.Available = 0
+	}
 	for {
 		page, err := s.adminPage(ctx, filter)
 		if err != nil {
 			return AdminViewCounts{}, err
 		}
 		for _, req := range page {
+			if req.hasPlannedOrders() {
+				if req.State() == StateAvailable {
+					counts.Available++
+				}
+				continue
+			}
 			switch req.legacyDeliveryView() {
 			case AdminViewAvailable:
 				counts.Available++
@@ -120,7 +136,7 @@ func (s *Service) attachLegacyCopies(ctx context.Context, reqs ...*Request) erro
 			}
 			key := strconv.FormatInt(t.ID, 10)
 			targets[key] = t
-			checks[r.MediaType] = append(checks[r.MediaType], deliveryCheck{r, key, &v1.FulfillmentAttributes{Height: height}})
+			checks[r.MediaType] = append(checks[r.MediaType], deliveryCheck{req: r, key: key, attrs: &v1.FulfillmentAttributes{Height: height}})
 		}
 	}
 	delivered := map[string]bool{}

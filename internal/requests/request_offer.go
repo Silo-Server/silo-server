@@ -34,10 +34,13 @@ func optionID(parts ...any) string {
 }
 
 type optionField struct {
+	role                                                                  string
 	Binding, Action, IntegrationID, Revision, Owner, Destination, Version string
 	Field                                                                 *v1.AdminFormField
 }
 type optionCatalog struct {
+	bindResults  bool
+	required     []resultRequirement
 	defaults     map[string]actionSettings
 	destinations int
 	profiles     map[string]func(context.Context) string
@@ -120,10 +123,6 @@ func (s *Service) RequesterOptions(ctx context.Context, viewer Viewer, media Med
 	req := optionRequest(viewer, input, s.routingFacts(ctx, detail))
 	if upgrade {
 		out := RequesterOffer{Upgrade: true, AutomaticUnavailable: true, Selections: summaries}
-		files, err := s.existingVersions(ctx, input.MediaType, match)
-		if err != nil {
-			return RequesterOffer{}, err
-		}
 		var candidates []int
 		browseSeasons := input.MediaType == MediaTypeSeries && len(seasons) == 0
 		if browseSeasons {
@@ -136,7 +135,12 @@ func (s *Service) RequesterOptions(ctx context.Context, viewer Viewer, media Med
 		if browseSeasons && len(candidates) == 0 {
 			return out, nil
 		}
-		out.Versions = filterUpgradeOffers(req, s.versionOffers(ctx, req, fc, policy, viewer), candidates, active, files)
+		offers := s.versionOffers(ctx, req, fc, policy, viewer)
+		files, err := s.existingVersions(ctx, input.MediaType, match, offers)
+		if err != nil {
+			return RequesterOffer{}, err
+		}
+		out.Versions = filterUpgradeOffers(req, offers, candidates, active, files)
 		return out, nil
 	}
 	return s.newTitleOffer(ctx, req, fc, policy, viewer, versions)
@@ -190,14 +194,18 @@ func (fc *fulfillContext) optionsEnabled(media MediaType) bool {
 
 func (s *Service) requestCatalog(ctx context.Context, req Request, fc *fulfillContext) (optionCatalog, error) {
 	if req.RequesterChoices.Intent != nil && req.ID != "" {
-		if err := s.recheckVersion(ctx, req); err != nil {
+		if err := s.recheckRequestAccess(ctx, req); err != nil {
 			return optionCatalog{}, err
 		}
 	}
 	if !fc.activation.plansActive(req.MediaType) && req.RequesterChoices.bound() {
 		return optionCatalog{}, &InvalidStateError{Detail: "Request planning is paused. Resume planning to review the saved choices."}
 	}
-	if !fc.optionsEnabled(req.MediaType) && req.RequesterChoices.Intent == nil {
+	bind, err := s.hasResultProvider(ctx, fc, req)
+	if err != nil {
+		return optionCatalog{}, errPlanUnavailable
+	}
+	if !bind && !fc.optionsEnabled(req.MediaType) && req.RequesterChoices.Intent == nil {
 		var locked optionCatalog
 		// After the last field is relocked, an explicit review of the
 		// configured defaults still belongs to one routing snapshot.
@@ -215,33 +223,34 @@ func (s *Service) requestCatalog(ctx context.Context, req Request, fc *fulfillCo
 	defer cancel()
 	resolver, ok := s.router.(FulfillmentResolver)
 	if !ok {
-		return optionCatalog{}, ErrIntegrationUnreachable
+		return optionCatalog{bindResults: bind}, ErrIntegrationUnreachable
 	}
 	destinations, uhd, err := s.orderDestinations(ctx, req, fc)
 	if err != nil || len(destinations) == 0 && req.RequesterChoices.Intent != nil {
 		if req.RequesterChoices.Intent != nil {
 			return optionCatalog{}, errUnavailableVersion
 		}
-		return optionCatalog{}, ErrIntegrationUnreachable
+		return optionCatalog{bindResults: bind}, ErrIntegrationUnreachable
 	}
 	if fc.standardOn {
 		req.Source = Source(RoutingStandard)
 	}
 	var catalog optionCatalog
+	catalog.bindResults = slices.ContainsFunc(destinations, func(d destinationPlan) bool { return d.in.supportsResults })
 	if uhd && profilePair(destinations) {
 		catalog.profiles = make(map[string]func(context.Context) string)
 	}
 	catalog.Scope = []string{optionID(fc.routingRevisions(req.MediaType), fc.settings.Revision, req.Source, uhd)}
 	for _, dest := range destinations {
 		if err := catalog.addDestination(ctx, resolver, req, dest, uhd); err != nil {
-			return optionCatalog{}, err
+			return optionCatalog{bindResults: catalog.bindResults}, err
 		}
 	}
 	if req.ID == "" && slices.ContainsFunc(catalog.Fields, unavailableProfile) {
 		if req.RequesterChoices.Intent != nil {
 			return optionCatalog{}, errUnavailableVersion
 		}
-		return optionCatalog{}, errNoCompatibleProfile
+		return optionCatalog{bindResults: catalog.bindResults}, errNoCompatibleProfile
 	}
 	if req.RequesterChoices.Intent != nil && req.ID == "" {
 		// A descriptor alone cannot prove that two connections do not
@@ -328,13 +337,15 @@ func (catalog *optionCatalog) addDestination(ctx context.Context, resolver Fulfi
 		if in.restrictedProfiles(req.MediaType) {
 			return errPlanUnavailable
 		}
-		return nil
+		if !catalog.bindResults {
+			return nil
+		}
 	}
 	// Automatic requests never needed the locked connection to authorize
 	// settings for another copy. Defer even its capability probe so that
 	// a display outage cannot change the active fields or their tokens.
 	rules := slices.ContainsFunc(dest.chosen, func(a chosenAction) bool { return a.ProfilePolicy != nil })
-	if !in.hasOptions(req.MediaType) && !rules && req.RequesterChoices.Intent == nil {
+	if !catalog.bindResults && !in.hasOptions(req.MediaType) && !rules && req.RequesterChoices.Intent == nil {
 		if catalog.profiles != nil {
 			for _, slot := range dest.profileSlots() {
 				catalog.profiles[slot] = func(ctx context.Context) string {
@@ -349,8 +360,29 @@ func (catalog *optionCatalog) addDestination(ctx context.Context, resolver Fulfi
 		return err
 	}
 	for _, action := range plan.Actions {
-		if req.RequesterChoices.Intent != nil {
+		if catalog.bindResults && action.Required {
+			variant := dest.offers[action.VariantId]
+			r := resultRequirement{PluginID: in.PluginID, CapabilityID: in.CapabilityID, ResultID: variant.ResultId, Attributes: variant.Attributes}
+			if !in.supportsResults && variant.Is_4K && r.Attributes.GetHeight() == 0 {
+				r.Attributes = proto.CloneOf(r.Attributes)
+				if r.Attributes == nil {
+					r.Attributes = &v1.FulfillmentAttributes{}
+				}
+				r.Attributes.Height = 2160
+			}
+			if err := rejectCredentialEcho(in.APIKeyRef, r); err != nil {
+				return err
+			}
+			catalog.required, err = addRequirement(catalog.required, r)
+			if err != nil {
+				return err
+			}
+		}
+		if req.RequesterChoices.Intent != nil || catalog.bindResults {
 			catalog.Scope = append(catalog.Scope, optionID(action, dest.offers[action.VariantId]))
+		}
+		if dest.delegate {
+			continue
 		}
 		slot := dest.profileSlot(action.VariantId)
 		if catalog.profiles != nil && (slot == versionUHD) != isUHDVariant(dest.offers[action.VariantId]) {
@@ -360,12 +392,12 @@ func (catalog *optionCatalog) addDestination(ctx context.Context, resolver Fulfi
 		if !in.hasOptions(req.MediaType) && rule == nil {
 			if catalog.profiles != nil {
 				catalog.profiles[slot] = func(ctx context.Context) string {
-					return lockedProfileLabel(ctx, client, plan, action, in)
+					return lockedProfileLabel(ctx, client, plan, action, dest)
 				}
 			}
 			continue
 		}
-		d, err := describeOptionFields(ctx, client, plan, action)
+		d, err := describeOptionFields(ctx, client, plan, action, dest.fieldRoles)
 		if err != nil {
 			return err
 		}
@@ -388,9 +420,12 @@ func (dest *destinationPlan) optionPlan(ctx context.Context, resolver Fulfillmen
 	if err != nil {
 		return nil, nil, ErrIntegrationUnreachable
 	}
-	plan := &v1.PlanRequest{CapabilityId: in.CapabilityID, Request: &v1.RequestDescriptor{MediaType: string(req.MediaType), IsAnime: req.IsAnime}, Source: string(req.Source)}
+	plan := &v1.PlanRequest{CapabilityId: in.CapabilityID, Request: &v1.RequestDescriptor{MediaType: string(req.MediaType), IsAnime: req.IsAnime}, Source: string(req.Source), Host: in.fulfillmentHost()}
 	if err = dest.authorize(ctx, client, plan, uhd, true); err != nil {
 		return nil, nil, ErrIntegrationUnreachable
+	}
+	if intent := req.RequesterChoices.Intent; intent != nil && !dest.exactVersions(intent) {
+		return nil, nil, errUnavailableVersion
 	}
 	return client, plan, nil
 }
@@ -402,25 +437,38 @@ func (dest *destinationPlan) lockedProfile(ctx context.Context, resolver Fulfill
 	}
 	for _, a := range plan.Actions {
 		if dest.profileSlot(a.VariantId) == slot && (slot == versionUHD) == isUHDVariant(dest.offers[a.VariantId]) {
-			return lockedProfileLabel(ctx, client, plan, a, dest.in)
+			return lockedProfileLabel(ctx, client, plan, a, *dest)
 		}
 	}
 	return ""
 }
 
-func lockedProfileLabel(ctx context.Context, client v1.RequestFulfillmentClient, plan *v1.PlanRequest, action *v1.FulfillmentAction, in Integration) string {
-	d, err := describeOptionFields(ctx, client, plan, action)
+func lockedProfileLabel(ctx context.Context, client v1.RequestFulfillmentClient, plan *v1.PlanRequest, action *v1.FulfillmentAction, dest destinationPlan) string {
+	d, err := describeOptionFields(ctx, client, plan, action, dest.fieldRoles)
 	if err != nil {
 		return ""
 	}
-	return profileDefault(in, d)
+	return profileDefault(dest.in, d)
 }
 
-func describeOptionFields(ctx context.Context, client v1.RequestFulfillmentClient, plan *v1.PlanRequest, action *v1.FulfillmentAction) (*v1.DescribeConnectionResponse, error) {
-	lookup := &v1.DescribeConnectionRequest{CapabilityId: plan.CapabilityId, Connection: plan.Connections[0], Action: action, Request: plan.Request, Source: plan.Source, MediaType: plan.Request.MediaType}
+func describeOptionFields(ctx context.Context, client v1.RequestFulfillmentClient, plan *v1.PlanRequest, action *v1.FulfillmentAction, roles map[string]string) (*v1.DescribeConnectionResponse, error) {
+	lookup := &v1.DescribeConnectionRequest{CapabilityId: plan.CapabilityId, Connection: plan.Connections[0], Action: action, Request: plan.Request, Source: plan.Source, MediaType: plan.Request.MediaType, Host: plan.Host}
 	d, err := client.DescribeConnection(ctx, lookup)
-	if err != nil || fulfillment.ValidateDescription(d) != nil || len(d.Diagnostics) > 0 {
+	if err != nil || fulfillment.ValidateDescriptionForHost(plan.Host, d) != nil || len(d.Diagnostics) > 0 {
 		return nil, ErrIntegrationUnreachable
+	}
+	// A lookup for destination choices must not downgrade a private field
+	// or change the selected result after the initial connection probe.
+	for key, role := range roles {
+		if d.FieldRoles[key] != role {
+			return nil, errStaleOptions
+		}
+	}
+	if plan.Host != nil {
+		i := slices.IndexFunc(d.Variants, func(v *v1.FulfillmentVariant) bool { return v.Id == action.VariantId })
+		if i < 0 || fulfillment.BindAction(proto.CloneOf(action), d.Variants[i]) != nil {
+			return nil, errStaleOptions
+		}
 	}
 	return d, nil
 }
@@ -433,6 +481,9 @@ func (catalog *optionCatalog) addFields(dest destinationPlan, a *v1.FulfillmentA
 	in := dest.in
 	selection := dest.selected[a.VariantId]
 	binding := optionID(in.ID, in.InstallationID, in.CapabilityID, in.PluginID, in.BaseURL, a.VariantId, selection.Slot, d.Revision)
+	if in.supportsResults || len(d.FieldRoles) > 0 {
+		binding = optionID(binding, a.ResultId, a.Attributes, d.FieldRoles)
+	}
 	catalog.Scope = append(catalog.Scope, optionID(binding, a))
 	offered := map[string]*v1.AdminFormField{}
 	for _, f := range d.ApproverFields {
@@ -461,6 +512,7 @@ func (catalog *optionCatalog) addFields(dest destinationPlan, a *v1.FulfillmentA
 	catalog.destinations++
 	name := fmt.Sprintf("Destination %d", catalog.destinations)
 	for _, field := range fields {
+		role := in.fieldRole(d, field.Key)
 		if rejectCredentialEcho(in.APIKeyRef, field) != nil {
 			return ErrIntegrationUnreachable
 		}
@@ -470,11 +522,11 @@ func (catalog *optionCatalog) addFields(dest destinationPlan, a *v1.FulfillmentA
 			if privateOptionLabel(in, value.Label, value.Value) {
 				value.Label = fmt.Sprintf("Option %d", i+1)
 			}
-			if field.Key == "root_folder" {
+			if role == fulfillment.FieldRoleFolder {
 				value.Label = fmt.Sprintf("Folder %d", i+1)
 			}
 		}
-		catalog.Fields = append(catalog.Fields, optionField{Version: slot, Binding: binding, Action: a.Id, IntegrationID: in.ID, Revision: d.Revision, Owner: in.RequestOptions[field.Key], Destination: name, Field: field})
+		catalog.Fields = append(catalog.Fields, optionField{role: role, Version: slot, Binding: binding, Action: a.Id, IntegrationID: in.ID, Revision: d.Revision, Owner: in.RequestOptions[field.Key], Destination: name, Field: field})
 	}
 	return nil
 }
@@ -485,7 +537,7 @@ func (o optionField) allows(admin bool) bool {
 
 func (o optionField) label(index int, admin bool) string {
 	v := o.Field.Options[index]
-	if o.Field.Key == "root_folder" {
+	if o.role == fulfillment.FieldRoleFolder {
 		if admin {
 			return v.Value
 		}
@@ -543,7 +595,7 @@ func (c *optionCatalog) offer(req Request, viewer Viewer, admin bool) RequesterO
 			}
 		}
 		out.Token = token
-		option.SingleProfile = qualityProfileKey(field.Key) && len(option.Choices) == 1 && option.Default != ""
+		option.SingleProfile = f.role == fulfillment.FieldRoleProfile && len(option.Choices) == 1 && option.Default != ""
 		out.Options = append(out.Options, option)
 	}
 	if admin {
@@ -564,7 +616,7 @@ func (c *optionCatalog) displayOffer(ctx context.Context, req Request, viewer Vi
 	for _, slot := range []string{legacyStandardSlot, versionUHD} {
 		p := RequestProfile{Version: slot}
 		for _, field := range c.Fields {
-			if field.Version == slot && qualityProfileKey(field.Field.Key) {
+			if field.Version == slot && field.role == fulfillment.FieldRoleProfile {
 				p.Editable = field.allows(admin)
 				if _, choice, valid := field.previous(req); valid && !p.Editable {
 					p.Label = choice.ValueLabel
@@ -588,14 +640,38 @@ func (c *optionCatalog) displayOffer(ctx context.Context, req Request, viewer Vi
 // cannot be completed. Locked settings and approver-only fields retain
 // their normal default and manual review paths.
 func unavailableProfile(f optionField) bool {
-	return f.allows(false) && qualityProfileKey(f.Field.Key) && f.Field.Required && len(f.Field.Options) == 0
+	return f.allows(false) && f.role == fulfillment.FieldRoleProfile && f.Field.Required && len(f.Field.Options) == 0
 }
 
-func qualityProfileKey(key string) bool { return key == "profile_id" || key == "quality_profile_id" }
+// Only original revision 1 providers rely on field names. Negotiated
+// providers can use those names for unrelated controls.
+func legacyFieldRole(key string) string {
+	switch key {
+	case "profile_id", "quality_profile_id":
+		return fulfillment.FieldRoleProfile
+	case "root_folder":
+		return fulfillment.FieldRoleFolder
+	}
+	return ""
+}
+
+func (in Integration) fieldRole(d *v1.DescribeConnectionResponse, key string) string {
+	switch role := d.GetFieldRoles()[key]; role {
+	case fulfillment.FieldRoleProfile, fulfillment.FieldRoleFolder:
+		return role
+	case "":
+		if !in.supportsResults {
+			return legacyFieldRole(key)
+		}
+	}
+	// Preserve that a new provider considered this an ordinary field.
+	// Empty roles on older saved choices still use the legacy convention.
+	return "generic"
+}
 
 func profileDefault(in Integration, d *v1.DescribeConnectionResponse) string {
 	for _, f := range d.RequesterFields {
-		if !qualityProfileKey(f.Key) || f.Secret || rejectCredentialEcho(in.APIKeyRef, f) != nil {
+		if in.fieldRole(d, f.Key) != fulfillment.FieldRoleProfile || f.Secret || rejectCredentialEcho(in.APIKeyRef, f) != nil {
 			continue
 		}
 		value := f.DefaultValue.GetStringValue()

@@ -786,7 +786,7 @@ func (r requestUserRepo) GetByID(_ context.Context, id int) (*models.User, error
 		return r.user, nil
 	}
 	groupID := int64(1)
-	return &models.User{ID: id, AccessGroupID: &groupID}, nil
+	return &models.User{ID: id, Enabled: true, AccessGroupID: &groupID}, nil
 }
 
 func testViewer(userID int) Viewer {

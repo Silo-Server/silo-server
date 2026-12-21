@@ -18,6 +18,10 @@ const newIntegrationID = "new"
 // not return the plugin response directly, including its diagnostics or
 // execution settings. Suggestions are for empty fields on a draft only.
 type IntegrationDescription struct {
+	// Keep the original offers for validation without exposing the raw
+	// provider description, defaults or execution settings to API clients.
+	descriptor         *v1.DescribeConnectionResponse
+	host               *v1.FulfillmentHost
 	ProfileCatalogs    []ProfileCatalog          `json:"profile_catalogs,omitempty"`
 	RequesterFields    []IntegrationRouteControl `json:"requester_fields,omitempty"`
 	ApproverFields     []IntegrationRouteControl `json:"approver_fields,omitempty"`
@@ -83,11 +87,14 @@ func (s *Service) DescribeIntegration(ctx context.Context, viewer Viewer, in Int
 	if err != nil {
 		return nil, ErrIntegrationUnreachable
 	}
-	d, err := client.DescribeConnection(ctx, &v1.DescribeConnectionRequest{CapabilityId: in.CapabilityID, Connection: conn, Probe: true, MediaType: string(media)})
-	if err != nil || len(d.GetDiagnostics()) != 0 || fulfillment.ValidateDescription(d) != nil {
+	in.supportsResults = features.SupportsResults
+	host := in.fulfillmentHost()
+	d, err := client.DescribeConnection(ctx, &v1.DescribeConnectionRequest{CapabilityId: in.CapabilityID, Connection: conn, Probe: true, MediaType: string(media), Host: host})
+	if err != nil || len(d.GetDiagnostics()) != 0 || fulfillment.ValidateDescriptionForHost(host, d) != nil {
 		return nil, ErrIntegrationUnreachable
 	}
 	out := &IntegrationDescription{DisplayName: d.DisplayName, SupportsSeasons: d.SupportsSeasons, SupportsDelegation: d.SupportsDelegation, RouteFields: []string{}, SuggestedConfig: d.GetSuggestedConfig().AsMap()}
+	out.descriptor, out.host = d, host
 	out.RequesterFields = policyFields(d.RequesterFields)
 	out.ApproverFields = policyFields(d.ApproverFields)
 	for _, kind := range d.MediaTypes {

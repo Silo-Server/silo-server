@@ -414,7 +414,7 @@ func (r *Request) State() State {
 		// Ordinary counts combine resolutions. A planned request needs
 		// independent verification of every required order, including
 		// versions picked by automatic routing.
-		needsVerification := r.RequesterChoices.Intent != nil || r.planRecorded || r.hasPlannedOrders()
+		needsVerification := r.RequesterChoices.Intent != nil || len(r.RequesterChoices.RequiredResults) > 0 || r.planRecorded || r.hasPlannedOrders()
 		if (!needsVerification || r.Status == StatusCompleted) && seasonsDelivered(r.SeasonProgress, r.Status == StatusCompleted) {
 			return StateAvailable
 		}
@@ -638,6 +638,8 @@ type AdminViewCounts struct {
 }
 
 type Integration struct {
+	// Resolved from the installed capability for a single planning pass.
+	supportsResults bool
 	ProfilePolicies map[string]ProfilePolicy `json:"profile_policies,omitempty"`
 	RequestOptions  map[string]string        `json:"request_options,omitempty"`
 	PluginID        string                   `json:"-"`

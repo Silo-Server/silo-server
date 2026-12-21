@@ -3,7 +3,9 @@ package api
 import (
 	"context"
 	"errors"
+
 	v1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
+	"github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/fulfillment"
 
 	"github.com/Silo-Server/silo-server/internal/plugins"
 	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
@@ -37,6 +39,7 @@ func (a PluginRequestRouterAdapter) RouterFeatures(ctx context.Context, installa
 	return mediarequests.RouterFeatures{
 		SupportsSeasons:         descriptor.GetSupportsSeasons(),
 		FulfillmentRevision:     descriptor.GetFulfillment().GetRevision(),
+		SupportsResults:         fulfillment.SupportsResults(descriptor.GetFulfillment()),
 		ReportsDownloadProgress: descriptor.GetReportsDownloadProgress(),
 		APIKeyOptional:          descriptor.GetApiKeyOptional(),
 		BaseURLOptional:         descriptor.GetBaseUrlOptional(),

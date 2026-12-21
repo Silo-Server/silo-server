@@ -1,9 +1,107 @@
 package requests
 
 import (
+	"context"
 	"errors"
 	"testing"
+
+	v1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
+	"github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/fulfillment"
+	"google.golang.org/grpc"
 )
+
+type roleRouter struct {
+	*optionPlanner
+	dropFolderRole bool
+	replaceResult  bool
+	approverOnly   bool
+}
+
+func (r *roleRouter) DescribeConnection(ctx context.Context, req *v1.DescribeConnectionRequest, opts ...grpc.CallOption) (*v1.DescribeConnectionResponse, error) {
+	if req.Host == nil || req.Action != nil && req.Action.ResultId != "original" {
+		return nil, errPlanUnavailable
+	}
+	d, err := r.optionPlanner.DescribeConnection(ctx, req, opts...)
+	if err != nil {
+		return nil, err
+	}
+	d.RequesterFields[0].Key = "preset"
+	d.RequesterFields[1].Key = "shelf"
+	d.RequesterFields[1].Options[0].Label = "Private films"
+	d.RouteFields = []*v1.AdminFormField{d.RequesterFields[0]}
+	d.FieldRoles = map[string]string{"preset": fulfillment.FieldRoleProfile, "shelf": fulfillment.FieldRoleFolder}
+	if r.approverOnly {
+		d.RequesterFields = d.RequesterFields[1:]
+	}
+	if req.Action != nil && r.dropFolderRole {
+		delete(d.FieldRoles, "shelf")
+	}
+	if req.Action != nil && r.replaceResult {
+		d.Variants = []*v1.FulfillmentVariant{{Id: "regular", ResultId: "different"}}
+	}
+	return d, nil
+}
+
+func (*roleRouter) ValidateDestination(_ context.Context, req *v1.ValidateDestinationRequest, _ ...grpc.CallOption) (*v1.ValidateDestinationResponse, error) {
+	if req.Host == nil || req.Action.GetResultId() != "original" {
+		return nil, errPlanUnavailable
+	}
+	return &v1.ValidateDestinationResponse{}, nil
+}
+
+func TestDeclaredFieldRoles(t *testing.T) {
+	s, st, p := optionFixture()
+	r := &roleRouter{optionPlanner: p}
+	p.variants[0].ResultId = "original"
+	s.SetRouterProvider(resultProvider{groupingProvider{orderProvider{&fakeRouterProvider{}, p.samplePlanner}, r}})
+	st.integrations = st.integrations[:1]
+	st.routes[0].Actions = st.routes[0].Actions[:1]
+	in := &st.integrations[0]
+	in.RequestOptions = map[string]string{"preset": choiceBoth, "shelf": choiceRequester}
+	ctx := t.Context()
+	d, err := s.DescribeIntegration(ctx, routeAdmin, *in, MediaTypeMovie)
+	if err != nil || len(d.ProfileCatalogs) != 1 {
+		t.Fatalf("profile role missing from admin catalog: %+v %v", d, err)
+	}
+	in.ProfilePolicies = map[string]ProfilePolicy{"movie:regular": {Source: d.ProfileCatalogs[0].Source, Default: "9", Allowed: []string{"9"}}}
+	a := &st.routes[0].Actions[0]
+	a.Overrides = map[string]any{"preset": "7"}
+	if s.validateRoute(ctx, &st.routes[0]) == nil {
+		t.Fatal("route overrode the permitted profile")
+	}
+	a.Overrides["preset"] = "9"
+	if err := s.validateRoute(ctx, &st.routes[0]); err != nil {
+		t.Fatal(err)
+	}
+	viewer := Viewer{UserID: 1, ProfileID: "profile"}
+	offer, err := s.RequesterOptions(ctx, viewer, MediaTypeMovie, 550)
+	if err != nil || len(offer.Options) != 2 || !offer.Options[0].SingleProfile || offer.Options[0].Choices[0].Label != "Small" {
+		t.Fatalf("profile policy ineffective: %+v %v", offer, err)
+	}
+	if got := offer.Options[1].Choices[1].Label; got != "Folder 2" {
+		t.Fatalf("private folder label exposed: %q", got)
+	}
+	// A pending choice from a provider that treated preset as a generic
+	// field cannot silently become the order's quality profile.
+	old := Request{ID: "pending", MediaType: MediaTypeMovie, TMDBID: 550, RequestedByUserID: viewer.UserID, RequestedByProfileID: viewer.ProfileID}
+	old.RequesterChoices = RequesterChoices{IntegrationID: in.ID, Choices: []RequesterChoice{{Key: "preset", Value: "9"}}}
+	if _, _, err := s.selectOptions(ctx, old, viewer, false, "", nil); err == nil {
+		t.Fatal("a legacy value changed roles without review")
+	}
+	r.dropFolderRole = true
+	if _, err := s.RequesterOptions(ctx, viewer, MediaTypeMovie, 550); err == nil {
+		t.Fatal("a dynamic option lookup dropped the declared folder role")
+	}
+	r.dropFolderRole, r.replaceResult = false, true
+	if _, err := s.RequesterOptions(ctx, viewer, MediaTypeMovie, 550); err == nil {
+		t.Fatal("a dynamic option lookup changed the requested result")
+	}
+	r.replaceResult, r.approverOnly = false, true
+	d, err = s.DescribeIntegration(ctx, routeAdmin, *in, MediaTypeMovie)
+	if err != nil || len(d.ProfileCatalogs) != 1 {
+		t.Fatalf("approver-only profile has no admin policy catalog: %v", err)
+	}
+}
 
 func TestProfileSelectionPolicy(t *testing.T) {
 	s, st, p := optionFixture()

@@ -71,7 +71,7 @@ func TestAdminsHaveUnlimitedRequests(t *testing.T) {
 			store.settings.GlobalMaxRequests = 0
 			store.groupLimits = map[int64]*GroupLimit{1: {GroupID: 1, LimitMode: LimitModeCustom, MaxRequests: intPtr(1), WindowDays: intPtr(1)}}
 			store.limit = tc.limit
-			svc := groupedService(store, &models.User{ID: 1, Role: models.RoleAdmin, AccessGroupID: &groupID})
+			svc := groupedService(store, &models.User{ID: 1, Enabled: true, Role: models.RoleAdmin, AccessGroupID: &groupID})
 
 			policy, err := svc.EffectivePolicy(context.Background(), 1)
 			if err != nil {
@@ -89,7 +89,7 @@ func TestAccountSwitchBlocksRequestState(t *testing.T) {
 	store := newFakeStore()
 	groupID := int64(1)
 	off := false
-	svc := groupedService(store, &models.User{ID: 1, AccessGroupID: &groupID, RequestsAllowed: &off})
+	svc := groupedService(store, &models.User{ID: 1, Enabled: true, AccessGroupID: &groupID, RequestsAllowed: &off})
 
 	policy, err := svc.EffectivePolicy(context.Background(), 1)
 	if err != nil {

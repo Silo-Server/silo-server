@@ -45,15 +45,16 @@ func resolvedConnection(in Integration) (*v1.RouterConnection, error) {
 }
 
 type destinationPlan struct {
-	settings  map[string]actionSettings
-	revisions []int64
-	delegate  bool
-	in        Integration
-	routes    map[Quality]RouteDecision
-	chosen    []chosenAction
-	selected  map[string]chosenAction
-	offers    map[string]*v1.FulfillmentVariant
-	omitted   []PlanOmission
+	fieldRoles map[string]string
+	settings   map[string]actionSettings
+	revisions  []int64
+	delegate   bool
+	in         Integration
+	routes     map[Quality]RouteDecision
+	chosen     []chosenAction
+	selected   map[string]chosenAction
+	offers     map[string]*v1.FulfillmentVariant
+	omitted    []PlanOmission
 }
 
 func planDestination(ctx context.Context, client v1.RequestFulfillmentClient, req Request, in Integration, routes map[Quality]RouteDecision, allowUHD bool, chosen ...chosenAction) ([]Target, error) {
@@ -70,6 +71,7 @@ func planGroup(ctx context.Context, client v1.RequestFulfillmentClient, req Requ
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	plan := &v1.PlanRequest{CapabilityId: destinations[0].in.CapabilityID, Request: routerDescriptor(req), RequestId: req.ID, Source: string(req.Source), ExactSeasons: len(req.Seasons) > 0 && !req.AutomaticSeasons}
+	plan.Host = destinations[0].in.fulfillmentHost()
 	byConnection := make(map[string]*destinationPlan, len(destinations))
 	var omitted []PlanOmission
 	for i := range destinations {
@@ -84,7 +86,7 @@ func planGroup(ctx context.Context, client v1.RequestFulfillmentClient, req Requ
 	}
 	if req.RequesterChoices.Intent != nil {
 		for i := range destinations {
-			if !destinations[i].exactVersions() {
+			if !destinations[i].exactVersions(req.RequesterChoices.Intent) {
 				return nil, nil, errUnavailableVersion
 			}
 		}
@@ -196,16 +198,17 @@ func (dest *destinationPlan) authorize(ctx context.Context, client v1.RequestFul
 	if err != nil {
 		return err
 	}
-	desc, err := client.DescribeConnection(ctx, &v1.DescribeConnectionRequest{CapabilityId: in.CapabilityID, Connection: conn, MediaType: plan.Request.MediaType})
+	desc, err := client.DescribeConnection(ctx, &v1.DescribeConnectionRequest{CapabilityId: in.CapabilityID, Connection: conn, MediaType: plan.Request.MediaType, Host: plan.Host})
 	if err != nil {
 		return errors.New("cannot describe request destination")
 	}
-	if err = fulfillment.ValidateDescription(desc); err != nil {
+	if err = fulfillment.ValidateDescriptionForHost(plan.Host, desc); err != nil {
 		return err
 	}
 	if !slices.Contains(desc.MediaTypes, plan.Request.MediaType) || len(desc.Diagnostics) > 0 {
 		return errors.New("destination unavailable for this media type")
 	}
+	dest.fieldRoles = desc.FieldRoles
 	start := len(plan.Actions)
 	if plan.ExactSeasons && !desc.SupportsSeasons {
 		return errors.New("destination cannot request exact seasons")
@@ -281,7 +284,7 @@ func (dest *destinationPlan) validateSettings(ctx context.Context, client v1.Req
 			}
 			a.Choices = choices
 		}
-		check, err := client.ValidateDestination(ctx, &v1.ValidateDestinationRequest{CapabilityId: plan.CapabilityId, Connection: conn, Action: a, MediaType: plan.Request.MediaType})
+		check, err := client.ValidateDestination(ctx, &v1.ValidateDestinationRequest{CapabilityId: plan.CapabilityId, Connection: conn, Action: a, MediaType: plan.Request.MediaType, Host: plan.Host})
 		if err != nil || check == nil || len(check.Diagnostics) > 0 || len(check.FieldErrors) > 0 {
 			if a.Choices != nil && err == nil && len(check.GetFieldErrors()) > 0 {
 				return errStaleOptions
@@ -364,6 +367,11 @@ func authorizeOffers(plan *v1.PlanRequest, conn *v1.RouterConnection, desc *v1.D
 		if matched {
 			a.Required = choice.Required
 		}
+		if plan.Host != nil {
+			if err := fulfillment.BindAction(a, v); err != nil {
+				return nil, err
+			}
+		}
 		plan.Actions = append(plan.Actions, a)
 		offers[v.Id] = v
 	}
@@ -395,7 +403,9 @@ func plannedTargets(req Request, byConnection map[string]*destinationPlan, jobs 
 		if job.Attributes == nil {
 			job.Attributes = v.Attributes
 		}
-		if frozen.UHD {
+		// Only the original protocol needs its tier projected into a file
+		// requirement. A negotiated job already carries the exact promise.
+		if frozen.UHD && job.ResultId == "" {
 			if job.Attributes == nil {
 				job.Attributes = &v1.FulfillmentAttributes{}
 			}
@@ -476,6 +486,9 @@ func (s *Service) planOrders(ctx context.Context, req Request, fc *fulfillContex
 	if len(jobs) == 0 || len(jobs) > fulfillment.MaxJobs {
 		return nil, true, errors.New("unavailable or invalid request destinations")
 	}
+	if err := checkPlannedResults(req.RequesterChoices.RequiredResults, jobs); err != nil {
+		return nil, true, err
+	}
 	return jobs, true, nil
 }
 
@@ -512,6 +525,7 @@ func (s *Service) orderDestinations(ctx context.Context, req Request, fc *fulfil
 		if features.FulfillmentRevision != 1 {
 			return nil, false, errors.New("unsupported request planning revision")
 		}
+		in.supportsResults = features.SupportsResults
 		eligible = append(eligible, in)
 	}
 	if len(eligible) == 0 {
@@ -664,8 +678,8 @@ func (s *Service) processOrders(ctx context.Context, req Request, fc *fulfillCon
 }
 
 func (s *Service) processOrder(ctx context.Context, repo *Repository, req Request, fc *fulfillContext, t Target) error {
-	var saved plannedJob
-	if err := json.Unmarshal(t.Job, &saved); err != nil || saved.Job == nil {
+	saved, err := readStoredPlan(t.Job)
+	if err != nil {
 		return errors.New("invalid stored request operation")
 	}
 	if t.Dispatch == dispatchAccepted {
@@ -677,18 +691,27 @@ func (s *Service) processOrder(ctx context.Context, repo *Repository, req Reques
 	}
 	// A companion copy may arrive between approval and dispatch. Verify
 	// prepared selections as well so only missing copies reach the router.
-	if t.Dispatch == dispatchAccepted || t.Dispatch == dispatchPrepared && req.RequesterChoices.Intent != nil {
-		found, err := s.cachedPlannedPresence(ctx, fc, req, t, saved.Job.Attributes)
+	checkPrepared := req.RequesterChoices.Intent != nil || len(req.RequesterChoices.RequiredResults) != 0 || saved.Job.ResultId != ""
+	if t.Dispatch == dispatchAccepted || t.Dispatch == dispatchPrepared && checkPrepared {
+		found, err := s.cachedPlannedPresence(ctx, fc, req, t, saved.Job)
 		if err != nil {
 			return err
 		}
 		if found {
-			return repo.observeOperation(ctx, t, "verified", StatusCompleted, t.ExternalID, "")
+			return repo.verifyDeliveredOrder(ctx, req, t, fc.plannedDelivery)
 		}
 	}
 	in := integrationByID(fc, t.IntegrationID)
 	if !saved.matchesDestination(in, req.MediaType, t.Dispatch) {
 		return repo.unavailableDestination(ctx, t)
+	}
+	var host *v1.FulfillmentHost
+	if fulfillment.UsesResults(saved.Job) {
+		features, err := s.routerFeatures(ctx, fc, *in.InstallationID, saved.Capability)
+		if err != nil || !features.SupportsResults {
+			return repo.holdOrder(ctx, t, "The original request provider must support this order before it can be processed.")
+		}
+		host = resultsHost()
 	}
 	resolver, ok := s.router.(FulfillmentResolver)
 	if !ok {
@@ -713,6 +736,15 @@ func (s *Service) processOrder(ctx context.Context, repo *Repository, req Reques
 		}
 		return recordOrderResults(ctx, repo, t, ops, resp.GetResults(), false)
 	}
+	submission := &v1.SubmitRequest{
+		CapabilityId: saved.Capability, Request: routerDescriptor(req), Connections: conns, Operations: ops,
+		RequestId: req.ID, PlanRevision: 1, Host: host, AcceptsNoWrite: host != nil,
+	}
+	if host != nil {
+		if err := fulfillment.ValidateSubmission(submission); err != nil {
+			return repo.holdOrder(ctx, t, "The saved order cannot be verified.")
+		}
+	}
 	won, err := s.claimOrder(ctx, repo, req, fc, t, saved)
 	if errors.Is(err, ErrStaleRevision) || errors.Is(err, ErrRequestsDisabled) || errors.Is(err, ErrUserBlocked) {
 		return repo.observeOperation(ctx, t, dispatchRejected, StatusFailed, "", "Request permission or routing changed. Review before retrying.")
@@ -725,7 +757,7 @@ func (s *Service) processOrder(ctx context.Context, repo *Repository, req Reques
 	}
 	t.Dispatch = "sending"
 	t.Attempt++
-	resp, err := client.Submit(call, &v1.SubmitRequest{CapabilityId: saved.Capability, Request: routerDescriptor(req), Connections: conns, Operations: ops, RequestId: req.ID, PlanRevision: 1})
+	resp, err := client.Submit(call, submission)
 	if err != nil {
 		return recordOrderResults(ctx, repo, t, ops, nil, true)
 	}
@@ -733,28 +765,19 @@ func (s *Service) processOrder(ctx context.Context, repo *Repository, req Reques
 }
 
 func (s *Service) claimOrder(ctx context.Context, repo *Repository, req Request, fc *fulfillContext, t Target, saved plannedJob) (bool, error) {
-	if saved.IntegrationRevision > 0 {
-		policy, err := s.resolvePolicy(ctx, req.RequestedByUserID)
-		if err != nil {
-			return false, err
-		}
-		if err = validateCreateAccess(policy); err != nil {
-			return false, err
-		}
-	}
-	if saved.RouteRevision > 0 {
-		route, err := repo.GetRoute(ctx, t.RouteID)
-		if err != nil || !route.Enabled || route.Revision != saved.RouteRevision {
-			return false, ErrStaleRevision
-		}
-	}
-	if req.RequesterChoices.Intent != nil {
-		err := s.recheckVersion(ctx, req)
+	if err := s.recheckRequestAccess(ctx, req); err != nil {
 		if errors.Is(err, errUnavailableVersion) || errors.Is(err, ErrForbidden) {
 			return false, ErrUserBlocked
 		}
-		if err != nil {
+		return false, err
+	}
+	if saved.RouteRevision > 0 {
+		route, err := repo.GetRoute(ctx, t.RouteID)
+		if err != nil && !errors.Is(err, ErrNotFound) {
 			return false, err
+		}
+		if route == nil || !route.Enabled || route.Revision != saved.RouteRevision {
+			return false, ErrStaleRevision
 		}
 	}
 	if req.RequesterChoices.Intent == nil && saved.UHD && !fc.settings.ForceDualQuality {
@@ -770,7 +793,13 @@ func (s *Service) claimOrder(ctx context.Context, repo *Repository, req Request,
 }
 
 func recordOrderResults(ctx context.Context, repo *Repository, t Target, ops []*v1.FulfillmentOperation, results []*v1.FulfillmentResult, sending bool) error {
-	if len(results) != 1 || fulfillment.ValidateResults(ops, results) != nil || results[0].Outcome == v1.FulfillmentOutcome_FULFILLMENT_OUTCOME_UNCERTAIN {
+	var validationErr error
+	if sending {
+		validationErr = fulfillment.ValidateSubmitResults(ops, &v1.SubmitResponse{Results: results})
+	} else {
+		validationErr = fulfillment.ValidateResults(ops, results)
+	}
+	if len(results) != 1 || validationErr != nil || results[0].Outcome == v1.FulfillmentOutcome_FULFILLMENT_OUTCOME_UNCERTAIN {
 		if !sending {
 			return nil
 		}

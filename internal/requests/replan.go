@@ -2,7 +2,6 @@ package requests
 
 import (
 	"context"
-	"encoding/json"
 	"slices"
 
 	"github.com/jackc/pgx/v5"
@@ -93,8 +92,8 @@ func (s *Service) retryChangedPlan(ctx context.Context, repo *Repository, id str
 // request for work that was authorized for the previous one.
 func sameRetryDestinations(targets []Target, fc *fulfillContext, mediaType MediaType) bool {
 	for _, t := range targets {
-		var saved plannedJob
-		if t.Dispatch != dispatchRejected || t.Status != StatusFailed || json.Unmarshal(t.Job, &saved) != nil {
+		saved, err := readStoredPlan(t.Job)
+		if err != nil || t.Dispatch != dispatchRejected || t.Status != StatusFailed {
 			return false
 		}
 		saved.IntegrationRevision = 0
@@ -112,8 +111,8 @@ func matchRejectedOrders(targets, jobs []Target) ([]orderReplacement, error) {
 		if old.Dispatch != dispatchRejected || old.Status != StatusFailed || old.OperationKey == "" {
 			return nil, errOrderPlanChanged
 		}
-		var saved plannedJob
-		if err := json.Unmarshal(old.Job, &saved); err != nil || saved.Job == nil {
+		saved, err := readStoredPlan(old.Job)
+		if err != nil {
 			return nil, errOrderPlanChanged
 		}
 		match := -1
@@ -121,8 +120,11 @@ func matchRejectedOrders(targets, jobs []Target) ([]orderReplacement, error) {
 			if old.IntegrationID != next.IntegrationID || old.RouteID != next.RouteID {
 				continue
 			}
-			var current plannedJob
-			if err := json.Unmarshal(next.Job, &current); err != nil || !sameOrderSelection(saved, current) {
+			current, err := readStoredPlan(next.Job)
+			if err != nil {
+				return nil, errOrderPlanChanged
+			}
+			if !sameOrderSelection(saved, current) {
 				continue
 			}
 			if match != -1 || used[i] {
@@ -149,14 +151,18 @@ func sameOrderSelection(old, next plannedJob) bool {
 	if next.Job == nil || old.Address != next.Address || old.PluginID != next.PluginID || old.Installation != next.Installation || old.Capability != next.Capability || (old.Optional || old.Promoted) != next.Optional || old.UHD != next.UHD {
 		return false
 	}
-	// Effective settings and display text can change, selection and scope cannot.
-	return old.Job.Key == next.Job.Key && old.Job.ConnectionId == next.Job.ConnectionId && old.Job.VariantId == next.Job.VariantId && slices.Equal(old.Job.ActionIds, next.Job.ActionIds) && proto.Equal(old.Job.Attributes, next.Job.Attributes)
+	// Only effective settings and display text may change. Keep the original
+	// owner and replay guarantee even if the destination has a new mapping.
+	return old.Job.Key == next.Job.Key && old.Job.ConnectionId == next.Job.ConnectionId &&
+		old.Job.VariantId == next.Job.VariantId && old.Job.ResultId == next.Job.ResultId &&
+		slices.Equal(old.Job.ActionIds, next.Job.ActionIds) &&
+		proto.Equal(old.Job.Attributes, next.Job.Attributes) && proto.Equal(old.Job.Recovery, next.Job.Recovery)
 }
 
 // Keep operational history without copying provider settings or credentials.
 const prepareOrderRetry = ` previous_attempts=previous_attempts||jsonb_build_object('attempt',attempt,'outcome',dispatch,'operation_key',operation_key,
  'external_id',external_id,'error',last_error,'at',now(),'integration_revision',job->'integration_revision','route_revision',job->'route_revision'),
- dispatch='prepared', status='queued',external_id='',last_error=''`
+ dispatch='prepared', retry_after=now(),status='queued',external_id='',last_error=''`
 
 func refreshRejectedOrders(ctx context.Context, tx pgx.Tx, id string, changes []orderReplacement) error {
 	for _, change := range changes {

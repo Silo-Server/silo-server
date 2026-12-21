@@ -1,12 +1,15 @@
 package requests
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"maps"
 	"slices"
+	"strconv"
 
 	v1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
+	"github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/fulfillment"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 )
@@ -15,6 +18,41 @@ type deliveryCheck struct {
 	req   *Request
 	key   string
 	attrs *v1.FulfillmentAttributes
+	bound bool
+}
+
+// Ignore extra host metadata, but never drop a provider requirement or
+// recovery constraint during a rolling downgrade. Settings remain opaque.
+func readStoredPlan(raw []byte) (plannedJob, error) {
+	var saved struct {
+		plannedJob
+		Job json.RawMessage
+	}
+	if err := json.Unmarshal(raw, &saved); err != nil {
+		return plannedJob{}, errPlanUnavailable
+	}
+	job := json.NewDecoder(bytes.NewReader(saved.Job))
+	job.DisallowUnknownFields()
+	if err := job.Decode(&saved.plannedJob.Job); err != nil || saved.plannedJob.Job == nil {
+		return plannedJob{}, errPlanUnavailable
+	}
+	return saved.plannedJob, nil
+}
+
+func orderDelivery(req *Request, t Target) (deliveryCheck, bool) {
+	saved, err := readStoredPlan(t.Job)
+	if err != nil {
+		return deliveryCheck{}, false
+	}
+	return deliveryCheck{req: req, key: t.OperationKey, attrs: saved.Job.Attributes, bound: saved.Job.ResultId != ""}, true
+}
+
+// Orders written before job requirements were saved have only a tier.
+// A present, malformed job must never fall back to title or tier matching.
+func hasSavedRequirements(req *Request) bool {
+	return slices.ContainsFunc(req.Targets, func(t Target) bool {
+		return !t.Closed && !t.Optional && t.OperationKey != "" && len(t.Job) != 0 && string(t.Job) != "{}"
+	})
 }
 
 // preparePlannedPresence checks accepted orders before reconciliation. Only
@@ -41,15 +79,14 @@ func (s *Service) preparePlannedPresence(ctx context.Context, fc *fulfillContext
 		}
 		fc.plannedTargets[req.ID] = rows
 		for _, t := range rows {
-			if t.Dispatch != "accepted" || t.Status == StatusCompleted || t.Status == StatusFailed {
+			// Previously verified copies can disappear while another order
+			// is pending. Check them in the same batch as the live targets.
+			if t.Closed || t.Status == StatusFailed || (t.Dispatch != dispatchAccepted && t.Dispatch != dispatchPrepared && t.Dispatch != dispatchVerified) {
 				continue
 			}
-			var saved plannedJob
-			if err := json.Unmarshal(t.Job, &saved); err != nil || saved.Job == nil {
-				// processOrder reports invalid jobs individually without blocking siblings.
-				continue
+			if check, ok := orderDelivery(req, t); ok {
+				byMedia[req.MediaType] = append(byMedia[req.MediaType], check)
 			}
-			byMedia[req.MediaType] = append(byMedia[req.MediaType], deliveryCheck{req, t.OperationKey, saved.Job.Attributes})
 		}
 	}
 	fc.plannedDelivery = map[string]bool{}
@@ -63,19 +100,27 @@ func (s *Service) preparePlannedPresence(ctx context.Context, fc *fulfillContext
 
 // A direct submission or a newly accepted operation may not have been in
 // the pass snapshot. Never borrow another operation's result.
-func (s *Service) cachedPlannedPresence(ctx context.Context, fc *fulfillContext, req Request, t Target, attrs *v1.FulfillmentAttributes) (bool, error) {
-	if fc != nil {
-		if delivered, ok := fc.plannedDelivery[t.OperationKey]; ok {
-			return delivered, nil
+func (s *Service) cachedPlannedPresence(ctx context.Context, fc *fulfillContext, req Request, t Target, job *v1.FulfillmentJob) (bool, error) {
+	if delivered, ok := fc.plannedDelivery[t.OperationKey]; ok {
+		return delivered, nil
+	}
+	checks := []deliveryCheck{{req: &req, key: t.OperationKey, attrs: job.GetAttributes(), bound: job.GetResultId() != ""}}
+	for _, sibling := range req.Targets {
+		if sibling.OperationKey != t.OperationKey && !sibling.Closed && !sibling.Optional {
+			if check, ok := orderDelivery(&req, sibling); ok {
+				checks = append(checks, check)
+			}
 		}
 	}
-	return s.plannedPresence(ctx, req, attrs)
-}
-
-func (s *Service) plannedPresence(ctx context.Context, req Request, attrs *v1.FulfillmentAttributes) (bool, error) {
-	out := map[string]bool{}
-	err := s.checkDeliveries(ctx, req.MediaType, []deliveryCheck{{req: &req, attrs: attrs}}, out)
-	return out[""], err
+	results := map[string]bool{}
+	if err := s.checkDeliveries(ctx, req.MediaType, checks, results); err != nil {
+		return false, err
+	}
+	if fc.plannedDelivery == nil {
+		fc.plannedDelivery = map[string]bool{}
+	}
+	maps.Copy(fc.plannedDelivery, results)
+	return results[t.OperationKey], nil
 }
 
 // Resolve titles once per media type. For each distinct file requirement
@@ -98,28 +143,50 @@ func (s *Service) checkDeliveries(ctx context.Context, media MediaType, checks [
 	return checkMatchedDeliveries(ctx, items, media, checks, matches, out)
 }
 
+func fileRequirement(attrs *v1.FulfillmentAttributes, legacyTier bool) catalog.DeliveryRequirements {
+	return catalog.DeliveryRequirements{
+		Standard: legacyTier && attrs.GetHeight() == 0 && attrs.GetMaxHeight() == 0,
+		Height:   attrs.GetHeight(), MaxHeight: attrs.GetMaxHeight(), AudioLanguage: attrs.GetAudioLanguage(),
+	}
+}
+
 func checkMatchedDeliveries(ctx context.Context, items deliveryLookup, media MediaType, checks []deliveryCheck, matches map[int]PresenceMatch, out map[string]bool) error {
 	groups := map[catalog.DeliveryRequirements]map[string][]deliveryCheck{}
+	host := resultsHost()
 	for _, c := range checks {
 		attrs := c.attrs
-		if attrs.GetEdition() != "" || attrs.GetDynamicRange() != "" || len(attrs.ProtoReflect().GetUnknown()) > 0 {
+		if fulfillment.CheckEvidence(host, attrs) != nil {
 			continue
 		}
 		m := matches[c.req.TMDBID]
 		if !m.Available || m.ContentID == "" {
 			continue
 		}
-		// A zero-height job is Standard when its tier can be inferred.
-		// Leave older unconstrained requests alone. A UHD companion still
-		// requires a distinct Standard file even if the primary lacks a tier.
-		standard := attrs.GetHeight() == 0 && (c.req.requiredIntent() != nil ||
+		// Only older plans infer Standard. A negotiated result carries all
+		// its requirements, including a possible ceiling or no height at all.
+		legacyTier := !c.bound && (len(c.req.RequesterChoices.RequiredResults) > 0 || c.req.requiredIntent() != nil ||
 			slices.ContainsFunc(c.req.Targets, func(t Target) bool { return t.OperationKey != "" || t.Quality == Quality2160p }))
-		d := catalog.DeliveryRequirements{Standard: standard, Height: attrs.GetHeight(), AudioLanguage: attrs.GetAudioLanguage()}
+		d := fileRequirement(attrs, legacyTier)
 		if groups[d] == nil {
 			groups[d] = map[string][]deliveryCheck{}
 		}
 		groups[d][m.ContentID] = append(groups[d][m.ContentID], c)
 	}
+	return readDeliverySnapshot(ctx, items, len(groups), func(snapshot deliveryLookup) error {
+		return readDeliveryGroups(ctx, snapshot, media, groups, out)
+	})
+}
+
+func readDeliverySnapshot(ctx context.Context, items deliveryLookup, requirements int, read func(deliveryLookup) error) error {
+	if repo, ok := items.(*catalog.ItemRepository); ok && requirements > 1 {
+		return repo.ReadDeliveries(ctx, func(snapshot catalog.DeliverySnapshot) error {
+			return read(snapshot)
+		})
+	}
+	return read(items)
+}
+
+func readDeliveryGroups(ctx context.Context, items deliveryLookup, media MediaType, groups map[catalog.DeliveryRequirements]map[string][]deliveryCheck, out map[string]bool) error {
 	for d, group := range groups {
 		ids := slices.Collect(maps.Keys(group))
 		switch media {
@@ -178,6 +245,40 @@ func (s *Service) waitingVersions(ctx context.Context, media MediaType, reqs []*
 func (s *Service) matchedVersions(ctx context.Context, media MediaType, reqs []*Request, matches map[int]PresenceMatch, out map[string]bool) error {
 	var checks []deliveryCheck
 	for _, req := range reqs {
+		if hasSavedRequirements(req) {
+			// Closures and promotion can change the required set. Saved
+			// operations take precedence over the original selection.
+			out[req.ID] = false
+			for _, t := range req.Targets {
+				if t.Optional || t.Closed {
+					continue
+				}
+				check, ok := orderDelivery(req, t)
+				if !ok {
+					out[req.ID] = false
+					break
+				}
+				checks = append(checks, check)
+				out[req.ID] = true
+			}
+			continue
+		}
+		if len(req.RequesterChoices.RequiredResults) > 0 {
+			out[req.ID] = true
+			for i, result := range req.RequesterChoices.RequiredResults {
+				if result.unsupported != nil {
+					out[req.ID] = false
+					break
+				}
+				checks = append(checks, deliveryCheck{req: req, key: req.ID + "/" + strconv.Itoa(i), attrs: result.Attributes, bound: result.ResultID != ""})
+			}
+			continue
+		}
+		// A legacy resolver can still check ordinary season counts when
+		// there are neither saved requirements nor an explicit selection.
+		if matches != nil && s.deliveryLookup() == nil && req.RequesterChoices.deliveryIntent() == nil {
+			continue
+		}
 		intent := req.requiredIntent()
 		if intent == nil {
 			continue

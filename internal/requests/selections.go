@@ -79,7 +79,13 @@ func targetVersion(targets []Target, includeOptional bool) string {
 			if t.OperationKey == "" {
 				return versionAutomatic
 			}
-			hd = true
+			// The compatibility column has no label for e.g. 4320p.
+			// Retain the authorized tier without changing the file requirement.
+			if plan, err := readStoredPlan(t.Job); err == nil && plan.UHD {
+				uhd = true
+			} else {
+				hd = true
+			}
 		}
 	}
 	return versionLabel(hd, uhd)
@@ -163,53 +169,72 @@ func (s *Service) deliveryLookup() deliveryLookup {
 	return items
 }
 
-type versionFiles struct {
-	hd, uhd                 map[int]catalog.SeasonAvailability
-	standardMovie, uhdMovie bool
+// Keep upgrade checks tied to the same file requirements as reconciliation.
+// One request can include both negotiated results and legacy companions.
+func (o VersionOffer) fileRequirements() []catalog.DeliveryRequirements {
+	var out []catalog.DeliveryRequirements
+	for _, result := range o.required {
+		out = append(out, fileRequirement(result.Attributes, result.ResultID == ""))
+	}
+	if len(out) == 0 {
+		standard, uhd := o.requiredVersions()
+		if standard {
+			out = append(out, catalog.DeliveryRequirements{Standard: true})
+		}
+		if uhd {
+			out = append(out, catalog.DeliveryRequirements{Height: 2160})
+		}
+	}
+	return out
 }
 
-func (s *Service) existingVersions(ctx context.Context, media MediaType, match PresenceMatch) (versionFiles, error) {
-	var files versionFiles
-	if !match.Available {
-		return files, nil
+type versionFile struct {
+	movie   bool
+	seasons map[int]catalog.SeasonAvailability
+}
+
+type versionFiles map[catalog.DeliveryRequirements]versionFile
+
+func (s *Service) existingVersions(ctx context.Context, media MediaType, match PresenceMatch, offers []VersionOffer) (versionFiles, error) {
+	if !match.Available || len(offers) == 0 {
+		return nil, nil
 	}
 	items := s.deliveryLookup()
 	if items == nil || match.ContentID == "" {
-		return files, ErrAlreadyAvailable
+		return nil, ErrAlreadyAvailable
+	}
+	files := versionFiles{}
+	for _, offer := range offers {
+		for _, d := range offer.fileRequirements() {
+			files[d] = versionFile{}
+		}
 	}
 	ids := []string{match.ContentID}
-	standard := catalog.DeliveryRequirements{Standard: true}
-	uhd := catalog.DeliveryRequirements{Height: 2160}
-	if media == MediaTypeMovie {
-		hdMovies, err := items.DeliveredMovies(ctx, ids, standard)
-		if err != nil {
-			return files, err
+	read := func(items deliveryLookup) error {
+		for d := range files {
+			if media == MediaTypeMovie {
+				movies, err := items.DeliveredMovies(ctx, ids, d)
+				if err != nil {
+					return err
+				}
+				files[d] = versionFile{movie: movies[match.ContentID]}
+			} else {
+				seasons, err := items.DeliveredSeasons(ctx, ids, d)
+				if err != nil {
+					return err
+				}
+				files[d] = versionFile{seasons: seasons[match.ContentID]}
+			}
 		}
-		uhdMovies, err := items.DeliveredMovies(ctx, ids, uhd)
-		if err != nil {
-			return files, err
-		}
-		return versionFiles{standardMovie: hdMovies[match.ContentID], uhdMovie: uhdMovies[match.ContentID]}, nil
+		return nil
 	}
-	hdSeasons, err := items.DeliveredSeasons(ctx, ids, standard)
-	if err != nil {
-		return files, err
-	}
-	uhdSeasons, err := items.DeliveredSeasons(ctx, ids, uhd)
-	if err != nil {
-		return files, err
-	}
-	files.hd, files.uhd = hdSeasons[match.ContentID], uhdSeasons[match.ContentID]
-	return files, nil
+	return files, readDeliverySnapshot(ctx, items, len(files), read)
 }
 
-func (files versionFiles) overlaps(req *Request) bool {
-	standard, uhd := req.RequesterChoices.deliveryIntent().requiredVersions()
-	if req.MediaType == MediaTypeMovie {
-		return standard && files.standardMovie || uhd && files.uhdMovie
-	}
-	for _, season := range req.Seasons {
-		if standard && catalogSeasonCounts(files.hd[season]).Complete() || uhd && catalogSeasonCounts(files.uhd[season]).Complete() {
+func (files versionFiles) overlaps(offer VersionOffer, seasons []int) bool {
+	for _, d := range offer.fileRequirements() {
+		f := files[d]
+		if f.movie || slices.ContainsFunc(seasons, func(n int) bool { return catalogSeasonCounts(f.seasons[n]).Complete() }) {
 			return true
 		}
 	}
@@ -353,14 +378,14 @@ func filterUpgradeOffers(req Request, offers []VersionOffer, candidates []int, a
 		if len(candidates) > 0 {
 			for _, n := range candidates {
 				req.Seasons = []int{n}
-				if !conflictsWith(req, active) && !files.overlaps(&req) {
+				if !conflictsWith(req, active) && !files.overlaps(offer, req.Seasons) {
 					offer.AvailableSeasons = append(offer.AvailableSeasons, n)
 				}
 			}
 			if len(offer.AvailableSeasons) == 0 {
 				continue
 			}
-		} else if conflictsWith(req, active) || files.overlaps(&req) {
+		} else if conflictsWith(req, active) || files.overlaps(offer, req.Seasons) {
 			continue
 		}
 		out = append(out, offer)

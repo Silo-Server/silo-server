@@ -1,6 +1,9 @@
 package requests
 
-import "context"
+import (
+	"context"
+	"errors"
+)
 
 // VersionPolicy grants explicit acquisition separately from playback. Missing
 // values inherit independently. Without a grant only automatic routing applies.
@@ -46,6 +49,7 @@ type VersionIntent struct {
 }
 
 type VersionOffer struct {
+	required         []resultRequirement
 	AvailableSeasons []int
 	Profiles         []RequestProfile
 	VersionIntent
@@ -179,19 +183,23 @@ func (s *Service) versionOffers(ctx context.Context, req Request, fc *fulfillCon
 			continue
 		}
 		offer := catalog.displayOffer(ctx, req, viewer, false)
-		versions = append(versions, VersionOffer{Profiles: offer.Profiles, VersionIntent: *req.RequesterChoices.Intent, Token: offer.Token, Options: offer.Options})
+		versions = append(versions, VersionOffer{required: catalog.required, Profiles: offer.Profiles, VersionIntent: *req.RequesterChoices.Intent, Token: offer.Token, Options: offer.Options})
 	}
 	return versions
 }
 
 // A route slot alone cannot assert what the provider will actually order.
-func (d *destinationPlan) exactVersions() bool {
+func (d *destinationPlan) exactVersions(intent *VersionIntent) bool {
 	if len(d.offers) != len(d.chosen) {
 		return false
 	}
 	for id, v := range d.offers {
+		slot := d.selected[id].Slot
+		if v.ResultId != "" && !v.Requestable && (intent.Selection == versionBoth || intent.Selection == slot) {
+			return false
+		}
 		a := v.Attributes
-		if (d.selected[id].Slot == versionUHD) != isUHDVariant(v) || a.GetDynamicRange() != "" || a.GetEdition() != "" || a.GetAudioLanguage() != "" {
+		if (slot == versionUHD) != isUHDVariant(v) || a.GetDynamicRange() != "" || a.GetEdition() != "" || a.GetAudioLanguage() != "" {
 			return false
 		}
 	}
@@ -222,22 +230,30 @@ func (s *Service) selectVersion(ctx context.Context, req Request, viewer Viewer,
 	return catalog.selectValues(req, viewer, false, pick.Offer, input.Options)
 }
 
-// The requester's permissions still apply when an administrator, retry or
-// background worker is the actor making the next decision.
-func (s *Service) recheckVersion(ctx context.Context, req Request) error {
+// Check the original requester on every dispatch, even after an admin
+// approval or a worker retry. Preserve lookup errors so an outage holds
+// prepared orders for reconciliation instead of rejecting them.
+func (s *Service) recheckRequestAccess(ctx context.Context, req Request) error {
 	viewer := Viewer{UserID: req.RequestedByUserID, ProfileID: req.RequestedByProfileID}
-	if err := s.ensureViewerRequestsAllowed(ctx, viewer); err != nil {
+	if s.users == nil {
+		return errors.New("requests: user repository is not configured")
+	}
+	// The quota was charged at creation. Only effective access matters here.
+	p, err := s.requestPolicy(ctx, viewer.UserID)
+	if err != nil {
+		return err
+	}
+	if err := validateCreateAccess(p); err != nil {
+		return err
+	}
+	if err := s.ensureProfileRequestsAllowed(ctx, viewer); err != nil {
 		return err
 	}
 	if err := s.ensureCreateAllowedByCeiling(ctx, viewer, CreateRequestInput{MediaType: req.MediaType, TMDBID: req.TMDBID}); err != nil {
 		return err
 	}
-	p, err := s.resolvePolicy(ctx, viewer.UserID)
-	if err != nil {
-		return err
-	}
-	if err = validateCreateAccess(p); err != nil {
-		return err
+	if req.RequesterChoices.Intent == nil {
+		return nil
 	}
 	intent := *req.RequesterChoices.Intent
 	if err = p.Versions.authorize(&intent); err != nil {

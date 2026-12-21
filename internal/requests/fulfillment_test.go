@@ -8,6 +8,8 @@ import (
 	"google.golang.org/grpc"
 
 	"github.com/Silo-Server/silo-server/internal/metadata/tmdb"
+	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 type samplePlanner struct {
@@ -98,12 +100,77 @@ type recoverProvider struct {
 func (p recoverProvider) FulfillmentClient(context.Context, int, string) (v1.RequestFulfillmentClient, error) {
 	return p.client, nil
 }
+
+func enableOrderRequests(t *testing.T, repo *Repository) {
+	t.Helper()
+	if _, err := repo.pool.Exec(t.Context(), `
+		CREATE TABLE request_settings (LIKE public.request_settings INCLUDING ALL);
+		INSERT INTO request_settings(id,requests_enabled) VALUES(true,true)`); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPreparedOrderAccessDatabase(t *testing.T) {
+	ctx := t.Context()
+	repo, pool := lifecycleTestRepository(t)
+	enableOrderRequests(t, repo)
+	if _, err := pool.Exec(ctx, `INSERT INTO request_integrations(id,installation_id,capability_id,enabled,revision)
+		VALUES ('desk',1,'desk',true,9)`); err != nil {
+		t.Fatal(err)
+	}
+	in, err := repo.GetIntegration(ctx, "desk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fc := &fulfillContext{integrations: []Integration{*in}}
+	for i, tc := range []struct {
+		name      string
+		configure func(*Service)
+		hold      bool
+	}{
+		{"profile blocked", func(s *Service) {
+			s.SetProfileStores(profileBlockStores{profiles: map[string]*userstore.Profile{"profile": {RequestsBlocked: true}}})
+		}, false},
+		{"rating restricted", func(s *Service) { s.SetEntitlementResolver(ratedCeiling{rating: "PG"}) }, false},
+		{"disabled account", func(s *Service) { s.SetUserRepository(requestUserRepo{user: &models.User{ID: 1}}) }, false},
+		{"profile lookup failed", func(s *Service) { s.SetProfileStores(profileBlockStores{err: context.DeadlineExceeded}) }, true},
+		{"no account loader", func(s *Service) { s.SetUserRepository(nil) }, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := insertLifecycleRequest(t, repo, tc.name, 1, 100+i, StatusQueued)
+			job, err := repo.CreateTarget(ctx, samplePreparedOrder(t, req, in))
+			if err != nil {
+				t.Fatal(err)
+			}
+			svc := NewService(repo, &certTMDBClient{certs: map[int]string{req.TMDBID: "R"}}, nil)
+			client := &lostReply{}
+			svc.SetRouterProvider(recoverProvider{orderProvider{&fakeRouterProvider{}, client.samplePlanner}, client})
+			svc.SetUserRepository(requestUserRepo{user: &models.User{ID: 1, Enabled: true}})
+			tc.configure(svc)
+			err = svc.processOrder(ctx, repo, *req, fc, job)
+			want := dispatchRejected
+			if tc.hold {
+				want = dispatchPrepared
+			}
+			targets, readErr := repo.ListTargets(ctx, req.ID)
+			if readErr != nil || len(targets) != 1 {
+				t.Fatalf("expected one order, got %d: %v", len(targets), readErr)
+			}
+			if (err != nil) != tc.hold || client.sends != 0 || targets[0].Dispatch != want || targets[0].Attempt != 0 {
+				t.Fatalf("want %s without a write, got %s attempt=%d sends=%d err=%v", want, targets[0].Dispatch, targets[0].Attempt, client.sends, err)
+			}
+		})
+	}
+}
+
 func TestLostReplyDatabase(t *testing.T) {
 	repo, _ := lifecycleTestRepository(t)
+	enableOrderRequests(t, repo)
 	ctx := t.Context()
 	req := insertLifecycleRequest(t, repo, "recovery", 1, 101, StatusApproved)
 	client := &lostReply{samplePlanner: samplePlanner{variants: []*v1.FulfillmentVariant{{Id: "order", Label: "Manual order", IsDefault: true}}}}
 	svc := NewService(repo, nil, nil)
+	svc.SetUserRepository(requestUserRepo{})
 	svc.SetRouterProvider(recoverProvider{orderProvider{&fakeRouterProvider{}, client.samplePlanner}, client})
 	svc.SetEntitlementResolver(fixedCeiling{q: "1080p"})
 	fc := &fulfillContext{integrations: []Integration{routerInst("desk")}, activation: RoutingSettings{PlanMovies: true}}
@@ -113,6 +180,8 @@ func TestLostReplyDatabase(t *testing.T) {
 		t.Fatalf("submission: %v sends %d", err, client.sends)
 	}
 	fc.activation.PlanMovies = false
+	// Revocation prevents new orders but must allow lookup after a lost reply.
+	svc.SetProfileStores(profileBlockStores{})
 	fc.integrations[0].InstallationID = new(2)
 	fc.integrations[0].PluginID = "different"
 	if _, err = svc.reconcileRequest(ctx, *got, fc, false); err == nil {

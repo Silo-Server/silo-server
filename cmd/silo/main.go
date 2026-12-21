@@ -3962,6 +3962,8 @@ func main() {
 		requestReconcileSvc.SetGroupPolicyProvider(accessGroupStore)
 		if userStoreProvider != nil {
 			userRepo := auth.NewUserRepository(deps.DB)
+			requestReconcileSvc.SetUserRepository(userRepo)
+			requestReconcileSvc.SetProfileStores(userStoreProvider)
 			profileTokens := access.NewProfileTokenService(cfg.Auth.JWTSecret, 0)
 			reconcileResolver := newViewerResolver(userRepo, profileTokens)
 			requestReconcileSvc.SetEntitlementResolver(scopeEntitlementResolver{resolver: reconcileResolver})

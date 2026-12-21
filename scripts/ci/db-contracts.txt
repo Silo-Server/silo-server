@@ -2645,6 +2645,8 @@
 ./internal/requests TestPlannedPresenceDatabase
 ./internal/requests TestPlanActivationDatabase
 ./internal/requests TestLostReplyDatabase
+./internal/requests TestBoundOrderRecoveryDatabase
+./internal/requests TestPreparedOrderAccessDatabase
 ./internal/requests TestAdminOrderRecoveryDatabase
 ./internal/requests TestRetireOrderDatabase
 ./internal/requests TestRetryPlannedSiblingDatabase

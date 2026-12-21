@@ -216,10 +216,10 @@ type AdminRequestCapabilitiesOutput struct {
 type AdminRequestCapabilitiesOutputBody struct {
 	ProfilePoliciesSupported bool `json:"profile_policies_supported,omitempty" doc:"Whether this server supports per-destination quality profile restrictions on request integrations and route actions."`
 	RequestOptionsSupported  bool `json:"request_options_supported,omitempty" doc:"Whether this administrator can load per-request settings for approval."`
-	FulfillmentViews         bool `json:"fulfillment_views" doc:"Whether this caller can filter on all, queued and available and request fulfillment counts."`
+	FulfillmentViews         bool `json:"fulfillment_views" required:"false" doc:"Whether this caller can filter on all, queued and available and request fulfillment counts. Treat an absent value as false."`
 	CloseQueued              bool `json:"close_queued,omitempty" doc:"An unscoped administrator can stop tracking queued requests and individual copies locally."`
 	OrderRecovery            bool `json:"order_recovery,omitempty" doc:"An unscoped administrator can recheck one planned order or confirm its rejection."`
-	IntegrationDescriptions  bool `json:"integration_descriptions" doc:"Whether administrators can inspect request integrations using describeRequestIntegration."`
+	IntegrationDescriptions  bool `json:"integration_descriptions" required:"false" doc:"Whether administrators can inspect request integrations using describeRequestIntegration. Treat an absent value as false."`
 	Capability
 	Available            bool `json:"available"`
 	GuardedConfiguration bool `json:"guarded_configuration"`

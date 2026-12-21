@@ -137,12 +137,7 @@ func (s *Service) validateActions(ctx context.Context, r Route, integrations []I
 		if fields[field] != "" {
 			continue
 		}
-		if len(a.Overrides) != 0 {
-			if err := s.checkProfileSource(ctx, in, r.MediaType, a); err != nil {
-				return err
-			}
-		}
-		check, err := s.checkAction(ctx, in, r.MediaType, a)
+		check, err := s.checkAction(ctx, in, r.MediaType, a, desc)
 		if err != nil {
 			return err
 		}
@@ -158,7 +153,7 @@ func (s *Service) validateActions(ctx context.Context, r Route, integrations []I
 
 var errPlanUnavailable = errors.New("the routing actions require a compatible active planner")
 
-func (s *Service) checkAction(ctx context.Context, in Integration, media MediaType, a RouteAction) (*v1.ValidateDestinationResponse, error) {
+func (s *Service) checkAction(ctx context.Context, in Integration, media MediaType, a RouteAction, desc *IntegrationDescription) (*v1.ValidateDestinationResponse, error) {
 	conn, err := resolvedConnection(in)
 	if err != nil {
 		return nil, err
@@ -175,7 +170,17 @@ func (s *Service) checkAction(ctx context.Context, in Integration, media MediaTy
 	if err != nil {
 		return nil, ErrInvalidInput
 	}
-	check, err := client.ValidateDestination(ctx, &v1.ValidateDestinationRequest{CapabilityId: in.CapabilityID, Connection: conn, MediaType: string(media), Action: &v1.FulfillmentAction{Id: a.VariantID, ConnectionId: in.ID, VariantId: a.VariantID, Required: a.Required, Overrides: overrides}})
+	if policy, restricted := a.effectiveProfilePolicy(in, media); restricted && len(a.Overrides) != 0 {
+		if err := desc.checkProfileSource(ctx, client, conn, in, media, a.VariantID, overrides, policy.Source); err != nil {
+			return nil, err
+		}
+	}
+	action, err := desc.destinationAction(in.ID, a.VariantID, overrides)
+	if err != nil {
+		return nil, err
+	}
+	action.Required = a.Required
+	check, err := client.ValidateDestination(ctx, &v1.ValidateDestinationRequest{CapabilityId: in.CapabilityID, Connection: conn, MediaType: string(media), Action: action, Host: desc.host})
 	if err != nil || check == nil {
 		return nil, ErrIntegrationUnreachable
 	}

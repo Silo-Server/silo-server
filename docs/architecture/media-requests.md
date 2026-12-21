@@ -34,7 +34,8 @@ The admin route preview can return `jobs`. Each entry names a destination,
 an optional route, a public variant and the exact quality when known. Clients
 that receive jobs display them in order in place of the older tier summary.
 Preview creates no targets. After submission, use target IDs for identity.
-`quality` is an empty string when an order makes no resolution guarantee.
+`quality` can represent 1080p and 2160p. Other orders return an empty
+string here, including orders with an exact height outside those two values.
 
 For a planned target, the optional `dispatch` field reports submission progress
 to unscoped administrators. A lost acknowledgement leaves the outcome
@@ -71,6 +72,36 @@ A missing slot falls through to later rules. A fallback needs at least one
 required order. Send the entire list on edits, including enable and disable
 operations. Omitting it on a rule with actions is a conflict. An explicit
 empty list restores the legacy destinations supplied in the same edit.
+
+### Provider results
+
+A revision 1 request provider can declare `results.v1`. Silo sends the
+evidence it can check to that provider. Today the catalog supports an exact
+height or a maximum height, plus an audio language. All requested facts must
+match one present file. A missing resolution cannot prove a height limit.
+An empty requirement accepts any playable copy, including a 2160p file.
+The server rejects offers that depend on evidence it cannot verify.
+
+Before approval, Silo saves the plugin, capability, result ID and file
+requirements for each required result in `requester_choices`. This also
+applies to automatic routing. If discovery fails, the server cannot infer
+the missing requirements. The requester can try again when the provider
+recovers. The server checks the saved requirements against the current
+offer and the jobs returned by the planner. Only variants marked
+`requestable` can be chosen independently through the version picker.
+
+Each order keeps its operation key and the provider's original recovery
+binding. A direct submission can report `no_write` when the provider can
+rule out an upstream write for that key. A retryable refusal keeps the
+same key for the next attempt. An ambiguous reply requires a status lookup.
+The server checks access again before each send. It can still check the
+status of accepted work after the requester loses access.
+
+Required copies must be present together. For example, when a scan replaces
+a Japanese track with a French track, a request for both stays queued.
+Reconciliation checks previously verified copies in the same catalog
+snapshot. If an accepted copy disappears, its original reference remains
+available for status checks.
 
 ## Routing facts
 
@@ -340,6 +371,11 @@ The plugin describes the fields an administrator may delegate in
 map grants each setting to `requester`, `approver` or `both`. Unlisted fields
 are locked. Omitting the map on update preserves the policy. An empty map
 removes all grants. Existing integrations start with no grants.
+
+Providers can mark form fields with the `profile` and `folder` roles in
+`field_roles`. These identify which setting a profile policy restricts
+and which values need a private display label. Providers using the earlier
+protocol retain support for the original field names.
 
 A profile restriction is independent of permission to edit a field. Each
 media type and variant can have its own list on the integration. A route
