@@ -362,10 +362,18 @@ func DecodeAll(args []string) []string {
 	return out
 }
 
+// FileStamp identifies the open file and changes to its permissions, ownership or links.
+type FileStamp struct {
+	ID, Device, Links uint64
+	Mode, UID, GID    uint32
+}
+
 // FileRevision identifies a local file and its change time for in-memory
 // caches. The file may be nil when stat reports both. On other platforms
 // a missing handle returns false. A revision is local to this host.
-func FileRevision(file *os.File, info os.FileInfo) (string, bool) {
+// The file ID alone can survive metadata updates. It does not establish
+// that the contents are unchanged.
+func FileRevision(file *os.File, info os.FileInfo) (revision string, stamp FileStamp, ok bool) {
 	return fileRevision(file, info)
 }
 
@@ -378,7 +386,7 @@ func CurrentFileRevision(ctx context.Context, name string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		rev, _ := FileRevision(nil, info)
+		rev, _, _ := FileRevision(nil, info)
 		return rev, nil
 	}
 
@@ -396,7 +404,7 @@ func CurrentFileRevision(ctx context.Context, name string) (string, error) {
 		if err != nil {
 			return nil, err
 		}
-		rev, _ := FileRevision(f, info)
+		rev, _, _ := FileRevision(f, info)
 		return withRevision{info, rev}, nil
 	}, nil)
 	if err != nil {

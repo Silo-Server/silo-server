@@ -6026,7 +6026,7 @@ func (s *TranscodeSession) restart(
 	// never fill a gap with bytes from a replacement file.
 	validationCtx, cancelValidation := context.WithTimeout(context.WithoutCancel(ctx), restartToneMapValidationTimeout)
 	if s.copyPlan != nil {
-		flight.err = checkCopySource(validationCtx, opts.InputPath, s.copyPlan.sourceRevision)
+		flight.err = s.copyPlan.checkSource(validationCtx, opts.InputPath)
 	} else if err := validateToneMapSource(validationCtx, opts); err != nil {
 		flight.err = fmt.Errorf("validate tone-map source before restart: %w", err)
 	}

@@ -16,6 +16,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/fspath"
@@ -54,6 +55,12 @@ type copySegmentPlan struct {
 	// Local plans survive process restarts in the same output directory.
 	// Keep the revision digest independent of the path and any relay URL.
 	sourceRevision string
+	// A metadata change can invalidate the revision without changing
+	// the movie. Compare the file ID, size, mtime and sampled index bytes.
+	sourceIdentity string
+	// Copies of the plan share the most recently verified revision.
+	observed   *atomic.Pointer[copyObservation]
+	ffmpegPath string
 	// resume marks a resume's plan (planCopySegments), whose timeline starts
 	// at its origin. It can start at the first keyframe: audio that starts
 	// before the video puts that keyframe past the source's start.
@@ -105,7 +112,7 @@ func copyProbe(opts TranscodeOpts) (copyProbeVersion, bool) {
 	if err != nil || !info.Mode().IsRegular() {
 		return copyProbeVersion{}, false
 	}
-	revision, ok := fspath.FileRevision(nil, info)
+	revision, _, ok := fspath.FileRevision(nil, info)
 	return copyProbeVersion{path, revision, hwProbeGeneration()}, ok
 }
 
@@ -308,8 +315,13 @@ func planFromKeyframeIndex(ctx context.Context, opts TranscodeOpts) (*copySegmen
 		starts[i] = idx.Keyframes[firstKey[i]]
 	}
 	durations := keyframes.SegmentDurations(starts, idx.VideoEnd)
-	return &copySegmentPlan{durations: durations, keyframes: idx.Keyframes, firstKey: firstKey, inputStart: inputStart,
-		file: idx.File, sourceRevision: copyRevision(idx.File.Revision), resume: resume, mpegts: !copyVideoUsesFMP4(opts)}, nil
+	revision := copyRevision(idx.File.Revision)
+	return &copySegmentPlan{
+		durations: durations, keyframes: idx.Keyframes, firstKey: firstKey, inputStart: inputStart,
+		file: idx.File, sourceRevision: revision, sourceIdentity: copySourceIdentity(idx),
+		observed: trackCopySource(revision, copyAttributes(idx.File)), ffmpegPath: opts.FFmpegPath,
+		resume: resume, mpegts: !copyVideoUsesFMP4(opts),
+	}, nil
 }
 
 // copyPlanRecordFile keeps a session's planning decision in its output
@@ -327,8 +339,10 @@ type copyPlanRecord struct {
 	Resume     bool     `json:"resume,omitempty"`
 	// Container is the segments' packaging: copyPlanContainerMPEGTS, or
 	// empty for fMP4, which every record before MPEG-TS plans used.
-	Container      string `json:"container,omitempty"`
-	SourceRevision string `json:"source_revision,omitempty"`
+	Container        string `json:"container,omitempty"`
+	SourceRevision   string `json:"source_revision,omitempty"`
+	SourceIdentity   string `json:"source_identity,omitempty"`
+	SourceAttributes string `json:"source_attributes,omitempty"`
 }
 
 // copyPlanContainerMPEGTS is copyPlanRecord.Container for MPEG-TS segments.
@@ -389,8 +403,14 @@ func resolveCopyPlan(ctx context.Context, opts TranscodeOpts) (*copySegmentPlan,
 					return nil, fmt.Errorf("%w: its recorded segments are in another container", ErrKeyframePlanChanged)
 				}
 				if plan.sourceRevision != "" || fspath.IsRelayed(opts.InputPath) {
-					if err := checkCopySource(ctx, opts.InputPath, plan.sourceRevision); err != nil {
+					plan.ffmpegPath = opts.FFmpegPath
+					if err := plan.checkSource(ctx, opts.InputPath); err != nil {
 						return nil, err
+					}
+					if plan.observed.Load().revision != rec.SourceRevision {
+						if err := writeCopyPlanRecord(path, plan); err != nil {
+							log.Printf("playback: update verified keyframe source for %s: %v", opts.SessionID, err)
+						}
 					}
 					keepCarriedTimeline(path, plan, opts)
 					return plan, nil
@@ -548,6 +568,11 @@ func writeCopyPlanRecord(path string, plan *copySegmentPlan) error {
 	rec := copyPlanRecord{Planned: plan != nil}
 	if plan != nil {
 		rec.SourceRevision = plan.sourceRevision
+		rec.SourceIdentity = plan.sourceIdentity
+		if plan.observed != nil {
+			st := plan.observed.Load()
+			rec.SourceRevision, rec.SourceAttributes = st.revision, st.attributes
+		}
 		rec.Durations, rec.Keyframes, rec.FirstKey = plan.durations, plan.keyframes, plan.firstKey
 		rec.InputStart, rec.Timeline, rec.Resume = &plan.inputStart, plan.timeline, plan.resume
 		if plan.mpegts {
@@ -590,8 +615,12 @@ func (r copyPlanRecord) plan() *copySegmentPlan {
 	if r.Container != "" && r.Container != copyPlanContainerMPEGTS {
 		return nil
 	}
-	return &copySegmentPlan{durations: r.Durations, keyframes: r.Keyframes, firstKey: r.FirstKey,
-		inputStart: *r.InputStart, sourceRevision: r.SourceRevision, timeline: r.Timeline, resume: r.Resume, mpegts: r.Container == copyPlanContainerMPEGTS}
+	return &copySegmentPlan{
+		durations: r.Durations, keyframes: r.Keyframes, firstKey: r.FirstKey,
+		inputStart: *r.InputStart, sourceRevision: r.SourceRevision, sourceIdentity: r.SourceIdentity,
+		observed: trackCopySource(r.SourceRevision, r.SourceAttributes),
+		timeline: r.Timeline, resume: r.Resume, mpegts: r.Container == copyPlanContainerMPEGTS,
+	}
 }
 
 // groupFormat is the container the plan's groups and segments are packaged

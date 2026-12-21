@@ -5,8 +5,10 @@ package keyframes
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"math"
 	"os"
@@ -45,6 +47,9 @@ type Index struct {
 	VideoEnd float64
 	// File is the version of the file Load read the index from, or zero.
 	File Version
+	// Sample hashes only what the plan reader saw on its local file.
+	// This catches edits to those bytes, not writes outside the samples.
+	Sample []byte
 	// hevc locates the keyframe blocks of an HEVC video track, or is nil
 	// (see HEVCKeyframeIsIDR).
 	hevc *hevcLayout
@@ -135,7 +140,18 @@ func ReadMatroska(ctx context.Context, r io.ReaderAt, size int64) (Index, error)
 // don't, and a file whose tail fails that walk still has usable keyframes for
 // them.
 func readPlanIndex(ctx context.Context, r io.ReaderAt, size int64) (Index, error) {
-	_, local := r.(*os.File)
+	f, local := r.(*os.File)
+	var sample hash.Hash
+	if local {
+		// Use the existing header, cue and cluster reads. Extra random
+		// reads can delay the first segment on a network mount.
+		sample = sha256.New()
+		r = ctxReaderAtFunc(func(p []byte, off int64) (int, error) {
+			n, err := f.ReadAt(p, off)
+			_, _ = sample.Write(p[:n])
+			return n, err
+		})
+	}
 	r = wrapContextReader(ctx, r)
 	m, err := readMatroska(ctx, r, size)
 	if err != nil {
@@ -153,6 +169,9 @@ func readPlanIndex(ctx context.Context, r io.ReaderAt, size int64) (Index, error
 		return Index{}, err
 	}
 	m.VideoEnd = end.seconds(m.timescale, m.frameSeconds)
+	if local {
+		m.Sample = sample.Sum(nil)
+	}
 	return m.Index, nil
 }
 

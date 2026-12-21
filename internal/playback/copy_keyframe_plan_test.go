@@ -688,6 +688,28 @@ func checkPlannedCopySession(t *testing.T, ctx context.Context, ffmpeg, source s
 	checkRun("from the start", first, 0, segments)
 	checkOutput("from the start", first)
 
+	// A permission change invalidates cached timings, but it must
+	// not end playback when a restart still produces the same cuts.
+	checkMode := func() {
+		t.Helper()
+		if runtime.GOOS == "windows" {
+			return
+		}
+		info, err := os.Stat(source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(source, info.Mode().Perm()^0o200); err != nil {
+			t.Fatal(err)
+		}
+		rebuild := opts
+		rebuild.Reconstructed, rebuild.KeyframePlanned = true, true
+		if restored, err := resolveCopyPlan(ctx, rebuild); err != nil || restored == nil || !slices.Equal(restored.durations, plan.durations) {
+			t.Errorf("rebuild after changing mode: %v", err)
+		}
+	}
+	checkMode()
+
 	// Drop the second half, as if pruned, and restart mid-stream.
 	const restartAt = 9
 	for n := restartAt; n < segments; n++ {
@@ -717,6 +739,9 @@ func checkPlannedCopySession(t *testing.T, ctx context.Context, ffmpeg, source s
 	// FFmpeg's seek for segment 1 aims at the keyframe before it. Where the
 	// keyframes are closer together than the run's shift (close-keyframes),
 	// it lands on an earlier one, and the run must still place its groups.
+	// Restore the permissions before seeking again. This must compare
+	// with the last accepted mode on disk and in the active session.
+	checkMode()
 	if err := os.Remove(segmentPath(1)); err != nil {
 		t.Fatal(err)
 	}

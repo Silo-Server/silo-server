@@ -61,7 +61,7 @@ const (
 // nothing is cached; the caller logs the error and serves without a tag.
 func DirectPlayEntityTag(file *os.File, info os.FileInfo) (string, error) {
 	header := directPlayTagHeader(info)
-	revision, ok := fspath.FileRevision(file, info)
+	revision, _, ok := fspath.FileRevision(file, info)
 	if !ok {
 		return sampleDirectPlayTag(file, info.Size(), header)
 	}

@@ -25,13 +25,14 @@ type Version struct {
 	Size     int64
 	ModTime  time.Time
 	Revision string
+	Stamp    fspath.FileStamp
 }
 
 // SourceVersion uses the open file whose bytes supplied the index.
 func SourceVersion(path string, reader fspath.Reader, info fs.FileInfo) Version {
 	v := Version{Path: path, Size: info.Size(), ModTime: info.ModTime()}
 	if f, ok := reader.(*os.File); ok && info.Mode().IsRegular() {
-		v.Revision, _ = fspath.FileRevision(f, info)
+		v.Revision, v.Stamp, _ = fspath.FileRevision(f, info)
 	}
 	return v
 }

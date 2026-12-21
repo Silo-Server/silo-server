@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -550,6 +551,37 @@ func TestCopyGroupAssemblerRejectsTheFileWhenGroupsMismatchThePlan(t *testing.T)
 	}
 }
 
+// A successful source recheck after chmod changes the key later playbacks
+// look up. A run that disproves the Cues must reject that version.
+func TestCopyGroupAssemblerRejectsRecheckedVersion(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows does not support Unix permission bits")
+	}
+	dir := t.TempDir()
+	a, prefix, rejected := rejectableRun(t, dir)
+	opts := plannedOpts()
+	opts.InputPath = a.plan.file.Path
+	idx := keyframes.Index{Keyframes: a.plan.keyframes, VideoEnd: 8, File: a.plan.file, Sample: []byte("same index")}
+	stubKeyframeIndex(t, idx, nil)
+	a.plan = planOrNil(t, opts)
+	if a.plan == nil {
+		t.Fatal("no plan before changing permissions")
+	}
+	if err := os.Chmod(opts.InputPath, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	idx.File = copyTestVersion(t, opts.InputPath)
+	if idx.File.Revision == a.plan.file.Revision {
+		t.Skip("chmod did not change the file revision")
+	}
+	stubKeyframeIndex(t, idx, nil)
+	writeCopyGroup(t, dir, prefix, 0, 0)
+	writeCopyGroup(t, dir, prefix, 1, 1)
+	if err := a.scan(t.Context(), opts.InputPath, true); !errors.Is(err, errGroupsMismatchPlan) || !rejected() {
+		t.Fatalf("scan error %v, current revision rejected %v", err, rejected())
+	}
+}
+
 // A group too large to assemble in memory stops the run, and later playbacks
 // of the file aren't planned. Its keyframe index is right, so it isn't
 // rejected: the HEVC IDR primer still reads it.
@@ -592,17 +624,8 @@ func rejectableRun(t *testing.T, dir string) (a *copyGroupAssembler, prefix stri
 	if err := os.WriteFile(source, []byte("not matroska"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	f, err := os.Open(source)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = f.Close() }()
-	info, err := f.Stat()
-	if err != nil {
-		t.Fatal(err)
-	}
 	plan := &copySegmentPlan{durations: []float64{2, 2, 2, 2}, keyframes: []float64{0, 2, 4, 6}, firstKey: []int{0, 1, 2, 3},
-		file: keyframes.SourceVersion(source, f, info)}
+		file: copyTestVersion(t, source)}
 	a = newCopyGroupAssembler(dir, plan)
 	prefix = a.startRun(0, "copy", 0)
 	if err := os.WriteFile(filepath.Join(dir, "init.mp4"), testInit(), 0o600); err != nil {
@@ -612,6 +635,20 @@ func rejectableRun(t *testing.T, dir string) (a *copyGroupAssembler, prefix stri
 		_, err := keyframes.Load(t.Context(), source)
 		return errors.Is(err, keyframes.ErrIncompleteIndex)
 	}
+}
+
+func copyTestVersion(t *testing.T, source string) keyframes.Version {
+	t.Helper()
+	f, err := os.Open(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	info, err := f.Stat()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return keyframes.SourceVersion(source, f, info)
 }
 
 // Enforce the budget while the segment is still incomplete. The sparse
@@ -629,12 +666,51 @@ func TestCopyGroupBudgetBeforeSegmentCompletes(t *testing.T) {
 		if err := os.Truncate(path, size); err != nil {
 			t.Fatal(err)
 		}
-		err := a.placeLocked(a.run, path, plan.keyframes[i])
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = a.placeLocked(a.run, copyGroupFile{path: path, at: plan.keyframes[i], info: info})
 		if i < 2 && err != nil {
 			t.Fatalf("group %d within its own segment budget: %v", i, err)
 		}
 		if i == 2 && !errors.Is(err, errPlannedSegmentTooLarge) {
 			t.Fatalf("incomplete segment over budget: got %v, want errPlannedSegmentTooLarge", err)
 		}
+	}
+}
+
+// A previous scan used the first group's timestamp to place it on the plan.
+// Reopening its name must not publish media from a different group.
+func TestCopyGroupAssemblerRejectsReplacedGroup(t *testing.T) {
+	dir := t.TempDir()
+	a, prefix, rejected := rejectableRun(t, dir)
+	path := filepath.Join(dir, prefix+"000000.m4s")
+	group := box("moof", box("traf", fullBox("tfhd", 0, 0x20000, u32(1)), fullBox("tfdt", 1, 0, u64(0))))
+	group = append(group, box("mdat", make([]byte, 32<<10))...)
+	if err := os.WriteFile(path, group, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.scan(t.Context(), "", false); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := path + ".tmp"
+	group[len(group)-1]++
+	if err := os.WriteFile(other, group, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(other, info.ModTime(), info.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(other, path); err != nil {
+		t.Fatal(err)
+	}
+	writeCopyGroup(t, dir, prefix, 1, 2)
+	if err := a.scan(t.Context(), "", true); err == nil || !a.failed() || a.segmentFileReady(0) || rejected() {
+		t.Fatalf("changed group: error %v, published %v, rejected source %v", err, a.segmentFileReady(0), rejected())
 	}
 }

@@ -89,6 +89,9 @@ type copyGroupAssembler struct {
 	// rebuilt in the same directory keeps it whichever run places first.
 	timeline     float64
 	haveTimeline bool
+	// A restart can verify a metadata change after the timeline was
+	// recorded. Keep the revision in that record current as well.
+	recordedRevision string
 	// timelineSet closes once the timeline is known.
 	timelineSet chan struct{}
 	// stopped records that the watcher observed cancellation, even if
@@ -103,6 +106,8 @@ type copyGroupAssembler struct {
 type copyGroupRun struct {
 	prefix   string
 	canceled <-chan struct{}
+	// Reject the file this run checked, even if a restart is checking another revision.
+	file keyframes.Version
 	// startSegment is the segment the run was started for.
 	startSegment int
 	// ready wakes manifest waiters when the run publishes its first segment.
@@ -128,7 +133,7 @@ type copyGroupRun struct {
 	anchorKey, lastKey int
 	nextFile           int
 	// groups maps a keyframe index to the group file that starts there.
-	groups map[int]string
+	groups map[int]copyGroupFile
 	// segmentBytes tracks the groups still on disk for each segment.
 	// Reject an oversized segment before waiting for its last keyframe.
 	segmentBytes   map[int]int64
@@ -148,6 +153,7 @@ type copyGroupRun struct {
 // copyGroupFile is a group file and its first video presentation time on the
 // container's timeline.
 type copyGroupFile struct {
+	info os.FileInfo
 	path string
 	at   float64
 }
@@ -161,6 +167,7 @@ func newCopyGroupAssembler(dir string, plan *copySegmentPlan) *copyGroupAssemble
 	format := plan.groupFormat()
 	removeInheritedSegments(dir, format)
 	a := &copyGroupAssembler{dir: dir, plan: plan, format: format, assembled: make([]bool, len(plan.durations)), timelineSet: make(chan struct{})}
+	a.recordedRevision = plan.sourceRevision
 	if plan.timeline != nil {
 		a.timeline, a.haveTimeline = *plan.timeline, true
 		close(a.timelineSet)
@@ -232,7 +239,7 @@ func (a *copyGroupAssembler) startRun(startSegment int, audioKey string, generat
 		reader:       a.format.newReader(a.dir),
 		lastKey:      -1,
 		lastWritten:  -1,
-		groups:       map[int]string{},
+		groups:       map[int]copyGroupFile{},
 		segmentBytes: map[int]int64{},
 		generation:   generation,
 	}
@@ -329,9 +336,8 @@ func (a *copyGroupAssembler) scan(ctx context.Context, inputPath string, final b
 	if run == nil || run.broken.Load() {
 		return nil
 	}
-	// FFmpeg publishes each group by rename. Reuse the bytes we just
-	// read when assembling the segment. Keep at most 16 MiB of recent
-	// groups in a scan and retain none between scans.
+	// FFmpeg publishes each group by rename. Reuse at most 16 MiB of
+	// headers or whole groups in a scan. Keep no bytes between scans.
 	const cacheLimit = 16 << 20
 	cached := map[string][]byte{}
 	cachedBytes := 0
@@ -354,7 +360,8 @@ func (a *copyGroupAssembler) scan(ctx context.Context, inputPath string, final b
 		// previous process was stopping or this one was starting. Check
 		// once per run, before mapping any groups onto the old timeline.
 		if run.nextFile == 0 {
-			if err := checkCopySource(ctx, inputPath, a.plan.sourceRevision); err != nil {
+			run.file, err = a.plan.checkedFile(ctx, inputPath)
+			if err != nil {
 				if ctx.Err() != nil {
 					return nil
 				}
@@ -364,14 +371,19 @@ func (a *copyGroupAssembler) scan(ctx context.Context, inputPath string, final b
 		if info.Size() > maxPlannedSegmentBytes {
 			return a.breakRun(run, name, fmt.Errorf("%w: %d bytes", errPlannedSegmentTooLarge, info.Size()))
 		}
-		data, err := os.ReadFile(filepath.Clean(path))
+		if !info.Mode().IsRegular() {
+			return a.breakRun(run, name, errors.New("expected a regular keyframe group"))
+		}
+		group := copyGroupFile{path: path, info: info}
+		data, err := group.read(run.streamFMP4())
 		if err != nil {
-			if final && !a.stopRequested(run) {
+			short := errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
+			if !a.stopRequested(run) && (final || short || errors.Is(err, errCopyGroupChanged)) {
 				return a.breakRun(run, name, err)
 			}
 			break
 		}
-		at, err := run.reader.start(data)
+		group.at, err = run.reader.start(data)
 		if err != nil {
 			return a.breakRun(run, name, err)
 		}
@@ -383,7 +395,7 @@ func (a *copyGroupAssembler) scan(ctx context.Context, inputPath string, final b
 			cached[path] = data
 			cachedBytes += cap(data)
 		}
-		if err := a.acceptGroup(run, path, at, cached); err != nil {
+		if err := a.acceptGroup(run, group, cached); err != nil {
 			return err
 		}
 		run.nextFile++
@@ -402,11 +414,11 @@ func (a *copyGroupAssembler) scan(ctx context.Context, inputPath string, final b
 
 // Publish complete segments before reading ahead. FFmpeg can already have
 // hundreds of groups on disk by the time a scan catches up.
-func (a *copyGroupAssembler) acceptGroup(run *copyGroupRun, path string, at float64, cached map[string][]byte) error {
+func (a *copyGroupAssembler) acceptGroup(run *copyGroupRun, group copyGroupFile, cached map[string][]byte) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if err := a.mapGroupLocked(run, path, at); err != nil {
-		return a.breakRun(run, filepath.Base(path), err)
+	if err := a.mapGroupLocked(run, group); err != nil {
+		return a.breakRun(run, filepath.Base(group.path), err)
 	}
 	return a.assembleLocked(run, cached)
 }
@@ -464,10 +476,8 @@ func (a *copyGroupAssembler) checkEnd() error {
 // up here.
 var errGroupsMismatchPlan = errors.New("FFmpeg's keyframe groups don't match the keyframe playlist")
 
-// maxPlannedSegmentBytes bounds one planned segment. Assembly holds a
-// segment's groups in memory while joining them. Without this limit, a
-// source with a single keyframe could make one playback take as much
-// memory as the file.
+// maxPlannedSegmentBytes bounds a segment even when assembly can stream
+// the media. A shifted run may still need all its groups in memory.
 const maxPlannedSegmentBytes = 256 << 20
 
 // errPlannedSegmentTooLarge marks a group, or a segment's groups, larger than
@@ -480,9 +490,8 @@ var errPlannedSegmentTooLarge = errors.New("keyframe groups too large to assembl
 // the index is rejected (keyframes.Reject). A segment too large to assemble
 // comes from an index that is right, which the HEVC IDR primer
 // (findRemuxIDRPrimer) still reads, so only planning skips that version
-// (plannedSegmentTooLarge). A plan rebuilt from its record doesn't know the
-// version and rejects nothing; the next fresh playback of the file checks it
-// again.
+// (plannedSegmentTooLarge). A plan rebuilt from its record knows a file
+// version only after rechecking the index.
 func rejectPlannedFile(file keyframes.Version, err error) {
 	switch {
 	case errors.Is(err, errGroupsMismatchPlan):
@@ -534,26 +543,26 @@ func (a *copyGroupAssembler) breakRun(run *copyGroupRun, group string, err error
 	run.broken.Store(true)
 	slog.Warn("keyframe playlist: can't place an FFmpeg keyframe group; this run stops assembling",
 		"component", "playback", "group", group, "error", err)
-	rejectPlannedFile(a.plan.file, err)
+	rejectPlannedFile(run.file, err)
 	return fmt.Errorf("place keyframe group %s: %w", group, err)
 }
 
-func (a *copyGroupAssembler) mapGroupLocked(run *copyGroupRun, path string, at float64) error {
+func (a *copyGroupAssembler) mapGroupLocked(run *copyGroupRun, group copyGroupFile) error {
 	// FFmpeg's output starts at zero (-start_at_zero): it subtracts the
 	// source's start time, while the keyframe times are the container's.
 	// The start is the earliest stream's, so it can be before the first
 	// keyframe.
-	at += a.plan.inputStart
+	group.at += a.plan.inputStart
 	if !run.anchored {
 		// Which keyframe the run starts at is known once the next groups
 		// show how far apart they are.
-		run.pending = append(run.pending, copyGroupFile{path: path, at: at})
+		run.pending = append(run.pending, group)
 		if len(run.pending) < 2 {
 			return nil
 		}
 		return a.anchorLocked(run, false)
 	}
-	return a.placeLocked(run, path, at)
+	return a.placeLocked(run, group)
 }
 
 // anchorGroups bounds how many groups a run holds back while their keyframe
@@ -625,10 +634,12 @@ func (a *copyGroupAssembler) anchorLocked(run *copyGroupRun, final bool) error {
 		a.timeline, a.haveTimeline = run.offset, true
 		close(a.timelineSet)
 		a.recordTimelineLocked()
+	} else if obs := a.plan.observed; obs != nil && obs.Load().revision != a.recordedRevision {
+		a.recordTimelineLocked()
 	}
 	run.shift = a.timeline - run.offset
 	for _, g := range pending {
-		if err := a.placeLocked(run, g.path, g.at); err != nil {
+		if err := a.placeLocked(run, g); err != nil {
 			return err
 		}
 	}
@@ -654,13 +665,17 @@ func (a *copyGroupAssembler) recordTimelineLocked() {
 	plan.timeline = &a.timeline
 	if err := writeCopyPlanRecord(path, &plan); err != nil {
 		slog.Warn("keyframe playlist: record timeline", "component", "playback", "error", err)
+		return
+	}
+	if plan.observed != nil {
+		a.recordedRevision = plan.observed.Load().revision
 	}
 }
 
 // placeLocked maps an anchored run's group to the keyframe it starts at.
-func (a *copyGroupAssembler) placeLocked(run *copyGroupRun, path string, at float64) error {
+func (a *copyGroupAssembler) placeLocked(run *copyGroupRun, group copyGroupFile) error {
 	keys := a.plan.keyframes
-	source := at - run.offset
+	source := group.at - run.offset
 	i := sort.SearchFloat64s(keys, source)
 	if i > 0 && (i == len(keys) || math.Abs(keys[i-1]-source) < math.Abs(keys[i]-source)) {
 		i--
@@ -673,16 +688,13 @@ func (a *copyGroupAssembler) placeLocked(run *copyGroupRun, path string, at floa
 		// distance of the same cue would otherwise replace one another.
 		return fmt.Errorf("%w: keyframe %d followed %d", errGroupsMismatchPlan, i, run.lastKey)
 	}
-	info, err := os.Stat(path)
-	if err != nil {
-		return err
-	}
+	info := group.info
 	n := a.plan.segmentOfKeyframe(i)
 	run.segmentBytes[n] += info.Size()
 	if run.segmentBytes[n] > maxPlannedSegmentBytes {
 		return fmt.Errorf("%w: %d bytes", errPlannedSegmentTooLarge, run.segmentBytes[n])
 	}
-	run.groups[i] = path
+	run.groups[i] = group
 	run.lastKey = i
 	if info.ModTime().After(run.lastProducedAt) {
 		run.lastProducedAt = info.ModTime()
@@ -717,23 +729,23 @@ func (a *copyGroupAssembler) assembleLocked(run *copyGroupRun, cached map[string
 			a.assembled[n] = false
 		}
 		first, end := a.plan.keyframeRange(n)
-		if run.groups[first] == "" || run.groups[end-1] == "" {
+		if run.groups[first].path == "" || run.groups[end-1].path == "" {
 			continue
 		}
-		paths := make([]string, 0, end-first)
+		files := make([]copyGroupFile, 0, end-first)
 		for k := first; k < end; k++ {
-			p, ok := run.groups[k]
+			g, ok := run.groups[k]
 			if !ok {
 				break
 			}
-			paths = append(paths, p)
+			files = append(files, g)
 		}
-		if len(paths) != end-first {
+		if len(files) != end-first {
 			continue
 		}
 		name := a.format.segmentName(n)
 		tmp := filepath.Join(a.dir, run.prefix+name+".tmp")
-		err := a.writeSegmentTempLocked(run, tmp, paths, cached)
+		err := a.writeSegmentTempLocked(run, tmp, files, cached)
 		if a.run != run || a.stopRequested(run) || run.pruned[n] {
 			if err == nil {
 				_ = os.Remove(tmp)
@@ -752,7 +764,7 @@ func (a *copyGroupAssembler) assembleLocked(run *copyGroupRun, cached map[string
 		if err != nil {
 			slog.Warn("keyframe playlist: assemble segment", "component", "playback", "segment", n, "error", err)
 			run.broken.Store(true)
-			rejectPlannedFile(a.plan.file, err)
+			rejectPlannedFile(run.file, err)
 			return fmt.Errorf("assemble segment %d: %w", n, err)
 		}
 		a.dropGroupsLocked(run, n)
@@ -774,9 +786,9 @@ func (a *copyGroupAssembler) assembleLocked(run *copyGroupRun, cached map[string
 // the plan's first segment.
 func (a *copyGroupAssembler) dropGroupsBeforePlanLocked(run *copyGroupRun) {
 	delete(run.segmentBytes, -1)
-	for k, p := range run.groups {
+	for k, g := range run.groups {
 		if k < a.plan.firstKey[0] {
-			_ = os.Remove(p)
+			_ = os.Remove(g.path)
 			delete(run.groups, k)
 		}
 	}
@@ -788,9 +800,9 @@ func (a *copyGroupAssembler) dropGroupsBeforePlanLocked(run *copyGroupRun) {
 func (a *copyGroupAssembler) dropGroupsLocked(run *copyGroupRun, n int) {
 	delete(run.segmentBytes, n)
 	first, end := a.plan.keyframeRange(n)
-	for k, p := range run.groups {
+	for k, g := range run.groups {
 		if k >= first && k < end {
-			_ = os.Remove(p)
+			_ = os.Remove(g.path)
 			delete(run.groups, k)
 		}
 	}
@@ -799,45 +811,26 @@ func (a *copyGroupAssembler) dropGroupsLocked(run *copyGroupRun, n int) {
 // Only the watcher reads these immutable groups. Keep progress and prune
 // requests moving while the file is written. The caller rechecks the run
 // and the pruner under mu before publishing the temporary file.
-func (a *copyGroupAssembler) writeSegmentTempLocked(run *copyGroupRun, tmp string, paths []string, cached map[string][]byte) error {
+func (a *copyGroupAssembler) writeSegmentTempLocked(run *copyGroupRun, tmp string, files []copyGroupFile, cached map[string][]byte) error {
 	a.mu.Unlock()
 	defer a.mu.Lock()
 
-	var size int64
-	for _, p := range paths {
-		if b, ok := cached[p]; ok {
-			size += int64(len(b))
-			continue
-		}
-		info, err := os.Stat(filepath.Clean(p))
-		if err != nil {
-			return err
-		}
-		size += info.Size()
-	}
-	if size > maxPlannedSegmentBytes {
-		return fmt.Errorf("%w: %d bytes", errPlannedSegmentTooLarge, size)
-	}
-	groups := make([][]byte, len(paths))
-	for i, p := range paths {
-		if b, ok := cached[p]; ok {
-			groups[i] = b
-			continue
-		}
-		data, err := os.ReadFile(filepath.Clean(p))
-		if err != nil {
-			return err
-		}
-		groups[i] = data
-	}
 	f, err := os.OpenFile(filepath.Clean(tmp), os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644) //nolint:gosec // G302: a served segment, readable like the ones FFmpeg writes beside it.
 	if err != nil {
 		return err
 	}
-	joinErr := run.reader.join(f, groups, run.shift)
+	joinErr := run.joinGroups(f, files, cached)
 	if err := errors.Join(joinErr, f.Close()); err != nil {
 		_ = os.Remove(tmp)
 		return err
+	}
+	// A rename can replace even the first group while a later one is
+	// being copied. Check all their names before publishing the segment.
+	for _, g := range files {
+		if err := g.check(os.Stat(filepath.Clean(g.path))); err != nil {
+			_ = os.Remove(tmp)
+			return err
+		}
 	}
 	return nil
 }

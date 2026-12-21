@@ -4,6 +4,6 @@ package fspath
 
 import "os"
 
-func fileRevision(*os.File, os.FileInfo) (string, bool) {
-	return "", false
+func fileRevision(*os.File, os.FileInfo) (string, FileStamp, bool) {
+	return "", FileStamp{}, false
 }

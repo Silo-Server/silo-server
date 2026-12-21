@@ -56,7 +56,7 @@ func (r *fmp4GroupReader) start(group []byte) (float64, error) {
 func (r *fmp4GroupReader) join(w io.Writer, groups [][]byte, shift float64) error {
 	// A run on the plan's original timeline can write the boxes straight
 	// to the temporary segment. Only a shifted run needs to edit them.
-	if math.Abs(shift) <= 1e-6 {
+	if math.Abs(shift) <= fmp4ShiftTolerance {
 		return joinFMP4Groups(w, groups)
 	}
 	var joined bytes.Buffer
@@ -77,8 +77,10 @@ func (r *fmp4GroupReader) join(w io.Writer, groups [][]byte, shift float64) erro
 }
 
 const (
-	boxMoof = "moof"
-	boxTraf = "traf"
+	fmp4ShiftTolerance = 1e-6
+	boxMoof            = "moof"
+	boxTraf            = "traf"
+	boxMdat            = "mdat"
 )
 
 type fmp4Box struct {
@@ -113,6 +115,30 @@ func fmp4Boxes(data []byte) ([]fmp4Box, error) {
 		data = data[size:]
 	}
 	return boxes, nil
+}
+
+// fmp4MediaOffset recognizes a complete prefix of ordinary boxes and a
+// single mdat extending exactly to EOF. The same start and join parsers
+// validate and filter the prefix as for a complete group. Use the full
+// reader for extended sizes, multiple media boxes or a longer prefix.
+func fmp4MediaOffset(head []byte, total int64) int64 {
+	for at := int64(0); at+8 <= int64(len(head)); {
+		size := int64(binary.BigEndian.Uint32(head[at:]))
+		if size < 8 {
+			return 0
+		}
+		if string(head[at+4:at+8]) == boxMdat {
+			if size == total-at {
+				return at
+			}
+			return 0
+		}
+		if size > int64(len(head))-at {
+			return 0
+		}
+		at += size
+	}
+	return 0
 }
 
 func fmp4Child(data []byte, typ string) ([]byte, bool) {
@@ -278,22 +304,24 @@ func firstCompositionOffset(traf []byte) (int64, error) {
 // offsets are relative to each moof, so whole moof/mdat pairs move freely.
 func joinFMP4Groups(w io.Writer, groups [][]byte) error {
 	for i, g := range groups {
-		boxes, err := fmp4Boxes(g)
-		if err != nil {
+		if err := writeFMP4Group(w, g, i == 0); err != nil {
 			return err
 		}
-		for _, b := range boxes {
-			switch b.typ {
-			case "sidx":
-				continue
-			case "styp":
-				if i > 0 {
-					continue
-				}
-			}
-			if _, err := w.Write(b.raw); err != nil {
-				return err
-			}
+	}
+	return nil
+}
+
+func writeFMP4Group(w io.Writer, g []byte, first bool) error {
+	boxes, err := fmp4Boxes(g)
+	if err != nil {
+		return err
+	}
+	for _, b := range boxes {
+		if b.typ == "sidx" || !first && b.typ == "styp" {
+			continue
+		}
+		if _, err := w.Write(b.raw); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -373,7 +401,7 @@ func shiftFMP4Decode(segment []byte, shift float64, scales map[uint32]uint32, vi
 			out = append(out, moof...)
 			continue
 		}
-		if droppedMoof && b.typ == "mdat" {
+		if droppedMoof && b.typ == boxMdat {
 			droppedMoof = false
 			continue
 		}
