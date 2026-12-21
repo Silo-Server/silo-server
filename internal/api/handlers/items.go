@@ -633,14 +633,14 @@ func (h *ItemsHandler) resolvePlayableTargets(ctx context.Context, v ItemViewer,
 		return map[string]catalog.PlayableTarget{}
 	}
 	store, _, _ := h.viewerUserStore(ctx, v)
-	targets, err := h.playableTargets.ResolveTargets(ctx, catalog.PlayableTargetQuery{
-		UserID:        v.accountID(ctx),
-		ProfileID:     v.ProfileID,
-		LibraryIDs:    libraryIDs,
-		Access:        filter,
-		Items:         inputs,
-		ProgressStore: store,
+	return h.optionalPlayableTargets(ctx, catalog.PlayableTargetQuery{
+		UserID: v.accountID(ctx), ProfileID: v.ProfileID, LibraryIDs: libraryIDs,
+		Access: filter, Items: inputs, ProgressStore: store,
 	})
+}
+
+func (h *ItemsHandler) optionalPlayableTargets(ctx context.Context, query catalog.PlayableTargetQuery) map[string]catalog.PlayableTarget {
+	targets, err := h.playableTargets.ResolveTargets(ctx, query)
 	if err != nil {
 		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "resolving playable poster targets", "component", "api", "error", err)
 		return map[string]catalog.PlayableTarget{}

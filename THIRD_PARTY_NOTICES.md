@@ -3,6 +3,21 @@
 This repository vendors a small amount of third-party and generated asset
 material needed for Silo server builds.
 
+## libvips
+
+The server images dynamically link [libvips 8.19.0](https://github.com/libvips/libvips/releases/tag/v8.19.0)
+under LGPL 2.1 or later. The images include the unmodified source archive,
+license and libnsgif notice in `/usr/local/share/doc/libvips/`. The archive
+includes the Radiance notices in `libvips/colour/float2rad.c` and
+`libvips/foreign/radiance.c`.
+
+The `libvips` stage in `Dockerfile` and `Dockerfile.dev` runs
+`scripts/build-libvips.sh`, which pins the source checksum and build options.
+To rebuild that stage alone, run `docker build --target libvips .`.
+
+This product includes Radiance software (http://radsite.lbl.gov/) developed
+by the Lawrence Berkeley National Laboratory (http://www.lbl.gov/).
+
 ## Jellyfin Web
 
 Silo does not bundle Jellyfin Web in this repository or in the default runtime

@@ -23,13 +23,15 @@ COPY contracts/api/v2/fixtures/ /app/contracts/api/v2/fixtures/
 COPY docs/design/schemas/ /app/docs/design/schemas/
 RUN pnpm run build
 
-# Stage 2: Prepare Go build workspace
-FROM golang:1.27 AS build-base
+# Match the runtime distribution and keep the native build cached across Go changes.
+FROM golang:1.27-trixie AS libvips
+RUN --mount=type=bind,source=scripts/build-libvips.sh,target=/tmp/build-libvips.sh sh /tmp/build-libvips.sh
+
+FROM libvips AS build-base
 ENV CGO_ENABLED=1
 ENV GOPROXY=https://proxy.golang.org,direct
 ENV GOPRIVATE=github.com/Silo-Server/*
 ENV GONOSUMDB=github.com/Silo-Server/*
-RUN apt-get update && apt-get install -y --no-install-recommends libvips-dev && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY go.mod go.sum ./
 # Apply the local SDK replacement before downloading modules. Copy its module
@@ -100,7 +102,9 @@ RUN apt-get update && \
       > /etc/apt/sources.list.d/pgdg.list && \
     apt-get update && \
     apt-get install -y --no-install-recommends \
-      git libvips42 fonts-noto-core fonts-noto-cjk postgresql-client-18 \
+      git fonts-noto-core fonts-noto-cjk postgresql-client-18 \
+      libcgif0 libexif12 libexpat1 libglib2.0-0t64 libheif1 libhwy1t64 \
+      libimagequant0 libjpeg62-turbo liblcms2-2 libpng16-16t64 librsvg2-2 libtiff6 libwebpdemux2 \
       libass9 libbluray2 libchromaprint1 libdav1d7 libdrm2 \
       libfontconfig1 libfreetype6 libfribidi0 libgmp10 \
       libgnutls30t64 libharfbuzz0b libmp3lame0 libopenmpt0t64 \
@@ -183,6 +187,10 @@ COPY --from=jellyfin_web_node /usr/local/bin/node /usr/local/bin/node
 COPY --from=jellyfin_web_node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
 RUN ln -sf ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && \
     ln -sf ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
+COPY --from=libvips /usr/local/lib/libvips.so.42.* /usr/local/lib/
+COPY --from=libvips /usr/local/share/doc/libvips/ /usr/local/share/doc/libvips/
+RUN ldconfig && ldd /usr/local/lib/libvips.so.42 > /tmp/vips-deps && \
+    ! grep -q 'not found' /tmp/vips-deps && rm /tmp/vips-deps
 COPY --from=build /silo /usr/local/bin/silo
 EXPOSE 8080 8096 13378
 # See Dockerfile: the start period covers the default migration budget.
