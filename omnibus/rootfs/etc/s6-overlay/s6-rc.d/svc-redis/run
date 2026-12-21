@@ -40,14 +40,17 @@ exec_clean '' s6-notifyoncheck -d -n 0 -w 1000 bash -eu -c '
     config=(--save 60 1000 --appendfsync everysec --logfile "" --loglevel notice)
     s6-setuidgid redis bash /etc/silo-omnibus/recover-redis-aof ||
       echo "[omnibus] warning: redis: AOF recovery failed. Leaving recovery to Redis." >&2
-  fi
-  # The backup is durable before rename. While it exists, confirm the
-  # directory update even on retries where the repaired tail looks clean.
-  if [[ -f "$HOME/appendonlydir/.before-repair" ]]; then
-    s6-setuidgid redis sync "$HOME/appendonlydir" || {
-      echo "[omnibus] redis: cannot confirm AOF publication, refusing startup" >&2
-      exit 1
-    }
+
+    # A restart may see a clean tail before the rename is durable. Never
+    # inspect this layout for a deployment that supplies its own redis.conf.
+    dir="$HOME/appendonlydir"
+    if [[ -d "$dir/.aof-repair-pending" ]]; then
+      s6-setuidgid redis sync "$dir" &&
+        s6-setuidgid redis rmdir "$dir/.aof-repair-pending" || {
+          echo "[omnibus] redis: cannot confirm AOF publication, refusing startup" >&2
+          exit 1
+        }
+    fi
   fi
 
   # Redis closes descriptors above 2 during DEBUG RESTART. The foreground

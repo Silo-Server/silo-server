@@ -267,11 +267,11 @@ jobs:
       # Use the same Debian release as the omnibus image. No Redis daemon
       # or full image build is needed for the offline recovery tests.
       - name: Check bundled Redis recovery on omnibus changes
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
         env:
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          if git diff --quiet "$PR_BASE" HEAD -- omnibus; then exit 0; fi
+          if git diff --quiet "$BASE_SHA" HEAD -- omnibus; then exit 0; fi
           docker run --rm -v "$PWD/omnibus:/mnt/omnibus:ro" debian:trixie-slim \
             sh -ec '
               apt-get update -qq

@@ -74,7 +74,13 @@ for scenario in zeros postsync dangling unterminated duplicate unsafe linked tra
     transaction) cat multi >> "$last" ;;
     middle|mixed) printf 'bad\r\n' >> "$last"; cat delete >> "$last" ;;
     earlier) printf 'bad\r\n' >> "$first" ;;
-    custom) echo 'appenddirname custom' > redis/redis.conf ;;
+    custom)
+      echo 'appenddirname custom' > redis/redis.conf
+      cp prefix "$backup"
+      mkdir "$dir/.aof-repair-pending"
+      printf '#!/bin/sh\nexit 1\n' > ./sync
+      chmod +x sync
+      ;;
     inside) cat multi delete >> "$last" ;;
     partial) head -c 12 multi >> "$last" ;;
     empty) : > "$last" ;;
@@ -122,6 +128,9 @@ SH
         cmp damaged "$backup"
         cat prefix delete | cmp - "$last"
       fi
+      # A confirmed recovery must no longer depend on sync at every start.
+      printf '#!/bin/sh\nexit 1\n' > ./sync
+      chmod +x sync
       mkdir -p "$stage"
       ln "$first" "$stage/${first##*/}"
       start

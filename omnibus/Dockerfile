@@ -99,9 +99,6 @@ RUN rm -rf /var/lib/silo && \
     mkdir -p /config && \
     ln -s /config/silo /var/lib/silo
 
-# Exercise recovery with the packaged checker without shipping the fixtures.
-RUN --mount=type=bind,target=/mnt/omnibus bash /mnt/omnibus/tests/redis-aof.sh
-
 COPY rootfs/ /
 
 ENV PATH="/usr/lib/postgresql/${PG_MAJOR}/bin:${PATH}" \

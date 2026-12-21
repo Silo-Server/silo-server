@@ -107,7 +107,11 @@ if [[ ! $backup -ef $incr ]]; then
   sync "$stage/original"
   mv -f "$stage/original" "$backup"
 fi
+# Persist the marker with the backup before publishing the replacement.
+# A crash after marker removal can at worst cause another directory sync.
+pending=.aof-repair-pending
+[[ ! -L $pending ]] || fail "unsafe pending repair path"
+[[ -d $pending ]] || mkdir "$pending"
 sync .
-# The launcher syncs this directory before starting Redis, including on retry.
 mv -f "$stage/$incr" "$incr"
 echo "[omnibus] warning: redis: removed $drop bytes from $incr. Original saved in $PWD/$backup" >&2
