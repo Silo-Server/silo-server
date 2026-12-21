@@ -52,7 +52,8 @@ type sectionPlan struct {
 // sectionConfigLibraryKeys are the configuration keys naming libraries.
 var sectionConfigLibraryKeys = []string{"library_ids", "filter_library_ids", "filter_library_id", "generated_library_id", "library_id"}
 
-// sectionConfigLibraries lists the library ids a configuration names.
+// sectionConfigLibraries lists the library ids a configuration shows. The
+// libraries a library choice leaves out are not needed to restore it.
 func sectionConfigLibraries(config json.RawMessage) []int {
 	var doc map[string]any
 	if len(config) == 0 || json.Unmarshal(config, &doc) != nil {
@@ -73,6 +74,9 @@ func sectionConfigLibraries(config json.RawMessage) []int {
 		default:
 			add(v)
 		}
+	}
+	if choice, _ := catalog.ParseLibraryChoice(config); choice != nil && choice.Mode == catalog.LibraryChoiceOnly {
+		out = append(out, choice.LibraryIDs...)
 	}
 	return out
 }

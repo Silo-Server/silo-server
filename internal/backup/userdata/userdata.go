@@ -430,7 +430,8 @@ func Find(types []Type, id string) (Type, bool) {
 // only narrows the definition. A definition that would lose its whole scope
 // is refused (false) rather than widened: a list that names libraries but
 // none here would read as "every library", and so would a missing
-// filter_library_id.
+// filter_library_id, and a Home row's library_choice of only those libraries.
+// A choice of every library except some keeps showing the rest.
 func RemapQueryLibraries(raw json.RawMessage, mapLibrary func(int) (int, bool)) (json.RawMessage, bool) {
 	var doc map[string]any
 	if len(raw) == 0 || json.Unmarshal(raw, &doc) != nil || doc == nil {
@@ -444,6 +445,25 @@ func RemapQueryLibraries(raw json.RawMessage, mapLibrary func(int) (int, bool)) 
 		return mapLibrary(int(n))
 	}
 	changed := false
+	if choice, ok := doc["library_choice"].(map[string]any); ok {
+		if list, ok := choice["library_ids"].([]any); ok && len(list) > 0 {
+			out := []any{}
+			for _, v := range list {
+				if local, ok := remap(v); ok {
+					out = append(out, local)
+				}
+			}
+			switch {
+			case len(out) > 0:
+				choice["library_ids"] = out
+			case choice["mode"] == "except":
+				doc["library_choice"] = map[string]any{"mode": "all"}
+			default:
+				return nil, false
+			}
+			changed = true
+		}
+	}
 	for _, key := range []string{"library_ids", "filter_library_ids"} {
 		list, ok := doc[key].([]any)
 		if !ok {
