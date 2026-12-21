@@ -1620,11 +1620,10 @@ func transcodeDisablesAutorotate(opts TranscodeOpts) bool {
 }
 
 // sourceNeedsScale reports whether TargetResolution may require scaling.
-// When autorotation is disabled (-noautorotate), coded height is the height
-// seen by filters, so matching SourceVideoHeight skips scaling safely. When
-// autorotation can run (CPU, VideoToolbox, VAAPI, NVENC software decode), a
-// 90/270-degree display matrix swaps width and height before -vf, so only skip
-// scaling if both coded width and height already match targetHeight.
+// With -noautorotate, a matching height still needs scaling for an odd
+// width. Otherwise QSV crops down instead of rounding up like scale=-2.
+// With autorotation, a display matrix can swap the dimensions before -vf,
+// so only skip scaling when both dimensions match the target height.
 func sourceNeedsScale(opts TranscodeOpts) bool {
 	targetHeight, ok := scaleTargetHeight(opts.TargetResolution)
 	if !ok {
@@ -1634,7 +1633,7 @@ func sourceNeedsScale(opts TranscodeOpts) bool {
 		return true
 	}
 	if transcodeDisablesAutorotate(opts) {
-		return false
+		return opts.SourceVideoWidth > 0 && opts.SourceVideoWidth%2 != 0
 	}
 	return opts.SourceVideoWidth <= 0 || opts.SourceVideoWidth != targetHeight
 }
@@ -1653,8 +1652,8 @@ func segmentGOPFrames(opts TranscodeOpts) int {
 	if segDur <= 0 {
 		segDur = defaultSegmentDuration
 	}
-	if opts.SourceFrameRate > 0 && opts.SourceFrameRate <= 240 {
-		if gop := int(math.Round(opts.SourceFrameRate * float64(segDur))); gop > 0 {
+	if fps := PlausibleFrameRate(opts.SourceFrameRate); fps > 0 {
+		if gop := int(math.Round(fps * float64(segDur))); gop > 0 {
 			return gop
 		}
 	}
@@ -2125,7 +2124,7 @@ func appendToneMapCPUCodecArgs(args []string, opts TranscodeOpts, codec, preset 
 	if opts.FastStart {
 		x264Params = fastStartX264Params
 	}
-	return append(args, "-level", "4.1", "-x264-params", x264Params)
+	return append(args, "-x264-params", x264Params)
 }
 
 func appendToneMapVideoArgs(args []string, opts TranscodeOpts, codec string, hasBitrateCap bool) []string {
@@ -2513,8 +2512,6 @@ func appendCPUHEVCVideoArgs(args []string, opts TranscodeOpts, preset string, en
 
 func appendCPUH264VideoArgs(args []string, opts TranscodeOpts, preset string) []string {
 	if opts.preparedFileEncode {
-		// Level 4.1 caps H.264 at 1080p30; a download may be 4K or 60 fps,
-		// so libx264 picks the level from the actual output instead.
 		return append(args, "-c:v", "libx264", "-preset", encoderPresetMedium, "-crf", "23", "-pix_fmt", "yuv420p", "-profile:v", "high")
 	}
 	x264Preset, crf, lookahead := "faster", "22", 15
@@ -2531,7 +2528,6 @@ func appendCPUH264VideoArgs(args []string, opts TranscodeOpts, preset string) []
 		"-crf", crf,
 		"-pix_fmt", "yuv420p",
 		"-profile:v", "high",
-		"-level", "4.1",
 		"-x264-params", x264Params,
 	)
 }
