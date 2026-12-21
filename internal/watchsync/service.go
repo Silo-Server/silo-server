@@ -1545,6 +1545,12 @@ func (s *Service) ImportProgress(
 	}
 	rows := batch.Rows
 	result := ImportProgressResult{Found: len(rows), Warnings: append([]string{}, batch.Warnings...)}
+	var profile ProfileAccess
+	if s.profileAccess != nil {
+		if profile, err = s.profileAccess(ctx, conn.UserID, conn.ProfileID); err != nil {
+			return result, fmt.Errorf("resolve the profile's access: %w", err)
+		}
+	}
 	for _, row := range rows {
 		match, reason, err := s.matcher.Match(ctx, row.HistoryRecord())
 		if err != nil {
@@ -1555,6 +1561,14 @@ func (s *Service) ImportProgress(
 			if reason != "" {
 				result.Warnings = append(result.Warnings, reason)
 			}
+			continue
+		}
+		// The matcher searches the whole catalog; a resume point is kept
+		// only for a title the connection's profile may open.
+		if open, err := accessibleLeaves(ctx, profile, []historyimport.Match{*match}); err != nil {
+			return result, err
+		} else if len(open) == 0 {
+			result.Skipped++
 			continue
 		}
 		duration, err := s.mediaDuration(ctx, match.MediaItemID)
