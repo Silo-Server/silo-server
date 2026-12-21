@@ -1,3 +1,4 @@
+import { tryHEVCPresenter } from "./hevcPresentation";
 import type { FailureV3 } from "../protocol-v3";
 import type { VideoFitMode } from "../types";
 import { EngineAudioOutput } from "./audioOutput";
@@ -19,7 +20,7 @@ import {
   type PictureSize,
   type Viewport,
 } from "./renderers";
-import type { EngineSourceSpec } from "./source";
+import type { EngineSourceSpec, HEVCGPU } from "./source";
 import { EngineTextTrack } from "./textTracks";
 
 const TIMEUPDATE_INTERVAL_MS = 250;
@@ -159,6 +160,7 @@ export class EnginePlayer {
   private shown: QueuedPicture | null = null;
   /** The front picture is still queued until the presenter gets a new device. */
   private awaitingDevice = false;
+  private hevcGPU?: HEVCGPU;
   private presentedFrames = 0;
   private decoderRestarts = 0;
   private recovering = false;
@@ -626,23 +628,35 @@ export class EnginePlayer {
 
     const transfer = info.video.transfer ?? this.source.video.transfer;
     this.outputRange = transfer === "sdr" ? "sdr" : (this.source.video.output ?? "sdr");
+    const events = {
+      onFailure: (reason: string) => {
+        if (!this.fallbackHEVC()) this.fail(ENGINE_PAGE_FAILURES.presentation, reason);
+      },
+      onRestored: () => {
+        this.awaitingDevice = false;
+        this.relayout();
+      },
+    };
     try {
+      const { hevcGPU, softwareHEVC, threadedHEVC } = this.source.video;
+      const { color, bt709SDR } = info.video;
+      const supportedColor =
+        transfer !== "sdr" || (bt709SDR && color.primaries === "bt709" && color.matrix === "bt709");
+      // The software decoder always supplies YUV planes for HDR. Only the
+      // WebCodecs path needs HDRPresenter's imported-frame handling.
+      const gpu =
+        softwareHEVC && threadedHEVC && hevcGPU && supportedColor
+          ? await tryHEVCPresenter(this.layers, color, hevcGPU, events, transfer, this.outputRange)
+          : null;
+      if (!gpu && transfer !== "sdr" && hevcGPU && softwareHEVC && threadedHEVC) {
+        throw new Error("Cannot present HEVC on this display.");
+      }
+      this.hevcGPU = gpu?.hevcGPU;
       const renderer =
-        transfer === "sdr"
+        gpu ??
+        (transfer === "sdr"
           ? Canvas2DRenderer.in(this.layers)
-          : await HDRPresenter.create(
-              this.layers,
-              transfer,
-              info.video.color,
-              {
-                onFailure: (reason) => this.fail(ENGINE_PAGE_FAILURES.presentation, reason),
-                onRestored: () => {
-                  this.awaitingDevice = false;
-                  this.relayout();
-                },
-              },
-              this.outputRange,
-            );
+          : await HDRPresenter.create(this.layers, transfer, color, events, this.outputRange));
       if (this.stopped) {
         renderer.destroy();
         return;
@@ -696,6 +710,34 @@ export class EnginePlayer {
     this.beginGeneration(this.seekTarget);
     this.frameRequest = requestAnimationFrame(this.tick);
     if (document.hidden) this.onVisibilityChange();
+  }
+
+  /** A queued plane may still need SAO. Decode again from the same position
+   * with all filters in FFmpeg before giving any picture to Canvas2D. */
+  private fallbackHEVC(): boolean {
+    if (!this.hevcGPU || !this.info?.video.bt709SDR || this.stopped) return false;
+    this.hevcGPU = undefined;
+    const position = this.currentTime;
+    this.renderer?.destroy();
+    try {
+      this.renderer = Canvas2DRenderer.in(this.layers);
+    } catch (error) {
+      this.fail(ENGINE_PAGE_FAILURES.presentation, String(error));
+      return true;
+    }
+    if (this.shown) this.release(this.shown);
+    this.shown = null;
+    if (this.clock && !this.endedValue) {
+      this.recovering = true;
+      this.ready = 1;
+      this.armReadinessDeadline(() =>
+        this.fail(ENGINE_VIDEO_DECODE_FAILED, "HEVC restart timed out."),
+      );
+      if (!this.pausedValue) this.setWaiting(true);
+      this.beginGeneration(position);
+      this.wake();
+    }
+    return true;
   }
 
   private onWorklet(message: WorkletToPageMessage): void {
@@ -793,7 +835,12 @@ export class EnginePlayer {
     this.clock?.reset(position);
     this.audio?.setPlaying(false);
     this.audio?.setGeneration(this.generation, position);
-    this.post({ type: "start", generation: this.generation, position });
+    this.post({
+      type: "start",
+      generation: this.generation,
+      position,
+      hevcGPU: this.hevcGPU,
+    });
   }
 
   private release(picture: QueuedPicture): void {
@@ -820,6 +867,7 @@ export class EnginePlayer {
       }
     } catch (error) {
       this.release(picture);
+      if (this.fallbackHEVC()) return false;
       this.fail(ENGINE_PAGE_FAILURES.presentation, `Drawing a frame failed: ${String(error)}`);
       return false;
     }
@@ -1204,6 +1252,7 @@ export class EnginePlayer {
       try {
         this.renderer.draw(this.shown, this.pictureSize(this.shown), this.viewport());
       } catch (error) {
+        if (this.fallbackHEVC()) return;
         this.fail(ENGINE_PAGE_FAILURES.presentation, `Drawing a frame failed: ${String(error)}`);
       }
     }

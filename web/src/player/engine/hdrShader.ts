@@ -19,7 +19,7 @@ export const PRESENTER_WGSL = /* wgsl */ `
 struct Params {
   // Picture quad in normalized device coordinates: x0, y0, x1, y1.
   rect: vec4f,
-  // x: transfer (1 = PQ, 2 = HLG); y: bit depth of uploaded planes;
+  // x: transfer (0 = BT.709 SDR, 1 = PQ, 2 = HLG); y: bit depth of uploaded planes;
   // z: clockwise quarter turns that put the picture upright; w: 1 to mirror it after.
   mode: vec4u,
   // x: source peak nits, y: reference white nits, z: output (0 SDR,
@@ -294,6 +294,9 @@ fn fragmentPlanes(in: VertexOut) -> @location(0) vec4f {
     luma - params.yuv.y * blue - params.yuv.z * red,
     luma + params.yuv.w * blue,
   );
+  if (params.mode.x == 0u) {
+    return vec4f(saturate(encoded), 1.0);
+  }
   return toneMap(encoded);
 }
 `;

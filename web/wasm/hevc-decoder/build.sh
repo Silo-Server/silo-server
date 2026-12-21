@@ -32,6 +32,7 @@ docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
       -s ALLOW_MEMORY_GROWTH=1 -s MAXIMUM_MEMORY=192MB \
       -s ENVIRONMENT=web,worker,node -s EXPORTED_RUNTIME_METHODS=HEAPU8
     emmake make distclean
+    git apply /src/sao.patch
 
     # Prestart exactly one worker per frame thread. A fixed heap keeps all
     # shared views valid while another thread is allocating reference frames.

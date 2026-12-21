@@ -223,7 +223,7 @@ async function createSiloHEVCDecoder(moduleArg = {}) {
   async function createWasm() {
     function receiveInstance(instance, module) {
       wasmExports = instance.exports;
-      registerTLSInit(wasmExports["U"]);
+      registerTLSInit(wasmExports["X"]);
       assignWasmExports(wasmExports);
       wasmModule = module;
       return wasmExports;
@@ -964,6 +964,9 @@ async function createSiloHEVCDecoder(moduleArg = {}) {
     _hevc_send,
     _hevc_drain,
     _hevc_receive,
+    _hevc_set_defer_sao,
+    _hevc_sao,
+    _hevc_sao_log2_ctb_size,
     _hevc_height,
     _hevc_pts,
     _hevc_duration,
@@ -997,31 +1000,34 @@ async function createSiloHEVCDecoder(moduleArg = {}) {
     _hevc_send = Module["_hevc_send"] = wasmExports["I"];
     _hevc_drain = Module["_hevc_drain"] = wasmExports["J"];
     _hevc_receive = Module["_hevc_receive"] = wasmExports["K"];
-    _hevc_height = Module["_hevc_height"] = wasmExports["L"];
-    _hevc_pts = Module["_hevc_pts"] = wasmExports["M"];
-    _hevc_duration = Module["_hevc_duration"] = wasmExports["N"];
-    _hevc_range = Module["_hevc_range"] = wasmExports["O"];
-    _hevc_plane = Module["_hevc_plane"] = wasmExports["P"];
-    _hevc_stride = Module["_hevc_stride"] = wasmExports["Q"];
-    _free = Module["_free"] = wasmExports["S"];
-    _malloc = Module["_malloc"] = wasmExports["T"];
-    __emscripten_tls_init = wasmExports["U"];
-    _pthread_self = wasmExports["V"];
-    __emscripten_thread_init = wasmExports["X"];
-    ___set_thread_state = wasmExports["Y"];
-    __emscripten_thread_crashed = wasmExports["Z"];
-    __emscripten_run_js_on_main_thread_done = wasmExports["_"];
-    __emscripten_run_js_on_main_thread = wasmExports["$"];
-    __emscripten_thread_free_data = wasmExports["aa"];
-    __emscripten_thread_exit = wasmExports["ba"];
-    __emscripten_timeout = wasmExports["ca"];
-    __emscripten_check_mailbox = wasmExports["da"];
-    _emscripten_stack_set_limits = wasmExports["ea"];
-    __emscripten_stack_restore = wasmExports["fa"];
-    __emscripten_stack_alloc = wasmExports["ga"];
-    _emscripten_stack_get_current = wasmExports["ha"];
-    _ff_h264_cabac_tables = Module["_ff_h264_cabac_tables"] = wasmExports["R"].value;
-    __indirect_function_table = wasmTable = wasmExports["W"];
+    _hevc_set_defer_sao = Module["_hevc_set_defer_sao"] = wasmExports["L"];
+    _hevc_sao = Module["_hevc_sao"] = wasmExports["M"];
+    _hevc_sao_log2_ctb_size = Module["_hevc_sao_log2_ctb_size"] = wasmExports["N"];
+    _hevc_height = Module["_hevc_height"] = wasmExports["O"];
+    _hevc_pts = Module["_hevc_pts"] = wasmExports["P"];
+    _hevc_duration = Module["_hevc_duration"] = wasmExports["Q"];
+    _hevc_range = Module["_hevc_range"] = wasmExports["R"];
+    _hevc_plane = Module["_hevc_plane"] = wasmExports["S"];
+    _hevc_stride = Module["_hevc_stride"] = wasmExports["T"];
+    _free = Module["_free"] = wasmExports["V"];
+    _malloc = Module["_malloc"] = wasmExports["W"];
+    __emscripten_tls_init = wasmExports["X"];
+    _pthread_self = wasmExports["Y"];
+    __emscripten_thread_init = wasmExports["_"];
+    ___set_thread_state = wasmExports["$"];
+    __emscripten_thread_crashed = wasmExports["aa"];
+    __emscripten_run_js_on_main_thread_done = wasmExports["ba"];
+    __emscripten_run_js_on_main_thread = wasmExports["ca"];
+    __emscripten_thread_free_data = wasmExports["da"];
+    __emscripten_thread_exit = wasmExports["ea"];
+    __emscripten_timeout = wasmExports["fa"];
+    __emscripten_check_mailbox = wasmExports["ga"];
+    _emscripten_stack_set_limits = wasmExports["ha"];
+    __emscripten_stack_restore = wasmExports["ia"];
+    __emscripten_stack_alloc = wasmExports["ja"];
+    _emscripten_stack_get_current = wasmExports["ka"];
+    _ff_h264_cabac_tables = Module["_ff_h264_cabac_tables"] = wasmExports["U"].value;
+    __indirect_function_table = wasmTable = wasmExports["Z"];
   }
   var wasmImports;
   function assignWasmImports() {

@@ -78,6 +78,13 @@ through a successful decode query alone.
    `browser_engine_unsupported_source` before loading any bytes. Profile 5
    (no compatible base layer) and HDR without WebGPU land here.
 
+When the engine uses WebCodecs for HEVC, the worker probes the stream's
+actual decoder configuration after preparing the base layer and color tags.
+It requests `prefer-hardware` on a positive answer. A refusal, exception or
+250 ms timeout leaves decoder selection to the browser. A runtime decoder
+failure clears the preference before the bounded restart. The preference
+cannot enable a codec the browser lacks or prove which decoder ran.
+
 ## Runtime
 
 ```
@@ -157,8 +164,8 @@ VideoPlayer (page)
   A processor error, sustained decode failure or stalled audio clock triggers
   recovery. A new play attempt retries a refused unmute.
 - **Picture.** Each session draws on canvases it creates inside a box under the
-  `<video>`: one for SDR, and for HDR a WebGPU canvas plus a 2D canvas added
-  when needed, because a canvas keeps the first context type it hands out. The
+  `<video>`. SDR normally uses a 2D canvas. HDR and eligible software HEVC
+  sessions use WebGPU. Each context type needs its own canvas. The
   box is observed in device pixels (`device-pixel-content-box`) so canvases
   match the screen exactly; where the browser cannot report that (Safari), the
   box's CSS pixels times the device pixel ratio stand in, and a resolution
@@ -173,7 +180,7 @@ VideoPlayer (page)
 
 ## HDR presentation
 
-The SDR path in `engine/hdrShader.ts` decodes PQ or HLG, applies a BT.2390
+The HDR-to-SDR path in `engine/hdrShader.ts` decodes PQ or HLG, applies a BT.2390
 shoulder bounded at the assumed 1,000-nit peak, converts to BT.709 and
 encodes sRGB for a 100-nit target. The CPU reference is in `engine/colorMath.ts`.
 
@@ -347,9 +354,54 @@ audio track, the server can repackage the video and convert audio as needed.
 Each seek opens a fresh decoder and reuses the module and thread pool.
 Closing the player releases the pool. The worker checks timestamps in
 presentation order and copies one picture at a time as the page requests
-frames. SDR uses a 2D canvas. HDR still needs ten-bit planes and the WebGPU
-presenter. Startup failure or sustained overload after warmup requests a new
+frames. HDR needs ten-bit planes and the WebGPU presenter. Startup failure
+or sustained overload after warmup requests a new
 route. A server conversion can preserve 2160p if the quality setting, server
 policy and available encoders allow it.
 
 Rebuild both LGPL FFmpeg modules with `web/wasm/hevc-decoder/build.sh`.
+
+### WebGPU assistance for threaded HEVC
+
+The threaded decoder can send raw YUV planes to the same WebGPU presenter
+used for HDR. For SDR the worker must confirm BT.709 primaries, matrix and
+transfer. The shader reconstructs chroma, converts YUV to RGB and scales to
+the viewport. SDR bypasses tone mapping. Untagged SDR stays on the browser's
+`VideoFrame` and Canvas2D path.
+
+Before selecting this path for SDR output, the player checks a known color
+through the browser's canvas compositor. A device can render a correct
+texture while the canvas appears black. In that case the player tests an
+offscreen WebGPU canvas feeding a bitmap renderer. If neither works, SDR
+continues on Canvas2D and HDR requests another route. An extended HDR
+canvas uses its own presentation check.
+
+The worker waits for the page to confirm the presentation mode at the start
+of each generation. Only the threaded build applies
+[`sao.patch`](../../web/wasm/hevc-decoder/sao.patch). When the filter is
+ready the decoder may defer sample adaptive offset (SAO) on non-reference
+pictures in the highest temporal layer of a single-layer stream. Filtering
+a reference picture on the GPU would require copying it back before later
+pictures could use it. FFmpeg keeps those pictures, as well as cropped,
+multi-slice, tiled and other unsupported cases, fully filtered on the CPU.
+Entropy decoding, prediction, inverse transforms and deblocking stay in
+FFmpeg. The WebGPU path has no direct access to a platform video decoder.
+
+The decoder sends a grid of 24 bytes per coding tree unit beside the
+deblocked planes. Each component has a filter type, band or edge direction
+and four signed offsets. The GPU reads the original integer samples and
+writes separate textures so neighboring blocks always see unfiltered
+samples. The same command buffer draws the result without a CPU readback.
+Two reusable upload buffers cover in-flight copies. If both are busy the
+page writes the textures directly.
+
+If the optional filter fails to compile, FFmpeg keeps doing SAO. Losing
+the GPU during SDR playback restarts the same file at the current position
+with CPU filtering. HDR device recovery rebuilds the filter before drawing
+queued pictures. A failed recovery uses the existing replan policy.
+
+Run `node web/wasm/hevc-decoder/verify-sao.mjs` with the web dependencies
+installed and FFmpeg with libx265 on PATH. Open the printed loopback URL
+in a browser with shared memory and hardware WebGPU. The check generates
+4K Main and Main 10 clips, compares each timestamp and decoded frame hash
+against native FFmpeg and verifies that both CPU and GPU filtering ran.

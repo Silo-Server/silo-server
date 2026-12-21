@@ -1,6 +1,8 @@
+import { tryHEVCPresenter } from "./hevcPresentation";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_PICTURE_COLOR } from "./pictureColor";
 import type { EnginePlaneFrame } from "./protocol";
+import * as sao from "./hevcSao";
 import {
   Canvas2DRenderer,
   canvasMapsHDR,
@@ -404,6 +406,187 @@ describe("Canvas2DRenderer", () => {
 });
 
 describe("WebGPURenderer", () => {
+  it("keeps a verified canvas with CPU filtering if the optional SAO shader fails", async () => {
+    const first = new FakeDevice();
+    const on = events();
+    devices.push(first, new FakeDevice());
+    context2d.getImageData = () => ({ data: [77, 128, 204, 255] });
+    vi.spyOn(sao, "createSAOFilter").mockRejectedValue(new Error("unsupported pipeline"));
+    const gpu = await tryHEVCPresenter(
+      document.createElement("div"),
+      DEFAULT_PICTURE_COLOR,
+      "sao",
+      on,
+      "pq",
+    );
+    expect(gpu?.hevcGPU).toBe("planes");
+    expect(gpu?.draw(planes(), size, viewport)).toBe(true);
+    context2d.getImageData = () => ({ data: [0, 0, 0, 0] });
+    first.lose();
+    await settle();
+    expect(on.onRestored).not.toHaveBeenCalled();
+    expect(on.onFailure).toHaveBeenCalledOnce();
+    gpu?.destroy();
+  });
+
+  it("restores the HEVC filter before drawing a queued HDR picture on a new device", async () => {
+    const first = new FakeDevice();
+    devices.push(first, new FakeDevice());
+    const filter = () => ({
+      encode: vi.fn(
+        (_encoder: GPUCommandEncoder, planes: readonly [GPUTexture, GPUTexture, GPUTexture]) =>
+          [...planes] as [GPUTexture, GPUTexture, GPUTexture],
+      ),
+      destroy: vi.fn(),
+    });
+    const before = filter();
+    const after = filter();
+    let resolve!: (value: sao.SAOFilter) => void;
+    const pending = new Promise<sao.SAOFilter>((r) => (resolve = r));
+    vi.spyOn(sao, "createSAOFilter").mockResolvedValueOnce(before).mockReturnValueOnce(pending);
+    const { gpu, on } = await renderer();
+    await gpu.prepareSAO();
+    const picture = planes();
+    if (picture.kind !== "planes") throw new Error();
+    picture.planes.sao = { ctuSize: 16, params: new Uint32Array(6) };
+    first.lose();
+    await settle();
+    expect(gpu.draw(picture, size, viewport)).toBe(false);
+    expect(on.onRestored).not.toHaveBeenCalled();
+    resolve(after);
+    await vi.waitFor(() => expect(on.onRestored).toHaveBeenCalledOnce());
+    expect(gpu.draw(picture, size, viewport)).toBe(true);
+    expect(after.encode).toHaveBeenCalledOnce();
+    expect(before.destroy).toHaveBeenCalledOnce();
+    gpu.destroy();
+  });
+
+  it("uses the bitmap compositor only after confirming a visible result", async () => {
+    const transfer = vi.fn();
+    const visible = document.createElement("canvas");
+    const context = visible.getContext("webgpu");
+    const original = vi.mocked(HTMLCanvasElement.prototype.getContext).getMockImplementation()!;
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (
+      this: HTMLCanvasElement,
+      kind: string,
+    ) {
+      if (kind === "bitmaprenderer") return { transferFromImageBitmap: transfer } as never;
+      return kind === "2d" ? (context2d as never) : (original.call(this, "webgpu") as never);
+    });
+    vi.stubGlobal(
+      "OffscreenCanvas",
+      class {
+        getContext() {
+          return context;
+        }
+        transferToImageBitmap() {
+          return { close: vi.fn() };
+        }
+      },
+    );
+    context2d.getImageData = () => ({
+      data: transfer.mock.calls.length ? [76, 127, 204, 255] : [0, 0, 0, 0],
+    });
+    const surface = document.createElement("div");
+    devices.push(new FakeDevice());
+    const color = { primaries: "bt709", matrix: "bt709", chromaSiting: "left" } as const;
+    const gpu = await tryHEVCPresenter(surface, color, "planes", events());
+    expect(gpu).not.toBeNull();
+    gpu?.draw(planes(), size, viewport);
+    expect(transfer).toHaveBeenCalledTimes(2);
+    expect(surface.childElementCount).toBe(1);
+    gpu?.destroy();
+    expect(surface.childElementCount).toBe(0);
+  });
+
+  it("stays on software when a working GPU draws a blank canvas in the browser", async () => {
+    const surface = document.createElement("div");
+    devices.push(new FakeDevice());
+    const color = { primaries: "bt709", matrix: "bt709", chromaSiting: "left" } as const;
+    context2d.getImageData = () => ({ data: [0, 0, 0, 0] });
+    expect(await tryHEVCPresenter(surface, color, "planes", events())).toBeNull();
+    expect(surface.childElementCount).toBe(0);
+    context2d.getImageData = () => ({ data: [77, 128, 204, 255] });
+    const renderer = await tryHEVCPresenter(surface, color, "planes", events());
+    expect(renderer).not.toBeNull();
+    renderer?.destroy();
+  });
+
+  it("bounds pending plane uploads and can close while their mappings are pending", async () => {
+    const device = new FakeDevice();
+    devices.push(device);
+    const gpu = await WebGPURenderer.create(
+      document.createElement("canvas"),
+      "sdr",
+      {
+        primaries: "bt709",
+        matrix: "bt709",
+        chromaSiting: "left",
+      },
+      events(),
+    );
+    const uploaded: Array<{ destroy: ReturnType<typeof vi.fn> }> = [];
+    let cancel!: (reason: unknown) => void;
+    const pending = new Promise<void>((_, reject) => (cancel = reject));
+    vi.spyOn(device, "createBuffer").mockImplementation(() => {
+      const staging = {
+        mapState: "mapped",
+        destroy: vi.fn(),
+        getMappedRange: () => new ArrayBuffer(3072),
+        unmap: () => {
+          staging.mapState = "unmapped";
+        },
+        mapAsync: () => pending,
+      };
+      uploaded.push(staging);
+      return staging;
+    });
+    const copy = vi.fn();
+    const make = device.createCommandEncoder.bind(device);
+    vi.spyOn(device, "createCommandEncoder").mockImplementation(() => ({
+      ...make(),
+      copyBufferToTexture: copy,
+    }));
+    const picture = planes(512, 2, 256, 1);
+    if (picture.kind !== "planes") throw new Error();
+    picture.planes.buffer = new ArrayBuffer(4096); // A reused picture can be larger than this one.
+    picture.planes.offsets = [0, 2048, 2560];
+    for (let i = 0; i < 3; i++) gpu.draw(picture, size, viewport);
+    expect(copy).toHaveBeenCalledTimes(6);
+    expect(device.queue.writeTexture).toHaveBeenCalledTimes(3);
+    gpu.destroy();
+    cancel(new Error("Device closed"));
+    await settle();
+    expect(uploaded).toHaveLength(2);
+    for (const buffer of uploaded) expect(buffer.destroy).toHaveBeenCalledOnce();
+  });
+
+  it("keeps SDR plane uploads at their native precision and never presents unfinished HEVC", async () => {
+    const device = new FakeDevice();
+    devices.push(device);
+    const gpu = await WebGPURenderer.create(
+      document.createElement("canvas"),
+      "sdr",
+      {
+        primaries: "bt709",
+        matrix: "bt709",
+        chromaSiting: "left",
+      },
+      events(),
+    );
+    const picture = planes();
+    if (picture.kind !== "planes") throw new Error();
+    picture.planes.bitDepth = 8;
+    picture.planes.strides = [4, 2, 2];
+    gpu.draw(picture, size, viewport);
+    expect(device.textures.map((t) => t.format)).toEqual(["r8uint", "r8uint", "r8uint"]);
+    expect(new Uint32Array(device.uniforms[0]!.buffer)[4]).toBe(0);
+    picture.planes.sao = { ctuSize: 16, params: new Uint32Array(6) };
+    expect(() => gpu.draw(picture, size, viewport)).toThrow(/SAO/);
+    expect(device.queue.submit).toHaveBeenCalledOnce();
+    gpu.destroy();
+  });
+
   it("turns a shader the browser rejects into an error naming the compiler's complaint", async () => {
     const device = new FakeDevice();
     device.pipelineFailure = new Error("Invalid RenderPipeline");

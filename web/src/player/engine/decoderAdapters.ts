@@ -3,6 +3,7 @@
  * paths produce planar samples at player time and share the same output mix.
  */
 import type { EncodedPacket, InputAudioTrack, InputVideoTrack } from "mediabunny";
+import type { EngineSourceSpec } from "./source";
 import type { EngineMediaInfo } from "./protocol";
 import wasmUrl from "./wasm/silo-audio-decoders.wasm?url";
 import {
@@ -17,7 +18,12 @@ import {
   type PCMFormat,
   type PreviousAudioFrame,
 } from "./audioMix";
-import { isFFmpegAudioCodec, type FFmpegAudioCodec } from "./codecs";
+import {
+  isFFmpegAudioCodec,
+  type FFmpegAudioCodec,
+  SOFTWARE_HEVC_LIMITS,
+  THREADED_HEVC_LIMITS,
+} from "./codecs";
 import {
   FFmpegAudioDecoder,
   loadFFmpegAudioDecoders,
@@ -248,4 +254,31 @@ export function createAudioMixer(position: number, output: AudioFacts) {
     if (samples.length === 0) return;
     return { timestamp, samples };
   };
+}
+
+/** Match the stream in file order. FFmpeg checks the visible dimensions
+ * again when HEVC coding blocks extend below the last visible row. */
+export function matchesVideoTrack(
+  video: EngineSourceSpec["video"],
+  codec: string | null,
+  codedWidth: number,
+  codedHeight: number,
+  count: number,
+): boolean {
+  if (codec !== video.codec) return false;
+  const { width, height, threadedHEVC, softwareHEVC } = video;
+  if (!softwareHEVC && count === 1) return true;
+  if (width > 0 && codedWidth !== width) return false;
+  if (!softwareHEVC) return !(height > 0 && codedHeight !== height);
+  const limits = threadedHEVC ? THREADED_HEVC_LIMITS : SOFTWARE_HEVC_LIMITS;
+  const padded =
+    (height === 1080 && codedHeight === 1088) || (height === 2160 && codedHeight === 2176);
+  return (
+    codec === "hevc" &&
+    width > 0 &&
+    width <= limits.max_width &&
+    height > 0 &&
+    height <= limits.max_height &&
+    (height === codedHeight || padded)
+  );
 }

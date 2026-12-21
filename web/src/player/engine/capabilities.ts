@@ -1,5 +1,6 @@
 /// <reference types="@webgpu/types" />
 import { ENGINE_PCM_CODECS, FFMPEG_AUDIO_CODECS } from "./codecs";
+import { supportsVideo, withDeadline } from "./decoderProbe";
 import { isSoftwareAdapter } from "./gpuAdapter";
 import { isChromiumUserAgent } from "../utils/browser";
 
@@ -97,14 +98,6 @@ function runtimeAvailable(): boolean {
   );
 }
 
-async function supportsVideo(config: VideoDecoderConfig): Promise<boolean> {
-  try {
-    return (await VideoDecoder.isConfigSupported(config)).supported === true;
-  } catch {
-    return false;
-  }
-}
-
 async function supportsAudio(config: AudioDecoderConfig): Promise<boolean> {
   if (typeof AudioDecoder === "undefined") return false;
   try {
@@ -136,15 +129,6 @@ let hardwareAdapter = false;
 /** The HDR answer as it stands: the full check's, else whether there is a hardware adapter. */
 function hdrAnswer(): boolean {
   return presenterVerdict ?? hardwareAdapter;
-}
-
-/** `work`, or `fallback()` once `ms` pass first. */
-function withDeadline<T>(work: Promise<T>, ms: number, fallback: () => T): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const deadline = new Promise<T>((resolve) => {
-    timer = setTimeout(() => resolve(fallback()), ms);
-  });
-  return Promise.race([work, deadline]).finally(() => clearTimeout(timer));
 }
 
 /**

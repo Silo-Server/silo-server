@@ -1,6 +1,9 @@
 /** How the engine must interpret decoded video samples. */
 export type EngineTransfer = "sdr" | "pq" | "hlg";
 
+/** What the page can finish on the GPU for a software HEVC picture. */
+export type HEVCGPU = "planes" | "sao";
+
 /**
  * Everything the engine needs to play one `original_http` plan, resolved on
  * the page from the plan and handed to the engine as plain data.
@@ -32,6 +35,7 @@ export interface EngineSourceSpec {
     softwareHEVC?: boolean;
     /** Use the isolated, bounded thread pool for a software HEVC route. */
     threadedHEVC?: boolean;
+    hevcGPU?: HEVCGPU;
     /**
      * Drop Dolby Vision RPU and enhancement-layer NAL units before decoding,
      * so an ordinary HEVC decoder sees only the base layer.

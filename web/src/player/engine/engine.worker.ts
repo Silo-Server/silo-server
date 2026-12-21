@@ -25,13 +25,15 @@ import {
   createAudioDecoder,
   createAudioMixer,
   readAudioFacts,
+  matchesVideoTrack,
   serverVideoCodec,
   toBytes,
   type AudioDecoderAdapter,
   type AudioFacts,
   type DecodedAudio,
 } from "./decoderAdapters";
-import { isFFmpegAudioCodec, SOFTWARE_HEVC_LIMITS, THREADED_HEVC_LIMITS } from "./codecs";
+import { isFFmpegAudioCodec } from "./codecs";
+import { supportedVideoConfig } from "./decoderProbe";
 import { avcLengthSize } from "./h264";
 import { type HevcPreparation, prepareHevcAccessUnit, prepareHevcTrack } from "./hevc";
 import { createMeteredFetch } from "./mediaFetch";
@@ -143,6 +145,13 @@ const metered = createMeteredFetch(post);
 function fail(run: number | null, error: unknown, fallback: string): void {
   if (run !== null && run !== generation) return;
   const classification = error instanceof EngineFailure ? error.classification : fallback;
+  if (
+    classification === ENGINE_FAILURES.videoDecode &&
+    videoConfig?.hardwareAcceleration === "prefer-hardware"
+  ) {
+    // Leave decoder selection to the browser on the page's bounded restart.
+    videoConfig = { ...videoConfig, hardwareAcceleration: "no-preference" };
+  }
   const message = redactStreamUrls(
     error instanceof Error ? error.message : String(error),
     source?.url,
@@ -196,23 +205,7 @@ async function open(spec: EngineSourceSpec): Promise<void> {
   const codedHeight = await videoTrack.getCodedHeight();
   const software = spec.video.softwareHEVC;
   const { width, height, threadedHEVC } = spec.video;
-  const limits = threadedHEVC ? THREADED_HEVC_LIMITS : SOFTWARE_HEVC_LIMITS;
-  // A coding block can extend beyond the visible frame. FFmpeg verifies
-  // the cropped dimensions against the plan before returning any samples.
-  const padded =
-    software &&
-    ((height === 1080 && codedHeight === 1088) || (height === 2160 && codedHeight === 2176));
-  if (
-    videoCodec !== spec.video.codec ||
-    (software &&
-      (videoCodec !== "hevc" ||
-        width <= 0 ||
-        height <= 0 ||
-        width > limits.max_width ||
-        height > limits.max_height)) ||
-    ((software || videoTracks.length > 1) &&
-      ((width > 0 && codedWidth !== width) || (height > 0 && codedHeight !== height && !padded)))
-  ) {
+  if (!matchesVideoTrack(spec.video, videoCodec, codedWidth, codedHeight, videoTracks.length)) {
     throw new EngineFailure(
       ENGINE_FAILURES.videoUnsupported,
       "The first video track does not match the planned stream.",
@@ -285,6 +278,7 @@ async function open(spec: EngineSourceSpec): Promise<void> {
     );
   }
   softwareConfig = null;
+  videoConfig = software ? null : await supportedVideoConfig(spec.video.codec, config);
   if (software) {
     if (!description) {
       throw new EngineFailure(ENGINE_FAILURES.videoUnsupported, "Missing HEVC configuration.");
@@ -297,13 +291,12 @@ async function open(spec: EngineSourceSpec): Promise<void> {
       colorSpace: config.colorSpace,
       threaded: threadedHEVC,
     };
-  } else if (!(await VideoDecoder.isConfigSupported(config)).supported) {
+  } else if (!videoConfig) {
     throw new EngineFailure(
       ENGINE_FAILURES.videoUnsupported,
       `This browser cannot decode ${config.codec}.`,
     );
   }
-  videoConfig = config;
   h264LengthSize = videoCodec === "h264" ? avcLengthSize(description) : null;
 
   let duration = spec.durationSeconds ?? 0;
@@ -323,6 +316,7 @@ async function open(spec: EngineSourceSpec): Promise<void> {
         flip: await videoTrack.getFlip(),
         color,
         transfer,
+        bt709SDR: software && transfer === "sdr" && config.colorSpace?.transfer === "bt709",
       },
       audio: audioFacts,
     },
@@ -487,6 +481,9 @@ async function decodeSoftwareVideo(
   activeSoftwareDecoder = decoder;
   const budget = new HEVCDecodeBudget();
   let packetsWithoutOutput = 0;
+  // When switching back to Canvas2D in an audio tail, no picture may
+  // reach the playhead. Keep just the last preroll frame until we know.
+  const preroll: { frame?: VideoFrame } = {};
 
   let workSinceYield = 0;
   const deliver = async (submit: () => Iterable<SoftwareHEVCFrame>) => {
@@ -516,8 +513,11 @@ async function decodeSoftwareVideo(
         const duration =
           picture.kind === "frame" ? (picture.frame.duration ?? 0) / 1e6 : picture.planes.duration;
         budget.record(elapsed, pts);
+        preroll.frame?.close();
+        preroll.frame = undefined;
         if (pts < position && pts + duration <= position) {
-          discardSoftwareFrame(picture);
+          if (picture.kind === "frame") preroll.frame = picture.frame;
+          else discardSoftwareFrame(picture);
           continue;
         }
         if (picture.kind === "planes") {
@@ -555,8 +555,14 @@ async function decodeSoftwareVideo(
     await deliver(() => decoder.flush());
     if (run !== generation) return;
     if (!budget.produced) throw new Error("HEVC decoder produced no pictures.");
+    if (preroll.frame) {
+      post({ type: "frame", generation: run, frame: preroll.frame }, [preroll.frame]);
+      preroll.frame = undefined;
+      framesInFlight++;
+    }
     post({ type: "video-ended", generation: run });
   } finally {
+    preroll.frame?.close();
     if (activeSoftwareDecoder === decoder) {
       activeSoftwareDecoder = null;
       decoder.close();
@@ -761,7 +767,7 @@ scope.onmessage = (event: MessageEvent<PageToWorkerMessage>) => {
       };
       return;
     case "start":
-      // The first start follows the open; a later one is a seek.
+      if (softwareConfig) softwareConfig = { ...softwareConfig, hevcGPU: message.hevcGPU };
       start(message.generation, message.position, startsSeen++ > 0);
       return;
     case "frame-released":

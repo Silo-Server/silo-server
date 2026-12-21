@@ -11,7 +11,12 @@ import {
   TO_DISPLAY_P3,
   YUV_TO_RGB,
 } from "./colorMath";
+import { withDeadline } from "./decoderProbe";
 import { isSoftwareAdapter } from "./gpuAdapter";
+import { checkHEVCCanvas, tryBitmapOutput, type BitmapOutput } from "./hevcCanvas";
+import { PlaneUpload } from "./planeUpload";
+import type { SAOFilter } from "./hevcSao";
+import type { EngineTransfer, HEVCGPU } from "./source";
 import { PRESENTER_WGSL } from "./hdrShader";
 import { DEFAULT_PICTURE_COLOR, IMPORT_COLOR_TAG, type PictureColor } from "./pictureColor";
 import type { EnginePlaneFrame } from "./protocol";
@@ -484,6 +489,9 @@ export const FRAME_CHECK_RETRY_FRAMES = 30;
  * canvas while playing, a small texture while probing.
  */
 class GPUPresenter {
+  private upload?: PlaneUpload;
+  private sao?: SAOFilter;
+  private filtered?: { luma: GPUTexture; group: GPUBindGroup };
   private readonly outputMode: number;
   private readonly data = new ArrayBuffer(UNIFORM_FLOATS * 4);
   private readonly floats = new Float32Array(this.data);
@@ -509,7 +517,7 @@ class GPUPresenter {
   constructor(
     private readonly device: GPUDevice,
     private readonly pipelines: PresenterPipelines,
-    transfer: "pq" | "hlg",
+    transfer: EngineTransfer,
     private readonly color: PictureColor,
     output: CanvasOutput = "sdr",
   ) {
@@ -526,7 +534,8 @@ class GPUPresenter {
       ],
     });
     // Everything about the source that does not change from picture to picture.
-    this.uints[4] = transfer === "hlg" ? 2 : 1;
+    this.uints[4] = transfer === "sdr" ? 0 : transfer === "hlg" ? 2 : 1;
+    if (transfer === "sdr") this.upload = new PlaneUpload();
     this.floats[8] = DEFAULT_SOURCE_PEAK_NITS;
     this.outputMode = output === "sdr" ? 0 : output === "display-p3-linear" ? 2 : 1;
     this.floats.set(YUV_TO_RGB[color.matrix], 20);
@@ -572,6 +581,7 @@ class GPUPresenter {
     this.floats[10] = mode;
     this.floats[11] = picture.kind === "planes" && picture.planes.fullRange ? 1 : 0;
 
+    const encoder = this.device.createCommandEncoder();
     let pictureBindGroup: GPUBindGroup;
     let pipeline: GPURenderPipeline;
     if (picture.kind === "planes") {
@@ -583,7 +593,7 @@ class GPUPresenter {
         [...chromaOrigin(this.color.chromaSiting, subsampleX, subsampleY), subsampleX, subsampleY],
         16,
       );
-      pictureBindGroup = this.uploadPlanes(planes);
+      pictureBindGroup = this.uploadPlanes(planes, encoder);
       pipeline = this.pipelines.planes;
     } else {
       const pipelines = transfer ? this.pipelines.check : this.pipelines;
@@ -607,7 +617,6 @@ class GPUPresenter {
     }
     this.device.queue.writeBuffer(this.uniforms, 0, this.data);
 
-    const encoder = this.device.createCommandEncoder();
     const pass = encoder.beginRenderPass({
       colorAttachments: [
         {
@@ -624,16 +633,46 @@ class GPUPresenter {
     pass.draw(6);
     pass.end();
     this.device.queue.submit([encoder.finish()]);
+    this.upload?.afterSubmit();
   }
 
-  private uploadPlanes(planes: EnginePlaneFrame): GPUBindGroup {
-    const key = `${planes.width}x${planes.height}:${planes.chromaWidth}x${planes.chromaHeight}`;
+  async prepareSAO(): Promise<void> {
+    let expired = false;
+    const load = async () => {
+      const { createSAOFilter } = await import("./hevcSao");
+      if (expired || this.destroyed) return false;
+      const filter = await createSAOFilter(this.device);
+      if (this.destroyed || expired) {
+        filter.destroy();
+        return false;
+      }
+      this.upload ??= new PlaneUpload();
+      this.sao = filter;
+      return true;
+    };
+    const ready = await withDeadline(load(), 500, () => {
+      expired = true;
+      return false;
+    });
+    if (!ready) throw new Error("HEVC filter setup timed out.");
+  }
+
+  private bindPlanes(planes: GPUTexture[]): GPUBindGroup {
+    return this.device.createBindGroup({
+      layout: this.pipelines.planePictures,
+      entries: planes.map((texture, binding) => ({ binding, resource: texture.createView() })),
+    });
+  }
+
+  private uploadPlanes(planes: EnginePlaneFrame, encoder: GPUCommandEncoder): GPUBindGroup {
+    const format = planes.bitDepth === 8 ? "r8uint" : "r16uint";
+    const key = `${format}:${planes.width}x${planes.height}:${planes.chromaWidth}x${planes.chromaHeight}`;
     if (!this.planeTextures || this.planeTextures.key !== key) {
       this.destroyPlaneTextures();
       const texture = (width: number, height: number) =>
         this.device.createTexture({
           size: [width, height],
-          format: "r16uint",
+          format,
           usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
         });
       this.planeTextures = {
@@ -642,26 +681,33 @@ class GPUPresenter {
         cr: texture(planes.chromaWidth, planes.chromaHeight),
         key,
       };
-      this.planeBindGroup = this.device.createBindGroup({
-        layout: this.pipelines.planePictures,
-        entries: [
-          { binding: 0, resource: this.planeTextures.luma.createView() },
-          { binding: 1, resource: this.planeTextures.cb.createView() },
-          { binding: 2, resource: this.planeTextures.cr.createView() },
-        ],
-      });
+      const { luma, cb, cr } = this.planeTextures;
+      this.planeBindGroup = this.bindPlanes([luma, cb, cr]);
     }
-    const textures = this.planeTextures;
-    const write = (texture: GPUTexture, plane: 0 | 1 | 2, width: number, height: number) =>
-      this.device.queue.writeTexture(
-        { texture },
-        planes.buffer,
-        { offset: planes.offsets[plane], bytesPerRow: planes.strides[plane], rowsPerImage: height },
-        [width, height],
-      );
-    write(textures.luma, 0, planes.width, planes.height);
-    write(textures.cb, 1, planes.chromaWidth, planes.chromaHeight);
-    write(textures.cr, 2, planes.chromaWidth, planes.chromaHeight);
+    const { luma, cb, cr } = this.planeTextures;
+    const textures = [luma, cb, cr] as const;
+    if (!this.upload?.encode(this.device, encoder, planes, textures)) {
+      for (const [i, texture] of textures.entries()) {
+        this.device.queue.writeTexture(
+          { texture },
+          planes.buffer,
+          {
+            offset: planes.offsets[i]!,
+            bytesPerRow: planes.strides[i]!,
+            rowsPerImage: texture.height,
+          },
+          [texture.width, texture.height],
+        );
+      }
+    }
+    if (planes.sao) {
+      if (!this.sao) throw new Error("HEVC SAO filter is unavailable.");
+      const result = this.sao.encode(encoder, textures, planes.sao, planes.bitDepth);
+      if (this.filtered?.luma !== result[0]) {
+        this.filtered = { luma: result[0], group: this.bindPlanes(result) };
+      }
+      return this.filtered.group;
+    }
     return this.planeBindGroup!;
   }
 
@@ -811,6 +857,7 @@ class GPUPresenter {
   }
 
   private destroyPlaneTextures(): void {
+    this.upload?.destroy();
     this.planeTextures?.luma.destroy();
     this.planeTextures?.cb.destroy();
     this.planeTextures?.cr.destroy();
@@ -821,6 +868,8 @@ class GPUPresenter {
   destroy(): void {
     this.destroyed = true;
     this.destroyPlaneTextures();
+    this.sao?.destroy();
+    this.filtered = undefined;
     this.copied?.texture.destroy();
     this.copied = null;
     this.uniforms.destroy();
@@ -1031,6 +1080,13 @@ export interface PresenterEvents {
  * with a fresh one, within a deadline and a per-session budget.
  */
 export class WebGPURenderer implements FrameRenderer, DeviceHolder {
+  private needsSAO = false;
+  get hevcGPU(): HEVCGPU {
+    return this.needsSAO ? "sao" : "planes";
+  }
+  private restoringFilter = false;
+  private bitmap?: BitmapOutput;
+  private verifyComposition = false;
   private entry: PresenterDevice | null = null;
   private presenter: GPUPresenter | null = null;
   /** Bumped whenever a device replacement in flight stops being wanted. */
@@ -1043,10 +1099,10 @@ export class WebGPURenderer implements FrameRenderer, DeviceHolder {
   private disposed = false;
 
   private constructor(
-    private readonly canvas: HTMLCanvasElement,
-    private readonly context: GPUCanvasContext,
+    private canvas: HTMLCanvasElement,
+    private context: GPUCanvasContext,
     private readonly format: GPUTextureFormat,
-    private readonly transfer: "pq" | "hlg",
+    private readonly transfer: EngineTransfer,
     private readonly color: PictureColor,
     private readonly events: PresenterEvents,
     entry: PresenterDevice,
@@ -1056,7 +1112,7 @@ export class WebGPURenderer implements FrameRenderer, DeviceHolder {
 
   static async create(
     canvas: HTMLCanvasElement,
-    transfer: "pq" | "hlg",
+    transfer: EngineTransfer,
     color: PictureColor,
     events: PresenterEvents,
     output: "sdr" | "hdr" = "sdr",
@@ -1122,6 +1178,10 @@ export class WebGPURenderer implements FrameRenderer, DeviceHolder {
     if (info.reason === "destroyed") return;
     this.release();
     const reason = info.message || "The GPU device was lost.";
+    if (this.transfer === "sdr") {
+      this.reportFailure(reason);
+      return;
+    }
     if (this.recoveries >= MAX_DEVICE_RECOVERIES) {
       this.reportFailure(reason);
       return;
@@ -1129,6 +1189,29 @@ export class WebGPURenderer implements FrameRenderer, DeviceHolder {
     this.recoveries += 1;
     this.generation += 1;
     void this.recover(this.generation, reason);
+  }
+
+  /** Only start deferring SAO once the filter has compiled on this device. */
+  async prepareSAO(): Promise<void> {
+    const presenter = this.presenter;
+    if (!presenter) throw new Error("HEVC presenter is unavailable");
+    await presenter.prepareSAO();
+    if (presenter !== this.presenter || this.failed) throw new Error("HEVC presenter stopped");
+    this.needsSAO = true;
+  }
+
+  canComposite(): boolean {
+    const device = this.entry?.device;
+    if (!device) return false;
+    this.verifyComposition = true;
+    if (checkHEVCCanvas(device, this.context, this.canvas)) return true;
+    const bitmap = tryBitmapOutput(device, this.format);
+    if (!bitmap) return false;
+    this.context.unconfigure();
+    this.bitmap = bitmap;
+    this.canvas = bitmap.canvas;
+    this.context = bitmap.context;
+    return true;
   }
 
   /**
@@ -1171,18 +1254,35 @@ export class WebGPURenderer implements FrameRenderer, DeviceHolder {
       // A fresh device: whatever took this one down probably took the
       // page's spare with it.
       const entry = await WebGPURenderer.connect(this.context, this.format, null, isCurrent);
-      clearTimeout(deadline);
       if (!isCurrent()) {
         offer(entry);
         return;
       }
       this.hold(entry);
-      // Unless the new device was itself already lost or failed.
-      if (this.entry === entry && !this.failed) this.events.onRestored();
+      // Queued non-reference pictures still need their last filter. They
+      // must not be presented raw while a new device builds its pipelines.
+      if (this.needsSAO && this.entry === entry && !this.failed) {
+        this.restoringFilter = true;
+        await this.prepareSAO();
+        if (!isCurrent()) return;
+        this.restoringFilter = false;
+      }
+      if (this.entry !== entry || this.failed) return;
+      // A replacement driver can lose the ability to display this canvas.
+      // Check the attached route before redrawing the held picture.
+      if (
+        this.verifyComposition &&
+        !checkHEVCCanvas(entry.device, this.context, this.canvas, this.bitmap)
+      ) {
+        this.reportFailure("The replacement device could not display the HEVC picture.");
+        return;
+      }
+      this.events.onRestored();
     } catch (error) {
-      clearTimeout(deadline);
       if (!isCurrent()) return;
       this.reportFailure(`${reason} It could not be replaced: ${String(error)}`);
+    } finally {
+      clearTimeout(deadline);
     }
   }
 
@@ -1190,13 +1290,18 @@ export class WebGPURenderer implements FrameRenderer, DeviceHolder {
   draw(picture: EnginePicture, size: PictureSize, viewport: Viewport): boolean {
     const entry = this.entry;
     const presenter = this.presenter;
-    if (!entry || !presenter || this.failed || this.halted) return false;
+    if (!entry || !presenter || this.restoringFilter || this.failed || this.halted) return false;
     const { device } = entry;
     const { width, height } = sizeCanvas(
       this.canvas,
       viewport,
       device.limits.maxTextureDimension2D,
     );
+    if (this.bitmap) {
+      const { target } = this.bitmap;
+      if (target.width !== width) target.width = width;
+      if (target.height !== height) target.height = height;
+    }
     device.pushErrorScope("validation");
     try {
       presenter.draw(
@@ -1207,6 +1312,7 @@ export class WebGPURenderer implements FrameRenderer, DeviceHolder {
         width,
         height,
       );
+      this.bitmap?.present();
     } finally {
       void device.popErrorScope().then(
         (error) => {

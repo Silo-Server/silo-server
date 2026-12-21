@@ -24,6 +24,9 @@ typedef struct {
   AVPacket *packet;
   AVFrame *frame;
   int width;
+#ifdef __EMSCRIPTEN_PTHREADS__
+  int defer_sao;
+#endif
   int height;
 } HevcDecoder;
 
@@ -106,6 +109,10 @@ EMSCRIPTEN_KEEPALIVE
 int hevc_send(HevcDecoder *d, double pts_us, double duration_us) {
   d->packet->pts = (int64_t)pts_us;
   d->packet->duration = (int64_t)duration_us;
+#ifdef __EMSCRIPTEN_PTHREADS__
+  // Snapshot the choice per packet before hand-off to a frame thread.
+  d->packet->opaque = d->defer_sao ? d : NULL;
+#endif
   int ret = avcodec_send_packet(d->codec, d->packet);
   av_packet_unref(d->packet);
   return ret;
@@ -123,8 +130,31 @@ int hevc_receive(HevcDecoder *d) {
   if (!bit_depth(frame->format) || frame->width != d->width || frame->height != d->height ||
       frame->pts == AV_NOPTS_VALUE || frame->decode_error_flags || (frame->flags & AV_FRAME_FLAG_CORRUPT))
     return AVERROR_INVALIDDATA;
+#ifdef __EMSCRIPTEN_PTHREADS__
+  if (frame->opaque_ref) {
+    if (frame->opaque_ref->size < 4) return AVERROR_INVALIDDATA;
+    const int shift = frame->opaque_ref->data[0];
+    if (shift < 4 || shift > 6) return AVERROR_INVALIDDATA;
+    const int cols = (d->width + (1 << shift) - 1) >> shift;
+    const int rows = (d->height + (1 << shift) - 1) >> shift;
+    if (frame->opaque_ref->size != 4 + 24 * cols * rows) return AVERROR_INVALIDDATA;
+  }
+#endif
   return bit_depth(frame->format);
 }
+
+#ifdef __EMSCRIPTEN_PTHREADS__
+EMSCRIPTEN_KEEPALIVE
+void hevc_set_defer_sao(HevcDecoder *d, int enabled) { d->defer_sao = !!enabled; }
+EMSCRIPTEN_KEEPALIVE
+uint8_t *hevc_sao(HevcDecoder *d) {
+  return d->frame->opaque_ref ? d->frame->opaque_ref->data + 4 : NULL;
+}
+EMSCRIPTEN_KEEPALIVE
+int hevc_sao_log2_ctb_size(HevcDecoder *d) {
+  return d->frame->opaque_ref ? d->frame->opaque_ref->data[0] : 0;
+}
+#endif
 
 EMSCRIPTEN_KEEPALIVE
 int hevc_height(HevcDecoder *d) { return d->height; }

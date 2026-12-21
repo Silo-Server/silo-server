@@ -54,7 +54,7 @@ function originalPlan(overrides: {
 
 describe("resolveOriginalPlaybackRoute", () => {
   it("selects threads only for supported HEVC above the single-thread decoder's limits", () => {
-    const route = (width: number, height: number, rate: number) =>
+    const route = (width: number, height: number, rate: number, gpu = true) =>
       resolveOriginalPlaybackRoute({
         plan: originalPlan({
           source: {
@@ -69,13 +69,16 @@ describe("resolveOriginalPlaybackRoute", () => {
         }),
         streamUrl: "/file",
         native,
-        engine: { ...engine, softwareHEVC: true, threadedHEVC: true },
+        engine: { ...engine, hdr: gpu, softwareHEVC: true, threadedHEVC: true },
         audioTracks: [],
       });
     expect(route(3840, 2160, 30)).toMatchObject({
       kind: "engine",
-      source: { video: { softwareHEVC: true, threadedHEVC: true } },
+      source: { video: { softwareHEVC: true, threadedHEVC: true, hevcGPU: "sao" } },
     });
+    const noGPU = route(3840, 2160, 30, false);
+    expect(noGPU).toMatchObject({ kind: "engine", source: { video: { threadedHEVC: true } } });
+    if (noGPU.kind === "engine") expect(noGPU.source.video.hevcGPU).toBeUndefined();
     expect(route(1920, 1080, 24)).toMatchObject({
       kind: "engine",
       source: { video: { threadedHEVC: false } },

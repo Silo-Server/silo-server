@@ -1,0 +1,149 @@
+diff --git a/libavcodec/hevc/filter.c b/libavcodec/hevc/filter.c
+--- a/libavcodec/hevc/filter.c
++++ b/libavcodec/hevc/filter.c
+@@ -1,6 +1,6 @@
+ /*
+  * HEVC video decoder
+- *
++ * Modified by Silo on 2026-12-20 to keep deblocking when deferring SAO.
+  * Copyright (C) 2012 - 2013 Guillaume Martres
+  * Copyright (C) 2013 Seppo Tomperi
+  * Copyright (C) 2013 Wassim Hamidouche
+@@ -889,7 +889,7 @@
+
+     if (!skip)
+         deblocking_filter_CTB(s, l, pps, sps, x, y);
+-    if (sps->sao_enabled && !skip) {
++    if (sps->sao_enabled && !skip && !s->cur_frame->f->opaque_ref) {
+         int y_end = y >= sps->height - ctb_size;
+         if (y && x)
+             sao_filter_CTB(lc, l, s, pps, sps, x - ctb_size, y - ctb_size);
+diff --git a/libavcodec/hevc/hevcdec.c b/libavcodec/hevc/hevcdec.c
+--- a/libavcodec/hevc/hevcdec.c
++++ b/libavcodec/hevc/hevcdec.c
+@@ -1,6 +1,6 @@
+ /*
+  * HEVC video Decoder
+- *
++ * Modified by Silo on 2026-12-20 to export SAO parameters for non-reference pictures.
+  * Copyright (C) 2012 - 2013 Guillaume Martres
+  * Copyright (C) 2012 - 2013 Mickael Raulet
+  * Copyright (C) 2012 - 2013 Gildas Cocherel
+@@ -3207,6 +3207,75 @@
+     return nal_idx;
+ }
+
++// This applies to the Silo threaded decoder only.
++// The module reserves packet opaque for an opt-in set by the
++// sender and frame opaque_ref for SAO parameters. The side buffer must be
++// attached before frame threading copies references to a reordered picture.
++// An _N picture may still be referenced by a *higher* temporal layer. Only
++// defer in the highest temporal layer of an ordinary single-layer stream.
++static void prepare_deferred_sao(HEVCContext *s, const HEVCPPS *pps)
++{
++    const HEVCSPS *sps = pps->sps;
++    AVFrame *f = s->cur_frame->f;
++
++    if (!s->avctx->internal->in_pkt->opaque || f->opaque_ref ||
++        !ff_hevc_nal_is_nonref(s->nal_unit_type) ||
++        s->temporal_id + 1 != sps->max_sub_layers ||
++        s->temporal_id + 1 != s->vps->vps_max_sub_layers ||
++        s->vps->vps_max_layers != 1 || s->nuh_layer_id ||
++        s->avctx->hwaccel || s->cur_frame->needs_fg ||
++        s->avctx->skip_loop_filter > AVDISCARD_DEFAULT ||
++        (s->avctx->err_recognition & AV_EF_CRCCHECK) ||
++        !sps->sao_enabled || sps->chroma_format_idc != 1 ||
++        (sps->bit_depth != 8 && sps->bit_depth != 10) ||
++        !(s->sh.slice_sample_adaptive_offset_flag[0] ||
++          s->sh.slice_sample_adaptive_offset_flag[1]) ||
++        sps->pcm_enabled || pps->transquant_bypass_enable_flag ||
++        pps->tiles_enabled_flag || pps->pps_curr_pic_ref_enabled_flag ||
++        pps->log2_sao_offset_scale_luma || pps->log2_sao_offset_scale_chroma ||
++        f->crop_top || f->crop_bottom || f->crop_left || f->crop_right ||
++        sps->log2_ctb_size < 4 || sps->log2_ctb_size > 6)
++        return;
++    // Reject any other VCL NAL in this access unit. Single-slice pictures
++    // have no internal slice/tile boundaries for the edge classifier.
++    for (int i = 0, slices = 0; i < s->pkt.nb_nals; i++)
++        if (s->pkt.nals[i].type < 32 && ++slices > 1)
++            return;
++
++    // Allocation failure simply leaves SAO in libavcodec.
++    f->opaque_ref = av_buffer_allocz(4 + 24 * s->cur_frame->ctb_count);
++}
++
++static int export_deferred_sao(HEVCLayerContext *l, AVBufferRef *out)
++{
++    // Raster CTUs, Y/Cb/Cr pairs of little-endian words. The first word
++    // gives the filter and direction/band. The other holds signed offsets.
++    const HEVCSPS *sps = l->sps;
++    uint8_t *p = out->data + 4;
++    const int count = sps->ctb_width * sps->ctb_height;
++
++    if (out->size != 4 + 24 * count)
++        return AVERROR_INVALIDDATA;
++    for (int n = 0; n < count; n++) {
++        const SAOParams *sao = &l->sao[n];
++        if (l->tab_slice_address[n] != 0)
++            return AVERROR_INVALIDDATA;
++        for (int c = 0; c < 3; c++, p += 8) {
++            const int type = sao->type_idx[c];
++            if (type == SAO_NOT_APPLIED)
++                continue;
++            if (type != SAO_BAND && type != SAO_EDGE)
++                return AVERROR_INVALIDDATA;
++            p[0] = type;
++            p[1] = type == SAO_BAND ? sao->band_position[c] : sao->eo_class[c];
++            for (int i = 0; i < 4; i++)
++                p[4 + i] = sao->offset_val[c][i + 1];
++        }
++    }
++    out->data[0] = sps->log2_ctb_size;
++    return 0;
++}
++
+ static int hevc_frame_start(HEVCContext *s, HEVCLayerContext *l,
+                             unsigned nal_idx)
+ {
+@@ -3380,6 +3449,7 @@
+     }
+
+     s->cur_frame->f->pict_type = 3 - s->sh.slice_type;
++    prepare_deferred_sao(s, pps);
+
+     ret = ff_hevc_output_frames(s, s->layers_active_decode, s->layers_active_output,
+                                 sps->temporal_layer[sps->max_sub_layers - 1].num_reorder_pics,
+@@ -3489,6 +3559,9 @@
+     HEVCFrame *out = l->cur_frame;
+     const AVFilmGrainParams *fgp;
+     av_unused int ret;
++
++    if (out->f->opaque_ref)
++        return export_deferred_sao(l, out->f->opaque_ref);
+
+     if (out->needs_fg) {
+         av_assert0(out->frame_grain->buf[0]);
+diff --git a/libavcodec/hevc/refs.c b/libavcodec/hevc/refs.c
+--- a/libavcodec/hevc/refs.c
++++ b/libavcodec/hevc/refs.c
+@@ -1,6 +1,6 @@
+ /*
+  * HEVC video decoder
+- *
++ * Modified by Silo on 2026-12-20 to reject references to pictures with deferred SAO.
+  * Copyright (C) 2012 - 2013 Guillaume Martres
+  * Copyright (C) 2012 - 2013 Gildas Cocherel
+  *
+@@ -505,7 +505,12 @@
+     RefPicList *list = &rps[list_idx];
+     HEVCFrame *ref = find_ref_idx(s, l, poc, use_msb);
+
++    // Reject a malformed stream that tries to predict from an
++    // unfiltered non-reference picture.
++    if (ref && ref->f->opaque_ref)
++        return AVERROR_INVALIDDATA;
++
+     if (ref == s->cur_frame || list->nb_refs >= HEVC_MAX_REFS)
+         return AVERROR_INVALIDDATA;
+
+     if (!IS_IRAP(s) && list_idx != ST_FOLL && list_idx != LT_FOLL) {

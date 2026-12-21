@@ -1,5 +1,6 @@
 import type { PictureColor } from "./pictureColor";
-import type { EngineSourceSpec, EngineTransfer } from "./source";
+import type { EngineSourceSpec, EngineTransfer, HEVCGPU } from "./source";
+import type { SAOData } from "./hevcSao";
 
 /**
  * Classification of a read that failed after retries. Once the stream has
@@ -41,12 +42,16 @@ export interface EngineMediaInfo {
     color: PictureColor;
     /** Transfer resolved before the worker rewrites decoder color tags. */
     transfer?: EngineTransfer;
+    /** The worker verified BT.709 transfer before handing SDR to the GPU. */
+    bt709SDR?: boolean;
   };
   audio: { sampleRate: number; channels: number } | null;
 }
 
 /** Planar YUV copied out of a decoded frame for exact high-bit-depth presentation. */
 export interface EnginePlaneFrame {
+  /** Present only for deblocked pictures whose last filter runs at draw time. */
+  sao?: SAOData;
   timestamp: number;
   duration: number;
   /** Bits per sample: 8, 10 or 12. */
@@ -57,7 +62,7 @@ export interface EnginePlaneFrame {
   height: number;
   chromaWidth: number;
   chromaHeight: number;
-  /** Y, U and V, each tightly packed rows of 1 (8-bit) or 2 (10/12-bit) bytes per sample. */
+  /** Y, U and V. The GPU path may pad each row to a 256-byte boundary. */
   buffer: ArrayBuffer;
   offsets: [number, number, number];
   strides: [number, number, number];
@@ -71,7 +76,12 @@ export type PageToWorkerMessage =
       channels: number;
       sampleRate: number;
     }
-  | { type: "start"; generation: number; position: number }
+  | {
+      type: "start";
+      generation: number;
+      position: number;
+      hevcGPU?: HEVCGPU;
+    }
   | { type: "frame-released"; generation: number }
   | { type: "planes-released"; buffer: ArrayBuffer }
   | { type: "close" };

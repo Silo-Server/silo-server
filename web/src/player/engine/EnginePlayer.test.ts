@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EngineAudioOutput } from "./audioOutput";
 import { DECODER_RESTART_DELAY_MS, EnginePlayer, MAX_DECODER_RESTARTS } from "./EnginePlayer";
 import { DEFAULT_PICTURE_COLOR } from "./pictureColor";
-import { HDRPresenter, type PresenterEvents } from "./renderers";
+import { HDRPresenter, type PresenterEvents, WebGPURenderer } from "./renderers";
 
 const audioOutput = vi.hoisted(() => ({
   resumes: true,
@@ -797,6 +797,132 @@ describe("EnginePlayer", () => {
     feed(worker, 0.2, player.currentTime);
     await settle();
     expect(events.at(-1)).toBe("playing");
+    player.destroy();
+  });
+
+  it.each([0, 10])(
+    "recovers a paused HEVC original in software at %s seconds",
+    async (position) => {
+      const onFailure = vi.fn();
+      let lost!: () => void;
+      const destroy = vi.fn();
+      vi.stubGlobal("navigator", { ...navigator, gpu: {} });
+      vi.spyOn(WebGPURenderer, "create").mockImplementation(async (...args) => {
+        lost = () => args[3].onFailure("Device lost");
+        return {
+          element: args[0],
+          hevcGPU: "planes",
+          canComposite: () => true,
+          draw: vi.fn(),
+          stop: vi.fn(),
+          destroy,
+        } as unknown as WebGPURenderer;
+      });
+      const player = new EnginePlayer({
+        source: {
+          ...source,
+          video: {
+            ...source.video,
+            codec: "hevc",
+            width: 3840,
+            height: 2160,
+            softwareHEVC: true,
+            threadedHEVC: true,
+            hevcGPU: "planes",
+          },
+        },
+        surface: document.createElement("div"),
+        element,
+        volume: 1,
+        muted: false,
+        onFailure,
+      });
+      player.load();
+      const worker = FakeWorker.last!;
+      worker.emit({
+        type: "ready",
+        info: {
+          durationSeconds: 10,
+          audio: null,
+          video: {
+            codedWidth: 3840,
+            codedHeight: 2160,
+            displayWidth: 3840,
+            displayHeight: 2160,
+            rotation: 0,
+            flip: false,
+            color: { matrix: "bt709", primaries: "bt709", chromaSiting: "left" },
+            bt709SDR: true,
+          },
+        },
+      });
+      await settle();
+      const starts = () => worker.posted.filter((m) => m.type === "start");
+      expect(starts()[0]?.hevcGPU).toBe("planes");
+      if (position === 10) {
+        worker.emit({ type: "frame", generation: worker.generation, frame: fakeFrame(0) });
+        await settle();
+        player.seek(position);
+        worker.emit({ type: "video-ended", generation: worker.generation });
+        await settle();
+      }
+      const old = worker.generation;
+      lost();
+      await settle();
+      expect(destroy).toHaveBeenCalledOnce();
+      expect(worker.generation).toBe(old + 1);
+      expect(starts().at(-1)?.hevcGPU).toBeUndefined();
+      const restart = starts().at(-1)!;
+      if (position === 10) {
+        expect(restart.position).toBe(10);
+        worker.emit({ type: "frame", generation: worker.generation, frame: fakeFrame(9.96) });
+        worker.emit({ type: "video-ended", generation: worker.generation });
+      } else {
+        expect(player.decoderRecovering).toBe(true);
+        feed(worker, 1);
+      }
+      await settle();
+      expect(player.currentTime).toBe(position);
+      expect(player.decoderRecovering).toBe(false);
+      expect(player.readyState).toBe(4);
+      expect(player.paused).toBe(true);
+      expect(onFailure).not.toHaveBeenCalled();
+      player.destroy();
+    },
+  );
+
+  it("does not reopen a blank HDR canvas after the compositor check failed", async () => {
+    const ordinary = fakePresenter();
+    const onFailure = vi.fn();
+    vi.stubGlobal("navigator", { ...navigator, gpu: {} });
+    vi.spyOn(WebGPURenderer, "create").mockResolvedValue({
+      canComposite: () => false,
+      destroy: vi.fn(),
+    } as unknown as WebGPURenderer);
+    const player = new EnginePlayer({
+      source: {
+        ...source,
+        video: {
+          ...source.video,
+          codec: "hevc",
+          transfer: "pq",
+          softwareHEVC: true,
+          threadedHEVC: true,
+          hevcGPU: "sao",
+        },
+      },
+      surface: document.createElement("div"),
+      element,
+      volume: 1,
+      muted: true,
+      onFailure,
+    });
+    player.load();
+    await open(FakeWorker.last!);
+    expect(ordinary.create).not.toHaveBeenCalled();
+    expect(onFailure).toHaveBeenCalledWith(
+      expect.objectContaining({ classification: "browser_engine_presentation_failed" }),
+    );
     player.destroy();
   });
 

@@ -319,6 +319,23 @@ describe("engine worker", () => {
     return { posted, send };
   }
 
+  function waitForVideoEnd(posted: WorkerToPageMessage[], generation: number) {
+    return vi.waitFor(() => expect(posted).toContainEqual({ type: "video-ended", generation }));
+  }
+
+  it("drops the HEVC hardware preference when restarting a failed decoder", async () => {
+    file.hevc = [320, 180];
+    stubDecoder(0);
+    const configured = vi.spyOn(VideoDecoder.prototype, "configure");
+    const { posted, send } = await openWorker({ video: { ...defaultVideo, codec: "hevc" } });
+    send({ type: "start", generation: 1, position: 0 });
+    await vi.waitFor(() => expect(posted.some((m) => m.type === "error")).toBe(true));
+    expect(configured.mock.calls[0]?.[0].hardwareAcceleration).toBe("prefer-hardware");
+    send({ type: "start", generation: 2, position: 2 });
+    await waitForVideoEnd(posted, 2);
+    expect(configured.mock.lastCall?.[0].hardwareAcceleration).not.toBe("prefer-hardware");
+  });
+
   it("uses the planned first stream even when a larger secondary stream ranks higher", async () => {
     file.secondVideo = true;
     stubDecoder();
@@ -339,6 +356,17 @@ describe("engine worker", () => {
     function picture(timestamp: number, duration: number) {
       return { kind: "frame", frame: { timestamp, duration, close: vi.fn() } };
     }
+
+    it("returns only the last picture when software resumes in an audio tail", async () => {
+      const a = picture(10_000_000, 1_000_000);
+      const b = picture(11_000_000, 1_000_000);
+      openSoftware.mockResolvedValue({ decode: () => [], flush: () => [a, b], close: vi.fn() });
+      const { posted, send } = await openWorker({ video });
+      send({ type: "start", generation: 1, position: 12 });
+      await waitForVideoEnd(posted, 1);
+      expect(posted.filter((m) => m.type === "frame").map((m) => m.frame)).toEqual([b.frame]);
+      expect(a.frame.close).toHaveBeenCalledOnce();
+    });
 
     it("refuses a track whose dimensions differ from the approved plan", async () => {
       const { posted } = await openWorker({ video: { ...video, width: 300 } });
@@ -372,9 +400,7 @@ describe("engine worker", () => {
       const frames = () => posted.filter((m) => m.type === "frame");
       await vi.waitFor(() => expect(frames()).toHaveLength(6));
       send({ type: "start", generation: 2, position: 11 });
-      await vi.waitFor(() =>
-        expect(posted.some((m) => m.type === "video-ended" && m.generation === 2)).toBe(true),
-      );
+      await waitForVideoEnd(posted, 2);
       expect(close).toHaveBeenCalledOnce();
       expect(copies).toBe(6);
       expect(frames()).toHaveLength(7);
@@ -523,9 +549,7 @@ describe("engine worker", () => {
     const { posted, send } = await openWorker();
 
     send({ type: "start", generation: 1, position: 4 });
-    await vi.waitFor(() =>
-      expect(posted.some((m) => m.type === "video-ended" && m.generation === 1)).toBe(true),
-    );
+    await waitForVideoEnd(posted, 1);
     // Not walked back to the IDR at 0: the I-frame at 3 s is where decoding
     // starts. The picture at 2.5 s that follows it, even behind the one at
     // 3.5 s, references the GOP before and is never shown, so it is not
@@ -540,9 +564,7 @@ describe("engine worker", () => {
     const { posted, send } = await openWorker();
 
     send({ type: "start", generation: 2, position: 7 });
-    await vi.waitFor(() =>
-      expect(posted.some((m) => m.type === "video-ended" && m.generation === 2)).toBe(true),
-    );
+    await waitForVideoEnd(posted, 2);
     expect(posted.some((m) => m.type === "error")).toBe(false);
     expect(decoded).toEqual([
       [6, 6.5],
@@ -568,9 +590,7 @@ describe("engine worker", () => {
     const { posted, send } = await openWorker();
 
     send({ type: "start", generation: 11, position: 1 });
-    await vi.waitFor(() =>
-      expect(posted.some((m) => m.type === "video-ended" && m.generation === 11)).toBe(true),
-    );
+    await waitForVideoEnd(posted, 11);
     expect(posted.some((m) => m.type === "error")).toBe(false);
     expect(decoded).toEqual([
       [0, 0.5],
@@ -585,9 +605,7 @@ describe("engine worker", () => {
     const { posted, send } = await openWorker();
 
     send({ type: "start", generation: 8, position: 7 });
-    await vi.waitFor(() =>
-      expect(posted.some((m) => m.type === "video-ended" && m.generation === 8)).toBe(true),
-    );
+    await waitForVideoEnd(posted, 8);
     expect(posted.some((m) => m.type === "error")).toBe(false);
     expect(decoded).toEqual([[6], [3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 5.5, 7, 7.5, 8, 8.5]]);
   });
@@ -688,9 +706,7 @@ describe("engine worker", () => {
     const { posted, send } = await openWorker();
 
     send({ type: "start", generation: 5, position: 19.5 });
-    await vi.waitFor(() =>
-      expect(posted.some((m) => m.type === "video-ended" && m.generation === 5)).toBe(true),
-    );
+    await waitForVideoEnd(posted, 5);
     expect(decoded[0]?.[0]).toBe(10);
   });
 
@@ -707,9 +723,7 @@ describe("engine worker", () => {
     const { posted, send } = await openWorker();
 
     send({ type: "start", generation: 6, position: 25 });
-    await vi.waitFor(() =>
-      expect(posted.some((m) => m.type === "video-ended" && m.generation === 6)).toBe(true),
-    );
+    await waitForVideoEnd(posted, 6);
     expect(decoded[0]?.[0]).toBe(0);
   });
 
@@ -728,9 +742,7 @@ describe("engine worker", () => {
     const { posted, send } = await openWorker();
 
     send({ type: "start", generation: 7, position: 1 });
-    await vi.waitFor(() =>
-      expect(posted.some((m) => m.type === "video-ended" && m.generation === 7)).toBe(true),
-    );
+    await waitForVideoEnd(posted, 7);
     expect(posted.some((m) => m.type === "error")).toBe(false);
     expect(decoded[0]?.[0]).toBe(2);
   });
@@ -747,9 +759,7 @@ describe("engine worker", () => {
     send({ type: "start", generation: 20, position: 1 });
     await vi.waitFor(() => expect(file.held).not.toBeNull());
     send({ type: "start", generation: 21, position: 1 });
-    await vi.waitFor(() =>
-      expect(posted.some((m) => m.type === "video-ended" && m.generation === 21)).toBe(true),
-    );
+    await waitForVideoEnd(posted, 21);
     expect(file.lookupErrors).toEqual([READ_CANCELLED]);
     expect(posted.filter((m) => m.type === "error")).toEqual([]);
   });
@@ -760,15 +770,11 @@ describe("engine worker", () => {
     const { posted, send } = await openWorker({ parallelRangeUrl: "/stripe" });
 
     send({ type: "start", generation: 20, position: 1 });
-    await vi.waitFor(() =>
-      expect(posted.some((m) => m.type === "video-ended" && m.generation === 20)).toBe(true),
-    );
+    await waitForVideoEnd(posted, 20);
     const lookups = file.keyLookups.length;
     send({ type: "start", generation: 21, position: 1 });
     send({ type: "start", generation: 22, position: 1 });
-    await vi.waitFor(() =>
-      expect(posted.some((m) => m.type === "video-ended" && m.generation === 22)).toBe(true),
-    );
+    await waitForVideoEnd(posted, 22);
     expect(posted.some((m) => m.type === "video-ended" && m.generation === 21)).toBe(false);
     expect(file.keyLookups.length - lookups).toBe(1);
   });
@@ -783,9 +789,7 @@ describe("engine worker", () => {
     const { posted, send } = await openWorker(spec);
 
     send({ type: "start", generation: 30, position: 1 });
-    await vi.waitFor(() =>
-      expect(posted.some((m) => m.type === "video-ended" && m.generation === 30)).toBe(true),
-    );
+    await waitForVideoEnd(posted, 30);
     vi.spyOn(VideoDecoder.prototype, "close").mockImplementation(() => {
       throw new Error("close boom");
     });

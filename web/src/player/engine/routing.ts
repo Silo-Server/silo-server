@@ -252,6 +252,9 @@ export function resolveOriginalPlaybackRoute(input: {
         codec: videoCodec,
         softwareHEVC,
         threadedHEVC,
+        // The HDR probe exercises both presenter pipelines on a hardware
+        // adapter. The SDR renderer still checks the stream's own color tags.
+        hevcGPU: threadedHEVC && engine.hdr ? "sao" : undefined,
         width: plan.source.width ?? 0,
         height: plan.source.height ?? 0,
         transfer,

@@ -1,12 +1,13 @@
 import { SOFTWARE_HEVC_LIMITS, THREADED_HEVC_LIMITS } from "./codecs";
 import { planeBuffer } from "./planeCopy";
 import type { EnginePlaneFrame } from "./protocol";
-import type { EngineTransfer } from "./source";
+import type { EngineTransfer, HEVCGPU } from "./source";
 import type { SiloHEVCModule } from "./wasm/silo-hevc-decoder.mjs";
 import type { SiloHEVCThreadedModule } from "./wasm/silo-hevc-decoder-mt.mjs";
 
 export interface SoftwareHEVCConfig {
   threaded?: boolean;
+  hevcGPU?: HEVCGPU;
   description: Uint8Array;
   width: number;
   height: number;
@@ -137,9 +138,10 @@ export async function openSoftwareHEVC(
   ) {
     throw new Error("Unsupported HEVC decoder configuration");
   }
-  const module = config.threaded
-    ? await loadThreadedModule()
-    : await (single ??= import("./wasm/silo-hevc-decoder.mjs").then(({ default: load }) => load()));
+  const threadedModule = config.threaded ? await loadThreadedModule() : null;
+  const module =
+    threadedModule ??
+    (await (single ??= import("./wasm/silo-hevc-decoder.mjs").then(({ default: load }) => load())));
   // Multiple seeks can be waiting on the same pool startup.
   if (cancelled?.()) throw new Error("Superseded HEVC start.");
   const pointer = module._malloc(description.length);
@@ -152,6 +154,8 @@ export async function openSoftwareHEVC(
     module._free(pointer);
   }
   if (!handle) throw new Error("HEVC parameter sets are missing or unsupported");
+  const deferred = config.hevcGPU === "sao" ? threadedModule : null;
+  deferred?._hevc_set_defer_sao(handle, 1);
 
   // The drain can include the whole reorder buffer plus one picture per
   // frame thread. Yield one at a time so frame credits bound the copies.
@@ -162,7 +166,7 @@ export async function openSoftwareHEVC(
       const bitDepth = module._hevc_receive(handle);
       if (bitDepth === 0) return;
       if (bitDepth !== depth || count >= limit) throw new Error("Invalid HEVC picture");
-      yield copyPicture(module, handle, config, bitDepth);
+      yield copyPicture(module, handle, config, bitDepth, deferred);
     }
   }
 
@@ -199,36 +203,49 @@ function copyPicture(
   handle: number,
   config: SoftwareHEVCConfig,
   bitDepth: number,
+  deferred: SiloHEVCThreadedModule | null,
 ): SoftwareHEVCFrame {
   const { width, colorSpace } = config;
   const height = module._hevc_height(handle);
   const chromaWidth = Math.ceil(width / 2);
   const chromaHeight = Math.ceil(height / 2);
   const bytes = bitDepth === 10 ? 2 : 1;
-  const ySize = width * height * bytes;
-  const uvSize = chromaWidth * chromaHeight * bytes;
+  // WebGPU buffer-to-texture transfers require 256-byte row pitches.
+  const pitch = (size: number) => (config.hevcGPU ? (size + 255) & ~255 : size);
+  const yStride = pitch(width * bytes);
+  const uvStride = pitch(chromaWidth * bytes);
+  const ySize = yStride * height;
+  const uvSize = uvStride * chromaHeight;
   const offsets: [number, number, number] = [0, ySize, ySize + uvSize];
-  const strides: [number, number, number] = [
-    width * bytes,
-    chromaWidth * bytes,
-    chromaWidth * bytes,
-  ];
-  const buffer = planeBuffer(ySize + 2 * uvSize);
+  const strides: [number, number, number] = [yStride, uvStride, uvStride];
+  // Keep the small CTU grid in the same transferable buffer as the image.
+  // The AVFrame and its side data are reused on the next receive.
+  const grid = deferred?._hevc_sao(handle) ?? 0;
+  const shift = grid ? deferred!._hevc_sao_log2_ctb_size(handle) : 0;
+  if (grid && (shift < 4 || shift > 6)) throw new Error("Invalid HEVC coding tree size");
+  const ctuSize = 1 << shift;
+  const gridOffset = (ySize + 2 * uvSize + 3) & ~3;
+  const gridBytes = grid ? 24 * Math.ceil(width / ctuSize) * Math.ceil(height / ctuSize) : 0;
+  const buffer = planeBuffer(gridOffset + gridBytes);
   const target = new Uint8Array(buffer);
   const heap = module.HEAPU8;
+  if (grid) {
+    if (grid < 0 || grid + gridBytes > heap.length) throw new Error("Invalid HEVC filter grid");
+    target.set(heap.subarray(grid, grid + gridBytes), gridOffset);
+  }
   for (let i = 0; i < 3; ++i) {
     const src = module._hevc_plane(handle, i);
     const stride = module._hevc_stride(handle, i);
-    const size = strides[i]!;
+    const size = (i ? chromaWidth : width) * bytes;
     const rows = i ? chromaHeight : height;
     if (!src || stride < size || src + (rows - 1) * stride + size > heap.length)
       throw new Error("Invalid HEVC plane");
-    if (stride === size) {
+    if (stride === size && strides[i] === size) {
       target.set(heap.subarray(src, src + rows * size), offsets[i]!);
     } else {
       for (let row = 0; row < rows; ++row) {
         const start = src + row * stride;
-        target.set(heap.subarray(start, start + size), offsets[i]! + row * size);
+        target.set(heap.subarray(start, start + size), offsets[i]! + row * strides[i]!);
       }
     }
   }
@@ -236,7 +253,7 @@ function copyPicture(
   const duration = module._hevc_duration(handle);
   const range = module._hevc_range(handle);
   const fullRange = range === 0 ? colorSpace?.fullRange === true : range === 2;
-  if (config.transfer === "sdr") {
+  if (config.transfer === "sdr" && !config.hevcGPU) {
     const init = {
       format: (bitDepth === 10 ? "I420P10" : "I420") as VideoPixelFormat,
       codedWidth: width,
@@ -251,6 +268,9 @@ function copyPicture(
   return {
     kind: "planes",
     planes: {
+      sao: grid
+        ? { ctuSize, params: new Uint32Array(buffer, gridOffset, gridBytes / 4) }
+        : undefined,
       timestamp: timestamp / 1e6,
       duration: duration / 1e6,
       bitDepth,

@@ -37,8 +37,12 @@ The single-threaded and threaded modules `silo-hevc-decoder.wasm` and
 `silo-hevc-decoder-mt.wasm` in `web/src/player/engine/wasm/` and their JavaScript
 glue use the HEVC decoder from FFmpeg's `libavcodec` and `libavutil`, licensed under
 the [GNU Lesser General Public License, version 2.1 or later](https://github.com/FFmpeg/FFmpeg/blob/n8.1.3/COPYING.LGPLv2.1).
-The build uses [unmodified FFmpeg n8.1.3 source](https://github.com/FFmpeg/FFmpeg/tree/1041abdc962f4cc4f394aa8de9dc5236c0c3b9e7)
-with no GPL components. `web/wasm/hevc-decoder/build.sh` rebuilds both modules
+The build uses [FFmpeg n8.1.3 source](https://github.com/FFmpeg/FFmpeg/tree/1041abdc962f4cc4f394aa8de9dc5236c0c3b9e7)
+with no GPL components. On 2026-12-20 Silo modified the threaded decoder to
+defer sample adaptive offset filtering on eligible non-reference pictures.
+The [source patch](web/wasm/hevc-decoder/sao.patch) changes `filter.c`,
+`hevcdec.c` and `refs.c` in `libavcodec/hevc` under the same license.
+`web/wasm/hevc-decoder/build.sh` rebuilds both modules
 and links them with `web/wasm/hevc-decoder/bridge.c`. The exact source revision
 is recorded in `web/src/player/engine/wasm/silo-hevc-decoder.ffmpeg-revision`.
 
