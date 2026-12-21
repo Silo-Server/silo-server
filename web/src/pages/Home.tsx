@@ -72,18 +72,6 @@ export default function Home() {
   const cacheResetKeyRef = useRef(cacheResetKey);
 
   const [loadedSections, setLoadedSections] = useState(initialCachedSections);
-  // Rows the layout brought are cached by the time it arrives. Read them in
-  // the render that first draws the layout, not in the effect below, which
-  // runs after the browser may have painted those rows as loading and then
-  // removed the empty ones, moving every row below.
-  const [readCacheFor, setReadCacheFor] = useState(cacheResetKey);
-  if (readCacheFor !== cacheResetKey) {
-    setReadCacheFor(cacheResetKey);
-    const cachedSections = readCachedHomeSections(queryClient, layout);
-    setLoadedSections((current) =>
-      mapsHaveSameEntries(current, cachedSections) ? current : cachedSections,
-    );
-  }
   const [failedIds, setFailedIds] = useState<Set<string>>(new Set());
   const [inFlightIds, setInFlightIds] = useState<Set<string>>(new Set());
   const [completedIds, setCompletedIds] = useState<Set<string>>(() =>
@@ -95,6 +83,24 @@ export default function Home() {
   const [shownCounts, setShownCounts] = useState<ReadonlyMap<string, number>>(() =>
     cachedShownCounts(queryClient, layout),
   );
+  // Rows the layout brought are cached by the time it arrives. Read them, with
+  // the cards each showed, in the render that first draws the layout, not in
+  // the effect below, which runs after the browser may have painted those
+  // rows as loading and then removed the empty ones, moving every row below.
+  const [readCacheFor, setReadCacheFor] = useState(cacheResetKey);
+  if (readCacheFor !== cacheResetKey) {
+    setReadCacheFor(cacheResetKey);
+    const cachedSections = readCachedHomeSections(queryClient, layout);
+    setLoadedSections((current) =>
+      mapsHaveSameEntries(current, cachedSections) ? current : cachedSections,
+    );
+    const cachedCounts = cachedShownCounts(queryClient, layout);
+    setShownCounts((current) => {
+      let next = current;
+      for (const [sectionId, shown] of cachedCounts) next = withShownCount(next, sectionId, shown);
+      return next;
+    });
+  }
   // Every reset below starts a new load generation. A request only reports
   // back into the generation that started it.
   const loadGenerationRef = useRef(0);
