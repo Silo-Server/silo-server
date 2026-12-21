@@ -11,12 +11,10 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-// The editor fields a probe or save error can point at, and the Sonarr and
-// Radarr plugin's capability sub-id.
+// The editor fields a probe or save error can point at.
 const (
-	fieldBaseURL    = "base_url"
-	fieldAPIKey     = "api_key_ref"
-	arrCapabilityID = "arr"
+	fieldBaseURL = "base_url"
+	fieldKeyRef  = "api_key_ref"
 )
 
 // Host-written messages for a request server the editor cannot use. The
@@ -27,7 +25,6 @@ const (
 	integrationAddressMessage = "Enter the server's address, like http://192.168.1.10:8989."
 	integrationKeyMissing     = "Enter the server's API key."
 	integrationKeyRejected    = "The server rejected this API key."
-	integrationNotArr         = "That address answered, but not as Sonarr or Radarr. Check the URL, including a URL base such as /sonarr."
 	integrationNotService     = "That address answered, but not as the expected server. Check the URL, including any URL base."
 	integrationHTTPNotHTTPS   = "That port serves http, not https."
 	integrationRefused        = "Nothing answered at that address. Check the host and port."
@@ -133,7 +130,7 @@ var integrationHTTPStatus = regexp.MustCompile(`\bHTTP (\d{3})\b`)
 // a form error. Anything else is matched against the plugin's transport text
 // and answered with a fixed host sentence: a field error for a bad address or
 // key, or an unreachable error with a detail.
-func classifyIntegrationError(err error, capabilityID string) error {
+func classifyIntegrationError(err error) error {
 	if err == nil {
 		return nil
 	}
@@ -180,33 +177,25 @@ func classifyIntegrationError(err error, capabilityID string) error {
 	fieldError := func(field, text string) error {
 		return probeValidation(&ValidationError{FieldErrors: map[string]string{field: text}})
 	}
-	notTheService := func() error {
-		if strings.TrimSpace(capabilityID) == arrCapabilityID {
-			return fieldError(fieldBaseURL, integrationNotArr)
-		}
-		return fieldError(fieldBaseURL, integrationNotService)
-	}
 	if match := integrationHTTPStatus.FindStringSubmatch(message); match != nil {
 		switch match[1] {
 		case "401", "403":
-			return fieldError(fieldAPIKey, integrationKeyRejected)
+			return fieldError(fieldKeyRef, integrationKeyRejected)
 		case "404":
-			return notTheService()
+			return fieldError(fieldBaseURL, integrationNotService)
 		}
 	}
 	switch {
-	// A web page where the API should be: Sonarr and Radarr serve their UI
-	// for any unknown path, so a missing URL base answers HTML, not JSON. A
-	// truncated or oddly shaped JSON body is not this.
+	// A missing URL base can return HTML where the API expects JSON.
 	case strings.Contains(lower, "decode response") && strings.Contains(lower, "invalid character '<'"):
-		return notTheService()
+		return fieldError(fieldBaseURL, integrationNotService)
 	case strings.Contains(lower, "server gave http response to https client"):
 		return fieldError(fieldBaseURL, integrationHTTPNotHTTPS)
 	case strings.Contains(lower, "unsupported protocol scheme"),
 		strings.Contains(lower, "base url is required"):
 		return fieldError(fieldBaseURL, integrationAddressMessage)
 	case strings.Contains(lower, "api key is required"):
-		return fieldError(fieldAPIKey, integrationKeyMissing)
+		return fieldError(fieldKeyRef, integrationKeyMissing)
 	}
 
 	detail := ""

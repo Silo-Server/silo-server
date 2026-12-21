@@ -22,6 +22,7 @@ type RequestRouterProvider interface {
 
 // ResolvedRouterConnection is a connection with plaintext credentials + parsed config.
 type ResolvedRouterConnection struct {
+	legacy  legacyConnection
 	ID      string
 	BaseURL string
 	APIKey  string

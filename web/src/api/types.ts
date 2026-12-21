@@ -2168,7 +2168,85 @@ export interface DiscoverBrowseResponse {
   results: RequestMediaResult[];
 }
 
-export interface CreateMediaRequestInput {
+export type RequestVersion = "standard" | "uhd" | "both";
+
+export interface RequestCopyProfile {
+  version: "standard" | "uhd";
+  editable: boolean;
+  label?: string;
+  selected_by?: "requester" | "approver";
+}
+
+export interface RequestVersionOffer {
+  available_seasons?: number[];
+  profiles?: RequestCopyProfile[];
+  version: RequestVersion;
+  offer: string;
+  requires_approval: boolean;
+  includes?: string[];
+  options: RequestOption[];
+}
+
+/** The result ID is opaque. Only the label and companion labels are display text. */
+export type RequestResultOffer = V2Components["schemas"]["RequestResultOffer"];
+
+export interface RequestSelection {
+  id: string;
+  version: RequestVersion | "automatic";
+  result_labels?: string[];
+  status: string;
+  seasons?: number[];
+  requested_by_viewer: boolean;
+  following: boolean;
+  can_cancel: boolean;
+}
+
+export interface RequestOptionOffer {
+  upgrade?: boolean;
+  selections?: RequestSelection[];
+  profiles?: RequestCopyProfile[];
+  automatic_unavailable?: boolean;
+  versions?: RequestVersionOffer[];
+  result_offers?: RequestResultOffer[];
+  result_labels?: string[];
+  requested_version?: RequestVersion;
+  included_versions?: string[];
+  /** Snapshot the approver is confirming, including read-only selections. */
+  saved?: RequestOptionChoice[];
+  review_required?: boolean;
+  requester_reselection_required?: boolean;
+  offer: string;
+  options: RequestOption[];
+}
+
+export interface RequestOption {
+  single_profile?: boolean;
+  version?: "standard" | "uhd";
+  /** Opaque and scoped to one destination within this offer. */
+  key: string;
+  label: string;
+  destination?: string;
+  default?: string;
+  choices: { value: string; label: string }[];
+}
+
+export interface RequestOptionsToSend {
+  intent?: { version: 1; selection: RequestVersion; offer: string };
+  result_intent?: V2Components["schemas"]["RequestResultIntent"];
+  options: Record<string, string>;
+  options_offer: string;
+}
+
+export interface RequestOptionChoice {
+  quality_profile?: boolean;
+  version?: "standard" | "uhd";
+  label: string;
+  value_label: string;
+  destination?: string;
+  by_admin?: boolean;
+}
+
+export interface CreateMediaRequestInput extends Partial<RequestOptionsToSend> {
   media_type: RequestMediaType;
   tmdb_id: number;
   tvdb_id?: number;
@@ -2184,6 +2262,9 @@ export interface CreateMediaRequestInput {
 
 /** The download server details (integration_*, instance_name, route_name, external_*, last_error) reach admins only. */
 export interface RequestTarget {
+  can_close?: boolean;
+  attempt?: number;
+  closed?: boolean;
   id: number;
   request_id: string;
   integration_id?: string;
@@ -2191,7 +2272,14 @@ export interface RequestTarget {
   instance_name?: string;
   /** The routing rule that sent this target to its server, as named when it was sent. */
   route_name?: string;
-  quality: "1080p" | "2160p";
+  quality: "" | "1080p" | "2160p";
+  variant?: string;
+  /** Admin only. Absent for legacy targets and scoped monitoring. */
+  dispatch?: string;
+  /** Delivery of this version does not block the rest of the request. */
+  optional?: boolean;
+  /** Per-copy catalog match on legacy requests with more than one target. */
+  library_verified?: boolean;
   is_anime: boolean;
   external_id?: string;
   external_status?: string;
@@ -2204,6 +2292,13 @@ export interface RequestTarget {
 
 /** integration_kind, external_id, external_status and last_error reach admins only. */
 export interface MediaRequest {
+  result_labels?: string[];
+  requested_version?: RequestVersion;
+  included_versions?: string[];
+  options?: RequestOptionChoice[];
+  can_withdraw_prepared?: boolean;
+  can_retry_required?: boolean;
+  can_close?: boolean;
   id: string;
   provider: string;
   media_type: RequestMediaType;
@@ -2256,7 +2351,11 @@ export interface RequestFeatureStatus {
   requests_enabled: boolean;
 }
 
+export type RequestVersionRule = V2Components["schemas"]["RequestVersionRule"];
+export type RequestVersionPolicy = V2Components["schemas"]["RequestVersionPolicy"];
+
 export interface RequestSettings {
+  version_policy?: RequestVersionPolicy;
   /** Validator captured when this editor representation was loaded. */
   etag?: string;
   requests_enabled: boolean;
@@ -2274,6 +2373,7 @@ export interface RequestSettings {
 }
 
 export interface RequestUserLimit {
+  version_policy?: RequestVersionPolicy;
   /** Validator captured when this editor representation was loaded. */
   etag?: string;
   user_id: number;
@@ -2284,7 +2384,12 @@ export interface RequestUserLimit {
   updated_at?: string;
 }
 
+export type RequestProfilePolicy = V2Components["schemas"]["RequestProfilePolicy"];
+
 export interface RequestIntegration {
+  profile_policies?: Record<string, RequestProfilePolicy>;
+  /** Missing keys stay locked. An empty map explicitly clears all permissions. */
+  request_options?: Record<string, string>;
   /** Validator captured when this editor representation was loaded. */
   etag?: string;
   id: string;
@@ -2293,9 +2398,8 @@ export interface RequestIntegration {
   base_url: string;
   api_key_ref?: string;
   has_api_key?: boolean;
-  // Two-tier plugin-driven connection model. Generic fields above are owned by
-  // the host; the arr-specific config now lives in plugin_config. Optional for
-  // backward-compatible reads of legacy rows that predate the refactor.
+  /** Stored provider identity, including when the installation is absent. */
+  plugin_id?: string;
   capability_id?: string;
   installation_id?: number;
   supported_media_types?: string[];
@@ -4125,7 +4229,12 @@ export interface PluginCapability {
   /** A scheduled_task.v1 capability: its manifest default schedule, when the server can run it. */
   default_schedule?: TriggerConfig;
   /** A request_router.v1 capability: the request server fields its plugin can do without. */
-  request_router?: { api_key_optional: boolean; base_url_optional: boolean };
+  request_router?: {
+    api_key_optional: boolean;
+    base_url_optional: boolean;
+    fulfillment_revision?: number;
+    supports_results?: boolean;
+  };
 }
 
 export interface PluginRoute {

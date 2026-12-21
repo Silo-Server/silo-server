@@ -1,3 +1,5 @@
+import { useVersionLabel } from "@/hooks/useVersionLabel";
+import { RequestedVersion } from "@/components/RequestVersion";
 import { RequestAppAttribution } from "@/components/RequestAppAttribution";
 import { useMemo, useState } from "react";
 import { Navigate, useSearchParams } from "react-router";
@@ -8,6 +10,16 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import LibraryItemLink from "@/components/LibraryItemLink";
 import MediaCarousel from "@/components/MediaCarousel";
 import { RequestDownloadProgress } from "@/components/RequestDownloadProgress";
+import { RequestOptionsDialog } from "@/components/RequestOptionsDialog";
+import { useRequestOptionPrompt } from "@/hooks/useRequestOptionPrompt";
+import { listPendingRequestOptionsV2 } from "@/api/v2/requests";
+import {
+  canEditRequestOptions,
+  requestActionTitle,
+  requestOptionSummary,
+} from "@/lib/requestOptions";
+import { useAuth } from "@/hooks/useAuth";
+import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import RequestPosterCard from "@/components/RequestPosterCard";
 import { RequestStatusBadge } from "@/components/RequestStatusBadge";
 import SearchBar from "@/components/SearchBar";
@@ -25,6 +37,8 @@ import {
   useMyMediaRequests,
   useRemoveFailedMediaRequest,
   useRequestDiscovery,
+  useRequestFeatureStatus,
+  useUpdatePendingRequestOptions,
 } from "@/hooks/queries/useRequests";
 import { useProfileRequestsAllowed } from "@/hooks/useCanRequest";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
@@ -324,7 +338,26 @@ function YoursTab({
   onBrowse?: () => void;
 }) {
   const t = useT();
-  const cancelRequest = useCancelMediaRequest();
+  const { user } = useAuth();
+  const { profile } = useCurrentProfile();
+  const status = useRequestFeatureStatus({ enabled: !!onBrowse });
+  const editable = onBrowse && status.data?.allowed && status.data.request_options_supported;
+  const edit = useRequestOptionPrompt();
+  const update = useUpdatePendingRequestOptions();
+  function editOptions(request: MediaRequest) {
+    void edit.start({
+      title: requestActionTitle(request),
+      edit: true,
+      load: (signal) => listPendingRequestOptionsV2(request.id, signal),
+      send: async (chosen) => {
+        if (chosen) await update.mutateAsync({ id: request.id, chosen });
+      },
+    });
+  }
+  const versionLabel = useVersionLabel();
+  const cancelRequest = useCancelMediaRequest(
+    status.data?.request_selections_supported ? "selection" : "request",
+  );
   const [cancelTarget, setCancelTarget] = useState<MediaRequest | null>(null);
   const cancellingID = cancelRequest.isPending ? cancelRequest.variables : undefined;
   const removeRequest = useRemoveFailedMediaRequest();
@@ -388,8 +421,16 @@ function YoursTab({
                     linkTitle={onBrowse !== undefined}
                     // Every request on this tab is the account's own.
                     onCancel={
-                      canCancelOwnRequest(request) ? () => setCancelTarget(request) : undefined
+                      canCancelOwnRequest(request, profile?.id)
+                        ? () => setCancelTarget(request)
+                        : undefined
                     }
+                    onEdit={
+                      editable && canEditRequestOptions(request, user?.id, profile?.id)
+                        ? () => editOptions(request)
+                        : undefined
+                    }
+                    isEditing={edit.busy}
                     isCancelling={cancellingID === request.id}
                     onRemove={
                       canRemoveOwnRequest(request) ? () => setRemoveTarget(request) : undefined
@@ -414,8 +455,14 @@ function YoursTab({
         <StatusHelp />
       </div>
       {body}
+      <RequestOptionsDialog {...edit} />
       <CancelRequestDialog
-        title={cancelTarget?.title ?? ""}
+        title={[
+          cancelTarget && requestActionTitle(cancelTarget, versionLabel),
+          cancelTarget?.seasons?.length ? formatSeasonList(cancelTarget.seasons) : undefined,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
         open={cancelTarget !== null}
         onOpenChange={(open) => {
           if (!open) setCancelTarget(null);
@@ -431,7 +478,9 @@ function YoursTab({
           if (!open) setRemoveTarget(null);
         }}
         title={t("web.requests.remove.title")}
-        description={t("web.requests.remove.description", { title: removeTarget?.title ?? "" })}
+        description={t("web.requests.remove.description", {
+          title: removeTarget ? requestActionTitle(removeTarget) : "",
+        })}
         confirmLabel={t("web.requests.remove.action")}
         cancelLabel={t("web.requests.cancel.keep")}
         variant="destructive"
@@ -447,6 +496,8 @@ function YoursTab({
 function RequestRow({
   request,
   linkTitle,
+  onEdit,
+  isEditing,
   onCancel,
   isCancelling,
   onRemove,
@@ -455,6 +506,8 @@ function RequestRow({
   request: MediaRequest;
   /** Links the poster and title to the title's page. */
   linkTitle: boolean;
+  onEdit?: () => void;
+  isEditing: boolean;
   /** Offered only while the request can still be withdrawn. */
   onCancel?: () => void;
   isCancelling: boolean;
@@ -464,6 +517,7 @@ function RequestRow({
 }) {
   const t = useT();
   const state = requestDisplayState(request.status, request.outcome, request.state);
+  const title = requestActionTitle(request);
   const href = requestDetailHref(request.media_type, request.tmdb_id);
   const poster = tmdbImageURL(request.poster_path, "w154");
   const MediaIcon = request.media_type === "series" ? Tv : Film;
@@ -519,6 +573,12 @@ function RequestRow({
             {state ? <RequestStatusBadge state={state} /> : null}
           </div>
           <p className="text-muted-foreground text-xs">{details.join(" · ")}</p>
+          <RequestedVersion request={request} compact />
+          {request.options?.length ? (
+            <p className="text-muted-foreground text-xs wrap-anywhere">
+              {requestOptionSummary(request.options)}
+            </p>
+          ) : null}
           <RequestAppAttribution name={request.requested_by_app} />
           {request.download ? (
             <RequestDownloadProgress
@@ -559,8 +619,8 @@ function RequestRow({
           ) : null}
         </div>
 
-        {onCancel || onRemove || request.library_content_id ? (
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
+        {onEdit || onCancel || onRemove || request.library_content_id ? (
+          <div className="flex flex-wrap items-center gap-2 sm:max-w-[50%] sm:shrink-0 sm:justify-end">
             {request.library_content_id ? (
               <Button asChild variant="outline" size="sm">
                 <LibraryItemLink
@@ -573,14 +633,26 @@ function RequestRow({
                 </LibraryItemLink>
               </Button>
             ) : null}
+            {onEdit ? (
+              <Button
+                variant="outline"
+                size="sm"
+                type="button"
+                disabled={isEditing || isCancelling}
+                onClick={onEdit}
+                aria-label={t("web.requests.options.editFor", { title })}
+              >
+                {t("web.requests.options.edit")}
+              </Button>
+            ) : null}
             {onCancel ? (
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 onClick={onCancel}
-                disabled={isCancelling}
-                aria-label={t("web.requests.cancel.actionFor", { title: request.title })}
+                disabled={isCancelling || isEditing}
+                aria-label={t("web.requests.cancel.actionFor", { title })}
               >
                 {t("web.requests.cancel.action")}
               </Button>
@@ -592,7 +664,7 @@ function RequestRow({
                 size="sm"
                 onClick={onRemove}
                 disabled={isRemoving}
-                aria-label={t("web.requests.remove.actionFor", { title: request.title })}
+                aria-label={t("web.requests.remove.actionFor", { title })}
               >
                 {t("web.requests.remove.action")}
               </Button>

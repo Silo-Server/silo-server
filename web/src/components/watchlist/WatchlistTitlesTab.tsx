@@ -7,6 +7,7 @@ import ViewTransitionLink from "@/components/ViewTransitionLink";
 import WatchlistTitleCard from "@/components/watchlist/WatchlistTitleCard";
 import { useOverlayPrefs } from "@/hooks/useOverlayPrefs";
 import { useAppLanguage, useT } from "@/i18n";
+import { RequestOptionsDialog } from "@/components/RequestOptionsDialog";
 import { useSubmitMediaRequest } from "@/hooks/useSubmitMediaRequest";
 import { useWatchlistTitleToggle } from "@/hooks/useWatchlistTitleToggle";
 import { cardGridClasses } from "@/lib/uiCustomization";
@@ -41,7 +42,7 @@ export default function WatchlistTitlesTab({
   // The status text is built by a plain helper, so a language change rebuilds it.
   const language = useAppLanguage();
   const { prefs: overlayPrefs } = useOverlayPrefs();
-  const { submit, isSubmitting } = useSubmitMediaRequest();
+  const { submit, isSubmitting, options } = useSubmitMediaRequest();
   const watchlist = useWatchlistTitleToggle();
   const entries = useMemo(() => {
     const now = new Date();
@@ -97,6 +98,7 @@ export default function WatchlistTitlesTab({
 
   return (
     <div className="space-y-6">
+      <RequestOptionsDialog {...options} />
       <section className="surface-panel flex flex-col gap-2 rounded-2xl border-0 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
         <p className="text-muted-foreground text-sm">{watchlistTitlesHint(watchlistRequests)}</p>
         <ViewTransitionLink

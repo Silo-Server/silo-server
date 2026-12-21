@@ -896,6 +896,13 @@ func main() {
 		return
 	}
 
+	if len(os.Args) > 1 && os.Args[1] == "request-plans" {
+		if err := runRequestPlansCommand(context.Background(), os.Args[2:], os.Stdout); err != nil {
+			log.Fatalf("request-plans: %v", err)
+		}
+		return
+	}
+
 	if len(os.Args) > 1 && os.Args[1] == "plugins" {
 		if err := runPluginRecoveryCommand(context.Background(), os.Args[2:], os.Stdout); err != nil {
 			log.Fatalf("plugins: %v", err)
@@ -3955,6 +3962,8 @@ func main() {
 		requestReconcileSvc.SetGroupPolicyProvider(accessGroupStore)
 		if userStoreProvider != nil {
 			userRepo := auth.NewUserRepository(deps.DB)
+			requestReconcileSvc.SetUserRepository(userRepo)
+			requestReconcileSvc.SetProfileStores(userStoreProvider)
 			profileTokens := access.NewProfileTokenService(cfg.Auth.JWTSecret, 0)
 			reconcileResolver := newViewerResolver(userRepo, profileTokens)
 			requestReconcileSvc.SetEntitlementResolver(scopeEntitlementResolver{resolver: reconcileResolver})

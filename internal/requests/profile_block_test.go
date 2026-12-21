@@ -199,6 +199,43 @@ func TestBlockedProfileKeepsItsRequestList(t *testing.T) {
 	}
 }
 
+func TestMaturityLimitedRequestHistory(t *testing.T) {
+	for name, profile := range map[string]*userstore.Profile{
+		"rating":       {ID: "kid", MaxContentRating: "PG"},
+		"advisory age": {ID: "kid", MaxAdvisoryAge: 12},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := t.Context()
+			store := newFakeStore()
+			service := newProfileBlockService(store)
+			service.SetProfileStores(profileBlockStores{profiles: map[string]*userstore.Profile{"kid": profile}})
+			own := &Request{ID: "own", RequestedByUserID: 1, RequestedByProfileID: "kid", Status: StatusPending, Outcome: OutcomeActive}
+			other := &Request{ID: "other", RequestedByUserID: 1, RequestedByProfileID: "parent", Status: StatusFailed, Outcome: OutcomeFailed}
+			store.requests[own.ID], store.requests[other.ID] = own, other
+			store.mine = []*Request{other, own}
+			list, err := service.ListMine(ctx, kidViewer, ListFilter{RequestedByProfileID: "parent"})
+			if err != nil || len(list) != 1 || list[0].ID != own.ID {
+				t.Fatalf("ListMine returned %v, %v; want only own request", list, err)
+			}
+			if allowed, err := service.RequestCapabilityAllowed(ctx, kidViewer); err != nil || !allowed {
+				t.Fatalf("maturity limit disabled requests: allowed=%v err=%v", allowed, err)
+			}
+			if _, err := service.GetRequest(ctx, kidViewer, other.ID); !errors.Is(err, ErrForbidden) {
+				t.Errorf("read sibling request: %v, want forbidden", err)
+			}
+			if err := service.RemoveFailed(ctx, kidViewer, other.ID); !errors.Is(err, ErrForbidden) {
+				t.Errorf("remove sibling failure: %v, want forbidden", err)
+			}
+			if _, err := service.GetRequest(ctx, Viewer{UserID: 2, IsAdmin: true}, other.ID); err != nil {
+				t.Errorf("admin read: %v", err)
+			}
+			if _, err := service.Cancel(ctx, kidViewer, own.ID, ""); err != nil {
+				t.Errorf("withdraw own request: %v", err)
+			}
+		})
+	}
+}
+
 // A profile that no longer exists fails closed, and a store error is
 // reported rather than read as allowed.
 func TestProfileBlockFailsClosed(t *testing.T) {

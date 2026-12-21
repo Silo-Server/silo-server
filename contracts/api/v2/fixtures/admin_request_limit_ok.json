@@ -1,4 +1,5 @@
 {
+  "version_policy": {},
   "user_id": "2",
   "limit_mode": "inherit",
   "max_requests": null,

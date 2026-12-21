@@ -667,9 +667,11 @@ resolver (`TestPluginContentMountsAllReachTheContentHandler`,
 - reading the catalog, home, libraries, collections and recommendations,
   fetching missing trailers and refreshing cast and crew using the server's
   normal provider settings, limits and cooldowns
-- discovering titles, making requests under the account's usual quotas and
-  approval rules, and tracking request status. The server records the
-  installation and approved name on the request
+- discovering titles, requesting them with automatic settings under the
+  account's quotas and approval rules, and tracking request status. The
+  server records the installation and approved name on the request.
+  The app can cancel an unsent request through `cancelRequest` only if
+  the same installation made it for the same account and profile
 - reading subtitles and preferences, searching providers, downloading
   subtitles and uploading permitted subtitles under normal quotas
 - creating and editing the active profile's personal collections, including
@@ -774,7 +776,8 @@ stream its ticket names, which is its own.
   refreshes, metadata translation and delegated catalog edits, including
   marker changes
 - home row overrides, onboarding, muting a notification series, removing
-  failed requests, following or unfollowing titles, and watch-provider and
+  failed requests, following or unfollowing titles, choosing request versions
+  or settings, editing individual selections, and watch-provider and
   history-import connections and runs; the profile export; the library and
   administration job reads; the account's sign-in identity list, denying a
   device sign-in, the personal API key scopes, the plugin launch cookie, the

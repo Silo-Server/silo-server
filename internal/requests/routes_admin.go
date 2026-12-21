@@ -10,8 +10,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/Silo-Server/silo-server/internal/idgen"
 	"github.com/Silo-Server/silo-server/internal/metadata/showstatus"
 	"github.com/Silo-Server/silo-server/internal/metadata/tmdb"
@@ -27,6 +25,8 @@ import (
 // route list a small bounded collection.
 const maxRoutesPerMediaType = 100
 
+const previewRequestID = "preview"
+
 // FallbackRouteID is the ID of a media type's fallback route.
 func FallbackRouteID(mediaType MediaType) string { return "fallback-" + string(mediaType) }
 
@@ -37,13 +37,6 @@ const (
 	fieldUHD = "uhd"
 )
 
-// routingOwnedConfigKeys are the plugin config keys routing sets itself; a
-// route cannot override them.
-var routingOwnedConfigKeys = []string{
-	configServiceKind, configIsDefault, configIsDefault4K, configIs4K,
-	configAnimeEnabled, "anime_root_folder", "anime_quality_profile_id", "anime_tags",
-}
-
 var (
 	languageCode = regexp.MustCompile(`^[a-z]{2,3}$`)
 	countryCode  = regexp.MustCompile(`^[A-Z]{2}$`)
@@ -51,8 +44,10 @@ var (
 
 // RoutePreview is how the routes would send one title right now.
 type RoutePreview struct {
-	Facts RoutingFacts
-	Tiers []RoutePreviewTier
+	Omissions []PlanOmission
+	Jobs      []Target
+	Facts     RoutingFacts
+	Tiers     []RoutePreviewTier
 	// Rules explains the decision: every route of the media type in
 	// evaluation order, the conditions it failed, and what it did per tier.
 	Rules []RouteTrace
@@ -159,6 +154,7 @@ func (s *Service) CreateRoute(ctx context.Context, viewer Viewer, route Route) (
 	}
 	route.ID = id
 	route.IsFallback = false
+	route.resolveProfilePolicies(nil)
 	if err := s.validateRoute(ctx, &route); err != nil {
 		return nil, err
 	}
@@ -176,7 +172,7 @@ func (s *Service) CreateRoute(ctx context.Context, viewer Viewer, route Route) (
 			continue
 		}
 		if existing.IsFallback {
-			fallbackReady = existing.HD.IntegrationID != ""
+			fallbackReady = existing.HD.IntegrationID != "" || len(existing.Actions) > 0
 			continue
 		}
 		rules++
@@ -215,6 +211,7 @@ func (s *Service) UpdateRouteConditional(ctx context.Context, viewer Viewer, rou
 		route.MediaType = current.MediaType
 		route.Position = current.Position
 	}
+	route.resolveProfilePolicies(current)
 	if err := s.validateRoute(ctx, &route); err != nil {
 		return nil, err
 	}
@@ -314,6 +311,23 @@ func (s *Service) PreviewRoute(ctx context.Context, viewer Viewer, mediaType Med
 	qualities := []Quality{Quality1080p, Quality2160p}
 	decisions, traces := traceRoutes(routes, req, qualities)
 	preview := &RoutePreview{Facts: req.RoutingFacts, Rules: traces}
+	req.IsAnime = req.RoutingFacts.Anime
+	req.Title = detail.Title
+	req.ID = previewRequestID
+	if detail.TVDBID > 0 {
+		req.TVDBID = &detail.TVDBID
+	}
+	preview.Jobs, err = s.previewActiveOrders(ctx, req, fc, routes)
+	if err != nil {
+		return nil, err
+	}
+	for _, job := range preview.Jobs {
+		var frozen plannedJob
+		if err := json.Unmarshal(job.Job, &frozen); err != nil {
+			return nil, err
+		}
+		preview.Omissions = append(preview.Omissions, frozen.Omissions...)
+	}
 	for _, q := range qualities {
 		tier := RoutePreviewTier{Quality: q}
 		decision, ok := decisions[q]
@@ -357,6 +371,24 @@ func (s *Service) PreviewRoute(ctx context.Context, viewer Viewer, mediaType Med
 	return preview, nil
 }
 
+// A preview reports effective execution. A router may support planning
+// while this media type is still using the legacy protocol.
+func (s *Service) previewActiveOrders(ctx context.Context, req Request, fc *fulfillContext, routes []Route) ([]Target, error) {
+	if fc.activation.plansActive(req.MediaType) {
+		jobs, planned, err := s.planOrders(ctx, req, fc)
+		if errors.Is(err, errStaleOptions) {
+			return nil, &ValidationError{FormError: "A required request setting has no valid default. Choose a default on the server or routing rule before previewing this title."}
+		}
+		if err != nil || planned {
+			return jobs, err
+		}
+	}
+	if hasActions(routes) {
+		return nil, &ValidationError{FormError: "These actions require a compatible active request planner."}
+	}
+	return nil, nil
+}
+
 // routedServerProblem explains why a tier routed to the server would fail
 // when sent, in the cases routedConnection refuses it, and is "" when the
 // server can take it.
@@ -383,18 +415,6 @@ func (s *Service) routedServerProblem(ctx context.Context, fc *fulfillContext, i
 	return ""
 }
 
-// serverKindMismatch returns a server's type when it cannot take the media
-// type (a Sonarr server for movies, a Radarr server for series), and "" when
-// it can or does not say.
-func serverKindMismatch(in Integration, mediaType MediaType) string {
-	kind, _ := in.PluginConfig[configServiceKind].(string)
-	want := map[MediaType]string{MediaTypeMovie: kindRadarr, MediaTypeSeries: kindSonarr}[mediaType]
-	if kind == "" || want == "" || kind == want {
-		return ""
-	}
-	return kind
-}
-
 // ensureRoutesKeepServerKind refuses to switch a server to a type, or to media
 // types, the routes sending to it cannot use: their requests would fail when
 // sent. Under Advanced it also refuses a 4K switch change that would leave a
@@ -415,16 +435,17 @@ func (s *Service) ensureRoutesKeepServerKind(ctx context.Context, in Integration
 		}
 		checkTier = settings.Mode != RoutingStandard
 	}
+	current, err := s.store.GetIntegration(ctx, in.ID)
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return err
+	}
+	if current != nil && in.InstallationID != nil && current.InstallationID != nil && *current.InstallationID == *in.InstallationID {
+		in.PluginID = current.PluginID
+	}
 	fields := routeKindConflicts(in, routes)
-	if checkTier {
-		current, err := s.store.GetIntegration(ctx, in.ID)
-		if err != nil && !errors.Is(err, ErrNotFound) {
-			return err
-		}
-		if current == nil || is4KServer(*current) != is4KServer(in) {
-			if msg := tierConflict(in, routes); msg != "" {
-				fields["plugin_config."+configIs4K] = msg
-			}
+	if checkTier && (current == nil || legacyTierChanged(*current, in)) {
+		if msg := tierConflict(in, routes); msg != "" {
+			fields[legacyTierField(in)] = msg
 		}
 	}
 	if len(fields) == 0 {
@@ -439,9 +460,12 @@ func (s *Service) ensureRoutesKeepServerKind(ctx context.Context, in Integration
 // under the server's row lock (ensureRoutesStillFit), since a route save can
 // commit between this check and the server save.
 func routeKindConflicts(in Integration, routes []Route) map[string]string {
-	var wrongKind, unsupported []string
+	var wrongKind, unsupported, incompatible []string
 	for _, r := range routes {
-		if r.HD.IntegrationID != in.ID && r.UHD.IntegrationID != in.ID {
+		if !r.profilesFit(in) {
+			incompatible = append(incompatible, r.Name)
+		}
+		if r.HD.IntegrationID != in.ID && r.UHD.IntegrationID != in.ID && !slices.ContainsFunc(r.Actions, func(a RouteAction) bool { return !a.Skip && a.IntegrationID == in.ID }) {
 			continue
 		}
 		if serverKindMismatch(in, r.MediaType) != "" {
@@ -452,8 +476,11 @@ func routeKindConflicts(in Integration, routes []Route) map[string]string {
 		}
 	}
 	fields := map[string]string{}
+	if len(incompatible) > 0 {
+		fields["profile_policies"] = "Update the quality profiles in these rules first: " + strings.Join(incompatible, ", ")
+	}
 	if len(wrongKind) > 0 {
-		fields["plugin_config."+configServiceKind] = "Routing sends requests of the other media type to this server (" +
+		fields[legacyKindField] = "Routing sends requests of the other media type to this server (" +
 			strings.Join(wrongKind, ", ") + "); change those routes first."
 	}
 	if len(unsupported) > 0 {
@@ -479,6 +506,9 @@ func tierConflict(in Integration, routes []Route) string {
 	}
 	if len(names) == 0 {
 		return ""
+	}
+	if isLegacySeerr(in) {
+		return "Routing sends 4K versions to this server (" + strings.Join(names, ", ") + "). Change those routes first."
 	}
 	if is4KServer(in) {
 		return "Routing sends HD versions to this server (" + strings.Join(names, ", ") +
@@ -514,8 +544,18 @@ func (s *Service) validateRoute(ctx context.Context, route *Route) error {
 	if err != nil {
 		return err
 	}
+	if len(route.Actions) > 0 {
+		if err := s.validateActions(ctx, *route, integrations, fields); err != nil {
+			return err
+		}
+	}
 	for field, dest := range map[string]*RouteDestination{fieldHD: &route.HD, fieldUHD: &route.UHD} {
 		validateDestination(field, dest, route.MediaType, integrations, fields)
+	}
+	if len(route.Actions) == 0 && len(fields) == 0 {
+		if err := s.checkLegacyProfileSources(ctx, *route, integrations); err != nil {
+			return err
+		}
 	}
 	if route.IsFallback {
 		route.Enabled = true
@@ -525,14 +565,14 @@ func (s *Service) validateRoute(ctx context.Context, route *Route) error {
 		}
 		// A saved fallback moves the media type to Silo's routing; without an
 		// HD server, every title no rule matches would fail.
-		if route.HD.IntegrationID == "" && fields["hd.integration_id"] == "" {
+		if len(route.Actions) == 0 && route.HD.IntegrationID == "" && fields["hd.integration_id"] == "" {
 			fields["hd.integration_id"] = "Choose the server that gets everything else."
 		}
 	} else {
 		if conditionsEmpty(route.Conditions) {
 			fields["conditions"] = "Add at least one condition. Requests no rule matches go to Everything else."
 		}
-		if route.HD.IntegrationID == "" && route.UHD.IntegrationID == "" && !route.SkipUHD {
+		if len(route.Actions) == 0 && route.HD.IntegrationID == "" && route.UHD.IntegrationID == "" && !route.SkipUHD {
 			fields[fieldHD] = "Choose where the HD and 4K versions go, or don't send a 4K version."
 		}
 		if route.SkipUHD && route.UHD.IntegrationID != "" {
@@ -545,12 +585,12 @@ func (s *Service) validateRoute(ctx context.Context, route *Route) error {
 	return nil
 }
 
-// tierMismatch explains why a Radarr or Sonarr can't take the HD or 4K
-// version: 4K versions go only to servers marked 4K, and HD versions only to
-// the others. It is empty when the server fits. A server of another plugin
-// (Seerr) has no 4K switch of ours and handles both versions itself, so it
-// fits either.
+// A tier constraint comes from an existing provider contract. Other
+// providers validate their own destination settings.
 func tierMismatch(in Integration, uhd bool) string {
+	if uhd && isLegacySeerr(in) && !in.supportsResults && !legacySupportsUHD(in) {
+		return in.Name + " does not support separate 4K requests."
+	}
 	if selfRouted(in) {
 		return ""
 	}
@@ -567,13 +607,7 @@ func tierMismatch(in Integration, uhd bool) string {
 // version: it is the other type of server, doesn't take the media type, or is
 // on the other side of the 4K switch. It is empty when the server fits.
 func destinationMismatch(in Integration, mediaType MediaType, uhd bool) string {
-	if kind, _ := in.PluginConfig[configServiceKind].(string); kind != "" {
-		wantKind := map[MediaType]string{MediaTypeMovie: kindRadarr, MediaTypeSeries: kindSonarr}[mediaType]
-		if wantKind != "" && kind != wantKind {
-			return fmt.Sprintf("%s is a %s server; %s need %s.", in.Name, kindLabel(kind), mediaTypePlural(mediaType), kindLabel(wantKind))
-		}
-	}
-	if mediaType != "" && !integrationSupportsMediaType(in, mediaType) {
+	if mediaType != "" && !serverServes(in, mediaType) {
 		return fmt.Sprintf("%s does not take %s.", in.Name, mediaTypePlural(mediaType))
 	}
 	return tierMismatch(in, uhd)
@@ -598,7 +632,7 @@ func validateDestination(field string, dest *RouteDestination, mediaType MediaTy
 	if msg := destinationMismatch(*in, mediaType, field == fieldUHD); msg != "" {
 		fields[field+".integration_id"] = msg
 	}
-	for _, key := range routingOwnedConfigKeys {
+	for _, key := range legacyRoutingKeys(*in) {
 		if _, ok := dest.Overrides[key]; ok {
 			fields[field+".overrides."+key] = "Routing sets " + key + " itself."
 		}
@@ -737,168 +771,6 @@ func conditionsEmpty(c RouteConditions) bool {
 		len(c.ExcludeOriginCountries) + len(c.ExcludeNetworkIDs) + len(c.ExcludeCompanyIDs) +
 		len(c.ExcludeRequesterUserIDs) + len(c.SeriesStatuses) + len(c.ExcludeSeriesStatuses)
 	return c.Anime == nil && lists == 0 && c.YearFrom == 0 && c.YearTo == 0 && c.MaxContentRating == ""
-}
-
-// kindLabel names a server kind as admins see it.
-func kindLabel(kind string) string {
-	switch kind {
-	case kindRadarr:
-		return "Radarr"
-	case kindSonarr:
-		return "Sonarr"
-	}
-	return kind
-}
-
-func (r *Repository) GetRoute(ctx context.Context, id string) (*Route, error) {
-	route, err := scanRoute(r.pool.QueryRow(ctx, `SELECT `+routeColumns+` FROM request_routes WHERE id = $1`, id))
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, ErrNotFound
-		}
-		return nil, err
-	}
-	return &route, nil
-}
-
-// SaveRouteConditional inserts or replaces a route. expected is the revision
-// the editor read: zero creates, -1 overwrites whatever is there.
-func (r *Repository) SaveRouteConditional(ctx context.Context, route Route, expected int64) (*Route, error) {
-	conditions, err := json.Marshal(route.Conditions)
-	if err != nil {
-		return nil, err
-	}
-	hdOverrides, err := json.Marshal(nonNilOverrides(route.HD.Overrides))
-	if err != nil {
-		return nil, err
-	}
-	uhdOverrides, err := json.Marshal(nonNilOverrides(route.UHD.Overrides))
-	if err != nil {
-		return nil, err
-	}
-	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	// Only a create (expected 0) or the fallback's first save may find no
-	// row; a rule deleted under an editor must not come back.
-	allowMissing := expected == 0 || route.IsFallback
-	// Servers before the route row, the order a server save that turns
-	// Advanced on takes them in.
-	if err := ensureDestinationsFit(ctx, tx, route); err != nil {
-		return nil, err
-	}
-	if err := lockRevision(ctx, tx, `SELECT revision FROM request_routes WHERE id = $1 FOR UPDATE`, []any{route.ID}, expected, allowMissing); err != nil {
-		return nil, err
-	}
-	// A missing row cannot be locked, so two first saves of the fallback can
-	// both get here; the revision predicate lets only one of them win.
-	saved, err := scanRoute(tx.QueryRow(ctx, `
-		INSERT INTO request_routes (id, media_type, position, name, enabled, is_fallback, conditions,
-			hd_integration_id, hd_overrides, uhd_integration_id, uhd_overrides, skip_uhd)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, nullif($8, ''), $9, nullif($10, ''), $11, $12)
-		ON CONFLICT (id) DO UPDATE SET
-			name = EXCLUDED.name, enabled = EXCLUDED.enabled, conditions = EXCLUDED.conditions,
-			hd_integration_id = EXCLUDED.hd_integration_id, hd_overrides = EXCLUDED.hd_overrides,
-			uhd_integration_id = EXCLUDED.uhd_integration_id, uhd_overrides = EXCLUDED.uhd_overrides,
-			skip_uhd = EXCLUDED.skip_uhd, updated_at = now()
-		WHERE $13::bigint = -1 OR request_routes.revision = $13::bigint
-		RETURNING `+routeColumns,
-		route.ID, route.MediaType, route.Position, route.Name, route.Enabled, route.IsFallback, conditions,
-		route.HD.IntegrationID, hdOverrides, route.UHD.IntegrationID, uhdOverrides, route.SkipUHD, expected))
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, ErrStaleRevision
-	}
-	if err != nil {
-		return nil, fmt.Errorf("save request route: %w", err)
-	}
-	return &saved, tx.Commit(ctx)
-}
-
-// ensureDestinationsFit checks the route's servers again inside the save,
-// holding their rows FOR SHARE: a change to a server's type, media types or 4K
-// switch committed since validateRoute is seen here, and one still in flight
-// waits for this save and then finds the route (ensureRoutesStillFit).
-func ensureDestinationsFit(ctx context.Context, tx pgx.Tx, route Route) error {
-	ids := make([]string, 0, 2)
-	for _, id := range []string{route.HD.IntegrationID, route.UHD.IntegrationID} {
-		if id != "" {
-			ids = append(ids, id)
-		}
-	}
-	if len(ids) == 0 {
-		return nil
-	}
-	rows, err := tx.Query(ctx, `SELECT id, name, supported_media_types, plugin_config FROM request_integrations WHERE id = ANY($1) ORDER BY id FOR SHARE`, ids)
-	if err != nil {
-		return fmt.Errorf("lock route servers: %w", err)
-	}
-	defer rows.Close()
-	fields := map[string]string{}
-	for rows.Next() {
-		var in Integration
-		var raw []byte
-		if err := rows.Scan(&in.ID, &in.Name, &in.SupportedMediaTypes, &raw); err != nil {
-			return fmt.Errorf("scan route server: %w", err)
-		}
-		if len(raw) > 0 {
-			if err := json.Unmarshal(raw, &in.PluginConfig); err != nil {
-				return fmt.Errorf("decode route server %s config: %w", in.ID, err)
-			}
-		}
-		for field, uhd := range map[string]bool{fieldHD: false, fieldUHD: true} {
-			dest := route.HD
-			if uhd {
-				dest = route.UHD
-			}
-			if dest.IntegrationID == in.ID {
-				if msg := destinationMismatch(in, route.MediaType, uhd); msg != "" {
-					fields[field+".integration_id"] = msg
-				}
-			}
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	if len(fields) > 0 {
-		return &ValidationError{FieldErrors: fields}
-	}
-	return nil
-}
-
-func nonNilOverrides(overrides map[string]any) map[string]any {
-	if overrides == nil {
-		return map[string]any{}
-	}
-	return overrides
-}
-
-func (r *Repository) DeleteRouteConditional(ctx context.Context, id string, expected int64) error {
-	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	if err := lockRevision(ctx, tx, `SELECT revision FROM request_routes WHERE id = $1 FOR UPDATE`, []any{id}, expected, false); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(ctx, `DELETE FROM request_routes WHERE id = $1 AND NOT is_fallback`, id); err != nil {
-		return fmt.Errorf("delete request route: %w", err)
-	}
-	return tx.Commit(ctx)
-}
-
-func (r *Repository) ReorderRoutes(ctx context.Context, mediaType MediaType, ids []string) error {
-	if _, err := r.pool.Exec(ctx, `
-		UPDATE request_routes r SET position = o.position - 1, updated_at = now()
-		FROM unnest($2::text[]) WITH ORDINALITY AS o(id, position)
-		WHERE r.id = o.id AND r.media_type = $1 AND NOT r.is_fallback
-	`, mediaType, ids); err != nil {
-		return fmt.Errorf("reorder request routes: %w", err)
-	}
-	return nil
 }
 
 // maxRouteTitleResults bounds the admin title search.

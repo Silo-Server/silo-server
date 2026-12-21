@@ -435,19 +435,33 @@ func (s *Service) WithdrawWatchlistRequest(ctx context.Context, viewer Viewer, m
 	if err != nil {
 		return err
 	}
-	active, err := s.store.ListActiveByTMDB(ctx, mediaType, []int{tmdbID})
+	active, err := s.activeSelections(ctx, mediaType, tmdbID)
 	if err != nil {
 		return err
 	}
-	if req := active[tmdbID]; req != nil && req.Source == SourceWatchlist && req.requestedBy(viewer) {
+	for _, req := range active {
+		if req.Source != SourceWatchlist || !req.requestedBy(viewer) || req.Status == StatusCompleted {
+			continue
+		}
 		// The guard decides under the row lock: a request sent meanwhile
 		// stays in the pipeline.
-		if _, err := s.store.SetOutcome(ctx, req.ID, guardWithdrawable, OutcomeCancelled, viewer, withdrawnFromWatchlist); err != nil &&
-			!errors.Is(err, ErrInvalidState) && !errors.Is(err, ErrNotFound) {
+		if _, err := s.store.SetOutcome(ctx, req.ID, guardWithdrawable, OutcomeCancelled, viewer, withdrawnFromWatchlist); err != nil && !errors.Is(err, ErrInvalidState) && !errors.Is(err, ErrNotFound) {
 			return err
 		}
 	}
-	return s.store.UnfollowTitle(ctx, FollowTarget{MediaType: mediaType, TMDBID: tmdbID}, viewer)
+	// A title-level removal cannot identify which sibling the viewer
+	// chose to follow. Preserve their explicit subscriptions.
+	if len(active) > 1 {
+		return nil
+	}
+	// Failed and completed requests may still have followers. If the
+	// store cannot identify one follow, leave them intact and let the
+	// independent watchlist removal proceed.
+	err = s.store.UnfollowTitle(ctx, FollowTarget{MediaType: mediaType, TMDBID: tmdbID}, viewer)
+	if errors.Is(err, ErrInvalidState) {
+		return nil
+	}
+	return err
 }
 
 // WithdrawProfileWatchlistRequests cancels the requests a profile's watchlist
@@ -513,11 +527,7 @@ func (s *Service) WatchlistRequestStates(ctx context.Context, viewer Viewer, tit
 		if err != nil {
 			return nil, err
 		}
-		active, err := s.store.ListActiveByTMDB(ctx, mediaType, ids)
-		if err != nil {
-			return nil, err
-		}
-		following, err := s.followedTitles(ctx, viewer, mediaType, active)
+		active, following, err := s.viewerRequests(ctx, viewer, mediaType, ids)
 		if err != nil {
 			return nil, err
 		}

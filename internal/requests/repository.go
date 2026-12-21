@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -43,10 +44,10 @@ func (r *Repository) GetSettings(ctx context.Context) (Settings, error) {
 	var s Settings
 	err := r.pool.QueryRow(ctx, `
 		SELECT requests_enabled, global_max_requests, global_window_days,
-		       global_auto_approval_enabled, force_dual_quality, watchlist_requests, updated_at, revision
+		       global_auto_approval_enabled, force_dual_quality, watchlist_requests, updated_at, revision, version_policy
 		FROM request_settings
 		WHERE id = true
-	`).Scan(&s.RequestsEnabled, &s.GlobalMaxRequests, &s.GlobalWindowDays, &s.GlobalAutoApprovalEnabled, &s.ForceDualQuality, &s.WatchlistRequests, &s.UpdatedAt, &s.Revision)
+	`).Scan(&s.RequestsEnabled, &s.GlobalMaxRequests, &s.GlobalWindowDays, &s.GlobalAutoApprovalEnabled, &s.ForceDualQuality, &s.WatchlistRequests, &s.UpdatedAt, &s.Revision, &s.VersionPolicy)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return Settings{
@@ -68,6 +69,24 @@ func (r *Repository) UpdateSettings(ctx context.Context, settings Settings) (Set
 	return r.updateSettings(ctx, r.pool, settings, -1, nil)
 }
 
+// Replace only the keys the editor understands, in the same statement that
+// checks the revision. Older editors send tiers without a results map. An
+// explicit empty map clears all results and leaves no empty policy on disk.
+func (p *VersionPolicy) edit() (*VersionPolicy, []string) {
+	if p == nil {
+		return nil, []string{}
+	}
+	keys := []string{"standard", "uhd"}
+	if p.Results == nil {
+		return p, keys
+	}
+	next := *p
+	if len(next.Results) == 0 {
+		next.Results = nil
+	}
+	return &next, append(keys, "results")
+}
+
 // updateSettings writes the settings row when its revision still equals
 // expected (-1 skips the check). A nil watchlist keeps the stored
 // watchlist_requests value, true on a first write.
@@ -79,26 +98,28 @@ func (r *Repository) updateSettings(ctx context.Context, exec requestExecutor, s
 		settings.GlobalMaxRequests = 0
 	}
 
+	policy, keys := settings.VersionPolicy.edit()
 	var s Settings
 	err := exec.QueryRow(ctx, `
 		INSERT INTO request_settings (
 			id, requests_enabled, global_max_requests, global_window_days,
-			global_auto_approval_enabled, force_dual_quality, watchlist_requests, updated_at
+			global_auto_approval_enabled, force_dual_quality, watchlist_requests, updated_at, version_policy
 		)
-		VALUES (true, $1, $2, $3, $4, $5, COALESCE($7::boolean, true), now())
+		VALUES (true, $1, $2, $3, $4, $5, COALESCE($7::boolean, true), now(), COALESCE($8::jsonb,'{}'))
 		ON CONFLICT (id) DO UPDATE SET
 			requests_enabled = EXCLUDED.requests_enabled,
 			global_max_requests = EXCLUDED.global_max_requests,
 			global_window_days = EXCLUDED.global_window_days,
 			global_auto_approval_enabled = EXCLUDED.global_auto_approval_enabled,
 			force_dual_quality = EXCLUDED.force_dual_quality,
-			watchlist_requests = COALESCE($7::boolean, request_settings.watchlist_requests),
+			version_policy = (request_settings.version_policy - $9::text[]) || EXCLUDED.version_policy,
+            watchlist_requests = COALESCE($7::boolean, request_settings.watchlist_requests),
 			updated_at = now()
 		WHERE $6::bigint = -1 OR request_settings.revision = $6
 		RETURNING requests_enabled, global_max_requests, global_window_days,
-		          global_auto_approval_enabled, force_dual_quality, watchlist_requests, updated_at, revision
-	`, settings.RequestsEnabled, settings.GlobalMaxRequests, settings.GlobalWindowDays, settings.GlobalAutoApprovalEnabled, settings.ForceDualQuality, expected, watchlist).
-		Scan(&s.RequestsEnabled, &s.GlobalMaxRequests, &s.GlobalWindowDays, &s.GlobalAutoApprovalEnabled, &s.ForceDualQuality, &s.WatchlistRequests, &s.UpdatedAt, &s.Revision)
+		          global_auto_approval_enabled, force_dual_quality, watchlist_requests, updated_at, revision, version_policy
+	`, settings.RequestsEnabled, settings.GlobalMaxRequests, settings.GlobalWindowDays, settings.GlobalAutoApprovalEnabled, settings.ForceDualQuality, expected, watchlist, policy, keys).
+		Scan(&s.RequestsEnabled, &s.GlobalMaxRequests, &s.GlobalWindowDays, &s.GlobalAutoApprovalEnabled, &s.ForceDualQuality, &s.WatchlistRequests, &s.UpdatedAt, &s.Revision, &s.VersionPolicy)
 	if err != nil {
 		return Settings{}, fmt.Errorf("update request settings: %w", err)
 	}
@@ -109,10 +130,10 @@ func (r *Repository) GetUserLimit(ctx context.Context, userID int) (*UserLimit, 
 	var row UserLimit
 	var max, window sql.NullInt64
 	err := r.pool.QueryRow(ctx, `
-		SELECT user_id, limit_mode, max_requests, window_days, approval_mode, updated_at, revision
+		SELECT user_id, limit_mode, max_requests, window_days, approval_mode, updated_at, revision, version_policy
 		FROM request_user_limits
 		WHERE user_id = $1
-	`, userID).Scan(&row.UserID, &row.LimitMode, &max, &window, &row.ApprovalMode, &row.UpdatedAt, &row.Revision)
+	`, userID).Scan(&row.UserID, &row.LimitMode, &max, &window, &row.ApprovalMode, &row.UpdatedAt, &row.Revision, &row.VersionPolicy)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, nil
@@ -144,21 +165,23 @@ func (r *Repository) upsertUserLimit(ctx context.Context, exec requestExecutor, 
 	}
 	var row UserLimit
 	var scannedMax, scannedWindow sql.NullInt64
+	policy, keys := limit.VersionPolicy.edit()
 	err := exec.QueryRow(ctx, `
 		INSERT INTO request_user_limits (
-			user_id, limit_mode, max_requests, window_days, approval_mode, updated_at
+			user_id, limit_mode, max_requests, window_days, approval_mode, updated_at, version_policy
 		)
-		VALUES ($1, $2, $3, $4, $5, now())
+		VALUES ($1, $2, $3, $4, $5, now(), COALESCE($7::jsonb,'{}'))
 		ON CONFLICT (user_id) DO UPDATE SET
 			limit_mode = EXCLUDED.limit_mode,
 			max_requests = EXCLUDED.max_requests,
 			window_days = EXCLUDED.window_days,
 			approval_mode = EXCLUDED.approval_mode,
+			version_policy = (request_user_limits.version_policy - $8::text[]) || EXCLUDED.version_policy,
 			updated_at = now()
 		WHERE $6::bigint = -1 OR request_user_limits.revision = $6
-		RETURNING user_id, limit_mode, max_requests, window_days, approval_mode, updated_at, revision
-	`, limit.UserID, limit.LimitMode, max, window, limit.ApprovalMode, expected).
-		Scan(&row.UserID, &row.LimitMode, &scannedMax, &scannedWindow, &row.ApprovalMode, &row.UpdatedAt, &row.Revision)
+		RETURNING user_id, limit_mode, max_requests, window_days, approval_mode, updated_at, revision, version_policy
+	`, limit.UserID, limit.LimitMode, max, window, limit.ApprovalMode, expected, policy, keys).
+		Scan(&row.UserID, &row.LimitMode, &scannedMax, &scannedWindow, &row.ApprovalMode, &row.UpdatedAt, &row.Revision, &row.VersionPolicy)
 	if err != nil {
 		return nil, fmt.Errorf("upsert request user limit: %w", err)
 	}
@@ -207,6 +230,7 @@ func (r *Repository) ListActiveByTMDB(ctx context.Context, mediaType MediaType, 
 		  AND tmdb_id = ANY($2)
 		  AND outcome = 'active'
 		  AND status <> 'completed'
+		ORDER BY created_at, id
 	`, mediaType, tmdbIDs)
 	if err != nil {
 		return nil, fmt.Errorf("list active requests by tmdb: %w", err)
@@ -219,7 +243,9 @@ func (r *Repository) ListActiveByTMDB(ctx context.Context, mediaType MediaType, 
 		if err != nil {
 			return nil, err
 		}
-		out[req.TMDBID] = req
+		if out[req.TMDBID] == nil {
+			out[req.TMDBID] = req
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate active requests by tmdb: %w", err)
@@ -294,6 +320,14 @@ func (r *Repository) CreateRequest(ctx context.Context, input CreateRequestRecor
 			return nil, fmt.Errorf("acquire request quota lock: %w", err)
 		}
 	}
+	candidate := &Request{ID: input.ID, MediaType: input.Input.MediaType, TMDBID: input.Input.TMDBID, Seasons: input.Input.Seasons, RequesterChoices: input.RequesterChoices}
+	if err := lockTitle(ctx, tx, candidate); err != nil {
+		return nil, err
+	}
+	failed, err := checkSelection(ctx, tx, candidate, input.RequesterChoices.Intent == nil)
+	if err != nil {
+		return nil, err
+	}
 	if input.Quota != nil {
 		var count int
 		if err := tx.QueryRow(ctx, `
@@ -341,23 +375,19 @@ func (r *Repository) CreateRequest(ctx context.Context, input CreateRequestRecor
 		}
 		return nil, err
 	}
-	if err := adoptTitleFollows(ctx, tx, req); err != nil {
+	if err := adoptTitleFollows(ctx, tx, req, failed); err != nil {
 		return nil, err
 	}
 	// Failed requests do not count against the quota, so the ones this
 	// replaces go after the insert, once their follows have moved to it.
-	if input.ReplaceFailed {
-		// Only the requester's own rows: other accounts' failed requests for
-		// the title are their history.
+	if input.ReplaceFailed && len(failed) != 0 {
+		// Other profiles and partially delivered selections keep their history.
 		if _, err := tx.Exec(ctx, `
 			DELETE FROM media_requests
-			WHERE requested_by_user_id = $1
-			  AND media_type = $2
-			  AND provider = 'tmdb'
-			  AND tmdb_id = $3
-			  AND outcome = 'failed'
-			  AND ($4 = '' OR (granted_app_key_id = $4 AND requested_by_profile_id = $5))
-		`, input.Requester.UserID, input.Input.MediaType, input.Input.TMDBID, input.Requester.GrantedAppKeyID, input.Requester.ProfileID); err != nil {
+			WHERE id = ANY($1) AND requested_by_user_id = $2
+			  AND requested_by_profile_id = $3 AND outcome = 'failed'
+			  AND ($4 = '' OR granted_app_key_id = $4)
+			  AND `+deliveredNothing, failed, input.Requester.UserID, input.Requester.ProfileID, input.Requester.GrantedAppKeyID); err != nil {
 			return nil, fmt.Errorf("replace failed requests: %w", err)
 		}
 	}
@@ -501,25 +531,29 @@ func (r *Repository) insertRequest(
 		return nil, err
 	}
 	details := encodeSeasonDetails(input.SeasonDetails)
+	var reason string
+	if input.ReviewChoices {
+		reason = reviewChoices
+	}
 	row := exec.QueryRow(ctx, `
 		INSERT INTO media_requests (
 			id, provider, media_type, tmdb_id, tvdb_id, imdb_id, title, year,
 			overview, poster_path, backdrop_path, status, outcome,
 			requested_by_user_id, requested_by_profile_id, is_anime, created_at, updated_at, approved_at,
-			routing_facts, seasons, source, season_details, granted_app_key_id, granted_app_name
+			routing_facts, seasons, source, season_details, automatic_seasons, requester_choices, last_error, granted_app_key_id, granted_app_name
 		)
 		VALUES (
 			$1, 'tmdb', $2, $3, $4, $5, $6, $7,
 			$8, $9, $10, $11, $12,
 			$13, $14, $15, $16, $16, $17,
-			$18, $19, $20, $21, $22, $23
+			$18, $19, $20, $21, $22, $23, $24, $25, $26
 		)
 		RETURNING `+requestColumns(), input.ID, input.Input.MediaType, input.Input.TMDBID, tvdbID,
 		strings.TrimSpace(input.Input.IMDbID), strings.TrimSpace(input.Input.Title), year,
 		strings.TrimSpace(input.Input.Overview), strings.TrimSpace(input.Input.PosterPath),
 		strings.TrimSpace(input.Input.BackdropPath), status, outcome,
 		input.Requester.UserID, input.Requester.ProfileID, input.IsAnime, now, approvedAt,
-		facts, nonNilSeasons(input.Input.Seasons), requestSource(input.Input.Source), details,
+		facts, nonNilSeasons(input.Input.Seasons), requestSource(input.Input.Source), details, input.Input.AutomaticSeasons, input.RequesterChoices, reason,
 		input.Requester.GrantedAppKeyID, input.Requester.GrantedAppName)
 	req, err := scanRequest(row)
 	if err != nil {
@@ -529,7 +563,34 @@ func (r *Repository) insertRequest(
 }
 
 func (r *Repository) GetRequest(ctx context.Context, id string) (*Request, error) {
-	req, err := scanRequest(r.pool.QueryRow(ctx, requestSelectSQL()+`
+	return getRequest(ctx, r.pool, id)
+}
+
+// A worker updates orders and their aggregate atomically. Use a single
+// snapshot for the detail read too, so it cannot mix opposite sides of a
+// commit. Release the connection before permission and library lookups.
+func (r *Repository) GetRequestDetail(ctx context.Context, id string) (*Request, error) {
+	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	req, err := getRequest(ctx, tx, id)
+	if err != nil {
+		return nil, err
+	}
+	req.Targets, err = listTargets(ctx, tx, id)
+	if err != nil {
+		return nil, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return req, nil
+}
+
+func getRequest(ctx context.Context, exec requestExecutor, id string) (*Request, error) {
+	req, err := scanRequest(exec.QueryRow(ctx, requestSelectSQL()+`
 		WHERE id = $1
 	`, id))
 	if err != nil {
@@ -547,8 +608,11 @@ func (r *Repository) ListReconciliationCandidates(ctx context.Context, limit int
 	}
 	rows, err := r.pool.Query(ctx, requestSelectSQL()+`
 		WHERE outcome = 'active'
-		  AND status IN ('approved', 'queued', 'downloading')
-		ORDER BY last_reconciled_at ASC NULLS FIRST, id
+		  AND (status IN ('approved', 'queued', 'downloading')
+ OR (status='completed' AND EXISTS (
+ SELECT 1 FROM media_request_targets t WHERE t.request_id=media_requests.id
+ AND t.status IN ('queued','downloading') AND t.job->>'optional'='true')))
+ ORDER BY last_reconciled_at ASC NULLS FIRST, id
 		LIMIT $1
 	`, limit)
 	if err != nil {
@@ -570,7 +634,7 @@ func (r *Repository) ListReconciliationCandidates(ctx context.Context, limit int
 	return out, nil
 }
 
-// ListDownloadingRequests returns active requests with a downloading target
+// ListDownloadingRequests returns active requests with a downloading legacy target
 // that has download progress, the one asked about longest ago first: a
 // request is as due as its most overdue such target. A target counts as asked
 // whether or not its server answered, so one that stops answering takes its
@@ -586,7 +650,7 @@ func (r *Repository) ListDownloadingRequests(ctx context.Context, limit int) ([]
 		JOIN (
 			SELECT request_id, min(download_checked_at) AS checked_at
 			FROM media_request_targets
-			WHERE status = 'downloading' AND download_phase IS NOT NULL
+			WHERE status = 'downloading' AND download_phase IS NOT NULL AND operation_key IS NULL
 			GROUP BY request_id
 		) downloading ON downloading.request_id = media_requests.id
 		WHERE outcome = 'active'
@@ -778,34 +842,75 @@ func guardMiss(ctx context.Context, exec requestExecutor, id string) error {
 	return ErrInvalidState
 }
 
-func (r *Repository) SetStatus(ctx context.Context, id string, from StateGuard, status Status, actor Viewer) (*Request, error) {
+// Manual approval can tighten the approval requirement, but cannot change
+// the viewer's selected version, required companions or destination.
+func sameVersionForReview(prior, next *VersionIntent, approving bool) bool {
+	if prior == nil || next == nil {
+		return prior == next
+	}
+	return prior.Selection == next.Selection && prior.Binding == next.Binding &&
+		prior.ResultLabel == next.ResultLabel && slices.Equal(prior.ResultRefs, next.ResultRefs) &&
+		slices.Equal(prior.Includes, next.Includes) &&
+		(prior.RequiresApproval == next.RequiresApproval || approving && next.RequiresApproval)
+}
+
+func (r *Repository) SavePending(ctx context.Context, prior Request, status Status, actor Viewer, choices RequesterChoices, review bool) (*Request, error) {
+	approving := status == StatusApproved && actor.IsAdmin
+	sameRequirements := sameResults(prior.RequesterChoices.RequiredResults, choices.RequiredResults)
+	if !sameVersionForReview(prior.RequesterChoices.Intent, choices.Intent, approving) ||
+		!sameRequirements && (prior.RequesterChoices.Intent != nil || len(prior.RequesterChoices.RequiredResults) > 0) {
+		return nil, ErrInvalidState
+	}
+	reserved := prior.RequesterChoices.AutomaticVersion
+	if !approving || reserved == "" || choices.Intent != nil {
+		choices.AutomaticVersion = reserved
+	}
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("begin request status transaction: %w", err)
 	}
 	defer tx.Rollback(ctx)
 
-	statuses, outcomes, unsent := guardArgs(from)
+	if choices.AutomaticVersion != reserved || !sameRequirements {
+		// A changed automatic route must compete with new admissions before
+		// any selection row is locked. The UPDATE still guards the snapshot.
+		prior.RequesterChoices = choices
+		if err := lockTitle(ctx, tx, &prior); err != nil {
+			return nil, err
+		}
+		if _, err := checkSelection(ctx, tx, &prior, false); err != nil {
+			return nil, err
+		}
+	}
+	id := prior.ID
+	var message string
+	if review {
+		message = reviewChoices
+	}
+	event := "status_approved"
+	if status == StatusPending {
+		event = "options_updated"
+	}
 	// A fresh approval starts a fresh submission budget.
 	req, err := scanRequest(tx.QueryRow(ctx, `
 		UPDATE media_requests
-		SET status = $5,
+		SET status = $2, requester_choices = $3, last_error = $4,
 		    updated_at = now(),
-		    approved_at = CASE WHEN $5 = 'approved' AND approved_at IS NULL THEN now() ELSE approved_at END,
-		    completed_at = CASE WHEN $5 = 'completed' AND completed_at IS NULL THEN now() ELSE completed_at END,
-		    submit_attempts = CASE WHEN $5 = 'approved' THEN 0 ELSE submit_attempts END,
-		    submit_lease_until = CASE WHEN $5 = 'approved' THEN NULL ELSE submit_lease_until END,
-		    next_submit_at = CASE WHEN $5 = 'approved' THEN NULL ELSE next_submit_at END
+		    approved_at = CASE WHEN $2 = 'approved' AND approved_at IS NULL THEN now() ELSE approved_at END,
+		    submit_attempts = CASE WHEN $2 = 'approved' THEN 0 ELSE submit_attempts END,
+		    submit_lease_until = CASE WHEN $2 = 'approved' THEN NULL ELSE submit_lease_until END,
+		    next_submit_at = CASE WHEN $2 = 'approved' THEN NULL ELSE next_submit_at END
 		WHERE id = $1
-		  AND `+guardCondition+`
-		RETURNING `+requestColumns(), id, statuses, outcomes, unsent, status))
+		  AND status='pending' AND outcome='active' AND updated_at=$5
+		  AND NOT EXISTS (SELECT 1 FROM media_request_targets t WHERE t.request_id=media_requests.id)
+		RETURNING `+requestColumns(), id, status, choices, message, prior.UpdatedAt))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, guardMiss(ctx, tx, id)
 		}
 		return nil, fmt.Errorf("set request status: %w", err)
 	}
-	if err := r.recordEvent(ctx, tx, id, "status_"+string(status), actor, ""); err != nil {
+	if err := r.recordEvent(ctx, tx, id, event, actor, ""); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -821,6 +926,20 @@ func (r *Repository) SetOutcome(ctx context.Context, id string, from StateGuard,
 	}
 	defer tx.Rollback(ctx)
 
+	if outcome == OutcomeCancelled && from.UnsentOnly && slices.Contains(from.Statuses, StatusQueued) {
+		current, err := lockRequestOrders(ctx, tx, id)
+		if err != nil {
+			return nil, err
+		}
+		if !current.CanWithdrawPrepared() {
+			return nil, ErrInvalidState
+		}
+		// Discard the unsent plan so it cannot block destination removal.
+		// The request and its cancellation event retain the actor and reason.
+		if _, err = tx.Exec(ctx, `DELETE FROM media_request_targets WHERE request_id=$1`, id); err != nil {
+			return nil, err
+		}
+	}
 	statuses, outcomes, unsent := guardArgs(from)
 	req, err := scanRequest(tx.QueryRow(ctx, `
 		UPDATE media_requests
@@ -867,12 +986,73 @@ func (r *Repository) SetOutcome(ctx context.Context, id string, from StateGuard,
 }
 
 func (r *Repository) ReopenFailed(ctx context.Context, id string, actor Viewer) (*Request, error) {
+	return r.reopenFailed(ctx, id, actor, nil)
+}
+
+// Read orders in a fresh snapshot after locking the request. Dispatch,
+// cancellation and order observations all take this lock first.
+func lockRequestOrders(ctx context.Context, tx pgx.Tx, id string) (*Request, error) {
+	req, err := scanRequest(tx.QueryRow(ctx, requestSelectSQL()+` WHERE id=$1 FOR UPDATE`, id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	req.Targets, err = listTargets(ctx, tx, id)
+	return req, err
+}
+
+func retryableOrderIDs(req *Request, replacements int) ([]int64, error) {
+	var ids []int64
+	for _, t := range req.Targets {
+		if t.rejectedRequired() {
+			ids = append(ids, t.ID)
+		}
+		if !t.Closed && t.OperationKey != "" && req.Outcome == OutcomeFailed && !t.Optional && t.Status == StatusFailed && !t.rejectedRequired() {
+			return nil, ErrInvalidState
+		}
+	}
+	if replacements > 0 && replacements != len(ids) {
+		return nil, ErrInvalidState
+	}
+	return ids, nil
+}
+
+func (r *Repository) reopenFailed(ctx context.Context, id string, actor Viewer, changes []orderReplacement) (*Request, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("begin request reopen transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	// Read the immutable owner and title before taking any selection lock.
+	// Retrying consumes the original slot, so serialize it with quota checks.
+	original, err := getRequest(ctx, tx, id)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1::int4, $2::int4)`, quotaLockNamespace, original.RequestedByUserID); err != nil {
+		return nil, fmt.Errorf("acquire retry quota lock: %w", err)
+	}
+	if err := lockTitle(ctx, tx, original); err != nil {
+		return nil, err
+	}
+	current, err := lockRequestOrders(ctx, tx, id)
+	if err != nil {
+		return nil, err
+	}
+	if current.Outcome != OutcomeFailed && !current.CanRetryRequired() {
+		return nil, ErrInvalidState
+	}
+	failed, err := checkSelection(ctx, tx, current, false)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := retryableOrderIDs(current, len(changes))
+	if err != nil {
+		return nil, err
+	}
 	req, err := scanRequest(tx.QueryRow(ctx, `
 		UPDATE media_requests
 		SET outcome = 'active',
@@ -884,25 +1064,47 @@ func (r *Repository) ReopenFailed(ctx context.Context, id string, actor Viewer) 
 		    approved_at = COALESCE(approved_at, now()),
 		    updated_at = now()
 		WHERE id = $1
-		  AND outcome = 'failed'
-		RETURNING `+requestColumns(), id))
+		  AND outcome = $2
+		RETURNING `+requestColumns(), id, current.Outcome))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, guardMiss(ctx, tx, id)
 		}
-		// Another account requested the title after this one failed, and only
-		// one active request per title may exist.
+		// A matching selection became active after this one failed.
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 			return nil, ErrAlreadyRequested
 		}
 		return nil, fmt.Errorf("reopen failed request: %w", err)
 	}
-	// A request for the title created after this one failed may have taken
-	// its follows and failed too; they come back with the retry.
-	if err := adoptTitleFollows(ctx, tx, req); err != nil {
+	if err := refreshRejectedOrders(ctx, tx, id, changes); err != nil {
 		return nil, err
 	}
+	newOperations, err := validateOrderRetry(ctx, tx, req, ids)
+	if err != nil {
+		return nil, err
+	}
+	// A request for the title created after this one failed may have taken
+	// its follows and failed too; they come back with the retry.
+	if err := adoptTitleFollows(ctx, tx, req, failed); err != nil {
+		return nil, err
+	}
+	// Keep the frozen job and attempt counter. For a negotiated order the
+	// administrator has authorized a new write. Archive the rejected key
+	// in the same update. Replanned orders are already prepared.
+	tag, err := tx.Exec(ctx, `UPDATE media_request_targets SET `+prepareOrderRetry+`,
+ operation_key=CASE WHEN id=ANY($3) THEN gen_random_uuid()::text ELSE operation_key END, updated_at=now()
+ WHERE request_id=$1 AND id=ANY($2) AND dispatch='rejected' AND status='failed'`, id, ids, newOperations)
+	if err != nil {
+		return nil, err
+	}
+	if tag.RowsAffected() > 0 || len(changes) > 0 {
+		req, err = r.recomputeAggregate(ctx, tx, id, actor)
+		if err != nil {
+			return nil, err
+		}
+	}
+	req.retryOrderIDs = ids
 	if err := r.recordEvent(ctx, tx, id, "retried", actor, ""); err != nil {
 		return nil, err
 	}
@@ -1040,7 +1242,7 @@ func (r *Repository) MarkAvailable(ctx context.Context, id string, actor Viewer)
 		    last_error = '',
 		    completed_at = COALESCE(completed_at, now()),
 		    updated_at = now()
-		WHERE id = $1
+		WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM media_request_targets WHERE request_id=$1 AND operation_key IS NOT NULL)
 		  AND (
 		    (outcome = 'active'
 		      AND status IN ('pending', 'approved', 'queued', 'downloading')
@@ -1117,14 +1319,19 @@ func (r *Repository) RecomputeStatus(ctx context.Context, id string, leaseUntil 
 
 const integrationColumns = `id, name, enabled, base_url, api_key_ref,
 	last_check_at, last_check_status, last_check_error, updated_at,
-	capability_id, installation_id, supported_media_types, plugin_config, revision`
+	capability_id, installation_id, supported_media_types, plugin_config, revision, plugin_id, request_options, profile_policies`
 
 func (r *Repository) ListIntegrations(ctx context.Context) ([]Integration, error) {
 	return r.listIntegrations(ctx, r.pool)
 }
 
 func (r *Repository) listIntegrations(ctx context.Context, exec requestExecutor) ([]Integration, error) {
-	rows, err := exec.Query(ctx, `SELECT `+integrationColumns+` FROM request_integrations ORDER BY name`)
+	return r.integrationsExcept(ctx, exec, nil)
+}
+
+func (r *Repository) integrationsExcept(ctx context.Context, exec requestExecutor, exclude *string) ([]Integration, error) {
+	rows, err := exec.Query(ctx, `SELECT `+integrationColumns+` FROM request_integrations
+		WHERE $1::text IS NULL OR id <> $1 ORDER BY name`, exclude)
 	if err != nil {
 		return nil, fmt.Errorf("list request integrations: %w", err)
 	}
@@ -1192,11 +1399,11 @@ func (r *Repository) insertIntegration(ctx context.Context, exec requestExecutor
 		INSERT INTO request_integrations (
 			id, name, enabled, base_url, api_key_ref,
 			capability_id, installation_id, supported_media_types,
-			plugin_config, updated_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9, now())
+			plugin_config, updated_at, request_options, profile_policies)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9, now(), COALESCE($10, '{}'::jsonb), COALESCE($11, '{}'::jsonb))
 		RETURNING `+integrationColumns,
 		i.ID, strings.TrimSpace(i.Name), i.Enabled, strings.TrimSpace(i.BaseURL),
-		apiKeyRef, capabilityID, i.InstallationID, supportedMediaTypes, pluginConfig)
+		apiKeyRef, capabilityID, i.InstallationID, supportedMediaTypes, pluginConfig, i.RequestOptions, i.ProfilePolicies)
 	out, err := r.scanIntegration(row)
 	if err != nil {
 		return nil, fmt.Errorf("create request integration: %w", err)
@@ -1243,7 +1450,7 @@ func (r *Repository) updateIntegration(ctx context.Context, exec requestExecutor
 			return nil, fmt.Errorf("lock request integration: %w", err)
 		}
 		if hasKey && !sameIntegrationBaseURL(i.BaseURL, storedBaseURL) {
-			return nil, &ValidationError{FieldErrors: map[string]string{fieldAPIKey: integrationKeyReentry}}
+			return nil, &ValidationError{FieldErrors: map[string]string{fieldKeyRef: integrationKeyReentry}}
 		}
 	}
 	row := exec.QueryRow(ctx, `
@@ -1251,11 +1458,12 @@ func (r *Repository) updateIntegration(ctx context.Context, exec requestExecutor
 			name=$2, enabled=$3, base_url=$4,
 			api_key_ref = CASE WHEN $5 = '' THEN api_key_ref ELSE $5 END,
 			capability_id=$6, installation_id=$7,
-			supported_media_types=$8, plugin_config=$9, updated_at=now()
+			supported_media_types=$8, plugin_config=$9, updated_at=now(), request_options=COALESCE($10,request_options),
+			profile_policies=COALESCE($11,profile_policies)
 		WHERE id=$1
 		RETURNING `+integrationColumns,
 		i.ID, strings.TrimSpace(i.Name), i.Enabled, strings.TrimSpace(i.BaseURL),
-		apiKeyRef, capabilityID, i.InstallationID, supportedMediaTypes, pluginConfig)
+		apiKeyRef, capabilityID, i.InstallationID, supportedMediaTypes, pluginConfig, i.RequestOptions, i.ProfilePolicies)
 	out, err := r.scanIntegration(row)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -1266,10 +1474,8 @@ func (r *Repository) updateIntegration(ctx context.Context, exec requestExecutor
 	return &out, nil
 }
 
-// SaveIntegrationWithDefaults creates/updates the instance in a single
-// transaction. The host no longer enforces a single HD/4K default per kind;
-// the request_router plugin's RouteTargets picks the first is_default
-// connection from plugin_config, so the save path is a plain insert-or-update.
+// SaveIntegrationWithDefaults serializes server edits, fallback creation
+// and routing mode changes under the same advisory lock.
 func (r *Repository) SaveIntegrationWithDefaults(ctx context.Context, in Integration, isCreate bool) (*Integration, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -1277,21 +1483,22 @@ func (r *Repository) SaveIntegrationWithDefaults(ctx context.Context, in Integra
 	}
 	defer tx.Rollback(ctx)
 
-	before, standard, err := r.standardBeforeSave(ctx, tx)
+	before, cfg, err := r.standardBeforeSave(ctx, tx)
 	if err != nil {
 		return nil, err
 	}
-	var out *Integration
+	var out, created *Integration
 	if isCreate {
-		out, err = r.insertIntegration(ctx, tx, in)
-		if err == nil {
-			err = defaultFirstServer(ctx, tx, out)
+		if err = cfg.validateProfileActivation(in.ProfilePolicies, nil); err != nil {
+			return nil, err
 		}
-	} else if err = ensureRoutesStillFit(ctx, tx, in, !standard); err == nil {
+		out, err = r.insertIntegration(ctx, tx, in)
+		created = out
+	} else if err = ensureRoutesStillFit(ctx, tx, in, cfg); err == nil {
 		out, err = r.updateIntegration(ctx, tx, in)
 	}
-	if err == nil && standard {
-		err = r.advanceIfStandardBroken(ctx, tx, before)
+	if err == nil {
+		err = r.finishServerRouting(ctx, tx, before, cfg.Mode, created)
 	}
 	if err != nil {
 		return nil, err
@@ -1302,50 +1509,25 @@ func (r *Repository) SaveIntegrationWithDefaults(ctx context.Context, in Integra
 	return out, nil
 }
 
-// otherServerServes is true when an enabled request server other than $1
-// takes the media type $2 ('movie' or 'series'): one of the matching kind, or
-// a connection of another plugin (Seerr, say) that serves it.
-const otherServerServes = `EXISTS (
-	SELECT 1 FROM request_integrations i
-	WHERE i.id <> $1 AND i.enabled
-	  AND CASE WHEN coalesce(i.plugin_config->>'service_kind', '') <> ''
-	           THEN i.plugin_config->>'service_kind' = CASE $2::text WHEN 'movie' THEN 'radarr' ELSE 'sonarr' END
-	           ELSE cardinality(i.supported_media_types) = 0 OR $2::text = ANY(i.supported_media_types) END)`
-
-// lockServerRouting orders adding and deleting the servers of a kind, so
-// deleting the only Radarr while another is added cannot leave movies with no
-// Everything else.
-func lockServerRouting(ctx context.Context, tx pgx.Tx, kind string) error {
-	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('request-routes-first-server:' || $1))`, kind)
-	return err
-}
-
-// defaultFirstServer makes the first Radarr (Sonarr) server added the
-// destination of Everything else for movies (series), when that media type has
-// none and no other server takes it: a single-server setup then needs no
-// routing. A server flagged 4K is left alone, since Everything else needs an
-// HD server. Later servers change nothing.
-func defaultFirstServer(ctx context.Context, tx pgx.Tx, in *Integration) error {
-	kind, _ := in.PluginConfig[configServiceKind].(string)
-	mediaType := map[string]MediaType{kindRadarr: MediaTypeMovie, kindSonarr: MediaTypeSeries}[kind]
-	if mediaType == "" || !in.Enabled {
+// defaultFirstServer preserves implicit fallback creation for a legacy
+// destination only. All enabled providers count when deciding which
+// media types are already served.
+func defaultFirstServer(ctx context.Context, tx pgx.Tx, in Integration, integrations []Integration) error {
+	media := legacyMediaType(in)
+	if media == "" || !in.Enabled || !serverServes(in, media) || is4KServer(in) {
 		return nil
 	}
-	for _, key := range []string{configIs4K, configIsDefault4K} {
-		if flagged, _ := in.PluginConfig[key].(bool); flagged {
+	for _, other := range integrations {
+		if other.ID != in.ID && other.Enabled && serverServes(other, media) {
 			return nil
 		}
 	}
-	if err := lockServerRouting(ctx, tx, kind); err != nil {
-		return err
-	}
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO request_routes (id, media_type, position, name, is_fallback, hd_integration_id)
-		SELECT $3, $2::text, 1000, $4, true, $1
-		WHERE NOT `+otherServerServes+`
+		VALUES ($1, $2, 1000, $3, true, $4)
 		ON CONFLICT DO NOTHING
-	`, in.ID, mediaType, FallbackRouteID(mediaType), fallbackRouteName); err != nil {
-		return fmt.Errorf("route everything else to the first %s server: %w", kind, err)
+	`, FallbackRouteID(media), media, fallbackRouteName, in.ID); err != nil {
+		return fmt.Errorf("create first request destination: %w", err)
 	}
 	return nil
 }
@@ -1369,10 +1551,10 @@ func (r *Repository) DeleteIntegration(ctx context.Context, id string) error {
 // deleteIntegration deletes a server. The caller holds the routing mode lock,
 // taken before any row lock as every server write does.
 func (r *Repository) deleteIntegration(ctx context.Context, tx pgx.Tx, id string) error {
-	var enabled bool
+	var removed Integration
 	if err := tx.QueryRow(ctx, `
-		SELECT enabled FROM request_integrations WHERE id = $1 FOR UPDATE
-	`, id).Scan(&enabled); err != nil {
+		SELECT enabled, plugin_id, capability_id, plugin_config FROM request_integrations WHERE id = $1 FOR UPDATE
+	`, id).Scan(&removed.Enabled, &removed.PluginID, &removed.CapabilityID, &removed.PluginConfig); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -1390,29 +1572,30 @@ func (r *Repository) deleteIntegration(ctx context.Context, tx pgx.Tx, id string
 		return err
 	}
 
-	// An enabled server can still finish its queued and downloading targets,
-	// so it is kept until they do. A disabled one is never asked about them
-	// again (statusCheckable), and no plugin reports on an unbound one, so
-	// refusing would keep it forever: its live targets fail instead, below,
-	// and their requests can be retried.
-	var liveRequests int
+	// Legacy targets can fail when an unavailable server is removed.
+	// An unresolved order still belongs to the original destination even
+	// when it is disabled or its plugin needs to be reinstalled.
+	var liveRequests, liveOrders int
 	if err := tx.QueryRow(ctx, `
-		SELECT count(DISTINCT request_id) FROM media_request_targets
+		SELECT count(DISTINCT request_id), count(operation_key) FROM media_request_targets
 		WHERE integration_id = $1 AND status IN ('queued', 'downloading')
-	`, id).Scan(&liveRequests); err != nil {
+	`, id).Scan(&liveRequests, &liveOrders); err != nil {
 		return fmt.Errorf("check integration targets: %w", err)
 	}
 
-	// The last server of its kind can go with the Everything else that
-	// only it served (made for it when it was added), as long as no rule
-	// routes that media type; the media type then has no routing.
-	var kind string
-	if err := tx.QueryRow(ctx, `SELECT coalesce(plugin_config->>'service_kind', '') FROM request_integrations WHERE id = $1`, id).Scan(&kind); err != nil {
-		return fmt.Errorf("read request integration kind: %w", err)
+	// Keep explicit rules when another destination can take this media.
+	// A tier fallback is specific to tiered servers. Removing its last such
+	// server restores provider routing, subject to the delegation check below.
+	remaining, err := r.integrationsExcept(ctx, tx, &id)
+	if err != nil {
+		return err
 	}
-	if kind != "" {
-		if err := lockServerRouting(ctx, tx, kind); err != nil {
-			return err
+	var alone []string
+	for _, media := range standardMediaTypes {
+		if !slices.ContainsFunc(remaining, func(other Integration) bool {
+			return (selfRouted(removed) || !selfRouted(other)) && serverServes(other, media)
+		}) {
+			alone = append(alone, string(media))
 		}
 	}
 	if _, err := tx.Exec(ctx, `
@@ -1422,18 +1605,15 @@ func (r *Repository) deleteIntegration(ctx context.Context, tx pgx.Tx, id string
 		  AND coalesce(f.hd_integration_id, $1) = $1
 		  AND coalesce(f.uhd_integration_id, $1) = $1
 		  AND NOT EXISTS (SELECT 1 FROM request_routes r WHERE r.media_type = f.media_type AND NOT r.is_fallback)
-		  AND NOT EXISTS (
-			SELECT 1 FROM request_integrations i
-			WHERE i.id <> $1
-			  AND i.plugin_config->>'service_kind' = CASE f.media_type WHEN 'movie' THEN 'radarr' ELSE 'sonarr' END)
-	`, id); err != nil {
+		  AND f.media_type = ANY($2) AND f.actions = '[]'::jsonb
+	`, id, alone); err != nil {
 		return fmt.Errorf("clear sole server's route: %w", err)
 	}
 
 	// Standard does not use Everything else, and hides it: a reference from
 	// there does not keep the server. Advanced fills it in again from
 	// Standard's servers.
-	routing, err := scanRoutingSettings(tx.QueryRow(ctx, `SELECT mode, revision, updated_at FROM request_routing WHERE id`))
+	routing, err := scanRoutingSettings(tx.QueryRow(ctx, `SELECT mode, revision, updated_at, plan_movies, plan_series FROM request_routing WHERE id`))
 	if err != nil {
 		return err
 	}
@@ -1451,7 +1631,7 @@ func (r *Repository) deleteIntegration(ctx context.Context, tx pgx.Tx, id string
 	// Deleting a server a route sends to would silently reroute its titles.
 	rows, err := tx.Query(ctx, `
 		SELECT name FROM request_routes
-		WHERE hd_integration_id = $1 OR uhd_integration_id = $1
+		WHERE hd_integration_id = $1 OR uhd_integration_id = $1 OR actions @> jsonb_build_array(jsonb_build_object('integration_id',$1::text))
 		ORDER BY media_type, is_fallback, position`, id)
 	if err != nil {
 		return fmt.Errorf("check integration routes: %w", err)
@@ -1478,7 +1658,10 @@ func (r *Repository) deleteIntegration(ctx context.Context, tx pgx.Tx, id string
 
 	// Checked after the routes: disabling a server a route still sends to
 	// would not let its delete through, so it is not the advice to give.
-	if liveRequests > 0 && enabled && !unbound {
+	if liveOrders > 0 {
+		return &InvalidStateError{Detail: "This server has unresolved orders. Restore the original connection and check the orders before deleting it."}
+	}
+	if liveRequests > 0 && removed.Enabled && !unbound {
 		detail := "1 request is still in progress on this server. Let it finish, or disable the server first: deleting a disabled server marks it failed so it can be retried."
 		if liveRequests > 1 {
 			detail = strconv.Itoa(liveRequests) + " requests are still in progress on this server. Let them finish, or disable the server first: deleting a disabled server marks them failed so they can be retried."
@@ -1495,18 +1678,17 @@ func (r *Repository) deleteIntegration(ctx context.Context, tx pgx.Tx, id string
 	if _, err := tx.Exec(ctx, `DELETE FROM request_integrations WHERE id = $1`, id); err != nil {
 		return fmt.Errorf("delete request integration: %w", err)
 	}
-	return nil
+	// Deleting the sole destination can remove Everything else as well.
+	// Keep both rows if the remaining servers cannot delegate safely.
+	layout, _ := standardLayout(remaining)
+	return checkProfileDelegation(ctx, tx, routing.Mode, remaining, layout)
 }
 
 // failServerTargets fails the queued and downloading targets of a disabled
 // server that is being deleted, and settles each of their requests from its
 // targets, so a request left with nothing in flight shows as failed and can be
-// retried. The requests are locked first, in id order, as DeleteTarget and an
-// account delete's cascade lock a request before its targets. UpdateTargetStatus
-// takes a target before its request, so a status write to one of these targets
-// at the same moment (a poll that began before the server was disabled, or the
-// stalled-target backstop) can deadlock with this delete; Postgres aborts one
-// of the two, and either can be retried.
+// retried. The requests are locked first, in id order, before their targets.
+// Close, retry and provider status updates take the same lock order.
 func (r *Repository) failServerTargets(ctx context.Context, tx pgx.Tx, id string) error {
 	rows, err := tx.Query(ctx, `
 		SELECT id FROM media_requests
@@ -1581,7 +1763,7 @@ func buildRequestListSQL(baseCondition string, baseArgs []any, filter ListFilter
 		conditions = append(conditions, "requested_by_profile_id = $"+strconv.Itoa(len(args)))
 	}
 	if filter.AvailableCandidates {
-		conditions = append(conditions, "(status = 'completed' OR (status <> 'pending' AND cardinality(seasons) > 0))")
+		conditions = append(conditions, "(status = 'completed' OR (status <> 'pending' AND cardinality(seasons) > 0 AND "+noPlannedOrdersSQL+"))")
 	}
 	if q := strings.TrimSpace(filter.Query); q != "" {
 		args = append(args, "%"+likeEscaper.Replace(q)+"%")
@@ -1597,8 +1779,14 @@ func buildRequestListSQL(baseCondition string, baseArgs []any, filter ListFilter
 		args = append(args, filter.Before.CreatedAt, filter.Before.ID)
 		conditions = append(conditions, "(created_at, id) < ($"+strconv.Itoa(len(args)-1)+", $"+strconv.Itoa(len(args))+")")
 	}
+	// The service caps client pages before expanding internal delivery scans.
+	maxLimit := maxRequestListLimit
+	switch filter.View {
+	case AdminViewQueued, AdminViewAvailable, adminViewLegacyPresence:
+		maxLimit = deliveryScanLimit
+	}
 	limit := filter.Limit
-	if limit <= 0 || limit > 100 {
+	if limit <= 0 || limit > maxLimit {
 		limit = 50
 	}
 	offset := filter.Offset
@@ -1616,13 +1804,34 @@ func buildRequestListSQL(baseCondition string, baseArgs []any, filter ListFilter
 // itself.
 var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 
-// adminViewSQL holds each admin view's condition; CountAdminViews counts
-// with the same ones.
+// A planned request completes only after Silo has verified every required
+// order. Older providers can report completed before a scan; those requests
+// need the catalog check in Service.ListAdmin and Service.CountAdminViews.
+const (
+	plannedAvailableSQL = `(outcome='active' AND status='completed' AND EXISTS (
+		SELECT 1 FROM media_request_targets t WHERE t.request_id=media_requests.id AND t.dispatch='verified'))`
+	sentSQL = `EXISTS (SELECT 1 FROM media_request_targets t WHERE t.request_id=media_requests.id AND (
+		(t.dispatch='accepted' AND (t.job->>'optional') IS DISTINCT FROM 'true')
+		OR (t.operation_key IS NULL AND t.external_id<>'' AND t.status<>'failed')))`
+	noPlannedOrdersSQL = `NOT EXISTS (SELECT 1 FROM media_request_targets t
+			WHERE t.request_id=media_requests.id AND t.operation_key IS NOT NULL)`
+	legacyPresenceSQL = `(outcome='active' AND status<>'pending'
+		AND (status='completed' OR cardinality(seasons)>0 OR EXISTS (
+			SELECT 1 FROM media_request_targets t WHERE t.request_id=media_requests.id
+				AND t.operation_key IS NULL OFFSET 1))
+		AND ` + noPlannedOrdersSQL + `)`
+	adminViewLegacyPresence AdminView = "legacy_presence"
+)
+
 var adminViewSQL = map[AdminView]string{
-	AdminViewNeedsApproval: "(outcome = 'active' AND status = 'pending')",
-	AdminViewInProgress:    "(outcome = 'active' AND status IN ('approved', 'queued', 'downloading'))",
-	AdminViewFailed:        "(outcome = 'failed')",
-	AdminViewDone:          "((outcome = 'active' AND status = 'completed') OR outcome IN ('declined', 'cancelled'))",
+	AdminViewAll:            "true",
+	AdminViewQueued:         "(outcome='active' AND status<>'pending' AND " + sentSQL + ")",
+	AdminViewAvailable:      "(" + plannedAvailableSQL + " OR " + legacyPresenceSQL + ")",
+	adminViewLegacyPresence: legacyPresenceSQL,
+	AdminViewNeedsApproval:  "(outcome = 'active' AND status = 'pending')",
+	AdminViewInProgress:     "(outcome = 'active' AND status IN ('approved', 'queued', 'downloading'))",
+	AdminViewFailed:         "(outcome = 'failed')",
+	AdminViewDone:           "((outcome = 'active' AND status = 'completed') OR outcome IN ('declined', 'cancelled'))",
 }
 
 func adminViewCondition(view AdminView) string {
@@ -1630,14 +1839,17 @@ func adminViewCondition(view AdminView) string {
 }
 
 // CountAdminViews counts the requests in each admin view.
-func (r *Repository) CountAdminViews(ctx context.Context) (AdminViewCounts, error) {
+func (r *Repository) CountAdminViews(ctx context.Context, fulfillment bool) (AdminViewCounts, error) {
 	var c AdminViewCounts
 	err := r.pool.QueryRow(ctx, `
 		SELECT count(*) FILTER (WHERE `+adminViewSQL[AdminViewNeedsApproval]+`),
 		       count(*) FILTER (WHERE `+adminViewSQL[AdminViewInProgress]+`),
 		       count(*) FILTER (WHERE `+adminViewSQL[AdminViewFailed]+`),
-		       count(*) FILTER (WHERE `+adminViewSQL[AdminViewDone]+`)
-		FROM media_requests`).Scan(&c.NeedsApproval, &c.InProgress, &c.Failed, &c.Done)
+		       count(*) FILTER (WHERE `+adminViewSQL[AdminViewDone]+`),
+		       count(*),
+		       count(*) FILTER (WHERE $1 AND `+adminViewSQL[AdminViewQueued]+` AND NOT `+legacyPresenceSQL+`),
+		       count(*) FILTER (WHERE $1 AND `+plannedAvailableSQL+`)
+		FROM media_requests`, fulfillment).Scan(&c.NeedsApproval, &c.InProgress, &c.Failed, &c.Done, &c.All, &c.Queued, &c.Available)
 	if err != nil {
 		return AdminViewCounts{}, fmt.Errorf("count admin request views: %w", err)
 	}
@@ -1704,7 +1916,7 @@ func requestColumns() string {
 	        overview, poster_path, backdrop_path, status, outcome,
 	        requested_by_user_id, requested_by_profile_id, is_anime,
 	        last_error, created_at, updated_at, approved_at, completed_at,
-	        submit_attempts, submit_lease_until, next_submit_at, outcome_reason, routing_facts, seasons, source, season_details, granted_app_key_id, granted_app_name`
+	        submit_attempts, submit_lease_until, next_submit_at, outcome_reason, routing_facts, seasons, source, season_details, automatic_seasons, requester_choices, granted_app_key_id, granted_app_name`
 }
 
 type requestScanner interface {
@@ -1746,6 +1958,7 @@ func scanRequest(row requestScanner) (*Request, error) {
 		&req.Seasons,
 		&req.Source,
 		&rawDetails,
+		&req.AutomaticSeasons, &req.RequesterChoices,
 		&req.GrantedAppKeyID,
 		&req.GrantedAppName,
 	); err != nil {
@@ -1794,7 +2007,7 @@ func (r *Repository) scanIntegration(row integrationScanner) (Integration, error
 	if err := row.Scan(
 		&i.ID, &i.Name, &i.Enabled, &i.BaseURL, &i.APIKeyRef,
 		&lastCheckAt, &i.LastCheckStatus, &i.LastCheckError, &i.UpdatedAt,
-		&i.CapabilityID, &installationID, &i.SupportedMediaTypes, &pluginConfigRaw, &i.Revision,
+		&i.CapabilityID, &installationID, &i.SupportedMediaTypes, &pluginConfigRaw, &i.Revision, &i.PluginID, &i.RequestOptions, &i.ProfilePolicies,
 	); err != nil {
 		return Integration{}, err
 	}
@@ -1818,8 +2031,38 @@ func (r *Repository) scanIntegration(row integrationScanner) (Integration, error
 	if i.PluginConfig == nil {
 		i.PluginConfig = map[string]any{}
 	}
+	restoreImportedSettings(i)
 	if lastCheckAt.Valid {
 		i.LastCheckAt = &lastCheckAt.Time
 	}
 	return i, nil
+}
+
+// Return an unsent request to its existing approval screen. A worker that
+// lost its lease, or a request with recorded orders, cannot go back.
+func (r *Repository) ReviewSubmission(ctx context.Context, id string, leaseUntil time.Time) (*Request, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	req, err := scanRequest(tx.QueryRow(ctx, `
+ UPDATE media_requests SET status='pending',approved_at=NULL,submit_lease_until=NULL,
+ next_submit_at=NULL,last_error=$3,updated_at=now()
+ WHERE id=$1 AND submit_lease_until=$2 AND status='approved' AND outcome='active'
+ AND NOT EXISTS (SELECT 1 FROM media_request_targets WHERE request_id=$1)
+ RETURNING `+requestColumns(), id, leaseUntil, reviewChoices))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, guardMiss(ctx, tx, id)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err = r.recordEvent(ctx, tx, id, "status_pending", Viewer{}, reviewChoices); err != nil {
+		return nil, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return req, nil
 }

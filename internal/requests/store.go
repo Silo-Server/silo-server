@@ -20,6 +20,8 @@ type Store interface {
 	ListProfileWatchlistRequests(ctx context.Context, userID int, profileID string) ([]*Request, error)
 	CreateRequest(ctx context.Context, input CreateRequestRecord) (*Request, error)
 	GetRequest(ctx context.Context, id string) (*Request, error)
+	// GetRequestDetail reads the status and its targets from a single snapshot.
+	GetRequestDetail(ctx context.Context, id string) (*Request, error)
 	// ListReconciliationCandidates returns in-flight requests (approved,
 	// queued, downloading); ListLibraryWaitCandidates returns the pending and
 	// recently failed ones only the library can complete. Both rotate by
@@ -39,13 +41,14 @@ type Store interface {
 	MarkFulfilledNotified(ctx context.Context, id string) (stamped bool, err error)
 	ListMine(ctx context.Context, userID int, filter ListFilter) ([]*Request, error)
 	ListAdmin(ctx context.Context, filter ListFilter) ([]*Request, error)
-	CountAdminViews(ctx context.Context) (AdminViewCounts, error)
+	CountAdminViews(ctx context.Context, fulfillment bool) (AdminViewCounts, error)
 	ListEvents(ctx context.Context, requestID string, limit int) ([]RequestEvent, error)
-	// SetStatus and SetOutcome apply a transition only while the request is in
+	// SavePending and SetOutcome apply a transition only while the request is in
 	// a state the guard accepts; otherwise they return ErrInvalidState.
 	// Declining or withdrawing also clears the title's follows in the same
 	// transaction.
-	SetStatus(ctx context.Context, id string, from StateGuard, status Status, actor Viewer) (*Request, error)
+	ReviewSubmission(ctx context.Context, id string, leaseUntil time.Time) (*Request, error)
+	SavePending(ctx context.Context, prior Request, status Status, actor Viewer, choices RequesterChoices, review bool) (*Request, error)
 	SetOutcome(ctx context.Context, id string, from StateGuard, outcome Outcome, actor Viewer, message string) (*Request, error)
 	// ReopenFailed moves a failed request back to active + approved with a
 	// fresh submission budget, in one guarded write.
@@ -157,12 +160,14 @@ type Store interface {
 }
 
 type CreateRequestRecord struct {
-	ID      string
-	Input   CreateRequestInput
-	Status  Status
-	Outcome Outcome
-	IsAnime bool
-	Facts   RoutingFacts
+	RequesterChoices RequesterChoices
+	ReviewChoices    bool
+	ID               string
+	Input            CreateRequestInput
+	Status           Status
+	Outcome          Outcome
+	IsAnime          bool
+	Facts            RoutingFacts
 	// SeasonDetails are the requested seasons' TMDB air dates and episode
 	// counts, stored with the request.
 	SeasonDetails []SeasonDetail

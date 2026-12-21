@@ -266,7 +266,7 @@ export function SchemaForm({
           }
           disabled={locked}
         >
-          <SelectTrigger id={id} className="w-full" aria-describedby={describedBy}>
+          <SelectTrigger id={id} className="w-full" wrapValue aria-describedby={describedBy}>
             <SelectValue
               placeholder={field.placeholder || t("web.common.schemaForm.selectPlaceholder")}
             />
@@ -451,7 +451,7 @@ export function SchemaForm({
     flushSwitches();
 
     if (nodes.length === 0) return null;
-    return <div className="grid gap-4">{nodes}</div>;
+    return <div className="grid grid-cols-1 gap-4">{nodes}</div>;
   }
 
   const sections = descriptor.sections ?? [];
@@ -471,7 +471,7 @@ export function SchemaForm({
       .filter((field): field is PluginAdminFormField => Boolean(field));
 
   return (
-    <div className="grid gap-5">
+    <div className="grid grid-cols-1 gap-5">
       {ungroupedFields.length > 0 ? renderFieldList(ungroupedFields) : null}
       {sections
         .filter((section) => resolveKeys(section.field_keys).length > 0)

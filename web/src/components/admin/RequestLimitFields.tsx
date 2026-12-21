@@ -1,3 +1,4 @@
+import { RequestVersionPolicyFields } from "./RequestVersionPolicyFields";
 import { useId, useState } from "react";
 
 import { Input } from "@/components/ui/input";
@@ -228,6 +229,15 @@ export function RequestLimitFields({
               {errors.windowDays}
             </p>
           ) : null}
+        </div>
+      ) : null}
+      {draft.version_policy ? (
+        <div className="col-span-full min-w-0">
+          <RequestVersionPolicyFields
+            policy={draft.version_policy}
+            disabled={disabled}
+            onChange={(version_policy) => onChange({ ...draft, version_policy })}
+          />
         </div>
       ) : null}
     </div>

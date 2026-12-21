@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { ChevronDown } from "lucide-react";
 
 import type { RequestIntegration } from "@/api/types";
 import type {
@@ -8,13 +8,21 @@ import type {
   RequestRoutingMode,
 } from "@/api/v2/adminRequests";
 import { useT, type MessageKey } from "@/i18n";
-import { ChoiceCard } from "@/pages/admin/autoscan/ChoiceCard";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
-import { serverKind } from "./requestServerModel";
+import { serverKind } from "@/lib/adminRequestRouterLegacy";
 
-const MEDIA_TYPES: readonly { value: RequestRouteMediaType; label: MessageKey; kind: string }[] = [
-  { value: "movie", label: "web.admin.settings.requests.routingMode.movies", kind: "Radarr" },
-  { value: "series", label: "web.admin.settings.requests.routingMode.series", kind: "Sonarr" },
+const MEDIA_TYPES: readonly { value: RequestRouteMediaType; label: MessageKey }[] = [
+  { value: "movie", label: "web.admin.settings.requests.routingMode.movies" },
+  { value: "series", label: "web.admin.settings.requests.routingMode.series" },
 ];
 
 /** Standard or Advanced. Standard is offered only while the servers allow it. */
@@ -28,40 +36,67 @@ export function RoutingModeChoice({
   onChange: (mode: RequestRoutingMode) => void;
 }) {
   const t = useT();
-  const blocked = Boolean(routing.standard_unavailable_reason);
-  const reasonId = useId();
-  const showReason = blocked && routing.mode === "advanced";
+  const reason = routing.standard_unavailable_reason;
+  const modeName = t(
+    routing.mode === "standard"
+      ? "web.admin.settings.requests.routingMode.standard"
+      : "web.admin.settings.requests.routingMode.advanced",
+  );
   return (
-    <div className="space-y-2">
-      <div
-        role="group"
-        aria-label={t("web.admin.settings.requests.routingMode.label")}
-        className="grid gap-2 sm:grid-cols-2"
-      >
-        <ChoiceCard
-          title={t("web.admin.settings.requests.routingMode.standard")}
-          description={t("web.admin.settings.requests.routingMode.standardDescription")}
-          selected={routing.mode === "standard"}
-          disabled={pending || (blocked && routing.mode !== "standard")}
-          describedBy={showReason ? reasonId : undefined}
-          onSelect={() => routing.mode !== "standard" && onChange("standard")}
-        />
-        <ChoiceCard
-          title={t("web.admin.settings.requests.routingMode.advanced")}
-          description={t("web.admin.settings.requests.routingMode.advancedDescription")}
-          selected={routing.mode === "advanced"}
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
           disabled={pending}
-          onSelect={() => routing.mode !== "advanced" && onChange("advanced")}
-        />
-      </div>
-      {showReason ? (
-        <p id={reasonId} className="text-muted-foreground text-xs">
-          {t("web.admin.settings.requests.routingMode.standardUnavailable", {
-            reason: routing.standard_unavailable_reason ?? "",
-          })}
-        </p>
-      ) : null}
-    </div>
+          className="text-muted-foreground max-w-full"
+        >
+          <span className="sr-only">{t("web.admin.settings.requests.routingMode.label")}</span>
+          <span className="truncate">{modeName}</span>
+          <ChevronDown aria-hidden="true" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-80 max-w-[calc(100vw-2rem)]">
+        <DropdownMenuRadioGroup
+          value={routing.mode}
+          onValueChange={(value) => {
+            if (
+              value !== routing.mode &&
+              !pending &&
+              (value === "advanced" || (value === "standard" && !reason))
+            ) {
+              onChange(value);
+            }
+          }}
+        >
+          <DropdownMenuRadioItem value="standard" disabled={pending || Boolean(reason)}>
+            <span>
+              {t("web.admin.settings.requests.routingMode.standard")}
+              <span className="text-muted-foreground block text-xs">
+                {t("web.admin.settings.requests.routingMode.standardDescription")}
+              </span>
+            </span>
+          </DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="advanced" disabled={pending}>
+            <span>
+              {t("web.admin.settings.requests.routingMode.advanced")}
+              <span className="text-muted-foreground block text-xs">
+                {t("web.admin.settings.requests.routing.priorityHint")}
+              </span>
+            </span>
+          </DropdownMenuRadioItem>
+        </DropdownMenuRadioGroup>
+        {reason ? (
+          <>
+            <DropdownMenuSeparator />
+            <p className="text-muted-foreground px-2 py-1.5 text-xs wrap-anywhere">
+              {t("web.admin.settings.requests.routingMode.standardUnavailable", { reason })}
+            </p>
+          </>
+        ) : null}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -111,24 +146,14 @@ export function StandardRoutingSummary({
           const destination = routing.standard.find((d) => d.media_type === type.value);
           const hd = name(destination?.hd_integration_id);
           const uhd = name(destination?.uhd_integration_id);
-          const problem = t(
-            uhd
-              ? "web.admin.settings.requests.routingMode.onlyUhdServer"
-              : "web.admin.settings.requests.routingMode.noServer",
-            { kind: type.kind },
-          );
           return (
             <li key={type.value} className="border-border/70 rounded-lg border px-3 py-2 text-sm">
-              <span className="font-medium">{t(type.label)}</span>
-              {hd ? (
-                <>
-                  {" → "}
-                  {hd}
-                </>
-              ) : (
-                <span className="text-muted-foreground"> {problem}</span>
-              )}
-              {hd || uhd ? (
+              {t("web.admin.settings.requests.preview.tierLine", {
+                tier: t(type.label),
+                outcome: hd ?? t("web.admin.settings.requests.preview.outcomeNone"),
+                label: (chunks) => <span className="font-medium">{chunks}</span>,
+              })}
+              {uhd || isArr(destination?.hd_integration_id) ? (
                 <span className="text-muted-foreground block text-xs">
                   {uhd
                     ? t("web.admin.settings.requests.routingMode.uhdServer", { server: uhd })

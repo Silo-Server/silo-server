@@ -62,6 +62,21 @@ func TestFollowNeedsAnOpenRequestNotAnEmptyLibrary(t *testing.T) {
 	}
 }
 
+func TestFollowStaleSeasonOnOwnRequest(t *testing.T) {
+	store := newFakeStore()
+	viewer := testViewer(1)
+	store.active[MediaTypeSeries][949] = &Request{
+		ID: "season-two", MediaType: MediaTypeSeries, TMDBID: 949, Seasons: []int{2},
+		Status: StatusPending, Outcome: OutcomeActive,
+		RequestedByUserID: viewer.UserID, RequestedByProfileID: viewer.ProfileID,
+	}
+	svc := newTestService(store)
+	card := FollowTarget{MediaType: MediaTypeSeries, TMDBID: 949, CatalogSeriesID: "series", Season: 1}
+	if _, err := svc.Follow(t.Context(), viewer, card); !errors.Is(err, ErrInvalidState) {
+		t.Fatalf("stale season: %v, want conflict instead of own-request success", err)
+	}
+}
+
 func TestFollowRefusesBlockedAccount(t *testing.T) {
 	store := newFakeStore()
 	activeRequestFor(store, 949)

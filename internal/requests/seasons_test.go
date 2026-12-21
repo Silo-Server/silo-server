@@ -141,3 +141,80 @@ func TestSeasonDetailsAreFilledWithTheRoutingFacts(t *testing.T) {
 		t.Fatalf("season details = %+v sent, %+v stored; want %+v", sent.SeasonDetails, store.requests["r1"].SeasonDetails, want)
 	}
 }
+
+func TestLegacyRouterWaitsForPremiere(t *testing.T) {
+	store := newFakeStore()
+	store.settings.RequestsEnabled = true
+	store.settings.GlobalAutoApprovalEnabled = true
+	store.integrations = []Integration{routerInst("router-1")}
+	store.integrations[0].PluginConfig = map[string]any{"is_default": true, "is_default_4k": false}
+	detail := severanceDetail()
+	detail.Seasons = []tmdb.SeasonSummary{{Number: 1, EpisodeCount: 2, AirDate: "2999-01-01"}}
+	svc := newTestServiceWithTMDB(store, &fakeTMDBClient{detail: detail})
+	router := &fakeRouterProvider{
+		targetsOverride: []RouterTarget{{Quality: Quality1080p, ConnectionID: "router-1", ExternalID: "external", Status: StatusCompleted}},
+		statuses:        []RouterTargetStatus{{Quality: Quality1080p, ConnectionID: "router-1", Status: StatusCompleted}},
+	}
+	svc.SetRouterProvider(router)
+	req, err := svc.CreateRequest(t.Context(), testViewer(1), CreateRequestInput{MediaType: MediaTypeSeries, TMDBID: 95396, Title: "Severance"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if req.Status != StatusQueued {
+		t.Fatalf("router reported completion on submit: got %s, want queued", req.Status)
+	}
+
+	presence := severanceInLibrary()
+	svc.presence = presence
+	store.candidates = []*Request{req}
+	store.targets[req.ID][0].UpdatedAt = svc.Now()
+	for _, tc := range []struct {
+		counts SeasonCounts
+		want   Status
+	}{
+		{SeasonCounts{Have: 1, Upcoming: 2}, StatusQueued},
+		{SeasonCounts{Have: 1, Aired: 1, Upcoming: 1}, StatusCompleted},
+	} {
+		presence.seasons[fakePresenceContentID(MediaTypeSeries, 95396)] = map[int]SeasonCounts{1: tc.counts}
+		if _, err := svc.ReconcileRequests(t.Context(), 10); err != nil {
+			t.Fatal(err)
+		}
+		if got := store.targets[req.ID][0].Status; got != tc.want {
+			t.Fatalf("counts %+v: got %s, want %s", tc.counts, got, tc.want)
+		}
+	}
+}
+
+func TestAutomaticSeasonRequestWaitsForRequiredVersions(t *testing.T) {
+	store := newFakeStore()
+	svc := seasonService(store, severanceInLibrary())
+	viewer := testViewer(1)
+	req := &Request{ID: "dual", MediaType: MediaTypeSeries, TMDBID: 95396, Status: StatusQueued, Outcome: OutcomeActive, RequestedByUserID: viewer.UserID, RequestedByProfileID: viewer.ProfileID, Seasons: []int{1}, AutomaticSeasons: true}
+	store.requests[req.ID] = req
+	store.active[req.MediaType][req.TMDBID] = req
+	store.targets = map[string][]Target{req.ID: {
+		{OperationKey: "standard", Status: StatusCompleted, Dispatch: "verified"},
+		{OperationKey: "uhd", Quality: Quality2160p, Status: StatusQueued, Dispatch: "accepted"},
+	}}
+	check := func(want State) {
+		t.Helper()
+		detail, err := svc.GetDetail(t.Context(), viewer, req.MediaType, req.TMDBID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		row, err := svc.GetRequest(t.Context(), viewer, req.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if detail.Request.State != want || row.State() != want {
+			t.Errorf("title %s, request %s, want %s", detail.Request.State, row.State(), want)
+		}
+	}
+	// The library has every episode, but only one of two required versions.
+	check(StatePartiallyAvailable)
+	// Legacy season requests may still use ordinary episode counts.
+	for i := range store.targets[req.ID] {
+		store.targets[req.ID][i].OperationKey = ""
+	}
+	check(StateAvailable)
+}

@@ -9,6 +9,16 @@ import (
 	"github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/capability"
 )
 
+// InstallationPluginID uses the same cached installation as plugin dispatch.
+// Routing a draft needs the owner's identity before the connection is saved.
+func (s *Service) InstallationPluginID(ctx context.Context, installationID int) (string, error) {
+	installation, err := s.loadInstallation(ctx, installationID, false)
+	if err != nil {
+		return "", err
+	}
+	return installation.PluginID, nil
+}
+
 // RequestRouterDescriptor returns the request_router.v1 descriptor an
 // installation's manifest declares for capabilityID. It reads the capability
 // metadata stored at install, so it never launches the plugin. A capability
@@ -37,4 +47,18 @@ func (s *Service) RequestRouterDescriptor(ctx context.Context, installationID in
 		break
 	}
 	return &pluginv1.RequestRouterDescriptor{}, nil
+}
+
+func (s *Service) FulfillmentClient(ctx context.Context, id int, capability string) (pluginv1.RequestFulfillmentClient, error) {
+	client, err := s.ensureClient(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	companion, ok := client.(interface {
+		RequestFulfillment(string) (pluginv1.RequestFulfillmentClient, error)
+	})
+	if !ok {
+		return nil, errors.New("plugin host does not support request fulfillment")
+	}
+	return companion.RequestFulfillment(capability)
 }

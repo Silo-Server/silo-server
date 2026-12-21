@@ -17,17 +17,20 @@ import {
   useUpdateRequestSettings,
 } from "@/hooks/queries/admin/requests";
 import { useReportUnsavedChanges } from "@/hooks/useUnsavedChanges";
+import { RequestVersionPolicyFields } from "@/components/admin/RequestVersionPolicyFields";
+import { versionPolicyChanged } from "@/lib/requestAccess";
 import { useT } from "@/i18n";
 import { SaveBar } from "@/components/SaveBar";
 
 import { FieldGroup } from "./FieldGroup";
 import { RequestRoutingGroup } from "./RequestRouting";
 import { RequestServersGroup } from "./RequestServers";
-import { requestRouterInstallations } from "./requestServerModel";
+import { requestRouterInstallations, resultsOnly, serverInstallation } from "./requestServerModel";
 import { SettingField, SettingFieldStatus } from "./SettingField";
 import { useStagedDraft } from "./useStagedDraft";
 
 interface GeneralDraft {
+  version_policy?: RequestSettings["version_policy"];
   requests_enabled: boolean;
   auto_approve: boolean;
   max_requests: string;
@@ -39,6 +42,7 @@ interface GeneralDraft {
 
 function generalDraft(settings: RequestSettings): GeneralDraft {
   return {
+    version_policy: settings.version_policy,
     requests_enabled: settings.requests_enabled,
     auto_approve: settings.global_auto_approval_enabled,
     max_requests: String(settings.global_max_requests),
@@ -49,8 +53,11 @@ function generalDraft(settings: RequestSettings): GeneralDraft {
 }
 
 function generalChanges(draft: GeneralDraft, base: GeneralDraft): number {
-  return (Object.keys(draft) as (keyof GeneralDraft)[]).filter((key) => draft[key] !== base[key])
-    .length;
+  return (Object.keys(draft) as (keyof GeneralDraft)[]).filter((key) =>
+    key === "version_policy"
+      ? versionPolicyChanged(draft[key], base[key])
+      : draft[key] !== base[key],
+  ).length;
 }
 
 function wholeNumber(value: string, min: number): number | null {
@@ -154,6 +161,7 @@ function RequestsSettingsContent({ routing }: { routing: boolean }) {
     if (maxInvalid || windowInvalid) return;
     try {
       const saved = await updateSettings.mutateAsync({
+        version_policy: draft.version_policy,
         requests_enabled: draft.requests_enabled,
         global_auto_approval_enabled: draft.auto_approve,
         // An untouched stored value is sent back as it is, even one the
@@ -205,7 +213,21 @@ function RequestsSettingsContent({ routing }: { routing: boolean }) {
   }
 
   const draft = general.draft;
-  const servers = serversQuery.data ?? [];
+  // Older servers did not expose plugin_id on an integration. Only use an
+  // exact installed capability match when filling that gap.
+  const servers = useMemo(
+    () =>
+      (serversQuery.data ?? []).map((connection) => {
+        if (connection.plugin_id || !connection.capability_id) return connection;
+        const bound = serverInstallation(
+          installations,
+          connection.installation_id,
+          connection.capability_id,
+        );
+        return bound ? { ...connection, plugin_id: bound.pluginID } : connection;
+      }),
+    [serversQuery.data, installations],
+  );
   const routes = routesQuery.data ?? [];
 
   return (
@@ -308,14 +330,18 @@ function RequestsSettingsContent({ routing }: { routing: boolean }) {
                     dirty={draft.watchlist_requests !== baseGeneral.watchlist_requests}
                   />
                 ) : null}
-                <SettingField
-                  label={t("web.admin.settings.requests.general.forceDual")}
-                  type="toggle"
-                  description={t("web.admin.settings.requests.general.forceDualDescription")}
-                  value={String(draft.force_dual_quality)}
-                  onChange={(value) => editGeneral({ force_dual_quality: value === "true" })}
-                  dirty={draft.force_dual_quality !== baseGeneral.force_dual_quality}
-                />
+                {baseGeneral.force_dual_quality ||
+                draft.force_dual_quality ||
+                !resultsOnly(servers, installations) ? (
+                  <SettingField
+                    label={t("web.admin.settings.requests.general.forceDual")}
+                    type="toggle"
+                    description={t("web.admin.settings.requests.general.forceDualDescription")}
+                    value={String(draft.force_dual_quality)}
+                    onChange={(value) => editGeneral({ force_dual_quality: value === "true" })}
+                    dirty={draft.force_dual_quality !== baseGeneral.force_dual_quality}
+                  />
+                ) : null}
                 {generalConflict ? (
                   <div className="py-3.5">
                     <EditorConflict onReload={reloadGeneral} />
@@ -325,6 +351,21 @@ function RequestsSettingsContent({ routing }: { routing: boolean }) {
             )}
           </FieldGroup>
         </fieldset>
+
+        {draft?.version_policy ? (
+          <FieldGroup
+            label={t("web.requests.versions.title")}
+            description={t("web.requests.versions.policyHelp")}
+            dirty={versionPolicyChanged(draft.version_policy, baseGeneral?.version_policy)}
+          >
+            <RequestVersionPolicyFields
+              server
+              policy={draft.version_policy}
+              disabled={saving}
+              onChange={(version_policy) => editGeneral({ version_policy })}
+            />
+          </FieldGroup>
+        ) : null}
 
         <RequestServersGroup
           servers={servers}
@@ -346,6 +387,7 @@ function RequestsSettingsContent({ routing }: { routing: boolean }) {
             allServers={servers}
             installations={installations}
             requestsEnabled={general.base?.requests_enabled}
+            versionsSupported={!!general.base?.version_policy}
             forceDual={general.base?.force_dual_quality ?? false}
           />
         ) : null}

@@ -8,6 +8,10 @@ import (
 // RouterFeatures are the optional request_router.v1 features a router
 // capability declares in its plugin manifest.
 type RouterFeatures struct {
+	// Trusted owner of the installed capability, including on new drafts.
+	PluginID            string
+	FulfillmentRevision uint32
+	SupportsResults     bool
 	// SupportsSeasons: Fulfill and CheckStatus honor a series request's
 	// seasons. Such a plugin acquires only the requested seasons and adds
 	// them to a series its download server already has, leaving the other
@@ -107,7 +111,7 @@ func (s *Service) allTakeSeasons(ctx context.Context, fc *fulfillContext, conns 
 func seriesRouterConnections(fc *fulfillContext) []Integration {
 	var out []Integration
 	for _, in := range fc.integrations {
-		if in.Enabled && in.CapabilityID != "" && integrationSupportsMediaType(in, MediaTypeSeries) {
+		if in.Enabled && in.CapabilityID != "" && serverServes(in, MediaTypeSeries) {
 			out = append(out, in)
 		}
 	}

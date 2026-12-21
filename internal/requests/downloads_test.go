@@ -243,6 +243,13 @@ func TestListDownloadingRequestsOrderDatabase(t *testing.T) {
 	addTarget("dl-f", Quality2160p, StatusDownloading, "")
 	addTarget("dl-g", Quality1080p, StatusDownloading, "20 minutes")
 	addTarget("dl-h", Quality1080p, StatusDownloading, "") // no progress
+	// Planned orders only use GetStatus in the regular reconciliation pass.
+	insertLifecycleRequest(t, repo, "planned", 1, 999, StatusDownloading)
+	if _, err := pool.Exec(ctx, `INSERT INTO media_request_targets
+		(request_id,quality,status,operation_key,dispatch,job,download_phase,download_checked_at)
+		VALUES ('planned','1080p','downloading','order','accepted','{}','downloading',now()-interval '1 hour')`); err != nil {
+		t.Fatal(err)
+	}
 	// A closed request is not refreshed.
 	if _, err := pool.Exec(ctx, `UPDATE media_requests SET outcome = 'cancelled' WHERE id = 'dl-g'`); err != nil {
 		t.Fatal(err)

@@ -11,7 +11,7 @@ import (
 
 const routeColumns = `id, media_type, position, name, enabled, is_fallback, conditions,
 	coalesce(hd_integration_id, ''), hd_overrides, coalesce(uhd_integration_id, ''), uhd_overrides,
-	skip_uhd, revision`
+	skip_uhd, revision, actions`
 
 func (r *Repository) ListRoutes(ctx context.Context) ([]Route, error) {
 	return listRoutes(ctx, r.pool)
@@ -39,7 +39,7 @@ func scanRoute(row requestScanner) (Route, error) {
 	var conditions, hdOverrides, uhdOverrides []byte
 	if err := row.Scan(&route.ID, &route.MediaType, &route.Position, &route.Name, &route.Enabled, &route.IsFallback,
 		&conditions, &route.HD.IntegrationID, &hdOverrides, &route.UHD.IntegrationID, &uhdOverrides,
-		&route.SkipUHD, &route.Revision); err != nil {
+		&route.SkipUHD, &route.Revision, &route.Actions); err != nil {
 		return Route{}, fmt.Errorf("scan request route: %w", err)
 	}
 	if err := json.Unmarshal(conditions, &route.Conditions); err != nil {

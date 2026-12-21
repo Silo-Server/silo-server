@@ -9,6 +9,8 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -49,7 +51,7 @@ func lifecycleTestRepository(t *testing.T) (*Repository, *pgxpool.Pool) {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	for _, table := range []string{"media_requests", "media_request_events", "media_request_targets", "request_integrations", "request_routing", "media_request_follows"} {
+	for _, table := range []string{"media_request_titles", "media_requests", "media_request_events", "media_request_targets", "request_integrations", "request_routing", "request_routes", "media_request_follows"} {
 		if _, err = pool.Exec(t.Context(), `CREATE TABLE `+table+` (LIKE public.`+table+` INCLUDING ALL)`); err != nil {
 			t.Fatalf("copy %s: %v", table, err)
 		}
@@ -92,7 +94,7 @@ func TestReplaceFailedIsScopedToRequesterDatabase(t *testing.T) {
 		Input:         CreateRequestInput{MediaType: MediaTypeMovie, TMDBID: 303, Title: "Again"},
 		Status:        StatusPending,
 		Outcome:       OutcomeActive,
-		Requester:     Viewer{UserID: 1},
+		Requester:     Viewer{UserID: 1, ProfileID: "profile"},
 		ReplaceFailed: true,
 		Quota:         &QuotaCheck{UserID: 1, WindowStart: time.Now().Add(-time.Hour), MaxRequests: 1},
 	}); err != nil {
@@ -834,6 +836,374 @@ func TestDeleteServerWithLiveTargetsDatabase(t *testing.T) {
 	}
 	if len(targets) != 1 || targets[0].Status != StatusFailed || targets[0].LastError == "" {
 		t.Fatalf("downloading's target = %+v, want failed with a reason", targets)
+	}
+}
+
+func TestPlannedTargetsDatabase(t *testing.T) {
+	repo, _ := lifecycleTestRepository(t)
+	ctx := t.Context()
+	insertLifecycleRequest(t, repo, "r1", 1, 101, StatusApproved)
+	claim, ok, err := repo.ClaimSubmission(ctx, "r1", time.Minute)
+	if err != nil || !ok {
+		t.Fatalf("claim: %v", err)
+	}
+	var jobs []Target
+	for i, q := range []Quality{Quality1080p, Quality1080p, ""} {
+		jobs = append(jobs, Target{Quality: q, Status: StatusQueued, OperationKey: fmt.Sprintf("op-%d", i), Job: []byte(`{"key":"example"}`), Dispatch: "prepared", Variant: fmt.Sprintf("version %d", i)})
+	}
+	if _, err = repo.RecordSubmission(ctx, "r1", *claim.SubmitLeaseUntil, jobs, Viewer{}); err != nil {
+		t.Fatal(err)
+	}
+	targets, err := repo.ListTargets(ctx, "r1")
+	if err != nil || len(targets) != 3 {
+		t.Fatalf("jobs: %v %v", targets, err)
+	}
+	for i, v := range targets {
+		if v.OperationKey != jobs[i].OperationKey {
+			t.Fatal("plan dispatch order changed")
+		}
+		if v.OperationKey == "" || v.Dispatch != "prepared" || len(v.Job) == 0 || v.Variant == "" {
+			t.Fatalf("lost metadata: %+v", v)
+		}
+		if _, err = repo.CreateTarget(ctx, v); err == nil {
+			t.Fatal("duplicate operation accepted")
+		}
+	}
+}
+
+func TestPlanRecoveryDatabase(t *testing.T) {
+	repo, _ := lifecycleTestRepository(t)
+	ctx := t.Context()
+	insertLifecycleRequest(t, repo, "recovery", 1, 101, StatusQueued)
+	job, err := repo.CreateTarget(ctx, Target{RequestID: "recovery", Status: StatusQueued, OperationKey: "order", Job: []byte("{}"), Dispatch: "prepared"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wins atomic.Int32
+	var workers sync.WaitGroup
+	for range 2 {
+		workers.Go(func() {
+			ok, err := repo.beginDispatch(ctx, job)
+			if err != nil {
+				t.Error(err)
+			}
+			if ok {
+				wins.Add(1)
+			}
+		})
+	}
+	workers.Wait()
+	if wins.Load() != 1 {
+		t.Fatalf("dispatch owners %d", wins.Load())
+	}
+	jobs, err := repo.ListTargets(ctx, "recovery")
+	if err != nil || jobs[0].Dispatch != "sending" {
+		t.Fatalf("missing dispatch %v %v", jobs, err)
+	}
+	if ok, err := repo.beginDispatch(ctx, jobs[0]); err != nil || ok {
+		t.Fatal("replayed after lost reply")
+	}
+	if err := repo.observeOperation(ctx, jobs[0], "accepted", StatusQueued, "ref", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.observeOperation(ctx, jobs[0], "rejected", StatusFailed, "", "late"); err != nil {
+		t.Fatal(err)
+	}
+	jobs, err = repo.ListTargets(ctx, "recovery")
+	if err != nil || jobs[0].ExternalID != "ref" || jobs[0].Status != StatusQueued {
+		t.Fatalf("stale result overwrote acknowledgement %v %v", jobs, err)
+	}
+}
+
+func TestPlanActivationDatabase(t *testing.T) {
+	repo, pool := lifecycleTestRepository(t)
+	_, err := pool.Exec(t.Context(), `INSERT INTO request_routing(id,mode) VALUES(true,'standard')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 2 {
+		cfg, err := repo.GetRoutingSettings(t.Context())
+		if err != nil || cfg.PlanMovies != (i == 1) || cfg.PlanSeries {
+			t.Fatalf("activation: %+v %v", cfg, err)
+		}
+		if i == 0 {
+			if _, err = pool.Exec(t.Context(), `UPDATE request_routing SET plan_movies=true`); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+func TestRetryPlannedSiblingDatabase(t *testing.T) {
+	repo, pool := routerRebindRepository(t)
+	ctx := t.Context()
+	installRouterPlugin(t, pool, 1, "silo.requests.seerr", "seerr")
+	insertRouterServer(t, repo, "desk", "seerr", 1)
+	in, err := repo.GetIntegration(ctx, "desk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	insertLifecycleRequest(t, repo, "retry", 1, 101, StatusApproved)
+	req, _, err := repo.ClaimSubmission(ctx, "retry", time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	failed := samplePreparedOrder(t, req, in)
+	failed.Status, failed.Dispatch, failed.Quality = StatusFailed, "rejected", Quality1080p
+	_, err = repo.RecordSubmission(ctx, "retry", *req.SubmitLeaseUntil, []Target{
+		{Status: StatusCompleted, Dispatch: "verified", Job: []byte("{}"), OperationKey: "success", Quality: Quality1080p},
+		failed,
+	}, Viewer{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err = repo.ReopenFailed(ctx, "retry", Viewer{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobs, err := repo.ListTargets(ctx, "retry")
+	if err != nil || len(jobs) != 2 || jobs[0].Dispatch != "verified" || jobs[1].Dispatch != "prepared" || req.Status != StatusQueued {
+		t.Fatalf("retry %v %v %v", req.Status, jobs, err)
+	}
+}
+
+func TestOptionalPlanDeliveryDatabase(t *testing.T) {
+	repo, _ := lifecycleTestRepository(t)
+	ctx := t.Context()
+	insertLifecycleRequest(t, repo, "extras", 1, 101, StatusApproved)
+	req, _, err := repo.ClaimSubmission(ctx, "extras", time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err = repo.RecordSubmission(ctx, "extras", *req.SubmitLeaseUntil, []Target{
+		{Status: StatusCompleted, Dispatch: "verified", Job: []byte("{}"), OperationKey: "success"},
+		{Status: StatusQueued, Dispatch: "accepted", Job: []byte(`{"optional":true}`), OperationKey: "extra"},
+	}, Viewer{})
+	if err != nil || req.Status != StatusCompleted {
+		t.Fatalf("optional held back delivery: %+v %v", req, err)
+	}
+	rows, err := repo.ListReconciliationCandidates(ctx, 10)
+	if err != nil || len(rows) != 1 {
+		t.Fatal("optional work was lost", err)
+	}
+	targets, err := repo.ListTargets(ctx, "extras")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = repo.observeOperation(ctx, targets[1], "rejected", StatusFailed, "", "failed"); err != nil {
+		t.Fatal(err)
+	}
+	req, err = repo.GetRequest(ctx, "extras")
+	if err != nil || req.Status != StatusCompleted || req.Outcome != OutcomeActive {
+		t.Fatal("optional failure revoked delivery")
+	}
+	rows, err = repo.ListReconciliationCandidates(ctx, 10)
+	if err != nil || len(rows) != 0 {
+		t.Fatal("finished optional work still polling", err)
+	}
+}
+
+func TestOptionalOrderAfterRequiredFailureDatabase(t *testing.T) {
+	repo, _ := lifecycleTestRepository(t)
+	ctx := t.Context()
+	insertLifecycleRequest(t, repo, "primary", 1, 101, StatusApproved)
+	req, _, err := repo.ClaimSubmission(ctx, "primary", time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = repo.RecordSubmission(ctx, "primary", *req.SubmitLeaseUntil, []Target{
+		{Status: StatusQueued, Dispatch: "accepted", Job: []byte(`{"optional":true}`), OperationKey: "extra"},
+		{Status: StatusQueued, Dispatch: "sending", Job: []byte("{}"), OperationKey: "required"},
+	}, Viewer{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobs, err := repo.ListTargets(ctx, "primary")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = repo.observeOperation(ctx, jobs[1], "rejected", StatusFailed, "", "failed"); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := repo.ListReconciliationCandidates(ctx, 10)
+	if err != nil || len(rows) != 1 || rows[0].ID != "primary" {
+		t.Errorf("accepted optional order fell out of polling: %v %v", rows, err)
+	}
+	if err = repo.DeleteFailed(ctx, "primary"); !errors.Is(err, ErrInvalidState) {
+		t.Fatalf("removed live order: %v", err)
+	}
+	_, err = repo.CreateRequest(ctx, CreateRequestRecord{
+		ID: "duplicate", Input: CreateRequestInput{MediaType: MediaTypeMovie, TMDBID: 101, Title: "Again"},
+		Status: StatusApproved, Requester: Viewer{UserID: 1}, ReplaceFailed: true,
+	})
+	if !errors.Is(err, ErrAlreadyRequested) {
+		t.Fatalf("allowed duplicate: %v", err)
+	}
+	if err = repo.observeOperation(ctx, jobs[0], "verified", StatusCompleted, "ticket", ""); err != nil {
+		t.Fatal(err)
+	}
+	req, err = repo.GetRequest(ctx, "primary")
+	if err != nil || req.Outcome != OutcomeFailed {
+		t.Fatalf("optional success hid required failure: %+v %v", req, err)
+	}
+}
+
+func TestDeleteServerWithLiveOrdersDatabase(t *testing.T) {
+	repo, pool := routerRebindRepository(t)
+	ctx := t.Context()
+	installRouterPlugin(t, pool, 1, "silo.requests.seerr", "seerr")
+	insertRouterServer(t, repo, "unbound", "seerr", 10)
+	insertRouterServer(t, repo, "disabled", "seerr", 1)
+	if _, err := pool.Exec(ctx, `UPDATE request_integrations SET enabled=false WHERE id='disabled'`); err != nil {
+		t.Fatal(err)
+	}
+	for i, tc := range []struct{ server, dispatch string }{{"unbound", "uncertain"}, {"disabled", "accepted"}} {
+		insertLifecycleRequest(t, repo, tc.server, 1, 100+i, StatusQueued)
+		order, err := repo.CreateTarget(ctx, Target{RequestID: tc.server, IntegrationID: tc.server, Status: StatusQueued, OperationKey: tc.server, Job: []byte("{}"), Dispatch: tc.dispatch})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = repo.DeleteIntegrationConditional(ctx, tc.server, -1); !errors.Is(err, ErrInvalidState) {
+			t.Errorf("deleting %s with %s order: %v", tc.server, tc.dispatch, err)
+			continue
+		}
+		jobs, err := repo.ListTargets(ctx, tc.server)
+		if err != nil || len(jobs) != 1 || jobs[0].Status != StatusQueued || jobs[0].Dispatch != tc.dispatch {
+			t.Fatalf("lost live order: %v %v", jobs, err)
+		}
+		if err = repo.observeOperation(ctx, order, "verified", StatusCompleted, "ticket", ""); err != nil {
+			t.Fatal(err)
+		}
+		if err = repo.DeleteIntegrationConditional(ctx, tc.server, -1); err != nil {
+			t.Fatalf("deleting after completion: %v", err)
+		}
+	}
+}
+
+func TestWithdrawPreparedDatabase(t *testing.T) {
+	repo, pool := lifecycleTestRepository(t)
+	ctx := t.Context()
+	if _, err := pool.Exec(ctx, `CREATE TABLE request_settings (LIKE public.request_settings INCLUDING ALL);
+ INSERT INTO request_settings(id,requests_enabled) VALUES(true,true)`); err != nil {
+		t.Fatal(err)
+	}
+	svc := NewService(repo, nil, nil)
+	admin := Viewer{UserID: 2, IsAdmin: true}
+	owner := Viewer{UserID: 1, ProfileID: "profile"}
+	prepare := func(id string, tmdb int) Target {
+		insertLifecycleRequest(t, repo, id, 1, tmdb, StatusQueued)
+		job, err := repo.CreateTarget(ctx, Target{RequestID: id, Status: StatusQueued, OperationKey: "job-" + id, Job: []byte("{}"), Dispatch: dispatchPrepared})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return job
+	}
+	job := prepare("withdraw", 101)
+	if _, err := svc.Cancel(ctx, Viewer{UserID: 3}, "withdraw", ""); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("unrelated viewer: %v", err)
+	}
+	if _, err := svc.Decline(ctx, admin, "withdraw", ""); !errors.Is(err, ErrInvalidState) {
+		t.Fatalf("decline expanded to queued orders: %v", err)
+	}
+	if got, err := svc.Cancel(ctx, owner, "withdraw", "changed my mind"); err != nil || got.Outcome != OutcomeCancelled || got.OutcomeReason != "changed my mind" {
+		t.Fatalf("owner withdrawal: %v %v", got, err)
+	}
+	if won, err := repo.beginDispatch(ctx, job); won || err != nil {
+		t.Fatalf("sent after withdrawal: %t %v", won, err)
+	}
+	if jobs, err := repo.ListTargets(ctx, "withdraw"); err != nil || len(jobs) != 0 {
+		t.Fatalf("left live orders: %v %v", jobs, err)
+	}
+	for i, dispatch := range []string{"prepared", "sending", "uncertain", "accepted", "verified"} {
+		id := "mixed-" + dispatch
+		prepare(id, 102+i)
+		if _, err := pool.Exec(ctx, `INSERT INTO media_request_targets(request_id, integration_kind, quality, job, operation_key, status, dispatch,attempt)
+ SELECT request_id,integration_kind,quality,'{"optional":true}',operation_key||'-extra','queued',$2,1
+ FROM media_request_targets WHERE request_id=$1`, id, dispatch); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := svc.AdminCancel(ctx, admin, id, ""); !errors.Is(err, ErrInvalidState) {
+			t.Fatalf("withdrew after %s: %v", dispatch, err)
+		}
+	}
+	for i := range 10 {
+		job := prepare(fmt.Sprintf("race-%d", i), 200+i)
+		sent := make(chan bool, 1)
+		go func() {
+			won, err := repo.beginDispatch(ctx, job)
+			if err != nil {
+				t.Error(err)
+			}
+			sent <- won
+		}()
+		_, err := svc.AdminCancel(ctx, admin, job.RequestID, "")
+		if won := <-sent; won != errors.Is(err, ErrInvalidState) || !won && err != nil {
+			t.Fatalf("claim=%t cancellation=%v", won, err)
+		}
+	}
+}
+
+// Hold the target read while a worker commits the last accepted copy and
+// the parent status together. A detail response must see one side of that
+// transaction, even if a worker finishes between the two SELECTs.
+func TestRequestDetailSnapshotDatabase(t *testing.T) {
+	repo, pool := lifecycleTestRepository(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	req := insertLifecycleRequest(t, repo, "snapshot", 1, 101, StatusQueued)
+	for i, q := range []Quality{Quality1080p, Quality2160p} {
+		_, err := repo.CreateTarget(ctx, Target{RequestID: req.ID, Quality: q, Status: StatusQueued, OperationKey: fmt.Sprintf("op-%d", i), Job: []byte("{}"), Dispatch: "accepted"})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	svc := NewService(requestsOnStore{repo}, nil, nil)
+	owner := Viewer{UserID: 1, ProfileID: "profile"}
+	if _, err := svc.GetRequest(ctx, Viewer{UserID: 2, ProfileID: "other"}, req.ID); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("unrelated account: %v", err)
+	}
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err = tx.Exec(ctx, `LOCK TABLE media_request_targets IN ACCESS EXCLUSIVE MODE;
+ UPDATE media_request_targets SET status='completed',dispatch='verified';
+ UPDATE media_requests SET status='completed',completed_at=now()`); err != nil {
+		t.Fatal(err)
+	}
+	type result struct {
+		req *Request
+		err error
+	}
+	done := make(chan result, 1)
+	go func() { r, err := svc.GetRequest(ctx, owner, req.ID); done <- result{r, err} }()
+	for blocked := false; !blocked; {
+		select {
+		case early := <-done:
+			t.Fatalf("target read did not block: %v", early.err)
+		default:
+		}
+		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_locks WHERE relation='media_request_targets'::regclass AND NOT granted)`).Scan(&blocked); err != nil {
+			t.Fatal(err)
+		}
+		runtime.Gosched()
+	}
+	if err = tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	read := <-done
+	if read.err != nil || len(read.req.Targets) != 2 {
+		t.Fatalf("detail: %+v", read)
+	}
+	for _, target := range read.req.Targets {
+		if read.req.Status != target.Status {
+			t.Fatalf("request %s, target %s", read.req.Status, target.Status)
+		}
+	}
+	latest, err := svc.GetRequest(ctx, owner, req.ID)
+	if err != nil || latest.Status != StatusCompleted {
+		t.Fatalf("after commit: %+v %v", latest, err)
 	}
 }
 

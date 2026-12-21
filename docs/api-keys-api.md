@@ -230,6 +230,12 @@ Treat a missing batch flag as unsupported.
 | `requests` | Request discovery and search, and reading, creating, following, cancelling and removing requests as the profile's own session can: the account's requests, or only the profile's own when it is blocked from requests. Also adding and removing watchlist titles that are not in the library (`PUT` and `DELETE /watchlist/titles/{media_type}/{tmdb_id}`), which can create or withdraw a request |
 | `libraries:read` | See [Restricted discovery scopes](#restricted-discovery-scopes) |
 
+A scoped `requests` key can create an automatic request. It cannot choose
+versions, provider results or request settings. Sending `intent`,
+`result_intent`, `options` or `options_offer` on creation returns
+`403 permission_denied`. Request options and individual selection controls
+also require an unscoped session.
+
 `catalog:read`, `watch:read` and `notifications` also open the realtime events socket
 (`GET /events/capabilities`, `POST /events/ws-ticket`), each for its own
 channel; see [User keys](realtime-api.md#user-keys) in the realtime API.
@@ -293,9 +299,14 @@ reads withhold details from scoped keys:
 - `/admin/requests` omits `last_error` on each request and its targets, and
   `/admin/requests/{id}/events` omits each event's `message`. Both are free
   text that can name download servers, their addresses and routing rules.
-  `/admin/requests` also omits each target's `instance_name` and `route_name`,
-  the names the administrator gave a download server and a routing rule;
-  `integration_kind` still says what kind of server took the target.
+  `/admin/requests` also omits the request's provider result labels
+  (`result_labels`) and each target's submission state (`dispatch`),
+  its `optional` flag, per-copy `library_verified` evidence and the names the administrator gave a download server (`instance_name`)
+  and a routing rule (`route_name`). The `integration_kind` field still says
+  what kind of server took the target. Monitoring keys can read the original
+  moderation views and counts. Delivery filters (`queued`, `available`) and
+  `/admin/requests/counts?fulfillment=true` require an unscoped administrator
+  because they can trigger catalog checks across legacy request history.
 - Nodes are read through `/admin/nodes/summary`, which has no addresses, paths,
   overrides or capability documents. `/admin/nodes` stays outside the scope.
 

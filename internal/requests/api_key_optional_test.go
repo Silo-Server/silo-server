@@ -187,7 +187,7 @@ func TestClearingURLOfServerWithSavedKeyNeedsTheKeyAgain(t *testing.T) {
 	cleared := Integration{ID: "router-1", Name: "router-1", Enabled: true, CapabilityID: "arr", InstallationID: &install}
 	_, err := service.UpdateIntegration(context.Background(), admin, cleared)
 	var ve *ValidationError
-	if !errors.As(err, &ve) || ve.FieldErrors[fieldAPIKey] != integrationKeyReentry || router.validateCalls != 0 {
+	if !errors.As(err, &ve) || ve.FieldErrors[fieldKeyRef] != integrationKeyReentry || router.validateCalls != 0 {
 		t.Fatalf("err = %v, validate calls = %d; want the re-enter error and no validation", err, router.validateCalls)
 	}
 	cleared.APIKeyRef = "key-router-1"

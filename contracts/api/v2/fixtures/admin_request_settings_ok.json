@@ -1,4 +1,5 @@
 {
+  "version_policy": {},
   "requests_enabled": true,
   "global_max_requests": 5,
   "global_window_days": 7,

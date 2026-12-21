@@ -109,9 +109,15 @@ var installationRowLockers = map[string]string{
 	// (the reinstall rebind and a request server delete) take no settings
 	// lock.
 	"internal/requests/router_rebind.go:rebindOrphanedIntegrations": beforeSettings,
-	"internal/backup/plugin_releases.go:CarryPluginReleases":        restoredDatabase,
-	"internal/backup/plugin_releases.go:copyPluginRelease":          restoredDatabase,
-	"internal/backup/plugin_releases.go:DisablePlugins":             restoredDatabase,
+	// The owner lookup only reads installations. FOR UPDATE locks the
+	// request integration and neither save path takes the settings lock.
+	"internal/requests/routing_mode.go:ensureRoutesStillFit": beforeSettings,
+	// The EXISTS subquery only reads installations. The row locks cover
+	// the request, target and integration. Retirement takes no settings lock.
+	"internal/requests/retire_order.go:lockRetiredOrder":     beforeSettings,
+	"internal/backup/plugin_releases.go:CarryPluginReleases": restoredDatabase,
+	"internal/backup/plugin_releases.go:copyPluginRelease":   restoredDatabase,
+	"internal/backup/plugin_releases.go:DisablePlugins":      restoredDatabase,
 }
 
 // installationRowLock matches SQL that locks plugin_installations rows

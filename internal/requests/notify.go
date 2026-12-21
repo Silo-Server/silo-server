@@ -108,26 +108,20 @@ func (s *Service) notifyFulfilledPending(ctx context.Context) {
 		slog.WarnContext(ctx, "request fulfill-notify: list candidates failed", "component", "requests", "err", err)
 		return
 	}
+	// Use the same batched evidence as history, including orders created
+	// before automatic requests stored a version.
+	if err := s.attachLibraryContent(ctx, candidates...); err != nil {
+		slog.WarnContext(ctx, "request fulfill-notify: library lookup failed", "component", "requests", "err", err)
+		for _, req := range candidates {
+			s.markNotifyChecked(ctx, req.ID)
+		}
+		return
+	}
 	for _, req := range candidates {
 		if ctx.Err() != nil {
 			return
 		}
-		matches, err := s.lookupPresence(ctx, req.MediaType, []PresenceCandidate{requestPresenceCandidate(*req)})
-		if err != nil {
-			slog.WarnContext(ctx, "request fulfill-notify: presence lookup failed", "component", "requests",
-				"request_id", req.ID, "tmdb_id", req.TMDBID, "err", err)
-			s.markNotifyChecked(ctx, req.ID)
-			continue
-		}
-		match := matches[req.TMDBID]
-		fulfilled, _, err := s.requestFulfilled(ctx, *req, match)
-		if err != nil {
-			slog.WarnContext(ctx, "request fulfill-notify: season lookup failed", "component", "requests",
-				"request_id", req.ID, "err", err)
-			s.markNotifyChecked(ctx, req.ID)
-			continue
-		}
-		if !fulfilled {
+		if req.State() != StateAvailable || req.LibraryContentID == "" {
 			// Not in the catalog yet (or not every requested season); retry
 			// next run, after the requests not checked as recently.
 			s.markNotifyChecked(ctx, req.ID)
@@ -140,7 +134,7 @@ func (s *Service) notifyFulfilledPending(ctx context.Context) {
 			continue
 		}
 		req.Followers = followers
-		if err := s.notifier.NotifyFulfilled(ctx, *req, match.ContentID); err != nil {
+		if err := s.notifier.NotifyFulfilled(ctx, *req, req.LibraryContentID); err != nil {
 			slog.WarnContext(ctx, "request fulfill-notify: dispatch failed", "component", "requests",
 				"request_id", req.ID, "err", err)
 			continue
