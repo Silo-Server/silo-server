@@ -217,7 +217,11 @@ func readStagedSubtitlePackets(ctx context.Context, path string, idx *embeddedsu
 			admitBy = deadline
 		}
 		detached := context.WithoutCancel(ctx)
-		for {
+		// Every attempt, the first one too, starts only within the budget:
+		// the shared read can begin after the start that asked for it has
+		// already given up.
+		lastErr := context.DeadlineExceeded
+		for time.Now().Before(admitBy) {
 			packets, err := readStagedSubtitleTrackWithin(detached, path, idx, number)
 			if !errors.Is(err, embeddedsub.ErrReadBusy) {
 				if err != nil {
@@ -226,15 +230,10 @@ func readStagedSubtitlePackets(ctx context.Context, path string, idx *embeddedsu
 				stagedSubtitlePackets.put(key, packets)
 				return packets, nil
 			}
-			wait := time.Until(admitBy)
-			if wait <= 0 {
-				return nil, err
-			}
-			<-time.After(min(wait, stageSubtitleBusyRetry))
-			if !time.Now().Before(admitBy) {
-				return nil, err
-			}
+			lastErr = err
+			<-time.After(min(time.Until(admitBy), stageSubtitleBusyRetry))
 		}
+		return nil, lastErr
 	})
 	select {
 	case <-ctx.Done():

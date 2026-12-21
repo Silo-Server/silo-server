@@ -177,3 +177,29 @@ func TestStagedPacketCacheKeepsNoSpareSlots(t *testing.T) {
 		t.Fatalf("cache kept %d packet slots for 1 packet", cap(kept))
 	}
 }
+
+// TestStagedTrackReadStartsNoReadPastAnExpiredStart pins that the first
+// attempt also waits on the start's budget: a shared read that begins after
+// its start has given up takes no slot, even a free one.
+func TestStagedTrackReadStartsNoReadPastAnExpiredStart(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var reads atomic.Int32
+		restoreRead, restoreCache := readStagedSubtitleTrack, stagedSubtitlePackets
+		t.Cleanup(func() { readStagedSubtitleTrack, stagedSubtitlePackets = restoreRead, restoreCache })
+		stagedSubtitlePackets = newStagedPacketCache(stagedPacketsMaxBytes, stagedPacketsTTL, time.Now)
+		readStagedSubtitleTrack = func(context.Context, string, *embeddedsub.Index, uint64) ([]embeddedsub.Packet, error) {
+			reads.Add(1)
+			return []embeddedsub.Packet{{Data: []byte("late")}}, nil
+		}
+		idx := &embeddedsub.Index{Size: 1 << 30, ModTime: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)}
+		ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+		defer cancel()
+		if _, err := readStagedSubtitlePackets(ctx, "/media/show/S01E04.mkv", idx, 3); err == nil {
+			t.Fatal("an expired start staged a track")
+		}
+		synctest.Wait()
+		if n := reads.Load(); n != 0 {
+			t.Fatalf("%d reads started for a start that had already given up", n)
+		}
+	})
+}
