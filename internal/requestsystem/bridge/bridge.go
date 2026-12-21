@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
+	contract "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/requestsystem"
 
 	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
 	"github.com/Silo-Server/silo-server/internal/requestsystem"
@@ -193,9 +194,9 @@ func (s *Service) perform(ctx context.Context, viewer mediarequests.Viewer, acti
 	switch refused := response.GetRefused(); {
 	case response.GetDone() != nil:
 		return action.RecordID, nil
-	case refused.GetCode() == "duplicate":
+	case refused.GetCode() == contract.RefusedRequested:
 		return "", mediarequests.ErrAlreadyRequested
-	case refused.GetCode() == "available":
+	case refused.GetCode() == contract.RefusedAvailable:
 		return "", mediarequests.ErrAlreadyAvailable
 	case refused != nil:
 		return "", &mediarequests.InvalidStateError{Detail: refused.GetMessage()}

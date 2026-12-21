@@ -215,8 +215,8 @@ func TestRefusalsForOlderClients(t *testing.T) {
 		want     error
 		says     string
 	}{
-		"duplicate":    {refused("duplicate", "x"), mediarequests.ErrAlreadyRequested, ""},
-		"available":    {refused("available", "x"), mediarequests.ErrAlreadyAvailable, ""},
+		"duplicate":    {refused("already_requested", "x"), mediarequests.ErrAlreadyRequested, ""},
+		"available":    {refused("already_available", "x"), mediarequests.ErrAlreadyAvailable, ""},
 		"own rule":     {refused("too-long", "Films over three hours are not taken."), mediarequests.ErrInvalidState, "Films over three hours are not taken."},
 		"needs a form": {&pluginv1.RequestActionResponse{Result: &pluginv1.RequestActionResponse_Form{Form: &pluginv1.RequestForm{}}}, mediarequests.ErrInvalidState, needsChoices},
 	} {
