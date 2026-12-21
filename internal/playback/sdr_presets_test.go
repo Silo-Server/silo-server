@@ -212,6 +212,17 @@ func qsvSDRBaseOpts() TranscodeOpts {
 	}
 }
 
+// VP9 uses VAAPI decode. At the same height, 1917 pixels must
+// round to 1918 instead of being cropped to 1916 by the encoder.
+func TestQSVScalesOddWidthAtSourceHeight(t *testing.T) {
+	opts := qsvSDRBaseOpts()
+	opts.SourceVideoCodec = "vp9"
+	opts.SourceVideoWidth = 1917
+	opts.TargetResolution = "1080p"
+	assertTokens(t, strings.Join(buildFFmpegArgs(opts), " "),
+		[]string{"-vf scale_vaapi=w=-2:h=1080:format=nv12"}, nil)
+}
+
 func TestSDRPresetsIntelQSVArcDGPU(t *testing.T) {
 	base := qsvSDRBaseOpts()
 
