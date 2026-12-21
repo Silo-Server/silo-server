@@ -358,6 +358,10 @@ than 8 MiB.
 Each seek starts a fresh decoder. The worker checks presentation timestamps
 after reordering, yields between batches and bounds time spent decoding
 without output. After warmup, sustained overload requests another route.
+A decode call that never returns holds the worker, so the worker cannot report
+it. When playback or a seek has waited 20 seconds, the page asks the worker to
+answer. A worker that answers was waiting on a read, which reconnects. One that
+does not answer within 2 seconds fails the route.
 The adapter sends SDR frames to the 2D canvas and HDR planes to WebGPU.
 When HEVC is available only in software the player also advertises the
 limits in `video_decode`. A working native remux path keeps its own limits.
