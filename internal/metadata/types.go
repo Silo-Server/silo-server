@@ -645,6 +645,9 @@ type SeasonResult struct {
 	// persisting writes the poster of the stored season it names, when two
 	// libraries share the season, and no other column but updated_at.
 	artworkOnly bool
+	// originalOnly marks text that is all in the show's original language, which
+	// takes no stored text's place (markOriginalOnly).
+	originalOnly bool
 }
 
 // EpisodeResult carries episode data from a provider.
@@ -690,4 +693,6 @@ type EpisodeResult struct {
 	titleLocal bool
 	// artworkOnly is SeasonResult.artworkOnly for an episode's still.
 	artworkOnly bool
+	// originalOnly is SeasonResult.originalOnly.
+	originalOnly bool
 }

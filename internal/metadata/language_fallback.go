@@ -249,7 +249,7 @@ func childGaps(seasons []SeasonResult, episodes []EpisodeResult, requested strin
 	return seasonGaps, episodeGaps
 }
 
-// seasonAnswered reports whether a season has text in requested. A numbered
+// seasonAnswered reports whether a season has text in requested. A stand-in
 // title is none.
 func seasonAnswered(season SeasonResult, requested string) bool {
 	return (seasonBaseText(&season).hasTitle() && !textMissing(season.Title, season.TitleLanguage, requested)) ||
@@ -258,7 +258,8 @@ func seasonAnswered(season SeasonResult, requested string) bool {
 
 // episodeAnswered is seasonAnswered for an episode.
 func episodeAnswered(episode EpisodeResult, requested string) bool {
-	return !episodeTitleMissing(episode, requested) || !textMissing(episode.Overview, episode.OverviewLanguage, requested)
+	return (episodeBaseText(&episode).hasTitle() && !textMissing(episode.Title, episode.TitleLanguage, requested)) ||
+		!textMissing(episode.Overview, episode.OverviewLanguage, requested)
 }
 
 // blockingStoredText is the stored text that keeps a fetch from being worth
@@ -721,7 +722,7 @@ func (f *fallbackText) applyToChildren(seasons []SeasonResult, episodes []Episod
 			stored = f.storedSeasons[season.SeasonNumber]
 		}
 		if language := f.otherSeasons[season.SeasonNumber]; language != "" {
-			f.reuseStoredText(seasonBaseText(season), seasonBaseText(&found), storedSeasonBaseText(&stored), language, seasonAnswered(*season, requested))
+			f.fillOtherLanguageRow(seasonBaseText(season), seasonBaseText(&found), storedSeasonBaseText(&stored), language, seasonAnswered(*season, requested))
 		}
 		fillChildText(&season.Title, &season.TitleLanguage, textMissing(season.Title, season.TitleLanguage, requested),
 			found.Title, realStoredText(stored.Title, season.SeasonNumber), f.language)
@@ -737,7 +738,7 @@ func (f *fallbackText) applyToChildren(seasons []SeasonResult, episodes []Episod
 			stored = f.storedEpisodes[key]
 		}
 		if language := f.otherEpisodes[key]; language != "" && !differentEpisodes(stored, *episode) {
-			f.reuseStoredText(episodeBaseText(episode), episodeBaseText(&found), episodeBaseText(&stored), language, episodeAnswered(*episode, requested))
+			f.fillOtherLanguageRow(episodeBaseText(episode), episodeBaseText(&found), episodeBaseText(&stored), language, episodeAnswered(*episode, requested))
 		}
 		fillChildText(&episode.Title, &episode.TitleLanguage, episodeTitleMissing(*episode, requested),
 			found.Title, realStoredText(stored.Title, episode.EpisodeNumber), f.language)
@@ -746,24 +747,25 @@ func (f *fallbackText) applyToChildren(seasons []SeasonResult, episodes []Episod
 	}
 }
 
-// reuseStoredText settles what becomes of a stored row's text in another
-// language, storedLanguage, before the row takes text. answered reports whether
-// text has any in the requested language.
-func (f *fallbackText) reuseStoredText(text, found, stored childBaseText, storedLanguage string, answered bool) {
-	switch {
-	case !answered && *found.title == "" && *found.overview == "":
-		// Only the original language is left, which is no reason to give up
-		// stored text: without text, the row stays as it is.
-		if stored.hasText() {
-			*text.title, *text.overview = "", ""
-		}
-	case baseMetadataLanguage(storedLanguage) == f.language:
+// fillOtherLanguageRow prepares the fallback text found for a row whose stored
+// text is in storedLanguage, another than the requested one. answered reports
+// whether text has any in the requested language. Without that and without
+// fallback text the row stays as it is (yieldBaseText).
+func (f *fallbackText) fillOtherLanguageRow(text, found, stored childBaseText, storedLanguage string, answered bool) {
+	if !answered && *found.title == "" && *found.overview == "" {
+		return
+	}
+	if baseMetadataLanguage(storedLanguage) == f.language {
 		// Text in the fallback language stays where the fetch brought none,
 		// since later refreshes may not ask again.
 		if *found.title == "" && stored.hasTitle() {
 			*found.title = *stored.title
 		}
 		*found.overview = cmp.Or(*found.overview, *stored.overview)
+	}
+	if !answered && *found.title != "" && !text.hasTitle() {
+		// A stand-in is no title next to the fallback language's.
+		*text.title = ""
 	}
 }
 

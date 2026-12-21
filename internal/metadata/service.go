@@ -3453,8 +3453,12 @@ func (s *MetadataService) mergeAndPersist(
 		if corrected || resetsRow || rebuildsRow {
 			req.fallback.ignoreStoredText()
 		}
+		keepsText := fallbackPolicyFor(req.Mode).keepStored && !corrected && !resetsRow && !rebuildsRow
 		req.fallback.applyToItem(accumulator, req.Language, existingItem, keepStoredTitle)
 		req.fallback.applyToChildren(seasons, episodes, req.Language, contentID)
+		if keepsText {
+			s.markOriginalOnly(seasons, episodes, req.Language)
+		}
 	case fallbackLanguage != "":
 		// Text a provider marked as another language is no translation: the
 		// localization row stays empty and falls back to the base row. With
@@ -5689,6 +5693,9 @@ func (s *MetadataService) refreshSeriesChildTarget(
 		if canonical {
 			if err := s.fillTargetChildText(ctx, series, providerIDs, folderID, language, seasonNumber, episodeNumber, childCtx, seasons, episodes, mode, mergeMode, reset); err != nil {
 				return err
+			}
+			if !resets {
+				s.markOriginalOnly(seasons, episodes, language)
 			}
 		} else if s.FallbackLanguage() != "" {
 			// Text a provider marked as another language is no translation.

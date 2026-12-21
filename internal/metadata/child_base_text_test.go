@@ -240,6 +240,7 @@ func TestFallbackLanguageFillsRowThatChangesLanguage(t *testing.T) {
 		{"fallback down, original title", false, row{"Old title", "Old overview.", "de"}, foreignTitleOnly, nil, row{"Episode 3", "Le port ferme.", "fr"}, "Old title"},
 		{"fallback down, only original text, old title", false, row{"Old title", "", "en"}, foreign, nil, row{"Old title", "", "en"}, ""},
 		{"series refresh, only an original title, old overview", true, row{"Episode 3", "Old overview.", "en"}, foreignTitle, english, row{"Episode 3", "Old overview.", "en"}, ""},
+		{"series refresh, unannounced title", true, row{"Old title", "Old overview.", "de"}, EpisodeResult{Title: "TBA"}, english, row{"Old title", "Old overview.", "de"}, ""},
 		{"fallback down, old text of another episode", false, row{"Old title", "Old overview.", "en"}, otherEpisode, nil, row{"La tempête", "", "fr"}, "Old title"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -298,5 +299,89 @@ func TestFallbackLanguageFillsRowThatChangesLanguage(t *testing.T) {
 				t.Errorf("%s row = %+v, want %q saved", tc.old.language, saved, tc.savedTitle)
 			}
 		})
+	}
+}
+
+// With English as both the series' language and the fallback, no other language
+// is asked for what English lacks, and original-language text still takes no
+// row that has text.
+func TestOriginalLanguageTextTakesNoRow(t *testing.T) {
+	for _, mode := range []RefreshMode{ModeScheduledRefresh, ModeManualRefresh} {
+		provider := &languageTextProvider{slug: "tvdb", types: []string{"series"},
+			items:    map[string]*MetadataResult{"en": {Title: "Harbor Lights", Overview: "A series."}},
+			seasons:  map[string][]SeasonResult{"en": {{SeasonNumber: 5, Title: "港", TitleLanguage: "ja"}}},
+			episodes: map[string][]EpisodeResult{"en": {{SeasonNumber: 5, EpisodeNumber: 3, Title: "嵐", TitleLanguage: "ja"}}},
+		}
+		h, seriesID, _, episodeID := seedTargetRefreshHarness(&targetRefreshProvider{})
+		h.service.staticProviders = []Provider{provider}
+		h.service.SetFallbackLanguage("en")
+		season, err := h.service.seasonRepo.GetBySeriesAndNumber(t.Context(), seriesID, 5)
+		if err != nil {
+			t.Fatal(err)
+		}
+		season.Title, season.Overview, season.DefaultMetadataLanguage = "Le port", "Une saison.", "fr"
+		if err := h.service.seasonRepo.Upsert(t.Context(), season); err != nil {
+			t.Fatal(err)
+		}
+		episode, err := h.service.episodeRepo.GetBySeriesAndNumber(t.Context(), seriesID, 5, 3)
+		if err != nil {
+			t.Fatal(err)
+		}
+		episode.Title, episode.Overview, episode.DefaultMetadataLanguage = "La tempête", "Le port ferme.", "fr"
+		if err := h.service.episodeRepo.Upsert(t.Context(), episode); err != nil {
+			t.Fatal(err)
+		}
+
+		check := func(refresh string, err error) {
+			t.Helper()
+			if err != nil {
+				t.Fatal(err)
+			}
+			season, seasonErr := h.service.seasonRepo.GetBySeriesAndNumber(t.Context(), seriesID, 5)
+			episode, episodeErr := h.service.episodeRepo.GetBySeriesAndNumber(t.Context(), seriesID, 5, 3)
+			if seasonErr != nil || episodeErr != nil {
+				t.Fatal(seasonErr, episodeErr)
+			}
+			if season.Title != "Le port" || season.Overview != "Une saison." || season.DefaultMetadataLanguage != "fr" {
+				t.Errorf("%s, mode %v: season = %q, %q in %q, want the French text", refresh, mode, season.Title, season.Overview, season.DefaultMetadataLanguage)
+			}
+			if episode.Title != "La tempête" || episode.Overview != "Le port ferme." || episode.DefaultMetadataLanguage != "fr" {
+				t.Errorf("%s, mode %v: episode = %q, %q in %q, want the French text", refresh, mode, episode.Title, episode.Overview, episode.DefaultMetadataLanguage)
+			}
+		}
+		_, err = h.service.ProcessWithProviders(t.Context(), ProcessRequest{ContentID: seriesID, Language: "en", Mode: mode}, []Provider{provider})
+		check("series refresh", err)
+		if mode == ModeScheduledRefresh {
+			check("episode refresh", h.service.RefreshScheduledTarget(t.Context(), RefreshTargetEpisode, episodeID))
+		}
+	}
+}
+
+// A numbered season name is no answer either, so what the row becomes does not
+// hang on whether another season's gap had the fallback language fetched.
+func TestNumberedSeasonNameLeavesFallbackName(t *testing.T) {
+	provider := &languageTextProvider{slug: "tvdb", types: []string{"series"},
+		items: map[string]*MetadataResult{"fr": {Title: "Le port", Overview: "Une série."}},
+		seasons: map[string][]SeasonResult{
+			"fr": {{SeasonNumber: 5, Title: "Saison 5"}, {SeasonNumber: 6, Title: "Saison 6"}},
+			"en": {{SeasonNumber: 5, Title: "Harbor", Overview: "A season."}, {SeasonNumber: 6, Title: "Season 6", Overview: "Another."}},
+		},
+	}
+	h, seriesID, _, _ := seedTargetRefreshHarness(&targetRefreshProvider{})
+	h.service.SetFallbackLanguage("en")
+	h.itemRepo.items[seriesID].DefaultMetadataLanguage = "fr"
+	season, err := h.service.seasonRepo.GetBySeriesAndNumber(t.Context(), seriesID, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	season.Title, season.Overview, season.DefaultMetadataLanguage = "Harbor", "A season.", "en"
+	if err := h.service.seasonRepo.Upsert(t.Context(), season); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.service.ProcessWithProviders(t.Context(), ProcessRequest{ContentID: seriesID, Language: "fr", Mode: ModeScheduledRefresh}, []Provider{provider}); err != nil {
+		t.Fatal(err)
+	}
+	if season, err = h.service.seasonRepo.GetBySeriesAndNumber(t.Context(), seriesID, 5); err != nil || season.Title != "Harbor" || season.Overview != "A season." {
+		t.Errorf("season = %+v, %v, want Harbor kept", season, err)
 	}
 }

@@ -71,12 +71,14 @@ func replaceableArtworkSource(sourcePath string) bool {
 type childBaseText struct {
 	title, overview *string
 	standIn         func(title string) bool
+	// originalOnly is SeasonResult.originalOnly.
+	originalOnly bool
 }
 
 func seasonBaseText(season *SeasonResult) childBaseText {
 	return childBaseText{&season.Title, &season.Overview, func(title string) bool {
 		return titleutil.IsNumberedSeasonTitle(title, season.SeasonNumber)
-	}}
+	}, season.originalOnly}
 }
 
 // storedSeasonBaseText is seasonBaseText for a stored season, whose "Specials"
@@ -93,7 +95,7 @@ func storedSeasonBaseText(season *SeasonResult) childBaseText {
 func episodeBaseText(episode *EpisodeResult) childBaseText {
 	return childBaseText{&episode.Title, &episode.Overview, func(title string) bool {
 		return realStoredText(title, episode.EpisodeNumber) == ""
-	}}
+	}, episode.originalOnly}
 }
 
 func (t childBaseText) hasTitle() bool {
@@ -143,7 +145,7 @@ func yieldBaseText(stored, provider childBaseText, storedLanguage, language stri
 		// The provider may have nothing in language yet, or only a part.
 		unanswered := (stored.hasTitle() && !provider.hasTitle()) ||
 			(strings.TrimSpace(*stored.overview) != "" && strings.TrimSpace(*provider.overview) == "")
-		if !provider.hasText() || (unanswered && !keep(*stored.title, *stored.overview)) {
+		if !provider.hasText() || provider.originalOnly || (unanswered && !keep(*stored.title, *stored.overview)) {
 			*provider.title, *provider.overview = "", ""
 			return storedLanguage
 		}
@@ -151,6 +153,22 @@ func yieldBaseText(stored, provider childBaseText, storedLanguage, language stri
 	// The row holds one language, so later text finds nothing foreign to keep.
 	*stored.title, *stored.overview = "", ""
 	return language
+}
+
+// markOriginalOnly marks the seasons and episodes that have no text in requested
+// or in the fallback language, only in the show's original one. With the
+// fallback off the original language is wanted, so nothing is marked.
+func (s *MetadataService) markOriginalOnly(seasons []SeasonResult, episodes []EpisodeResult, requested string) {
+	fallback := s.FallbackLanguage()
+	if fallback == "" {
+		return
+	}
+	for i := range seasons {
+		seasons[i].originalOnly = !seasonAnswered(seasons[i], requested) && !seasonAnswered(seasons[i], fallback)
+	}
+	for i := range episodes {
+		episodes[i].originalOnly = !episodeAnswered(episodes[i], requested) && !episodeAnswered(episodes[i], fallback)
+	}
 }
 
 // keepSeasonText stores a season's text in language in its localization row,
