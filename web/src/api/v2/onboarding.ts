@@ -72,3 +72,52 @@ export function createOnboardingWriter(context: ProfileRequestContextSnapshot) {
 export type OnboardingFlow = V2Result<"GET /api/v2/onboarding/flow">;
 export type OnboardingStep = OnboardingFlow["steps"][number];
 export type OnboardingStepLink = NonNullable<OnboardingStep["links"]>[number];
+
+export type OnboardingState = V2Result<"GET /api/v2/onboarding/state">;
+export type OnboardingCapabilities = V2Result<"GET /api/v2/onboarding/capabilities">;
+export type OnboardingTask = V2Result<"GET /api/v2/onboarding/tasks">["tasks"][number];
+export type OnboardingTaskState = OnboardingTask["state"];
+export type OnboardingSheetAction = NonNullable<OnboardingStep["actions"]>[number];
+
+export async function readOnboardingCapabilities(context: ProfileRequestContextSnapshot) {
+  requireOnboardingAuthority(context);
+  const capabilities = await v2("GET /api/v2/onboarding/capabilities", {
+    profileContext: context,
+  });
+  requireOnboardingAuthority(context);
+  return capabilities;
+}
+
+/** The one-sheet introduction; ask only when capabilities report compact_flow. */
+export async function readCompactOnboardingFlow(context: ProfileRequestContextSnapshot) {
+  requireOnboardingAuthority(context);
+  const flow = await v2("GET /api/v2/onboarding/flow", {
+    profileContext: context,
+    query: { surface: "web", format: "compact" },
+  });
+  requireOnboardingAuthority(context);
+  return flow;
+}
+
+export async function listOnboardingTasks(context: ProfileRequestContextSnapshot) {
+  requireOnboardingAuthority(context);
+  const { tasks } = await v2("GET /api/v2/onboarding/tasks", { profileContext: context });
+  requireOnboardingAuthority(context);
+  return tasks;
+}
+
+/** Records a task state. The server keeps a stronger stored state and answers with it. */
+export async function writeOnboardingTask(
+  context: ProfileRequestContextSnapshot,
+  id: string,
+  state: OnboardingTaskState,
+) {
+  requireOnboardingAuthority(context);
+  const task = await v2("PUT /api/v2/onboarding/tasks/{id}", {
+    path: { id },
+    body: { state, surface: "web" },
+    profileContext: context,
+  });
+  requireOnboardingAuthority(context);
+  return task;
+}

@@ -20,7 +20,7 @@ func queueRunnerRepository(t *testing.T) *Repository {
 	// Claim validation also references personal-import targets. Keep the admin
 	// fixture independent of application tables in the public schema.
 	if _, err := repo.pool.Exec(t.Context(), `CREATE TABLE users(id integer PRIMARY KEY);
- CREATE TABLE user_profiles(user_id integer REFERENCES users(id),id text,PRIMARY KEY(user_id,id));
+ CREATE TABLE user_profiles(user_id integer REFERENCES users(id),id text,is_child boolean NOT NULL DEFAULT false,PRIMARY KEY(user_id,id));
  INSERT INTO users VALUES(1); INSERT INTO user_profiles VALUES(1,'p')`); err != nil {
 		t.Fatal(err)
 	}

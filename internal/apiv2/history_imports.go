@@ -14,6 +14,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
+	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/historyimport"
 )
 
@@ -26,6 +27,22 @@ type HistoryImportService interface {
 	CreatePlexPin(context.Context, int) (*historyimport.PlexPinResponse, error)
 	CheckPlexPin(context.Context, int, string) (*historyimport.PlexCheckResponse, error)
 	LoginEmbyConnect(context.Context, int, historyimport.LoginConnectInput) (*historyimport.ConnectSessionLoginResult, error)
+	// AdmitPersonalProfile refuses a personal import acting as a child
+	// profile (403 personal_import_not_allowed).
+	AdmitPersonalProfile(ctx context.Context, userID int, profileID string) error
+}
+
+// admitHistoryImportProfile runs the child-profile rule for an operation that
+// acts for the account rather than writing into a named profile.
+func admitHistoryImportProfile(ctx context.Context, svc HistoryImportService) (int, *Problem) {
+	userID, p := actingUserID(ctx)
+	if p != nil {
+		return 0, p
+	}
+	if err := svc.AdmitPersonalProfile(ctx, userID, profileFrom(ctx)); err != nil {
+		return 0, historyImportProblem(err)
+	}
+	return userID, nil
 }
 
 // profileScopedHistoryImports enforces which of the account's profiles the
@@ -58,7 +75,7 @@ type HistoryImportSource struct {
 	SystemID      string  `json:"system_id,omitempty" doc:"The source server's own identifier when known"`
 	Enabled       bool    `json:"enabled" example:"true"`
 	SortOrder     int     `json:"sort_order" example:"0"`
-	HasAdminToken bool    `json:"has_admin_token" doc:"Whether an administrator token lets users import without their own credentials" example:"true"`
+	HasAdminToken bool    `json:"has_admin_token" doc:"Whether an admin token is stored for this source, which only admin-run imports (Admin > History Import user mappings) use. A personal import from the source never uses it: it always needs the person's own credentials (Emby: their user name; Plex: their own plex_session_id or plex_token), so clients can ignore this member" example:"true"`
 	CreatedAt     Instant `json:"created_at" example:"2026-01-02T03:04:05.678Z"`
 	UpdatedAt     Instant `json:"updated_at" example:"2026-01-02T03:04:05.678Z"`
 }
@@ -174,14 +191,14 @@ type HistoryImportRunCreate struct {
 	Source           string   `json:"source" enum:"emby,jellyfin,plex" doc:"Which kind of server to import from" example:"plex"`
 	ConnectSessionID string   `json:"connect_session_id,omitempty" doc:"Emby: the session from loginEmbyConnect" example:"9c3e1f0a-1b2c-4d5e-8f6a-7b8c9d0e1f2a"`
 	ServerID         string   `json:"server_id,omitempty" doc:"Emby: the server chosen from the connect session"`
-	SourceID         *ID      `json:"source_id,omitempty" nullable:"false" doc:"Emby or Plex: a configured source from listHistoryImportSources" example:"1"`
+	SourceID         *ID      `json:"source_id,omitempty" nullable:"false" doc:"Emby or Plex: a configured source from listHistoryImportSources. A personal import from it always uses the person's own credentials, never the source's admin token: for Emby send username (and password); for Plex send plex_token, or plex_session_id with no plex_server_id to use the person's own plex.tv sign-in for that server. A Jellyfin source can't be used this way" example:"1"`
 	EmbyBaseURL      string   `json:"emby_base_url,omitempty" format:"uri-reference" doc:"Emby: the server address for a direct sign-in" example:"https://emby.example.test"`
 	Username         string   `json:"username,omitempty" doc:"Emby: the source server user name when importing from a configured source or emby_base_url"`
 	Password         string   `json:"password,omitempty" doc:"Emby: the source server password when importing from a configured source or emby_base_url; empty for an account without one"`
 	JellyfinBaseURL  string   `json:"jellyfin_base_url,omitempty" format:"uri-reference" doc:"Jellyfin: the server address" example:"https://jellyfin.example.test"`
 	JellyfinUsername string   `json:"jellyfin_username,omitempty" doc:"Jellyfin: the user name"`
 	JellyfinPassword string   `json:"jellyfin_password,omitempty" doc:"Jellyfin: the password"`
-	PlexSessionID    string   `json:"plex_session_id,omitempty" doc:"Plex: the authenticated session from createPlexPin"`
+	PlexSessionID    string   `json:"plex_session_id,omitempty" doc:"Plex: the authenticated session from createPlexPin, owned by the calling account. With plex_server_id it imports from the person's own server; with source_id instead it imports from that configured source, using the session's token for the source's server (the session must list the server when the source names it, otherwise 422). The run spends the session: a used one is 409 conflict and an expired one 422 validation_failed"`
 	PlexServerID     string   `json:"plex_server_id,omitempty" doc:"Plex: the client identifier of the server chosen from checkPlexPin"`
 	PlexBaseURL      string   `json:"plex_base_url,omitempty" format:"uri-reference" doc:"Plex: a server address when the client holds its own token"`
 	PlexBaseURLs     []string `json:"plex_base_urls,omitempty" maxItems:"31" format:"uri-reference" doc:"Plex: the other addresses plex.tv advertised for the same server, in preference order. Addresses the account may not reach under the local network policy are skipped, and the run races up to max_plex_connections of the rest, counting plex_base_url, keeping the first that answers. plex_base_url stays the preferred one." example:"[\"https://relay.plex.direct:443\"]"`
@@ -198,6 +215,7 @@ type HistoryImportCapability struct {
 	PlexConnectionFallback bool `json:"plex_connection_fallback" doc:"Whether plex_base_urls is honored and the advertised connections are raced" example:"true"`
 	MaxPlexConnections     int  `json:"max_plex_connections" doc:"How many Plex addresses one run races, counting plex_base_url" example:"8"`
 	EmbyCustomServer       bool `json:"emby_custom_server" doc:"Whether emby_base_url is honored for direct Emby server sign-in" example:"true"`
+	PersonalImportPolicy   bool `json:"personal_import_policy,omitempty" doc:"Whether the server enforces an admin's personal import policy and getHistoryImportPolicy says what the caller may use; a refused request answers 403 personal_import_not_allowed" example:"true"`
 }
 
 // HistoryImportCapabilityOutput is the getHistoryImportCapability response.
@@ -309,8 +327,16 @@ func registerHistoryImports(reg *Registry) {
 		return registered
 	}
 
-	Register(reg, withOrigins(accountOp(humaOp(http.MethodGet, Prefix+"/history-imports/sources", "listHistoryImportSources", "history-imports",
-		"List the configured servers a user may import watch history from.")), grantedRefusedExternalReads), reg.listHistoryImportSources)
+	// The operations that act for the account rather than a named profile
+	// run the household profile gate, and their handlers refuse a request
+	// with no profile on an account that has a child profile, so leaving
+	// X-Profile-Id out can't get around the child-profile rule.
+	accountWide := func(o Operation) Operation {
+		o.HouseholdProfileGate = true
+		return o
+	}
+	Register(reg, withOrigins(accountWide(accountOp(humaOp(http.MethodGet, Prefix+"/history-imports/sources", "listHistoryImportSources", "history-imports",
+		"List the configured servers a user may import watch history from."))), grantedRefusedExternalReads), reg.listHistoryImportSources)
 
 	Register(reg, withOrigins(accountOp(humaOp(http.MethodGet, Prefix+"/history-imports/runs", opListHistoryImportRuns, "history-imports",
 		"List the account's import runs, newest first.")), grantedRefusedExternalReads), func(ctx context.Context, in *HistoryImportRunListInput) (*HistoryImportRunCollectionOutput, error) {
@@ -328,14 +354,14 @@ func registerHistoryImports(reg *Registry) {
 	get.Conditional = true
 	Register(reg, withOrigins(get, grantedRefusedExternalReads), reg.getHistoryImportRun)
 
-	Register(reg, withOrigins(accountOp(humaOp(http.MethodPost, Prefix+"/history-imports/plex/auth/pin", "createPlexPin", "history-imports",
-		"Start a plex.tv sign-in: a PIN the user completes in a browser and a session to poll.")), grantedRefusedLeaves), reg.createPlexPin)
+	Register(reg, withOrigins(accountWide(accountOp(humaOp(http.MethodPost, Prefix+"/history-imports/plex/auth/pin", "createPlexPin", "history-imports",
+		"Start a plex.tv sign-in: a PIN the user completes in a browser and a session to poll."))), grantedRefusedLeaves), reg.createPlexPin)
 
-	Register(reg, withOrigins(accountOp(humaOp(http.MethodPost, Prefix+"/history-imports/plex/auth/check", "checkPlexPin", "history-imports",
-		"Poll a plex.tv sign-in; once authenticated, lists the servers to import from.")), grantedRefusedLeaves), reg.checkPlexPin)
+	Register(reg, withOrigins(accountWide(accountOp(humaOp(http.MethodPost, Prefix+"/history-imports/plex/auth/check", "checkPlexPin", "history-imports",
+		"Poll a plex.tv sign-in; once authenticated, lists the servers to import from."))), grantedRefusedLeaves), reg.checkPlexPin)
 
-	Register(reg, withOrigins(accountOp(humaOp(http.MethodPost, Prefix+"/history-imports/emby-connect/login", "loginEmbyConnect", "history-imports",
-		"Sign in to Emby Connect and list the account's servers in a short-lived session.")), grantedRefusedLeaves), reg.loginEmbyConnect)
+	Register(reg, withOrigins(accountWide(accountOp(humaOp(http.MethodPost, Prefix+"/history-imports/emby-connect/login", "loginEmbyConnect", "history-imports",
+		"Sign in to Emby Connect and list the account's servers in a short-lived session."))), grantedRefusedLeaves), reg.loginEmbyConnect)
 
 	Register(reg, Operation{
 		Operation: humaOp(http.MethodGet, Prefix+"/history-imports/capability", "getHistoryImportCapability", "history-imports",
@@ -355,6 +381,7 @@ func (reg *Registry) getHistoryImportCapability(_ context.Context, _ *Capability
 			PlexConnectionFallback: true,
 			MaxPlexConnections:     historyimport.MaxPlexConnectionCandidates,
 			EmbyCustomServer:       true,
+			PersonalImportPolicy:   reg.deps.HistoryImports != nil,
 		},
 	}, nil
 }
@@ -370,6 +397,9 @@ func (reg *Registry) historyImports() (HistoryImportService, *Problem) {
 func (reg *Registry) listHistoryImportSources(ctx context.Context, _ *struct{}) (*HistoryImportSourceCollectionOutput, error) {
 	svc, p := reg.historyImports()
 	if p != nil {
+		return nil, p
+	}
+	if _, p := admitHistoryImportProfile(ctx, svc); p != nil {
 		return nil, p
 	}
 	sources, err := svc.ListImportSources(ctx)
@@ -506,7 +536,7 @@ func (reg *Registry) createPlexPin(ctx context.Context, _ *struct{}) (*PlexPinOu
 	if p != nil {
 		return nil, p
 	}
-	userID, p := actingUserID(ctx)
+	userID, p := admitHistoryImportProfile(ctx, svc)
 	if p != nil {
 		return nil, p
 	}
@@ -522,7 +552,7 @@ func (reg *Registry) checkPlexPin(ctx context.Context, in *PlexPinCheckInput) (*
 	if p != nil {
 		return nil, p
 	}
-	userID, p := actingUserID(ctx)
+	userID, p := admitHistoryImportProfile(ctx, svc)
 	if p != nil {
 		return nil, p
 	}
@@ -542,7 +572,7 @@ func (reg *Registry) loginEmbyConnect(ctx context.Context, in *EmbyConnectLoginI
 	if p != nil {
 		return nil, p
 	}
-	userID, p := actingUserID(ctx)
+	userID, p := admitHistoryImportProfile(ctx, svc)
 	if p != nil {
 		return nil, p
 	}
@@ -600,7 +630,16 @@ func historyImportProblem(err error) *Problem {
 		return NewProblem(TypeValidationFailed, message).
 			WithErrors(ProblemError{Location: locationBody, Code: codeInvalid, Detail: message})
 	}
+	if message, refused := historyimport.PersonalPolicyMessage(err); refused {
+		return NewProblem(TypePersonalImportNotAllowed, message)
+	}
+	if errors.Is(err, historyimport.ErrProfileRequired) {
+		// What the household profile gate answers a missing X-Profile-Id.
+		return badRequestProblem(apimw.ReasonProfileHeaderRequired)
+	}
 	switch {
+	case errors.Is(err, historyimport.ErrPersonalPolicyUnavailable):
+		return NewProblem(TypeDependencyUnavailable, "Personal imports are unavailable. No import was accepted.")
 	case errors.Is(err, historyimport.ErrPersonalAdmissionUncertain):
 		return NewProblem(TypeDependencyUnavailable, historyimport.ErrPersonalAdmissionUncertain.Error())
 	case errors.Is(err, historyimport.ErrPersonalCredentialsUnavailable):

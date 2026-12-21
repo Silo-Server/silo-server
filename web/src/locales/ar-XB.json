@@ -593,6 +593,12 @@
       "value": "\u200F\u202EYou don’t have permission to do that.\u202C"
     }
   ],
+  "error.personal_import_not_allowed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour server admin doesn’t allow this import.\u202C"
+    }
+  ],
   "error.playback_session_ended": [
     {
       "type": 0,
@@ -49391,6 +49397,102 @@
     {
       "type": 0,
       "value": "\u200F\u202EWatchlists\u202C"
+    }
+  ],
+  "web.admin.historyImport.policy.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose what people can import watch history from in their own settings. Imports you run on this page aren’t affected.\u202C"
+    }
+  ],
+  "web.admin.historyImport.policy.loadFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t load personal import settings.\u202C"
+    }
+  ],
+  "web.admin.historyImport.policy.mode.adminSources": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOnly servers I set up\u202C"
+    }
+  ],
+  "web.admin.historyImport.policy.mode.adminSourcesHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe servers listed on this page.\u202C"
+    }
+  ],
+  "web.admin.historyImport.policy.mode.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPeople can import from\u202C"
+    }
+  ],
+  "web.admin.historyImport.policy.mode.off": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENothing\u202C"
+    }
+  ],
+  "web.admin.historyImport.policy.mode.offHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPersonal imports are off.\u202C"
+    }
+  ],
+  "web.admin.historyImport.policy.mode.ownServers": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAlso their own servers\u202C"
+    }
+  ],
+  "web.admin.historyImport.policy.mode.ownServersHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPeople can also sign in to their own Plex, Emby or Jellyfin server.\u202C"
+    }
+  ],
+  "web.admin.historyImport.policy.providers.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose which services people can import watch history from. Sending history to them isn’t affected.\u202C"
+    }
+  ],
+  "web.admin.historyImport.policy.providers.none": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo installed service can import watch history.\u202C"
+    }
+  ],
+  "web.admin.historyImport.policy.providers.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EConnected services\u202C"
+    }
+  ],
+  "web.admin.historyImport.policy.save": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESave\u202C"
+    }
+  ],
+  "web.admin.historyImport.policy.saveFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t save personal import settings.\u202C"
+    }
+  ],
+  "web.admin.historyImport.policy.saved": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPersonal import settings saved.\u202C"
+    }
+  ],
+  "web.admin.historyImport.policy.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPersonal imports\u202C"
     }
   ],
   "web.admin.historyImport.runs.badgeAdmin": [
@@ -144977,6 +145079,30 @@
       "value": "\u200F\u202EA title on your watchlist has arrived in the library.\u202C"
     }
   ],
+  "web.onboarding.finishSetup.action": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EContinue\u202C"
+    }
+  ],
+  "web.onboarding.finishSetup.body": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose your languages and subtitles once, and they follow you to every screen.\u202C"
+    }
+  ],
+  "web.onboarding.finishSetup.dismiss": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDismiss\u202C"
+    }
+  ],
+  "web.onboarding.finishSetup.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFinish setting up\u202C"
+    }
+  ],
   "web.onboarding.gate.progressFailed": [
     {
       "type": 0,
@@ -145023,6 +145149,222 @@
     {
       "type": 0,
       "value": "\u200F\u202EWho's watching?\u202C"
+    }
+  ],
+  "web.onboarding.sheet.audioLanguageLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAudio language\u202C"
+    }
+  ],
+  "web.onboarding.sheet.deviceOverride": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis device keeps its own setting. Change it in \u202C"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "\u202EYour Devices\u202C"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
+    }
+  ],
+  "web.onboarding.sheet.favorites": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFavorites shape what Silo suggests.\u202C"
+    }
+  ],
+  "web.onboarding.sheet.favoritesTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPick a few favorites\u202C"
+    }
+  ],
+  "web.onboarding.sheet.howYouWatch": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHow you watch\u202C"
+    }
+  ],
+  "web.onboarding.sheet.intro": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose how Silo plays things for you. You can change this anytime in Settings.\u202C"
+    }
+  ],
+  "web.onboarding.sheet.loadFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe introduction could not be loaded.\u202C"
+    }
+  ],
+  "web.onboarding.sheet.notNow": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENot now\u202C"
+    }
+  ],
+  "web.onboarding.sheet.pickFavorites": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPick favorites\u202C"
+    }
+  ],
+  "web.onboarding.sheet.reload": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EReload\u202C"
+    }
+  ],
+  "web.onboarding.sheet.saveFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour choices could not be saved.\u202C"
+    }
+  ],
+  "web.onboarding.sheet.skip": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESkip\u202C"
+    }
+  ],
+  "web.onboarding.sheet.skipIntros": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESkip intros automatically\u202C"
+    }
+  ],
+  "web.onboarding.sheet.skipLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESkip intros and recaps\u202C"
+    }
+  ],
+  "web.onboarding.sheet.skipRecaps": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESkip recaps automatically\u202C"
+    }
+  ],
+  "web.onboarding.sheet.start": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EStart watching\u202C"
+    }
+  ],
+  "web.onboarding.sheet.subtitleLanguageLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESubtitle language\u202C"
+    }
+  ],
+  "web.onboarding.sheet.subtitles.always": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAlways on\u202C"
+    }
+  ],
+  "web.onboarding.sheet.subtitles.auto": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOnly for foreign audio\u202C"
+    }
+  ],
+  "web.onboarding.sheet.subtitles.off": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOff unless I turn them on\u202C"
+    }
+  ],
+  "web.onboarding.sheet.subtitlesLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESubtitles\u202C"
+    }
+  ],
+  "web.onboarding.sheet.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWelcome to \u202C"
+    },
+    {
+      "type": 1,
+      "value": "server"
+    },
+    {
+      "type": 0,
+      "value": "\u202E, \u202C"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.onboarding.sheet.titleNoName": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWelcome to \u202C"
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
+  "web.onboarding.sheet.watchHistory.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EImport what you’ve already watched elsewhere, so Continue Watching and your suggestions pick up where you left off.\u202C"
+    }
+  ],
+  "web.onboarding.sheet.watchHistory.import": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EImport my history\u202C"
+    }
+  ],
+  "web.onboarding.sheet.watchHistory.ownServers": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour own Plex, Emby or Jellyfin server\u202C"
+    }
+  ],
+  "web.onboarding.sheet.watchHistory.sourcesLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYou can import from\u202C"
+    }
+  ],
+  "web.onboarding.sheet.watchHistory.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBring your watch history\u202C"
+    }
+  ],
+  "web.onboarding.tips.dismiss": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDismiss tip\u202C"
+    }
+  ],
+  "web.onboarding.tips.requestsAfterEmptySearch.action": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EShow what I can request\u202C"
+    }
+  ],
+  "web.onboarding.tips.requestsAfterEmptySearch.body": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENot on this server yet? Request it, and you will hear when it is added.\u202C"
     }
   ],
   "web.onboarding.tour.finish": [
@@ -156689,6 +157031,90 @@
       }
     }
   ],
+  "web.settings.gettingStarted.device.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESign in on a phone, tablet or TV, and see where you are signed in.\u202C"
+    }
+  ],
+  "web.settings.gettingStarted.device.open": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOpen signed-in sessions\u202C"
+    }
+  ],
+  "web.settings.gettingStarted.device.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESet up another device\u202C"
+    }
+  ],
+  "web.settings.gettingStarted.favorites.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPick a few titles you love so suggestions start from your taste.\u202C"
+    }
+  ],
+  "web.settings.gettingStarted.favorites.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFavorites\u202C"
+    }
+  ],
+  "web.settings.gettingStarted.intro.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EA few quick steps: how you watch, your watch history and favorites.\u202C"
+    }
+  ],
+  "web.settings.gettingStarted.intro.replay": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EShow introduction again\u202C"
+    }
+  ],
+  "web.settings.gettingStarted.intro.resume": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EResume introduction\u202C"
+    }
+  ],
+  "web.settings.gettingStarted.intro.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EIntroduction\u202C"
+    }
+  ],
+  "web.settings.gettingStarted.playback.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELanguages, subtitles and the rest of how Silo plays things.\u202C"
+    }
+  ],
+  "web.settings.gettingStarted.playback.open": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOpen playback settings\u202C"
+    }
+  ],
+  "web.settings.gettingStarted.playback.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPlayback preferences\u202C"
+    }
+  ],
+  "web.settings.gettingStarted.subtitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFinish the introduction, or change what you chose.\u202C"
+    }
+  ],
+  "web.settings.gettingStarted.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EGetting started\u202C"
+    }
+  ],
   "web.settings.historyImport.chooseProfile": [
     {
       "type": 0,
@@ -157117,6 +157543,30 @@
     {
       "type": 0,
       "value": "\u200F\u202EYour Plex authentication token\u202C"
+    }
+  ],
+  "web.settings.historyImport.policy.adminSourcesOnly": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour server admin allows imports only from servers they set up.\u202C"
+    }
+  ],
+  "web.settings.historyImport.policy.childProfile": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChild profiles can’t import watch history.\u202C"
+    }
+  ],
+  "web.settings.historyImport.policy.noAdminSources": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour server admin allows imports only from servers they set up, and none are set up yet.\u202C"
+    }
+  ],
+  "web.settings.historyImport.policy.off": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour server admin has turned off importing watch history.\u202C"
     }
   ],
   "web.settings.historyImport.processedSoFar": [
@@ -158387,6 +158837,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EOverride playback, subtitles, and episode behavior on one device, and choose the profile this browser opens.\u202C"
+    }
+  ],
+  "web.settings.nav.gettingStarted.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EIntroduction, playback preferences, favorites and other devices.\u202C"
     }
   ],
   "web.settings.nav.group.account": [
@@ -164517,6 +164973,20 @@
     {
       "type": 0,
       "value": "\u202E.\u202C"
+    }
+  ],
+  "web.settings.watchProviders.importBlocked": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour server admin turned off importing from \u202C"
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "\u202E. Sending your history to it still works.\u202C"
     }
   ],
   "web.settings.watchProviders.justNow": [

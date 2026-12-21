@@ -96,6 +96,7 @@ import type {
 import { cn } from "@/lib/utils";
 import { formatDateTime as formatPreferredDateTime } from "@/lib/datetime";
 import { numberText, useT, type MessageKey } from "@/i18n";
+import { PersonalImportPolicyCard } from "./AdminHistoryImportPolicy";
 
 // ---------------------------------------------------------------------------
 // Shared helpers
@@ -1964,6 +1965,12 @@ function AdminHistoryImportPage() {
       {selected && effectiveId && (
         <RunsSection key={`runs:${effectiveId}`} sourceId={effectiveId} />
       )}
+
+      {capabilities.data.personal_import_policy ? (
+        <PersonalImportPolicyCard
+          conflictNotice={(onReload) => <ImportEditorConflict onReload={onReload} />}
+        />
+      ) : null}
 
       {/* Dialogs */}
       {sourceMode && <SourceDialog mode={sourceMode} open onClose={() => setSourceMode(null)} />}

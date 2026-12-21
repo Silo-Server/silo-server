@@ -212,6 +212,49 @@ All API nodes must use this admission boundary for the guarantee to hold; older
 nodes can still insert independently during a mixed-version rollout. Dispatch
 remains process-local, without durable replay or exactly-once provider effects.
 
+## Import policy
+
+An admin can block importing from a provider in the personal import policy
+(`history_import.blocked_watch_providers`, edited with
+`updateAdminHistoryImportPolicy`; see
+[Personal import policy](../admin-api.md#personal-import-policy)). Turning
+personal imports `off` blocks every provider. Every sync
+run reads the policy when it starts. For a blocked provider the run skips the
+flows that bring data into Silo: watched history, progress, favorites,
+watchlist and ratings imports. Exports, scrobbles, list removals and dropped
+shows continue. The connection's stored preferences are not changed, so
+unblocking the provider resumes imports on the next run. A failed policy read
+skips the imports for that run. People can still connect a blocked provider,
+but `updateWatchProviderConnection` refuses to turn one of its imports on with
+`403 personal_import_not_allowed`. A manual sync of a blocked provider runs and
+imports nothing.
+`getHistoryImportPolicy` lists each installed provider that can import and
+whether the policy allows it.
+
+A child profile never imports on its own, whatever the policy allows, the
+rule history import applies (see
+[Personal import policy](../admin-api.md#personal-import-policy)):
+
+- Every sync run, scheduled, queued or manual, reads the profile when it
+  starts and, for a child profile, skips the same import flows a blocked
+  provider skips. The stored preferences are not changed.
+- `updateWatchProviderConnection` refuses to turn any import on for a child
+  profile with `403 personal_import_not_allowed`. Turning imports off, exports
+  and scrobbling stay the profile's to change.
+- `triggerWatchProviderSync` refuses with the same `403` when the run would
+  import: an import is on, the provider can import, and the policy allows it.
+  A sync that only exports and scrobbles goes ahead.
+- A child profile may still connect a provider, to export and scrobble. Its
+  new connection starts with every import off.
+
+A failed profile read skips the imports for that run, starts a new connection
+with imports off, and answers the two operations `503 dependency_unavailable`.
+
+When a profile's connection starts importing (a new connection with an import
+on, or an import turned on), the server records that profile's onboarding task
+`watch_history` as `answered`, as it does when a personal history import run
+is accepted. The write is best effort and never fails the change.
+
 ## Pending watches
 
 Watched imports read a provider incrementally. After a sync, the cursor is past every

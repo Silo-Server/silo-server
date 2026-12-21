@@ -13,6 +13,7 @@ import {
   MonitorSmartphone,
   PanelTop,
   Play,
+  Rocket,
   Server,
   ShieldCheck,
   Sparkles,
@@ -36,6 +37,8 @@ export interface UserSettingsNavItem {
   requiresRequests?: boolean;
   /** Listed only while the profile can create API keys or still holds some. */
   requiresApiKeys?: boolean;
+  /** Listed only on servers with the compact introduction. */
+  requiresCompactOnboarding?: boolean;
 }
 
 export interface UserSettingsNavGroup {
@@ -56,6 +59,7 @@ interface UserSettingsNavSource {
   primaryOrAdmin?: boolean;
   requiresRequests?: boolean;
   requiresApiKeys?: boolean;
+  requiresCompactOnboarding?: boolean;
 }
 
 interface UserSettingsNavGroupSource {
@@ -94,6 +98,7 @@ function navItem(group: MessageKey, source: UserSettingsNavSource): UserSettings
     primaryOrAdmin: source.primaryOrAdmin,
     requiresRequests: source.requiresRequests,
     requiresApiKeys: source.requiresApiKeys,
+    requiresCompactOnboarding: source.requiresCompactOnboarding,
   };
 }
 
@@ -569,6 +574,28 @@ const USER_SETTINGS_GROUPS: UserSettingsNavGroupSource[] = [
     label: "web.settings.nav.group.account",
     items: [
       {
+        path: "getting-started",
+        label: "web.settings.gettingStarted.title",
+        icon: Rocket,
+        description: "web.settings.nav.gettingStarted.description",
+        keywords: [
+          "introduction",
+          "welcome",
+          "tour",
+          "onboarding",
+          "set up",
+          "setup",
+          "new device",
+        ],
+        settings: [
+          "web.settings.gettingStarted.intro.title",
+          "web.settings.gettingStarted.playback.title",
+          "web.settings.gettingStarted.favorites.title",
+          "web.settings.gettingStarted.device.title",
+        ],
+        requiresCompactOnboarding: true,
+      },
+      {
         path: "notifications",
         label: "web.settings.notifications.title",
         icon: Bell,
@@ -687,6 +714,8 @@ export interface UserSettingsNavAccess {
     /** Keys made before the setting was turned off keep working until revoked. */
     holdsKeys: boolean;
   };
+  /** Whether the server offers the compact introduction (onboarding compact_flow). */
+  compactOnboarding?: boolean;
 }
 
 /**
@@ -697,6 +726,7 @@ export function visibleUserSettingsGroups({
   canManageProfiles,
   requestsEnabled,
   apiKeys,
+  compactOnboarding = false,
 }: UserSettingsNavAccess): UserSettingsNavGroup[] {
   const apiKeysListed = apiKeys.userKeysEnabled || apiKeys.holdsKeys;
   return USER_SETTINGS_GROUPS.map((group) => ({
@@ -706,7 +736,8 @@ export function visibleUserSettingsGroups({
         (item) =>
           (!item.primaryOrAdmin || canManageProfiles) &&
           (!item.requiresRequests || requestsEnabled) &&
-          (!item.requiresApiKeys || apiKeysListed),
+          (!item.requiresApiKeys || apiKeysListed) &&
+          (!item.requiresCompactOnboarding || compactOnboarding),
       )
       .map((item) => navItem(group.label, item)),
   })).filter((group) => group.items.length > 0);

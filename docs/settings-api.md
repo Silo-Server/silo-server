@@ -699,7 +699,10 @@ If-Match returns 428, a stale validator returns 412 with the current ETag, and
 `If-Match: *` returns 400 because existence alone cannot order progress. A stale
 tour returns 409. Success returns the acknowledged state and its new ETag.
 The three routes require a verified active profile; progress is demo-restricted.
-`GET /api/v2/onboarding/capabilities` exposes `available` and `revision_guarded`.
+`GET /api/v2/onboarding/capabilities` exposes `available`, `revision_guarded`,
+`compact_flow`, `tasks`, `replays` and `policy`, each present only when true. A
+client that doesn't see a flag shows nothing that depends on it. `replays` and
+`policy` stay absent until administrator replays and the onboarding policy ship.
 
 Both SQLite and PostgreSQL atomically check revisions on insertion/update.
 Database triggers advance the revision on every write, so a concurrent write
@@ -711,6 +714,177 @@ before advancing/dismissing, and use only the acknowledged next ETag. Progress i
 Never fetch a fresh validator merely to replay an old intent. The web follows
 this sequence and requires reload after failure. Jellyfin has no
 onboarding counterpart.
+
+#### Compact introduction
+
+With `compact_flow`, `GET /api/v2/onboarding/flow?surface=…&format=compact`
+returns the same envelope (`version`, `tour_id` `core-2026-07`) with one step of
+kind `sheet` and ID `introduction`. Without `format` the multi-step tour is
+unchanged. On `web` and `phone` the sheet carries:
+
+- `settings`: the **How you watch** choices, as `setting`-target specs for the
+  canonical keys playback reads, in this order:
+  - `playback.audio_language`, control `language`: a language picker over the
+    settings manifest's option set named by `option_set`
+    (`playback_audio_languages`), plus the unset choice `unset_label`
+    (`Original language`).
+  - `playback.subtitle_mode`, control `select` (`auto`, `always`, `off`).
+  - `playback.subtitle_language`, control `language` over
+    `playback_subtitle_languages`, unset choice `None`.
+  - `playback.intro_skip_mode`, control `toggle` labelled `Skip intros`, only
+    when the server has intro markers. Off is `ask`, on is `always`. It
+    replaces the deprecated `playback.auto_skip_intro`.
+  - `playback.auto_skip_recap`, control `toggle` labelled `Skip recaps`
+    (`false`, `true`), only when the server has recap markers.
+
+  A toggle's `options` are off then on. Any other value, such as intro skip
+  `never`, shows as off and is kept unless the person turns the toggle on. A
+  language's `value` is absent when it is unset: show the unset choice and write
+  `null` to choose it. `unset_label` is English; clients show their own
+  translation. Each `value` is the profile-wide value (the profile's own, else
+  the administrator's default), the scope the sheet writes, so what it shows is
+  what a choice changes. An `x-silo-original` audio language reads as unset. A
+  subtitle mode the sheet doesn't offer is added to that spec's options. The
+  introduction never shows, prefills or mentions quality, on any surface:
+  `playback.preferred_quality` stays in Settings, so nobody is nudged off Auto.
+  A spec carries `device_override: true` when the request's
+  `X-Silo-Device-Id` names a device with its own value for that key: a
+  profile-wide choice won't change what plays there, and a client says so
+  (the web links to Settings → Your Devices). The header changes only that
+  mark, never the values. With the header, an absent `device_override` means
+  no override was found for that key on the device; the server also leaves it
+  out when it couldn't read the device's settings, so absence isn't proof.
+  Without the header nothing is marked, and an absent `device_override` says
+  nothing about any device. A missing header is never an error, and the device
+  headers are read only for `format=compact`: the server reads the first 128
+  characters of the ID, 120 of the name and 40 of the platform, and never
+  refuses a longer one. If the profile's values can't be read, the sheet is
+  served without `settings` and the server logs a warning: a client shows no
+  How you watch step and writes nothing for it, rather than write defaults over
+  the stored values. A failed marker check leaves the two toggles out the same
+  way. Clients write a choice with `PUT /settings/values/{key}` at profile
+  scope, and only the choices that changed.
+- `actions`: a list, possibly empty, of `{id, route?}`, in the order the
+  introduction shows them (see Steps below). `watch_history` is present only
+  when history import offers it to the profile; this server doesn't offer it
+  yet. `favorites` (route `/taste-seed`) is present only when recommendations
+  are on and the profile can see a title to pick. A child profile is never
+  offered Requests or history import.
+- `welcome_message`: the administrator's welcome text, empty until the policy
+  ships, and `require_ack`: when true, offer no Skip. Always false for now.
+
+A narrow race remains when another client finishes the multi-step tour for the same
+profile while the web sheet is open. The sheet's deferred `playback_preferences` write
+lands, and its progress write then fails the revision check, so no settings are saved.
+Next on the first step runs the same check (progress with `last_step` only) before it
+saves anything.
+The deferred task can then show "Finish setting up" on the next Home visit. That card
+reopens the sheet with the current values and can be dismissed. The deferral isn't
+retracted, because tasks never move backwards and retracting it could erase a
+deferral another device made.
+
+On `tv` the sheet carries only `welcome_message` and `favorites_hint`, true when
+recommendations are on so the TV mentions that favorites shape suggestions.
+`favorites_hint` appears only there, on the `sheet` step of a `tv` compact flow.
+Clients take the server name from branding and the profile name from the session.
+
+##### Steps (phone and web)
+
+Phone and web show the introduction as up to three steps, in this order:
+1. How you watch: the sheet's `settings`.
+2. Bring your watch history: `watch_history` in `actions`.
+3. Pick favorites: `favorites` in `actions`.
+
+A missing action leaves its step out, and a sheet without `settings` has no
+step 1. With no step at all, the introduction just finishes. Every step offers:
+- its own action. On step 1 that is Next, which saves the choices in the
+  order described below and records `playback_preferences` `answered`. In
+  place of progress `completed` it writes progress `{tour_id, last_step:
+  "introduction"}` with the state's validator before any choice, so an
+  introduction finished on another device answers 412 and nothing is saved.
+  On step 2 the action leaves for the history import: the introduction ends
+  (progress `completed`) and history import records `watch_history`
+  `answered` when an import actually starts. On step 3 it is Pick favorites.
+- **Not now**, which records the step's task as `dismissed` and moves on. On
+  the last step shown it ends the introduction the way Start watching does.
+- **Start watching**, which ends the introduction at once with progress
+  `completed`. What was already saved stays; a step not reached gets no task
+  write, so Settings → Getting started still offers it. On step 1 it first
+  saves the choices, under the rules below.
+
+Closing the introduction (Escape, the close control, a back gesture) is Skip.
+
+An introduction left on any step (`done: false` with a `last_step`, not
+skipped) is interrupted, whatever its tasks say: Home offers "Finish setting
+up" until the card is dismissed. Opening it resumes at the first step whose
+task is neither `answered` nor `dismissed`; with none left it writes progress
+`completed` and closes.
+The web opens Pick favorites by ending the introduction with progress
+`completed` and then going to the picker, which records `favorites`
+`answered` when the person adds one.
+
+The sheet finishes with the existing progress write: Start watching sends
+`{tour_id, completed: true}`, Skip sends `{tour_id, skipped: true}`, and TV Back counts as
+Start watching. `GET /onboarding/state` `done` stays the profile's single
+"introduction finished or skipped" flag for every surface. The web writes
+`last_step: "introduction"` when it shows the sheet, so a profile that is not
+done but has a `last_step` left the introduction unfinished; the web then offers
+a "Finish setting up" card on Home instead of showing the sheet again, even
+when the first step was answered. An explicit Skip is done and gets no card.
+
+With every choice at the value read, there is
+nothing to save: Start watching writes progress `completed` and then
+`playback_preferences` `answered` as a best effort, so a failed task write
+can't hold it up. With something to save, Start watching runs in an order
+that recovers from a failure at any step:
+`PUT /onboarding/tasks/playback_preferences {"state":"deferred"}` (never weaker
+than a stored answer), then progress `completed` (before any choice, so a 412
+saves nothing), then the settings writes, then `playback_preferences`
+`answered`. If a settings write or the answer fails, a task that was unasked
+or `deferred` stays `deferred`, and the "Finish setting up" card asks again on
+the next Home, as it does for a TV that deferred, unless the introduction was
+explicitly skipped. A task already `answered` or `dismissed` (a replay from
+Settings → Getting started after an earlier answer) keeps that state, because
+tasks never move backwards; the sheet shows the failure, and Settings →
+Getting started is the way back to the choices.
+
+Demo mode refuses the progress write to every caller that is not an
+administrator, so for such a caller `GET /onboarding/state` answers `done: true`
+with its own ETag and the stored state is untouched; otherwise a TV would show
+the welcome on every launch. Task writes stay refused the same way. The
+capabilities document doesn't change in demo mode.
+
+#### Onboarding tasks
+
+With `tasks`, `GET /api/v2/onboarding/tasks` lists what the active profile has
+answered, dismissed or deferred: `{tasks: [{id, state, surface?, updated_at}]}`.
+A task with no entry has not been asked. `PUT /api/v2/onboarding/tasks/{id}` takes
+`{state: answered|dismissed|deferred, surface?: web|phone|tv}` and returns the
+stored task. IDs:
+
+| ID | Meaning |
+|---|---|
+| `playback_preferences` | How you watch: audio language, subtitles, and skipping intros and recaps. Phone and web answer it from the sheet; a TV writes `deferred` with `surface: "tv"`, and phone or web then asks once on its next Home. |
+| `favorites` | The favorites picker. |
+| `watch_history` | Bringing watch history from another app. |
+| `get_app` | Getting a native app. |
+| `tip.<name>` | A surface tip; `<name>` is lowercase letters, digits and underscores, at most 64 characters. `surface` is required, and the tip is kept per surface. |
+
+A state never moves backwards: `deferred` < `dismissed` < `answered`. Only
+`answered` is final; a dismissed task still becomes `answered` when the
+profile answers it later. A weaker or
+repeated write changes nothing and answers 200 with the stored task, so a retry is
+safe. An unknown ID is 422 `validation_failed` at `path.id`, a tip without `surface`
+422 at `body.surface`, and a profile already keeping 100 tips is refused a new one
+with 422; the store counts and writes under one lock. A task for a profile deleted
+meanwhile is 404 `not_found`. Tasks are per profile and the write is
+demo-restricted. A full backup carries tasks with progress; a per-account restore
+leaves both out.
+
+The web uses two tips: `tip.requests_after_empty_search`, offered under a search
+with no results when the profile may request, and `tip.finish_setup`, written
+`dismissed` when the "Finish setting up" Home card is dismissed. A client adds a
+tip by choosing a new name; the server needs no change.
 
 
 ## Settings semantics

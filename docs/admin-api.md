@@ -2948,6 +2948,98 @@ for every account. The policy is read again when a queued run starts, so a run
 admitted before the setting was turned off fails with the same message. Realtime
 history-import events carry the same safe summaries as the monitors. See [Outbound address guard](architecture/outbound-address-guard.md).
 
+### Personal import policy
+
+An admin decides what people may import watch history from on their own. Imports an
+admin runs through `/api/v2/admin/history-imports` never read the policy. It has two
+parts, stored as the server settings `history_import.personal_imports` and
+`history_import.blocked_watch_providers`:
+
+- `personal_imports`: `off` (no personal imports), `admin_sources` (only the enabled
+  sources an admin configured), or `own_servers` (also people's own Plex, Emby and
+  Jellyfin servers; the default and the behavior of servers without the policy).
+- `blocked_watch_providers`: the watch-provider plugin keys people may not import
+  history from. Any other provider is allowed, so a newly installed plugin is allowed
+  until an admin blocks it. With `personal_imports` `off`, no provider is allowed.
+
+`GET /api/v2/admin/history-imports/policy` returns both members and
+`watch_providers`, the installed providers that can import, each with `key`,
+`display_name` and `allowed`. The response has a strong `ETag` over the two stored
+values only, so an unrelated settings change does not make a policy edit stale.
+`PUT /api/v2/admin/history-imports/policy` replaces both members. It requires an acting
+administrator and `If-Match` from that read (428 without one, 412 with the current tag
+when stale), is demo-restricted, and writes through the settings transaction that
+`PUT /api/v2/admin/settings` uses. A refused value is `422 validation_failed` at
+`body.personal_imports` or `body.blocked_watch_providers`. The response is the new
+policy and its `ETag`. `GET /api/v2/admin/history-imports/capabilities` reports
+`personal_import_policy: true` on servers with these operations.
+
+The personal endpoints enforce the policy before they contact any server or open a
+session. A refusal is `403 personal_import_not_allowed`, whose detail says whether
+personal imports are off or limited to sources an admin set up:
+
+| Operation | `off` | `admin_sources` |
+|---|---|---|
+| `listHistoryImportSources` | refused | allowed |
+| `createHistoryImportRun` with `source_id` (Emby; Plex with `plex_token`, or with `plex_session_id` and no `plex_server_id`, and without `plex_base_url` or `plex_base_urls`) | refused | allowed |
+| `createHistoryImportRun` for any other source (Emby Connect, `emby_base_url`, Jellyfin, a Plex address or sign-in session) | refused | refused |
+| `createPlexPin`, `checkPlexPin` (also needed for an admin's Plex source) | refused | allowed |
+| `loginEmbyConnect` | refused | refused |
+
+Listing and reading runs stay available, so people still see admin-run imports. A
+queued personal run reads the policy again when it starts and fails with the same
+message when the policy no longer allows it. A blocked watch provider, and every
+provider while personal imports are `off`, keeps syncing exports and scrobbles but
+imports nothing, and turning one of its imports on is refused with the same `403` (see
+[Watch provider plugins](architecture/watch-provider-plugins.md#import-policy)). If the
+policy cannot be read, the request is `503 dependency_unavailable`.
+
+The operations that act for the account rather than a named profile
+(`listHistoryImportSources`, `createPlexPin`, `checkPlexPin`, `loginEmbyConnect` and
+`getHistoryImportPolicy`) run the household profile gate. They also refuse a request
+without `X-Profile-Id` on an account that has a child profile, with the gate's
+`422 validation_failed` at `header.X-Profile-Id`, so leaving the profile out can't get
+around the child-profile rule below.
+
+Webhook sync (`/api/v2/webhook-sync`; see [External watch-state webhook receiver](settings-api.md#external-watch-state-webhook-receiver)) is outside this policy and the child-profile rule.
+The household's manager sets it up and maps each external user to a profile, a child
+profile included, and it imports whatever the media server reports.
+
+A child profile never imports watch history on its own, whatever the policy allows. The
+server refuses `createHistoryImportRun` into a child profile, and `listHistoryImportSources`,
+`loginEmbyConnect`, `createPlexPin` and `checkPlexPin` from a request acting as one, with
+`403 personal_import_not_allowed` and a detail that says so. A queued run whose profile has
+become a child profile fails when it starts, with the same message. An admin-run import
+(`/admin/history-imports`) may still write into a child profile, with no confirmation from
+anyone in the household. Watch-provider syncs apply the same rule: a child profile's
+connection imports nothing, and turning an import on or a manual sync that would
+import is refused with the same `403` (see
+[Watch provider plugins](architecture/watch-provider-plugins.md#import-policy)).
+
+`GET /api/v2/history-imports/policy` tells the caller what it may use:
+`personal_imports`, `admin_sources_allowed`, `own_servers_allowed`, and
+`watch_providers` as above. For a request acting as a child profile it adds
+`child_profile: true`, and `admin_sources_allowed` and `own_servers_allowed` are false.
+`GET /api/v2/history-imports/capability` reports `personal_import_policy: true` on
+servers that enforce the policy; a client checks it before reading the policy. The web
+Settings page hides what the policy forbids and says why in one line.
+
+A personal import from a source an admin set up always uses the person's own credentials,
+never the source's admin token, which only admin-run imports (user mappings) use. So
+`has_admin_token` in `listHistoryImportSources` tells a client nothing it needs. For Emby the
+person sends their user name (and password) with `source_id`. For Plex, a client that holds a
+Plex token sends `plex_token` with `source_id`. A client that signed in with `createPlexPin`
+sends `plex_session_id` with `source_id` and no `plex_server_id`: the run uses the session's
+token for that source's server. When the source records its server (`system_id`), the session
+must list that server, or the request is `422 validation_failed`. Without one, the run uses
+the account token, as a `plex_token` run does, and fails when it starts if that account can't
+reach the server. The session must be the calling account's (`404` otherwise), and the run
+spends it: a used session is `409 conflict` and an expired one `422 validation_failed`.
+`createPlexPin` and `checkPlexPin` are allowed under `admin_sources` for this; a run that
+uses the session for the person's own server (`plex_server_id`) is still refused there. A
+Jellyfin source has no personal path; only an admin-run import reads it, and the onboarding
+offer doesn't count it.
+
 A Plex import races the addresses plex.tv advertised for the selected server, up to
 eight, and keeps the first that returns a library listing for the rest of the run. A
 session-backed run (`plex_session_id`) takes the list from the stored session; a client

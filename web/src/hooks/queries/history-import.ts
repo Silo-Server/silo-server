@@ -69,11 +69,12 @@ function createRunBodyToV2(
   };
 }
 
-export function useHistoryImportSources() {
+export function useHistoryImportSources(enabled = true) {
   return useQuery({
     queryKey: historyImportKeys.sources(),
     queryFn: () =>
       v2("GET /api/v2/history-imports/sources").then((d) => d.items.map(historyImportSourceFromV2)),
+    enabled,
     staleTime: STALE_TIME,
   });
 }
@@ -86,6 +87,21 @@ export function useHistoryImportCapability() {
   return useQuery({
     queryKey: historyImportKeys.capability(),
     queryFn: () => v2("GET /api/v2/history-imports/capability"),
+    staleTime: STALE_TIME,
+    retry: false,
+  });
+}
+
+/**
+ * What this person may import from under the server's personal import
+ * policy. Read only when the capability advertises it: an older server
+ * enforces no policy and lacks the operation.
+ */
+export function useHistoryImportPolicy(enabled: boolean) {
+  return useQuery({
+    queryKey: [...historyImportKeys.policy(), importScope()],
+    queryFn: () => v2("GET /api/v2/history-imports/policy"),
+    enabled,
     staleTime: STALE_TIME,
     retry: false,
   });

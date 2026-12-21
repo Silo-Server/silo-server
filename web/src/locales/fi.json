@@ -4322,7 +4322,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Toista seuraavat jaksot"
+      "value": "Toista seuraava"
     }
   ],
   "upNext.shuffleContinueFailed": [

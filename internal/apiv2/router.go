@@ -158,6 +158,8 @@ type Dependencies struct {
 	AdminAutoscanSources           AdminAutoscanSourcesService
 	AutoscanDelivery               AutoscanDeliveryService
 	Onboarding                     OnboardingService
+	OnboardingWatchHistory         OnboardingWatchHistory
+	OnboardingSkipMarkers          OnboardingSkipMarkers
 	DownloadCreation               DownloadCreationService
 	AdminJellyfinCompatStatus      AdminJellyfinCompatStatusService
 	AdminSettingRead               AdminSettingReadService

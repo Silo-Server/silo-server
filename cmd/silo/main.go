@@ -1700,6 +1700,8 @@ func main() {
 		watchProviderRegistry = watchsync.NewRegistry()
 		watchProviderRepo = watchsync.NewPostgresRepository(deps.DB, deps.SecretCipher)
 		watchProviderService = watchsync.NewService(watchProviderRepo, watchProviderRegistry)
+		// Providers an admin blocked for personal import still export.
+		watchProviderService.SetImportPolicy(historyimport.NewPersonalPolicyReader(settingsRepo))
 		deps.WatchProviderService = watchProviderService
 		deps.WatchProviderRegistry = watchProviderRegistry
 	}
@@ -2992,6 +2994,9 @@ func main() {
 			WithUserStoreProvider(userStoreProvider).
 			WithRatingStore(catalog.NewRatingsRepo(deps.DB)).
 			WithDroppedStore(notifications.TrackDroppedSeries(catalog.NewDroppedSeriesRepo(deps.DB), notificationSystem))
+		// A child profile never imports on its own (history import's rule),
+		// read through the same user stores.
+		watchProviderService.SetProfileImportPolicy(historyimport.NewProfileRules(userStoreProvider))
 		backgroundInit = append(backgroundInit, func(ctx context.Context) {
 			if compatTerminalRecoveryReady != nil {
 				select {

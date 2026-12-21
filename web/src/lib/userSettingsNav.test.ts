@@ -19,3 +19,18 @@ describe("visibleUserSettingsGroups", () => {
     expect(paths.includes("api-keys")).toBe(listed);
   });
 });
+
+describe("Getting started", () => {
+  it.each([
+    [false, false],
+    [true, true],
+  ])("is listed when the server offers the compact introduction (%s): %s", (compact, listed) => {
+    const paths = listedPaths({
+      canManageProfiles: false,
+      requestsEnabled: false,
+      apiKeys: { userKeysEnabled: false, holdsKeys: false },
+      compactOnboarding: compact,
+    });
+    expect(paths.includes("getting-started")).toBe(listed);
+  });
+});

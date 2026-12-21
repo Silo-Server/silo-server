@@ -42,6 +42,17 @@ func (h *OnboardingHandler) progressStore(ctx context.Context, userID int) (onbo
 	return progress, nil
 }
 
+// PeekOnboardingProgress reads the stored progress only. Unlike
+// ReadOnboardingProgress it never records an invitation's skip, so a caller
+// that must not write (a demo visitor) can read it.
+func (h *OnboardingHandler) PeekOnboardingProgress(ctx context.Context, userID int, profileID string) (*userstore.OnboardingProgress, error) {
+	store, err := h.progressStore(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	return store.ReadOnboardingProgress(ctx, profileID, onboarding.TourID)
+}
+
 func (h *OnboardingHandler) ReadOnboardingProgress(ctx context.Context, userID int, profileID string) (*userstore.OnboardingProgress, error) {
 	store, err := h.progressStore(ctx, userID)
 	if err != nil {
@@ -86,4 +97,71 @@ func (h *OnboardingHandler) SaveOnboardingProgress(ctx context.Context, userID i
 		state.SkippedAt = now
 	}
 	return store.SaveOnboardingProgress(ctx, state, expected)
+}
+
+// ReadCompactOnboardingFlow returns the one-sheet introduction for the
+// active profile, prefilled with its effective playback preferences, which
+// the caller resolves. offers says which optional steps the profile gets.
+func (h *OnboardingHandler) ReadCompactOnboardingFlow(ctx context.Context, userID int, profileID, surface string, prefs onboarding.CompactPreferences, offers onboarding.CompactOffers) (onboarding.Flow, error) {
+	store, err := h.storeProvider.ForUser(ctx, userID)
+	if err != nil {
+		return onboarding.Flow{}, err
+	}
+	profile, err := store.GetProfile(ctx, profileID)
+	if err != nil {
+		return onboarding.Flow{}, err
+	}
+	if profile == nil {
+		return onboarding.Flow{}, apiError(http.StatusNotFound, "not_found", "Profile not found")
+	}
+	return onboarding.CompactFlowFor(ctx, h.gates, surface, prefs, offers), nil
+}
+
+// onboardingTaskStore keeps per-profile onboarding tasks. SaveOnboardingTask
+// writes only over a weaker stored state and returns the row as stored.
+type onboardingTaskStore interface {
+	ListOnboardingTasks(ctx context.Context, profileID string) ([]userstore.OnboardingTask, error)
+	SaveOnboardingTask(ctx context.Context, task userstore.OnboardingTask, tipLimit int) (*userstore.OnboardingTask, error)
+}
+
+func (h *OnboardingHandler) taskStore(ctx context.Context, userID int) (onboardingTaskStore, error) {
+	store, err := h.storeProvider.ForUser(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	tasks, ok := store.(onboardingTaskStore)
+	if !ok {
+		return nil, apiError(http.StatusServiceUnavailable, "unavailable", "Onboarding tasks are unavailable")
+	}
+	return tasks, nil
+}
+
+// ListOnboardingTasks returns every task the profile has answered, dismissed
+// or deferred. A task with no row has not been asked.
+func (h *OnboardingHandler) ListOnboardingTasks(ctx context.Context, userID int, profileID string) ([]userstore.OnboardingTask, error) {
+	store, err := h.taskStore(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	return store.ListOnboardingTasks(ctx, profileID)
+}
+
+// SaveOnboardingTask records a task state for the profile and returns the
+// stored task, which keeps a stronger earlier state. The caller validates
+// the ID, state and surface; scope comes from onboarding.TaskScope.
+func (h *OnboardingHandler) SaveOnboardingTask(ctx context.Context, userID int, profileID, taskID, scope, state, surface string) (*userstore.OnboardingTask, error) {
+	store, err := h.taskStore(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	return store.SaveOnboardingTask(ctx, userstore.OnboardingTask{
+		ProfileID: profileID,
+		TaskID:    taskID,
+		Scope:     scope,
+		State:     state,
+		Surface:   surface,
+		UpdatedAt: time.Now().UTC().Format(time.RFC3339Nano),
+		// Clients name their own tips, so the store caps how many one
+		// profile keeps, counting and writing under one lock.
+	}, onboarding.MaxTipTasks)
 }

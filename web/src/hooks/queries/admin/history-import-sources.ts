@@ -10,6 +10,9 @@ import {
   clearAdminImportToken,
   discoverAdminImportUsers,
   plexAdminImportLogin,
+  getAdminImportPolicy,
+  updateAdminImportPolicy,
+  type AdminImportPolicyUpdate,
 } from "@/api/v2/adminHistoryImports";
 import type {
   CreateHistoryImportSourceRequest,
@@ -158,5 +161,29 @@ export function useAdminHistoryImportCapabilities() {
     queryKey: ["admin", "historyImportCapabilities", adminImportScope()],
     queryFn: adminImportCapabilities,
     retry: false,
+  });
+}
+
+/** The personal import policy and its ETag; read only where the server offers it. */
+export function useAdminHistoryImportPolicy(enabled: boolean) {
+  return useQuery({
+    queryKey: [...adminKeys.historyImportPolicy(), adminImportScope()],
+    queryFn: getAdminImportPolicy,
+    enabled,
+    retry: false,
+  });
+}
+
+export function useUpdateAdminHistoryImportPolicy() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    retry: false,
+    mutationFn: ({ body, etag }: { body: AdminImportPolicyUpdate; etag: string }) =>
+      updateAdminImportPolicy(body, etag),
+    onSuccess: (policy) => {
+      queryClient.setQueryData([...adminKeys.historyImportPolicy(), adminImportScope()], policy);
+      // What people may use changed; their reads refetch.
+      queryClient.invalidateQueries({ queryKey: historyImportKeys.all });
+    },
   });
 }

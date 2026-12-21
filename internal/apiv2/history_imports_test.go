@@ -24,6 +24,16 @@ type fakeHistoryImports struct {
 	pinCalls   int
 	checkErr   error
 	loginErr   error
+	// childProfiles are the profile IDs AdmitPersonalProfile refuses as
+	// child profiles.
+	childProfiles map[string]bool
+}
+
+func (f *fakeHistoryImports) AdmitPersonalProfile(_ context.Context, _ int, profileID string) error {
+	if f.childProfiles[profileID] {
+		return historyimport.ErrChildProfileImport
+	}
+	return nil
 }
 
 func (f *fakeHistoryImports) ListImportSources(context.Context) ([]historyimport.Source, error) {
@@ -409,3 +419,30 @@ func TestHistoryImportRoutesActForTheRequestProfile(t *testing.T) {
 // Without these methods the run operations fall back to account-wide reads
 // and writes; keep the profile rule a compile-time check.
 var _ profileScopedHistoryImports = (*handlers.HistoryImportHandler)(nil)
+
+// A child profile acting on the account's personal imports is refused on
+// every path that reaches a source, with the policy's problem, and the
+// fake service is never asked to do the work.
+func TestHistoryImportsRefuseChildProfile(t *testing.T) {
+	fake := fixtureHistoryImports()
+	fake.childProfiles = map[string]bool{"p-owner": true}
+	h := newTestHandler(t, historyImportDeps(fake))
+	requireProblem(t, do(t, h, http.MethodGet, "/api/v2/history-imports/sources", "", mainProfile(memberToken)), TypePersonalImportNotAllowed)
+	for _, request := range []struct{ path, body string }{
+		{"/api/v2/history-imports/plex/auth/pin", ``},
+		{"/api/v2/history-imports/plex/auth/check", `{"session_id":"plex-sess"}`},
+		{"/api/v2/history-imports/emby-connect/login", `{"username":"u","password":"p"}`},
+	} {
+		p := requireProblem(t, do(t, h, http.MethodPost, request.path, request.body, mainProfile(memberToken)), TypePersonalImportNotAllowed)
+		if p.Detail != historyimport.ChildProfileImportMessage {
+			t.Errorf("%s: detail = %q, want the child profile message", request.path, p.Detail)
+		}
+	}
+	if fake.pinCalls != 0 {
+		t.Fatalf("a child profile reached plex.tv sign-in %d times", fake.pinCalls)
+	}
+	// The account acting with no profile is not a child profile.
+	if rec := do(t, h, http.MethodGet, "/api/v2/history-imports/sources", "", bearer(memberToken)); rec.Code != http.StatusOK {
+		t.Fatalf("sources with no acting profile: %d %s", rec.Code, rec.Body.String())
+	}
+}

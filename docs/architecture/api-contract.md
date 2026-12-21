@@ -548,7 +548,10 @@ session is valid but the access token predates a change to the account's role, s
 refreshes and retries instead of signing out.
 `direct_device_limit` and `direct_node_key_conflict` (both 409) are two more, on direct
 connection enrollment: the first tells the client to show the account's device limit, the second to
-make a new node key and enroll again. The validation code `missing` is the code of
+make a new node key and enroll again. `personal_import_not_allowed` (403) refuses a personal
+history import the server's personal import policy forbids; the client hides that kind of import
+and explains why instead of offering a retry, and `getHistoryImportPolicy` says what is allowed.
+The validation code `missing` is the code of
 `body.connection_receipt` on `reportPlaybackBandwidthProbe` when a device that holds a direct
 connection enrollment sends no receipt; it differs from `required` because account state, not the
 schema, makes the field mandatory. `invalid` at the same location means the receipt is not the
@@ -765,8 +768,12 @@ scope policy (`silo_custom.scope`) that narrows one profile through `input.profi
 only to requests that name that profile, so for the household to require a profile, that
 profile also needs one of the stored limits above. The gated
 operations are `getWatchState`, `getWatchTrickplay`, the marker reads and writes, and the
-subtitle operations that act on one media file or stored subtitle; their `X-Profile-Id`
-description states the rule. API keys are exempt. Capability probes, profile selection, account
+subtitle operations that act on one media file or stored subtitle, and the personal history
+import operations that act for the account (`listHistoryImportSources`, `createPlexPin`,
+`checkPlexPin`, `loginEmbyConnect`, `getHistoryImportPolicy`); their `X-Profile-Id`
+description states the rule. Those import operations also refuse a request without
+`X-Profile-Id` on an account that has a child profile, so a child profile can't leave it out
+to act as the account. API keys are exempt. Capability probes, profile selection, account
 operations, `listUserLibraries`, the section recipe gallery and the session-bound playback
 delivery routes keep account scope. A new profile-optional operation that reads or acts on catalog content declares the gate;
 `TestHouseholdProfileGateCoversProfileOptionalOperations` fails until every profile-optional or

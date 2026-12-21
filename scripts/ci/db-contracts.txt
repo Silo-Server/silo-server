@@ -1121,6 +1121,9 @@
 ./internal/userstore/pgstore TestPostgresFailedSyncKeepsANewerResult
 ./internal/userstore/pgstore TestPostgresDeleteProfileCoversEveryProfileTable
 ./internal/userstore/pgstore TestPostgresDeleteProfileRemovesProfileState
+./internal/userstore/pgstore TestPostgresOnboardingTasks
+./internal/userstore/pgstore TestPostgresDeleteProfileWaitsForATaskWrite
+./internal/userstore/pgstore TestPostgresAccountDeleteWaitsForATaskWrite
 ./internal/userstore/pgstore TestPostgresConcurrentSectionOverrideSaves
 ./internal/userstore/pgstore TestPostgresScopedSectionOverrideSave
 ./internal/userstore/pgstore TestPostgresConcurrentProfileDeletesWithCrossVisibility
@@ -1160,6 +1163,9 @@
 ./internal/intromarkers TestCorrectDisplacedIntroOnEachComparedVersion
 ./internal/intromarkers TestChapterFallbackAfterProbePostgres
 ./internal/intromarkers TestChapterCopyAfterSourceCorrectionPostgres
+
+# The introduction offers to skip intros and recaps only when markers exist.
+./internal/intromarkers TestSkipMarkerPresenceFindsMarkersPostgres
 
 # Credits tail failures replace legacy metadata verdicts and back off.
 ./internal/intromarkers TestMovieTailFailureReplacesMetadataUnusableRowPostgres
@@ -1475,6 +1481,13 @@
 ./internal/api/handlers TestTasteSeedRechecksCachedTitlesDB
 ./internal/api/handlers TestWatchedFilterDoesNotFallBackToPostgres
 ./internal/historyimport TestImportRunReportsSignalChangesOncePostgres
+./internal/historyimport TestPersonalRunRefusedAtStartForChildProfileDB
+./internal/historyimport TestWatchHistoryOfferForDB
+./internal/historyimport TestPlexAdminSourceRunFromSignInSessionDB
+./internal/historyimport TestPlexAdminSourceSessionRefusalsDB
+./internal/historyimport TestPlexAdminSourceRunFromRealPinUnderAdminSourcesDB
+./internal/historyimport TestPersonalRunRefusedAtStartAfterPolicyTightenedDB
+./internal/api/handlers TestOnboardingWatchHistoryOfferRefusesChildProfileDB
 ./internal/metadata TestMergeKeepsTheSourceEmbeddingPostgres
 ./internal/metadata TestMergeMarksMovedProfilesStalePostgres
 ./internal/recommendations TestCacheRefreshedAtPostgres

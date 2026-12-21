@@ -6,7 +6,7 @@ import (
 	"fmt"
 )
 
-const schemaVersion = 41
+const schemaVersion = 42
 
 func runMigrations(db *sql.DB) error {
 	version, err := userVersion(db)
@@ -432,6 +432,13 @@ WHERE key = 'ui.card_presentation'
 		}
 		if _, err := tx.ExecContext(context.Background(), "PRAGMA user_version = 41"); err != nil {
 			return err
+		}
+	}
+	if version < 42 {
+		// Onboarding tasks; the Postgres store creates the same table in
+		// 20261219021615_profile_onboarding_tasks.sql.
+		if _, err := tx.ExecContext(context.Background(), onboardingTasksSchema+"PRAGMA user_version = 42;"); err != nil {
+			return fmt.Errorf("migration v42 failed: %w", err)
 		}
 	}
 	if _, err := tx.Exec(profilePINRevisionSchema); err != nil {

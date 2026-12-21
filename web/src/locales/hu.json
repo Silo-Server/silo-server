@@ -4318,7 +4318,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Következő epizód"
+      "value": "Következő lejátszása"
     }
   ],
   "upNext.shuffleContinueFailed": [

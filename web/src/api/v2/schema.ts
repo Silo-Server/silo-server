@@ -2286,6 +2286,24 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/admin/history-imports/policy": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read the personal history import policy and its ETag. */
+    get: operations["getAdminHistoryImportPolicy"];
+    /** Replace the personal history import policy; requires If-Match from getAdminHistoryImportPolicy. Admin-run imports are not affected. */
+    put: operations["updateAdminHistoryImportPolicy"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/admin/history-imports/runs": {
     parameters: {
       query?: never;
@@ -11658,6 +11676,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/history-imports/policy": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Say what the caller may import watch history from on their own under the server's personal import policy. */
+    get: operations["getHistoryImportPolicy"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/history-imports/runs": {
     parameters: {
       query?: never;
@@ -13533,9 +13568,46 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Read or advance the active profile's onboarding tour. */
+    /**
+     * Read or advance the active profile's onboarding tour.
+     * @description In demo mode a caller that is not an administrator reads done: true with its own ETag, because demo mode refuses the progress write that would finish the introduction.
+     */
     get: operations["getOnboardingState"];
     put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/onboarding/tasks": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the onboarding tasks the active profile has answered, dismissed or deferred. */
+    get: operations["listOnboardingTasks"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/onboarding/tasks/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Record that the active profile answered, dismissed or deferred an onboarding task. A task never moves to a weaker state; such a write answers with the stored task. */
+    put: operations["updateOnboardingTask"];
     post?: never;
     delete?: never;
     options?: never;
@@ -22116,6 +22188,8 @@ export interface components {
        * @description Largest accepted lookback_hours.
        */
       max_lookback_hours: number;
+      /** @description getAdminHistoryImportPolicy and updateAdminHistoryImportPolicy edit what people may import from on their own. */
+      personal_import_policy?: boolean;
       /** @description Run and bulk-run accept lookback_hours for Jellyfin sources. */
       played_lookback: boolean;
       /** @description Opaque revision of this document */
@@ -22193,6 +22267,38 @@ export interface components {
     };
     AdminHistoryImportPlexLoginOutputBody: {
       token: string;
+    };
+    AdminHistoryImportPolicy: {
+      /**
+       * @description Watch-provider keys people may not import history from, sorted; may name providers that are not installed. Empty, never null
+       * @example [
+       *       "simkl"
+       *     ]
+       */
+      blocked_watch_providers: string[];
+      /**
+       * @description What people may import from on their own: nothing, only sources the admin set up, or also their own Plex, Emby and Jellyfin servers (the default)
+       * @example own_servers
+       * @enum {string}
+       */
+      personal_imports: "off" | "admin_sources" | "own_servers";
+      /** @description Installed watch providers that can import history, with whether the policy allows each; empty, never null */
+      watch_providers: components["schemas"]["HistoryImportPolicyProvider"][];
+    };
+    AdminHistoryImportPolicyUpdate: {
+      /**
+       * @description Watch-provider keys people may not import history from; replaces the stored list
+       * @example [
+       *       "simkl"
+       *     ]
+       */
+      blocked_watch_providers: string[];
+      /**
+       * @description What people may import from on their own
+       * @example admin_sources
+       * @enum {string}
+       */
+      personal_imports: "off" | "admin_sources" | "own_servers";
     };
     AdminHistoryImportRun: {
       /** @description False on the personal API, which has no cancellation command */
@@ -36455,6 +36561,11 @@ export interface components {
        */
       max_plex_connections: number;
       /**
+       * @description Whether the server enforces an admin's personal import policy and getHistoryImportPolicy says what the caller may use; a refused request answers 403 personal_import_not_allowed
+       * @example true
+       */
+      personal_import_policy?: boolean;
+      /**
        * @description Whether plex_base_urls is honored and the advertised connections are raced
        * @example true
        */
@@ -36466,6 +36577,45 @@ export interface components {
        * @enum {string}
        */
       state: "available" | "disabled" | "not_configured" | "unsupported";
+    };
+    HistoryImportPolicy: {
+      /**
+       * @description Whether the caller may import from the sources an admin set up (listHistoryImportSources)
+       * @example true
+       */
+      admin_sources_allowed: boolean;
+      /**
+       * @description Present and true when the acting profile is a child profile. A child profile never imports watch history on its own, whatever the policy: admin_sources_allowed and own_servers_allowed are false, and the personal import operations answer 403 personal_import_not_allowed. An admin-run import may still write into it. Absent means false
+       * @example true
+       */
+      child_profile?: boolean;
+      /**
+       * @description Whether the caller may sign in to their own Plex, Emby or Jellyfin server or account to import from it
+       * @example true
+       */
+      own_servers_allowed: boolean;
+      /**
+       * @description What people may import from on their own: nothing, only sources the admin set up, or also their own servers
+       * @example own_servers
+       * @enum {string}
+       */
+      personal_imports: "off" | "admin_sources" | "own_servers";
+      /** @description Installed watch providers that can import history; empty, never null */
+      watch_providers: components["schemas"]["HistoryImportPolicyProvider"][];
+    };
+    HistoryImportPolicyProvider: {
+      /**
+       * @description Whether people may import history from this provider; an admin can block it
+       * @example true
+       */
+      allowed: boolean;
+      /** @example Simkl */
+      display_name: string;
+      /**
+       * @description The provider key used by the watch-provider operations
+       * @example simkl
+       */
+      key: string;
     };
     HistoryImportRun: {
       /** @description False on the personal API, which has no cancellation command */
@@ -36622,7 +36772,7 @@ export interface components {
       plex_base_urls?: string[];
       /** @description Plex: the client identifier of the server chosen from checkPlexPin */
       plex_server_id?: string;
-      /** @description Plex: the authenticated session from createPlexPin */
+      /** @description Plex: the authenticated session from createPlexPin, owned by the calling account. With plex_server_id it imports from the person's own server; with source_id instead it imports from that configured source, using the session's token for the source's server (the session must list the server when the source names it, otherwise 422). The run spends the session: a used one is 409 conflict and an expired one 422 validation_failed */
       plex_session_id?: string;
       /** @description Plex: the server access token that goes with plex_base_url */
       plex_token?: string;
@@ -36640,7 +36790,7 @@ export interface components {
        */
       source: "emby" | "jellyfin" | "plex";
       /**
-       * @description Emby or Plex: a configured source from listHistoryImportSources
+       * @description Emby or Plex: a configured source from listHistoryImportSources. A personal import from it always uses the person's own credentials, never the source's admin token: for Emby send username (and password); for Plex send plex_token, or plex_session_id with no plex_server_id to use the person's own plex.tv sign-in for that server. A Jellyfin source can't be used this way
        * @example 1
        */
       source_id?: string;
@@ -36663,7 +36813,7 @@ export interface components {
       /** @example true */
       enabled: boolean;
       /**
-       * @description Whether an administrator token lets users import without their own credentials
+       * @description Whether an admin token is stored for this source, which only admin-run imports (Admin > History Import user mappings) use. A personal import from the source never uses it: it always needs the person's own credentials (Emby: their user name; Plex: their own plex_session_id or plex_token), so clients can ignore this member
        * @example true
        */
       has_admin_token: boolean;
@@ -39799,6 +39949,12 @@ export interface components {
       /** @description Whether the current principal may use the capability */
       allowed: boolean;
       available: boolean;
+      /** @description Present and true when GET /onboarding/flow accepts format=compact and returns the one-sheet introduction; absent means false, as on a server from before onboarding v2 */
+      compact_flow?: boolean;
+      /** @description Present and true when the compact flow carries the administrator's onboarding policy (welcome_message, require_ack); absent means false, as on a server from before onboarding v2 */
+      policy?: boolean;
+      /** @description Present and true when administrator replay requests are served under /onboarding/replays; absent means false, as on a server from before onboarding v2 */
+      replays?: boolean;
       /** @description Opaque revision of this document */
       revision: string;
       revision_guarded: boolean;
@@ -39807,6 +39963,8 @@ export interface components {
        * @enum {string}
        */
       state: "available" | "disabled" | "not_configured" | "unsupported";
+      /** @description Present and true when GET /onboarding/tasks and PUT /onboarding/tasks/{id} are served; absent means false, as on a server from before onboarding v2 */
+      tasks?: boolean;
     };
     OnboardingFlow: {
       steps: components["schemas"]["OnboardingStep"][];
@@ -39837,14 +39995,59 @@ export interface components {
     };
     OnboardingStep: {
       action_label?: string;
+      /** @description Phone and web only: the introduction's optional steps, in the order to show them after the playback settings (step 1): watch_history (Bring your watch history), then favorites (Pick favorites). Each is present only when this profile is offered it; route is the web route that performs it, and native clients open their own screen by id. An empty list means only the playback settings are shown. */
+      actions?: components["schemas"]["SheetAction"][];
       body?: string;
+      favorites_hint?: boolean;
       id: string;
       illustration?: string;
       kind: string;
       links?: components["schemas"]["StepLink"][];
+      require_ack?: boolean;
       route?: string;
       setting?: components["schemas"]["SettingSpec"];
+      settings?: components["schemas"]["SettingSpec"][];
       title?: string;
+      welcome_message?: string;
+    };
+    OnboardingTask: {
+      /**
+       * @description playback_preferences, favorites, watch_history, get_app, or tip.<name> for a surface tip
+       * @example playback_preferences
+       */
+      id: string;
+      /**
+       * @description deferred asks again on another surface; dismissed stops asking but can still become answered; answered never changes
+       * @example deferred
+       * @enum {string}
+       */
+      state: "answered" | "dismissed" | "deferred";
+      /**
+       * @description Where the stored state was written; always present on a tip, which is kept per surface
+       * @example tv
+       * @enum {string}
+       */
+      surface?: "web" | "phone" | "tv";
+      /**
+       * Format: date-time
+       * @description When the stored state was written
+       */
+      updated_at: string;
+    };
+    OnboardingTaskInputBody: {
+      /**
+       * @description The new state. A state weaker than the stored one (deferred after answered or dismissed, dismissed after answered) leaves the stored task unchanged.
+       * @enum {string}
+       */
+      state: "answered" | "dismissed" | "deferred";
+      /**
+       * @description The surface writing the state; required for a tip
+       * @enum {string}
+       */
+      surface?: "web" | "phone" | "tv";
+    };
+    OnboardingTaskList: {
+      tasks: components["schemas"]["OnboardingTask"][];
     };
     OutputContextV3: {
       audio_passthrough?: components["schemas"]["AudioPassthroughV3"];
@@ -44515,12 +44718,20 @@ export interface components {
       series_id?: string;
     };
     SettingSpec: {
+      /** @description segmented, select or toggle; the compact sheet also uses language. A toggle switches between its two options, off first and on second. A language control picks from the settings manifest's option set named by option_set, plus an unset choice named by unset_label */
       control: string;
       default?: string;
+      device_override?: boolean;
       key: string;
       label?: string;
+      /** @description Compact sheet, language controls: the settings manifest option set (suggested_options) to offer, such as playback_audio_languages */
+      option_set?: string;
       options?: components["schemas"]["SettingOption"][];
       target: string;
+      /** @description Compact sheet, language controls: the English name of the unset choice (Original language for audio, None for subtitles). Clients show their own translation; writing it clears the profile's value (null) */
+      unset_label?: string;
+      /** @description Compact sheet: the profile's current choice. Absent on a language control means unset (its unset_label choice). On a toggle, any value other than its second option shows as off */
+      value?: string;
     };
     SettingValue: {
       /**
@@ -44627,6 +44838,10 @@ export interface components {
        * @example true
        */
       wizard_completed: boolean;
+    };
+    SheetAction: {
+      id: string;
+      route?: string;
     };
     Shuffle: {
       /**
@@ -69163,6 +69378,276 @@ export interface operations {
       };
       /** @description Unprocessable Entity */
       422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAdminHistoryImportPolicy: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminHistoryImportPolicy"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  updateAdminHistoryImportPolicy: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The resource's current ETag, or "*" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag. */
+        "If-Match": string;
+        /** @description Optional second precondition, evaluated after If-Match succeeds: "*" or any tag matching the current representation is 412 precondition_failed with the current ETag. */
+        "If-None-Match"?: string;
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminHistoryImportPolicyUpdate"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminHistoryImportPolicy"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Required */
+      428: {
         headers: {
           [name: string]: unknown;
         };
@@ -150158,7 +150643,7 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
-        /** @description Optional. When present, it must name a profile of the authenticated account. */
+        /** @description Optional while no profile on the authenticated account is PIN-protected or access-restricted (content-rating, advisory-age or library limits). Otherwise it is required: a request without it, or with an empty value, is refused with 422 validation_failed at header.x-profile-id. An API key, on an operation that admits one, is not held to this: a profile key's binding supplies the header and refuses any other profile, and an account key may name any profile on its account without X-Profile-Token, or send no header and act with the account's own access rather than one profile's limits and state. When present, it must name a profile of the authenticated account. */
         "X-Profile-Id"?: string;
         /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
         "X-Profile-Token"?: string;
@@ -150295,7 +150780,7 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
-        /** @description Optional. When present, it must name a profile of the authenticated account. */
+        /** @description Optional while no profile on the authenticated account is PIN-protected or access-restricted (content-rating, advisory-age or library limits). Otherwise it is required: a request without it, or with an empty value, is refused with 422 validation_failed at header.x-profile-id. An API key, on an operation that admits one, is not held to this: a profile key's binding supplies the header and refuses any other profile, and an account key may name any profile on its account without X-Profile-Token, or send no header and act with the account's own access rather than one profile's limits and state. When present, it must name a profile of the authenticated account. */
         "X-Profile-Id"?: string;
         /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
         "X-Profile-Token"?: string;
@@ -150432,7 +150917,7 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
-        /** @description Optional. When present, it must name a profile of the authenticated account. */
+        /** @description Optional while no profile on the authenticated account is PIN-protected or access-restricted (content-rating, advisory-age or library limits). Otherwise it is required: a request without it, or with an empty value, is refused with 422 validation_failed at header.x-profile-id. An API key, on an operation that admits one, is not held to this: a profile key's binding supplies the header and refuses any other profile, and an account key may name any profile on its account without X-Profile-Token, or send no header and act with the account's own access rather than one profile's limits and state. When present, it must name a profile of the authenticated account. */
         "X-Profile-Id"?: string;
         /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
         "X-Profile-Token"?: string;
@@ -150449,6 +150934,112 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["PlexPin"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getHistoryImportPolicy: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional while no profile on the authenticated account is PIN-protected or access-restricted (content-rating, advisory-age or library limits). Otherwise it is required: a request without it, or with an empty value, is refused with 422 validation_failed at header.x-profile-id. An API key, on an operation that admits one, is not held to this: a profile key's binding supplies the header and refuses any other profile, and an account key may name any profile on its account without X-Profile-Token, or send no header and act with the account's own access rather than one profile's limits and state. When present, it must name a profile of the authenticated account. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HistoryImportPolicy"];
         };
       };
       /** @description Bad Request */
@@ -150933,7 +151524,7 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
-        /** @description Optional. When present, it must name a profile of the authenticated account. */
+        /** @description Optional while no profile on the authenticated account is PIN-protected or access-restricted (content-rating, advisory-age or library limits). Otherwise it is required: a request without it, or with an empty value, is refused with 422 validation_failed at header.x-profile-id. An API key, on an operation that admits one, is not held to this: a profile key's binding supplies the header and refuses any other profile, and an account key may name any profile on its account without X-Profile-Token, or send no header and act with the account's own access rather than one profile's limits and state. When present, it must name a profile of the authenticated account. */
         "X-Profile-Id"?: string;
         /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
         "X-Profile-Token"?: string;
@@ -166111,6 +166702,8 @@ export interface operations {
   getOnboardingFlow: {
     parameters: {
       query?: {
+        /** @description compact returns the one-sheet introduction (a single sheet step) instead of the multi-step tour. Check compact_flow on GET /onboarding/capabilities first. */
+        format?: "compact";
         surface?: "web" | "phone" | "tv";
       };
       header: {
@@ -166118,6 +166711,12 @@ export interface operations {
         "X-Profile-Id": string;
         /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
         "X-Profile-Token"?: string;
+        /** @description With format=compact: the client's stable device identifier. The sheet's values are profile-wide either way, the scope the sheet writes; this header only lets the server mark a setting this device overrides with device_override: true. With the header, an absent device_override means no override was found for that setting on this device; the server also leaves it out when it could not read the device settings, so absence is not proof. Without the header, an absent device_override says nothing about any device. Only the first 128 characters are read; the tour (no format) ignores it */
+        "X-Silo-Device-Id"?: string;
+        /** @description With format=compact: optional device name (only the first 120 characters are read); the tour ignores it */
+        "X-Silo-Device-Name"?: string;
+        /** @description With format=compact: optional platform (only the first 40 characters are read); the tour ignores it */
+        "X-Silo-Device-Platform"?: string;
       };
       path?: never;
       cookie?: never;
@@ -166475,6 +167074,252 @@ export interface operations {
         headers: {
           /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
           ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listOnboardingTasks: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OnboardingTaskList"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  updateOnboardingTask: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description Task ID: playback_preferences, favorites, watch_history, get_app, or tip.<name> (lowercase letters, digits and underscores) */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["OnboardingTaskInputBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OnboardingTask"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
           [name: string]: unknown;
         };
         content: {

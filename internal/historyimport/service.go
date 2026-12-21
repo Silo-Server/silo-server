@@ -50,6 +50,11 @@ type Service struct {
 	// localNetwork decides whether a server address a user supplied may be on
 	// this server's own network. Nil limits those addresses to the internet.
 	localNetwork *LocalNetworkAccess
+	// personalPolicy decides what people may import from on their own. Nil
+	// is the default policy, which allows everything.
+	personalPolicy *PersonalPolicyReader
+	// rules replaces the profile rules read from stores (profileRules).
+	rules profileRuler
 
 	// runSemaphore limits concurrent run goroutines to maxConcurrentRuns.
 	runSemaphore   chan struct{}
@@ -165,6 +170,9 @@ func (s *Service) cancelRunInProcess(runID string) {
 }
 
 func (s *Service) ListUserSources(ctx context.Context) ([]Source, error) {
+	if err := s.admitPersonal(ctx, true); err != nil {
+		return nil, err
+	}
 	if err := s.repo.DeleteExpiredConnectSessions(ctx); err != nil {
 		return nil, err
 	}
@@ -172,6 +180,10 @@ func (s *Service) ListUserSources(ctx context.Context) ([]Source, error) {
 }
 
 func (s *Service) LoginConnect(ctx context.Context, userID int, input LoginConnectInput) (*ConnectSessionLoginResult, error) {
+	// Emby Connect lists the person's own servers.
+	if err := s.admitPersonal(ctx, false); err != nil {
+		return nil, err
+	}
 	if err := s.repo.DeleteExpiredConnectSessions(ctx); err != nil {
 		return nil, err
 	}
@@ -203,6 +215,10 @@ func (s *Service) LoginConnect(ctx context.Context, userID int, input LoginConne
 }
 
 func (s *Service) CreatePlexPin(ctx context.Context, userID int) (*PlexPinResponse, error) {
+	// Also used for an admin's Plex source; own-server runs are refused later.
+	if err := s.admitPersonal(ctx, true); err != nil {
+		return nil, err
+	}
 	if err := s.repo.DeleteExpiredPlexSessions(ctx); err != nil {
 		return nil, err
 	}
@@ -234,6 +250,9 @@ func (s *Service) CreatePlexPin(ctx context.Context, userID int) (*PlexPinRespon
 }
 
 func (s *Service) CheckPlexPin(ctx context.Context, userID int, sessionID string) (*PlexCheckResponse, error) {
+	if err := s.admitPersonal(ctx, true); err != nil {
+		return nil, err
+	}
 	session, err := s.repo.GetPlexSession(ctx, userID, sessionID)
 	if err != nil {
 		return nil, err
@@ -289,6 +308,14 @@ func (s *Service) CreateRun(ctx context.Context, userID int, input CreateRunInpu
 	if input.ProfileID == "" {
 		return nil, fmt.Errorf("%w: profile_id is required", ErrInvalidInput)
 	}
+	// The policy is checked first, so a refused request never reaches the
+	// server or account it named.
+	if err := s.admitPersonalRun(ctx, input); err != nil {
+		return nil, err
+	}
+	if err := s.AdmitPersonalProfile(ctx, userID, input.ProfileID); err != nil {
+		return nil, err
+	}
 
 	exists, err := s.repo.ProfileExistsForUser(ctx, userID, input.ProfileID)
 	if err != nil {
@@ -312,6 +339,8 @@ func (s *Service) CreateRun(ctx context.Context, userID int, input CreateRunInpu
 	}
 	s.notifyRun(created)
 	s.wakeImportQueue()
+	// The import has started: "Bring your watch history" is answered.
+	s.RecordWatchHistoryStarted(ctx, userID, created.ProfileID)
 	return created, nil
 }
 
@@ -818,6 +847,9 @@ const (
 )
 
 func userFacingRunError(summary ExecutionSummary, err error) string {
+	if message, refused := PersonalPolicyMessage(err); refused {
+		return message
+	}
 	if message, refused := ServerAddressMessage(err); refused {
 		return message
 	}
@@ -885,23 +917,6 @@ func (s *Service) CreateSource(ctx context.Context, input CreateSourceInput) (*S
 		return nil, err
 	}
 	return s.repo.CreateSource(ctx, input)
-}
-
-func resolveConnectionMode(input CreateRunInput) (string, error) {
-	var modes []string
-	if input.ConnectSessionID != "" {
-		modes = append(modes, ConnectionModeConnect)
-	}
-	if input.SourceID > 0 {
-		modes = append(modes, ConnectionModePredefined)
-	}
-	if strings.TrimSpace(input.ServerURL) != "" {
-		modes = append(modes, ConnectionModeCustom)
-	}
-	if len(modes) != 1 {
-		return "", fmt.Errorf("%w: choose one Emby connection method: Emby Connect, a server URL, or a saved server", ErrInvalidInput)
-	}
-	return modes[0], nil
 }
 
 func recordTitle(record Record) string {

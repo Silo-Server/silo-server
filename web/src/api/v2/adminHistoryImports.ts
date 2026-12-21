@@ -353,3 +353,29 @@ export async function bulkAdminImportRuns(
 }
 export const adminImportCapabilities = () =>
   v2("GET /api/v2/admin/history-imports/capabilities", { profileContext: importAuthority() });
+
+export type AdminImportPolicy = components["schemas"]["AdminHistoryImportPolicy"] & {
+  etag: string;
+};
+export type AdminImportPolicyUpdate = components["schemas"]["AdminHistoryImportPolicyUpdate"];
+export async function getAdminImportPolicy(): Promise<AdminImportPolicy> {
+  const h = headers();
+  const body = await v2("GET /api/v2/admin/history-imports/policy", {
+    profileContext: importAuthority(),
+    onResponse: h.onResponse,
+  });
+  return { ...body, etag: h.etag() };
+}
+export async function updateAdminImportPolicy(
+  body: AdminImportPolicyUpdate,
+  etag: string,
+): Promise<AdminImportPolicy> {
+  const h = headers();
+  const result = await v2("PUT /api/v2/admin/history-imports/policy", {
+    body,
+    headers: { "If-Match": tag(etag) },
+    profileContext: importAuthority(),
+    onResponse: h.onResponse,
+  });
+  return { ...result, etag: h.etag() };
+}

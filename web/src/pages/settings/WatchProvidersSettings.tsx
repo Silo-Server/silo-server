@@ -35,6 +35,7 @@ import {
   type WatchProviderConnectionSetting,
   type WatchProviderSyncRun,
 } from "@/hooks/queries/watchProviders";
+import { useHistoryImportCapability, useHistoryImportPolicy } from "@/hooks/queries/history-import";
 import { Input } from "@/components/ui/input";
 import { formatRelativeTime as formatRelativeTimeBase } from "@/lib/date";
 import { SchemaForm } from "@/components/admin/plugins/SchemaForm";
@@ -445,12 +446,20 @@ function formatLastSync(
 function WatchProviderCard({
   providerKey,
   connectionSettings = [],
+  importLock,
 }: {
   providerKey: string;
   connectionSettings?: WatchProviderConnectionSetting[];
+  /**
+   * Why this profile may not import from the provider: the server admin
+   * blocked it (or turned personal imports off), or this is a child profile.
+   * Imports can then be turned off but not on; exports go on as before.
+   */
+  importLock?: "blocked" | "child";
 }) {
   const t = useT();
   const { data: savedConnection, isLoading, isFetching } = useWatchProviderConnection(providerKey);
+  const importsLocked = importLock !== undefined;
   const updateConnection = useUpdateWatchProviderConnection(providerKey);
   const startAuth = useStartWatchProviderDeviceAuth(providerKey);
   const pollAuth = usePollWatchProviderDeviceAuth(providerKey);
@@ -651,6 +660,13 @@ function WatchProviderCard({
             <StatusPill variant={statusVariant}>{statusLabel}</StatusPill>
           </div>
           <p className="text-muted-foreground mt-1 text-[0.8125rem] leading-snug">{subtitleText}</p>
+          {importLock && (
+            <p className="text-muted-foreground mt-1 text-[0.8125rem] leading-snug">
+              {importLock === "child"
+                ? t("web.settings.historyImport.policy.childProfile")
+                : t("web.settings.watchProviders.importBlocked", name)}
+            </p>
+          )}
         </div>
         <div className="flex shrink-0 gap-2 sm:justify-end">
           {showAuth || showAPIKey ? null : connection.connected ? (
@@ -855,7 +871,7 @@ function WatchProviderCard({
                     name,
                   )}
                   checked={connection.import_watched_enabled}
-                  disabled={isBusy}
+                  disabled={isBusy || (importsLocked && !connection.import_watched_enabled)}
                   onChange={(checked) =>
                     updateConnection.mutate({ import_watched_enabled: checked })
                   }
@@ -868,7 +884,7 @@ function WatchProviderCard({
                     name,
                   )}
                   checked={connection.import_progress_enabled}
-                  disabled={isBusy}
+                  disabled={isBusy || (importsLocked && !connection.import_progress_enabled)}
                   onChange={(checked) =>
                     updateConnection.mutate({ import_progress_enabled: checked })
                   }
@@ -896,7 +912,7 @@ function WatchProviderCard({
                     disabled={isBusy}
                     onChange={(checked) =>
                       updateConnection.mutate({
-                        import_favorites_enabled: checked,
+                        import_favorites_enabled: checked && !importsLocked,
                         export_favorites_enabled: checked,
                         sync_favorite_removals_enabled: checked
                           ? connection.sync_favorite_removals_enabled
@@ -932,7 +948,7 @@ function WatchProviderCard({
                     disabled={isBusy}
                     onChange={(checked) =>
                       updateConnection.mutate({
-                        import_watchlist_enabled: checked,
+                        import_watchlist_enabled: checked && !importsLocked,
                         export_watchlist_enabled: checked,
                         sync_watchlist_removals_enabled: checked
                           ? connection.sync_watchlist_removals_enabled
@@ -979,7 +995,7 @@ function WatchProviderCard({
                       name,
                     )}
                     checked={connection.import_ratings_enabled}
-                    disabled={isBusy}
+                    disabled={isBusy || (importsLocked && !connection.import_ratings_enabled)}
                     onChange={(checked) =>
                       updateConnection.mutate({ import_ratings_enabled: checked })
                     }
@@ -1050,6 +1066,14 @@ function WatchProviderCard({
 export default function WatchProvidersSettings() {
   const t = useT();
   const { data, isLoading } = useWatchProviders();
+  const { data: importCapability } = useHistoryImportCapability();
+  const { data: importPolicy } = useHistoryImportPolicy(
+    importCapability?.state === "available" && importCapability.personal_import_policy === true,
+  );
+  const blockedImports = new Set(
+    importPolicy?.watch_providers.filter((p) => !p.allowed).map((p) => p.key),
+  );
+  const childProfile = importPolicy?.child_profile === true;
 
   if (isLoading) {
     return (
@@ -1083,6 +1107,9 @@ export default function WatchProvidersSettings() {
             key={provider.key}
             providerKey={provider.key}
             connectionSettings={provider.connection_settings}
+            importLock={
+              childProfile ? "child" : blockedImports.has(provider.key) ? "blocked" : undefined
+            }
           />
         ))
       )}

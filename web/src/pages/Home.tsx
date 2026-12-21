@@ -31,6 +31,7 @@ import { isFirefoxEngine, isWebKitEngine } from "@/hooks/useImmediateSidebarColl
 import { prefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { SIDEBAR_DETAILS_REVEAL_DEADLINE_MS } from "@/components/sidebarItemNavigation";
 import { markCriticalContentLoaded } from "@/lib/startupPriority";
+import { FinishSetupCard } from "@/components/onboarding/FinishSetupCard";
 
 const MAX_CONCURRENT_SECTION_REQUESTS = 5;
 const SKELETON_CARD_COUNT = 7;
@@ -374,6 +375,8 @@ export default function Home() {
       <h1 className="sr-only">{t("web.home.page.title")}</h1>
       <div className={`space-y-10 ${hasHeroSlot ? "pb-2" : "pt-6 pb-2"}`}>
         {heroSlot}
+
+        <FinishSetupCard />
 
         {viewModel.rows.map((slot) => {
           if (slot.state === "empty") {

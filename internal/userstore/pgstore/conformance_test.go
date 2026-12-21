@@ -490,6 +490,17 @@ func TestPostgresCollectionsHolding(t *testing.T) {
 	}
 }
 
+// TestPostgresOnboardingTasks runs the onboarding task conformance test
+// against the Postgres backend; the SQLite backend runs it in internal/userdb.
+// Skips unless SILO_TEST_DATABASE_URL is set.
+func TestPostgresOnboardingTasks(t *testing.T) {
+	pool := testPool(t)
+	storetest.RunOnboardingTasks(t, func(t *testing.T) userstore.UserStore {
+		// Deleting the user cascades to every user-scoped table.
+		return newStore(pool, seedTestUser(t, pool, "conf-onboardingtasks"))
+	})
+}
+
 func TestPostgresExpiryOrder(t *testing.T) {
 	pool := testPool(t)
 	storetest.RunExpiryOrder(t, newStore(pool, seedTestUser(t, pool, "expiry-order")))

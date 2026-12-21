@@ -13,6 +13,9 @@ import (
 
 type HistoryImportHandler struct {
 	service *historyimport.Service
+	// importProviders lists the installed watch providers that can import
+	// history, for the onboarding offer (SetImportProviders).
+	importProviders func() []string
 }
 
 func NewHistoryImportHandler(service *historyimport.Service) *HistoryImportHandler {
@@ -25,6 +28,22 @@ func (h *HistoryImportHandler) Service() *historyimport.Service { return h.servi
 // listHistoryImportSources share: the enabled sources a user may import from.
 func (h *HistoryImportHandler) ListImportSources(ctx context.Context) ([]historyimport.Source, error) {
 	return h.service.ListUserSources(ctx)
+}
+
+// AdmitPersonalProfile is the seam the personal import operations that act
+// for the account (source listing, plex.tv and Emby Connect sign-in) call with
+// the acting profile: a child profile is refused with the policy's 403.
+func (h *HistoryImportHandler) AdmitPersonalProfile(ctx context.Context, userID int, profileID string) error {
+	if err := h.service.AdmitPersonalProfile(ctx, userID, profileID); err != nil {
+		return historyImportAPIError(err)
+	}
+	return nil
+}
+
+// PersonalPolicy is the seam behind getHistoryImportPolicy: the server-wide
+// personal import policy.
+func (h *HistoryImportHandler) PersonalPolicy(ctx context.Context) (historyimport.PersonalPolicy, error) {
+	return h.service.PersonalPolicy(ctx)
 }
 
 // LoginEmbyConnect is the seam behind POST /history-imports/emby-connect/login:
@@ -179,10 +198,15 @@ func historyImportAPIError(err error) *APIError {
 	if message, refused := historyimport.ServerAddressMessage(err); refused {
 		return &APIError{Status: http.StatusBadRequest, Code: policyErrorBadRequest, Message: message, cause: err}
 	}
+	if message, refused := historyimport.PersonalPolicyMessage(err); refused {
+		return &APIError{Status: http.StatusForbidden, Code: "forbidden", Message: message, cause: err}
+	}
 	switch {
+	case errors.Is(err, historyimport.ErrProfileRequired):
+		return &APIError{Status: http.StatusBadRequest, Code: policyErrorBadRequest, Message: historyimport.ErrProfileRequired.Error(), cause: err}
 	case errors.Is(err, historyimport.ErrPersonalAdmissionUncertain):
 		return &APIError{Status: http.StatusServiceUnavailable, Code: "dependency_unavailable", Message: historyimport.ErrPersonalAdmissionUncertain.Error(), cause: err}
-	case errors.Is(err, historyimport.ErrPersonalCredentialsUnavailable):
+	case errors.Is(err, historyimport.ErrPersonalCredentialsUnavailable), errors.Is(err, historyimport.ErrPersonalPolicyUnavailable):
 		return &APIError{Status: http.StatusServiceUnavailable, Code: "dependency_unavailable", Message: "Personal imports are unavailable. No import was accepted.", cause: err}
 	case errors.Is(err, historyimport.ErrPersonalSessionChanged), errors.Is(err, historyimport.ErrRunConfigurationChanged), errors.Is(err, historyimport.ErrSourceDisabled):
 		return &APIError{Status: http.StatusConflict, Code: policyErrorConflict, Message: "The import source or login session changed. Review the configuration and authenticate again.", cause: err}

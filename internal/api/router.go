@@ -2815,6 +2815,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		// One policy for every media server address a user supplies.
 		localNetworkAccess := historyimport.NewLocalNetworkAccess(settingsRepo, historyRepo)
 		historyImportSvc.SetLocalNetworkAccess(localNetworkAccess)
+		historyImportSvc.SetPersonalPolicy(historyimport.NewPersonalPolicyReader(settingsRepo))
 		historyIdentity := watchstate.NewStableIdentityResolver(itemRepo, episodeRepo, providerIDRepo)
 		historyImportSvc.SetStableIdentityResolver(historyIdentity)
 		historyImportSvc.SetRatingsWriter(ratingsRepo)
@@ -3685,10 +3686,26 @@ func newChiRouter(deps Dependencies) chi.Router {
 	}
 	if onboardingHandler != nil {
 		v2deps.Onboarding = onboardingHandler
+		if deps.DB != nil {
+			v2deps.OnboardingSkipMarkers = intromarkers.NewSkipMarkerPresence(deps.DB)
+		}
 	}
 	if historyImportHandler != nil {
 		v2deps.HistoryImports = historyImportHandler
 		v2deps.AdminHistoryImports = historyImportHandler.Service()
+		// The introduction's "Bring your watch history" step.
+		if watchProviders := deps.WatchProviderService; watchProviders != nil {
+			historyImportHandler.SetImportProviders(func() []string {
+				var keys []string
+				for _, row := range watchProviders.ListProviders() {
+					if watchsync.CapabilitiesImport(row.Capabilities) {
+						keys = append(keys, row.Key)
+					}
+				}
+				return keys
+			})
+		}
+		v2deps.OnboardingWatchHistory = historyImportHandler
 	}
 	v2deps.WatchProviders = deps.WatchProviderService
 	if requestSvc != nil {

@@ -4,8 +4,14 @@ import { Sparkles, ArrowRight, Heart, Map } from "lucide-react";
 import { PageHeader } from "@/components/page/PageHeader";
 import { Button } from "@/components/ui/button";
 import { useFavorites } from "@/hooks/queries/favorites";
-import { useOnboardingFlow } from "@/hooks/queries/onboarding";
+import {
+  useOnboardingCapabilities,
+  useOnboardingFlow,
+  useOnboardingState,
+} from "@/hooks/queries/onboarding";
 import { usePrefetchTasteSeedItems } from "@/hooks/queries/tasteSeed";
+import { IntroSheet } from "@/components/onboarding/IntroSheet";
+import { useCompactIntroduction } from "@/components/onboarding/useCompactIntroduction";
 import { TourHost } from "@/components/onboarding/TourHost";
 import { NotInterestedList } from "@/components/settings/NotInterestedList";
 import { useT } from "@/i18n";
@@ -21,8 +27,27 @@ export default function PersonalizeSettings() {
   usePrefetchTasteSeedItems();
   const favoriteCount = favorites?.length ?? 0;
   const [replaying, setReplaying] = useState(false);
-  // Fetch lazily: the flow only loads when the user asks for a replay.
-  const flow = useOnboardingFlow({ enabled: replaying });
+  // A server with the compact introduction replays that sheet; an older one
+  // the multi-step tour. Fetch lazily: a flow loads only when asked for.
+  // Until the capabilities answer, the button waits: a click must not pick
+  // the tour on a server that has the sheet. A failed read means an older
+  // server, which keeps the tour.
+  const capabilities = useOnboardingCapabilities();
+  const capabilitiesKnown = capabilities.data !== undefined || capabilities.isError;
+  const compact = capabilities.data?.compact_flow === true;
+  const flow = useOnboardingFlow({ enabled: replaying && !compact });
+  const intro = useCompactIntroduction();
+  // Read on compact servers: the button says Resume for an unfinished one.
+  const state = useOnboardingState({ enabled: compact });
+  const compactFailed = replaying && compact && (intro.failed || state.isError);
+  const startReplay = () => {
+    setReplaying(true);
+    if (compact) intro.open();
+  };
+  const stopReplay = () => {
+    setReplaying(false);
+    intro.close();
+  };
 
   return (
     <div className="space-y-6">
@@ -64,20 +89,62 @@ export default function PersonalizeSettings() {
           </div>
           <div className="min-w-0 flex-1 space-y-3">
             <div>
-              <h3 className="text-base font-semibold">{t("web.settings.personalize.tourTitle")}</h3>
+              {/* A compact server's replay is the stepped introduction, as on
+                  Getting started; an older server's is the feature tour. */}
+              <h3 className="text-base font-semibold">
+                {compact
+                  ? t("web.settings.gettingStarted.intro.title")
+                  : t("web.settings.personalize.tourTitle")}
+              </h3>
               <p className="text-muted-foreground mt-1 text-sm">
-                {t("web.settings.personalize.tourDescription")}
+                {compact
+                  ? t("web.settings.gettingStarted.intro.description")
+                  : t("web.settings.personalize.tourDescription")}
               </p>
             </div>
-            <Button variant="outline" onClick={() => setReplaying(true)}>
-              {t("web.settings.personalize.startTour")}
-            </Button>
+            {compactFailed ? (
+              <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
+                {t("web.onboarding.sheet.loadFailed")}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    intro.retry();
+                    if (state.isError) void state.refetch();
+                  }}
+                >
+                  {t("common.tryAgain")}
+                </Button>
+              </div>
+            ) : (
+              <Button
+                variant="outline"
+                disabled={!capabilitiesKnown || (replaying && compact)}
+                aria-busy={replaying && compact && intro.loading}
+                onClick={startReplay}
+              >
+                {!compact
+                  ? t("web.settings.personalize.startTour")
+                  : state.data && !state.data.done
+                    ? t("web.settings.gettingStarted.intro.resume")
+                    : t("web.settings.gettingStarted.intro.replay")}
+              </Button>
+            )}
           </div>
         </div>
       </div>
 
-      {replaying && flow.data && flow.data.steps.length > 0 && (
-        <TourHost flow={flow.data} onDone={() => setReplaying(false)} />
+      {replaying && !compact && flow.data && flow.data.steps.length > 0 && (
+        <TourHost flow={flow.data} onDone={stopReplay} />
+      )}
+      {replaying && compact && intro.sheet && intro.tourId && state.data && (
+        <IntroSheet
+          tourId={intro.tourId}
+          sheet={intro.sheet}
+          mode={state.data.done ? "replay" : "resume"}
+          tasks={capabilities.data?.tasks === true}
+          onClose={stopReplay}
+        />
       )}
 
       <div className="text-muted-foreground flex items-center gap-2 px-2 text-sm">

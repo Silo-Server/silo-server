@@ -4351,7 +4351,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Avvia Prossimi episodi"
+      "value": "Riproduci il prossimo"
     }
   ],
   "upNext.shuffleContinueFailed": [

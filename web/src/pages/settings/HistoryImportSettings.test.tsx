@@ -5,7 +5,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   useCapability: vi.fn(),
+  usePolicy: vi.fn(),
   useSources: vi.fn(),
+  profile: { id: "profile-1", name: "Owner", is_primary: true, is_child: false },
   useRuns: vi.fn(),
   useRun: vi.fn(),
   useCreateRun: vi.fn(),
@@ -28,9 +30,7 @@ vi.mock("@/components/realtimeEventsContext", () => ({
 }));
 
 vi.mock("@/hooks/useCurrentProfile", () => ({
-  useCurrentProfile: () => ({
-    profile: { id: "profile-1", name: "Owner", is_primary: true },
-  }),
+  useCurrentProfile: () => ({ profile: mocks.profile }),
 }));
 
 vi.mock("@/hooks/useAuth", () => ({
@@ -47,7 +47,8 @@ vi.mock("@/hooks/queries/profiles", () => ({
 
 vi.mock("@/hooks/queries/history-import", () => ({
   useHistoryImportCapability: () => mocks.useCapability(),
-  useHistoryImportSources: () => mocks.useSources(),
+  useHistoryImportPolicy: (enabled: boolean) => mocks.usePolicy(enabled),
+  useHistoryImportSources: (enabled?: boolean) => mocks.useSources(enabled),
   useHistoryImportRuns: () => mocks.useRuns(),
   useHistoryImportRun: () => mocks.useRun(),
   useCreateHistoryImportRun: () => mocks.useCreateRun(),
@@ -85,6 +86,8 @@ describe("HistoryImportSettings", () => {
       },
     });
     mocks.useSources.mockReset().mockReturnValue({ data: [], isLoading: false });
+    mocks.usePolicy.mockReset().mockReturnValue({ data: undefined, isLoading: false });
+    mocks.profile = { id: "profile-1", name: "Owner", is_primary: true, is_child: false };
     mocks.useRuns.mockReset().mockReturnValue({ data: [] });
     mocks.useRun.mockReset().mockReturnValue({ data: undefined, error: null, refetch: vi.fn() });
     mocks.useCreateRun.mockReset().mockReturnValue({
@@ -97,6 +100,65 @@ describe("HistoryImportSettings", () => {
       mutateAsync: mocks.loginMutateAsync,
       isPending: false,
       error: null,
+    });
+  });
+
+  describe("personal import policy", () => {
+    function withPolicy(personalImports: "off" | "admin_sources" | "own_servers") {
+      mocks.useCapability.mockReturnValue({
+        data: { state: "available", emby_custom_server: true, personal_import_policy: true },
+      });
+      mocks.usePolicy.mockReturnValue({
+        data: {
+          personal_imports: personalImports,
+          admin_sources_allowed: personalImports !== "off",
+          own_servers_allowed: personalImports === "own_servers",
+          watch_providers: [],
+        },
+        isLoading: false,
+      });
+    }
+
+    it("offers only the admin's servers and says why when own servers are not allowed", () => {
+      withPolicy("admin_sources");
+      mocks.useSources.mockReturnValue({
+        data: [{ id: 1, name: "Family Emby", source_type: "emby" }],
+        isLoading: false,
+      });
+
+      renderPage();
+
+      expect(
+        screen.getByText("Your server admin allows imports only from servers they set up."),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Emby Connect" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Server URL" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Jellyfin/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Plex/ })).not.toBeInTheDocument();
+      expect(screen.getByLabelText("Saved Server")).toBeInTheDocument();
+    });
+
+    it("hides new imports and says why when personal imports are off", () => {
+      withPolicy("off");
+
+      renderPage();
+
+      expect(
+        screen.getByText("Your server admin has turned off importing watch history."),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Start Import" })).not.toBeInTheDocument();
+      expect(mocks.useSources).toHaveBeenLastCalledWith(false);
+    });
+
+    it("never offers a personal import to a child profile", () => {
+      withPolicy("own_servers");
+      mocks.profile = { ...mocks.profile, is_primary: false, is_child: true };
+
+      renderPage();
+
+      expect(screen.getByText("Child profiles can’t import watch history.")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Start Import" })).not.toBeInTheDocument();
+      expect(mocks.usePolicy).toHaveBeenLastCalledWith(false);
     });
   });
 

@@ -32,6 +32,7 @@ const (
 	KindFeatureCard   = "feature_card"
 	KindSettingChoice = "setting_choice"
 	KindHandoff       = "handoff"
+	// KindSheet (compact.go) is served only with format=compact.
 )
 
 // Gate names steps may reference (see Gates).
@@ -70,6 +71,21 @@ type Step struct {
 	// buttons. Additive: clients that predate the field ignore it.
 	Links []StepLink `json:"links,omitempty"`
 
+	// The fields below appear only on the compact flow's sheet step.
+	// Settings are the playback choices, each with the profile's value.
+	Settings []SettingSpec `json:"settings,omitempty"`
+	// Actions lists the introduction's optional steps on phone and web, in
+	// step order; an empty list means none.
+	Actions []SheetAction `json:"actions,omitzero" doc:"Phone and web only: the introduction's optional steps, in the order to show them after the playback settings (step 1): watch_history (Bring your watch history), then favorites (Pick favorites). Each is present only when this profile is offered it; route is the web route that performs it, and native clients open their own screen by id. An empty list means only the playback settings are shown."`
+	// WelcomeMessage is the administrator's welcome text, empty when unset.
+	WelcomeMessage *string `json:"welcome_message,omitempty"`
+	// RequireAck asks phone and web to offer no Skip, so the welcome is
+	// acknowledged with Start watching.
+	RequireAck *bool `json:"require_ack,omitempty"`
+	// FavoritesHint tells a TV whether to mention that favorites shape
+	// suggestions.
+	FavoritesHint *bool `json:"favorites_hint,omitempty"`
+
 	// needsInput marks steps unsuitable for 10-foot surfaces.
 	needsInput bool
 	// webOnly marks steps that only make sense in a browser (e.g. "install
@@ -87,16 +103,27 @@ type StepLink struct {
 
 // SettingSpec describes the control a setting_choice renders and where the
 // chosen value is written. Target selects the API: profile_field goes
-// through PUT /profiles/{id}, setting through PUT /settings/{key},
+// through PATCH /profiles/{id}, setting through PUT /settings/values/{key},
 // device_setting through PUT /settings/device/{key}.
 type SettingSpec struct {
 	Target  string          `json:"target"`
 	Key     string          `json:"key"`
-	Control string          `json:"control"` // "segmented" | "toggle" | "select"
+	Control string          `json:"control" doc:"segmented, select or toggle; the compact sheet also uses language. A toggle switches between its two options, off first and on second. A language control picks from the settings manifest's option set named by option_set, plus an unset choice named by unset_label"` // "segmented" | "toggle" | "select" | "language"
 	Options []SettingOption `json:"options,omitempty"`
 	Default string          `json:"default,omitempty"`
 	// Label annotates toggle controls.
 	Label string `json:"label,omitempty"`
+	// Value is the profile's current choice, sent on the compact sheet.
+	Value string `json:"value,omitempty" doc:"Compact sheet: the profile's current choice. Absent on a language control means unset (its unset_label choice). On a toggle, any value other than its second option shows as off"`
+	// OptionSet names the settings manifest option set a language control
+	// picks from.
+	OptionSet string `json:"option_set,omitempty" doc:"Compact sheet, language controls: the settings manifest option set (suggested_options) to offer, such as playback_audio_languages"`
+	// UnsetLabel names a language control's unset choice.
+	UnsetLabel string `json:"unset_label,omitempty" doc:"Compact sheet, language controls: the English name of the unset choice (Original language for audio, None for subtitles). Clients show their own translation; writing it clears the profile's value (null)"`
+	// DeviceOverride is true, on the compact sheet, when the requesting
+	// device keeps its own value for the key, which a profile-wide choice
+	// doesn't change; absent otherwise.
+	DeviceOverride bool `json:"device_override,omitempty"`
 }
 
 // SettingOption is one choice of a segmented/select control.
