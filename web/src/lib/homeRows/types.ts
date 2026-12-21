@@ -82,6 +82,14 @@ export interface HomeRowsCapabilities {
   webOnlyHero?: boolean;
 }
 
+/** What a Home row's library choice is made from. */
+export interface RowLibraries {
+  /** The libraries this surface's viewer can open. */
+  libraries: Array<{ id: number; name: string }>;
+  /** The libraries the profile left out of every Home row; none on the admin surface. */
+  homeExcluded: number[];
+}
+
 /** The collections a collection row may show on this surface. */
 export interface RowCollections {
   options: CollectionOption[];
@@ -129,6 +137,11 @@ export interface HomeRowsListAdapter {
   setShown(id: string, shown: boolean): Promise<void>;
   /** Where a shown row's poster peek comes from; null (or absent) keeps the row's icon. */
   peek?(row: HomeRow): PeekRequest | null;
+  /**
+   * Set on Home once the libraries are known, on a server where every row of
+   * titles takes a library choice.
+   */
+  rowLibraries?: RowLibraries;
 }
 
 export interface HomeRowsAdapter extends HomeRowsListAdapter {

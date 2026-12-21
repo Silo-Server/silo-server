@@ -7,10 +7,18 @@ import type { SectionOverride, SettingsSectionEntry } from "@/api/types";
 import { V2ProblemError } from "@/api/v2/request";
 import { t } from "@/i18n";
 import { randomUUID } from "@/lib/uuid";
+import {
+  libraryChoiceValue,
+  sameLibraryChoice,
+  storedLibraryChoice,
+  withoutLibraryKeys,
+} from "./libraryChoice";
 import { stableJson } from "./stableJson";
 
 export interface RemovedSystemOverride {
   id: string;
+  /** The row's config when it was removed in this draft. */
+  config?: Record<string, unknown>;
 }
 
 export interface SectionOverrideIds {
@@ -56,10 +64,53 @@ function serverRowFields(
   if (featured !== undefined) fields.featured = featured;
   const itemLimit = !base || s.item_limit !== base.item_limit ? s.item_limit : saved?.item_limit;
   if (itemLimit !== undefined) fields.item_limit = itemLimit;
-  const config =
-    !base || stableJson(s.config) !== stableJson(base.config) ? s.config : saved?.config;
+  const config = serverRowConfig(s, base, saved?.config);
   if (config !== undefined) fields.config = config;
   return fields;
+}
+
+/** Whether an override config holds nothing but a library choice, which the server lays over the row's own. */
+function onlyLibraryChoice(config: Record<string, unknown> | undefined): boolean {
+  const keys = Object.keys(config ?? {});
+  return keys.length === 1 && keys[0] === "library_choice";
+}
+
+/**
+ * The config an override stores for a server row. A profile that changed only
+ * the row's libraries stores only that choice, so the admin's later changes
+ * to the rest still reach it; any other change stores the whole config.
+ */
+function serverRowConfig(
+  s: SettingsSectionEntry,
+  base: SettingsSectionEntry | undefined,
+  saved: Record<string, unknown> | undefined,
+): Record<string, unknown> | undefined {
+  if (!base) return s.config;
+  if (stableJson(s.config) === stableJson(base.config)) return saved;
+  const choice = s.config?.library_choice;
+  const restUnchanged =
+    stableJson(withoutLibraryKeys(s.config ?? {})) ===
+    stableJson(withoutLibraryKeys(base.config ?? {}));
+  return choice !== undefined && restUnchanged && (!saved || onlyLibraryChoice(saved))
+    ? { library_choice: choice }
+    : s.config;
+}
+
+/**
+ * The library choice this profile made for a server row it removed, kept on
+ * the removal marker: a separate Next Up row still follows a removed Continue
+ * Watching row. The admin's own choice is not stored.
+ */
+function removedRowConfig(
+  removed: RemovedSystemOverride,
+  base: SettingsSectionEntry | undefined,
+  saved: SectionOverride | undefined,
+): Pick<SectionOverride, "config"> {
+  const now = storedLibraryChoice(removed.config);
+  const before = storedLibraryChoice(base?.config);
+  const changed = now !== null && (before === null || !sameLibraryChoice(now, before));
+  const choice = changed ? now : storedLibraryChoice(saved?.config);
+  return choice ? { config: { library_choice: libraryChoiceValue(choice) } } : {};
 }
 
 /**
@@ -184,6 +235,7 @@ export function buildSectionOverrides(
       section_id: section.id,
       id: savedId(section.id),
       removed: true,
+      ...removedRowConfig(section, baseById.get(section.id), saved.get(section.id)),
     });
   }
   return overrides;
@@ -224,7 +276,10 @@ export function applySectionDeletion(
 
   return {
     sections: nextSections,
-    removedSystemSections: [...removedSystemSections, { id }],
+    removedSystemSections: [
+      ...removedSystemSections,
+      target.config?.library_choice === undefined ? { id } : { id, config: target.config },
+    ],
   };
 }
 

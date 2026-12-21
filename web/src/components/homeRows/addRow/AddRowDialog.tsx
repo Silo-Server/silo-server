@@ -21,6 +21,11 @@ import { pageLabel as labelOfPage, libraryPagesOf } from "@/lib/homeRows/pages";
 import { collectionIdOf } from "@/lib/homeRows/payloads";
 import { holdsCollections } from "@/lib/sectionTypes";
 import {
+  libraryChoiceProblem,
+  settleLibraryChoice,
+  takesLibraryChoice,
+} from "@/lib/homeRows/libraryChoice";
+import {
   canSaveDraft,
   DRAFT_FIELD_LABELS,
   draftForPreset,
@@ -173,7 +178,34 @@ export function AddRowDialog({
       current: collections.options.find((option) => option.id === value),
     };
   }, [collections, page, adapter.rows, adapter.surface, draft]);
-  const previewWait = draft ? previewWaitText(draft, adapter.surface) : null;
+  const rowLibraries =
+    draft && takesLibraryChoice(draft.sectionType, adapter.page.kind)
+      ? adapter.rowLibraries
+      : undefined;
+  // The config the row was opened with, which a library choice changed back returns to.
+  const storedConfig =
+    original && draft && original.sectionType === draft.sectionType ? original.config : {};
+  const libraryProblem =
+    draft && rowLibraries
+      ? libraryChoiceProblem(
+          draft.config,
+          rowLibraries.libraries,
+          rowLibraries.homeExcluded,
+          storedConfig,
+        )
+      : null;
+  // What a save or preview sends: the draft with its library choice finished.
+  const settled = draft && {
+    ...draft,
+    config: settleLibraryChoice(draft.config, storedConfig),
+  };
+  const libraryWait =
+    libraryProblem === "pick-one"
+      ? t("web.home.addRow.libraryChoice.pickOne")
+      : libraryProblem === "all-left-out"
+        ? t("web.home.addRow.libraryChoice.allLeftOut")
+        : null;
+  const previewWait = (draft ? previewWaitText(draft, adapter.surface) : null) ?? libraryWait;
   // Why the strip shows no titles: this surface has no preview, or the draft can't have one yet.
   let previewOffText = t("web.home.addRow.previewUnavailable");
   if (adapter.surface === "profile")
@@ -198,14 +230,14 @@ export function AddRowDialog({
       : undefined;
   const copies = copyPages && draft ? libraryCopyIds(draft, adapter.page, libraryPages) : [];
   const preview = useRowPreview(
-    draft ?? { sectionType: "", config: {} },
+    settled ?? { sectionType: "", config: {} },
     adapter.page,
     adapter.capabilities.draftPreview && step === "form" && draft !== null && !previewWait,
   );
 
   const def = draft ? findRecipe(catalog, draft.sectionType) : undefined;
   const locked = draft ? variantLocked(draft.sectionType, draft.config) : false;
-  const canSave = draft !== null && canSaveDraft(draft, adapter.surface);
+  const canSave = draft !== null && canSaveDraft(draft, adapter.surface) && !libraryProblem;
 
   function pick(card: PickerCard, presetKey?: string) {
     const preset = card.def.presets.find((entry) => entry.key === presetKey) ?? card.def.presets[0];
@@ -241,9 +273,9 @@ export function AddRowDialog({
   }
 
   function submit() {
-    if (!draft || conflict || !canSave) return;
+    if (!draft || !settled || conflict || !canSave) return;
     const finished = {
-      ...draft,
+      ...settled,
       title: savedTitle(draft, catalog, collectionChoices.current?.title),
       extraLibraryIds: copies,
     };
@@ -504,6 +536,7 @@ export function AddRowDialog({
             libraryPages={copyPages}
             contentLocked={session?.kindLocked}
             webOnlyChoice={adapter.capabilities.webOnlyHero === true}
+            libraryChoice={rowLibraries && { ...rowLibraries, problem: libraryProblem }}
           />
         </div>
       ) : null}

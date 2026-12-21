@@ -15,7 +15,11 @@ import type { PageSectionConfig } from "@/api/types";
 import { V2ProblemError } from "@/api/v2/request";
 import { useAdminLibraries } from "@/hooks/queries/admin/libraries";
 import { sectionKeys } from "@/hooks/queries/keys";
-import { useAdminSectionCapabilities, useAdminSections } from "@/hooks/queries/sections";
+import {
+  useAdminSectionCapabilities,
+  useAdminSections,
+  useHomeCapabilities,
+} from "@/hooks/queries/sections";
 import { useAdminRowCollections } from "./useRowCollectionOptions";
 import { libraryPagesOf, pageParam, parsePageParam, samePage } from "@/lib/homeRows/pages";
 import type { PeekRequest } from "@/components/calm/usePeekLimiter";
@@ -38,6 +42,7 @@ import {
   type HomeRowsConflict,
   type HomeRowsPageOption,
   type PageRef,
+  type RowLibraries,
 } from "@/lib/homeRows/types";
 
 type AdminSectionList = Awaited<ReturnType<typeof fetchAdminSections>>;
@@ -179,6 +184,15 @@ export function useAdminHomeRows(): AdminHomeRows {
   const list = useAdminSections(scope, libraryId, pageKnown);
   const collections = useAdminRowCollections();
   const { data: capabilities } = useAdminSectionCapabilities();
+  const { data: homeCapabilities } = useHomeCapabilities();
+  const onHome = page.kind === "home";
+  const rowLibraries = useMemo<RowLibraries | undefined>(
+    () =>
+      onHome && homeCapabilities?.library_choice && librariesData
+        ? { libraries: librariesData, homeExcluded: [] }
+        : undefined,
+    [onHome, homeCapabilities?.library_choice, librariesData],
+  );
   const [draft, setDraft] = useState<string[] | null>(null);
   const [conflict, setConflict] = useState<HomeRowsConflict>(null);
   const [optimistic, setOptimistic] = useState<
@@ -538,6 +552,7 @@ export function useAdminHomeRows(): AdminHomeRows {
     reloadEdit,
     save,
     peek,
+    rowLibraries,
     collections,
     scope,
     libraryId,

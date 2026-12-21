@@ -279,6 +279,15 @@ export function useAdminSections(scope: string, libraryId?: number, enabled = tr
   return useQuery({ ...query, enabled: enabled && query.enabled });
 }
 
+/** What this server's Home supports, the same for every viewer. */
+export function useHomeCapabilities() {
+  return useQuery({
+    queryKey: ["home-capabilities"],
+    queryFn: ({ signal }) => v2("GET /api/v2/home/capabilities", { signal }),
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
 export function useAdminSectionCapabilities() {
   return useQuery({
     queryKey: [...sectionKeys.all, "admin-capabilities"],

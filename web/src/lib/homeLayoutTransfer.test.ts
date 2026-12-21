@@ -456,6 +456,45 @@ describe("planHomeLayoutImport on the same server", () => {
   });
 });
 
+describe("planHomeLayoutImport with library choices", () => {
+  const choice = (mode: string, ...library_ids: number[]) => ({
+    library_choice: { mode, library_ids },
+  });
+
+  it("maps a choice to another server's libraries and skips one it can't show", () => {
+    const row = (title: string, config: Record<string, unknown>) =>
+      stored({ section_type: "recently_added", title, config });
+    const plan = planHomeLayoutImport(
+      layoutFile({
+        server_id: "server-b",
+        libraries: [
+          { id: 71, name: "Movies", type: "movie" },
+          { id: 72, name: "Elsewhere", type: "movie" },
+        ],
+        pages: [
+          {
+            scope: "home",
+            overrides: [
+              row("Kept", choice("only", 71)),
+              row("Gone", choice("only", 72)),
+              row("Except", { ...choice("except", 71, 72), filter_library_ids: [72] }),
+              row("Except gone", choice("except", 72)),
+            ],
+          },
+        ],
+      }),
+      target({ libraries: [{ id: 1, name: "Movies", type: "movie" }] }),
+      sequentialIds(),
+    );
+    expect(plan.pages[0]?.overrides.map((o) => [o.title, o.config])).toEqual([
+      ["Kept", choice("only", 1)],
+      ["Except", choice("except", 1)],
+      ["Except gone", { library_choice: { mode: "all" } }],
+    ]);
+    expect(plan.skippedSections).toMatchObject([{ title: "Gone", reason: "library" }]);
+  });
+});
+
 describe("home layout round trip on the same profile", () => {
   const libraries = [
     { id: 1, name: "Movies", type: "movie" },

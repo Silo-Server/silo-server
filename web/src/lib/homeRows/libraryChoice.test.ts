@@ -1,0 +1,156 @@
+import { describe, expect, it } from "vitest";
+import { queryDefinitionFromSectionConfig } from "@/api/types";
+import {
+  libraryChoiceOf,
+  libraryChoiceProblem,
+  rowLibraryState,
+  settleLibraryChoice,
+  withLibraryChoice,
+} from "./libraryChoice";
+import { mergeReloadedDraft, withRules, type RowDraft } from "./rowDraft";
+
+const LIBRARIES = [
+  { id: 1, name: "Movies" },
+  { id: 2, name: "TV Shows" },
+  { id: 3, name: "4K Movies" },
+];
+const except = (...library_ids: number[]) => ({ mode: "except" as const, library_ids });
+const only = (...library_ids: number[]) => ({ mode: "only" as const, library_ids });
+const all = { mode: "all" as const, library_ids: [] };
+
+describe("libraryChoiceOf", () => {
+  it("reads every older include key as Only these, and library_choice over them", () => {
+    expect(libraryChoiceOf({ filter_library_id: 3 })).toEqual(only(3));
+    expect(libraryChoiceOf({ filter_library_ids: [1, 2] })).toEqual(only(1, 2));
+    expect(libraryChoiceOf({ media_scope: "movie", library_ids: [1] })).toEqual(only(1));
+    // A server row keeps the admin's older keys under the profile's choice.
+    expect(
+      libraryChoiceOf({
+        filter_library_ids: [1],
+        library_choice: { mode: "except", library_ids: [2] },
+      }),
+    ).toEqual(except(2));
+    expect(libraryChoiceOf({ library_ids: [1], library_choice: { mode: "all" } })).toEqual(all);
+  });
+});
+
+describe("settleLibraryChoice", () => {
+  it("returns to the stored keys when the choice ends where it started", () => {
+    const stored = { filter_library_ids: [1, 2], sort: "added_at" };
+    const back = withLibraryChoice(withLibraryChoice(stored, all), only(2, 1));
+    expect(settleLibraryChoice(back, stored)).toEqual(stored);
+    expect(settleLibraryChoice(withLibraryChoice({}, except()), {})).toEqual({});
+  });
+
+  it("stores an explicit all over a row that was limited", () => {
+    const stored = { filter_library_ids: [1] };
+    expect(settleLibraryChoice(withLibraryChoice(stored, except()), stored)).toEqual({
+      library_choice: { mode: "all" },
+    });
+  });
+
+  it("detaches a generated row only from a library it stops showing", () => {
+    const generated = { generated_source: "home_library_recent", filter_library_id: 1 };
+    const saved = (choice: ReturnType<typeof except | typeof only>) =>
+      settleLibraryChoice(withLibraryChoice(generated, choice), generated);
+    expect(saved(except(1)).generated_library_id).toBeNull();
+    expect(saved(only(2)).generated_library_id).toBeNull();
+    expect(saved(except(2)).generated_library_id).toBe(1);
+    expect(saved(only(1, 2)).generated_library_id).toBe(1);
+    expect(saved(except(1))).not.toHaveProperty("filter_library_id");
+  });
+
+  it("keeps a Smart row's rules, scope and order through a choice and a later rule edit", () => {
+    const rules = {
+      media_scope: "movie",
+      match: "all",
+      groups: [{ match: "all", rules: [{ field: "genre", op: "is", value: "Drama" }] }],
+      sort: { field: "year", order: "desc" },
+    };
+    const draft: RowDraft = {
+      sectionType: "custom_filter",
+      title: "Drama",
+      titleFollowsVariant: false,
+      itemLimit: 20,
+      hero: false,
+      config: withLibraryChoice({ ...rules, library_ids: [1] }, except(3)),
+    };
+    expect(draft.config).toEqual({
+      ...rules,
+      library_choice: { mode: "except", library_ids: [3] },
+    });
+    const query = queryDefinitionFromSectionConfig(draft.config);
+    const edited = withRules(draft, { ...query, match: "any" });
+    expect(edited.config).toMatchObject({ ...rules, match: "any" });
+    expect(libraryChoiceOf(edited.config)).toEqual(except(3));
+  });
+
+  it("leaves an older rule config readable in its own format", () => {
+    const config = withLibraryChoice(
+      { filter_library_id: 1, sort: "added_at", order: "desc" },
+      except(2),
+    );
+    expect(config).toMatchObject({ filter_library_ids: [], sort: "added_at", order: "desc" });
+  });
+});
+
+describe("rowLibraryState", () => {
+  it("lets the Home setting win over a row's own choice", () => {
+    expect(rowLibraryState(only(3), LIBRARIES, [3])).toEqual({
+      showing: false,
+      leftOutOfHome: [LIBRARIES[2]],
+    });
+    expect(rowLibraryState(only(1, 3), LIBRARIES, [3])).toEqual({ showing: true });
+    expect(rowLibraryState(except(1, 2), LIBRARIES, [3]).showing).toBe(false);
+    expect(rowLibraryState(all, LIBRARIES, [1, 2, 3]).showing).toBe(false);
+    // The row's libraries are deleted or out of the viewer's reach.
+    expect(rowLibraryState(only(9), LIBRARIES, [])).toEqual({ showing: false, leftOutOfHome: [] });
+  });
+});
+
+describe("libraryChoiceProblem", () => {
+  const problem = (
+    choice: ReturnType<typeof except | typeof only>,
+    home: number[] = [],
+    stored = {},
+  ) => libraryChoiceProblem(withLibraryChoice({}, choice), LIBRARIES, home, stored);
+
+  it("blocks a changed choice that leaves nothing", () => {
+    expect(problem(only())).toBe("pick-one");
+    expect(problem(except(1, 2, 3))).toBe("all-left-out");
+    expect(problem(except(1, 2), [3])).toBe("all-left-out");
+    expect(problem(except())).toBeNull();
+    expect(problem(only(3), [3])).toBeNull();
+  });
+
+  it("never blocks a choice the user left alone", () => {
+    expect(problem(only(9), [], { filter_library_id: 9 })).toBeNull();
+    expect(
+      problem(except(1, 2), [3], { library_choice: { mode: "except", library_ids: [2, 1] } }),
+    ).toBeNull();
+  });
+});
+
+describe("mergeReloadedDraft with libraries", () => {
+  const draft = (config: Record<string, unknown>): RowDraft => ({
+    sectionType: "trending_on_server",
+    title: "Trending",
+    titleFollowsVariant: false,
+    itemLimit: 20,
+    hero: false,
+    config,
+  });
+
+  it("keeps the user's libraries and takes what else changed on the server", () => {
+    const { draft: merged, changedUpstream } = mergeReloadedDraft(
+      draft({ window: "7d" }),
+      draft(withLibraryChoice({ window: "7d" }, except(3))),
+      draft({ window: "24h" }),
+    );
+    expect(merged.config).toEqual({
+      window: "24h",
+      library_choice: { mode: "except", library_ids: [3] },
+    });
+    expect(changedUpstream).toEqual(["shows"]);
+  });
+});

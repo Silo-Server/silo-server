@@ -40,6 +40,8 @@ export interface ListRowProps {
   dragging?: boolean;
   /** Just added: a short highlight so the eye finds it. */
   highlighted?: boolean;
+  /** On, but with nothing to show: the name and line are dimmed. */
+  dimmed?: boolean;
 }
 
 /** The separator between parts of a row's meta line. */
@@ -106,6 +108,7 @@ export function ListRow({
   style,
   dragging,
   highlighted,
+  dimmed = false,
 }: ListRowProps) {
   const lead = Boolean(selection || handleProps);
   // A collapsed row's text and icon, a step below its /80 name. Not
@@ -169,13 +172,23 @@ export function ListRow({
           </p>
         ) : (
           <>
-            <div className="flex min-w-0 items-center gap-2 text-[0.9375rem] font-semibold tracking-[-0.01em]">
+            <div
+              className={cn(
+                "flex min-w-0 items-center gap-2 text-[0.9375rem] font-semibold tracking-[-0.01em]",
+                dimmed && quiet,
+              )}
+            >
               <span dir={titleDir} className="truncate">
                 {title}
               </span>
               {tags}
             </div>
-            <p className="text-muted-foreground mt-1 truncate text-[0.8125rem] leading-[1.45]">
+            <p
+              className={cn(
+                "mt-1 truncate text-[0.8125rem] leading-[1.45]",
+                dimmed ? quiet : "text-muted-foreground",
+              )}
+            >
               {meta}
             </p>
           </>

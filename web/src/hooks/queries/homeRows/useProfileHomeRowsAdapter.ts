@@ -4,7 +4,19 @@ import { useSearchParams } from "react-router";
 import type { HomeSectionItemsResponse, SettingsSectionEntry } from "@/api/types";
 import { sectionKeys } from "@/hooks/queries/keys";
 import { useUserLibraries } from "@/hooks/queries/libraries";
-import { fetchHomeSectionItems, fetchLibrarySectionItems } from "@/hooks/queries/sections";
+import {
+  fetchHomeSectionItems,
+  fetchLibrarySectionItems,
+  useHomeCapabilities,
+} from "@/hooks/queries/sections";
+import { useEffectiveSettings } from "@/hooks/queries/settingValues";
+import {
+  homeExcludedLibraryIds,
+  libraryChoiceOf,
+  rowLibraryState,
+  takesLibraryChoice,
+} from "@/lib/homeRows/libraryChoice";
+import { SETTING_KEYS } from "@/lib/settingsContract";
 import { pageParam, parsePageParam, samePage } from "@/lib/homeRows/pages";
 import {
   buildProfileRowCreate,
@@ -20,6 +32,7 @@ import type {
   HomeRowsAdapter,
   HomeRowsPageOption,
   PageRef,
+  RowLibraries,
 } from "@/lib/homeRows/types";
 import { fetchRecipeCatalog, type RecipeCatalogResponse } from "@/lib/recipes";
 import { useT } from "@/i18n";
@@ -27,6 +40,7 @@ import { useProfileHomeRows } from "./useProfileHomeRows";
 import { useProfileRowCollections } from "./useRowCollectionOptions";
 
 const FIVE_MINUTES = 5 * 60 * 1000;
+const HOME_LIBRARIES_KEYS = [SETTING_KEYS.UI_HOME_LIBRARIES] as const;
 
 export interface ProfileHomeRowsAdapter extends HomeRowsAdapter {
   /** Removes server rows from this page and deletes the profile's own rows, in one save. */
@@ -43,9 +57,14 @@ export interface ProfileHomeRowsAdapter extends HomeRowsAdapter {
   overridesLoading: boolean;
   catalog: RecipeCatalogResponse | undefined;
   catalogFailed: boolean;
+  /**
+   * The libraries this profile can open and those it left out of Home, on
+   * whichever page is open; absent until known or on a server without them.
+   */
+  homeLibraries: RowLibraries | undefined;
 }
 
-function toHomeRow(section: SettingsSectionEntry): HomeRow {
+export function toHomeRow(section: SettingsSectionEntry): HomeRow {
   const renamed =
     !section.is_custom && section.default_title && section.title !== section.default_title;
   return {
@@ -234,6 +253,18 @@ export function useProfileHomeRowsAdapter(): ProfileHomeRowsAdapter {
   // from the row as last saved: a change still on its way would otherwise be
   // fetched before it lands and cached under its new key.
   const { savedSections } = homeRows;
+  const { data: homeCapabilities } = useHomeCapabilities();
+  const homeLibrariesSetting = useEffectiveSettings({ keys: HOME_LIBRARIES_KEYS }).data?.[
+    SETTING_KEYS.UI_HOME_LIBRARIES
+  ];
+  const homeLibraries = useMemo<RowLibraries | undefined>(
+    () =>
+      homeCapabilities?.library_choice && libraries && homeLibrariesSetting
+        ? { libraries, homeExcluded: homeExcludedLibraryIds(homeLibrariesSetting.value) }
+        : undefined,
+    [homeCapabilities?.library_choice, homeLibrariesSetting, libraries],
+  );
+  const rowLibraries = page.kind === "home" ? homeLibraries : undefined;
   const serverSections = useMemo(
     () => new Map(savedSections.map((section) => [section.id, section])),
     [savedSections],
@@ -243,8 +274,19 @@ export function useProfileHomeRowsAdapter(): ProfileHomeRowsAdapter {
       const saved = serverSections.get(row.id);
       if (!saved || saved.hidden) return null;
       const savedRow = toHomeRow(saved);
+      // Home has no such row to read while every library of it is left out.
+      if (
+        rowLibraries &&
+        takesLibraryChoice(savedRow.sectionType, page.kind) &&
+        !rowLibraryState(
+          libraryChoiceOf(savedRow.config),
+          rowLibraries.libraries,
+          rowLibraries.homeExcluded,
+        ).showing
+      )
+        return null;
       return {
-        queryKey: profilePeekKey(page, savedRow),
+        queryKey: [...profilePeekKey(page, savedRow), rowLibraries?.homeExcluded ?? []],
         fetch: async (signal) => {
           const response =
             page.kind === "home"
@@ -260,7 +302,7 @@ export function useProfileHomeRowsAdapter(): ProfileHomeRowsAdapter {
           ),
       };
     },
-    [lastWriteAt, page, queryClient, serverSections],
+    [lastWriteAt, page, queryClient, rowLibraries, serverSections],
   );
 
   return {
@@ -288,6 +330,8 @@ export function useProfileHomeRowsAdapter(): ProfileHomeRowsAdapter {
     reloadEdit: (session) => openEdit(session.row.id),
     save,
     peek,
+    rowLibraries,
+    homeLibraries,
     collections,
     remove: homeRows.remove,
     reset: homeRows.reset,

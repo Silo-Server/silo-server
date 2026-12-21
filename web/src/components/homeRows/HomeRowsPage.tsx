@@ -12,7 +12,12 @@ import { SelectAllHeader } from "@/components/calm/SelectModeBar";
 import { Button } from "@/components/ui/button";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useT } from "@/i18n";
-import { describeRow, type DescribeContext, type DescriptionPart } from "@/lib/homeRows/describe";
+import {
+  describeRow,
+  rowLibraryNote,
+  type DescribeContext,
+  type DescriptionPart,
+} from "@/lib/homeRows/describe";
 import { pageLabel, pageParam } from "@/lib/homeRows/pages";
 import type { HomeRow, HomeRowsListAdapter } from "@/lib/homeRows/types";
 import { useHomeRowTitle } from "@/lib/sectionTitle";
@@ -136,7 +141,13 @@ export function HomeRowsPage({
           },
         )
       : undefined;
-  const describeContext: DescribeContext = { pageKind: page.kind, surface, collection };
+  const { rowLibraries } = adapter;
+  const describeContext: DescribeContext = {
+    pageKind: page.kind,
+    surface,
+    collection,
+    librariesNoted: rowLibraries !== undefined,
+  };
 
   function move(row: HomeRow, to: "top" | "bottom") {
     const others = rows.map((entry) => entry.id).filter((id) => id !== row.id);
@@ -291,6 +302,7 @@ export function HomeRowsPage({
                       page={page}
                       pageLabel={label}
                       description={describe ? describe(row) : describeRow(row, describeContext)}
+                      libraryNote={rowLibraries ? rowLibraryNote(row, rowLibraries) : null}
                       icon={rowIcon?.(row)}
                       peek={adapter.peek?.(row) ?? null}
                       selection={

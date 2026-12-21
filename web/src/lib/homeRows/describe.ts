@@ -3,10 +3,11 @@ import { serverText, t, type MessageKey } from "@/i18n";
 import { collectionKindLabel, collectionKindOf } from "@/lib/collections/types";
 import { formatDecimal } from "@/lib/numberFormat";
 import { homeRowTitle } from "@/lib/sectionTitle";
-import { joinNameParts } from "@/lib/collections/nameList";
+import { joinNameParts, joinNames } from "@/lib/collections/nameList";
 import { rowKindLabel } from "./catalog";
 import { collectionRefsOf } from "./collectionList";
-import type { HomeRow, PageRef, Surface } from "./types";
+import { libraryChoiceOf, rowLibraryState, takesLibraryChoice } from "./libraryChoice";
+import type { HomeRow, PageRef, RowLibraries, Surface } from "./types";
 
 /**
  * A description is plain text with optional bold names ("The **Ghibli**
@@ -32,6 +33,8 @@ export interface DescribeContext {
    * surface knows it is gone, or undefined when it can't tell (yet).
    */
   collection?: (id: string) => CollectionSummary | null | undefined;
+  /** The list names each row's libraries itself (see `rowLibraryNote`). */
+  librariesNoted?: boolean;
 }
 
 /** The plain name of a collection type: Manual, Smart or Synced list. */
@@ -297,10 +300,16 @@ const FIXED_SENTENCES: Record<string, MessageKey> = {
   award_winners: "web.home.rows.kinds.awardWinners",
 };
 
-function describeRecentlyAdded(config: Record<string, unknown>, onHome: boolean): string {
+function describeRecentlyAdded(
+  config: Record<string, unknown>,
+  onHome: boolean,
+  librariesNoted: boolean,
+): string {
   if (!onHome) return t("web.home.rows.describe.recentlyAddedLibrary", { scope: scopeOf(config) });
-  const libraries = queryDefinitionFromSectionConfig(config).library_ids.length;
-  if (libraries === 0) return t("web.home.rows.describe.recentlyAddedAll");
+  const { mode, library_ids } = libraryChoiceOf(config);
+  const libraries = library_ids.length;
+  if (mode === "all") return t("web.home.rows.describe.recentlyAddedAll");
+  if (librariesNoted || mode === "except") return t("web.home.rows.describe.recentlyAdded");
   return t("web.home.rows.describe.recentlyAddedFrom", { count: libraries });
 }
 
@@ -331,7 +340,7 @@ function describeKind(row: HomeRow, context: DescribeContext): DescriptionPart[]
       if (config.continue_type === "reading") return [t("web.home.rows.describe.cwReading")];
       return [t("web.home.rows.describe.cwWatching")];
     case "recently_added":
-      return [describeRecentlyAdded(config, onHome)];
+      return [describeRecentlyAdded(config, onHome, context.librariesNoted === true)];
     case "new_to_library": {
       const days = num(config.lookback_days) ?? 30;
       return [t("web.home.rows.describe.newToLibrary", { count: days, days: days })];
@@ -448,6 +457,53 @@ function describeKind(row: HomeRow, context: DescribeContext): DescriptionPart[]
     default:
       return [rowKindLabel(row.sectionType)];
   }
+}
+
+/** What the list says about a row's libraries. */
+export interface RowLibraryNote {
+  /** False when no library is left, which `parts` then explains. */
+  showing: boolean;
+  parts: DescriptionPart[];
+}
+
+/**
+ * "All except 4K Movies", "Only Movies", or why the row isn't showing. Null
+ * for a row that uses every library and for a row of collections.
+ */
+export function rowLibraryNote(
+  row: HomeRow,
+  { libraries, homeExcluded }: RowLibraries,
+): RowLibraryNote | null {
+  if (!takesLibraryChoice(row.sectionType, "home")) return null;
+  const names = (list: ReadonlyArray<{ name: string }>) => joinNames(list.map((l) => l.name));
+  const choice = libraryChoiceOf(row.config);
+  const state = rowLibraryState(choice, libraries, homeExcluded);
+  if (!state.showing) {
+    return {
+      showing: false,
+      parts: [
+        state.leftOutOfHome.length > 0
+          ? t("web.home.rows.describe.notShowingLeftOut", {
+              libraries: names(state.leftOutOfHome),
+            })
+          : t("web.home.rows.describe.notShowingUnavailable"),
+      ],
+    };
+  }
+  if (choice.mode === "all") return null;
+  const picked = libraries.filter((library) => choice.library_ids.includes(library.id));
+  if (choice.mode === "only") {
+    const shown = picked.filter((library) => !homeExcluded.includes(library.id));
+    return {
+      showing: true,
+      parts: [t("web.home.rows.describe.librariesOnly", { libraries: names(shown) })],
+    };
+  }
+  if (picked.length === 0) return null;
+  return {
+    showing: true,
+    parts: [{ strong: t("web.home.rows.describe.librariesExcept", { libraries: names(picked) }) }],
+  };
 }
 
 export function titleCount(count: number): string {
