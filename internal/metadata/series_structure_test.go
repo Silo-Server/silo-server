@@ -436,28 +436,122 @@ func TestMergeSeriesStructure_DayApartNeedsTheSameNumbering(t *testing.T) {
 			}
 		}
 	})
-	t.Run("an episode in another order pairs by its default numbers", func(t *testing.T) {
-		// TMDB is fetched in a DVD order that swaps a two-episode premiere;
-		// TVDB numbers it in aired order.
-		one, two := 1, 2
-		tmdb := providerStructure{slug: "tmdb", episodes: []EpisodeResult{
-			{SeasonNumber: 1, EpisodeNumber: 1, AirDate: "2024-03-07", DefaultSeasonNumber: &one, DefaultEpisodeNumber: &two, ProviderIDs: map[string]string{"tmdb": "m2"}},
-			{SeasonNumber: 1, EpisodeNumber: 2, AirDate: "2024-03-07", DefaultSeasonNumber: &one, DefaultEpisodeNumber: &one, ProviderIDs: map[string]string{"tmdb": "m1"}},
-		}}
-		tvdb := providerStructure{slug: "tvdb", episodes: []EpisodeResult{
-			datedEpisode(1, 1, "2024-03-08", map[string]string{"tvdb": "t1"}),
-			datedEpisode(1, 2, "2024-03-08", map[string]string{"tvdb": "t2"}),
-		}}
+}
 
-		_, episodes, _ := mergeSeriesStructure([]providerStructure{tmdb, tvdb}, []string{"tmdb", "tvdb"}, "tmdb", "en")
-
-		got := episodesByKey(episodes)
-		for number, want := range map[int]string{1: "t2", 2: "t1"} {
-			if id := got[structureKey{1, number}].ProviderIDs["tvdb"]; id != want {
-				t.Fatalf("S1E%d tvdb = %q, want %q (episodes %+v)", number, id, want, episodes)
+// TMDB's DVD order swaps the premiere episodes. TVDB lists them in aired
+// order, sometimes with a different air date or only one episode.
+func TestMergeSeriesStructure_AlternateOrderUsesDefaultNumbers(t *testing.T) {
+	for _, tc := range []struct {
+		name, date   string
+		first, count int
+		want         [2]string
+	}{
+		// Offset the pair so matching by number alone cannot pair it.
+		{"same day pair", "2024-03-07", 2, 2, [2]string{"t2", "t1"}},
+		{"same day partial listing", "2024-03-07", 1, 1, [2]string{"", "t1"}},
+		{"one day apart", "2024-03-08", 1, 2, [2]string{"t2", "t1"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tmdb := providerStructure{slug: "tmdb", episodes: []EpisodeResult{
+				{SeasonNumber: 1, EpisodeNumber: 1, AirDate: "2024-03-07", DefaultSeasonNumber: intRef(1), DefaultEpisodeNumber: intRef(2), ProviderIDs: map[string]string{"tmdb": "m2"}},
+				{SeasonNumber: 1, EpisodeNumber: 2, AirDate: "2024-03-07", DefaultSeasonNumber: intRef(1), DefaultEpisodeNumber: intRef(1), ProviderIDs: map[string]string{"tmdb": "m1"}},
+			}}
+			tvdb := providerStructure{slug: "tvdb", episodes: []EpisodeResult{
+				datedEpisode(1, tc.first, tc.date, map[string]string{"tvdb": "t1"}),
+				datedEpisode(1, tc.first+1, tc.date, map[string]string{"tvdb": "t2"}),
+			}[:tc.count]}
+			_, episodes, _ := mergeSeriesStructure([]providerStructure{tmdb, tvdb}, []string{"tmdb", "tvdb"}, "tmdb", "en")
+			got := episodesByKey(episodes)
+			for i, want := range tc.want {
+				if id := got[structureKey{1, i + 1}].ProviderIDs["tvdb"]; id != want {
+					t.Errorf("S1E%d tvdb = %q, want %q", i+1, id, want)
+				}
 			}
-		}
-	})
+		})
+	}
+}
+
+// TMDB's DVD order again, where only a default-order place says which TVDB
+// episode is which.
+func TestMergeSeriesStructure_AlternateOrderPlaces(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		tmdb, tvdb []EpisodeResult
+		want       []string // TVDB ID of TMDB S1E1, S1E2, ...
+	}{
+		{
+			// TVDB dates the swapped pair a day later, so only the gap
+			// before the shared ID pairs it.
+			name: "gap before a matched episode",
+			tmdb: []EpisodeResult{
+				{SeasonNumber: 1, EpisodeNumber: 1, AirDate: "2024-03-07", DefaultSeasonNumber: intRef(1), DefaultEpisodeNumber: intRef(2)},
+				{SeasonNumber: 1, EpisodeNumber: 2, AirDate: "2024-03-07", DefaultSeasonNumber: intRef(1), DefaultEpisodeNumber: intRef(1)},
+				{SeasonNumber: 1, EpisodeNumber: 3, AirDate: "2024-03-14", DefaultSeasonNumber: intRef(1), DefaultEpisodeNumber: intRef(3), ProviderIDs: map[string]string{"imdb": "tt3"}},
+			},
+			tvdb: []EpisodeResult{
+				datedEpisode(1, 1, "2024-03-08", map[string]string{"tvdb": "t1"}),
+				datedEpisode(1, 2, "2024-03-08", map[string]string{"tvdb": "t2"}),
+				datedEpisode(1, 3, "2024-03-15", map[string]string{"tvdb": "t3", "imdb": "tt3"}),
+			},
+			want: []string{"t2", "t1", "t3"},
+		},
+		{
+			// TMDB gives S1E2 no default numbers, so its place is unknown:
+			// its own numbers belong to the other order.
+			name: "episode without default numbers",
+			tmdb: []EpisodeResult{
+				{SeasonNumber: 1, EpisodeNumber: 1, AirDate: "2024-03-07", DefaultSeasonNumber: intRef(1), DefaultEpisodeNumber: intRef(3)},
+				{SeasonNumber: 1, EpisodeNumber: 2, AirDate: "2024-03-07"},
+			},
+			tvdb: []EpisodeResult{
+				datedEpisode(1, 3, "2024-03-07", map[string]string{"tvdb": "t3"}),
+				datedEpisode(1, 4, "2024-03-07", map[string]string{"tvdb": "t4"}),
+			},
+			want: []string{"t3", ""},
+		},
+		{
+			// Where S1E1 falls in the default order is unknown, so the
+			// gap before the shared ID can't be counted.
+			name: "gap past an episode without default numbers",
+			tmdb: []EpisodeResult{
+				{SeasonNumber: 1, EpisodeNumber: 1, AirDate: "2024-03-07"},
+				{SeasonNumber: 1, EpisodeNumber: 2, AirDate: "2024-03-14", DefaultSeasonNumber: intRef(1), DefaultEpisodeNumber: intRef(2)},
+				{SeasonNumber: 1, EpisodeNumber: 3, AirDate: "2024-03-21", DefaultSeasonNumber: intRef(1), DefaultEpisodeNumber: intRef(3), ProviderIDs: map[string]string{"imdb": "tt3"}},
+			},
+			tvdb: []EpisodeResult{
+				datedEpisode(1, 1, "2024-03-08", map[string]string{"tvdb": "t1"}),
+				datedEpisode(1, 3, "2024-03-22", map[string]string{"tvdb": "t3", "imdb": "tt3"}),
+			},
+			want: []string{"", "", "t3"},
+		},
+		{
+			// TMDB lists default S1E1 twice, so that place names neither.
+			name: "place two episodes share",
+			tmdb: []EpisodeResult{
+				{SeasonNumber: 1, EpisodeNumber: 1, AirDate: "2024-03-07", DefaultSeasonNumber: intRef(1), DefaultEpisodeNumber: intRef(3), ProviderIDs: map[string]string{"imdb": "tt3"}},
+				{SeasonNumber: 1, EpisodeNumber: 2, AirDate: "2024-03-14", DefaultSeasonNumber: intRef(1), DefaultEpisodeNumber: intRef(1)},
+				{SeasonNumber: 1, EpisodeNumber: 3, AirDate: "2024-03-21", DefaultSeasonNumber: intRef(1), DefaultEpisodeNumber: intRef(1)},
+			},
+			tvdb: []EpisodeResult{
+				datedEpisode(1, 1, "2024-03-15", map[string]string{"tvdb": "t1"}),
+				datedEpisode(1, 2, "2024-03-22", map[string]string{"tvdb": "t2"}),
+				datedEpisode(1, 3, "2024-03-08", map[string]string{"tvdb": "t3", "imdb": "tt3"}),
+			},
+			want: []string{"t3", "", ""},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tmdb := providerStructure{slug: "tmdb", episodes: tc.tmdb}
+			tvdb := providerStructure{slug: "tvdb", episodes: tc.tvdb}
+			_, episodes, _ := mergeSeriesStructure([]providerStructure{tmdb, tvdb}, []string{"tmdb", "tvdb"}, "tmdb", "en")
+			got := episodesByKey(episodes)
+			for i, want := range tc.want {
+				if id := got[structureKey{1, i + 1}].ProviderIDs["tvdb"]; id != want {
+					t.Errorf("S1E%d tvdb = %q, want %q", i+1, id, want)
+				}
+			}
+		})
+	}
 }
 
 // A bridged episode fills empty fields, but never the structure provider's

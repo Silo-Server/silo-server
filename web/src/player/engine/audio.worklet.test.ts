@@ -83,6 +83,13 @@ describe("EngineAudioProcessor", () => {
     page({ type: "generation", generation: 2, position: 30 });
     page({ type: "playing", playing: true });
     expect(quantum(processor)[0]).toBe(0.5);
+    // A pause needs a final clock anchor. Repeating it wakes the idle page.
+    page({ type: "playing", playing: false });
+    processor.port.posted.length = 0;
+    for (let i = 0; i < 12; i++) quantum(processor);
+    expect(processor.port.posted).toEqual([
+      expect.objectContaining({ type: "clock", advancing: false, generation: 2 }),
+    ]);
   });
 
   it("reports running dry as a stop, without an advancing clock after it", () => {
@@ -106,6 +113,12 @@ describe("EngineAudioProcessor", () => {
     expect(
       messages.slice(underrun).some((message) => message.type === "clock" && message.advancing),
     ).toBe(false);
+    // A pause clears the page's wait. Resuming into the same dry queue must
+    // report the underrun again so the stalled read still times out.
+    page({ type: "playing", playing: false });
+    page({ type: "playing", playing: true });
+    quantum(processor);
+    expect(messages.filter((message) => message.type === "underrun")).toHaveLength(2);
   });
 
   describe("at a speed other than 1x", () => {

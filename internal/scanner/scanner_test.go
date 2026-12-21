@@ -16,6 +16,10 @@ type recordingQueueSyncer struct {
 	scope    string
 }
 
+func (s *recordingQueueSyncer) DeferMovieExtras(context.Context, int, func([]string) map[string][]string) (map[string]bool, error) {
+	return nil, nil
+}
+
 func (s *recordingQueueSyncer) SyncForFolder(context.Context, int) error {
 	return nil
 }

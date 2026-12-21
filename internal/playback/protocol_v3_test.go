@@ -25,7 +25,7 @@ func hasDegradationWarningV3(warnings []DegradationWarningV3, code string) bool 
 // /api/v2-only features extend the shared list and never reach /api/v1.
 func TestNativeServerFeaturesV3ExtendTheSharedList(t *testing.T) {
 	shared, native := ServerFeaturesV3(), NativeServerFeaturesV3()
-	for _, feature := range []string{FeatureSubripSidecarV3, FeatureHLSCopyMPEGTSV3, FeatureHLSVariableSubstitutionV3, FeaturePausedTimeoutV3, FeatureConnectionRecoveryV1} {
+	for _, feature := range []string{FeatureSubripSidecarV3, FeatureHLSCopyMPEGTSV3, FeatureHLSVariableSubstitutionV3, FeaturePausedTimeoutV3, FeatureConnectionRecoveryV1, FeatureExplicitCodecListsV3, FeatureCodecManagedRangeV3, FeatureH2648BitOnlyV3} {
 		if HasFeatureV3(shared, feature) || !HasFeatureV3(native, feature) {
 			t.Fatalf("%s must be advertised on /api/v2 only: shared=%v native=%v", feature, shared, native)
 		}
@@ -1180,6 +1180,152 @@ func TestPlanPlaybackV3ClientManagedDynamicRangeUsesOriginalOnSDROutput(t *testi
 	}
 	if result.Plan.Claims.Video.HDR10 || result.Plan.Claims.Video.HDR10Plus || result.Plan.Claims.Video.HLG || result.Plan.Claims.Video.DolbyVision {
 		t.Fatalf("server must not invent the client's runtime output mode: %#v", result.Plan.Claims.Video)
+	}
+}
+
+// A successful HDR10 probe for a normalized MP4 does not validate the
+// untouched file. Only the browser engine can take this HDR original.
+func TestPlanPlaybackV3ManagedOriginalDoesNotInheritRemuxHDR(t *testing.T) {
+	req := clientManagedSDRRequestV3()
+	req.ClientPlaybackContext.Device.Platform = "web"
+	hdr := &HDRCapabilitiesV3{HDR10: true}
+	req.ClientPlaybackContext.Output.HDRDetails = hdr
+	progressive := req.ClientPlaybackContext.Deliveries[DeliveryClassProgressiveV3]
+	progressive.HDRDetails = hdr
+	req.ClientPlaybackContext.Deliveries[DeliveryClassProgressiveV3] = progressive
+
+	result := planFileV3(req, detailedFixtureFileV3())
+	if result.Plan == nil || result.Plan.Delivery != DeliveryOriginalHTTPV3 ||
+		result.Plan.DecisionReason != decisionReasonClientManagedDynamicRangeV3 || result.Plan.Claims.Video.HDR10 {
+		t.Fatalf("want client-managed HDR without a native HDR10 claim, got %s", ExplainPlannerResultV3(result))
+	}
+}
+
+// The media element and the browser engine share a codec list. A working
+// 10-bit AV1 decoder must not opt an 8-bit-only HEVC decoder into HDR.
+func TestPlanPlaybackV3ManagedRangeFollowsSourceCodec(t *testing.T) {
+	req := clientManagedSDRRequestV3()
+	req.ClientPlaybackContext.Device.Platform = "web"
+	req.Capabilities.CodecsVideo = []string{"hevc", "av1"}
+	direct := req.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3]
+	direct.VideoCodecs = req.Capabilities.CodecsVideo
+	direct.ValidatedClaims = []string{"client_managed_dynamic_range_av1_v1"}
+	req.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3] = direct
+
+	file := detailedFixtureFileV3()
+	if result := planFileV3(req, file); result.Plan != nil {
+		t.Fatalf("HEVC inherited AV1 presentation: %s", ExplainPlannerResultV3(result))
+	}
+	file.CodecVideo, file.VideoTracks[0].Codec = "av1", "av1"
+	result := planFileV3(req, file)
+	if result.Plan == nil || result.Plan.Delivery != DeliveryOriginalHTTPV3 ||
+		result.Plan.DecisionReason != decisionReasonClientManagedDynamicRangeV3 {
+		t.Fatalf("want managed AV1, got %s", ExplainPlannerResultV3(result))
+	}
+}
+
+// A browser that only decodes a codec in MediaSource lists it at the
+// device level and on HLS. Empty lists must keep it off the media element.
+func TestPlanPlaybackV3ExplicitEmptyCodecLists(t *testing.T) {
+	file := detailedFixtureFileV3()
+	file.VideoTracks[0].VideoRange, file.VideoTracks[0].VideoRangeType = "SDR", "SDR"
+	file.AudioTracks[0].Codec = "eac3"
+	for _, empty := range []string{"audio", "video"} {
+		req := clientManagedSDRRequestV3()
+		req.ClientPlaybackContext.Device.Platform = "web"
+		req.Capabilities.CodecsAudio = []string{"eac3"}
+		for class, delivery := range req.ClientPlaybackContext.Deliveries {
+			delivery.Features = []string{"explicit_codec_lists_v1"}
+			delivery.VideoCodecs = []string{"hevc"}
+			delivery.AudioDecodeCodecs = []string{"eac3"}
+			if class != DeliveryClassHLSV3 {
+				if empty == "audio" {
+					delivery.AudioDecodeCodecs = nil
+				} else {
+					delivery.VideoCodecs = nil
+				}
+			}
+			req.ClientPlaybackContext.Deliveries[class] = delivery
+		}
+		result := planFileV3(req, file)
+		if result.Plan == nil || result.Plan.Delivery != DeliveryRemuxHLSV3 || result.TranscodeAudio {
+			t.Errorf("empty %s lists: want HLS copy, got %s", empty, ExplainPlannerResultV3(result))
+		}
+	}
+}
+
+// The native HDR10 probe covers HEVC only. A managed original may have
+// independent AV1 evidence, and its failed attempt must not reveal a
+// native AV1 remux backed by the HEVC probe. Without a presenter that remux
+// is the only route that keeps HDR.
+func TestPlanPlaybackV3WebHDR10ProbeForOtherCodecs(t *testing.T) {
+	for want, claims := range map[DeliveryV3][]string{
+		DeliveryOriginalHTTPV3:     {"client_managed_dynamic_range_av1_v1"},
+		DeliveryRemuxProgressiveV3: nil,
+	} {
+		file := detailedFixtureFileV3()
+		file.VideoTracks[0].Codec = "av1"
+		req := clientManagedSDRRequestV3()
+		req.ClientPlaybackContext.Device.Platform = "web"
+		req.Capabilities.CodecsVideo = []string{"hevc", "av1"}
+		hdr := &HDRCapabilitiesV3{HDR10: true}
+		req.ClientPlaybackContext.Output.HDRDetails = hdr
+		for class, delivery := range req.ClientPlaybackContext.Deliveries {
+			delivery.Features = []string{"explicit_codec_lists_v1"}
+			delivery.VideoCodecs = req.Capabilities.CodecsVideo
+			delivery.AudioDecodeCodecs = []string{"aac"}
+			delivery.ValidatedClaims = claims
+			delivery.HDRDetails = &HDRCapabilitiesV3{HDR10: class == DeliveryClassProgressiveV3}
+			req.ClientPlaybackContext.Deliveries[class] = delivery
+		}
+		plans, _ := replanChainV3(t, PlannerInputV3{Request: req, RequestedFile: file, Registry: testTransformationRegistryV3()})
+		if len(plans) != 1 || plans[0].Delivery != want {
+			t.Fatalf("claims %v: want only %s, got %d routes", claims, want, len(plans))
+		}
+	}
+}
+
+func TestPlanPlaybackV3WebNativeHDR10BeforeManagedCopy(t *testing.T) {
+	for _, tc := range []struct {
+		name, audio    string
+		hdr, nativeHLS bool
+		want           DeliveryV3
+	}{
+		{"HDR native MP4", "aac", true, false, DeliveryRemuxProgressiveV3},
+		{"native HLS keeps E-AC-3 on SDR", "eac3", false, true, DeliveryRemuxHLSV3},
+		{"native HLS would convert audio", "truehd", true, true, DeliveryOriginalHTTPV3},
+		{"SDR with AAC", "aac", false, true, DeliveryOriginalHTTPV3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			file := detailedFixtureFileV3()
+			file.AudioTracks[0].Codec = tc.audio
+			req := clientManagedSDRRequestV3()
+			req.ClientPlaybackContext.Device.Platform = "web"
+			req.Capabilities.HDR = tc.hdr
+			req.Capabilities.CodecsAudio = []string{tc.audio}
+			hdr := &HDRCapabilitiesV3{HDR10: true}
+			req.ClientPlaybackContext.Output.HDRDetails = hdr
+			direct := req.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3]
+			direct.AudioDecodeCodecs = req.Capabilities.CodecsAudio
+			direct.ValidatedClaims = []string{"client_managed_dynamic_range_hevc_v1"}
+			req.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3] = direct
+			class := DeliveryClassProgressiveV3
+			if tc.nativeHLS {
+				class = DeliveryClassHLSV3
+			}
+			native := DeliveryCapabilityV3{
+				Enabled: true, SupportedOnDevice: true, VideoCodecs: []string{"hevc"},
+				AudioDecodeCodecs: []string{"aac", "eac3"}, HDRDetails: hdr, Features: []string{"explicit_codec_lists_v1"},
+			}
+			if tc.nativeHLS {
+				native.Features = append(native.Features, ClientNativeHLSPlaybackV3)
+			}
+			req.ClientPlaybackContext.Deliveries = map[string]DeliveryCapabilityV3{DeliveryClassOriginalHTTPV3: direct, class: native}
+			result := planFileV3(req, file)
+			if result.Plan == nil || result.Plan.Delivery != tc.want || result.TranscodeAudio {
+				t.Fatalf("want %s with original audio, got %s", tc.want, ExplainPlannerResultV3(result))
+			}
+		})
 	}
 }
 

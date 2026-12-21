@@ -143,12 +143,16 @@ by `ref` in their `ui.card_overlays` document (see
 
 | Route                                       | Auth      | Purpose                                                                |
 | ------------------------------------------- | --------- | ---------------------------------------------------------------------- |
+| `GET /api/v2/admin/overlay-images`          | admin     | List uploaded images (`items`, `uploads_available`).                   |
 | `POST /api/v2/admin/overlay-images`         | admin     | Upload (multipart, fields `file` and `name`). `201` with the image.    |
 | `DELETE /api/v2/admin/overlay-images/{ref}` | admin     | Remove the image and delete its bytes. `204`; an unknown ref is `404`. |
 | `GET /api/v2/overlay-images/{ref}`          | public    | Serve the stored WebP. Content-addressed, so `immutable` cached.       |
 | `GET /api/v2/settings/overlay-config`       | signed in | Lists the library under `images`, with `image_uploads_available`.      |
 
-`file` accepts PNG, JPEG or WebP up to 4 MiB. The server re-encodes it to WebP,
+`file` accepts PNG, JPEG or WebP up to 4 MiB. Silo sniffs the multipart `file`
+part bytes, so CLI and scripting clients whose `file` part carries
+`application/octet-stream` succeed when the bytes are a valid PNG, JPEG or WebP
+(while unsupported formats such as GIF or SVG are refused). The server re-encodes it to WebP,
 keeping transparency, scaled down to fit 600×300 and never enlarged; `width` and
 `height` report the stored size. `ref` is the SHA-256 of the stored bytes plus
 `.webp`, so uploading the same image again keeps one entry and takes the new
@@ -164,12 +168,36 @@ Failure modes: `422 validation_failed` at `body.file` for a missing file, a
 content type outside the list, or bytes that are not a readable image, and at
 `body.name` for a missing or overlong name; `413 payload_too_large` past 4 MiB;
 `409 conflict` when the library is full; `409 capability_not_configured` when
-the server has no asset storage. Both routes are demo-restricted, and the
+the server has no asset storage. Mutations are demo-restricted, and the
 upload is `non_retryable`: a delayed retry can restore an image deleted in
 between.
 
 Image responses carry `X-Content-Type-Options: nosniff` and a sandboxing
 `Content-Security-Policy`, like branding assets.
+
+## Custom card overlays
+
+Administrators and scoped integrations (`admin:overlays` API key scope) manage
+server-defined custom card overlays under `/api/v2/admin/overlays` (see
+[card-overlays.md](architecture/card-overlays.md#custom-overlays)):
+
+| Route                                           | Auth  | Purpose                                                                                  |
+| ----------------------------------------------- | ----- | ---------------------------------------------------------------------------------------- |
+| `GET /api/v2/admin/overlays/capabilities`       | admin | Availability, limits, supported sources, label modes, and positions.                     |
+| `GET /api/v2/admin/overlays`                    | admin | List custom overlays; optional `?managed_by=<tool>` filter.                              |
+| `POST /api/v2/admin/overlays`                   | admin | Create a custom overlay (`201`, `Location`, strong `ETag`).                              |
+| `GET /api/v2/admin/overlays/{slug}`             | admin | Read one custom overlay, its membership status, and strong `ETag`.                                    |
+| `PUT /api/v2/admin/overlays/{slug}`             | admin | Idempotent declarative upsert by slug (`200`, strong `ETag`, optional `If-Match` / `If-None-Match`).  |
+| `PATCH /api/v2/admin/overlays/{slug}`           | admin | Guarded partial update (requires `If-Match`; `428`/`412` on missing or stale tag).       |
+| `DELETE /api/v2/admin/overlays/{slug}`          | admin | Guarded delete (requires `If-Match`; `204`).                                             |
+| `GET /api/v2/admin/overlays/{slug}/items`       | admin | Cursor-paginated item assignments for `items` overlays.                                  |
+| `PUT /api/v2/admin/overlays/{slug}/items`       | admin | Declarative diff-only replacement for `items` overlays (up to 20,000 entries, 4 MiB).    |
+| `PATCH /api/v2/admin/overlays/{slug}/items`     | admin | Incremental upsert/remove batch for `items` overlays (up to 1,000 upsert and remove entries combined). |
+
+Explicit item sync accepts `content_id`, `imdb_id`, `tvdb_id`, or `tmdb_id` +
+`type` (`movie` or `series`). Ambiguous external IDs and missing titles are
+reported in `unmatched_sample` without failing valid matches. All mutations are
+demo-restricted.
 
 ## Server status and restarts
 
@@ -411,7 +439,7 @@ freshness or worker protocol compatibility.
 | `healthy` | bool | Result of the last health check. |
 | `drain_requested` | bool | An administrator asked this transcode node to drain: it stays listed and health-checked, but new work goes to other nodes while its sessions finish. See [node drain](#node-drain). Always `false` on a proxy. |
 | `drain_state` | string | What the node reported on its last health check: `none`, `draining` (after a drain request or SIGTERM, while it finishes its work) or `drained` (nothing left; safe to stop). `none` for a proxy, a node that predates draining, and a node that did not answer. |
-| `key_issued` | bool | A node key has been issued to this transcode node. The key itself is shown only in the response that issues it. Always `false` on a proxy. See [node keys](#node-keys). |
+| `key_issued` | bool | A node key has been issued to this node. The key itself is shown only in the response that issues it. Neither a transcode node nor a proxy works without one. See [node keys](#node-keys). |
 | `deployment_managed` | bool | The API servers' deployment configuration (`SILO_TRANSCODE_NODES`) lists this transcode node and supplies its key. Key issue and delete refuse it with `409 node_deployment_managed`. See [node keys](#node-keys). |
 | `source_access` | string | How this transcode node reads source media: `local` through its own library mount at the API servers' paths, `core` over HTTP from the API servers. Omitted on a proxy. See [node source access](#node-source-access). |
 | `path_mappings` | object[] | Where this transcode node reads library folders it mounts at other paths than the API servers: `server_path` and `node_path` pairs. Omitted when it has none, and on a proxy. See [node path mappings](#node-path-mappings). |
@@ -432,7 +460,7 @@ freshness or worker protocol compatibility.
 | `download_artifact_max_bytes_override` | int64 | This node's own prepared-download budget in bytes; `0` means no budget. Omitted when the node uses `download.artifact_max_bytes`. |
 | `capability_drift` | string | Human-readable note describing how the node's hardware got worse at the last capability refetch. Omitted when the last refetch found no regression (see below). |
 | `capability_drift_baseline` | object | What that note is waiting on — `{"backends": ["nvenc"], "devices": [{"uuid": "GPU-8a7b…", "aliases": ["GPU-8a7b…", "0000:03:00.0", "/dev/dri/renderD128"]}]}`. Never present without `capability_drift`; absent with it only for a note written before this field existed (see below). Each device carries every stable name it answered to, so it is recognized if it returns renumbered; `uuid` is held apart because it is the only name that can prove a *different* card, a replacement in the same slot inheriting both the slot and the render path. Either key is omitted when empty. |
-| `network_access` | object | The node's last report about the network access provider plugins running beside it, keyed by provider slug — `{"tailscale": {"state": "connected", "origin": "https://proxy-1.tail1234.ts.net", "hostname": "proxy-1.tail1234.ts.net", "updated_at": "…"}}`. `state` is one of `disconnected`, `awaiting_authorization`, `connecting`, `connected`, `error`; `origin`, `hostname` and `updated_at` are omitted when the provider did not report them. Written by the same health check that writes `last_stats`, so it comes from the same check as `last_health_check`, and a check that carries no report clears it. Omitted when the node reports no providers. Only proxy nodes report it: clients never talk to transcode nodes. See [proxy origins by access path](#proxy-origins-by-access-path). |
+| `network_access` | object | The node's last report about the network access provider plugins running beside it, keyed by provider slug — `{"tailscale": {"state": "connected", "origin": "https://proxy-1.tail1234.ts.net", "hostname": "proxy-1.tail1234.ts.net", "updated_at": "…"}}`. `state` is one of `disconnected`, `awaiting_authorization`, `connecting`, `connected`, `error`; `origin`, `hostname` and `updated_at` are omitted when the provider did not report them. Written by the same health check that writes `last_stats`, so it comes from the same check as `last_health_check`, and a check that carries no report clears it. Omitted when the node reports no providers, which is always today: proxies run no provider, and clients never talk to transcode nodes. See [proxy origins by access path](#proxy-origins-by-access-path). |
 
 ### `GET /api/v2/admin/nodes/summary`
 
@@ -481,52 +509,28 @@ in on:
 
 - Default path: the proxy's `public_url` when set, otherwise its `url` — the
   behavior described under `public_url` above.
-- Provider path (for example a tailnet client): the `origin` that the same
-  provider reports on that proxy in `network_access`, and only while its
-  `state` is `connected`. A proxy without a connected origin for the client's
-  provider is excluded from proxy egress for that request *before* a route is
-  reserved, so the existing fallbacks apply unchanged: an API-relative stream
-  URL, and the API relaying the transcode node. A client on an overlay is never
-  handed a LAN origin it cannot open.
+- Provider path (for example a tailnet client): none. A proxy runs no
+  provider ([network access](architecture/network-access.md#proxy-nodes)), so
+  it has no origin on an overlay, and every proxy is excluded from proxy egress
+  for that request *before* a route is reserved. The existing fallbacks apply
+  unchanged: an API-relative stream URL, and the API relaying the transcode
+  node. A client on an overlay is never handed a LAN origin it cannot open.
 
 Routing policies interact with this the way they interact with any pool
-shortage. Under `prefer_proxy` a provider-path request with no reachable proxy
-falls back to API egress; under `proxy_only` it fails with the existing
-`route_capacity_unavailable` outcome until a proxy enrolls with that provider.
-Downloads served through `/downloads/{id}/file-proxy` and
-`/direct-download-proxy` follow the same rule: the `Location` names the
-provider origin, or the file is served from the API server when the planned
-proxy has none. The Jellyfin-compatible playback redirects use the same
-accessor.
+shortage. Under `prefer_proxy` a provider-path request falls back to API
+egress; under `proxy_only` it fails with the existing
+`route_capacity_unavailable` outcome. Downloads served through
+`/downloads/{id}/file-proxy` and `/direct-download-proxy` follow the same rule:
+on a provider path the file is served from the API server. The
+Jellyfin-compatible playback redirects use the same accessor.
 
-A transcode node needs no matching: its key (`SILO_NODE_KEY`) names its row,
-and the API serves it that row's overrides already applied in its
-configuration document (`GET /api/internal/nodes/self/config`), at its
+A node needs no matching: its key (`SILO_NODE_KEY`) names its row, and the
+API serves a transcode node or proxy that row's overrides already applied in
+its configuration document (`GET /api/internal/nodes/self/config`), at its
 30-second poll and at once after an admin change to the row.
 
-A proxy finds its own row by URL first: `SILO_NODE_URL` (or the older
-`NODE_URL`) on the proxy is matched against `stream_nodes.url`, ignoring a
-trailing slash on either side. A proxy refuses to start without either: a URL guessed from its listen port could
-match a different machine's row and adopt its policy.
-
-If the URL does not match, the node falls back to `SILO_NODE_NAME` (or
-`NODE_NAME`) against the registered name. This covers split-horizon topologies where `stream_nodes.url`
-was registered as a public address the node's own `NODE_URL` never equals —
-with `public_url` carrying the client-facing address, `url` can simply be the
-node's internal address and match `NODE_URL` directly, which is the
-recommended shape. `name`
-carries no unique constraint, so an ambiguous match — more than one row
-sharing that name — identifies nothing and adopts neither row's overrides;
-registered names should be unique per node, and `NODE_NAME` should equal the
-registered name. A node whose row *stops* matching — renaming it in the admin
-form while the worker's `NODE_NAME` still holds the old value — keeps the last
-overrides it read rather than reverting to the cluster settings, since the API
-goes on dispatching that row's backend and a row that has gone is not evidence
-an operator cleared the override. Fix the mismatch: the node adopts whatever it
-finds on its next poll.
-
-A proxy overlays its row onto the cluster-wide playback settings on every
-config reload, and a transcode node receives them overlaid, so the override is what that node probes with, advertises in
+A node receives its row's overrides overlaid onto the cluster-wide playback
+settings, so the override is what that node probes with, advertises in
 `capabilities.resolved`, and falls back to when a start request names no
 backend. The API dispatches remote transcodes with the node's
 `hw_accel_override` in preference to its own cluster setting, so the request
@@ -574,9 +578,11 @@ deleting and issuing a key are unaffected. `GET /admin/nodes/capabilities`
 reports `env_declarations`. Writing `env_managed` alone is not a configuration
 change: it moves neither the node's ETag nor the pool generation.
 
-A proxy declares once per start; a transcode node declares at startup and
-again every minute while it runs, so a row or lock changed behind its back is
-put back (`nodedeclare`, `nodepool.Declare`). An unset or blank variable
+A node declares at startup and again every minute while it runs
+(`nodedeclare`, `nodepool.Declare`). A transcode node's declaration puts back
+a row or lock changed behind its back; a proxy's only lowers its caps and
+locks nothing
+([what a proxy key allows](architecture/proxy-nodes.md#what-a-proxy-key-allows)). An unset or blank variable
 declares nothing and leaves that field to the administrator, so removing a
 variable unlocks its field at the next start.
 Values follow the update body: `0` for a cap is unlimited, `0` for the
@@ -585,10 +591,10 @@ refuses to start on a bad one, naming the variable.
 
 | Field | Proxy | Transcode node |
 |---|---|---|
-| `name` | — (identity, set at self-registration) | `SILO_NODE_NAME` |
-| `url` | — (identity, set at self-registration) | `SILO_NODE_URL` |
-| `public_url` | `SILO_NODE_PUBLIC_URL` | — |
-| `group` | `SILO_NODE_GROUP` | `SILO_NODE_GROUP` |
+| `name` | — (set by the administrator) | `SILO_NODE_NAME` |
+| `url` | — (set by the administrator) | `SILO_NODE_URL` |
+| `public_url` | — (set by the administrator) | — |
+| `group` | — (set by the administrator) | `SILO_NODE_GROUP` |
 | `max_jobs` | `SILO_NODE_MAX_STREAMS` | `SILO_NODE_MAX_TRANSCODES` |
 | `max_bandwidth_kbps` | `SILO_NODE_MAX_BANDWIDTH_KBPS` | — |
 | `source_access` | — | `SILO_NODE_SOURCE_ACCESS` |
@@ -597,22 +603,10 @@ refuses to start on a bad one, naming the variable.
 | `download_artifact_dir_override` | — | `SILO_NODE_DOWNLOAD_ARTIFACT_DIR` |
 | `download_artifact_max_bytes_override` | — | `SILO_NODE_DOWNLOAD_ARTIFACT_MAX_BYTES` |
 
-A proxy writes its declaration to the database before its configuration
-watcher first reads its row (`declareProxyNode` in `cmd/silo`), then publishes
-`node_pool_changed`. It finds its row as the watcher does, by
-`SILO_NODE_URL` (or `NODE_URL`) and then by `SILO_NODE_NAME` (or `NODE_NAME`)
-when exactly one row has that name. With neither name variable set it uses the
-watcher's fallback name `proxy`, unless it registers itself: an unnamed proxy
-with `SILO_NODE_REGISTER=true` is found by URL only, so several of them each
-get their own row. A proxy that matches no row starts as it
-always has when it declares nothing, and refuses to start when it declares
-something. With `SILO_NODE_REGISTER=true` it registers itself instead: a new
-enabled proxy row at its URL, named by its name variable or, with none set, by
-the URL's host. Registration is opt-in because a proxy can match no row and
-still have one, registered at an address clients reach it by; a second row at
-`SILO_NODE_URL` would hand clients an address they cannot reach. A match on a
-row that is not a proxy refuses
-startup when the proxy declares anything and is only logged when it does not.
+A proxy declares its two caps through the core
+(`PUT /api/internal/nodes/self/registration`), signed with its node key. An
+administrator creates its row and sets its URL, public URL and group; the
+proxy never creates or finds a row by itself.
 A transcode node declares through the core; see
 [transcode nodes](architecture/transcode-nodes.md#registration). A transcode
 node also enforces the values it acts on itself, its job cap, acceleration,
@@ -620,17 +614,11 @@ device, source access and prepared-download directory and budget, whatever
 its row says; its group, name and URL are placement and identity on the main
 server's side and hold only through the row. See
 [what the node enforces](architecture/transcode-nodes.md#what-the-node-enforces).
-A proxy reads its row from the database the main server owns, so it is run
-by the same operator and enforces nothing beyond its row.
 
 Upgrade order: the main server first, since its migration adds the column.
-Proxies read node rows with it, so they follow the main server. A proxy that
-starts while the column is still missing (its main server is migrating beside
-it) starts without its declaration and applies it every 30 seconds until the
-column exists. Transcode
-nodes can go before or after: against an older main server a node that
-declares something logs a warning, starts on its row as it is, and offers the
-declaration again every 30 seconds until the main server takes it.
+Against an older main server a node that declares something logs a warning,
+starts on its row as it is, and offers the declaration again every 30 seconds
+until the main server takes it.
 
 ### `last_stats`
 
@@ -1253,19 +1241,30 @@ served. The web nodes page shows `Draining · N transcodes left` and then
 ## Node keys
 
 `POST /api/v2/admin/nodes/{id}/key` (`issueAdminNodeKey`) issues a transcode
-node its own key and returns it once: `201 {"node_key": "snk1_<id>_<random>"}`
+node or a proxy its own key and returns it once: `201 {"node_key": "snk1_<id>_<random>"}`
 with `Cache-Control: no-store`. The key is never returned again; the node row
 only reports `key_issued`. Every call rotates: the previous key is gone from
 this server's credential registry before the response, and from the other API
-servers and proxies once `node_pool_changed` reaches them (within a minute
-without it). The node's running streams fail until it restarts with the new
-key, so drain it first. A disabled node can take a key. The operation requires an acting
+servers once `node_pool_changed` reaches them (within a minute without it).
+A node keeps the key it was started with, so it needs a restart with the new
+one. A transcode node's running streams fail until then, so drain it first. A disabled node can take a key. The operation requires an acting
 administrator, rejects demo mode, takes no body and is non_retryable: after a
-lost response, issue again rather than replaying. A proxy node returns 409 (a
-proxy takes no key), a missing node 404, a server without the data cipher 503,
+lost response, issue again rather than replaying. A missing node returns 404,
+a server without the data cipher 503,
 invalid IDs 422, and repository failures a private 500 problem. A node with
 `deployment_managed` returns `409 node_deployment_managed`: its key comes from
 the API servers' deployment configuration.
+
+A proxy cannot start without its key (`SILO_NODE_KEY`), so issuing one is
+part of setting a proxy up. No operation takes a key off a node again
+(deleting the row and creating the node anew does). A proxy binary from
+before proxies worked from their keys is reported unhealthy, with the reason
+`node_key_unsupported` in the server log, and a proxy whose stored key the
+server cannot decrypt (after a `SECRET_KEY` change) with `node_key_unreadable`
+until it is issued a new key. Rotating a proxy's key ends the media URLs
+clients hold for that proxy, and the proxy takes no placements until it is
+restarted with the new key. See
+[proxy keys](architecture/proxy-nodes.md#rotation).
 
 The key is stored encrypted in `stream_nodes.node_key_ciphertext` (see
 [secret encryption](architecture/secret-encryption.md)). It is a credential, not
@@ -2584,7 +2583,8 @@ window. The implementation and its edge cases are documented in
   whether Insights and its long-term per-node egress archive are configured (`available`,
   `node_egress_daily`), the Titles reads (`titles`), the `profile_id` filter
   (`profile_filter`), the Library read (`library`), the breakdown fields listed below
-  (`breakdowns`), the AI usage read (`ai_usage`), and the Problems read (`problems`).
+  (`breakdowns`), the AI usage read (`ai_usage`), the Problems read (`problems`) and the
+  paginated Problems read (`problems_page`).
 - `GET /api/v2/admin/insights/activity` (`getAdminInsightsActivity`) accepts optional
   `library_id`, `user_id` and `profile_id` filters and returns window totals (`plays`,
   `sessions`, completion and play-method counts over plays), auto-bucketed local-timezone
@@ -2682,9 +2682,11 @@ window. The implementation and its edge cases are documented in
   It accepts the shared window filters and `client_name`, `device_platform`, `device_model`
   (take a group row's `key`), `play_method` and `adaptation_reason` (match the plan that
   carries the evidence: the stalled plan for heavy buffering, the failed plan for a failed
-  start, any plan otherwise; refused starts are left out when either is set), and `group_by`
-  (`client`, the default, `platform`, `device`, `play_method` or `adaptation_reason`; the last
-  two count a session under each group one of its plans belongs to and show no refused starts).
+  start, any plan otherwise), and `group_by` (`client` by default, `platform`, `device`,
+  `play_method` or `adaptation_reason`). Filtering by play method or adaptation reason
+  excludes refused starts from the entire report. Grouping by either counts a session under
+  each group one of its plans belongs to and excludes refusals only from the group counts.
+  The totals, refusal list and paginated report's timeline still include them.
   Each row in `playback_plan_outcomes` combines the server's route snapshots at start and
   replan with the app's reports for that session and plan. The server keeps one row per
   refused start in `playback_start_refusals` for 90 days. Each session starts, fails to start, ends before a picture, or has no data,
@@ -2704,18 +2706,72 @@ window. The implementation and its edge cases are documented in
   diagnostic is counted as `unverified_web_sessions` and leaves its numbers out. Refused starts
   are `fault` (counted in `totals.problems`), `not_supported` (a route the client or file
   cannot take, counted beside it, with `not_supported_reasons` naming each reason and its
-  clients) or `policy` (a limit or setting the admin chose, shown in `refusals` only); a reason
+  clients) or `policy` (a limit or setting the admin chose, excluded from `totals.problems`); a reason
   the server does not list is a fault. A 4K transcode blocked by policy counts as
   `policy` even when its code is `no_alternate_version`. Refusals cover saved native
   start decisions. They exclude preflight errors, dependency outages returned as 503,
   and Jellyfin playback negotiation. The read excludes refusals older than 90 days
   even before cleanup runs. `totals.problems` is `failed_starts` +
   `heavy_buffering` + `refused_starts.fault`. `coverage.reports_since` is when the oldest stored
-  plan row was created. `groups` holds at most 200 rows,
-  and `problems` and `refusals` the newest 100. Each refusal group counts starts with the same
-  viewer, profile, title, reason, kind, client, platform and device model.
-  A preset range with no client, platform, device,
-  method or reason filter is cached like the other reads.
+  plan row was created. The original read returns up to 200 groups, the newest 100 sessions
+  and the newest 100 refusal groups.
+- `GET /api/v2/admin/insights/problems/page` (`getAdminInsightsProblemsPage`) accepts the same
+  window, filters and grouping as the original read. It adds independent pagination and kind
+  filters, row totals and a `timeline` of nonempty dates in `tz`, oldest first. The
+  Insights capability document advertises it as `problems_page`; servers without that
+  member serve only the original read.
+  Each day counts sessions by start date and refused attempts by refusal date. The timeline
+  counts each attempt separately, even when the table combines several into one row.
+
+  Each list has its own cursor. Omit a list's cursor to read its first page. When
+  `has_more` is true, pass that list's `next_cursor` as its cursor parameter to advance.
+  Keep the other lists' current request cursors unchanged. All three limits default to 50.
+
+  | List | Cursor parameter | Response page | Limit | Maximum |
+  | --- | --- | --- | --- | --- |
+  | Groups | `groups_cursor` | `groups_page` | `groups_limit` | 200 |
+  | Recent problems | `problems_cursor` | `problems_page` | `problems_limit` | 100 |
+  | Refused starts | `refusals_cursor` | `refusals_page` | `refusals_limit` | 100 |
+
+  Groups sort by session count descending, then group key ascending. Recent sessions
+  sort by start time and session ID, both descending. Refusal groups sort by most recent
+  attempt time and then highest attempt ID, both descending. These tiebreakers keep
+  rows with equal counts or timestamps distinct when continuing a list.
+
+  The web admin requests `include_total=true` to show the matching row range in each
+  footer. This returns `groups_total`, `problems_total` and `refusals_total` along with
+  `groups_before`, `problems_before` and `refusals_before`. Each `*_before` counts the
+  matching rows up to and including the cursor boundary in the current read. It is zero
+  on the first page. Adding the number of returned rows gives the last displayed row
+  number even if earlier records expired. These counts are response metadata only.
+  Omit `include_total` to leave out all six counts. Summary counts and the timeline
+  always cover the report window.
+
+  The response's `as_of` is the report cutoff. Each cursor carries that cutoff so later
+  pages exclude newer session endings and refusal attempts. Cursors in one request must
+  share a cutoff. Omit all three to start a new report. Late reports, corrections and
+  retention can still change rows and counts. This read requires an IANA zone for `tz`
+  and rejects the server-local alias `Local` with `422`, because PostgreSQL buckets its
+  timeline. The original read still accepts `Local`.
+
+  Cursors are bound to the caller, list, report filters, grouping, sort, list size and
+  that list's kind filter. Changing a list's size or kind resets only that list.
+  A malformed, tampered or mismatched cursor returns `400 invalid_cursor`.
+
+  For a preset range without list or drill-down filters, the first page shares one cache
+  entry across page sizes for the same scope and grouping. The original read has its own
+  entry. Requests with a cursor bypass the cache.
+
+  `problem_kind` accepts `failed_start`, `heavy_buffering`, `ended_before_picture` or
+  `problems`. `refusal_kind` accepts `fault`, `not_supported` or `policy`.
+
+  `problem_kind=problems` includes failed starts and heavy buffering together. It excludes
+  sessions that ended before a picture. Server faults contribute to `totals.problems` and
+  appear separately in `refusals`.
+
+  Each kind filter affects only its own list and row count. The other lists, timeline,
+  coverage and summary totals retain the full scope. Each refusal group counts starts with
+  the same viewer, profile, title, reason, kind, client, platform and device model.
 
 The dashboard's Top Titles and Most active profiles widgets read `getAdminInsightsTitles` and
 `top_profiles`, so they count plays the same way as the Titles and People tabs. The older
@@ -3235,9 +3291,18 @@ terminate, or the stop fallback above, does to it depends on the play's stream
   are then refused, with `404`, or with `401` when the request carries only its
   `PlaySessionId`, which the retired row no longer authenticates. Its progress
   reports answer `204` and no longer start the session again.
-- **Direct play**: not ended by this path. The row stays, and the client's next
-  request rebuilds the session under the same ID, as before. Only the stream
-  deny marker refuses it, on a proxy node.
+- **Direct play**: the row stays, and the stream deny marker of the play's
+  upstream session ends the play. The response already being written is
+  broken off at once on the API server that writes the marker, within about
+  two seconds on any other API server, and on a proxy node at its next
+  revocation sync; the play's next stream
+  request is refused with `410`, by a proxy node and by the API server alike:
+  the API checks the marker before it would rebuild the session under the same
+  ID. The client plays the item again by starting a new play. A client whose
+  stream requests name no play is matched to the ended one, and stays refused
+  until it reports the play stopped or the play's row expires. This is for a
+  play an administrator ended: a play whose session only expired is retired,
+  and its next request starts a new play.
 
 With several API replicas, a terminate that reaches a replica without the
 session succeeds when it retired a transcode or remux play. The replica holding
@@ -3851,11 +3916,12 @@ separate. There is no revision precondition or replay identity. Reload and recon
 uncertain persistence before another explicit submission.
 
 debounce_seconds is the window in which autoscan drops repeat reports of a path.
-A report is dropped only when the same reported path in the same library was
-claimed within the window and still looks as it did at that claim: still missing,
-or a regular file with the same size and the same modification time to the
-microsecond. A deleted file, or one whose size or modification time changed,
-queues a scan. A same-size replacement that keeps the modification time is
+Autoscan drops a repeat only after it has queued a scan for the same path in
+the same library. If a node stops before queuing the scan, another node can
+process the repeat after a short wait. Two reports match if both observe a
+missing path or both observe a regular file with the same size and modification
+time to the microsecond. A deleted file, or one whose size or modification
+time changed, queues a scan. A same-size replacement that keeps the modification time is
 dropped too, as is a rewrite that keeps the size and the modification time
 within the microsecond, or that a network mount's attribute cache hides.
 Reports of existing directories are never dropped. Repeats do not extend the
@@ -4330,11 +4396,11 @@ identifies the acting administrator. Actor filters use
 | `user.device_sign_in_preapproved` | `preapproveDeviceLogin` | `device_login_request_id`, `device_name` and `expires_at` (after); never the device code or binding |
 | `user.login_sessions_revoked` | `deleteAdminUserLoginSessions` | `revoked_login_sessions` count; recorded when the call ended any login session or Audiobookshelf, Jellyfin-compatible or device sign-in |
 | `api_key.created`, `api_key.updated`, `api_key.deleted` | `createAdminAPIKey`, `updateAdminAPIKeyTier`, `deleteAdminAPIKey`, `createPersonalAPIKey`, `revokePersonalAPIKey` | `user_id` (owner), `label`, `rate_tier`, `scopes` (an empty list is an unscoped key with its owner's full access) |
-| `profile.created`, `profile.updated`, `profile.deleted` | `createProfile`, `updateProfile`, `deleteProfile`, `putProfileSet` (one row per profile the set creates, changes or removes) | `name`, `is_child`, `is_primary`, `max_content_rating`, `max_advisory_age`, `require_advisory_age`, `requests_blocked`, `library_restrictions_enabled`, `allowed_library_ids`, `max_playback_quality`, `pin` |
+| `profile.created`, `profile.updated`, `profile.deleted` | `createProfile`, `updateProfile`, `deleteProfile`, `putProfileSet` (one row per profile the set creates, changes or removes) | `name`, `is_child`, `is_primary`, `max_content_rating`, `max_advisory_age`, `require_advisory_age`, `requests_blocked`, `excluded_tags`, `library_restrictions_enabled`, `allowed_library_ids`, `max_playback_quality`, `pin` |
 | `profile.override_cleared` | `clearAdminUserProfileOverride` | `override`: the cleared field (before). A clear that writes back `name`, `is_child`, `max_content_rating`, `max_advisory_age`, `require_advisory_age`, `requests_blocked` or the PIN (its removal) also records `profile.updated` with that change; a clear of the picture or of a setting records no `profile.updated` row, since neither is among the profile's audited fields and a row with no change is not written |
 | `profile.hidden_cleared` | `clearAdminUserHiddenProfile` | `sync_id` (before). The removed profile has no ID on this server, so `target_id` is its `sync_id` |
 | `profile.edit_dismissed` | `dismissAdminUserSettledProfileEdit` | `settled_edit`: the field whose settled record was dismissed (before) |
-| `profile.updated` | `allowTitle`, `disallowTitle`, `allowCollection`, `disallowCollection`, `allowServerCollection`, `disallowServerCollection`, `allowCollectionTitles`; target is the profile the allowance is for | `allowed_title`, `allowed_collection`, or `allowed_server_collection` (the item or collection ID, after when allowed, before when removed); `allowed_titles_added` count for a copy |
+| `profile.updated` | `allowTitle`, `disallowTitle`, `patchAllowedTitles`, `allowCollection`, `disallowCollection`, `allowServerCollection`, `disallowServerCollection`, `allowCollectionTitles`; target is the profile the allowance is for | `allowed_title`, `allowed_collection`, or `allowed_server_collection` (the item or collection ID, after when allowed, before when removed); `allowed_titles_added` count for a copy; `allowed_titles_added` / `allowed_titles_removed` counts for a batch patch |
 | `direct_connection.enrolled` | `enrollDirectConnectionDevice`; target is the device ID; recorded for the first enrollment of a node key for a device (a key replacement included), not for a renewal of the same key | `device_id`, `node_key` (after); never the signaling ticket |
 
 `changes` lists changed allowlisted fields. `before` and `after` are optional

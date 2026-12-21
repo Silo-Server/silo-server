@@ -2,7 +2,9 @@ package apiv2
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 
@@ -26,8 +28,21 @@ type AdminInsightsProblemsInput struct {
 	DeviceModel      string `query:"device_model" maxLength:"1024" doc:"Restrict to sessions with a plan reported by this device model, as a group row names it"`
 	PlayMethod       string `query:"play_method" enum:"direct,remux,transcode" doc:"Restrict to the plan that carries the evidence being counted: the stalled plan for heavy buffering, the failed plan for a failed start, any plan otherwise. Leaves refused starts out"`
 	AdaptationReason string `query:"adaptation_reason" maxLength:"128" doc:"Restrict to plans adapted for this reason, matched like play_method. Leaves refused starts out"`
-	GroupBy          string `query:"group_by" enum:"client,platform,device,play_method,adaptation_reason" default:"client" doc:"Group rows by client name, device platform, device model, play method or adaptation reason. With play_method or adaptation_reason a session counts under each group one of its plans belongs to, so rows can add up to more than the totals, and no refused starts are shown. Those groups hold the keys unknown (the route was not recorded) and, for adaptation_reason, none (the plan was not adapted)"`
+	GroupBy          string `query:"group_by" enum:"client,platform,device,play_method,adaptation_reason" default:"client" doc:"Group rows by client name, device platform, device model, play method or adaptation reason. With play_method or adaptation_reason a session counts under each group one of its plans belongs to, so rows can add up to more than the totals. These two groupings exclude refused starts from the group rows only. Those groups hold the keys unknown (the route was not recorded) and, for adaptation_reason, none (the plan was not adapted)"`
 	Refresh          bool   `query:"refresh" default:"false" doc:"Invalidate cached insights aggregates before reading; ignored for scoped API keys"`
+}
+
+type AdminInsightsProblemsPageInput struct {
+	AdminInsightsProblemsInput
+	IncludeTotal   bool   `query:"include_total" doc:"Return exact matching row counts and counts before each page for all three lists"`
+	GroupsLimit    int    `query:"groups_limit" minimum:"1" maximum:"200" default:"50" doc:"Page size for groups"`
+	GroupsCursor   string `query:"groups_cursor" maxLength:"8192" doc:"Opaque continuation from groups_page.next_cursor. Combine only cursors from the same report cutoff."`
+	ProblemsLimit  int    `query:"problems_limit" minimum:"1" maximum:"100" default:"50" doc:"Page size for problems"`
+	ProblemsCursor string `query:"problems_cursor" maxLength:"8192" doc:"Opaque continuation from problems_page.next_cursor. Combine only cursors from the same report cutoff."`
+	RefusalsLimit  int    `query:"refusals_limit" minimum:"1" maximum:"100" default:"50" doc:"Page size for refusals"`
+	RefusalsCursor string `query:"refusals_cursor" maxLength:"8192" doc:"Opaque continuation from refusals_page.next_cursor. Combine only cursors from the same report cutoff."`
+	ProblemKind    string `query:"problem_kind" enum:"failed_start,heavy_buffering,ended_before_picture,problems" doc:"Filter only the problems list and problems_total. Use problems for failed starts and heavy buffering together."`
+	RefusalKind    string `query:"refusal_kind" enum:"fault,not_supported,policy" doc:"Filter only the refusals list and refusals_total"`
 }
 
 type AdminInsightsProblemsCoverage struct {
@@ -115,7 +130,18 @@ type AdminInsightsProblemRefusal struct {
 	DeviceModel    string  `json:"device_model"`
 }
 
-type AdminInsightsProblems struct {
+type AdminInsightsProblemsDay struct {
+	Date               string `json:"date" format:"date" doc:"Calendar date in the requested time zone"`
+	FailedStarts       int64  `json:"failed_starts"`
+	HeavyBuffering     int64  `json:"heavy_buffering"`
+	EndedBeforePicture int64  `json:"ended_before_picture"`
+	Fault              int64  `json:"fault"`
+	NotSupported       int64  `json:"not_supported"`
+	Policy             int64  `json:"policy"`
+}
+
+// AdminInsightsProblemsSummary is what both Problems reads report for the whole window.
+type AdminInsightsProblemsSummary struct {
 	From                Instant                           `json:"from"`
 	To                  Instant                           `json:"to"`
 	TZ                  string                            `json:"tz"`
@@ -123,69 +149,249 @@ type AdminInsightsProblems struct {
 	Totals              AdminInsightsProblemsTotals       `json:"totals"`
 	NotSupportedReasons []AdminInsightsNotSupportedReason `json:"not_supported_reasons" doc:"Each not-supported refusal reason in the window, most frequent first"`
 	GroupBy             string                            `json:"group_by" enum:"client,platform,device,play_method,adaptation_reason"`
-	Groups              []AdminInsightsProblemsGroup      `json:"groups" doc:"Most sessions first, at most 200"`
-	GroupsTruncated     bool                              `json:"groups_truncated" doc:"More than 200 groups matched; groups holds the 200 with the most sessions"`
-	Problems            []AdminInsightsProblemSession     `json:"problems" doc:"The newest 100 sessions that failed to start, ended before a picture or buffered heavily, newest first"`
-	ProblemsTruncated   bool                              `json:"problems_truncated" doc:"More than 100 problems matched; problems holds the newest 100"`
-	Refusals            []AdminInsightsProblemRefusal     `json:"refusals" doc:"The newest 100 refusal groups of every kind, newest first"`
-	RefusalsTruncated   bool                              `json:"refusals_truncated" doc:"More than 100 refusal groups matched; refusals holds the newest 100"`
+}
+
+type AdminInsightsProblemsPage struct {
+	AdminInsightsProblemsSummary
+	AsOf           Instant                       `json:"as_of" doc:"UTC cutoff for the report. Each continuation cursor carries this instant."`
+	Timeline       []AdminInsightsProblemsDay    `json:"timeline" doc:"Sessions and individual refused attempts per local day across the full window, oldest first. Empty dates are omitted. List filters and pagination do not affect these counts."`
+	Groups         []AdminInsightsProblemsGroup  `json:"groups" doc:"This page of groups, most sessions first"`
+	GroupsPage     PageInfo                      `json:"groups_page"`
+	GroupsTotal    *int64                        `json:"groups_total,omitempty" doc:"Number of matching groups before pagination"`
+	GroupsBefore   *int64                        `json:"groups_before,omitempty" doc:"Number of matching groups preceding this page in the current report"`
+	Problems       []AdminInsightsProblemSession `json:"problems" doc:"This page of sessions that failed to start, ended before a picture or buffered heavily, newest first"`
+	ProblemsPage   PageInfo                      `json:"problems_page"`
+	ProblemsTotal  *int64                        `json:"problems_total,omitempty" doc:"Number of matching sessions after problem_kind and before pagination"`
+	ProblemsBefore *int64                        `json:"problems_before,omitempty" doc:"Number of matching sessions preceding this page in the current report"`
+	Refusals       []AdminInsightsProblemRefusal `json:"refusals" doc:"This page of refusal groups, newest first"`
+	RefusalsPage   PageInfo                      `json:"refusals_page"`
+	RefusalsTotal  *int64                        `json:"refusals_total,omitempty" doc:"Number of refusal groups after refusal_kind and before pagination"`
+	RefusalsBefore *int64                        `json:"refusals_before,omitempty" doc:"Number of matching refusal groups preceding this page in the current report"`
+}
+
+type AdminInsightsProblems struct {
+	AdminInsightsProblemsSummary
+	Groups            []AdminInsightsProblemsGroup  `json:"groups" doc:"Most sessions first, at most 200"`
+	GroupsTruncated   bool                          `json:"groups_truncated" doc:"More than 200 groups matched; groups holds the 200 with the most sessions"`
+	Problems          []AdminInsightsProblemSession `json:"problems" doc:"The newest 100 sessions that failed to start, ended before a picture or buffered heavily, newest first"`
+	ProblemsTruncated bool                          `json:"problems_truncated" doc:"More than 100 problems matched; problems holds the newest 100"`
+	Refusals          []AdminInsightsProblemRefusal `json:"refusals" doc:"The newest 100 refusal groups of every kind, newest first"`
+	RefusalsTruncated bool                          `json:"refusals_truncated" doc:"More than 100 refusal groups matched; refusals holds the newest 100"`
 }
 
 type AdminInsightsProblemsOutput struct {
 	Body AdminInsightsProblems
 }
 
+type AdminInsightsProblemsPageOutput struct {
+	Body AdminInsightsProblemsPage
+}
+
 func registerAdminInsightsProblems(reg *Registry) {
 	Register(reg, insightsOp("problems", "getAdminInsightsProblems", "Read closed playback sessions that failed to start, ended before a picture or buffered heavily, and the starts the server refused, grouped by client, platform, device, play method or adaptation reason."), func(ctx context.Context, in *AdminInsightsProblemsInput) (*AdminInsightsProblemsOutput, error) {
-		if reg.deps.AdminInsights == nil {
-			return nil, unavailable("insights")
-		}
-		q, p := insightsWindowQueryOf(in.Range, in.FromDate, in.ToDate, in.TZ, in.LibraryID, in.UserID, in.ProfileID)
-		if p != nil {
-			return nil, p
-		}
-		res, err := reg.deps.AdminInsights.ReadAdminInsightsProblems(ctx, handlers.AdminInsightsProblemsQuery{
-			AdminInsightsWindowQuery: q,
-			ClientName:               strings.TrimSpace(in.ClientName), DevicePlatform: strings.TrimSpace(in.DevicePlatform),
-			DeviceModel: strings.TrimSpace(in.DeviceModel), PlayMethod: in.PlayMethod,
-			AdaptationReason: strings.TrimSpace(in.AdaptationReason), GroupBy: in.GroupBy,
-		}, cacheRefresh(ctx, in.Refresh))
-		if errors.Is(err, handlers.ErrInvalidInsightsQuery) {
-			// Only the time zone and custom window can fail after schema and scope validation.
-			if _, zoneErr := time.LoadLocation(strings.TrimSpace(q.TZ)); zoneErr != nil {
-				return nil, validationProblem("query.tz", codeInvalid, "Expected an IANA time zone.")
-			}
-			return nil, validationProblem("query.range", codeInvalid, "Invalid Insights date range.")
-		}
-		if err != nil || res == nil {
-			return nil, adminInsightsProblem(err)
+		res, err := readInsightsProblems(ctx, reg, &AdminInsightsProblemsPageInput{AdminInsightsProblemsInput: *in}, nil)
+		if err != nil {
+			return nil, err
 		}
 		return &AdminInsightsProblemsOutput{Body: adminInsightsProblemsOf(res)}, nil
 	})
+	cursors := NewCursors(reg.deps.CursorSecret)
+	Register(reg, insightsOp("problems/page", "getAdminInsightsProblemsPage", "Read individual pages of playback problems, groups and refused starts alongside daily counts for the full window."), func(ctx context.Context, in *AdminInsightsProblemsPageInput) (*AdminInsightsProblemsPageOutput, error) {
+		pages := problemsPaging(ctx, cursors, in)
+		res, err := readInsightsProblems(ctx, reg, in, &pages)
+		if err != nil {
+			return nil, err
+		}
+		lists := adminInsightsProblemsOf(res)
+		body := AdminInsightsProblemsPage{
+			AdminInsightsProblemsSummary: lists.AdminInsightsProblemsSummary,
+			AsOf:                         NewInstant(res.AsOf),
+			Timeline:                     make([]AdminInsightsProblemsDay, len(res.Timeline)),
+			Groups:                       lists.Groups,
+			Problems:                     lists.Problems,
+			Refusals:                     lists.Refusals,
+		}
+		if in.IncludeTotal {
+			body.GroupsBefore, body.ProblemsBefore, body.RefusalsBefore = &res.GroupsBefore, &res.ProblemsBefore, &res.RefusalsBefore
+			body.GroupsTotal, body.ProblemsTotal, body.RefusalsTotal = &res.GroupsTotal, &res.ProblemsTotal, &res.RefusalsTotal
+		}
+		if res.GroupsTruncated {
+			last := res.Groups[len(res.Groups)-1]
+			body.GroupsPage, err = pages.next(pages.groups, res.AsOf, handlers.InsightsGroupPosition{Sessions: last.Sessions, Key: last.Key})
+			if err != nil {
+				return nil, err
+			}
+		}
+		if res.ProblemsTruncated {
+			last := res.Problems[len(res.Problems)-1]
+			body.ProblemsPage, err = pages.next(pages.problems, res.AsOf, handlers.InsightsProblemPosition{StartedAt: last.StartedAt, SessionID: last.SessionID})
+			if err != nil {
+				return nil, err
+			}
+		}
+		if res.RefusalsTruncated {
+			last := res.Refusals[len(res.Refusals)-1]
+			body.RefusalsPage, err = pages.next(pages.refusals, res.AsOf, handlers.InsightsRefusalPosition{LastAt: last.LastAt, ID: last.ID})
+			if err != nil {
+				return nil, err
+			}
+		}
+		for i, day := range res.Timeline {
+			body.Timeline[i] = AdminInsightsProblemsDay(day)
+		}
+		return &AdminInsightsProblemsPageOutput{Body: body}, nil
+	})
+}
+
+// Bind only the filters and limit that affect each list. Paging one list
+// must not invalidate cursors when another list changes size or kind.
+type problemsCursors struct {
+	signer                     *Cursors
+	groups, problems, refusals CursorScope
+}
+
+func problemsPaging(ctx context.Context, c *Cursors, in *AdminInsightsProblemsPageInput) problemsCursors {
+	shared := in.AdminInsightsProblemsInput
+	shared.Refresh = false
+	security := strconv.Itoa(claimsFrom(ctx).UserID) + "/" + profileFrom(ctx) + "/" + viewerScopeDigest(ctx)
+	scope := func(sort, tie, kind string, limit int) CursorScope {
+		filter, _ := json.Marshal(struct {
+			AdminInsightsProblemsInput
+			Kind  string
+			Limit int
+		}{shared, kind, limit})
+		return CursorScope{OperationID: "getAdminInsightsProblemsPage", Security: security, Filter: string(filter), Sort: sort, Tiebreaker: tie}
+	}
+	return problemsCursors{
+		signer:   c,
+		groups:   scope("sessions_desc", "group_key", "", in.GroupsLimit),
+		problems: scope("started_at_desc", "session_id_desc", in.ProblemKind, in.ProblemsLimit),
+		refusals: scope("last_at_desc", "max_id_desc", in.RefusalKind, in.RefusalsLimit),
+	}
+}
+
+// Group keys can identify devices. Seal the position before signing it.
+type problemsContinuation struct {
+	AsOf     time.Time
+	Position string
+}
+
+func (p problemsCursors) next(scope CursorScope, at time.Time, pos any) (PageInfo, error) {
+	if err := p.signer.Unconfigured(); err != nil {
+		return PageInfo{}, err
+	}
+	raw, err := json.Marshal(pos)
+	if err != nil {
+		return PageInfo{}, err
+	}
+	sealed, err := p.signer.seal(string(raw))
+	if err != nil {
+		return PageInfo{}, err
+	}
+	cursor, err := p.signer.Encode(scope, problemsContinuation{at, sealed})
+	if err != nil {
+		return PageInfo{}, err
+	}
+	return PageInfo{HasMore: true, NextCursor: cursor}, nil
+}
+
+// Any active cursor anchors all three lists. Combining different cutoffs
+// would silently drop a page boundary from one of the lists.
+func (p problemsCursors) resume(in *AdminInsightsProblemsPageInput, q *handlers.AdminInsightsProblemsQuery) *Problem {
+	for _, list := range []struct {
+		token string
+		scope CursorScope
+		after any
+	}{
+		{in.GroupsCursor, p.groups, &q.GroupsAfter},
+		{in.ProblemsCursor, p.problems, &q.ProblemsAfter},
+		{in.RefusalsCursor, p.refusals, &q.RefusalsAfter},
+	} {
+		if list.token == "" {
+			continue
+		}
+		var pos problemsContinuation
+		if err := p.signer.Decode(list.scope, list.token, &pos); err != nil {
+			return err
+		}
+		if !q.AsOf.IsZero() && !q.AsOf.Equal(pos.AsOf) {
+			return NewProblem(TypeInvalidCursor, "All cursors must use the same report cutoff.")
+		}
+		raw, ok := p.signer.open(pos.Position)
+		if !ok || json.Unmarshal([]byte(raw), list.after) != nil {
+			return NewProblem(TypeInvalidCursor, "Invalid Problems position.")
+		}
+		q.AsOf = pos.AsOf
+	}
+	return nil
+}
+
+func readInsightsProblems(ctx context.Context, reg *Registry, in *AdminInsightsProblemsPageInput, pages *problemsCursors) (*handlers.AdminInsightsProblems, error) {
+	if reg.deps.AdminInsights == nil {
+		return nil, unavailable("insights")
+	}
+	q, p := insightsWindowQueryOf(in.Range, in.FromDate, in.ToDate, in.TZ, in.LibraryID, in.UserID, in.ProfileID)
+	if p != nil {
+		return nil, p
+	}
+	// The paged read buckets days in PostgreSQL, which has no Local zone. The
+	// original read resolves its window in Go only, so it keeps accepting Local.
+	if pages != nil && strings.TrimSpace(q.TZ) == "Local" {
+		return nil, validationProblem("query.tz", codeInvalid, "Expected an IANA time zone.")
+	}
+	query := handlers.AdminInsightsProblemsQuery{
+		AdminInsightsWindowQuery: q,
+		Legacy:                   pages == nil,
+		ClientName:               strings.TrimSpace(in.ClientName), DevicePlatform: strings.TrimSpace(in.DevicePlatform),
+		DeviceModel: strings.TrimSpace(in.DeviceModel), PlayMethod: in.PlayMethod,
+		AdaptationReason: strings.TrimSpace(in.AdaptationReason), GroupBy: in.GroupBy,
+		GroupsLimit:   in.GroupsLimit,
+		ProblemsLimit: in.ProblemsLimit, ProblemKind: in.ProblemKind,
+		RefusalsLimit: in.RefusalsLimit, RefusalKind: in.RefusalKind,
+	}
+	if pages != nil {
+		if p := pages.resume(in, &query); p != nil {
+			return nil, p
+		}
+	}
+	res, err := reg.deps.AdminInsights.ReadAdminInsightsProblems(ctx, query, cacheRefresh(ctx, in.Refresh))
+	if errors.Is(err, handlers.ErrInvalidInsightsQuery) {
+		// Only the time zone and custom window can fail after schema and scope validation.
+		if _, zoneErr := time.LoadLocation(strings.TrimSpace(q.TZ)); zoneErr != nil {
+			return nil, validationProblem("query.tz", codeInvalid, "Expected an IANA time zone.")
+		}
+		return nil, validationProblem("query.range", codeInvalid, "Invalid Insights date range.")
+	}
+	if err != nil || res == nil {
+		return nil, adminInsightsProblem(err)
+	}
+	return res, nil
 }
 
 func adminInsightsProblemsOf(res *handlers.AdminInsightsProblems) AdminInsightsProblems {
 	body := AdminInsightsProblems{
-		From: NewInstant(res.From), To: NewInstant(res.To), TZ: res.TZ,
-		Coverage: AdminInsightsProblemsCoverage{
-			Sessions: res.Coverage.Sessions, ReportingSessions: res.Coverage.ReportingSessions,
-			PicturedSessions: res.Coverage.PicturedSessions, UnreportedSessions: res.Coverage.UnreportedSessions,
-			UnverifiedWebSessions: res.Coverage.UnverifiedWebSessions,
-			ReportsSince:          destinationInstant(res.Coverage.ReportsSince), RefusalsSince: NewInstant(res.Coverage.RefusalsSince),
+		AdminInsightsProblemsSummary: AdminInsightsProblemsSummary{
+			From: NewInstant(res.From), To: NewInstant(res.To), TZ: res.TZ,
+			Coverage: AdminInsightsProblemsCoverage{
+				Sessions: res.Coverage.Sessions, ReportingSessions: res.Coverage.ReportingSessions,
+				PicturedSessions: res.Coverage.PicturedSessions, UnreportedSessions: res.Coverage.UnreportedSessions,
+				UnverifiedWebSessions: res.Coverage.UnverifiedWebSessions,
+				ReportsSince:          destinationInstant(res.Coverage.ReportsSince), RefusalsSince: NewInstant(res.Coverage.RefusalsSince),
+			},
+			Totals: AdminInsightsProblemsTotals{
+				Problems: res.Totals.Problems, FailedStarts: res.Totals.FailedStarts, HeavyBuffering: res.Totals.HeavyBuffering,
+				EndedBeforePicture: res.Totals.EndedBeforePicture,
+				RefusedStarts:      AdminInsightsProblemsRefusedStarts(res.Totals.RefusedStarts),
+			},
+			NotSupportedReasons: make([]AdminInsightsNotSupportedReason, 0, len(res.NotSupportedReasons)),
+			GroupBy:             res.GroupBy,
 		},
-		Totals: AdminInsightsProblemsTotals{
-			Problems: res.Totals.Problems, FailedStarts: res.Totals.FailedStarts, HeavyBuffering: res.Totals.HeavyBuffering,
-			EndedBeforePicture: res.Totals.EndedBeforePicture,
-			RefusedStarts:      AdminInsightsProblemsRefusedStarts(res.Totals.RefusedStarts),
-		},
-		NotSupportedReasons: make([]AdminInsightsNotSupportedReason, 0, len(res.NotSupportedReasons)),
-		GroupBy:             res.GroupBy,
-		Groups:              make([]AdminInsightsProblemsGroup, 0, len(res.Groups)),
-		GroupsTruncated:     res.GroupsTruncated,
-		Problems:            make([]AdminInsightsProblemSession, 0, len(res.Problems)),
-		ProblemsTruncated:   res.ProblemsTruncated,
-		Refusals:            make([]AdminInsightsProblemRefusal, 0, len(res.Refusals)),
-		RefusalsTruncated:   res.RefusalsTruncated,
+		Groups:            make([]AdminInsightsProblemsGroup, 0, len(res.Groups)),
+		GroupsTruncated:   res.GroupsTruncated,
+		Problems:          make([]AdminInsightsProblemSession, 0, len(res.Problems)),
+		ProblemsTruncated: res.ProblemsTruncated,
+		Refusals:          make([]AdminInsightsProblemRefusal, 0, len(res.Refusals)),
+		RefusalsTruncated: res.RefusalsTruncated,
 	}
 	for _, r := range res.NotSupportedReasons {
 		clients := r.Clients

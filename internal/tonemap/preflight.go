@@ -697,9 +697,7 @@ func sourceConversionPreflightArgs(request SourcePreflightRequest, position floa
 			if device == "" {
 				device = defaultDRIRenderDevice
 			}
-			args = append(args, VAAPIInitDeviceArgs("va", device)...)
-			args = append(args, VAAPIOpenCLInitArgs("va", request.Filter, request.Kind)...)
-			args = append(args, "-filter_hw_device", "va")
+			args = append(args, VAAPIToneMapDeviceArgs("va", device, request.Filter, request.Kind)...)
 			if !request.SoftwareVideoDecode {
 				args = append(args, "-hwaccel", "vaapi", "-hwaccel_output_format", "vaapi")
 			}
@@ -771,8 +769,11 @@ func sourceConversionPreflightFilter(request SourcePreflightRequest) string {
 		return intelOpenCLPreflightUpload(request) + filter + "," + HDRMetadataRemovalFilter()
 	}
 	filter := VAAPIFilter(request.Kind)
+	if VulkanToneMaps(request.Filter, request.Kind) {
+		filter = VulkanFilter(request.Kind, 0)
+	}
 	if request.SoftwareVideoDecode {
-		filter = SoftwareUploadFilter(request.Kind) + filter
+		filter = VAAPISoftwareUploadFilter(request.Filter, request.Kind) + filter
 	}
 	return filter + "," + HDRMetadataRemovalFilter()
 }
