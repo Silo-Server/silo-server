@@ -1,0 +1,118 @@
+// One length-prefixed HEVC track per decoder. FFmpeg owns all reference
+// pictures. The worker copies the visible rows before receiving another frame.
+#include <emscripten.h>
+#include <string.h>
+
+#include "libavcodec/avcodec.h"
+#include "libavutil/log.h"
+#include "libavutil/mem.h"
+
+typedef struct {
+  AVCodecContext *codec;
+  AVPacket *packet;
+  AVFrame *frame;
+  int width;
+  int height;
+} HevcDecoder;
+
+EMSCRIPTEN_KEEPALIVE
+void hevc_close(HevcDecoder *d) {
+  if (!d) return;
+  av_frame_free(&d->frame);
+  av_packet_free(&d->packet);
+  avcodec_free_context(&d->codec);
+  av_free(d);
+}
+
+static int bit_depth(int format) {
+  if (format == AV_PIX_FMT_YUV420P10LE) return 10;
+  if (format == AV_PIX_FMT_YUV420P || format == AV_PIX_FMT_YUVJ420P) return 8;
+  return 0;
+}
+
+// In-band parameter sets may change after open. Check coded dimensions at
+// allocation as well as the cropped dimensions when the picture is delivered.
+static int get_buffer(AVCodecContext *codec, AVFrame *frame, int flags) {
+  if (!bit_depth(frame->format) || frame->width > 1920 || frame->height > 1088)
+    return AVERROR_INVALIDDATA;
+  return avcodec_default_get_buffer2(codec, frame, flags);
+}
+
+EMSCRIPTEN_KEEPALIVE
+HevcDecoder *hevc_open(const uint8_t *config, int size, int width, int height) {
+  if (!config || size < 23 || size > 1024 * 1024) return NULL;
+  av_log_set_level(AV_LOG_QUIET);
+  const AVCodec *codec = avcodec_find_decoder(AV_CODEC_ID_HEVC);
+  if (!codec) return NULL;
+  HevcDecoder *d = av_mallocz(sizeof(*d));
+  if (!d) return NULL;
+  d->codec = avcodec_alloc_context3(codec);
+  d->packet = av_packet_alloc();
+  d->frame = av_frame_alloc();
+  AVCodecContext *ctx = d->codec;
+  if (!ctx || !d->packet || !d->frame) goto fail;
+  ctx->thread_count = 1;
+  ctx->max_pixels = 1920 * 1088;
+  ctx->get_buffer2 = get_buffer;
+  ctx->err_recognition = AV_EF_EXPLODE;
+  ctx->pkt_timebase = (AVRational){1, 1000000};
+  ctx->extradata = av_mallocz(size + AV_INPUT_BUFFER_PADDING_SIZE);
+  if (!ctx->extradata) goto fail;
+  memcpy(ctx->extradata, config, size);
+  ctx->extradata_size = size;
+  if (avcodec_open2(ctx, codec, NULL) < 0 || !bit_depth(ctx->pix_fmt) ||
+      ctx->coded_width > 1920 || ctx->coded_height > 1088 ||
+      ctx->width <= 0 || ctx->height <= 0 || ctx->height > 1080 ||
+      ctx->width != width || (ctx->height != height && !(height == 1088 && ctx->height == 1080)))
+    goto fail;
+  d->width = ctx->width;
+  d->height = ctx->height;
+  return d;
+fail:
+  hevc_close(d);
+  return NULL;
+}
+
+EMSCRIPTEN_KEEPALIVE
+uint8_t *hevc_packet_buffer(HevcDecoder *d, int size) {
+  if (size <= 0 || size > 8 * 1024 * 1024) return NULL;
+  if (av_new_packet(d->packet, size) < 0) return NULL;
+  return d->packet->data;
+}
+
+EMSCRIPTEN_KEEPALIVE
+int hevc_send(HevcDecoder *d, double pts_us, double duration_us) {
+  d->packet->pts = (int64_t)pts_us;
+  d->packet->duration = (int64_t)duration_us;
+  int ret = avcodec_send_packet(d->codec, d->packet);
+  av_packet_unref(d->packet);
+  return ret;
+}
+
+EMSCRIPTEN_KEEPALIVE
+int hevc_drain(HevcDecoder *d) { return avcodec_send_packet(d->codec, NULL); }
+
+EMSCRIPTEN_KEEPALIVE
+int hevc_receive(HevcDecoder *d) {
+  AVFrame *frame = d->frame;
+  int ret = avcodec_receive_frame(d->codec, frame);
+  if (ret == AVERROR(EAGAIN) || ret == AVERROR_EOF) return 0;
+  if (ret < 0) return ret;
+  if (!bit_depth(frame->format) || frame->width != d->width || frame->height != d->height ||
+      frame->pts == AV_NOPTS_VALUE || frame->decode_error_flags || (frame->flags & AV_FRAME_FLAG_CORRUPT))
+    return AVERROR_INVALIDDATA;
+  return bit_depth(frame->format);
+}
+
+EMSCRIPTEN_KEEPALIVE
+int hevc_height(HevcDecoder *d) { return d->height; }
+EMSCRIPTEN_KEEPALIVE
+double hevc_pts(HevcDecoder *d) { return d->frame->pts; }
+EMSCRIPTEN_KEEPALIVE
+double hevc_duration(HevcDecoder *d) { return d->frame->duration; }
+EMSCRIPTEN_KEEPALIVE
+int hevc_range(HevcDecoder *d) { return d->frame->color_range; }
+EMSCRIPTEN_KEEPALIVE
+uint8_t *hevc_plane(HevcDecoder *d, int i) { return d->frame->data[i]; }
+EMSCRIPTEN_KEEPALIVE
+int hevc_stride(HevcDecoder *d, int i) { return d->frame->linesize[i]; }

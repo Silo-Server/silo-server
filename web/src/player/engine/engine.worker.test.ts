@@ -25,6 +25,7 @@ const file = vi.hoisted(() => ({
   transfer: undefined as string | undefined,
   firstFrame: null as VideoFrame | null,
   secondVideo: false,
+  hevc: false,
   audio: null as { codec: string | null; id?: string; packets?: Packet[] } | null,
   keyLookups: [] as number[],
   /** Holds the next key lookup until the range reader's seek rejects it. */
@@ -36,6 +37,8 @@ const file = vi.hoisted(() => ({
 }));
 /** The range reader's cancellation error, shared by the fake reader and the assertions. */
 const READ_CANCELLED = vi.hoisted(() => new Error("The read was cancelled by a seek"));
+const openSoftware = vi.hoisted(() => vi.fn());
+vi.mock("./softwareHEVC", () => ({ openSoftwareHEVC: openSoftware }));
 
 /** One length-prefixed (4-byte) access unit from NAL units. */
 function accessUnit(...nals: number[][]): Uint8Array {
@@ -76,11 +79,12 @@ vi.mock("mediabunny", () => {
     async getVideoTracks() {
       const first = {
         getDecoderConfig: async () => ({
-          codec: "avc1.640028",
-          description: file.description,
+          codec: file.hevc ? "hvc1.1.6.L90.B0" : "avc1.640028",
+          description: file.hevc ? new Uint8Array(23) : file.description,
           colorSpace: { transfer: file.transfer },
         }),
-        getCodec: async () => "avc",
+        getCodec: async () => (file.hevc ? "hevc" : "avc"),
+        getInternalCodecId: async () => (file.hevc ? "hvc1" : "avc1"),
         getCodedWidth: async () => 320,
         getCodedHeight: async () => 180,
         getDisplayWidth: async () => 320,
@@ -203,6 +207,8 @@ describe("engine worker", () => {
     file.transfer = undefined;
     file.firstFrame = null;
     file.secondVideo = false;
+    file.hevc = false;
+    openSoftware.mockReset();
     file.audio = null;
     file.keyLookups = [];
     file.holdNextLookup = false;
@@ -212,7 +218,7 @@ describe("engine worker", () => {
   });
 
   afterEach(() => {
-    if (file.audio) vi.resetModules();
+    if (file.audio || file.hevc) vi.resetModules();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
@@ -309,6 +315,98 @@ describe("engine worker", () => {
     expect(posted.find((m) => m.type === "ready")).toMatchObject({
       info: { video: { codedWidth: 320 } },
     });
+  });
+
+  describe("software HEVC", () => {
+    const video: EngineSourceSpec["video"] = {
+      codec: "hevc",
+      width: 320,
+      height: 180,
+      transfer: "sdr",
+      stripDolbyVision: false,
+      softwareHEVC: true,
+    };
+
+    beforeEach(() => {
+      file.hevc = true;
+      stubDecoder();
+    });
+
+    function picture(timestamp: number, duration: number) {
+      return { kind: "frame", frame: { timestamp, duration, close: vi.fn() } };
+    }
+
+    it("refuses a track whose dimensions differ from the approved plan", async () => {
+      const { posted } = await openWorker({ video: { ...video, width: 300 } });
+      expect(posted.find((m) => m.type === "error")).toMatchObject({
+        classification: "browser_engine_video_unsupported",
+      });
+    });
+
+    it("waits for frame credits, abandons a blocked generation on seek and drains the new run", async () => {
+      const close = vi.fn();
+      openSoftware
+        .mockResolvedValueOnce({
+          decode: (_data: Uint8Array, pts: number, duration: number) => [picture(pts, duration)],
+          flush: () => [],
+          close,
+        })
+        .mockResolvedValueOnce({
+          decode: () => [],
+          flush: () => [picture(10_000_000, 1_000_000), picture(11_000_000, 1_000_000)],
+          close: vi.fn(),
+        });
+      const { posted, send } = await openWorker({ video });
+      send({ type: "start", generation: 1, position: 0 });
+      const frames = () => posted.filter((m) => m.type === "frame");
+      await vi.waitFor(() => expect(frames()).toHaveLength(6));
+      send({ type: "start", generation: 2, position: 11 });
+      await vi.waitFor(() =>
+        expect(posted.some((m) => m.type === "video-ended" && m.generation === 2)).toBe(true),
+      );
+      expect(close).toHaveBeenCalledOnce();
+      expect(frames()).toHaveLength(7);
+      expect(frames().at(-1)).toMatchObject({
+        generation: 2,
+        frame: { timestamp: 11_000_000, duration: 1_000_000 },
+      });
+      expect(posted.some((m) => m.type === "video-ended" && m.generation === 1)).toBe(false);
+    });
+
+    it.each(["corrupt", "empty", "over 30 fps", "sustained overload", "slow warmup"])(
+      "checks the software decode budget for %s",
+      async (reason) => {
+        let now = 0;
+        vi.spyOn(performance, "now").mockImplementation(() => now);
+        const fps = reason === "over 30 fps" ? 60 : 24;
+        file.packets = Array.from({ length: 40 }, (_, index) => ({
+          timestamp: FIRST_TIMESTAMP + index / fps,
+          duration: 1 / fps,
+          type: index === 0 ? "key" : "delta",
+          data: new Uint8Array(1),
+        }));
+        openSoftware.mockResolvedValue({
+          decode: (_data: Uint8Array, pts: number, duration: number) => {
+            if (reason === "corrupt") throw new Error("broken packet");
+            if (reason === "sustained overload" || (reason === "slow warmup" && pts < 800_000))
+              now += 50;
+            return reason === "empty" ? [] : [picture(pts, duration)];
+          },
+          flush: () => [],
+          close: vi.fn(),
+        });
+        const { posted, send } = await openWorker({ video });
+        // All pictures are preroll, so the worker can hit a limit without waiting on the page.
+        send({ type: "start", generation: 1, position: 2 });
+        await vi.waitFor(() =>
+          expect(posted.some((m) => m.type === "error" || m.type === "video-ended")).toBe(true),
+        );
+        const expected =
+          reason === "slow warmup" ? [] : [{ classification: "browser_engine_video_unsupported" }];
+        expect(posted.filter((m) => m.type === "error")).toMatchObject(expected);
+        expect(posted.some((m) => m.type === "video-ended")).toBe(!expected.length);
+      },
+    );
   });
 
   it("rejects an unexpected base codec instead of stripping Dolby Vision from the wrong track", async () => {

@@ -19,6 +19,8 @@ export interface EngineCapabilities {
   hdrVideoCodecs: string[];
   /** The active graphics output and the extended canvas both passed. */
   hdrOutput?: boolean;
+  /** HEVC on this engine uses the bounded FFmpeg decoder instead of WebCodecs. */
+  softwareHEVC?: boolean;
   /**
    * HDR sources can be tone-mapped for the display: the WebGPU presenter
    * compiled and drew through both of its paths, or, when that check was still
@@ -196,6 +198,19 @@ export async function probeExtendedOutput(): Promise<boolean> {
   );
 }
 
+/** Keep the decoder off small/mobile devices and out of startup downloads.
+ * This module returns a v128 value using SIMD instructions. */
+function canRunSoftwareHEVC(): boolean {
+  if (!/Linux|Macintosh/.test(navigator.userAgent) || /Android|Mobile/.test(navigator.userAgent))
+    return false;
+  if (!(navigator.hardwareConcurrency >= 4) || typeof VideoFrame === "undefined") return false;
+  const simd = [
+    0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253,
+    15, 253, 98, 11,
+  ];
+  return WebAssembly.validate(new Uint8Array(simd));
+}
+
 async function probeCodecs(): Promise<Omit<EngineCapabilities, "hdr"> | null> {
   const [videoResults, audioResults, highDepth] = await Promise.all([
     Promise.all(
@@ -221,10 +236,16 @@ async function probeCodecs(): Promise<Omit<EngineCapabilities, "hdr"> | null> {
     ),
   ]);
   const videoCodecs = videoResults.filter(([, ok]) => ok).map(([codec]) => codec);
+  const softwareHEVC = !videoCodecs.includes("hevc") && canRunSoftwareHEVC();
+  if (softwareHEVC) {
+    videoCodecs.push("hevc");
+    highDepth.push("hevc");
+  }
   if (videoCodecs.length === 0) return null;
   return {
     containers: [...ENGINE_CONTAINERS],
     videoCodecs,
+    softwareHEVC,
     hdrVideoCodecs: videoCodecs.filter((codec) => highDepth.includes(codec)),
     audioCodecs: [
       ...audioResults.filter(([, ok]) => ok).map(([codec]) => codec),

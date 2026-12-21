@@ -1326,6 +1326,36 @@ func TestPlanPlaybackV3WebNativeHDR10BeforeManagedCopy(t *testing.T) {
 	}
 }
 
+// A browser may have native 4K HEVC in MP4 and only a software decoder
+// for client-managed originals. The software limit applies to that route.
+func TestPlanPlaybackV3ManagedHEVCLimitLeavesNativeRemuxAvailable(t *testing.T) {
+	req := clientManagedSDRRequestV3()
+	req.ClientPlaybackContext.Device.Platform = "web"
+	direct := req.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3]
+	direct.ValidatedClaims = []string{"client_managed_dynamic_range_hevc_1080p30_v1"}
+	req.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3] = direct
+	req.ClientPlaybackContext.Output.HDRDetails = &HDRCapabilitiesV3{HDR10: true}
+	for _, tc := range []struct {
+		width, height, depth int
+		fps, profile         string
+		want                 DeliveryV3
+	}{
+		{1920, 1080, 10, "30", "Main 10", DeliveryOriginalHTTPV3},
+		{3840, 2160, 10, "24", "Main10", DeliveryRemuxProgressiveV3},
+		{1920, 1080, 10, "60", "Main10", DeliveryRemuxProgressiveV3},
+		{1920, 1080, 8, "24", "Main", DeliveryRemuxProgressiveV3},
+		{1920, 1080, 10, "24", "Rext", DeliveryRemuxProgressiveV3},
+	} {
+		file := detailedFixtureFileV3()
+		v := &file.VideoTracks[0]
+		v.Width, v.Height, v.BitDepth, v.FrameRate, v.Profile = tc.width, tc.height, tc.depth, tc.fps, tc.profile
+		result := planFileV3(req, file)
+		if result.Plan == nil || result.Plan.Delivery != tc.want {
+			t.Errorf("%+v: got %s", tc, ExplainPlannerResultV3(result))
+		}
+	}
+}
+
 func validStartRequestV3() StartRequestV3 {
 	return StartRequestV3{
 		ProtocolVersion:            ProtocolV3,

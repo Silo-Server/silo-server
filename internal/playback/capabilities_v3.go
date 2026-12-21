@@ -519,7 +519,7 @@ func clientManagesOriginalDynamicRangeV3(source SourceDescriptorV3, request Star
 	}
 	delivery, ok := request.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3]
 	if !ok || !delivery.Enabled || !delivery.SupportedOnDevice ||
-		!claimsManagedRangeV3(delivery.ValidatedClaims, source.VideoCodec) {
+		!claimsManagedRangeV3(delivery.ValidatedClaims, source) {
 		return false
 	}
 	if source.DynamicRange != DynamicRangeDolbyVisionV3 || !webPlaybackV3(request) {
@@ -544,13 +544,20 @@ func clientManagesOriginalDynamicRangeV3(source SourceDescriptorV3, request Star
 
 // Older clients claim every decoder they list. A browser can instead name
 // just the codecs whose ten-bit configurations its own decoder accepts.
-func claimsManagedRangeV3(claims []string, codec string) bool {
+func claimsManagedRangeV3(claims []string, source SourceDescriptorV3) bool {
 	if containsFoldV3(claims, ClaimClientManagedDynamicRangeV3) {
 		return true
 	}
-	switch codec {
+	switch source.VideoCodec {
 	case transcodeCodecHEVC, codecVP9, codecAV1, transcodeCodecH264:
-		return containsFoldV3(claims, "client_managed_dynamic_range_"+codec+"_v1")
+		if containsFoldV3(claims, "client_managed_dynamic_range_"+source.VideoCodec+"_v1") {
+			return true
+		}
+		// Software HEVC may be the only decoder the engine can use, even
+		// when the media element can play larger files natively.
+		return source.VideoCodec == transcodeCodecHEVC && containsFoldV3(claims, "client_managed_dynamic_range_hevc_1080p30_v1") &&
+			source.BitDepth == 10 && source.Width <= 1920 && source.Height <= 1080 && source.FrameRate <= 30 &&
+			videoProfileSupportedV3(source.VideoCodec, source.VideoProfile, []string{"main", "main 10", "main10"})
 	default:
 		return false
 	}

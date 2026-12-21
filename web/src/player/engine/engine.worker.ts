@@ -48,6 +48,7 @@ import { RangeReader } from "./rangeReader";
 import { openReaderSource } from "./readerSource";
 import { redactStreamUrls, type EngineSourceSpec } from "./source";
 import { copyPlanes, planePool, RAW_PLANE_FORMATS } from "./planeCopy";
+import type { SoftwareHEVCConfig, SoftwareHEVCDecoder, SoftwareHEVCFrame } from "./softwareHEVC";
 import { videoStarts, type VideoStart } from "./videoStart";
 
 const scope = self as unknown as DedicatedWorkerGlobalScope;
@@ -109,6 +110,7 @@ let audioTrack: InputAudioTrack | null = null;
 /** Audio track facts, read once with Mediabunny's async getters. */
 let audioFacts: AudioFacts | null = null;
 let videoConfig: VideoDecoderConfig | null = null;
+let softwareConfig: SoftwareHEVCConfig | null = null;
 /**
  * Container time at player position 0. The server counts positions from the
  * start of the file, as ffmpeg's seeks do, so a file whose packets begin at
@@ -128,6 +130,7 @@ let audioPostedSeconds = 0;
 let audioConsumedSeconds = 0;
 const waker = new Waker();
 let activeVideoDecoder: VideoDecoder | null = null;
+let activeSoftwareDecoder: SoftwareHEVCDecoder | null = null;
 let activeAudioDecoder: AudioDecoderAdapter | null = null;
 
 function post(message: WorkerToPageMessage, transfer: Transferable[] = []): void {
@@ -190,11 +193,17 @@ async function open(spec: EngineSourceSpec): Promise<void> {
   const videoCodec = await serverVideoCodec(videoTrack, spec.video.stripDolbyVision);
   const codedWidth = await videoTrack.getCodedWidth();
   const codedHeight = await videoTrack.getCodedHeight();
+  const software = spec.video.softwareHEVC;
+  const { width, height } = spec.video;
+  // Some 1080-line streams pad the last coding block to 1088. The software
+  // decoder still has to prove the visible height from the bitstream.
+  const padded = software && codedHeight === 1088 && height === 1080;
   if (
     videoCodec !== spec.video.codec ||
-    (videoTracks.length > 1 &&
-      ((spec.video.width > 0 && codedWidth !== spec.video.width) ||
-        (spec.video.height > 0 && codedHeight !== spec.video.height)))
+    (software &&
+      (videoCodec !== "hevc" || width <= 0 || height <= 0 || width > 1920 || height > 1080)) ||
+    ((software || videoTracks.length > 1) &&
+      ((width > 0 && codedWidth !== width) || (height > 0 && codedHeight !== height && !padded)))
   ) {
     throw new EngineFailure(
       ENGINE_FAILURES.videoUnsupported,
@@ -236,7 +245,8 @@ async function open(spec: EngineSourceSpec): Promise<void> {
       throw new EngineFailure(ENGINE_FAILURES.videoUnsupported, "The HDR transfer is unknown.");
     }
   }
-  if (transfer !== "sdr") {
+  const retagColor = transfer !== "sdr" && !software;
+  if (retagColor) {
     // Tag HDR frames as BT.709/sRGB so that a GPU-backed frame imported as an
     // external texture keeps its PQ/HLG-encoded R'G'B' values: the browser
     // then applies only the YUV matrix, and the engine's shader decodes the
@@ -255,7 +265,7 @@ async function open(spec: EngineSourceSpec): Promise<void> {
     // HDR: Chromium tags HEVC frames with the SPS's colour description, not the config's.
     const track = prepareHevcTrack(description, {
       stripDolbyVision: spec.video.stripDolbyVision,
-      retagColor: transfer !== "sdr",
+      retagColor,
     });
     config.description = description = track.description;
     hevcPreparation = track.units;
@@ -266,8 +276,13 @@ async function open(spec: EngineSourceSpec): Promise<void> {
       "The Dolby Vision base layer cannot be isolated.",
     );
   }
-  const support = await VideoDecoder.isConfigSupported(config);
-  if (!support.supported) {
+  softwareConfig = null;
+  if (software) {
+    if (!description) {
+      throw new EngineFailure(ENGINE_FAILURES.videoUnsupported, "Missing HEVC configuration.");
+    }
+    softwareConfig = { description, width, height, transfer, colorSpace: config.colorSpace };
+  } else if (!(await VideoDecoder.isConfigSupported(config)).supported) {
     throw new EngineFailure(
       ENGINE_FAILURES.videoUnsupported,
       `This browser cannot decode ${config.codec}.`,
@@ -308,6 +323,8 @@ function stopRun(): void {
   const video = activeVideoDecoder;
   activeVideoDecoder = null;
   if (video && video.state !== "closed") video.close();
+  activeSoftwareDecoder?.close();
+  activeSoftwareDecoder = null;
   const audio = activeAudioDecoder;
   activeAudioDecoder = null;
   audio?.close();
@@ -335,8 +352,13 @@ function start(run: number, position: number, seek: boolean): void {
 
 /** Starts the decode pumps; each reports its own failure. */
 function startPumps(run: number, position: number): void {
+  // Restarting a hardware decoder cannot recover a rejected software route.
   void runVideo(run, position).catch((error: unknown) =>
-    fail(run, error, ENGINE_FAILURES.videoDecode),
+    fail(
+      run,
+      error,
+      softwareConfig ? ENGINE_FAILURES.videoUnsupported : ENGINE_FAILURES.videoDecode,
+    ),
   );
   if (audioTrack && audioOutput) {
     void runAudio(run, position).catch((error: unknown) =>
@@ -404,14 +426,145 @@ async function runVideo(run: number, position: number): Promise<void> {
     const next = (await findStartPacket("video", () => starts.next()))!;
     if (run !== generation) return;
     if (next.done) {
-      if (next.value === "no-keys") post({ type: "video-ended", generation: run });
-      else {
+      if (next.value === "no-keys" && !softwareConfig) {
+        post({ type: "video-ended", generation: run });
+      } else {
         const message = "The browser cannot start decoding this video near the position.";
         fail(run, new EngineFailure(ENGINE_FAILURES.videoUnsupported, message), "");
       }
       return;
     }
+    if (softwareConfig) {
+      return decodeSoftwareVideo(run, position, sink, next.value.packet, softwareConfig);
+    }
     if ((await decodeVideo(run, position, sink, next.value)) === "done") return;
+  }
+}
+
+function videoData(packet: EncodedPacket): Uint8Array {
+  return hevcPreparation
+    ? prepareHevcAccessUnit(packet.data, hevcPreparation.lengthSize, hevcPreparation.options)
+    : packet.data;
+}
+
+function discardSoftwareFrame(picture: SoftwareHEVCFrame): void {
+  if (picture.kind === "frame") picture.frame.close();
+  else if (planePool.length < MAX_FRAMES_IN_FLIGHT) planePool.push(picture.planes.buffer);
+}
+
+/** One software decoder per seek. Only this route downloads the HEVC module. */
+async function decodeSoftwareVideo(
+  run: number,
+  position: number,
+  sink: EncodedPacketSink,
+  start: EncodedPacket,
+  config: SoftwareHEVCConfig,
+): Promise<void> {
+  const { openSoftwareHEVC } = await import("./softwareHEVC");
+  if (run !== generation) return;
+  const decoder = await openSoftwareHEVC(config);
+  if (run !== generation) {
+    decoder.close();
+    return;
+  }
+  activeSoftwareDecoder = decoder;
+  let decodeMs = 0;
+  let warmed = false;
+  let slowWindows = 0;
+  let windowStart = 0;
+  let count = 0;
+  let lastPTS = -Infinity;
+  let packetsWithoutOutput = 0;
+
+  const deliver = async (pictures: SoftwareHEVCFrame[]) => {
+    let index = 0;
+    try {
+      // Allow twice the HEVC limit of 16 buffered pictures for reordering.
+      if (pictures.length > 0) packetsWithoutOutput = 0;
+      else if (++packetsWithoutOutput > 32) throw new Error("HEVC decoder produced no pictures.");
+      if (decodeMs > 1500) throw new Error("Software HEVC decoding is too slow.");
+      for (; index < pictures.length; index++) {
+        if (run !== generation) return;
+        const picture = pictures[index]!;
+        const pts =
+          picture.kind === "frame" ? picture.frame.timestamp / 1e6 : picture.planes.timestamp;
+        const duration =
+          picture.kind === "frame" ? (picture.frame.duration ?? 0) / 1e6 : picture.planes.duration;
+        if (!Number.isFinite(pts) || pts < lastPTS) {
+          throw new Error("Invalid HEVC presentation time.");
+        }
+        lastPTS = pts;
+        // Measure presentation order, not packet order. Allow 2 ms for
+        // Matroska timestamp rounding. Reads and frame-credit waits cost no decode time.
+        if (count === 0) windowStart = pts;
+        if (count === 12) {
+          const seconds = pts - windowStart;
+          // A fresh decoder fills its reorder buffer before emitting a frame.
+          // Ignore that first timing sample, then require sustained overload.
+          slowWindows = warmed && decodeMs > seconds * 1000 ? slowWindows + 1 : 0;
+          warmed = true;
+          if (seconds + 0.002 < count / 30 || slowWindows >= 2) {
+            throw new Error("The HEVC frame rate exceeds the software decoder's budget.");
+          }
+          windowStart = pts;
+          count = 0;
+          decodeMs = 0;
+        }
+        count++;
+        if (pts < position && pts + duration <= position) {
+          discardSoftwareFrame(picture);
+          continue;
+        }
+        while (run === generation && framesInFlight >= MAX_FRAMES_IN_FLIGHT) await waker.wait();
+        if (run !== generation) return;
+        if (picture.kind === "planes") {
+          post({ type: "planes", generation: run, planes: picture.planes }, [
+            picture.planes.buffer,
+          ]);
+        } else {
+          post({ type: "frame", generation: run, frame: picture.frame }, [picture.frame]);
+        }
+        framesInFlight++;
+      }
+    } finally {
+      // Cancellation or rejection can leave a partially delivered drain.
+      for (; index < pictures.length; index++) discardSoftwareFrame(pictures[index]!);
+    }
+  };
+
+  try {
+    let workSinceYield = 0;
+    for await (const packet of readPackets("video", sink, start)) {
+      while (run === generation && framesInFlight >= MAX_FRAMES_IN_FLIGHT) await waker.wait();
+      if (run !== generation) return;
+      const pts = Math.round(playerTime(packet) * 1e6);
+      const duration = Math.round(packet.duration * 1e6);
+      // Apply the decoder's size cap before any Dolby Vision preprocessing.
+      if (packet.data.byteLength > 8 * 1024 * 1024) throw new Error("Oversized HEVC packet.");
+      const before = performance.now();
+      const pictures = decoder.decode(videoData(packet), pts, duration);
+      const elapsed = performance.now() - before;
+      decodeMs += elapsed;
+      workSinceYield += elapsed;
+      await deliver(pictures);
+      if (run !== generation) return;
+      // Cached preroll can otherwise monopolize the worker through a long GOP.
+      if (workSinceYield > 32) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        workSinceYield = 0;
+        if (run !== generation) return;
+      }
+    }
+    if (run !== generation) return;
+    await deliver(decoder.flush());
+    if (run !== generation) return;
+    if (lastPTS === -Infinity) throw new Error("HEVC decoder produced no pictures.");
+    post({ type: "video-ended", generation: run });
+  } finally {
+    if (activeSoftwareDecoder === decoder) {
+      activeSoftwareDecoder = null;
+      decoder.close();
+    }
   }
 }
 
@@ -499,14 +652,11 @@ async function decodeVideo(
     if (run !== generation) return "done";
     if (decoder.state === "closed") return rejected ? "rejected" : "done";
     if (packet.timestamp < skipBefore) continue;
-    const data = hevcPreparation
-      ? prepareHevcAccessUnit(packet.data, hevcPreparation.lengthSize, hevcPreparation.options)
-      : packet.data;
     const chunk = new EncodedVideoChunk({
       type: packet.type,
       timestamp: Math.round(playerTime(packet) * 1e6),
       duration: Math.round(packet.duration * 1e6),
-      data,
+      data: videoData(packet),
     });
     try {
       decoder.decode(chunk);

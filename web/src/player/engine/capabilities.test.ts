@@ -138,6 +138,27 @@ describe("probeEngineCapabilities", () => {
     await expect(probeEngineCapabilities()).resolves.toMatchObject({ hdr: true });
   });
 
+  it("uses a lazy software fallback only when desktop WebCodecs lacks HEVC", async () => {
+    stubRuntime();
+    vi.stubGlobal("VideoFrame", class {});
+    vi.stubGlobal("navigator", {
+      userAgent: "Mozilla/5.0 (X11; Linux x86_64)",
+      hardwareConcurrency: 8,
+    });
+    vi.stubGlobal("VideoDecoder", {
+      isConfigSupported: async ({ codec }: VideoDecoderConfig) => ({
+        supported: codec.startsWith("av01"),
+      }),
+    });
+    await expect(probeEngineCapabilities()).resolves.toMatchObject({
+      softwareHEVC: true,
+      videoCodecs: ["av1", "hevc"],
+      hdrVideoCodecs: ["av1", "hevc"],
+    });
+    resetEngineCapabilitiesForTests();
+    vi.stubGlobal("VideoDecoder", { isConfigSupported: async () => ({ supported: true }) });
+    expect((await probeEngineCapabilities())?.softwareHEVC).toBeFalsy();
+  });
   it("distinguishes 8-bit decoder support from the codecs that can supply HDR pictures", async () => {
     stubRuntime({ requestAdapter: async () => hardware });
     vi.stubGlobal("VideoDecoder", {

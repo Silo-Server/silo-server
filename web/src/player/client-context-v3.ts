@@ -29,6 +29,7 @@ import { onMeteredConnection, readMeasuredBandwidthKbps } from "./bandwidth-prob
 import { detectFormFactor } from "./form-factor";
 import { isSafariBrowserV3 } from "./utils/hlsEngine";
 import { isChromiumUserAgent } from "./utils/browser";
+import { SOFTWARE_HEVC_LIMITS } from "./engine/codecs";
 import type { EngineCapabilities } from "./engine/capabilities";
 
 /** App version reported to the server for diagnostics. */
@@ -147,11 +148,21 @@ export function buildClientCapabilitiesV3(
       hardware: false,
     }),
   );
+  // A device-wide ceiling would also limit native playback and remuxes.
+  // The engine independently checks the limit on every software route.
+  const onlySoftwareHEVC =
+    engine?.softwareHEVC &&
+    ![probe.codecsVideo, probe.progressiveCodecsVideo, probe.mseCodecsVideo].some((codecs) =>
+      codecs?.includes("hevc"),
+    );
+  if (onlySoftwareHEVC) videoDecode.push(SOFTWARE_HEVC_LIMITS);
   return {
     video_evidence: "declared",
     audio_evidence: "declared",
     codecs_video: codecsVideo,
-    codecs_video_hardware: codecsVideo,
+    codecs_video_hardware: onlySoftwareHEVC
+      ? codecsVideo.filter((codec) => codec !== "hevc")
+      : codecsVideo,
     codecs_audio: union(probe.codecsAudio, probe.mseCodecsAudio ?? [], engine?.audioCodecs ?? []),
     containers: union(probe.containers, engine?.containers ?? []),
     max_resolution: probe.maxResolution,
@@ -203,7 +214,11 @@ function engineOriginalOverrides(
     validated_claims: [
       CLAIM_CLIENT_SELECTED_AUDIO_TRACK_V3,
       ...(engine.hdr && (!probe.hdr || (probe.graphicsHDR && engine.hdrOutput))
-        ? engine.hdrVideoCodecs.map((codec) => `client_managed_dynamic_range_${codec}_v1`)
+        ? engine.hdrVideoCodecs.map((codec) =>
+            codec === "hevc" && engine.softwareHEVC
+              ? "client_managed_dynamic_range_hevc_1080p30_v1"
+              : `client_managed_dynamic_range_${codec}_v1`,
+          )
         : []),
     ],
   };

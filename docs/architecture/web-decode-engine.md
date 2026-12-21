@@ -294,8 +294,9 @@ HLG tag on an extended route triggers a replan.
 
 - Containers are Matroska/WebM and MP4/MOV only; AVI and MPEG-TS stay on
   server routes.
-- HEVC depends on the platform decoder WebCodecs exposes (hardware on Windows
-  and macOS; usually absent on Linux). MPEG-2 and VC-1 are not decoded.
+- The browser uses WebCodecs for video when available. Desktop Linux and
+  Mac browsers without HEVC in WebCodecs can use the software path below.
+  MPEG-2 and VC-1 stay on server routes.
 - Picture-in-picture is unavailable while the engine plays (the picture is a
   canvas); the player hides the control.
 - Profile 5 requires native Dolby Vision or server conversion. A missing
@@ -311,3 +312,24 @@ so the web build never needs Emscripten. Rebuild them with
 decoder set, or the bridge; the FFmpeg commit is recorded in
 `silo-audio-decoders.ffmpeg-revision`. FFmpeg is LGPL-2.1-or-later; see
 `THIRD_PARTY_NOTICES.md`.
+
+## Software HEVC
+
+The worker loads the FFmpeg HEVC module only for an eligible original on a
+desktop Linux or Mac browser without HEVC in WebCodecs. It requires SIMD
+WebAssembly, VideoFrame support and at least four logical processors reported
+by the browser. The engine accepts Main and Main 10, 4:2:0, at most 1920×1080
+visible pixels and 30 fps. A coded height of 1088 may include padding. HDR
+requires ten-bit planes. The decoder checks the actual parameter sets and
+decoded frame dimensions, caps its heap at 192 MiB and rejects packets larger
+than 8 MiB.
+
+Each seek starts a fresh decoder. The worker checks presentation timestamps
+after reordering, yields between batches and bounds time spent decoding
+without output. After warmup, sustained overload requests another route.
+The adapter sends SDR frames to the 2D canvas and HDR planes to WebGPU.
+When HEVC is available only in software the player also advertises the
+limits in `video_decode`. A working native remux path keeps its own limits.
+
+Rebuild with `web/wasm/hevc-decoder/build.sh`. The module uses the LGPL
+FFmpeg HEVC decoder, separate from the audio decoder bundle.

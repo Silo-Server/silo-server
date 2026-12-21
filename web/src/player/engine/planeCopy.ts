@@ -10,7 +10,7 @@ export const planePool: ArrayBuffer[] = [];
 /** Software frame formats copied out as planes. */
 export const RAW_PLANE_FORMATS = /^I4(20|22|44)P1[02]$/;
 
-function planeBuffer(size: number): ArrayBuffer {
+export function planeBuffer(size: number): ArrayBuffer {
   const index = planePool.findIndex((buffer) => buffer.byteLength >= size);
   if (index >= 0) return planePool.splice(index, 1)[0]!;
   return new ArrayBuffer(size);

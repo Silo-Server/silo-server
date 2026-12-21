@@ -28,6 +28,8 @@ export interface EngineSourceSpec {
     transferUnknown?: boolean;
     /** HDR requires an extended WebGPU canvas on the current graphics output. */
     output?: "sdr" | "hdr";
+    /** A bounded software decoder for HEVC unavailable in WebCodecs. */
+    softwareHEVC?: boolean;
     /**
      * Drop Dolby Vision RPU and enhancement-layer NAL units before decoding,
      * so an ordinary HEVC decoder sees only the base layer.

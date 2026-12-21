@@ -270,6 +270,31 @@ describe("browser decode engine capabilities", () => {
     expect(deliveries.original_http?.validated_claims).toEqual(["client_selected_audio_track_v1"]);
   });
 
+  it("bounds HEVC when only the software decoder is available without capping native remuxes", () => {
+    const software = { ...engine, softwareHEVC: true };
+    const caps = buildClientCapabilitiesV3(probe, software);
+    expect(buildDeliveriesV3(probe, "Linux", software).original_http?.validated_claims).toContain(
+      "client_managed_dynamic_range_hevc_1080p30_v1",
+    );
+    expect(caps.codecs_video_hardware).not.toContain("hevc");
+    expect(caps.video_decode).toContainEqual(
+      expect.objectContaining({
+        codec: "hevc",
+        hardware: false,
+        bit_depths: [8, 10],
+        max_width: 1920,
+        max_height: 1080,
+        max_frame_rate: 30,
+      }),
+    );
+    const native = { ...probe, progressiveCodecsVideo: ["hevc"] };
+    expect(buildClientCapabilitiesV3(native, software).video_decode).toBeUndefined();
+    const deliveries = buildDeliveriesV3(probe, "Linux", software);
+    expect(deliveries.original_http?.video_codecs).toContain("hevc");
+    expect(deliveries.progressive?.video_codecs).not.toContain("hevc");
+    expect(deliveries.hls?.video_codecs).not.toContain("hevc");
+  });
+
   it("carries the engine codecs in the device-level lists the planner reads first", () => {
     const capabilities = buildClientCapabilitiesV3(probe, engine);
     expect(capabilities.codecs_audio).toContain("truehd");

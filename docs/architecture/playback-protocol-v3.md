@@ -816,6 +816,10 @@ range checks. On web, Dolby Vision base playback requires scan-proven
 HEVC Profile 7 with compatibility ID 6 or single-layer Profile 8 with
 ID 1, 2 or 4.
 
+The narrower `client_managed_dynamic_range_hevc_1080p30_v1` claim covers
+ten-bit HEVC Main or Main 10 originals through 1920×1080 at 30 fps. This
+bound applies even if the media element can play larger HEVC files.
+
 The planner prefers a remux preserving native Dolby Vision over a web
 base layer. It also prefers a native HEVC HDR10 remux that copies both
 tracks on an HDR display or preserves E-AC-3 on native HLS. The managed

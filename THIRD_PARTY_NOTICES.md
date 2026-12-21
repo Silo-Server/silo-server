@@ -31,6 +31,16 @@ with no GPL components. The FFmpeg release tag and configure options are in
 corresponding FFmpeg source is available from the FFmpeg project at that tag,
 and the build script reproduces the binary from it.
 
+## FFmpeg HEVC decoder (WebAssembly)
+
+`web/src/player/engine/wasm/silo-hevc-decoder.wasm` and its JavaScript glue
+use the HEVC decoder from FFmpeg's `libavcodec` and `libavutil`, licensed under
+the [GNU Lesser General Public License, version 2.1 or later](https://github.com/FFmpeg/FFmpeg/blob/n8.1.3/COPYING.LGPLv2.1).
+The build uses [unmodified FFmpeg n8.1.3 source](https://github.com/FFmpeg/FFmpeg/tree/1041abdc962f4cc4f394aa8de9dc5236c0c3b9e7)
+with no GPL components. `web/wasm/hevc-decoder/build.sh` rebuilds the module
+and links it with `web/wasm/hevc-decoder/bridge.c`. The exact source revision
+is recorded in `web/src/player/engine/wasm/silo-hevc-decoder.ffmpeg-revision`.
+
 ## Mediabunny
 
 The web player's browser decode engine depends on Mediabunny

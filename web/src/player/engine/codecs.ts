@@ -23,3 +23,14 @@ export const ENGINE_PCM_CODECS = [
   "pcm_f32le",
   "pcm_f64le",
 ] as const;
+
+/** Limits of the single-threaded, on-demand HEVC decoder. */
+export const SOFTWARE_HEVC_LIMITS = {
+  codec: "hevc",
+  hardware: false,
+  profiles: ["main", "main 10", "main10"],
+  bit_depths: [8, 10],
+  max_width: 1920,
+  max_height: 1080,
+  max_frame_rate: 30,
+};

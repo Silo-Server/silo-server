@@ -1,6 +1,7 @@
 import type { FailureV3, PlanV3 } from "../protocol-v3";
 import type { PlayerAudioTrack } from "../types";
 import type { EngineCapabilities } from "./capabilities";
+import { SOFTWARE_HEVC_LIMITS } from "./codecs";
 import type { EngineSourceSpec, EngineTransfer } from "./source";
 
 /** What the browser's own media element accepts for an untouched original. */
@@ -213,6 +214,26 @@ export function resolveOriginalPlaybackRoute(input: {
     return unsupported("HDR needs a working WebGPU presenter, which this browser does not have.");
   }
 
+  // Keep a native HEVC path eligible even if the engine must use software.
+  // Validate again against the actual bitstream in the worker.
+  const softwareHEVC = videoCodec === "hevc" && engine.softwareHEVC;
+  if (softwareHEVC) {
+    const { width, height, frame_rate, bit_depth, video_profile } = plan.source;
+    const limits = SOFTWARE_HEVC_LIMITS;
+    if (
+      !width ||
+      !height ||
+      width > limits.max_width ||
+      height > limits.max_height ||
+      (frame_rate ?? 0) > limits.max_frame_rate ||
+      (bit_depth !== undefined &&
+        (!limits.bit_depths.includes(bit_depth) || (transfer !== "sdr" && bit_depth !== 10))) ||
+      (video_profile && !limits.profiles.includes(lower(video_profile)))
+    ) {
+      return unsupported("The video exceeds the software HEVC decoder's limits.");
+    }
+  }
+
   return {
     kind: "engine",
     source: {
@@ -224,6 +245,7 @@ export function resolveOriginalPlaybackRoute(input: {
       startSeconds: Math.max(0, plan.timeline.player_start_seconds),
       video: {
         codec: videoCodec,
+        softwareHEVC,
         width: plan.source.width ?? 0,
         height: plan.source.height ?? 0,
         transfer,

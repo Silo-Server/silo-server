@@ -53,6 +53,38 @@ function originalPlan(overrides: {
 }
 
 describe("resolveOriginalPlaybackRoute", () => {
+  it("retains native HEVC at 4K and only offloads bounded originals to software", () => {
+    const plan = originalPlan({
+      source: {
+        video_codec: "hevc",
+        width: 1920,
+        height: 1080,
+        frame_rate: 30,
+        bit_depth: 10,
+        video_profile: "Main 10",
+      },
+      recipe: { video_codec: "hevc" },
+    });
+    const input = {
+      plan,
+      streamUrl: "/file",
+      native,
+      engine: { ...engine, softwareHEVC: true },
+      audioTracks: [],
+    };
+    expect(resolveOriginalPlaybackRoute(input)).toMatchObject({
+      kind: "engine",
+      source: { video: { softwareHEVC: true } },
+    });
+    plan.source.frame_rate = 60;
+    expect(resolveOriginalPlaybackRoute(input).kind).toBe("unsupported");
+    plan.source.width = 3840;
+    plan.source.height = 2160;
+    expect(
+      resolveOriginalPlaybackRoute({ ...input, native: { ...native, videoCodecs: ["hevc"] } }).kind,
+    ).toBe("native");
+  });
+
   it("keeps a proven Dolby Vision base on the extended output without claiming native DV", () => {
     const plan = originalPlan({
       source: {
