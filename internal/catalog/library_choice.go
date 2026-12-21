@@ -42,7 +42,7 @@ func ParseLibraryChoice(config json.RawMessage) (*LibraryChoice, error) {
 	}
 	var doc map[string]json.RawMessage
 	if json.Unmarshal(config, &doc) != nil {
-		return nil, nil //nolint:nilnil // the config's own parser reports it
+		return nil, nil //nolint:nilnil,nilerr // the config's own parser reports it
 	}
 	raw, ok := doc[LibraryChoiceKey]
 	if !ok {
