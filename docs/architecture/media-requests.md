@@ -90,10 +90,13 @@ recovers. The server checks the saved requirements against the current
 offer and the jobs returned by the planner. Only variants marked
 `requestable` can be chosen independently through the version picker.
 
-Each order keeps its operation key and the provider's original recovery
-binding. A direct submission can report `no_write` when the provider can
-rule out an upstream write for that key. A retryable refusal keeps the
-same key for the next attempt. An ambiguous reply requires a status lookup.
+Each order keeps the provider's original recovery binding. A direct
+submission can report `no_write` when the provider can rule out an
+upstream write for the entire operation key. Automatic retries keep that
+key. An ambiguous reply requires a status lookup. If an administrator
+retries a rejected or failed result, Silo archives its previous operation
+and gives the new submission a fresh key. Late replies for the previous
+operation cannot change the new one.
 The server checks access again before each send. It can still check the
 status of accepted work after the requester loses access.
 
@@ -310,6 +313,12 @@ scope. Each required result needs permission. Any required review applies
 to the whole request. A specific grant or denial supersedes an equivalent
 tier choice. Older editors can update the tier policy without erasing
 provider rules. Sending an explicit empty results map clears those rules.
+
+An imported tier route can offer either copy independently. If the server
+requires both copies, the picker includes the other copy and checks its
+permission and approval rules too. This also applies when one connection
+supplies both tiers. Other providers define their own results. Advanced
+rules can require additional results through explicit actions.
 
 A title can have separate requests for different outcomes, such as
 Japanese and French audio at the same resolution. Admission compares

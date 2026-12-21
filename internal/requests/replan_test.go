@@ -91,12 +91,12 @@ func rejectedPlan(t *testing.T) (*Service, *Repository, *retryPlanner, []Target)
 
 func TestReplanRetainsResultAndRecovery(t *testing.T) {
 	// The same route and variant can now refer to a different result or
-	// provider account. A retry must not transfer the saved operation key.
+	// provider account. A new operation must keep the original selection.
 	const original = `{"Job":{"result_id":"dub","recovery":{"owner_binding":"AQ=="}}}`
 	old := Target{Status: StatusFailed, Dispatch: dispatchRejected, OperationKey: "old", Job: []byte(original)}
 	next := Target{OperationKey: "new", Job: []byte(original)}
-	if changes, err := matchRejectedOrders([]Target{old}, []Target{next}); err != nil || len(changes) != 1 || changes[0].next.OperationKey != old.OperationKey {
-		t.Fatalf("unchanged result lost its original operation: %v", err)
+	if changes, err := matchRejectedOrders([]Target{old}, []Target{next}); err != nil || len(changes) != 1 || changes[0].next.OperationKey != next.OperationKey {
+		t.Fatalf("retry did not start a new operation for the rejected result: %v", err)
 	}
 	for name, saved := range map[string]string{
 		"different result":   `{"Job":{"result_id":"other","recovery":{"owner_binding":"AQ=="}}}`,

@@ -1080,7 +1080,8 @@ func (r *Repository) reopenFailed(ctx context.Context, id string, actor Viewer, 
 	if err := refreshRejectedOrders(ctx, tx, id, changes); err != nil {
 		return nil, err
 	}
-	if err := validateOrderRetry(ctx, tx, req, ids); err != nil {
+	newOperations, err := validateOrderRetry(ctx, tx, req, ids)
+	if err != nil {
 		return nil, err
 	}
 	// A request for the title created after this one failed may have taken
@@ -1088,10 +1089,12 @@ func (r *Repository) reopenFailed(ctx context.Context, id string, actor Viewer, 
 	if err := adoptTitleFollows(ctx, tx, req, failed); err != nil {
 		return nil, err
 	}
-	// Reuse the frozen operation and its attempt counter. Reopening must
-	// never route a planned failure via the legacy quality-based path.
-	tag, err := tx.Exec(ctx, `UPDATE media_request_targets SET `+prepareOrderRetry+`, updated_at=now()
- WHERE request_id=$1 AND id=ANY($2) AND dispatch='rejected' AND status='failed'`, id, ids)
+	// Keep the frozen job and attempt counter. For a negotiated order the
+	// administrator has authorized a new write. Archive the rejected key
+	// in the same update. Replanned orders are already prepared.
+	tag, err := tx.Exec(ctx, `UPDATE media_request_targets SET `+prepareOrderRetry+`,
+ operation_key=CASE WHEN id=ANY($3) THEN gen_random_uuid()::text ELSE operation_key END, updated_at=now()
+ WHERE request_id=$1 AND id=ANY($2) AND dispatch='rejected' AND status='failed'`, id, ids, newOperations)
 	if err != nil {
 		return nil, err
 	}
@@ -2028,6 +2031,7 @@ func (r *Repository) scanIntegration(row integrationScanner) (Integration, error
 	if i.PluginConfig == nil {
 		i.PluginConfig = map[string]any{}
 	}
+	restoreImportedSettings(i)
 	if lastCheckAt.Valid {
 		i.LastCheckAt = &lastCheckAt.Time
 	}

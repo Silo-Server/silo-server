@@ -5,6 +5,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/fulfillment"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -186,10 +187,10 @@ func (r *Repository) unavailableDestination(ctx context.Context, t Target) error
 	return r.holdOrder(ctx, t, reason)
 }
 
-// A retry reuses the saved job. Lock its destination against removal until
-// the prepared targets are visible to the integration deletion guard.
-func validateOrderRetry(ctx context.Context, tx pgx.Tx, req *Request, ids []int64) error {
-	rows, err := tx.Query(ctx, `SELECT t.job, coalesce(i.enabled,false), i.installation_id,
+// Lock each destination until the prepared targets are visible to the
+// deletion guard. Return the IDs of orders that require a new operation key.
+func validateOrderRetry(ctx context.Context, tx pgx.Tx, req *Request, ids []int64) ([]int64, error) {
+	rows, err := tx.Query(ctx, `SELECT t.id,t.job, coalesce(i.enabled,false), i.installation_id,
 		coalesce(i.revision,0), coalesce(i.plugin_id,''), coalesce(i.capability_id,''),
 		coalesce(i.base_url,''), i.supported_media_types, coalesce(r.revision,0),
 		`+routingRevisionsSQL+`
@@ -201,30 +202,35 @@ func validateOrderRetry(ctx context.Context, tx pgx.Tx, req *Request, ids []int6
 		LEFT JOIN request_routes r ON r.id=t.route_id AND r.enabled
 		WHERE t.request_id=$1 AND t.id=ANY($2)`, req.ID, ids)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer rows.Close()
+	var newOperations []int64
 	for rows.Next() {
+		var id int64
 		var raw []byte
 		var in Integration
 		var revision int64
 		var revisions []int64
-		if err := rows.Scan(&raw, &in.Enabled, &in.InstallationID, &in.Revision, &in.PluginID, &in.CapabilityID, &in.BaseURL, &in.SupportedMediaTypes, &revision, &revisions); err != nil {
-			return err
+		if err := rows.Scan(&id, &raw, &in.Enabled, &in.InstallationID, &in.Revision, &in.PluginID, &in.CapabilityID, &in.BaseURL, &in.SupportedMediaTypes, &revision, &revisions); err != nil {
+			return nil, err
 		}
 		job, err := readStoredPlan(raw)
 		if err != nil {
 			// A replan cannot safely compare an unreadable requirement.
-			return ErrInvalidState
+			return nil, ErrInvalidState
 		}
 		if len(job.RoutingRevisions) > 0 && !slices.Equal(job.RoutingRevisions, revisions) {
-			return errOrderPlanChanged
+			return nil, errOrderPlanChanged
 		}
 		if !job.matchesDestination(&in, req.MediaType, dispatchPrepared) || (job.RouteRevision > 0 && job.RouteRevision != revision) {
-			return errOrderPlanChanged
+			return nil, errOrderPlanChanged
+		}
+		if fulfillment.UsesResults(job.Job) {
+			newOperations = append(newOperations, id)
 		}
 	}
-	return rows.Err()
+	return newOperations, rows.Err()
 }
 
 // Clear only this observation. A concurrent progress report can advance

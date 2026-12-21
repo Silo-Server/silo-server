@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 
+	"github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/fulfillment"
 	"github.com/jackc/pgx/v5"
 	"google.golang.org/protobuf/proto"
 )
@@ -134,7 +135,9 @@ func matchRejectedOrders(targets, jobs []Target) ([]orderReplacement, error) {
 				return nil, errOrderPlanChanged
 			}
 			match = i
-			if proto.Equal(saved.Job.Settings, current.Job.Settings) {
+			// A terminal rejection ends a negotiated operation. Keep the
+			// fresh key from planning even when only the revision changed.
+			if !fulfillment.UsesResults(saved.Job) && proto.Equal(saved.Job.Settings, current.Job.Settings) {
 				jobs[i].OperationKey = old.OperationKey
 			}
 		}

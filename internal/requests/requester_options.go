@@ -165,13 +165,29 @@ func (s *Service) selectOptions(ctx context.Context, req Request, viewer Viewer,
 	// for planning to resume rather than falling back to legacy routing.
 	reapprove := admin && req.RequesterChoices.AutomaticVersion != "" && req.RequesterChoices.Intent == nil
 	if (req.ID == "" || reapprove) && fc.activation.plansActive(req.MediaType) {
-		// Delegated, custom and mixed routes reserve both tiers until planned.
-		choices.AutomaticVersion = ""
-		if actions := selectActions(fc.routesFor(req.MediaType), req); len(actions) == 1 && actions[0].Required && (actions[0].Slot == legacyStandardSlot || actions[0].Slot == versionUHD) {
-			choices.AutomaticVersion = actions[0].Slot
-		}
+		choices.AutomaticVersion = automaticReservation(selectActions(fc.routesFor(req.MediaType), req), choices.RequiredResults)
 	}
 	return choices, review, err
+}
+
+// A route can keep its slot name after a change of variant. Reserve the
+// same tier the planned job will use. An unrestricted result has no tier.
+func automaticReservation(actions []chosenAction, results []resultRequirement) string {
+	if len(actions) != 1 || !actions[0].Required {
+		return ""
+	}
+	slot := actions[0].Slot
+	if slot != legacyStandardSlot && slot != versionUHD {
+		return ""
+	}
+	if len(results) != 1 || results[0].ResultID == "" {
+		return slot
+	}
+	a := results[0].Attributes
+	if a.GetHeight() == 0 && a.GetMaxHeight() == 0 {
+		return ""
+	}
+	return results[0].tier()
 }
 
 // An old pending record can contain raw provider paths as labels. Keep

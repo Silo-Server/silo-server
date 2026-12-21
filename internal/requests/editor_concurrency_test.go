@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"sync"
 	"sync/atomic"
@@ -92,6 +93,47 @@ func raceEditorWrites(t *testing.T, write func() error, wantSuccess int) {
 	wg.Wait()
 	if int(won.Load()) != wantSuccess {
 		t.Fatalf("successful writes %d, want %d", won.Load(), wantSuccess)
+	}
+}
+
+func TestImportedRouterSettingsDatabase(t *testing.T) {
+	repo := editorTestRepository(t)
+	ctx := t.Context()
+	// The original migration copied service options verbatim. Schema
+	// editors only round-trip fields declared by the current plugin.
+	for _, tc := range []struct {
+		id, plugin, capability, kind, alias string
+		value                               any
+	}{
+		{"movies", "silo.requests.arr", "arr", "radarr", "search_for_movie", false},
+		{"series", "silo.requests.arr", "arr", "sonarr", "search_for_missing_episodes", "false"},
+		{"other", "example.router", "arr", "radarr", "search_for_movie", false},
+		{"other-capability", "silo.requests.arr", "other", "sonarr", "search_for_missing_episodes", false},
+	} {
+		config := map[string]any{"service_kind": tc.kind, "is_default_4k": true, "is_4k": false, "search_on_add": true, tc.alias: tc.value, "monitored": false}
+		_, err := repo.pool.Exec(ctx, `INSERT INTO request_integrations(id, name, plugin_id, capability_id, plugin_config)
+			VALUES ($1, $1, $2, $3, $4)`, tc.id, tc.plugin, tc.capability, config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		in, err := repo.GetIntegration(ctx, tc.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := in.PluginConfig
+		if tc.plugin != "silo.requests.arr" || tc.capability != "arr" {
+			if !maps.Equal(got, config) {
+				t.Errorf("changed a different router's settings: %v", got)
+			}
+			continue
+		}
+		if got["is_4k"] != true || got["search_on_add"] != false || got["monitored"] != false || got[tc.alias] != nil {
+			t.Errorf("%s editor lost imported settings: %v", tc.kind, got)
+		}
+		route := RouteDecision{Overrides: map[string]any{"search_on_add": true}}
+		if cfg := routedConfig(*in, route, Quality2160p); cfg["search_on_add"] != true || cfg[tc.alias] != nil {
+			t.Errorf("%s legacy setting shadowed a route override: %v", tc.kind, cfg)
+		}
 	}
 }
 

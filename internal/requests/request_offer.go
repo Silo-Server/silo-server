@@ -291,13 +291,27 @@ func (dest *destinationPlan) profileSlots() []string {
 }
 
 func (dest *destinationPlan) profileSlot(variantID string) string {
-	if len(dest.routes) > 0 {
+	if len(dest.routes) > 0 || len(dest.chosen) == 0 {
 		if isUHDVariant(dest.offers[variantID]) {
 			return versionUHD
 		}
 		return legacyStandardSlot
 	}
 	return dest.selected[variantID].Slot
+}
+
+// A single connection can advertise two defaults without any routing
+// slots. Only group those settings when the actual offers prove both tiers.
+func (dest *destinationPlan) automaticProfilePair() bool {
+	if dest.delegate || !dest.in.supportsResults || len(dest.routes) != 0 || len(dest.chosen) != 0 || len(dest.offers) != 2 {
+		return false
+	}
+	var standard, uhd bool
+	for _, v := range dest.offers {
+		standard = standard || representsTier(legacyStandardSlot, v)
+		uhd = uhd || representsTier(versionUHD, v)
+	}
+	return standard && uhd
 }
 
 // A custom slot can represent a language or an edition. Only identify
@@ -367,6 +381,9 @@ func (catalog *optionCatalog) addDestination(ctx context.Context, resolver Fulfi
 	client, plan, err := dest.optionPlan(ctx, resolver, req, uhd)
 	if err != nil {
 		return err
+	}
+	if dest.automaticProfilePair() {
+		catalog.profiles = make(map[string]func(context.Context) string)
 	}
 	for _, action := range plan.Actions {
 		if catalog.bindResults && action.Required {

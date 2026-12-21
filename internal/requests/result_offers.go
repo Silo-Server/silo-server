@@ -116,8 +116,7 @@ func describeResultAction(in Integration, pick chosenAction, variant *v1.Fulfill
 }
 
 // A provider with no competing destination owns its default as well as
-// the independent variants it exposes. A legacy dual-quality switch cannot
-// manufacture a companion variant for that provider.
+// the independent variants it exposes.
 func (s *Service) singleResultActions(ctx context.Context, fc *fulfillContext, media MediaType, owner Integration) []resultAction {
 	variants, err := s.resultVariants(ctx, fc, media, owner)
 	if err != nil {
@@ -158,33 +157,37 @@ func (s *Service) resultActions(ctx context.Context, req Request, fc *fulfillCon
 		return nil
 	}
 	routes := fc.routesFor(req.MediaType)
+	req.RequesterChoices.Intent = &VersionIntent{}
+	picks := selectActions(routes, req)
 	if len(routes) == 0 || fc.standardOn && !fc.settings.ForceDualQuality {
 		if in := fc.singleDestination(req.MediaType); in != nil {
-			return s.singleResultActions(ctx, fc, req.MediaType, *in)
+			if !fc.settings.ForceDualQuality || !legacyConnectionFor(*in).tiered {
+				return s.singleResultActions(ctx, fc, req.MediaType, *in)
+			}
+			// A single legacy connection may supply both tiers itself.
+			// Impose the saved pair only on providers that used those tiers.
+			picks = fc.versionCandidates(req)
 		}
 	}
 	var out []resultAction
-	req.RequesterChoices.Intent = &VersionIntent{}
-	picks := selectActions(routes, req)
-	// Standard and imported tier routes synthesize a required HD default
-	// for automatic orders. Preserve its binding, but only require both
-	// tiers on explicit orders when the administrator forces a pair.
-	tierRoutes := !hasActions(routes)
-	if tierRoutes && fc.settings.ForceDualQuality && len(picks) != 2 {
-		return nil
-	}
+	forcedTiers := 0
 	variants := make(map[string][]*v1.FulfillmentVariant)
 	for _, pick := range picks {
-		if fc.settings.ForceDualQuality && (pick.Slot == legacyStandardSlot || pick.Slot == versionUHD) {
-			pick.Required = true
-		}
-		required := pick.Required && (!tierRoutes || fc.settings.ForceDualQuality)
+		// Only an explicit action names a variant. The synthesized HD
+		// default on a tier route is mandatory for automatic orders only.
+		// Preserve its original binding when offering an independent result.
+		required := pick.Required && pick.VariantID != ""
 		in := integrationByID(fc, pick.IntegrationID)
 		if in == nil {
-			if required {
+			if required || fc.settings.ForceDualQuality && pick.VariantID == "" {
 				return nil
 			}
 			continue
+		}
+		forced := fc.settings.ForceDualQuality && pick.usesTierPolicy(*in)
+		if forced {
+			pick.Required, required = true, true
+			forcedTiers++
 		}
 		offers, seen := variants[in.ID]
 		if !seen {
@@ -196,7 +199,7 @@ func (s *Service) resultActions(ctx context.Context, req Request, fc *fulfillCon
 			id, _ = legacyVariant(pick.Slot, offers)
 		}
 		i := slices.IndexFunc(offers, func(v *v1.FulfillmentVariant) bool { return v.Id == id })
-		if i < 0 {
+		if i < 0 || forced && !representsTier(pick.Slot, offers[i]) {
 			if required {
 				return nil
 			}
@@ -211,6 +214,11 @@ func (s *Service) resultActions(ctx context.Context, req Request, fc *fulfillCon
 		}
 		a.pick.Required = required
 		out = append(out, a)
+	}
+	// Each slot is selected at most once. An incomplete pair cannot
+	// authorize a single copy, even when a rule skipped the other one.
+	if forcedTiers == 1 {
+		return nil
 	}
 	return out
 }

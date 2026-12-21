@@ -3,6 +3,8 @@ package requests
 import (
 	"maps"
 	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/fulfillment"
 )
@@ -30,6 +32,37 @@ func isLegacyArr(in Integration) bool {
 
 func isLegacySeerr(in Integration) bool {
 	return in.PluginID == "silo.requests.seerr" && in.CapabilityID == "seerr"
+}
+
+// The original import copied service settings verbatim. Restore their
+// effective values on read so a schema editor can save them and a route
+// can override them. Never interpret another provider's private keys.
+func restoreImportedSettings(in Integration) {
+	if !isLegacyArr(in) {
+		return
+	}
+	if is4KServer(in) {
+		in.PluginConfig[configIs4K] = true
+	}
+	var oldKey string
+	switch legacyKind(in) {
+	case kindRadarr:
+		oldKey = "search_for_movie"
+	case kindSonarr:
+		oldKey = "search_for_missing_episodes"
+	default:
+		return
+	}
+	// The service-specific option took precedence over search_on_add.
+	switch v := in.PluginConfig[oldKey].(type) {
+	case bool:
+		in.PluginConfig["search_on_add"] = v
+	case string:
+		if on, err := strconv.ParseBool(strings.TrimSpace(v)); err == nil {
+			in.PluginConfig["search_on_add"] = on
+		}
+	}
+	delete(in.PluginConfig, oldKey)
 }
 
 func legacyKind(in Integration) string {
@@ -94,6 +127,13 @@ func legacyTierChanged(old, next Integration) bool {
 
 func legacyAutoSecondCopy(in Integration) bool {
 	return !in.supportsResults && isLegacySeerr(in) && legacySupportsUHD(in)
+}
+
+// Imported destinations select a tier without a variant ID. Named slots
+// on other providers can mean anything, even when named "standard" or "uhd".
+func (a chosenAction) usesTierPolicy(in Integration) bool {
+	return (a.Slot == legacyStandardSlot || a.Slot == versionUHD) &&
+		(a.VariantID == "" || isLegacyArr(in) || isLegacySeerr(in))
 }
 
 // The tier router was the only provider for which the host selected

@@ -157,6 +157,11 @@ func checkImportedRoutes(providers []Integration, routes []Route, force bool) er
 	if len(routes) == 0 && len(providers) > 1 {
 		return errors.New("set explicit destinations for multiple request servers")
 	}
+	if len(routes) == 0 && len(providers) == 1 && providers[0].supportsResults && selfRouted(providers[0]) && legacySupportsUHD(providers[0]) {
+		// This single provider can preserve the configured pair itself.
+		// Discovery still requires both variants before offering the pair.
+		needsChoice = false
+	}
 	actions := hasActions(routes)
 	fallback := false
 	for _, route := range routes {

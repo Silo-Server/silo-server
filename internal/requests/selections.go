@@ -163,12 +163,16 @@ func plannedResults(targets []Target, includeOptional bool) ([]resultRequirement
 	return results, !legacy || len(results) == 0
 }
 
+func (r resultRequirement) tier() string {
+	if r.Attributes.GetHeight() >= 2160 {
+		return versionUHD
+	}
+	return legacyStandardSlot
+}
+
 func (r resultRequirement) selectionRef() string {
 	if r.ResultID == "" {
-		if r.Attributes.GetHeight() >= 2160 {
-			return versionUHD
-		}
-		return legacyStandardSlot
+		return r.tier()
 	}
 	return resultRef(Integration{PluginID: r.PluginID, CapabilityID: r.CapabilityID}, r.ResultID)
 }

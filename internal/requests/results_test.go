@@ -51,7 +51,8 @@ func TestBindProviderResults(t *testing.T) {
 	desk.CapabilityID, desk.PluginID = "library", "example.desk"
 	st.integrations = []Integration{desk}
 	st.routes = []Route{{ID: "fallback-movie", MediaType: MediaTypeMovie, IsFallback: true, Enabled: true, Actions: []RouteAction{
-		{Slot: versionUHD, IntegrationID: desk.ID, VariantID: "original", Required: true},
+		// The rule kept its original slot name after a change of variant.
+		{Slot: legacyStandardSlot, IntegrationID: desk.ID, VariantID: "original", Required: true},
 	}}}
 	s := newTestService(st)
 	s.store = &previewActivationStore{fakeStore: st, settings: RoutingSettings{Mode: RoutingAdvanced, PlanMovies: true}}
@@ -148,6 +149,8 @@ func TestPendingResultVerification(t *testing.T) {
 
 func TestPickProviderResult(t *testing.T) {
 	st := newFakeStore()
+	// An imported policy must not pair unrelated results such as languages.
+	st.settings.ForceDualQuality = true
 	in := routerInst("desk")
 	in.PluginID, in.CapabilityID = "example.library", "languages"
 	in.Name = "French dub" // A connection may be named after the result it supplies.
@@ -178,6 +181,16 @@ func TestPickProviderResult(t *testing.T) {
 	if versions[0].Selection != ja || versions[0].RequiresApproval || versions[1].Selection != fr || versions[1].ResultLabel != "French dub" || !versions[1].RequiresApproval {
 		t.Fatalf("wrong version policy: %+v", versions)
 	}
+	// User-defined slot names do not turn a language into a paired tier.
+	s.store.(*previewActivationStore).settings.Mode = RoutingAdvanced
+	st.routes = []Route{{ID: "fallback-movie", MediaType: MediaTypeMovie, Enabled: true, IsFallback: true, Actions: []RouteAction{
+		{Slot: legacyStandardSlot, IntegrationID: in.ID, VariantID: original.Id, Required: true},
+	}}}
+	if named := offers(1); named[0].Selection != ja {
+		t.Fatalf("lost named language choice: %+v", named)
+	}
+	s.store.(*previewActivationStore).settings.Mode = RoutingStandard
+	st.routes = nil
 	input := fightClubInput
 	input.Intent = &CreateVersionIntent{Version: 2, Selection: fr, Offer: versions[1].Token}
 	dub.Requestable = false
@@ -221,6 +234,71 @@ func (p tierResultPlanner) DescribeConnection(ctx context.Context, in *v1.Descri
 		d.Variants = d.Variants[:1]
 	}
 	return d, nil
+}
+
+func TestForcedPairOnOneConnection(t *testing.T) {
+	st := newFakeStore()
+	in := routerInst("desk")
+	in.CapabilityID, in.PluginID = "seerr", "silo.requests.seerr"
+	in.PluginConfig = map[string]any{configSupports4K: true}
+	st.integrations = []Integration{in}
+	st.settings.ForceDualQuality = true
+	s := newTestService(st)
+	s.store = &previewActivationStore{fakeStore: st, settings: RoutingSettings{Mode: RoutingStandard, PlanMovies: true}}
+	p := resultPlanner{samplePlanner{variants: []*v1.FulfillmentVariant{
+		{Id: "first", ResultId: "one", Label: "Standard", Requestable: true, IsDefault: true, Attributes: &v1.FulfillmentAttributes{MaxHeight: 2159}},
+		{Id: "second", ResultId: "two", Label: "4K", Requestable: true, IsDefault: true, Attributes: &v1.FulfillmentAttributes{Height: 2160}},
+	}}}
+	s.SetRouterProvider(resultProvider{groupingProvider{orderProvider{&fakeRouterProvider{}, p.samplePlanner}, p}})
+	hd, uhd := resultRef(in, "one"), resultRef(in, "two")
+	rules := map[string]VersionRule{uhd: {Allowed: new(true)}, hd: {Allowed: new(true), RequireApproval: new(true)}}
+	st.settings.VersionPolicy = &VersionPolicy{Results: rules}
+	ctx := t.Context()
+	viewer := Viewer{UserID: 1, ProfileID: "viewer"}
+	options, err := s.RequesterOptions(ctx, viewer, MediaTypeMovie, 550)
+	if err != nil || len(options.Versions) != 2 {
+		t.Fatalf("missing paired choices: %v %+v", err, options.Versions)
+	}
+	if len(options.Profiles) != 2 || options.Profiles[0].Version != legacyStandardSlot || options.Profiles[1].Version != versionUHD {
+		t.Errorf("automatic profiles lack tier labels: %+v", options.Profiles)
+	}
+	for _, offer := range options.Versions {
+		if !offer.RequiresApproval || len(offer.Includes) != 1 {
+			t.Errorf("lost mandatory companion or review: %+v", offer)
+		}
+	}
+	rules[hd] = VersionRule{Allowed: new(false)}
+	if got, err := s.RequesterOptions(ctx, viewer, MediaTypeMovie, 550); err != nil || len(got.Versions) != 0 {
+		t.Errorf("bypassed companion denial: %+v %v", got.Versions, err)
+	}
+	st.settings.ForceDualQuality = false
+	if got, err := s.RequesterOptions(ctx, viewer, MediaTypeMovie, 550); err != nil || len(got.Versions) != 1 || got.Versions[0].Selection != uhd || len(got.Versions[0].Includes) != 0 {
+		t.Errorf("independent result unavailable: %+v %v", got.Versions, err)
+	}
+	s.store.(*previewActivationStore).settings.Mode = RoutingAdvanced
+	st.routes = []Route{
+		{ID: "other-user", MediaType: MediaTypeMovie, Enabled: true, Conditions: RouteConditions{RequesterUserIDs: []int{999}},
+			Actions: []RouteAction{{Slot: legacyStandardSlot, IntegrationID: in.ID, VariantID: "first", Required: true}}},
+		{ID: "fallback-movie", MediaType: MediaTypeMovie, Enabled: true, IsFallback: true,
+			HD: RouteDestination{IntegrationID: in.ID}, UHD: RouteDestination{IntegrationID: in.ID}},
+	}
+	if got, err := s.RequesterOptions(ctx, viewer, MediaTypeMovie, 550); err != nil || len(got.Versions) != 1 || got.Versions[0].Selection != uhd {
+		t.Errorf("another account's actions changed the fallback: %+v %v", got.Versions, err)
+	}
+	st.settings.ForceDualQuality = true
+	rules[hd] = VersionRule{Allowed: new(true)}
+	st.routes = []Route{{ID: "fallback-movie", MediaType: MediaTypeMovie, Enabled: true, IsFallback: true,
+		Actions: []RouteAction{{Slot: legacyStandardSlot, IntegrationID: in.ID, VariantID: "first", Required: true}, {Slot: versionUHD, Skip: true}}}}
+	if got, err := s.RequesterOptions(ctx, viewer, MediaTypeMovie, 550); err != nil || len(got.Versions) != 0 {
+		t.Errorf("offered a forced pair without its second tier: %+v %v", got.Versions, err)
+	}
+	other := in
+	other.ID = "other"
+	st.integrations = append(st.integrations, other)
+	st.routes[0].Actions[1] = RouteAction{Slot: versionUHD, IntegrationID: other.ID, VariantID: "first", Required: true}
+	if got, err := s.RequesterOptions(ctx, viewer, MediaTypeMovie, 550); err != nil || len(got.Versions) != 0 {
+		t.Errorf("accepted two Standard copies as a forced pair: %+v %v", got.Versions, err)
+	}
 }
 
 func TestIndependentTierResults(t *testing.T) {
@@ -365,7 +443,8 @@ func TestUnrelatedProviderFields(t *testing.T) {
 
 type resultOrders struct {
 	resultPlanner
-	keys []string
+	keys      []string
+	loseReply bool
 }
 
 func (p *resultOrders) Submit(_ context.Context, req *v1.SubmitRequest, _ ...grpc.CallOption) (*v1.SubmitResponse, error) {
@@ -373,6 +452,9 @@ func (p *resultOrders) Submit(_ context.Context, req *v1.SubmitRequest, _ ...grp
 	p.keys = append(p.keys, op.OperationKey)
 	if !req.AcceptsNoWrite || req.Host == nil || fulfillment.ValidateSubmission(req) != nil {
 		return nil, errors.New("missing result negotiation")
+	}
+	if p.loseReply {
+		return nil, context.DeadlineExceeded
 	}
 	r := &v1.FulfillmentResult{TargetId: op.TargetId}
 	if len(p.keys) == 1 {
@@ -402,11 +484,16 @@ func TestBoundOrderRecoveryDatabase(t *testing.T) {
 	router := groupingProvider{orderProvider{&fakeRouterProvider{}, client.samplePlanner}, client}
 	s.SetRouterProvider(resultProvider{router})
 	req := insertLifecycleRequest(t, repo, "bound", 1, 550, StatusApproved)
-	in := routerInst("desk")
-	in.PluginID = "example.library"
-	fc := &fulfillContext{integrations: []Integration{in}, activation: RoutingSettings{PlanMovies: true}}
-	_, err := s.submitApprovedRequest(ctx, *req, Viewer{}, fc)
+	if _, err := pool.Exec(ctx, `INSERT INTO request_routing(mode,plan_movies) VALUES ('advanced',true);
+		INSERT INTO request_integrations(id,name,enabled,installation_id,plugin_id,capability_id,revision)
+		VALUES ('desk','Desk',true,1,'example.library','tickets',1)`); err != nil {
+		t.Fatal(err)
+	}
+	fc, err := s.newFulfillContext(ctx)
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.submitApprovedRequest(ctx, *req, Viewer{}, fc); err != nil {
 		t.Fatal(err)
 	}
 	target := func() Target {
@@ -427,7 +514,7 @@ func TestBoundOrderRecoveryDatabase(t *testing.T) {
 	// An installation that lost the feature cannot receive a stripped order.
 	s.SetRouterProvider(router)
 	retry := func() error {
-		return s.processOrder(ctx, repo, *req, &fulfillContext{integrations: []Integration{in}}, target())
+		return s.processOrder(ctx, repo, *req, &fulfillContext{integrations: fc.integrations}, target())
 	}
 	if err := retry(); err == nil || target().Attempt != 1 || len(client.keys) != 1 {
 		t.Fatal("dispatched through an incompatible installation")
@@ -436,7 +523,51 @@ func TestBoundOrderRecoveryDatabase(t *testing.T) {
 	if err := retry(); err != nil {
 		t.Fatal(err)
 	}
-	if got := target(); got.Dispatch != dispatchAccepted || got.ExternalID != "external" || len(client.keys) != 2 || client.keys[0] != client.keys[1] {
-		t.Fatalf("retry lost operation identity: dispatch=%s attempts=%d", got.Dispatch, got.Attempt)
+	accepted := target()
+	if accepted.Dispatch != dispatchAccepted || accepted.ExternalID != "external" || len(client.keys) != 2 || client.keys[0] != client.keys[1] {
+		t.Fatalf("retry lost operation identity: dispatch=%s attempts=%d", accepted.Dispatch, accepted.Attempt)
+	}
+
+	// A terminal failure ends the operation. Exercise both a frozen retry
+	// after removal and a replan after an administrator confirms rejection.
+	admin := Viewer{IsAdmin: true, UserID: 1}
+	reopen := func(prior Target, dispatch string) Target {
+		t.Helper()
+		if _, err := s.Retry(ctx, admin, req.ID); err != nil {
+			t.Fatal(err)
+		}
+		got := target()
+		if got.ID != prior.ID || got.Dispatch != dispatch || got.Attempt != prior.Attempt+1 || got.OperationKey != client.keys[len(client.keys)-1] || got.OperationKey == prior.OperationKey {
+			t.Errorf("retry of %s: dispatch=%s attempt=%d keys=%v", prior.Dispatch, got.Dispatch, got.Attempt, client.keys)
+		}
+		checkArchivedOrder(t, repo, prior)
+		return got
+	}
+	if err := repo.observeOperation(ctx, accepted, dispatchRejected, StatusFailed, accepted.ExternalID, "removed"); err != nil {
+		t.Fatal(err)
+	}
+	client.loseReply = true
+	uncertain := reopen(accepted, dispatchUncertain)
+	if _, err := s.ConfirmOrderRejection(ctx, admin, req.ID, uncertain.ID, uncertain.Attempt); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE request_integrations SET revision=revision+1"); err != nil {
+		t.Fatal(err)
+	}
+	client.loseReply = false
+	reopen(uncertain, dispatchAccepted)
+	if err := repo.observeOperation(ctx, uncertain, dispatchAccepted, StatusQueued, "late", ""); err != nil || target().ExternalID != "external" {
+		t.Fatalf("late observation replaced the new order: %v", err)
+	}
+}
+
+func checkArchivedOrder(t *testing.T, repo *Repository, prior Target) {
+	t.Helper()
+	var archived bool
+	err := repo.pool.QueryRow(t.Context(), `SELECT previous_attempts @> jsonb_build_array(jsonb_build_object(
+		'attempt',$2::int,'outcome','rejected','operation_key',$3::text,'external_id',$4::text))
+		FROM media_request_targets WHERE id=$1`, prior.ID, prior.Attempt, prior.OperationKey, prior.ExternalID).Scan(&archived)
+	if err != nil || !archived {
+		t.Fatalf("lost prior operation: %v", err)
 	}
 }
