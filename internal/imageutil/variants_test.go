@@ -22,6 +22,15 @@ import (
 	"go.n16f.net/thumbhash"
 )
 
+// A read past the last row only faults at some allocation boundaries. Check
+// the dispatch setting the native reducer actually sees on affected builds.
+func TestArtworkAvoidsUnsafeVectorResize(t *testing.T) {
+	major, minor, enabled := vipsVectorState()
+	if major == 8 && minor >= 15 && minor < 18 && enabled {
+		t.Fatalf("libvips %d.%d can still use the unsafe vector resize", major, minor)
+	}
+}
+
 func TestGenerateVariantsPreservesEncodes(t *testing.T) {
 	for _, tc := range []struct {
 		width, height int

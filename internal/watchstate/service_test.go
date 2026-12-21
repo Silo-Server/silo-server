@@ -379,3 +379,40 @@ func TestManualMarkWatchedSeriesIsAtomicOnCancel(t *testing.T) {
 		}
 	}
 }
+
+// Simulate another writer committing just before the mixed write starts.
+type interleavedWatchedStore struct {
+	userstore.UserStore
+	beforeWrite func()
+}
+
+func (s interleavedWatchedStore) ApplyWatchedBatch(ctx context.Context, profileID string, targets []userstore.MarkWatchedTarget, entries []userstore.WatchHistoryEntry, unwatched userstore.ResolveUnwatched, at time.Time) (userstore.WatchedBatchResult, error) {
+	s.beforeWrite()
+	return s.UserStore.(userstore.WatchedBatchApplier).ApplyWatchedBatch(ctx, profileID, targets, entries, unwatched, at)
+}
+
+func TestMixedWatchedBatchAfterConcurrentClear(t *testing.T) {
+	store, db := newTestUserStore(t)
+	t.Cleanup(func() { _ = db.Close() })
+	createWatchstateProfile(t, store)
+	ctx := t.Context()
+	const profile = "profile-1"
+	svc := NewService(testStoreProvider{store: store})
+	mark := func(id string) []LeafWatchTarget { return []LeafWatchTarget{{MediaItemID: id, DurationSeconds: 60}} }
+	if _, err := svc.ApplyManualWatchedBatch(ctx, 1, profile, mark("x"), nil, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	other := interleavedWatchedStore{store, func() {
+		if _, err := svc.ApplyManualWatchedBatch(ctx, 1, profile, mark("y"), userstore.UnwatchIDs("x"), time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}}
+	last := NewService(testStoreProvider{store: other})
+	if _, err := last.ApplyManualWatchedBatch(ctx, 1, profile, mark("x"), userstore.UnwatchIDs("y"), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	end, err := store.ListProgressByMediaItems(ctx, profile, []string{"x", "y"})
+	if err != nil || !end["x"].Completed || end["y"].Completed {
+		t.Fatalf("last batch should leave only x watched: %v, err=%v", end, err)
+	}
+}
