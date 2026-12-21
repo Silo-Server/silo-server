@@ -1719,6 +1719,8 @@
 ./internal/playback/planstore TestRemoteHistoryOwnershipDB
 ./internal/playback/planstore TestRemoteCheckpointUsesWinningStopDB
 ./internal/playback/planstore TestRemoteHistorySurvivesStopCleanupDB
+./internal/playback/planstore TestRemoteExpiredFollowerCanRejoinDB
+./internal/api/handlers TestRemoteLastScreenHistoryDB
 
 # Explore all on a row the catalog cannot express as a query pages the row's
 # own fetch past its item limit, on Home and on its library page.

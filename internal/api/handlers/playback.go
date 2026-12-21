@@ -1341,7 +1341,12 @@ func (h *PlaybackHandler) scrobbleEventForStoppedSession(
 	}
 
 	owner, err := h.playbackHistory(ctx, session)
-	if err != nil || !owner.Writer || owner.Checkpoint || (owner.ViewingID != "" && stopResult.AlreadyRecorded) {
+	if err != nil || (!owner.Writer && !owner.LastFollower) || owner.Checkpoint {
+		return watchsync.ScrobbleEvent{}, false
+	}
+	// The other screen may have stopped since this player's checkpoint.
+	// Only the caller that actually committed the shared history sends it.
+	if owner.ViewingID != "" && (stopResult.HistoryID == "" || stopResult.AlreadyRecorded) {
 		return watchsync.ScrobbleEvent{}, false
 	}
 	mediaItemID := stopResult.MediaItemID

@@ -672,7 +672,9 @@ func (s *Postgres) StopAttempt(ctx context.Context, sessionID, stopID string, fi
 	}
 	err = s.db.QueryRow(ctx, `
 		SELECT stop_receipt FROM playback_v3_attempts
-		WHERE session_id = $1::uuid AND expires_at > NOW() AND stopped_at IS NOT NULL`, sessionID).Scan(&receiptJSON)
+		WHERE session_id = $1::uuid AND stopped_at IS NOT NULL
+		  AND (expires_at > NOW() OR (stop_id = $2::uuid AND `+pendingRemoteStopSQL+`))`,
+		sessionID, stopID).Scan(&receiptJSON)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return playback.StopReceiptV3{}, false, playback.ErrSessionNotFound
 	}
@@ -816,7 +818,8 @@ func (s *Postgres) ClaimStopFinalization(ctx context.Context, sessionID string, 
 		return true, nil
 	}
 	var exists bool
-	if err := s.db.QueryRow(ctx, `SELECT true FROM playback_v3_attempts WHERE session_id = $1::uuid AND expires_at > NOW() AND stopped_at IS NOT NULL`, sessionID).Scan(&exists); err != nil {
+	if err := s.db.QueryRow(ctx, `SELECT true FROM playback_v3_attempts
+		WHERE session_id = $1::uuid AND (expires_at > NOW() OR `+pendingRemoteStopSQL+`) AND stopped_at IS NOT NULL`, sessionID).Scan(&exists); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return false, playback.ErrSessionNotFound
 		}

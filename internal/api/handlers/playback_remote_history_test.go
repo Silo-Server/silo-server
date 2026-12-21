@@ -3,12 +3,19 @@ package handlers
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
+	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
+	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
+	"github.com/Silo-Server/silo-server/internal/playback/planstore"
 	"github.com/Silo-Server/silo-server/internal/playback/remotehistory"
+	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
 
 type remoteHistoryPlans struct {
@@ -97,5 +104,83 @@ func TestRemoteHistoryEffects(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// No roster refresh is guaranteed between stops. The first stop may
+// checkpoint, but must leave the terminal commit for the last screen.
+func TestRemoteLastScreenHistoryDB(t *testing.T) {
+	for _, scenario := range []string{"natural", "stop all", "partial stop"} {
+		for _, backend := range []string{"postgres", "sqlite"} {
+			t.Run(scenario+"/"+backend, func(t *testing.T) {
+				_, pool, user := lifecycleTestDB(t)
+				ctx := apimw.SetClaims(newAuthorizedPlaybackContext(), &auth.Claims{UserID: user, Role: "user", TokenType: auth.TokenTypeAccess})
+				file := lifecycleTestFile(t, ctx, pool)
+				const profile = "profile-1"
+				must := func(err error) {
+					t.Helper()
+					if err != nil {
+						t.Fatal(err)
+					}
+				}
+				mgr := playback.NewSessionManager(2, 2)
+				h := newKeyedPlaybackHandler(mgr)
+				h.InstallationID = serviceInstallation
+				h.RemoteHistoryEnabled = true
+				h.PlanStoreV3 = planstore.NewPostgres(pool)
+				h.fileResolver = testPlaybackFileResolver{file: &models.MediaFile{ID: file, ContentID: "movie", Duration: 3600}}
+				provider := &recordingPlaybackWatchScrobbler{}
+				h.WatchScrobbler = provider
+				h.StoreProvider = pgstore.NewPostgresProvider(pool)
+				if backend == "sqlite" {
+					h.StoreProvider = testUserStoreProvider{store: newPlaybackTestStore(t)}
+				}
+				store, err := h.StoreProvider.ForUser(ctx, user)
+				must(err)
+				if backend == "postgres" {
+					must(store.CreateProfile(ctx, userstore.Profile{ID: profile, Name: "Viewer"}))
+				}
+				_, err = pool.Exec(ctx, "INSERT INTO playback_remote_profiles(user_id,profile_id) VALUES ($1,$2)", user, profile)
+				must(err)
+				start := func(attempt string) string {
+					t.Helper()
+					play, err := mgr.StartSession(user, profile, file, playback.PlayDirect, false)
+					must(err)
+					must(h.PlanStoreV3.SaveAttempt(ctx, playback.AttemptRecordV3{PlaybackAttemptID: attempt, SessionID: play.ID, UserID: user, ProfileID: profile, RequestedMediaFileID: file, EffectiveMediaFileID: file, ExpiresAt: time.Now().Add(time.Hour)}))
+					return play.ID
+				}
+				sync := func(outputs []remotehistory.Output, starts ...remotehistory.Start) {
+					t.Helper()
+					must(pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return remotehistory.Sync(ctx, tx, user, profile, outputs, starts) }))
+				}
+				stop := func(id string, pos float64) string {
+					t.Helper()
+					view, err := h.StopPlaybackV2(ctx, PlaybackCaller{UserID: user, ProfileID: profile, InstallationID: serviceInstallation}, id, PlaybackStopCommand{StopID: uuid.NewString(), Sequence: 1, Position: &pos})
+					must(err)
+					return view.HistoryID
+				}
+				leader := remotehistory.Output{SessionID: start(uuid.NewString()), Writer: true}
+				join := remotehistory.Start{SourceSessionID: leader.SessionID, AttemptID: uuid.NewString()}
+				sync([]remotehistory.Output{leader}, join)
+				peer := remotehistory.Output{SessionID: start(join.AttemptID)}
+				leader.Finishing = scenario != "natural"
+				sync([]remotehistory.Output{leader, peer})
+				if stop(leader.SessionID, 420) != "" || len(provider.stops) != 0 {
+					t.Error("leader committed the viewing with a live follower")
+				}
+				if scenario == "partial stop" {
+					peer.Writer = true
+					sync([]remotehistory.Output{peer})
+				}
+				if stop(peer.SessionID, 960) == "" || len(provider.stops) != 1 || provider.stops[0].PlaybackSessionID != leader.SessionID || provider.stops[0].PositionSeconds != 960 {
+					t.Errorf("last screen did not close the viewing: %+v", provider.stops)
+				}
+				pos, err := store.GetProgress(ctx, profile, "movie")
+				must(err)
+				if pos == nil || pos.PositionSeconds != 960 {
+					t.Fatalf("final resume: %+v", pos)
+				}
+			})
+		}
 	}
 }

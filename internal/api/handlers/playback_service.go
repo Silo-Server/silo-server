@@ -608,6 +608,10 @@ func (h *PlaybackHandler) finalizeStopV2(ctx context.Context, store playback.Pro
 					return replay
 				}
 				receipt = replay
+			} else if errors.Is(err, playback.ErrSessionNotFound) {
+				// Cleanup may have reclaimed a retained stop after the other
+				// finalizer finished. There is no lease left to take over.
+				return receipt
 			}
 			if !receipt.FinalizingUntil.IsZero() && !time.Now().Before(receipt.FinalizingUntil) {
 				leaseUntil = time.Now().Add(stopFinalizationLease)

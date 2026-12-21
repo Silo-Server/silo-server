@@ -96,16 +96,16 @@ func TestRemoteHistoryOwnershipDB(t *testing.T) {
 		t.Fatal("retired writer revived")
 	}
 
-	// A new leader elected while the group is stopping cannot write over
-	// the original leader's stop.
+	// Stop everywhere may fail on one of the screens. Keep the viewing
+	// open until the last participant actually stops.
 	last := remotehistory.Output{SessionID: third, Writer: true}
 	fourth := reserve(third, []remotehistory.Output{last})
 	follow := remotehistory.Output{SessionID: fourth}
 	sync([]remotehistory.Output{last, follow})
 	last.Finishing = true
 	sync([]remotehistory.Output{last, follow})
-	if role(third).Checkpoint {
-		t.Fatal("stop all left the viewing open")
+	if !role(third).Checkpoint {
+		t.Fatal("stop all closed the viewing before the follower stopped")
 	}
 	_, _, err = plans.StopAttempt(ctx, third, uuid.NewString(), nil)
 	must(err)
@@ -221,6 +221,12 @@ func TestRemoteHistorySurvivesStopCleanupDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("during finalization")
+	if won, err := plans.ClaimStopFinalization(ctx, session, time.Now().Add(time.Minute)); err != nil || won {
+		t.Errorf("second claim during retained lease: won=%t err=%v", won, err)
+	}
+	if replay, first, err := plans.StopAttempt(ctx, session, receipt.StopID, nil); err != nil || first || replay.FinalizingUntil.IsZero() {
+		t.Errorf("could not replay the retained lease: %+v, %v", replay, err)
+	}
 	if err := plans.SaveAttempt(ctx, *attempt); !errors.Is(err, playback.ErrPlaybackAttemptExistsV3) {
 		t.Fatalf("expired attempt reused during finalization: %v", err)
 	}
@@ -232,5 +238,39 @@ func TestRemoteHistorySurvivesStopCleanupDB(t *testing.T) {
 	var exists bool
 	if err := pool.QueryRow(ctx, "SELECT EXISTS(SELECT FROM playback_v3_attempts WHERE session_id=$1)", session).Scan(&exists); err != nil || exists {
 		t.Fatalf("finalized attempt remained after cleanup: %t, %v", exists, err)
+	}
+}
+
+func TestRemoteExpiredFollowerCanRejoinDB(t *testing.T) {
+	ctx, pool, plans, leader := newLifecycleAttemptDB(t)
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	rec, err := plans.GetAttempt(ctx, leader)
+	must(err)
+	_, err = pool.Exec(ctx, "INSERT INTO playback_remote_profiles(user_id,profile_id) VALUES($1,$2)", rec.UserID, rec.ProfileID)
+	must(err)
+	rec.PlaybackAttemptID, rec.SessionID = uuid.NewString(), uuid.NewString()
+	sync := func(outputs []remotehistory.Output, starts ...remotehistory.Start) {
+		t.Helper()
+		must(pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return remotehistory.Sync(ctx, tx, rec.UserID, rec.ProfileID, outputs, starts) }))
+	}
+	writer := remotehistory.Output{SessionID: leader, Writer: true}
+	sync([]remotehistory.Output{writer}, remotehistory.Start{SourceSessionID: leader, AttemptID: rec.PlaybackAttemptID})
+	must(plans.SaveAttempt(ctx, *rec))
+	sync([]remotehistory.Output{writer, {SessionID: rec.SessionID}})
+	_, err = pool.Exec(ctx, "UPDATE playback_v3_attempts SET expires_at=now() WHERE session_id=$1", rec.SessionID)
+	must(err)
+	sync([]remotehistory.Output{writer})
+	rec.SessionID = uuid.NewString()
+	must(plans.SaveAttempt(ctx, *rec))
+	sync([]remotehistory.Output{{SessionID: rec.SessionID, Writer: true}})
+	got, err := plans.RemoteHistory(ctx, rec.UserID, rec.ProfileID, rec.SessionID)
+	must(err)
+	if !got.Writer || got.ViewingID != leader {
+		t.Fatalf("rejoined player lost ownership: %+v", got)
 	}
 }

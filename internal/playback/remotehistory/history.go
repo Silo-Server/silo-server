@@ -107,7 +107,12 @@ func electWriters(ctx context.Context, tx pgx.Tx, userID int, profileID string, 
         ), candidates AS (
             SELECT m.*,
                 CASE
-                    WHEN m.role IN ('waiting','follower') AND NOT m.live THEN 'retired'
+                    -- A confirmed follower may deliver the last stop before
+                    -- the next roster update. Keep it eligible for that stop,
+                    -- never for live samples. Expiry alone is reversible.
+                    WHEN m.role='follower' AND m.stopped_at IS NOT NULL THEN 'follower'
+                    WHEN m.role='waiting' AND m.stopped_at IS NOT NULL THEN 'retired'
+                    WHEN m.role IN ('waiting','follower') AND NOT m.live THEN 'waiting'
                     WHEN m.role='finishing' AND m.stopped_at IS NOT NULL THEN
                         CASE WHEN s.viewing_id IS NULL THEN m.role ELSE 'retired' END
                     WHEN m.wanted='follower' AND m.live AND NOT s.has_writer THEN 'writer'
@@ -162,11 +167,12 @@ func electWriters(ctx context.Context, tx pgx.Tx, userID int, profileID string, 
 // Policy is read at the point of delivery, including on a different replica
 // or after a worker restart. An empty ViewingID means ordinary playback.
 type Policy struct {
-	ViewingID   string
-	Writer      bool
-	Checkpoint  bool
-	WriterSince time.Time
-	StopID      string
+	ViewingID    string
+	Writer       bool
+	Checkpoint   bool
+	LastFollower bool
+	WriterSince  time.Time
+	StopID       string
 }
 
 func (p Policy) Accepts(at time.Time) bool {
@@ -179,5 +185,5 @@ func (p Policy) AcceptsStop(at time.Time, stopID string) bool {
 	if stopID == "" || (p.StopID != "" && stopID != p.StopID) {
 		return false
 	}
-	return (p.Writer || (p.Checkpoint && p.StopID == stopID)) && !at.Before(p.WriterSince)
+	return (p.Writer || ((p.Checkpoint || p.LastFollower) && p.StopID == stopID)) && !at.Before(p.WriterSince)
 }
