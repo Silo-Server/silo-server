@@ -70,7 +70,7 @@ it("names the introduction on a server that has it", () => {
   );
   expect(screen.getByRole("heading", { name: "Introduction" })).toBeInTheDocument();
   expect(
-    screen.getByText("A few quick steps: playback settings, your watch history and favorites."),
+    screen.getByText("A few quick steps: how you watch, your watch history and favorites."),
   ).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Start the tour" })).not.toBeInTheDocument();
 });
