@@ -581,9 +581,12 @@ func (v *videoConfig) setContainerColors(primaries, transfer, matrix uint64, ful
 	if full == 1 {
 		s.ColorRange = "pc"
 	}
+	// FFprobe 6.1 can ignore an MP4 PQ tag when the HEVC bitstream
+	// omits that color information. Defer to the installed FFprobe.
+	requireSPSColors := !v.h264 && IsPQTransfer(s.ColorTransfer)
 	for _, pair := range [][2]string{{v.stream.ColorPrimaries, s.ColorPrimaries}, {v.stream.ColorTransfer, s.ColorTransfer},
 		{v.stream.ColorSpace, s.ColorSpace}, {v.stream.ColorRange, s.ColorRange}} {
-		if pair[0] != "" && pair[0] != pair[1] {
+		if (requireSPSColors || pair[0] != "") && pair[0] != pair[1] {
 			return false
 		}
 	}

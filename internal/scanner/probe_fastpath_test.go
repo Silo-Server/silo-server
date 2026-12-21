@@ -216,11 +216,36 @@ func TestProbeContainerPQKeepsFrameProbe(t *testing.T) {
 		!streamOnly.VideoTracks[0].HDR10PlusUnchecked {
 		t.Fatal("fixture must have PQ stream metadata and require a frame probe")
 	}
-	if got := tryContainerProbe(t.Context(), ffprobe, path, true); got != nil {
+	got := assertContainerProbeParity(t, ffprobe, path, false)
+	if got.VideoTracks[0].HDR10PlusUnchecked {
 		t.Fatal("PQ scan skipped FFprobe's first-frame check")
 	}
-	assertContainerProbeParity(t, ffprobe, path, false)
-	assertProbeProcesses(t, ffprobe, path, 2) // Stream probe and frame probe.
+	assertProbeProcesses(t, ffprobe, path, 1) // Only the first frame needs FFprobe.
+
+	// Code point 22 has two names. The native path must return FFprobe's
+	// spelling so a scan does not change the stream signature.
+	ebu := filepath.Join(t.TempDir(), "ebu.mp4")
+	runProbeFixtureFFmpeg(t, ffmpeg, "-i", path, "-c", "copy", "-bsf:v", "hevc_metadata=colour_primaries=22", //nolint:misspell // FFmpeg spells this bitstream filter option with a u.
+		"-color_primaries", "22", "-color_trc", "smpte2084", "-colorspace", "bt2020nc", ebu)
+	assertContainerProbeParity(t, ffprobe, ebu, false)
+}
+
+func TestProbeContainerPQOnlyInMP4Tags(t *testing.T) {
+	ffmpeg, ffprobe := containerProbeTools(t)
+	requireProbeEncoder(t, ffmpeg, "libx265")
+	dir := t.TempDir()
+	source, tagged := filepath.Join(dir, "source.mp4"), filepath.Join(dir, "tagged.mp4")
+	runProbeFixtureFFmpeg(t, ffmpeg, "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24",
+		"-t", "2", "-c:v", "libx265", "-preset", "ultrafast", "-g", "24", "-pix_fmt", "yuv420p10le",
+		"-x265-params", "pools=1:frame-threads=1:bframes=0:log-level=error", source)
+	runProbeFixtureFFmpeg(t, ffmpeg, "-i", source, "-c", "copy", "-color_trc", "smpte2084",
+		"-color_primaries", "bt2020", "-colorspace", "bt2020nc", "-color_range", "tv", "-movflags", "+write_colr", tagged)
+	// FFprobe 6.1 and 8.1 disagree about whether this file is HDR.
+	// Keep the configured FFprobe authoritative when only colr says PQ.
+	assertContainerProbeParity(t, ffprobe, tagged, false)
+	if got := tryContainerProbe(t.Context(), ffprobe, tagged, true); got != nil {
+		t.Fatal("used MP4 color tags without a matching HEVC transfer")
+	}
 }
 
 func TestProbeContainerKeepsWrapper(t *testing.T) {
