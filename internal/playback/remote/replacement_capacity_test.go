@@ -26,6 +26,13 @@ func TestReplacementCapacityRollbackDB(t *testing.T) {
 	request, cancel := context.WithCancel(ctx)
 	must(owner.CheckReplacementAllowed(request, source.ID, playback.PlayTranscode, false))
 	cancel()
+	// A stream update that never consumed the pending route cannot release it.
+	update, err := owner.ApplyReplacement(source.ID, playback.SessionReplacement{
+		EffectiveMediaFileID: file,
+		StreamState:          playback.SessionStreamState{PlayMethod: playback.PlayDirect},
+	})
+	must(err)
+	must(owner.RollbackReplacement(source.ID, update))
 	if _, err := startEncoder(); !errors.Is(err, playback.ErrTooManyTranscodes) {
 		t.Fatalf("pending replacement did not reserve the encoder: %v", err)
 	}

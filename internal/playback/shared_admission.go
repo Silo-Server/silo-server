@@ -36,7 +36,8 @@ func (m *SessionManager) admitShared(ctx context.Context, id string, method Play
 	original := snapshot.PlayMethod
 	snapshot.PlayMethod = method
 	rollback, err := admit(ctx, snapshot, limits)
-	if err != nil || rollback == nil || snapshot.replacement == nil || original == method {
+	encoderChanged := (original == PlayTranscode) != (method == PlayTranscode)
+	if err != nil || rollback == nil || snapshot.replacement == nil || !encoderChanged {
 		return err
 	}
 	m.mu.Lock()

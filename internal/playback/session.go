@@ -1590,8 +1590,10 @@ func (m *SessionManager) applyReplacementLocked(
 		sessionID:                    sessionID,
 		previousEffectiveMediaFileID: s.MediaFileID,
 		previousStreamState:          snapshotSessionStreamStateLocked(s),
-		replacement:                  s.replacement,
 		previousPlanCommittedAt:      s.PlanCommittedAt,
+	}
+	if replacement.StreamState.TranscodeRouteSet {
+		rollback.replacement = s.replacement
 	}
 	if replacement.PositionSeconds != nil {
 		rollback.previousPosition = s.Position
@@ -2333,7 +2335,8 @@ func (m *SessionManager) transcodeCountExcludingLocked(userID int, excludeSessio
 		if excludeSessionID != "" && s.ID == excludeSessionID {
 			continue
 		}
-		if s.UserID == userID && (s.PlayMethod == PlayTranscode || s.replacement != nil && s.replacement.method == PlayTranscode) && m.countsTowardLimitsLocked(s, now, noPausedSlotCap) {
+		reserved := s.replacement != nil && s.replacement.method == PlayTranscode
+		if s.UserID == userID && (s.PlayMethod == PlayTranscode || reserved) && m.countsTowardLimitsLocked(s, now, noPausedSlotCap) {
 			count++
 		}
 	}
