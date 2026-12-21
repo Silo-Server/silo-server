@@ -58,6 +58,11 @@ type TranscodeStartupError struct {
 	WasRunning bool
 	// FailedDevice is the concrete device the final attempt ran on.
 	FailedDevice string
+	// HardwareRetryUsed prevents a caller from repeating a hardware stage
+	// that already ran its fallback. A separate software stage may remain.
+	HardwareRetryUsed bool
+	// RetryUnsafe means cleanup failed or the request budget expired.
+	RetryUnsafe bool
 }
 
 func (e *TranscodeStartupError) Error() string {
@@ -181,6 +186,7 @@ func runTranscodeStartup(ctx context.Context, pipeline *AutoTranscodePipeline, s
 		attemptCtx = context.WithoutCancel(ctx)
 	}
 	attempt := pipeline.Current()
+	attempt.vulkanQueue = !reconstruct && !pipeline.Enabled() && attempt.VulkanQueueCandidate()
 	stageDeadline := startup.StageDeadline
 	legacyRetryUsed := false
 	for {
@@ -193,6 +199,9 @@ func runTranscodeStartup(ctx context.Context, pipeline *AutoTranscodePipeline, s
 
 		if stageDeadline.IsZero() {
 			stageDeadline = time.Now().Add(startup.timeout())
+		}
+		if attempt.vulkanQueue && session.Opts().vulkanQueue {
+			return startup.waitVulkan(ctx, session, attempt, stageDeadline)
 		}
 		_, err = session.WaitForGenerationManifestContext(attemptCtx, max(0, time.Until(stageDeadline)))
 		if err == nil {

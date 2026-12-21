@@ -190,6 +190,11 @@ type TranscodeOpts struct {
 	// device offers for the target encoder ("VBR" or "CBR"; empty for an
 	// uncapped encode); see resolveVAAPIRateControl. Derived on every start.
 	vaapiRateControl string
+	// vulkanQueue belongs to one fresh startup attempt. Never freeze it in
+	// a recipe or try it on an unobserved restart.
+	vulkanQueue bool
+	// The retry uses the original renderer but keeps partial segments private.
+	vulkanQueueRetry bool
 	// hwDeinterlaceFilter is the verified GPU deinterlace filter expression
 	// selected for this hardware-decoded SDR run (empty when unsupported or
 	// unneeded); see resolveHardwareDeinterlace. Derived on every start.
@@ -625,6 +630,13 @@ const (
 	minStaleProducedWindow       = 5 * time.Second
 )
 
+func createTranscodeOutput(dir string) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil { //nolint:gosec // G301: keep the existing HLS directory mode for first starts and retries.
+		return fmt.Errorf("create output dir: %w", err)
+	}
+	return nil
+}
+
 // StartTranscode launches an ffmpeg process that produces HLS segments.
 func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession, error) {
 	if !validVideoSampleEntry(opts.VideoSampleEntry) ||
@@ -696,10 +708,14 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 		return nil, err
 	}
 
-	// Ensure output directory exists.
-	if err := os.MkdirAll(opts.OutputDir, 0o755); err != nil {
-		releaseHWDevice()
-		return nil, fmt.Errorf("create output dir: %w", err)
+	// A fresh Vulkan launch has no subtitles, audio list or copy plan
+	// to stage. Delay its directory until after the last startup check.
+	vulkanStart := opts.vulkanQueue || opts.vulkanQueueRetry
+	if !vulkanStart {
+		if err := createTranscodeOutput(opts.OutputDir); err != nil {
+			releaseHWDevice()
+			return nil, err
+		}
 	}
 	if audiobookHLS(opts) {
 		// Restarts read the same list, which stays in the directory.
@@ -744,6 +760,7 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 	// The synchronous source guard above is bounded by the caller's startup
 	// context. Once it succeeds, keep the established behavior where the
 	// transcode process outlives a disconnected manifest request.
+	launchCtx := ctx
 	ctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	// Read before ffmpeg starts, while the playlist on disk is still the
 	// earlier session's.
@@ -776,14 +793,27 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 		subtitleCueBase:        subtitleCueBase,
 	}
 
-	args := buildFFmpegArgs(opts)
 	bin := opts.FFmpegPath
 	if bin == "" {
 		bin = ffmpegBinary()
 	}
-
-	log.Printf("playback: ffmpeg cmd: %s %s", bin, fspath.RedactRelayed(strings.Join(args, " ")))
 	s.logFFmpegEvent(ctx, "ffmpeg process starting", "")
+	if vulkanStart {
+		opts.resolveVulkanQueue(launchCtx, bin)
+		if err := launchCtx.Err(); err != nil {
+			cancel()
+			releaseHWDevice()
+			return nil, err
+		}
+		if err := createTranscodeOutput(opts.OutputDir); err != nil {
+			cancel()
+			releaseHWDevice()
+			return nil, err
+		}
+		s.opts = opts
+	}
+	args := buildFFmpegArgs(opts)
+	log.Printf("playback: ffmpeg cmd: %s %s", bin, fspath.RedactRelayed(strings.Join(args, " ")))
 
 	cmd := fspath.CommandContext(ctx, bin, args...)
 	stdinPipe, err := cmd.StdinPipe()
@@ -869,18 +899,24 @@ func (s *TranscodeSession) monitorFFmpeg(ctx context.Context, cmd *exec.Cmd, don
 		}
 	}
 	processmetrics.Record(processmetrics.Transcode, cmd.ProcessState, waitErr, ctx.Err())
-	demuxError := s.flushStderr(ctx)
+	// Record the exit before delivering the last log line. A slow
+	// diagnostic sink must not hold up a completed short movie.
+	s.mu.Lock()
+	lastLine, demuxError := s.stderrWriter.finish()
+	s.stderrWriter = nil
 	// FFmpeg that exits 0 without a demux error read its input to the end:
 	// being stopped or replaced kills it, and a failed read logs
 	// ffmpegDemuxErrorLine before an exit 0 that only looks clean.
 	endedCleanly := waitErr == nil && !demuxError && ctx.Err() == nil
-	s.mu.Lock()
 	s.running = false
 	s.waitErr = waitErr
 	if endedCleanly {
 		s.learnStreamEndLocked(run, inherited, startedAt)
 	}
 	s.mu.Unlock()
+	if lastLine != "" {
+		s.logFFmpegLine(ctx, lastLine)
+	}
 	s.logWaitResult(ctx, waitErr)
 	close(done)
 }
@@ -1003,13 +1039,13 @@ func resolveSoftwareVideoDecode(opts TranscodeOpts) TranscodeOpts {
 // after CPU decoding, but must upload their frames explicitly rather than
 // requesting unprobed VideoToolbox decoder surfaces.
 func resolveVideoToolboxToneMapDecode(opts TranscodeOpts) TranscodeOpts {
-	if opts.ToneMapMode == tonemap.ModeHardware && opts.HWAccel == transcodeHWVideoToolbox && !videoToolboxToneMapHardwareDecodeSupported(opts) {
+	if opts.ToneMapMode == tonemap.ModeHardware && opts.HWAccel == transcodeHWVideoToolbox && !sourceIsHEVCMain10(opts) {
 		opts.SoftwareVideoDecode = true
 	}
 	return opts
 }
 
-func videoToolboxToneMapHardwareDecodeSupported(opts TranscodeOpts) bool {
+func sourceIsHEVCMain10(opts TranscodeOpts) bool {
 	return normalizeCodecV3(opts.SourceVideoCodec) == transcodeCodecHEVC &&
 		normalizeVideoProfile(opts.SourceVideoProfile) == "main10" &&
 		opts.SourceVideoBitDepth == 10
@@ -1838,6 +1874,9 @@ func appendHWAccelArgs(args []string, opts TranscodeOpts) []string {
 		vaapiDevice := PickRenderDevice(opts.HWDevice)
 		if vaapiDevice == "" {
 			vaapiDevice = "/dev/dri/renderD128" // last-resort fallback
+		}
+		if opts.vulkanQueue || opts.vulkanQueueRetry {
+			args = append(args, "-abort_on", "partial_hls")
 		}
 		if opts.ToneMapMode == tonemap.ModeHardware {
 			args = append(args, tonemap.VAAPIToneMapDeviceArgs(vaapiHWDeviceAlias, vaapiDevice, opts.ToneMapFilter, opts.ToneMapSourceKind)...)
@@ -2950,6 +2989,9 @@ func toneMapScaleFilter(opts TranscodeOpts) string {
 			}
 			if vaapiVulkanToneMap(opts) {
 				height, _ := scaleTargetHeight(opts.TargetResolution)
+				if opts.vulkanQueue {
+					return tonemap.QueuedVulkanFilter(opts.ToneMapSourceKind, height) + "," + tonemap.HDRMetadataRemovalFilter()
+				}
 				return softwareToneMapUploadFilter(opts) + tonemap.VulkanFilter(opts.ToneMapSourceKind, height) + "," + tonemap.HDRMetadataRemovalFilter()
 			}
 			return softwareToneMapUploadFilter(opts) + tonemap.VAAPIFilter(opts.ToneMapSourceKind) + "," + vaapiScaleFilter(opts.TargetResolution) + "," + tonemap.HDRMetadataRemovalFilter()
@@ -6165,6 +6207,7 @@ func (s *TranscodeSession) restart(
 
 	previousOpts := opts
 
+	opts.vulkanQueue, opts.vulkanQueueRetry = false, false
 	opts.SeekSeconds = seekSeconds
 	opts.StartSegmentNumber = startSegment
 	if strings.EqualFold(opts.TargetCodecVideo, "copy") {
@@ -7016,12 +7059,14 @@ func (w *ffmpegStderrWriter) stopOnHardwareDecodeUnavailable(line string) {
 	)
 }
 
-func (w *ffmpegStderrWriter) Flush() {
-	if len(w.partial) == 0 {
-		return
+// finish runs after Wait, when no more stderr bytes can arrive.
+func (w *ffmpegStderrWriter) finish() (string, bool) {
+	if w == nil {
+		return "", false
 	}
-	w.line(strings.TrimRight(string(w.partial), "\r"))
+	line := strings.TrimRight(string(w.partial), "\r")
 	w.partial = nil
+	return line, w.demuxError || strings.Contains(line, ffmpegDemuxErrorLine)
 }
 
 func (s *TranscodeSession) newStderrWriter(ctx context.Context, cmd *exec.Cmd) io.Writer {
@@ -7033,20 +7078,6 @@ func (s *TranscodeSession) newStderrWriter(ctx context.Context, cmd *exec.Cmd) i
 	}
 	s.stderrWriter = lineWriter
 	return io.MultiWriter(s.stderr, lineWriter)
-}
-
-// flushStderr logs the current FFmpeg's last partial stderr line and reports
-// whether its demuxer stopped on a read error.
-func (s *TranscodeSession) flushStderr(ctx context.Context) (demuxError bool) {
-	s.mu.Lock()
-	writer := s.stderrWriter
-	s.stderrWriter = nil
-	s.mu.Unlock()
-	if writer == nil {
-		return false
-	}
-	writer.Flush()
-	return writer.demuxError
 }
 
 func (s *TranscodeSession) logFFmpegLine(ctx context.Context, line string) {
@@ -7063,31 +7094,37 @@ func (s *TranscodeSession) logFFmpegLine(ctx context.Context, line string) {
 		trimmed += "...[truncated]"
 	}
 
-	// A restart's replacement process writes stderr before restart publishes
-	// its options under s.mu, so read them only while holding it.
+	// Capture the process identity and counters together, then let the
+	// sink run without blocking session state or segment requests.
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.opts.FFmpegLogSink == nil {
+	sink := s.opts.FFmpegLogSink
+	if sink == nil {
+		s.mu.Unlock()
 		return
 	}
-
 	if s.stderrLinesLogged >= maxPersistedFFmpegLines || s.stderrBytesLogged+len(trimmed) > maxPersistedFFmpegBytes {
 		s.stderrDroppedLines++
-		if !s.stderrCapLogged {
-			s.stderrCapLogged = true
-			attrs := s.ffmpegAttrsLocked()
-			attrs.DroppedLines = s.stderrDroppedLines
-			s.opts.FFmpegLogSink.WriteEvent(ctx, s.opts.LogSessionID(), attrs, "ffmpeg stderr logging capped")
+		if s.stderrCapLogged {
+			s.mu.Unlock()
+			return
 		}
+		s.stderrCapLogged = true
+		sessionID := s.opts.LogSessionID()
+		attrs := s.ffmpegAttrsLocked()
+		attrs.DroppedLines = s.stderrDroppedLines
+		s.mu.Unlock()
+		sink.WriteEvent(ctx, sessionID, attrs, "ffmpeg stderr logging capped")
 		return
 	}
 
 	s.stderrLinesLogged++
 	s.stderrBytesLogged += len(trimmed)
 	s.stderrLineIndex++
+	sessionID := s.opts.LogSessionID()
 	attrs := s.ffmpegAttrsLocked()
 	attrs.LineIndex = s.stderrLineIndex
-	s.opts.FFmpegLogSink.WriteLine(ctx, s.opts.LogSessionID(), attrs, trimmed)
+	s.mu.Unlock()
+	sink.WriteLine(ctx, sessionID, attrs, trimmed)
 }
 
 func (s *TranscodeSession) logFFmpegEvent(ctx context.Context, message, exitError string) {

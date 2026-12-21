@@ -50,6 +50,25 @@ func IsAMDDRMDevice(device string) bool {
 	return strings.EqualFold(drmVendor(device), amdPCIVendorID)
 }
 
+// IsRadeon780M checks the concrete render node, including the revision
+// because other Radeon APUs share the device id. Never infer it from a name.
+func IsRadeon780M(device string) bool {
+	number, ok := charDeviceNumber(device)
+	if !ok {
+		return false
+	}
+	dir, err := os.OpenRoot(filepath.Join(sysfsRoot, "dev", "char", number, "device"))
+	if err != nil {
+		return false
+	}
+	defer func() { _ = dir.Close() }()
+	matches := func(key, value string) bool {
+		data, err := dir.ReadFile(key)
+		return err == nil && strings.EqualFold(strings.TrimSpace(string(data)), value)
+	}
+	return matches("vendor", amdPCIVendorID) && matches("device", "0x1900") && matches("revision", "0xb3")
+}
+
 // IsIntelDRMDevice reports whether a DRM render device node belongs to an Intel
 // GPU according to sysfs.
 func IsIntelDRMDevice(device string) bool {

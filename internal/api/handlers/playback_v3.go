@@ -4829,8 +4829,9 @@ func (h *PlaybackHandler) newAutoTranscodePipelineV3(ctx context.Context, opts p
 	return playback.NewAutoTranscodePipeline(ctx, opts)
 }
 
-// startReadyAutoLocalPlaybackTransportV3 walks an enabled hw_accel=auto
-// pipeline until one path produces its first manifest. Failed attempts are
+// startReadyAutoLocalPlaybackTransportV3 runs the startup pipeline until
+// one path produces its first manifest. A frozen hardware tone map can
+// only retry its renderer on the selected GPU. Failed attempts are
 // closed by the pipeline loop, so the failure carries the same cleanup
 // guarantee as startReadyLocalPlaybackTransportV3.
 func (h *PlaybackHandler) startReadyAutoLocalPlaybackTransportV3(ctx context.Context, pipeline *playback.AutoTranscodePipeline, stageDeadline time.Time) (*playback.TranscodeSession, *localTransportStartupFailureV3) {
@@ -4851,7 +4852,7 @@ func (h *PlaybackHandler) startReadyAutoLocalPlaybackTransportV3(ctx context.Con
 	case errors.As(err, &startupErr):
 		outcome = "readiness_failed"
 		failure = &localTransportStartupFailureV3{
-			cause:        startupErr.Err,
+			cause:        startupErr,
 			wasRunning:   startupErr.WasRunning,
 			failedDevice: startupErr.FailedDevice,
 		}
@@ -4932,7 +4933,12 @@ func (h *PlaybackHandler) prepareLocalTransportV3(r *http.Request, session *play
 			return preparedTransportV3{}, manifestStartupTransportErrorV3(startupFailure.wasRunning, startupFailure.cause)
 		}
 	} else {
-		ts, startupFailure = h.startReadyLocalPlaybackTransportV3(r.Context(), opts)
+		// A seek can align to segment zero but must keep the frozen path.
+		if result.FrozenSourceMetadata == nil && result.Plan.Timeline.SourceStartSeconds == 0 && opts.VulkanQueueCandidate() {
+			ts, startupFailure = h.startReadyAutoLocalPlaybackTransportV3(r.Context(), autoPipeline, time.Time{})
+		} else {
+			ts, startupFailure = h.startReadyLocalPlaybackTransportV3(r.Context(), opts)
+		}
 	}
 	if startupFailure != nil && !startupFailure.failedToStart && r.Context().Err() != nil {
 		// The client left while FFmpeg worked toward its first manifest. A
@@ -4942,6 +4948,10 @@ func (h *PlaybackHandler) prepareLocalTransportV3(r *http.Request, session *play
 		return preparedTransportV3{}, manifestStartupTransportErrorV3(startupFailure.wasRunning, startupFailure.cause)
 	}
 	if startupFailure != nil && startupFailure.failedToStart {
+		if opts.VulkanQueueCandidate() && (r.Context().Err() != nil || errors.Is(startupFailure.cause, context.DeadlineExceeded)) {
+			unlock()
+			return preparedTransportV3{}, toneMapExecutionTransportErrorV3(startupFailure.cause, "Failed to start the playback transport.")
+		}
 		if softwareOpts, eligible := h.softwareToneMapRetryOptsV3(r.Context(), opts, result.FrozenSourceMetadata != nil); eligible {
 			slog.WarnContext(r.Context(), "hardware tone-map failed to start; retrying once in software",
 				logComponentKey, playbackLogValueV3, "playback_session_id", session.ID, "error", startupFailure.cause)
@@ -4956,7 +4966,8 @@ func (h *PlaybackHandler) prepareLocalTransportV3(r *http.Request, session *play
 	}
 	if startupFailure != nil {
 		transportErr := manifestStartupTransportErrorV3(startupFailure.wasRunning, startupFailure.cause)
-		if usedToneMapFallback {
+		stage, _ := errors.AsType[*playback.TranscodeStartupError](startupFailure.cause)
+		if usedToneMapFallback || stage != nil && stage.RetryUnsafe {
 			unlock()
 			return preparedTransportV3{}, transportErr
 		}
@@ -5002,6 +5013,11 @@ func (h *PlaybackHandler) prepareLocalTransportV3(r *http.Request, session *play
 				return preparedTransportV3{}, manifestStartupTransportErrorV3(startupFailure.wasRunning, startupFailure.cause)
 			}
 		} else {
+			// The Vulkan startup loop already used the hardware retry.
+			if stage != nil && stage.HardwareRetryUsed {
+				unlock()
+				return preparedTransportV3{}, transportErr
+			}
 			// FFmpeg and GPU drivers can fail before producing their first segment
 			// even though the recipe is valid. Retry one clean generation, preferring
 			// another configured render device so a transient device failure does not

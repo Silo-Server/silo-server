@@ -359,3 +359,33 @@ func testFailedVulkanRefresh(t *testing.T, failure error) {
 	}
 	check("after failed retry")
 }
+
+func TestRadeon780MRequiresTheSelectedDeviceRevision(t *testing.T) {
+	number, ok := charDeviceNumber(os.DevNull)
+	if !ok {
+		t.Skip("no character device number on this platform")
+	}
+	previous := sysfsRoot
+	t.Cleanup(func() { sysfsRoot = previous })
+	sysfsRoot = t.TempDir()
+	dir := filepath.Join(sysfsRoot, "dev", "char", number, "device")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	write := func(name, value string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(value+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("vendor", amdPCIVendorID)
+	write("device", "0x1900")
+	write("revision", "0xB3")
+	if !IsRadeon780M(os.DevNull) || IsRadeon780M(os.DevNull+","+os.DevNull) {
+		t.Fatal("only the concrete render device can qualify")
+	}
+	write("revision", "0xb2")
+	if IsRadeon780M(os.DevNull) {
+		t.Fatal("enabled an unverified revision")
+	}
+}

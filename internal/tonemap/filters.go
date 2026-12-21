@@ -194,7 +194,15 @@ func IntelOpenCLReturnFilter() string {
 // surfaces for the encoder. SDR base layers only need color conversion and
 // keep VAAPIFilter; VulkanToneMaps tells the two apart.
 func VulkanFilter(kind SourceKind, height int) string {
-	return vulkanToneMapFilter(kind, height) + ",format=vulkan,hwmap=derive_device=vaapi,format=vaapi"
+	return vulkanToneMapFilter(kind, height) + vulkanReturnToVAAPI
+}
+
+const vulkanReturnToVAAPI = ",format=vulkan,hwmap=derive_device=vaapi,format=vaapi"
+
+// QueuedVulkanFilter overlaps rendering with VAAPI export on supported APUs.
+// Capability checks, preflight and subtitle graphs keep the ordinary filter.
+func QueuedVulkanFilter(kind SourceKind, height int) string {
+	return vulkanToneMapFilter(kind, height) + ":silo_amd_queue=1" + vulkanReturnToVAAPI
 }
 
 // VulkanDownloadFilter is VulkanFilter ending in system memory, for graphs
