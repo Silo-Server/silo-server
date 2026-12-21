@@ -81691,7 +81691,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "Installeer eerst een plug-in in "
+      "value": "Installeer een aanvraag-plug-in in "
     },
     {
       "type": 8,
@@ -81705,7 +81705,7 @@
     },
     {
       "type": 0,
-      "value": " om Sonarr, Radarr of een andere aanvraagserver te verbinden."
+      "value": " om een aanvraagserver te verbinden."
     }
   ],
   "web.admin.settings.requests.servers.routeUsage": [
@@ -83597,7 +83597,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "Goedkeuring, aanvraaglimieten, Sonarr- en Radarr-servers en aanvraagroutering."
+      "value": "Goedkeuring, aanvraaglimieten, servers en routering."
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -145194,7 +145194,7 @@
   "web.requests.versions.policyHelp": [
     {
       "type": 0,
-      "value": "Kies welke versies mensen kunnen aanvragen voor een nieuwe titel. De routing bepaalt welke versies worden aangeboden. De gewone knop Aanvragen en de afspeellimieten blijven hetzelfde."
+      "value": "Stel voor elke versie de toegang en goedkeuring in, ook voor ontbrekende exemplaren van titels die al in je bibliotheek staan. De routering bepaalt welke versies worden getoond. De afspeellimieten blijven hetzelfde."
     }
   ],
   "web.requests.versions.profile": [

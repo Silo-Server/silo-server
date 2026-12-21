@@ -74622,7 +74622,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "Instal plugin di "
+      "value": "Untuk menghubungkan server permintaan, instal plugin permintaan di "
     },
     {
       "type": 8,
@@ -74636,7 +74636,7 @@
     },
     {
       "type": 0,
-      "value": " terlebih dahulu untuk menghubungkan Sonarr, Radarr, atau server permintaan lain."
+      "value": "."
     }
   ],
   "web.admin.settings.requests.servers.routeUsage": [
@@ -76540,7 +76540,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "Persetujuan, batas permintaan, server Sonarr dan Radarr, serta perutean permintaan."
+      "value": "Persetujuan, batas permintaan, server, dan perutean."
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -133801,7 +133801,7 @@
   "web.requests.versions.policyHelp": [
     {
       "type": 0,
-      "value": "Pilih versi yang dapat diminta pengguna untuk judul baru. Routing menentukan versi yang ditawarkan. Tombol Minta yang biasa dan batas pemutaran tetap sama."
+      "value": "Atur akses dan persetujuan untuk setiap versi, termasuk salinan yang belum ada dari judul yang sudah ada di perpustakaan Anda. Perutean menentukan versi yang ditampilkan. Batas pemutaran tetap sama."
     }
   ],
   "web.requests.versions.profile": [

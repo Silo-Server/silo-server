@@ -74802,7 +74802,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "Sonarr、Radarr、またはその他のリクエストサーバーを接続するには、先に"
+      "value": "リクエストサーバーを接続するには、"
     },
     {
       "type": 8,
@@ -74816,7 +74816,7 @@
     },
     {
       "type": 0,
-      "value": "でプラグインをインストールしてください。"
+      "value": "でリクエストプラグインをインストールしてください。"
     }
   ],
   "web.admin.settings.requests.servers.routeUsage": [
@@ -76708,7 +76708,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "承認、リクエストの上限、SonarrとRadarrのサーバー、リクエストのルーティング。"
+      "value": "承認、リクエストの上限、サーバー、ルーティング。"
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -133345,7 +133345,7 @@
   "web.requests.versions.policyHelp": [
     {
       "type": 0,
-      "value": "新しいタイトルでリクエストできるバージョンを選択します。提供されるバージョンはルーティングによって決まります。通常の「リクエスト」ボタンと再生の制限は変わりません。"
+      "value": "バージョンごとにアクセスと承認を設定します。ライブラリにすでにあるタイトルの不足しているコピーも対象です。表示されるバージョンはルーティングによって決まります。再生の制限は変わりません。"
     }
   ],
   "web.requests.versions.profile": [

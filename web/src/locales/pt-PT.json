@@ -89805,7 +89805,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "Instale primeiro um plugin em "
+      "value": "Para ligar um servidor de pedidos, instale um plugin de pedidos em "
     },
     {
       "type": 8,
@@ -89819,7 +89819,7 @@
     },
     {
       "type": 0,
-      "value": " para ligar o Sonarr, o Radarr ou outro servidor de pedidos."
+      "value": "."
     }
   ],
   "web.admin.settings.requests.servers.routeUsage": [
@@ -91727,7 +91727,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "Aprovação, limites de pedidos, servidores Sonarr e Radarr e encaminhamento de pedidos."
+      "value": "Aprovação, limites de pedidos, servidores e encaminhamento."
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -158454,7 +158454,7 @@
   "web.requests.versions.policyHelp": [
     {
       "type": 0,
-      "value": "Escolha que versões as pessoas podem pedir para um título novo. O encaminhamento determina que versões são oferecidas. O botão Pedir habitual e os limites de reprodução mantêm-se iguais."
+      "value": "Defina o acesso e a aprovação de cada versão, incluindo as cópias em falta de títulos que já estão na sua biblioteca. O encaminhamento determina que versões aparecem. Os limites de reprodução mantêm-se iguais."
     }
   ],
   "web.requests.versions.profile": [

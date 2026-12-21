@@ -82643,7 +82643,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "Sonarri, Radarri või muu taotlusserveri ühendamiseks installige kõigepealt pistikprogramm lehel "
+      "value": "Taotlusserveri ühendamiseks installige lehel "
     },
     {
       "type": 8,
@@ -82657,7 +82657,7 @@
     },
     {
       "type": 0,
-      "value": "."
+      "value": " taotluste pistikprogramm."
     }
   ],
   "web.admin.settings.requests.servers.routeUsage": [
@@ -84565,7 +84565,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "Kinnitamine, taotluste limiidid, Sonarri ja Radarri serverid ning taotluste marsruutimine."
+      "value": "Kinnitamine, taotluste limiidid, serverid ja suunamine."
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -146914,7 +146914,7 @@
   "web.requests.versions.policyHelp": [
     {
       "type": 0,
-      "value": "Valige, milliseid versioone saavad kasutajad uue pealkirja puhul taotleda. Suunamine määrab, milliseid versioone pakutakse. Tavaline nupp „Taotle“ ja esituspiirangud jäävad samaks."
+      "value": "Määrake iga versiooni jaoks juurdepääs ja kinnitamine, sealhulgas teie meediakogus juba olevate pealkirjade puuduvate koopiate puhul. Suunamine määrab, milliseid versioone kuvatakse. Esituspiirangud jäävad samaks."
     }
   ],
   "web.requests.versions.profile": [

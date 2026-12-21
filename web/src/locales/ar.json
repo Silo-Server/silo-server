@@ -109972,7 +109972,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "ثبّت مكونًا إضافيًا في "
+      "value": "لربط خادم طلبات، ثبّت مكونًا إضافيًا للطلبات في "
     },
     {
       "type": 8,
@@ -109986,7 +109986,7 @@
     },
     {
       "type": 0,
-      "value": " أولًا لربط Sonarr أو Radarr أو خادم طلبات آخر."
+      "value": "."
     }
   ],
   "web.admin.settings.requests.servers.routeUsage": [
@@ -111882,7 +111882,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "الموافقة، وحدود الطلبات، وخوادم Sonarr وRadarr، وتوجيه الطلبات."
+      "value": "الموافقة، وحدود الطلبات، والخوادم، والتوجيه."
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -191446,7 +191446,7 @@
   "web.requests.versions.policyHelp": [
     {
       "type": 0,
-      "value": "اختر الإصدارات التي يمكن للأشخاص طلبها لعنوان جديد. يحدد التوجيه الإصدارات المعروضة. يبقى زر «طلب» المعتاد وحدود التشغيل كما هي."
+      "value": "عيّن الوصول والموافقة لكل إصدار، بما في ذلك النسخ المفقودة من الأعمال الموجودة بالفعل في مكتبتك. يحدد التوجيه الإصدارات التي تظهر. تبقى حدود التشغيل كما هي."
     }
   ],
   "web.requests.versions.profile": [

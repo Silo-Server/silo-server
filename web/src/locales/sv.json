@@ -81903,7 +81903,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "Installera ett plugin under "
+      "value": "Installera ett plugin för förfrågningar under "
     },
     {
       "type": 8,
@@ -81917,7 +81917,7 @@
     },
     {
       "type": 0,
-      "value": " först för att ansluta Sonarr, Radarr eller en annan server för förfrågningar."
+      "value": " för att ansluta en server för förfrågningar."
     }
   ],
   "web.admin.settings.requests.servers.routeUsage": [
@@ -83809,7 +83809,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "Godkännande, gränser för förfrågningar, Sonarr- och Radarr-servrar samt dirigering av förfrågningar."
+      "value": "Godkännande, gränser för förfrågningar, servrar och dirigering."
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -145874,7 +145874,7 @@
   "web.requests.versions.policyHelp": [
     {
       "type": 0,
-      "value": "Välj vilka versioner användare kan begära för en ny titel. Routningen avgör vilka versioner som erbjuds. Den vanliga knappen Begär och uppspelningsgränserna förblir desamma."
+      "value": "Ställ in åtkomst och godkännande för varje version, även för saknade exemplar av titlar som redan finns i ditt bibliotek. Dirigeringen avgör vilka versioner som visas. Uppspelningsgränserna förblir desamma."
     }
   ],
   "web.requests.versions.profile": [

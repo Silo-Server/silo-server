@@ -98076,7 +98076,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "Pirmiausia skiltyje "
+      "value": "Kad prijungtumėte užklausų serverį, įdiekite užklausų papildinį skiltyje "
     },
     {
       "type": 8,
@@ -98090,7 +98090,7 @@
     },
     {
       "type": 0,
-      "value": " įdiekite papildinį, kad galėtumėte prijungti „Sonarr“, „Radarr“ ar kitą užklausų serverį."
+      "value": "."
     }
   ],
   "web.admin.settings.requests.servers.routeUsage": [
@@ -99998,7 +99998,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "Patvirtinimas, užklausų limitai, „Sonarr“ ir „Radarr“ serveriai bei užklausų maršrutizavimas."
+      "value": "Patvirtinimas, užklausų limitai, serveriai ir maršrutizavimas."
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -172641,7 +172641,7 @@
   "web.requests.versions.policyHelp": [
     {
       "type": 0,
-      "value": "Pasirinkite, dėl kurių versijų naudotojai gali pateikti užklausas naujam elementui. Maršruto parinkimas lemia, kurios versijos siūlomos. Įprastas užklausos mygtukas ir atkūrimo apribojimai nesikeičia."
+      "value": "Nustatykite kiekvienos versijos prieigą ir patvirtinimą, įskaitant trūkstamas kūrinių, jau esančių jūsų bibliotekoje, kopijas. Maršrutizavimas lemia, kurios versijos rodomos. Atkūrimo apribojimai nesikeičia."
     }
   ],
   "web.requests.versions.profile": [

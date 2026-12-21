@@ -82303,7 +82303,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "Cài đặt một plugin trong "
+      "value": "Để kết nối máy chủ yêu cầu, cài đặt một plugin yêu cầu trong "
     },
     {
       "type": 8,
@@ -82317,7 +82317,7 @@
     },
     {
       "type": 0,
-      "value": " trước để kết nối Sonarr, Radarr hoặc máy chủ yêu cầu khác."
+      "value": "."
     }
   ],
   "web.admin.settings.requests.servers.routeUsage": [
@@ -84209,7 +84209,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "Phê duyệt, giới hạn yêu cầu, máy chủ Sonarr và Radarr, và định tuyến yêu cầu."
+      "value": "Phê duyệt, giới hạn yêu cầu, máy chủ và định tuyến."
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -146380,7 +146380,7 @@
   "web.requests.versions.policyHelp": [
     {
       "type": 0,
-      "value": "Chọn những phiên bản mọi người có thể yêu cầu cho một nội dung mới. Định tuyến quyết định phiên bản nào được cung cấp. Nút Yêu cầu thông thường và giới hạn phát vẫn giữ nguyên."
+      "value": "Thiết lập quyền truy cập và phê duyệt cho từng phiên bản, kể cả các bản còn thiếu của nội dung đã có trong thư viện của bạn. Định tuyến quyết định phiên bản nào được hiển thị. Giới hạn phát vẫn giữ nguyên."
     }
   ],
   "web.requests.versions.profile": [

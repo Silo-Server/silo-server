@@ -89619,7 +89619,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "Najprije instalirajte dodatak na stranici "
+      "value": "Da biste povezali poslužitelj za zahtjeve, instalirajte dodatak za zahtjeve na stranici "
     },
     {
       "type": 8,
@@ -89633,7 +89633,7 @@
     },
     {
       "type": 0,
-      "value": " da biste povezali Sonarr, Radarr ili drugi poslužitelj za zahtjeve."
+      "value": "."
     }
   ],
   "web.admin.settings.requests.servers.routeUsage": [
@@ -91537,7 +91537,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "Odobravanje, ograničenja zahtjeva, poslužitelji Sonarr i Radarr te usmjeravanje zahtjeva."
+      "value": "Odobravanje, ograničenja zahtjeva, poslužitelji i usmjeravanje."
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -158433,7 +158433,7 @@
   "web.requests.versions.policyHelp": [
     {
       "type": 0,
-      "value": "Odaberite koje verzije korisnici mogu zatražiti za novi naslov. Usmjeravanje određuje koje se verzije nude. Uobičajeni gumb „Zatraži“ i ograničenja reprodukcije ostaju ista."
+      "value": "Postavite pristup i odobravanje za svaku verziju, uključujući kopije koje nedostaju za naslove koji su već u vašoj medijateci. Usmjeravanje određuje koje se verzije prikazuju. Ograničenja reprodukcije ostaju ista."
     }
   ],
   "web.requests.versions.profile": [

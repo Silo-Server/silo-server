@@ -81959,7 +81959,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "Installer først et plugin under "
+      "value": "Installer et anmodningsplugin under "
     },
     {
       "type": 8,
@@ -81973,7 +81973,7 @@
     },
     {
       "type": 0,
-      "value": " for at forbinde Sonarr, Radarr eller en anden anmodningsserver."
+      "value": " for at forbinde en anmodningsserver."
     }
   ],
   "web.admin.settings.requests.servers.routeUsage": [
@@ -83865,7 +83865,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "Godkendelse, anmodningsgrænser, Sonarr- og Radarr-servere samt routing af anmodninger."
+      "value": "Godkendelse, anmodningsgrænser, servere og routing."
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -145812,7 +145812,7 @@
   "web.requests.versions.policyHelp": [
     {
       "type": 0,
-      "value": "Vælg, hvilke versioner folk kan anmode om for en ny titel. Routing bestemmer, hvilke versioner der tilbydes. Den sædvanlige Anmod-knap og afspilningsgrænserne forbliver de samme."
+      "value": "Angiv adgang og godkendelse for hver version, herunder manglende kopier af titler, der allerede er i dit bibliotek. Routing bestemmer, hvilke versioner der vises. Afspilningsgrænserne forbliver de samme."
     }
   ],
   "web.requests.versions.profile": [

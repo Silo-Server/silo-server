@@ -75436,7 +75436,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "請先在"
+      "value": "若要連結請求伺服器，請在"
     },
     {
       "type": 8,
@@ -75450,7 +75450,7 @@
     },
     {
       "type": 0,
-      "value": "中安裝外掛程式，以連結 Sonarr、Radarr 或其他請求伺服器。"
+      "value": "中安裝請求外掛程式。"
     }
   ],
   "web.admin.settings.requests.servers.routeUsage": [
@@ -77342,7 +77342,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "核准、請求限制、Sonarr 和 Radarr 伺服器，以及請求路由。"
+      "value": "核准、請求限制、伺服器和路由。"
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -135263,7 +135263,7 @@
   "web.requests.versions.policyHelp": [
     {
       "type": 0,
-      "value": "選擇使用者可以為新作品請求哪些版本。路由設定決定提供哪些版本。一般的「請求」按鈕和播放限制維持不變。"
+      "value": "為每個版本設定存取權和核准方式，包括你媒體庫中已有作品所缺少的版本。路由設定決定顯示哪些版本。播放限制維持不變。"
     }
   ],
   "web.requests.versions.profile": [

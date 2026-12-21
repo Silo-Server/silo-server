@@ -97399,7 +97399,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "Ak chcete pripojiť server Sonarr, Radarr alebo iný server žiadostí, najprv nainštalujte doplnok v časti "
+      "value": "Ak chcete pripojiť server žiadostí, nainštalujte doplnok žiadostí v časti "
     },
     {
       "type": 8,
@@ -99321,7 +99321,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "Schvaľovanie, limity žiadostí, servery Sonarr a Radarr a smerovanie žiadostí."
+      "value": "Schvaľovanie, limity žiadostí, servery a smerovanie."
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -171428,7 +171428,7 @@
   "web.requests.versions.policyHelp": [
     {
       "type": 0,
-      "value": "Vyberte, ktoré verzie si môžu ľudia vyžiadať pri novom titule. Smerovanie určuje, ktoré verzie sa ponúkajú. Bežné tlačidlo Vyžiadať a obmedzenia prehrávania zostávajú rovnaké."
+      "value": "Nastavte prístup a schvaľovanie pre každú verziu vrátane chýbajúcich kópií titulov, ktoré už sú vo vašej knižnici. Smerovanie určuje, ktoré verzie sa zobrazia. Obmedzenia prehrávania zostávajú rovnaké."
     }
   ],
   "web.requests.versions.profile": [

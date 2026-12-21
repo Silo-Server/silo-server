@@ -89341,7 +89341,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "Installa prima un plugin in "
+      "value": "Per connettere un server di richieste, installa un plugin di richieste in "
     },
     {
       "type": 8,
@@ -89355,7 +89355,7 @@
     },
     {
       "type": 0,
-      "value": " per connettere Sonarr, Radarr o un altro server di richieste."
+      "value": "."
     }
   ],
   "web.admin.settings.requests.servers.routeUsage": [
@@ -91259,7 +91259,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "Approvazione, limiti delle richieste, server Sonarr e Radarr e instradamento delle richieste."
+      "value": "Approvazione, limiti delle richieste, server e instradamento."
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -157984,7 +157984,7 @@
   "web.requests.versions.policyHelp": [
     {
       "type": 0,
-      "value": "Scegli quali versioni si possono richiedere per un nuovo titolo. L’instradamento determina quali versioni vengono offerte. Il solito pulsante Richiedi e i limiti di riproduzione restano invariati."
+      "value": "Imposta accesso e approvazione per ogni versione, incluse le copie mancanti dei titoli già presenti nella tua libreria. L’instradamento determina quali versioni vengono mostrate. I limiti di riproduzione restano invariati."
     }
   ],
   "web.requests.versions.profile": [

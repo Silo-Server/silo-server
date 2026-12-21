@@ -88802,7 +88802,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "יש להתקין קודם תוסף בדף "
+      "value": "כדי לחבר שרת בקשות, יש להתקין תוסף בקשות בדף "
     },
     {
       "type": 8,
@@ -88816,7 +88816,7 @@
     },
     {
       "type": 0,
-      "value": " כדי לחבר את Sonarr, את Radarr או שרת בקשות אחר."
+      "value": "."
     }
   ],
   "web.admin.settings.requests.servers.routeUsage": [
@@ -90724,7 +90724,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "אישור, מגבלות בקשות, שרתי Sonarr ו-Radarr וניתוב בקשות."
+      "value": "אישור, מגבלות בקשות, שרתים וניתוב."
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -156736,7 +156736,7 @@
   "web.requests.versions.policyHelp": [
     {
       "type": 0,
-      "value": "יש לבחור אילו גרסאות אפשר לבקש עבור פריט חדש. הניתוב קובע אילו גרסאות מוצעות. הכפתור ”בקשה” הרגיל ומגבלות ההפעלה נשארים ללא שינוי."
+      "value": "יש להגדיר גישה ואישור לכל גרסה, כולל עותקים חסרים של פריטים שכבר נמצאים בספרייה שלך. הניתוב קובע אילו גרסאות יוצגו. מגבלות ההפעלה נשארות ללא שינוי."
     }
   ],
   "web.requests.versions.profile": [

@@ -82067,7 +82067,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "Asenna ensin laajennus sivulla "
+      "value": "Yhdistä pyyntöpalvelin asentamalla pyyntölaajennus sivulla "
     },
     {
       "type": 8,
@@ -82081,7 +82081,7 @@
     },
     {
       "type": 0,
-      "value": ", jotta voit yhdistää Sonarrin, Radarrin tai muun pyyntöpalvelimen."
+      "value": "."
     }
   ],
   "web.admin.settings.requests.servers.routeUsage": [
@@ -83989,7 +83989,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "Hyväksyntä, pyyntörajat, Sonarr- ja Radarr-palvelimet sekä pyyntöjen reititys."
+      "value": "Hyväksyntä, pyyntörajat, palvelimet ja reititys."
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -146248,7 +146248,7 @@
   "web.requests.versions.policyHelp": [
     {
       "type": 0,
-      "value": "Valitse, mitä versioita käyttäjät voivat pyytää uudelle nimikkeelle. Reititys määrittää, mitä versioita tarjotaan. Tavallinen Pyydä-painike ja toistorajoitukset pysyvät ennallaan."
+      "value": "Määritä kullekin versiolle käyttöoikeus ja hyväksyntä, myös kirjastossasi jo olevien nimikkeiden puuttuville kopioille. Reititys määrittää, mitkä versiot näkyvät. Toistorajoitukset pysyvät ennallaan."
     }
   ],
   "web.requests.versions.profile": [

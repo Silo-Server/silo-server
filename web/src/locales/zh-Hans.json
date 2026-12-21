@@ -75270,7 +75270,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "请先在"
+      "value": "要连接请求服务器，请在"
     },
     {
       "type": 8,
@@ -75284,7 +75284,7 @@
     },
     {
       "type": 0,
-      "value": "中安装插件，以连接Sonarr、Radarr或其他请求服务器。"
+      "value": "中安装请求插件。"
     }
   ],
   "web.admin.settings.requests.servers.routeUsage": [
@@ -77176,7 +77176,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "审批、请求限额、Sonarr和Radarr服务器以及请求路由。"
+      "value": "审批、请求限额、服务器和路由。"
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -134773,7 +134773,7 @@
   "web.requests.versions.policyHelp": [
     {
       "type": 0,
-      "value": "选择用户可以为新作品请求哪些版本。路由决定提供哪些版本。常规的请求按钮和播放限制保持不变。"
+      "value": "为每个版本设置访问权限和审批，包括媒体库中已有作品的缺失副本。路由决定显示哪些版本。播放限制保持不变。"
     }
   ],
   "web.requests.versions.profile": [

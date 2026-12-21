@@ -90754,7 +90754,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "Vispirms instalējiet spraudni sadaļā „"
+      "value": "Lai savienotu pieprasījumu serveri, instalējiet pieprasījumu spraudni sadaļā „"
     },
     {
       "type": 8,
@@ -90768,7 +90768,7 @@
     },
     {
       "type": 0,
-      "value": "”, lai savienotu Sonarr, Radarr vai citu pieprasījumu serveri."
+      "value": "”."
     }
   ],
   "web.admin.settings.requests.servers.routeUsage": [
@@ -92676,7 +92676,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "Apstiprināšana, pieprasījumu ierobežojumi, Sonarr un Radarr serveri un pieprasījumu maršrutēšana."
+      "value": "Apstiprināšana, pieprasījumu ierobežojumi, serveri un maršrutēšana."
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -160508,7 +160508,7 @@
   "web.requests.versions.policyHelp": [
     {
       "type": 0,
-      "value": "Izvēlieties, kuras versijas lietotāji var pieprasīt jaunam vienumam. Maršrutēšana nosaka, kuras versijas tiek piedāvātas. Ierastā poga „Pieprasīt” un atskaņošanas ierobežojumi paliek nemainīgi."
+      "value": "Iestatiet piekļuvi un apstiprināšanu katrai versijai, tostarp trūkstošajām to vienumu kopijām, kas jau ir jūsu bibliotēkā. Maršrutēšana nosaka, kuras versijas tiek rādītas. Atskaņošanas ierobežojumi paliek nemainīgi."
     }
   ],
   "web.requests.versions.profile": [

@@ -89613,7 +89613,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "Instalați mai întâi un plugin din "
+      "value": "Pentru a conecta un server de cereri, instalați un plugin de cereri din "
     },
     {
       "type": 8,
@@ -89627,7 +89627,7 @@
     },
     {
       "type": 0,
-      "value": " pentru a conecta Sonarr, Radarr sau un alt server de cereri."
+      "value": "."
     }
   ],
   "web.admin.settings.requests.servers.routeUsage": [
@@ -91535,7 +91535,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "Aprobare, limite de cereri, servere Sonarr și Radarr și direcționarea cererilor."
+      "value": "Aprobare, limite de cereri, servere și direcționare."
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -158614,7 +158614,7 @@
   "web.requests.versions.policyHelp": [
     {
       "type": 0,
-      "value": "Alegeți ce versiuni pot solicita persoanele pentru un titlu nou. Rutarea stabilește ce versiuni sunt oferite. Butonul obișnuit Solicitați și limitele de redare rămân aceleași."
+      "value": "Setați accesul și aprobarea pentru fiecare versiune, inclusiv pentru copiile lipsă ale titlurilor aflate deja în biblioteca dvs. Direcționarea stabilește ce versiuni apar. Limitele de redare rămân aceleași."
     }
   ],
   "web.requests.versions.profile": [

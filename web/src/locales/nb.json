@@ -82019,7 +82019,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "Installer et programtillegg under "
+      "value": "Installer et programtillegg for forespørsler under "
     },
     {
       "type": 8,
@@ -82033,7 +82033,7 @@
     },
     {
       "type": 0,
-      "value": " først for å koble til Sonarr, Radarr eller en annen forespørselsserver."
+      "value": " for å koble til en forespørselsserver."
     }
   ],
   "web.admin.settings.requests.servers.routeUsage": [
@@ -83925,7 +83925,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "Godkjenning, forespørselsgrenser, Sonarr- og Radarr-servere og ruting av forespørsler."
+      "value": "Godkjenning, forespørselsgrenser, servere og ruting."
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -145954,7 +145954,7 @@
   "web.requests.versions.policyHelp": [
     {
       "type": 0,
-      "value": "Velg hvilke versjoner folk kan be om for en ny tittel. Rutingen bestemmer hvilke versjoner som tilbys. Den vanlige Be om-knappen og avspillingsgrensene forblir de samme."
+      "value": "Angi tilgang og godkjenning for hver versjon, også for manglende kopier av titler som allerede finnes i biblioteket ditt. Rutingen bestemmer hvilke versjoner som vises. Avspillingsgrensene forblir de samme."
     }
   ],
   "web.requests.versions.profile": [

@@ -89497,7 +89497,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "Instala primero un complemento en "
+      "value": "Para conectar un servidor de solicitudes, instala un complemento de solicitudes en "
     },
     {
       "type": 8,
@@ -89511,7 +89511,7 @@
     },
     {
       "type": 0,
-      "value": " para conectar Sonarr, Radarr u otro servidor de solicitudes."
+      "value": "."
     }
   ],
   "web.admin.settings.requests.servers.routeUsage": [
@@ -91403,7 +91403,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "Aprobación, límites de solicitudes, servidores de Sonarr y Radarr, y enrutamiento de solicitudes."
+      "value": "Aprobación, límites de solicitudes, servidores y enrutamiento."
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -158159,7 +158159,7 @@
   "web.requests.versions.policyHelp": [
     {
       "type": 0,
-      "value": "Elige qué versiones se pueden solicitar en un título nuevo. El enrutamiento determina qué versiones se ofrecen. El botón Solicitar habitual y los límites de reproducción no cambian."
+      "value": "Configura el acceso y la aprobación de cada versión, incluidas las copias que faltan de títulos que ya están en tu biblioteca. El enrutamiento determina qué versiones aparecen. Los límites de reproducción no cambian."
     }
   ],
   "web.requests.versions.profile": [

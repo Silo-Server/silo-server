@@ -89541,7 +89541,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "Instale um plugin em "
+      "value": "Para conectar um servidor de solicitações, instale um plugin de solicitações em "
     },
     {
       "type": 8,
@@ -89555,7 +89555,7 @@
     },
     {
       "type": 0,
-      "value": " primeiro para conectar o Sonarr, o Radarr ou outro servidor de solicitações."
+      "value": "."
     }
   ],
   "web.admin.settings.requests.servers.routeUsage": [
@@ -91447,7 +91447,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "Aprovação, limites de solicitações, servidores Sonarr e Radarr e roteamento de solicitações."
+      "value": "Aprovação, limites de solicitações, servidores e roteamento."
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -157968,7 +157968,7 @@
   "web.requests.versions.policyHelp": [
     {
       "type": 0,
-      "value": "Escolha quais versões as pessoas podem solicitar em um novo título. O roteamento determina quais versões são oferecidas. O botão Solicitar habitual e os limites de reprodução continuam os mesmos."
+      "value": "Defina o acesso e a aprovação de cada versão, incluindo cópias ausentes de títulos que já estão na sua biblioteca. O roteamento determina quais versões aparecem. Os limites de reprodução continuam os mesmos."
     }
   ],
   "web.requests.versions.profile": [

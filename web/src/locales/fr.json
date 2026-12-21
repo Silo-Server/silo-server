@@ -89217,7 +89217,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "Installez d’abord une extension dans "
+      "value": "Pour connecter un serveur de demandes, installez une extension de demandes dans "
     },
     {
       "type": 8,
@@ -89231,7 +89231,7 @@
     },
     {
       "type": 0,
-      "value": " pour connecter Sonarr, Radarr ou un autre serveur de demandes."
+      "value": "."
     }
   ],
   "web.admin.settings.requests.servers.routeUsage": [
@@ -91123,7 +91123,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "Approbation, limites de demandes, serveurs Sonarr et Radarr, et routage des demandes."
+      "value": "Approbation, limites de demandes, serveurs et routage."
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -157718,7 +157718,7 @@
   "web.requests.versions.policyHelp": [
     {
       "type": 0,
-      "value": "Choisissez les versions que les personnes peuvent demander pour un nouveau titre. Le routage détermine les versions proposées. Le bouton Demander habituel et les limites de lecture restent inchangés."
+      "value": "Définissez l’accès et l’approbation pour chaque version, y compris les copies manquantes de titres déjà présents dans votre bibliothèque. Le routage détermine les versions proposées. Les limites de lecture restent inchangées."
     }
   ],
   "web.requests.versions.profile": [

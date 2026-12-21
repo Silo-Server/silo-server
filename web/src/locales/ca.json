@@ -89605,7 +89605,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "Instal·la primer un connector a "
+      "value": "Per connectar un servidor de sol·licituds, instal·la un connector de sol·licituds a "
     },
     {
       "type": 8,
@@ -89619,7 +89619,7 @@
     },
     {
       "type": 0,
-      "value": " per connectar Sonarr, Radarr o un altre servidor de sol·licituds."
+      "value": "."
     }
   ],
   "web.admin.settings.requests.servers.routeUsage": [
@@ -91527,7 +91527,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "Aprovació, límits de sol·licituds, servidors Sonarr i Radarr, i encaminament de sol·licituds."
+      "value": "Aprovació, límits de sol·licituds, servidors i encaminament."
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -158552,7 +158552,7 @@
   "web.requests.versions.policyHelp": [
     {
       "type": 0,
-      "value": "Tria quines versions es poden sol·licitar en un títol nou. L’encaminament determina quines versions s’ofereixen. El botó Sol·licita habitual i els límits de reproducció no canvien."
+      "value": "Defineix l’accés i l’aprovació de cada versió, incloses les còpies que falten de títols que ja són a la teva biblioteca. L’encaminament determina quines versions apareixen. Els límits de reproducció no canvien."
     }
   ],
   "web.requests.versions.profile": [

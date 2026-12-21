@@ -97311,7 +97311,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "Chcete-li připojit Sonarr, Radarr nebo jiný server pro žádosti, nainstalujte nejprve plugin v sekci "
+      "value": "Chcete-li připojit server pro žádosti, nainstalujte plugin pro žádosti v sekci "
     },
     {
       "type": 8,
@@ -99233,7 +99233,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "Schvalování, limity žádostí, servery Sonarr a Radarr a směrování žádostí."
+      "value": "Schvalování, limity žádostí, servery a směrování."
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -171102,7 +171102,7 @@
   "web.requests.versions.policyHelp": [
     {
       "type": 0,
-      "value": "Vyberte, které verze nového titulu si lidé mohou vyžádat. Směrování určuje, které verze se nabízejí. Běžné tlačítko Vyžádat a limity přehrávání zůstávají stejné."
+      "value": "Nastavte přístup a schvalování pro každou verzi, včetně chybějících kopií titulů, které už ve vaší knihovně jsou. Směrování určuje, které verze se zobrazí. Limity přehrávání zůstávají stejné."
     }
   ],
   "web.requests.versions.profile": [

@@ -81863,7 +81863,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "Installiere zuerst ein Plugin unter "
+      "value": "Installiere unter "
     },
     {
       "type": 8,
@@ -81877,7 +81877,7 @@
     },
     {
       "type": 0,
-      "value": ", um Sonarr, Radarr oder einen anderen Anfrageserver zu verbinden."
+      "value": " ein Anfrage-Plugin, um einen Anfrageserver zu verbinden."
     }
   ],
   "web.admin.settings.requests.servers.routeUsage": [
@@ -83769,7 +83769,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "Genehmigung, Anfragelimits, Sonarr- und Radarr-Server sowie Anfrage-Routing."
+      "value": "Genehmigung, Anfragelimits, Server und Routing."
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -145429,7 +145429,7 @@
   "web.requests.versions.policyHelp": [
     {
       "type": 0,
-      "value": "Wähle, welche Versionen für einen neuen Titel angefragt werden können. Das Routing legt fest, welche Versionen angeboten werden. Die übliche Schaltfläche „Anfragen“ und die Wiedergabelimits bleiben unverändert."
+      "value": "Lege für jede Version Zugriff und Genehmigung fest, auch für fehlende Kopien von Titeln, die bereits in deiner Mediathek sind. Das Routing legt fest, welche Versionen angezeigt werden. Die Wiedergabelimits bleiben unverändert."
     }
   ],
   "web.requests.versions.profile": [

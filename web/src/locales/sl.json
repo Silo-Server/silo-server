@@ -97148,7 +97148,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "Najprej namestite vtičnik v razdelku "
+      "value": "Če želite povezati strežnik za zahteve, v razdelku "
     },
     {
       "type": 8,
@@ -97162,7 +97162,7 @@
     },
     {
       "type": 0,
-      "value": ", da boste lahko povezali Sonarr, Radarr ali drug strežnik za zahteve."
+      "value": " namestite vtičnik za zahteve."
     }
   ],
   "web.admin.settings.requests.servers.routeUsage": [
@@ -99070,7 +99070,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "Odobritev, omejitve zahtev, strežniki Sonarr in Radarr ter usmerjanje zahtev."
+      "value": "Odobritev, omejitve zahtev, strežniki in usmerjanje."
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -170740,7 +170740,7 @@
   "web.requests.versions.policyHelp": [
     {
       "type": 0,
-      "value": "Izberite, katere različice lahko uporabniki zahtevajo za nov naslov. Usmerjanje določa, katere različice so na voljo. Običajni gumb Zahtevaj in omejitve predvajanja ostanejo enaki."
+      "value": "Za vsako različico nastavite dostop in odobritev, tudi za manjkajoče kopije naslovov, ki so že v vaši knjižnici. Usmerjanje določa, katere različice so prikazane. Omejitve predvajanja ostanejo enake."
     }
   ],
   "web.requests.versions.profile": [

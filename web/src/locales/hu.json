@@ -81807,7 +81807,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "A Sonarr, a Radarr vagy más kérésszerver csatlakoztatásához előbb telepítsen egy bővítményt a "
+      "value": "Kérésszerver csatlakoztatásához telepítsen egy kérésbővítményt a "
     },
     {
       "type": 8,
@@ -83729,7 +83729,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "Jóváhagyás, kéréskorlátok, Sonarr és Radarr szerverek, valamint a kérések útválasztása."
+      "value": "Jóváhagyás, kéréskorlátok, szerverek és útválasztás."
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -145520,7 +145520,7 @@
   "web.requests.versions.policyHelp": [
     {
       "type": 0,
-      "value": "Válassza ki, mely verziókat kérhetik a felhasználók egy új címhez. Az útválasztás határozza meg, mely verziók érhetők el. A szokásos Kérés gomb és a lejátszási korlátok nem változnak."
+      "value": "Állítsa be az egyes verziók hozzáférését és jóváhagyását, beleértve a könyvtárban már meglévő elemek hiányzó példányait is. Az útválasztás határozza meg, mely verziók jelennek meg. A lejátszási korlátok nem változnak."
     }
   ],
   "web.requests.versions.profile": [

@@ -75294,7 +75294,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "Sonarr, Radarr 또는 다른 요청 서버를 연결하려면 먼저 "
+      "value": "요청 서버를 연결하려면 "
     },
     {
       "type": 8,
@@ -75308,7 +75308,7 @@
     },
     {
       "type": 0,
-      "value": "에서 플러그인을 설치하세요."
+      "value": "에서 요청 플러그인을 설치하세요."
     }
   ],
   "web.admin.settings.requests.servers.routeUsage": [
@@ -77200,7 +77200,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "승인, 요청 한도, Sonarr 및 Radarr 서버, 요청 라우팅을 설정해요."
+      "value": "승인, 요청 한도, 서버, 라우팅을 설정해요."
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -134517,7 +134517,7 @@
   "web.requests.versions.policyHelp": [
     {
       "type": 0,
-      "value": "새 작품에서 사용자가 요청할 수 있는 버전을 선택하세요. 라우팅에 따라 제공되는 버전이 정해져요. 일반 요청 버튼과 재생 제한은 그대로 유지돼요."
+      "value": "라이브러리에 이미 있는 작품에서 빠진 버전을 포함해 버전마다 액세스 권한과 승인을 설정하세요. 라우팅에 따라 표시되는 버전이 정해져요. 재생 제한은 그대로 유지돼요."
     }
   ],
   "web.requests.versions.profile": [

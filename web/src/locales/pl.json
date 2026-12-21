@@ -97921,7 +97921,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "Zainstaluj najpierw wtyczkę w sekcji "
+      "value": "Aby połączyć serwer obsługujący prośby, zainstaluj wtyczkę próśb w sekcji "
     },
     {
       "type": 8,
@@ -97935,7 +97935,7 @@
     },
     {
       "type": 0,
-      "value": ", aby połączyć aplikację Sonarr, Radarr lub inny serwer obsługujący prośby."
+      "value": "."
     }
   ],
   "web.admin.settings.requests.servers.routeUsage": [
@@ -99843,7 +99843,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "Zatwierdzanie, limity na prośby, serwery Sonarr i Radarr oraz routing próśb."
+      "value": "Zatwierdzanie, limity próśb, serwery i routing."
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -171512,7 +171512,7 @@
   "web.requests.versions.policyHelp": [
     {
       "type": 0,
-      "value": "Wybierz, o które wersje nowego tytułu można poprosić. Routing określa, które wersje są oferowane. Zwykły przycisk Poproś i limity odtwarzania pozostają bez zmian."
+      "value": "Ustaw dostęp i zatwierdzanie dla każdej wersji, w tym brakujących kopii tytułów, które są już w twojej bibliotece. Routing określa, które wersje są wyświetlane. Limity odtwarzania pozostają bez zmian."
     }
   ],
   "web.requests.versions.profile": [

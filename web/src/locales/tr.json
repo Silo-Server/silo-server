@@ -81399,7 +81399,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "Sonarr, Radarr veya başka bir istek sunucusunu bağlamak için önce "
+      "value": "Bir istek sunucusu bağlamak için "
     },
     {
       "type": 8,
@@ -81413,7 +81413,7 @@
     },
     {
       "type": 0,
-      "value": " sayfasından bir eklenti yükleyin."
+      "value": " sayfasından bir istek eklentisi yükleyin."
     }
   ],
   "web.admin.settings.requests.servers.routeUsage": [
@@ -83305,7 +83305,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "Onay, istek sınırları, Sonarr ve Radarr sunucuları ve istek yönlendirme."
+      "value": "Onay, istek sınırları, sunucular ve yönlendirme."
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -144420,7 +144420,7 @@
   "web.requests.versions.policyHelp": [
     {
       "type": 0,
-      "value": "Yeni bir içerikte kişilerin hangi sürümleri isteyebileceğini seçin. Hangi sürümlerin sunulacağını yönlendirme belirler. Olağan “İste” düğmesi ve oynatma sınırları aynı kalır."
+      "value": "Kitaplığınızda zaten bulunan içeriklerin eksik kopyaları da dahil olmak üzere her sürüm için erişimi ve onayı ayarlayın. Hangi sürümlerin görüneceğini yönlendirme belirler. Oynatma sınırları aynı kalır."
     }
   ],
   "web.requests.versions.profile": [

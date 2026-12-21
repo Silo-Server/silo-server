@@ -74610,7 +74610,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "Pasang pemalam dalam "
+      "value": "Untuk menyambungkan pelayan permintaan, pasang pemalam permintaan dalam "
     },
     {
       "type": 8,
@@ -74624,7 +74624,7 @@
     },
     {
       "type": 0,
-      "value": " dahulu untuk menyambungkan Sonarr, Radarr atau pelayan permintaan lain."
+      "value": "."
     }
   ],
   "web.admin.settings.requests.servers.routeUsage": [
@@ -76516,7 +76516,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "Kelulusan, had permintaan, pelayan Sonarr dan Radarr serta penghalaan permintaan."
+      "value": "Kelulusan, had permintaan, pelayan dan penghalaan."
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -133663,7 +133663,7 @@
   "web.requests.versions.policyHelp": [
     {
       "type": 0,
-      "value": "Pilih versi yang boleh diminta oleh pengguna untuk tajuk baharu. Penghalaan menentukan versi yang ditawarkan. Butang Minta yang biasa dan had main balik kekal sama."
+      "value": "Tetapkan akses dan kelulusan untuk setiap versi, termasuk salinan yang tiada bagi tajuk yang sudah ada dalam pustaka anda. Penghalaan menentukan versi yang dipaparkan. Had main balik kekal sama."
     }
   ],
   "web.requests.versions.profile": [

@@ -82051,7 +82051,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "Install a plugin in "
+      "value": "To connect a request server, install a request plugin in "
     },
     {
       "type": 8,
@@ -82065,7 +82065,7 @@
     },
     {
       "type": 0,
-      "value": " first to connect Sonarr, Radarr, or another request server."
+      "value": "."
     }
   ],
   "web.admin.settings.requests.servers.routeUsage": [
@@ -83957,7 +83957,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "Approval, request limits, Sonarr and Radarr servers, and request routing."
+      "value": "Approval, request limits, servers, and routing."
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -145998,7 +145998,7 @@
   "web.requests.versions.policyHelp": [
     {
       "type": 0,
-      "value": "Choose which versions people can request on a new title. Routing determines which versions are offered. The usual Request button and playback limits stay the same."
+      "value": "Set access and approval for each version, including missing copies of titles already in your library. Routing determines which versions appear. Playback limits stay the same."
     }
   ],
   "web.requests.versions.profile": [
