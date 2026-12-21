@@ -277,6 +277,7 @@
 
 # Scan membership reconciliation retries a transaction Postgres aborts as a deadlock victim.
 ./internal/catalog TestFolderMembershipReconciliationRetriesDeadlockDB
+./internal/catalog TestFolderMembershipPreservesPendingMovesDB
 
 # A subtree scan of a title folder deleted under a reachable library root
 # marks its files missing and removes the title from the library.
@@ -735,6 +736,9 @@
 # A saved task schedule reports when it was saved, which a task that has never
 # run counts its interval from; saving it again moves that time.
 ./internal/taskmanager/repository TestPgTriggerRepositoryReportsWhenAScheduleWasSavedDB
+./internal/taskmanager/repository TestUnsavedDefaultIntervalSurvivesRestartDB
+./internal/taskmanager/repository TestOverdueDefaultAdmissionDB
+./internal/taskmanager/repository TestAbandonedFirstClaimDB
 
 # Autoscan event retention deletes old finished events in bounded batches and keeps recent and running ones.
 ./internal/autoscan TestRepositoryPruneEventsKeepsRecentAndRunningEventsDB
@@ -1285,6 +1289,7 @@
 ./internal/auth TestSessionRevocationQueuesBehindAccountLockDB
 ./internal/auth TestImpersonatedWritesQueueBehindOwnershipTransferDB
 ./internal/userstore/pgstore TestAdminAllowanceWriteQueuesBehindOwnershipTransferDB
+./internal/userstore/pgstore TestAllowanceWriteDuringProfilePolicyUpdateDB
 ./internal/auth TestAPIKeyAuditDB
 ./internal/passwordreset TestPasswordResetAuditDB
 ./internal/userstore/pgstore TestPostgresDeleteProfileAuditedSeesConcurrentUpdate
@@ -1525,6 +1530,7 @@
 ./internal/policy TestSystemAnnouncesAChangeLoadedByALaterReload
 ./internal/database/pglock TestReleaseAlsoUnlocksOnlyThatKey
 ./internal/database/pglock TestHeldIsFalseAfterTheSessionDies
+./internal/database/pglock TestSharedSessionsExcludeOnlyExclusiveHolders
 ./internal/recommendations TestTasteProfileJobStopsWhenItsLockSessionDiesPostgres
 ./internal/recommendations TestRefreshClearsATasteProfileWithNoPositiveSignalPostgres
 ./internal/recommendations TestRefreshPurgesAProfileDeletedWhileItWritesPostgres
@@ -1795,6 +1801,9 @@
 # follow-up, so it keeps the ignore-file bypass (issue #4157).
 ./internal/scanqueue TestExplicitFileRequestJoinsActiveRunAsFollowUpDB
 
+# Membership removals remain visible even when the trash sweep fails.
+./internal/scanqueue TestFailedTrashSweepReportsRemovalsDB
+
 # A scan cut short by shutdown goes back to the queue with its owed follow-up;
 # an admin cancel still ends it cancelled, and a late requeue never takes back
 # another worker's claim.
@@ -1986,6 +1995,11 @@
 # Theme lookup reads only the folders that hold themes, and an item whose
 # versions span folders still finds the themes of the one that has them.
 ./internal/themesongs TestResolveFindsThemesInOneOfAnItemsFoldersDB
+
+# Theme discovery after a full scan never lists a root the scan found
+# unreachable, which on a hung mount blocks until it answers, and keeps the
+# cached themes of the owners it skips.
+./internal/scanner TestThemeDiscoveryLeavesOfflineRootsUnreadDB
 
 # Item detail reads the viewer's per-item state in one batch: each part equals
 # its single-item read, and a promotable watchlist title still reports
@@ -2574,6 +2588,32 @@
 ./internal/scanner TestSnapshotReconcileWaitsForConcurrentPruneDB
 ./internal/scanner TestRescanRewritesChangedSnapshotsDB
 ./internal/scanner TestPartialWalkKeepsUnseenSnapshotsDB
+./internal/scanner TestScanFileKeepsSharedSnapshotsDB
+./internal/scanner TestScanFileRefreshesGroupOverrideDB
+./internal/scanner TestScanFileSurfacesConflictingTitleDB
+./internal/scanner TestScanFileChangesGroupDB
+./internal/scanner TestScanFileAmbiguityTargetsCurrentGroupDB
+./internal/scanner TestScanFileRetiresEmptyConflictDB
+./internal/scanner TestScanFileOverlappingGroupChangeDB
+./internal/scanner TestScanPreservesConcurrentSplitDB
+./internal/scanner TestScanNestedLibrariesDB
+./internal/scanner TestScanPreservesConcurrentImportDB
+./internal/scanner TestScanFileRetiresReplacedConflictDB
+./internal/scanner TestScanFileRepairsSplitSampleDB
+./internal/scanner TestScanFileRefreshesReplacementDB
+./internal/scanner TestScanFileRepairsResolvedSampleDB
+./internal/scanner TestScanFileCombinesFileCorrectionsDB
+./internal/scanner TestScanFileKeepsSupportedProviderIDsDB
+./internal/scanner TestScanFileRetriesInterruptedGroupChangeDB
+./internal/scanner TestScanFileRetriesInterruptedRenameDB
+./internal/scanner TestScanFileSeedsMissingCountsDB
+./internal/scanner TestScanFileFirstCorrectionKeepsSampleTitleDB
+./internal/scanner TestScanRepairsConflictedLocationAfterMissingPassDB
+./internal/scanner TestSubtreeScanFinishesDepartureBeforeDeletingMissingFileDB
+./internal/scanner TestIdleSubtreeRescanLeavesUnchangedRowsDB
+./internal/scanner TestScanFileMoveRepairsLeftLocationDB
+./internal/scanner TestScanFileRepairsLinkedGroupSampleFolderDB
+./internal/scanner TestScanFileKeepsSplitRootCountsUntilItStopsSplitDB
 ./internal/scanner TestCompleteRescanPrunesUnseenSnapshotsDB
 ./internal/scanner TestFullScanWritesRootPromotedAboveLibraryFolderDB
 ./internal/scanner TestFullScanWritesPromotedGroupRowsDB
@@ -2581,6 +2621,15 @@
 ./internal/scanner TestSnapshotUpsertStampsOneTimePerStatementDB
 ./internal/scanner TestLibraryPathReplacementPrunesRemovedPathSnapshotsDB
 ./internal/scanner TestFullScanReportsOfflineNestedRootsDB
+./internal/scanner TestFullScanCountsUnseenFilesOnceWhenOneRootDropsDB
+./internal/scanner TestFullScanPreservesCatalogItemForRenewedMoveDB
+./internal/scanner TestFullScanKeepsHeldMoveWhenCandidateLookupFailsDB
+./internal/scanner TestFullScanKeepsHeldMoveWhenDestinationHashFailsDB
+./internal/scanner TestFullScanCompletesOnOneConnectionPoolDB
+./internal/scanner TestFullScanStopsCleanupWhenInventoryLockDropsDB
+./internal/scanner TestFullScanDeletesOutsideRootRowWithUnreadableDepartureDB
+./internal/scanner TestFullScanIndexesUnreadableFileWithoutHeldMoveDB
+./internal/scanner TestDelayedSubtreeConfirmationDoesNotHideDeletionDB
 ./internal/scanner TestSnapshotSweepKeepsRowsBackedByFilesDB
 
 # A scan-warning clear writes only when it changes a column, and a library scan

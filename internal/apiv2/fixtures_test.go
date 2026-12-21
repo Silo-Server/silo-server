@@ -1820,6 +1820,7 @@ func fixtureCases() []fixtureCase {
 		status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/AvatarCatalog"})
 	cases = append(cases, adminSubtitleJobFixtureCases()...)
 	cases = append(cases, unavailableEpisodesFixtureCases()...)
+	cases = append(cases, adminInsightsProblemsPageFixtureCases()...)
 	return cases
 }
 

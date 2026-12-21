@@ -644,7 +644,9 @@ func startAfterWorkerRefusal(t *testing.T, loseProxy bool, softwareStatus int, s
 		{Name: playback.TransformationHDRToSDRToneMapV3, RecipeVersion: playback.TransformationHDRToSDRToneMapRecipeVersionV3, Available: true},
 	})
 	presetLocalRegistryV3(f.handler, registry.OnlyAdvertised(nil))
-	f.handler.v3ToneMapProbe = func(context.Context, string, string, string) (tonemap.Capabilities, error) { return nil, nil }
+	f.handler.v3ToneMapProbe = func(context.Context, string, string, string) (tonemap.ProbeResult, error) {
+		return tonemap.ProbeResult{}, nil
+	}
 	proxies := nodepool.NewProxyPool()
 	proxies.SetNodes([]*nodepool.Node{{ID: 41, URL: testLANProxyURL, Enabled: true, Healthy: true}})
 	var refusals atomic.Int32

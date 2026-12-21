@@ -156,6 +156,22 @@ Activity reporting uses `encoder_hw_accel`, falling back to `hw_accel` for
 older nodes that omit it. Stored recipe cards preserve both values; execution
 validates the encoder again when reconstructing a session.
 
+## Capability reports
+
+The API sends `X-Silo-Accept-Tone-Map-Timeouts: 1` on signed
+`GET /hw-capabilities` requests to transcode nodes. While Vulkan retries
+are pending, the node returns HTTP 200 with verified capabilities and
+lists affected source kinds in `X-Silo-Tone-Map-Probe-Timeout`. The header
+can repeat or contain a comma separated list. The stored report and its
+hash exclude this temporary status.
+
+During a rolling upgrade, older nodes ignore the request header. If an
+older API omits it, a node returns HTTP 503 while any affected kind lacks
+a verified hardware route. This keeps the older API from caching a missing
+route as unsupported. It also delays discovery of other features on that
+node. If hardware fallback covers every affected kind, the node returns
+the usual HTTP 200 report to every reader.
+
 ## MPEG-TS copy packaging
 
 `copy_video_mpegts: true` on a copy-video `POST /transcode/start` packages the

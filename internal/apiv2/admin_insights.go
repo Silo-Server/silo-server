@@ -35,6 +35,7 @@ type AdminInsightsCapabilities struct {
 	Breakdowns      bool `json:"breakdowns" doc:"Activity carries per-bucket active accounts and profiles and end_reasons; Titles carries least_finished; Devices carries client_versions, protocol_buckets, subtitles and audio; People carries top_profiles"`
 	AIUsage         bool `json:"ai_usage" doc:"The AI usage read (getAdminInsightsAI) is served"`
 	Problems        bool `json:"problems" doc:"The Problems read (getAdminInsightsProblems) is served"`
+	ProblemsPage    bool `json:"problems_page,omitempty" doc:"True when the paginated Problems read (getAdminInsightsProblemsPage) is served, with daily counts, independent list pagination and kind filters. Absent on servers without it"`
 }
 
 type AdminInsightsCapabilitiesOutput struct {
@@ -596,6 +597,7 @@ func registerAdminInsightsCapabilities(reg *Registry) {
 		out.Body.Breakdowns = available
 		out.Body.AIUsage = available
 		out.Body.Problems = available
+		out.Body.ProblemsPage = available
 		return out, nil
 	})
 }

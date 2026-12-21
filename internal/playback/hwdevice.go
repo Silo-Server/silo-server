@@ -2,7 +2,6 @@ package playback
 
 import (
 	"log/slog"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -62,11 +61,8 @@ func (s HWDeviceSet) First() string {
 	return s.devices[0]
 }
 
-// hwDeviceStat reports whether a device path exists; overridable in tests.
-var hwDeviceStat = func(path string) error {
-	_, err := os.Stat(path)
-	return err
-}
+// Tests substitute a host's accessible render nodes.
+var hwDeviceOpenable = deviceOpenable
 
 // hwDeviceLoad tracks active GPU workloads per render device.
 var hwDeviceLoad = struct {
@@ -163,14 +159,14 @@ func ToneMapProbeDevice(configured, resolvedHWAccel string) string {
 	return defaultHWDevice(resolvedHWAccel)
 }
 
-// presentHWDevices filters a device list to the entries that exist, falling
+// openableHWDevices filters a device list to the entries this process can open, falling
 // back to the first entry when none do so the failure mode stays
-// deterministic (ffmpeg reports the missing device, matching the historical
+// deterministic (ffmpeg reports the device error, matching the historical
 // wrong-path behavior of an explicit single value).
-func presentHWDevices(devices []string) []string {
+func openableHWDevices(devices []string) []string {
 	present := make([]string, 0, len(devices))
 	for _, device := range devices {
-		if hwDeviceStat(device) == nil {
+		if hwDeviceOpenable(device) {
 			present = append(present, device)
 		}
 	}
@@ -244,7 +240,7 @@ var nvencMultiDeviceWarnOnce sync.Once
 //   - Single value: passes through unchanged for every accelerator, and is
 //     counted for the GPU accelerators, because a node with one GPU is the
 //     common deployment and its sessions have to be reportable too.
-//   - Multi-device value with QSV/VAAPI: reserves the present device with the
+//   - Multi-device value with QSV/VAAPI: reserves the openable device with the
 //     fewest active workloads (ties keep list order) until release.
 //   - NVENC: selection is unchanged — the first entry, or empty for
 //     auto-detection — but the workload is counted against the device it will
@@ -258,7 +254,7 @@ func AcquireHWDevice(configured, resolvedHWAccel string) (string, func()) {
 }
 
 // acquireHWDevice applies the normal allocator while optionally excluding one
-// previously failed render device when another present device is available.
+// previously failed render device when another openable device is available.
 // The selected device is still reserved through the same accounting path.
 //
 // It also returns the key the workload was counted under ("" when it was not
@@ -307,7 +303,7 @@ func acquireHWDevice(configured, resolvedHWAccel, avoidDevice string) (device, w
 	// behind it, so nothing past it takes work. Applied to the parsed list in
 	// the order it was configured, which is the order the walk probed, so both
 	// sides keep exactly the same devices.
-	present := verifiedHWDevices(resolvedHWAccel, presentHWDevices(UsableHWDevices(set.List())))
+	present := verifiedHWDevices(resolvedHWAccel, openableHWDevices(UsableHWDevices(set.List())))
 	if len(present) > 1 && avoidDevice != "" {
 		eligible := make([]string, 0, len(present)-1)
 		for _, device := range present {
