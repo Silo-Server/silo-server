@@ -48,6 +48,8 @@ github.com/SherClockHolmes/webpush-go v1.4.0 h1:ocnzNKWN23T9nvHi6IfyrQjkIc0oJWv1
 github.com/SherClockHolmes/webpush-go v1.4.0/go.mod h1:XSq8pKX11vNV8MJEMwjrlTkxhAj1zKfxmyhdV7Pd6UA=
 github.com/Silo-Server/silo-plugin-sdk v0.40.0 h1:FXQgW+kzbaXTtO0A04VKCzuP/CY3ggC/YRxH0lmKIi4=
 github.com/Silo-Server/silo-plugin-sdk v0.40.0/go.mod h1:+r4X2TAiB9Gk22sUj1gFWUj65lll1P1/dMS+Ncvy3Y0=
+github.com/Silo-Server/silo-plugin-sdk v0.41.1-0.20261221221535-7b3c1837af64 h1:I2wdP0qxbKK8eU2RZT0PQza7UXZc/fvZbW9q1D7aync=
+github.com/Silo-Server/silo-plugin-sdk v0.41.1-0.20261221221535-7b3c1837af64/go.mod h1:mHdiRP2nojkpd8bIa4gK1uJ1WwyxMXmlqng5LL5Xhzw=
 github.com/TwiN/go-color v1.4.1 h1:mqG0P/KBgHKVqmtL5ye7K0/Gr4l6hTksPgTgMk3mUzc=
 github.com/TwiN/go-color v1.4.1/go.mod h1:WcPf/jtiW95WBIsEeY1Lc/b8aaWoiqQpu5cf8WFxu+s=
 github.com/abadojack/whatlanggo v1.0.1 h1:19N6YogDnf71CTHm3Mp2qhYfkRdyvbgwWdd2EPxJRG4=
@@ -447,6 +449,8 @@ github.com/oasdiff/oasdiff v1.45.0 h1:L7dghMf4klfUXBwkADI5RypBNtsnLDxGgVUzOC8VXp
 github.com/oasdiff/oasdiff v1.45.0/go.mod h1:Vrop8Fpq376pl//TSwaOVoVuQALOPOZ249brSuZ7MxE=
 github.com/oklog/run v1.1.0 h1:GEenZ1cK0+q0+wsJew9qUg/DyD8k3JzYsZAi5gYi2mA=
 github.com/oklog/run v1.1.0/go.mod h1:sVPdnTZT1zYwAJeCMu2Th4T21pA3FPOQRfWjQlk7DVU=
+github.com/oklog/run v1.2.0 h1:O8x3yXwah4A73hJdlrwo/2X6J62gE5qTMusH0dvz60E=
+github.com/oklog/run v1.2.0/go.mod h1:mgDbKRSwPhJfesJ4PntqFUbKQRZ50NgmZTSPlFA0YFk=
 github.com/oklog/ulid/v2 v2.1.2 h1:IEclFb9JNvzYA6MW2SCxbLzcHTVsfqm3PrqGQJH5zec=
 github.com/oklog/ulid/v2 v2.1.2/go.mod h1:rcEKHmBBKfef9DhnvX7y1HZBYxjXb0cP5ExxNsTT1QQ=
 github.com/open-policy-agent/opa v1.23.2 h1:hvCPmbcpWyAt7+Np+UR6gskHx4oVF3D2ldf9ibTPR/w=

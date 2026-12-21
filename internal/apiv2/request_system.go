@@ -51,7 +51,12 @@ type RequestSystemStatus struct {
 	Approves   []string `json:"approves" doc:"Media types whose requests the viewer may approve or decline. Empty hides the queue"`
 }
 
-type RequestSystemStatusOutput struct{ Body RequestSystemStatus }
+type RequestSystemStatusOutput struct {
+	Status       int
+	ETag         string `header:"ETag"`
+	CacheControl string `header:"Cache-Control"`
+	Body         RequestSystemStatus
+}
 
 type RequestSystemTitleRef struct {
 	MediaType string `json:"media_type" enum:"movie,series"`
