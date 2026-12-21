@@ -77,6 +77,35 @@ func TestProbeContainerParity(t *testing.T) {
 			}
 		})
 	}
+	t.Run("Matroska styled text and font bitrate", func(t *testing.T) {
+		requireProbeEncoder(t, ffmpeg, "ass")
+		requireProbeEncoder(t, ffmpeg, "webvtt")
+		font := filepath.Join(dir, "sample.ttf")
+		if err := os.WriteFile(font, bytes.Repeat([]byte("font"), 32<<10), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(dir, "styled.mkv")
+		runProbeFixtureFFmpeg(t, ffmpeg, "-i", base, "-i", subtitle,
+			"-map", "0", "-map", "1", "-map", "1", "-c", "copy", "-c:s:0", "ass", "-c:s:1", "webvtt",
+			"-metadata:s:s:0", "language=fra", "-disposition:s:0", "default+forced",
+			"-attach", font, "-metadata:s:t", "mimetype=font/ttf", path)
+		got := assertContainerProbeParity(t, ffprobe, path, true)
+		if len(got.SubtitleTracks) != 2 || got.SubtitleTracks[0].Codec != "ass" || got.SubtitleTracks[1].Codec != "webvtt" {
+			t.Fatalf("embedded subtitles = %+v", got.SubtitleTracks)
+		}
+		// A stale duration on every track can shorten the title. FFprobe
+		// supplies timing for the attachment that is absent in the index.
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data = bytes.ReplaceAll(data, []byte("00:00:05."), []byte("00:00:02."))
+		if err := os.WriteFile(path, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		assertContainerProbeParity(t, ffprobe, path, false)
+		assertProbeProcesses(t, ffprobe, path, 1)
+	})
 	t.Run("HEVC AC3", func(t *testing.T) {
 		requireProbeEncoder(t, ffmpeg, "libx265")
 		path := filepath.Join(dir, "hevc.mkv")

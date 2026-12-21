@@ -113,7 +113,7 @@ func tryContainerProbeWithTail(ctx context.Context, ffprobePath, path string, li
 		return nil, preverifiedTail{}, errContainerProbe
 	}
 	p := result.Probe
-	if p == nil || !durationIsReasonable(p.Duration) {
+	if p == nil || !durationIsReasonable(p.Duration) || format == mediaprobe.MatroskaFormat && needsMatroskaTrackTimes(p) {
 		return nil, tail, errContainerProbe
 	}
 	primary := false
@@ -192,10 +192,28 @@ func tryContainerProbeWithTail(ctx context.Context, ffprobePath, path string, li
 	return probe, tail, nil
 }
 
+// FFprobe can give a subtitle or attachment the container duration.
+// When the media tags indicate an earlier end, audioVideoSpan needs
+// FFprobe's track timestamps to decide whether to shorten the movie.
+func needsMatroskaTrackTimes(p *mediaprobe.ContainerProbe) bool {
+	var other, short bool
+	for _, s := range p.Streams {
+		if s.CodecType != codecTypeVideo && s.CodecType != codecTypeAudio {
+			other = true
+		} else if length, ok := trackLength(s); ok {
+			if p.Duration-length < trackSpanShortfallSeconds {
+				return false
+			}
+			short = true
+		}
+	}
+	return other && short
+}
+
 // FFprobe can finish its first five seconds on audio alone. Recover
 // missing video facts only after checking the tail with the original
 // timestamps. A marked file still needs its independent packet check.
-func recoverDelayedMP4Video(ctx context.Context, ffprobePath, path string, raw *ffprobeOutput, tail preverifiedTail) error {
+func recoverDelayedMP4Video(ctx context.Context, ffprobePath, path string, raw *ffprobeOutput, tail preverifiedTail, budget time.Duration) error {
 	// Select a track by its index. The earliest picture in a movie
 	// with multiple angles may belong to a different stream.
 	const maxAngles = 4
@@ -224,11 +242,16 @@ func recoverDelayedMP4Video(ctx context.Context, ffprobePath, path string, raw *
 	}
 	// Bound all optional picture reads together. The verified MP4
 	// media fits within the container reader's 16 MiB limit.
-	ctx, cancel := context.WithTimeout(ctx, frameSideDataProbeTimeout)
+	recoveryCtx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
 	for _, i := range delayed {
 		s := &raw.Streams[i]
-		deep, err := probeDelayedPicture(ctx, ffprobePath, path, s.Index)
+		deep, err := probeDelayedPicture(recoveryCtx, ffprobePath, path, s.Index)
+		if errors.Is(err, context.DeadlineExceeded) {
+			// Keep the verified opening and any pictures already read
+			// unless the scan itself reached its deadline.
+			return ctx.Err()
+		}
 		if err != nil {
 			return err
 		}

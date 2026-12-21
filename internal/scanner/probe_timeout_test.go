@@ -148,3 +148,22 @@ printf '%s\n' '{"streams":[{"codec_type":"video","codec_name":"h264"}]}'
 		t.Fatalf("fallback returned %+v, want the opening video stream", raw.Streams)
 	}
 }
+
+// The optional read shares one budget across all delayed video tracks.
+// Its expiry must not turn usable metadata into a failed library scan.
+func TestDelayedMP4RecoveryRespectsCallerDeadline(t *testing.T) {
+	raw := ffprobeOutput{
+		Format:  ffprobeFormat{Duration: "12"},
+		Streams: []ffprobeStream{{CodecType: "video", CodecName: "h264", StartTime: "7"}},
+	}
+	tail := preverifiedTail{whole: true}
+	// A zero budget expires before FFprobe can start.
+	if err := recoverDelayedMP4Video(t.Context(), "ffprobe", "late.mp4", &raw, tail, 0); err != nil {
+		t.Errorf("expired picture budget discarded the opening: %v", err)
+	}
+	expired, cancel := context.WithTimeout(t.Context(), 0)
+	defer cancel()
+	if err := recoverDelayedMP4Video(expired, "ffprobe", "late.mp4", &raw, tail, frameSideDataProbeTimeout); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("scan deadline returned %v", err)
+	}
+}

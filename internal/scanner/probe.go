@@ -219,7 +219,7 @@ func probeMediaFile(ctx context.Context, ffprobePath string, filePath string, li
 	// canceled independent tail must still leave ordinary metadata usable.
 	indexedMP4 := preverified.info != nil && preverified.format == mediaprobe.MP4Format && preverified.seek == 0
 	if indexedMP4 && raw.Format.FormatName == mediaprobe.MP4Format && (preverified.whole || limits.unsettledTailFails) {
-		if err := recoverDelayedMP4Video(ctx, ffprobePath, filePath, raw, preverified); err != nil {
+		if err := recoverDelayedMP4Video(ctx, ffprobePath, filePath, raw, preverified, frameSideDataProbeTimeout); err != nil {
 			return nil, err
 		}
 	}

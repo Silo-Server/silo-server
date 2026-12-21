@@ -47,6 +47,17 @@ func TestMatroskaIndexedTailSkipsMiddleClusters(t *testing.T) {
 		if !ok {
 			t.Fatal("indexing failed with 10,000 middle clusters")
 		}
+		if keyframe {
+			// A complete index does not establish that the installed
+			// demuxer can read a newer Matroska document.
+			header := ebmlElement(matroska.IDEBML,
+				ebmlElement(matroska.IDDocType, []byte("matroska")),
+				ebmlUintElement(matroska.IDDocTypeReadVersion, 4))
+			newer := append(header, file[len(ebmlHeader("matroska")):]...)
+			if _, ok := readMKVProbeFile(bytes.NewReader(newer), int64(len(newer))); ok {
+				t.Fatal("accepted a file that requires Matroska read version 4")
+			}
+		}
 		f.tickSeconds = 0.001
 		f.tracks = []mkvProbeTrack{{entry: matroska.TrackEntry{Number: 1, Type: matroska.TrackTypeVideo}}}
 		if _, got := f.confirmTail(t.Context(), 12, true); got != keyframe {
