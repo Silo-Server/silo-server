@@ -452,10 +452,9 @@ func (d *DurableCompatPlaybackStore) lookup(id string, retryEviction bool) (*Pla
 }
 
 // Delete removes the session from both the cache and Postgres.
-func (d *DurableCompatPlaybackStore) Delete(id string) {
+func (d *DurableCompatPlaybackStore) Delete(id string) *PlaybackSession {
 	if d.pool == nil {
-		d.mem.Delete(id)
-		return
+		return d.mem.Delete(id)
 	}
 	unlockSession := d.lockSessionMutation(id)
 	defer unlockSession()
@@ -468,9 +467,16 @@ func (d *DurableCompatPlaybackStore) Delete(id string) {
 	d.mem.Delete(id)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	if _, err := d.pool.Exec(ctx, `DELETE FROM jellycompat_playback_sessions WHERE id = $1`, id); err != nil {
-		slog.Warn("delete compat playback session failed", "error", err, "play_session_id", playSessionFingerprint(id))
+	var removed PlaybackSession
+	err := d.pool.QueryRow(ctx, `DELETE FROM jellycompat_playback_sessions WHERE id = $1 RETURNING data`, id).Scan(&removed)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
 	}
+	if err != nil {
+		slog.WarnContext(ctx, "delete compat playback session failed", "error", err, "play_session_id", playSessionFingerprint(id))
+		return nil
+	}
+	return &removed
 }
 
 // hideOwnedPlayLocked marks a cached play before any database I/O. If
@@ -526,17 +532,23 @@ func (d *DurableCompatPlaybackStore) HideFromRouting(id, compatToken string) err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	tag, err := d.pool.Exec(ctx, `
+	// A replica may have cached the play before its worker started.
+	// Return the exact row this stop hid so cleanup can stop that worker.
+	var terminal PlaybackSession
+	err := d.pool.QueryRow(ctx, `
 		UPDATE jellycompat_playback_sessions
 		SET data = jsonb_set(data, '{Terminal}', 'true'::jsonb, true)
 		WHERE id = $1 AND compat_token = $2 AND expires_at > $3
-	`, id, compatToken, d.now())
+		RETURNING data
+	`, id, compatToken, d.now()).Scan(&terminal)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrSessionNotFound
+	}
 	if err != nil {
 		return err
 	}
-	if tag.RowsAffected() == 0 {
-		return ErrSessionNotFound
-	}
+	d.mem.Put(terminal)
+	d.markIDValidated(id)
 	return nil
 }
 
@@ -661,13 +673,13 @@ func (d *DurableCompatPlaybackStore) retireHiddenCopy(upstreamSessionID string) 
 	}
 	unlockSession := d.lockSessionMutation(play.ID)
 	defer unlockSession()
-	committed, err := d.updateDB(play.ID, d.pendingUpdatesSnapshot(play.ID), func(row *PlaybackSession) error {
+	committed, err := d.updateDB(context.Background(), play.ID, d.pendingUpdatesSnapshot(play.ID), func(row *PlaybackSession) error {
 		if row.UpstreamSessionID != upstreamSessionID || !adminEndRetiresPlay(row.UpstreamPlayMethod) {
 			return errUpstreamReplaced
 		}
 		row.Terminal = true
 		return nil
-	})
+	}, nil)
 	var rejected *compatUpdateRejectedError
 	if err != nil && !errors.As(err, &rejected) {
 		// The owed writes stay for the next retry.
@@ -1020,7 +1032,9 @@ func (d *DurableCompatPlaybackStore) getFinalizable(id, compatToken string, retr
 		return d.mem.GetFinalizable(id, compatToken)
 	}
 	cached, cachedOK := d.mem.GetFinalizable(id, compatToken)
-	if cachedOK && !d.shouldRevalidateID(id) {
+	// An active play can acquire or switch its upstream on another API.
+	// Stop reports need the current binding even inside the cache window.
+	if cachedOK && cached.Terminal && !d.shouldRevalidateID(id) {
 		return cached, cachedOK
 	}
 	if !cachedOK {
@@ -1088,6 +1102,13 @@ func (d *DurableCompatPlaybackStore) getFinalizable(id, compatToken string, retr
 // failure is logged and the in-memory mutation stands, but a successful DB
 // read-modify-write is never silently lost.
 func (d *DurableCompatPlaybackStore) Update(id string, fn func(*PlaybackSession) error) error {
+	return d.update(context.Background(), id, fn, false, nil)
+}
+
+// A master playlist must still have a durable row when its worker or route
+// is published. With lockedAt, grant or release a claim only on that row,
+// using the database clock. A failed claim must never replay from the cache.
+func (d *DurableCompatPlaybackStore) update(ctx context.Context, id string, fn func(*PlaybackSession) error, requireRow bool, lockedAt *time.Time) error {
 	if d.pool == nil {
 		return d.mem.Update(id, fn)
 	}
@@ -1103,11 +1124,13 @@ func (d *DurableCompatPlaybackStore) Update(id string, fn func(*PlaybackSession)
 			d.markIDValidated(s.ID)
 		}
 	}
-	if err := d.mem.Update(id, fn); err != nil {
-		return err
+	if lockedAt == nil {
+		if err := d.mem.Update(id, fn); err != nil {
+			return err
+		}
 	}
 	pending := d.pendingUpdatesSnapshot(id)
-	committed, err := d.updateDB(id, pending, fn)
+	committed, err := d.updateDB(ctx, id, pending, fn, lockedAt)
 	var rejected *compatUpdateRejectedError
 	if errors.As(err, &rejected) {
 		// Another writer (usually another replica) changed the row so fn no
@@ -1128,6 +1151,17 @@ func (d *DurableCompatPlaybackStore) Update(id string, fn func(*PlaybackSession)
 		if len(pending) > 0 {
 			d.consumePendingUpdates(id, pending[len(pending)-1].sequence)
 		}
+	}
+	if requireRow && committed == nil && err == nil {
+		// A remote stop removed the durable row. An old cache entry can no
+		// longer authorize playlist delivery or a worker restart.
+		d.mem.Delete(id)
+		d.clearPendingUpdates(id)
+		d.invalidateValidation(id, "")
+		return errUpstreamReplaced
+	}
+	if lockedAt != nil {
+		return err
 	}
 	if err != nil {
 		d.appendPendingUpdate(id, d.mem.compatTokenForID(id), fn)
@@ -1154,14 +1188,16 @@ func (d *DurableCompatPlaybackStore) Update(id string, fn func(*PlaybackSession)
 // persisted. fn is expected to be idempotent — it is applied to the cache copy
 // and again to the DB-authoritative copy.
 func (d *DurableCompatPlaybackStore) updateDB(
+	ctx context.Context,
 	id string,
 	pending []pendingCompatPlaybackUpdate,
 	fn func(*PlaybackSession) error,
+	lockedAt *time.Time,
 ) (*PlaybackSession, error) {
 	if d.pool == nil {
 		return nil, nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 
 	tx, err := d.pool.Begin(ctx)
@@ -1172,10 +1208,14 @@ func (d *DurableCompatPlaybackStore) updateDB(
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	var raw []byte
-	err = tx.QueryRow(ctx,
-		`SELECT data FROM jellycompat_playback_sessions WHERE id = $1 AND expires_at > $2 FOR UPDATE`,
-		id, d.now(),
-	).Scan(&raw)
+	if lockedAt != nil {
+		err = tx.QueryRow(ctx, `SELECT data, clock_timestamp() FROM jellycompat_playback_sessions WHERE id = $1 AND expires_at > $2 FOR UPDATE`, id, d.now()).Scan(&raw, lockedAt)
+	} else {
+		err = tx.QueryRow(ctx,
+			`SELECT data FROM jellycompat_playback_sessions WHERE id = $1 AND expires_at > $2 FOR UPDATE`,
+			id, d.now(),
+		).Scan(&raw)
+	}
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			// No durable row to update (never persisted or already expired): not a

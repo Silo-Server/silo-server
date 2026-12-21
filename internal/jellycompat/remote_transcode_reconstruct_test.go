@@ -11,6 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
@@ -324,6 +325,203 @@ func TestMasterManifestGatesUnhealthyRemoteAdoption(t *testing.T) {
 				t.Fatal("rejected adoption left the published session in place")
 			}
 		})
+	}
+}
+
+// Pause the first GET after the planner has committed the only worker slot.
+type heldMasterPlan struct {
+	*nodepool.Planner
+	release chan struct{}
+}
+
+func (p *heldMasterPlan) PlanRoute(req nodepool.RouteRequest) nodepool.Plan {
+	plan := p.Planner.PlanRoute(req)
+	if plan.TranscodeNode != nil {
+		<-p.release
+	}
+	return plan
+}
+
+// Hold the first admission after the native session counts against its limit
+// but before the play records the new upstream ID.
+type heldMasterAttach struct {
+	CompatPlaybackStore
+	release <-chan struct{}
+}
+
+func (s heldMasterAttach) Update(id string, fn func(*PlaybackSession) error) error {
+	<-s.release
+	return s.CompatPlaybackStore.Update(id, fn)
+}
+
+func TestOverlappingMasterWaitsForWorker(t *testing.T) {
+	for _, tc := range []struct {
+		name                string
+		attach, cancelOwner bool
+	}{
+		{name: "first admission", attach: true},
+		{name: "reserved worker"},
+		{name: "owner canceled after reservation", cancelOwner: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, mgr, store := newRemoteTranscodeHandler(t, "", &stubRecipeNodeStore{})
+			h.sessionMgr = &lockedCompatSessionManager{session: *mgr.sessions["upstream-1"]}
+			var starts, reads, stops atomic.Int32
+			node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Connection", "close")
+				switch {
+				case r.URL.Path == "/transcode/start":
+					starts.Add(1)
+					writeJSON(w, http.StatusAccepted, transcodenode.TranscodeStartResponse{RequireAudioTrack: true})
+				case r.Method == http.MethodDelete:
+					stops.Add(1)
+					w.WriteHeader(http.StatusNoContent)
+				case strings.HasSuffix(r.URL.Path, "/master.m3u8"):
+					reads.Add(1)
+					_, _ = w.Write([]byte("#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,\nseg_00000.ts\n"))
+				default:
+					http.NotFound(w, r)
+				}
+			}))
+			t.Cleanup(node.Close)
+			workers := nodepooltest.NewTranscodePool()
+			workers.SetNodes([]*nodepool.Node{{ID: 1, URL: node.URL, Enabled: true, Healthy: true, MaxJobs: new(1)}})
+			requireCompatWorkerRouting(h)
+			source := testRemoteTranscodeSource()
+			play := PlaybackSession{
+				ID: "play-1", CompatToken: "compat-token", RouteItemID: "item", MediaSources: []PlaybackMediaSource{source},
+			}
+			if tc.attach {
+				mgr := playback.NewSessionManager(1, 1)
+				h.sessionMgr, h.tm.Sessions = mgr, mgr
+			} else {
+				play.UpstreamSessionID, play.UpstreamPlayMethod = "upstream-1", "transcode"
+			}
+			store.Put(play)
+			synctest.Test(t, func(t *testing.T) {
+				release := make(chan struct{})
+				if tc.attach {
+					h.playbackStore = heldMasterAttach{store, release}
+				}
+				h.NodePlanner = &heldMasterPlan{nodepool.NewPlanner(nodepool.NewProxyPool(), workers), release}
+				get := func(ctx context.Context) <-chan int {
+					done := make(chan int, 1)
+					session := &Session{Token: "compat-token", StreamAppUserID: 7, ProfileID: "profile-1"}
+					req := httptest.NewRequestWithContext(context.WithValue(ctx, compatSessionKey, session), http.MethodGet,
+						"/Videos/item/master.m3u8?PlaySessionId=play-1&MediaSourceId="+source.ID, nil)
+					go func() {
+						rr := httptest.NewRecorder()
+						h.HandleMasterManifest(rr, req)
+						done <- rr.Code
+					}()
+					synctest.Wait()
+					return done
+				}
+				owner, stop := context.WithCancel(t.Context())
+				defer stop()
+				first := get(owner)
+				ctx, cancel := context.WithCancel(t.Context())
+				abandoned := get(ctx)
+				cancel()
+				if code := <-abandoned; code != http.StatusServiceUnavailable {
+					t.Errorf("canceled reader status = %d", code)
+				}
+				second := get(t.Context())
+				wantOwner, wantReads := http.StatusOK, int32(2)
+				if tc.cancelOwner {
+					stop()
+					wantOwner, wantReads = http.StatusServiceUnavailable, 1
+				}
+				close(release)
+				if one, two := <-first, <-second; one != wantOwner || two != http.StatusOK ||
+					starts.Load() != 1 || reads.Load() != wantReads || stops.Load() != 0 {
+					t.Fatalf("statuses = %d/%d, starts = %d, reads = %d, stops = %d", one, two, starts.Load(), reads.Load(), stops.Load())
+				}
+			})
+		})
+	}
+}
+
+func TestFailedMasterRouteWriteKeepsSiblingAssignment(t *testing.T) {
+	h, _, store := newRemoteTranscodeHandler(t, "", &stubRecipeNodeStore{})
+	play := PlaybackSession{ID: "play-1", UpstreamSessionID: "upstream-1", UpstreamPlayMethod: "transcode", TranscodeStarted: true}
+	// This reader saw an unbound route. Another reader committed a proxy
+	// before the first reader's API route write failed.
+	sibling := play
+	proxy := playback.NodeRoutingAssignment{Workload: "video_transcode", Execution: "transcode", Egress: "proxy", EgressNodeID: 2}
+	sibling.RoutingAssignment = &proxy
+	store.Put(sibling)
+	h.playbackStore = &failAfterMutationPlaybackStore{CompatPlaybackStore: store, failNext: true}
+	if err := h.recordNodeRoutingAssignment(t.Context(), &play, nil, *compatLocalVideoAPIRoutingAssignment()); err == nil {
+		t.Fatal("failed route write reported success")
+	}
+	current, ok := store.Get(play.ID)
+	if !ok || current.RoutingAssignment == nil || *current.RoutingAssignment != proxy {
+		t.Fatal("the failed write lost the sibling's proxy route")
+	}
+}
+
+func TestLocalMasterStartLosesToVersionSwitch(t *testing.T) {
+	ffmpeg, _ := writeCompatFFmpegFailingOn(t, "never")
+	h, first := newAutoCompatLocalHandler(t, ffmpeg)
+	defer h.tm.CloseTranscodeSession("upstream-1", "")
+	version := testCompatVersion()
+	version.FileID = 43
+	second := testCompatSource(NewResourceIDCodec(), version)
+	viewer := &Session{Token: "compat-token", StreamAppUserID: 7, ProfileID: "profile-1"}
+	h.playbackStore.Put(PlaybackSession{
+		ID: "play-1", CompatToken: viewer.Token, MediaSources: []PlaybackMediaSource{first, second},
+		UpstreamSessionID: "upstream-1", UpstreamPlayMethod: "transcode", UpstreamMediaFileID: first.FileID,
+	})
+	h.compatLocalTranscodeReady = func(*playback.TranscodeSession) {
+		if _, err := h.ensureUpstreamPlayback(t.Context(), viewer, "play-1", second, "direct"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := h.ensureTranscodeManifest(t.Context(), viewer, "play-1", first); err == nil {
+		t.Fatal("served the retired transcode")
+	}
+	current, ok := h.playbackStore.Get("play-1")
+	if !ok || current.UpstreamMediaFileID != second.FileID || current.UpstreamPlayMethod != "direct" || current.TranscodeStarted || current.Recipe != nil {
+		t.Fatal("the retired transcode ended or changed the new version")
+	}
+}
+
+func TestMasterManifestWorkerRefusalBeforeHealthUpdate(t *testing.T) {
+	for _, reason := range []string{nodepool.RefusalAtCapacity, ""} {
+		h, _, store := newRemoteTranscodeHandler(t, "", &stubRecipeNodeStore{})
+		node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/transcode/start" {
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+			if reason != "" {
+				w.Header().Set(nodepool.NodeRefusalHeader, reason)
+			}
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}))
+		t.Cleanup(node.Close)
+		workers := nodepooltest.NewTranscodePool()
+		workers.SetNodes([]*nodepool.Node{{ID: 1, URL: node.URL, Enabled: true, Healthy: true, MaxJobs: new(1)}})
+		h.NodePlanner = nodepool.NewPlanner(nodepool.NewProxyPool(), workers)
+		requireCompatWorkerRouting(h)
+		source := testRemoteTranscodeSource()
+		store.Put(PlaybackSession{
+			ID: "play-1", CompatToken: "compat-token", RouteItemID: "item", MediaSources: []PlaybackMediaSource{source},
+			UpstreamSessionID: "upstream-1", UpstreamPlayMethod: "transcode",
+		})
+		session := &Session{Token: "compat-token", StreamAppUserID: 7, ProfileID: "profile-1"}
+		req := httptest.NewRequestWithContext(context.WithValue(t.Context(), compatSessionKey, session), http.MethodGet,
+			"/Videos/item/master.m3u8?PlaySessionId=play-1&MediaSourceId="+source.ID, nil)
+		rr := httptest.NewRecorder()
+		h.HandleMasterManifest(rr, req)
+		if reason == nodepool.RefusalAtCapacity {
+			if rr.Code != http.StatusServiceUnavailable || !strings.Contains(rr.Body.String(), compatRouteCapacityUnavailableCode) {
+				t.Errorf("worker at capacity returned %d %s", rr.Code, rr.Body)
+			}
+		} else if rr.Code != http.StatusBadGateway || rr.Header().Get("Retry-After") != "" {
+			t.Errorf("ordinary worker failure returned %d %s", rr.Code, rr.Body)
+		}
 	}
 }
 

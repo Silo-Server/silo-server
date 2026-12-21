@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"math"
 	"net/http"
 	"net/url"
@@ -17,6 +18,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"encoding/json"
@@ -687,7 +689,7 @@ func (h *PlaybackHandler) HandleVideoStream(w http.ResponseWriter, r *http.Reque
 	routingPolicy := h.playbackRoutingPolicy()
 	decision := h.resolveCompatIdentityRouteWithPolicy(r.Context(), playSession.UpstreamSessionID, method, source.Version.Bitrate, requiresAudioBoost, routingPolicy)
 	if !decision.Selected() {
-		h.teardownPlaySession(context.WithoutCancel(r.Context()), playSession, nil, nil)
+		h.teardownPlaySession(context.WithoutCancel(r.Context()), playSession)
 		writeError(w, http.StatusServiceUnavailable, compatRouteOutcomeCode(decision.Outcome),
 			"No playback route satisfies the configured policy and current node availability")
 		return
@@ -703,7 +705,7 @@ func (h *PlaybackHandler) HandleVideoStream(w http.ResponseWriter, r *http.Reque
 				assignment.ExecutionNodeURL = proxyNode.URL
 			}
 			if err := h.recordNodeRoutingAssignment(r.Context(), playSession, nil, assignment); err != nil {
-				h.teardownPlaySession(context.WithoutCancel(r.Context()), playSession, nil, nil)
+				h.teardownPlaySession(context.WithoutCancel(r.Context()), playSession)
 				writeError(w, http.StatusInternalServerError, "ServerError", "Failed to bind playback route")
 				return
 			}
@@ -722,7 +724,7 @@ func (h *PlaybackHandler) HandleVideoStream(w http.ResponseWriter, r *http.Reque
 				routingPolicy.RemuxEgress != config.PlaybackEgressProxyOnly
 		}
 		if !localAllowed {
-			h.teardownPlaySession(context.WithoutCancel(r.Context()), playSession, nil, nil)
+			h.teardownPlaySession(context.WithoutCancel(r.Context()), playSession)
 			writeError(w, http.StatusServiceUnavailable, compatRoutingPolicyUnsatisfiedCode, "The selected proxy route could not establish playback authority and API fallback is forbidden")
 			return
 		}
@@ -734,13 +736,13 @@ func (h *PlaybackHandler) HandleVideoStream(w http.ResponseWriter, r *http.Reque
 	if err := h.recordNodeRoutingAssignment(r.Context(), playSession, nil, playback.NodeRoutingAssignment{
 		Workload: string(decision.Shape.Workload), Execution: string(localExecution), Egress: string(noderouting.EgressAPI),
 	}); err != nil {
-		h.teardownPlaySession(context.WithoutCancel(r.Context()), playSession, nil, nil)
+		h.teardownPlaySession(context.WithoutCancel(r.Context()), playSession)
 		writeError(w, http.StatusInternalServerError, "ServerError", "Failed to bind playback route")
 		return
 	}
 	if requiresAudioBoost {
 		if capabilityErr := h.requireLocalAudioDownmixCapability(r.Context(), compatSourceAudioChannels(*source)); capabilityErr != nil {
-			h.teardownPlaySession(context.WithoutCancel(r.Context()), playSession, nil, nil)
+			h.teardownPlaySession(context.WithoutCancel(r.Context()), playSession)
 			writeCompatTranscodeError(w, capabilityErr)
 			return
 		}
@@ -888,12 +890,14 @@ func (h *PlaybackHandler) HandleMasterManifest(w http.ResponseWriter, r *http.Re
 		attachCompatStream(r.Context(), session, playSession, source.FileID)
 	}
 
-	playSession, err := h.ensureUpstreamPlayback(r.Context(), session, playSession.ID, *source, "transcode")
+	playSession, finishStart, err := h.prepareCompatMaster(r.Context(), session, playSession, *source)
 	if err != nil {
-		writeCompatUpstreamError(w, err)
+		writeCompatTranscodeError(w, err)
 		return
 	}
+	defer func() { finishStart() }()
 	attachCompatStream(r.Context(), session, playSession, source.FileID)
+
 	if h.fileResolver == nil {
 		writeError(w, http.StatusInternalServerError, "ServerError", "File resolver not available")
 		return
@@ -904,9 +908,14 @@ func (h *PlaybackHandler) HandleMasterManifest(w http.ResponseWriter, r *http.Re
 		writeCompatFileLookupError(w, r, source.FileID, err)
 		return
 	}
+
 	upstreamSession, err := h.sessionMgr.GetSession(playSession.UpstreamSessionID)
 	if err != nil {
 		writeCompatUpstreamError(w, err)
+		return
+	}
+	if !h.adoptMaster(playSession, *source, upstreamSession) {
+		writeCompatTranscodeError(w, playback.ErrManifestNotReady)
 		return
 	}
 	// A denied session is refused before route resolution reserves node
@@ -925,12 +934,33 @@ func (h *PlaybackHandler) HandleMasterManifest(w http.ResponseWriter, r *http.Re
 	routingPolicy := h.playbackRoutingPolicy()
 	var lastPreparationErr error
 	reader := compatWorkerRead{play: playSession, published: publishedCompatWorker(playSession, upstreamSession, *source)}
+	// A worker may have failed before the poll or between the poll
+	// and this request. Move its existing recipe in either case.
+	var unreachable string
+	if health, ok := h.NodePlanner.(compatTranscodeNodeHealth); ok && reader.published &&
+		playSession.RoutingAssignment != nil && !health.TranscodeNodeHealthy(upstreamSession.TranscodeNodeURL) {
+		unreachable = upstreamSession.TranscodeNodeURL
+	}
 	for attempts := 0; attempts < 32; attempts++ {
+		if unreachable != "" {
+			current, upstream, err := h.moveMasterWorker(r.Context(), reader, *source, unreachable, excludedNodes)
+			if err != nil {
+				writeCompatTranscodeError(w, playback.ErrManifestNotReady)
+				return
+			}
+			if current == nil {
+				localRoutingWorkload = noderouting.Workload(playSession.RoutingAssignment.Workload)
+				localRouteSelected = true
+				break
+			}
+			playSession, upstreamSession = current, upstream
+			reader = compatWorkerRead{play: current, published: true}
+			unreachable = ""
+		}
 		decision, routeErr := h.resolveCompatHLSRouteOnNodeWithPolicy(
 			r.Context(), upstreamSession, file, *source, requiredToneMapMode, "", reader,
 			excludedNodes, excludedShapes, routingPolicy,
 		)
-		reader.stopped = nil
 		if errors.Is(routeErr, playback.ErrManifestNotReady) {
 			writeCompatTranscodeError(w, routeErr)
 			return
@@ -959,7 +989,7 @@ func (h *PlaybackHandler) HandleMasterManifest(w http.ResponseWriter, r *http.Re
 			return
 		}
 		if routeErr != nil {
-			h.teardownPlaySession(context.WithoutCancel(r.Context()), playSession, nil, nil)
+			h.teardownPlaySession(context.WithoutCancel(r.Context()), playSession)
 			writeCompatTranscodeError(w, routeErr)
 			return
 		}
@@ -971,7 +1001,7 @@ func (h *PlaybackHandler) HandleMasterManifest(w http.ResponseWriter, r *http.Re
 				h.compatWorkerServing(upstreamSession.TranscodeNodeURL) {
 				w.Header().Set("Retry-After", "5")
 			} else {
-				h.teardownPlaySession(context.WithoutCancel(r.Context()), playSession, nil, nil)
+				h.teardownPlaySession(context.WithoutCancel(r.Context()), playSession)
 			}
 			if lastPreparationErr != nil {
 				writeCompatTranscodeError(w, lastPreparationErr)
@@ -983,7 +1013,7 @@ func (h *PlaybackHandler) HandleMasterManifest(w http.ResponseWriter, r *http.Re
 		}
 		if decision.Shape.Execution == noderouting.ExecutionAPI {
 			if err := h.sessionMgr.SetTranscodeNodeURL(playSession.UpstreamSessionID, ""); err != nil {
-				h.teardownPlaySession(context.WithoutCancel(r.Context()), playSession, nil, nil)
+				h.teardownPlaySession(context.WithoutCancel(r.Context()), playSession)
 				writeError(w, http.StatusInternalServerError, "ServerError", "Failed to bind local transcode")
 				return
 			}
@@ -997,8 +1027,17 @@ func (h *PlaybackHandler) HandleMasterManifest(w http.ResponseWriter, r *http.Re
 		remoteNodeURL := tcNode.URL
 		var startErr error
 		if !plan.ReusesTranscode {
+			if r.Context().Err() != nil {
+				h.releaseCompatReservation(playSession.UpstreamSessionID, plan.Reservation)
+				writeCompatTranscodeError(w, playback.ErrManifestNotReady)
+				return
+			}
 			initialSeekSeconds, _ := compatInitialTranscodePosition(*source, h.compatSegmentDuration(), playSession.InitialSeekSeconds)
-			startErr = h.startRemoteTranscodeWithToneMapMode(r.Context(), playSession.ID, playSession.UpstreamSessionID, *source, file, initialSeekSeconds, tcNode.URL, requiredToneMapMode, false)
+			startCtx := r.Context()
+			if playSession.MasterClaim != nil {
+				startCtx = context.WithValue(startCtx, masterClaimKey{}, playSession.MasterClaim.ID)
+			}
+			startErr = h.startRemoteTranscodeWithToneMapMode(startCtx, playSession.ID, playSession.UpstreamSessionID, *source, file, initialSeekSeconds, tcNode.URL, requiredToneMapMode, false)
 		}
 		if errors.Is(startErr, errRemoteStartAdoptedLocal) {
 			// Route resolution reserved the remote candidate before the concurrent
@@ -1006,7 +1045,7 @@ func (h *PlaybackHandler) HandleMasterManifest(w http.ResponseWriter, r *http.Re
 			// the policy-error path uses those nodes, so return their capacity now.
 			h.releaseCompatReservation(playSession.UpstreamSessionID, plan.Reservation)
 			if !compatLocalHLSRouteAllowed(decision.Shape.Workload, routingPolicy) {
-				h.teardownPlaySession(context.WithoutCancel(r.Context()), playSession, nil, nil)
+				h.teardownPlaySession(context.WithoutCancel(r.Context()), playSession)
 				writeError(w, http.StatusServiceUnavailable, compatRoutingPolicyUnsatisfiedCode, "A local transcode won a concurrent start but local execution or API egress is forbidden")
 				return
 			}
@@ -1049,6 +1088,11 @@ func (h *PlaybackHandler) HandleMasterManifest(w http.ResponseWriter, r *http.Re
 				remoteNodeURL = tcNode.URL
 			}
 		}
+		if errors.Is(startErr, errUpstreamReplaced) {
+			h.releaseCompatReservation(playSession.UpstreamSessionID, plan.Reservation)
+			writeCompatTranscodeError(w, playback.ErrManifestNotReady)
+			return
+		}
 		if startErr != nil {
 			lastPreparationErr = startErr
 			h.releaseCompatReservation(playSession.UpstreamSessionID, plan.Reservation)
@@ -1058,12 +1102,24 @@ func (h *PlaybackHandler) HandleMasterManifest(w http.ResponseWriter, r *http.Re
 			}
 			continue
 		}
+		playSession.MasterClaim = nil
+		finishStart() // The worker is published. Readers can fetch their own playlists.
 		if r.Context().Err() != nil || plan.ReusesTranscode && !h.canReadCompatWorker(playSession, *source, remoteNodeURL) {
 			h.releaseCompatReadReservation(playSession.UpstreamSessionID, plan)
 			writeCompatTranscodeError(w, playback.ErrManifestNotReady)
 			return
 		}
-		worker := &compatWorkerRoute{node: remoteNodeURL, source: *source, hold: plan.Reservation}
+		active := playSession
+		if !plan.ReusesTranscode || !playSession.TranscodeStarted {
+			var found bool
+			active, found = h.playbackStore.Get(playSession.ID)
+			if !found || active.UpstreamSessionID != playSession.UpstreamSessionID {
+				h.releaseCompatReadReservation(playSession.UpstreamSessionID, plan)
+				writeCompatTranscodeError(w, playback.ErrManifestNotReady)
+				return
+			}
+		}
+		worker := &compatWorkerRoute{node: remoteNodeURL, source: *source, hold: plan.Reservation, generation: active.WorkerGeneration}
 		bindWorker := func() bool {
 			assignment := playback.NodeRoutingAssignment{
 				Workload: string(decision.Shape.Workload), Execution: string(noderouting.ExecutionTranscode),
@@ -1090,7 +1146,7 @@ func (h *PlaybackHandler) HandleMasterManifest(w http.ResponseWriter, r *http.Re
 				writeCompatTranscodeError(w, playback.ErrManifestNotReady)
 				return false
 			}
-			h.teardownPlaySession(context.WithoutCancel(r.Context()), playSession, nil, nil)
+			h.teardownPlaySession(context.WithoutCancel(r.Context()), playSession)
 			writeError(w, http.StatusInternalServerError, "ServerError", "Failed to bind playback route")
 			return false
 		}
@@ -1121,21 +1177,34 @@ func (h *PlaybackHandler) HandleMasterManifest(w http.ResponseWriter, r *http.Re
 				writeCompatTranscodeError(w, playback.ErrManifestNotReady)
 				return
 			}
-			// Another viewer can switch audio or move this job while the
-			// worker is replying. Only stop the generation we requested.
-			if err := h.playbackStore.Update(playSession.ID, func(current *PlaybackSession) error {
-				if !worker.matches(current, playSession) {
-					return errUpstreamReplaced
+			if plan.ReusesTranscode && playSession.RoutingAssignment != nil {
+				switch {
+				case nodepool.IsConnectFailure(relayErr):
+					unreachable = remoteNodeURL
+					continue
+				case errors.Is(relayErr, errCompatUpstreamSessionGone):
+					// A missing recipe can mean revoked access. Do not
+					// restore it or start another worker on a read.
+					writeCompatTranscodeError(w, relayErr)
+					return
 				}
-				return nil
-			}); err != nil || plan.Reservation.WorkerReplaced() {
+			}
+			// A failed read cannot retire a route another reader has bound.
+			// For an unbound worker, claim its replacement before sending
+			// DELETE so no second API can bind or restart the same job.
+			release, err := h.claimFailedMaster(r.Context(), playSession, worker)
+			if err != nil {
 				h.releaseCompatReadReservation(playSession.UpstreamSessionID, plan)
 				writeCompatTranscodeError(w, playback.ErrManifestNotReady)
 				return
 			}
-			reader.stopped = worker
+			finishStart = sync.OnceFunc(release)
 			reader.published = false
 			lastPreparationErr = relayErr
+			// The worker is stopped here. Session teardown must not send
+			// a second DELETE if route discovery runs out of candidates.
+			_ = h.sessionMgr.SetTranscodeNodeURL(playSession.UpstreamSessionID, "")
+			upstreamSession.TranscodeNodeURL = ""
 			h.tm.StopRemoteTranscodeAfterFailure(playSession.UpstreamSessionID, remoteNodeURL, relayErr)
 			h.releaseCompatReservation(playSession.UpstreamSessionID, plan.Reservation)
 			excludedNodes[strings.TrimRight(remoteNodeURL, "/")] = struct{}{}
@@ -1148,7 +1217,7 @@ func (h *PlaybackHandler) HandleMasterManifest(w http.ResponseWriter, r *http.Re
 		return
 	}
 	if !localRouteSelected {
-		h.teardownPlaySession(context.WithoutCancel(r.Context()), playSession, nil, nil)
+		h.teardownPlaySession(context.WithoutCancel(r.Context()), playSession)
 		if lastPreparationErr != nil {
 			writeCompatTranscodeError(w, lastPreparationErr)
 			return
@@ -1159,11 +1228,16 @@ func (h *PlaybackHandler) HandleMasterManifest(w http.ResponseWriter, r *http.Re
 
 	// Ensure the transcode process is running.
 	manifest, err := h.ensureTranscodeManifestWithToneMapMode(r.Context(), session, playSession.ID, *source, requiredToneMapMode)
+	finishStart()
 	if err == nil {
 		if routeErr := h.recordNodeRoutingAssignment(r.Context(), playSession, nil, playback.NodeRoutingAssignment{
 			Workload: string(localRoutingWorkload), Execution: string(noderouting.ExecutionAPI), Egress: string(noderouting.EgressAPI),
 		}); routeErr != nil {
-			h.teardownPlaySession(context.WithoutCancel(r.Context()), playSession, nil, nil)
+			if errors.Is(routeErr, errUpstreamReplaced) {
+				writeCompatTranscodeError(w, playback.ErrManifestNotReady)
+				return
+			}
+			h.teardownPlaySession(context.WithoutCancel(r.Context()), playSession)
 			writeError(w, http.StatusInternalServerError, "ServerError", "Failed to bind playback route")
 			return
 		}
@@ -1179,6 +1253,24 @@ func (h *PlaybackHandler) HandleMasterManifest(w http.ResponseWriter, r *http.Re
 	}
 
 	writeCompatMasterManifest(w, r, manifest, playSession, *source, h.compatSegmentDuration())
+}
+
+// A nil result without an error means the existing transport moved here.
+// Otherwise plan the next read against the committed worker and egress.
+func (h *PlaybackHandler) moveMasterWorker(ctx context.Context, reader compatWorkerRead, source PlaybackMediaSource, failed string, excluded map[string]struct{}) (*PlaybackSession, *playback.Session, error) {
+	if len(excluded) >= compatMaxMoveHops || ctx.Err() != nil {
+		return nil, nil, playback.ErrManifestNotReady
+	}
+	next, err := h.moveCompatTranscodeOffNode(ctx, reader.play.UpstreamSessionID, failed, slices.Collect(maps.Keys(excluded))...)
+	if err != nil || next == "" {
+		return nil, nil, err
+	}
+	current, upstream, err := h.newlyPublishedWorker(reader, source, failed)
+	if err != nil || current == nil {
+		return nil, nil, playback.ErrManifestNotReady
+	}
+	excluded[strings.TrimRight(failed, "/")] = struct{}{}
+	return current, upstream, nil
 }
 
 // newlyPublishedWorker finds a sibling's completed start or move. A new
@@ -1274,13 +1366,14 @@ func (h *PlaybackHandler) releaseCompatProxyReservation(sessionID string, reserv
 // waiting. Check both the local job and the durable selection before
 // updating or clearing the route.
 type compatWorkerRoute struct {
-	node   string
-	source PlaybackMediaSource
-	hold   nodepool.Reservation
+	generation string
+	node       string
+	source     PlaybackMediaSource
+	hold       nodepool.Reservation
 }
 
 func (w *compatWorkerRoute) matches(current, play *PlaybackSession) bool {
-	if w.hold.WorkerReplaced() {
+	if w.hold.WorkerReplaced() || w.generation != current.WorkerGeneration {
 		return false
 	}
 	source, node := w.source, w.node
@@ -1291,18 +1384,6 @@ func (w *compatWorkerRoute) matches(current, play *PlaybackSession) bool {
 	}
 	selected := findMediaSource(current, source.ID)
 	return selected != nil && compatRecipeMatchesSource(current.Recipe, *selected)
-}
-
-func (h *PlaybackHandler) forgetStoppedCompatWorker(play *PlaybackSession, worker *compatWorkerRoute) error {
-	return h.playbackStore.Update(play.ID, func(current *PlaybackSession) error {
-		if !worker.matches(current, play) {
-			return errUpstreamReplaced
-		}
-		current.TranscodeStarted = false
-		current.Recipe = nil
-		current.RoutingAssignment = nil
-		return nil
-	})
 }
 
 func writeCompatTranscodeError(w http.ResponseWriter, err error) {
@@ -1331,6 +1412,8 @@ func writeCompatTranscodeError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusForbidden, "Forbidden", "4K video transcoding is disabled on this server")
 	case errors.Is(err, errHDRTranscodeUnsupported):
 		writeError(w, http.StatusUnsupportedMediaType, "TranscodeUnsupported", err.Error())
+	case errors.Is(err, errRemoteAtCapacity):
+		writeError(w, http.StatusServiceUnavailable, compatRouteCapacityUnavailableCode, "No transcode worker has a free slot")
 	case errors.Is(err, errRemoteTranscodeStartFailed), errors.Is(err, errRemoteSoftwareToneMapStartFailed):
 		writeError(w, http.StatusBadGateway, "TranscodeStartFailed", "No remote transcode executor could start the stream")
 	case errors.Is(err, playback.ErrKeyframePlanChanged):
@@ -1676,6 +1759,9 @@ func (h *PlaybackHandler) fetchRemoteCompatManifest(ctx context.Context, nodeURL
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 		if transcodeproxy.NodeRefusedRelay(resp.StatusCode) {
 			transcodeproxy.WarnNodeRefusedRelay(ctx, "jellycompat", nodeURL, resp.StatusCode, h.NodeKeys)
+		}
+		if resp.StatusCode == http.StatusNotFound {
+			return nil, errCompatUpstreamSessionGone
 		}
 		return nil, fmt.Errorf("remote manifest status %d", resp.StatusCode)
 	}
@@ -2225,14 +2311,14 @@ func (h *PlaybackHandler) HandleDeleteActiveEncodings(w http.ResponseWriter, r *
 	// a live session and 404 the pending manifest, so an unknown, not-owned, or
 	// not-yet-started PlaySessionId is a uniform idempotent 204 no-op (no
 	// cross-session teardown, no ownership oracle, no premature deletion).
-	playSession, ok := h.playbackStore.Get(playSessionID)
-	if !ok || playSession.CompatToken != session.Token || playSession.UpstreamSessionID == "" {
+	playSession, ok := h.playbackStore.GetFinalizable(playSessionID, session.Token)
+	if !ok || playSession.Terminal || playSession.UpstreamSessionID == "" {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 
 	fallback := compatScrobbleFallbackSession(session, playSession, nil, 0, false, false)
-	playSession, upstreamSession, transcodeNodeURL, staged := h.stageCompatStop(r.Context(), playSession, fallback, nil, false)
+	playSession, upstreamSession, transcodeNodeURL, staged := h.stageCompatStop(r.Context(), playSession, fallback, nil, compatEncodingStop)
 	switch {
 	case staged:
 		// stageCompatStop ran cleanup and scheduled the fallback delivery.
@@ -2244,30 +2330,46 @@ func (h *PlaybackHandler) HandleDeleteActiveEncodings(w http.ResponseWriter, r *
 		// With no native session and no reported position, publishing a zero-value
 		// fallback could move provider progress backwards. Keep only the terminal
 		// authenticated mapping for a possible later Stopped report.
-		if err := h.playbackStore.HideFromRouting(playSession.ID, playSession.CompatToken); err != nil &&
-			!errors.Is(err, ErrSessionNotFound) {
-			h.scheduleCompatTerminalHide(playSession.ID, playSession.CompatToken, playSession.ExpiresAt, 1)
+		if err := h.playbackStore.HideFromRouting(playSession.ID, playSession.CompatToken); err != nil {
+			if !errors.Is(err, ErrSessionNotFound) {
+				h.scheduleCompatTerminalHide(playSession.ID, playSession.CompatToken, playSession.ExpiresAt, 1)
+			}
+		} else if hidden, ok := h.playbackStore.GetFinalizable(playSession.ID, playSession.CompatToken); ok && hidden.Terminal {
+			playSession = hidden
 		}
 		h.cleanupPlaySession(r.Context(), playSession, nil, transcodeNodeURL)
 	default:
-		h.playbackStore.Delete(playSession.ID)
+		playSession = h.deleteStoppedPlay(playSession)
 		h.cleanupPlaySession(r.Context(), playSession, upstreamSession, transcodeNodeURL)
 	}
 
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// teardownPlaySession stages the authoritative stop before resource cleanup,
+type compatStopReason int
+
+const (
+	compatEncodingStop compatStopReason = iota
+	compatReportedStop
+	compatFailedRequest
+)
+
+func (h *PlaybackHandler) teardownPlaySession(ctx context.Context, playSession *PlaybackSession) {
+	h.endCompatPlay(ctx, playSession, nil, nil, compatFailedRequest)
+}
+
+// endCompatPlay stages the authoritative stop before resource cleanup,
 // then delivers it through a leased durable record. The record is removed only
 // after watch-sync accepts the event, so a provider-queue failure remains
 // retryable by the client or the delayed ActiveEncodings fallback.
-func (h *PlaybackHandler) teardownPlaySession(
+func (h *PlaybackHandler) endCompatPlay(
 	ctx context.Context,
 	playSession *PlaybackSession,
 	fallbackSession *playback.Session,
 	positionOverride *float64,
+	reason compatStopReason,
 ) {
-	playSession, upstreamSession, transcodeNodeURL, staged := h.stageCompatStop(ctx, playSession, fallbackSession, positionOverride, true)
+	playSession, upstreamSession, transcodeNodeURL, staged := h.stageCompatStop(ctx, playSession, fallbackSession, positionOverride, reason)
 	switch {
 	case staged:
 		// stageCompatStop ran cleanup and started delivering the stop.
@@ -2288,9 +2390,19 @@ func (h *PlaybackHandler) teardownPlaySession(
 			)
 		}
 	default:
-		h.playbackStore.Delete(playSession.ID)
+		playSession = h.deleteStoppedPlay(playSession)
 		h.cleanupPlaySession(ctx, playSession, upstreamSession, transcodeNodeURL)
 	}
+}
+
+// A move between this server's last playlist and a stop can leave
+// both the cache and the native session pointing at the previous worker.
+func (h *PlaybackHandler) deleteStoppedPlay(play *PlaybackSession) *PlaybackSession {
+	if removed := h.playbackStore.Delete(play.ID); removed != nil &&
+		removed.CompatToken == play.CompatToken && removed.UpstreamSessionID == play.UpstreamSessionID {
+		return removed
+	}
+	return play
 }
 
 // compatStopSnapshot returns the native session a stop finishes: the live one,
@@ -2329,6 +2441,12 @@ func (h *PlaybackHandler) cleanupPlaySession(
 	upstreamSession *playback.Session,
 	transcodeNodeURL string,
 ) {
+	// Use the worker on the row the stop hid or deleted. A replica's
+	// native session may be missing or may still name a previous worker.
+	if recipe := playSession.Recipe; playSession.TranscodeStarted && recipe != nil &&
+		recipe.SessionID == playSession.UpstreamSessionID && recipe.TranscodeNodeURL != "" {
+		transcodeNodeURL = recipe.TranscodeNodeURL
+	}
 	h.tm.CloseTranscodeSession(playSession.UpstreamSessionID, transcodeNodeURL)
 	if h.sessionMgr != nil {
 		// The play is over, so finish rather than stop the native session: its
@@ -2465,7 +2583,8 @@ func compatTerminalRetryDelay(attempt int) time.Duration {
 // delivery run after the lock is released, since a confirmed stop can wait on
 // the provider.
 //
-// It reports staged=false, doing nothing more, when the play has no stop event
+// A request for an obsolete upstream is already handled. Otherwise
+// it reports staged=false, doing nothing more, when the play has no stop event
 // to send. The play it returns then is reread under the lock: a concurrent
 // stop may have staged its own event and removed the native session while
 // this one waited, and the caller must not delete that record.
@@ -2474,20 +2593,40 @@ func (h *PlaybackHandler) stageCompatStop(
 	playSession *PlaybackSession,
 	fallbackSession *playback.Session,
 	positionOverride *float64,
-	authoritative bool,
+	reason compatStopReason,
 ) (current *PlaybackSession, upstreamSession *playback.Session, transcodeNodeURL string, staged bool) {
+	authoritative := reason != compatEncodingStop
 	unlock := h.compatScrobbleLocks.lock(playSession.UpstreamSessionID)
+	if current, found := h.playbackStore.GetFinalizable(playSession.ID, playSession.CompatToken); found {
+		// A late failure must not end the replacement stream.
+		if current.UpstreamSessionID != playSession.UpstreamSessionID {
+			unlock()
+			return playSession, nil, "", true
+		}
+		playSession = current
+	}
+	// A source switch can commit between the read and the stop.
+	// Hide only the upstream this request is finishing.
+	if reason == compatFailedRequest && !playSession.Terminal {
+		err := h.publishMaster(playSession.ID, func(row *PlaybackSession) error {
+			if row.UpstreamSessionID != playSession.UpstreamSessionID || row.Terminal {
+				return errUpstreamReplaced
+			}
+			row.Terminal = true
+			return nil
+		})
+		if errors.Is(err, errUpstreamReplaced) {
+			unlock()
+			return playSession, nil, "", true
+		}
+	}
 	upstreamSession, transcodeNodeURL = h.compatStopSnapshot(playSession, fallbackSession)
 	event, ok := h.compatScrobbleEvent(
 		ctx, compatScrobbleStop, playSession, upstreamSession, nil, positionOverride,
 	)
 	if !ok {
-		current = playSession
-		if reread, found := h.playbackStore.GetFinalizable(playSession.ID, playSession.CompatToken); found {
-			current = reread
-		}
 		unlock()
-		return current, upstreamSession, transcodeNodeURL, false
+		return playSession, upstreamSession, transcodeNodeURL, false
 	}
 	stagedSession, err := h.playbackStore.StageTerminal(playSession.ID, playSession.CompatToken, event, authoritative)
 	unlock()
@@ -2974,7 +3113,7 @@ func (h *PlaybackHandler) handlePlaybackReport(w http.ResponseWriter, r *http.Re
 		if positionReported {
 			positionOverride = &positionSeconds
 		}
-		h.teardownPlaySession(r.Context(), playSession, fallback, positionOverride)
+		h.endCompatPlay(r.Context(), playSession, fallback, positionOverride, compatReportedStop)
 	}
 
 	w.WriteHeader(http.StatusNoContent)
@@ -3135,6 +3274,14 @@ func (h *PlaybackHandler) ensureUpstream(
 	if !ok {
 		return nil, ErrSessionNotFound
 	}
+	// A late playlist request must not restore the old audio selection on
+	// the native session after a progress report switched tracks.
+	if !mayReplace && method == string(playback.PlayTranscode) {
+		if selected := findMediaSource(playSession, source.ID); selected != nil &&
+			!compatOptionalIntEqual(selected.SelectedAudioStreamIndex, source.SelectedAudioStreamIndex) {
+			return nil, errCompatRecipeSourceMismatch
+		}
+	}
 	ctx = withNegotiatedClientInfo(ctx, playSession)
 	// Captured before any mutation: the CAS attach below verifies no concurrent
 	// request replaced the upstream session this request observed.
@@ -3184,11 +3331,24 @@ func (h *PlaybackHandler) ensureUpstream(
 	// the one we observed (range requests race with progress-report revives).
 	// The loser stops its session instead of leaving an orphan that counts
 	// toward the user's stream limits until stale cleanup.
-	if updateErr := h.playbackStore.Update(playSessionID, func(current *PlaybackSession) error {
-		if current.UpstreamSessionID != observedUpstreamID {
+	claimID, _ := ctx.Value(masterClaimKey{}).(string)
+	attach := h.playbackStore.Update
+	if claimID != "" {
+		attach = h.publishMaster
+	}
+	updateErr := attach(playSessionID, func(current *PlaybackSession) error {
+		if current.Terminal || current.UpstreamSessionID != observedUpstreamID {
+			return errUpstreamReplaced
+		}
+		// Keep the original claim through the first attachment. A late
+		// owner must not overwrite a replacement claim after expiry.
+		if claimID == "" {
+			current.MasterClaim = nil
+		} else if current.MasterClaim == nil || current.MasterClaim.ID != claimID {
 			return errUpstreamReplaced
 		}
 		current.UpstreamSessionID = session.ID
+		current.WorkerGeneration = ""
 		current.UpstreamMediaFileID = source.FileID
 		current.UpstreamPlayMethod = method
 		current.TranscodeStarted = false
@@ -3200,28 +3360,24 @@ func (h *PlaybackHandler) ensureUpstream(
 		current.ProgressPersistenceKnown = true
 		current.DisableProgressPersistence = session.DisableProgressPersistence
 		return nil
-	}); updateErr != nil {
+	})
+	if updateErr != nil {
 		_ = h.sessionMgr.StopSession(session.ID)
-		if errors.Is(updateErr, errUpstreamReplaced) {
-			// Another request moved the play off the session this one
-			// replaced, so that session's play is over all the same.
-			finishReplaced()
-			// Adopt the winner only when it serves the same play method and
-			// file; otherwise a concurrent switch made this caller's
-			// negotiated stream obsolete — surface the conflict rather than
-			// continuing on a session bound to another method or version.
-			// A winner attached on another replica has no native session here,
-			// and rebuilding one before its recipe is committed would start a
-			// second transcode under its id, so the client retries instead.
-			// A winner always records its file, so no legacy zero applies.
-			if winner, ok := h.playbackStore.Get(playSessionID); ok && winner.UpstreamPlayMethod == method && winner.UpstreamMediaFileID == source.FileID {
-				if _, err := h.sessionMgr.GetSession(winner.UpstreamSessionID); err == nil {
-					return winner, nil
-				}
-			}
+		if !errors.Is(updateErr, errUpstreamReplaced) {
+			return nil, updateErr
+		}
+		finishReplaced()
+		// Only adopt an equivalent winner already admitted here.
+		// Reconstructing a remote winner before it publishes a recipe
+		// could start a second transcode under the same ID.
+		winner, ok := h.playbackStore.Get(playSessionID)
+		if !ok || winner.UpstreamPlayMethod != method || winner.UpstreamMediaFileID != source.FileID {
 			return nil, errUpstreamReplaced
 		}
-		return nil, updateErr
+		if _, err := h.sessionMgr.GetSession(winner.UpstreamSessionID); err != nil {
+			return nil, errUpstreamReplaced
+		}
+		return winner, nil
 	}
 	finishReplaced()
 	updated, ok := h.playbackStore.Get(playSessionID)
@@ -3458,6 +3614,9 @@ func (h *PlaybackHandler) ensureTranscodeManifestWithToneMapMode(
 
 	transcodeSession, err := h.ensureTranscodeSessionWithToneMapMode(ctx, playSessionID, playSession.UpstreamSessionID, source, requiredToneMapMode)
 	if err != nil {
+		if errors.Is(err, playback.ErrSessionSuperseded) || errors.Is(err, errUpstreamReplaced) {
+			return nil, playback.ErrManifestNotReady
+		}
 		requestErr := ctx.Err()
 		// A rebuild that found the native session gone has closed its own
 		// transcode. Either the play has already ended, or its session expired
@@ -3465,10 +3624,12 @@ func (h *PlaybackHandler) ensureTranscodeManifestWithToneMapMode(
 		// deleting its row.
 		// Temporary file lookup and keyframe read failures need the same
 		// play and recipe when the client retries the manifest.
-		if !errors.Is(err, errCompatUpstreamSessionGone) && !errors.Is(err, errCompatFileLookupUnavailable) &&
+		// An audio switch may also have replaced this reader's recipe.
+		if !errors.Is(err, errCompatRecipeSourceMismatch) &&
+			!errors.Is(err, errCompatUpstreamSessionGone) && !errors.Is(err, errCompatFileLookupUnavailable) &&
 			!errors.Is(err, playback.ErrKeyframePlanUnavailable) &&
 			(requestErr == nil || !errors.Is(err, requestErr)) {
-			h.teardownPlaySession(ctx, playSession, nil, nil)
+			h.teardownPlaySession(ctx, playSession)
 		}
 		return nil, err
 	}
@@ -3498,7 +3659,7 @@ func (h *PlaybackHandler) ensureTranscodeManifestWithToneMapMode(
 		if requestErr := ctx.Err(); requestErr != nil && errors.Is(err, requestErr) {
 			return nil, fmt.Errorf("%w: %w", playback.ErrManifestNotReady, err)
 		}
-		h.teardownPlaySession(ctx, playSession, nil, nil)
+		h.teardownPlaySession(ctx, playSession)
 		return nil, err
 	}
 	return manifest, nil
@@ -4468,7 +4629,7 @@ func (e *playSessionReadError) Unwrap() error { return e.err }
 // the client's retry of the retryable 503 finds it.
 func (h *PlaybackHandler) endPlayIfFileGone(r *http.Request, playSession *PlaybackSession, err error) {
 	if errors.Is(err, scanner.ErrFileNotFound) {
-		h.teardownPlaySession(context.WithoutCancel(r.Context()), playSession, nil, nil)
+		h.teardownPlaySession(context.WithoutCancel(r.Context()), playSession)
 	}
 }
 

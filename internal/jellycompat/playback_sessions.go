@@ -68,10 +68,13 @@ type PlaybackSession struct {
 	MediaSources       []PlaybackMediaSource
 	// UpstreamMediaFileID survives API restarts so previews can follow the
 	// selected source without consulting a process-local native session.
-	UpstreamMediaFileID        int
-	UpstreamSessionID          string
-	UpstreamPlayMethod         string
-	TranscodeStarted           bool
+	UpstreamMediaFileID int
+	UpstreamSessionID   string
+	UpstreamPlayMethod  string
+	TranscodeStarted    bool
+	// Start claims and generations live in the private durable document.
+	MasterClaim                *compatMasterClaim `json:",omitempty"`
+	WorkerGeneration           string             `json:",omitempty"`
 	ProgressPersistenceKnown   bool
 	DisableProgressPersistence bool
 	// ResumeScrobble* record the start scrobble sent when UpstreamSessionID
@@ -239,8 +242,8 @@ type CompatPlaybackStore interface {
 	// returns an error, instead of not-found, when the store could not be
 	// read and holds no usable copy of the session.
 	Lookup(id string) (*PlaybackSession, bool, error)
-	// Delete removes a session.
-	Delete(id string)
+	// Delete returns the last worker binding with the removed session, if found.
+	Delete(id string) *PlaybackSession
 	// HideFromRouting immediately makes a caller-owned session unavailable to
 	// stream/progress routing before slower durable terminal staging begins.
 	HideFromRouting(id, compatToken string) error
@@ -433,8 +436,7 @@ func (s *PlaybackSessionStore) Get(id string) (*PlaybackSession, bool) {
 	if session.Terminal {
 		return nil, false
 	}
-	cp := session
-	return &cp, true
+	return &session, true
 }
 
 // Lookup implements CompatPlaybackStore. The in-memory store cannot fail.
@@ -444,10 +446,15 @@ func (s *PlaybackSessionStore) Lookup(id string) (*PlaybackSession, bool, error)
 }
 
 // Delete removes a playback session.
-func (s *PlaybackSessionStore) Delete(id string) {
+func (s *PlaybackSessionStore) Delete(id string) *PlaybackSession {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	session, ok := s.sessions[id]
+	if !ok {
+		return nil
+	}
 	delete(s.sessions, id)
+	return &session
 }
 
 func (s *PlaybackSessionStore) compatTokenForID(id string) string {
@@ -726,8 +733,7 @@ func (s *PlaybackSessionStore) GetFinalizable(id, compatToken string) (*Playback
 		delete(s.sessions, id)
 		return nil, false
 	}
-	copy := session
-	return &copy, true
+	return &session, true
 }
 
 // Update modifies a playback session in place.

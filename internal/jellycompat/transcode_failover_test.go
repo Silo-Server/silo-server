@@ -697,3 +697,54 @@ func TestCompatMoveThatLosesToAnotherServerLeavesItsRecord(t *testing.T) {
 		t.Fatalf("upstream session names %q after a lost move, want %q", got, winnerURL)
 	}
 }
+
+func TestCompatMasterRelayWorkerLoss(t *testing.T) {
+	for _, scenario := range []string{"connection refused", "failed health check", "missing recipe"} {
+		t.Run(scenario, func(t *testing.T) {
+			var f *compatMoveFixture
+			if scenario == "missing recipe" {
+				worker := httptest.NewServer(http.NotFoundHandler())
+				t.Cleanup(worker.Close)
+				f = newCompatMoveFixtureOn(t, worker.URL, true, noderouting.EgressAPI)
+			} else {
+				f = newCompatMoveFixture(t, true, noderouting.EgressAPI)
+			}
+			requireCompatWorkerRouting(f.handler)
+			pool := nodepooltest.NewTranscodePool()
+			pool.SetNodes([]*nodepool.Node{
+				{ID: compatMoveDeadNodeID, URL: f.deadURL, Enabled: true, Healthy: scenario != "failed health check"},
+				{ID: compatMoveLiveNodeID, URL: f.liveURL, Enabled: true, Healthy: true},
+			})
+			f.handler.NodePlanner = nodepool.NewPlanner(nodepool.NewProxyPool(), pool)
+			play := f.playSession(t)
+			source := play.MediaSources[0]
+			if err := f.store.Update(play.ID, func(p *PlaybackSession) error {
+				p.Recipe.RequireAudioTrack = compatRequiresAudioTrack(source)
+				p.Recipe.SourceAudioChannels = compatSourceAudioChannels(source)
+				p.UpstreamMediaFileID = source.FileID
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			viewer := &Session{Token: play.CompatToken, StreamAppUserID: 7, ProfileID: "profile-1"}
+			req := httptest.NewRequestWithContext(context.WithValue(t.Context(), compatSessionKey, viewer), http.MethodGet, "/Videos/item-1/master.m3u8?PlaySessionId=play-1&MediaSourceId="+source.ID, nil)
+			rr := httptest.NewRecorder()
+			f.handler.HandleMasterManifest(rr, req)
+			if scenario == "missing recipe" {
+				// A 404 can mean the node lost permission to run this recipe.
+				// Let the client renegotiate instead of recreating it elsewhere.
+				if rr.Code != http.StatusNotFound || f.storedRecipe(t).TranscodeNodeURL != f.deadURL {
+					t.Fatalf("missing recipe returned %d or changed executor", rr.Code)
+				}
+				return
+			}
+			if rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), "seg_00019.ts") {
+				t.Fatalf("repeated master returned %d %q, expected the surviving worker's playlist", rr.Code, rr.Body.String())
+			}
+			if f.storedRecipe(t).TranscodeNodeURL != f.liveURL || f.playSession(t).Recipe.TranscodeNodeURL != f.liveURL {
+				t.Fatal("moved master left its recipe on the unavailable node")
+			}
+
+		})
+	}
+}
