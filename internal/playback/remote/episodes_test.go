@@ -1,6 +1,7 @@
 package remote
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"strconv"
@@ -33,6 +34,8 @@ type screen struct {
 	snap    Snapshot
 	session string
 	episode int
+	// Defaults to an Apple TV.
+	platform string
 }
 
 // The catalog keeps an episode's file on its series and links the episode.
@@ -85,7 +88,7 @@ func (s *screen) play(episode int, attempt string, position float64) {
 
 func (s *screen) report(position float64) {
 	s.fixture.t.Helper()
-	req := SyncRequest{Name: s.name, Platform: platformTVOS}
+	req := SyncRequest{Name: s.name, Platform: cmp.Or(s.platform, platformTVOS)}
 	if s.session != "" {
 		req.SessionID, req.ContentID, req.Position = s.session, s.fixture.episodes[s.episode], position
 	}
@@ -325,6 +328,21 @@ func TestGroupSurvivesAPlayerChangeDB(t *testing.T) {
 			t.Fatal("a restarted player would pull the others to its position")
 		}
 	})
+}
+
+func TestHistoryFollowsTheLeadingTVDB(t *testing.T) {
+	f := newSeriesFixture(t, 1)
+	phone, tv := f.screen("Phone"), f.screen("Bedroom")
+	phone.platform = "ios"
+	phone.play(0, uuid.NewString(), 100)
+	f.add(phone, tv)
+	phone.report(110)
+	for _, s := range []*screen{phone, tv} {
+		policy, err := f.plans.RemoteHistory(t.Context(), f.user, s.ProfileID, s.session)
+		if err != nil || policy.ViewingID != phone.session && s == phone || policy.Writer != (s == tv) {
+			t.Fatalf("%s: %+v, %v", s.name, policy, err)
+		}
+	}
 }
 
 func TestSecondEpisodeOfAFileCanMoveDB(t *testing.T) {

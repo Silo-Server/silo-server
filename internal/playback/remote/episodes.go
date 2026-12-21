@@ -135,6 +135,7 @@ func (r *room) regroup(group string, lead, d *device) {
 	}
 	lead.GroupID, lead.Leader = group, true
 	d.GroupID = group
+	r.preferTV(group)
 }
 
 // rejoin returns a screen whose player restarted on the same title. It

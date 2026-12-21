@@ -43403,6 +43403,7 @@ export interface components {
     RemoteSyncRequest: {
       audio_track_id?: string;
       content_id?: string;
+      features?: string[];
       name: string;
       paused?: boolean;
       /** @enum {string} */

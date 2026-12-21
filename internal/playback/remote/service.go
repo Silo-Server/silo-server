@@ -387,6 +387,7 @@ func (s *Service) Sync(ctx context.Context, a Actor, req SyncRequest) (Snapshot,
 			d.Name = name
 			r.Revision++
 		}
+		d.Direct = slices.Contains(req.Features, "direct_start")
 		return r.report(ctx, tx, a, d, req, now)
 	})
 	if err != nil || ch == nil || req.Revision != result.Revision || len(result.Commands) > 0 {
@@ -554,7 +555,7 @@ func (s *Service) Respond(ctx context.Context, a Actor, req ResponseRequest) (Sn
 			if req.Result == resultReady && cmd.Action == commandOffer {
 				return r.acceptOffer(ctx, tx, a, op, self, req, now, limits)
 			}
-			if req.Result == statusFailed && cmd.PlaybackAttemptID != "" {
+			if (req.Result == statusFailed || req.Result == resultDeclined) && cmd.PlaybackAttemptID != "" {
 				if err := canAbandon(ctx, tx, a, cmd); err != nil {
 					return err
 				}
@@ -610,8 +611,8 @@ func (r *room) rejectOffer(op *operation, self string, req ResponseRequest, now 
 }
 
 func (r *room) acceptOffer(ctx context.Context, tx pgx.Tx, a Actor, op *operation, self string, req ResponseRequest, now int64, limits playback.SessionLimits) error {
-	source := r.Devices[op.Request.SourceID]
-	if source == nil || source.SessionID != op.Request.SessionID {
+	source := r.playing(op)
+	if source == nil {
 		return r.rejectOffer(op, self, req, now, reasonSourceChanged)
 	}
 	owner := a

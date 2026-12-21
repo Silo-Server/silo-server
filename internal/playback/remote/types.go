@@ -35,6 +35,9 @@ type RemoteSyncRequest struct {
 	SubtitlesOff    bool    `json:"subtitles_off,omitempty"`
 	Revision        int64   `json:"revision,omitempty" minimum:"0"`
 	WaitMS          int     `json:"wait_ms,omitempty" minimum:"0" maximum:"15000"`
+	// Features the device supports. direct_start lets an added TV start
+	// without an offer first.
+	Features []string `json:"features,omitempty" maxItems:"16" nullable:"false"`
 }
 
 type RemoteOperationRequest struct {

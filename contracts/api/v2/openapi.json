@@ -64601,6 +64601,13 @@
             "maxLength": 512,
             "type": "string"
           },
+          "features": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 16,
+            "type": "array"
+          },
           "name": {
             "maxLength": 120,
             "minLength": 1,

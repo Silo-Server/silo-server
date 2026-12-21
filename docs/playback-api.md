@@ -118,7 +118,8 @@ an ID was reused with different inputs. Refresh on 404 or 409.
 | `move` | One idle target. The source yields only after the target accepts. |
 | `add` | One or more idle targets. The current player continues. Each new player needs a stream and any encoder its own plan requires. Screens start one by one as they accept. |
 | `play`, `pause`, `seek` | Apply to the current group, also while other screens are joining it. Seek requires an absolute position, including zero. |
-| `remove`, `only` | Name one participant to remove or keep. |
+| `remove` | Name the participants to stop, including any still joining. One screen must keep playing. |
+| `only` | Name the one participant to keep. |
 | `stop_all` | Stop every participant and cancel screens still joining. Closing a controller does not stop playback. |
 | `save_group`, `delete_group` | Save a name with `target_ids`, update by `group_id`, or delete by `group_id`. These actions need no player. |
 
@@ -147,6 +148,18 @@ restores get 90 seconds. Other commands expire after 15 seconds. Read the
 actual deadline from `expires_at_ms`. The account stream check covers every
 selected screen before inviting and each screen again as it accepts. A
 failed capacity check reports `stream_limit_reached`.
+
+Several `add` and `remove` operations can be pending in one group. A 409
+means a named device is still busy with another change. Send it again once
+that change settles. `move` and `only` need the group to have none pending.
+
+A TV that sends `direct_start` in `features` with every sync gets no offer
+for an `add`. Its first command is the `start`, and it answers `declined` if
+it cannot play now. Phones always get the offer.
+
+A TV leads whenever the group has one, because a phone can change its speed
+by amounts nobody hears and most TVs cannot. A device can become leader or
+follower with any snapshot.
 
 An `add` completes when at least one screen starts. `skipped` names the
 screens that declined, did not answer or failed. A `move` that does not
