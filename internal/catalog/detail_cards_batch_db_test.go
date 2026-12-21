@@ -62,12 +62,9 @@ func TestDetailServiceGetItemCardsByIDsDB(t *testing.T) {
 		{seriesID, "series", visLib},
 		{hiddenMovieID, "movie", hidLib},
 	} {
-		if _, err := pool.Exec(ctx, `INSERT INTO media_items(content_id,type,title,genres,default_metadata_language,poster_path) VALUES($1,$2,'T','{}','en',$3)`, row.id, row.kind, "p/"+row.id+".jpg"); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := pool.Exec(ctx, `INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES($1,$2)`, row.id, row.lib); err != nil {
-			t.Fatal(err)
-		}
+		batchEquivExec(t, pool, `INSERT INTO media_items(content_id,type,title,genres,default_metadata_language,poster_path)
+			VALUES($1,$2,'T','{}','en',$3)`, row.id, row.kind, "p/"+row.id+".jpg")
+		batchEquivExec(t, pool, `INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES($1,$2)`, row.id, row.lib)
 	}
 	seasons := NewSeasonRepository(pool)
 	episodes := NewEpisodeRepository(pool)
@@ -84,8 +81,6 @@ func TestDetailServiceGetItemCardsByIDsDB(t *testing.T) {
 	}
 
 	svc := NewDetailService(NewItemRepository(pool), episodes, seasons, nil, nil)
-	svc.seasonLocRepo = NewSeasonLocalizationRepository(pool)
-	svc.episodeLocRepo = NewEpisodeLocalizationRepository(pool)
 	if err := svc.seasonLocRepo.Upsert(ctx, &models.SeasonLocalization{SeasonContentID: seasonID, Language: "fr", Title: "Saison 1", PosterPath: "p/s1-fr.jpg"}); err != nil {
 		t.Fatal(err)
 	}
