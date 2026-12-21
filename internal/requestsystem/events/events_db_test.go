@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -196,9 +197,12 @@ func TestOneServerDeliversDB(t *testing.T) {
 	}
 	w.changed(titles...)
 	entered, resume := make(chan struct{}), make(chan struct{})
-	var once sync.Once
+	var calls atomic.Int32
 	w.plugin.handle = func(batch []*pluginv1.RequestEvent) ([]string, error) {
-		once.Do(func() { close(entered); <-resume })
+		if calls.Add(1) == 1 {
+			close(entered)
+			<-resume
+		}
 		return ids(batch), nil
 	}
 	var first int
@@ -206,9 +210,12 @@ func TestOneServerDeliversDB(t *testing.T) {
 	var done sync.WaitGroup
 	done.Go(func() { first, firstErr = w.deliver() })
 	<-entered
-	w.must(0) // the other server, meanwhile
+	second, secondErr := w.deliver() // the other server, meanwhile
 	close(resume)
 	done.Wait()
+	if second != 0 || secondErr != nil {
+		t.Fatalf("the other server delivered %d, %v", second, secondErr)
+	}
 	if first != len(titles) || firstErr != nil || len(w.plugin.handed) != len(titles) {
 		t.Fatalf("delivered %d, %v in %d hand-overs; want each of %d events once", first, firstErr, len(w.plugin.handed), len(titles))
 	}
@@ -256,7 +263,7 @@ func TestPluginDownForDaysDB(t *testing.T) {
 	if err := events.NewOutbox(w.pool).KeepOnly(t.Context(), &w.owner); err != nil || w.waiting() != 1 {
 		t.Fatalf("the active plugin has %d events, %v; want 1", w.waiting(), err)
 	}
-	if err := events.NewOutbox(w.pool).KeepOnly(t.Context(), nil); err != nil || w.waiting() != 0 {
+	if err := events.NewOutbox(w.pool).KeepOnly(t.Context(), &requestsystem.Owner{PluginID: "another", CapabilityID: "requests"}); err != nil || w.waiting() != 0 {
 		t.Fatalf("a plugin that is no longer active has %d events, %v; want none", w.waiting(), err)
 	}
 }
