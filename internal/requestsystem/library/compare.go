@@ -25,7 +25,7 @@ var whole = place{-1, -1}
 
 // something stands for whatever a title had that was delivered before anyone
 // looked.
-var something = copyOf{at: whole}
+var something = copyOf{at: whole, height: -1}
 
 func (c copyOf) String() string {
 	return strconv.Itoa(int(c.at.season)) + " " + strconv.Itoa(int(c.at.episode)) + " " + strconv.Itoa(int(c.height)) + " " + c.languages

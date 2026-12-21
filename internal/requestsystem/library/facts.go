@@ -68,11 +68,10 @@ func (f *Facts) GetLibraryFacts(ctx context.Context, req *pluginv1.GetLibraryFac
 	}
 	var viewer *access.Scope
 	if req.GetAccountId() != "" {
-		account, err := strconv.Atoi(req.GetAccountId())
-		if err != nil || account <= 0 {
-			return response, nil
-		}
+		// An ID that is no number is 0, which names nobody.
+		account, _ := strconv.Atoi(req.GetAccountId())
 		// Before the transaction: the resolver reads through the pool.
+		var err error
 		viewer, err = resolveScope(ctx, f.pool, f.scopes, requestsystem.Person{AccountID: account, ProfileID: req.GetProfileId()})
 		if err != nil {
 			return nil, err
@@ -202,17 +201,19 @@ func read(ctx context.Context, tx pgx.Tx, titles []*pluginv1.RequestTitle, viewe
 	if err != nil {
 		return nil, fmt.Errorf("reading requested episodes: %w", err)
 	}
-	owners := ownersOf(out)
-	var item, airDate string
-	var at place
-	if _, err := pgx.ForEachRow(rows, []any{&item, &at.season, &at.episode, &airDate}, func() error {
-		for _, h := range owners[item] {
-			e := h.at(at)
-			e.airDate = cmp.Or(e.airDate, airDate)
-		}
-		return nil
-	}); err != nil {
+	listed, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (file, error) {
+		f := file{episode: &place{}}
+		return f, row.Scan(&f.item, &f.episode.season, &f.episode.episode, &f.airDate)
+	})
+	if err != nil {
 		return nil, fmt.Errorf("reading requested episodes: %w", err)
+	}
+	owners := ownersOf(out)
+	for _, e := range listed {
+		for _, h := range owners[e.item] {
+			known := h.at(*e.episode)
+			known.airDate = cmp.Or(known.airDate, e.airDate)
+		}
 	}
 	found, err := files(ctx, tx, itemsOf(out, ""), itemsOf(out, mediaSeries), enabledLibraries, filter)
 	if err != nil {
@@ -358,22 +359,24 @@ func collectFiles(ctx context.Context, db querier, query string, args []any) (ou
 	if err != nil {
 		return nil, nil, fmt.Errorf("reading requested files: %w", err)
 	}
-	var next file
-	var season, number *int32
-	var resolution string
-	var spans bool
-	_, err = pgx.ForEachRow(rows, []any{&next.item, &season, &number, &next.airDate, &resolution, &next.languages, &spans}, func() error {
-		found := next
+	out, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (file, error) {
+		var f file
+		var season, number *int32
+		var resolution string
+		var spans bool
+		if err := row.Scan(&f.item, &season, &number, &f.airDate, &resolution, &f.languages, &spans); err != nil {
+			return file{}, err
+		}
 		if season != nil && number != nil {
-			found.episode = &place{*season, *number}
+			f.episode = &place{*season, *number}
 		}
-		found.height = heightOf(resolution)
-		found.languages = slices.Compact(slices.Sorted(slices.Values(next.languages)))
-		out = append(out, found)
-		if spans && !slices.Contains(spanning, found.item) {
-			spanning = append(spanning, found.item)
+		f.height = heightOf(resolution)
+		slices.Sort(f.languages)
+		f.languages = slices.Compact(f.languages)
+		if spans && !slices.Contains(spanning, f.item) {
+			spanning = append(spanning, f.item)
 		}
-		return nil
+		return f, nil
 	})
 	if err != nil {
 		return nil, nil, fmt.Errorf("reading requested files: %w", err)

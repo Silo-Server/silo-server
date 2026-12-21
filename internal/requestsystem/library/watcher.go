@@ -176,20 +176,29 @@ func (w *Watcher) titles(ctx context.Context, owner requestsystem.Owner) ([]*tit
 
 // page compares a page of titles and saves what changed.
 func (w *Watcher) page(ctx context.Context, owner requestsystem.Owner, titles []*title, now, since time.Time) (int, error) {
+	changed, tell, err := w.compare(ctx, owner, titles, now, since)
+	if err != nil {
+		return 0, err
+	}
+	return w.save(ctx, owner, changed, tell)
+}
+
+// compare returns the titles whose knowledge has to be saved, brought up to
+// date, and those among them the plugin has to be told about.
+func (w *Watcher) compare(ctx context.Context, owner requestsystem.Owner, titles []*title, now, since time.Time) (changed, tell []*title, err error) {
 	// What the plugin knows is read before what is there: another server that
 	// saves in between makes this page's save fail, not go back in time.
 	if err := w.load(ctx, owner, titles); err != nil {
-		return 0, err
+		return nil, nil, err
 	}
 	present, err := w.present(ctx, titles)
 	if err != nil {
-		return 0, err
+		return nil, nil, err
 	}
 	hidden, err := w.hidden(ctx, titles, present)
 	if err != nil {
-		return 0, err
+		return nil, nil, err
 	}
-	var changed, tell []*title
 	for i, t := range titles {
 		next, news := t.knowledge.compare(t.revision == 0, now, since, present[i].copies, hidden[i])
 		items := present[i].items
@@ -206,7 +215,7 @@ func (w *Watcher) page(ctx context.Context, owner requestsystem.Owner, titles []
 			tell = append(tell, t)
 		}
 	}
-	return w.save(ctx, owner, changed, tell)
+	return changed, tell, nil
 }
 
 // load reads what the plugin knows of these titles.
@@ -231,24 +240,32 @@ func (w *Watcher) load(ctx context.Context, owner requestsystem.Owner, titles []
 	if err != nil {
 		return fmt.Errorf("reading what a request plugin knows: %w", err)
 	}
-	var id string
-	var revision int64
-	var items, reported []string
-	var arrived, missed []byte
-	if _, err := pgx.ForEachRow(rows, []any{&id, &revision, &items, &reported, &arrived, &missed}, func() error {
-		t := byID[id]
-		t.revision, t.items = revision, slices.Clone(items)
-		var err error
-		if t.knowledge.reported, err = parseCopies(reported); err != nil {
-			return err
-		}
-		if t.knowledge.arrived, err = parseTimes(arrived); err != nil {
-			return err
-		}
-		t.knowledge.missed, err = parseTimes(missed)
-		return err
-	}); err != nil {
+	type row struct {
+		ID              string
+		Revision        int64
+		Items, Reported []string
+		Arrived, Missed []byte
+	}
+	stored, err := pgx.CollectRows(rows, pgx.RowToStructByPos[row])
+	if err != nil {
 		return fmt.Errorf("reading what a request plugin knows: %w", err)
+	}
+	for _, r := range stored {
+		t := byID[r.ID]
+		t.revision, t.items = r.Revision, r.Items
+		reported, err := parseCopies(r.Reported)
+		if err != nil {
+			return err
+		}
+		arrived, err := parseTimes(r.Arrived)
+		if err != nil {
+			return err
+		}
+		missed, err := parseTimes(r.Missed)
+		if err != nil {
+			return err
+		}
+		t.knowledge = knowledge{reported, arrived, missed}
 	}
 	return nil
 }
@@ -333,12 +350,8 @@ func (w *Watcher) save(ctx context.Context, owner requestsystem.Owner, changed, 
 	for i, t := range changed {
 		batch[i] = row{t.id, t.revision + 1, append([]string{}, t.items...), t.knowledge.reported.strings(), times(t.knowledge.arrived), times(t.knowledge.missed)}
 	}
-	encoded, err := json.Marshal(batch)
-	if err != nil {
-		return 0, fmt.Errorf("encoding what a request plugin knows: %w", err)
-	}
 	told := 0
-	err = pgx.BeginFunc(ctx, w.pool, func(tx pgx.Tx) error {
+	err := pgx.BeginFunc(ctx, w.pool, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `
 			INSERT INTO request_system_library AS l (plugin_id, capability_id, title, revision, content_ids, reported, arrived, missed)
 			SELECT $1, $2, n.title, n.revision, n.items, n.reported, n.arrived, n.missed
@@ -348,7 +361,7 @@ func (w *Watcher) save(ctx context.Context, owner requestsystem.Owner, changed, 
 			SET revision = EXCLUDED.revision, content_ids = EXCLUDED.content_ids, reported = EXCLUDED.reported,
 				arrived = EXCLUDED.arrived, missed = EXCLUDED.missed
 			WHERE l.revision = EXCLUDED.revision - 1
-			RETURNING l.title`, owner.PluginID, owner.CapabilityID, encoded)
+			RETURNING l.title`, owner.PluginID, owner.CapabilityID, batch)
 		if err != nil {
 			return err
 		}
