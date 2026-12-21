@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/titleutil"
 )
 
 const (
@@ -183,8 +184,16 @@ func nextRefreshAtForDebt(reasonMask int64, attemptCount int, now time.Time) tim
 // title or a missing still), so the row is due again no later than the moment
 // the first of them leaves EpisodeRecentStillWindow. Without that, terminal
 // parking would hold the debt for up to 90 days after the rule stops applying.
+// A TBA/TBD title of an episode that has not aired yet is also due a day after
+// it airs: providers usually replace the placeholder by then, and parking would
+// otherwise hold it until the window closes, up to 45 days later.
 func nextRefreshAtForEpisodeDebt(reasonMask int64, attemptCount int, now time.Time, episodes ...*models.Episode) time.Time {
 	next := nextRefreshAtForDebt(reasonMask, attemptCount, now)
+	earlier := func(at time.Time) {
+		if at.After(now) && at.Before(next) {
+			next = at
+		}
+	}
 	for _, ep := range episodes {
 		if ep == nil || ep.AirDate == nil {
 			continue
@@ -192,8 +201,9 @@ func nextRefreshAtForEpisodeDebt(reasonMask int64, attemptCount int, now time.Ti
 		// The window still covers an air date exactly EpisodeRecentStillWindow
 		// old, so wake just after it closes.
 		windowEnd := ep.AirDate.Add(EpisodeRecentStillWindow + time.Minute)
-		if windowEnd.After(now) && windowEnd.Before(next) {
-			next = windowEnd
+		earlier(windowEnd)
+		if titleutil.IsProvisionalEpisodeTitle(ep.Title) {
+			earlier(ep.AirDate.Add(24 * time.Hour))
 		}
 	}
 	return next
