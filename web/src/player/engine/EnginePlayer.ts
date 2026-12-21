@@ -34,6 +34,8 @@ const READINESS_TIMEOUT_MS = 20_000;
  * as a read failure, which reconnects instead of waiting forever.
  */
 const STALL_TIMEOUT_MS = 20_000;
+/** A presentation step this late means the page itself was asleep or frozen. */
+const PAGE_SUSPENDED_MS = 10_000;
 /** While the tab is hidden, due frames are still released at this cadence. */
 const HIDDEN_TICK_MS = 100;
 // Paused with its picture up, the engine has nothing to present, so the loop
@@ -176,6 +178,10 @@ export class EnginePlayer {
    * until a user gesture, as a media element may autoplay muted.
    */
   private silent = false;
+  /** The play attempt waiting for AudioContext.resume(), cancelled by a pause. */
+  private resuming: symbol | null = null;
+  /** When the worklet last advanced, or started, while it owns the clock. */
+  private audioClockAt: number | null = null;
 
   private frameRequest = 0;
   private hiddenTimer: ReturnType<typeof setInterval> | null = null;
@@ -183,6 +189,7 @@ export class EnginePlayer {
   private readinessTimer: ReturnType<typeof setTimeout> | null = null;
   /** When the current wait for data began, while playing; null otherwise. */
   private waitingSince: number | null = null;
+  private lastAdvance = 0;
   private lastTimeupdate = 0;
   private lastProgress = 0;
   private callbacks = new Map<number, VideoFrameRequestCallback>();
@@ -340,24 +347,20 @@ export class EnginePlayer {
     // Like a media element, refuse before changing state when the page has
     // never had a user gesture: no play/pause events for a blocked attempt.
     // Muted playback is allowed and runs without audio until it can start.
-    if (this.audio && this.audio.context.state !== "running" && !hasUserActivation()) {
-      if (!this.mutedValue) throw autoplayRefused();
-      this.silent = true;
+    if (
+      this.audio &&
+      this.audio.context.state !== "running" &&
+      !this.mutedValue &&
+      !hasUserActivation()
+    ) {
+      throw autoplayRefused();
     }
     if (this.endedValue) this.seek(0);
     if (!this.pausedValue) return;
     this.pausedValue = false;
     this.wake();
     this.dispatch("play");
-    if (this.audio && !this.silent && !(await this.audio.resume())) {
-      if (!this.mutedValue) {
-        if (!this.pausedValue) this.settlePaused();
-        throw autoplayRefused();
-      }
-      this.silent = true;
-    }
-    if (this.pausedValue || this.disposed) return;
-    if (!this.seekingValue && this.ready >= 4) this.startFlow();
+    if (!(await this.startFlow())) throw autoplayRefused();
   }
 
   pause(): void {
@@ -368,6 +371,8 @@ export class EnginePlayer {
 
   private settlePaused(): void {
     this.pausedValue = true;
+    this.resuming = null;
+    this.audioClockAt = null;
     this.audio?.setPlaying(false);
     this.clock?.setRunning(false);
     this.waitingValue = false;
@@ -639,6 +644,7 @@ export class EnginePlayer {
           info.audio.sampleRate,
           info.audio.channels,
           (m) => this.onWorklet(m),
+          () => this.fail(ENGINE_PAGE_FAILURES.audioOutput, "The browser audio processor stopped."),
         );
       } catch (error) {
         this.fail(
@@ -652,6 +658,9 @@ export class EnginePlayer {
         this.audio = null;
         return;
       }
+      // An OS interruption holds the audio without stopping the page. Give
+      // the worklet time to report again in whatever state follows it.
+      this.audio.context.onstatechange = () => this.restartStallTimers();
       this.audio.setVolume(this.volumeValue, this.mutedValue);
       this.audio.setRate(this.rateValue);
       const port = this.audio.connect();
@@ -679,7 +688,10 @@ export class EnginePlayer {
     switch (message.type) {
       case "clock":
         this.clock.onAnchor(message);
-        if (message.advancing) this.setWaiting(false);
+        if (message.advancing && this.audioClockAt !== null) {
+          this.audioClockAt = performance.now();
+          this.setWaiting(false);
+        }
         return;
       case "underrun":
         this.clock.onAnchor({
@@ -691,6 +703,7 @@ export class EnginePlayer {
         return;
       case "drained":
         this.audioDrained = true;
+        this.audioClockAt = null;
         // Whatever video is left (still decoding, or decoded and queued) plays
         // on wall time, which pause and seek can stop.
         this.clock.detachAudio(!this.pausedValue && !this.seekingValue);
@@ -758,6 +771,7 @@ export class EnginePlayer {
     this.videoEnded = false;
     this.audioEnded = false;
     this.audioDrained = false;
+    this.audioClockAt = null;
     this.audioBuffered = false;
     this.clock?.reset(position);
     this.audio?.setPlaying(false);
@@ -891,11 +905,21 @@ export class EnginePlayer {
     this.hiddenTimer = null;
   }
 
+  /** Time the page or the audio spent suspended says nothing about the stream. */
+  private restartStallTimers(): void {
+    this.waitingSince = null;
+    if (this.audioClockAt !== null) this.audioClockAt = performance.now();
+  }
+
   /** One presentation step; `draw` is false while the tab is hidden. */
   private advance(draw: boolean): void {
     if (this.failed) return;
     const clock = this.clock;
     if (!clock) return;
+    const steppedAt = performance.now();
+    if (steppedAt - this.lastAdvance > PAGE_SUSPENDED_MS) this.restartStallTimers();
+    this.lastAdvance = steppedAt;
+    if (this.audioClockAt !== null && this.audio?.context.state === "interrupted") return;
     if (this.waitingValue && !this.pausedValue && !this.seekingValue) {
       this.waitingSince ??= performance.now();
       if (performance.now() - this.waitingSince > STALL_TIMEOUT_MS) {
@@ -904,6 +928,12 @@ export class EnginePlayer {
       }
     } else {
       this.waitingSince = null;
+      // A failed or suspended worklet may send neither a clock nor an
+      // underrun. The media clock itself cannot time out that failure.
+      if (this.audioClockAt !== null && performance.now() - this.audioClockAt > STALL_TIMEOUT_MS) {
+        this.fail(ENGINE_PAGE_FAILURES.audioOutput, "The browser audio clock stopped.");
+        return;
+      }
     }
     const firstOfGeneration = !this.shown || this.shown.generation !== this.generation;
     if (firstOfGeneration) {
@@ -998,6 +1028,9 @@ export class EnginePlayer {
     if (!audioReady) return;
     this.ready = 4;
     this.clearReadinessDeadline();
+    // canplay can synchronously call play(). Only resume here when the
+    // viewer was already playing and no play() is waiting on audio.
+    const resume = !this.pausedValue && !this.resuming;
     if (this.seekingValue) {
       this.seekingValue = false;
       this.dispatch("timeupdate");
@@ -1005,7 +1038,7 @@ export class EnginePlayer {
     }
     this.dispatch("canplay");
     this.dispatch("canplaythrough");
-    if (!this.pausedValue) this.startFlow();
+    if (resume) void this.startFlow();
   }
 
   /**
@@ -1024,29 +1057,43 @@ export class EnginePlayer {
     return "The browser engine had no audio to play in time.";
   }
 
-  private startFlow(): void {
-    // play() already resumed the context when it could; a context created
-    // after that call (playback requested before the file opened) starts
-    // here, and settles paused if the browser refuses it, or plays silently
-    // if muted.
+  /** Try to resume audio during the play gesture, even before readiness.
+   * False means the browser refused unmuted playback. */
+  private async startFlow(): Promise<boolean> {
+    if (this.pausedValue || this.stopped) return true;
     const audio = this.audio;
-    if (audio && audio.context.state !== "running" && !this.silent) {
-      if (this.mutedValue && !hasUserActivation()) {
+    if (audio && audio.context.state !== "running" && !(this.silent && this.mutedValue)) {
+      const attempt = Symbol();
+      this.resuming = attempt;
+      const running = hasUserActivation() && (await audio.resume());
+      if (this.stopped || this.resuming !== attempt) return true;
+      this.resuming = null;
+      if (!running) {
+        if (!this.mutedValue) {
+          this.settlePaused();
+          return false;
+        }
         this.silent = true;
-      } else {
-        void audio.resume().then((running) => {
-          if (running || this.pausedValue || this.stopped) return;
-          if (this.mutedValue) this.playSilently();
-          else this.settlePaused();
-        });
       }
     }
+    if (this.silent && !this.mutedValue) {
+      // The previous unmute was refused. Restart the held audio at the
+      // position reached on wall time, as on a successful unmute.
+      this.silent = false;
+      this.seek(this.currentTime);
+      return true;
+    }
+    if (this.seekingValue || this.ready < 4) return true;
     if (this.silent) this.playSilently();
-    else this.audio?.setPlaying(true);
+    else if (audio && !this.audioDrained) {
+      this.audioClockAt = performance.now();
+      audio.setPlaying(true);
+    }
     this.clock?.setRunning(true);
     this.waitingValue = false;
     this.updatePresence();
     this.dispatch("playing");
+    return true;
   }
 
   /**
