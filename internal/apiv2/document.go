@@ -782,6 +782,8 @@ func registerAll(reg *Registry) {
 	registerAdminRequestQueue(reg)
 	registerAdminRequestGroups(reg)
 	registerAdminRequestPermissions(reg)
+	registerAdminRequestSystem(reg)
+	registerRequestSystem(reg)
 	registerRequestLifecycle(reg, reg.deps.RequestLifecycle, reg.deps.WatchProviders)
 	registerHistoryImports(reg)
 	registerAdminHistoryImports(reg)

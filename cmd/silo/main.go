@@ -132,6 +132,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/recommendations"
 	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
 	"github.com/Silo-Server/silo-server/internal/requests/discoverrows"
+	"github.com/Silo-Server/silo-server/internal/requestsystem/assembly"
 	"github.com/Silo-Server/silo-server/internal/s3client"
 	"github.com/Silo-Server/silo-server/internal/scanner"
 	"github.com/Silo-Server/silo-server/internal/scanqueue"
@@ -2052,7 +2053,9 @@ func main() {
 				return out, nil
 			},
 		)
+		deps.RequestSystem = assembly.New(deps.DB, deps.SecretCipher)
 		pluginHost = pluginhost.NewHost(pluginhost.Config{
+			RequestRecords:  deps.RequestSystem.HostServices(),
 			IdleStopAfter:   pluginhost.IdleStopAfter,
 			EventPublisher:  eventsHub,
 			LibraryLister:   pluginhost.NewLibraryLister(libDataSource),
@@ -2115,6 +2118,7 @@ func main() {
 			installer,
 			plugins.NewHostAdapter(pluginHost),
 		)
+		deps.RequestSystem.UsePlugins(pluginService)
 		// A frontend server provisions plugins but stores no settings from
 		// its environment, so it reads the document here.
 		if bc.Mode == "frontend" {
@@ -2857,8 +2861,11 @@ func main() {
 		// unless a request of it tells them.
 		notificationSystem.SetWatchlistArrivals(
 			&watchlist.Arrivals{},
-			mediarequests.NewRepository(deps.DB, deps.SecretCipher),
+			assembly.Waiters{Repository: mediarequests.NewRepository(deps.DB, deps.SecretCipher)},
 		)
+		if deps.RequestSystem != nil {
+			deps.RequestSystem.UseNotifications(notificationSystem, notificationScopes)
+		}
 		userStoreProvider = notifications.WrapUserStoreProvider(userStoreProvider, notificationSystem)
 		deps.Notifications = notificationSystem
 		deps.ProfileEditsWaker = notificationSystem.WakeProfileSetDevices
@@ -4781,6 +4788,9 @@ func main() {
 		}
 		if pluginService != nil {
 			pluginService.StartResidents(appCtx)
+			if deps.RequestSystem != nil {
+				go deps.RequestSystem.Run(appCtx)
+			}
 			warnOnMultipleAPIReplicas(appCtx, apiReplicaPresence, pluginService)
 		}
 	}

@@ -1,0 +1,506 @@
+package apiv2
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"google.golang.org/protobuf/types/known/structpb"
+
+	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
+
+	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
+	"github.com/Silo-Server/silo-server/internal/requestsystem"
+	"github.com/Silo-Server/silo-server/internal/requestsystem/portal"
+)
+
+// Requests run by a request_system.v1 plugin, in words every client can draw
+// (docs/architecture/request-systems.md). The plugin's labels, forms and
+// actions pass through as data, so a new plugin needs no new client.
+
+const (
+	opGetRequestSystemStatus   = "getRequestSystemStatus"
+	opQueryRequestSystemTitles = "queryRequestSystemTitles"
+	opListRequestSystemRecords = "listRequestSystemRecords"
+	opGetRequestSystemRecord   = "getRequestSystemRecord"
+	opPerformRequestAction     = "performRequestAction"
+
+	requestSystemVocabulary = 1
+)
+
+// RequestSystemService is the slice of *portal.Service the operations use.
+type RequestSystemService interface {
+	Status(ctx context.Context, viewer portal.Viewer) (*portal.Status, error)
+	Titles(ctx context.Context, viewer portal.Viewer, titles []*pluginv1.RequestTitle) ([]portal.Title, error)
+	List(ctx context.Context, viewer portal.Viewer, view portal.View, after *requestsystem.Cursor, limit int) ([]*portal.Record, *requestsystem.Cursor, error)
+	Get(ctx context.Context, viewer portal.Viewer, id string) (*portal.Record, error)
+	Act(ctx context.Context, viewer portal.Viewer, action portal.Action) (*pluginv1.RequestActionResponse, error)
+}
+
+type RequestSystemStatus struct {
+	Capability
+	Active     bool     `json:"active" doc:"Whether a plugin runs requests on this server. When false, the /requests operations are the request system and the others here answer 409 capability_disabled"`
+	Name       string   `json:"name" doc:"The active request system's name" example:"Silo Requests"`
+	Vocabulary int      `json:"vocabulary" doc:"Newest form vocabulary this server speaks" example:"1"`
+	MediaTypes []string `json:"media_types" doc:"Kinds of title that can be requested: movie, series"`
+	Ready      bool     `json:"ready" doc:"False while the plugin is not set up or not running. Requests can still be read"`
+	Approves   []string `json:"approves" doc:"Media types whose requests the viewer may approve or decline. Empty hides the queue"`
+}
+
+type RequestSystemStatusOutput struct{ Body RequestSystemStatus }
+
+type RequestSystemTitleRef struct {
+	MediaType string `json:"media_type" enum:"movie,series"`
+	TMDBID    int    `json:"tmdb_id" minimum:"1" example:"550"`
+}
+
+type RequestSystemTitlesInput struct {
+	Body struct {
+		Titles []RequestSystemTitleRef `json:"titles" minItems:"1" maxItems:"100"`
+	}
+}
+
+// RequestSystemTitle is what a card or title page shows.
+type RequestSystemTitle struct {
+	MediaType   string                `json:"media_type"`
+	TMDBID      int                   `json:"tmdb_id"`
+	Requestable bool                  `json:"requestable" doc:"Whether to offer a request, also for a title that has one: the form says what is left to ask for"`
+	Records     []RequestSystemRecord `json:"records" doc:"The title's requests, open ones first. Someone else's has no id, requester, reason or actions"`
+}
+
+type RequestSystemTitlesOutput struct {
+	Body Collection[RequestSystemTitle]
+}
+
+type RequestSystemPart struct {
+	Label  string `json:"label" example:"Season 2"`
+	Phase  string `json:"phase"`
+	Detail string `json:"detail,omitempty"`
+	Done   int64  `json:"done,omitempty"`
+	Total  int64  `json:"total,omitempty" doc:"0 or absent when unknown"`
+}
+
+type RequestSystemAction struct {
+	ID          string `json:"id" example:"approve"`
+	Kind        string `json:"kind" doc:"approve, decline, cancel, retry or other. Render an unknown kind as other"`
+	Label       string `json:"label"`
+	Style       string `json:"style,omitempty" doc:"primary or danger; ignore an unknown one"`
+	ConfirmText string `json:"confirm_text,omitempty" doc:"Ask this before sending"`
+	NeedsInput  bool   `json:"needs_input,omitempty" doc:"Ask for the form first, with preview"`
+}
+
+type RequestSystemRecord struct {
+	ID         ID                    `json:"id,omitempty"`
+	Revision   int64                 `json:"revision,omitempty" doc:"Send it back with an action"`
+	MediaType  string                `json:"media_type"`
+	TMDBID     int                   `json:"tmdb_id,omitempty"`
+	Title      string                `json:"title"`
+	Year       int                   `json:"year,omitempty"`
+	Seasons    []int                 `json:"seasons,omitempty" doc:"Absent for a movie or a whole series"`
+	Phase      string                `json:"phase" doc:"waiting, working, done, attention, ended or removed. Render an unknown one neutrally. removed was delivered earlier and has left the library since"`
+	Label      string                `json:"label" doc:"The state in the request system's own words" example:"Waiting for approval"`
+	Detail     string                `json:"detail,omitempty"`
+	Reason     string                `json:"reason,omitempty" doc:"Why it was declined or failed"`
+	Approval   string                `json:"approval,omitempty" doc:"not_needed, pending, granted or declined"`
+	Parts      []RequestSystemPart   `json:"parts,omitempty"`
+	Actions    []RequestSystemAction `json:"actions,omitempty" doc:"What this viewer may do now"`
+	Mine       bool                  `json:"mine" doc:"The viewer's own profile made it"`
+	Requester  string                `json:"requester,omitempty"`
+	PosterPath string                `json:"poster_path,omitempty" doc:"TMDB image path"`
+	CreatedAt  *Instant              `json:"created_at,omitempty"`
+	UpdatedAt  *Instant              `json:"updated_at,omitempty"`
+}
+
+type RequestSystemRecordOutput struct{ Body RequestSystemRecord }
+
+type RequestSystemRecordListOutput struct {
+	Body Collection[RequestSystemRecord]
+}
+
+type RequestSystemRecordInput struct {
+	ID ID `path:"id" maxLength:"64"`
+}
+
+type RequestSystemRecordListInput struct {
+	View   string `query:"view" enum:"mine,queue,all" default:"mine" doc:"mine: the household's requests. queue: what waits for approval. all: every request. The last two need the approval permission"`
+	Limit  int    `query:"limit" minimum:"1" maximum:"100" default:"50"`
+	Cursor string `query:"cursor"`
+}
+
+type RequestSystemFieldOption struct {
+	Value          string `json:"value"`
+	Label          string `json:"label"`
+	DisabledReason string `json:"disabled_reason,omitempty" doc:"Shown, not selectable"`
+}
+
+type RequestSystemField struct {
+	ID       string                     `json:"id" example:"version"`
+	Type     string                     `json:"type" doc:"select, multiselect, toggle, text or info. Skip an unknown type when the field is optional; when it is required, ask the person to finish on the web"`
+	Label    string                     `json:"label"`
+	Help     string                     `json:"help,omitempty"`
+	Required bool                       `json:"required"`
+	Default  any                        `json:"default,omitempty" doc:"A string for select and text, a list of strings for multiselect, true or false for toggle"`
+	Options  []RequestSystemFieldOption `json:"options,omitempty"`
+	Reloads  bool                       `json:"reloads,omitempty" doc:"Ask for the form again, with the current values, when this changes"`
+}
+
+type RequestSystemForm struct {
+	Title       string               `json:"title"`
+	SubmitLabel string               `json:"submit_label"`
+	Fields      []RequestSystemField `json:"fields"`
+}
+
+type RequestSystemActionBody struct {
+	SubmissionID   string         `json:"submission_id,omitempty" minLength:"8" maxLength:"64" doc:"A client-generated id, such as a UUID, for this attempt. Required unless preview is set. Repeating an attempt with the same id answers with its first result; use a new one after changing anything"`
+	ActionID       string         `json:"action_id" minLength:"1" maxLength:"64" doc:"The id of an action the record offers, or create" example:"create"`
+	Kind           string         `json:"kind" enum:"create,approve,decline,cancel,retry,other"`
+	MediaType      string         `json:"media_type,omitempty" enum:"movie,series" doc:"For create"`
+	TMDBID         int            `json:"tmdb_id,omitempty" minimum:"1" doc:"For create"`
+	Seasons        []int          `json:"seasons,omitempty" maxItems:"200" doc:"For create: only these seasons. Leave it out for the whole series, or when the form asks"`
+	RecordID       ID             `json:"record_id,omitempty" doc:"For every other kind"`
+	RecordRevision int64          `json:"record_revision,omitempty" minimum:"0" doc:"The revision that was on screen"`
+	Values         map[string]any `json:"values,omitempty" doc:"Form values by field id"`
+	Preview        bool           `json:"preview,omitempty" doc:"Only return the form. Nothing changes"`
+	Interactive    *bool          `json:"interactive,omitempty" doc:"False when the client cannot show a form: the request system then uses its defaults or refuses. True when left out"`
+	Vocabulary     int            `json:"vocabulary,omitempty" minimum:"1" doc:"Newest form vocabulary the client draws; 1 when left out"`
+}
+
+type RequestSystemActionInput struct {
+	Language string `header:"Accept-Language" doc:"Language for the plugin's own texts"`
+	Body     RequestSystemActionBody
+}
+
+type RequestSystemActionResult struct {
+	Result      string             `json:"result" doc:"form: show it and send the values. done. invalid: field_errors says which values. refused: message says why. stale: read the record again"`
+	Form        *RequestSystemForm `json:"form,omitempty"`
+	RecordIDs   []ID               `json:"record_ids,omitempty"`
+	RecordID    ID                 `json:"record_id,omitempty"`
+	Code        string             `json:"code,omitempty"`
+	Message     string             `json:"message,omitempty"`
+	FieldErrors map[string]string  `json:"field_errors,omitempty"`
+}
+
+type RequestSystemActionOutput struct{ Body RequestSystemActionResult }
+
+func (reg *Registry) requestSystemViewer(ctx context.Context) (RequestSystemService, portal.Viewer, *Problem) {
+	if reg.deps.RequestSystem == nil {
+		return nil, portal.Viewer{}, unavailable("request_system")
+	}
+	if _, _, p := viewerIdentity(ctx); p != nil {
+		return nil, portal.Viewer{}, p
+	}
+	viewer, p := lifecycleViewer(ctx)
+	if p != nil {
+		return nil, portal.Viewer{}, p
+	}
+	return reg.deps.RequestSystem, portal.Viewer{Viewer: viewer, Vocabulary: requestSystemVocabulary}, nil
+}
+
+func requestSystemProblem(err error) error {
+	if p, ok := errors.AsType[*Problem](err); ok {
+		return p
+	}
+	if invalid, ok := errors.AsType[*portal.InvalidError](err); ok {
+		p := NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.")
+		var errs []ProblemError
+		for field, detail := range invalid.Fields {
+			errs = append(errs, ProblemError{Location: "body.values." + field, Code: codeInvalid, Detail: detail})
+		}
+		slices.SortFunc(errs, func(a, b ProblemError) int { return strings.Compare(a.Location, b.Location) })
+		return p.WithErrors(errs...)
+	}
+	switch {
+	case errors.Is(err, portal.ErrInactive):
+		return CapabilityProblem(StateDisabled, "request_system")
+	case errors.Is(err, portal.ErrNotReady):
+		return CapabilityProblem(StateNotConfigured, "request_system")
+	case errors.Is(err, portal.ErrNotFound), errors.Is(err, requestsystem.ErrRecordNotFound):
+		return NewProblem(TypeNotFound, "The request was not found.")
+	case errors.Is(err, portal.ErrForbidden), errors.Is(err, requestsystem.ErrPersonNotFound):
+		return NewProblem(TypePermissionDenied, "Request access denied.")
+	case errors.Is(err, portal.ErrUnsupported):
+		return validationProblem("body.media_type", codeInvalid, "This kind of title cannot be requested here.")
+	case errors.Is(err, requestsystem.ErrKeyReused):
+		return NewProblem(TypeConflict, "That submission_id was already used for a different action.")
+	case errors.Is(err, requestsystem.ErrActionRunning):
+		return NewProblem(TypeConflict, "The same action is still running.").WithRetryAfter(2)
+	case errors.Is(err, requestsystem.ErrPluginFailed), errors.Is(err, portal.ErrUnavailable):
+		return NewProblem(TypeDependencyUnavailable, "The request system did not answer. Try again.").WithRetryAfter(5)
+	case errors.Is(err, mediarequests.ErrTitleUnavailable):
+		return NewProblem(TypeDependencyUnavailable, "The title's details are unavailable. Try again.").WithRetryAfter(5)
+	}
+	return requestProblem(err)
+}
+
+func requestSystemOp(method, path, id, summary string) Operation {
+	o := Operation{Operation: humaOp(method, Prefix+path, id, requestsTag, summary), Class: ClassProfileScoped, ServiceBacked: true, Origins: grantedRequests}
+	o.Errors = []int{http.StatusConflict}
+	return o
+}
+
+func registerRequestSystem(reg *Registry) {
+	Register(reg, requestSystemOp(http.MethodGet, "/request-system/status", opGetRequestSystemStatus,
+		"Get whether a plugin runs requests here, and what the viewer may do with it."), reg.getRequestSystemStatus)
+
+	titles := requestSystemOp(http.MethodPost, "/request-system/titles", opQueryRequestSystemTitles,
+		"Get the requests of up to 100 titles, in the order given. Changes nothing; it reads the server's own data, never the plugin.")
+	titles.RetrySafety = RetrySafetyNaturalIdempotent
+	Register(reg, titles, reg.queryRequestSystemTitles)
+
+	cursors := NewCursors(reg.deps.CursorSecret)
+	Register(reg, requestSystemOp(http.MethodGet, "/request-system/requests", opListRequestSystemRecords, "List requests, newest first."),
+		func(ctx context.Context, in *RequestSystemRecordListInput) (*RequestSystemRecordListOutput, error) {
+			return reg.listRequestSystemRecords(ctx, cursors, in)
+		})
+
+	get := requestSystemOp(http.MethodGet, "/request-system/requests/{id}", opGetRequestSystemRecord, "Get one request.")
+	get.Errors = append(get.Errors, http.StatusNotFound)
+	Register(reg, get, reg.getRequestSystemRecord)
+
+	act := requestSystemOp(http.MethodPost, "/request-system/actions", opPerformRequestAction,
+		"Request a title, or act on a request. Send preview first for an action that needs input, then the form's values. Retry-safe through submission_id.")
+	act.Errors = append(act.Errors, http.StatusNotFound)
+	act.RetrySafety = RetrySafetyUniqueConstraint
+	act.DemoRestricted = true
+	act.MaxBodyBytes = 65536
+	Register(reg, act, reg.performRequestAction)
+}
+
+func (reg *Registry) getRequestSystemStatus(ctx context.Context, _ *CapabilityInput) (*RequestSystemStatusOutput, error) {
+	out := RequestSystemStatus{Capability: Capability{State: StateNotConfigured}, Vocabulary: requestSystemVocabulary, MediaTypes: []string{}, Approves: []string{}}
+	if reg.deps.RequestSystem == nil {
+		return &RequestSystemStatusOutput{Body: out}, nil
+	}
+	svc, viewer, p := reg.requestSystemViewer(ctx)
+	if p != nil {
+		return nil, p
+	}
+	status, err := svc.Status(ctx, viewer)
+	if errors.Is(err, portal.ErrInactive) {
+		return &RequestSystemStatusOutput{Body: out}, nil
+	}
+	if err != nil {
+		return nil, requestSystemProblem(err)
+	}
+	out.Capability = Capability{State: enabledCapabilityState(true), Allowed: &status.Allowed}
+	out.Active, out.Name, out.Ready = true, status.System.Name, status.System.Ready
+	out.MediaTypes, out.Approves = NonNil(status.System.MediaTypes), NonNil(status.Approves)
+	return &RequestSystemStatusOutput{Body: out}, nil
+}
+
+func (reg *Registry) queryRequestSystemTitles(ctx context.Context, in *RequestSystemTitlesInput) (*RequestSystemTitlesOutput, error) {
+	svc, viewer, p := reg.requestSystemViewer(ctx)
+	if p != nil {
+		return nil, p
+	}
+	refs := make([]*pluginv1.RequestTitle, len(in.Body.Titles))
+	for i, title := range in.Body.Titles {
+		refs[i] = &pluginv1.RequestTitle{MediaType: title.MediaType, ExternalIds: map[string]string{"tmdb": strconv.Itoa(title.TMDBID)}}
+	}
+	found, err := svc.Titles(ctx, viewer, refs)
+	if err != nil {
+		return nil, requestSystemProblem(err)
+	}
+	items := make([]RequestSystemTitle, len(found))
+	for i, title := range found {
+		items[i] = RequestSystemTitle{
+			MediaType: in.Body.Titles[i].MediaType, TMDBID: in.Body.Titles[i].TMDBID, Requestable: title.Requestable, Records: []RequestSystemRecord{},
+		}
+		for _, record := range title.Records {
+			items[i].Records = append(items[i].Records, requestSystemRecordOf(record))
+		}
+	}
+	return &RequestSystemTitlesOutput{Body: NewCollection(items)}, nil
+}
+
+type requestSystemCursor struct {
+	CreatedAt time.Time `json:"c"`
+	ID        string    `json:"i"`
+}
+
+func (reg *Registry) listRequestSystemRecords(ctx context.Context, cursors *Cursors, in *RequestSystemRecordListInput) (*RequestSystemRecordListOutput, error) {
+	svc, viewer, p := reg.requestSystemViewer(ctx)
+	if p != nil {
+		return nil, p
+	}
+	scope := CursorScope{
+		OperationID: opListRequestSystemRecords, Security: strconv.Itoa(viewer.UserID) + "/" + viewer.ProfileID, Filter: in.View,
+		Sort: "created_at:desc", Tiebreaker: "id:desc",
+	}
+	var after *requestsystem.Cursor
+	if in.Cursor != "" {
+		var position requestSystemCursor
+		if p := cursors.Decode(scope, in.Cursor, &position); p != nil {
+			return nil, p
+		}
+		after = &requestsystem.Cursor{CreatedAt: position.CreatedAt, ID: position.ID}
+	}
+	records, next, err := svc.List(ctx, viewer, portal.View(in.View), after, in.Limit)
+	if err != nil {
+		return nil, requestSystemProblem(err)
+	}
+	items := make([]RequestSystemRecord, len(records))
+	for i, record := range records {
+		items[i] = requestSystemRecordOf(record)
+	}
+	out := NewCollection(items)
+	out.Page = &PageInfo{}
+	if next != nil {
+		cursor, err := cursors.Encode(scope, requestSystemCursor{CreatedAt: next.CreatedAt, ID: next.ID})
+		if err != nil {
+			return nil, serviceProblem(err)
+		}
+		out.Page = &PageInfo{NextCursor: cursor, HasMore: true}
+	}
+	return &RequestSystemRecordListOutput{Body: out}, nil
+}
+
+func (reg *Registry) getRequestSystemRecord(ctx context.Context, in *RequestSystemRecordInput) (*RequestSystemRecordOutput, error) {
+	svc, viewer, p := reg.requestSystemViewer(ctx)
+	if p != nil {
+		return nil, p
+	}
+	record, err := svc.Get(ctx, viewer, string(in.ID))
+	if err != nil {
+		return nil, requestSystemProblem(err)
+	}
+	return &RequestSystemRecordOutput{Body: requestSystemRecordOf(record)}, nil
+}
+
+var requestActionKinds = map[string]pluginv1.RequestActionKind{
+	"create":  pluginv1.RequestActionKind_REQUEST_ACTION_KIND_CREATE,
+	"approve": pluginv1.RequestActionKind_REQUEST_ACTION_KIND_APPROVE,
+	"decline": pluginv1.RequestActionKind_REQUEST_ACTION_KIND_DECLINE,
+	"cancel":  pluginv1.RequestActionKind_REQUEST_ACTION_KIND_CANCEL,
+	"retry":   pluginv1.RequestActionKind_REQUEST_ACTION_KIND_RETRY,
+	"other":   pluginv1.RequestActionKind_REQUEST_ACTION_KIND_OTHER,
+}
+
+func (reg *Registry) performRequestAction(ctx context.Context, in *RequestSystemActionInput) (*RequestSystemActionOutput, error) {
+	svc, viewer, p := reg.requestSystemViewer(ctx)
+	if p != nil {
+		return nil, p
+	}
+	body := in.Body
+	switch {
+	case body.SubmissionID == "" && !body.Preview:
+		return nil, validationProblem("body.submission_id", "required", "Send a submission_id unless preview is set.")
+	case body.Kind == "create" && (body.MediaType == "" || body.TMDBID == 0):
+		return nil, validationProblem("body.tmdb_id", "required", "A create names a title with media_type and tmdb_id.")
+	case body.Kind != "create" && body.RecordID == "":
+		return nil, validationProblem("body.record_id", "required", "Name the request.")
+	}
+	action := portal.Action{
+		SubmissionID: body.SubmissionID, ID: body.ActionID, Kind: requestActionKinds[body.Kind], MediaType: body.MediaType, TMDBID: body.TMDBID,
+		RecordID: string(body.RecordID), RecordRevision: body.RecordRevision, Preview: body.Preview,
+		Interactive: body.Interactive == nil || *body.Interactive, Origin: "direct",
+	}
+	for _, season := range body.Seasons {
+		if season < 0 || season > 100_000 {
+			return nil, validationProblem("body.seasons", codeInvalid, "Not a season number.")
+		}
+		action.Seasons = append(action.Seasons, int32(season))
+	}
+	if len(body.Values) > 0 {
+		values, err := structpb.NewStruct(body.Values)
+		if err != nil {
+			return nil, validationProblem("body.values", codeInvalid, "A value is not one a form field can have.")
+		}
+		action.Values = values
+	}
+	viewer.Locale = firstLanguage(in.Language)
+	if body.Vocabulary > 0 {
+		viewer.Vocabulary = uint32(min(body.Vocabulary, requestSystemVocabulary)) //nolint:gosec // small and positive
+	}
+	response, err := svc.Act(ctx, viewer, action)
+	if err != nil {
+		return nil, requestSystemProblem(err)
+	}
+	return &RequestSystemActionOutput{Body: requestActionResultOf(response)}, nil
+}
+
+// firstLanguage is the client's preferred language tag, for a plugin that has
+// texts in several.
+func firstLanguage(header string) string {
+	tag, _, _ := strings.Cut(header, ",")
+	tag, _, _ = strings.Cut(tag, ";")
+	if tag = strings.TrimSpace(tag); len(tag) > 35 || tag == "*" {
+		return ""
+	}
+	return tag
+}
+
+func requestActionResultOf(response *pluginv1.RequestActionResponse) RequestSystemActionResult {
+	switch {
+	case response.GetForm() != nil:
+		form := response.GetForm()
+		out := RequestSystemForm{Title: form.GetTitle(), SubmitLabel: form.GetSubmitLabel(), Fields: []RequestSystemField{}}
+		for _, field := range form.GetFields() {
+			f := RequestSystemField{
+				ID: field.GetId(), Type: field.GetType(), Label: field.GetLabel(), Help: field.GetHelp(), Required: field.GetRequired(), Reloads: field.GetReloads(),
+			}
+			if field.GetDefaultValue() != nil {
+				f.Default = field.GetDefaultValue().AsInterface()
+			}
+			for _, option := range field.GetOptions() {
+				f.Options = append(f.Options, RequestSystemFieldOption{Value: option.GetValue(), Label: option.GetLabel(), DisabledReason: option.GetDisabledReason()})
+			}
+			out.Fields = append(out.Fields, f)
+		}
+		return RequestSystemActionResult{Result: "form", Form: &out}
+	case response.GetInvalid() != nil:
+		return RequestSystemActionResult{Result: "invalid", FieldErrors: response.GetInvalid().GetFieldErrors()}
+	case response.GetRefused() != nil:
+		return RequestSystemActionResult{Result: "refused", Code: response.GetRefused().GetCode(), Message: response.GetRefused().GetMessage()}
+	case response.GetStale() != nil:
+		return RequestSystemActionResult{Result: "stale", RecordID: ID(response.GetStale().GetRecordId())}
+	}
+	out := RequestSystemActionResult{Result: "done", Message: response.GetDone().GetMessage()}
+	for _, id := range response.GetDone().GetRecordIds() {
+		out.RecordIDs = append(out.RecordIDs, ID(id))
+	}
+	return out
+}
+
+// requestWord turns a contract enum into the word clients see.
+func requestWord(value, prefix string) string {
+	word := strings.ToLower(strings.TrimPrefix(value, prefix))
+	if word == "unspecified" {
+		return ""
+	}
+	return word
+}
+
+func requestSystemRecordOf(record *portal.Record) RequestSystemRecord {
+	const phases = "REQUEST_PHASE_"
+	tmdb, _ := strconv.Atoi(record.GetTitle().GetExternalIds()["tmdb"])
+	out := RequestSystemRecord{
+		ID: ID(record.GetId()), Revision: record.GetRevision(), MediaType: record.GetTitle().GetMediaType(), TMDBID: tmdb,
+		Title: record.GetTitle().GetName(), Year: int(record.GetTitle().GetYear()), Phase: requestWord(record.GetPhase().String(), phases),
+		Label: record.GetLabel(), Detail: record.GetDetail(), Reason: record.GetReason(),
+		Approval: requestWord(record.GetApproval().String(), "REQUEST_APPROVAL_"), Mine: record.Mine, Requester: record.Requester, PosterPath: record.PosterPath,
+	}
+	for _, season := range record.GetSeasons() {
+		out.Seasons = append(out.Seasons, int(season))
+	}
+	for _, part := range record.GetParts() {
+		out.Parts = append(out.Parts, RequestSystemPart{
+			Label: part.GetLabel(), Phase: requestWord(part.GetPhase().String(), phases), Detail: part.GetDetail(), Done: part.GetDone(), Total: part.GetTotal(),
+		})
+	}
+	for _, action := range record.GetActions() {
+		out.Actions = append(out.Actions, RequestSystemAction{
+			ID: action.GetId(), Kind: requestWord(action.GetKind().String(), "REQUEST_ACTION_KIND_"), Label: action.GetLabel(),
+			Style: action.GetStyle(), ConfirmText: action.GetConfirmText(), NeedsInput: action.GetNeedsInput(),
+		})
+	}
+	if record.GetCreatedAt() != nil {
+		created, updated := NewInstant(record.GetCreatedAt().AsTime()), NewInstant(record.GetUpdatedAt().AsTime())
+		out.CreatedAt, out.UpdatedAt = &created, &updated
+	}
+	return out
+}

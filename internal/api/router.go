@@ -91,6 +91,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/recommendations"
 	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
 	"github.com/Silo-Server/silo-server/internal/requests/discoverrows"
+	"github.com/Silo-Server/silo-server/internal/requestsystem/assembly"
 	"github.com/Silo-Server/silo-server/internal/s3client"
 	"github.com/Silo-Server/silo-server/internal/scanner"
 	"github.com/Silo-Server/silo-server/internal/scanqueue"
@@ -323,10 +324,12 @@ type Dependencies struct {
 	WatchProviderRegistry   handlers.WatchProviderLister
 	WatchCompletionObserver watchstate.CompletionObserver
 	PluginService           *plugins.Service
-	PluginProvisionStatus   func(context.Context) ([]plugins.ProvisionStatus, error)
-	PluginHTTPProxy         *plugins.HTTPProxy
-	PluginUserConfig        *plugins.UserConfigStore
-	AuthProviders           []auth.RegisteredProvider
+	// RequestSystem lets a plugin run requests. Nil without a plugin host.
+	RequestSystem         *assembly.Assembly
+	PluginProvisionStatus func(context.Context) ([]plugins.ProvisionStatus, error)
+	PluginHTTPProxy       *plugins.HTTPProxy
+	PluginUserConfig      *plugins.UserConfigStore
+	AuthProviders         []auth.RegisteredProvider
 	// AuthProviderSource supplies the auth-plugin sign-in providers, rebuilt
 	// without a restart; OnAuthProvidersChanged rebuilds them on every node
 	// after an auth binding write.
@@ -1026,6 +1029,8 @@ func newChiRouter(deps Dependencies) chi.Router {
 	var catalogSearchService *catalog.CatalogSearchService
 	var webhookSyncHandler *handlers.WebhookSyncHandler
 	var requestSvc *mediarequests.Service
+	// requestFront answers for the built-in system and the active plugin.
+	var requestFront *assembly.Front
 	// watchlistTitles is the one watchlist.Titles every surface shares: the
 	// v2 title operations, promotion on library watchlist reads, the title
 	// detail's repair observer and the profile purge.
@@ -1229,6 +1234,10 @@ func newChiRouter(deps Dependencies) chi.Router {
 		}
 		if viewerResolver != nil {
 			requestSvc.SetEntitlementResolver(scopeEntitlementResolver{resolver: viewerResolver})
+		}
+		if deps.RequestSystem != nil {
+			front := deps.RequestSystem.Front(requestSvc)
+			requestFront = &front
 		}
 		// Request lifecycle notifications (submitted / approved / declined):
 		// server-channel broadcasts plus personal deliveries to the requester
@@ -2463,6 +2472,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 		}
 		if requestSvc != nil {
 			sectionFetcher.RequestedTitles = requestSvc
+		}
+		if requestFront != nil {
+			sectionFetcher.RequestedTitles = requestFront.Requests
 		}
 		sectionFetcher.CollectionRepo = catalog.NewLibraryCollectionRepository(deps.DB)
 		sectionFetcher.NextUpRepo = catalog.NewNextUpRepository(deps.DB, deps.UserStoreProvider)
@@ -3704,9 +3716,23 @@ func newChiRouter(deps Dependencies) chi.Router {
 			if watchSync, ok := deps.WatchProviderService.(interface {
 				SetWatchlistTitles(watchsync.WatchlistTitles)
 			}); ok {
-				watchSync.SetWatchlistTitles(watchlistTitles.WatchSync(watchlistSyncRequests{requests: requestSvc}))
+				syncRequests := watchlistSyncRequests{requests: requestSvc}
+				if requestFront != nil {
+					syncRequests.requests = requestFront.Requests
+				}
+				watchSync.SetWatchlistTitles(watchlistTitles.WatchSync(syncRequests))
 			}
 		}
+	}
+	if requestFront != nil {
+		v2deps.Requests = requestFront.Requests
+		v2deps.RequestLifecycle = requestFront.Requests
+		if v2deps.WatchlistRequests != nil {
+			v2deps.WatchlistRequests = requestFront.Requests
+		}
+		v2deps.RequestSystem = requestFront.Portal
+		v2deps.RequestSystemSettings = deps.RequestSystem.Settings()
+		v2deps.RequestPermissions = deps.RequestSystem.Permissions()
 	}
 	if collectionHandler != nil {
 		v2deps.PersonalCollections = collectionHandler

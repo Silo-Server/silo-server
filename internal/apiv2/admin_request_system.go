@@ -1,0 +1,145 @@
+package apiv2
+
+import (
+	"context"
+	"errors"
+	"net/http"
+
+	"github.com/Silo-Server/silo-server/internal/requestsystem"
+	"github.com/Silo-Server/silo-server/internal/requestsystem/portal"
+)
+
+// RequestSystemSettingsService is the slice of *portal.Manager the operations
+// use.
+type RequestSystemSettingsService interface {
+	Settings(ctx context.Context) (*portal.Settings, error)
+	Available(ctx context.Context) ([]portal.Available, error)
+	Active(ctx context.Context) (*portal.System, error)
+	Update(ctx context.Context, active *requestsystem.Owner, shareEmail bool, expected int64) (*portal.Settings, error)
+}
+
+// AdminRequestSystemRef names a request system by its plugin, which survives a
+// reinstall.
+type AdminRequestSystemRef struct {
+	PluginID     string `json:"plugin_id" minLength:"1" maxLength:"255" example:"silo.requests"`
+	CapabilityID string `json:"capability_id" minLength:"1" maxLength:"255" example:"requests"`
+}
+
+type AdminRequestSystemOption struct {
+	AdminRequestSystemRef
+	InstallationID     ID     `json:"installation_id"`
+	Name               string `json:"name"`
+	Description        string `json:"description"`
+	UsesRequesterEmail bool   `json:"uses_requester_email" doc:"The plugin matches people to accounts on another service by email address, once share_requester_email allows it"`
+}
+
+type AdminRequestSystem struct {
+	Active              *AdminRequestSystemRef     `json:"active" doc:"The plugin that runs requests; null while the built-in request system does"`
+	ShareRequesterEmail bool                       `json:"share_requester_email" doc:"The active plugin sees requesters' email addresses, if it asks for them"`
+	Ready               bool                       `json:"ready" doc:"The active plugin can take requests"`
+	Problem             string                     `json:"problem,omitempty" doc:"What keeps the active plugin from taking requests"`
+	Available           []AdminRequestSystemOption `json:"available" doc:"Installed plugins that can run requests"`
+}
+
+type AdminRequestSystemOutput struct {
+	ETag string `header:"ETag"`
+	Body AdminRequestSystem
+}
+
+type AdminRequestSystemInput struct {
+	IfMatch     string `header:"If-Match"`
+	IfNoneMatch string `header:"If-None-Match"`
+	Body        struct {
+		Active              *AdminRequestSystemRef `json:"active" doc:"null returns to the built-in request system. Requests made so far stay with the system that has them"`
+		ShareRequesterEmail bool                   `json:"share_requester_email"`
+	}
+}
+
+func registerAdminRequestSystem(reg *Registry) {
+	op := func(method, id, summary string) Operation {
+		o := Operation{Operation: humaOp(method, Prefix+"/admin/request-system", id, "admin", summary), Class: ClassActingAdmin, ServiceBacked: true}
+		if method != http.MethodGet {
+			o.DemoRestricted, o.Guarded, o.RetrySafety = true, true, RetrySafetyNaturalIdempotent
+		}
+		return o
+	}
+	Register(reg, op(http.MethodGet, "getAdminRequestSystem", "Get which request system runs, and the ones that could."), reg.getAdminRequestSystem)
+	Register(reg, op(http.MethodPut, "updateAdminRequestSystem", "Choose the request system. A plugin has to answer before it can be chosen."), reg.updateAdminRequestSystem)
+}
+
+func (reg *Registry) requestSystemSettings() (RequestSystemSettingsService, *Problem) {
+	if reg.deps.RequestSystemSettings == nil {
+		return nil, unavailable("request_system")
+	}
+	return reg.deps.RequestSystemSettings, nil
+}
+
+func requestSystemSettingsTag(revision int64) EntityTag {
+	return RenderETag("request-system", "server", revision)
+}
+
+func (reg *Registry) getAdminRequestSystem(ctx context.Context, _ *struct{}) (*AdminRequestSystemOutput, error) {
+	svc, p := reg.requestSystemSettings()
+	if p != nil {
+		return nil, p
+	}
+	settings, err := svc.Settings(ctx)
+	if err != nil {
+		return nil, serviceProblem(err)
+	}
+	return adminRequestSystemOf(ctx, svc, settings)
+}
+
+func adminRequestSystemOf(ctx context.Context, svc RequestSystemSettingsService, settings *portal.Settings) (*AdminRequestSystemOutput, error) {
+	available, err := svc.Available(ctx)
+	if err != nil {
+		return nil, serviceProblem(err)
+	}
+	body := AdminRequestSystem{ShareRequesterEmail: settings.ShareEmail, Available: []AdminRequestSystemOption{}}
+	if settings.Active != nil {
+		body.Active = &AdminRequestSystemRef{PluginID: settings.Active.PluginID, CapabilityID: settings.Active.CapabilityID}
+		system, err := svc.Active(ctx)
+		if err != nil {
+			return nil, serviceProblem(err)
+		}
+		if system != nil {
+			body.Ready, body.Problem = system.Ready, system.Problem
+		}
+	}
+	for _, system := range available {
+		body.Available = append(body.Available, AdminRequestSystemOption{
+			AdminRequestSystemRef: AdminRequestSystemRef{PluginID: system.PluginID, CapabilityID: system.CapabilityID},
+			InstallationID:        IDFromInt(int64(system.InstallationID)), Name: system.DisplayName, Description: system.Description,
+			UsesRequesterEmail: system.UsesRequesterEmail,
+		})
+	}
+	return &AdminRequestSystemOutput{ETag: requestSystemSettingsTag(settings.Revision).String(), Body: body}, nil
+}
+
+func (reg *Registry) updateAdminRequestSystem(ctx context.Context, in *AdminRequestSystemInput) (*AdminRequestSystemOutput, error) {
+	svc, p := reg.requestSystemSettings()
+	if p != nil {
+		return nil, p
+	}
+	current, err := svc.Settings(ctx)
+	if err != nil {
+		return nil, serviceProblem(err)
+	}
+	if p := EvaluateGuardedPreconditions(in.IfMatch, in.IfNoneMatch, requestSystemSettingsTag(current.Revision)); p != nil {
+		return nil, p
+	}
+	var active *requestsystem.Owner
+	if in.Body.Active != nil {
+		active = &requestsystem.Owner{PluginID: in.Body.Active.PluginID, CapabilityID: in.Body.Active.CapabilityID}
+	}
+	settings, err := svc.Update(ctx, active, in.Body.ShareRequesterEmail, current.Revision)
+	switch {
+	case errors.Is(err, portal.ErrStaleSettings):
+		return nil, NewProblem(TypePreconditionFailed, "The request system settings changed since they were read.")
+	case errors.Is(err, portal.ErrUnavailable):
+		return nil, NewProblem(TypeDependencyUnavailable, "The plugin is not installed, is turned off or did not answer. Nothing was changed.")
+	case err != nil:
+		return nil, serviceProblem(err)
+	}
+	return adminRequestSystemOf(ctx, svc, settings)
+}
