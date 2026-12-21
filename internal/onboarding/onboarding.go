@@ -108,17 +108,18 @@ type StepLink struct {
 type SettingSpec struct {
 	Target  string          `json:"target"`
 	Key     string          `json:"key"`
-	Control string          `json:"control"` // "segmented" | "toggle" | "select"
+	Control string          `json:"control" doc:"segmented, select or toggle; the compact sheet also uses language. A toggle switches between its two options, off first and on second. A language control picks from the settings manifest's option set named by option_set, plus an unset choice named by unset_label"` // "segmented" | "toggle" | "select" | "language"
 	Options []SettingOption `json:"options,omitempty"`
 	Default string          `json:"default,omitempty"`
 	// Label annotates toggle controls.
 	Label string `json:"label,omitempty"`
 	// Value is the profile's current choice, sent on the compact sheet.
-	Value string `json:"value,omitempty"`
-	// Max is, on the compact sheet's quality spec, the highest quality this
-	// profile may play (its max_playback_quality limit); absent when there
-	// is no limit. Value may be above it: a stored choice outlives a limit.
-	Max string `json:"max,omitempty" doc:"Compact sheet, quality only: the highest quality this profile may play (an administrator's limit). Absent when there is no limit. value may be above it, because a stored choice is kept for when the limit is lifted; a client shows options above max as unavailable."`
+	Value string `json:"value,omitempty" doc:"Compact sheet: the profile's current choice. Absent on a language control means unset (its unset_label choice). On a toggle, any value other than its second option shows as off"`
+	// OptionSet names the settings manifest option set a language control
+	// picks from.
+	OptionSet string `json:"option_set,omitempty" doc:"Compact sheet, language controls: the settings manifest option set (suggested_options) to offer, such as playback_audio_languages"`
+	// UnsetLabel names a language control's unset choice.
+	UnsetLabel string `json:"unset_label,omitempty" doc:"Compact sheet, language controls: the English name of the unset choice (Original language for audio, None for subtitles). Clients show their own translation; writing it clears the profile's value (null)"`
 	// DeviceOverride is true, on the compact sheet, when the requesting
 	// device keeps its own value for the key, which a profile-wide choice
 	// doesn't change; absent otherwise.

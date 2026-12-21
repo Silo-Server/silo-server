@@ -2,60 +2,100 @@ package apiv2
 
 import (
 	"context"
-	"encoding/json"
+	"errors"
 	"net/http"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/onboarding"
-	"github.com/Silo-Server/silo-server/internal/settingscontract"
 )
 
-// cappedPlaybackSettings resolves a profile that stored 4K under a 1080p
-// limit: the effective quality is capped, the stored one reported beside it.
-type cappedPlaybackSettings struct{ SettingValuesService }
-
-func (cappedPlaybackSettings) ResolveEffectiveSettings(_ context.Context, _ int, q handlers.EffectiveSettingsQuery) ([]handlers.EffectiveSettingValueView, error) {
-	var out []handlers.EffectiveSettingValueView
-	for _, key := range q.Keys {
-		view := handlers.EffectiveSettingValueView{Key: key, Value: json.RawMessage(`"always"`), Source: "profile"}
-		if key == "playback.preferred_quality" {
-			view.Value = json.RawMessage(`"1080p"`)
-			view.StoredValue = json.RawMessage(`"2160p"`)
-			view.Constrained = true
-			view.ConstrainedBy = &settingscontract.Constraint{PolicyInput: "max_playback_quality", Constraint: settingscontract.ConstraintCeiling}
-			view.PermittedValues = []json.RawMessage{json.RawMessage(`"auto"`), json.RawMessage(`"720p"`), json.RawMessage(`"1080p"`)}
-		}
-		out = append(out, view)
-	}
-	return out, nil
+// skipMarkers answers whether the server has intro and recap markers.
+type skipMarkers struct {
+	intro, recap bool
+	err          error
 }
 
-// A limit doesn't change the profile's choice: the sheet shows the stored
-// 4K, so keeping it writes nothing, and names the limit as max.
-func TestOnboardingCompactFlowShowsAStoredQualityAndItsLimit(t *testing.T) {
-	store := newScopedSectionStore(t, "p-owner")
+func (m skipMarkers) SkipMarkersPresent(context.Context) (bool, bool, error) {
+	return m.intro, m.recap, m.err
+}
+
+// recordingPlaybackSettings resolves the effective playback settings and
+// records every key the sheet asked for.
+type recordingPlaybackSettings struct {
+	effectivePlaybackSettings
+	mu    *sync.Mutex
+	asked *[]string
+}
+
+func (r recordingPlaybackSettings) ResolveEffectiveSettings(ctx context.Context, userID int, q handlers.EffectiveSettingsQuery) ([]handlers.EffectiveSettingValueView, error) {
+	r.mu.Lock()
+	*r.asked = append(*r.asked, q.Keys...)
+	r.mu.Unlock()
+	return r.effectivePlaybackSettings.ResolveEffectiveSettings(ctx, userID, q)
+}
+
+// The introduction never asks about quality: the sheet doesn't read it, show
+// it or mention it, on any surface.
+func TestOnboardingCompactFlowNeverReadsQuality(t *testing.T) {
+	var mu sync.Mutex
+	var asked []string
 	deps := parityDeps(false)
-	deps.Onboarding = handlers.NewOnboardingHandler(scopedSectionStores{store}, onboarding.Gates{}, noInvitationTour{})
-	deps.SettingValues = cappedPlaybackSettings{}
+	deps.Onboarding = handlers.NewOnboardingHandler(scopedSectionStores{newScopedSectionStore(t, "p-owner")}, onboarding.Gates{}, noInvitationTour{})
+	deps.SettingValues = recordingPlaybackSettings{mu: &mu, asked: &asked}
+	deps.OnboardingSkipMarkers = skipMarkers{intro: true, recap: true}
 	h := newTestHandler(t, deps)
-	rec := do(t, h, http.MethodGet, Prefix+"/onboarding/flow?surface=web&format=compact", "", with(bearer(memberToken), "X-Profile-Id", "p-owner"))
-	flow := decodeOnboarding[onboarding.Flow](t, rec.Code, rec.Body.Bytes())
-	quality, subtitles := flow.Steps[0].Settings[0], flow.Steps[0].Settings[1]
-	if quality.Value != "2160p" || quality.Max != "1080p" {
-		t.Errorf("quality = %+v, want the stored 2160p with max 1080p", quality)
+	for _, surface := range []string{"web", "phone", "tv"} {
+		rec := do(t, h, http.MethodGet, Prefix+"/onboarding/flow?surface="+surface+"&format=compact", "",
+			with(with(bearer(memberToken), "X-Profile-Id", "p-owner"), "X-Silo-Device-Id", "phone-1"))
+		if rec.Code != http.StatusOK || strings.Contains(strings.ToLower(rec.Body.String()), "quality") {
+			t.Errorf("%s compact flow = %d %s, want 200 with no quality", surface, rec.Code, rec.Body.String())
+		}
 	}
-	if subtitles.Value != "always" || subtitles.Max != "" {
-		t.Errorf("subtitles = %+v, want always and no max", subtitles)
+	if slices.Contains(asked, "playback.preferred_quality") || len(asked) == 0 {
+		t.Errorf("the sheet read %v, want the How you watch keys and never quality", asked)
 	}
-	// Without a limit, max is left out.
-	plain := newScopedSectionStore(t, "p-plain")
-	deps.Onboarding = handlers.NewOnboardingHandler(scopedSectionStores{plain}, onboarding.Gates{}, noInvitationTour{})
-	deps.SettingValues = effectivePlaybackSettings{}
-	rec = do(t, newTestHandler(t, deps), http.MethodGet, Prefix+"/onboarding/flow?surface=web&format=compact", "", with(bearer(memberToken), "X-Profile-Id", "p-plain"))
-	if strings.Contains(rec.Body.String(), `"max"`) {
-		t.Errorf("uncapped sheet = %s, want no max", rec.Body.String())
+}
+
+// The skip choices follow the server's markers, read through the real
+// handler. A failed marker check leaves them out without failing the sheet.
+func TestOnboardingCompactFlowOffersSkipsWithMarkers(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		markers OnboardingSkipMarkers
+		want    []string
+	}{
+		{"no marker service", nil, nil},
+		{"no markers", skipMarkers{}, nil},
+		{"intros only", skipMarkers{intro: true}, []string{"playback.intro_skip_mode"}},
+		{"both", skipMarkers{intro: true, recap: true}, []string{"playback.intro_skip_mode", "playback.auto_skip_recap"}},
+		{"check failed", skipMarkers{intro: true, recap: true, err: errors.New("database down")}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			deps := parityDeps(false)
+			deps.Onboarding = handlers.NewOnboardingHandler(scopedSectionStores{newScopedSectionStore(t, "p-owner")}, onboarding.Gates{}, noInvitationTour{})
+			deps.SettingValues = effectivePlaybackSettings{}
+			deps.OnboardingSkipMarkers = tc.markers
+			rec := do(t, newTestHandler(t, deps), http.MethodGet, Prefix+"/onboarding/flow?surface=web&format=compact", "", with(bearer(memberToken), "X-Profile-Id", "p-owner"))
+			flow := decodeOnboarding[onboarding.Flow](t, rec.Code, rec.Body.Bytes())
+			settings := flow.Steps[0].Settings
+			var skips []string
+			for _, spec := range settings[3:] {
+				skips = append(skips, spec.Key)
+			}
+			if !slices.Equal(skips, tc.want) {
+				t.Errorf("skip settings = %v, want %v", skips, tc.want)
+			}
+			for _, spec := range settings[3:] {
+				want := map[string]string{"playback.intro_skip_mode": "always", "playback.auto_skip_recap": "false"}[spec.Key]
+				if spec.Value != want {
+					t.Errorf("%s = %q, want %q", spec.Key, spec.Value, want)
+				}
+			}
+		})
 	}
 }
 

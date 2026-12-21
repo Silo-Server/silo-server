@@ -159,6 +159,7 @@ type Dependencies struct {
 	AutoscanDelivery               AutoscanDeliveryService
 	Onboarding                     OnboardingService
 	OnboardingWatchHistory         OnboardingWatchHistory
+	OnboardingSkipMarkers          OnboardingSkipMarkers
 	DownloadCreation               DownloadCreationService
 	AdminJellyfinCompatStatus      AdminJellyfinCompatStatusService
 	AdminSettingRead               AdminSettingReadService

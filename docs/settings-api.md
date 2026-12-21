@@ -707,18 +707,32 @@ returns the same envelope (`version`, `tour_id` `core-2026-07`) with one step of
 kind `sheet` and ID `introduction`. Without `format` the multi-step tour is
 unchanged. On `web` and `phone` the sheet carries:
 
-- `settings`: two `setting`-target specs for the canonical keys playback reads,
-  `playback.preferred_quality` (`auto`, `720p`, `1080p`, `2160p`) and
-  `playback.subtitle_mode` (`auto`, `always`, `off`). Each `value` is the
-  profile-wide value (the profile's own, else the administrator's default),
-  the scope the sheet writes, so what it shows is what a choice changes; a
-  value the sheet doesn't offer, such as `480p`, is added to that spec's
-  options. The quality `value` is the stored choice even when an
-  administrator's limit (`max_playback_quality`) caps it, so keeping it writes
-  nothing and the choice takes effect when the limit is lifted. The quality
-  spec then carries `max`, the highest quality the profile may play (for
-  example `"1080p"`), and a client shows the options above it as unavailable;
-  `max` is absent when there is no limit. A spec carries `device_override: true` when the request's
+- `settings`: the **How you watch** choices, as `setting`-target specs for the
+  canonical keys playback reads, in this order:
+  - `playback.audio_language`, control `language`: a language picker over the
+    settings manifest's option set named by `option_set`
+    (`playback_audio_languages`), plus the unset choice `unset_label`
+    (`Original language`).
+  - `playback.subtitle_mode`, control `select` (`auto`, `always`, `off`).
+  - `playback.subtitle_language`, control `language` over
+    `playback_subtitle_languages`, unset choice `None`.
+  - `playback.intro_skip_mode`, control `toggle` labelled `Skip intros`, only
+    when the server has intro markers. Off is `ask`, on is `always`. It
+    replaces the deprecated `playback.auto_skip_intro`.
+  - `playback.auto_skip_recap`, control `toggle` labelled `Skip recaps`
+    (`false`, `true`), only when the server has recap markers.
+
+  A toggle's `options` are off then on. Any other value, such as intro skip
+  `never`, shows as off and is kept unless the person turns the toggle on. A
+  language's `value` is absent when it is unset: show the unset choice and write
+  `null` to choose it. `unset_label` is English; clients show their own
+  translation. Each `value` is the profile-wide value (the profile's own, else
+  the administrator's default), the scope the sheet writes, so what it shows is
+  what a choice changes. An `x-silo-original` audio language reads as unset. A
+  subtitle mode the sheet doesn't offer is added to that spec's options. The
+  introduction never shows, prefills or mentions quality, on any surface:
+  `playback.preferred_quality` stays in Settings, so nobody is nudged off Auto.
+  A spec carries `device_override: true` when the request's
   `X-Silo-Device-Id` names a device with its own value for that key: a
   profile-wide choice won't change what plays there, and a client says so
   (the web links to Settings → Your Devices). The header changes only that
@@ -731,11 +745,10 @@ unchanged. On `web` and `phone` the sheet carries:
   characters of the ID, 120 of the name and 40 of the platform, and never
   refuses a longer one. If the profile's values can't be read, the sheet is
   served without `settings` and the server logs a warning: a client shows no
-  playback step and writes nothing for it, rather than write defaults over the
-  stored values. Clients write a choice with `PUT /settings/values/{key}` at profile
-  scope, which leaves `playback.max_bitrate_kbps` as it is. The legacy
-  `quality_preference` profile column isn't what playback reads, so the sheet
-  doesn't use it.
+  How you watch step and writes nothing for it, rather than write defaults over
+  the stored values. A failed marker check leaves the two toggles out the same
+  way. Clients write a choice with `PUT /settings/values/{key}` at profile
+  scope, and only the choices that changed.
 - `actions`: a list, possibly empty, of `{id, route?}`, in the order the
   introduction shows them (see Steps below). `watch_history` is present only
   when history import offers it to the profile; this server doesn't offer it
@@ -763,7 +776,7 @@ Clients take the server name from branding and the profile name from the session
 ##### Steps (phone and web)
 
 Phone and web show the introduction as up to three steps, in this order:
-1. Playback settings: the sheet's `settings`.
+1. How you watch: the sheet's `settings`.
 2. Bring your watch history: `watch_history` in `actions`.
 3. Pick favorites: `favorites` in `actions`.
 
@@ -804,7 +817,7 @@ done but has a `last_step` left the introduction unfinished; the web then offers
 a "Finish setting up" card on Home instead of showing the sheet again, even
 when the first step was answered. An explicit Skip is done and gets no card.
 
-With both choices at the values read, there is
+With every choice at the value read, there is
 nothing to save: Start watching writes progress `completed` and then
 `playback_preferences` `answered` as a best effort, so a failed task write
 can't hold it up. With something to save, Start watching runs in an order
@@ -836,7 +849,7 @@ stored task. IDs:
 
 | ID | Meaning |
 |---|---|
-| `playback_preferences` | Quality and subtitles. Phone and web answer it from the sheet; a TV writes `deferred` with `surface: "tv"`, and phone or web then asks once on its next Home. |
+| `playback_preferences` | How you watch: audio language, subtitles, and skipping intros and recaps. Phone and web answer it from the sheet; a TV writes `deferred` with `surface: "tv"`, and phone or web then asks once on its next Home. |
 | `favorites` | The favorites picker. |
 | `watch_history` | Bringing watch history from another app. |
 | `get_app` | Getting a native app. |

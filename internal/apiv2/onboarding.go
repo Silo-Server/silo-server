@@ -6,14 +6,15 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
+	"github.com/Silo-Server/silo-server/internal/mediatrack"
 	"github.com/Silo-Server/silo-server/internal/onboarding"
 	"github.com/Silo-Server/silo-server/internal/settingscontract"
-	"github.com/Silo-Server/silo-server/internal/settingskeys"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -34,6 +35,13 @@ type OnboardingService interface {
 // offered history import.
 type OnboardingWatchHistory interface {
 	OnboardingWatchHistoryOffer(ctx context.Context, userID int, profileID string) (route string, offered bool)
+}
+
+// OnboardingSkipMarkers says whether the server has intro and recap markers,
+// so the compact introduction offers to skip them. Without it (nil) neither
+// skip choice is offered.
+type OnboardingSkipMarkers interface {
+	SkipMarkersPresent(ctx context.Context) (intro, recap bool, err error)
 }
 
 type OnboardingFlowInput struct {
@@ -297,6 +305,16 @@ func (reg *Registry) compactOnboardingFlow(ctx context.Context, in *OnboardingFl
 			return history.OnboardingWatchHistoryOffer(ctx, userID, profileID)
 		}
 	}
+	if markers := reg.deps.OnboardingSkipMarkers; markers != nil {
+		offers.SkipMarkers = func(ctx context.Context) (bool, bool) {
+			intro, recap, err := markers.SkipMarkersPresent(ctx)
+			if err != nil {
+				slog.WarnContext(ctx, "onboarding: leaving the skip choices out of the compact sheet; checking for intro and recap markers failed", "component", "apiv2", "error", err)
+				return false, false
+			}
+			return intro, recap
+		}
+	}
 	flow, err := reg.deps.Onboarding.ReadCompactOnboardingFlow(ctx, claimsFrom(ctx).UserID, profileFrom(ctx), in.Surface, prefs, offers)
 	if err != nil {
 		return nil, serviceProblem(err)
@@ -304,59 +322,61 @@ func (reg *Registry) compactOnboardingFlow(ctx context.Context, in *OnboardingFl
 	return &OnboardingFlowOutput{Body: flow}, nil
 }
 
-// onboardingPreferences resolves the active profile's quality limit and
-// subtitle mode for the compact sheet. The values are profile-wide (the
-// profile's own, else the administrator's default), the scope the sheet
-// writes, so what it shows is what a choice changes. A quality the profile's
-// limit caps shows as stored, with the limit as Max, so keeping it writes
-// nothing and the sheet can say why higher options are unavailable. When the
-// request names its device, a second read marks each key this device
-// overrides, because a profile-wide choice won't change what plays here.
-// When the values can't be read, or there is no settings service, they are
-// Unavailable: the sheet leaves its settings out rather than show defaults a
-// client could write over the stored values.
+// onboardingPreferences resolves the active profile's How you watch choices
+// for the compact sheet: audio language, subtitle mode and language, and the
+// intro and recap skip settings. Quality is never read: the introduction
+// doesn't ask about it. The values are profile-wide (the profile's own, else
+// the administrator's default), the scope the sheet writes, so what it shows
+// is what a choice changes. When the request names its device, a second read
+// marks each key this device overrides, because a profile-wide choice won't
+// change what plays here. When the values can't be read, or there is no
+// settings service, they are Unavailable: the sheet leaves its settings out
+// rather than show defaults a client could write over the stored values.
 func (reg *Registry) onboardingPreferences(ctx context.Context, device handlers.DeviceMetadata) onboarding.CompactPreferences {
 	unavailable := onboarding.CompactPreferences{Unavailable: true}
 	if reg.deps.SettingValues == nil {
 		return unavailable
 	}
-	keys := []string{settingskeys.PlaybackPreferredQuality, settingskeys.PlaybackSubtitleMode}
+	var prefs onboarding.CompactPreferences
+	fields := map[string]*onboarding.CompactPreference{
+		onboarding.SettingAudioLanguage:    &prefs.AudioLanguage,
+		onboarding.SettingSubtitleMode:     &prefs.SubtitleMode,
+		onboarding.SettingSubtitleLanguage: &prefs.SubtitleLanguage,
+		onboarding.SettingIntroSkip:        &prefs.IntroSkip,
+		onboarding.SettingRecapSkip:        &prefs.RecapSkip,
+	}
+	keys := make([]string, 0, len(fields))
+	for key := range fields {
+		keys = append(keys, key)
+	}
+	slices.Sort(keys)
 	views, err := reg.deps.SettingValues.ResolveEffectiveSettings(ctx, claimsFrom(ctx).UserID, handlers.EffectiveSettingsQuery{
 		Keys: keys, ActiveProfileID: profileFrom(ctx), ProfileOnly: true,
 	})
 	if err != nil {
-		// Home still gets the introduction, without its playback step.
-		slog.WarnContext(ctx, "onboarding: leaving the playback step out of the compact sheet; resolving the profile's playback settings failed", "component", "apiv2", "user_id", claimsFrom(ctx).UserID, "profile_id", profileFrom(ctx), "error", err)
+		// Home still gets the introduction, without its How you watch step.
+		slog.WarnContext(ctx, "onboarding: leaving the How you watch step out of the compact sheet; resolving the profile's playback settings failed", "component", "apiv2", "user_id", claimsFrom(ctx).UserID, "profile_id", profileFrom(ctx), "error", err)
 		return unavailable
 	}
-	var prefs onboarding.CompactPreferences
 	read := map[string]bool{}
 	for _, view := range views {
-		pref := &prefs.SubtitleMode
-		switch view.Key {
-		case keys[0]:
-			pref = &prefs.Quality
-		case keys[1]:
-		default:
+		pref, ok := fields[view.Key]
+		if !ok {
 			continue
 		}
-		// The stored choice, which a limit reports beside the capped value.
-		raw := view.Value
-		if len(view.StoredValue) > 0 {
-			raw = view.StoredValue
-		}
-		var value string
-		if json.Unmarshal(raw, &value) != nil {
+		value, ok := compactSettingValue(view.Value)
+		if !ok {
 			continue
+		}
+		// An original-language alias is the unset Original language choice.
+		if view.Key == onboarding.SettingAudioLanguage && mediatrack.IsOriginalLanguagePreference(value) {
+			value = ""
 		}
 		pref.Value = value
-		if view.Key == keys[0] {
-			pref.Max = qualityCeiling(view)
-		}
 		read[view.Key] = true
 	}
-	if !read[keys[0]] || !read[keys[1]] {
-		slog.WarnContext(ctx, "onboarding: leaving the playback step out of the compact sheet; a playback setting had no readable value", "component", "apiv2", "user_id", claimsFrom(ctx).UserID, "profile_id", profileFrom(ctx))
+	if len(read) != len(fields) {
+		slog.WarnContext(ctx, "onboarding: leaving the How you watch step out of the compact sheet; a playback setting had no readable value", "component", "apiv2", "user_id", claimsFrom(ctx).UserID, "profile_id", profileFrom(ctx))
 		return unavailable
 	}
 	if device.DeviceID == "" {
@@ -370,34 +390,33 @@ func (reg *Registry) onboardingPreferences(ctx context.Context, device handlers.
 		return prefs
 	}
 	for _, view := range here {
-		if view.Source != string(settingscontract.ScopeProfileDevice) {
-			continue
-		}
-		switch view.Key {
-		case keys[0]:
-			prefs.Quality.DeviceOverride = true
-		case keys[1]:
-			prefs.SubtitleMode.DeviceOverride = true
+		if pref, ok := fields[view.Key]; ok && view.Source == string(settingscontract.ScopeProfileDevice) {
+			pref.DeviceOverride = true
 		}
 	}
 	return prefs
 }
 
-// qualityCeiling is the highest quality a limit lets the profile play, from
-// the permitted values the resolution reports (in the setting's own order),
-// or "" when no ceiling applies.
-func qualityCeiling(view handlers.EffectiveSettingValueView) string {
-	if view.ConstrainedBy == nil || view.ConstrainedBy.Constraint != settingscontract.ConstraintCeiling {
-		return ""
+// compactSettingValue spells a resolved setting value as the sheet sends it:
+// a string as itself, a boolean as "true" or "false", and null (an unset
+// language) as "". Anything else isn't readable.
+func compactSettingValue(raw json.RawMessage) (string, bool) {
+	if len(raw) == 0 {
+		return "", true
 	}
-	ceiling := ""
-	for _, raw := range view.PermittedValues {
-		var value string
-		if json.Unmarshal(raw, &value) == nil && value != "auto" {
-			ceiling = value
-		}
+	var value any
+	if json.Unmarshal(raw, &value) != nil {
+		return "", false
 	}
-	return ceiling
+	switch v := value.(type) {
+	case nil:
+		return "", true
+	case string:
+		return v, true
+	case bool:
+		return strconv.FormatBool(v), true
+	}
+	return "", false
 }
 
 // onboardingHasTitles reports whether the active profile can see a title to

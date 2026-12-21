@@ -1160,6 +1160,9 @@
 ./internal/intromarkers TestChapterFallbackAfterProbePostgres
 ./internal/intromarkers TestChapterCopyAfterSourceCorrectionPostgres
 
+# The introduction offers to skip intros and recaps only when markers exist.
+./internal/intromarkers TestSkipMarkerPresenceFindsMarkersPostgres
+
 # Credits tail failures replace legacy metadata verdicts and back off.
 ./internal/intromarkers TestMovieTailFailureReplacesMetadataUnusableRowPostgres
 ./internal/mediaartifact TestArtifactFailureReplacesListedUnusableDetailsPostgres

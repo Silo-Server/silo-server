@@ -145088,7 +145088,7 @@
   "web.onboarding.finishSetup.body": [
     {
       "type": 0,
-      "value": "\u200F\u202EChoose your quality and subtitles once, and they follow you to every screen.\u202C"
+      "value": "\u200F\u202EChoose your languages and subtitles once, and they follow you to every screen.\u202C"
     }
   ],
   "web.onboarding.finishSetup.dismiss": [
@@ -145151,6 +145151,12 @@
       "value": "\u200F\u202EWho's watching?\u202C"
     }
   ],
+  "web.onboarding.sheet.audioLanguageLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAudio language\u202C"
+    }
+  ],
   "web.onboarding.sheet.deviceOverride": [
     {
       "type": 0,
@@ -145183,6 +145189,12 @@
       "value": "\u200F\u202EPick a few favorites\u202C"
     }
   ],
+  "web.onboarding.sheet.howYouWatch": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHow you watch\u202C"
+    }
+  ],
   "web.onboarding.sheet.intro": [
     {
       "type": 0,
@@ -145207,32 +145219,6 @@
       "value": "\u200F\u202EPick favorites\u202C"
     }
   ],
-  "web.onboarding.sheet.qualityAuto": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EAuto\u202C"
-    }
-  ],
-  "web.onboarding.sheet.qualityLabel": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EQuality limit\u202C"
-    }
-  ],
-  "web.onboarding.sheet.qualityMax": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EThis profile can play up to \u202C"
-    },
-    {
-      "type": 1,
-      "value": "quality"
-    },
-    {
-      "type": 0,
-      "value": "\u202E.\u202C"
-    }
-  ],
   "web.onboarding.sheet.reload": [
     {
       "type": 0,
@@ -145251,30 +145237,34 @@
       "value": "\u200F\u202ESkip\u202C"
     }
   ],
+  "web.onboarding.sheet.skipIntros": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESkip intros automatically\u202C"
+    }
+  ],
+  "web.onboarding.sheet.skipLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESkip intros and recaps\u202C"
+    }
+  ],
+  "web.onboarding.sheet.skipRecaps": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESkip recaps automatically\u202C"
+    }
+  ],
   "web.onboarding.sheet.start": [
     {
       "type": 0,
       "value": "\u200F\u202EStart watching\u202C"
     }
   ],
-  "web.onboarding.sheet.subtitleLanguageHint": [
+  "web.onboarding.sheet.subtitleLanguageLabel": [
     {
       "type": 0,
-      "value": "\u200F\u202ESilo turns subtitles on in your subtitle language. Choose one in \u202C"
-    },
-    {
-      "type": 8,
-      "value": "link",
-      "children": [
-        {
-          "type": 0,
-          "value": "\u202ELanguage & Subtitles\u202C"
-        }
-      ]
-    },
-    {
-      "type": 0,
-      "value": "\u202E.\u202C"
+      "value": "\u200F\u202ESubtitle language\u202C"
     }
   ],
   "web.onboarding.sheet.subtitles.always": [
@@ -157098,7 +157088,7 @@
   "web.settings.gettingStarted.playback.description": [
     {
       "type": 0,
-      "value": "\u200F\u202EQuality, subtitles and the rest of how Silo plays things.\u202C"
+      "value": "\u200F\u202ELanguages, subtitles and the rest of how Silo plays things.\u202C"
     }
   ],
   "web.settings.gettingStarted.playback.open": [

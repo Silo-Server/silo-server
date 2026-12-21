@@ -44256,15 +44256,19 @@ export interface components {
       series_id?: string;
     };
     SettingSpec: {
+      /** @description segmented, select or toggle; the compact sheet also uses language. A toggle switches between its two options, off first and on second. A language control picks from the settings manifest's option set named by option_set, plus an unset choice named by unset_label */
       control: string;
       default?: string;
       device_override?: boolean;
       key: string;
       label?: string;
-      /** @description Compact sheet, quality only: the highest quality this profile may play (an administrator's limit). Absent when there is no limit. value may be above it, because a stored choice is kept for when the limit is lifted; a client shows options above max as unavailable. */
-      max?: string;
+      /** @description Compact sheet, language controls: the settings manifest option set (suggested_options) to offer, such as playback_audio_languages */
+      option_set?: string;
       options?: components["schemas"]["SettingOption"][];
       target: string;
+      /** @description Compact sheet, language controls: the English name of the unset choice (Original language for audio, None for subtitles). Clients show their own translation; writing it clears the profile's value (null) */
+      unset_label?: string;
+      /** @description Compact sheet: the profile's current choice. Absent on a language control means unset (its unset_label choice). On a toggle, any value other than its second option shows as off */
       value?: string;
     };
     SettingValue: {
