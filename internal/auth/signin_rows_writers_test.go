@@ -159,7 +159,7 @@ var signInRowWriters = map[string]string{
 	// Ending a setup code's session and what is still tied to it ("Not you?
 	// Remove it", or EndSessionsTiedTo after a sign-out): both callers take
 	// the account row, then the account's identities, then the sessions.
-	"internal/auth/app_code.go:endTiedSessionsTx":              identitiesFirst,
+	"internal/auth/setup_code_ties.go:endTiedSessionsTx":       identitiesFirst,
 	"internal/auth/app_key_repository.go:revokeAccountKeysTx":  identitiesFirst,
 	"internal/auth/app_key_repository.go:revokeIdentityKeysTx": identitiesFirst,
 	// Promotion: under the account lock, after revokeAccountKeysTx has taken
