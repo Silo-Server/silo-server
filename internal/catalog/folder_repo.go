@@ -639,27 +639,33 @@ func (r *FolderRepository) GetEnabled(ctx context.Context) ([]*models.MediaFolde
 	return folders, nil
 }
 
-// ListTypes answers the type of every library by its id, disabled ones
+// FolderKind is a library's type and whether it is enabled.
+type FolderKind struct {
+	Type    string
+	Enabled bool
+}
+
+// ListKinds answers the kind of every library by its id, disabled ones
 // included.
-func (r *FolderRepository) ListTypes(ctx context.Context) (map[int]string, error) {
-	rows, err := r.pool.Query(ctx, `SELECT id, type FROM media_folders`)
+func (r *FolderRepository) ListKinds(ctx context.Context) (map[int]FolderKind, error) {
+	rows, err := r.pool.Query(ctx, `SELECT id, type, enabled FROM media_folders`)
 	if err != nil {
-		return nil, fmt.Errorf("listing folder types: %w", err)
+		return nil, fmt.Errorf("listing folder kinds: %w", err)
 	}
 	defer rows.Close()
-	types := map[int]string{}
+	kinds := map[int]FolderKind{}
 	for rows.Next() {
 		var id int
-		var libraryType string
-		if err := rows.Scan(&id, &libraryType); err != nil {
-			return nil, fmt.Errorf("listing folder types: %w", err)
+		var kind FolderKind
+		if err := rows.Scan(&id, &kind.Type, &kind.Enabled); err != nil {
+			return nil, fmt.Errorf("listing folder kinds: %w", err)
 		}
-		types[id] = libraryType
+		kinds[id] = kind
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("listing folder types: %w", err)
+		return nil, fmt.Errorf("listing folder kinds: %w", err)
 	}
-	return types, nil
+	return kinds, nil
 }
 
 // ExistingIDs returns the subset of ids that name a media folder, enabled or

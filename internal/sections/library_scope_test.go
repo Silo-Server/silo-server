@@ -19,7 +19,8 @@ func TestScopeHomeRows(t *testing.T) {
 		homeExcluded []int
 		viewer       catalog.AccessFilter
 		types        map[int]string // else everyType
-		want         []int          // nil: the row is left on its ordinary path
+		disabled     int
+		want         []int // nil: the row is left on its ordinary path
 		dropped      bool
 	}{
 		{name: "nothing left out", config: `{"media_scope":"manga"}`, types: noTV},
@@ -36,6 +37,12 @@ func TestScopeHomeRows(t *testing.T) {
 			viewer: catalog.AccessFilter{AllowedLibraryIDs: []int{1, 2}}, dropped: true},
 		{name: "a library the profile hid stays hidden", config: `{"library_choice":{"mode":"except","library_ids":[1]}}`,
 			viewer: catalog.AccessFilter{DisabledLibraryIDs: []int{2}}, want: []int{3}},
+		{name: "a disabled library keeps no title", config: `{}`, homeExcluded: []int{1}, disabled: 3, want: []int{2}},
+		{name: "a disabled library keeps no title for a restricted viewer", config: `{"library_choice":{"mode":"except","library_ids":[1]}}`, disabled: 3,
+			viewer: catalog.AccessFilter{AllowedLibraryIDs: everyLibrary}, want: []int{2}},
+		{name: "a disabled library keeps no row", config: `{"library_choice":{"mode":"only","library_ids":[3]}}`, disabled: 3, dropped: true},
+		{name: "leaving out a disabled library", config: `{}`, homeExcluded: []int{3}, disabled: 3, want: []int{1, 2}},
+		{name: "nothing left out beside a disabled library", config: `{"filter_library_ids":[1]}`, disabled: 3},
 		{name: "deleted libraries leave nothing out", config: `{"library_choice":{"mode":"except","library_ids":[9]}}`, homeExcluded: []int{8}},
 		{name: "no library left for shows", config: `{"media_scope":"series"}`, homeExcluded: []int{2}, types: noTV, dropped: true},
 		{name: "no library left for a restricted viewer's shows", config: `{"media_scope":"series"}`, homeExcluded: []int{2}, types: noTV,
@@ -61,12 +68,17 @@ func TestScopeHomeRows(t *testing.T) {
 			}
 			row := ResolvedSection{ID: "row", SectionType: sectionType, Config: json.RawMessage(tc.config)}
 			reads := 0
-			got, err := ScopeHomeRows([]ResolvedSection{row, row}, tc.homeExcluded, tc.viewer, func() (map[int]string, error) {
+			got, err := ScopeHomeRows([]ResolvedSection{row, row}, tc.homeExcluded, tc.viewer, func() (map[int]catalog.FolderKind, error) {
 				reads++
+				types := everyType
 				if tc.types != nil {
-					return tc.types, nil
+					types = tc.types
 				}
-				return everyType, nil
+				kinds := map[int]catalog.FolderKind{}
+				for id, libraryType := range types {
+					kinds[id] = catalog.FolderKind{Type: libraryType, Enabled: id != tc.disabled}
+				}
+				return kinds, nil
 			})
 			if reads > 1 {
 				t.Fatalf("listed the libraries %d times", reads)
@@ -84,9 +96,6 @@ func TestScopeHomeRows(t *testing.T) {
 			want.LibraryScope = tc.want
 			if len(got) != 2 || !reflect.DeepEqual(got[0], want) {
 				t.Fatalf("rows = %+v, want scope %v and nothing else changed", got, tc.want)
-			}
-			if reads > 0 && tc.viewer.AllowedLibraryIDs != nil && rowItemTypes(row) == nil {
-				t.Fatal("listed the libraries for a restricted viewer's row without a media type")
 			}
 		})
 	}

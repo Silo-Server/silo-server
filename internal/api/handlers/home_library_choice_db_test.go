@@ -172,7 +172,8 @@ func TestHomeLibraryChoiceDB(t *testing.T) {
 		homeExcluded []int
 		allowed      []int
 		scope        string
-		bType        string   // b's library type, else movies
+		bType        string // b's library type, else movies
+		bDisabled    bool
 		want         []string // nil: Home has no such row
 	}{
 		{name: "everything", want: f.ids},
@@ -180,6 +181,9 @@ func TestHomeLibraryChoiceDB(t *testing.T) {
 		{name: "except a keeps the title also in b", choice: choiceConfig("except", f.a), want: inB},
 		{name: "only a", choice: choiceConfig("only", f.a), want: inA},
 		{name: "home-wide", homeExcluded: []int{f.b}, want: inA},
+		{name: "a copy in a disabled library is no copy", homeExcluded: []int{f.a}, bDisabled: true},
+		{name: "a copy in a disabled library, restricted viewer", choice: choiceConfig("except", f.a), allowed: []int{f.a, f.b}, bDisabled: true},
+		{name: "a disabled library with nothing left out", bDisabled: true, want: f.ids},
 		{name: "every copy left out", choice: choiceConfig("only", f.a), homeExcluded: []int{f.a}},
 		{name: "only does not widen access", choice: choiceConfig("only", f.a, f.b), allowed: []int{f.a}, want: inA},
 	} {
@@ -194,6 +198,10 @@ func TestHomeLibraryChoiceDB(t *testing.T) {
 			if tc.bType != "" {
 				f.exec(t, `UPDATE media_folders SET type=$1 WHERE id=$2`, tc.bType, f.b)
 				defer f.exec(t, `UPDATE media_folders SET type='movies' WHERE id=$1`, f.b)
+			}
+			if tc.bDisabled {
+				f.exec(t, `UPDATE media_folders SET enabled=false WHERE id=$1`, f.b)
+				defer f.exec(t, `UPDATE media_folders SET enabled=true WHERE id=$1`, f.b)
 			}
 			f.allowed = tc.allowed
 			f.leaveOutOfHome(t, tc.homeExcluded...)

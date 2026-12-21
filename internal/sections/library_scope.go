@@ -7,7 +7,6 @@ import (
 	"errors"
 	"maps"
 	"slices"
-	"sync"
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -115,21 +114,21 @@ func ContinueWatchingChoiceConfig(admin []*PageSection, overrides []ProfileSecti
 
 // ScopeHomeRows applies the profile's Libraries on Home and each row's library
 // choice to Home's rows of titles. It sets a row's LibraryScope to the
-// libraries the viewer can open that neither leaves out, and drops a row left
-// with none that can hold its titles (rowItemTypes). Rows of collections, and
-// rows with nothing left out, stay as they are; the fetcher applies a row's
-// older include keys.
+// enabled libraries the viewer can open that neither leaves out, and drops a
+// row left with none that can hold its titles (rowItemTypes). Rows of
+// collections, and rows with nothing left out, stay as they are; the fetcher
+// applies a row's older include keys.
 //
 // The scope is a list of libraries to show, so a title stays while any copy
 // the viewer can open is in one of them. AccessFilter.DisabledLibraryIDs would
 // instead hide a title for having any copy in a library left out.
 //
-// allLibraries answers every library's type by id. It is called at most once,
+// allLibraries answers every library's kind by id. It is called at most once,
 // and only when a row needs it.
-func ScopeHomeRows(rows []ResolvedSection, homeExcluded []int, viewer catalog.AccessFilter, allLibraries func() (map[int]string, error)) ([]ResolvedSection, error) {
+func ScopeHomeRows(rows []ResolvedSection, homeExcluded []int, viewer catalog.AccessFilter, allLibraries func() (map[int]catalog.FolderKind, error)) ([]ResolvedSection, error) {
+	var kinds map[int]catalog.FolderKind
+	// accessible counts disabled libraries, so leaving one out narrows a row.
 	var accessible []int
-	loaded := false
-	libraryTypes := sync.OnceValues(allLibraries)
 	out := make([]ResolvedSection, 0, len(rows))
 	for _, row := range rows {
 		choice, _ := catalog.ParseLibraryChoice(row.Config)
@@ -138,17 +137,13 @@ func ScopeHomeRows(rows []ResolvedSection, homeExcluded []int, viewer catalog.Ac
 			out = append(out, row)
 			continue
 		}
-		if !loaded {
-			libraries := viewer.AllowedLibraryIDs
-			if libraries == nil {
-				types, err := libraryTypes()
-				if err != nil {
-					return nil, err
-				}
-				libraries = slices.Sorted(maps.Keys(types))
+		if kinds == nil {
+			var err error
+			if kinds, err = allLibraries(); err != nil {
+				return nil, err
 			}
-			accessible = without(libraries, viewer.DisabledLibraryIDs)
-			loaded = true
+			accessible = narrowLibraryScope(slices.Sorted(maps.Keys(kinds)), viewer.AllowedLibraryIDs)
+			accessible = without(accessible, viewer.DisabledLibraryIDs)
 		}
 		scope := without(accessible, homeExcluded)
 		if choice != nil && choice.Mode == catalog.LibraryChoiceExcept {
@@ -157,20 +152,14 @@ func ScopeHomeRows(rows []ResolvedSection, homeExcluded []int, viewer catalog.Ac
 		if include := ParseConfigFilters(row.Config).LibraryIDs(); len(include) > 0 {
 			scope = narrowLibraryScope(scope, include)
 		}
-		if len(scope) == 0 {
+		// Ids of deleted or inaccessible libraries leave nothing out.
+		narrowed := len(scope) < len(accessible)
+		scope = slices.DeleteFunc(scope, func(id int) bool { return !kinds[id].Enabled })
+		itemTypes := rowItemTypes(row)
+		if !slices.ContainsFunc(scope, func(id int) bool { return itemTypes == nil || libraryMayHold(kinds[id].Type, itemTypes) }) {
 			continue
 		}
-		if itemTypes := rowItemTypes(row); itemTypes != nil {
-			types, err := libraryTypes()
-			if err != nil {
-				return nil, err
-			}
-			if !slices.ContainsFunc(scope, func(id int) bool { return libraryMayHold(types[id], itemTypes) }) {
-				continue
-			}
-		}
-		// Ids of deleted or inaccessible libraries leave nothing out.
-		if len(scope) < len(accessible) {
+		if narrowed {
 			row.LibraryScope = scope
 		}
 		out = append(out, row)
