@@ -154,6 +154,18 @@ func creditsTailSettledHashes() []string {
 	return hashes
 }
 
+// creditsWithdrawalUnsettleHashes returns every credits season analysis hash
+// that analyzeCreditsGroup consults when deciding whether to skip a group:
+// the audio-only hash and all tail-settled hashes (including the current
+// tail-capable hash). Intro hashes are never included.
+func creditsWithdrawalUnsettleHashes() []string {
+	tail := creditsTailSettledHashes()
+	hashes := make([]string, 0, 1+len(tail))
+	hashes = append(hashes, CreditsAnalysisConfigHash(false))
+	hashes = append(hashes, tail...)
+	return hashes
+}
+
 // creditsInputSignature is creditsFileSignature plus, for a group with
 // chapters, their titles and bounds: placed credits start on a nearby chapter
 // boundary (snapCreditsStartToChapter), so a rescan that changes them analyzes

@@ -2,6 +2,7 @@ package intromarkers
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"testing"
 
@@ -154,4 +155,80 @@ func TestCreditsComparisonSurvivesInterruptedChapterWithdrawal(t *testing.T) {
 		}
 	}
 	t.Fatalf("missing replacement from the season's audio: %+v", repo.patches)
+}
+
+// When a run withdraws stale chapter credits and stops before comparing the
+// season (for example, on a failed Chromaprint preflight), the next run still
+// compares the season even when the credits input signature is unchanged.
+func TestCreditsWithdrawalUnsettlesSeasonStateBeforePreflightFailure(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		hash string
+	}{
+		{name: "audio_only_state", hash: CreditsAnalysisConfigHash(false)},
+		{name: "tail_capable_state", hash: CreditsAnalysisConfigHash(true)},
+		{name: "earlier_tail_state", hash: creditsAnalysisConfigHash(true, creditsFirstTailBehaviorVersion)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := &fakeIntroRepository{enabledLibraries: 1}
+			extractor := &fakeFingerprintExtractor{preflightErr: errors.New("fpcalc unavailable")}
+			analyzer := &Analyzer{
+				repo:      repo,
+				extractor: extractor,
+				config:    DefaultConfig("ffmpeg"),
+				logger:    slog.New(slog.DiscardHandler),
+			}
+			season := cachedCreditsSeason(t, analyzer, repo, 3)
+			season[0].Chapters = []models.MediaChapter{chapter("05 - Post – Credits", 1480, season[0].DurationSeconds)}
+			alg := CreditsChapterAlgorithm
+			start := 1480.0
+			end := season[0].DurationSeconds
+			src := models.MarkerSourceScanner
+			season[0].CreditsStart = &start
+			season[0].CreditsEnd = &end
+			season[0].CreditsMarkersAlgorithm = &alg
+			season[0].CreditsMarkersSource = &src
+
+			repo.eligibleCandidates = season
+			repo.seasonStateHash = tc.hash
+			repo.seasonState = &SeasonState{
+				SeasonID:         season[0].SeasonID,
+				MediaFolderID:    season[0].MediaFolderID,
+				AnalysisGroupKey: season[0].AnalysisGroupKey(),
+				Status:           seasonStatusComplete,
+				InputSignature:   creditsInputSignature(season),
+			}
+
+			// Run 1: withdraws chapter credits, then stops on preflight failure.
+			summary1, err := analyzer.RunEpisodes(t.Context(), EpisodeMarkerKinds{Credits: true}, func(float64, string) {})
+			if err != nil {
+				t.Fatalf("run 1 error = %v", err)
+			}
+			if summary1.CreditsChapterMarkersWithdrawn != 1 {
+				t.Fatalf("run 1 CreditsChapterMarkersWithdrawn = %d, want 1", summary1.CreditsChapterMarkersWithdrawn)
+			}
+
+			// Simulate DB state after withdrawal: marker is gone, preflight now succeeds.
+			season[0].CreditsStart = nil
+			season[0].CreditsEnd = nil
+			season[0].CreditsMarkersAlgorithm = nil
+			season[0].CreditsMarkersSource = nil
+			extractor.preflightErr = nil
+
+			// Run 2: must compare the season and replace the withdrawn credits.
+			summary2, err := analyzer.RunEpisodes(t.Context(), EpisodeMarkerKinds{Credits: true}, func(float64, string) {})
+			if err != nil {
+				t.Fatalf("run 2 error = %v", err)
+			}
+			if summary2.CreditsGroupsSkipped != 0 {
+				t.Fatalf("run 2 CreditsGroupsSkipped = %d, want 0", summary2.CreditsGroupsSkipped)
+			}
+			for _, patch := range repo.patches {
+				if patch.FileID == season[0].FileID && patch.Algorithm == CreditsAudioAlgorithm {
+					return
+				}
+			}
+			t.Fatalf("run 2 missing replacement from season audio: %+v", repo.patches)
+		})
+	}
 }
