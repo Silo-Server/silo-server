@@ -7122,7 +7122,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"1a53e61b4c2f6dac9f73962dd3d6a0cd1692be25ca0656446cbc0c6312cd6d0f\""
+        "ETag": "W/\"da3d48a4054ce6a2f653d3710c21135fb8c31b38986285063cea15267d1f36c7\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminCollectionCapabilityOutputBody",
@@ -7247,7 +7247,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"0cb57a927dcd96beb564644fbd8af7ac7683afaca90c8f90e1c6ae320ed3f8cd\""
+        "ETag": "W/\"9f817210bec50b9161c44e040213a2e21d93d500b611a2cc2ef6ee744f94f1cb\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminInsightsCapabilities",
@@ -7336,6 +7336,27 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminInsightsProblems",
       "body_file": "get_admin_insights_problems_ok.json"
+    },
+    {
+      "name": "get_admin_insights_problems_page_ok",
+      "operation_id": "getAdminInsightsProblemsPage",
+      "scenario": "The report includes exact list totals and all three lists have reached their final page.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/insights/problems/page?range=30d&tz=UTC&group_by=client&include_total=true",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminInsightsProblemsPage",
+      "body_file": "get_admin_insights_problems_page_ok.json"
     },
     {
       "name": "get_admin_insights_title_ok",
@@ -7494,7 +7515,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"c26238dd0ee64af95976beba9420032b2f00f6f4efeee29f71efeb6b272de8e5\""
+        "ETag": "W/\"311f87627b21e5c8be48cc6f70f55fe0b36e75fc06cada2a98ad3435d3452134\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AppKeyCapability",
@@ -7788,6 +7809,107 @@
       "body_file": "get_catalog_item_ok.json"
     },
     {
+      "name": "get_catalog_item_request_state_authentication_required",
+      "operation_id": "getCatalogItemRequestState",
+      "scenario": "The request state without a credential.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/items/series:signal-harbor-S01/request-state"
+      },
+      "expected_status": 401,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "get_catalog_item_request_state_authentication_required.json"
+    },
+    {
+      "name": "get_catalog_item_request_state_invalid_library_id",
+      "operation_id": "getCatalogItemRequestState",
+      "scenario": "A library_id that is not a positive integer identifier.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/items/series:signal-harbor-S01/request-state?library_id=abc",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 422,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "get_catalog_item_request_state_invalid_library_id.json"
+    },
+    {
+      "name": "get_catalog_item_request_state_not_found",
+      "operation_id": "getCatalogItemRequestState",
+      "scenario": "A season the viewer cannot see, or that does not exist.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/items/series:hidden-S01/request-state",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 404,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "get_catalog_item_request_state_not_found.json"
+    },
+    {
+      "name": "get_catalog_item_request_state_requestable",
+      "operation_id": "getCatalogItemRequestState",
+      "scenario": "A season the viewer can request: the answer carries the createRequest body for exactly that season.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/items/series:signal-harbor-S01/request-state",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/CatalogItemRequestState",
+      "body_file": "get_catalog_item_request_state_requestable.json"
+    },
+    {
+      "name": "get_catalog_item_request_state_requested",
+      "operation_id": "getCatalogItemRequestState",
+      "scenario": "A season someone else's active request already covers: the viewer did not make it and does not follow it yet, so the card can offer following it by tmdb_id.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/items/series:signal-harbor-S02/request-state",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/CatalogItemRequestState",
+      "body_file": "get_catalog_item_request_state_requested.json"
+    },
+    {
       "name": "get_catalog_search_capabilities_authentication_required",
       "operation_id": "getCatalogSearchCapabilities",
       "scenario": "Search capability discovery requires a viewer session.",
@@ -7841,7 +7963,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"d5cd942b91c7ad601bc46359b79c3df51d38af41b45f04216c006012b7172efb\""
+        "ETag": "W/\"0a48c610716fc0ef5634a34c8212b3550269fea9fc0196be64086a5dae81225b\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/CollectionCapabilities",
@@ -9081,7 +9203,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"996fd28cc2dbccbf14bdf4956a1a604fa0d47ccabb65c1d747db33b60edf0d41\""
+        "ETag": "W/\"8ff9b9aacf6e49061beded876e80a9b5d4214b5c4cf153b4f5a3926f60386194\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/NotInterestedCapability",
@@ -9275,7 +9397,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"98fb041ee1ec885522a26301c4c6120233fbe27744670884c8fe13bcc8520cdb\""
+        "ETag": "W/\"8c59d384077016b90beb34df15d17ea605e1e281831f24b58eb952657da3d8d9\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/PersonalListCapability",
@@ -9459,7 +9581,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"c4488bd6fb6b5c2a8059c048014e2ad89b2e5f3b9a1816ba9a074bad84eabf16\""
+        "ETag": "W/\"b48e9dd5432db23b240071f0f00d9c4aeee0d933c1ed7d097d290c25ef1851ab\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/ProgressCapabilities",
@@ -10056,6 +10178,44 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/TrailersCapability",
       "body_file": "get_trailers_capability_ok.json"
+    },
+    {
+      "name": "get_unavailable_episodes_capability_authentication_required",
+      "operation_id": "getUnavailableEpisodesCapability",
+      "scenario": "The capability document without a credential.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/capabilities/unavailable-episodes"
+      },
+      "expected_status": 401,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "get_unavailable_episodes_capability_authentication_required.json"
+    },
+    {
+      "name": "get_unavailable_episodes_capability_ok",
+      "operation_id": "getUnavailableEpisodesCapability",
+      "scenario": "The capability document a client reads before listing a season's episodes that have no file.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/capabilities/unavailable-episodes",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "private, no-cache",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/UnavailableEpisodesCapability",
+      "body_file": "get_unavailable_episodes_capability_ok.json"
     },
     {
       "name": "get_watch_state_not_playable",
@@ -11251,6 +11411,65 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/MangaFiles",
       "body_file": "list_catalog_item_manga_files_ok.json"
+    },
+    {
+      "name": "list_catalog_item_unavailable_episodes_authentication_required",
+      "operation_id": "listCatalogItemUnavailableEpisodes",
+      "scenario": "The list without a credential.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/items/series:signal-harbor-S01/unavailable-episodes"
+      },
+      "expected_status": 401,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "list_catalog_item_unavailable_episodes_authentication_required.json"
+    },
+    {
+      "name": "list_catalog_item_unavailable_episodes_not_found",
+      "operation_id": "listCatalogItemUnavailableEpisodes",
+      "scenario": "A season the viewer cannot see, or that does not exist, answers 404 like the season's episode list.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/items/series:hidden-S01/unavailable-episodes",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 404,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "list_catalog_item_unavailable_episodes_not_found.json"
+    },
+    {
+      "name": "list_catalog_item_unavailable_episodes_ok",
+      "operation_id": "listCatalogItemUnavailableEpisodes",
+      "scenario": "A season's dated episodes with no file: one aired and missing, one still to air. They carry no files.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/items/series:signal-harbor-S01/unavailable-episodes",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/EpisodeCollection",
+      "body_file": "list_catalog_item_unavailable_episodes_ok.json"
     },
     {
       "name": "list_catalog_item_versions_ok",

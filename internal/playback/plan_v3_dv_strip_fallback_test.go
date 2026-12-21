@@ -60,6 +60,96 @@ func dvStripFallbackRegistryV3() *TransformationRegistryV3 {
 	})
 }
 
+// The browser can present the original's base layer, but only native HLS
+// preserves Dolby Vision here. If HLS fails, keep the original available
+// before trying a server strip, even when that remux also converts audio.
+func TestPlanPlaybackV3WebPreservesDVBeforeManagedBaseLayer(t *testing.T) {
+	for _, profile := range []int{7, 8} {
+		file := dv8BaseLayerFixtureV3(1)
+		track := &file.VideoTracks[0]
+		track.DVRPUPresent = true
+		if profile == 7 {
+			track.DVProfile, track.DVBLCompatID, track.DVELPresent = 7, 6, true
+		}
+		file.AudioTracks[0].Codec = "truehd"
+		req := clientManagedSDRRequestV3()
+		req.ClientPlaybackContext.Device.Platform = "web"
+		req.Capabilities.CodecsAudio = []string{"truehd", "aac"}
+		direct := req.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3]
+		direct.AudioDecodeCodecs = req.Capabilities.CodecsAudio
+		direct.ValidatedClaims = []string{"client_managed_dynamic_range_hevc_v1"}
+		req.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3] = direct
+		hdr := &HDRCapabilitiesV3{HDR10: true, DolbyVisionProfiles: []int{8}}
+		req.ClientPlaybackContext.Output.HDRDetails = hdr
+		hls := req.ClientPlaybackContext.Deliveries[DeliveryClassHLSV3]
+		hls.HDRDetails = hdr
+		hls.AudioDecodeCodecs = []string{"aac"}
+		req.ClientPlaybackContext.Deliveries[DeliveryClassHLSV3] = hls
+		delete(req.ClientPlaybackContext.Deliveries, DeliveryClassProgressiveV3)
+		input := PlannerInputV3{
+			Request: req, RequestedFile: file, EffectiveFile: file,
+			Registry: NewTransformationRegistryV3([]TransformationSpecV3{
+				{Name: TransformationServerDV7DV81V3, Available: true},
+				{Name: TransformationServerDV7HDR10V3, Available: true},
+				{Name: TransformationAudioToAACV3, Available: true},
+			}),
+		}
+		plans, _ := replanChainV3(t, input)
+		if len(plans) != 3 || plans[0].Delivery != DeliveryRemuxHLSV3 || !plans[0].Claims.Video.DolbyVision ||
+			plans[1].Delivery != DeliveryOriginalHTTPV3 || plans[1].DecisionReason != decisionReasonClientManagedDynamicRangeV3 ||
+			plans[1].Claims.Video.DolbyVision || !planStripsDVToHDR10V3(plans[2]) {
+			var got []string
+			for _, plan := range plans {
+				got = append(got, string(plan.Delivery)+"/"+plan.DecisionReason+"/"+plan.EffectiveRecipe.DynamicRange)
+			}
+			t.Errorf("profile %d: want native HLS, managed original, then HDR10 strip, got %v", profile, got)
+		}
+	}
+}
+
+// Profile 5 has no compatible base layer. A positive media-element probe
+// authorizes the remux only, even with the managed claim on the original.
+func TestPlanPlaybackV3WebProfile5NeedsNativeDelivery(t *testing.T) {
+	file := dv8BaseLayerFixtureV3(0)
+	file.VideoTracks[0].DVProfile = 5
+	req := clientManagedSDRRequestV3()
+	req.ClientPlaybackContext.Device.Platform = "web"
+	req.ClientPlaybackContext.Output.HDRDetails = &HDRCapabilitiesV3{DolbyVisionProfiles: []int{5}}
+	hls := req.ClientPlaybackContext.Deliveries[DeliveryClassHLSV3]
+	hls.HDRDetails = req.ClientPlaybackContext.Output.HDRDetails
+	req.ClientPlaybackContext.Deliveries[DeliveryClassHLSV3] = hls
+	delete(req.ClientPlaybackContext.Deliveries, DeliveryClassProgressiveV3)
+	plans, _ := replanChainV3(t, PlannerInputV3{Request: req, RequestedFile: file, Registry: testTransformationRegistryV3()})
+	if len(plans) != 1 || plans[0].Delivery != DeliveryRemuxHLSV3 || !plans[0].Claims.Video.DolbyVision {
+		t.Fatalf("want only native Dolby Vision HLS, got %d routes", len(plans))
+	}
+}
+
+func TestPlanPlaybackV3WebManagedDVRequiresCompatibleBaseLayer(t *testing.T) {
+	for _, tc := range []struct {
+		name                     string
+		profile, id              int
+		missingBase, enhancement bool
+	}{
+		{name: "profile 5 with contradictory id", profile: 5, id: 1},
+		{name: "profile 7 with nonstandard id", profile: 7, id: 1},
+		{name: "unproven base", profile: 8, id: 1, missingBase: true},
+		{name: "unexpected enhancement", profile: 8, id: 1, enhancement: true},
+		{name: "nonstandard profile 8 id", profile: 8, id: 6},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			file := dv8BaseLayerFixtureV3(tc.id)
+			track := &file.VideoTracks[0]
+			track.DVProfile, track.DVBLPresent, track.DVELPresent = tc.profile, !tc.missingBase, tc.enhancement
+			req := clientManagedSDRRequestV3()
+			req.ClientPlaybackContext.Device.Platform = "web"
+			if result := planFileV3(req, file); result.Plan != nil {
+				t.Fatalf("unexpected route without a compatible base or a tone mapper: %s", ExplainPlannerResultV3(result))
+			}
+		})
+	}
+}
+
 // HLS cannot carry TrueHD without an AAC conversion. When no HLS executor
 // offers one, that route is skipped rather than ending planning, so the
 // progressive HDR10 strip, which converts TrueHD with the progressive

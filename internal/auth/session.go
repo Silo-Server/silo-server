@@ -388,6 +388,37 @@ func (r *SessionRepository) IsValid(ctx context.Context, id string) (bool, error
 	return valid, nil
 }
 
+// LiveSessions reports which of the given login sessions are still signed
+// in. ids[i] is a session of account userIDs[i]; a session is live while its
+// row exists for that account and is neither revoked nor expired. One query
+// answers for all of them. It is for a caller that rechecks many sessions at
+// once and needs none of their authority: the periodic check of the login
+// sessions behind the media responses a server is still writing.
+func (r *SessionRepository) LiveSessions(ctx context.Context, ids []string, userIDs []int) (map[string]bool, error) {
+	live := make(map[string]bool, len(ids))
+	if len(ids) == 0 || len(ids) != len(userIDs) {
+		return live, nil
+	}
+	rows, err := r.pool.Query(ctx, `SELECT s.id FROM auth_sessions s
+		JOIN unnest($1::text[], $2::int[]) AS c(id, user_id) ON s.id = c.id AND s.user_id = c.user_id
+		WHERE s.revoked_at IS NULL AND s.expires_at > NOW()`, ids, userIDs)
+	if err != nil {
+		return nil, fmt.Errorf("checking session validity: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("checking session validity: %w", err)
+		}
+		live[id] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("checking session validity: %w", err)
+	}
+	return live, nil
+}
+
 // SessionAuthority is what an active login session may act with.
 type SessionAuthority struct {
 	// Role is the account's current role, or "user" for a remote-playback

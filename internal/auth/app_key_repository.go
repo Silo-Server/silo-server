@@ -574,3 +574,17 @@ func deleteAccountKeysTx(ctx context.Context, tx sessionExecQuerier, userID int)
 	}
 	return nil
 }
+
+// RetiredKeySessions returns the v1 sessions whose direct enrollments
+// could still be live after migration, including a separate migrate-only run.
+func (r *AppKeyRepository) RetiredKeySessions(ctx context.Context, lease time.Duration) ([]EndedSession, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT s.user_id, s.id
+		FROM auth_sessions s JOIN auth_device_keys d ON d.id = s.device_key_id
+		WHERE s.revoked_at >= now() - $1::interval AND octet_length(d.public_key) = 65
+		ORDER BY s.user_id, s.id`, lease)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[EndedSession])
+}

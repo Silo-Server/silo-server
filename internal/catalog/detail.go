@@ -247,13 +247,17 @@ type ItemDetail struct {
 	Studios          []string     `json:"studios"`
 	Networks         []string     `json:"networks"`
 	Countries        []string     `json:"countries,omitempty"`
-	LockedFields     []int        `json:"locked_fields,omitempty"`
-	FirstAirDate     *string      `json:"first_air_date,omitempty"`
-	LastAirDate      *string      `json:"last_air_date,omitempty"`
-	ReleaseDate      *string      `json:"release_date,omitempty"`
-	AirTime          *string      `json:"air_time,omitempty"`
-	AirTimezone      *string      `json:"air_timezone,omitempty"`
-	ShowStatus       string       `json:"show_status,omitempty"`
+	// CustomTags are the movie's or series' custom tags, non-nil once
+	// AttachCustomTags loaded them for a viewer who curates the item's
+	// metadata and nil otherwise. /api/v1 never carries them (json:"-").
+	CustomTags   []string `json:"-"`
+	LockedFields []int    `json:"locked_fields,omitempty"`
+	FirstAirDate *string  `json:"first_air_date,omitempty"`
+	LastAirDate  *string  `json:"last_air_date,omitempty"`
+	ReleaseDate  *string  `json:"release_date,omitempty"`
+	AirTime      *string  `json:"air_time,omitempty"`
+	AirTimezone  *string  `json:"air_timezone,omitempty"`
+	ShowStatus   string   `json:"show_status,omitempty"`
 
 	// Presigned image URLs.
 	PosterURL         string `json:"poster_url,omitempty"`
@@ -5638,9 +5642,18 @@ type EpisodeOrderSummary struct {
 	CustomArrangement bool
 }
 
+// ownEpisodeOrder matches a series_episode_orders row (alias o) that sets an
+// episode order of its own: metadata.EpisodeOrderSettings.isDefault negated.
+const ownEpisodeOrder = `(o.provider <> '' OR o.order_id <> '' OR o.file_order <> '' OR o.layout <> 'seasons')`
+
+// renumberingEpisodeOrder matches a series_episode_orders row (alias o) whose
+// seasons need not be TMDB's: another order than the provider's default,
+// another layout than its seasons, or another provider than TMDB. A row that
+// only sets file_order changes file matching, not the seasons.
+const renumberingEpisodeOrder = `(o.order_id <> '' OR o.layout <> 'seasons' OR (o.provider <> '' AND o.provider <> 'tmdb'))`
+
 // episodeOrderSummary reads the series' own episode order; nil while it
-// follows its library or on a read failure, which only hides the label. The
-// WHERE clause is metadata.EpisodeOrderSettings.isDefault negated.
+// follows its library or on a read failure, which only hides the label.
 func (s *DetailService) episodeOrderSummary(ctx context.Context, seriesID string) *EpisodeOrderSummary {
 	if s.itemRepo == nil || s.itemRepo.pool == nil {
 		return nil
@@ -5652,11 +5665,24 @@ func (s *DetailService) episodeOrderSummary(ctx context.Context, seriesID string
 		           SELECT 1 FROM episodes e
 		           WHERE e.series_id = o.series_id AND e.provider_season_number IS NOT NULL)
 		FROM series_episode_orders o
-		WHERE o.series_id = $1
-		  AND (o.provider <> '' OR o.order_id <> '' OR o.file_order <> '' OR o.layout <> 'seasons')`, seriesID).
+		WHERE o.series_id = $1 AND `+ownEpisodeOrder, seriesID).
 		Scan(&o.Provider, &o.OrderID, &o.OrderName, &o.Layout, &o.FileOrder, &o.CustomArrangement)
 	if err != nil {
 		return nil
 	}
 	return &o
+}
+
+// AttachCustomTags loads a movie's or series' custom tags into detail, for a
+// viewer who curates its metadata. Other item types carry none.
+func (s *DetailService) AttachCustomTags(ctx context.Context, detail *ItemDetail) error {
+	if s == nil || s.itemRepo == nil || detail == nil || (detail.Type != AdminCatalogTypeMovie && detail.Type != AdminCatalogTypeSeries) {
+		return nil
+	}
+	tags, err := s.itemRepo.CustomTags(ctx, detail.ContentID)
+	if err != nil {
+		return err
+	}
+	detail.CustomTags = nonNilStringSlice(tags)
+	return nil
 }

@@ -26,7 +26,7 @@ describe("detectHLSSupport", () => {
       createElement: () => ({ canPlayType: () => "maybe" }),
     });
 
-    expect(detectHLSSupport()).toEqual({ supported: true, native: true });
+    expect(detectHLSSupport()).toEqual({ supported: true, native: true, mse: false });
   });
 
   it("falls back to the hls.js Media Source Extensions probe", () => {
@@ -35,7 +35,7 @@ describe("detectHLSSupport", () => {
     });
     vi.stubGlobal("MediaSource", { isTypeSupported: () => true });
 
-    expect(detectHLSSupport()).toEqual({ supported: true, native: false });
+    expect(detectHLSSupport()).toEqual({ supported: true, native: false, mse: true });
   });
 });
 
@@ -106,8 +106,11 @@ describe("structured HDR capabilities", () => {
     const deliveries = buildDeliveriesV3({ ...probe, nativeHLS: true }, safariUA);
 
     expect(deliveries.progressive?.hdr_details?.dolby_vision_profiles).toEqual([]);
+    for (const delivery of Object.values(deliveries))
+      expect(delivery.features).toContain("explicit_codec_lists_v1");
     expect(deliveries.hls?.hdr_details).toEqual(probe.hdrDetails);
     expect(deliveries.hls?.video_codecs).toContain("hevc");
+    expect(deliveries.hls?.features).toContain("native_hls_playback_v1");
     expect(deliveries.original_http?.hdr_details?.hdr10).toBe(false);
     expect(deliveries.original_http?.hdr_details?.dolby_vision_profiles).toEqual([]);
   });
@@ -139,7 +142,9 @@ describe("structured HDR capabilities", () => {
     });
     // A player without the reopen (audiobooks) would take the refusal as a
     // failed route.
-    expect(buildDeliveriesV3(probe, chromeUA).progressive?.features).toEqual([]);
+    expect(buildDeliveriesV3(probe, chromeUA).progressive?.features).not.toContain(
+      FEATURE_PROGRESSIVE_RANGE_REFUSAL_V3,
+    );
   });
 
   it("keeps Chromium native-HLS evidence scoped to its hls.js engine", () => {
@@ -220,6 +225,7 @@ describe("browser decode engine capabilities", () => {
     videoCodecs: ["h264", "hevc", "av1"],
     audioCodecs: ["aac", "opus", "ac3", "eac3", "dts", "truehd"],
     hdr: true,
+    hdrVideoCodecs: ["av1", "hevc"],
   };
 
   it("widens only original_http and claims track selection and managed range", () => {
@@ -228,16 +234,44 @@ describe("browser decode engine capabilities", () => {
       containers: ["mp4", "webm", "mkv"],
       video_codecs: ["h264", "av1", "hevc"],
       audio_decode_codecs: ["aac", "opus", "ac3", "eac3", "dts", "truehd"],
-      validated_claims: ["client_selected_audio_track_v1", "client_managed_dynamic_range_v1"],
+      validated_claims: [
+        "client_selected_audio_track_v1",
+        "client_managed_dynamic_range_av1_v1",
+        "client_managed_dynamic_range_hevc_v1",
+      ],
     });
     expect(deliveries.progressive?.audio_decode_codecs).toEqual(["aac", "opus"]);
     expect(deliveries.progressive?.validated_claims).toEqual([]);
     expect(deliveries.hls?.video_codecs).toEqual(["h264", "av1"]);
   });
 
+  it("identifies originals whose High 10 decoder needs a native container and audio", () => {
+    const native = { ...probe, h264High10: true };
+    expect(buildDeliveriesV3(native, "test", engine).original_http?.validated_claims).toContain(
+      "native_only_h264_high10_v1",
+    );
+    const both = { ...engine, hdrVideoCodecs: ["h264"] };
+    expect(buildDeliveriesV3(native, "test", both).original_http?.validated_claims).not.toContain(
+      "native_only_h264_high10_v1",
+    );
+  });
+
   it("claims managed range only when WebGPU can tone-map", () => {
     const deliveries = buildDeliveriesV3(probe, "test", { ...engine, hdr: false });
     expect(deliveries.original_http?.validated_claims).toEqual(["client_selected_audio_track_v1"]);
+  });
+
+  it("restricts managed HDR on a high-range display to a verified graphics output and tested codecs", () => {
+    const high = { ...probe, hdr: true, graphicsHDR: true };
+    const gpu = { ...engine, hdrOutput: true, hdrVideoCodecs: ["av1"] };
+    expect(buildDeliveriesV3(high, "test", gpu).original_http?.validated_claims).toEqual([
+      "client_selected_audio_track_v1",
+      "client_managed_dynamic_range_av1_v1",
+    ]);
+    expect(
+      buildDeliveriesV3({ ...high, graphicsHDR: false }, "test", gpu).original_http
+        ?.validated_claims,
+    ).toEqual(["client_selected_audio_track_v1"]);
   });
 
   it("leaves HDR to HDR-preserving routes on an HDR display", () => {
@@ -255,7 +289,7 @@ describe("browser decode engine capabilities", () => {
     expect(buildClientCapabilitiesV3(probe).codecs_audio).toEqual(["aac", "opus"]);
     expect(
       buildClientPlaybackContextV3(probe, engine).deliveries.original_http?.validated_claims,
-    ).toHaveLength(2);
+    ).toHaveLength(3);
   });
 });
 

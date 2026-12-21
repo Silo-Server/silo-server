@@ -62,7 +62,7 @@ func (e *createdAtEnv) account(t *testing.T, label, role string, created time.Ti
 // way via says, and returns its refresh token.
 func (e *createdAtEnv) keySession(t *testing.T, userID int, via, kind string) string {
 	t.Helper()
-	public := make([]byte, 65)
+	public := make([]byte, 32)
 	if _, err := rand.Read(public); err != nil {
 		t.Fatal(err)
 	}

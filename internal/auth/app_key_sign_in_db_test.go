@@ -2,9 +2,6 @@ package auth
 
 import (
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -18,47 +15,27 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Silo-Server/silo-server/internal/appkeys"
+	"github.com/Silo-Server/silo-server/internal/appkeys/appkeystest"
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 const keyTestServerID = "96c1bd08-b839-4d47-980e-57d4e7a44cfa"
 
-// testKey is a P-256 key a test signs with, as an app would.
 type testKey struct {
-	priv *ecdsa.PrivateKey
+	priv *appkeystest.Key
 	pub  appkeys.PublicKey
 }
 
 func newTestKey(t *testing.T) testKey {
 	t.Helper()
-	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	raw, err := priv.PublicKey.Bytes()
-	if err != nil {
-		t.Fatal(err)
-	}
-	pub, err := appkeys.PublicKeyFromBytes(raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return testKey{priv: priv, pub: pub}
+	k := appkeystest.NewKey(t)
+	return testKey{priv: &k, pub: k.Public()}
 }
 
-// sign is the r || s signature over silo-sync-v1.<purpose>.<payload>.
 func (k testKey) sign(t *testing.T, purpose appkeys.Purpose, payload string) string {
 	t.Helper()
-	digest := sha256.Sum256([]byte("silo-sync-v1." + string(purpose) + "." + payload))
-	r, s, err := ecdsa.Sign(rand.Reader, k.priv, digest[:])
-	if err != nil {
-		t.Fatal(err)
-	}
-	sig := make([]byte, 64)
-	r.FillBytes(sig[:32])
-	s.FillBytes(sig[32:])
-	return base64.RawURLEncoding.EncodeToString(sig)
+	return k.priv.Sign(t, purpose, payload)
 }
 
 // keyEnv is the re-check env (an account signed in through a provider, and
@@ -101,11 +78,11 @@ func (e *keyEnv) challenge(t *testing.T) string {
 // request signs m on a fresh challenge, unless m names one.
 func (e *keyEnv) request(t *testing.T, m message) KeyRequest {
 	t.Helper()
-	reply := newTestKey(t)
+	reply := appkeystest.ReplyKey(t)
 	payload := map[string]any{
 		"purpose": string(m.purpose), "server_id": keyTestServerID,
 		"iat": e.now.Unix() - 10, "exp": e.now.Unix() + 110,
-		"origin": "https://media.example.test", "reply_key": reply.pub.String(),
+		"origin": "https://media.example.test", "reply_key": reply,
 	}
 	if m.device != nil {
 		payload["device_key"] = m.device.pub.String()

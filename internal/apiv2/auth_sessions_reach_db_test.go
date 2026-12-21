@@ -137,7 +137,7 @@ func (d *reachDB) store(t *testing.T, userID int, s reachSession) string {
 // and records it as the key that opened sessionID.
 func (d *reachDB) storeDeviceKey(t *testing.T, userID int, sessionID, enrolledVia string) {
 	t.Helper()
-	publicKey := make([]byte, 65)
+	publicKey := make([]byte, 32)
 	if _, err := rand.Read(publicKey); err != nil {
 		t.Fatal(err)
 	}

@@ -1,4 +1,5 @@
 import { useCreateHistoryImportRun, useHistoryImportRun } from "@/hooks/queries/history-import";
+import { tasteSeedItemsKey } from "@/hooks/queries/tasteSeed";
 import { useAdminHistoryImportRuns } from "@/hooks/queries/admin/history-import-admin";
 import { adminImportScope } from "@/api/v2/adminHistoryImports";
 import { adminSessionsKey } from "@/api/v2/adminSessionsCache";
@@ -1135,6 +1136,8 @@ describe("RealtimeEventsProvider", () => {
     const homeRow = sectionKeys.homeItems("continue-watching");
     const refreshSignal = mediaSurfaceKeys.refreshSignal();
     queryClient.setQueryData(homeRow, { items: [] });
+    const picker = tasteSeedItemsKey(captureProfileRequestContext());
+    queryClient.setQueryData(picker, { pages: [] });
     render(
       <QueryClientProvider client={queryClient}>
         <RealtimeEventsProvider>
@@ -1163,6 +1166,8 @@ describe("RealtimeEventsProvider", () => {
     });
     expect(queryClient.getQueryData(refreshSignal)).toBe(1);
     expect(queryClient.getQueryState(homeRow)?.isInvalidated).toBe(true);
+    // A playback tick must not restart every page of the favorites picker.
+    expect(queryClient.getQueryState(picker)?.isInvalidated).toBe(false);
   });
 
   it.each([
@@ -1669,6 +1674,7 @@ describe("RealtimeEventsProvider", () => {
       requestKeys.discoverySection("trending_movies"),
       requestKeys.discoverBrowse("genre", "drama", "movie", "popularity"),
       requestKeys.search("all", "dune", 1, "profile-1"),
+      requestKeys.seasonState("series-1", "season-2"),
     ];
     const untouched = [requestKeys.status(), requestKeys.discoverStudios()];
     for (const key of [...refreshed, ...untouched]) queryClient.setQueryData(key, {});
@@ -1719,7 +1725,8 @@ describe("RealtimeEventsProvider", () => {
     const queryClient = new QueryClient();
     const mine = requestKeys.mine({ status: "all", outcome: "all", limit: 100, offset: 0 });
     const search = requestKeys.search("all", "dune", 1, "profile-1");
-    for (const key of [mine, search]) queryClient.setQueryData(key, {});
+    const season = requestKeys.seasonState("series-1", "season-2");
+    for (const key of [mine, search, season]) queryClient.setQueryData(key, {});
     const invalidations = invalidationCounter(queryClient);
     mockState.profile = { id: "profile-1", has_pin: false };
 
@@ -1747,6 +1754,28 @@ describe("RealtimeEventsProvider", () => {
     });
     expect(invalidations(mine)).toBe(1);
     expect(invalidations(search)).toBe(1);
+    expect(invalidations(season)).toBe(1);
+  });
+
+  it("invalidates a cached season request body when a catalog import completes", async () => {
+    const queryClient = new QueryClient();
+    await renderProvider(queryClient);
+    const key = requestKeys.seasonState("series-1", "season-2");
+    queryClient.setQueryData(key, { state: "requestable", request: { tmdb_id: 42 } });
+    await act(async () => {
+      FakeWebSocket.instances[0]!.emitMessage({
+        type: "event",
+        channel: "jobs",
+        event: "job.completed",
+        data: {
+          id: "import",
+          job_type: "catalog_import",
+          status: "completed",
+          requested_at: "2026-11-15T00:00:00Z",
+        },
+      });
+    });
+    expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
   });
 
   describe("hidden page", () => {
@@ -2090,15 +2119,18 @@ describe("RealtimeEventsProvider", () => {
       expect(FakeWebSocket.instances).toHaveLength(2);
     });
 
-    it("keeps cached data and the usual backoff on an ordinary close", async () => {
+    it("drops offscreen picker cards across a socket gap and keeps the usual backoff", async () => {
       // No jitter taken off: the first reconnect waits the whole second.
       const random = vi.spyOn(Math, "random").mockReturnValue(0);
       onTestFinished(() => random.mockRestore());
       const queryClient = await renderWithAccessData();
+      const picker = tasteSeedItemsKey(captureProfileRequestContext());
+      queryClient.setQueryData(picker, { pages: ["before the drop"] });
 
       await act(async () => {
         FakeWebSocket.instances[0]!.emitClose();
       });
+      expect(queryClient.getQueryData(picker)).toBeUndefined();
       expect(invalidated(queryClient)).toEqual([false, false, false, false]);
       expect(mockState.refreshAccount).not.toHaveBeenCalled();
 
@@ -2110,6 +2142,9 @@ describe("RealtimeEventsProvider", () => {
         vi.advanceTimersByTime(1);
       });
       expect(FakeWebSocket.instances).toHaveLength(2);
+      queryClient.setQueryData(picker, { pages: ["during the gap"] });
+      await act(async () => FakeWebSocket.instances[1]!.onopen?.());
+      expect(queryClient.getQueryData(picker)).toBeUndefined();
     });
 
     it.each([

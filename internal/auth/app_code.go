@@ -411,7 +411,7 @@ func (a *AppKeySignIn) RedeemAppCode(ctx context.Context, req KeyRedeemRequest) 
 	if err != nil {
 		return nil, err
 	}
-	out := &KeySignInResult{ReplyKey: *payload.ReplyKey, Challenge: payload.Challenge}
+	out := &KeySignInResult{ReplyKey: payload.ReplyKey, Challenge: payload.Challenge}
 	var audit *auditmutation.Entry
 	switch {
 	case code.kind == appCodeKindJoin && code.invitationID != nil:

@@ -1,6 +1,6 @@
 {
   "api_version": 1,
-  "revision": 35,
+  "revision": 38,
   "option_sets": {
     "playback_audio_languages": {
       "type": "language_tag",
@@ -781,7 +781,7 @@
       "default_value": null,
       "category": "catalog",
       "label": "Metadata language",
-      "description": "Fallback language Silo prefers for titles, descriptions, and artwork.",
+      "description": "Preferred language for titles, descriptions, and artwork when available.",
       "recommended_control": "select",
       "suggested_options": "catalog_metadata_languages",
       "unset_label": "Library default",
@@ -814,7 +814,7 @@
       "default_value": false,
       "category": "catalog",
       "label": "Show advisory age",
-      "description": "Show a recommended minimum viewer age from an advisory service, such as Common Sense Media, on item detail.",
+      "description": "Show suggested viewer ages on title pages. Doesn't restrict playback.",
       "recommended_control": "switch",
       "notes": "Profile scope because the reader is a household parent deciding what a child may watch, and they browse on their own profile. Default false: the advisory is extra chrome most viewers do not want, and only the profiles that ask for it should carry it. This setting only controls whether the badge is shown: turning it on or off never changes what a profile is allowed to watch. Restricting a profile by advisory age is a separate access field, the profile's max_advisory_age, which a household manager sets on the profile itself. Coverage is partial by nature: the provider that supplies the advisory is rate limited per day, so on a large library some titles carry one and others do not."
     },
@@ -829,7 +829,7 @@
       "platforms": ["web", "ios", "tvos", "macos", "android", "android_tv"],
       "category": "catalog",
       "label": "Blur unwatched episode images",
-      "description": "Blur an episode's thumbnail until you start watching it, so the image does not give away the story.",
+      "description": "Blur an episode's thumbnail until you start watching it.",
       "recommended_control": "switch",
       "notes": "Clients apply this; the server never changes catalog responses, so cached catalog data stays shared across profiles. An episode counts as unwatched while it is neither played nor in progress (user_data.played is false and it has no saved position). Covers episode stills wherever a client shows one for a specific episode: season episode lists, other-episodes rows, Next Up and Continue Watching cards, and the next-episode screen in the player. Series and season artwork is not affected. Profile scope so the choice follows the viewer across devices; default false because most viewers expect to see episode stills."
     },
@@ -1317,6 +1317,25 @@
       "notes": "Off: a poster's top-right corner shows the episodes left only once the profile has watched an episode of that series or season. On: a series or season the profile has not started shows its episode count there too, from the same unplayed_count the card carries. The watched check and badges are unaffected. Default false because a count on every new show is clutter most viewers do not want."
     },
     {
+      "key": "ui.custom_card_overlays",
+      "introduced_in": 38,
+      "persistence": "remote",
+      "allowed_scopes": ["profile"],
+      "resolution_order": ["profile", "default"],
+      "value_schema": {
+        "type": "object",
+        "schema_ref": "custom-card-overlays.json",
+        "nullable": true
+      },
+      "default_value": null,
+      "platforms": ["web", "ios", "tvos", "macos", "android", "android_tv"],
+      "category": "appearance",
+      "label": "Custom poster badges",
+      "description": "Per-profile overrides for server-defined custom poster badges.",
+      "server_local": true,
+      "notes": "Sparse overrides keyed by custom:<slug>. Kept separate from ui.card_overlays so older clients saving built-in badge settings never drop custom overlay overrides. null or an absent custom id inherits the server definition returned by getOverlayConfig. Introduced in revision 38; clients write it only when supports_custom_overlays is advertised and manifest_revision is at least 38."
+    },
+    {
       "key": "ui.card_quick_actions",
       "introduced_in": 8,
       "persistence": "remote",
@@ -1674,13 +1693,13 @@
       "allowed_scopes": ["client_local"],
       "resolution_order": ["client_local", "default"],
       "value_schema": { "type": "boolean" },
-      "default_value": false,
+      "default_value": true,
       "platforms": ["ios", "tvos", "macos", "android", "android_tv"],
       "category": "nav",
       "label": "Show audiobooks",
-      "description": "Show the Audiobooks section in navigation.",
+      "description": "Show audiobook libraries in navigation.",
       "recommended_control": "switch",
-      "notes": "Contract-known local: an opt-in navigation surface, hidden by default, with existing Apple (AppNavPreferences.showAudiobooks) and Android parity. Android stores it locally at nav.show_audiobooks.local."
+      "notes": "Contract-known local: controls whether audiobook libraries appear in navigation on Apple (AppNavPreferences.showAudiobooks) and Android (stored locally at nav.show_audiobooks.local). Revision 37 changed default_value from false to true as Audiobooks moved out of Experimental into General > Features; navigation still hides Audiobooks when the server has no audiobook libraries."
     },
     {
       "key": "requests.watchlist_auto_request",
@@ -1747,7 +1766,7 @@
         ]
       },
       "default_value": "automatic",
-      "platforms": ["ios", "macos", "android", "android_tv"],
+      "platforms": ["ios", "tvos", "macos", "android", "android_tv"],
       "category": "playback",
       "label": "Connection path",
       "description": "Direct only still uses the local network connection when one is available.",

@@ -2,7 +2,8 @@ import type { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { Outlet } from "react-router";
+import { MemoryRouter, Outlet, Route, Routes } from "react-router";
+import { personKeys } from "@/hooks/queries/keys";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 let appInitialEntries = ["/catalog?source=favorites"];
@@ -243,6 +244,28 @@ describe("Catalog page", () => {
 
   beforeEach(() => {
     resetCatalogMocks();
+  });
+
+  it("keeps loaded filmography credits visible when another page fails", async () => {
+    const { default: PersonDetail } = await import("./PersonDetail");
+    const client = new QueryClient();
+    client.setQueryData(personKeys.detail("42"), { id: "42", name: "Robin" });
+    mockUseCatalogWindow.mockReturnValue({
+      ...mockUseCatalogWindow(),
+      isError: true,
+      error: new Error("page unavailable"),
+    });
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={["/person/42"]}>
+          <Routes>
+            <Route path="/person/:id" element={<PersonDetail />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(html).toContain('data-kind="item-grid"');
+    expect(html).toContain("Try again");
   });
 
   it("browses an explicit library without requiring search text", () => {

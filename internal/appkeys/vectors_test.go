@@ -2,14 +2,11 @@ package appkeys
 
 import (
 	"bytes"
-	"crypto/ecdh"
-	"crypto/ecdsa"
-	"crypto/elliptic"
 	"crypto/hkdf"
-	"crypto/rand"
+	"crypto/mldsa"
+	"crypto/mlkem"
 	"crypto/sha256"
 	"encoding/json"
-	"math/big"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -17,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/cloudflare/circl/kem/mlkem/mlkem768"
 )
 
 // The protocol's test vectors, copied unchanged by scripts/sync-app-key-vectors.
@@ -33,11 +32,16 @@ type vectorFile struct {
 
 func loadVectors(t *testing.T, name string) vectorFile {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join("testdata", "vectors", "v1", name))
+	data, err := os.ReadFile(filepath.Join("testdata", "vectors", "v2", name))
 	if err != nil {
 		t.Fatal(err)
 	}
 	var f vectorFile
+	// Silo Sync publishes example origins. Compare the same join and scan
+	// cases using the public site this installation builds into its links.
+	if name == "links.json" {
+		data = bytes.ReplaceAll(data, []byte("https://sync-demo.test/join#"), []byte(joinLinkHTTPS))
+	}
 	if err := json.Unmarshal(data, &f); err != nil {
 		t.Fatal(err)
 	}
@@ -116,9 +120,9 @@ func (c vectorCase) expectRefusal(err error, known map[Code]bool) {
 var caseFields = map[string][]string{
 	"signed-message": {"type", "name", "valid", "reason", "error", "purpose", "now", "server_id", "signer_private_key",
 		"signer_public_key", "device_private_key", "device_public_key", "payload_json", "payload", "signing_input", "sig",
-		"device_sig", "envelope", "body", "verify_key", "s_form", "grant_signer_private_key", "grant_signer_public_key"},
+		"device_sig", "envelope", "body", "verify_key", "grant_signer_private_key", "grant_signer_public_key"},
 	"sealed-reply": {"type", "name", "valid", "reason", "error", "challenge", "reply_private_key", "reply_public_key",
-		"ephemeral_private_key", "ephemeral_public_key", "z", "kdf_input", "key", "nonce", "plaintext_json", "sealed"},
+		"coins", "kem_ciphertext", "z", "kdf_input", "key", "nonce", "plaintext_json", "sealed"},
 	"key":            {"type", "name", "valid", "private_key", "public_key", "kid"},
 	"token-hash":     {"type", "name", "valid", "token", "token_hash"},
 	"public-key":     {"type", "name", "valid", "reason", "error", "public_key"},
@@ -156,11 +160,11 @@ func (c vectorCase) privateOf(private, public string) {
 	if !c.has(private) {
 		return
 	}
-	priv, err := ecdh.P256().NewPrivateKey(c.bytes(private))
+	priv, err := mldsa.NewPrivateKey(mldsa.MLDSA44(), c.bytes(private))
 	if err != nil {
 		c.t.Fatal(err)
 	}
-	if !bytes.Equal(priv.PublicKey().Bytes(), c.key(public).Bytes()) {
+	if sha256.Sum256(priv.PublicKey().Bytes()) != c.key(public).raw {
 		c.t.Fatalf("%s does not derive %s", private, public)
 	}
 }
@@ -232,9 +236,7 @@ func checkSignedMessage(c vectorCase) {
 	checkSignedMessageInputs(c)
 }
 
-// checkSignedMessageInputs reads the inputs a valid case states beside its
-// envelope: the keys that made it, the payload JSON it encodes, and the form
-// of its s.
+// Check the key relationships and reproduce deterministic signatures.
 func checkSignedMessageInputs(c vectorCase) {
 	c.privateOf("signer_private_key", "signer_public_key")
 	c.privateOf("device_private_key", "device_public_key")
@@ -244,17 +246,17 @@ func checkSignedMessageInputs(c vectorCase) {
 			c.t.Fatalf("payload does not encode payload_json")
 		}
 	}
-	for _, field := range []string{"sig", "device_sig"} {
-		if c.has(field) && c.str(field) == "" {
-			c.t.Fatalf("empty %s", field)
+	for _, pair := range []struct{ field, seed string }{{"sig", "signer_private_key"}, {"device_sig", "device_private_key"}} {
+		if !c.has(pair.field) {
+			continue
 		}
-	}
-	if c.has("s_form") {
-		sig := c.bytes("sig")
-		half := new(big.Int).Rsh(elliptic.P256().Params().N, 1)
-		high := new(big.Int).SetBytes(sig[32:]).Cmp(half) > 0
-		if high != (c.str("s_form") == "high") {
-			c.t.Fatalf("s is not %s", c.str("s_form"))
+		priv, err := mldsa.NewPrivateKey(mldsa.MLDSA44(), c.bytes(pair.seed))
+		if err != nil {
+			c.t.Fatal(err)
+		}
+		sig, err := priv.SignDeterministic([]byte(c.str("signing_input")), nil)
+		if err != nil || !bytes.Equal(append(priv.PublicKey().Bytes(), sig...), c.bytes(pair.field)) {
+			c.t.Fatalf("%s differs: %v", pair.field, err)
 		}
 	}
 }
@@ -277,28 +279,29 @@ func checkSealedReply(c vectorCase) {
 	if err != nil || string(opened) != c.str("plaintext_json") {
 		c.t.Fatalf("opened %q, %v", opened, err)
 	}
-	ephemeral, err := ecdh.P256().NewPrivateKey(c.bytes("ephemeral_private_key"))
+	priv, err := mlkem.NewDecapsulationKey768(c.bytes("reply_private_key"))
 	if err != nil {
 		c.t.Fatal(err)
 	}
-	resealed, err := sealWith(ephemeral, c.bytes("nonce"), c.key("reply_public_key"), challenge, []byte(c.str("plaintext_json")))
-	if err != nil {
+	pub := priv.EncapsulationKey().Bytes()
+	if !bytes.Equal(pub, c.bytes("reply_public_key")) {
+		c.t.Fatal("reply key differs")
+	}
+	// crypto/mlkem uses its own entropy. CIRCL can replay the vector's coins.
+	var keyForVector mlkem768.PublicKey
+	if err := keyForVector.Unpack(pub); err != nil {
 		c.t.Fatal(err)
 	}
-	if resealed != sealed {
-		c.t.Fatalf("sealed %+v, want %+v", resealed, sealed)
+	e, z := make([]byte, mlkem768.CiphertextSize), make([]byte, mlkem768.SharedKeySize)
+	keyForVector.EncapsulateTo(e, z, c.bytes("coins"))
+	if !bytes.Equal(e, c.bytes("kem_ciphertext")) || !bytes.Equal(z, c.bytes("z")) {
+		c.t.Fatal("encapsulation differs")
 	}
-	c.privateOf("reply_private_key", "reply_public_key")
-	c.privateOf("ephemeral_private_key", "ephemeral_public_key")
-	recipient, err := ecdh.P256().NewPublicKey(c.bytes("reply_public_key"))
-	if err != nil {
-		c.t.Fatal(err)
+	resealed, err := sealWith(z, e, pub, c.bytes("nonce"), challenge, opened)
+	if err != nil || resealed != sealed {
+		c.t.Fatalf("sealed reply differs: %v", err)
 	}
-	z, err := ephemeral.ECDH(recipient)
-	if err != nil || !bytes.Equal(z, c.bytes("z")) {
-		c.t.Fatalf("z differs: %v", err)
-	}
-	input := append(append(append([]byte(nil), z...), c.bytes("ephemeral_public_key")...), c.bytes("reply_public_key")...)
+	input := append(append(append([]byte(nil), z...), e...), pub...)
 	if !bytes.Equal(input, c.bytes("kdf_input")) {
 		c.t.Fatal("kdf_input differs")
 	}
@@ -311,12 +314,9 @@ func checkSealedReply(c vectorCase) {
 func TestKeyVectors(t *testing.T) {
 	runVectorCases(t, "keys.json", map[string]func(vectorCase){
 		"key": func(c vectorCase) {
-			priv, err := ecdh.P256().NewPrivateKey(c.bytes("private_key"))
-			if err != nil {
-				c.t.Fatal(err)
-			}
+			c.privateOf("private_key", "public_key")
 			key := c.key("public_key")
-			if !bytes.Equal(priv.PublicKey().Bytes(), key.Bytes()) || key.KeyID() != c.str("kid") {
+			if key.KeyID() != c.str("kid") {
 				c.t.Fatalf("key ID %s, want %s", key.KeyID(), c.str("kid"))
 			}
 		},
@@ -327,7 +327,7 @@ func TestKeyVectors(t *testing.T) {
 		},
 		"public-key": func(c vectorCase) {
 			_, err := ParsePublicKey(c.str("public_key"))
-			c.expectRefusal(err, map[Code]bool{CodeNotAPoint: true})
+			c.expectRefusal(err, map[Code]bool{CodeInvalidCommitment: true})
 		},
 	}, nil)
 }
@@ -439,7 +439,7 @@ func TestPayloadRefusesCharactersOutsideBase64url(t *testing.T) {
 			signIn = vectorCase{t: t, m: m}
 		}
 	}
-	priv, err := ecdsa.ParseRawPrivateKey(elliptic.P256(), signIn.bytes("signer_private_key"))
+	priv, err := mldsa.NewPrivateKey(mldsa.MLDSA44(), signIn.bytes("signer_private_key"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -452,15 +452,11 @@ func TestPayloadRefusesCharactersOutsideBase64url(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := Envelope{KeyID: signIn.key("signer_public_key").KeyID(), Payload: tc.payload}
-			digest := sha256.Sum256(env.signingInput(PurposeSignIn))
-			r, s, err := ecdsa.Sign(rand.Reader, priv, digest[:])
+			sig, err := priv.Sign(nil, env.signingInput(PurposeSignIn), nil)
 			if err != nil {
 				t.Fatal(err)
 			}
-			sig := make([]byte, SignatureSize)
-			r.FillBytes(sig[:32])
-			s.FillBytes(sig[32:])
-			env.Sig = encoding.EncodeToString(sig)
+			env.Sig = encoding.EncodeToString(append(priv.PublicKey().Bytes(), sig...))
 			if _, err := Verify(env, PurposeSignIn, signIn.key("signer_public_key"), signIn.str("server_id"), now); CodeOf(err) != CodePayloadMalformed {
 				t.Fatalf("Verify = %v, want payload_malformed", err)
 			}

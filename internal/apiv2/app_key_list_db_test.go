@@ -72,7 +72,7 @@ func newKeyRoutesDB(t *testing.T, with ...func(*Dependencies)) *keyRoutesDB {
 		_, _ = pool.Exec(cleanup, `DELETE FROM device_login_requests WHERE approved_by_user_id = $1`, userID)
 		_, _ = pool.Exec(cleanup, `DELETE FROM users WHERE id = ANY($1)`, []int{userID, adminID})
 	})
-	publicKey := make([]byte, 65)
+	publicKey := make([]byte, 32)
 	if _, err := rand.Read(publicKey); err != nil {
 		t.Fatal(err)
 	}
