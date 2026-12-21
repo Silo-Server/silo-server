@@ -25,6 +25,7 @@ export class EngineAudioOutput {
     sampleRate: number,
     sourceChannels: number,
     onMessage: (message: WorkletToPageMessage) => void,
+    onProcessorError: () => void,
   ): Promise<EngineAudioOutput> {
     const context = new AudioContext({ sampleRate, latencyHint: "playback" });
     try {
@@ -42,6 +43,9 @@ export class EngineAudioOutput {
         processorOptions: { channels },
       });
       node.port.onmessage = (event: MessageEvent<WorkletToPageMessage>) => onMessage(event.data);
+      // After a processor exception the browser outputs silence for the
+      // rest of this node's lifetime, including after a seek.
+      node.onprocessorerror = onProcessorError;
       const gain = context.createGain();
       node.connect(gain).connect(context.destination);
       return new EngineAudioOutput(context, node, gain, channels);
@@ -99,6 +103,7 @@ export class EngineAudioOutput {
 
   close(): void {
     this.node.port.onmessage = null;
+    this.node.onprocessorerror = null;
     this.node.disconnect();
     this.gain.disconnect();
     void this.context.close().catch(() => {});

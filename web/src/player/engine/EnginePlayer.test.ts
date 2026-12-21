@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { EngineAudioOutput } from "./audioOutput";
 import { DECODER_RESTART_DELAY_MS, EnginePlayer, MAX_DECODER_RESTARTS } from "./EnginePlayer";
 import { DEFAULT_PICTURE_COLOR } from "./pictureColor";
 import { HDRPresenter, type PresenterEvents } from "./renderers";
@@ -611,6 +612,34 @@ describe("EnginePlayer", () => {
     player.destroy();
   });
 
+  it("fails over when queued audio never produces a clock while playing", async () => {
+    audioOutput.resumes = true;
+    audioOutput.state = "running";
+    const { player, worker, onFailure } = start();
+    await open(worker, true);
+    feed(worker, 0.2);
+    await vi.advanceTimersByTimeAsync(21_000);
+    expect(onFailure).not.toHaveBeenCalled();
+    await player.play();
+    await vi.advanceTimersByTimeAsync(21_000);
+    expect(onFailure).toHaveBeenCalledWith(
+      expect.objectContaining({ classification: "browser_engine_audio_output_failed" }),
+    );
+    player.destroy();
+  });
+
+  it("fails over immediately if the worklet crashes before playback starts", async () => {
+    const { player, worker, onFailure } = start();
+    await open(worker, true);
+    const onProcessorError = vi.mocked(EngineAudioOutput.create).mock.lastCall![3];
+    onProcessorError();
+    expect(onFailure).toHaveBeenCalledWith(
+      expect.objectContaining({ classification: "browser_engine_audio_output_failed" }),
+    );
+    await expect(player.play()).rejects.toMatchObject({ name: "NotSupportedError" });
+    player.destroy();
+  });
+
   it("waits for a picture after the first before it starts the clock", async () => {
     audioOutput.resumes = true;
     audioOutput.state = "suspended";
@@ -657,22 +686,25 @@ describe("EnginePlayer", () => {
     player.destroy();
   });
 
-  it("settles paused and rejects play() when the browser refuses to start audio", async () => {
-    audioOutput.resumes = false;
-    audioOutput.state = "suspended";
-    const { player, worker } = start();
-    await open(worker, true);
-    worker.emit({ type: "frame", generation: worker.generation, frame: fakeFrame(0) });
-    worker.emit({ type: "audio-buffered", generation: worker.generation });
-    await settle();
-    const attempt = player.play();
-    const rejection = expect(attempt).rejects.toMatchObject({ name: "NotAllowedError" });
-    await vi.advanceTimersByTimeAsync(2_000);
-    await rejection;
-    expect(player.paused).toBe(true);
-    expect(events.slice(-2)).toEqual(["play", "pause"]);
-    player.destroy();
-  });
+  it.each([true, false])(
+    "reports playing only after canplay autoplay succeeds (audio allowed: %s)",
+    async (allowed) => {
+      audioOutput.resumes = allowed;
+      audioOutput.state = "suspended";
+      const { player, worker } = start();
+      await open(worker, true);
+      const rejected = vi.fn();
+      // Like VideoPlayer, call play() from the synchronous canplay handler.
+      element.addEventListener("canplay", () => void player.play().catch(rejected));
+      feed(worker, 0.2);
+      await settle();
+      expect(player.paused).toBe(!allowed);
+      expect(events.slice(events.indexOf("play"))).toEqual(["play", allowed ? "playing" : "pause"]);
+      if (!allowed)
+        expect(rejected).toHaveBeenCalledWith(expect.objectContaining({ name: "NotAllowedError" }));
+      player.destroy();
+    },
+  );
 
   it("refuses play() without events on a page that never had a user gesture", async () => {
     audioOutput.resumes = false;
@@ -742,10 +774,11 @@ describe("EnginePlayer", () => {
     player.destroy();
   });
 
-  it("pauses when unmuted while the browser still refuses audio", async () => {
+  it("pauses on refused unmute and retries audio on the next play gesture", async () => {
     audioOutput.resumes = false;
     audioOutput.state = "suspended";
-    vi.stubGlobal("navigator", { ...navigator, userActivation: { hasBeenActive: false } });
+    const userActivation = { hasBeenActive: false };
+    vi.stubGlobal("navigator", { ...navigator, userActivation });
     const { player, worker } = start(vi.fn(), true);
     await open(worker, true);
     feed(worker, 2);
@@ -755,6 +788,15 @@ describe("EnginePlayer", () => {
     await settle();
     expect(player.paused).toBe(true);
     expect(events[events.length - 1]).toBe("pause");
+    const before = worker.generation;
+    userActivation.hasBeenActive = true;
+    audioOutput.resumes = true;
+    await player.play();
+    expect(audioOutput.state).toBe("running");
+    expect(worker.generation).toBe(before + 1);
+    feed(worker, 0.2, player.currentTime);
+    await settle();
+    expect(events.at(-1)).toBe("playing");
     player.destroy();
   });
 
