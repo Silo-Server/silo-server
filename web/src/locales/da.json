@@ -4318,7 +4318,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Afspil næste afsnit"
+      "value": "Afspil næste"
     }
   ],
   "upNext.shuffleContinueFailed": [

@@ -4420,7 +4420,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Пуск: наступні епізоди"
+      "value": "Відтворити наступне"
     }
   ],
   "upNext.shuffleContinueFailed": [

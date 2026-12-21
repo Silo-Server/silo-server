@@ -4351,7 +4351,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Pokreni sljedeću epizodu"
+      "value": "Reproduciraj sljedeće"
     }
   ],
   "upNext.shuffleContinueFailed": [

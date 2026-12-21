@@ -4293,7 +4293,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "다음 에피소드 재생"
+      "value": "다음 항목 재생"
     }
   ],
   "upNext.shuffleContinueFailed": [

@@ -4384,7 +4384,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Odtwórz następne odcinki"
+      "value": "Odtwórz następną pozycję"
     }
   ],
   "upNext.shuffleContinueFailed": [

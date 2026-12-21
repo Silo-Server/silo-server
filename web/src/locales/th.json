@@ -4285,7 +4285,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "เล่นตอนถัดไป"
+      "value": "เล่นรายการถัดไป"
     }
   ],
   "upNext.shuffleContinueFailed": [

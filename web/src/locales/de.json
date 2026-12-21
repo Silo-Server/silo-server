@@ -4330,7 +4330,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Nächste Folge abspielen"
+      "value": "Nächstes abspielen"
     }
   ],
   "upNext.shuffleContinueFailed": [

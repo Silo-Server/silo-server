@@ -4318,7 +4318,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Пускане: следващ епизод"
+      "value": "Пускане на следващото"
     }
   ],
   "upNext.shuffleContinueFailed": [
