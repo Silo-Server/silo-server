@@ -5,6 +5,7 @@ package imageutil
 /*
 #cgo pkg-config: vips
 #include <vips/vips.h>
+#include <vips/vector.h>
 
 typedef struct {
 	void *data;
@@ -77,6 +78,11 @@ import (
 
 	"github.com/h2non/bimg"
 )
+
+// Query the loaded library, which can be newer than the build headers.
+func vipsVectorState() (major, minor int, enabled bool) {
+	return int(C.vips_version(0)), int(C.vips_version(1)), C.vips_vector_isenabled() != 0
+}
 
 // uprightSRGB returns an uncompressed 8-bit PNG copy of data that libvips has
 // turned upright by its EXIF orientation and converted to sRGB, and its size.
