@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"iter"
 	"math"
 	"os"
 	"path/filepath"
@@ -39,6 +40,27 @@ func (g copyGroupFile) open() (*os.File, error) {
 		return nil, err
 	}
 	return f, nil
+}
+
+const tsGroupPrefix = 32 * mpegtsPacketSize
+
+// Keep reading in small blocks if the first video PES follows other streams.
+// Even a stopped run may need its first groups to anchor the timeline.
+func (run *copyGroupRun) readTSStart(g copyGroupFile) (float64, error) {
+	if g.info.Size()%mpegtsPacketSize != 0 {
+		return 0, errMPEGTS
+	}
+	var canceled <-chan struct{}
+	if run.anchored {
+		canceled = run.canceled
+	}
+	pts, err := mpegtsVideoPTS(func(yield func([]byte, error) bool) {
+		g.readPackets(make([]byte, tsGroupPrefix), canceled, yield)
+	})
+	if err == nil {
+		err = g.check(os.Stat(filepath.Clean(g.path)))
+	}
+	return mpegtsStart(pts, err)
 }
 
 // Read only the boxes before a terminal mdat when we can copy that box
@@ -90,6 +112,9 @@ func (run *copyGroupRun) streamFMP4() bool {
 // A seek can set the run's shift after the first groups were read. In
 // that case, reload their media before adjusting the decode times.
 func (run *copyGroupRun) joinGroups(w io.Writer, files []copyGroupFile, cached map[string][]byte) error {
+	if _, ts := run.reader.(mpegtsGroupReader); ts {
+		return joinMPEGTSPackets(w, run.tsPackets(files, cached), run.shift)
+	}
 	stream := run.streamFMP4()
 	var groups [][]byte
 	if !stream {
@@ -127,4 +152,65 @@ func (run *copyGroupRun) joinGroups(w io.Writer, files []copyGroupFile, cached m
 		return nil
 	}
 	return run.reader.join(w, groups, run.shift)
+}
+
+// Continuity padding needs the packet counts before writing. Reopen one
+// group at a time for each pass and reuse the same buffer for both.
+func (run *copyGroupRun) tsPackets(files []copyGroupFile, cached map[string][]byte) iter.Seq2[[]byte, error] {
+	var buf []byte
+	return func(yield func([]byte, error) bool) {
+		for _, g := range files {
+			select {
+			case <-run.canceled:
+				yield(nil, context.Canceled)
+				return
+			default:
+			}
+			if b, ok := cached[g.path]; ok && int64(len(b)) == g.info.Size() {
+				if !yield(b, nil) {
+					return
+				}
+				continue
+			}
+			if buf == nil {
+				buf = make([]byte, 512*mpegtsPacketSize)
+			}
+			if !g.readPackets(buf, run.canceled, yield) {
+				return
+			}
+		}
+	}
+}
+
+// Yield only whole packets, checking the file against the version that
+// placed the group. Stop if the consumer returns false or a read fails.
+func (g copyGroupFile) readPackets(buf []byte, canceled <-chan struct{}, yield func([]byte, error) bool) bool {
+	f, err := g.open()
+	if err != nil {
+		yield(nil, err)
+		return false
+	}
+	defer func() { _ = f.Close() }()
+	for left := g.info.Size(); left > 0; {
+		select {
+		case <-canceled:
+			yield(nil, context.Canceled)
+			return false
+		default:
+		}
+		block := buf[:min(left, int64(len(buf)))]
+		if _, err := io.ReadFull(f, block); err != nil {
+			yield(nil, err)
+			return false
+		}
+		if !yield(block, nil) {
+			return false
+		}
+		left -= int64(len(block))
+	}
+	if err := g.check(f.Stat()); err != nil {
+		yield(nil, err)
+		return false
+	}
+	return true
 }

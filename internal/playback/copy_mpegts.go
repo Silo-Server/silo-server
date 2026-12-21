@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"iter"
 	"math"
 )
 
@@ -44,7 +45,10 @@ type mpegtsGroupReader struct{}
 // at zero (-start_at_zero), so the time is never negative, and a planned
 // source is shorter than the clock's wrap (mpegtsPlannable).
 func (mpegtsGroupReader) start(group []byte) (float64, error) {
-	pts, err := mpegtsFirstVideoPTS(group)
+	return mpegtsStart(mpegtsFirstVideoPTS(group))
+}
+
+func mpegtsStart(pts int64, err error) (float64, error) {
 	if err != nil {
 		return 0, err
 	}
@@ -64,20 +68,34 @@ func mpegtsPlannable(videoEnd float64) bool {
 }
 
 func (mpegtsGroupReader) join(w io.Writer, groups [][]byte, shift float64) error {
-	return joinMPEGTSPackets(w, groups, int64(math.Round(shift*90_000)))
+	return joinMPEGTSPackets(w, packetBlocks(groups...), shift)
+}
+
+func packetBlocks(groups ...[]byte) iter.Seq2[[]byte, error] {
+	return func(yield func([]byte, error) bool) {
+		for _, group := range groups {
+			if !yield(group, nil) {
+				return
+			}
+		}
+	}
 }
 
 // A seek can assemble either neighbor first, even on another node. Start
 // each PID at zero and end it at 15, so the four-bit counter continues at
 // every join without reading or rewriting a neighbor (RFC 8216 §3).
 // Only packets with payload advance the counter.
-func joinMPEGTSPackets(w io.Writer, groups [][]byte, ticks int64) error {
+func joinMPEGTSPackets(w io.Writer, groups iter.Seq2[[]byte, error], shift float64) error {
+	ticks := int64(math.Round(shift * 90_000))
 	const nullPID = 0x1fff
 	var extra, next [nullPID]byte
 	size := 0
-	for _, group := range groups {
+	for group, err := range groups {
+		if err != nil {
+			return err
+		}
 		size += len(group)
-		err := mpegtsPackets(group, func(pkt mpegtsPacket) (bool, error) {
+		err = mpegtsPackets(group, func(pkt mpegtsPacket) (bool, error) {
 			if pkt.pid != nullPID && pkt.payload != nil {
 				extra[pkt.pid] = (extra[pkt.pid] - 1) & 15
 			}
@@ -99,18 +117,23 @@ func joinMPEGTSPackets(w io.Writer, groups [][]byte, ticks int64) error {
 	out := make([]byte, 0, min(size, chunkSize+16*mpegtsPacketSize))
 	written := 0
 	flush := func() error {
-		// Counting packets above already checked them.
 		if ticks != 0 {
 			if err := shiftMPEGTS(out, ticks); err != nil {
 				return err
 			}
 		}
 		n, err := w.Write(out)
+		if err == nil && n != len(out) {
+			return io.ErrShortWrite
+		}
 		written += n
 		out = out[:0]
 		return err
 	}
-	for _, group := range groups {
+	for group, err := range groups {
+		if err != nil {
+			return err
+		}
 		for len(group) != 0 {
 			if len(out) >= chunkSize {
 				if err := flush(); err != nil {
@@ -119,19 +142,24 @@ func joinMPEGTSPackets(w io.Writer, groups [][]byte, ticks int64) error {
 			}
 			p := group[:mpegtsPacketSize]
 			group = group[mpegtsPacketSize:]
-			pid := uint16(p[1]&0x1f)<<8 | uint16(p[2])
+			// A file may have changed since the counting pass.
+			pkt, err := parseMPEGTSPacket(p)
+			if err != nil {
+				return err
+			}
+			pid := pkt.pid
 			if pid == nullPID {
 				out = append(out, p...)
 				continue
 			}
 			start := len(out)
 			out = append(out, p...)
-			if p[3]&0x10 == 0 {
+			if pkt.payload == nil {
 				out[start+3] = p[3]&0xf0 | (next[pid]-1)&15
 				continue
 			}
 			if n := extra[pid]; n != 0 {
-				out = stretchMPEGTSPacket(out, p, int(n))
+				out = stretchMPEGTSPacket(out, p, pkt, int(n))
 				if len(out) > start+mpegtsPacketSize {
 					extra[pid] = 0
 				}
@@ -166,8 +194,7 @@ func completeMPEGTSTable(payload []byte) bool {
 // or split the tail of one PES packet into at most 15 continuation packets.
 // Keep its PES header, random access flags and PCR in the original packet.
 // Adaptation stuffing fills the space without adding any elementary bytes.
-func stretchMPEGTSPacket(out, p []byte, n int) []byte {
-	pkt, _ := parseMPEGTSPacket(p) // Checked when counting packets.
+func stretchMPEGTSPacket(out, p []byte, pkt mpegtsPacket, n int) []byte {
 	if pkt.pusi && completeMPEGTSTable(pkt.payload) {
 		for range n {
 			out = append(out, p...)
@@ -272,11 +299,15 @@ func mpegtsPackets(data []byte, fn func(mpegtsPacket) (done bool, err error)) er
 // one frame, in decode order, so the B-frames that show before an open-GOP
 // keyframe come after it.
 func mpegtsFirstVideoPTS(data []byte) (int64, error) {
+	return mpegtsVideoPTS(packetBlocks(data))
+}
+
+func mpegtsVideoPTS(blocks iter.Seq2[[]byte, error]) (int64, error) {
 	pmts := map[uint16]bool{}
 	video := -1
 	var pts int64
 	found := false
-	err := mpegtsPackets(data, func(pkt mpegtsPacket) (bool, error) {
+	scan := func(pkt mpegtsPacket) (bool, error) {
 		if !pkt.pusi {
 			return false, nil
 		}
@@ -300,16 +331,19 @@ func mpegtsFirstVideoPTS(data []byte) (int64, error) {
 			return false, err
 		}
 		return false, nil
-	})
-	switch {
-	case err != nil:
-		return 0, err
-	case video < 0:
-		return 0, fmt.Errorf("%w: no H.264 or HEVC stream in the program map", errMPEGTS)
-	case !found:
-		return 0, fmt.Errorf("%w: no video PES", errMPEGTS)
 	}
-	return pts, nil
+	for data, err := range blocks {
+		if err != nil {
+			return 0, err
+		}
+		if err := mpegtsPackets(data, scan); err != nil || found {
+			return pts, err
+		}
+	}
+	if video < 0 {
+		return 0, fmt.Errorf("%w: no H.264 or HEVC stream in the program map", errMPEGTS)
+	}
+	return 0, fmt.Errorf("%w: no video PES", errMPEGTS)
 }
 
 // mpegtsSection returns the PSI section that a packet starting one carries,

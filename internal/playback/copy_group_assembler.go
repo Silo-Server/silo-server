@@ -375,23 +375,18 @@ func (a *copyGroupAssembler) scan(ctx context.Context, inputPath string, final b
 			return a.breakRun(run, name, errors.New("expected a regular keyframe group"))
 		}
 		group := copyGroupFile{path: path, info: info}
-		data, err := group.read(run.streamFMP4())
-		if err != nil {
-			short := errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
-			if !a.stopRequested(run) && (final || short || errors.Is(err, errCopyGroupChanged)) {
-				return a.breakRun(run, name, err)
-			}
-			break
-		}
-		group.at, err = run.reader.start(data)
+		data, ready, err := a.readGroupStart(run, &group, final)
 		if err != nil {
 			return a.breakRun(run, name, err)
+		}
+		if !ready {
+			break
 		}
 		if len(cached) >= 64 || cachedBytes+cap(data) > cacheLimit {
 			clear(cached)
 			cachedBytes = 0
 		}
-		if cap(data) <= cacheLimit {
+		if data != nil && cap(data) <= cacheLimit {
 			cached[path] = data
 			cachedBytes += cap(data)
 		}
@@ -410,6 +405,31 @@ func (a *copyGroupAssembler) scan(ctx context.Context, inputPath string, final b
 		return a.breakRun(run, filepath.Base(last), err)
 	}
 	return a.assembleLocked(run, cached)
+}
+
+// A complete group with an invalid timestamp cannot be placed. A transient
+// open or read failure can wait for the next scan while FFmpeg is running.
+func (a *copyGroupAssembler) readGroupStart(run *copyGroupRun, group *copyGroupFile, final bool) (data []byte, ready bool, err error) {
+	if _, ts := run.reader.(mpegtsGroupReader); ts && group.info.Size() > tsGroupPrefix {
+		group.at, err = run.readTSStart(*group)
+	} else {
+		data, err = group.read(run.streamFMP4())
+		if err == nil {
+			group.at, err = run.reader.start(data)
+			return data, err == nil, err
+		}
+	}
+	if err == nil {
+		return nil, true, nil
+	}
+	if errors.Is(err, errMPEGTS) {
+		return nil, false, err
+	}
+	short := errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
+	if !a.stopRequested(run) && (final || short || errors.Is(err, errCopyGroupChanged)) {
+		return nil, false, err
+	}
+	return nil, false, nil
 }
 
 // Publish complete segments before reading ahead. FFmpeg can already have
