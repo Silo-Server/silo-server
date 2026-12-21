@@ -91,10 +91,7 @@ func (s *Store) Observe(ctx context.Context, owner requestsystem.Owner, descript
 		}
 		declared = append(declared, one)
 	}
-	encoded, err := json.Marshal(declared)
-	if err != nil {
-		return fmt.Errorf("encoding declared request permissions: %w", err)
-	}
+	encoded, _ := json.Marshal(declared) // Only strings, so it can't fail.
 	if _, err := s.pool.Exec(ctx, `
 		INSERT INTO request_permission_systems AS sy (plugin_id, capability_id, media_types, permissions)
 		VALUES ($1, $2, $3, $4)

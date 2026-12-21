@@ -54,48 +54,19 @@ func TestRestoredRequestPermissionsDB(t *testing.T) {
 		return id
 	}
 	user, admin := account(models.RoleUser, &group), account(models.RoleAdmin, nil)
-	// say is one setting for the server, a group, an account or a profile.
 	say := func(group, user, profile any, permission, level string, requests, days any) func(pgx.Tx) {
 		return func(db pgx.Tx) {
 			t.Helper()
-			exec(db, `INSERT INTO request_permission_scopes (group_id, user_id, profile_id) VALUES ($1, $2, $3)
-				ON CONFLICT ON CONSTRAINT request_permission_scopes_key DO NOTHING`, group, user, profile)
-			exec(db, `INSERT INTO request_permission_settings (scope_id, plugin_id, permission, media_type, level, limit_mode, max_requests, window_days)
-				SELECT id, CASE WHEN $4::text LIKE 'request.%' THEN '' ELSE 'test.plugin' END, $4::text, 'movie', $5,
-					CASE WHEN $6::int IS NULL THEN 'inherit' ELSE 'custom' END, $6::int, $7::int
-				FROM request_permission_scopes WHERE group_id IS NOT DISTINCT FROM $1 AND user_id IS NOT DISTINCT FROM $2 AND profile_id IS NOT DISTINCT FROM $3
-				ON CONFLICT (scope_id, plugin_id, permission, media_type) DO UPDATE SET level = EXCLUDED.level, limit_mode = EXCLUDED.limit_mode,
-					max_requests = EXCLUDED.max_requests, window_days = EXCLUDED.window_days`, group, user, profile, permission, level, requests, days)
+			setRequestPermission(t, db, group, user, profile, permission, level, requests, days)
 		}
 	}
 	profile := models.RoleUser + "-" + name
 	exec(tx, `DELETE FROM request_permission_scopes WHERE group_id IS NULL AND user_id IS NULL`)
-	for _, setup := range []func(pgx.Tx){
-		say(group, nil, nil, "request.4k", "approval", 5, 7),
-		say(nil, user, nil, "dub", "allowed", 5, 7),
-		say(nil, user, profile, "dub", "approval", 2, 7),
-		say(nil, admin, nil, "request.4k", "off", nil, nil),
-	} {
-		setup(tx)
-	}
+	say(group, nil, nil, "request.4k", "approval", 5, 7)(tx)
+	say(nil, user, nil, "dub", "allowed", 5, 7)(tx)
+	say(nil, user, profile, "dub", "approval", 2, 7)(tx)
+	say(nil, admin, nil, "request.4k", "off", nil, nil)(tx)
 
-	// wider applies a change, as if the backup had it, and compares.
-	wider := func(change func(pgx.Tx), compare func(pgx.Tx) (bool, error)) bool {
-		t.Helper()
-		undo := errors.New("undo")
-		var result bool
-		if err := pgx.BeginFunc(ctx, tx, func(restored pgx.Tx) error {
-			change(restored)
-			var err error
-			if result, err = compare(restored); err != nil {
-				return err
-			}
-			return undo
-		}); !errors.Is(err, undo) {
-			t.Fatal(err)
-		}
-		return result
-	}
 	accounts, err := readAuthority(ctx, tx, []int{user, admin})
 	if err != nil {
 		t.Fatal(err)
@@ -139,8 +110,45 @@ func TestRestoredRequestPermissionsDB(t *testing.T) {
 		{"and an administrator's", dropped, of(admin), true},
 		{"and gives an invited account nothing", dropped, created, false},
 	} {
-		if got := wider(tc.change, tc.compare); got != tc.want {
+		if got := widerAfter(t, tx, tc.change, tc.compare); got != tc.want {
 			t.Errorf("%s: wider = %v, want %v", tc.name, got, tc.want)
 		}
 	}
+}
+
+// setRequestPermission stores one movie setting for the server, a group, an
+// account or a profile.
+func setRequestPermission(t *testing.T, db pgx.Tx, group, user, profile any, permission, level string, requests, days any) {
+	t.Helper()
+	if _, err := db.Exec(t.Context(), `INSERT INTO request_permission_scopes (group_id, user_id, profile_id) VALUES ($1, $2, $3)
+		ON CONFLICT ON CONSTRAINT request_permission_scopes_key DO NOTHING`, group, user, profile); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(t.Context(), `INSERT INTO request_permission_settings (scope_id, plugin_id, permission, media_type, level, limit_mode, max_requests, window_days)
+		SELECT id, CASE WHEN $4::text LIKE 'request.%' THEN '' ELSE 'test.plugin' END, $4::text, 'movie', $5,
+			CASE WHEN $6::int IS NULL THEN 'inherit' ELSE 'custom' END, $6::int, $7::int
+		FROM request_permission_scopes WHERE group_id IS NOT DISTINCT FROM $1 AND user_id IS NOT DISTINCT FROM $2 AND profile_id IS NOT DISTINCT FROM $3
+		ON CONFLICT (scope_id, plugin_id, permission, media_type) DO UPDATE SET level = EXCLUDED.level, limit_mode = EXCLUDED.limit_mode,
+			max_requests = EXCLUDED.max_requests, window_days = EXCLUDED.window_days`, group, user, profile, permission, level, requests, days); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// widerAfter applies a change, as if the backup had it, compares, and undoes
+// the change.
+func widerAfter(t *testing.T, tx pgx.Tx, change func(pgx.Tx), compare func(pgx.Tx) (bool, error)) bool {
+	t.Helper()
+	undo := errors.New("undo")
+	var result bool
+	if err := pgx.BeginFunc(t.Context(), tx, func(restored pgx.Tx) error {
+		change(restored)
+		var err error
+		if result, err = compare(restored); err != nil {
+			return err
+		}
+		return undo
+	}); !errors.Is(err, undo) {
+		t.Fatal(err)
+	}
+	return result
 }
