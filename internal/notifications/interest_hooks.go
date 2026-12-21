@@ -455,26 +455,6 @@ func (s *interestTrackingStore) afterWatchlistRemoval(ctx context.Context, profi
 	return removed, err
 }
 
-// UpdateWatchlistBatch leaves promotion cleanup to the store and arrival
-// lookup. Deleting by item after commit can erase a subsequent promotion.
-func (s *interestTrackingStore) UpdateWatchlistBatch(
-	ctx context.Context,
-	profileID string,
-	addIDs, removeIDs []string,
-	addedAt time.Time,
-) ([]string, []string, error) {
-	updater, ok := s.UserStore.(userstore.WatchlistBatchUpdater)
-	if !ok {
-		return nil, nil, errors.New("wrapped user store does not support atomic watchlist batch updates")
-	}
-	if s.externalWatchlist && s.system.pool != nil && len(removeIDs) > 0 {
-		if err := watchlist.BindLegacyPromotions(ctx, s.system.pool, s.UserStore, s.userID, profileID, removeIDs); err != nil {
-			return nil, nil, err
-		}
-	}
-	return updater.UpdateWatchlistBatch(ctx, profileID, addIDs, removeIDs, addedAt)
-}
-
 // --- Progress: queue on transitions and new watch sessions only.
 
 func (s *interestTrackingStore) UpdateProgress(ctx context.Context, profileID, mediaItemID string, position, duration float64, thresholds userstore.ProgressThresholds) error {

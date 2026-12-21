@@ -2651,6 +2651,7 @@
 ./internal/notifications TestDeliveryRepositoryMarkReadBatchDB
 ./internal/notifications TestInterestTrackingStoreUpdateWatchlistBatchForgetsPromotionsDB
 ./internal/notifications TestWatchlistArrivalAfterSQLiteBatchRemovalDB
+./internal/notifications TestWatchlistArrivalRetriesOnlyUnreadableProfileDB
 ./internal/userstore/pgstore TestTitleAllowancesPatchBatchDB
 ./internal/userstore/pgstore TestPostgresCollectionPatchDB
 ./internal/userstore/pgstore TestPostgresUpdateFavoritesBatchAtomicAndConcurrent

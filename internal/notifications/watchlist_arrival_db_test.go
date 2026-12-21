@@ -123,8 +123,8 @@ func TestWatchlistArrivalTellsEachWatcherOnce(t *testing.T) {
 	}
 }
 
-// A SQLite batch can commit even if the server stops before any PostgreSQL
-// cleanup. Only a current promotion still qualifies for an arrival.
+// A successful SQLite batch must also clear what a worker still reading
+// just the PostgreSQL promotion records would see.
 func TestWatchlistArrivalAfterSQLiteBatchRemovalDB(t *testing.T) {
 	ctx := t.Context()
 	pool := inboxPageDB(t)
@@ -156,7 +156,7 @@ func TestWatchlistArrivalAfterSQLiteBatchRemovalDB(t *testing.T) {
 		if _, err := store.AddPromotedWatchlistEntry(ctx, profile, c.series, at, "title:1:2"); err != nil {
 			t.Fatal(err)
 		}
-		if profile != "promoted" {
+		if profile == "gone" || profile == "readded" {
 			if _, _, err := wrapped.(userstore.WatchlistBatchUpdater).UpdateWatchlistBatch(ctx, profile, nil, []string{c.series}, at); err != nil {
 				t.Fatal(err)
 			}
@@ -165,10 +165,26 @@ func TestWatchlistArrivalAfterSQLiteBatchRemovalDB(t *testing.T) {
 	if _, err := store.AddToWatchlistAt(ctx, "readded", c.series, at); err != nil {
 		t.Fatal(err)
 	}
-	// The removed promotion predates the source column. A replacement
-	// interrupted after its SQLite insert must not inherit its notice.
-	if _, err := store.AddPromotedWatchlistEntry(ctx, "replaced", c.series, at, "title:1:3"); err != nil {
+	legacy, err := (&watchlist.Arrivals{}).WaitingFor(ctx, pool, []string{c.series}, time.Now().Add(-maxReleaseEventAge))
+	if err != nil || len(legacy[c.series]) != 2 || legacy[c.series][0].ProfileID != "promoted" || legacy[c.series][1].ProfileID != "replaced" {
+		t.Errorf("worker using only PostgreSQL sees stale promotions: %+v, err=%v", legacy, err)
+	}
+
+	// Reject cleanup at commit, after SQLite removed a pre-upgrade entry.
+	// The next promotion uses the same date but a different source.
+	if _, err := pool.Exec(ctx, `
+		CREATE FUNCTION reject_cleanup() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN RAISE EXCEPTION 'cleanup failed'; END $$;
+		CREATE CONSTRAINT TRIGGER reject_cleanup AFTER DELETE ON watchlist_title_promotions
+			DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION reject_cleanup()`); err != nil {
 		t.Fatal(err)
+	}
+	_, removed, err := wrapped.(userstore.WatchlistBatchUpdater).UpdateWatchlistBatch(ctx, "replaced", nil, []string{c.series}, at)
+	if err == nil || !slices.Equal(removed, []string{c.series}) {
+		t.Errorf("expected committed removal and cleanup error, got %v, %v", removed, err)
+	}
+	if added, err := store.AddPromotedWatchlistEntry(ctx, "replaced", c.series, at, "title:1:3"); err != nil || !added {
+		t.Fatalf("replacement promotion = %v, %v", added, err)
 	}
 	worker := newAccessFanoutWorker(pool, scopeByProfile{"promoted": {}, "gone": {}, "readded": {}, "replaced": {}})
 	system.Fanout = worker
@@ -178,6 +194,54 @@ func TestWatchlistArrivalAfterSQLiteBatchRemovalDB(t *testing.T) {
 	}
 	if got := deliveryRecipientsByAccount(t, pool, `type = 'watchlist.available'`); !slices.Equal(got, []string{"1/promoted"}) {
 		t.Fatalf("watchlist arrivals = %v, want only the still promoted entry", got)
+	}
+}
+
+func TestWatchlistArrivalRetriesOnlyUnreadableProfileDB(t *testing.T) {
+	ctx := t.Context()
+	pool := inboxPageDB(t)
+	c := seedAccessCatalog(t, pool)
+	seedFanoutEvent(t, pool, c, []string{"episode"})
+	seedWatchlistArrival(t, pool, c)
+	if _, err := pool.Exec(ctx, `UPDATE watchlist_title_promotions SET promotion_source = 'title:1:2'`); err != nil {
+		t.Fatal(err)
+	}
+	worker := newAccessFanoutWorker(pool, scopeByProfile{"episode": {}, "promoted": {}, "watcher": {}})
+	db := openUserDB(t)
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	system := &System{pool: pool, Fanout: worker, stores: preferenceTransactionTestProvider{store: userdb.NewSQLiteUserStore(db)}}
+	system.SetWatchlistArrivals(&watchlist.Arrivals{}, nil)
+	if _, err := worker.processBatch(ctx); err != nil {
+		t.Fatalf("unreadable watchlist blocked the release claim: %v", err)
+	}
+	if got := deliveryRecipientsByAccount(t, pool, "type IN ('episode.available', 'watchlist.available')"); !slices.Equal(got, []string{"1/episode", "1/watcher", "2/watcher"}) {
+		t.Fatalf("deliveries during outage = %v", got)
+	}
+	if n, err := worker.processBatch(ctx); err != nil || n != 0 {
+		t.Fatalf("outage caused an immediate retry: %d, %v", n, err)
+	}
+	// Resume on a fresh worker without another release. Make the durable
+	// retry due instead of sleeping through its backoff.
+	store := userdb.NewSQLiteUserStore(openUserDB(t))
+	if err := store.CreateProfile(ctx, userstore.Profile{ID: "promoted", Name: "Viewer"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.AddPromotedWatchlistEntry(ctx, "promoted", c.series, time.Now(), "title:1:2"); err != nil {
+		t.Fatal(err)
+	}
+	if tag, err := pool.Exec(ctx, `UPDATE watchlist_title_promotions SET retry_at = now() WHERE retry_at IS NOT NULL`); err != nil || tag.RowsAffected() != 1 {
+		t.Fatalf("expected one retry, got %v, %v", tag, err)
+	}
+	system.Fanout = newAccessFanoutWorker(pool, scopeByProfile{"promoted": {}, "requester": {}})
+	system.stores = preferenceTransactionTestProvider{store: store}
+	system.SetWatchlistArrivals(&watchlist.Arrivals{}, nil)
+	if _, err := system.Fanout.processBatch(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := deliveryRecipientsByAccount(t, pool, "type IN ('episode.available', 'watchlist.available')"); !slices.Equal(got, []string{"1/episode", "1/promoted", "1/watcher", "2/watcher"}) {
+		t.Fatalf("deliveries after recovery = %v", got)
 	}
 }
 

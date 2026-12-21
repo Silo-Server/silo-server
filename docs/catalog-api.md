@@ -1094,6 +1094,14 @@ card's top-right status corner from the pair (see
 gives both for the series and seasons on the page: a series or season is
 `played` when it has available episodes and the profile watched all of them.
 
+## Watchlist batch removals
+
+`PATCH /api/v2/watchlist` commits the profile edit atomically. With SQLite,
+the profile edit can commit before the server confirms cleanup of arrival
+notices in PostgreSQL. If the request fails, reread the watchlist before
+retrying. A removal of an absent item also clears a leftover promotion record
+for that profile on SQLite.
+
 ## Watchlist titles outside the library
 
 The watchlist can also hold movies and series the library doesn't have, keyed by

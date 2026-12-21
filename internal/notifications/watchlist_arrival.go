@@ -38,13 +38,6 @@ type TitleFlags struct {
 	MediaType string `json:"media_type"`
 }
 
-// watchlistWaiters finds the profiles whose watchlist waits for catalog items.
-// *watchlist.Arrivals implements it.
-type watchlistWaiters interface {
-	WaitingFor(ctx context.Context, q watchlist.Querier, contentIDs []string, arrivedSince time.Time) (map[string][]watchlist.Waiter, error)
-	PrunePromotions(ctx context.Context, q watchlist.Querier, before time.Time) (int64, error)
-}
-
 // requestWaiters reports which profiles a title's open request will still
 // tell it arrived. *requests.Repository implements it.
 type requestWaiters interface {
@@ -109,19 +102,24 @@ func arrivalContentIDs(events []ReleaseEvent) []string {
 // A profile that both requested and watchlisted a title hears once, from the
 // request; a request.fulfilled already sent for the title also counts. Only
 // items created at or after arrivedSince have arrived (Arrivals.WaitingFor).
-func (w *FanoutWorker) captureWatchlistArrivals(ctx context.Context, tx pgx.Tx, recipients *recipientAccess, events []ReleaseEvent, arrivedSince time.Time) ([]watchlistArrival, error) {
+func (w *FanoutWorker) captureWatchlistArrivals(ctx context.Context, tx pgx.Tx, recipients *recipientAccess, events []ReleaseEvent, arrivedSince time.Time, retries []watchlist.ArrivalRetry) ([]watchlistArrival, error) {
 	if w.watchlist == nil {
 		return nil, nil
 	}
 	contentIDs := arrivalContentIDs(events)
-	if len(contentIDs) == 0 {
+	if len(contentIDs) == 0 && len(retries) == 0 {
 		return nil, nil
 	}
-	waiting, err := w.watchlist.WaitingFor(ctx, tx, contentIDs, arrivedSince)
+	waiting, err := w.watchlist.WaitingFor(ctx, tx, contentIDs, arrivedSince, retries...)
 	if err != nil || len(waiting) == 0 {
 		return nil, err
 	}
 	var arrivals []watchlistArrival
+	for _, retry := range retries {
+		if !slices.Contains(contentIDs, retry.ContentID) {
+			contentIDs = append(contentIDs, retry.ContentID)
+		}
+	}
 	for _, contentID := range contentIDs {
 		// Two watchlist entries can match one item; a profile hears once,
 		// and keeps every TMDB ID its entries hold, so a request made under

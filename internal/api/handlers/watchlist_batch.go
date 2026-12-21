@@ -30,11 +30,13 @@ func (h *PersonalDataHandler) PatchWatchlist(ctx context.Context, viewer Persona
 	}
 
 	added, removed, err := applyWatchlistBatchStore(ctx, store, viewer.ProfileID, addIDs, removeIDs)
-	if err != nil {
-		return apiError(http.StatusInternalServerError, "internal_error", "Failed to update watchlist")
-	}
+	// A SQLite edit can commit before PostgreSQL confirms promotion
+	// cleanup. Publish the changes that actually committed even then.
 	if len(added) > 0 || len(removed) > 0 {
 		h.notifyWatchlistBatchChange(ctx, viewer, added, removed)
+	}
+	if err != nil {
+		return apiError(http.StatusInternalServerError, "internal_error", "Failed to update watchlist")
 	}
 	return nil
 }

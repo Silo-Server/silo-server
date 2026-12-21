@@ -3,6 +3,7 @@ package watchlist
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strconv"
 	"strings"
@@ -43,6 +44,34 @@ type Arrivals struct {
 	ExternalStores userstore.UserStoreProvider
 }
 
+// ArrivalRetry identifies one promotion whose profile store was unavailable.
+type ArrivalRetry struct {
+	ContentID string
+	UserID    int
+	ProfileID string
+}
+
+// ClaimRetries runs in the delivery transaction. A rollback restores the
+// deadline. A failed profile read below schedules another attempt.
+func (a *Arrivals) ClaimRetries(ctx context.Context, tx pgx.Tx, limit int) ([]ArrivalRetry, error) {
+	if a == nil || a.ExternalStores == nil {
+		return nil, nil
+	}
+	rows, err := tx.Query(ctx, `
+		WITH due AS (
+			SELECT user_id, profile_id, media_item_id
+			FROM watchlist_title_promotions WHERE retry_at <= now()
+			ORDER BY retry_at LIMIT $1 FOR UPDATE SKIP LOCKED
+		)
+		UPDATE watchlist_title_promotions p SET retry_at = NULL
+		FROM due WHERE (p.user_id, p.profile_id, p.media_item_id) = (due.user_id, due.profile_id, due.media_item_id)
+		RETURNING p.media_item_id, p.user_id, p.profile_id`, limit)
+	if err != nil {
+		return nil, fmt.Errorf("claiming watchlist arrival retries: %w", err)
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[ArrivalRetry])
+}
+
 // WaitingFor returns, for each of the catalog items, the profiles waiting for
 // it. Items no profile waits for are absent. Only an item created at or after
 // arrivedSince has arrived: a later episode of a series the library has had
@@ -64,17 +93,27 @@ type Arrivals struct {
 //
 // contentIDs is expected to be one fanout claim's items (at most 100): they
 // go to the database as one array, and each arrived item costs its own reads.
-func (a *Arrivals) WaitingFor(ctx context.Context, q Querier, contentIDs []string, arrivedSince time.Time) (map[string][]Waiter, error) {
+func (a *Arrivals) WaitingFor(ctx context.Context, q Querier, contentIDs []string, arrivedSince time.Time, retries ...ArrivalRetry) (map[string][]Waiter, error) {
 	out := make(map[string][]Waiter)
-	if a == nil || len(contentIDs) == 0 {
+	if a == nil || len(contentIDs)+len(retries) == 0 {
 		return out, nil
 	}
-	arrived, err := arrivedItems(ctx, q, contentIDs, arrivedSince)
+	// A fresh event checks all waiters. A retry alone must not reopen
+	// eligibility for other profiles or for unpromoted titles.
+	ids := slices.Clone(contentIDs)
+	only := make(map[string][]ArrivalRetry)
+	for _, retry := range retries {
+		if !slices.Contains(contentIDs, retry.ContentID) {
+			ids = append(ids, retry.ContentID)
+			only[retry.ContentID] = append(only[retry.ContentID], retry)
+		}
+	}
+	arrived, err := arrivedItems(ctx, q, ids, arrivedSince)
 	if err != nil {
 		return nil, err
 	}
 	for _, contentID := range arrived {
-		waiters, err := a.waitingFor(ctx, q, contentID)
+		waiters, err := a.waitingFor(ctx, q, contentID, only[contentID])
 		if err != nil {
 			return nil, err
 		}
@@ -193,6 +232,23 @@ func BindLegacyPromotions(ctx context.Context, q Querier, store userstore.UserSt
 	return err
 }
 
+// PrepareBatchRemoval orders a SQLite batch with promoteOne. Take the same
+// locks, including for items with no promotion yet, in a stable order. The
+// caller commits only after the profile edit succeeds. A retry can also clear
+// records left by an interrupted edit whose SQLite entries are already gone.
+func PrepareBatchRemoval(ctx context.Context, tx pgx.Tx, userID int, profileID string, ids []string) error {
+	if _, err := tx.Exec(ctx, `
+		SELECT pg_advisory_xact_lock($1::integer, key)
+		FROM (SELECT DISTINCT hashtext('watchlist-promotion:' || $2 || ':' || id) AS key
+		      FROM unnest($3::text[]) AS id ORDER BY key) keys`, userID, profileID, ids); err != nil {
+		return fmt.Errorf("locking watchlist batch promotions: %w", err)
+	}
+	_, err := tx.Exec(ctx, `
+		DELETE FROM watchlist_title_promotions
+		WHERE user_id = $1 AND profile_id = $2 AND media_item_id = ANY($3)`, userID, profileID, ids)
+	return err
+}
+
 // ForgetPromotion deletes the record of a title entry promoted onto the item,
 // once the item leaves the profile's library watchlist: the profile no longer
 // waits for the title. The notification system calls it from its user store
@@ -207,16 +263,19 @@ func ForgetPromotion(ctx context.Context, q Querier, userID int, profileID, cont
 	return nil
 }
 
-func (a *Arrivals) waitingFor(ctx context.Context, q Querier, contentID string) ([]Waiter, error) {
+func (a *Arrivals) waitingFor(ctx context.Context, q Querier, contentID string, only []ArrivalRetry) ([]Waiter, error) {
 	mediaType, itemAliases, err := catalog.ItemProviderAliasesOn(ctx, q, contentID)
 	if err != nil || len(itemAliases) == 0 {
 		return nil, err
 	}
-	waiters, err := unpromotedWaiters(ctx, q, contentID, mediaType, itemAliases)
-	if err != nil {
-		return nil, err
+	var waiters []Waiter
+	if len(only) == 0 {
+		waiters, err = unpromotedWaiters(ctx, q, contentID, mediaType, itemAliases)
+		if err != nil {
+			return nil, err
+		}
 	}
-	promoted, err := a.promotedWaiters(ctx, q, contentID, mediaType, itemAliases)
+	promoted, err := a.promotedWaiters(ctx, q, contentID, mediaType, itemAliases, only)
 	if err != nil {
 		return nil, err
 	}
@@ -324,12 +383,12 @@ func unpromotedWaiters(ctx context.Context, q Querier, contentID, mediaType stri
 // onto the item, when the entry predates the item. The title row may be gone
 // by then, so the item's TMDB IDs name the title, its current one first,
 // joined by the IDs the promotion kept from the title.
-func (a *Arrivals) promotedWaiters(ctx context.Context, q Querier, contentID, mediaType string, itemAliases []catalog.ProviderAlias) ([]Waiter, error) {
+func (a *Arrivals) promotedWaiters(ctx context.Context, q Querier, contentID, mediaType string, itemAliases []catalog.ProviderAlias, only []ArrivalRetry) ([]Waiter, error) {
 	rows, err := q.Query(ctx, `
-		SELECT p.user_id, p.profile_id, i.tmdb_id, p.title_tmdb_ids, p.promotion_source, p.title_added_at
+		SELECT p.user_id, p.profile_id, i.tmdb_id, p.title_tmdb_ids, p.promotion_source, p.title_added_at, p.xmin::text
 		FROM watchlist_title_promotions p
 		JOIN media_items i ON i.content_id = p.media_item_id
-		WHERE p.media_item_id = $1 AND p.title_added_at < i.created_at
+		WHERE p.media_item_id = $1 AND p.title_added_at < i.created_at AND p.retry_at IS NULL
 		ORDER BY p.user_id, p.profile_id`,
 		contentID)
 	if err != nil {
@@ -346,19 +405,32 @@ func (a *Arrivals) promotedWaiters(ctx context.Context, q Querier, contentID, me
 		}
 	}
 	var waiters []Waiter
+	var failedUsers []int
+	var failedProfiles, versions []string
 	for rows.Next() {
 		w := Waiter{MediaType: mediaType}
 		var currentTMDB *string
 		var titleTMDBIDs []int
 		var source *string
 		var addedAt time.Time
-		if err := rows.Scan(&w.UserID, &w.ProfileID, &currentTMDB, &titleTMDBIDs, &source, &addedAt); err != nil {
+		var version string
+		if err := rows.Scan(&w.UserID, &w.ProfileID, &currentTMDB, &titleTMDBIDs, &source, &addedAt, &version); err != nil {
 			return nil, fmt.Errorf("scanning promoted watchlist waiter: %w", err)
+		}
+		if len(only) > 0 && !slices.Contains(only, ArrivalRetry{ContentID: contentID, UserID: w.UserID, ProfileID: w.ProfileID}) {
+			continue
 		}
 		if a.ExternalStores != nil {
 			current, err := a.currentPromotion(ctx, w, contentID, source, addedAt)
 			if err != nil {
-				return nil, err
+				if ctx.Err() != nil {
+					return nil, ctx.Err()
+				}
+				slog.WarnContext(ctx, "deferring watchlist arrival", "component", "notifications", "user_id", w.UserID, "error", err)
+				failedUsers = append(failedUsers, w.UserID)
+				failedProfiles = append(failedProfiles, w.ProfileID)
+				versions = append(versions, version)
+				continue
 			}
 			if !current {
 				continue
@@ -372,7 +444,20 @@ func (a *Arrivals) promotedWaiters(ctx context.Context, q Querier, contentID, me
 		}
 		waiters = append(waiters, w)
 	}
-	return waiters, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(failedUsers) > 0 {
+		// Never defer a successor promotion that replaced the row we read.
+		if _, err := q.Exec(ctx, `
+			UPDATE watchlist_title_promotions p SET retry_at = clock_timestamp() + interval '1 minute'
+			FROM unnest($2::int[], $3::text[], $4::text[]) v(user_id, profile_id, version)
+			WHERE p.media_item_id = $1 AND p.user_id = v.user_id AND p.profile_id = v.profile_id
+			  AND p.xmin::text = v.version`, contentID, failedUsers, failedProfiles, versions); err != nil {
+			return nil, fmt.Errorf("scheduling watchlist arrival retry: %w", err)
+		}
+	}
+	return waiters, nil
 }
 
 // A SQLite insert can commit before its PostgreSQL promotion. Two entries

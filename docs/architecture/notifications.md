@@ -412,17 +412,26 @@ waiting profile:
   item's `created_at`.
 
 A PostgreSQL watchlist batch deletes the promotion records for removed entries
-in the same transaction. A SQLite batch commits in the profile store. For
-those profiles, fanout matches the current entry's version to the promotion's
-source token. This distinguishes two promotions even when an import reused
-the date. For records created before the upgrade, fanout checks the promotion
-marker and the original date at SQLite's precision. Before removing such an
-entry, a SQLite batch records its source while the profile still has it.
-Removing the item or adding it again manually stops the previous notice.
-A later SQLite promotion replaces the old date and aliases.
-Retention removes records past the staleness horizon. Deleting a profile
-also deletes its records. Individual removals continue to use the notification
-system's user store wrapper.
+in the same transaction. With SQLite, the server records the source of any
+older promotion before editing the profile. It takes the same item locks as
+promotion and stages deletion of the matching PostgreSQL records. It commits
+the SQLite edit first. If that fails, the PostgreSQL deletion rolls back.
+A successful response means the PostgreSQL cleanup also committed, so even a
+worker that reads only PostgreSQL no longer sees the removed entries.
+
+After an interruption between commits, fanout checks the promotion source
+against the current SQLite entry. A manual add or a replacement with the
+same date cannot inherit the old notice. For older records without a source,
+fanout checks the promotion marker and the original date at SQLite precision.
+Upgrade every worker before enabling SQLite batches. An older worker cannot
+check membership if the server stops between commits.
+
+When a SQLite profile is unavailable, fanout records a retry deadline on
+that promotion and commits deliveries to other recipients. Each pass claims
+up to 100 due retries, even without a new release. After one minute the worker
+can retry the affected profile, subject to the same eligibility checks and
+staleness horizon. Removing the promotion cancels its retry. A rollback
+restores the deadline. Retention and profile deletion remove the records.
 
 Fanout checks each item's waiting profiles together. Each is told unless:
 
