@@ -2691,6 +2691,16 @@
 ./internal/requestsystem TestRecordsRememberTheAppDB
 ./internal/requestsystem TestRetryCreatesOnlyForItsRequesterDB
 ./internal/pluginhost TestRequestSystemAcrossServersDB
+./internal/requestsystem/permissions TestScopesOverrideDB
+./internal/requestsystem/permissions TestProfileOnlyNarrowsDB
+./internal/requestsystem/permissions TestRequestFollowsExistingSettingsDB
+./internal/requestsystem/permissions TestApproversAndAdministratorsDB
+./internal/requestsystem/permissions TestApproversDB
+./internal/requestsystem/permissions TestSettingChangedWhileWaitingDB
+./internal/requestsystem/permissions TestLimitAcrossServersDB
+./internal/requestsystem/permissions TestEffectiveMatchesCommitDB
+./internal/requestsystem/permissions TestDeclarationsGrantNothingDB
+./internal/requestsystem/permissions TestReplaceSettingsDB
 ./internal/requestsystem/events TestDeliverUntilAcknowledgedDB
 ./internal/requestsystem/events TestOneServerDeliversDB
 ./internal/requestsystem/events TestPluginDownForDaysDB

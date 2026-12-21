@@ -3,7 +3,6 @@ package permissions
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 
@@ -47,9 +46,14 @@ type querier interface {
 
 // person is everything that decides what one profile may do.
 type person struct {
-	primary  bool
-	admin    bool
+	requestsystem.Person
+	primary bool
+	admin   bool
+	enabled bool
+	// blocked is the account or the profile kept from requests, and closed
+	// requests turned off for the server.
 	blocked  bool
+	closed   bool
 	request  requests.EffectivePolicy
 	policy   Policy
 	narrowed Narrowing
@@ -72,49 +76,68 @@ const settingColumns = `'plugin_id', st.plugin_id, 'permission', st.permission, 
 	'scope', CASE WHEN sc.group_id IS NOT NULL THEN 'group' WHEN sc.profile_id IS NOT NULL THEN 'profile'
 		WHEN sc.user_id IS NOT NULL THEN 'account' ELSE 'server' END`
 
-// readPerson reads a person in one statement, so settings that change at the
-// same time are seen before or after the change and never half of it. It
-// returns nil for a person who does not exist.
-func readPerson(ctx context.Context, db querier, owner requestsystem.Owner, who requestsystem.Person) (*person, error) {
-	user := models.User{ID: who.AccountID}
-	var out person
-	var groupAllows *bool
-	var blocked bool
-	var settings requests.Settings
-	var own, group struct {
-		limit, approval *string
-		max, days       *int
-	}
-	var declared, stored []byte
-	err := db.QueryRow(ctx, `
-		SELECT u.role, u.requests_allowed, u.access_group_id, g.requests_allowed, p.is_primary, p.requests_blocked,
+// scopeApplies is, over a scope sc, one that says something about the account
+// u and its profile p.
+const scopeApplies = `(sc.user_id = u.id AND (sc.profile_id IS NULL OR sc.profile_id = p.id)
+	OR sc.user_id IS NULL AND (sc.group_id IS NULL OR sc.group_id = u.access_group_id))`
+
+// readPeople reads everyone where selects in one statement, so settings that
+// change at the same time are seen before or after the change and never half
+// of it. where can use the account u, its profile p, and arguments from $3.
+func readPeople(ctx context.Context, db querier, owner requestsystem.Owner, where string, args ...any) ([]*person, error) {
+	rows, err := db.Query(ctx, `
+		SELECT u.id, p.id, u.role, u.enabled, u.requests_allowed, u.access_group_id, g.requests_allowed, p.is_primary, p.requests_blocked,
 			coalesce(s.requests_enabled, false), coalesce(s.global_max_requests, 5), coalesce(s.global_window_days, 7),
 			coalesce(s.global_auto_approval_enabled, false),
 			ul.limit_mode, ul.max_requests, ul.window_days, ul.approval_mode,
 			gl.limit_mode, gl.max_requests, gl.window_days, gl.approval_mode,
 			coalesce((SELECT sy.permissions FROM request_permission_systems sy
-				WHERE sy.plugin_id = $3 AND sy.capability_id = $4), '[]'),
+				WHERE sy.plugin_id = $1 AND sy.capability_id = $2), '[]'),
 			coalesce((SELECT jsonb_agg(jsonb_build_object(`+settingColumns+`))
 				FROM request_permission_scopes sc JOIN request_permission_settings st ON st.scope_id = sc.id
-				WHERE st.plugin_id IN ('', $3)
-				  AND (sc.user_id = u.id AND (sc.profile_id IS NULL OR sc.profile_id = p.id)
-				    OR sc.user_id IS NULL AND (sc.group_id IS NULL OR sc.group_id = u.access_group_id))), '[]')
+				WHERE st.plugin_id IN ('', $1) AND `+scopeApplies+`), '[]')
 		FROM users u
 		JOIN user_profiles p ON p.user_id = u.id
 		LEFT JOIN access_groups g ON g.id = u.access_group_id
 		LEFT JOIN request_settings s ON s.id
 		LEFT JOIN request_user_limits ul ON ul.user_id = u.id
 		LEFT JOIN request_group_limits gl ON gl.group_id = u.access_group_id
-		WHERE u.id = $1 AND p.id = $2`, who.AccountID, who.ProfileID, owner.PluginID, owner.CapabilityID).
-		Scan(&user.Role, &user.RequestsAllowed, &user.AccessGroupID, &groupAllows, &out.primary, &blocked,
-			&settings.RequestsEnabled, &settings.GlobalMaxRequests, &settings.GlobalWindowDays, &settings.GlobalAutoApprovalEnabled,
-			&own.limit, &own.max, &own.days, &own.approval, &group.limit, &group.max, &group.days, &group.approval,
-			&declared, &stored)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	}
+		WHERE `+where+`
+		ORDER BY u.id, p.id`, append([]any{owner.PluginID, owner.CapabilityID}, args...)...)
 	if err != nil {
 		return nil, fmt.Errorf("reading request permissions: %w", err)
+	}
+	people, err := pgx.CollectRows(rows, scanPerson)
+	if err != nil {
+		return nil, fmt.Errorf("reading request permissions: %w", err)
+	}
+	return people, nil
+}
+
+// readPerson returns nil for a person who does not exist.
+func readPerson(ctx context.Context, db querier, owner requestsystem.Owner, who requestsystem.Person) (*person, error) {
+	people, err := readPeople(ctx, db, owner, `u.id = $3 AND p.id = $4`, who.AccountID, who.ProfileID)
+	if err != nil || len(people) == 0 {
+		return nil, err
+	}
+	return people[0], nil
+}
+
+func scanPerson(line pgx.CollectableRow) (*person, error) {
+	var out person
+	var user models.User
+	var groupAllows *bool
+	var settings requests.Settings
+	var own, group struct {
+		limit, approval *string
+		max, days       *int
+	}
+	var declared, stored []byte
+	if err := line.Scan(&out.AccountID, &out.ProfileID, &user.Role, &out.enabled, &user.RequestsAllowed, &user.AccessGroupID, &groupAllows, &out.primary, &out.blocked,
+		&settings.RequestsEnabled, &settings.GlobalMaxRequests, &settings.GlobalWindowDays, &settings.GlobalAutoApprovalEnabled,
+		&own.limit, &own.max, &own.days, &own.approval, &group.limit, &group.max, &group.days, &group.approval,
+		&declared, &stored); err != nil {
+		return nil, err
 	}
 
 	out.admin = user.Role == models.RoleAdmin
@@ -135,7 +158,7 @@ func readPerson(ctx context.Context, db querier, owner requestsystem.Owner, who 
 	}
 	allowed := access.ApplyGroupPolicy(&user, groupPolicy).RequestsAllowed
 	out.request = requests.LayeredPolicy(settings, allowed, groupLimit, ownLimit, out.admin)
-	out.blocked = blocked || out.request.Blocked || !out.request.RequestsEnabled
+	out.blocked, out.closed = out.blocked || out.request.Blocked, !out.request.RequestsEnabled
 
 	var rows []row
 	if err := json.Unmarshal(stored, &rows); err != nil {
@@ -145,7 +168,7 @@ func readPerson(ctx context.Context, db querier, owner requestsystem.Owner, who 
 		return nil, fmt.Errorf("reading declared request permissions: %w", err)
 	}
 	policy, profiles := divide(rows, out.admin, grouped)
-	out.policy, out.narrowed = policy, profiles[who.ProfileID]
+	out.policy, out.narrowed = policy, profiles[out.ProfileID]
 	return &out, nil
 }
 
@@ -153,12 +176,11 @@ func readPerson(ctx context.Context, db querier, owner requestsystem.Owner, who 
 func (p *person) holdings(pluginID, mediaType string) map[string]holding {
 	held := map[string]holding{}
 	approve := p.policy.allowance(key{"", requestsystem.PermissionApprove, mediaType}, p.primary)
-	// Administrators look after everyone's requests, also while their own
-	// account may not request or requests are off.
-	if approve.level == LevelAllowed && (!p.blocked || p.admin) {
+	// An administrator clears the queue also while requests are off.
+	if approve.level == LevelAllowed && p.enabled && !p.blocked && (!p.closed || p.admin) {
 		held[requestsystem.PermissionApprove] = holding{level: LevelAllowed}
 	}
-	if p.blocked {
+	if p.blocked || p.closed {
 		return held
 	}
 	request := holding{level: LevelApproval, everyType: true}
@@ -210,6 +232,33 @@ func (s *Store) ResolveGrants(ctx context.Context, tx pgx.Tx, owner requestsyste
 		grants[permission] = grant
 	}
 	return grants, nil
+}
+
+// Approvers returns everyone who may approve requests of this media type now,
+// as ResolveGrants would answer for each of them: the main profile of each
+// account that holds request.approve.
+func (s *Store) Approvers(ctx context.Context, owner requestsystem.Owner, mediaType string) ([]requestsystem.Person, error) {
+	// Only people who may hold it; holdings decides. Starting from the few
+	// settings that allow it keeps this quick with many accounts.
+	people, err := readPeople(ctx, s.pool, owner, `u.enabled AND p.is_primary AND NOT p.requests_blocked AND u.id IN (
+		WITH allows AS (
+			SELECT sc.group_id, sc.user_id FROM request_permission_scopes sc JOIN request_permission_settings st ON st.scope_id = sc.id
+			WHERE st.permission = $4 AND st.media_type = $5 AND st.level = 'allowed'
+		)
+		SELECT id FROM users WHERE role = $3 OR EXISTS (SELECT 1 FROM allows WHERE group_id IS NULL AND user_id IS NULL)
+		UNION SELECT user_id FROM allows WHERE user_id IS NOT NULL
+		UNION SELECT m.id FROM users m JOIN allows ON allows.group_id = m.access_group_id)`,
+		models.RoleAdmin, requestsystem.PermissionApprove, mediaType)
+	if err != nil {
+		return nil, err
+	}
+	var out []requestsystem.Person
+	for _, one := range people {
+		if _, holds := one.holdings(owner.PluginID, mediaType)[requestsystem.PermissionApprove]; holds {
+			out = append(out, one.Person)
+		}
+	}
+	return out, nil
 }
 
 // countUsed counts what the account, or one profile of it, used of a
