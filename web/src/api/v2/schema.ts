@@ -44793,7 +44793,7 @@ export interface components {
     SetupLinks: {
       /**
        * Format: uri
-       * @description The Silo listing on Google Play with an install referrer carrying v=1, the server address and this code (url-encoded v=1&server=<server address>&code=<code>, under 1 KB), which Play hands only to the installed Silo app on its first launch. Google Play sees the referrer, so it is present only when server_address is a public address; for a private one (an IP address in a private, loopback, link-local or shared range, a single-label name such as the loopback name, or a name under local, lan, localdomain, home.arpa, internal, ts.net or the loopback name's own domain) it is absent and the person installs Silo, then reopens the link
+       * @description The Silo listing on Google Play with an install referrer carrying v=1, the server address and this code (url-encoded v=1&server=<server address>&code=<code>, under 1 KB), which Play hands only to the installed Silo app on its first launch. Google Play sees the referrer, the server address and the code, private addresses included: it is present for every server_address a phone could reach, and absent only for one that names the device it is used on (the loopback host name or a name under it, or a loopback, unspecified or multicast IP), for a referrer that would pass 1 KB, and when link_allowed is false
        * @example https://play.google.com/store/apps/details?id=org.siloserver.silo&referrer=code%3D8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA%26server%3Dhttps%253A%252F%252Fmedia.example.com%26v%3D1
        */
       play_store_url?: string;

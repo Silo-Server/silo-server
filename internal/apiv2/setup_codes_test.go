@@ -81,32 +81,42 @@ func TestAppCodeStatusAndPreview(t *testing.T) {
 	requireProblem(t, do(t, h, http.MethodGet, Prefix+"/auth/app-codes/"+testAppCodeHandle, "", map[string]string{"Authorization": "Bearer " + memberToken}), TypeAppCodeInvalid)
 }
 
-// D2: Google Play sees the install referrer, so the code goes in it only for
-// a public server address.
-func TestSetupLinksKeepPrivateAddressesOutOfPlay(t *testing.T) {
-	for addr, public := range map[string]bool{
+// Every server address a phone could reach gets the Play link, private ones
+// included (the sign-in spec, decided 21 Dec, replacing D2's default). Only
+// an address that names the device it is used on gets none.
+func TestSetupLinksForEveryReachableAddress(t *testing.T) {
+	for addr, reachable := range map[string]bool{
 		"https://media.example.com":           true,
 		"https://media.example.com:8443/silo": true,
 		"https://203.0.113.7":                 true,
-		"http://192.168.1.20:8096":            false,
-		"http://10.0.0.5":                     false,
-		"http://100.101.102.103":              false,
-		"http://[fd12:3456::1]:8096":          false,
-		"http://[fe80::1]":                    false,
+		"http://192.168.1.20:8096":            true,
+		"http://10.0.0.5":                     true,
+		"http://100.101.102.103":              true,
+		"http://[fd12:3456::1]:8096":          true,
+		"http://[fe80::1]":                    true,
+		"http://169.254.10.20":                true,
+		"http://silo:8096":                    true,
+		"http://silo.local:8096":              true,
+		"https://box.tail1234.ts.net":         true,
+		"https://silo.home.arpa":              true,
+		"https://silo.lan":                    true,
+		"https://silo.internal":               true,
 		"http://127.0.0.1:8096":               false,
+		"http://[::1]:8096":                   false,
+		"http://0.0.0.0:8096":                 false,
+		"http://[::]:8096":                    false,
+		"http://[::ffff:127.0.0.1]:8096":      false,
 		"http://localhost:8096":               false,
-		"http://silo:8096":                    false,
-		"http://silo.local:8096":              false,
-		"https://box.tail1234.ts.net":         false,
-		"https://silo.home.arpa":              false,
-		"https://silo.lan":                    false,
+		"http://LOCALHOST.:8096":              false,
+		"http://silo.localhost:8096":          false,
+		"not a url":                           false,
 	} {
 		links := setupLinksFor(addr, testAppCode)
-		if got := links.PlayStoreURL != ""; got != public {
-			t.Errorf("%s: play link = %q, want public %v", addr, links.PlayStoreURL, public)
+		if got := links.PlayStoreURL != ""; got != reachable {
+			t.Errorf("%s: play link = %q, want one %v", addr, links.PlayStoreURL, reachable)
 			continue
 		}
-		if !public {
+		if !reachable {
 			continue
 		}
 		u, err := url.Parse(links.PlayStoreURL)

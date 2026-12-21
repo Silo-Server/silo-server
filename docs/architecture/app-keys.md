@@ -1061,15 +1061,20 @@ the device. A setup code issued
 before the account became an administrator's is refused at redeem and
 preview with `app_code_invalid`, as a sign-in link's code is.
 
-Google Play sees the referrer. The server therefore adds the Play link only
-when the server address looks public: not an IP literal in a private,
-loopback, link-local, shared (100.64.0.0/10) or unspecified range, not a
-single-label name or `localhost`, and not under `local`, `lan`,
-`localdomain`, `home.arpa`, `internal`, `localhost` or `ts.net` (D2's default, `addressIsPublic` in
-`internal/apiv2/setup_links.go`). For a private address the person installs
-Silo and reopens the link, so the address stays on the phone. The referrer
-stays under 1 KB; an address long enough to pass that (a long reverse-proxy
-path) gets no Play link either.
+**Google Play receives the server address, private ones included.** The
+referrer goes through Google Play, so Google sees the server address and the
+code in it. Every server address is treated the same (the sign-in spec,
+decided 21 Dec, replacing D2's earlier default of keeping private addresses
+from Google): a public name, a private or link-local IP, a 100.64.0.0/10
+tailnet address, a single-label name, or a name under `local`, `lan`,
+`home.arpa`, `internal` or `ts.net` all get the Play link. Only an address no
+phone could reach gets none, because the link couldn't work: `localhost` and
+names under `localhost`, and loopback, unspecified and multicast IP literals
+(`phoneCouldReach` in `internal/apiv2/setup_links.go`). If the phone can't
+reach a private address, the app says so and lets the person try again. The
+referrer stays under 1 KB; an address long enough to pass that (a long
+reverse-proxy path) gets no Play link either. Administrators never get links
+(`link_allowed` is false).
 
 **Its session sees when it's used.** Every session code gets a random handle
 (`auth_app_codes.handle`), returned as `id`. `GET /auth/app-codes/{id}` answers
