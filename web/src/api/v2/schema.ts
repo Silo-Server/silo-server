@@ -28864,7 +28864,12 @@ export interface components {
     };
     AdminRequestSystem: {
       /** @description The plugin that runs requests; null while the built-in request system does */
-      active: components["schemas"]["AdminRequestSystemRef"];
+      active: {
+        /** @example requests */
+        capability_id: string;
+        /** @example silo.requests */
+        plugin_id: string;
+      } | null;
       /** @description Installed plugins that can run requests */
       available: components["schemas"]["AdminRequestSystemOption"][];
       /** @description What keeps the active plugin from taking requests */
@@ -28876,7 +28881,12 @@ export interface components {
     };
     AdminRequestSystemInputBody: {
       /** @description null returns to the built-in request system. Requests made so far stay with the system that has them */
-      active: components["schemas"]["AdminRequestSystemRef"];
+      active: {
+        /** @example requests */
+        capability_id: string;
+        /** @example silo.requests */
+        plugin_id: string;
+      } | null;
       share_requester_email: boolean;
     };
     AdminRequestSystemOption: {
