@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
-import { detectHLSSupport, type WebCapabilityProbe } from "../client-context-v3";
+import {
+  detectHLSSupport,
+  testMediaSourceType,
+  type WebCapabilityProbe,
+} from "../client-context-v3";
 import { isFirefoxUserAgent } from "../utils/browser";
 
 /** Maps our codec names to the MIME declarations browsers expose for them. */
@@ -10,12 +14,9 @@ const VIDEO_CODEC_MAP: Record<string, string> = {
   vp9: "vp09.00.10.08",
 };
 
-// Probes per bit depth for codecs whose higher-depth profile browsers often
-// refuse. Firefox and Safari decode H.264 High but not High 10, which a bare
-// "h264" claim would cover; Chromium decodes both.
-const VIDEO_BIT_DEPTH_PROBES: Record<string, Record<number, string>> = {
-  h264: { 8: "avc1.640028", 10: "avc1.6e0028" },
-};
+// The ordinary H.264 probe covers 8-bit High. High 10 needs its own answer
+// from each playback path, including for SDR sources.
+const H264_HIGH_10 = 'video/mp4; codecs="avc1.6e0028"';
 
 // Silo's native Dolby Vision remux recipe preserves the DOVI configuration
 // record under a dvh1 sample entry — the one Apple's HLS authoring spec calls
@@ -338,14 +339,6 @@ export function resetCodecDetectionForTests(): void {
 }
 
 function testMediaType(mime: string): boolean {
-  if (typeof MediaSource !== "undefined") {
-    try {
-      if (MediaSource.isTypeSupported(mime)) return true;
-    } catch {
-      // Fall through to the media element probe.
-    }
-  }
-
   if (typeof document === "undefined") return false;
   try {
     return (
@@ -382,6 +375,8 @@ function testMediaElementType(mime: string): boolean {
 export function probeWebCapabilities(): WebCapabilityProbe {
   const codecsVideo: string[] = [];
   const codecsAudio: string[] = [];
+  const mseCodecsAudio: string[] = [];
+  const mseCodecsVideo: string[] = [];
   const progressiveCodecsAudio: string[] = [];
   const containers: string[] = [];
   const isFirefox =
@@ -402,21 +397,14 @@ export function probeWebCapabilities(): WebCapabilityProbe {
 
   // Test video codecs (in mp4 container).
   for (const [name, codec] of Object.entries(VIDEO_CODEC_MAP)) {
-    if (testMediaType(`video/mp4; codecs="${codec}"`)) {
-      codecsVideo.push(name);
-    }
-  }
-
-  const videoBitDepths: Record<string, number[]> = {};
-  for (const [name, probes] of Object.entries(VIDEO_BIT_DEPTH_PROBES)) {
-    if (!codecsVideo.includes(name)) continue;
-    videoBitDepths[name] = Object.entries(probes)
-      .filter(([, codec]) => testMediaType(`video/mp4; codecs="${codec}"`))
-      .map(([depth]) => Number(depth));
+    const mime = `video/mp4; codecs="${codec}"`;
+    if (testMediaType(mime)) codecsVideo.push(name);
+    if (testMediaSourceType(mime)) mseCodecsVideo.push(name);
   }
 
   // Test audio codecs.
   for (const [name, mimeTypes] of Object.entries(AUDIO_CODEC_MAP)) {
+    if (mimeTypes.some(testMediaSourceType)) mseCodecsAudio.push(name);
     if (mimeTypes.some(testMediaType)) {
       codecsAudio.push(name);
     }
@@ -474,14 +462,19 @@ export function probeWebCapabilities(): WebCapabilityProbe {
     containers,
     codecsVideo,
     progressiveCodecsVideo,
-    videoBitDepths,
+    h264High10: codecsVideo.includes("h264") && testMediaType(H264_HIGH_10),
+    mseH264High10: mseCodecsVideo.includes("h264") && testMediaSourceType(H264_HIGH_10),
     codecsAudio,
     progressiveCodecsAudio,
+    mseCodecsAudio,
+    mseCodecsVideo,
+    graphicsHDR: typeof matchMedia !== "undefined" && matchMedia("(dynamic-range: high)").matches,
     maxResolution: UNPROBED_MAX_RESOLUTION,
     hdr,
     hdrDetails,
     hls: hlsSupport.supported,
     nativeHLS: hlsSupport.native,
+    mseHLS: hlsSupport.mse,
   };
 }
 
@@ -500,6 +493,10 @@ function applySettledProbeAnswers(
   hdr10MaxFrameRate: number,
   maxResolution: string,
 ): SettledWebCapabilityProbe {
+  // Firefox can report smooth HEVC Main10 decode but present raw PQ codes on
+  // SDR (#2455). Leave tone mapping there to the engine or the server.
+  const firefoxSDR =
+    !base.hdr && typeof navigator !== "undefined" && isFirefoxUserAgent(navigator.userAgent ?? "");
   return {
     ...base,
     settled: true,
@@ -513,7 +510,7 @@ function applySettledProbeAnswers(
         : [...base.progressiveCodecsVideo, "hevc"],
     hdrDetails: {
       ...base.hdrDetails,
-      ...(hdr10MaxFrameRate
+      ...(hdr10MaxFrameRate && !firefoxSDR
         ? {
             hdr10: true,
             hdr10_max_width: 3840,

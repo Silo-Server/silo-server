@@ -28,6 +28,9 @@ func (p *candidatePlannerV3) originalCandidate(c candidateV3) *PlannerResultV3 {
 		plan.DegradationWarnings = append(plan.DegradationWarnings, DegradationWarningV3{Code: degradationDVRemovedV3, Message: "Dolby Vision Profile 7 is played from the same 4K file as its HDR10 base layer."})
 	case candidateClientManagedV3:
 		plan.DecisionReason = decisionReasonClientManagedDynamicRangeV3
+		// Only the client knows which range it actually presents. Output
+		// claims for a native remux do not describe this original.
+		plan.Claims.Video = VideoClaimsV3{}
 	case candidateDV8BaseLayerV3:
 		// The same bytes through an ordinary HEVC decoder: the recipe names the
 		// base range that reaches the output, and never claims Dolby Vision.
@@ -42,6 +45,13 @@ func (p *candidatePlannerV3) originalCandidate(c candidateV3) *PlannerResultV3 {
 	}
 	p.finalizeV3(&plan)
 	if !deliverySupportsPlanV3(request, DeliveryClassOriginalHTTPV3, plan) {
+		return nil
+	}
+	// A High 10 media element cannot borrow the engine's MKV demuxer,
+	// audio decoders or track selector. Use the native playback probes.
+	if p.source.VideoCodec == transcodeCodecH264 && p.source.BitDepth == 10 && webPlaybackV3(request) &&
+		containsFoldV3(request.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3].ValidatedClaims, "native_only_h264_high10_v1") &&
+		(!audioSelectionUsesContainerDefaultV3(p.file, p.input.AudioTrackIndex) || !deliverySupportsPlanV3(request, DeliveryClassProgressiveV3, plan)) {
 		return nil
 	}
 	sub := f.subtitle
