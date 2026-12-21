@@ -603,7 +603,7 @@ export function usePlaybackSession(
 ): UsePlaybackSessionResult {
   const config = usePlayerConfig();
   const probe = useCodecDetection();
-  const browserEngine = useBrowserEngineCapabilities();
+  const browserEngine = useBrowserEngineCapabilities(probe.graphicsHDR);
   const capabilitiesSettled = probe.settled && browserEngine.settled;
   const clientCapabilities = useMemo(
     () => buildClientCapabilitiesV3(probe, browserEngine.capabilities),

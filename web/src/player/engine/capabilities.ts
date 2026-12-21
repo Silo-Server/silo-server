@@ -15,6 +15,10 @@ export interface EngineCapabilities {
   containers: string[];
   videoCodecs: string[];
   audioCodecs: string[];
+  /** Normal 8-bit decode support does not prove support for the HDR profiles. */
+  hdrVideoCodecs: string[];
+  /** The active graphics output and the extended canvas both passed. */
+  hdrOutput?: boolean;
   /**
    * HDR sources can be tone-mapped for the display: the WebGPU presenter
    * compiled and drew through both of its paths, or, when that check was still
@@ -34,6 +38,13 @@ const VIDEO_PROBES: Record<string, VideoDecoderConfig> = {
   av1: { codec: "av01.0.08M.08", codedWidth: 1920, codedHeight: 1080 },
   vp9: { codec: "vp09.00.40.08", codedWidth: 1920, codedHeight: 1080 },
   vp8: { codec: "vp8", codedWidth: 1920, codedHeight: 1080 },
+};
+
+const HDR_VIDEO_PROBES: Record<string, string> = {
+  h264: "avc1.6e0028",
+  hevc: "hev1.2.4.L120.B0",
+  av1: "av01.0.08M.10",
+  vp9: "vp09.02.40.10",
 };
 
 /**
@@ -168,8 +179,25 @@ async function supportsHDRPresentation(): Promise<boolean> {
   return withDeadline(Promise.race([check, afterGrace]), PROBE_TIMEOUT_MS, hdrAnswer);
 }
 
+/** Recheck the current output, separately from the page's SDR presenter.
+ * A missing or late answer can never enable an extended output. */
+export async function probeExtendedOutput(): Promise<boolean> {
+  if (!runtimeAvailable() || !navigator.gpu) return false;
+  const check = async () => {
+    const adapter = await navigator.gpu.requestAdapter();
+    if (!adapter || isSoftwareAdapter(adapter)) return false;
+    const { probeExtendedCanvas } = await import("./renderers");
+    return probeExtendedCanvas(adapter);
+  };
+  return withDeadline(
+    check().catch(() => false),
+    PROBE_TIMEOUT_MS,
+    () => false,
+  );
+}
+
 async function probeCodecs(): Promise<Omit<EngineCapabilities, "hdr"> | null> {
-  const [videoResults, audioResults] = await Promise.all([
+  const [videoResults, audioResults, highDepth] = await Promise.all([
     Promise.all(
       Object.entries(VIDEO_PROBES).map(
         async ([codec, config]) => [codec, await supportsVideo(config)] as const,
@@ -180,12 +208,24 @@ async function probeCodecs(): Promise<Omit<EngineCapabilities, "hdr"> | null> {
         async ([codec, config]) => [codec, await supportsAudio(config())] as const,
       ),
     ),
+    Promise.all(
+      Object.entries(HDR_VIDEO_PROBES).map(async ([name, codec]) =>
+        (await withDeadline(
+          supportsVideo({ codec, codedWidth: 1920, codedHeight: 1080 }),
+          HDR_CHECK_GRACE_MS,
+          () => false,
+        ))
+          ? name
+          : null,
+      ),
+    ),
   ]);
   const videoCodecs = videoResults.filter(([, ok]) => ok).map(([codec]) => codec);
   if (videoCodecs.length === 0) return null;
   return {
     containers: [...ENGINE_CONTAINERS],
     videoCodecs,
+    hdrVideoCodecs: videoCodecs.filter((codec) => highDepth.includes(codec)),
     audioCodecs: [
       ...audioResults.filter(([, ok]) => ok).map(([codec]) => codec),
       ...FFMPEG_AUDIO_CODECS,

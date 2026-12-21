@@ -328,15 +328,15 @@ export function resetCodecDetectionForTests(): void {
   maxDecodeResolutionAnswer = null;
 }
 
-function testMediaType(mime: string): boolean {
-  if (typeof MediaSource !== "undefined") {
-    try {
-      if (MediaSource.isTypeSupported(mime)) return true;
-    } catch {
-      // Fall through to the media element probe.
-    }
+function testMediaSourceType(mime: string): boolean {
+  try {
+    return typeof MediaSource !== "undefined" && MediaSource.isTypeSupported(mime);
+  } catch {
+    return false;
   }
+}
 
+function testMediaType(mime: string): boolean {
   if (typeof document === "undefined") return false;
   try {
     return (
@@ -373,6 +373,8 @@ function testMediaElementType(mime: string): boolean {
 export function probeWebCapabilities(): WebCapabilityProbe {
   const codecsVideo: string[] = [];
   const codecsAudio: string[] = [];
+  const mseCodecsAudio: string[] = [];
+  const mseCodecsVideo: string[] = [];
   const progressiveCodecsAudio: string[] = [];
   const containers: string[] = [];
   const isFirefox =
@@ -393,9 +395,9 @@ export function probeWebCapabilities(): WebCapabilityProbe {
 
   // Test video codecs (in mp4 container).
   for (const [name, codec] of Object.entries(VIDEO_CODEC_MAP)) {
-    if (testMediaType(`video/mp4; codecs="${codec}"`)) {
-      codecsVideo.push(name);
-    }
+    const mime = `video/mp4; codecs="${codec}"`;
+    if (testMediaType(mime)) codecsVideo.push(name);
+    if (testMediaSourceType(mime)) mseCodecsVideo.push(name);
   }
 
   const videoBitDepths: Record<string, number[]> = {};
@@ -408,6 +410,7 @@ export function probeWebCapabilities(): WebCapabilityProbe {
 
   // Test audio codecs.
   for (const [name, mimeTypes] of Object.entries(AUDIO_CODEC_MAP)) {
+    if (mimeTypes.some(testMediaSourceType)) mseCodecsAudio.push(name);
     if (mimeTypes.some(testMediaType)) {
       codecsAudio.push(name);
     }
@@ -468,6 +471,9 @@ export function probeWebCapabilities(): WebCapabilityProbe {
     videoBitDepths,
     codecsAudio,
     progressiveCodecsAudio,
+    mseCodecsAudio,
+    mseCodecsVideo,
+    graphicsHDR: typeof matchMedia !== "undefined" && matchMedia("(dynamic-range: high)").matches,
     maxResolution: UNPROBED_MAX_RESOLUTION,
     hdr,
     hdrDetails,
@@ -491,6 +497,10 @@ function applySettledProbeAnswers(
   hdr10MaxFrameRate: number,
   maxResolution: string,
 ): SettledWebCapabilityProbe {
+  // Firefox can report smooth HEVC Main10 decode but present raw PQ codes on
+  // SDR (#2455). Leave tone mapping there to the engine or the server.
+  const firefoxSDR =
+    !base.hdr && typeof navigator !== "undefined" && isFirefoxUserAgent(navigator.userAgent ?? "");
   return {
     ...base,
     settled: true,
@@ -504,7 +514,7 @@ function applySettledProbeAnswers(
         : [...base.progressiveCodecsVideo, "hevc"],
     hdrDetails: {
       ...base.hdrDetails,
-      ...(hdr10MaxFrameRate
+      ...(hdr10MaxFrameRate && !firefoxSDR
         ? {
             hdr10: true,
             hdr10_max_width: 3840,

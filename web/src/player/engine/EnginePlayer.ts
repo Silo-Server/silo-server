@@ -93,6 +93,11 @@ class EngineTimeRanges implements TimeRanges {
   }
 }
 
+export interface BrowserEngineOutput {
+  dynamicRange: "sdr" | "hdr";
+  audioChannels: number | null;
+}
+
 export interface EnginePlayerOptions {
   source: EngineSourceSpec;
   /** Box the engine draws into; each session owns everything inside it. */
@@ -104,6 +109,8 @@ export interface EnginePlayerOptions {
   /** The speed playback starts at, as a media element's defaultPlaybackRate. */
   playbackRate?: number;
   onFailure: (failure: FailureV3) => void;
+  /** Renderer target and PCM layout once the first picture was drawn. */
+  onOutput?: (output: BrowserEngineOutput) => void;
   /**
    * A read from the file received data: `request` has `bytes` in all, its
    * first at `first` and its latest at `last`, on the page's
@@ -138,6 +145,8 @@ export class EnginePlayer {
   private readonly layers: HTMLElement;
   private readonly element: HTMLVideoElement;
   private readonly onFailure: (failure: FailureV3) => void;
+  private readonly onOutput: EnginePlayerOptions["onOutput"];
+  private outputRange: "sdr" | "hdr" = "sdr";
   private readonly onMediaData: EnginePlayerOptions["onMediaData"];
   private worker: Worker | null = null;
   private audio: EngineAudioOutput | null = null;
@@ -148,6 +157,8 @@ export class EnginePlayer {
   private generation = 0;
   private queue: QueuedPicture[] = [];
   private shown: QueuedPicture | null = null;
+  /** The front picture is still queued until the presenter gets a new device. */
+  private awaitingDevice = false;
   private presentedFrames = 0;
   private decoderRestarts = 0;
   private recovering = false;
@@ -211,6 +222,7 @@ export class EnginePlayer {
     options.surface.replaceChildren(this.layers);
     this.element = options.element;
     this.onFailure = options.onFailure;
+    this.onOutput = options.onOutput;
     this.onMediaData = options.onMediaData;
     this.volumeValue = options.volume;
     this.mutedValue = options.muted;
@@ -612,15 +624,25 @@ export class EnginePlayer {
     this.dispatch("loadedmetadata");
     this.dispatch("resize");
 
-    const transfer = this.source.video.transfer;
+    const transfer = info.video.transfer ?? this.source.video.transfer;
+    this.outputRange = transfer === "sdr" ? "sdr" : (this.source.video.output ?? "sdr");
     try {
       const renderer =
         transfer === "sdr"
           ? Canvas2DRenderer.in(this.layers)
-          : await HDRPresenter.create(this.layers, transfer, info.video.color, {
-              onFailure: (reason) => this.fail(ENGINE_PAGE_FAILURES.presentation, reason),
-              onRestored: () => this.relayout(),
-            });
+          : await HDRPresenter.create(
+              this.layers,
+              transfer,
+              info.video.color,
+              {
+                onFailure: (reason) => this.fail(ENGINE_PAGE_FAILURES.presentation, reason),
+                onRestored: () => {
+                  this.awaitingDevice = false;
+                  this.relayout();
+                },
+              },
+              this.outputRange,
+            );
       if (this.stopped) {
         renderer.destroy();
         return;
@@ -762,6 +784,7 @@ export class EnginePlayer {
     this.seekTarget = position;
     for (const picture of this.queue) this.release(picture);
     this.queue = [];
+    this.awaitingDevice = false;
     this.videoEnded = false;
     this.audioEnded = false;
     this.audioDrained = false;
@@ -785,18 +808,26 @@ export class EnginePlayer {
     }
   }
 
-  private present(picture: QueuedPicture): void {
+  private present(picture: QueuedPicture): boolean {
     const size = this.pictureSize(picture);
     try {
-      this.renderer?.draw(picture, size, this.viewport());
+      if (this.renderer!.draw(picture, size, this.viewport()) === false) {
+        // Retry the first frame after a device loss. During playback, a
+        // newer frame may already be due by the time the device returns.
+        this.queue.unshift(picture);
+        this.awaitingDevice = true;
+        return false;
+      }
     } catch (error) {
+      this.release(picture);
       this.fail(ENGINE_PAGE_FAILURES.presentation, `Drawing a frame failed: ${String(error)}`);
+      return false;
     }
     if (this.shown) this.release(this.shown);
     this.shown = picture;
     this.presentedFrames += 1;
     if (picture.generation === this.generation) this.recovering = false;
-    if (this.callbacks.size === 0) return;
+    if (this.callbacks.size === 0) return true;
     const callbacks = this.callbacks;
     this.callbacks = new Map();
     const now = performance.now();
@@ -816,6 +847,7 @@ export class EnginePlayer {
         console.error("[engine] requestVideoFrameCallback handler failed", error);
       }
     }
+    return true;
   }
 
   private viewport(): Viewport {
@@ -919,10 +951,11 @@ export class EnginePlayer {
         return;
       }
     }
+    if (this.awaitingDevice) return;
     const firstOfGeneration = !this.shown || this.shown.generation !== this.generation;
     if (firstOfGeneration) {
       const first = this.queue.shift();
-      if (first) this.present(first);
+      if (first && !this.present(first)) return;
     } else if (!this.pausedValue && !this.seekingValue) {
       const now = clock.now();
       let due: QueuedPicture | null = null;
@@ -934,8 +967,9 @@ export class EnginePlayer {
         due = this.queue.shift()!;
       }
       if (due) {
-        if (draw) this.present(due);
-        else {
+        if (draw) {
+          if (!this.present(due)) return;
+        } else {
           if (this.shown) this.release(this.shown);
           this.shown = due;
         }
@@ -1003,6 +1037,10 @@ export class EnginePlayer {
       this.ready = 2;
       if (!this.loadedData) {
         this.loadedData = true;
+        this.onOutput?.({
+          dynamicRange: this.outputRange,
+          audioChannels: this.audio?.channels ?? null,
+        });
         this.dispatch("loadeddata");
       }
     }

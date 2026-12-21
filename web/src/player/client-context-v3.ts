@@ -14,7 +14,6 @@
  */
 
 import {
-  CLAIM_CLIENT_MANAGED_DYNAMIC_RANGE_V3,
   CLAIM_CLIENT_SELECTED_AUDIO_TRACK_V3,
   FEATURE_PROGRESSIVE_RANGE_REFUSAL_V3,
   PROTOCOL_V3,
@@ -24,6 +23,7 @@ import {
   type DeliveryClassV3,
   type DeliverySubtitleCapabilitiesV3,
   type HDRCapabilitiesV3,
+  type VideoDecodeCapabilityV3,
 } from "./protocol-v3";
 import { onMeteredConnection, readMeasuredBandwidthKbps } from "./bandwidth-probe";
 import { detectFormFactor } from "./form-factor";
@@ -95,12 +95,17 @@ export interface WebCapabilityProbe {
   videoBitDepths?: Record<string, number[]>;
   /** Audio codec names the browser reported support for. */
   codecsAudio: string[];
+  /** Codecs accepted by MediaSource, independent of the media element. */
+  mseCodecsAudio?: string[];
+  mseCodecsVideo?: string[];
   /** Audio codecs supported specifically inside progressive MP4 delivery. */
   progressiveCodecsAudio: string[];
   /** Largest video size the browser decodes; never derived from the screen. */
   maxResolution: string;
   /** Best-effort HDR display detection. */
   hdr: boolean;
+  /** A high-range video plane alone cannot present an HDR canvas. */
+  graphicsHDR?: boolean;
   /** Structured HDR formats supported by the active browser output path. */
   hdrDetails: HDRCapabilitiesV3;
   /** Whether native HLS or hls.js can be used on this browser. */
@@ -131,20 +136,23 @@ export function buildClientCapabilitiesV3(
   const codecsVideo = union(
     probe.codecsVideo,
     probe.progressiveCodecsVideo,
+    probe.mseCodecsVideo ?? [],
     engine?.videoCodecs ?? [],
   );
   // The server reads `hardware` only on the strict tiers.
-  const videoDecode = Object.entries(probe.videoBitDepths ?? {}).map(([codec, bitDepths]) => ({
-    codec,
-    bit_depths: bitDepths,
-    hardware: false,
-  }));
+  const videoDecode: VideoDecodeCapabilityV3[] = Object.entries(probe.videoBitDepths ?? {}).map(
+    ([codec, bitDepths]) => ({
+      codec,
+      bit_depths: bitDepths,
+      hardware: false,
+    }),
+  );
   return {
     video_evidence: "declared",
     audio_evidence: "declared",
     codecs_video: codecsVideo,
     codecs_video_hardware: codecsVideo,
-    codecs_audio: union(probe.codecsAudio, engine?.audioCodecs ?? []),
+    codecs_audio: union(probe.codecsAudio, probe.mseCodecsAudio ?? [], engine?.audioCodecs ?? []),
     containers: union(probe.containers, engine?.containers ?? []),
     max_resolution: probe.maxResolution,
     hdr: probe.hdr,
@@ -168,24 +176,20 @@ function buildDeliveryCapability(
     audio_passthrough_codecs: [],
     hdr_details: probe.hdrDetails,
     subtitles: WEB_SUBTITLE_CAPABILITIES,
-    features: [],
     // The stream URL carries its own token; the player reloads the source
     // rather than refreshing headers in place.
     auth_header_refresh: false,
     validated_claims: [],
     transformations: [],
     ...overrides,
+    // Older clients used an empty list to inherit device-wide capabilities.
+    // Our probes distinguish a tested empty set from untested formats.
+    features: ["explicit_codec_lists_v1", ...(overrides.features ?? [])],
   };
 }
 
-/**
- * The browser decode engine's additions to the `original_http` class: what it
- * decodes on top of the media element, the audio track it can pick from the
- * whole file, and, when its WebGPU presenter works and the display is SDR, HDR and
- * Dolby Vision originals (see docs/architecture/web-decode-engine.md). The
- * engine only presents SDR, so on an HDR display the claim stays off and HDR
- * sources keep the routes that preserve HDR.
- */
+/** Original files may use the engine. A native-only HEVC decoder must
+ * never acquire the engine's AV1 or VP9 color capabilities. */
 function engineOriginalOverrides(
   probe: WebCapabilityProbe,
   original: Partial<DeliveryCapabilityV3>,
@@ -198,7 +202,9 @@ function engineOriginalOverrides(
     audio_decode_codecs: union(probe.codecsAudio, engine.audioCodecs),
     validated_claims: [
       CLAIM_CLIENT_SELECTED_AUDIO_TRACK_V3,
-      ...(engine.hdr && !probe.hdr ? [CLAIM_CLIENT_MANAGED_DYNAMIC_RANGE_V3] : []),
+      ...(engine.hdr && (!probe.hdr || (probe.graphicsHDR && engine.hdrOutput))
+        ? engine.hdrVideoCodecs.map((codec) => `client_managed_dynamic_range_${codec}_v1`)
+        : []),
     ],
   };
 }
@@ -242,7 +248,12 @@ export function buildDeliveriesV3(
   const nativeHLSPreferred = probe.nativeHLS && isSafariBrowserV3(userAgent);
   const progressiveHDRDetails = nativeHLSPreferred ? nonProgressiveHDRDetails : probe.hdrDetails;
   const hlsHDRDetails = nativeHLSPreferred ? probe.hdrDetails : nonProgressiveHDRDetails;
-  const hlsVideoCodecs = nativeHLSPreferred ? probe.progressiveCodecsVideo : probe.codecsVideo;
+  const hlsVideoCodecs = nativeHLSPreferred
+    ? probe.progressiveCodecsVideo
+    : (probe.mseCodecsVideo ?? probe.codecsVideo);
+  const hlsAudioCodecs = nativeHLSPreferred
+    ? probe.progressiveCodecsAudio
+    : (probe.mseCodecsAudio ?? probe.codecsAudio);
   const original: Partial<DeliveryCapabilityV3> = { hdr_details: nonProgressiveHDRDetails };
   return {
     original_http: buildDeliveryCapability(
@@ -266,6 +277,8 @@ export function buildDeliveriesV3(
       ...(probe.hls ? {} : { failure_reason: "media_source_extensions_unavailable" }),
       containers: ["hls"],
       video_codecs: hlsVideoCodecs,
+      audio_decode_codecs: hlsAudioCodecs,
+      features: nativeHLSPreferred ? ["native_hls_playback_v1"] : [],
       hdr_details: hlsHDRDetails,
     }),
   };

@@ -800,18 +800,21 @@ describe("EnginePlayer", () => {
     player.destroy();
   });
 
-  function hdrPlayer(onFailure = vi.fn()) {
+  function hdrPlayer(output: "sdr" | "hdr" = "sdr") {
     const surface = document.createElement("div");
+    const onFailure = vi.fn();
+    const onOutput = vi.fn();
     const player = new EnginePlayer({
-      source: { ...source, video: { ...source.video, transfer: "pq" } },
+      source: { ...source, video: { ...source.video, transfer: "pq", output } },
       surface,
       element,
       volume: 1,
       muted: false,
       onFailure,
+      onOutput,
     });
     player.load();
-    return { player, worker: FakeWorker.last!, surface, onFailure };
+    return { player, worker: FakeWorker.last!, surface, onFailure, onOutput };
   }
 
   function fakePresenter() {
@@ -844,7 +847,7 @@ describe("EnginePlayer", () => {
 
   it("builds the HDR presenter with the colour description the worker read", async () => {
     const { create } = fakePresenter();
-    const { player, worker, surface } = hdrPlayer();
+    const { player, worker, surface } = hdrPlayer("hdr");
     const color = { primaries: "bt709", matrix: "bt709", chromaSiting: "left" } as const;
     worker.emit({
       type: "ready",
@@ -858,14 +861,15 @@ describe("EnginePlayer", () => {
           rotation: 0,
           flip: false,
           color,
+          transfer: "hlg",
         },
         audio: null,
       },
     });
     await settle();
-    const [layers, transfer, passed] = create.mock.calls[0]!;
+    const [layers, transfer, passed, , output] = create.mock.calls[0]!;
     expect(surface.contains(layers)).toBe(true);
-    expect([transfer, passed]).toEqual(["pq", color]);
+    expect([transfer, passed, output]).toEqual(["hlg", color, "hdr"]);
     player.destroy();
   });
 
@@ -876,14 +880,55 @@ describe("EnginePlayer", () => {
     });
     const { player, worker, onFailure } = hdrPlayer();
     await open(worker);
-    worker.emit({ type: "frame", generation: worker.generation, frame: fakeFrame(0) });
+    const callback = vi.fn();
+    player.requestVideoFrameCallback(callback);
+    const frame = fakeFrame(0);
+    worker.emit({ type: "frame", generation: worker.generation, frame });
     await settle();
     expect(onFailure).toHaveBeenCalledWith(
       expect.objectContaining({ classification: "browser_engine_presentation_failed" }),
     );
     expect(presenter.stop).toHaveBeenCalled();
+    expect(events).not.toContain("loadeddata");
+    expect(callback).not.toHaveBeenCalled();
+    expect(player.getVideoPlaybackQuality().totalVideoFrames).toBe(0);
     player.destroy();
+    expect(frame.close).toHaveBeenCalledTimes(1);
     expect(presenter.destroy).toHaveBeenCalled();
+  });
+
+  it("waits for a successful first draw after GPU loss before declaring playback ready", async () => {
+    const gpu = fakePresenter();
+    gpu.presenter.draw.mockReturnValue(false);
+    const { player, worker, onOutput } = hdrPlayer("hdr");
+    await open(worker, true);
+    const callback = vi.fn();
+    player.requestVideoFrameCallback(callback);
+    const first = fakeFrame(0);
+    worker.emit({ type: "frame", generation: worker.generation, frame: first });
+    worker.emit({ type: "frame", generation: worker.generation, frame: fakeFrame(0.04) });
+    worker.emit({ type: "audio-buffered", generation: worker.generation });
+    await settle();
+    expect(player.readyState).toBe(1);
+    expect(onOutput).not.toHaveBeenCalled();
+    expect(callback).not.toHaveBeenCalled();
+    expect(first.close).not.toHaveBeenCalled();
+    gpu.presenter.draw.mockReturnValue(true);
+    gpu.events().onRestored();
+    await settle();
+    expect(player.readyState).toBe(4);
+    expect(callback).toHaveBeenCalledExactlyOnceWith(
+      expect.any(Number),
+      expect.objectContaining({ mediaTime: 0 }),
+    );
+    expect(player.getVideoPlaybackQuality().totalVideoFrames).toBe(1);
+    player.seek(2);
+    feed(worker, 0.2, 2);
+    await settle();
+    // The six-channel source is mixed to this browser's stereo output.
+    expect(onOutput).toHaveBeenCalledExactlyOnceWith({ dynamicRange: "hdr", audioChannels: 2 });
+    player.destroy();
+    expect(first.close).toHaveBeenCalledTimes(1);
   });
 
   it("fails over when the presenter reports a failure it found later", async () => {
@@ -904,7 +949,7 @@ describe("EnginePlayer", () => {
 
   it("draws the picture on screen again once a lost device is replaced", async () => {
     const { presenter, events } = fakePresenter();
-    const { player, worker } = hdrPlayer();
+    const { player, worker, onOutput } = hdrPlayer();
     await open(worker);
     const picture = fakeFrame(0);
     worker.emit({ type: "frame", generation: worker.generation, frame: picture });
@@ -914,6 +959,7 @@ describe("EnginePlayer", () => {
     events().onRestored();
     expect(presenter.draw).toHaveBeenCalledTimes(draws + 1);
     expect(presenter.draw.mock.calls[draws]![0]).toMatchObject({ kind: "frame", frame: picture });
+    expect(onOutput).toHaveBeenCalledExactlyOnceWith({ dynamicRange: "sdr", audioChannels: null });
     player.destroy();
   });
 

@@ -35,7 +35,11 @@ and the build script reproduces the binary from it.
 
 The web player's browser decode engine depends on Mediabunny
 (https://github.com/Vanilagy/mediabunny), licensed under the Mozilla Public
-License 2.0, through the `mediabunny` npm package.
+License 2.0, through the `mediabunny` npm package. Silo's modification to the
+MP4 demuxer is available under the same license in
+[`web/patches/mediabunny@1.62.1.patch`](web/patches/mediabunny@1.62.1.patch).
+The patch applies to the [1.62.1 package](https://www.npmjs.com/package/mediabunny/v/1.62.1)
+and includes the TypeScript source change and its JavaScript equivalent.
 
 ## Shunpike and Network Forks
 

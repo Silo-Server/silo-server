@@ -1,7 +1,9 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { buildDeliveriesV3 } from "../client-context-v3";
 import {
   prewarmCodecDetection,
+  probeWebCapabilities,
   resetCodecDetectionForTests,
   useCodecDetection,
 } from "./useCodecDetection";
@@ -12,6 +14,17 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
+});
+
+it("does not send an MSE-only E-AC-3 track to the media element by itself", () => {
+  vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("");
+  vi.stubGlobal("MediaSource", {
+    isTypeSupported: (s: string) => s.includes("ec-3") || s.includes("avc1"),
+  });
+  const deliveries = buildDeliveriesV3(probeWebCapabilities(), "Chrome/158");
+  expect(deliveries.hls?.audio_decode_codecs).toContain("eac3");
+  expect(deliveries.progressive?.audio_decode_codecs).not.toContain("eac3");
+  expect(deliveries.original_http?.audio_decode_codecs).not.toContain("eac3");
 });
 
 const supported = { supported: true, smooth: true, powerEfficient: true, keySystemAccess: null };
@@ -67,5 +80,16 @@ it("checks the output again if the window moved after prewarming and before play
   const { result } = renderHook(useCodecDetection);
   await act(async () => Promise.resolve());
   expect(result.current.settled).toBe(true);
+  expect(result.current.hdrDetails.hdr10).toBe(false);
+});
+
+it("does not claim native Firefox HDR on SDR from a positive decode-only answer", async () => {
+  vi.stubGlobal("navigator", {
+    userAgent: "Mozilla/5.0 (X11; Linux x86_64; rv:160.0) Firefox/160.0",
+    mediaCapabilities: { decodingInfo: async () => supported },
+  });
+  vi.stubGlobal("matchMedia", () => Object.assign(new EventTarget(), { matches: false }));
+  await prewarmCodecDetection();
+  const { result } = renderHook(useCodecDetection);
   expect(result.current.hdrDetails.hdr10).toBe(false);
 });

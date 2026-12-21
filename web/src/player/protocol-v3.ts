@@ -488,6 +488,7 @@ export interface SourceDescriptorV3 {
   dolby_vision_profile?: number;
   dolby_vision_level?: number;
   dv_bl_compat_id?: number;
+  dv_base_layer_proven?: boolean;
   dv_enhancement_layer: EnhancementLayerV3;
   audio_codec?: string;
   audio_channels?: number;
