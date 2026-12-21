@@ -655,7 +655,7 @@ Watch-state rules:
   position. There is no exactly-once guarantee beyond these rules.
 - Watch-state deliveries for one external user and item are applied one at a
   time across API servers, so these rules also hold for events that arrive
-  together. A delivery that waits 30 seconds for another one of the same item
+  together. A delivery that waits 30 seconds for earlier ones to be applied
   fails with 500 and changes no watch state.
 
 A Plex connection's `base_url` follows the history import rule for server

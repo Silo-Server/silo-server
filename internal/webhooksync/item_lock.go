@@ -15,8 +15,9 @@ import (
 )
 
 const (
-	// itemLockWait bounds how long a delivery waits for another one that
-	// holds its item's lock. Applying a delivery takes milliseconds.
+	// itemLockWait bounds how long a delivery waits for its item's lock,
+	// queueing for a slot behind other deliveries included. Applying a
+	// delivery takes milliseconds.
 	itemLockWait = 30 * time.Second
 	// itemLockPoll and itemLockSessionPoll are the pauses between tries. A
 	// try in a small pool opens a database session, so it is made less often.
@@ -28,7 +29,7 @@ const (
 	itemLockSmallPool = 4
 )
 
-var errItemLockBusy = errors.New("another delivery for the same item is still being applied")
+var errItemLockBusy = errors.New("timed out waiting for other webhook deliveries to be applied")
 
 // itemLocks serializes watch-state deliveries for one connection, external user and item
 // across API nodes with PostgreSQL session advisory locks. The guarded work
@@ -41,11 +42,15 @@ type itemLocks struct {
 	slots chan struct{}
 	// ownSession gives each lock a session outside the pool instead.
 	ownSession bool
-	wait, poll time.Duration
+	poll       time.Duration
+	// limit bounds one wait for a lock, by itemLockWait outside tests.
+	limit func(context.Context) (context.Context, context.CancelFunc)
 }
 
 func newItemLocks(pool *pgxpool.Pool) *itemLocks {
-	l := &itemLocks{pool: pool, wait: itemLockWait, poll: itemLockPoll}
+	l := &itemLocks{pool: pool, poll: itemLockPoll, limit: func(ctx context.Context) (context.Context, context.CancelFunc) {
+		return context.WithTimeout(ctx, itemLockWait)
+	}}
 	slots := 1
 	if pool != nil {
 		maxConns := int(pool.Config().MaxConns)
@@ -64,27 +69,25 @@ func newItemLocks(pool *pgxpool.Pool) *itemLocks {
 // session.
 func (l *itemLocks) lock(ctx context.Context, connectionID, externalUserID, externalItemID string) (func(), error) {
 	key := itemLockKey(connectionID, externalUserID, externalItemID)
-	var deadline time.Time
+	waitCtx, cancel := l.limit(ctx)
+	defer cancel()
 	for {
-		unlock, err := l.try(ctx, key)
-		if err != nil {
-			return nil, fmt.Errorf("locking webhook item: %w", err)
-		}
+		unlock, err := l.try(waitCtx, key)
 		if unlock != nil {
 			return unlock, nil
 		}
-		// Counted from the first busy try, so queueing for a slot in a burst
-		// of deliveries for other items does not use up the wait.
-		if deadline.IsZero() {
-			deadline = time.Now().Add(l.wait)
-		} else if time.Now().After(deadline) {
+		if err == nil {
+			select {
+			case <-time.After(l.poll):
+				continue
+			case <-waitCtx.Done():
+				err = waitCtx.Err()
+			}
+		}
+		if waitCtx.Err() != nil && ctx.Err() == nil {
 			return nil, errItemLockBusy
 		}
-		select {
-		case <-ctx.Done():
-			return nil, fmt.Errorf("locking webhook item: %w", ctx.Err())
-		case <-time.After(l.poll):
-		}
+		return nil, fmt.Errorf("locking webhook item: %w", err)
 	}
 }
 
@@ -98,15 +101,13 @@ func (l *itemLocks) try(ctx context.Context, key int64) (func(), error) {
 	}
 	freeSlot := func() { <-l.slots }
 
-	acquireCtx, cancel := context.WithTimeout(ctx, l.wait)
-	defer cancel()
 	var held interface{ Release(context.Context) error }
 	var acquired bool
 	var err error
 	if l.ownSession {
-		held, acquired, err = pglock.TryAcquireSession(acquireCtx, l.pool, key)
+		held, acquired, err = pglock.TryAcquireSession(ctx, l.pool, key)
 	} else {
-		held, acquired, err = pglock.TryAcquire(acquireCtx, l.pool, key)
+		held, acquired, err = pglock.TryAcquire(ctx, l.pool, key)
 	}
 	if err != nil || !acquired {
 		freeSlot()
