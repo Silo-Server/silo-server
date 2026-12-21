@@ -497,7 +497,8 @@ that item's edits and locks alone. A reset through a library whose metadata lang
 isn't the item's own writes that language's text to the localization rows, as
 any refresh does, and keeps the base row's title, overview and tagline. A season
 or episode is rewritten instead when its base text is in that language, or is
-only a numbered title and no library uses the series' own language. When
+only a numbered title and either no library uses the series' own language or
+that language is `metadata.fallback_language`. When
 the refresh adopts that language as the item's own, because every library
 holding the item uses it, the base row is rewritten in it instead. Clients
 that can't read the capability document, such as delegated curators, can send

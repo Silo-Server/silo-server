@@ -5627,7 +5627,7 @@ func (s *MetadataService) refreshSeriesChildTarget(
 			return 1
 		})
 	}
-	resetApplied, resetDeferred := false, false
+	resetApplied := false
 	for i, language := range languages {
 		canonicalLanguage := strings.TrimSpace(series.DefaultMetadataLanguage)
 		if canonicalLanguage == "" {
@@ -5638,9 +5638,8 @@ func (s *MetadataService) refreshSeriesChildTarget(
 		}
 		canonical := strings.EqualFold(language, canonicalLanguage)
 		// Only the pass that empties the target is held to the reset's
-		// every-provider-answered rule: the one in the series' own language, or
-		// the one the row's text is in when the first doesn't list the target,
-		// so an outage there can't leave it empty. Any later write,
+		// every-provider-answered rule: the first one with an answer in the
+		// series' own language or the one the row's text is in. Any later write,
 		// like an ordinary refresh's, keeps a stored value a provider sends
 		// empty, so a lookup that fails there can't empty anything and fails as
 		// softly, even after the reset committed.
@@ -5670,9 +5669,16 @@ func (s *MetadataService) refreshSeriesChildTarget(
 			// Text a provider marked as another language is no translation.
 			dropForeignChildText(seasons, episodes, language)
 		}
-		if resets && canonical && !ownText && !reset.listedIn(seasonNumber, episodeNumber, seasons, episodes) &&
+		if resets && !ownText && !reset.hasTextIn(seasonNumber, episodeNumber, seasons, episodes) &&
 			slices.ContainsFunc(languages[i+1:], func(l string) bool { return ownsBaseText(reset.language, l) }) {
-			resets, resetDeferred = false, true
+			// The pass in the row's own language brings its text back, so that
+			// language has to answer before the row is emptied.
+			if _, _, _, err := s.fetchTargetSeasonResults(ctx, providerIDs, folderID, reset.language, seasonNumber, childCtx, skipLocal, true); err != nil {
+				return err
+			}
+			if _, _, _, err := s.fetchTargetEpisodeResults(ctx, providerIDs, folderID, reset.language, seasonNumber, episodeNumber, childCtx, skipLocal, true); err != nil {
+				return err
+			}
 		}
 		if resets {
 			if err := reset.apply(ctx, s, !canonical && !ownText); err != nil {
@@ -5711,13 +5717,6 @@ func (s *MetadataService) refreshSeriesChildTarget(
 					"series_id", seriesID, "season", seasonNumber, "error", err)
 			}
 		}
-	}
-	if resetDeferred && !resetApplied {
-		// The row's own language answered with nothing at all.
-		if err := reset.apply(ctx, s, false); err != nil {
-			return err
-		}
-		resetApplied = true
 	}
 	if !updated {
 		return ErrMetadataNotFound
@@ -7119,13 +7118,13 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		writesBase := isCanonicalWrite
 		mergedSeason := seasonResultFromModel(existingSeason)
 		if existingSeason != nil && !isCanonicalWrite {
-			writesBase = writesBaseText(storedSeasonBaseText(&mergedSeason), seasonBaseText(&providerSeason),
+			writesBase = writesBaseText(seasonBaseText(&mergedSeason), seasonBaseText(&providerSeason),
 				existingSeason.DefaultMetadataLanguage, language, existingSeason.LockedFields, lendsBase)
 		}
 		if existingSeason != nil && writesBase {
 			baseLanguage = yieldBaseText(storedSeasonBaseText(&mergedSeason), seasonBaseText(&providerSeason), existingSeason.DefaultMetadataLanguage, language,
-				func() (string, string) {
-					return s.localizedSeasonText(ctx, existingSeason.ContentID, existingSeason.DefaultMetadataLanguage)
+				func(title, overview string) bool {
+					return s.keepSeasonText(ctx, existingSeason.ContentID, existingSeason.DefaultMetadataLanguage, title, overview)
 				})
 			MergeSeasonResult(&providerSeason, &mergedSeason, mergeMode)
 			// preserveCachedArtwork sees the raw provider path so a local
@@ -7723,8 +7722,8 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			}
 			if existingEpisode != nil && writesBase {
 				baseLanguage = yieldBaseText(episodeBaseText(&mergedEpisode), episodeBaseText(&providerEpisode), existingEpisode.DefaultMetadataLanguage, language,
-					func() (string, string) {
-						return s.localizedEpisodeText(ctx, existingEpisode.ContentID, existingEpisode.DefaultMetadataLanguage)
+					func(title, overview string) bool {
+						return s.keepEpisodeText(ctx, existingEpisode.ContentID, existingEpisode.DefaultMetadataLanguage, title, overview)
 					})
 				MergeEpisodeResult(&providerEpisode, &mergedEpisode, mergeMode)
 				// preserveCachedArtwork sees the raw provider path so a local

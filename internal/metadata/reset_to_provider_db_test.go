@@ -50,6 +50,7 @@ func TestResetToProvider_SeasonAndEpisodeRows(t *testing.T) {
 		{name: "episode only its own language lists", target: RefreshTargetEpisode, lentText: true, answers: map[string]string{"sv": "nothing"}, providerTitle: "Provider episode"},
 		{name: "episode neither language lists", target: RefreshTargetEpisode, lentText: true, answers: map[string]string{"sv": "season", "en": "nothing"}, providerTitle: "Episode 1"},
 		{name: "outage in the only language that may list the episode", target: RefreshTargetEpisode, lentText: true, answers: map[string]string{"sv": "season", "en": "outage"}, wantErr: true},
+		{name: "outage in the only language with text for the episode", target: RefreshTargetEpisode, lentText: true, answers: map[string]string{"sv": "numbered", "en": "outage"}, wantErr: true},
 		{name: "outage in the series' language", target: RefreshTargetEpisode, lentText: true, answers: map[string]string{"sv": "outage"}, wantErr: true},
 		// The Swedish answer reset the episode, so the outage only leaves the
 		// English localization as it was.
@@ -135,7 +136,7 @@ func TestResetToProvider_SeasonAndEpisodeRows(t *testing.T) {
 }
 
 // unevenProvider answers differently by language: "nothing", "season" for a
-// season without its episodes, "outage", or everything when answers has no entry.
+// season without its episodes, "numbered" for episodes without text, "outage", or everything when answers has no entry.
 type unevenProvider struct {
 	*targetRefreshProvider
 	answers map[string]string
@@ -155,6 +156,8 @@ func (p unevenProvider) GetEpisodes(ctx context.Context, req EpisodesRequest) ([
 	switch p.answers[req.Language] {
 	case "nothing", "season":
 		return nil, nil
+	case "numbered":
+		return []EpisodeResult{{SeasonNumber: 1, EpisodeNumber: 1, Title: "Avsnitt 1"}}, nil
 	case "outage":
 		return nil, errors.New("tvdb: HTTP 503: service unavailable")
 	}

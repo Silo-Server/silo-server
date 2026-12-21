@@ -99,7 +99,8 @@ func TestNewSeasonAndEpisodeBaseTextLanguage(t *testing.T) {
 }
 
 // "Specials" is what providers call season 0 in English, so it replaces the
-// French name although it is also Silo's own stand-in.
+// French name although it is also Silo's own stand-in, and the next French pass
+// leaves it.
 func TestCanonicalSpecialsReplaceLentName(t *testing.T) {
 	const seriesID = "series-base-specials"
 	service, itemRepo, seasonRepo, _ := newSeasonEpisodeServiceForTest(seriesID)
@@ -108,32 +109,59 @@ func TestCanonicalSpecialsReplaceLentName(t *testing.T) {
 	service.libraryRepo = libraries
 	service.seasonLocalizationRepo = newFakeSeasonLocalizationRepo()
 
-	for _, pass := range [][2]string{{"fr", "Épisodes spéciaux"}, {"en", "Specials"}} {
-		if _, err := service.persistSeasonsAndEpisodes(t.Context(), itemRepo.items[seriesID], nil, "en", pass[0],
-			[]SeasonResult{{SeasonNumber: 0, Title: pass[1]}}, nil, MergeFillEmpty); err != nil {
+	french := SeasonResult{Title: "Épisodes spéciaux", PosterPath: "tvdb://fr.jpg"}
+	for _, pass := range []struct {
+		language string
+		season   SeasonResult
+	}{{"fr", french}, {"en", SeasonResult{Title: "Specials", PosterPath: "tvdb://en.jpg"}}, {"fr", french}} {
+		if _, err := service.persistSeasonsAndEpisodes(t.Context(), itemRepo.items[seriesID], nil, "en", pass.language,
+			[]SeasonResult{pass.season}, nil, MergeReplaceUnlocked); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if season := seasonRepo.seasons[seasonKey(seriesID, 0)]; season.Title != "Specials" || season.DefaultMetadataLanguage != "en" {
-		t.Errorf("season 0 = %q in %q, want Specials in en", season.Title, season.DefaultMetadataLanguage)
+	if season := seasonRepo.seasons[seasonKey(seriesID, 0)]; season.Title != "Specials" || season.DefaultMetadataLanguage != "en" || season.PosterPath != "tvdb://en.jpg" {
+		t.Errorf("season 0 = %q in %q with %q, want Specials in en with the English poster", season.Title, season.DefaultMetadataLanguage, season.PosterPath)
 	}
 }
 
-// A series whose own language changes has no other copy of its old text, so an
-// answer without an overview must not empty the stored one.
-func TestNewCanonicalLanguageKeepsUnansweredText(t *testing.T) {
-	const seriesID = "series-base-adopted"
-	service, itemRepo, _, episodeRepo := newSeasonEpisodeServiceForTest(seriesID)
-	service.episodeLocalizationRepo = newFakeEpisodeLocalizationRepo()
-
-	for _, pass := range []struct{ language, title, overview string }{{"en", "The Storm", "The harbor closes."}, {"fr", "La tempête", ""}} {
-		if _, err := service.persistSeasonsAndEpisodes(t.Context(), itemRepo.items[seriesID], nil, pass.language, pass.language,
-			[]SeasonResult{{SeasonNumber: 1, Title: "Harbor"}},
-			[]EpisodeResult{{SeasonNumber: 1, EpisodeNumber: 3, Title: pass.title, Overview: pass.overview}}, MergeReplaceUnlocked); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if episode := episodeRepo.episodes[episodeKey(seriesID, 1, 3)]; episode.Title != "La tempête" || episode.Overview != "The harbor closes." {
-		t.Errorf("episode = %q, %q, want the French title and the kept overview", episode.Title, episode.Overview)
+// A base row that changes language leaves its old text in that language's
+// localization row, also where the new language has no answer for a field, which
+// stays free for the text a later refresh brings.
+func TestBaseTextChangingLanguageKeepsTheOldText(t *testing.T) {
+	const seriesID = "series-base-changing"
+	type pass struct{ canonical, language, title, overview string }
+	for _, tc := range []struct {
+		name                       string
+		passes                     []pass
+		title, overview            string
+		oldLanguage, old, oldAbout string
+	}{
+		// The library's language was changed, so no localization row exists.
+		{"the series' own language changed", []pass{{"en", "en", "The Storm", "The harbor closes."}, {"fr", "fr", "La tempête", ""}},
+			"La tempête", "", "en", "The Storm", "The harbor closes."},
+		{"the overview comes later", []pass{{"en", "en", "The Storm", "The harbor closes."}, {"fr", "fr", "La tempête", ""}, {"fr", "fr", "La tempête", "Le port ferme."}},
+			"La tempête", "Le port ferme.", "en", "The Storm", "The harbor closes."},
+		{"the localization row is behind", []pass{{"en", "fr", "Épisode 3", ""}, {"en", "fr", "La tempête", ""}, {"en", "en", "", "The harbor closes."}},
+			"Episode 3", "The harbor closes.", "fr", "La tempête", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			service, itemRepo, _, episodeRepo := newSeasonEpisodeServiceForTest(seriesID)
+			localizations := newFakeEpisodeLocalizationRepo()
+			service.episodeLocalizationRepo = localizations
+			for _, p := range tc.passes {
+				if _, err := service.persistSeasonsAndEpisodes(t.Context(), itemRepo.items[seriesID], nil, p.canonical, p.language,
+					[]SeasonResult{{SeasonNumber: 1, Title: "Harbor"}},
+					[]EpisodeResult{{SeasonNumber: 1, EpisodeNumber: 3, Title: p.title, Overview: p.overview}}, MergeFillEmpty); err != nil {
+					t.Fatal(err)
+				}
+			}
+			episode := episodeRepo.episodes[episodeKey(seriesID, 1, 3)]
+			if episode.Title != tc.title || episode.Overview != tc.overview {
+				t.Errorf("base row = %q, %q, want %q, %q", episode.Title, episode.Overview, tc.title, tc.overview)
+			}
+			if old, _ := localizations.Get(t.Context(), episode.ContentID, tc.oldLanguage); old == nil || old.Title != tc.old || old.Overview != tc.oldAbout {
+				t.Errorf("%s row = %+v, want %q, %q", tc.oldLanguage, old, tc.old, tc.oldAbout)
+			}
+		})
 	}
 }

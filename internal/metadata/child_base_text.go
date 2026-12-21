@@ -22,8 +22,8 @@ import (
 //
 // Canonical text replaces both when a refresh brings it, whatever the
 // refresh's merge mode. The whole row is canonical from then on: a field the
-// provider left empty is emptied too, once the other language's localization row
-// has that text. A stand-in no canonical pass will fill any more, since
+// provider left empty is emptied too, and the other language's localization row
+// keeps that text. A stand-in no canonical pass will fill any more, since
 // the last library in that language is gone, is lent text by the next pass that
 // has some.
 
@@ -123,9 +123,10 @@ func keepsLentArtwork(canonicalLanguage, baseLanguage, storedPath, storedSource,
 
 // yieldBaseText readies stored text for the merge with a provider's text in
 // language, so text that is only standing in gives way under a fill-empty merge
-// too. It returns the language the merged text is in. localized reads the title
-// and overview of the stored language's localization row.
-func yieldBaseText(stored, provider childBaseText, storedLanguage, language string, localized func() (title, overview string)) string {
+// too. It returns the language the merged text is in. keep saves stored text the
+// provider has no answer for to the stored language's localization row, and
+// reports whether it did.
+func yieldBaseText(stored, provider childBaseText, storedLanguage, language string, keep func(title, overview string) bool) string {
 	if storedLanguage == "" || strings.EqualFold(storedLanguage, language) {
 		if provider.hasTitle() && !stored.hasTitle() {
 			*stored.title = ""
@@ -138,49 +139,56 @@ func yieldBaseText(stored, provider childBaseText, storedLanguage, language stri
 		return storedLanguage
 	}
 	// The row holds one language, so later text finds nothing foreign to keep.
-	// Text of a language that was the series' own until now has no other copy,
-	// and stays until the provider replaces it.
 	keepTitle := stored.hasTitle() && !provider.hasTitle()
 	keepOverview := strings.TrimSpace(*stored.overview) != "" && strings.TrimSpace(*provider.overview) == ""
-	if keepTitle || keepOverview {
-		title, overview := localized()
-		keepTitle = keepTitle && title == ""
-		keepOverview = keepOverview && overview == ""
+	if (keepTitle || keepOverview) && !keep(*stored.title, *stored.overview) {
+		if keepTitle {
+			*provider.title = ""
+		} else {
+			*stored.title = ""
+		}
+		if !keepOverview {
+			*stored.overview = ""
+		}
+		return language
 	}
-	if keepTitle {
-		*provider.title = ""
-	} else {
-		*stored.title = ""
-	}
-	if !keepOverview {
-		*stored.overview = ""
-	}
+	*stored.title, *stored.overview = "", ""
 	return language
 }
 
-// localizedSeasonText reads a season's title and overview in language, empty
-// when it has none or they can't be read.
-func (s *MetadataService) localizedSeasonText(ctx context.Context, contentID, language string) (title, overview string) {
+// keepSeasonText stores a season's text in language in its localization row,
+// for a base row that is changing language. It reports whether it did.
+func (s *MetadataService) keepSeasonText(ctx context.Context, contentID, language, title, overview string) bool {
 	if s.seasonLocalizationRepo == nil {
-		return "", ""
+		return false
 	}
 	loc, err := s.seasonLocalizationRepo.Get(ctx, contentID, language)
-	if err != nil || loc == nil {
-		return "", ""
+	if err == nil {
+		loc = buildSeasonLocalizationRecord(loc, contentID, language, SeasonResult{Title: title, Overview: overview}, MergeReplaceUnlocked, true)
+		err = s.seasonLocalizationRepo.Upsert(ctx, loc)
 	}
-	return loc.Title, loc.Overview
+	if err != nil {
+		slog.WarnContext(ctx, "metadata: failed to keep the season's text in its former language", "component", "metadata",
+			"season_id", contentID, "language", language, "error", err)
+	}
+	return err == nil
 }
 
-// localizedEpisodeText is localizedSeasonText for an episode.
-func (s *MetadataService) localizedEpisodeText(ctx context.Context, contentID, language string) (title, overview string) {
+// keepEpisodeText is keepSeasonText for an episode.
+func (s *MetadataService) keepEpisodeText(ctx context.Context, contentID, language, title, overview string) bool {
 	if s.episodeLocalizationRepo == nil {
-		return "", ""
+		return false
 	}
 	loc, err := s.episodeLocalizationRepo.Get(ctx, contentID, language)
-	if err != nil || loc == nil {
-		return "", ""
+	if err == nil {
+		loc = buildEpisodeLocalizationRecord(loc, contentID, language, EpisodeResult{Title: title, Overview: overview}, MergeReplaceUnlocked)
+		err = s.episodeLocalizationRepo.Upsert(ctx, loc)
 	}
-	return loc.Title, loc.Overview
+	if err != nil {
+		slog.WarnContext(ctx, "metadata: failed to keep the episode's text in its former language", "component", "metadata",
+			"episode_id", contentID, "language", language, "error", err)
+	}
+	return err == nil
 }
 
 // clearSeasonBase leaves a new season's text and poster to the canonical pass.

@@ -40,14 +40,17 @@ func (r *childReset) apply(ctx context.Context, s *MetadataService, keepText boo
 	return s.seasonRepo.ResetEdits(ctx, r.contentID, keepText)
 }
 
-// listedIn reports whether the providers' answer lists the reset row.
-func (r *childReset) listedIn(seasonNumber, episodeNumber int, seasons []SeasonResult, episodes []EpisodeResult) bool {
+// hasTextIn reports whether the providers' answer has text for the reset row,
+// more than a numbered title.
+func (r *childReset) hasTextIn(seasonNumber, episodeNumber int, seasons []SeasonResult, episodes []EpisodeResult) bool {
 	if r.episode {
 		return slices.ContainsFunc(episodes, func(e EpisodeResult) bool {
-			return e.SeasonNumber == seasonNumber && e.EpisodeNumber == episodeNumber
+			return e.SeasonNumber == seasonNumber && e.EpisodeNumber == episodeNumber && episodeBaseText(&e).hasText()
 		})
 	}
-	return slices.ContainsFunc(seasons, func(s SeasonResult) bool { return s.SeasonNumber == seasonNumber })
+	return slices.ContainsFunc(seasons, func(s SeasonResult) bool {
+		return s.SeasonNumber == seasonNumber && seasonBaseText(&s).hasText()
+	})
 }
 
 // resetProviderFailure is the error that fails a Reset to Provider, or the
