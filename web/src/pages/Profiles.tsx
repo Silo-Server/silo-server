@@ -19,6 +19,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useAuth } from "@/hooks/useAuth";
 import { listUserLibraries, useAvailableUserLibraries } from "@/hooks/queries/libraries";
+import { homeLayoutQueryOptions } from "@/hooks/queries/sections";
+import { queryClient } from "@/lib/query-client";
 import { useProfiles } from "@/hooks/queries/profiles";
 import { sanitizeAuthRedirect } from "@/lib/authRedirect";
 import { canAddProfile } from "@/lib/profile-management";
@@ -55,6 +57,7 @@ export default function Profiles() {
     requireAdvisoryAgeSupported,
     farmAvatarsSupported,
     requestsAllowedSupported,
+    excludedTagsSupported,
     maxProfiles,
   } = useProfiles();
   const { data: libraries = [], isLoading: librariesLoading } = useAvailableUserLibraries();
@@ -85,7 +88,10 @@ export default function Profiles() {
     : undefined;
 
   function enterApp() {
-    navigate(redirectTarget ?? "/");
+    const target = redirectTarget ?? "/";
+    // Home is next: ask for its layout now rather than once it has mounted.
+    if (target === "/") void queryClient.prefetchQuery(homeLayoutQueryOptions(queryClient));
+    navigate(target);
   }
 
   function handleSelect(profile: Profile) {
@@ -259,6 +265,7 @@ export default function Profiles() {
           requireAdvisoryAgeSupported={requireAdvisoryAgeSupported}
           farmAvatarsSupported={farmAvatarsSupported}
           requestsAllowedSupported={requestsAllowedSupported}
+          excludedTagsSupported={excludedTagsSupported}
           onOpenChange={setEditorOpen}
           onSaveSuccess={(profile, context) => void handleCreateSuccess(profile, context)}
         />
@@ -350,6 +357,7 @@ export default function Profiles() {
         requireAdvisoryAgeSupported={requireAdvisoryAgeSupported}
         farmAvatarsSupported={farmAvatarsSupported}
         requestsAllowedSupported={requestsAllowedSupported}
+        excludedTagsSupported={excludedTagsSupported}
         profileContext={addSession?.profileContext}
         onOpenChange={(open) => {
           if (!open) {

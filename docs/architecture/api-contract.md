@@ -284,9 +284,11 @@ The foundation is `internal/apiv2`. These facts about it are not derivable from 
   policy (`internal/contractspec`): pre-lock, a breaking change against the merge base needs
   an exact entry — operation id, rule id, fingerprint — in
   `contracts/api/v2/breaking-approvals.json`; once `contracts/api/v2/LOCKED` exists no entry
-  applies. A new value on a response enum is additive under the enum rules below, so the policy
-  reports oasdiff's `response-property-enum-value-added` as information that needs no entry,
-  before and after the lock. Two cases stay breaking: an addition paired with a removal on the
+  applies. Adding an optional property to a response object or a new value to a response enum
+  is additive under the lenient-decoding and enum rules below, so the policy reports oasdiff's
+  `response-optional-property-added` and `response-property-enum-value-added` as information
+  that needs no entry, before and after the lock (while adding a required response property
+  remains breaking). Two enum cases stay breaking: an addition paired with a removal on the
   same response property, which is a rename, and a value removed from a request enum, which
   stays closed. The spec lint also requires the variants
   of a `oneOf` to keep a shared required tag (such as `kind`) disjoint, so a new tag value can't make a

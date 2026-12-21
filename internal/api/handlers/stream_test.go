@@ -17,10 +17,13 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
+	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/noderouting"
 	"github.com/Silo-Server/silo-server/internal/playback"
+	"github.com/Silo-Server/silo-server/internal/playback/playbacktest"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
 	"github.com/Silo-Server/silo-server/internal/subtitles"
 )
@@ -973,4 +976,61 @@ func (busySubtitleSource) DemuxCopy(context.Context, string, playback.EmbeddedSu
 
 func (busySubtitleSource) KeepDemuxed(context.Context, string, playback.EmbeddedSubtitleRef, playback.DemuxCopy, int64, time.Time) error {
 	return playback.ErrSubtitleReadsBusy
+}
+
+// A direct-play response on the API is one request for the rest of the file.
+// A deny of its playback session ends it mid-write, and so does the end of
+// the login session whose access token opened it. A response of the same
+// account's other login session is left alone.
+func TestHandleStreamRevocationEndsOpenDirectPlayResponses(t *testing.T) {
+	const size = 256 << 20
+	file := &models.MediaFile{ID: 42, CodecVideo: "h264", FilePath: playbacktest.SparseMedia(t, "source.mkv", size)}
+	sessionMgr := playback.NewSessionManager(0, 0)
+	start := func() string {
+		session, err := sessionMgr.StartSession(1, "profile-1", file.ID, playback.PlayDirect, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return session.ID
+	}
+	handler := NewStreamHandler(sessionMgr, testPlaybackFileResolver{file: file})
+	handler.StreamDeny = relayStreamDeny(t)
+	handler.OpenStreams = playback.NewOpenStreams()
+	handler.StreamDeny.SetOpenStreams(handler.OpenStreams)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// What the router's authentication and route match would have set.
+		sessionID, loginSessionID := r.URL.Query().Get("session"), r.URL.Query().Get("login")
+		ctx := apimw.SetClaims(r.Context(), &auth.Claims{UserID: 1, Role: "user", TokenType: auth.TokenTypeAccess, SessionID: loginSessionID})
+		handler.HandleStream(w, withPlaybackRouteParam(r.WithContext(apimw.SetProfileID(ctx, "profile-1")), "session_id", sessionID))
+	}))
+	// After the responses' own cleanups: Close waits for the handlers, and a
+	// handler whose client stopped reading waits for its client.
+	t.Cleanup(server.Close)
+	open := func(sessionID, loginSessionID string) func() bool {
+		target := server.URL + "/?session=" + sessionID + "&login=" + loginSessionID
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, target, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return playbacktest.OpenStalled(t, server.Client(), req, size)
+	}
+
+	deniedID := start()
+	denied := open(deniedID, "login-kept")
+	signedOut := open(start(), "login-ended")
+	untouched := open(start(), "login-kept")
+
+	handler.StreamDeny.Deny(t.Context(), deniedID)
+	if !denied() {
+		t.Fatal("the API went on writing a response of a denied session")
+	}
+	ended := handler.OpenStreams.CutEndedLogins(t.Context(), 1, func(_ context.Context, loginSessionID string, _ int) (bool, error) {
+		return loginSessionID != "login-ended", nil
+	})
+	if ended != 1 || !signedOut() {
+		t.Fatalf("the ended login session lost %d responses, want its one broken off", ended)
+	}
+	if untouched() {
+		t.Fatal("a response nobody revoked was broken")
+	}
 }

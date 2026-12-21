@@ -23,6 +23,7 @@ import type { Profile } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import { useOnboardingProgress } from "@/hooks/queries/onboarding";
+import { usePrefetchTasteSeedItems } from "@/hooks/queries/tasteSeed";
 import { useUpdateProfile } from "@/hooks/queries/profiles";
 import { settingValueFromString } from "@/hooks/queries/admin/users";
 import {
@@ -89,6 +90,7 @@ export function TourHost({ flow, resumeStep, onDone }: TourHostProps) {
   const syncProfileField = useProfileFieldSync();
 
   const step = steps[index];
+  usePrefetchTasteSeedItems(step?.kind === "handoff" && step.route === "/taste-seed");
 
   const finish = useCallback(
     async (opts: { skipped: boolean; route?: string }) => {

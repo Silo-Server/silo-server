@@ -793,30 +793,35 @@ streams remain output-gated. The output snapshot is still retained for plan
 identity, diagnostics, output-change replans, explicit Dolby Vision
 transformation selection, and future server tone-map targeting.
 
-The web client does not promote the generic high-dynamic-range media query to a
-format claim, and it does not gate format claims on it either. Decoder capability
-and active-output HDR are separate facts — browsers tone-map HDR content onto SDR
-outputs, and Safari 26 reports `dynamic-range: standard` even on an XDR display —
-so the media query survives only as the best-effort `hdr` output boolean. Format
-claims come from exact shape probes matched to the bytes the remux delivers:
-HDR10 requires Media Capabilities support for Silo's progressive 2160p HEVC
-Main10, Rec. 2020, PQ, SMPTE ST 2086 shape, probed under exactly the `hvc1`
-sample entry because the explicit v3 HDR10 strip remux labels its output `hvc1`
-(legacy and automatic strip paths retain FFmpeg's default `hev1`). Dolby Vision
-requires a definitive media-element answer for exactly `dvh1.05.06` or
-`dvh1.08.06`, because the preserve remux tags its output `dvh1`. An answer only
-for the other spelling (`hev1`/`dvhe`) is evidence for a file Silo never sends
-and earns no claim. When native HLS is available, these media-element `dvh1` and
-`hvc1` claims are scoped to `hls`, and `progressive` does not inherit them. When
-native HLS is unavailable, they remain scoped to `progressive`; the hls.js MSE
-path does not inherit evidence from a different playback engine.
-`original_http` never receives normalized-remux evidence. An HDR10 claim can
-carry `hdr10_max_width`, `hdr10_max_height`, `hdr10_max_frame_rate`, and
-`hdr10_max_bitrate_kbps`; these ceilings keep a successful format probe from
-admitting an untested stream class. When the viewer turns on the web player's
-browser decode engine, `original_http` instead carries
-`client_managed_dynamic_range_v1` (when its WebGPU presenter passes the probe and the display is SDR) and the engine tone-maps the
-original itself; see [web-decode-engine.md](web-decode-engine.md).
+The web client probes native HEVC Main 10 HDR10 using the `hvc1` PQ,
+Rec. 2020 and SMPTE ST 2086 configuration at 2160p24 and 2160p60.
+A deadline bounds both queries. Firefox on an SDR output also needs a
+tone-mapping route because a positive decode result alone can leave PQ
+codes unmapped. Native Dolby Vision requires a definitive media-element
+answer for `dvh1.05.06` or `dvh1.08.06`. The latter covers Profile 8.1 only.
+Safari uses this evidence for native HLS and declares `native_hls_playback_v1`.
+Other browsers use the evidence for progressive playback. An MSE answer
+cannot by itself authorize a media-element original. The HEVC probe says
+nothing about AV1 or VP9, so a native HDR10 remux of those codecs is offered
+only when the client makes no `client_managed_dynamic_range_<codec>_v1` claim.
+
+A server advertising `codec_managed_dynamic_range_v1` accepts
+`client_managed_dynamic_range_<codec>_v1` on `original_http`, with
+`hevc`, `av1`, `vp9` or `h264` as the codec. The web player sends these
+claims only for tested ten-bit decoders with a suitable presenter.
+Older servers ignore them and may choose a packaged route. The generic
+`client_managed_dynamic_range_v1` remains valid and covers all codecs
+the delivery advertises. A managed original carries no native HDR or
+Dolby Vision claim. Only that candidate can bypass the delivery's native
+range checks. On web, Dolby Vision base playback requires scan-proven
+HEVC Profile 7 with compatibility ID 6 or single-layer Profile 8 with
+ID 1, 2 or 4.
+
+The planner prefers a remux preserving native Dolby Vision over a web
+base layer. It also prefers a native HEVC HDR10 remux that copies both
+tracks on an HDR display or preserves E-AC-3 on native HLS. The managed
+route can then handle a compatible original before a conversion that
+would remove metadata. See [browser presentation](web-decode-engine.md).
 
 ---
 
@@ -875,6 +880,21 @@ Each `deliveries` entry describes one class:
 | `auth_header_refresh` | The client can re-fetch stream auth headers without restarting playback |
 | `validated_claims` | Claims the client asserts it has verified for this class |
 | `transformations` | Client-executed transformations offered for this class (§11) |
+
+The delivery feature `explicit_codec_lists_v1` makes an empty video or audio
+codec list authoritative. Without it, empty lists keep the legacy fallback
+to device-wide support. This matters when only MSE accepts a codec.
+
+The web player lists the H.264 bit depths available across its decoders
+in `video_decode`. On a delivery with `h264_8bit_only_v1`, it accepts only
+8-bit H.264 copies. An 8-bit H.264 transcode remains eligible even when the
+source is High 10. Servers advertise support for this restriction under the
+same feature name. When only the native player accepts High 10, the web
+client adds `native_only_h264_high10_v1` to the original's validated claims.
+That original must use a native container, native audio and the default
+audio track. With older servers the web player retains a native High 10
+claim. Otherwise it limits all paths to 8 bits when any active H.264
+delivery requires it. Older servers cannot express both limits at once.
 
 Both booleans must be true for the class to be eligible; they are separate
 because "the user turned HLS off" and "this device has no HLS player" call for
@@ -1027,9 +1047,12 @@ return a proxy origin instead of a relative path:
 
 Those URLs still carry no credential of any kind — no `st`, no token path
 segment, no query parameter. The proxy is told what to serve out of band, and
-authenticates the caller itself: it validates the same access token against the
-same live login session the API checks, so revoking a session stops proxy
-playback immediately, exactly as it stops API playback. A server with no proxy
+has the API authenticate the caller: the API validates the same access token
+against the same live login session it checks for itself, so revoking a
+session stops proxy playback as it stops API playback. A proxy may reuse an
+allowed answer for up to two seconds, and learns of revocations about once a
+second, so there the stop can lag by that much
+([proxy nodes](proxy-nodes.md#grant-authorization)). A server with no proxy
 pool, or one that cannot record the handoff, simply keeps the attempt on the API
 origin — the URLs above are an addition a plan may make, never one a client may
 assume. The escalation described just above therefore applies only when no proxy
@@ -1912,7 +1935,11 @@ HDR, 4K, or transcode-policy reason — deselecting the subtitle restores playba
 
 *Subtitle policy:* `subtitle_burn_in_source_unsupported`,
 `subtitle_codec_unsupported`, `subtitle_track_invalid`,
-`subtitle_track_unavailable`, `subtitle_unavailable_in_version`.
+`subtitle_track_unavailable`. Version fallback passes over a version when the
+selected subtitle is invalid, or when the downloaded subtitles of that version
+or of the file the selection comes from can't be listed. Earlier servers refused such a version with `subtitle_unavailable_in_version`,
+which clients still handle. A version without an equivalent subtitle still
+plays with subtitles off (§6).
 
 *Transport and session:* `internal_error`, `session_expired`,
 `subtitle_artifact_unavailable`, `capacity_unavailable`,
@@ -2481,7 +2508,10 @@ When a planner terminal permits media-version fallback, start and replan order
 same-edition candidates with non-4K versions first, then continue through the
 remaining candidates until one produces a plan. A refused lower-resolution
 candidate therefore does not hide a later 4K version that can direct-play or
-remux without video encoding.
+remux without video encoding. If no alternate plays, start and replan report
+the refusal and retryability of the file that triggered the alternate search.
+On a replan this can be the mounted version. If the planner tries that file
+again without a lower version, the final attempt determines the refusal.
 
 Playback uses the same edition alias groups as the native catalog. It checks
 the viewer's live, authorized file inventory and stored durations before
@@ -2507,7 +2537,10 @@ rung. `auto` returns to the 4K version unless a bandwidth estimate, cap or
 device limit needs a lower quality; that reduction also comes from the lower
 version, transcoded to fit, rather than the 4K source at original quality.
 When no version can play the reduction, the 4K version plans as though it had
-no lower version. The menu stays the same while the lower version plays. It
+no lower version. If that final attempt fails, its refusal replaces the
+`no_alternate_version` refusal that sent playback to the lower version.
+
+The menu stays the same while the lower version plays. It
 needs HLS and transcoding enabled on the server; otherwise the menu stays as
 it was. With transcoding off, for the server or the viewer's account, a source
 that needs a transcode is refused with `transcoding_disabled`, and the
@@ -2847,7 +2880,7 @@ tone-map smoke probe is lazy and cached by binary, backend, and device:
 | `audio_to_eac3`, `audio_to_ac3` | `ffmpeg -encoders` contains the `eac3` / `ac3` encoder and a bounded silent-frame smoke test encodes 48 kHz 5.1 at 640 kbps into fragmented MP4 |
 | `video_to_h264` | `ffmpeg -encoders` contains any of `libx264`, `h264_qsv`, `h264_vaapi`, `h264_nvenc`, `h264_videotoolbox` |
 | `video_to_hevc` | `ffmpeg -encoders` contains `libx265` and a bounded one-frame `libx265` 8-bit SDR encode succeeds; the transcode backend probe validates a hardware HEVC encoder before that backend is selected |
-| `hdr_to_sdr_tonemap` | A bounded decode → BT.709 H.264 encode succeeds for the advertised PQ, BT.2100 HLG, legacy HLG, BT.709 SDR-base, and/or BT.2020 SDR-base source kinds on the real software, VAAPI/QSV, or NVENC executor. The Dolby Vision kind is smoke-tested only on executors whose filter applies an RPU (`tonemapx`, `tonemap_opencl`, `tonemap_cuda`, each run with `apply_dovi=1`), and the full-range PQ kind only on the software executor (`tonemapx` or the Hable fallback) |
+| `hdr_to_sdr_tonemap` | A bounded decode → BT.709 H.264 encode succeeds for the advertised PQ, BT.2100 HLG, legacy HLG, BT.709 SDR-base, and/or BT.2020 SDR-base source kinds on the real software, VAAPI/QSV, or NVENC executor. The Dolby Vision kind is smoke-tested only on executors whose filter applies an RPU (`tonemapx`, `tonemap_opencl`, `tonemap_cuda`, each run with `apply_dovi=1`, and `libplacebo`, run with `apply_dolbyvision=1`), and the full-range PQ kind only on the software executor (`tonemapx` or the Hable fallback) |
 
 The administrator inventory (`GET /api/v2/admin/system/hw-accel`, §2.1)
 reports the union of currently eligible local and pooled executors;
@@ -2859,23 +2892,63 @@ When its device list includes an Intel GPU (PCI vendor `0x8086` in sysfs), the
 VAAPI executor tone maps HDR with `tonemap_opencl`, the graph QSV uses, and
 hands the frames straight to the VAAPI encoder: Intel's `tonemap_vaapi` turns
 HLG teal and inverted and crushes PQ midtones. FFmpeg maps VAAPI frames to OpenCL only on Intel, so a
-non-Intel device in the same list fails the HDR smoke. Lists without an Intel
-GPU keep `tonemap_vaapi`, as does a device whose vendor can't be read. The
-executor's advertised filter names the choice.
+non-Intel device in the same list fails the HDR smoke. When every device is an
+AMD GPU (PCI vendor `0x1002`), the VAAPI executor tone maps HDR with
+`libplacebo` on the GPU's Vulkan device: AMD's VAAPI driver refuses HDR input
+to `tonemap_vaapi`. The frames are scaled on VAAPI, imported into `libplacebo`
+as DRM PRIME frames, and returned to VAAPI as limited-range NV12 for the
+encoder. A `dolby_vision` source is scaled by `libplacebo` instead, after it
+applies the RPU. The driver has no `overlay_vaapi`, so subtitle burn-in
+downloads the tone-mapped frames and composites on the CPU. A host without a
+Vulkan driver for the GPU fails the `libplacebo` smoke and falls back to
+`tonemap_vaapi`, which converts SDR bases only. Every other device list,
+including a device whose vendor Silo cannot read, keeps `tonemap_vaapi`. The
+executor advertises the selected filter. On AMD the two filters use the
+same VAAPI graph for SDR bases. During one probe the fallback reuses a
+successful SDR conversion on the same device and retries failed conversions.
+Before comparing filters, Silo credits both with each SDR kind that passed
+on every device. HDR results remain specific to each filter.
+
+If a Vulkan conversion exceeds its command deadline, the probe keeps the
+capabilities that passed. The next lookup after 15 seconds runs the checks
+again. A deadline for the whole probe still invalidates the result. The API
+sends `X-Silo-Accept-Tone-Map-Timeouts: 1` when it requests a transcode
+node's [capability report](../transcode-node-api.md#capability-reports).
+The live response lists the affected source kinds in
+`X-Silo-Tone-Map-Probe-Timeout`. The header can repeat or contain a comma
+separated list. It includes checks skipped after the opening PQ timeout and
+excludes conversions the driver refused. A missing route is retryable for a
+listed kind when policy allows hardware and no allowed route can play it.
+The header stays out of the stored capability report and its hash.
+Even if no tone mapping conversion passes, the worker sends this header
+and reports independently verified features such as prepared tracks and
+audio boost. It advertises HDR to SDR conversion only after a route passes.
+
+The early retry applies only to tone mapping. During a retry, playback and
+downloads can use the routes that passed, including software for a source
+whose hardware conversion timed out. A worker can serve its existing
+report to a new client while rebuilding it. The worker keeps a partial
+Vulkan snapshot for at most 15 minutes. A configuration change or manual
+probe invalidates it sooner. A failed rebuild cannot extend its lifetime.
+The API and download manager each start their own cache interval when
+they receive a report.
+
 Dolby Vision compatibility IDs `1` through `6` resolve to their declared
 standards-compatible base layer: `1` and `6` are PQ, `2` is BT.709 SDR, `3` is
 legacy BT.709-gamut HLG, `4` is BT.2100 HLG, and `5` is BT.2020 SDR.
 Every executor converts that base layer, not the picture the stream's RPU
 describes. Left at their default, `tonemap_opencl` and `tonemap_cuda` reshape
 an HDR base through any single-layer RPU, `tonemap_opencl` only on some GPU
-models, so their graphs set `apply_dovi=0`; `tonemapx` reshapes only through a
+models, so their graphs set `apply_dovi=0`, and `libplacebo` does the same, so
+its graph sets `apply_dolbyvision=0`; `tonemapx` reshapes only through a
 Profile 5 style RPU and keeps its default.
 A plain HLG source resolves to BT.2100 HLG, or to the BT.709-gamut HLG kind
 when its primaries and matrix are both tagged BT.709.
 Profile 5 and ID `0` carry a base only the stream's RPU can map to PQ, so they
 resolve to the `dolby_vision` source kind. Only executors that apply the RPU
-advertise it: software `tonemapx`, `tonemap_opencl` on QSV and Intel VAAPI, and
-NVENC `tonemap_cuda`. VAAPI `tonemap_vaapi` and VideoToolbox `scale_vt` cannot,
+advertise it: software `tonemapx`, `tonemap_opencl` on QSV and Intel VAAPI,
+`libplacebo` on AMD VAAPI, and NVENC `tonemap_cuda`. VAAPI `tonemap_vaapi` and
+VideoToolbox `scale_vt` cannot,
 so a pool of those executors still refuses these sources with
 `hdr_transcode_unsupported`. A source without an RPU, or with a declared absent
 base layer, remains unsupported. Profile 5 is accepted from its configuration
@@ -2885,9 +2958,9 @@ both the PQ transfer and Dolby Vision metadata; an untagged base can be plain
 SDR, which the RPU path renders blown out. The `dolby_vision` kind is not part of an executor's
 complete inventory, so a `tonemapx` build that refuses `apply_dovi` keeps its
 other kinds cached. A `tonemap_opencl` or `tonemap_cuda` build that refuses it
-converts no HDR kind, because their HDR graphs always set the option. A
-`dolby_vision` smoke that fails for any other reason is
-retried after five minutes instead of being cached.
+converts no HDR kind, because their HDR graphs always set the option. A Vulkan deadline on
+the `dolby_vision` smoke uses the same 15 second retry as other Vulkan
+deadlines. Other transient Dolby Vision failures retry after five minutes.
 A PQ base whose range is full (`pc`) resolves to the `pq_full_range` kind.
 The range is the first decoded frame's `frame_color_range` when it is
 explicit, and the stream tag otherwise (a track whose frame was not read

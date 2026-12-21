@@ -37,7 +37,7 @@ func TestApplyCompatToneMapAvailabilityAcceptsProfile7ID6Fallback(t *testing.T) 
 		}}},
 	}
 	capabilities := tonemap.Capabilities{{Mode: tonemap.ModeSoftware, Backend: "software", Filter: "tonemapx", SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ}}}
-	if got := h.applyCompatToneMapAvailability(context.Background(), source, capabilities); !got.SupportsTranscoding {
+	if got := h.applyCompatToneMapAvailability(context.Background(), source, tonemap.ProbeResult{Capabilities: capabilities}); !got.SupportsTranscoding {
 		t.Fatal("Profile 7 compatibility-ID 6 fallback was not advertised as transcodable")
 	}
 }

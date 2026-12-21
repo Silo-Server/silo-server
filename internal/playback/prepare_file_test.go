@@ -15,7 +15,7 @@ import (
 func TestPrepareFileResolvesOneDeviceAndReleasesAfterExit(t *testing.T) {
 	resetDeviceLoad(t)
 	devA, devB := "/dev/dri/renderD888", "/dev/dri/renderD889"
-	fakeDeviceStat(t, devA, devB)
+	fakeOpenableDevices(t, devA, devB)
 
 	// Fake ffmpeg: record argv, create the output (last arg) so finalize works.
 	dir := t.TempDir()
@@ -254,7 +254,7 @@ func TestPrepareFileDoesNotDropHardwareToneMapGraphOnSoftwareRetry(t *testing.T)
 // instead of reading the whole input, then decodes on the CPU (#4279).
 func TestPrepareFileStopsAV1DecodeTheGPUCannotRun(t *testing.T) {
 	resetDeviceLoad(t)
-	fakeDeviceStat(t, qsvPairDevA)
+	fakeOpenableDevices(t, qsvPairDevA)
 	dir := t.TempDir()
 	logPath := filepath.Join(dir, "invocations.log")
 	script := filepath.Join(dir, "ffmpeg")
