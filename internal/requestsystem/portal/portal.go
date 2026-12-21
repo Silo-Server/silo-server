@@ -82,7 +82,8 @@ type Access interface {
 // Permissions says what a person holds. It must agree with what the store
 // enforces on commit.
 type Permissions interface {
-	Grants(ctx context.Context, owner requestsystem.Owner, person requestsystem.Person, mediaType string) ([]*pluginv1.RequestGrant, error)
+	// Grants returns the permissions held, by media type.
+	Grants(ctx context.Context, owner requestsystem.Owner, person requestsystem.Person) (map[string][]*pluginv1.RequestGrant, error)
 }
 
 // People looks accounts and profiles up.
@@ -110,11 +111,13 @@ type Service struct {
 	access  Access
 	perms   Permissions
 	people  People
+	wake    func()
 }
 
 // New builds the portal.
-func New(systems Systems, records Records, access Access, perms Permissions, people People) *Service {
-	return &Service{systems: systems, records: records, access: access, perms: perms, people: people}
+// wake is called after an action, which may have left the plugin work to do.
+func New(systems Systems, records Records, access Access, perms Permissions, people People, wake func()) *Service {
+	return &Service{systems: systems, records: records, access: access, perms: perms, people: people, wake: wake}
 }
 
 // Viewer is who is asking, verified by the caller.
@@ -132,7 +135,7 @@ func (v Viewer) person() requestsystem.Person {
 // one profile and never as an approver.
 func (v Viewer) connectedApp() bool { return v.GrantedAppKeyID != "" }
 
-// held is what the viewer holds for each media type they were asked about.
+// held is what the viewer holds for each media type.
 type held map[string][]*pluginv1.RequestGrant
 
 // reach is which records count as the viewer's own to see and manage.
@@ -185,19 +188,8 @@ func (h held) has(mediaType, key string) bool {
 	return level == levelAllowed || level == levelApproval
 }
 
-func (s *Service) grants(ctx context.Context, system *System, viewer Viewer, mediaTypes ...string) (held, error) {
-	out := held{}
-	for _, mediaType := range mediaTypes {
-		if _, known := out[mediaType]; known {
-			continue
-		}
-		grants, err := s.perms.Grants(ctx, system.Owner, viewer.person(), mediaType)
-		if err != nil {
-			return nil, err
-		}
-		out[mediaType] = grants
-	}
-	return out, nil
+func (s *Service) grants(ctx context.Context, system *System, viewer Viewer) (held, error) {
+	return s.perms.Grants(ctx, system.Owner, viewer.person())
 }
 
 func mayApprove(viewer Viewer, grants held, mediaType string) bool {
@@ -219,7 +211,7 @@ func (s *Service) Status(ctx context.Context, viewer Viewer) (*Status, error) {
 	if err != nil {
 		return nil, err
 	}
-	grants, err := s.grants(ctx, system, viewer, system.MediaTypes...)
+	grants, err := s.grants(ctx, system, viewer)
 	if err != nil {
 		return nil, err
 	}
@@ -332,7 +324,7 @@ func (s *Service) List(ctx context.Context, viewer Viewer, view View, after *req
 	if err != nil {
 		return nil, nil, err
 	}
-	grants, err := s.grants(ctx, system, viewer, "movie", "series")
+	grants, err := s.grants(ctx, system, viewer)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -403,7 +395,7 @@ func (s *Service) find(ctx context.Context, system *System, viewer Viewer, id st
 	if len(records) == 0 {
 		return nil, nil, nil, reach{}, ErrNotFound
 	}
-	grants, err := s.grants(ctx, system, viewer, records[0].GetTitle().GetMediaType())
+	grants, err := s.grants(ctx, system, viewer)
 	if err != nil {
 		return nil, nil, nil, reach{}, err
 	}
@@ -454,11 +446,7 @@ func (s *Service) Titles(ctx context.Context, viewer Viewer, titles []*pluginv1.
 	if err != nil {
 		return nil, err
 	}
-	var mediaTypes []string
-	for _, title := range titles {
-		mediaTypes = append(mediaTypes, title.GetMediaType())
-	}
-	grants, err := s.grants(ctx, system, viewer, mediaTypes...)
+	grants, err := s.grants(ctx, system, viewer)
 	if err != nil {
 		return nil, err
 	}
@@ -564,6 +552,9 @@ func (s *Service) Act(ctx context.Context, viewer Viewer, action Action) (*plugi
 		return nil, err
 	}
 	hideOptions(response.GetForm(), may)
+	if response.GetDone() != nil {
+		s.wake()
+	}
 	return response, nil
 }
 
@@ -577,7 +568,7 @@ func (s *Service) titleToRequest(ctx context.Context, system *System, viewer Vie
 	if err != nil {
 		return nil, "", nil, err
 	}
-	grants, err := s.grants(ctx, system, viewer, action.MediaType)
+	grants, err := s.grants(ctx, system, viewer)
 	if err != nil {
 		return nil, "", nil, err
 	}

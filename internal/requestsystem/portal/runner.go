@@ -1,0 +1,182 @@
+package portal
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"time"
+
+	"github.com/Silo-Server/silo-server/internal/requestsystem"
+)
+
+const (
+	// tick is how often each server looks for work. A look with nothing to do
+	// is two indexed queries.
+	tick = 5 * time.Second
+	// describeEvery is how often the active plugin is asked what it offers.
+	describeEvery = 5 * time.Minute
+	// handleTimeout bounds one call that hands the plugin work.
+	handleTimeout = 2 * time.Minute
+	// maxRounds bounds one pass over due requests, so that library events and
+	// a change of the active system are not kept waiting by a long queue.
+	maxRounds = 10
+
+	minBackoff = 5 * time.Second
+	maxBackoff = 5 * time.Minute
+)
+
+// Due hands out requests whose time has come. *requestsystem.Store implements
+// it.
+type Due interface {
+	DeliverDue(ctx context.Context, owner requestsystem.Owner, plugin requestsystem.Plugin, timeout time.Duration) (int, error)
+}
+
+// Events delivers what changed around the requests. *events.Outbox implements
+// it, with Open as its own type.
+type Events interface {
+	KeepOnly(ctx context.Context, active *requestsystem.Owner) error
+	Deliver(ctx context.Context, owner requestsystem.Owner, open func(context.Context) (requestsystem.Plugin, error), timeout time.Duration) (int, error)
+}
+
+// Library notices what changed in the library. *library.Watcher implements it.
+type Library interface {
+	Sweep(ctx context.Context, owner requestsystem.Owner) (int, error)
+}
+
+// Runner gives the active plugin its work. Every server runs one; the stores
+// see to it that each piece of work goes to one of them.
+type Runner struct {
+	systems interface {
+		Systems
+		Refresh(ctx context.Context) error
+	}
+	due        Due
+	events     Events
+	library    Library
+	sweepEvery time.Duration
+	wake       chan struct{}
+
+	// A plugin that does not answer is left alone for longer each time.
+	backoff time.Duration
+	resume  time.Time
+	failing bool // already logged
+}
+
+// NewRunner builds the runner.
+func NewRunner(manager *Manager, due Due, events Events, library Library, sweepEvery time.Duration) *Runner {
+	return &Runner{systems: manager, due: due, events: events, library: library, sweepEvery: sweepEvery, wake: make(chan struct{}, 1)}
+}
+
+// Wake looks for work now. A person who just asked for something should not
+// wait for the next tick.
+func (r *Runner) Wake() {
+	select {
+	case r.wake <- struct{}{}:
+	default:
+	}
+}
+
+// Run works until ctx ends.
+func (r *Runner) Run(ctx context.Context) {
+	look, sweep, describe := time.NewTicker(tick), time.NewTicker(r.sweepEvery), time.NewTicker(describeEvery)
+	defer look.Stop()
+	defer sweep.Stop()
+	defer describe.Stop()
+	r.describe(ctx)
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-look.C:
+			r.work(ctx)
+		case <-r.wake:
+			r.work(ctx)
+		case <-sweep.C:
+			r.sweep(ctx)
+		case <-describe.C:
+			r.describe(ctx)
+		}
+	}
+}
+
+func (r *Runner) active(ctx context.Context) *System {
+	system, err := r.systems.Active(ctx)
+	if err != nil {
+		r.report(ctx, "reading the active request system", err)
+		return nil
+	}
+	var owner *requestsystem.Owner
+	if system != nil {
+		owner = &system.Owner
+	}
+	if err := r.events.KeepOnly(ctx, owner); err != nil {
+		r.report(ctx, "forgetting inactive request systems", err)
+	}
+	return system
+}
+
+// work hands over everything that is due. A plugin that is not set up is not
+// called: it could do nothing with a request.
+func (r *Runner) work(ctx context.Context) {
+	system := r.active(ctx)
+	if system == nil || !system.Ready || time.Now().Before(r.resume) {
+		return
+	}
+	open := func(ctx context.Context) (requestsystem.Plugin, error) { return r.systems.Plugin(ctx, system.Owner) }
+	// The outbox keeps its own count of the plugin's failures.
+	if _, err := r.events.Deliver(ctx, system.Owner, open, handleTimeout); err != nil {
+		r.report(ctx, "delivering request events", err)
+	}
+	if err := r.deliverDue(ctx, system.Owner, open); err != nil {
+		r.backoff = min(max(r.backoff*2, minBackoff), maxBackoff)
+		r.resume = time.Now().Add(r.backoff)
+		r.report(ctx, "handing over due requests", err)
+		return
+	}
+	r.backoff, r.failing = 0, false
+}
+
+func (r *Runner) deliverDue(ctx context.Context, owner requestsystem.Owner, open func(context.Context) (requestsystem.Plugin, error)) error {
+	for range maxRounds {
+		// Started only when needed: an idle server has no plugin running.
+		n, err := r.due.DeliverDue(ctx, owner, &lazyPlugin{open: open}, handleTimeout)
+		if err != nil || n == 0 {
+			return err
+		}
+	}
+	r.Wake() // more is waiting
+	return nil
+}
+
+func (r *Runner) sweep(ctx context.Context) {
+	system := r.active(ctx)
+	if system == nil {
+		return
+	}
+	changed, err := r.library.Sweep(ctx, system.Owner)
+	if err != nil {
+		r.report(ctx, "comparing requests with the library", err)
+	}
+	if changed > 0 {
+		r.Wake()
+	}
+}
+
+func (r *Runner) describe(ctx context.Context) {
+	if err := r.systems.Refresh(ctx); err != nil {
+		r.report(ctx, "asking the request system what it offers", err)
+	}
+}
+
+// report logs the first of a row of failures as a warning. The rest repeat it.
+func (r *Runner) report(ctx context.Context, doing string, err error) {
+	if ctx.Err() != nil || errors.Is(err, context.Canceled) {
+		return
+	}
+	level := slog.LevelWarn
+	if r.failing {
+		level = slog.LevelDebug
+	}
+	r.failing = true
+	slog.Log(ctx, level, "request system: "+doing+" failed", "component", "requests", "retry_in", r.backoff, "error", err)
+}

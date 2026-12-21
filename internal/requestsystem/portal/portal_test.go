@@ -66,12 +66,12 @@ func (d *desk) CheckTitleRequest(_ context.Context, _ mediarequests.Viewer, medi
 	}
 	return &mediarequests.RequestTitle{MediaType: media, Name: "Silo's name", Year: 2026, ExternalIDs: map[string]string{"tmdb": "1"}}, nil
 }
-func (d *desk) Grants(_ context.Context, _ requestsystem.Owner, person requestsystem.Person, _ string) ([]*pluginv1.RequestGrant, error) {
+func (d *desk) Grants(_ context.Context, _ requestsystem.Owner, person requestsystem.Person) (map[string][]*pluginv1.RequestGrant, error) {
 	var out []*pluginv1.RequestGrant
 	for _, key := range d.holds[person.AccountID] {
 		out = append(out, &pluginv1.RequestGrant{Key: key, Level: allowed})
 	}
-	return out, nil
+	return map[string][]*pluginv1.RequestGrant{"movie": out}, nil
 }
 func (d *desk) Identity(context.Context, requestsystem.Person) (*pluginv1.RequestViewer, error) {
 	return &pluginv1.RequestViewer{DisplayName: "Someone", Email: "someone@example.test"}, nil
@@ -127,7 +127,7 @@ func newDesk() (*desk, *portal.Service) {
 			{Id: "vote", Kind: other, Permission: "vote"}, {Id: "upgrade", Kind: other, Permission: "request.4k"}, {Id: "unguarded", Kind: other},
 		},
 	}}
-	return d, portal.New(d, d, d, d, d)
+	return d, portal.New(d, d, d, d, d, func() {})
 }
 
 func viewer(account int, profile string) portal.Viewer {

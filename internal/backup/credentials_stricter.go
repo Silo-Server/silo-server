@@ -123,6 +123,7 @@ var stricterFlags = func() []stricterFlag {
 		// Outbound integrations, with credentials restored beside them.
 		flag("history_import_sources", columnEnabled, false, "history import source"),
 		flag("request_integrations", columnEnabled, false, "request integration"),
+		flag("request_system_settings", "share_requester_email", false, "sharing requesters' email addresses with the request system"),
 		flag("issue_tracker_connections", columnEnabled, false, "issue tracker connection"),
 		flag("issue_tracker_connections", "match_by_email", false, "issue tracker email matching"),
 		flag("issue_tracker_connections", "relay_comments", false, "issue tracker comment sharing"),
@@ -273,6 +274,9 @@ var restoredFlagColumns = map[string]string{
 	"request_routing.id":                                      whyKey,
 	"request_settings.force_dual_quality":                     "what a request asks for, not whether one may be made",
 	"request_settings.id":                                     whyKey,
+	"request_system_settings.id":                              whyKey,
+	"request_system_settings.ready":                           "what the plugin last said of itself; it is asked again at start",
+	"request_system_usage.withdrawn":                          "part of what already counts against a request limit",
 	"issue_settings.id":                                       whyKey,
 	"issue_tracker_connections.last_check_ok":                 "the last connection test's result",
 	"issue_tracker_connections.relays_messages":               "what the tracker's plugin last declared",

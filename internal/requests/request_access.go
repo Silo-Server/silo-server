@@ -2,6 +2,7 @@ package requests
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"strings"
 )
@@ -90,4 +91,14 @@ func (s *Service) AttachLibrary(ctx context.Context, reqs ...*Request) error {
 		return nil
 	}
 	return s.attachLibraryContent(ctx, reqs...)
+}
+
+// WithinRatingLimit reports whether a title is within the profile's rating
+// limit. One whose rating is not known is within no limit.
+func (s *Service) WithinRatingLimit(ctx context.Context, viewer Viewer, mediaType MediaType, tmdbID int) (bool, error) {
+	err := s.ensureCreateAllowedByCeiling(ctx, viewer, CreateRequestInput{MediaType: mediaType, TMDBID: tmdbID})
+	if errors.Is(err, ErrForbidden) {
+		return false, nil
+	}
+	return err == nil, err
 }

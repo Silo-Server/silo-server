@@ -33,8 +33,9 @@ type Plugins interface {
 	RequestSystemClient(ctx context.Context, pluginID, capabilityID string) (*pluginhost.RequestSystemClient, error)
 }
 
-// Declare records the permissions a plugin says exist. It grants none.
-type Declare func(ctx context.Context, owner requestsystem.Owner, permissions []*pluginv1.RequestPermission) error
+// Declare records the permissions a plugin's description says exist. It grants
+// none.
+type Declare func(ctx context.Context, owner requestsystem.Owner, description *pluginv1.DescribeRequestSystemResponse) error
 
 // Settings are the administrator's choices.
 type Settings struct {
@@ -180,7 +181,7 @@ func (m *Manager) Update(ctx context.Context, active *requestsystem.Owner, share
 		if description, err = m.describe(ctx, *active); err != nil {
 			return nil, err
 		}
-		if err := m.declare(ctx, *active, description.GetPermissions()); err != nil {
+		if err := m.declare(ctx, *active, description); err != nil {
 			return nil, err
 		}
 		plugin, capability = &active.PluginID, &active.CapabilityID
@@ -220,7 +221,7 @@ func (m *Manager) Refresh(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := m.declare(ctx, *settings.Active, description.GetPermissions()); err != nil {
+	if err := m.declare(ctx, *settings.Active, description); err != nil {
 		return err
 	}
 	// The administrator may have chosen another system meanwhile. The

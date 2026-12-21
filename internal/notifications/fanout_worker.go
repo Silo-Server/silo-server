@@ -65,7 +65,7 @@ type FanoutWorker struct {
 	// Watchlist arrivals (SetWatchlistArrivals): who waits for an arriving
 	// title, and whether a request of it tells them instead.
 	watchlist *watchlist.Arrivals
-	requests  requestWaiters
+	requests  RequestWaiters
 }
 
 // SetWebhookOutbox wires durable webhook attempt enqueueing into the fanout
