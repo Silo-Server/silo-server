@@ -221,12 +221,18 @@ func runPacketRead(ctx context.Context, key packetReadKey, read func(early func(
 	}
 	done := make(chan result, 1)
 	expired := make(chan result, 1)
-	early := func(res *Result, err error, wait time.Duration) {
-		time.AfterFunc(wait, func() { expired <- result{res, err} })
-	}
 	go func() {
-		var out result
+		var (
+			out   result
+			timer *time.Timer
+		)
+		early := func(res *Result, err error, wait time.Duration) {
+			timer = time.AfterFunc(wait, func() { expired <- result{res, err} })
+		}
 		defer func() {
+			if timer != nil {
+				timer.Stop()
+			}
 			if r := recover(); r != nil {
 				out = result{err: fmt.Errorf("embeddedsub: packet read panicked: %v", r)}
 			}

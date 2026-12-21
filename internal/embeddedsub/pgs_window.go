@@ -68,7 +68,8 @@ func pgsLeadInTime(ctx context.Context) time.Duration {
 // up to the window's first packet. read holds the packets already read, and
 // done the cues they came from. It returns nil when it finds none within
 // MaxPGSLeadIn, wait and the read's budgets: the window is still good from its
-// next epoch on. A damaged or unread cue only rules out what is behind it.
+// next epoch on. A cue whose read failed only rules out what is behind it, but
+// one still being read when wait is over costs the window the whole lead-in.
 func (m *matroskaRead) pgsLeadIn(ctx context.Context, wait time.Duration, first Packet, read []Packet, done []bool, concurrency int) (leadIn []Packet, cuesRead int) {
 	// The last quarter is for reads already sent to finish in.
 	ctx, cancel := context.WithTimeout(ctx, wait-wait/4)
