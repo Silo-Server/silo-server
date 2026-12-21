@@ -2695,6 +2695,7 @@
 ./internal/requestsystem TestRetryCreatesOnlyForItsRequesterDB
 ./internal/requestsystem TestTitleArrivesBeforeApprovalDB
 ./internal/pluginhost TestRequestSystemAcrossServersDB
+./internal/requestsystem/assembly TestWaitersDB
 ./internal/requestsystem/portal TestChoosingARequestSystemDB
 ./internal/requestsystem/portal TestChangedPluginSettingsAreNoticedDB
 ./internal/requestsystem/portal TestSettingsOfAnotherServerReachThePluginDB
