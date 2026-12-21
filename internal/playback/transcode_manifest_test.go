@@ -81,6 +81,55 @@ func writeManifestFixture(t *testing.T, dir, manifest string, files ...string) {
 	}
 }
 
+// A wakeup should find complete output immediately. If the playlist
+// arrives before its media, the original poll must still run on time.
+func TestCopyPlaylistWakeup(t *testing.T) {
+	for _, tc := range []struct {
+		generation       bool
+		mediaAt, readyAt time.Duration
+	}{
+		{false, 7 * time.Millisecond, 8 * time.Millisecond}, // ordinary playlist request
+		{true, 7 * time.Millisecond, 8 * time.Millisecond},  // startup checks this generation
+		{true, 9 * time.Millisecond, 10 * time.Millisecond}, // a regular poll finds the segment
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			dir := t.TempDir()
+			hint := make(chan struct{}, 1)
+			s := &TranscodeSession{
+				outputDir: dir, running: true, firstPlaylist: hint,
+				opts: TranscodeOpts{TargetCodecVideo: "copy", FastStart: true},
+			}
+			start := time.Now()
+			done := make(chan error, 1)
+			wait := s.WaitForManifestContext
+			if tc.generation {
+				wait = s.WaitForGenerationManifestContext
+			}
+			go func() {
+				_, err := wait(t.Context(), 11*time.Millisecond)
+				done <- err
+			}()
+			synctest.Wait()
+			writeManifestFixture(t, dir, copyFragmentTimelineManifest, "init.mp4")
+			time.AfterFunc(8*time.Millisecond, func() { hint <- struct{}{} })
+			select {
+			case err := <-done:
+				t.Fatalf("completed before media: %v", err)
+			case <-time.After(tc.mediaAt):
+			}
+			if err := os.WriteFile(filepath.Join(dir, "seg_00009.m4s"), []byte("x"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+			if got := time.Since(start); got != tc.readyAt {
+				t.Fatalf("media at %v: wait took %v, want %v", tc.mediaAt, got, tc.readyAt)
+			}
+		})
+	}
+}
+
 // A fast remux can publish after the first poll, with less than a whole
 // interval left on the request. Wait for the actual media file.
 func TestCopyManifestFindsMediaInTheSecondInterval(t *testing.T) {

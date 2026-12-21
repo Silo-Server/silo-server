@@ -450,6 +450,8 @@ type TranscodeSession struct {
 	// playlist through a temp file and rename on every write, so a manifest that
 	// is still this same file was not written by the current process.
 	inheritedManifest os.FileInfo
+	// firstPlaylist can wake a fresh remux wait. The files still decide readiness.
+	firstPlaylist <-chan struct{}
 	// hwWorkloadDevice is the device this session's GPU workload is counted
 	// against, or empty when it holds none. Each replacement ffmpeg process
 	// reacquires this same device rather than re-running selection, so a restart
@@ -806,6 +808,9 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 	s.stdinPipe = stdinPipe
 	s.generationStartedAt = startedAt
 	s.inheritedManifest = inheritedManifest
+	if opts.FastStart && copyGroups == nil && !opts.AudioOnly && strings.EqualFold(opts.TargetCodecVideo, "copy") {
+		s.firstPlaylist = watchFirstPlaylist(opts.OutputDir)
+	}
 	s.startSubtitleSpanLocked(opts)
 	s.saveSubtitleSpans()
 	s.logFFmpegEvent(ctx, "ffmpeg process started", "")
@@ -4399,12 +4404,13 @@ func (s *TranscodeSession) WaitForGenerationManifestContext(ctx context.Context,
 
 func (s *TranscodeSession) waitForManifest(ctx context.Context, timeout time.Duration, currentGeneration bool) ([]byte, error) {
 	deadline := time.After(timeout)
-	var ready <-chan struct{}
+	ready := s.firstPlaylist
 	if s.copyGroups != nil {
 		ready = s.copyGroups.firstSegmentReady()
 	}
 	copyOnly := s.copyGroups == nil && s.IsCopyVideo()
-	for poll := 0; ; poll++ {
+	var nextPoll <-chan time.Time
+	for poll := 0; ; {
 		manifest, err := s.getManifest(currentGeneration)
 		if err == nil {
 			return manifest, nil
@@ -4415,9 +4421,14 @@ func (s *TranscodeSession) waitForManifest(ctx context.Context, timeout time.Dur
 
 		// An ordinary remux can publish between early checks. Split only
 		// the second and third intervals, then resume the regular cadence.
-		delay := outputPollInterval
-		if copyOnly && poll >= 1 && poll <= 4 {
-			delay /= 2
+		// A wakeup must not postpone a check if the media is still missing.
+		if nextPoll == nil {
+			delay := outputPollInterval
+			if copyOnly && poll >= 1 && poll <= 4 {
+				delay /= 2
+			}
+			nextPoll = time.After(delay)
+			poll++
 		}
 		select {
 		case <-ctx.Done():
@@ -4426,7 +4437,8 @@ func (s *TranscodeSession) waitForManifest(ctx context.Context, timeout time.Dur
 			return nil, s.manifestTimeoutError(timeout)
 		case <-ready:
 			ready = nil
-		case <-time.After(delay):
+		case <-nextPoll:
+			nextPoll = nil
 		}
 	}
 }
