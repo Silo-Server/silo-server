@@ -20,6 +20,15 @@ func (s remoteHistoryPlans) RemoteHistory(context.Context, int, string, string) 
 	return s.policy, nil
 }
 
+func TestRemoteHistoryDisabledPreservesOrdinaryPlayback(t *testing.T) {
+	f := newPlaybackServiceFixture(t)
+	f.handler.PlanStoreV3 = remoteHistoryPlans{f.handler.PlanStoreV3.(*playback.MemoryPlanStoreV3), remotehistory.Policy{ViewingID: uuid.NewString()}}
+	owner, err := f.handler.playbackHistory(f.ctx, f.session)
+	if err != nil || !owner.Writer || owner.ViewingID != "" {
+		t.Fatalf("disabled Remote used the remote ownership policy: %+v, %v", owner, err)
+	}
+}
+
 func TestRemoteHistoryEffects(t *testing.T) {
 	root := uuid.NewString()
 	for _, tc := range []struct {
@@ -29,6 +38,7 @@ func TestRemoteHistoryEffects(t *testing.T) {
 	}{
 		{"follower", false, false, 450},
 		{"source yielding", true, true, 900},
+		{"source yielded before finalization", false, true, 900},
 		{"last screen", true, false, 900},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -38,7 +48,12 @@ func TestRemoteHistoryEffects(t *testing.T) {
 			f.handler.WatchScrobbler = provider
 			f.handler.StoreProvider = testUserStoreProvider{store: store}
 			f.handler.fileResolver = testPlaybackFileResolver{file: &models.MediaFile{ID: 100, ContentID: "movie", Duration: 3600}}
-			f.handler.PlanStoreV3 = remoteHistoryPlans{f.handler.PlanStoreV3.(*playback.MemoryPlanStoreV3), remotehistory.Policy{ViewingID: root, Writer: tc.writer, Checkpoint: tc.checkpoint}}
+			command := PlaybackStopCommand{StopID: uuid.NewString(), Sequence: 2, Position: new(900.0)}
+			f.handler.RemoteHistoryEnabled = true
+			plans := remoteHistoryPlans{f.handler.PlanStoreV3.(*playback.MemoryPlanStoreV3), remotehistory.Policy{
+				ViewingID: root, Writer: tc.writer, Checkpoint: tc.checkpoint, StopID: command.StopID,
+			}}
+			f.handler.PlanStoreV3 = plans
 			if err := store.UpdateProgress(t.Context(), f.caller.ProfileID, "movie", 450, 3600, f.handler.playbackThresholds(f.ctx)); err != nil {
 				t.Fatal(err)
 			}
@@ -48,7 +63,6 @@ func TestRemoteHistoryEffects(t *testing.T) {
 			if current, err := f.manager.GetSession(f.session.ID); err != nil || current.Position != 800 {
 				t.Fatalf("live sample lost: %v %v", current, err)
 			}
-			command := PlaybackStopCommand{StopID: uuid.NewString(), Sequence: 2, Position: new(900.0)}
 			stopped, err := f.handler.StopPlaybackV2(f.ctx, f.caller, f.session.ID, command)
 			if err != nil {
 				t.Fatal(err)
@@ -66,6 +80,21 @@ func TestRemoteHistoryEffects(t *testing.T) {
 			progress, err := store.GetProgress(t.Context(), f.caller.ProfileID, "movie")
 			if err != nil || progress == nil || progress.PositionSeconds != tc.position {
 				t.Fatalf("progress=%+v err=%v, want %.1f", progress, err, tc.position)
+			}
+			if !tc.writer && tc.checkpoint {
+				// Replay the delayed checkpoint after the viewer has sought back.
+				if err := store.SetProgress(f.ctx, f.caller.ProfileID, "movie", 300, 3600, f.handler.playbackThresholds(f.ctx)); err != nil {
+					t.Fatal(err)
+				}
+				receipt, _, err := plans.StopAttempt(f.ctx, f.session.ID, command.StopID, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				f.session.Position = *command.Position
+				result := f.handler.persistStopAndHistory(withNativeStop(f.ctx, f.session.ID, receipt), f.session)
+				if result.WatchStateErr != nil || result.ProgressWritten {
+					t.Fatalf("recovered checkpoint superseded a newer seek: %+v", result)
+				}
 			}
 		})
 	}

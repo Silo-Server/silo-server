@@ -413,6 +413,7 @@ type SessionManager struct {
 	limitProvider        SessionLimitProvider
 	admissionDecider     AdmissionDecider
 	sharedAdmission      SharedAdmission
+	sharedRelease        func(context.Context, *Session)
 	activeGrace          time.Duration
 	pausedGrace          time.Duration
 	expireHooks          []func(*Session)
@@ -866,6 +867,23 @@ func (m *SessionManager) RegisterReconstructedWithLimits(ctx context.Context, s 
 	limits, err := m.limitsForUser(ctx, s.UserID)
 	if err != nil {
 		return nil, err
+	}
+
+	// Check a missing replica copy against the same account reservations
+	// as a new start. Rebuilding the same session keeps its original slot.
+	m.mu.RLock()
+	existing, admit := m.sessions[s.ID], m.sharedAdmission
+	m.mu.RUnlock()
+	if existing != nil {
+		return existing, nil
+	}
+	if admit != nil {
+		if err := transcodingDisabledError(s.PlayMethod == PlayTranscode, s.TranscodeAudio, limits); err != nil {
+			return nil, err
+		}
+		if err := admit(ctx, *s, limits); err != nil {
+			return nil, err
+		}
 	}
 
 	m.mu.Lock()
@@ -2035,14 +2053,20 @@ func (m *SessionManager) stopTransportsLocked(sessionID string) {
 // transport it is still serving.
 func (m *SessionManager) StopSession(sessionID string) error {
 	m.mu.Lock()
-	defer m.mu.Unlock()
-
-	if _, ok := m.sessions[sessionID]; !ok {
+	session, ok := m.sessions[sessionID]
+	if !ok {
+		m.mu.Unlock()
 		return ErrSessionNotFound
 	}
-
+	release := m.sharedRelease
 	delete(m.sessions, sessionID)
 	m.stopTransportsLocked(sessionID)
+	m.mu.Unlock()
+	// A transport rollback does not emit a finish event. It still needs
+	// to release capacity acquired before the first plan was stored.
+	if release != nil {
+		release(context.Background(), session)
+	}
 	return nil
 }
 

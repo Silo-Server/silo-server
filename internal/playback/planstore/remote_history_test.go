@@ -55,17 +55,26 @@ func TestRemoteHistoryOwnershipDB(t *testing.T) {
 	}
 	stale, err := plans.ApplyProgress(ctx, second, playback.ProgressSampleV3{Sequence: 1, Position: 5})
 	must(err)
+	// A live follower missed its roster lease. Its next report is solo,
+	// even though it shares the viewing with the original writer.
+	sync([]remotehistory.Output{lead})
 	follower.Writer = true
+	sync([]remotehistory.Output{follower, lead})
+	if !role(first).Writer || role(second).Writer {
+		t.Fatal("rejoining follower displaced the active writer or created two writers")
+	}
 	sync([]remotehistory.Output{follower})
 	if role(first).Writer || !role(second).Writer || role(second).Accepts(stale.AcceptedAt) {
-		t.Fatal("leader change did not fence old samples")
+		t.Error("leader change did not fence old samples")
 	}
 	follower.Yielding = true
 	sync([]remotehistory.Output{follower})
 	if !role(second).Checkpoint {
-		t.Fatal("yield would end the viewing")
+		t.Error("yield would end the viewing")
 	}
 	third := reserve(second, nil)
+	// The start command timed out before a playing target reported its session.
+	sync(nil)
 	sync([]remotehistory.Output{{SessionID: third, Writer: true}})
 	final := role(third)
 	if final.ViewingID != first || !final.Writer || final.Checkpoint || role(second).Writer {
@@ -110,10 +119,30 @@ func TestRemoteCheckpointUsesWinningStopDB(t *testing.T) {
 	if err := store.CreateProfile(ctx, userstore.Profile{ID: attempt.ProfileID, Name: "Viewer"}); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := pool.Exec(ctx, "INSERT INTO playback_remote_profiles(user_id,profile_id) VALUES ($1,$2)", attempt.UserID, attempt.ProfileID); err != nil {
+		t.Fatal(err)
+	}
+	sync := func(outputs ...remotehistory.Output) {
+		t.Helper()
+		if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+			return remotehistory.Sync(ctx, tx, attempt.UserID, attempt.ProfileID, outputs, nil)
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sync(remotehistory.Output{SessionID: session, Writer: true, Yielding: true})
 	stopID := uuid.NewString()
 	receipt, _, err := plans.StopAttempt(ctx, session, stopID, &playback.ProgressSampleV3{Sequence: 1, Position: 600})
 	if err != nil {
 		t.Fatal(err)
+	}
+	// Another replica acknowledged the yield while the finalizer was delayed.
+	sync()
+	owner, err := plans.RemoteHistory(ctx, attempt.UserID, attempt.ProfileID, session)
+	if err != nil || owner.Accepts(receipt.AcceptedSampleAt) ||
+		!owner.AcceptsStop(receipt.AcceptedSampleAt, stopID) ||
+		owner.AcceptsStop(receipt.AcceptedSampleAt, uuid.NewString()) {
+		t.Fatalf("yielded source must retain only the winning checkpoint: %+v, %v", owner, err)
 	}
 	write := func(id string, want bool) {
 		t.Helper()

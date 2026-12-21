@@ -247,6 +247,8 @@ type PlaybackHandler struct {
 	// history rows when the session itself does not carry one recovered from
 	// playback_sessions_sync.
 	ReportingNode string
+	// RemoteHistoryEnabled follows the device coordination feature gate.
+	RemoteHistoryEnabled bool
 	// WatchTogetherAvailable is set when the room service and authenticated
 	// socket are wired, so capability discovery reflects their dependencies.
 	WatchTogetherAvailable bool
@@ -1211,7 +1213,8 @@ func (h *PlaybackHandler) persistStopAndHistory(ctx context.Context, session *pl
 	if owner.ViewingID != "" {
 		// A torn-down transport can still be rebuilt. Only the durable
 		// stop, with a sample this writer accepted, can finish a viewing.
-		if nativeEnd.sample.Sequence == 0 || !owner.Accepts(nativeEnd.sample.AcceptedAt) {
+		if nativeEnd.sample.SessionID != session.ID || nativeEnd.sample.Sequence == 0 ||
+			!owner.AcceptsStop(nativeEnd.sample.AcceptedAt, nativeEnd.sample.StopID) {
 			return watchstate.PlaybackStopResult{}
 		}
 		historyID = uuid.NewSHA1(nativeStopHistoryNamespace, []byte("remote:"+owner.ViewingID)).String()

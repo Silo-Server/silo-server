@@ -17,7 +17,7 @@ type playbackHistoryReader interface {
 // delivery so replay, expiry and detached finalization use the same owner.
 func (h *PlaybackHandler) playbackHistory(ctx context.Context, session *playback.Session) (remotehistory.Policy, error) {
 	store, ok := h.PlanStoreV3.(playbackHistoryReader)
-	if !ok || session.IsJellyfinCompat || lifecycleIDParam(session.ID) == nil {
+	if !h.RemoteHistoryEnabled || !ok || session.IsJellyfinCompat || lifecycleIDParam(session.ID) == nil {
 		return remotehistory.Policy{Writer: true}, nil
 	}
 	policy, err := store.RemoteHistory(ctx, session.UserID, session.ProfileID, session.ID)

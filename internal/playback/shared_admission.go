@@ -6,10 +6,11 @@ import "context"
 // a local session and publishing its durable playback lifecycle.
 type SharedAdmission func(context.Context, Session, SessionLimits) error
 
-func (m *SessionManager) SetSharedAdmission(admit SharedAdmission) {
+func (m *SessionManager) SetSharedAdmission(admit SharedAdmission, release func(context.Context, *Session)) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.sharedAdmission = admit
+	m.sharedRelease = release
 }
 
 func (m *SessionManager) admitShared(ctx context.Context, id string, method PlayMethod, limits SessionLimits) error {

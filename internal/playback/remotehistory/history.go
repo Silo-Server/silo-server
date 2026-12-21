@@ -74,40 +74,63 @@ func Sync(ctx context.Context, tx pgx.Tx, userID int, profileID string, outputs 
 			return err
 		}
 	}
-	// A closed follower remains fenced even if its stop is replayed on
-	// another server. A promoted follower may only submit new samples.
+	return electWriters(ctx, tx, userID, profileID, sessions, roles)
+}
+
+func electWriters(ctx context.Context, tx pgx.Tx, userID int, profileID string, sessions, roles []string) error {
+	// A lease or command can expire while the attempt still plays. Keep
+	// those members eligible to rejoin, but never promote a stopped one.
+	// A returning device can report itself as solo alongside a live leader.
+	// Elect one writer for the viewing under the same profile lock.
 	_, err := tx.Exec(ctx, `
         WITH active AS (
             SELECT id::uuid, role FROM unnest($3::text[], $4::text[]) AS outputs(id,role)
         ), members AS (
             SELECT h.playback_attempt_id,h.viewing_id,h.role,
-                   active.role AS wanted,a.stopped_at
+                   active.role AS wanted,a.stopped_at,a.expires_at
             FROM playback_remote_history h
             LEFT JOIN playback_v3_attempts a USING (user_id,profile_id,playback_attempt_id)
             LEFT JOIN active ON active.id=a.session_id
             WHERE h.user_id=$1 AND h.profile_id=$2 AND h.role NOT IN ('retired','yielded')
-        ), changes AS (
-            SELECT m.playback_attempt_id,
+        ), candidates AS (
+            SELECT m.*,
                 CASE
+                    WHEN m.role IN ('waiting','follower') AND
+                         (m.stopped_at IS NOT NULL OR m.expires_at<=NOW()) THEN 'retired'
                     WHEN m.role='finishing' AND m.stopped_at IS NOT NULL THEN m.role
                     -- While Stop Everywhere drains, roster leadership may
                     -- rotate. The original leader still owns the last sample.
                     WHEN m.role='follower' AND m.wanted='finishing' THEN m.role
                     WHEN m.wanted IS NOT NULL THEN m.wanted
                     WHEN m.role='yield' THEN 'yielded'
-                    WHEN m.role='waiting' AND m.playback_attempt_id=ANY($5::text[]) THEN m.role
-                    WHEN m.role IN ('waiting','follower') THEN 'retired'
-                    WHEN EXISTS (SELECT FROM members next WHERE next.viewing_id=m.viewing_id
-                                AND next.wanted IN ('writer','yield','finishing')) THEN 'retired'
                     ELSE m.role
-                END AS role
+                END AS proposed
             FROM members m
+        ), writers AS (
+            SELECT DISTINCT ON (viewing_id) viewing_id,playback_attempt_id
+            FROM candidates
+            WHERE proposed IN ('writer','yield','finishing')
+            ORDER BY viewing_id, CASE
+                WHEN role='finishing' AND stopped_at IS NOT NULL THEN 0
+                WHEN wanted IS NULL THEN 3
+                WHEN role IN ('writer','yield','finishing') THEN 1
+                ELSE 2
+            END, playback_attempt_id
+        ), changes AS (
+            SELECT m.playback_attempt_id,
+                CASE
+                    WHEN m.proposed NOT IN ('writer','yield','finishing')
+                         OR w.playback_attempt_id=m.playback_attempt_id THEN m.proposed
+                    WHEN m.wanted IS NULL THEN 'retired'
+                    ELSE 'follower'
+                END AS role
+            FROM candidates m LEFT JOIN writers w USING (viewing_id)
         )
         UPDATE playback_remote_history h SET role=c.role,updated_at=clock_timestamp(),
             writer_since=CASE WHEN h.role IN ('waiting','follower') AND c.role IN ('writer','yield','finishing')
                               THEN clock_timestamp() ELSE h.writer_since END
         FROM changes c WHERE h.user_id=$1 AND h.profile_id=$2
-          AND h.playback_attempt_id=c.playback_attempt_id AND h.role<>c.role`, userID, profileID, sessions, roles, attempts)
+          AND h.playback_attempt_id=c.playback_attempt_id AND h.role<>c.role`, userID, profileID, sessions, roles)
 	if err != nil {
 		return err
 	}
@@ -126,8 +149,18 @@ type Policy struct {
 	Writer      bool
 	Checkpoint  bool
 	WriterSince time.Time
+	StopID      string
 }
 
 func (p Policy) Accepts(at time.Time) bool {
 	return p.Writer && !at.Before(p.WriterSince)
+}
+
+// AcceptsStop lets the source finish its checkpoint after the handoff.
+// The durable stop receipt is the only write a yielded attempt retains.
+func (p Policy) AcceptsStop(at time.Time, stopID string) bool {
+	if stopID == "" || (p.StopID != "" && stopID != p.StopID) {
+		return false
+	}
+	return (p.Writer || (p.Checkpoint && p.StopID == stopID)) && !at.Before(p.WriterSince)
 }

@@ -38,7 +38,7 @@ type Service struct {
 func New(db *pgxpool.Pool, sessions *playback.SessionManager) *Service {
 	s := &Service{db: db, sessions: sessions, listeners: make(map[viewer]*waiting)}
 	if sessions != nil && db != nil {
-		sessions.SetSharedAdmission(s.admit)
+		sessions.SetSharedAdmission(s.admit, s.release)
 		sessions.AddFinishHook(s.release)
 	}
 	return s

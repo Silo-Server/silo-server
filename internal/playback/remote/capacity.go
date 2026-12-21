@@ -3,6 +3,7 @@ package remote
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -46,6 +47,11 @@ func used(ctx context.Context, tx pgx.Tx, user int, excludeSession, excludeSlot 
 	     CASE WHEN l.state='paused' THEN greatest(l.activity_at,l.updated_at,a.updated_at)>now()-$4::interval ELSE true END
 	  FROM playback_session_lifecycle l LEFT JOIN playback_v3_attempts a ON a.session_id=l.session_id
 	  WHERE l.user_id=$1 AND l.state<>'stopped' AND a.stopped_at IS NULL
+	  AND (l.started_at>now()-$5::interval
+	       OR greatest(l.activity_at,l.updated_at,a.updated_at)>now()-
+	          CASE WHEN l.state='paused' THEN $7::interval ELSE $6::interval END
+	       OR EXISTS(SELECT FROM playback_sessions_sync s WHERE s.session_id=l.session_id::text
+	                 AND s.last_sync_at>now()-$6::interval))
 	  UNION ALL
 	  SELECT a.session_id,a.frozen_recipe->>'play_method'='transcode',true
 	  FROM playback_v3_attempts a
@@ -57,7 +63,7 @@ func used(ctx context.Context, tx pgx.Tx, user int, excludeSession, excludeSlot 
 	  WHERE id IS DISTINCT FROM NULLIF($2,'')::uuid GROUP BY id
 	)
 	SELECT count(*) FILTER(WHERE stream),count(*) FILTER(WHERE encoder) FROM slots`,
-		user, excludeSession, excludeSlot, playback.PausedStreamSlotGrace, playback.StartupSessionGrace).Scan(&streams, &encoders)
+		user, excludeSession, excludeSlot, playback.PausedStreamSlotGrace, playback.StartupSessionGrace, playback.DefaultActiveSessionGrace, playback.DefaultPausedSessionGrace).Scan(&streams, &encoders)
 	return streams, encoders, err
 }
 
@@ -109,7 +115,18 @@ func (s *Service) admit(ctx context.Context, session playback.Session, limits pl
 func (s *Service) release(ctx context.Context, session *playback.Session) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 	defer cancel()
-	_, _ = s.db.Exec(ctx, `DELETE FROM playback_remote_capacity WHERE session_id=$1 AND operation_id IS NULL`, session.ID)
+	// Keep a reserved attempt bound to its login and file until withdrawal.
+	// A claimant that failed before SaveAttempt can retry or signal failure.
+	_, err := s.db.Exec(ctx, `WITH released AS (
+		DELETE FROM playback_remote_capacity WHERE session_id=$1 AND operation_id IS NULL
+	)
+	UPDATE playback_remote_capacity c SET session_id=NULL,transcode=false
+	WHERE c.session_id=$1 AND c.operation_id IS NOT NULL AND NOT EXISTS (
+	    SELECT FROM playback_v3_attempts a WHERE a.session_id=$1 AND a.stopped_at IS NULL
+	)`, session.ID)
+	if err != nil {
+		slog.WarnContext(ctx, "Failed to release playback reservation", "error", err)
+	}
 }
 
 // Reserve the full set before publishing any start. A yield temporarily

@@ -381,15 +381,7 @@ func (r *room) apply(op *operation, cmd RemoteCommand, who string, resp Response
 		}
 		d.SampleMS = now
 		if op.Request.Action == actionAdd {
-			src := r.Devices[op.Request.SourceID]
-			if src == nil || src.SessionID != op.Request.SessionID {
-				return ErrConflict
-			}
-			if src.GroupID == "" {
-				src.GroupID = op.Request.ID
-				src.Leader = true
-			}
-			d.GroupID = src.GroupID
+			r.join(op, d)
 		}
 	default:
 		if resp.Result != resultApplied {
@@ -497,4 +489,19 @@ func (r *room) detach(d *device) {
 	if len(remaining) > 1 && !slices.ContainsFunc(remaining, func(m *device) bool { return m.Leader }) {
 		slices.MinFunc(remaining, func(a, b *device) int { return strings.Compare(a.ID, b.ID) }).Leader = true
 	}
+}
+
+// A destination can present while the source changes titles. Acknowledge
+// that frame and track it independently, without attaching the new title.
+func (r *room) join(op *operation, d *device) {
+	src := r.Devices[op.Request.SourceID]
+	if src == nil || src.SessionID != op.Request.SessionID {
+		op.State.Reason = reasonSourceChanged
+		return
+	}
+	if src.GroupID == "" {
+		src.GroupID = op.Request.ID
+		src.Leader = true
+	}
+	d.GroupID = src.GroupID
 }

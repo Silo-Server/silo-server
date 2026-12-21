@@ -229,3 +229,80 @@ func raceMoves(t *testing.T, source Actor, move OperationRequest, left, right *S
 	}
 
 }
+
+func TestFailedReservationCanRestoreBeforeAttemptCommitDB(t *testing.T) {
+	ctx := t.Context()
+	pool, user, file, title, start, must := transferFixture(t)
+	plans := planstore.NewPostgres(pool)
+	api := New(pool, playback.NewSessionManager(1, 1))
+	a, b := Actor{user, "profile", uuid.NewString()}, Actor{user, "profile", uuid.NewString()}
+	session := start(a, uuid.NewString())
+	playing := SyncRequest{Name: "Player", Platform: "android_tv", SessionID: session, ContentID: title}
+	idle := SyncRequest{Name: "Remote", Platform: "ios"}
+	src, err := api.Sync(ctx, a, playing)
+	must(err)
+	dst, err := api.Sync(ctx, b, idle)
+	must(err)
+	op := OperationRequest{ID: uuid.NewString(), Action: actionMove, SourceID: src.SelfID, SessionID: session, TargetIDs: []string{dst.SelfID}}
+	dst, err = api.Operate(ctx, b, op)
+	must(err)
+	_, err = api.Respond(ctx, b, response(dst.Commands[0], resultReady))
+	must(err)
+	src, err = api.Sync(ctx, a, playing)
+	must(err)
+	_, _, err = plans.StopAttempt(ctx, session, uuid.NewString(), nil)
+	must(err)
+	_, err = api.Respond(ctx, a, response(src.Commands[0], resultEnded))
+	must(err)
+	dst, err = api.Sync(ctx, b, idle)
+	must(err)
+	cmd := dst.Commands[0]
+	launchCtx := WithAttempt(ctx, playback.StartRequestV3{PlaybackAttemptID: cmd.PlaybackAttemptID, AllowAlternateVersions: new(false), StartPosition: new(0.0)}, b.LoginID)
+	launched, err := api.sessions.StartSessionWithFilesContext(launchCtx, user, b.ProfileID, file, file, playback.PlayDirect, false)
+	must(err)
+	// This is the native transport rollback, before SaveAttempt.
+	must(api.sessions.StopSession(launched.ID))
+	_, err = api.Respond(ctx, b, response(cmd, statusFailed))
+	must(err)
+	src, err = api.Sync(ctx, a, SyncRequest{Name: playing.Name, Platform: playing.Platform})
+	must(err)
+	if len(src.Commands) != 1 || src.Commands[0].Action != commandRestore {
+		t.Fatal("failed start did not return capacity to the source")
+	}
+	if _, err := api.sessions.StartSessionWithFilesContext(launchCtx, user, b.ProfileID, file, file, playback.PlayDirect, false); !errors.Is(err, playback.ErrPlaybackNotAllowed) {
+		t.Fatalf("expired reservation reopened: %v", err)
+	}
+}
+
+func TestAbandonedLifecycleDoesNotHoldCapacityDB(t *testing.T) {
+	ctx := t.Context()
+	pool, user, file, _, _, must := transferFixture(t)
+	api := New(pool, playback.NewSessionManager(1, 1))
+	_, err := pool.Exec(ctx, `INSERT INTO playback_session_lifecycle(session_id,frontend,state,seq,user_id,profile_id,media_file_id,requested_media_file_id,started_at,updated_at)
+ VALUES($1,'native','playing',1,$2,'viewer',$3,$3,now()-interval '5 minutes',now()-interval '4 minutes')`, uuid.NewString(), user, file)
+	must(err)
+	play, err := api.sessions.StartSessionWithFilesContext(ctx, user, "viewer", file, file, playback.PlayDirect, false)
+	must(err)
+	must(api.sessions.StopSession(play.ID))
+}
+
+func TestReconstructionRespectsOtherReplicaReservationDB(t *testing.T) {
+	ctx := t.Context()
+	pool, user, file, _, _, must := transferFixture(t)
+	left, right := playback.NewSessionManager(1, 1), playback.NewSessionManager(1, 1)
+	New(pool, left)
+	New(pool, right)
+	first, err := left.StartSessionWithFilesContext(ctx, user, "viewer", file, file, playback.PlayDirect, false)
+	must(err)
+	clone := *first
+	if _, err := right.RegisterReconstructedWithLimits(ctx, &clone); err != nil {
+		t.Fatalf("same session counted twice: %v", err)
+	}
+	third := playback.NewSessionManager(1, 1)
+	New(pool, third)
+	competing := *first
+	competing.ID = uuid.NewString()
+	if _, err := third.RegisterReconstructedWithLimits(ctx, &competing); !errors.Is(err, playback.ErrTooManyStreams) {
+		t.Fatalf("reconstruction consumed another screen's slot: %v", err)
+	}
+}

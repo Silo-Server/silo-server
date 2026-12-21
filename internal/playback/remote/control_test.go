@@ -218,3 +218,22 @@ func TestAddKeepsOtherAcknowledgementsAfterOnePlayerFails(t *testing.T) {
 		t.Fatal("partial group start lost a playing member or silently succeeded")
 	}
 }
+
+func TestFirstFrameAfterSourceDepartureSettlesAsStandalone(t *testing.T) {
+	r := roomForTest()
+	req := OperationRequest{Action: actionAdd, ID: uuid.NewString(), SourceID: "office", SessionID: "first", TargetIDs: []string{"bed"}}
+	if err := r.operate("phone", req, 100); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.respond("bed", response(r.snapshot("bed", 110).Commands[0], resultReady), "", 111); err != nil {
+		t.Fatal(err)
+	}
+	start := r.snapshot("bed", 120).Commands[0]
+	r.detach(r.Devices["office"])
+	if err := r.respond("bed", response(start, resultStarted), "second", 130); err != nil {
+		t.Fatal(err)
+	}
+	if r.Devices["bed"].SessionID != "second" || r.Devices["bed"].GroupID != "" || r.Operations[0].State.Reason != reasonSourceChanged || len(r.snapshot("bed", 135).Commands) != 0 {
+		t.Fatal("late player still waiting for a group with no source")
+	}
+}

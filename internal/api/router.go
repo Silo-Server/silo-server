@@ -3133,6 +3133,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 	if playbackHandler != nil {
 		v2deps.Playback = playbackHandler
 		if deps.DB != nil && playbackHandler.PlanStoreV3 != nil && os.Getenv("SILO_REMOTE_PLAYBACK") == "1" {
+			playbackHandler.RemoteHistoryEnabled = true
 			v2deps.PlaybackRemote = remote.New(deps.DB, deps.SessionMgr)
 		}
 		if sessionRepo != nil && userRepo != nil {
