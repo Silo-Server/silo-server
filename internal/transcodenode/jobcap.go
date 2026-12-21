@@ -295,21 +295,23 @@ type continuation struct {
 // a remux it served within continuationWindow. Such work is not refused at
 // the cap; the planner counts it as the same job.
 //
-// Only one transport may overlap the one it replaces. The transports the
-// node runs for the playback session and the allowances already granted and
-// not yet registered are counted together, under the admission lock, so
-// starts arriving together for one playback session cannot all pass: a
-// playback session with two is not continuing anything, and a third
-// transport is new work that needs a slot. Naming one playback session over
-// and over therefore cannot run the node past its cap by more than one
-// process per session. The caller releases the allowance once its transport
-// is registered, and on every other return.
+// Only one transport may overlap the one it replaces. Both s.mu and
+// s.admission are held together (always in that order) while counting
+// running transports and checking s.continuing, so a concurrent start cannot
+// read a stale running count before an in-flight continuation registers and
+// releases its allowance. Naming one playback session over and over
+// therefore cannot run the node past its cap by more than one process per
+// session. The caller releases the allowance once its transport is
+// registered, and on every other return.
 func (s *Server) claimContinuation(playbackSessionID string, now time.Time) (*continuation, bool) {
 	if playbackSessionID == "" {
 		return nil, false
 	}
-	running := 0
 	s.mu.RLock()
+	defer s.mu.RUnlock()
+	s.admission.Lock()
+	defer s.admission.Unlock()
+	running := 0
 	for _, identity := range s.identities {
 		if identity.playbackSessionID == playbackSessionID {
 			running++
@@ -320,14 +322,10 @@ func (s *Server) claimContinuation(playbackSessionID string, now time.Time) (*co
 			running++
 		}
 	}
-	s.mu.RUnlock()
-	s.admission.Lock()
-	defer s.admission.Unlock()
-	held := running + s.continuing[playbackSessionID]
-	switch {
-	case held > 1:
+	if s.continuing[playbackSessionID] > 0 || running > 1 {
 		return nil, false
-	case held == 0:
+	}
+	if running == 0 {
 		if last, ok := s.remuxSeen[playbackSessionID]; !ok || now.Sub(last) >= continuationWindow {
 			return nil, false
 		}
@@ -339,23 +337,42 @@ func (s *Server) claimContinuation(playbackSessionID string, now time.Time) (*co
 	return &continuation{s: s, playbackSessionID: playbackSessionID}, true
 }
 
+// startAdmission holds the job-cap state reserved for a /transcode/start
+// request until it registers its session or returns.
+type startAdmission struct {
+	slot     *jobSlot
+	overlap  *continuation
+	hostedID bool
+}
+
+func (a startAdmission) release() {
+	a.slot.release()
+	a.overlap.release()
+}
+
 // admitStart admits a start under the job cap. One that replaces a session
 // the node runs, or that holds the overlap allowance of its playback session,
-// continues a job and takes no slot; any other is new work. release gives
-// back whatever was held and is called once the start has registered its
-// session or failed. It reports false at the cap.
-func (s *Server) admitStart(req TranscodeStartRequest, now time.Time) (slot *jobSlot, release func(), ok bool) {
+// continues a job and takes no slot; any other is new work. When hostedID is
+// set, handleStart rechecks under the session lifecycle lock and calls
+// admitStartWithoutHost if the hosted session ended before the lock was taken.
+// release gives back whatever was held and is called once the start has
+// registered its session or failed. It reports false at the cap.
+func (s *Server) admitStart(req TranscodeStartRequest, now time.Time) (startAdmission, bool) {
 	if s.hostsSession(req.SessionID) {
-		return nil, func() {}, true
+		return startAdmission{hostedID: true}, true
 	}
+	return s.admitStartWithoutHost(req, now)
+}
+
+func (s *Server) admitStartWithoutHost(req TranscodeStartRequest, now time.Time) (startAdmission, bool) {
 	if overlap, continues := s.claimContinuation(req.PlaybackSessionID, now); continues {
-		return nil, overlap.release, true
+		return startAdmission{overlap: overlap}, true
 	}
-	slot, ok = s.admitJob(startJobKind(req))
+	slot, ok := s.admitJob(startJobKind(req))
 	if !ok {
-		return nil, nil, false
+		return startAdmission{}, false
 	}
-	return slot, slot.release, true
+	return startAdmission{slot: slot}, true
 }
 
 // release gives the allowance back; nil and repeated calls do nothing.

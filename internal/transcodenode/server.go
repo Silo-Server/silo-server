@@ -2166,12 +2166,12 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 	// (a quality switch or replan), continues a job the node holds, so the
 	// cap never refuses it. Admitted before the source opens, so a refusal
 	// costs the core nothing.
-	slot, releaseAdmission, admitted := s.admitStart(req, time.Now())
+	admission, admitted := s.admitStart(req, time.Now())
 	if !admitted {
 		writeAtCapacity(w)
 		return
 	}
-	defer releaseAdmission()
+	defer func() { admission.release() }()
 	// The session owns the source once it registers, across FFmpeg restarts
 	// and seeks; until then every return closes it.
 	source, err := s.openStartSource(r.Context(), req)
@@ -2312,10 +2312,19 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 	// session's output dir while we replace it.
 	unlock := s.lockSessionLifecycle(req.SessionID)
 
-	// Start the replacement before touching an existing session. A transient
+	// Start the replacement before touching an existing session.
 	s.mu.Lock()
 	_, hasExisting := s.sessions[req.SessionID]
 	s.mu.Unlock()
+	if admission.hostedID && !hasExisting {
+		reAdmitted, ok := s.admitStartWithoutHost(req, time.Now())
+		if !ok {
+			unlock()
+			writeAtCapacity(w)
+			return
+		}
+		admission = reAdmitted
+	}
 	replacementDir := ""
 	published := false
 	defer func() {
@@ -2333,7 +2342,8 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	// spawn or validation failure must leave a healthy live session intact.
+	// Start the replacement before touching an existing session so a transient
+	// spawn or validation failure leaves a healthy live session intact.
 	var session *playback.TranscodeSession
 	pipeline := s.autoTranscodePipeline(r.Context(), opts)
 	if req.RequireReady || req.AutoFallbackReady && pipeline.Enabled() {
@@ -2391,6 +2401,11 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Count the new session before retiring the old one so activeJobs never
+	// momentarily dips below the cap while the old session closes and the new
+	// one registers, and always runs before the lifecycle lock is released.
+	s.countJob(admission.slot, sessionJobKind(session))
+
 	// The replacement has successfully spawned, so retire the old session and
 	// publish the new one under the same ID.
 	s.mu.Lock()
@@ -2438,7 +2453,6 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	unlock()
-	s.countJob(slot, sessionJobKind(session))
 	s.armSessionThrottler(session, req.ThrottleSeconds)
 
 	w.WriteHeader(http.StatusAccepted)
