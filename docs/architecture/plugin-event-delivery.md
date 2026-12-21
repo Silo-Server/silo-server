@@ -30,10 +30,11 @@ so a plugin event nobody subscribes to is not encoded or published.
 `RuntimeHost.PublishEventToInstallation` to one installation. Any plugin may
 address any other, and all three publish calls share one rate limit per plugin
 process. The producing server applies the target when it picks the
-subscribers to store the event for. A target that is not installed, is
-disabled or does not subscribe to the event gets no row, and the call still
-succeeds: publishing does not report whether anyone receives the event. A
-target disabled after its row is stored is retried like any other delivery.
+subscribers to store the event for. A target that its subscriber index does not
+list, because it is not installed, is disabled or does not subscribe to the
+event, gets no row, and the call still succeeds: publishing does not report
+whether anyone receives the event. A target disabled after its row is stored,
+or while the index still lists it, is retried like any other delivery.
 Targeting an installation needs no agreement between servers during a rolling
 upgrade: the envelope never leaves the producing server, a stored row already
 names its installation, and a server without the call answers `Unimplemented`

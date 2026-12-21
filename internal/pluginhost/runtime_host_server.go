@@ -265,8 +265,8 @@ func (s *RuntimeHostServer) PublishEventTo(ctx context.Context, req *pluginv1.Pu
 }
 
 // PublishEventToInstallation is like PublishEvent but restricts delivery to
-// the target installation. As with PublishEventTo, a target that is missing,
-// disabled or not subscribed receives nothing, and the call still succeeds.
+// the target installation. As with PublishEventTo, the call succeeds whether or
+// not the target is installed, enabled and subscribed.
 func (s *RuntimeHostServer) PublishEventToInstallation(ctx context.Context, req *pluginv1.PublishEventToInstallationRequest) (*pluginv1.PublishEventToInstallationResponse, error) {
 	name, err := s.admitEvent(req.GetEventName())
 	if err != nil {
