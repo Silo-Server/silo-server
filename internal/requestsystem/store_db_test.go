@@ -57,12 +57,18 @@ func TestRepeatedKeyAfterACrashDB(t *testing.T) {
 		return start
 	}
 
+	if got, err := other.Answered(t.Context(), w.owner, act, requestsystem.Source{}); got != nil || err != nil {
+		t.Fatalf("the answer of an action nobody took = %v, %v", got, err)
+	}
 	slow := start(act)
 	if slow.Status != requestsystem.ActionRun {
 		t.Fatalf("first call = %+v, want run", slow)
 	}
 	if got := start(act); got.Status != requestsystem.ActionRunning {
 		t.Fatalf("repeated call while the first is answered = %+v, want running", got)
+	}
+	if got, err := other.Answered(t.Context(), w.owner, act, requestsystem.Source{}); got != nil || err != nil {
+		t.Fatalf("the answer while the first call runs = %v, %v", got, err)
 	}
 	// Died before the commit: once its time is up, another server may.
 	expire := `UPDATE request_system_actions SET lease_until = now() WHERE idempotency_key = $1`
@@ -97,9 +103,18 @@ func TestRepeatedKeyAfterACrashDB(t *testing.T) {
 	if n := w.count(`SELECT count(*) FROM request_system_records WHERE plugin_id = $1`, w.owner.PluginID); n != 1 {
 		t.Fatalf("%d records for one action", n)
 	}
+	// The same try, when TMDB says something else about the title by now.
+	later := proto.CloneOf(act)
+	later.Title.Name, later.TitleSeasons = "Renamed", []*pluginv1.RequestTitleSeason{{Number: 9}}
+	if got, err := other.Answered(t.Context(), w.owner, later, requestsystem.Source{}); err != nil || !proto.Equal(got, want) {
+		t.Fatalf("its answer = %v, %v; want %v", got, err, want)
+	}
 
 	if _, err := other.StartAction(t.Context(), w.owner, action(who, create, about(request(waiting), movie("2")), key), requestsystem.Source{}, lease); !errors.Is(err, requestsystem.ErrKeyReused) {
 		t.Fatalf("key used for another title = %v, want ErrKeyReused", err)
+	}
+	if _, err := other.Answered(t.Context(), w.owner, action(who, create, about(request(waiting), movie("2")), key), requestsystem.Source{}); !errors.Is(err, requestsystem.ErrKeyReused) {
+		t.Fatalf("the answer for another title = %v, want ErrKeyReused", err)
 	}
 	// Someone else's key is their own, and tells them nothing about this one.
 	if got := start(action(w.person(basic()), create, request(waiting), key)); got.Status != requestsystem.ActionRun {
@@ -107,6 +122,9 @@ func TestRepeatedKeyAfterACrashDB(t *testing.T) {
 	}
 	// The result is kept for a while, not for good.
 	w.exec(`UPDATE request_system_actions SET expires_at = now() WHERE idempotency_key = $1`, key)
+	if got, err := other.Answered(t.Context(), w.owner, act, requestsystem.Source{}); got != nil || err != nil {
+		t.Fatalf("an answer past its lifetime = %v, %v", got, err)
+	}
 	if got := start(act); got.Status != requestsystem.ActionRun {
 		t.Fatalf("call after the result's lifetime = %+v, want run", got)
 	}

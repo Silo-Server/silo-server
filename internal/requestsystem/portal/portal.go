@@ -101,6 +101,7 @@ type Records interface {
 	TitleRecords(ctx context.Context, owner requestsystem.Owner, titles []*pluginv1.RequestTitle) ([][]*pluginv1.RequestRecord, error)
 	ListRecords(ctx context.Context, owner requestsystem.Owner, filter requestsystem.ListFilter, after *requestsystem.Cursor, limit int) ([]*pluginv1.RequestRecord, *requestsystem.Cursor, error)
 	Sources(ctx context.Context, owner requestsystem.Owner, ids []string) (map[string]requestsystem.Source, error)
+	Answered(ctx context.Context, owner requestsystem.Owner, req *pluginv1.RequestActionRequest, source requestsystem.Source) (*pluginv1.RequestActionResponse, error)
 	Act(ctx context.Context, owner requestsystem.Owner, plugin requestsystem.Plugin, req *pluginv1.RequestActionRequest, source requestsystem.Source) (*pluginv1.RequestActionResponse, error)
 }
 
@@ -528,8 +529,19 @@ func (s *Service) Act(ctx context.Context, viewer Viewer, action Action) (*plugi
 	req := &pluginv1.RequestActionRequest{
 		ActionId: action.ID, Kind: action.Kind, Seasons: action.Seasons, Values: action.Values, IdempotencyKey: action.SubmissionID,
 		Interactive: action.Interactive, Origin: action.Origin, Preview: action.Preview,
+		Viewer: &pluginv1.RequestViewer{AccountId: strconv.Itoa(viewer.UserID), ProfileId: viewer.ProfileID},
+	}
+	if action.Kind == kindCreate {
+		req.Title = &pluginv1.RequestTitle{MediaType: action.MediaType, ExternalIds: map[string]string{"tmdb": strconv.Itoa(action.TMDBID)}}
+	} else {
+		req.RecordId, req.RecordRevision = action.RecordID, action.RecordRevision
 	}
 	source := requestsystem.Source{AppKeyID: viewer.GrantedAppKeyID}
+	if !action.Preview {
+		if answer, err := s.records.Answered(ctx, system.Owner, req, source); err != nil || answer != nil {
+			return answer, err
+		}
+	}
 	var grants held
 	mediaType := action.MediaType
 	if action.Kind == kindCreate {
@@ -539,7 +551,6 @@ func (s *Service) Act(ctx context.Context, viewer Viewer, action Action) (*plugi
 		}
 	} else {
 		mediaType, grants, err = s.recordToChange(ctx, system, viewer, action)
-		req.RecordId, req.RecordRevision = action.RecordID, action.RecordRevision
 	}
 	if errors.Is(err, errNotOffered) {
 		return &pluginv1.RequestActionResponse{Result: &pluginv1.RequestActionResponse_Stale{

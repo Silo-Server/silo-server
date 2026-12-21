@@ -41,6 +41,7 @@ type desk struct {
 	// acted are the calls that would have changed something, asked the ones
 	// that only looked.
 	acted, asked []*pluginv1.RequestActionRequest
+	answered     *pluginv1.RequestActionResponse
 }
 
 func (d *desk) Active(context.Context) (*portal.System, error) { return d.system, nil }
@@ -91,6 +92,9 @@ func (d *desk) ListRecords(_ context.Context, _ requestsystem.Owner, filter requ
 	return slices.DeleteFunc(slices.Clone(d.records), func(r *pluginv1.RequestRecord) bool {
 		return filter.ProfileID != "" && r.GetProfileId() != filter.ProfileID
 	}), nil, nil
+}
+func (d *desk) Answered(context.Context, requestsystem.Owner, *pluginv1.RequestActionRequest, requestsystem.Source) (*pluginv1.RequestActionResponse, error) {
+	return d.answered, nil
 }
 func (d *desk) Act(_ context.Context, _ requestsystem.Owner, _ requestsystem.Plugin, req *pluginv1.RequestActionRequest, _ requestsystem.Source) (*pluginv1.RequestActionResponse, error) {
 	if req.GetPreview() {
@@ -290,6 +294,27 @@ func TestActionNotOfferedIsStale(t *testing.T) {
 	}
 	if len(d.acted) != 0 {
 		t.Fatalf("forwarded %v", d.acted)
+	}
+}
+
+// A repeated submission gets its first answer, though the title it asked for
+// is taken by now and the action it chose is no longer offered.
+func TestRepeatedSubmissionGetsItsAnswer(t *testing.T) {
+	d, s := newDesk()
+	d.answered = &pluginv1.RequestActionResponse{Result: &pluginv1.RequestActionResponse_Done{Done: &pluginv1.RequestDone{RecordIds: []string{"r9"}}}}
+	d.form.Fields[0].Options[0].DisabledReason = "Requested by you"
+	d.refuse = mediarequests.ErrTitleUnavailable
+	for _, action := range []portal.Action{
+		{ID: "create", Kind: create, MediaType: "movie", TMDBID: 1, SubmissionID: "submission", Values: &structpb.Struct{Fields: map[string]*structpb.Value{"version": structpb.NewStringValue("standard")}}},
+		{ID: "approve", Kind: cancel, RecordID: "r1", SubmissionID: "submission"},
+	} {
+		response, err := s.Act(t.Context(), viewer(requester, "one"), action)
+		if err != nil || !proto.Equal(response, d.answered) {
+			t.Errorf("%s: %v, %v; want the first answer", action.ID, response, err)
+		}
+	}
+	if len(d.acted)+len(d.asked) != 0 {
+		t.Fatalf("the plugin was called: %v %v", d.acted, d.asked)
 	}
 }
 

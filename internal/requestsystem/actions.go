@@ -58,6 +58,8 @@ const actionKindPrefix = "REQUEST_ACTION_KIND_"
 const actionColumns = `idempotency_key, user_id, profile_id, app_key_id, poster_path, kind, record_id, record_revision, title_keys, fingerprint,
 	lease_until > clock_timestamp(), expires_at <= clock_timestamp(), commit_digest, committed_ids, response`
 
+const actionByKey = `plugin_id = $1 AND capability_id = $2 AND user_id = $3 AND profile_id = $4 AND idempotency_key = $5`
+
 // tokenHash is what Silo keeps of an act token. An empty token has none.
 func tokenHash(token string) []byte {
 	if token == "" {
@@ -107,6 +109,18 @@ func (a *action) answer() (*pluginv1.RequestActionResponse, error) {
 		}}, nil
 	}
 	return nil, nil
+}
+
+// repeat is the answer for next, which was sent under the same key: the first
+// one's, or nil while it has none.
+func (a *action) repeat(next *action) (*pluginv1.RequestActionResponse, error) {
+	if string(a.fingerprint) != string(next.fingerprint) || a.source.AppKeyID != next.source.AppKeyID {
+		return nil, ErrKeyReused
+	}
+	if a.expired {
+		return nil, nil
+	}
+	return a.answer()
 }
 
 // Source is what Silo keeps with a request beside what the plugin writes. The
@@ -182,6 +196,30 @@ func (s *Store) StartAction(ctx context.Context, owner Owner, req *pluginv1.Requ
 	return start, nil
 }
 
+// Answered returns the answer a repeated action already has, or nil. Ask it
+// before checking the action: carrying it out changed what the checks see, and
+// a title just requested can not be requested again.
+func (s *Store) Answered(ctx context.Context, owner Owner, req *pluginv1.RequestActionRequest, source Source) (*pluginv1.RequestActionResponse, error) {
+	next, err := newAction(req)
+	if err != nil {
+		return nil, err
+	}
+	next.source = source
+	tx, err := s.pool.BeginTx(ctx, readCommitted)
+	if err != nil {
+		return nil, fmt.Errorf("looking for an action's answer: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	first, err := lockAction(ctx, tx, actionByKey, owner.PluginID, owner.CapabilityID, next.person.AccountID, next.person.ProfileID, req.GetIdempotencyKey())
+	if errors.Is(err, ErrActionClosed) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return first.repeat(next)
+}
+
 func newAction(req *pluginv1.RequestActionRequest) (*action, error) {
 	account, err := strconv.Atoi(req.GetViewer().GetAccountId())
 	if err != nil || account <= 0 || req.GetViewer().GetProfileId() == "" {
@@ -211,7 +249,7 @@ func newAction(req *pluginv1.RequestActionRequest) (*action, error) {
 	// Everything that makes this action a different one. The viewer's name,
 	// grants and locale may change between two tries of the same one.
 	same := proto.CloneOf(req)
-	same.ActToken = ""
+	same.ActToken, same.TitleSeasons = "", nil // looked up, like the title's name
 	if tmdb := same.GetTitle().GetExternalIds()["tmdb"]; tmdb != "" {
 		// Its name and other IDs come from lookups that can change or fail.
 		same.Title = &pluginv1.RequestTitle{MediaType: same.GetTitle().GetMediaType(), ExternalIds: map[string]string{"tmdb": tmdb}}
@@ -264,7 +302,7 @@ func startAction(ctx context.Context, tx pgx.Tx, owner Owner, key string, next *
 
 	// The key was used before, or the record does not exist. An action whose
 	// record was deleted since still has its result.
-	first, err := lockAction(ctx, tx, `plugin_id = $1 AND capability_id = $2 AND user_id = $3 AND profile_id = $4 AND idempotency_key = $5`,
+	first, err := lockAction(ctx, tx, actionByKey,
 		owner.PluginID, owner.CapabilityID, next.person.AccountID, next.person.ProfileID, key)
 	if errors.Is(err, ErrActionClosed) {
 		return ActionStart{}, ErrRecordNotFound
@@ -272,14 +310,11 @@ func startAction(ctx context.Context, tx pgx.Tx, owner Owner, key string, next *
 	if err != nil {
 		return ActionStart{}, err
 	}
-	if string(first.fingerprint) != string(next.fingerprint) || first.source.AppKeyID != next.source.AppKeyID {
-		return ActionStart{}, ErrKeyReused
-	}
-	response, err := first.answer()
+	response, err := first.repeat(next)
 	if err != nil {
 		return ActionStart{}, err
 	}
-	if response != nil && !first.expired {
+	if response != nil {
 		return ActionStart{Status: ActionAnswered, Response: response}, nil
 	}
 	if first.leased || first.expired { // expired: another call is removing it
@@ -297,7 +332,7 @@ func startAction(ctx context.Context, tx pgx.Tx, owner Owner, key string, next *
 // its arguments from $6.
 func (a *action) update(ctx context.Context, tx pgx.Tx, owner Owner, set string, args ...any) error {
 	_, err := tx.Exec(ctx, `UPDATE request_system_actions SET `+set+`
-		WHERE plugin_id = $1 AND capability_id = $2 AND user_id = $3 AND profile_id = $4 AND idempotency_key = $5`,
+		WHERE `+actionByKey,
 		append([]any{owner.PluginID, owner.CapabilityID, a.person.AccountID, a.person.ProfileID, a.key}, args...)...)
 	return err
 }
