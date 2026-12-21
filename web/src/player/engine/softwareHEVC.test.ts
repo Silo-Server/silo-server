@@ -44,6 +44,29 @@ it("drains reordered HEVC pictures with their timestamps, sample precision and r
   }
 });
 
+it("copies the first visible sample after a two-pixel HEVC left crop", async () => {
+  // Lossless 64x64 Main10 from libx265 with hevc_metadata=crop_left=2.
+  // The cropped columns have luma 64 and the visible picture has luma 321.
+  const description = Buffer.from(
+    "AQIgAAAAkAAAAAAA//AA/P36+gAADwOgAAEAGEABDAH//wIgAAADAJAAAAMAAAMA/5WYCaEAAQAqQgEBAiAAAAMAkAAAAwAAAwD/oCCBBrtllZpJMrwFoCAAAAMAIAAAAwMhogABAAZEAcFxqRI=",
+    "base64",
+  );
+  const packet = Buffer.from(
+    "AAAAdygBrwW4EBLAGd///aGaz0LJGXmNIU8FhITSFPEe8R1LZ8R7xHvEe8R7xH7xX//yJ2v//6G9QfKh9M2zbNs20KwrCsKwrCsKudP/2PdAD/xr/jP+K/w3737373737777777777777775ztnaiqqWw+j+0Q9YIAmA",
+    "base64",
+  );
+  const decoder = await openSoftwareHEVC({ ...config, description, width: 62 });
+  try {
+    const [picture] = [...decoder.decode(packet, 0, 40000), ...decoder.flush()];
+    if (picture?.kind !== "planes") throw new Error("Expected raw HDR planes");
+    const { buffer, offsets, width } = picture.planes;
+    expect(width).toBe(62);
+    expect(new DataView(buffer).getUint16(offsets[0], true)).toBe(321);
+  } finally {
+    decoder.close();
+  }
+});
+
 it("rejects a malformed packet or a stream whose dimensions disagree with the plan", async () => {
   const decoder = await openSoftwareHEVC(config);
   try {

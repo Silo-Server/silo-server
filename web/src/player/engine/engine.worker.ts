@@ -418,19 +418,14 @@ async function decodeSoftwareVideo(
   start: EncodedPacket,
   config: SoftwareHEVCConfig,
 ): Promise<void> {
-  const { openSoftwareHEVC } = await import("./softwareHEVC");
+  const { openSoftwareHEVC, HEVCDecodeBudget } = await import("./softwareHEVC");
   if (run !== generation) return;
   const decoder = await openSoftwareHEVC(config);
   if (run !== generation) {
     decoder.close();
     return;
   }
-  let decodeMs = 0;
-  let warmed = false;
-  let slowWindows = 0;
-  let windowStart = 0;
-  let count = 0;
-  let lastPTS = -Infinity;
+  const budget = new HEVCDecodeBudget();
   let packetsWithoutOutput = 0;
   // A resume in an audio tail needs a first picture to become playable.
   // Keep the last preroll picture until a newer picture arrives or we drain.
@@ -457,13 +452,14 @@ async function decodeSoftwareVideo(
     sentPicture = true;
   };
 
-  const deliver = async (pictures: SoftwareHEVCFrame[]) => {
+  const deliver = async (pictures: SoftwareHEVCFrame[], elapsed: number) => {
     let index = 0;
     try {
+      // Count the batch once. Reordered pictures share the same decode time.
+      budget.record(elapsed);
       // Allow twice the HEVC limit of 16 buffered pictures for reordering.
       if (pictures.length > 0) packetsWithoutOutput = 0;
       else if (++packetsWithoutOutput > 32) throw new Error("HEVC decoder produced no pictures.");
-      if (decodeMs > 1500) throw new Error("Software HEVC decoding is too slow.");
       for (; index < pictures.length; index++) {
         if (run !== generation) return;
         const picture = pictures[index]!;
@@ -471,27 +467,7 @@ async function decodeSoftwareVideo(
           picture.kind === "frame" ? picture.frame.timestamp / 1e6 : picture.planes.timestamp;
         const duration =
           picture.kind === "frame" ? (picture.frame.duration ?? 0) / 1e6 : picture.planes.duration;
-        if (!Number.isFinite(pts) || pts < lastPTS) {
-          throw new Error("Invalid HEVC presentation time.");
-        }
-        lastPTS = pts;
-        // Measure presentation order, not packet order. Allow 2 ms for
-        // Matroska timestamp rounding. Reads and frame-credit waits cost no decode time.
-        if (count === 0) windowStart = pts;
-        if (count === 12) {
-          const seconds = pts - windowStart;
-          // A fresh decoder fills its reorder buffer before emitting a frame.
-          // Ignore that first timing sample, then require sustained overload.
-          slowWindows = warmed && decodeMs > seconds * 1000 ? slowWindows + 1 : 0;
-          warmed = true;
-          if (seconds + 0.002 < count / 30 || slowWindows >= 2) {
-            throw new Error("The HEVC frame rate exceeds the software decoder's budget.");
-          }
-          windowStart = pts;
-          count = 0;
-          decodeMs = 0;
-        }
-        count++;
+        budget.record(0, pts);
         releasePreroll();
         if (pts < position && pts + duration <= position) {
           if (!sentPicture) preroll = picture;
@@ -520,9 +496,8 @@ async function decodeSoftwareVideo(
       const before = performance.now();
       const pictures = decoder.decode(videoData(packet), pts, duration);
       const elapsed = performance.now() - before;
-      decodeMs += elapsed;
       workSinceYield += elapsed;
-      await deliver(pictures);
+      await deliver(pictures, elapsed);
       if (run !== generation) return;
       // Cached preroll can otherwise monopolize the worker through a long GOP.
       if (workSinceYield > 32) {
@@ -532,9 +507,11 @@ async function decodeSoftwareVideo(
       }
     }
     if (run !== generation) return;
-    await deliver(decoder.flush());
+    const before = performance.now();
+    const pictures = decoder.flush();
+    await deliver(pictures, performance.now() - before);
     if (run !== generation) return;
-    if (lastPTS === -Infinity) throw new Error("HEVC decoder produced no pictures.");
+    if (!budget.produced) throw new Error("HEVC decoder produced no pictures.");
     if (preroll) {
       sendPicture(preroll);
       preroll = undefined;

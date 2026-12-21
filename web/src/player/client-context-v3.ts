@@ -168,7 +168,7 @@ export function buildClientCapabilitiesV3(
     videoDecode.push({ codec: "h264", bit_depths: high10 ? [8, 10] : [8], hardware: false });
   }
   // A device-wide ceiling would also limit native playback and remuxes.
-  // The engine independently checks the limit on every software route.
+  // original_http reports the software limit separately for mixed routes.
   const onlySoftwareHEVC =
     engine?.softwareHEVC &&
     ![probe.codecsVideo, probe.progressiveCodecsVideo, probe.mseCodecsVideo].some((codecs) =>
@@ -240,6 +240,17 @@ function engineOriginalOverrides(
       CLAIM_CLIENT_SELECTED_AUDIO_TRACK_V3,
       ...(probe.h264High10 && !engine.hdrVideoCodecs.includes("h264")
         ? ["native_only_h264_high10_v1"]
+        : []),
+      ...(engine.softwareHEVC
+        ? [
+            "software_hevc_1080p30_v1",
+            ...probe.codecsAudio
+              .filter((codec) => !engine.audioCodecs.includes(codec))
+              .map((codec) => `native_only_audio_${codec}_v1`),
+          ]
+        : []),
+      ...(engine.softwareHEVC && probe.codecsVideo.includes("hevc")
+        ? ["native_hevc_original_v1"]
         : []),
       ...(engine.hdr && (!probe.hdr || (probe.graphicsHDR && engine.hdrOutput))
         ? engine.hdrVideoCodecs.map((codec) =>

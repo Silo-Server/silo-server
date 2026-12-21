@@ -1,3 +1,4 @@
+import { SOFTWARE_HEVC_LIMITS } from "./codecs";
 import { planeBuffer } from "./planeCopy";
 import type { EnginePlaneFrame } from "./protocol";
 import type { EngineTransfer } from "./source";
@@ -24,6 +25,53 @@ export interface SoftwareHEVCDecoder {
 // The worker imports this module only for the software route. Reuse its heap
 // across seeks, each of which gets a fresh libavcodec decoder.
 let modulePromise: Promise<SiloHEVCModule> | undefined;
+
+/** Time spent submitting, decoding and copying. Reads and frame-credit
+ * waits are outside the sample. A new seek starts a fresh measurement. */
+export class HEVCDecodeBudget {
+  private lastPTS = -Infinity;
+  private windowStart = 0;
+  private count = 0;
+  private decodeMs = 0;
+  private msSincePicture = 0;
+  private warmed = false;
+  private slowWindows = 0;
+
+  get produced(): boolean {
+    return this.lastPTS !== -Infinity;
+  }
+
+  record(elapsed: number, pts?: number): void {
+    this.decodeMs += elapsed;
+    // Bound gaps between pictures independently of the 12-picture throughput window.
+    this.msSincePicture += elapsed;
+    if (this.msSincePicture > 1500) throw new Error("Software HEVC decoding is too slow.");
+    if (pts === undefined) return;
+    this.msSincePicture = 0;
+    if (!Number.isFinite(pts) || pts < this.lastPTS) {
+      throw new Error("Invalid HEVC presentation time.");
+    }
+    this.lastPTS = pts;
+    if (this.count === 0) this.windowStart = pts;
+    if (this.count === 12) {
+      // Ignore the initial timing sample while the decoder fills its reorder buffer.
+      const seconds = pts - this.windowStart;
+      this.slowWindows = this.warmed && this.decodeMs > seconds * 1000 ? this.slowWindows + 1 : 0;
+      this.warmed = true;
+      // Measure in presentation order. Allow 2 ms for Matroska rounding.
+      if (
+        seconds + 0.002 < this.count / SOFTWARE_HEVC_LIMITS.max_frame_rate ||
+        this.slowWindows >= 2
+      ) {
+        throw new Error("The HEVC frame rate exceeds the software decoder's budget.");
+      }
+      this.windowStart = pts;
+      this.count = 0;
+      this.decodeMs = 0;
+    }
+    this.count++;
+  }
+}
 
 export async function openSoftwareHEVC(config: SoftwareHEVCConfig): Promise<SoftwareHEVCDecoder> {
   const { description, width, height } = config;

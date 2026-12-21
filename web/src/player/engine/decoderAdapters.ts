@@ -266,22 +266,21 @@ export function matchVideoTrack(
     const sameSize =
       (width <= 0 || codedWidth === width) && (height <= 0 || codedHeight === height);
     if (count === 1 || sameSize) return "match";
-    // H.264 can code pairs of macroblock rows. HEVC uses blocks up to 64 pixels.
-    const block = codec === "h264" ? 32 : codec === "hevc" ? 64 : 0;
-    const fits = (visible: number, coded: number) =>
-      visible > 0 && coded >= visible && coded - visible < block;
-    return fits(width, codedWidth) && fits(height, codedHeight) ? "check-crop" : null;
   }
-  // The software decoder verifies the visible dimensions in FFmpeg.
+  // H.264 can code pairs of macroblock rows. HEVC uses blocks up to 64 pixels.
+  const block = codec === "h264" ? 32 : codec === "hevc" ? 64 : 0;
+  const fits = (visible: number, coded: number) =>
+    visible > 0 && coded >= visible && coded - visible < block;
+  if (!fits(width, codedWidth) || !fits(height, codedHeight)) return null;
+  if (!softwareHEVC) return "check-crop";
+
+  // FFmpeg verifies the exact visible size. The coded picture must still
+  // fit the module's allocation limits, including the final block of rows.
   const limits = SOFTWARE_HEVC_LIMITS;
-  const padded = height === 1080 && codedHeight === 1088;
   return codec === "hevc" &&
-    width > 0 &&
-    width === codedWidth &&
-    width <= limits.max_width &&
-    height > 0 &&
+    codedWidth <= limits.max_width &&
     height <= limits.max_height &&
-    (height === codedHeight || padded)
+    codedHeight <= Math.ceil(limits.max_height / block) * block
     ? "match"
     : null;
 }

@@ -1,0 +1,6 @@
+7138d28c96d9d3e3af4ee3d8cad72741f8ffb40da90c1112235dea3ecd3178a3  wasm/ffmpeg-8.1.3.tar.xz
+a2e1a4e6970ccf0d7633a68a41f012794f51e1b4920873d50714ddf947ab2062  wasm/build-decoder.sh
+fc9411333f4c1cab83dd7858bf14191fca2a460f93a27ffcbb7f04fb661374f5  wasm/hevc-decoder/build.sh
+45fa7291686fa3c00404e9b584fdb0e9aa131e7849deca80c4162fb81307aa27  wasm/hevc-decoder/bridge.c
+e4ed2b1b5ab1bb14e9cfc32429718efdfed385d252c343bdc1eff36b2c921afe  src/player/engine/wasm/silo-hevc-decoder.mjs
+dd2d8bf3f7be8a805c39dec4ef9be456d9fe770d96adfe0e462ef6300fc70ab0  src/player/engine/wasm/silo-hevc-decoder.wasm

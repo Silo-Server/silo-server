@@ -3,6 +3,8 @@ package playback
 import (
 	"slices"
 	"testing"
+
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 func TestPlanPlaybackV3WebHigh10UsesOnlyCapableDeliveries(t *testing.T) {
@@ -77,5 +79,51 @@ func TestPlanPlaybackV3DirectPlays4KWhen4KTranscodeDisabled(t *testing.T) {
 	})
 	if result.Plan == nil || result.Plan.Delivery != DeliveryOriginalHTTPV3 {
 		t.Fatalf("a directly playable 4K source was blocked by the transcode policy: %s", ExplainPlannerResultV3(result))
+	}
+}
+
+// The media element and the browser decoder share the original file's
+// capability lists. Neither can play every combination in their union.
+func TestPlanPlaybackV3WebHEVCOriginalUsesOneDecoder(t *testing.T) {
+	for _, tc := range []struct {
+		name, container, audio string
+		selected               int
+		hdr                    bool
+		want                   DeliveryV3
+		convert                bool
+	}{
+		{"native MP4", "mp4", "aac", 0, false, DeliveryOriginalHTTPV3, false},
+		{"engine-only container", "mkv", "aac", 0, false, DeliveryRemuxProgressiveV3, false},
+		{"engine-only audio", "mp4", "truehd", 0, false, DeliveryRemuxProgressiveV3, true},
+		{"alternate audio", "mp4", "aac", 1, false, DeliveryRemuxProgressiveV3, false},
+		{"presenter exceeds decoder", "mp4", "aac", 0, true, DeliveryRemuxProgressiveV3, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			file, req := declaredRemuxFixtureV3(models.AudioTrack{Codec: tc.audio, Channels: 2}, "aac", "hevc", "aac")
+			file.Container, file.FilePath = tc.container, "/media/movie."+tc.container
+			file.AudioTracks = append(file.AudioTracks, models.AudioTrack{Codec: "aac", Channels: 2})
+			req.Capabilities.Containers = []string{"mp4", "mkv"}
+			req.ClientPlaybackContext.Device.Platform = "web"
+			direct := DeliveryCapabilityV3{
+				Enabled: true, SupportedOnDevice: true, Containers: req.Capabilities.Containers,
+				VideoCodecs: []string{"hevc"}, AudioDecodeCodecs: req.Capabilities.CodecsAudio,
+				ValidatedClaims: []string{"software_hevc_1080p30_v1", "native_hevc_original_v1", ClaimClientSelectedAudioTrackV3},
+			}
+			if tc.hdr {
+				file.VideoTracks[0].VideoRange, file.VideoTracks[0].VideoRangeType = "HDR", "HDR10"
+				req.ClientPlaybackContext.Output.HDRDetails = &HDRCapabilitiesV3{HDR10: true}
+				direct.HDRDetails = &HDRCapabilitiesV3{}
+				direct.ValidatedClaims = append(direct.ValidatedClaims, "client_managed_dynamic_range_hevc_v1")
+			}
+			req.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3] = direct
+			result := PlanPlaybackV3(PlannerInputV3{
+				Request: req, RequestedFile: file, EffectiveFile: file, AudioTrackIndex: tc.selected,
+				Settings: PlannerSettingsV3{TranscodeEnabled: true}, Registry: testTransformationRegistryV3(),
+			})
+			if result.Plan == nil || result.Plan.Delivery != tc.want || result.TranscodeAudio != tc.convert ||
+				result.Plan.EffectiveRecipe.VideoCodec != "hevc" {
+				t.Fatalf("want %s with video copy and audio conversion %v, got %s", tc.want, tc.convert, ExplainPlannerResultV3(result))
+			}
+		})
 	}
 }
