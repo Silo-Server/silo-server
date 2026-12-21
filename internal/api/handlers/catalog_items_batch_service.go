@@ -8,6 +8,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 // CatalogItemsBatchMaxIDs bounds one POST /api/v2/catalog/items/batch read.
@@ -42,7 +43,7 @@ func (h *CatalogResourceHandler) ItemCardsBatch(ctx context.Context, v ItemViewe
 	if err != nil {
 		return CatalogItemsBatchResult{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to load catalog items")
 	}
-	userStates, err := h.batchResolveCardUserStates(ctx, v, details)
+	userStates, err := h.resolveBatchCardState(ctx, v, details)
 	if err != nil {
 		return CatalogItemsBatchResult{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to load catalog item state")
 	}
@@ -134,25 +135,54 @@ func (h *CatalogResourceHandler) loadBatchCards(ctx context.Context, v ItemViewe
 	return details, nil
 }
 
-func (h *CatalogResourceHandler) batchResolveCardUserStates(ctx context.Context, v ItemViewer, details map[string]*catalog.ItemDetail) (map[string]*itemUserStateResponse, error) {
-	if len(details) == 0 || h.items.storeProvider == nil {
+func (h *CatalogResourceHandler) resolveBatchCardState(ctx context.Context, v ItemViewer, details map[string]*catalog.ItemDetail) (map[string]*itemUserStateResponse, error) {
+	if len(details) == 0 {
 		return nil, nil
 	}
-	store, err := h.items.storeProvider.ForUser(ctx, v.accountID(ctx))
-	if err != nil {
-		return nil, err
-	}
-	if store == nil {
-		return nil, errors.New("catalog viewer store unavailable")
+	userID := v.accountID(ctx)
+	var store userstore.UserStore
+	if h.items.storeProvider != nil {
+		var err error
+		store, err = h.items.storeProvider.ForUser(ctx, userID)
+		if err != nil {
+			return nil, err
+		}
+		if store == nil {
+			return nil, errors.New("catalog viewer store unavailable")
+		}
 	}
 	mediaItems := make([]*models.MediaItem, 0, len(details))
+	var parents []catalog.PlayableTargetInput
 	for _, d := range details {
-		if d != nil {
-			mediaItems = append(mediaItems, &models.MediaItem{ContentID: d.ContentID, Type: d.Type})
+		if d == nil {
+			continue
+		}
+		mediaItems = append(mediaItems, &models.MediaItem{ContentID: d.ContentID, Type: d.Type})
+		if d.Type == itemTypeSeries || d.Type == itemTypeSeason {
+			parents = append(parents, catalog.PlayableTargetInput{
+				ContentID: d.ContentID, Type: d.Type, SeriesID: d.SeriesID, SeasonNumber: d.SeasonNumber,
+			})
+		}
+	}
+
+	// Series and seasons need the viewer's next playable episode. Resolve
+	// them together using the same store and access rules as the cards.
+	if len(parents) > 0 {
+		targets, err := h.items.playableTargets.ResolveTargets(ctx, catalog.PlayableTargetQuery{
+			UserID: userID, ProfileID: v.ProfileID, Access: v.Access, Items: parents, ProgressStore: store,
+		})
+		if err != nil {
+			return nil, err
+		}
+		for _, parent := range parents {
+			target := targets[parent.Key()]
+			d := details[parent.ContentID]
+			d.PlayContentID = target.ContentID
+			d.PlaySeasonNumber = target.SeasonNumber
 		}
 	}
 	return resolveItemUserStatesWithOptions(ctx, store, v.ProfileID, h.items.episodeRepo, mediaItems, itemUserStateOptions{
-		UserID:             v.accountID(ctx),
+		UserID:             userID,
 		EbookProgressStore: h.items.ebookProgressStore,
 	})
 }

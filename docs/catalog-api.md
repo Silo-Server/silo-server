@@ -1641,7 +1641,10 @@ Provenance does not depend on the viewer's spoiler preferences.
 unique catalog item cards in request order, supporting movies, series, seasons,
 episodes, audiobooks, ebooks, and manga. A `library_id` selects the presentation
 for titles in that library. Other accessible titles use their default presentation.
-Cards carry viewer `user_state`
+Series and season cards include `play_content_id` when the viewer can play an
+episode. The server uses the viewer's progress, library access and playback
+quality limit to select it. Episode cards include stored IMDb and TMDB ratings
+when available. Cards carry viewer `user_state`
 (`played`, `is_favorite`, `in_watchlist`, `not_interested`, and `watched_count`
 / `unplayed_count` on series and seasons) plus custom overlays. Any requested
 ID that does not exist or that the viewer cannot access is returned in

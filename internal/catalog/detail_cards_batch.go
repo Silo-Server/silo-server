@@ -374,6 +374,8 @@ func buildEpisodeCardDetail(ep *models.Episode, parent *models.MediaItem, art ba
 		PendingTranslationLanguage: ep.PendingTranslationLanguage,
 		Overview:                   ep.Overview,
 		Runtime:                    ep.Runtime,
+		RatingIMDB:                 ep.RatingIMDB,
+		RatingTMDB:                 ep.RatingTMDB,
 		AirDate:                    airDate,
 		SeriesID:                   parent.ContentID,
 		SeriesTitle:                parent.Title,
