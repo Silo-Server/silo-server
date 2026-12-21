@@ -15,11 +15,11 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode"
 
@@ -264,14 +264,54 @@ type nodeRoutingAssignmentSetter interface {
 // mirroring it onto the native session used by admin and session sync views.
 // Child HLS requests trust the durable compat marker, so its write is fatal;
 // the native mirror remains best-effort as it was before route markers existed.
-func (h *PlaybackHandler) recordNodeRoutingAssignment(ctx context.Context, playSessionID, sessionID string, assignment playback.NodeRoutingAssignment) error {
+func (h *PlaybackHandler) recordNodeRoutingAssignment(ctx context.Context, play *PlaybackSession, worker *compatWorkerRoute, assignment playback.NodeRoutingAssignment) error {
+	playSessionID, sessionID := play.ID, play.UpstreamSessionID
 	assignment.NetworkProvider = new(netaccess.PathFromContext(ctx).Provider)
 	if h.playbackStore != nil {
-		if err := h.playbackStore.Update(playSessionID, func(current *PlaybackSession) error {
-			committed := assignment
-			current.RoutingAssignment = &committed
+		if worker != nil && ctx.Err() != nil && play.RoutingAssignment != nil {
+			return errUpstreamReplaced
+		}
+		// A sibling can commit a route during the playlist read. The store
+		// may replay this write on a newer row, so each application records
+		// the assignment it actually replaces.
+		var previous atomic.Pointer[playback.NodeRoutingAssignment]
+		update := h.playbackStore.Update
+		if play.UpstreamPlayMethod == string(playback.PlayTranscode) {
+			update = h.publishMaster
+		}
+		err := update(playSessionID, func(current *PlaybackSession) error {
+			// The worker may have moved while this reader fetched the
+			// playlist. Compare against the row we are about to update.
+			if play.UpstreamPlayMethod == string(playback.PlayTranscode) && current.UpstreamSessionID != sessionID {
+				return errUpstreamReplaced
+			}
+			if worker != nil && !worker.matches(current, play) {
+				return errUpstreamReplaced
+			}
+			previous.Store(current.RoutingAssignment)
+			current.RoutingAssignment = &assignment
 			return nil
-		}); err != nil {
+		})
+		if err != nil {
+			// A failed durable write can already be visible in memory.
+			// Only restore this attempt, never a subsequent route change.
+			if play.UpstreamPlayMethod == string(playback.PlayTranscode) && !errors.Is(err, errUpstreamReplaced) && !errors.Is(err, ErrSessionNotFound) {
+				restoreErr := h.playbackStore.Update(playSessionID, func(current *PlaybackSession) error {
+					// The same route may have been written by another reader.
+					// Only undo this callback's assignment, including on replay.
+					if current.UpstreamSessionID != sessionID || current.RoutingAssignment != &assignment ||
+						worker != nil && !worker.matches(current, play) {
+						return errUpstreamReplaced
+					}
+					current.RoutingAssignment = previous.Load()
+					return nil
+				})
+				err = errors.Join(err, restoreErr)
+				if previous.Load() != nil {
+					// A failed reader cannot stop another reader's working route.
+					err = errors.Join(err, errUpstreamReplaced)
+				}
+			}
 			return fmt.Errorf("persist Jellyfin-compatible node route: %w", err)
 		}
 	}
@@ -456,6 +496,8 @@ type PlaybackHandler struct {
 	compatAudioRegistry      *playback.TransformationRegistryV3
 	compatAudioRegistryPath  string
 	compatAudioRegistryProbe func(context.Context, string, tonemap.Capabilities) (*playback.TransformationRegistryV3, error)
+	// compatMasterStarts tracks the pending master for each play and selection.
+	compatMasterStarts sync.Map
 	// compatLocalStarts maps each upstream ID to the first attempt of a
 	// local start until its owner publishes the winning recipe or fails.
 	compatLocalStarts sync.Map
@@ -525,6 +567,7 @@ func (h *PlaybackHandler) sourceThresholds(ctx context.Context, source *Playback
 var errTranscode4KDisallowed = errors.New("4k video transcode disallowed by server settings")
 var errHDRTranscodeUnsupported = errors.New("HDR video transcode requires an enabled validated tone-map executor")
 var errToneMapCapabilityUnavailable = errors.New("tone-map capability discovery is temporarily unavailable")
+var errRemoteAtCapacity = errors.New("transcode worker is at capacity")
 var errRemoteTranscodeStartFailed = errors.New("remote transcode start failed")
 var errRemoteSoftwareToneMapStartFailed = errors.New("remote software tone-map start failed")
 var errRemoteStartAdoptedLocal = errors.New("remote start superseded by local transcode")
@@ -1134,19 +1177,9 @@ func (h *PlaybackHandler) compatTranscodeEligibility(
 	}, nil
 }
 
-func (h *PlaybackHandler) resolveCompatHLSRouteWithPolicy(
-	ctx context.Context,
-	session *playback.Session,
-	file *models.MediaFile,
-	source PlaybackMediaSource,
-	requiredToneMapMode tonemap.Mode,
-	excludedNodes map[string]struct{},
-	excludedShapes map[string]struct{},
-	policy config.PlaybackRoutingPolicy,
-) (noderouting.Decision, error) {
-	return h.resolveCompatHLSRouteOnNodeWithPolicy(
-		ctx, session, file, source, requiredToneMapMode, "", excludedNodes, excludedShapes, policy,
-	)
+type compatWorkerRead struct {
+	play      *PlaybackSession
+	published bool
 }
 
 // resolveCompatHLSRouteOnNodeWithPolicy optionally pins worker execution to an
@@ -1161,6 +1194,7 @@ func (h *PlaybackHandler) resolveCompatHLSRouteOnNodeWithPolicy(
 	source PlaybackMediaSource,
 	requiredToneMapMode tonemap.Mode,
 	requiredTranscodeURL string,
+	reader compatWorkerRead,
 	excludedNodes map[string]struct{},
 	excludedShapes map[string]struct{},
 	policy config.PlaybackRoutingPolicy,
@@ -1177,6 +1211,10 @@ func (h *PlaybackHandler) resolveCompatHLSRouteOnNodeWithPolicy(
 	if err != nil {
 		return noderouting.Decision{}, err
 	}
+	// Reuse only a serving worker. Otherwise retain normal assignment
+	// and error handling for an unhealthy, missing or drained node.
+	request.ReadCurrentTranscode = reader.published && h.compatWorkerServing(request.CurrentTranscodeURL)
+	request.ExclusiveStart = reader.play != nil && !reader.play.TranscodeStarted
 	return noderouting.Resolve(noderouting.AdaptSessionPlanner(h.NodePlanner), request)
 }
 
@@ -1867,7 +1905,15 @@ func (h *PlaybackHandler) startRemoteTranscodeWithToneMapMode(
 	if h.playbackStore != nil {
 		expectedSourceAudioChannels := compatHLSRecipeSourceAudioChannels(source)
 		expectedAudioTrackIndex := compatAudioTrackIndexOrDefault(source)
-		if current, ok := h.playbackStore.Get(playSessionID); ok && current.TranscodeStarted && current.Recipe != nil && current.Recipe.TranscodeNodeURL != "" &&
+		current, ok := h.playbackStore.Get(playSessionID)
+		if ok {
+			selected := findMediaSource(current, source.ID)
+			if current.UpstreamSessionID != upstreamSessionID || selected != nil &&
+				!compatOptionalIntEqual(selected.SelectedAudioStreamIndex, source.SelectedAudioStreamIndex) {
+				return errUpstreamReplaced
+			}
+		}
+		if ok && current.TranscodeStarted && current.Recipe != nil && current.Recipe.TranscodeNodeURL != "" &&
 			current.Recipe.MediaFileID == source.FileID &&
 			compatRecipeTargetVideoMatchesSource(current.Recipe, source) &&
 			current.Recipe.SourceAudioChannels == expectedSourceAudioChannels &&
@@ -2096,6 +2142,7 @@ func (h *PlaybackHandler) startRemoteTranscodeWithToneMapMode(
 		reqBody.SourceGrant = grant
 	}
 
+	var atCapacity bool
 	dispatch := func(request transcodenode.TranscodeStartRequest) (transcodenode.TranscodeStartResponse, int, bool, error) {
 		body, err := json.Marshal(request)
 		if err != nil {
@@ -2128,7 +2175,8 @@ func (h *PlaybackHandler) startRemoteTranscodeWithToneMapMode(
 			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 			// The caller tries the next candidate on any refused start; a
 			// node at its own job cap is also held back from the next one.
-			if nodepool.RefusedAtCapacity(resp) {
+			atCapacity = nodepool.RefusedAtCapacity(resp)
+			if atCapacity {
 				nodepool.ReportAtCapacity(h.NodePlanner, transcodeNodeURL)
 			}
 			if request.ToneMapMode != "" {
@@ -2218,6 +2266,9 @@ func (h *PlaybackHandler) startRemoteTranscodeWithToneMapMode(
 			}
 		} else {
 			startErr = fmt.Errorf("remote transcode start rejected: status %d", status)
+		}
+		if atCapacity {
+			startErr = errors.Join(errRemoteAtCapacity, startErr)
 		}
 		if retryWithSoftware && initialValidationErr != nil && validationErr != nil {
 			validationErr = errors.Join(initialValidationErr, validationErr)
@@ -2355,6 +2406,15 @@ func (h *PlaybackHandler) startRemoteTranscodeWithToneMapMode(
 	}
 
 	if err := h.persistTranscodeRecipe(ctx, playSessionID, upstreamSessionID, opts); err != nil {
+		// A concurrent start on this node uses the same transport ID.
+		// An unconditional stop would also terminate that job.
+		if errors.Is(err, errUpstreamReplaced) {
+			current, ok := h.playbackStore.Get(playSessionID)
+			if ok && current.UpstreamSessionID == upstreamSessionID && current.TranscodeStarted &&
+				current.Recipe != nil && sameCompatNode(current.Recipe.TranscodeNodeURL, transcodeNodeURL) {
+				return err
+			}
+		}
 		// Roll back the already-started node ffmpeg so it isn't leaked.
 		h.tm.StopRemoteTranscode(upstreamSessionID, transcodeNodeURL)
 		return err
@@ -2436,6 +2496,7 @@ func (h *PlaybackHandler) persistTranscodeRecipe(
 	}
 
 	var previousRecipe *playback.RecipeCard
+	generation := uuidNewString()
 	previousTranscodeStarted := false
 	if previous, ok := h.playbackStore.Get(playSessionID); ok && previous != nil {
 		previousTranscodeStarted = previous.TranscodeStarted
@@ -2467,40 +2528,54 @@ func (h *PlaybackHandler) persistTranscodeRecipe(
 		}
 	}
 
-	if updateErr := h.playbackStore.Update(playSessionID, func(current *PlaybackSession) error {
+	// Roll back to the row this attempt replaced, including when a
+	// pending write replays against a newer row on another API server.
+	type priorRecipe struct {
+		generation string
+		started    bool
+		card       *playback.RecipeCard
+	}
+	claimID, _ := ctx.Value(masterClaimKey{}).(string)
+	var replaced atomic.Pointer[priorRecipe]
+	updateErr := h.publishMaster(playSessionID, func(current *PlaybackSession) error {
+		if current.Terminal || current.UpstreamSessionID != upstreamSessionID {
+			return errUpstreamReplaced
+		}
+		if recipe != nil {
+			if selected := mediaSourceByFileID(current, recipe.MediaFileID); selected != nil &&
+				compatAudioTrackIndexOrDefault(*selected) != recipe.AudioTrackIndex {
+				return errUpstreamReplaced
+			}
+		}
+		replaced.Store(&priorRecipe{current.WorkerGeneration, current.TranscodeStarted, current.Recipe})
+		if claimID != "" && (current.MasterClaim == nil || claimID != current.MasterClaim.ID) {
+			return errUpstreamReplaced
+		}
+		current.MasterClaim = nil
+		current.WorkerGeneration = generation
 		current.TranscodeStarted = true
 		current.Recipe = recipe
 		return nil
-	}); updateErr != nil {
-		var restoreErr error
-		if nodeRecipeCommitted || oldNodeRecipeRemoved {
-			restoreCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-			defer cancel()
-			if previousRecipe != nil && previousRecipe.TranscodeNodeURL != "" {
-				if err := h.RecipeNodeStore.Put(restoreCtx, upstreamSessionID, *previousRecipe); err != nil {
-					restoreErr = fmt.Errorf("restore prior node transcode recipe: %w", err)
-				}
-			} else {
-				if err := h.RecipeNodeStore.Delete(restoreCtx, upstreamSessionID); err != nil {
-					restoreErr = fmt.Errorf("remove uncommitted node transcode recipe: %w", err)
-				}
-			}
-		}
-		// Durable stores can surface a DB failure after updating their live
-		// cache. Compensate only the exact candidate this call published so a
-		// concurrent newer recipe remains authoritative.
+	})
+	if updateErr != nil {
 		compatRestoreErr := h.playbackStore.Update(playSessionID, func(current *PlaybackSession) error {
-			if current.TranscodeStarted && reflect.DeepEqual(current.Recipe, recipe) {
-				current.TranscodeStarted = previousTranscodeStarted
-				current.Recipe = previousRecipe
+			prior := replaced.Load()
+			if prior == nil || current.UpstreamSessionID != upstreamSessionID || !current.TranscodeStarted || current.Recipe != recipe {
+				return errUpstreamReplaced
 			}
+			current.TranscodeStarted, current.Recipe = prior.started, prior.card
+			current.WorkerGeneration = prior.generation
 			return nil
 		})
-		updateErr = fmt.Errorf("update playback session: %w", updateErr)
-		if restoreErr != nil || compatRestoreErr != nil {
-			return errors.Join(updateErr, restoreErr, compatRestoreErr)
+		if prior := replaced.Load(); prior != nil && prior.started && !previousTranscodeStarted {
+			updateErr = errors.Join(updateErr, errUpstreamReplaced)
 		}
-		return updateErr
+		var restoreErr error
+		if nodeRecipeCommitted || oldNodeRecipeRemoved {
+			restoreErr = h.restoreCompatNodeRecipe(playSessionID, upstreamSessionID, recipe)
+		}
+		updateErr = fmt.Errorf("update playback session: %w", updateErr)
+		return errors.Join(updateErr, restoreErr, compatRestoreErr)
 	}
 	if remoteToLocal {
 		// Stop the replaced node job only once the local recipe has committed.
@@ -2508,6 +2583,25 @@ func (h *PlaybackHandler) persistTranscodeRecipe(
 		// rollback that restored the remote recipe could not resume it; leaving
 		// the job running until here keeps that rollback playable.
 		h.tm.StopRemoteTranscode(upstreamSessionID, previousRecipe.TranscodeNodeURL)
+	}
+	return nil
+}
+
+// A different request may already have replaced the failed recipe. Restore
+// the recipe that won the durable update.
+func (h *PlaybackHandler) restoreCompatNodeRecipe(playSessionID, upstreamSessionID string, failed *playback.RecipeCard) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	current, ok := h.playbackStore.Get(playSessionID)
+	if ok && current.UpstreamSessionID == upstreamSessionID && current.TranscodeStarted &&
+		current.Recipe != nil && current.Recipe != failed && current.Recipe.TranscodeNodeURL != "" {
+		if err := h.RecipeNodeStore.Put(ctx, upstreamSessionID, *current.Recipe); err != nil {
+			return fmt.Errorf("restore prior node transcode recipe: %w", err)
+		}
+		return nil
+	}
+	if err := h.RecipeNodeStore.Delete(ctx, upstreamSessionID); err != nil {
+		return fmt.Errorf("remove uncommitted node transcode recipe: %w", err)
 	}
 	return nil
 }

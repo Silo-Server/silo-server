@@ -306,8 +306,9 @@ func (h *PlaybackHandler) commitCompatTranscodeMove(
 	// again from the new executor's configuration and capabilities.
 	next.HWAccel, next.EncoderHWAccel, next.HWDevice, next.ToneMapFilter = "", "", "", ""
 
-	if err := h.playbackStore.Update(playSessionID, func(current *PlaybackSession) error {
-		if current.Terminal || current.Recipe == nil || !sameCompatNode(current.Recipe.TranscodeNodeURL, deadNodeURL) {
+	if err := h.publishMaster(playSessionID, func(current *PlaybackSession) error {
+		if current.Terminal || current.UpstreamSessionID != upstreamSessionID || current.WorkerGeneration != playSession.WorkerGeneration ||
+			current.Recipe == nil || !sameCompatNode(current.Recipe.TranscodeNodeURL, deadNodeURL) {
 			return errCompatMoveNoSession
 		}
 		recipe := next
@@ -321,7 +322,7 @@ func (h *PlaybackHandler) commitCompatTranscodeMove(
 			// now holds its row; relay to where it moved the transport, with
 			// this server's upstream session following it there.
 			winner, ok := h.playbackStore.Get(playSessionID)
-			if !ok || winner.Terminal || winner.Recipe == nil || winner.RoutingAssignment == nil ||
+			if !ok || winner.Terminal || winner.UpstreamSessionID != upstreamSessionID || winner.Recipe == nil || winner.RoutingAssignment == nil ||
 				sameCompatNode(winner.Recipe.TranscodeNodeURL, deadNodeURL) {
 				return "", errCompatMoveNoSession
 			}
@@ -333,6 +334,13 @@ func (h *PlaybackHandler) commitCompatTranscodeMove(
 	}
 	if err := h.writeMovedNodeRecipe(ctx, upstreamSessionID, nodeURL, next); err != nil {
 		return "", errors.Join(err, h.undoCompatTranscodeMove(playSessionID, previous, next, previousAssignment))
+	}
+	// A stop on another API can delete the node record between the
+	// durable move and the node record write. Remove that late record.
+	if nodeURL != "" {
+		if current, ok := h.playbackStore.GetFinalizable(playSessionID, playSession.CompatToken); !ok || current.Terminal || current.UpstreamSessionID != upstreamSessionID {
+			return "", errors.Join(errCompatMoveNoSession, h.writeMovedNodeRecipe(ctx, upstreamSessionID, "", next))
+		}
 	}
 	h.recordCompatMoveOnUpstream(ctx, upstreamSessionID, nodeURL, assignment)
 	h.retireCompatTranscodeOnDeadNode(ctx, upstreamSessionID, deadNodeURL)

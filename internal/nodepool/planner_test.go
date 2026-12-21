@@ -41,6 +41,64 @@ func transcodeNode(id int, url string, group *string, activeJobs int) *Node {
 	return &Node{ID: id, Name: url, Type: NodeTypeTranscode, URL: url, Enabled: true, Healthy: true, Group: group, ActiveJobs: activeJobs}
 }
 
+// Two canceled readers can release their proxy holds in either order.
+// The worker must remain charged until its first health report.
+func TestPlaylistReadersKeepTheWorkerReservation(t *testing.T) {
+	worker := transcodeNode(1, "http://worker", nil, 0)
+	proxy := proxyNode(2, "http://proxy", nil)
+	worker.MaxJobs, proxy.MaxJobs = new(1), new(1)
+	f := newFixture([]*Node{proxy}, []*Node{worker})
+	start := RouteRequest{SessionID: "stream", NeedsTranscode: true, ExclusiveStart: true}
+	if f.planner.PlanRoute(start).TranscodeNode == nil || !f.planner.PlanRoute(start).StartInProgress {
+		t.Fatal("a second start replaced the first reservation")
+	}
+	read := RouteRequest{SessionID: start.SessionID, CurrentTranscodeURL: worker.URL,
+		ReadCurrentTranscode: true, NeedsTranscode: true, NeedsProxy: true}
+	first, second := f.planner.PlanRoute(read), f.planner.PlanRoute(read)
+	if !first.ReusesTranscode || first.ProxyNode == nil || !second.ReusesTranscode || second.ProxyNode == nil {
+		t.Fatal("could not read the running job through its proxy")
+	}
+	other := RouteRequest{SessionID: "other", NeedsProxy: true}
+	f.planner.ReleaseReservationProxy(other.SessionID, second.Reservation)
+	if f.planner.PlanRoute(other).ProxyNode != nil {
+		t.Fatal("a different session released the reader's proxy")
+	}
+	// An API relay can finish while both redirects are still pending.
+	read.NeedsProxy = false
+	relay := f.planner.PlanRoute(read)
+	f.planner.CommitReservationEgress(read.SessionID, relay.Reservation, false)
+	f.planner.ReleaseReservation(read.SessionID, first.Reservation)
+	if !relay.ReusesTranscode || f.planner.PlanRoute(other).ProxyNode != nil {
+		t.Fatal("API delivery released the pending redirect")
+	}
+	f.planner.ReleaseReservation(read.SessionID, second.Reservation)
+	if f.planner.PlanRoute(other).ProxyNode == nil {
+		t.Fatal("canceling both readers kept a proxy reservation")
+	}
+	if f.planner.PlanRoute(RouteRequest{SessionID: "new", NeedsTranscode: true}).TranscodeNode != nil {
+		t.Fatal("canceling readers freed the writer's only slot")
+	}
+
+	// A redirect can commit while the relay discovers the worker has
+	// failed. The failed job's reservation must not block a new start.
+	read.NeedsProxy = true
+	f.planner.ReleaseSession(other.SessionID)
+	redirect := f.planner.PlanRoute(read)
+	if redirect.ProxyNode == nil {
+		t.Fatal("no proxy for overlapping redirect")
+	}
+	f.planner.CommitReservationEgress(read.SessionID, redirect.Reservation, true)
+	f.planner.ReleaseReservation(read.SessionID, relay.Reservation)
+	if f.planner.PlanRoute(start).TranscodeNode == nil {
+		t.Fatal("a proxy read kept the failed worker reserved")
+	}
+	// Same worker, session, and clock tick, but a different job.
+	f.planner.ReleaseReservation(read.SessionID, relay.Reservation)
+	if !f.planner.PlanRoute(start).StartInProgress {
+		t.Fatal("late completion released a replacement job")
+	}
+}
+
 func TestPlanTranscodeSessionWithLocalEgressDoesNotUseProxyCapacity(t *testing.T) {
 	group := strPtr("rack-a")
 	proxy := proxyNode(1, "http://proxy-a", group)
@@ -429,6 +487,21 @@ func TestPlanRouteUnreachableNodeDegradesItsGroup(t *testing.T) {
 	})
 	if plan.TranscodeNode != nil || plan.ProxyNode != nil {
 		t.Fatalf("plan = %+v / %+v, want no proxy route for rack-a without its proxy", plan.TranscodeNode, plan.ProxyNode)
+	}
+
+	// The worker's own proxy is healthy but unreachable on this client's
+	// network. A filter must not turn rack-a into a group with no proxies.
+	req := RouteRequest{
+		SessionID: "filtered", CurrentTranscodeURL: "http://tc-a",
+		NeedsTranscode: true, NeedsProxy: true,
+		ProxyEligible: func(n *Node) bool { return n.URL != "http://proxy-a" },
+	}
+	if route := g.planner.PlanRoute(req); route.ProxyNode != nil || route.TranscodeNode != nil {
+		t.Error("new playback crossed groups after proxy filtering")
+	}
+	req.ReadCurrentTranscode = true
+	if route := g.planner.PlanRoute(req); route.ProxyNode != nil || route.TranscodeNode != nil {
+		t.Error("playlist read crossed groups after proxy filtering")
 	}
 
 	// An unreachable transcode node degrades its group on the API-egress route too.

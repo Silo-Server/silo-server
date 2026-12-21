@@ -1874,7 +1874,7 @@ func TestTeardownStillCleansLocalPlaybackAfterAnotherCallerClaimsStop(t *testing
 		t.Fatal("failed to simulate a competing terminal delivery claim")
 	}
 
-	h.teardownPlaySession(context.Background(), candidate, nil, nil)
+	h.teardownPlaySession(context.Background(), candidate)
 
 	if _, err := mgr.GetSession("upstream-1"); err == nil {
 		t.Fatal("local upstream session was not cleaned up after losing the terminal claim")
