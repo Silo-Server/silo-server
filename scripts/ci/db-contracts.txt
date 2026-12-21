@@ -1722,7 +1722,9 @@
 ./internal/playback/remote TestGroupFollowsAnEpisodeChangeDB
 ./internal/playback/remote TestGroupSettlesOnOneEpisodeDB
 ./internal/playback/remote TestGroupSurvivesAPlayerChangeDB
-./internal/playback/remote TestHistoryFollowsTheLeadingTVDB
+./internal/playback/remote TestTVLeadsOnceItHasCaughtUpDB
+./internal/playback/remote TestScreenRemovedWhileLoadingStopsDB
+./internal/playback/remote TestSourceChangesVersionBeforeATVAnswersDB
 ./internal/playback/remote TestSecondEpisodeOfAFileCanMoveDB
 ./internal/playback/remote TestMoveRecoversWithoutAnAnswerDB
 ./internal/playback/remote TestReplacedSessionDoesNotCountDB

@@ -22,12 +22,19 @@ func (r *room) history(ctx context.Context, tx pgx.Tx, a Actor) error {
 			if !ok {
 				continue
 			}
+			// The screen can replace its player before it answers. Nobody
+			// asked the new one to stop.
+			asked := cmd.SessionID == d.SessionID
 			switch cmd.Action {
 			case commandYield:
 				// Giving way to the next episode finishes this one.
-				out.Yielding = op.Request.Action == actionMove
+				out.Yielding = asked && op.Request.Action == actionMove
 			case commandStop:
-				out.Finishing = op.Request.Action == actionStopAll && out.Writer
+				if d.Unconfirmed {
+					// It never showed a frame. The others finish the viewing.
+					out.SessionID = ""
+				}
+				out.Finishing = asked && op.Request.Action == actionStopAll && out.Writer
 			case commandStart, commandRestore:
 				starts = append(starts, remotehistory.Start{AttemptID: cmd.PlaybackAttemptID, SourceSessionID: op.Request.SessionID})
 			}

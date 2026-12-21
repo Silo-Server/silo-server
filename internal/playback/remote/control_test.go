@@ -373,7 +373,7 @@ func TestFirstFrameAfterSourceDepartureSettlesAsStandalone(t *testing.T) {
 		t.Fatal(err)
 	}
 	start := r.snapshot("bed", 120).Commands[0]
-	r.detach(r.Devices["office"])
+	r.detach(r.Devices["office"], 125)
 	if err := r.respond("bed", response(start, resultStarted), "second", 130); err != nil {
 		t.Fatal(err)
 	}

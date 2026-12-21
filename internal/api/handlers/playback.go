@@ -1739,7 +1739,7 @@ func (h *PlaybackHandler) scrobbleAbortedSession(ctx context.Context, session *p
 		return
 	}
 	owner, err := h.playbackHistory(ctx, session)
-	if err != nil || !owner.Writer || owner.Checkpoint {
+	if err != nil || (!owner.Writer && !owner.LastFollower) || owner.Checkpoint {
 		return
 	}
 	event := h.scrobbleEventForSession(ctx, session, targetID, float64(file.Duration), session.Position)

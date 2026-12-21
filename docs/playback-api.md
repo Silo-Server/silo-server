@@ -163,9 +163,23 @@ A TV that sends `direct_start` in `features` with every sync gets no offer
 for an `add`. Its first command is the `start`, and it answers `declined` if
 it cannot play now. Phones always get the offer.
 
-A TV leads whenever the group has one, because a phone can change its speed
-by amounts nobody hears and most TVs cannot. A device can become leader or
-follower with any snapshot.
+Follow the device the snapshot marks as `leader`. A device can become leader
+or follower with any snapshot. The server prefers a TV, because a phone can
+change its speed by amounts nobody hears and most TVs cannot. A TV takes over
+from a phone once it plays the same title within two seconds of it, so report
+the real position after every correction.
+
+A `remove` or `stop_all` can arrive while a screen is still starting. If the
+screen has not taken its stream, its `start` disappears and it must not play.
+If it has, the `start` is replaced by a `stop` for the session it just
+created. It stops that player and answers `ended`, even though it never
+answered `started`, or `failed` if its player never opened. A late `started`
+gets a 404. Sync and follow the snapshot.
+
+A screen that has not answered its `stop` does not hold up shared controls or
+Stop Everywhere for the others.
+
+A group holds 16 screens, including those still joining.
 
 An `add` completes when at least one screen starts. `skipped` names the
 screens that declined, did not answer or failed. A `move` that does not

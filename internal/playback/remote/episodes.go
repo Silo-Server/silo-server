@@ -29,7 +29,7 @@ func (r *room) leave(d *device, now int64) {
 			r.Devices[id].Was = was
 		}
 	}
-	r.detach(d)
+	r.detach(d, now)
 }
 
 // resume puts a screen that starts another session back in the group it
@@ -81,7 +81,7 @@ func (r *room) follow(d *device, was membership, now int64) {
 	for id, peer := range r.Devices {
 		member := peer.GroupID == was.GroupID || peer.Was != nil && peer.Was.GroupID == was.GroupID && peer.Was.Until > now
 		cmd, busy := op.Commands[id]
-		if id == d.ID || !member && !busy || peer.Until <= now {
+		if id == d.ID || !member && !busy || peer.Until <= now || r.outstanding(id) == commandStop {
 			continue
 		}
 		op.Members = append(op.Members, id)
@@ -92,9 +92,9 @@ func (r *room) follow(d *device, was membership, now int64) {
 		case peer.SessionID == "":
 			// It is loading an episode too, or its viewer left.
 		case peer.ContentID == d.ContentID:
-			r.regroup(op.Group, d, peer)
+			r.regroup(op.Group, d, peer, now)
 		default:
-			r.regroup(op.Group, d, peer)
+			r.regroup(op.Group, d, peer, now)
 			r.release(id, op, now)
 			if !busy {
 				r.issue(op, commandYield, id, now)
@@ -107,12 +107,13 @@ func (r *room) follow(d *device, was membership, now int64) {
 func (r *room) arrive(op *operation, lead, d *device, now int64) {
 	if lead.ContentID != d.ContentID {
 		// Shuffle can pick a different episode on each screen.
-		r.regroup(op.Group, lead, d)
+		r.regroup(op.Group, lead, d, now)
+		r.release(d.ID, op, now)
 		r.issue(op, commandYield, d.ID, now)
 		return
 	}
 	delete(op.Commands, d.ID)
-	if r.join(op, d) {
+	if r.join(op, d, now) {
 		op.Joined++
 	}
 	op.settle(now)
@@ -127,7 +128,7 @@ func (r *room) advancing(group string) *operation {
 	return nil
 }
 
-func (r *room) regroup(group string, lead, d *device) {
+func (r *room) regroup(group string, lead, d *device, now int64) {
 	for _, other := range r.Devices {
 		if other.GroupID == group {
 			other.Leader = false
@@ -135,7 +136,7 @@ func (r *room) regroup(group string, lead, d *device) {
 	}
 	lead.GroupID, lead.Leader = group, true
 	d.GroupID = group
-	r.preferTV(group)
+	r.preferTV(group, now)
 }
 
 // rejoin returns a screen whose player restarted on the same title. It
@@ -152,7 +153,7 @@ func (r *room) rejoin(d *device, was membership, now int64) {
 		}
 	}
 	if lead != nil {
-		r.regroup(was.GroupID, lead, d)
+		r.regroup(was.GroupID, lead, d, now)
 	}
 }
 

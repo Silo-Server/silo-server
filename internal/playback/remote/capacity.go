@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -250,21 +252,58 @@ func (op *operation) fits(ctx context.Context, tx pgx.Tx, user int, limits playb
 // so either the attempt is still unclaimed and can be withdrawn, or the
 // receiving player has to stop it before another screen may resume.
 func canAbandon(ctx context.Context, tx pgx.Tx, a Actor, cmd RemoteCommand) error {
-	if err := lockAccount(ctx, tx, a.UserID); err != nil {
-		return err
-	}
-	var busy bool
-	err := tx.QueryRow(ctx, `SELECT EXISTS (
-	SELECT FROM playback_remote_capacity c
-	LEFT JOIN playback_v3_attempts p ON p.playback_attempt_id=c.attempt_id
-	WHERE c.attempt_id=$1 AND c.user_id=$2 AND c.profile_id=$3
-	AND c.session_id IS NOT NULL AND p.stopped_at IS NULL
-	AND (p.playback_attempt_id IS NULL OR p.session_id IS NOT NULL))`, cmd.PlaybackAttemptID, a.UserID, a.ProfileID).Scan(&busy)
-	if err != nil {
-		return err
-	}
-	if busy {
+	claimed, err := claimedAttempts(ctx, tx, a, cmd.PlaybackAttemptID)
+	if err == nil && len(claimed) > 0 {
 		return ErrConflict
 	}
-	return nil
+	return err
+}
+
+// claimedAttempts returns the session of each attempt that took its stream
+// and has not stopped.
+func claimedAttempts(ctx context.Context, tx pgx.Tx, a Actor, attempts ...string) (map[string]string, error) {
+	if err := lockAccount(ctx, tx, a.UserID); err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, `SELECT c.attempt_id,c.session_id::text FROM playback_remote_capacity c
+	LEFT JOIN playback_v3_attempts p ON p.playback_attempt_id=c.attempt_id
+	WHERE c.attempt_id=ANY($1) AND c.user_id=$2 AND c.profile_id=$3
+	AND c.session_id IS NOT NULL AND p.stopped_at IS NULL
+	AND (p.playback_attempt_id IS NULL OR p.session_id IS NOT NULL)`, attempts, a.UserID, a.ProfileID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	claimed := make(map[string]string)
+	for rows.Next() {
+		var attempt, session string
+		if err := rows.Scan(&attempt, &session); err != nil {
+			return nil, err
+		}
+		claimed[attempt] = session
+	}
+	return claimed, rows.Err()
+}
+
+// findAdmitted looks up which screens with an unanswered start already took
+// their stream. The account lock keeps the others from taking it until this
+// request has withdrawn their reservations.
+func (r *room) findAdmitted(ctx context.Context, tx pgx.Tx, a Actor) error {
+	screens := make(map[string]string)
+	for _, op := range r.Operations {
+		for id, cmd := range op.Commands {
+			if cmd.PlaybackAttemptID != "" {
+				screens[cmd.PlaybackAttemptID] = id
+			}
+		}
+	}
+	if len(screens) == 0 {
+		return nil
+	}
+	claimed, err := claimedAttempts(ctx, tx, a, slices.Collect(maps.Keys(screens))...)
+	r.admitted = make(map[string]string, len(claimed))
+	for attempt, session := range claimed {
+		r.admitted[screens[attempt]] = session
+	}
+	return err
 }

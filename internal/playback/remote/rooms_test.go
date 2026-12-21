@@ -2,7 +2,9 @@ package remote
 
 import (
 	"errors"
+	"math"
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/google/uuid"
@@ -135,4 +137,175 @@ func TestTVCanRefuseADirectStart(t *testing.T) {
 		t.Fatalf("refusal lost: %+v", state)
 	}
 	r.group("den", "phone")
+}
+
+// Both adds pass the limit on their own.
+func TestGroupLimitCountsScreensStillJoining(t *testing.T) {
+	r := newRooms(t)
+	for n := range maxScreens - 2 {
+		id := "wall" + strconv.Itoa(n)
+		r.Devices[id] = &device{RemoteDevice: RemoteDevice{ID: id, GroupID: "watching", RemotePlayback: RemotePlayback{SessionID: id, ContentID: "film"}}, Until: 1 << 40}
+	}
+	r.Devices["phone"].GroupID = "watching"
+	r.must(r.ask(actionAdd, "phone", "bed"))
+	if err := r.ask(actionAdd, "phone", "den"); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("group outgrew its limit: %v", err)
+	}
+}
+
+func TestLateScreenDoesNotJoinAnotherEpisode(t *testing.T) {
+	r := newRooms(t)
+	r.must(r.ask(actionAdd, "phone", "bed"))
+	r.answer("bed", commandStart, resultStarted)
+	r.must(r.ask(actionAdd, "phone", "den"))
+	bed := r.Devices["bed"]
+	r.leave(bed, r.now)
+	was := *bed.Was
+	bed.RemotePlayback = RemotePlayback{SessionID: "bed-2", FileID: "2", ContentID: "sequel"}
+	r.follow(bed, was, r.now)
+	r.answer("phone", commandYield, resultEnded)
+	r.answer("den", commandStart, resultStarted)
+	if den := r.Devices["den"]; den.SessionID == "" || den.GroupID != "" {
+		t.Fatalf("grouped with a screen playing something else: %+v", den.RemoteDevice)
+	}
+}
+
+// A control that waits for a slow leader takes effect on the others first.
+func TestWaitingControlKeepsUpWithTheGroup(t *testing.T) {
+	r := newRooms(t)
+	r.must(r.ask(actionAdd, "phone", "bed"))
+	r.answer("bed", commandStart, resultStarted)
+	r.must(r.ask(actionPlay, "bed"))
+	r.now = 10_000
+	r.must(r.operate("phone", OperationRequest{ID: uuid.NewString(), Action: actionSeek, SourceID: "bed", SessionID: "bed", Position: new(300.0)}, r.now))
+	devices := r.snapshot("phone", 13_500).Devices
+	if lead := devices[slices.IndexFunc(devices, func(d RemoteDevice) bool { return d.ID == "bed" })]; lead.Position != 303 {
+		t.Errorf("followers are corrected back to %v", lead.Position)
+	}
+	r.now = 13_900
+	r.answer("bed", actionPlay, resultApplied)
+	if cmds := r.snapshot("bed", r.now).Commands; len(cmds) != 1 || cmds[0].Position != 304 {
+		t.Errorf("the leader would seek behind the group: %+v", cmds)
+	}
+}
+
+func TestShuffledEpisodeDropsTheOldControl(t *testing.T) {
+	r := newRooms(t)
+	r.must(r.ask(actionAdd, "phone", "bed", "den"))
+	r.answer("bed", commandStart, resultStarted)
+	r.answer("den", commandStart, resultStarted)
+	r.must(r.ask(actionPause, "bed"))
+	for _, id := range []string{"bed", "den"} {
+		r.leave(r.Devices[id], r.now)
+	}
+	for n, id := range []string{"bed", "den"} {
+		d := r.Devices[id]
+		was := *d.Was
+		d.Was = nil
+		d.RemotePlayback = RemotePlayback{SessionID: id + "-2", ContentID: "episode " + strconv.Itoa(n)}
+		r.follow(d, was, r.now)
+	}
+	if cmds := r.snapshot("den", r.now).Commands; len(cmds) != 1 || cmds[0].Action != commandYield {
+		t.Fatalf("still owes a control for the last episode: %+v", cmds)
+	}
+}
+
+func (r *rooms) join(ids ...string) {
+	r.Helper()
+	r.must(r.ask(actionAdd, "phone", ids...))
+	for _, id := range ids {
+		r.answer(id, commandStart, resultStarted)
+	}
+}
+
+func TestStopEverywhereReachesScreensThatLostTheirSource(t *testing.T) {
+	r := newRooms(t)
+	r.must(r.ask(actionAdd, "phone", "bed"))
+	r.must(r.ask(actionAdd, "phone", "den"))
+	r.answer("bed", commandStart, resultStarted)
+	r.must(r.ask(actionRemove, "phone", "phone"))
+	r.answer("phone", commandStop, resultEnded)
+	r.must(r.ask(actionStopAll, "bed"))
+	if cmds := r.snapshot("den", r.now).Commands; len(cmds) != 0 {
+		t.Fatalf("would play on alone: %+v", cmds)
+	}
+}
+
+// A TV that ignores its stop, asleep or still loading, holds up nobody else.
+func TestUnansweredStopDoesNotLockTheOthers(t *testing.T) {
+	r := newRooms(t)
+	r.join("den")
+	r.must(r.ask(actionAdd, "phone", "bed"))
+	r.admitted = map[string]string{"bed": "loading"}
+	r.must(r.ask(actionRemove, "phone", "bed"))
+	r.admitted = nil
+	if stop := r.snapshot("bed", r.now).Commands; len(stop) != 1 || stop[0].SessionID != "loading" {
+		t.Fatalf("bed plays on: %+v", stop)
+	}
+	r.now += leaseMS
+	if r.Devices["bed"].Until < r.now {
+		t.Error("the stop outlives the screen's place in the roster")
+	}
+	r.must(r.ask(actionPause, "phone"))
+	for _, id := range []string{"den", "phone"} {
+		r.answer(id, actionPause, resultApplied)
+	}
+	r.must(r.ask(actionRemove, "phone", "den"))
+	r.must(r.ask(actionStopAll, "phone"))
+	r.answer("phone", commandStop, resultEnded)
+	r.answer("den", commandStop, resultEnded)
+	r.Devices["phone"].RemotePlayback = RemotePlayback{SessionID: "phone-2", ContentID: "sequel"}
+	r.must(r.ask(actionAdd, "phone", "den"))
+	if err := r.ask(actionAdd, "phone", "bed"); !errors.Is(err, ErrConflict) {
+		t.Errorf("a screen still stopping was asked to start: %v", err)
+	}
+}
+
+// The last thing the viewer asked for wins on a slow screen too.
+func TestSlowScreenEndsUpWithTheLatestControls(t *testing.T) {
+	seek := func(r *rooms, position float64) {
+		r.now += 100
+		r.must(r.operate("phone", OperationRequest{ID: uuid.NewString(), Action: actionSeek, SourceID: "bed", SessionID: "bed", Position: &position}, r.now))
+	}
+	for name, steps := range map[string]func(*rooms){
+		"pause after seek": func(r *rooms) { r.must(r.ask(actionPlay, "bed")); seek(r, 300); r.must(r.ask(actionPause, "bed")) },
+		"seek after pause": func(r *rooms) { seek(r, 20); r.must(r.ask(actionPause, "bed")); seek(r, 300) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRooms(t)
+			r.T = t
+			r.join("bed")
+			steps(r)
+			for range 3 {
+				if cmds := r.snapshot("bed", r.now).Commands; len(cmds) > 0 {
+					r.answer("bed", cmds[0].Action, resultApplied)
+				}
+			}
+			if bed := r.Devices["bed"]; !bed.Paused || math.Abs(bed.Position-300) > 2 {
+				t.Errorf("ended up at %v, paused %v", bed.Position, bed.Paused)
+			}
+		})
+	}
+}
+
+func TestScreenAddedAgainOwesNothing(t *testing.T) {
+	r := newRooms(t)
+	r.join("bed", "den")
+	r.must(r.ask(actionPause, "phone"))
+	r.leave(r.Devices["bed"], r.now)
+	r.must(r.ask(actionAdd, "phone", "bed"))
+	r.answer("bed", commandStart, resultStarted)
+}
+
+func TestRemovedScreenDoesNotOpenTheNextEpisode(t *testing.T) {
+	r := newRooms(t)
+	r.join("bed", "den")
+	r.must(r.ask(actionRemove, "phone", "bed"))
+	phone := r.Devices["phone"]
+	r.leave(phone, r.now)
+	was := *phone.Was
+	phone.RemotePlayback = RemotePlayback{SessionID: "phone-2", ContentID: "sequel"}
+	r.follow(phone, was, r.now)
+	r.answer("bed", commandStop, resultEnded)
+	r.answer("den", commandYield, resultEnded)
 }

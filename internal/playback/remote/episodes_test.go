@@ -239,7 +239,9 @@ func TestGroupSettlesOnOneEpisodeDB(t *testing.T) {
 		f, lead, bed := groupOfTwo(t)
 		lead.stop()
 		lead.play(1, uuid.NewString(), 0)
-		bed.obey(commandYield)
+		if yield := bed.obey(commandYield); yield.ExpiresAtMS-yield.ExecuteAtMS != commandMS-transportLeadMS {
+			t.Errorf("waits for the end of an episode it has just begun: %+v", yield)
+		}
 		first := bed.snap.Commands[0]
 		lead.stop()
 		lead.play(2, uuid.NewString(), 0)
@@ -288,14 +290,20 @@ func TestGroupSettlesOnOneEpisodeDB(t *testing.T) {
 	})
 }
 
+// version adds another file of the same episode.
+func (f *seriesFixture) version(episode int) (id int) {
+	f.t.Helper()
+	if err := f.pool.QueryRow(f.t.Context(), `INSERT INTO media_files(content_id,episode_id,media_folder_id,file_path,duration)
+		SELECT content_id,episode_id,media_folder_id,file_path||'.720p',duration FROM media_files WHERE id=$1 RETURNING id`, f.files[episode]).Scan(&id); err != nil {
+		f.t.Fatal(err)
+	}
+	return id
+}
+
 func TestGroupSurvivesAPlayerChangeDB(t *testing.T) {
 	t.Run("quality change plays another version", func(t *testing.T) {
 		f, lead, bed := groupOfTwo(t)
-		var other int
-		if err := f.pool.QueryRow(t.Context(), `INSERT INTO media_files(content_id,episode_id,media_folder_id,file_path,duration)
-			SELECT content_id,episode_id,media_folder_id,file_path||'.720p',duration FROM media_files WHERE id=$1 RETURNING id`, f.files[0]).Scan(&other); err != nil {
-			t.Fatal(err)
-		}
+		other := f.version(0)
 		if _, err := f.pool.Exec(t.Context(), `UPDATE playback_v3_attempts SET effective_media_file_id=$2 WHERE session_id=$1`, lead.session, other); err != nil {
 			t.Fatal(err)
 		}
@@ -330,19 +338,34 @@ func TestGroupSurvivesAPlayerChangeDB(t *testing.T) {
 	})
 }
 
-func TestHistoryFollowsTheLeadingTVDB(t *testing.T) {
+// Everyone corrects to the leader. A TV that is still behind would take the
+// whole group back.
+func TestTVLeadsOnceItHasCaughtUpDB(t *testing.T) {
 	f := newSeriesFixture(t, 1)
 	phone, tv := f.screen("Phone"), f.screen("Bedroom")
 	phone.platform = "ios"
 	phone.play(0, uuid.NewString(), 100)
-	f.add(phone, tv)
+	tv.report(0)
+	phone.keep(f.api.Operate(t.Context(), phone.Actor, OperationRequest{ID: uuid.NewString(), Action: actionAdd, SourceID: phone.snap.SelfID, SessionID: phone.session, TargetIDs: []string{tv.snap.SelfID}}))
+	tv.obey(commandOffer)
 	phone.report(110)
-	for _, s := range []*screen{phone, tv} {
-		policy, err := f.plans.RemoteHistory(t.Context(), f.user, s.ProfileID, s.session)
-		if err != nil || policy.ViewingID != phone.session && s == phone || policy.Writer != (s == tv) {
-			t.Fatalf("%s: %+v, %v", s.name, policy, err)
+	tv.obey(commandStart)
+	leads := func(leader *screen, when string) {
+		t.Helper()
+		phone.report(110)
+		if self := phone.self(); self.GroupID == "" || self.Leader != (leader == phone) {
+			t.Fatalf("%s: %+v", when, self)
+		}
+		for _, s := range []*screen{phone, tv} {
+			policy, err := f.plans.RemoteHistory(t.Context(), f.user, s.ProfileID, s.session)
+			if err != nil || policy.ViewingID != phone.session || policy.Writer != (s == leader) {
+				t.Fatalf("%s: %s history %+v, %v", when, s.name, policy, err)
+			}
 		}
 	}
+	leads(phone, "TV ten seconds behind")
+	tv.report(110)
+	leads(tv, "TV in step")
 }
 
 func TestSecondEpisodeOfAFileCanMoveDB(t *testing.T) {
@@ -407,6 +430,20 @@ func TestMoveRecoversWithoutAnAnswerDB(t *testing.T) {
 		tv.report(0)
 		if len(tv.snap.Commands) != 0 {
 			t.Fatalf("two screens could play one move: %+v", tv.snap.Commands)
+		}
+	})
+	t.Run("source plays something new", func(t *testing.T) {
+		f, tv, bed := begin(t)
+		tv.stop()
+		tv.play(0, uuid.NewString(), 20)
+		if policy, err := f.plans.RemoteHistory(t.Context(), f.user, tv.ProfileID, tv.session); err != nil || policy.Checkpoint {
+			t.Errorf("a player nobody asked to yield would not be recorded: %+v, %v", policy, err)
+		}
+		expire(f)
+		bed.report(0)
+		tv.report(21)
+		if len(bed.snap.Commands) != 0 || tv.self().SessionID != tv.session {
+			t.Fatalf("the move went on without its source: %+v", bed.snap.Commands)
 		}
 	})
 	t.Run("source reply lost", func(t *testing.T) {
@@ -482,5 +519,75 @@ func TestChangeWakesDevicesOnOtherNodes(t *testing.T) {
 	case <-local:
 		t.Fatal("a node woke its own devices twice")
 	default:
+	}
+}
+
+// load takes the stream for a pending start, as a player does well before
+// its first frame.
+func (s *screen) load() {
+	s.fixture.t.Helper()
+	f := s.fixture
+	s.report(0)
+	cmd := s.snap.Commands[0]
+	start := playback.StartRequestV3{PlaybackAttemptID: cmd.PlaybackAttemptID, AllowAlternateVersions: new(false), StartPosition: new(cmd.Position)}
+	session, err := f.api.sessions.StartSessionWithFilesContext(WithAttempt(f.t.Context(), start, s.LoginID), f.user, s.ProfileID, f.files[0], f.files[0], playback.PlayDirect, false)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	s.session = session.ID
+	if err := f.plans.SaveAttempt(f.t.Context(), playback.AttemptRecordV3{PlaybackAttemptID: cmd.PlaybackAttemptID, SessionID: s.session, UserID: s.UserID, ProfileID: s.ProfileID,
+		LoginSessionID: s.LoginID, RequestedMediaFileID: f.files[0], EffectiveMediaFileID: f.files[0], CurrentPlanID: "loading", ExpiresAt: time.Now().Add(time.Hour)}); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+func TestScreenRemovedWhileLoadingStopsDB(t *testing.T) {
+	for _, action := range []string{actionRemove, actionStopAll} {
+		t.Run(action, func(t *testing.T) {
+			f := newSeriesFixture(t, 1)
+			phone, tv := f.screen("Phone"), f.screen("Bedroom")
+			phone.play(0, uuid.NewString(), 100)
+			tv.report(0)
+			request := func(action string, targets ...string) {
+				phone.keep(f.api.Operate(t.Context(), phone.Actor, OperationRequest{ID: uuid.NewString(), Action: action, SourceID: phone.snap.SelfID, SessionID: phone.session, TargetIDs: targets}))
+			}
+			request(actionAdd, tv.snap.SelfID)
+			tv.obey(commandOffer)
+			tv.load()
+			if action == actionStopAll {
+				request(action)
+			} else {
+				request(action, tv.snap.SelfID)
+			}
+			if op := phone.snap.Operations[1].Status; op != statusPending {
+				t.Errorf("reported %s while the screen still plays", op)
+			}
+			// The phone finishes the viewing. The TV never showed a frame.
+			watched := phone.session
+			phone.stop()
+			if policy, err := f.plans.RemoteHistory(t.Context(), f.user, phone.ProfileID, watched); err != nil || !policy.Writer || policy.Checkpoint {
+				t.Errorf("no history entry: %+v, %v", policy, err)
+			}
+			if stop := tv.obey(commandStop); stop.SessionID == "" || tv.self().SessionID != "" {
+				t.Fatalf("still playing after %+v", stop)
+			}
+		})
+	}
+}
+
+func TestSourceChangesVersionBeforeATVAnswersDB(t *testing.T) {
+	f := newSeriesFixture(t, 1)
+	phone, tv := f.screen("Phone"), f.screen("Bedroom")
+	phone.play(0, uuid.NewString(), 100)
+	tv.report(0)
+	phone.keep(f.api.Operate(t.Context(), phone.Actor, OperationRequest{ID: uuid.NewString(), Action: actionAdd, SourceID: phone.snap.SelfID, SessionID: phone.session, TargetIDs: []string{tv.snap.SelfID}}))
+	other := f.version(0)
+	if _, err := f.pool.Exec(t.Context(), `UPDATE playback_v3_attempts SET effective_media_file_id=$2 WHERE session_id=$1`, phone.session, other); err != nil {
+		t.Fatal(err)
+	}
+	phone.report(101)
+	tv.obey(commandOffer)
+	if len(tv.snap.Commands) != 1 || tv.snap.Commands[0].FileID != strconv.Itoa(other) {
+		t.Fatalf("the TV was turned away: %+v", tv.snap.Commands)
 	}
 }

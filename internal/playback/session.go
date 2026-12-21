@@ -884,8 +884,14 @@ func (m *SessionManager) RegisterReconstructedWithLimits(ctx context.Context, s 
 			return nil, err
 		}
 		claim, err = admit(ctx, *s, limits, true)
-		if err != nil {
+		if errors.Is(err, ErrTooManyStreams) || errors.Is(err, ErrTooManyTranscodes) {
 			return nil, err
+		}
+		if err != nil {
+			// What other servers play is unknown. The account's limits are
+			// not, so keep them for the players on this one.
+			slog.WarnContext(ctx, "playback session reconstruct checked against this server's sessions only", "component", "playback",
+				"session", s.ID, "playback_session_id", s.ID, "error", err)
 		}
 	}
 

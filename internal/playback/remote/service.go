@@ -260,7 +260,7 @@ func (r *room) expire(now int64) {
 			}
 			continue
 		}
-		r.detach(d)
+		r.detach(d, now)
 		d.Until = 0
 		if !saved {
 			delete(r.Devices, id)
@@ -312,8 +312,8 @@ func (r *room) recoverStart(ctx context.Context, tx pgx.Tx, a Actor, op *operati
 // The source stopped, and only its reply is missing.
 func (r *room) recoverYield(ctx context.Context, tx pgx.Tx, a Actor, op *operation, now int64) error {
 	src := r.Devices[op.Request.SourceID]
-	if op.Deadline > now || src == nil {
-		return nil
+	if op.Deadline > now || src == nil || src.SessionID != "" && src.SessionID != op.Request.SessionID {
+		return nil // Without its source, or once that plays something else, the move fails.
 	}
 	var position *float64
 	err := tx.QueryRow(ctx, `SELECT (last_sample->>'position')::float8 FROM playback_v3_attempts
@@ -329,7 +329,7 @@ func (r *room) recoverYield(ctx context.Context, tx pgx.Tx, a Actor, op *operati
 		op.Playback.Position = *position
 	}
 	cmd := op.Commands[src.ID]
-	r.detach(src)
+	r.detach(src, now)
 	op.Commands = nil
 	r.Revision++
 	return r.advance(op, cmd, now)
@@ -480,6 +480,9 @@ func (r *room) report(ctx context.Context, tx pgx.Tx, a Actor, d *device, req Sy
 	if replaced {
 		return r.resume(ctx, tx, d, now)
 	}
+	if r.preferTV(d.GroupID, now) {
+		r.Revision++
+	}
 	return nil
 }
 
@@ -503,6 +506,11 @@ func (s *Service) Operate(ctx context.Context, a Actor, req OperationRequest) (S
 	}
 	return s.change(ctx, a, false, func(tx pgx.Tx, r *room, self string, now int64) error {
 		before := r.Revision
+		if req.Action == actionRemove || req.Action == actionStopAll {
+			if err := r.findAdmitted(ctx, tx, a); err != nil {
+				return err
+			}
+		}
 		if err := r.operate(self, req, now); err != nil {
 			return err
 		}
@@ -568,6 +576,9 @@ func (s *Service) Respond(ctx context.Context, a Actor, req ResponseRequest) (Sn
 				if attempt != cmd.PlaybackAttemptID || p.FileID != cmd.FileID || p.ContentID != cmd.ContentID {
 					return ErrConflict
 				}
+				if r.Devices[self].Duration, err = duration(ctx, tx, p.FileID); err != nil {
+					return err
+				}
 			}
 			if req.Result == resultEnded {
 				if cmd.Action != commandYield && cmd.Action != commandStop {
@@ -618,7 +629,8 @@ func (r *room) acceptOffer(ctx context.Context, tx pgx.Tx, a Actor, op *operatio
 	owner := a
 	owner.LoginID = source.Login
 	current, _, err := playbackFor(ctx, tx, owner, source.SessionID, source.ContentID)
-	if errors.Is(err, ErrConflict) || err == nil && current.FileID != op.Playback.FileID {
+	// The start follows the source to another version, never to another title.
+	if errors.Is(err, ErrConflict) || err == nil && (current.FileID != source.FileID || current.ContentID != op.Playback.ContentID) {
 		return r.rejectOffer(op, self, req, now, reasonSourceChanged)
 	}
 	if err != nil {
