@@ -117,7 +117,13 @@ func (w *world) server() (*pgxpool.Pool, *requestsystem.Store) {
 	if dsn == "" {
 		w.t.Skip("SILO_TEST_DATABASE_URL is not set")
 	}
-	pool, err := pgxpool.New(w.t.Context(), dsn)
+	config, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	// The default follows the machine's CPUs and can use the database up.
+	config.MaxConns = 8
+	pool, err := pgxpool.NewWithConfig(w.t.Context(), config)
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -184,7 +190,7 @@ func request(phase pluginv1.RequestPhase, permissions ...string) *pluginv1.Reque
 func (w *world) act(who requestsystem.Person, kind pluginv1.RequestActionKind, about *pluginv1.RequestRecord) string {
 	w.t.Helper()
 	key := uuid.NewString()
-	start, err := w.store.StartAction(w.t.Context(), w.owner, action(who, kind, about, key), "", lease)
+	start, err := w.store.StartAction(w.t.Context(), w.owner, action(who, kind, about, key), requestsystem.Source{}, lease)
 	if err != nil || start.Status != requestsystem.ActionRun {
 		w.t.Fatalf("StartAction = %+v, %v; want run", start, err)
 	}

@@ -53,10 +53,10 @@ func (d *desk) CheckTitleAccess(context.Context, mediarequests.Viewer, mediarequ
 func (d *desk) SeesHousehold(context.Context, mediarequests.Viewer) (bool, error) {
 	return !d.alone, nil
 }
-func (d *desk) MadeByApp(_ context.Context, _ requestsystem.Owner, app string, ids []string) (map[string]bool, error) {
-	out := map[string]bool{}
+func (d *desk) Sources(_ context.Context, _ requestsystem.Owner, ids []string) (map[string]requestsystem.Source, error) {
+	out := map[string]requestsystem.Source{}
 	for _, id := range ids {
-		out[id] = app == d.app
+		out[id] = requestsystem.Source{AppKeyID: d.app}
 	}
 	return out, nil
 }
@@ -90,7 +90,7 @@ func (d *desk) ListRecords(_ context.Context, _ requestsystem.Owner, filter requ
 		return filter.ProfileID != "" && r.GetProfileId() != filter.ProfileID
 	}), nil, nil
 }
-func (d *desk) Act(_ context.Context, _ requestsystem.Owner, _ requestsystem.Plugin, req *pluginv1.RequestActionRequest, _ string) (*pluginv1.RequestActionResponse, error) {
+func (d *desk) Act(_ context.Context, _ requestsystem.Owner, _ requestsystem.Plugin, req *pluginv1.RequestActionRequest, _ requestsystem.Source) (*pluginv1.RequestActionResponse, error) {
 	if req.GetPreview() {
 		d.asked = append(d.asked, req)
 		return &pluginv1.RequestActionResponse{Result: &pluginv1.RequestActionResponse_Form{Form: proto.CloneOf(d.form)}}, nil
@@ -228,6 +228,11 @@ func TestLimitedProfileKeepsToItself(t *testing.T) {
 		if _, err := s.Act(t.Context(), viewer(requester, "one"), portal.Action{ID: id, Kind: kind, RecordID: "r1"}); !errors.Is(err, mediarequests.ErrForbidden) {
 			t.Errorf("%s above the rating limit = %v, want forbidden", id, err)
 		}
+	}
+	// Being an approver as well does not lift it.
+	d.holds[requester] = append(d.holds[requester], "request.approve")
+	if _, err := s.Act(t.Context(), viewer(requester, "two"), portal.Action{ID: "retry", Kind: retry, RecordID: "r1"}); !errors.Is(err, mediarequests.ErrForbidden) {
+		t.Errorf("retry as an approver above the rating limit = %v, want forbidden", err)
 	}
 	if len(d.acted) != 0 {
 		t.Fatalf("forwarded %v", d.acted)

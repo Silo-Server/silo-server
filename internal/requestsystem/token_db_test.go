@@ -19,7 +19,7 @@ func TestCommitTakesThePersonFromTheTokenAloneDB(t *testing.T) {
 	record := w.new(who, request(waiting))
 
 	key := uuid.NewString()
-	start, err := w.store.StartAction(t.Context(), w.owner, action(approver, approve, record, key), "", lease)
+	start, err := w.store.StartAction(t.Context(), w.owner, action(approver, approve, record, key), requestsystem.Source{}, lease)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,6 +45,19 @@ func TestCommitTakesThePersonFromTheTokenAloneDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.closed(requestsystem.ErrActionClosed, start.Token, approves)
+}
+
+// Retrying a request can replace it with a new one, for the person whose it is.
+// Someone helping it along does not end up with a request of their own.
+func TestRetryCreatesOnlyForItsRequesterDB(t *testing.T) {
+	w := newWorld(t)
+	who := w.person(basic())
+	helper := w.person(grants{"request": {Level: allowed}, "request.approve": {Level: allowed}})
+	record := w.new(who, request(ended))
+	w.invalid(w.act(helper, retry, record), creating(request(waiting)))
+	if again := w.must(w.act(who, retry, record), creating(request(waiting))); again.GetAccountId() != record.GetAccountId() {
+		t.Fatalf("the new request is %v", again)
+	}
 }
 
 // Withdrawing a request keeps its slot, or requesting and withdrawing could

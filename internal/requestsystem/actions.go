@@ -40,7 +40,7 @@ var (
 type action struct {
 	key            string
 	person         Person
-	appKeyID       string // the connected app acting, "" for Silo's own clients
+	source         Source
 	kind           pluginv1.RequestActionKind
 	recordID       string
 	recordRevision int64
@@ -55,7 +55,7 @@ type action struct {
 
 const actionKindPrefix = "REQUEST_ACTION_KIND_"
 
-const actionColumns = `idempotency_key, user_id, profile_id, app_key_id, kind, record_id, record_revision, title_keys, fingerprint,
+const actionColumns = `idempotency_key, user_id, profile_id, app_key_id, poster_path, kind, record_id, record_revision, title_keys, fingerprint,
 	lease_until > clock_timestamp(), expires_at <= clock_timestamp(), commit_digest, committed_ids, response`
 
 // tokenHash is what Silo keeps of an act token. An empty token has none.
@@ -79,7 +79,7 @@ func lockAction(ctx context.Context, tx pgx.Tx, where string, args ...any) (*act
 	// The clock, not the transaction's start: the row may have been waited for.
 	err := tx.QueryRow(ctx, `
 		SELECT `+actionColumns+` FROM request_system_actions WHERE `+where+` FOR UPDATE`, args...).
-		Scan(&out.key, &out.person.AccountID, &out.person.ProfileID, &out.appKeyID, &kind, &out.recordID, &out.recordRevision, &out.titleKeys, &out.fingerprint,
+		Scan(&out.key, &out.person.AccountID, &out.person.ProfileID, &out.source.AppKeyID, &out.source.PosterPath, &kind, &out.recordID, &out.recordRevision, &out.titleKeys, &out.fingerprint,
 			&out.leased, &out.expired, &out.commitDigest, &out.committedIDs, &out.response)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrActionClosed
@@ -107,6 +107,16 @@ func (a *action) answer() (*pluginv1.RequestActionResponse, error) {
 		}}, nil
 	}
 	return nil, nil
+}
+
+// Source is what Silo keeps with a request beside what the plugin writes. The
+// plugin is not told.
+type Source struct {
+	// AppKeyID names the connected app acting for the person, "" for Silo's
+	// own clients.
+	AppKeyID string
+	// PosterPath is the title's TMDB image path, "" for none.
+	PosterPath string
 }
 
 // ActionStatus says what a caller of StartAction does next.
@@ -139,14 +149,12 @@ type ActionStart struct {
 // out without a commit runs again.
 //
 // A key belongs to the person who sent it: two people can use the same one.
-// appKeyID names the connected app acting for them, "" for Silo's own clients.
-// The plugin is not told.
-func (s *Store) StartAction(ctx context.Context, owner Owner, req *pluginv1.RequestActionRequest, appKeyID string, lease time.Duration) (ActionStart, error) {
+func (s *Store) StartAction(ctx context.Context, owner Owner, req *pluginv1.RequestActionRequest, source Source, lease time.Duration) (ActionStart, error) {
 	next, err := newAction(req)
 	if err != nil {
 		return ActionStart{}, err
 	}
-	next.appKeyID = appKeyID
+	next.source = source
 	key := req.GetIdempotencyKey()
 	// Bounds the table without a scheduled task, this key first. On its own,
 	// so it holds no lock while the rest waits.
@@ -236,14 +244,14 @@ func startAction(ctx context.Context, tx pgx.Tx, owner Owner, key string, next *
 	token := rand.Text()
 	tag, err := tx.Exec(ctx, `
 		INSERT INTO request_system_actions (plugin_id, capability_id, idempotency_key, user_id, profile_id, kind, record_id,
-			record_revision, title_keys, fingerprint, lease_until, expires_at, token_hash, app_key_id)
+			record_revision, title_keys, fingerprint, lease_until, expires_at, token_hash, app_key_id, poster_path)
 		SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
-			clock_timestamp() + make_interval(secs => $11), clock_timestamp() + make_interval(secs => $12), $13, $14
+			clock_timestamp() + make_interval(secs => $11), clock_timestamp() + make_interval(secs => $12), $13, $14, $15
 		WHERE $9::text[] IS NOT NULL
 		ON CONFLICT (plugin_id, capability_id, user_id, profile_id, idempotency_key) DO NOTHING`,
 		owner.PluginID, owner.CapabilityID, key, next.person.AccountID, next.person.ProfileID,
 		strings.ToLower(strings.TrimPrefix(next.kind.String(), actionKindPrefix)), next.recordID, next.recordRevision,
-		next.titleKeys, next.fingerprint, lease.Seconds(), ActionLifetime.Seconds(), tokenHash(token), next.appKeyID)
+		next.titleKeys, next.fingerprint, lease.Seconds(), ActionLifetime.Seconds(), tokenHash(token), next.source.AppKeyID, next.source.PosterPath)
 	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "23503" {
 		return ActionStart{}, ErrPersonNotFound
 	}
@@ -264,7 +272,7 @@ func startAction(ctx context.Context, tx pgx.Tx, owner Owner, key string, next *
 	if err != nil {
 		return ActionStart{}, err
 	}
-	if string(first.fingerprint) != string(next.fingerprint) || first.appKeyID != next.appKeyID {
+	if string(first.fingerprint) != string(next.fingerprint) || first.source.AppKeyID != next.source.AppKeyID {
 		return ActionStart{}, ErrKeyReused
 	}
 	response, err := first.answer()

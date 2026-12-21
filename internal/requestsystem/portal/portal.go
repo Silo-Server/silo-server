@@ -99,8 +99,8 @@ type Records interface {
 	GetRecords(ctx context.Context, owner requestsystem.Owner, ids []string) ([]*pluginv1.RequestRecord, error)
 	TitleRecords(ctx context.Context, owner requestsystem.Owner, titles []*pluginv1.RequestTitle) ([][]*pluginv1.RequestRecord, error)
 	ListRecords(ctx context.Context, owner requestsystem.Owner, filter requestsystem.ListFilter, after *requestsystem.Cursor, limit int) ([]*pluginv1.RequestRecord, *requestsystem.Cursor, error)
-	MadeByApp(ctx context.Context, owner requestsystem.Owner, appKeyID string, ids []string) (map[string]bool, error)
-	Act(ctx context.Context, owner requestsystem.Owner, plugin requestsystem.Plugin, req *pluginv1.RequestActionRequest, appKeyID string) (*pluginv1.RequestActionResponse, error)
+	Sources(ctx context.Context, owner requestsystem.Owner, ids []string) (map[string]requestsystem.Source, error)
+	Act(ctx context.Context, owner requestsystem.Owner, plugin requestsystem.Plugin, req *pluginv1.RequestActionRequest, source requestsystem.Source) (*pluginv1.RequestActionResponse, error)
 }
 
 // Service is the portal.
@@ -138,22 +138,26 @@ type held map[string][]*pluginv1.RequestGrant
 // reach is which records count as the viewer's own to see and manage.
 type reach struct {
 	viewer    Viewer
-	household bool            // every profile of the account, not just theirs
-	app       map[string]bool // for a connected app, the records it made
+	household bool // every profile of the account, not just theirs
+	sources   map[string]requestsystem.Source
 }
 
 func (s *Service) reach(ctx context.Context, system *System, viewer Viewer, records ...*pluginv1.RequestRecord) (reach, error) {
 	out := reach{viewer: viewer}
 	var err error
 	if !viewer.connectedApp() {
-		out.household, err = s.access.SeesHousehold(ctx, viewer.Viewer)
-		return out, err
+		if out.household, err = s.access.SeesHousehold(ctx, viewer.Viewer); err != nil {
+			return out, err
+		}
+	}
+	if len(records) == 0 {
+		return out, nil
 	}
 	ids := make([]string, len(records))
 	for i, record := range records {
 		ids[i] = record.GetId()
 	}
-	out.app, err = s.records.MadeByApp(ctx, system.Owner, viewer.GrantedAppKeyID, ids)
+	out.sources, err = s.records.Sources(ctx, system.Owner, ids)
 	return out, err
 }
 
@@ -161,7 +165,7 @@ func (r reach) owns(record *pluginv1.RequestRecord) bool {
 	if record.GetAccountId() != strconv.Itoa(r.viewer.UserID) {
 		return false
 	}
-	if r.viewer.connectedApp() && !r.app[record.GetId()] {
+	if r.viewer.connectedApp() && r.sources[record.GetId()].AppKeyID != r.viewer.GrantedAppKeyID {
 		return false
 	}
 	return r.household || record.GetProfileId() == r.viewer.ProfileID
@@ -251,6 +255,8 @@ type Record struct {
 	Mine bool
 	// Requester names who made it, for people who see others' requests.
 	Requester string
+	// PosterPath is the title's TMDB image path.
+	PosterPath string
 }
 
 // show returns the record without the plugin's private data and with only the
@@ -267,7 +273,7 @@ func (s *Service) show(own reach, grants held, record *pluginv1.RequestRecord) *
 	out.Actions = slices.DeleteFunc(out.Actions, func(action *pluginv1.RequestAction) bool {
 		return !mayAct(own, grants, record, action)
 	})
-	return &Record{RequestRecord: out, Mine: own.owns(record) && record.GetProfileId() == viewer.ProfileID}
+	return &Record{RequestRecord: out, Mine: own.owns(record) && record.GetProfileId() == viewer.ProfileID, PosterPath: own.sources[record.GetId()].PosterPath}
 }
 
 // mayAct applies the rule of an action's kind, and the permission it names.
@@ -311,26 +317,9 @@ func (s *Service) List(ctx context.Context, viewer Viewer, view View, after *req
 	if err != nil {
 		return nil, nil, err
 	}
-	filter := requestsystem.ListFilter{}
-	if view == ViewMine {
-		own, err := s.reach(ctx, system, viewer)
-		if err != nil {
-			return nil, nil, err
-		}
-		filter.AccountID, filter.AppKeyID = viewer.UserID, viewer.GrantedAppKeyID
-		if !own.household {
-			filter.ProfileID = viewer.ProfileID
-		}
-	} else {
-		filter.MediaTypes = slices.DeleteFunc([]string{"movie", "series"}, func(mediaType string) bool {
-			return !mayApprove(viewer, grants, mediaType)
-		})
-		if len(filter.MediaTypes) == 0 {
-			return nil, nil, ErrForbidden
-		}
-		if view == ViewQueue {
-			filter.Approval, filter.OpenOnly = pluginv1.RequestApproval_REQUEST_APPROVAL_PENDING, true
-		}
+	filter, err := s.filter(ctx, system, viewer, grants, view)
+	if err != nil {
+		return nil, nil, err
 	}
 	records, next, err := s.records.ListRecords(ctx, system.Owner, filter, after, limit)
 	if err != nil {
@@ -347,6 +336,31 @@ func (s *Service) List(ctx context.Context, viewer Viewer, view View, after *req
 		}
 	}
 	return out, next, s.name(ctx, out)
+}
+
+func (s *Service) filter(ctx context.Context, system *System, viewer Viewer, grants held, view View) (requestsystem.ListFilter, error) {
+	out := requestsystem.ListFilter{}
+	if view == ViewMine {
+		own, err := s.reach(ctx, system, viewer)
+		if err != nil {
+			return out, err
+		}
+		out.AccountID, out.AppKeyID = viewer.UserID, viewer.GrantedAppKeyID
+		if !own.household {
+			out.ProfileID = viewer.ProfileID
+		}
+		return out, nil
+	}
+	out.MediaTypes = slices.DeleteFunc([]string{"movie", "series"}, func(mediaType string) bool {
+		return !mayApprove(viewer, grants, mediaType)
+	})
+	if len(out.MediaTypes) == 0 {
+		return out, ErrForbidden
+	}
+	if view == ViewQueue {
+		out.Approval, out.OpenOnly = pluginv1.RequestApproval_REQUEST_APPROVAL_PENDING, true
+	}
+	return out, nil
 }
 
 // Get returns one request the viewer may see.
@@ -495,53 +509,22 @@ func (s *Service) Act(ctx context.Context, viewer Viewer, action Action) (*plugi
 		ActionId: action.ID, Kind: action.Kind, Seasons: action.Seasons, Values: action.Values, IdempotencyKey: action.SubmissionID,
 		Interactive: action.Interactive, Origin: action.Origin, Preview: action.Preview,
 	}
+	source := requestsystem.Source{AppKeyID: viewer.GrantedAppKeyID}
 	var grants held
 	mediaType := action.MediaType
 	if action.Kind == kindCreate {
-		if !slices.Contains(system.MediaTypes, mediaType) {
-			return nil, ErrUnsupported
-		}
-		title, err := s.access.CheckTitleRequest(ctx, viewer.Viewer, mediarequests.MediaType(mediaType), action.TMDBID)
-		if err != nil {
-			return nil, err
-		}
-		if grants, err = s.grants(ctx, system, viewer, mediaType); err != nil {
-			return nil, err
-		}
-		if !grants.has(mediaType, requestsystem.PermissionRequest) {
-			return nil, ErrForbidden
-		}
-		req.Title = &pluginv1.RequestTitle{
-			MediaType: string(title.MediaType), Name: title.Name, Year: int32(title.Year), ExternalIds: title.ExternalIDs, //nolint:gosec // a year
-		}
+		req.Title, source.PosterPath, grants, err = s.titleToRequest(ctx, system, viewer, action)
 	} else {
-		var record *pluginv1.RequestRecord
-		var own reach
-		if record, _, grants, own, err = s.find(ctx, system, viewer, action.RecordID); err != nil {
-			return nil, err
-		}
-		mediaType = record.GetTitle().GetMediaType()
-		at := slices.IndexFunc(record.GetActions(), func(offered *pluginv1.RequestAction) bool {
-			return offered.GetId() == action.ID && offered.GetKind() == action.Kind
-		})
-		if at < 0 {
-			// Offered on an older version of the record, or never.
-			return &pluginv1.RequestActionResponse{Result: &pluginv1.RequestActionResponse_Stale{
-				Stale: &pluginv1.RequestStale{RecordId: record.GetId()},
-			}}, nil
-		}
-		if !mayAct(own, grants, record, record.GetActions()[at]) {
-			return nil, ErrForbidden
-		}
-		// Asking for more needs what a new request needs, the rating limit
-		// included. Giving a request up or deciding on one does not.
-		if own.owns(record) && (action.Kind == kindRetry || action.Kind == kindOther) {
-			tmdb, _ := strconv.Atoi(record.GetTitle().GetExternalIds()["tmdb"])
-			if err := s.access.CheckTitleAccess(ctx, viewer.Viewer, mediarequests.MediaType(mediaType), tmdb); err != nil {
-				return nil, err
-			}
-		}
-		req.RecordId, req.RecordRevision = record.GetId(), action.RecordRevision
+		mediaType, grants, err = s.recordToChange(ctx, system, viewer, action)
+		req.RecordId, req.RecordRevision = action.RecordID, action.RecordRevision
+	}
+	if errors.Is(err, errNotOffered) {
+		return &pluginv1.RequestActionResponse{Result: &pluginv1.RequestActionResponse_Stale{
+			Stale: &pluginv1.RequestStale{RecordId: action.RecordID},
+		}}, nil
+	}
+	if err != nil {
+		return nil, err
 	}
 	if req.Viewer, err = s.viewer(ctx, system, viewer, grants[mediaType]); err != nil {
 		return nil, err
@@ -557,12 +540,65 @@ func (s *Service) Act(ctx context.Context, viewer Viewer, action Action) (*plugi
 			return refused, err
 		}
 	}
-	response, err := s.records.Act(ctx, system.Owner, plugin, req, viewer.GrantedAppKeyID)
+	response, err := s.records.Act(ctx, system.Owner, plugin, req, source)
 	if err != nil {
 		return nil, err
 	}
 	hideOptions(response.GetForm(), may)
 	return response, nil
+}
+
+// titleToRequest checks that the viewer may ask for the title of a create, and
+// returns it as Silo knows it.
+func (s *Service) titleToRequest(ctx context.Context, system *System, viewer Viewer, action Action) (*pluginv1.RequestTitle, string, held, error) {
+	if !slices.Contains(system.MediaTypes, action.MediaType) {
+		return nil, "", nil, ErrUnsupported
+	}
+	title, err := s.access.CheckTitleRequest(ctx, viewer.Viewer, mediarequests.MediaType(action.MediaType), action.TMDBID)
+	if err != nil {
+		return nil, "", nil, err
+	}
+	grants, err := s.grants(ctx, system, viewer, action.MediaType)
+	if err != nil {
+		return nil, "", nil, err
+	}
+	if !grants.has(action.MediaType, requestsystem.PermissionRequest) {
+		return nil, "", nil, ErrForbidden
+	}
+	return &pluginv1.RequestTitle{
+		MediaType: string(title.MediaType), Name: title.Name, Year: int32(title.Year), ExternalIds: title.ExternalIDs, //nolint:gosec // a year
+	}, title.PosterPath, grants, nil
+}
+
+// errNotOffered means the record no longer offers the action, or never did.
+var errNotOffered = errors.New("the request does not offer this action")
+
+// recordToChange checks that the viewer may take the action on its record, and
+// returns its media type with what they hold for it.
+func (s *Service) recordToChange(ctx context.Context, system *System, viewer Viewer, action Action) (string, held, error) {
+	record, _, grants, own, err := s.find(ctx, system, viewer, action.RecordID)
+	if err != nil {
+		return "", nil, err
+	}
+	at := slices.IndexFunc(record.GetActions(), func(offered *pluginv1.RequestAction) bool {
+		return offered.GetId() == action.ID && offered.GetKind() == action.Kind
+	})
+	if at < 0 {
+		return "", nil, errNotOffered
+	}
+	if !mayAct(own, grants, record, record.GetActions()[at]) {
+		return "", nil, ErrForbidden
+	}
+	// Asking for more needs what a new request needs, the rating limit
+	// included. Giving a request up or deciding on one does not, nor does
+	// helping someone else's along, which can create nothing for the viewer.
+	if record.GetAccountId() == strconv.Itoa(viewer.UserID) && (action.Kind == kindRetry || action.Kind == kindOther) {
+		tmdb, _ := strconv.Atoi(record.GetTitle().GetExternalIds()["tmdb"])
+		if err := s.access.CheckTitleAccess(ctx, viewer.Viewer, mediarequests.MediaType(record.GetTitle().GetMediaType()), tmdb); err != nil {
+			return "", nil, err
+		}
+	}
+	return record.GetTitle().GetMediaType(), grants, nil
 }
 
 func (s *Service) viewer(ctx context.Context, system *System, viewer Viewer, grants []*pluginv1.RequestGrant) (*pluginv1.RequestViewer, error) {
@@ -585,7 +621,7 @@ func (s *Service) viewer(ctx context.Context, system *System, viewer Viewer, gra
 func (s *Service) checkValues(ctx context.Context, system *System, plugin requestsystem.Plugin, req *pluginv1.RequestActionRequest, may func(string) bool) (*pluginv1.RequestActionResponse, error) {
 	ask := proto.CloneOf(req)
 	ask.Preview, ask.Interactive, ask.IdempotencyKey = true, true, ""
-	response, err := s.records.Act(ctx, system.Owner, plugin, ask, "")
+	response, err := s.records.Act(ctx, system.Owner, plugin, ask, requestsystem.Source{})
 	if err != nil {
 		return nil, err
 	}

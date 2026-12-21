@@ -44,8 +44,8 @@ type Plugin interface {
 // action.
 //
 // Once started, the action runs to its end even when the person's client goes
-// away: a repeated key then finds the result. appKeyID is as for StartAction.
-func (s *Store) Act(ctx context.Context, owner Owner, plugin Plugin, req *pluginv1.RequestActionRequest, appKeyID string) (*pluginv1.RequestActionResponse, error) {
+// away: a repeated key then finds the result.
+func (s *Store) Act(ctx context.Context, owner Owner, plugin Plugin, req *pluginv1.RequestActionRequest, source Source) (*pluginv1.RequestActionResponse, error) {
 	if req.GetPreview() {
 		// Without a token the plugin can neither create nor approve.
 		response, err := callAct(ctx, plugin, req, "")
@@ -58,7 +58,7 @@ func (s *Store) Act(ctx context.Context, owner Owner, plugin Plugin, req *plugin
 		return response, nil
 	}
 
-	start, err := s.StartAction(ctx, owner, req, appKeyID, actLease)
+	start, err := s.StartAction(ctx, owner, req, source, actLease)
 	if err != nil {
 		return nil, err
 	}

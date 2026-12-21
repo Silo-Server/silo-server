@@ -61,14 +61,17 @@ func (a *Accounts) Names(ctx context.Context, people []requestsystem.Person) (ma
 	if err != nil {
 		return nil, fmt.Errorf("reading who requested: %w", err)
 	}
-	out := make(map[requestsystem.Person]string, len(people))
-	var person requestsystem.Person
-	var name string
-	if _, err := pgx.ForEachRow(rows, []any{&person.AccountID, &person.ProfileID, &name}, func() error {
-		out[person] = name
-		return nil
-	}); err != nil {
+	found, err := pgx.CollectRows(rows, pgx.RowToStructByPos[struct {
+		AccountID int
+		ProfileID string
+		Name      string
+	}])
+	if err != nil {
 		return nil, fmt.Errorf("reading who requested: %w", err)
+	}
+	out := make(map[requestsystem.Person]string, len(found))
+	for _, row := range found {
+		out[requestsystem.Person{AccountID: row.AccountID, ProfileID: row.ProfileID}] = row.Name
 	}
 	return out, nil
 }

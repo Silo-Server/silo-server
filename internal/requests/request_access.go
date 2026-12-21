@@ -11,6 +11,7 @@ type RequestTitle struct {
 	MediaType   MediaType
 	Name        string
 	Year        int
+	PosterPath  string
 	ExternalIDs map[string]string
 }
 
@@ -36,7 +37,7 @@ func (s *Service) CheckTitleRequest(ctx context.Context, viewer Viewer, mediaTyp
 	}
 	s.enrichExternalIDs(ctx, &input)
 	out := &RequestTitle{
-		MediaType: input.MediaType, Name: strings.TrimSpace(detail.Title), Year: detail.Year,
+		MediaType: input.MediaType, Name: strings.TrimSpace(detail.Title), Year: detail.Year, PosterPath: tmdbImagePathOrEmpty(detail.PosterPath),
 		ExternalIDs: map[string]string{"tmdb": strconv.Itoa(input.TMDBID)},
 	}
 	if input.IMDbID != "" {

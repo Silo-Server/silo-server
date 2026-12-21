@@ -62,7 +62,13 @@ func requestStore(t *testing.T) (*pgxpool.Pool, *requestsystem.Store) {
 	if dsn == "" {
 		t.Skip("SILO_TEST_DATABASE_URL is not set")
 	}
-	pool, err := pgxpool.New(t.Context(), dsn)
+	config, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The default follows the machine's CPUs and can use the database up.
+	config.MaxConns = 8
+	pool, err := pgxpool.NewWithConfig(t.Context(), config)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +131,7 @@ func TestRequestServerProcess(t *testing.T) {
 	var working atomic.Bool
 	go func() {
 		for t.Context().Err() == nil {
-			time.Sleep(20 * time.Millisecond)
+			pause(20 * time.Millisecond)
 			if !working.Load() {
 				continue
 			}
@@ -174,7 +180,7 @@ func TestRequestServerProcess(t *testing.T) {
 			}
 			var response *pluginv1.RequestActionResponse
 			if err == nil {
-				response, err = store.Act(t.Context(), requestOwner, client, req, "")
+				response, err = store.Act(t.Context(), requestOwner, client, req, requestsystem.Source{})
 			}
 			if err != nil {
 				r.Error = err.Error()
@@ -327,9 +333,14 @@ func (o *orders) counts() map[string]int {
 	return maps.Clone(o.sent)
 }
 
+// pause waits between two looks at another process, which signals nothing.
+func pause(d time.Duration) {
+	time.Sleep(d) //nolint:forbidigo // the other process has nothing to wait on
+}
+
 // Two servers with a plugin each share the requests. Whoever dies, and
 // whenever, a title is ordered once, a limit holds, and nothing is lost.
-func TestRequestSystemAcrossServersDB(t *testing.T) {
+func TestRequestSystemAcrossServersDB(t *testing.T) { //nolint:funlen,gocyclo // one story on two servers, told in order
 	pool, store := requestStore(t)
 	bin := filepath.Join(t.TempDir(), "requestplugin")
 	if out, err := exec.Command("go", "build", "-o", bin, "./testdata/requestplugin").CombinedOutput(); err != nil {
@@ -390,7 +401,7 @@ func TestRequestSystemAcrossServersDB(t *testing.T) {
 				if time.Now().After(deadline) {
 					t.Fatalf("request never finished: %v", read(id))
 				}
-				time.Sleep(20 * time.Millisecond)
+				pause(20 * time.Millisecond)
 			}
 			if n := service.counts()[id]; n != 1 {
 				t.Errorf("request %s was ordered %d times", id, n)
@@ -471,6 +482,9 @@ func TestRequestSystemAcrossServersDB(t *testing.T) {
 	for _, point := range []string{"die-before-order", "die-after-order"} {
 		one.crash(point)
 		r := one.act(create(first))
+		if r.Record == "" {
+			t.Fatalf("request on a server whose plugin is about to %s = %+v", point, r)
+		}
 		delivered(r.Record)
 		if !one.crashed(point) {
 			t.Fatalf("the plugin never got to %s", point)
@@ -481,7 +495,7 @@ func TestRequestSystemAcrossServersDB(t *testing.T) {
 	// Nobody orders what still needs approval, and only an approver approves.
 	asks, approver := account("asks"), account("approver")
 	pending := two.act(create(asks)).Record
-	time.Sleep(300 * time.Millisecond)
+	pause(300 * time.Millisecond)
 	record := read(pending)
 	if record.GetApproval() != pluginv1.RequestApproval_REQUEST_APPROVAL_PENDING || service.counts()[pending] != 0 {
 		t.Fatalf("a request nobody approved was ordered %d times: %v", service.counts()[pending], record)
@@ -506,7 +520,7 @@ func TestRequestSystemAcrossServersDB(t *testing.T) {
 	made, _ = outcomes(map[*requestServer][]*pluginv1.RequestActionRequest{one: many(first, 25), two: many(second, 25)})
 	gone, _ := outcomes(map[*requestServer][]*pluginv1.RequestActionRequest{one: many(leaving, 10)})
 	for len(service.counts()) < before+10 {
-		time.Sleep(time.Millisecond)
+		pause(time.Millisecond)
 	}
 	if err := one.cmd.Process.Kill(); err != nil {
 		t.Fatal(err)

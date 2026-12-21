@@ -270,22 +270,24 @@ func (s *Store) TitleRecords(ctx context.Context, owner Owner, titles []*pluginv
 	return out, nil
 }
 
-// MadeByApp returns which of these records the connected app made.
-func (s *Store) MadeByApp(ctx context.Context, owner Owner, appKeyID string, ids []string) (map[string]bool, error) {
+// Sources returns what Silo keeps with these records, by ID.
+func (s *Store) Sources(ctx context.Context, owner Owner, ids []string) (map[string]Source, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT id FROM request_system_records
-		WHERE plugin_id = $1 AND capability_id = $2 AND id = ANY($3) AND app_key_id = $4 AND $4 <> ''`,
-		owner.PluginID, owner.CapabilityID, ids, appKeyID)
+		SELECT id, app_key_id, poster_path FROM request_system_records
+		WHERE plugin_id = $1 AND capability_id = $2 AND id = ANY($3)`, owner.PluginID, owner.CapabilityID, ids)
 	if err != nil {
-		return nil, fmt.Errorf("reading which app made requests: %w", err)
+		return nil, fmt.Errorf("reading the sources of requests: %w", err)
 	}
-	made, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	found, err := pgx.CollectRows(rows, pgx.RowToStructByPos[struct {
+		ID string
+		Source
+	}])
 	if err != nil {
-		return nil, fmt.Errorf("reading which app made requests: %w", err)
+		return nil, fmt.Errorf("reading the sources of requests: %w", err)
 	}
-	out := make(map[string]bool, len(made))
-	for _, id := range made {
-		out[id] = true
+	out := make(map[string]Source, len(found))
+	for _, row := range found {
+		out[row.ID] = row.Source
 	}
 	return out, nil
 }

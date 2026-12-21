@@ -463,7 +463,7 @@ func TestConcurrentWritersDoNotDeadlockDB(t *testing.T) {
 				who := people[rand.IntN(len(people))]
 				next := unique(request(waiting), "k"+strconv.Itoa(rand.IntN(12)))
 				key := who.ProfileID + "-" + strconv.Itoa(worker) + "-" + strconv.Itoa(n)
-				start, err := store.StartAction(t.Context(), w.owner, action(who, create, next, key), "", lease)
+				start, err := store.StartAction(t.Context(), w.owner, action(who, create, next, key), requestsystem.Source{}, lease)
 				if err != nil {
 					t.Errorf("start: %v", err)
 					return

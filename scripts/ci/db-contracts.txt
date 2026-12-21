@@ -2689,4 +2689,5 @@
 ./internal/requestsystem TestCommitTakesThePersonFromTheTokenAloneDB
 ./internal/requestsystem TestWithdrawingKeepsTheSlotDB
 ./internal/requestsystem TestRecordsRememberTheAppDB
+./internal/requestsystem TestRetryCreatesOnlyForItsRequesterDB
 ./internal/pluginhost TestRequestSystemAcrossServersDB

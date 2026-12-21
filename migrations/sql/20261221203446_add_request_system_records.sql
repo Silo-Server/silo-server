@@ -12,6 +12,8 @@ CREATE TABLE request_system_records (
     -- The connected app that made it, '' for Silo's own clients. An app sees
     -- and withdraws only what it made.
     app_key_id text NOT NULL DEFAULT '',
+    -- Silo's own artwork for lists; the plugin neither sees nor sets it.
+    poster_path text NOT NULL DEFAULT '',
     media_type text NOT NULL,
     external_ids jsonb NOT NULL,
     -- One "<media type>:<provider>:<id>" per external ID, for title lookups.
@@ -118,6 +120,7 @@ CREATE TABLE request_system_actions (
     user_id integer NOT NULL,
     profile_id text NOT NULL,
     app_key_id text NOT NULL DEFAULT '',
+    poster_path text NOT NULL DEFAULT '',
     -- SHA-256 of the token of the call being answered; NULL once it ended.
     token_hash bytea,
     kind text NOT NULL,

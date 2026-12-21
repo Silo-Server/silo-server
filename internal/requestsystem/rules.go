@@ -81,6 +81,19 @@ func (c *commit) create(ctx context.Context, index int, write *pluginv1.RequestR
 	if kind := c.action.kind; kind != kindCreate && kind != kindRetry && kind != kindOther {
 		return nil, &InvalidWriteError{index, "approving, declining or canceling a request does not create one"}
 	}
+	if c.action.kind != kindCreate {
+		// An approver retrying someone's request asks for nothing themselves,
+		// and Silo did not check them as a requester.
+		var own bool
+		if err := c.tx.QueryRow(ctx, `
+			SELECT EXISTS (SELECT 1 FROM request_system_records WHERE plugin_id = $1 AND capability_id = $2 AND id = $3 AND user_id = $4)`,
+			c.owner.PluginID, c.owner.CapabilityID, c.action.recordID, c.action.person.AccountID).Scan(&own); err != nil {
+			return nil, fmt.Errorf("reading whose request an action is about: %w", err)
+		}
+		if !own {
+			return nil, &InvalidWriteError{index, "an action on someone else's request does not create one"}
+		}
+	}
 	if reason := checkTitle(write); reason != "" {
 		return nil, &InvalidWriteError{index, reason}
 	}

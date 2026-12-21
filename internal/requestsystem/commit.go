@@ -277,15 +277,8 @@ func (c *commit) apply(ctx context.Context, changes []*effect) error {
 			rekeyed = append(rekeyed, old.Id)
 		}
 	}
-	if withdrawn := c.withdrawn(changes); withdrawn != "" {
-		if _, err := c.tx.Exec(ctx, `UPDATE request_system_usage SET withdrawn = true WHERE record_id = $1`, withdrawn); err != nil {
-			return fmt.Errorf("keeping a withdrawn request's limits: %w", err)
-		}
-	}
-	if len(released) > 0 {
-		if _, err := c.tx.Exec(ctx, `DELETE FROM request_system_usage WHERE record_id = ANY($1) AND NOT withdrawn`, released); err != nil {
-			return fmt.Errorf("returning request limits: %w", err)
-		}
+	if err := c.returnSlots(ctx, changes, released); err != nil {
+		return err
 	}
 	for _, change := range changes {
 		if change.old == nil {
@@ -330,6 +323,22 @@ func (c *commit) apply(ctx context.Context, changes []*effect) error {
 			if err := c.holdKeys(ctx, change, changes); err != nil {
 				return err
 			}
+		}
+	}
+	return nil
+}
+
+// returnSlots gives back what ended requests took of a limit, except one the
+// requester withdrew.
+func (c *commit) returnSlots(ctx context.Context, changes []*effect, released []string) error {
+	if withdrawn := c.withdrawn(changes); withdrawn != "" {
+		if _, err := c.tx.Exec(ctx, `UPDATE request_system_usage SET withdrawn = true WHERE record_id = $1`, withdrawn); err != nil {
+			return fmt.Errorf("keeping a withdrawn request's limits: %w", err)
+		}
+	}
+	if len(released) > 0 {
+		if _, err := c.tx.Exec(ctx, `DELETE FROM request_system_usage WHERE record_id = ANY($1) AND NOT withdrawn`, released); err != nil {
+			return fmt.Errorf("returning request limits: %w", err)
 		}
 	}
 	return nil
@@ -427,14 +436,14 @@ func (c *commit) write(ctx context.Context, change *effect) error {
 		err = c.tx.QueryRow(ctx, `
 			INSERT INTO request_system_records AS r (id, plugin_id, capability_id, user_id, profile_id, media_type, external_ids,
 				title_keys, name, year, seasons, permissions, approval, approved_permissions, phase, started_at,
-				label, detail, reason, content, unique_keys, due_at, data, app_key_id)
+				label, detail, reason, content, unique_keys, due_at, data, app_key_id, poster_path)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, CASE WHEN $16 THEN now() END,
-				$17, $18, $19, $20, $21, $22, $23, $24)
+				$17, $18, $19, $20, $21, $22, $23, $24, $25)
 			RETURNING r.revision, r.created_at, r.updated_at`,
 			record.Id, c.owner.PluginID, c.owner.CapabilityID, record.person.AccountID, record.person.ProfileID,
 			title.GetMediaType(), title.GetExternalIds(), record.titleKeys, title.GetName(), title.GetYear(), record.GetSeasons(),
 			record.GetPermissions(), approvalText(record.GetApproval()), record.approved, phaseText(record.GetPhase()), record.started,
-			record.GetLabel(), record.GetDetail(), record.GetReason(), content, record.GetUniqueKeys(), due, sealed, c.action.appKeyID).
+			record.GetLabel(), record.GetDetail(), record.GetReason(), content, record.GetUniqueKeys(), due, sealed, c.action.source.AppKeyID, c.action.source.PosterPath).
 			Scan(&record.Revision, &created, &updated)
 	} else {
 		err = c.tx.QueryRow(ctx, `
