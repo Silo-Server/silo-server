@@ -20,6 +20,7 @@ func withSDRCapabilitySeams(t *testing.T, configure func()) {
 	prevScaleCUDA := siloScaleCUDASupported
 	prevScaleVT := siloScaleVTSupported
 	prevVTVBR := vtVBRSupported
+	prevAMD := isAMDDRMDevice
 	prevQSVVME := qsvSupportsVME
 	prevIntelLP := intelLowPowerSupported
 	prevQSVNativeDec := qsvNativeDecoderSupported
@@ -33,6 +34,7 @@ func withSDRCapabilitySeams(t *testing.T, configure func()) {
 		siloScaleCUDASupported = prevScaleCUDA
 		siloScaleVTSupported = prevScaleVT
 		vtVBRSupported = prevVTVBR
+		isAMDDRMDevice = prevAMD
 		qsvSupportsVME = prevQSVVME
 		intelLowPowerSupported = prevIntelLP
 		qsvNativeDecoderSupported = prevQSVNativeDec
@@ -342,6 +344,27 @@ func TestSDRPresetsIntelQSVVMEAndVAAPI(t *testing.T) {
 			)
 		}
 	})
+}
+
+func TestAMDVAAPILiveH264Presets(t *testing.T) {
+	withSDRCapabilitySeams(t, func() {
+		isAMDDRMDevice = func(device string) bool { return device == "/dev/dri/renderD129" }
+	})
+	opts := qsvSDRBaseOpts()
+	opts.HWAccel = transcodeHWVAAPI
+	opts.HWDevice = "/dev/dri/renderD129"
+	opts.vaapiRateControl = vaapiRateControlVBR
+
+	for preset, want := range map[string]string{
+		TranscodePresetSpeed:    "-quality 3 -bf 0",
+		TranscodePresetBalanced: "-quality 4",
+		TranscodePresetQuality:  "-quality 13",
+	} {
+		opts.TranscodePreset = preset
+		assertTokens(t, strings.Join(buildFFmpegArgs(opts), " "),
+			[]string{"-c:v h264_vaapi -profile:v high " + want + " -rc_mode VBR -b:v 4000k -maxrate 4000k"},
+			[]string{"-low_power"})
+	}
 }
 
 func TestSDRPresetsVideoToolbox(t *testing.T) {

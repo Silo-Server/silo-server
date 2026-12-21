@@ -56,6 +56,7 @@ type AdminItemMetadataUpdate struct {
 	SeasonNumber     *int      `json:"season_number,omitempty" nullable:"true"`
 	EpisodeNumber    *int      `json:"episode_number,omitempty" nullable:"true"`
 	LockedFields     *[]int    `json:"locked_fields,omitempty" nullable:"true"`
+	CustomTags       *[]string `json:"custom_tags,omitempty" nullable:"true" maxItems:"50" doc:"Replaces a movie's or series' custom tags: free-text labels no metadata provider writes, so a refresh keeps them. A profile's excluded_tags hide every title carrying one of its tags. Each tag is stored trimmed, with inner whitespace collapsed, case-folded to lowercase, in NFC, and once. At most 50 tags of at most 64 characters; an empty array clears them. getAdminCatalogCapabilities reports custom_tags when this member is accepted" example:"[\"gore\"]"`
 }
 type AdminItemMetadataUpdateInput struct {
 	ID   string `path:"id" minLength:"1" maxLength:"512"`

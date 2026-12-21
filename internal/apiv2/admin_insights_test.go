@@ -15,8 +15,10 @@ import (
 )
 
 type fakeAdminInsights struct {
-	lastRefresh bool
-	err         error
+	problemsQuery  handlers.AdminInsightsProblemsQuery
+	problemsCutoff time.Time
+	lastRefresh    bool
+	err            error
 }
 
 func (f *fakeAdminInsights) coverage() handlers.AdminInsightsCoverage {
@@ -237,26 +239,40 @@ func (f *fakeAdminInsights) ReadAdminInsightsProblems(_ context.Context, q handl
 	if q.TZ == "Invalid/Zone" {
 		return nil, handlers.ErrInvalidInsightsQuery
 	}
+	f.problemsQuery = q
+	cutoff := f.problemsCutoff
+	if cutoff.IsZero() {
+		cutoff = fixedTime()
+	}
 	since := fixedTime().AddDate(0, 0, -20)
 	season, episode := 1, 2
 	failure := "decode_error"
-	return &handlers.AdminInsightsProblems{
-		From: fixedTime().AddDate(0, 0, -29), To: fixedTime(), TZ: q.TZ, GroupBy: handlers.InsightsProblemsGroupClient,
+	out := &handlers.AdminInsightsProblems{
+		From: fixedTime().AddDate(0, 0, -29).Truncate(24 * time.Hour), To: fixedTime(), TZ: q.TZ, GroupBy: handlers.InsightsProblemsGroupClient,
 		Coverage: handlers.AdminInsightsProblemsCoverage{
-			Sessions: 1240, ReportingSessions: 1102, PicturedSessions: 1060, UnreportedSessions: 138, UnverifiedWebSessions: 3,
+			Sessions: 2, ReportingSessions: 2, PicturedSessions: 1,
 			ReportsSince: &since, RefusalsSince: fixedTime().AddDate(0, 0, -90),
 		},
 		Totals: handlers.AdminInsightsProblemsTotals{
-			Problems: 37, FailedStarts: 12, HeavyBuffering: 20, EndedBeforePicture: 21,
-			RefusedStarts: handlers.AdminInsightsProblemsRefusals{Fault: 5, NotSupported: 14, Policy: 18},
+			Problems: 2, FailedStarts: 1, HeavyBuffering: 1,
+			RefusedStarts: handlers.AdminInsightsProblemsRefusals{NotSupported: 14},
+		},
+		AsOf:              cutoff,
+		GroupsTruncated:   q.GroupsLimit == 1,
+		ProblemsTruncated: q.ProblemsLimit == 2,
+		RefusalsTruncated: q.RefusalsLimit == 1,
+		Timeline: []handlers.AdminInsightsProblemsDay{
+			{Date: "2026-01-01", NotSupported: 14},
+			{Date: "2026-01-02", FailedStarts: 1, HeavyBuffering: 1},
 		},
 		NotSupportedReasons: []handlers.AdminInsightsNotSupportedReason{{Reason: "client_hls_unsupported", Count: 14, Clients: []string{"Silo Roku"}}},
-		Groups: []handlers.AdminInsightsProblemsGroup{{
-			Key: "Silo Apple TV", Sessions: 410, PicturedSessions: 402, FailedStarts: 3, EndedBeforePicture: 6, HeavyBuffering: 9, RefusedStarts: 1,
-		}},
+		Groups: []handlers.AdminInsightsProblemsGroup{
+			{Key: "Silo Android", Sessions: 1, PicturedSessions: 1, HeavyBuffering: 1},
+			{Key: "Silo Web", Sessions: 1, FailedStarts: 1},
+		},
 		Problems: []handlers.AdminInsightsProblemSession{
 			{
-				Kind: handlers.InsightsProblemKindHeavyBuffering, SessionID: "sess-1", StartedAt: fixedTime().Add(-8 * time.Minute), EndedAt: fixedTime().Add(-time.Minute),
+				Kind: handlers.InsightsProblemKindHeavyBuffering, SessionID: "sess-1", StartedAt: fixedTime().Add(-9 * time.Minute), EndedAt: fixedTime().Add(-time.Minute),
 				MediaItemID: "ep-1", MediaType: "episode", Title: "Good News About Hell", SeriesTitle: "Severance", SeasonNumber: &season, EpisodeNumber: &episode,
 				UserID: 7, UserName: "alex", ProfileID: "p-main", ProfileName: "Alex", ClientName: "Silo Android", DevicePlatform: "android", DeviceModel: "Pixel 9",
 				PlayMethod: "direct", EndReason: "stopped", PlayedMs: 410_000, StallTotalMs: 52_000, StallCount: 3,
@@ -269,11 +285,37 @@ func (f *fakeAdminInsights) ReadAdminInsightsProblems(_ context.Context, q handl
 			},
 		},
 		Refusals: []handlers.AdminInsightsProblemRefusal{{
+			ID:     73,
 			Reason: "client_hls_unsupported", Kind: handlers.InsightsRefusalKindNotSupported, Count: 14, LastAt: fixedTime().Add(-4 * time.Hour),
 			MediaItemID: "movie-1", MediaType: "movie", Title: "Dune", UserID: 7, UserName: "alex", ProfileID: "p-main", ProfileName: "Alex",
 			ClientName: "Silo Roku", DevicePlatform: "roku", DeviceModel: "Ultra",
 		}},
-	}, nil
+	}
+	if out.GroupsTruncated {
+		out.Groups = out.Groups[:1]
+	}
+	if q.GroupsAfter != nil {
+		out.GroupsBefore = 1
+	}
+	if q.ProblemsAfter != nil {
+		out.ProblemsBefore = 2
+	}
+	if q.RefusalsAfter != nil {
+		out.RefusalsBefore = 1
+	}
+	out.GroupsTotal = out.GroupsBefore + int64(len(out.Groups))
+	out.ProblemsTotal = out.ProblemsBefore + int64(len(out.Problems))
+	out.RefusalsTotal = out.RefusalsBefore + int64(len(out.Refusals))
+	if out.GroupsTruncated {
+		out.GroupsTotal++
+	}
+	if out.ProblemsTruncated {
+		out.ProblemsTotal++
+	}
+	if out.RefusalsTruncated {
+		out.RefusalsTotal++
+	}
+	return out, nil
 }
 
 func (f *fakeAdminInsights) ReadAdminInsightsTitle(_ context.Context, q handlers.AdminInsightsTitleQuery) (*handlers.AdminInsightsTitle, error) {
@@ -348,6 +390,12 @@ func adminInsightsFixtureCases() []fixtureCase {
 	}
 }
 
+func adminInsightsProblemsPageFixtureCases() []fixtureCase {
+	return []fixtureCase{
+		{name: "get_admin_insights_problems_page_ok", operationID: "getAdminInsightsProblemsPage", method: http.MethodGet, path: Prefix + "/admin/insights/problems/page?range=30d&tz=UTC&group_by=client&include_total=true", headers: actingRequestAdmin, status: 200, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/AdminInsightsProblemsPage", scenario: "The report includes exact list totals and all three lists have reached their final page."},
+	}
+}
+
 func TestAdminInsightsValidationAndMonitorScope(t *testing.T) {
 	deps := pilotDeps(nil, nil)
 	svc := &fakeAdminInsights{}
@@ -375,6 +423,7 @@ func TestAdminInsightsValidationAndMonitorScope(t *testing.T) {
 		"/admin/insights/titles/series-1?range=30d",
 		"/admin/insights/library?range=30d&refresh=true",
 		"/admin/insights/problems?range=30d&refresh=true",
+		"/admin/insights/problems/page?refresh=true&groups_limit=25&problems_limit=10&problem_kind=problems&refusals_limit=50&refusal_kind=policy",
 		"/admin/insights/ai?range=30d&refresh=true",
 		"/admin/playback-history/sess-1",
 	} {
@@ -395,6 +444,14 @@ func TestAdminInsightsValidationAndMonitorScope(t *testing.T) {
 
 	// Invalid timezone maps to 422 validation_failed; missing session detail maps to 404 not_found.
 	requireProblem(t, do(t, h, http.MethodGet, Prefix+"/admin/insights/activity?tz=Invalid/Zone", "", bearer("sa_admin")), TypeValidationFailed)
+	for _, query := range []string{"refusals_limit=0", "problems_limit=101", "groups_limit=-1", "refusal_kind=failed_start", "problem_kind=policy"} {
+		requireProblem(t, do(t, h, http.MethodGet, Prefix+"/admin/insights/problems/page?"+query, "", bearer("sa_admin")), TypeValidationFailed)
+	}
+	// Only the paged read buckets days in PostgreSQL, which has no Local zone.
+	requireProblem(t, do(t, h, http.MethodGet, Prefix+"/admin/insights/problems/page?tz=Local", "", bearer("sa_admin")), TypeValidationFailed)
+	if rec := do(t, h, http.MethodGet, Prefix+"/admin/insights/problems?tz=Local", "", bearer("sa_admin")); rec.Code != http.StatusOK {
+		t.Fatalf("original Problems read with tz=Local: status = %d, body = %s", rec.Code, rec.Body.String())
+	}
 	zone := requireProblem(t, do(t, h, http.MethodGet, Prefix+"/admin/insights/problems?tz=Invalid/Zone", "", bearer("sa_admin")), TypeValidationFailed)
 	if len(zone.Errors) != 1 || zone.Errors[0].Location != "query.tz" || zone.Errors[0].Code != codeInvalid {
 		t.Errorf("invalid Problems timezone: expected a query.tz field error, got %+v", zone.Errors)
@@ -414,7 +471,7 @@ func TestAdminInsightsValidationAndMonitorScope(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &caps); err != nil {
 		t.Fatal(err)
 	}
-	if !caps.Available || !caps.NodeEgressDaily || !caps.Problems {
+	if !caps.Available || !caps.NodeEgressDaily || !caps.Problems || !caps.ProblemsPage {
 		t.Fatalf("unexpected capabilities: %+v", caps)
 	}
 
@@ -426,5 +483,68 @@ func TestAdminInsightsValidationAndMonitorScope(t *testing.T) {
 	}
 	if len(bw.Sources) != 3 || bw.Sources[1].NodeID == nil || *bw.Sources[1].NodeID != "1" || bw.Sources[2].NodeID != nil {
 		t.Fatalf("unexpected bandwidth source node_id wire encoding: %+v", bw.Sources)
+	}
+}
+
+func TestAdminInsightsProblemCursors(t *testing.T) {
+	deps := pilotDeps(nil, nil)
+	svc := &fakeAdminInsights{}
+	deps.AdminInsights = svc
+	h := NewHandler(deps)
+	const path = Prefix + "/admin/insights/problems/page?groups_limit=1&problems_limit=2&refusals_limit=1"
+	rec := do(t, h, http.MethodGet, path, "", actingRequestAdmin)
+	var got struct {
+		Groups         PageInfo `json:"groups_page"`
+		Problems       PageInfo `json:"problems_page"`
+		Refusals       PageInfo `json:"refusals_page"`
+		Total          *int64   `json:"groups_total"`
+		GroupsBefore   *int64   `json:"groups_before"`
+		ProblemsBefore *int64   `json:"problems_before"`
+		RefusalsBefore *int64   `json:"refusals_before"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != 200 || got.Total != nil || got.GroupsBefore != nil || got.ProblemsBefore != nil || got.RefusalsBefore != nil {
+		t.Fatalf("first page status %d, totals should be opt-in: %+v %v", rec.Code, got, err)
+	}
+	for _, page := range []PageInfo{got.Groups, got.Problems, got.Refusals} {
+		if !page.HasMore || page.NextCursor == "" {
+			t.Fatal("missing continuation")
+		}
+	}
+
+	g, p, r := got.Groups.NextCursor, got.Problems.NextCursor, got.Refusals.NextCursor
+	for _, suffix := range []string{"&groups_cursor=" + g + "x", "&groups_cursor=" + p, "&problems_cursor=" + p + "&problem_kind=heavy_buffering", "&refusals_cursor=" + r + "&client_name=other"} {
+		requireProblem(t, do(t, h, http.MethodGet, path+suffix, "", actingRequestAdmin), TypeInvalidCursor)
+	}
+	requireProblem(t, do(t, h, http.MethodGet, path+"&groups_cursor="+g, "", bearer(otherAdminToken)), TypeInvalidCursor)
+	more := do(t, h, http.MethodGet, path+"&groups_cursor="+g+"&problems_cursor="+p+"&refusals_cursor="+r+"&include_total=true", "", actingRequestAdmin)
+	q := svc.problemsQuery
+	if more.Code != 200 || !q.AsOf.Equal(fixedTime()) || q.GroupsAfter == nil || q.GroupsAfter.Key != "Silo Android" ||
+		q.ProblemsAfter == nil || q.ProblemsAfter.SessionID != "sess-2" ||
+		q.RefusalsAfter == nil || q.RefusalsAfter.ID != 73 {
+		t.Fatalf("resume: %d %+v", more.Code, q)
+	}
+	if err := json.Unmarshal(more.Body.Bytes(), &got); err != nil || got.GroupsBefore == nil || *got.GroupsBefore != 1 || got.ProblemsBefore == nil || *got.ProblemsBefore != 2 || got.RefusalsBefore == nil || *got.RefusalsBefore != 1 {
+		t.Fatalf("resume counts missing or incorrect: %s", more.Body.String())
+	}
+	// Another list's kind can change while retaining the group cursor.
+	rec = do(t, h, http.MethodGet, path+"&problem_kind=heavy_buffering&groups_cursor="+g, "", actingRequestAdmin)
+	if rec.Code != 200 {
+		t.Fatalf("independent list filter: %d", rec.Code)
+	}
+	svc.problemsCutoff = fixedTime().Add(time.Minute)
+	rec = do(t, h, http.MethodGet, path, "", actingRequestAdmin)
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	requireProblem(t, do(t, h, http.MethodGet, path+"&groups_cursor="+g+"&refusals_cursor="+got.Refusals.NextCursor, "", actingRequestAdmin), TypeInvalidCursor)
+}
+
+func TestAdminInsightsProblemCursorsNeedSecret(t *testing.T) {
+	deps := pilotDeps(nil, nil)
+	deps.CursorSecret = nil
+	deps.AdminInsights = &fakeAdminInsights{}
+	h := NewHandler(deps)
+	for _, query := range []string{"groups_limit=1", "groups_cursor=invalid"} {
+		requireProblem(t, do(t, h, http.MethodGet, Prefix+"/admin/insights/problems/page?"+query, "", actingRequestAdmin), TypeDependencyUnavailable)
 	}
 }

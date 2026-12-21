@@ -7,15 +7,27 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
+// TrashError reports the removals already committed before emptying trash
+// failed. Some scans (including single files) can only return an error.
+type TrashError struct {
+	Err                error
+	MembershipsRemoved int
+	ItemsDeleted       int
+}
+
+func (e *TrashError) Error() string { return e.Err.Error() }
+func (e *TrashError) Unwrap() error { return e.Err }
+
 // ScanResult contains the outcome of scanning a media folder. Missing counts the
 // files this scan marked missing that were not yet marked when it loaded the
 // folder's files; files an earlier scan already marked, still inside the
 // removal grace period, are not counted again. Two scans of the same folder
 // that overlap in time can both count the same file.
 type ScanResult struct {
-	New       int
-	Updated   int
-	Unchanged int
+	deferredExtras []extraCandidate
+	New            int
+	Updated        int
+	Unchanged      int
 	// NoVideo counts files in a movie, series or mixed library that hold no
 	// video stream and were left out of the catalog.
 	NoVideo            int

@@ -90,7 +90,7 @@ type TitleAllowanceProfile struct {
 	Name             string `json:"name" example:"Emma"`
 	MaxContentRating string `json:"max_content_rating" doc:"The profile's content-rating ceiling; empty means none" example:"PG"`
 	MaxAdvisoryAge   *int   `json:"max_advisory_age" nullable:"true" doc:"The profile's advisory-age limit; null means none" example:"10"`
-	State            string `json:"state" enum:"within_limits,allowed,allowed_by_collection,above_limit,no_library_access" doc:"within_limits: the profile sees the title without an allowance. allowed: the profile has its own allowance for it. allowed_by_collection: an allowed collection holds it. above_limit: the title is above the profile's limits and can be allowed. no_library_access: the profile cannot see the title's library, so an allowance would not help" example:"above_limit"`
+	State            string `json:"state" enum:"within_limits,allowed,allowed_by_collection,above_limit,no_library_access,hidden_by_tag" doc:"within_limits: the profile sees the title without an allowance. allowed: the profile has its own allowance for it. allowed_by_collection: an allowed collection holds it. above_limit: the title is above the profile's limits and can be allowed. no_library_access: the profile cannot see the title's library, so an allowance would not help. hidden_by_tag: the title carries a custom tag the profile excludes, which no allowance lifts" example:"above_limit"`
 }
 
 // TitleAllowanceProfileCollection lists every other profile on the account.

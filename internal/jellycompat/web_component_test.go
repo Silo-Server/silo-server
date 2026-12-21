@@ -395,3 +395,46 @@ func TestSelectPinnedCompatibleWebVersionSkipsUnpinnedReleases(t *testing.T) {
 		t.Fatal("selectPinnedCompatibleWebVersion succeeded with only unpinned releases; want error")
 	}
 }
+
+func TestReinstallWebComponentKeepsCurrentUntilActivation(t *testing.T) {
+	const version = "99.0.1"
+	repo, _ := createWebFixtureGitRepo(t, "v"+version)
+	root := t.TempDir()
+	var npmCalled bool
+	opts := WebComponentInstallOptions{InstallRoot: root, Version: version, RunCommand: webInstallFixtureRunner(repo, &npmCalled)}
+	if _, err := InstallWebComponent(t.Context(), opts); err != nil {
+		t.Fatal(err)
+	}
+	index := filepath.Join(root, "current", "index.html")
+	if err := os.WriteFile(index, []byte("previous build"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Block the temporary symlink so activation fails after staging.
+	blocker := filepath.Join(root, ".current-next", "occupied")
+	if err := os.MkdirAll(blocker, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := InstallWebComponent(t.Context(), opts); err == nil {
+		t.Fatal("activation unexpectedly succeeded")
+	}
+	if data, err := os.ReadFile(index); err != nil || string(data) != "previous build" {
+		t.Fatalf("failed activation changed the active release: %q, %v", data, err)
+	}
+	if err := os.Remove(blocker); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if status, err := InstallWebComponent(t.Context(), opts); err != nil || status.InstalledVersion != version {
+			t.Fatalf("reinstall version = %q, err = %v", status.InstalledVersion, err)
+		}
+		if data, err := os.ReadFile(index); err != nil || string(data) == "previous build" {
+			t.Fatalf("new release unavailable: %q, %v", data, err)
+		}
+	}
+	if err := RemoveWebComponent(root); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(filepath.Join(root, "current")); !os.IsNotExist(err) {
+		t.Fatalf("current remains after uninstall: %v", err)
+	}
+}

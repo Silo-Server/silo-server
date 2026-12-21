@@ -631,7 +631,7 @@ func (h *PlaybackHandler) moveTranscodeToNodeV3(
 	hwAccel := node.EffectiveHWAccel(h.playbackConfig().HWAccel)
 	toneMapFilter := ""
 	if card.ToneMapMode != "" {
-		capabilities, err := h.remoteToneMapCapabilitiesV3(ctx, node.URL, false)
+		capabilities, err := h.remoteToneMapCapabilitiesV3(ctx, node.URL, card.ToneMapMode, card.ToneMapSourceKind)
 		if err != nil {
 			return err
 		}

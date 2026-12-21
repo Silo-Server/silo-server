@@ -2506,6 +2506,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/admin/insights/problems/page": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read individual pages of playback problems, groups and refused starts alongside daily counts for the full window. */
+    get: operations["getAdminInsightsProblemsPage"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/admin/insights/titles": {
     parameters: {
       query?: never;
@@ -9767,6 +9784,23 @@ export interface paths {
     };
     /** One box set of a library with its movies the viewer can see there, in collection order. 404 when the library has box sets off or the viewer can see too few of its movies. */
     get: operations["getCatalogBoxSet"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/catalog/custom-tags": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The custom tags on the movies and series the caller can see, most used first, for the metadata editor and a profile's excluded_tags. */
+    get: operations["listCatalogCustomTags"];
     put?: never;
     post?: never;
     delete?: never;
@@ -19098,6 +19132,8 @@ export interface components {
     AdminCatalogCapabilities: {
       /** @description Whether the current principal may use the capability */
       allowed: boolean;
+      /** @description updateAdminItemMetadata accepts custom_tags on a movie or series, item detail returns them to a metadata curator, and listCatalogCustomTags is served */
+      custom_tags: boolean;
       /** @description listAdminItemImages lists an episode's still choices and current still_url, and uploadAdminItemImage accepts type still for an episode */
       episode_stills: boolean;
       /** @description locked_fields accepts one lock per image (14 poster, 15 backdrop, 16 logo, 17 episode still), and choosing or uploading an image locks only that image on its own item, season or episode */
@@ -22619,6 +22655,8 @@ export interface components {
       node_egress_daily: boolean;
       /** @description The Problems read (getAdminInsightsProblems) is served */
       problems: boolean;
+      /** @description True when the paginated Problems read (getAdminInsightsProblemsPage) is served, with daily counts, independent list pagination and kind filters. Absent on servers without it */
+      problems_page?: boolean;
       /** @description Activity, Devices, Titles and title detail accept profile_id together with user_id */
       profile_filter: boolean;
       /** @description Opaque revision of this document */
@@ -23204,6 +23242,25 @@ export interface components {
        */
       unverified_web_sessions: number;
     };
+    AdminInsightsProblemsDay: {
+      /**
+       * Format: date
+       * @description Calendar date in the requested time zone
+       */
+      date: string;
+      /** Format: int64 */
+      ended_before_picture: number;
+      /** Format: int64 */
+      failed_starts: number;
+      /** Format: int64 */
+      fault: number;
+      /** Format: int64 */
+      heavy_buffering: number;
+      /** Format: int64 */
+      not_supported: number;
+      /** Format: int64 */
+      policy: number;
+    };
     AdminInsightsProblemSession: {
       /** @description Why that plan's route adapts; empty when none or not recorded */
       adaptation_reasons: string[];
@@ -23284,6 +23341,71 @@ export interface components {
       sessions: number;
       /** Format: int64 */
       unverified_web_sessions: number;
+    };
+    AdminInsightsProblemsPage: {
+      /**
+       * Format: date-time
+       * @description UTC cutoff for the report. Each continuation cursor carries this instant.
+       */
+      as_of: string;
+      coverage: components["schemas"]["AdminInsightsProblemsCoverage"];
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      from: string;
+      /** @enum {string} */
+      group_by: "client" | "platform" | "device" | "play_method" | "adaptation_reason";
+      /** @description This page of groups, most sessions first */
+      groups: components["schemas"]["AdminInsightsProblemsGroup"][];
+      /**
+       * Format: int64
+       * @description Number of matching groups preceding this page in the current report
+       */
+      groups_before?: number;
+      groups_page: components["schemas"]["PageInfo"];
+      /**
+       * Format: int64
+       * @description Number of matching groups before pagination
+       */
+      groups_total?: number;
+      /** @description Each not-supported refusal reason in the window, most frequent first */
+      not_supported_reasons: components["schemas"]["AdminInsightsNotSupportedReason"][];
+      /** @description This page of sessions that failed to start, ended before a picture or buffered heavily, newest first */
+      problems: components["schemas"]["AdminInsightsProblemSession"][];
+      /**
+       * Format: int64
+       * @description Number of matching sessions preceding this page in the current report
+       */
+      problems_before?: number;
+      problems_page: components["schemas"]["PageInfo"];
+      /**
+       * Format: int64
+       * @description Number of matching sessions after problem_kind and before pagination
+       */
+      problems_total?: number;
+      /** @description This page of refusal groups, newest first */
+      refusals: components["schemas"]["AdminInsightsProblemRefusal"][];
+      /**
+       * Format: int64
+       * @description Number of matching refusal groups preceding this page in the current report
+       */
+      refusals_before?: number;
+      refusals_page: components["schemas"]["PageInfo"];
+      /**
+       * Format: int64
+       * @description Number of refusal groups after refusal_kind and before pagination
+       */
+      refusals_total?: number;
+      /** @description Sessions and individual refused attempts per local day across the full window, oldest first. Empty dates are omitted. List filters and pagination do not affect these counts. */
+      timeline: components["schemas"]["AdminInsightsProblemsDay"][];
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      to: string;
+      totals: components["schemas"]["AdminInsightsProblemsTotals"];
+      tz: string;
     };
     AdminInsightsProblemsRefusedStarts: {
       /**
@@ -24223,6 +24345,13 @@ export interface components {
       content_rating?: string | null;
       /** @description Country codes, ISO 3166-1 alpha-2 by convention (US); stored as sent; null clears */
       countries?: string[] | null;
+      /**
+       * @description Replaces a movie's or series' custom tags: free-text labels no metadata provider writes, so a refresh keeps them. A profile's excluded_tags hide every title carrying one of its tags. Each tag is stored trimmed, with inner whitespace collapsed, case-folded to lowercase, in NFC, and once. At most 50 tags of at most 64 characters; an empty array clears them. getAdminCatalogCapabilities reports custom_tags when this member is accepted
+       * @example [
+       *       "gore"
+       *     ]
+       */
+      custom_tags?: string[] | null;
       /** Format: int64 */
       episode_number?: number | null;
       /** @description Null clears the stored date */
@@ -31457,6 +31586,19 @@ export interface components {
       /** @description Opaque seed for subsequent explicit window jumps; carries query scope and the initial insertion fence */
       window_cursor: string;
     };
+    CatalogCustomTag: {
+      /**
+       * @description The tag, normalized as stored: trimmed, inner whitespace collapsed, case-folded to lowercase, in NFC
+       * @example gore
+       */
+      tag: string;
+      /**
+       * Format: int64
+       * @description How many movies and series the caller can see that carry the tag
+       * @example 11
+       */
+      title_count: number;
+    };
     CatalogEffectiveSort: {
       /** @example title */
       field: string;
@@ -31825,6 +31967,8 @@ export interface components {
       crew: components["schemas"]["CrewCredit"][];
       /** @description Server-defined custom badges matching this card; definitions live in getOverlayConfig */
       custom_overlays?: components["schemas"]["CatalogItemCustomOverlay"][];
+      /** @description A movie's or series' custom tags, the labels set through updateAdminItemMetadata, normalized as stored. Present, empty when the item has none, for a viewer who curates the item's metadata; omitted for everyone else and on other item types. An editor offers the tags for editing only when this is present */
+      custom_tags?: string[];
       /**
        * Format: uri-reference
        * @description Presigned, short-lived. Transparent disc art. Movies only
@@ -32974,6 +33118,12 @@ export interface components {
        * @example true
        */
       sync_schedule_editable: boolean;
+    };
+    CollectionCatalogCustomTag: {
+      /** @description The page's items; empty, never null */
+      items: components["schemas"]["CatalogCustomTag"][];
+      /** @description Cursor state; absent for bounded unpaginated collections */
+      page?: components["schemas"]["PageInfo"];
     };
     CollectionCollectionSortPreference: {
       /** @description The page's items; empty, never null */
@@ -41314,6 +41464,13 @@ export interface components {
        * @example 2026-01-02T03:04:05.000Z
        */
       created_at: string;
+      /**
+       * @description Custom tags the profile may not see: a movie or series carrying any of them is hidden from it, with its seasons and episodes, whatever its rating and whatever title allowances say. Each tag is stored trimmed, with inner whitespace collapsed, case-folded to lowercase, in NFC, and once, so tags match without regard to case. Set by the household manager; empty means none
+       * @example [
+       *       "gore"
+       *     ]
+       */
+      excluded_tags: string[];
       /** @example false */
       has_pin: boolean;
       /**
@@ -41417,6 +41574,11 @@ export interface components {
        */
       avatar_upload_enabled: boolean;
       /**
+       * @description Whether profiles accept excluded_tags and the server enforces it
+       * @example true
+       */
+      excluded_tags_supported: boolean;
+      /**
        * @description Whether profile writes accept the bundled preset:farm- avatar references
        * @example true
        */
@@ -41469,6 +41631,13 @@ export interface components {
        * @example preset:farm-cow
        */
       avatar?: string;
+      /**
+       * @description Custom tags the profile may not see: a movie or series carrying any of them is hidden from it, with its seasons and episodes, whatever its rating and whatever title allowances say. Each tag is stored trimmed, with inner whitespace collapsed, case-folded to lowercase, in NFC, and once, so tags match without regard to case. Set by the household manager. At most 50 tags of at most 64 characters; omitted means none
+       * @example [
+       *       "gore"
+       *     ]
+       */
+      excluded_tags?: string[];
       /** @example false */
       is_child?: boolean;
       /**
@@ -42126,6 +42295,13 @@ export interface components {
        * @example preset:farm-cow
        */
       avatar?: string | null;
+      /**
+       * @description Replaces the excluded tags. Custom tags the profile may not see: a movie or series carrying any of them is hidden from it, with its seasons and episodes, whatever its rating and whatever title allowances say. Each tag is stored trimmed, with inner whitespace collapsed, case-folded to lowercase, in NFC, and once, so tags match without regard to case. Set by the household manager. At most 50 tags of at most 64 characters; an empty array clears them
+       * @example [
+       *       "gore"
+       *     ]
+       */
+      excluded_tags?: string[];
       /** @example false */
       is_child?: boolean;
       /**
@@ -42807,7 +42983,7 @@ export interface components {
       availability: string;
       /** @description TMDB image path */
       backdrop_path?: string;
-      /** @description Empty, never null */
+      /** @description Empty, never null. In display order, at most 24 people. A series lists its cast across every season, the people in the most episodes first, each with the character they played longest; when that cast is unavailable it lists the latest season's in billing order */
       cast: components["schemas"]["RequestMediaCastMember"][];
       /** @example R */
       content_rating?: string;
@@ -45138,7 +45314,7 @@ export interface components {
        */
       profile_id: string;
       /**
-       * @description within_limits: the profile sees the title without an allowance. allowed: the profile has its own allowance for it. allowed_by_collection: an allowed collection holds it. above_limit: the title is above the profile's limits and can be allowed. no_library_access: the profile cannot see the title's library, so an allowance would not help
+       * @description within_limits: the profile sees the title without an allowance. allowed: the profile has its own allowance for it. allowed_by_collection: an allowed collection holds it. above_limit: the title is above the profile's limits and can be allowed. no_library_access: the profile cannot see the title's library, so an allowance would not help. hidden_by_tag: the title carries a custom tag the profile excludes, which no allowance lifts
        * @example above_limit
        * @enum {string}
        */
@@ -45147,7 +45323,8 @@ export interface components {
         | "allowed"
         | "allowed_by_collection"
         | "above_limit"
-        | "no_library_access";
+        | "no_library_access"
+        | "hidden_by_tag";
     };
     TitleAllowanceProfileCollection: {
       /** @description The page's items; empty, never null */
@@ -69968,7 +70145,7 @@ export interface operations {
         device_platform?: string;
         /** @description Inclusive local start date (YYYY-MM-DD in tz), required when range=custom */
         from_date?: string;
-        /** @description Group rows by client name, device platform, device model, play method or adaptation reason. With play_method or adaptation_reason a session counts under each group one of its plans belongs to, so rows can add up to more than the totals, and no refused starts are shown. Those groups hold the keys unknown (the route was not recorded) and, for adaptation_reason, none (the plan was not adapted) */
+        /** @description Group rows by client name, device platform, device model, play method or adaptation reason. With play_method or adaptation_reason a session counts under each group one of its plans belongs to, so rows can add up to more than the totals. These two groupings exclude refused starts from the group rows only. Those groups hold the keys unknown (the route was not recorded) and, for adaptation_reason, none (the plan was not adapted) */
         group_by?: "client" | "platform" | "device" | "play_method" | "adaptation_reason";
         /** @description Restrict to media belonging to this library */
         library_id?: string;
@@ -70005,6 +70182,159 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["AdminInsightsProblems"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAdminInsightsProblemsPage: {
+    parameters: {
+      query?: {
+        /** @description Restrict to plans adapted for this reason, matched like play_method. Leaves refused starts out */
+        adaptation_reason?: string;
+        /** @description Restrict to one client name, as a group row names it; Unknown matches sessions and refusals that report none */
+        client_name?: string;
+        /** @description Restrict to sessions with a plan reported by this device model, as a group row names it */
+        device_model?: string;
+        /** @description Restrict to one device platform, as a group row names it */
+        device_platform?: string;
+        /** @description Inclusive local start date (YYYY-MM-DD in tz), required when range=custom */
+        from_date?: string;
+        /** @description Group rows by client name, device platform, device model, play method or adaptation reason. With play_method or adaptation_reason a session counts under each group one of its plans belongs to, so rows can add up to more than the totals. These two groupings exclude refused starts from the group rows only. Those groups hold the keys unknown (the route was not recorded) and, for adaptation_reason, none (the plan was not adapted) */
+        group_by?: "client" | "platform" | "device" | "play_method" | "adaptation_reason";
+        /** @description Opaque continuation from groups_page.next_cursor. Combine only cursors from the same report cutoff. */
+        groups_cursor?: string;
+        /** @description Page size for groups */
+        groups_limit?: number;
+        /** @description Return exact matching row counts and counts before each page for all three lists */
+        include_total?: boolean;
+        /** @description Restrict to media belonging to this library */
+        library_id?: string;
+        /** @description Restrict to the plan that carries the evidence being counted: the stalled plan for heavy buffering, the failed plan for a failed start, any plan otherwise. Leaves refused starts out */
+        play_method?: "direct" | "remux" | "transcode";
+        /** @description Filter only the problems list and problems_total. Use problems for failed starts and heavy buffering together. */
+        problem_kind?: "failed_start" | "heavy_buffering" | "ended_before_picture" | "problems";
+        /** @description Opaque continuation from problems_page.next_cursor. Combine only cursors from the same report cutoff. */
+        problems_cursor?: string;
+        /** @description Page size for problems */
+        problems_limit?: number;
+        /** @description Restrict to this household profile of user_id; requires user_id */
+        profile_id?: string;
+        /** @description Preset time window or custom */
+        range?: "7d" | "30d" | "90d" | "1y" | "all" | "custom";
+        /** @description Invalidate cached insights aggregates before reading; ignored for scoped API keys */
+        refresh?: boolean;
+        /** @description Filter only the refusals list and refusals_total */
+        refusal_kind?: "fault" | "not_supported" | "policy";
+        /** @description Opaque continuation from refusals_page.next_cursor. Combine only cursors from the same report cutoff. */
+        refusals_cursor?: string;
+        /** @description Page size for refusals */
+        refusals_limit?: number;
+        /** @description Inclusive local end date (YYYY-MM-DD in tz), required when range=custom */
+        to_date?: string;
+        /** @description IANA timezone identifier */
+        tz?: string;
+        /** @description Restrict to this login account */
+        user_id?: string;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminInsightsProblemsPage"];
         };
       };
       /** @description Bad Request */
@@ -131275,6 +131605,112 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["CatalogBoxSetDetail"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listCatalogCustomTags: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CollectionCatalogCustomTag"];
         };
       };
       /** @description Bad Request */

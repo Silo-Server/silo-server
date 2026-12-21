@@ -25,6 +25,8 @@ compare the declared handler and authorization with the source route inventory
 and validate real status responses against the listener-specific schemas. Worker
 bearer failures remain `text/plain`; they are not native API Problem Details.
 Hardware capability responses use the existing `playback.HWAccelInfo` shape.
+See [transcode node capability reports](../transcode-node-api.md#capability-reports)
+for the request and response headers used during Vulkan retries.
 
 Describing a worker operation does not change its routing, middleware, execution,
 or delivery authorization. Root probe readiness and wire-generation acceptance remain separate from hardware capability
@@ -378,6 +380,16 @@ lines under (see [transcode node API](../transcode-node-api.md)). Audio/copy/ton
 recipe checks, GPU admission and the configuration reload guard run before
 execution. Same-ID replacement may remove the predecessor before a later start
 fails.
+
+When its local mount refuses the source, the node names the cause in
+`X-Silo-Source-Error`: `mount_mismatch` on the 409 when the mount does not
+show the approved revision, and `mount_unresponsive` on the 503 when the mount
+does not answer. The core skips that node on a software tone mapping retry
+only after one of these. A node reading through the core returns an untagged
+409 when it cannot stage text subtitles, and the core keeps the software retry
+because a temporary read failure can clear. Untagged 409s and 503s, including
+those from older nodes that omit the header, keep their existing retry
+behavior.
 
 Success is 202 with JSON-encoded `TranscodeStartResponse`, including available
 recipe attestations. The current handler does not set Content-Type: the HTTP

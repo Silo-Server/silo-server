@@ -133347,6 +133347,12 @@
       "value": "Добавяне на държава…"
     }
   ],
+  "web.item.editMetadata.addCustomTag": [
+    {
+      "type": 0,
+      "value": "Добавяне на етикет…"
+    }
+  ],
   "web.item.editMetadata.addGenre": [
     {
       "type": 0,
@@ -133393,6 +133399,18 @@
     {
       "type": 0,
       "value": "Държави"
+    }
+  ],
+  "web.item.editMetadata.customTags": [
+    {
+      "type": 0,
+      "value": "Персонализирани етикети"
+    }
+  ],
+  "web.item.editMetadata.customTagsHint": [
+    {
+      "type": 0,
+      "value": "Ваши собствени етикети. Опресняването на метаданните никога не ги променя, а даден профил може да скрива заглавията с тях."
     }
   ],
   "web.item.editMetadata.episodeNumber": [
@@ -141867,6 +141885,12 @@
       "value": "Неуспешно разрешаване на заглавията от колекцията"
     }
   ],
+  "web.profiles.allowances.hiddenByTag": [
+    {
+      "type": 0,
+      "value": "Скрито чрез етикет"
+    }
+  ],
   "web.profiles.allowances.noLibraryAccess": [
     {
       "type": 0,
@@ -142609,6 +142633,24 @@
       "value": "Конфигурирайте частно хранилище S3 за аватари, за да разрешите качването на аватари на профилите."
     }
   ],
+  "web.profiles.excludedTags.hint": [
+    {
+      "type": 0,
+      "value": "Този профил не може да вижда или възпроизвежда заглавия с някой от тези персонализирани етикети."
+    }
+  ],
+  "web.profiles.excludedTags.required": [
+    {
+      "type": 0,
+      "value": "Изберете поне един етикет."
+    }
+  ],
+  "web.profiles.excludedTags.title": [
+    {
+      "type": 0,
+      "value": "Скриване на заглавия с етикети"
+    }
+  ],
   "web.profiles.helpers.access.advisoryAgeMax": [
     {
       "type": 0,
@@ -142643,6 +142685,48 @@
     {
       "type": 0,
       "value": "Всяко качество"
+    }
+  ],
+  "web.profiles.helpers.access.hiddenTags": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Скрива "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " етикет"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Скрива "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " етикета"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.helpers.access.libraries": [

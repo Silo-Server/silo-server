@@ -706,7 +706,6 @@ func installWebComponentLocked(ctx context.Context, opts WebComponentInstallOpti
 	}
 
 	reportProgress(WebComponentOperationStaging, 75, "Staging built Jellyfin Web assets")
-	releaseDir := filepath.Join(root, version)
 	stagedDir := filepath.Join(tmpRoot, version)
 	if err := copyDir(filepath.Join(srcDir, "dist"), stagedDir); err != nil {
 		writeWebInstallError(root, err)
@@ -751,6 +750,11 @@ func installWebComponentLocked(ctx context.Context, opts WebComponentInstallOpti
 		return webComponentStatus(root, ManagedWebInstallPath(root), version, sourceURL), err
 	}
 	reportProgress(WebComponentOperationActivating, 94, "Preparing Jellyfin Web activation")
+	releaseDir, previousDir, err := webReleasePaths(root, version)
+	if err != nil {
+		writeWebInstallError(root, err)
+		return webComponentStatus(root, ManagedWebInstallPath(root), version, sourceURL), err
+	}
 	if err := ensureCanReplaceWebRelease(releaseDir); err != nil {
 		writeWebInstallError(root, err)
 		return webComponentStatus(root, ManagedWebInstallPath(root), version, sourceURL), err
@@ -762,7 +766,9 @@ func installWebComponentLocked(ctx context.Context, opts WebComponentInstallOpti
 		writeWebInstallError(root, err)
 		return webComponentStatus(root, ManagedWebInstallPath(root), version, sourceURL), err
 	}
-	if err := os.RemoveAll(releaseDir); err != nil {
+	// Move an inactive release into the disposable workspace before deleting
+	// any files, so an interruption cannot leave a half-cleaned release.
+	if err := os.Rename(releaseDir, filepath.Join(tmpRoot, "inactive")); err != nil && !os.IsNotExist(err) {
 		writeWebInstallError(root, err)
 		return webComponentStatus(root, ManagedWebInstallPath(root), version, sourceURL), err
 	}
@@ -771,9 +777,14 @@ func installWebComponentLocked(ctx context.Context, opts WebComponentInstallOpti
 		return webComponentStatus(root, ManagedWebInstallPath(root), version, sourceURL), err
 	}
 	reportProgress(WebComponentOperationActivating, 96, fmt.Sprintf("Activating Jellyfin Web %s", version))
-	if err := activateWebComponent(root, version); err != nil {
+	if err := activateWebComponent(root, filepath.Base(releaseDir)); err != nil {
+		_ = os.Rename(releaseDir, stagedDir)
 		writeWebInstallError(root, err)
 		return webComponentStatus(root, ManagedWebInstallPath(root), version, sourceURL), err
+	}
+	if previousDir != "" {
+		// Activation has committed. The next install of this version retries a failed cleanup.
+		_ = os.Rename(previousDir, stagedDir)
 	}
 	clearWebInstallError(root)
 	return webComponentStatus(root, ManagedWebInstallPath(root), version, sourceURL), nil
@@ -936,8 +947,48 @@ func cleanAbsolutePath(path string) (string, error) {
 	return abs, nil
 }
 
+// Alternate between two names for the same version so a reinstall never
+// modifies the active release before the atomic current symlink swap.
+// previous names the other copy of this version, which the caller removes
+// once activation succeeds.
+func webReleasePaths(root, version string) (destination, previous string, err error) {
+	regular := filepath.Join(root, version)
+	alternate := filepath.Join(root, ".reinstall-"+version)
+	current, err := os.Stat(ManagedWebInstallPath(root))
+	if os.IsNotExist(err) {
+		return regular, "", nil
+	}
+	if err != nil {
+		return "", "", err
+	}
+	for _, path := range []string{regular, alternate} {
+		info, err := os.Stat(path)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return "", "", err
+		}
+		if os.SameFile(current, info) {
+			if err := ensureCanReplaceWebRelease(path); err != nil {
+				return "", "", err
+			}
+			if path == regular {
+				return alternate, regular, nil
+			}
+			return regular, alternate, nil
+		}
+	}
+	// Neither name is active. An earlier reinstall can have left this version
+	// under the alternate name, so remove that copy after activation too.
+	if ensureCanReplaceWebRelease(alternate) == nil {
+		return regular, alternate, nil
+	}
+	return regular, "", nil
+}
+
 func ensureCanReplaceWebRelease(path string) error {
-	info, err := os.Stat(path)
+	info, err := os.Lstat(path)
 	if os.IsNotExist(err) {
 		return nil
 	}
@@ -1921,11 +1972,11 @@ when an administrator explicitly requests Jellyfin-compatible web UI assets.
 	return os.WriteFile(filepath.Join(dir, webSourceFile), []byte(body), 0o644)
 }
 
-func activateWebComponent(root, version string) error {
+func activateWebComponent(root, releaseName string) error {
 	current := filepath.Join(root, "current")
 	tmpLink := filepath.Join(root, ".current-next")
 	_ = os.Remove(tmpLink)
-	if err := os.Symlink(version, tmpLink); err != nil {
+	if err := os.Symlink(releaseName, tmpLink); err != nil {
 		return err
 	}
 	if err := os.Rename(tmpLink, current); err != nil {

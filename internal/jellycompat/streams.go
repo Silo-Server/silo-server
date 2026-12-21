@@ -3527,22 +3527,22 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 		opts.TargetCodecAudio = compatCopyCodec
 		opts.CopyAudioCodec = compatSourceAudioCodec(source)
 	}
-	var toneMapCapabilities tonemap.Capabilities
+	var toneMapProbe tonemap.ProbeResult
 	autoVideoToolboxBitrate := 0
 	if !compatHLSCopiesVideo(source) {
 		metadata := tonemap.MetadataForFile(file)
 		if metadata.DynamicRange != "" && metadata.DynamicRange != playback.DynamicRangeSDRV3 {
 			var capabilityErr error
-			toneMapCapabilities, capabilityErr = h.localToneMapCapabilities(ctx)
+			toneMapProbe, capabilityErr = h.localToneMapCapabilities(ctx)
 			if capabilityErr != nil {
 				return nil, fmt.Errorf("%w: %w", errToneMapCapabilityUnavailable, capabilityErr)
 			}
 		}
-		toneMapRecipe, toneMapErr := h.resolveCompatToneMapRecipe(ctx, file, toneMapCapabilities)
+		toneMapRecipe, toneMapErr := h.resolveCompatToneMapRecipe(ctx, file, toneMapProbe, requiredToneMapMode)
 		if toneMapErr != nil {
 			return nil, toneMapErr
 		}
-		if toneMapErr = requireCompatToneMapMode(&toneMapRecipe, toneMapCapabilities, requiredToneMapMode); toneMapErr != nil {
+		if toneMapErr = requireCompatToneMapMode(&toneMapRecipe, toneMapProbe.Capabilities, requiredToneMapMode); toneMapErr != nil {
 			return nil, toneMapErr
 		}
 		toneMapRecipe.apply(&opts)
@@ -3585,7 +3585,7 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 	// A disabled pipeline returns opts unchanged. An enabled one never carries
 	// a tone-map recipe, so the tone-map downgrade below cannot apply to it.
 	transcodeSession, err := start(autoPipeline.Current())
-	if err != nil && !errors.Is(err, errServerVideoTranscodingDisabled) && downgradeCompatLocalToneMap(&opts, toneMapCapabilities, autoVideoToolboxBitrate) {
+	if err != nil && !errors.Is(err, errServerVideoTranscodingDisabled) && downgradeCompatLocalToneMap(&opts, toneMapProbe.Capabilities, autoVideoToolboxBitrate) {
 		transcodeSession, err = start(opts)
 		if err == nil {
 			manifestDeadline = time.Now().Add(compatManifestStartupTimeout)
@@ -3603,7 +3603,7 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 
 	if opts.ToneMapMode != "" {
 		if _, readyErr := transcodeSession.WaitForManifest(time.Until(manifestDeadline)); readyErr != nil {
-			fallbackEligible := downgradeCompatLocalToneMap(&opts, toneMapCapabilities, autoVideoToolboxBitrate)
+			fallbackEligible := downgradeCompatLocalToneMap(&opts, toneMapProbe.Capabilities, autoVideoToolboxBitrate)
 			replaceUnlock := h.tm.LockSessionLifecycle(upstreamSessionID)
 			if live := h.tm.GetTranscodeSession(upstreamSessionID); live != transcodeSession {
 				replaceUnlock()

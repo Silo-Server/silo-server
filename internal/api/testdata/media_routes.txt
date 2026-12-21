@@ -260,6 +260,7 @@ GET /api/v2/admin/insights/devices	non-media
 GET /api/v2/admin/insights/library	non-media
 GET /api/v2/admin/insights/people	non-media
 GET /api/v2/admin/insights/problems	non-media
+GET /api/v2/admin/insights/problems/page	non-media
 GET /api/v2/admin/insights/titles	non-media
 GET /api/v2/admin/insights/titles/{content_id}	non-media
 GET /api/v2/admin/invitations	non-media
@@ -750,6 +751,7 @@ GET /api/v2/catalog	non-media
 GET /api/v2/catalog/audiobook-groups	non-media
 GET /api/v2/catalog/box-sets	non-media
 GET /api/v2/catalog/box-sets/{id}	non-media
+GET /api/v2/catalog/custom-tags	non-media
 GET /api/v2/catalog/filters	non-media
 GET /api/v2/catalog/filters/search	non-media
 GET /api/v2/catalog/items/{id}	non-media
@@ -1521,6 +1523,7 @@ GET /api/v2/admin/insights/devices	non-media
 GET /api/v2/admin/insights/library	non-media
 GET /api/v2/admin/insights/people	non-media
 GET /api/v2/admin/insights/problems	non-media
+GET /api/v2/admin/insights/problems/page	non-media
 GET /api/v2/admin/insights/titles	non-media
 GET /api/v2/admin/insights/titles/{content_id}	non-media
 GET /api/v2/admin/invitations	non-media
@@ -2011,6 +2014,7 @@ GET /api/v2/catalog	non-media
 GET /api/v2/catalog/audiobook-groups	non-media
 GET /api/v2/catalog/box-sets	non-media
 GET /api/v2/catalog/box-sets/{id}	non-media
+GET /api/v2/catalog/custom-tags	non-media
 GET /api/v2/catalog/filters	non-media
 GET /api/v2/catalog/filters/search	non-media
 GET /api/v2/catalog/items/{id}	non-media
