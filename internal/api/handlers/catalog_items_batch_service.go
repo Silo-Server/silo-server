@@ -168,12 +168,9 @@ func (h *CatalogResourceHandler) resolveBatchCardState(ctx context.Context, v It
 	// Series and seasons need the viewer's next playable episode. Resolve
 	// them together using the same store and access rules as the cards.
 	if len(parents) > 0 {
-		targets, err := h.items.playableTargets.ResolveTargets(ctx, catalog.PlayableTargetQuery{
+		targets := h.items.optionalPlayableTargets(ctx, catalog.PlayableTargetQuery{
 			UserID: userID, ProfileID: v.ProfileID, Access: v.Access, Items: parents, ProgressStore: store,
 		})
-		if err != nil {
-			return nil, err
-		}
 		for _, parent := range parents {
 			target := targets[parent.Key()]
 			d := details[parent.ContentID]

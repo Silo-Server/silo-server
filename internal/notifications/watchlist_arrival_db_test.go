@@ -138,7 +138,11 @@ func TestWatchlistArrivalAfterSQLiteBatchRemovalDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := userdb.NewSQLiteUserStore(openUserDB(t))
-	at := time.Now().UTC().Add(-24 * time.Hour)
+	var at time.Time
+	if err := pool.QueryRow(ctx, `UPDATE watchlist_title_promotions SET title_added_at = date_trunc('second', now() - interval '1 day')
+		WHERE profile_id IN ('gone', 'readded', 'promoted') RETURNING title_added_at`).Scan(&at); err != nil {
+		t.Fatal(err)
+	}
 	for _, profile := range []string{"promoted", "gone", "readded"} {
 		if err := store.CreateProfile(ctx, userstore.Profile{ID: profile, Name: profile}); err != nil {
 			t.Fatal(err)

@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/scanner"
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -133,6 +135,20 @@ func checkSyntheticSeasonCard(t *testing.T, f pagingIntegrationFixture, seriesID
 	if !after.Detail.UserState.Played || after.WatchedCount != nil || after.UnplayedCount != nil {
 		t.Errorf("finished season should show played without episode counts: %+v", after)
 	}
+	// A failed lookup of the optional playback target must not discard
+	// the card or its verified watch state.
+	playback, err := pgxpool.NewWithConfig(ctx, f.pool.Config())
+	if err != nil {
+		t.Fatal(err)
+	}
+	playback.Close()
+	oldTargets := h.items.playableTargets
+	h.items.playableTargets = catalog.NewPlayableTargetResolver(playback)
+	if card := read(); !card.Detail.UserState.Played || card.Detail.PlayContentID != "" {
+		t.Errorf("card after playback lookup failed: %+v", card)
+	}
+	h.items.playableTargets = oldTargets
+
 	h.items.storeProvider = failingStoreProvider{}
 	for _, id := range []string{seriesID, seriesID + "-S01"} {
 		if _, err := h.ItemCardsBatch(ctx, viewer, []string{id}); err == nil {

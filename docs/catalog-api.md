@@ -1643,7 +1643,9 @@ episodes, audiobooks, ebooks, and manga. A `library_id` selects the presentation
 for titles in that library. Other accessible titles use their default presentation.
 Series and season cards include `play_content_id` when the viewer can play an
 episode. The server uses the viewer's progress, library access and playback
-quality limit to select it. Episode cards include stored IMDb and TMDB ratings
+quality limit to select it. If the playback lookup fails, the server omits
+the target. A failure to read the card's watch state still fails the request.
+Episode cards include stored IMDb and TMDB ratings
 when available. Cards carry viewer `user_state`
 (`played`, `is_favorite`, `in_watchlist`, `not_interested`, and `watched_count`
 / `unplayed_count` on series and seasons) plus custom overlays. Any requested

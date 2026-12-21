@@ -367,7 +367,7 @@ func (r *titlesRepo) promoteEntry(ctx context.Context, userID int, profileID str
 	}
 	// Recorded before the delete, which can take the title and its aliases.
 	if newToUser {
-		if err := recordPromotion(ctx, tx, userID, profileID, titleID, contentID, currentAddedAt); err != nil {
+		if err := recordPromotion(ctx, tx, userID, profileID, titleID, contentID, promotionSource(titleID, version), currentAddedAt); err != nil {
 			return false, false, err
 		}
 	}

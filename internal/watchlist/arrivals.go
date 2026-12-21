@@ -131,10 +131,10 @@ func arrivedItems(ctx context.Context, q Querier, contentIDs []string, arrivedSi
 // holds or once held: the item may not carry a former one, and a request made
 // under it must still be found once the title row is gone. A second title
 // promoted onto the same item adds its IDs and keeps the earlier entry time.
-func recordPromotion(ctx context.Context, q Querier, userID int, profileID string, titleID int64, contentID string, titleAddedAt time.Time) error {
+func recordPromotion(ctx context.Context, q Querier, userID int, profileID string, titleID int64, contentID, source string, titleAddedAt time.Time) error {
 	if _, err := q.Exec(ctx, `
-		INSERT INTO watchlist_title_promotions (user_id, profile_id, media_item_id, title_added_at, title_tmdb_ids)
-		VALUES ($1, $2, $3, $4, ARRAY(
+		INSERT INTO watchlist_title_promotions (user_id, profile_id, media_item_id, title_added_at, promotion_source, title_tmdb_ids)
+		VALUES ($1, $2, $3, $4, $6, ARRAY(
 			SELECT t.tmdb_id FROM watchlist_titles t WHERE t.id = $5
 			UNION
 			SELECT ids.id::integer FROM (
@@ -143,10 +143,11 @@ func recordPromotion(ctx context.Context, q Querier, userID int, profileID strin
 				WHERE a.title_id = $5 AND a.provider = 'tmdb') ids
 			WHERE ids.id BETWEEN 1 AND 2147483647))
 		ON CONFLICT (user_id, profile_id, media_item_id) DO UPDATE
-		SET title_tmdb_ids = ARRAY(
+		SET promotion_source = EXCLUDED.promotion_source,
+		    title_tmdb_ids = ARRAY(
 		        SELECT DISTINCT unnest(watchlist_title_promotions.title_tmdb_ids || EXCLUDED.title_tmdb_ids)),
 		    title_added_at = LEAST(watchlist_title_promotions.title_added_at, EXCLUDED.title_added_at)`,
-		userID, profileID, contentID, titleAddedAt, titleID); err != nil {
+		userID, profileID, contentID, titleAddedAt, titleID, source); err != nil {
 		return fmt.Errorf("recording watchlist title promotion: %w", err)
 	}
 	return nil
@@ -175,29 +176,11 @@ func (a *Arrivals) waitingFor(ctx context.Context, q Querier, contentID string) 
 	if err != nil {
 		return nil, err
 	}
-	promoted, err := promotedWaiters(ctx, q, contentID, mediaType, itemAliases)
+	promoted, err := a.promotedWaiters(ctx, q, contentID, mediaType, itemAliases)
 	if err != nil {
 		return nil, err
 	}
-	if a.ExternalStores == nil {
-		return append(waiters, promoted...), nil
-	}
-	// SQLite removals cannot commit a PostgreSQL delete. An ordinary add
-	// after removal can even reuse added_at, but never the promotion source.
-	for _, w := range promoted {
-		store, err := a.ExternalStores.ForUser(ctx, w.UserID)
-		if err != nil {
-			return nil, fmt.Errorf("opening watchlist for arrival: %w", err)
-		}
-		entry, err := store.GetWatchlistEntry(ctx, w.ProfileID, contentID)
-		if err != nil {
-			return nil, fmt.Errorf("checking watchlist promotion: %w", err)
-		}
-		if entry != nil && strings.HasPrefix(entry.Version, promotionSourcePrefix) {
-			waiters = append(waiters, w)
-		}
-	}
-	return waiters, nil
+	return append(waiters, promoted...), nil
 }
 
 // unpromotedWaiters returns the profiles with a title entry, added before the
@@ -301,9 +284,9 @@ func unpromotedWaiters(ctx context.Context, q Querier, contentID, mediaType stri
 // onto the item, when the entry predates the item. The title row may be gone
 // by then, so the item's TMDB IDs name the title, its current one first,
 // joined by the IDs the promotion kept from the title.
-func promotedWaiters(ctx context.Context, q Querier, contentID, mediaType string, itemAliases []catalog.ProviderAlias) ([]Waiter, error) {
+func (a *Arrivals) promotedWaiters(ctx context.Context, q Querier, contentID, mediaType string, itemAliases []catalog.ProviderAlias) ([]Waiter, error) {
 	rows, err := q.Query(ctx, `
-		SELECT p.user_id, p.profile_id, i.tmdb_id, p.title_tmdb_ids
+		SELECT p.user_id, p.profile_id, i.tmdb_id, p.title_tmdb_ids, p.promotion_source, p.title_added_at
 		FROM watchlist_title_promotions p
 		JOIN media_items i ON i.content_id = p.media_item_id
 		WHERE p.media_item_id = $1 AND p.title_added_at < i.created_at
@@ -327,8 +310,19 @@ func promotedWaiters(ctx context.Context, q Querier, contentID, mediaType string
 		w := Waiter{MediaType: mediaType}
 		var currentTMDB *string
 		var titleTMDBIDs []int
-		if err := rows.Scan(&w.UserID, &w.ProfileID, &currentTMDB, &titleTMDBIDs); err != nil {
+		var source *string
+		var addedAt time.Time
+		if err := rows.Scan(&w.UserID, &w.ProfileID, &currentTMDB, &titleTMDBIDs, &source, &addedAt); err != nil {
 			return nil, fmt.Errorf("scanning promoted watchlist waiter: %w", err)
+		}
+		if a.ExternalStores != nil {
+			current, err := a.currentPromotion(ctx, w, contentID, source, addedAt)
+			if err != nil {
+				return nil, err
+			}
+			if !current {
+				continue
+			}
 		}
 		w.TMDBIDs = currentFirst(itemTMDBIDs, currentTMDB)
 		for _, id := range titleTMDBIDs {
@@ -339,6 +333,28 @@ func promotedWaiters(ctx context.Context, q Querier, contentID, mediaType string
 		waiters = append(waiters, w)
 	}
 	return waiters, rows.Err()
+}
+
+// A SQLite insert can commit before its PostgreSQL promotion. Two entries
+// can have the same added_at, so match the exact source whenever recorded.
+func (a *Arrivals) currentPromotion(ctx context.Context, w Waiter, contentID string, source *string, addedAt time.Time) (bool, error) {
+	store, err := a.ExternalStores.ForUser(ctx, w.UserID)
+	if err != nil {
+		return false, fmt.Errorf("opening watchlist for arrival: %w", err)
+	}
+	entry, err := store.GetWatchlistEntry(ctx, w.ProfileID, contentID)
+	if err != nil {
+		return false, fmt.Errorf("checking watchlist promotion: %w", err)
+	}
+	if entry == nil {
+		return false, nil
+	}
+	if source != nil {
+		return entry.Version == *source, nil
+	}
+	// Pre-upgrade promotions kept only the title date. SQLite stores it
+	// at second precision. An ordinary add never has a title source.
+	return strings.HasPrefix(entry.Version, promotionSourcePrefix) && entry.AddedAt == addedAt.UTC().Format(time.RFC3339), nil
 }
 
 // currentFirst orders an item's TMDB IDs with its current one first.
