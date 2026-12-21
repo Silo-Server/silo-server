@@ -25,24 +25,25 @@ const pendingRemoteStopSQL = `(
 
 // RemoteHistory checks durable attempts because two stops can arrive without
 // a roster update between them. A confirmed follower may close the viewing
-// with its own stop, but cannot write ordinary progress. Concurrent finalizers
-// share the user store's atomic stop marker for this viewing.
+// with its own stop, but cannot write ordinary progress. If both stops are
+// already durable, only the later one can claim the shared history entry.
 func (s *Postgres) RemoteHistory(ctx context.Context, userID int, profileID, sessionID string) (remotehistory.Policy, error) {
 	var policy remotehistory.Policy
 	var since *time.Time
 	var role string
-	var others bool
+	var hasLaterOutput bool
 	err := s.db.QueryRow(ctx, `
         SELECT h.viewing_id::text,h.role,h.writer_since,COALESCE(a.stop_id::text,''),
                EXISTS (SELECT FROM playback_remote_history peer
                        JOIN playback_v3_attempts other USING (user_id,profile_id,playback_attempt_id)
                        WHERE peer.viewing_id=h.viewing_id AND peer.playback_attempt_id<>h.playback_attempt_id
                          AND peer.role IN ('writer','follower','finishing','yield')
-                         AND other.stopped_at IS NULL AND other.expires_at>NOW())
+                         AND ((other.stopped_at IS NULL AND other.expires_at>NOW())
+                              OR (other.stopped_at,other.session_id) > (a.stopped_at,a.session_id)))
         FROM playback_v3_attempts a
         JOIN playback_remote_history h USING (user_id,profile_id,playback_attempt_id)
         WHERE a.session_id=$1::uuid AND a.user_id=$2 AND a.profile_id=$3`, sessionID, userID, profileID).
-		Scan(&policy.ViewingID, &role, &since, &policy.StopID, &others)
+		Scan(&policy.ViewingID, &role, &since, &policy.StopID, &hasLaterOutput)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return remotehistory.Policy{Writer: true}, nil
 	}
@@ -53,7 +54,7 @@ func (s *Postgres) RemoteHistory(ctx context.Context, userID int, profileID, ses
 		policy.WriterSince = *since
 	}
 	policy.Writer = role == "writer" || role == "yield" || role == "finishing"
-	policy.Checkpoint = role == "yield" || role == "yielded" || (others && (role == "writer" || role == "finishing"))
-	policy.LastFollower = role == "follower" && policy.StopID != "" && !others
+	policy.Checkpoint = role == "yield" || role == "yielded" || (hasLaterOutput && (role == "writer" || role == "finishing"))
+	policy.LastFollower = role == "follower" && policy.StopID != "" && !hasLaterOutput
 	return policy, nil
 }

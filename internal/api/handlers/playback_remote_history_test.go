@@ -110,7 +110,7 @@ func TestRemoteHistoryEffects(t *testing.T) {
 // No roster refresh is guaranteed between stops. The first stop may
 // checkpoint, but must leave the terminal commit for the last screen.
 func TestRemoteLastScreenHistoryDB(t *testing.T) {
-	for _, scenario := range []string{"natural", "stop all", "partial stop"} {
+	for _, scenario := range []string{"natural", "stop all", "partial stop", "both stops pending"} {
 		for _, backend := range []string{"postgres", "sqlite"} {
 			t.Run(scenario+"/"+backend, func(t *testing.T) {
 				_, pool, user := lifecycleTestDB(t)
@@ -165,8 +165,16 @@ func TestRemoteLastScreenHistoryDB(t *testing.T) {
 				peer := remotehistory.Output{SessionID: start(join.AttemptID)}
 				leader.Finishing = scenario != "natural"
 				sync([]remotehistory.Output{leader, peer})
+				if scenario == "both stops pending" {
+					// Both replicas recorded their stops before either ran its writers.
+					plans := h.PlanStoreV3.(playback.ProgressStoreV3)
+					_, _, err = plans.StopAttempt(ctx, leader.SessionID, uuid.NewString(), &playback.ProgressSampleV3{Sequence: 1, Position: 420})
+					must(err)
+					_, _, err = plans.StopAttempt(ctx, peer.SessionID, uuid.NewString(), &playback.ProgressSampleV3{Sequence: 1, Position: 960})
+					must(err)
+				}
 				if stop(leader.SessionID, 420) != "" || len(provider.stops) != 0 {
-					t.Error("leader committed the viewing with a live follower")
+					t.Error("leader committed the viewing before the last screen")
 				}
 				if scenario == "partial stop" {
 					peer.Writer = true
