@@ -90,9 +90,12 @@ func tryContainerProbeWithTail(ctx context.Context, ffprobePath, path string, li
 	if err != nil || ctx.Err() != nil {
 		return nil, preverifiedTail{}, errContainerProbe
 	}
-	if revision.metadataFirst && result.PacketSeek > 0 {
+	// Playback repair has a shorter deadline. A slow tail read must
+	// not cost it the opening metadata it could already have saved.
+	if readFrameSideData && revision.tailPacket && result.PacketSeek > 0 {
 		return nil, preverifiedTail{
-			info: info, format: format, seek: result.PacketSeek, readPQ: readFrameSideData && revision.pqFrame,
+			info: info, format: format, seek: result.PacketSeek,
+			readPQ: revision.pqFrame && format == mediaprobe.MatroskaFormat,
 		}, errContainerProbe
 	}
 	if !result.Whole && result.Probe == nil {
@@ -170,12 +173,12 @@ func probeSeconds(value float64) string { return strconv.FormatFloat(value, 'f',
 // on frame reads. Check this and support for reporting metadata before
 // a packet seek once per binary revision. Wrappers keep the usual behavior.
 type ffprobeRevision struct {
-	path          string
-	info          os.FileInfo
-	refs          int
-	metadataFirst bool
-	pqFrame       bool
-	ok            bool
+	path       string
+	info       os.FileInfo
+	refs       int
+	tailPacket bool
+	pqFrame    bool
+	ok         bool
 }
 
 var (
@@ -206,7 +209,7 @@ func readFFprobeRevision(ctx context.Context, path string) (*ffprobeRevision, bo
 		if nativeFFprobeBinary(resolved, info) {
 			out := &cappedBuffer{limit: 16 << 10}
 			cmd := fspath.CommandContext(checkCtx, fspath.Encode(resolved), "-v", "error", "-of", "json",
-				"-show_entries", "program_version=version,silo_metadata_first,silo_pq_frame")
+				"-show_entries", "program_version=version,silo_metadata_first,silo_pq_frame,silo_tail_packet")
 			cmd.Stdout, cmd.WaitDelay = out, 100*time.Millisecond
 			err := cmd.Run()
 			processmetrics.Record(processmetrics.Probe, cmd.ProcessState, err, checkCtx.Err())
@@ -217,12 +220,13 @@ func readFFprobeRevision(ctx context.Context, path string) (*ffprobeRevision, bo
 				Program struct {
 					Version       string `json:"version"`
 					MetadataFirst int    `json:"silo_metadata_first"`
+					TailPacket    int    `json:"silo_tail_packet"`
 					PQFrame       int    `json:"silo_pq_frame"`
 				} `json:"program_version"`
 			}
 			if json.Unmarshal(out.buf.Bytes(), &result) == nil {
 				revision.refs, revision.ok = parseFFprobeDecoderRefs(result.Program.Version)
-				revision.metadataFirst = result.Program.MetadataFirst == 1
+				revision.tailPacket = result.Program.MetadataFirst == 1 && result.Program.TailPacket == 1
 				revision.pqFrame = result.Program.PQFrame == 1
 			}
 		}

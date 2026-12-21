@@ -34,6 +34,9 @@ type mp4ProbeTrack struct {
 	sampleCount               uint32
 	sampleBytes               uint64
 	start, end, duration      float64
+	syncSeconds, peakRate     float64
+	maxPTSJump                float64
+	longCompositionOffset     bool
 	language                  string
 	entry                     []byte
 	enabled                   bool
@@ -73,6 +76,12 @@ func probeMP4Result(ctx context.Context, source io.ReaderAt, size int64, tailSec
 	if tailSeek != nil || !hasVideo || math.Abs(movieDuration-end) > 0.1 {
 		return result
 	}
+	// A large MP4 may still need FFprobe for its stream metadata.
+	// Offer the indexed seek only as a hint for that fallback. FFprobe
+	// must confirm both the interval and a media packet within it.
+	if file.media.size() > maxTailReadBytes && seek > 0 && boundedMP4Seek(tracks, seek) {
+		result.PacketSeek = seek
+	}
 	if creationTime > 0 {
 		if creationTime < mp4MacEpochOffset || creationTime-mp4MacEpochOffset > mp4MaxUnixTime {
 			return result
@@ -90,8 +99,42 @@ func probeMP4Result(ctx context.Context, source io.ReaderAt, size int64, tailSec
 		stream.Index = i
 		probe.Streams = append(probe.Streams, stream)
 	}
+	result.PacketSeek = 0
 	result.Probe = probe
 	return result
+}
+
+// A seek can land far before the requested interval. A long gap
+// between keyframes or a video that ends before the audio can make
+// FFprobe read more than the separate packet check would allow.
+// Estimate the span from the validated tables. This is only a cost
+// check, never evidence that the file reaches the requested time.
+func boundedMP4Seek(tracks []mp4ProbeTrack, seek float64) bool {
+	var gap float64
+	for _, t := range tracks {
+		if t.kind == streamVideo {
+			// FFprobe stops at the first PTS past the interval. A
+			// reordered picture can precede even continuous audio.
+			if t.start > seek || t.end <= seek || t.longCompositionOffset {
+				return false
+			}
+			gap = max(gap, t.syncSeconds)
+		}
+	}
+	// Allow for two seconds of composition offsets and the one
+	// second probe window. Stay well below the 4 MiB JSON limit.
+	const maxPackets = 8192
+	var packets float64
+	var hasTimestamp bool
+	for _, t := range tracks {
+		packets += min(float64(t.sampleCount), math.Ceil((gap+3)*t.peakRate)+1)
+		// The compact read needs a timestamp inside the one second
+		// window. A long sample can span it without starting in it.
+		if t.isMedia() && t.start <= seek && t.maxPTSJump < 1 && t.end > seek+t.maxPTSJump {
+			hasTimestamp = true
+		}
+	}
+	return hasTimestamp && packets <= maxPackets
 }
 
 func (file mp4ProbeFile) verifyTail(ctx context.Context, tracks []mp4ProbeTrack, seek float64) ContainerProbeResult {

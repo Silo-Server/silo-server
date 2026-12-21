@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -105,6 +106,104 @@ func TestLargeMP4UsesFFprobeOnlyForTheTail(t *testing.T) {
 	ffmpeg, ffprobe := containerProbeTools(t)
 	path := filepath.Join(t.TempDir(), "padded.mp4")
 	encodeProbeFixture(t, ffmpeg, path, "libx264", "aac", []string{"-movflags", "+faststart"})
+	enlargeMP4Media(t, path)
+	assertContainerTail(t, path, false)
+	assertContainerProbeParity(t, ffprobe, path, false)
+	assertProbeProcesses(t, ffprobe, path, 1)
+}
+
+func TestLargeMP4KeepsOpeningMetadataAndChecksTail(t *testing.T) {
+	ffmpeg, ffprobe := containerProbeTools(t)
+	path := filepath.Join(t.TempDir(), "eac3.mp4")
+	// EAC3 needs FFprobe even when the MP4 sample tables give a usable seek.
+	// Subtracting five seconds from 5.28 leaves 0.28000000000000025
+	// in a float. A packet at 0.280000 must still settle the check.
+	requireProbeEncoder(t, ffmpeg, "eac3")
+	runProbeFixtureFFmpeg(t, ffmpeg,
+		"-f", "lavfi", "-i", "testsrc2=size=160x90:rate=25:duration=5.28",
+		"-f", "lavfi", "-i", "sine=sample_rate=48000:duration=5.28",
+		"-c:v", "libx264", "-threads:v", "1", "-preset", "ultrafast", "-g", "250",
+		"-c:a", "eac3", "-movflags", "+faststart", path)
+	enlargeMP4Media(t, path)
+	assertContainerTail(t, path, false)
+	assertContainerProbeParity(t, ffprobe, path, false)
+	want := 2
+	if probeCapability(t, ffprobe, "silo_tail_packet") {
+		want = 1
+	}
+	assertProbeProcesses(t, ffprobe, path, want)
+}
+
+func TestMP4WithVideoStartingInsideTheTail(t *testing.T) {
+	ffmpeg, ffprobe := containerProbeTools(t)
+	path := filepath.Join(t.TempDir(), "late.mp4")
+	// FFprobe seeks video first. At 0.28s it lands on the first
+	// picture at 1.28s, exactly at the usual exclusive upper bound.
+	runProbeFixtureFFmpeg(t, ffmpeg,
+		"-itsoffset", "1.28", "-f", "lavfi", "-i", "testsrc2=size=160x90:rate=25:duration=4",
+		"-f", "lavfi", "-i", "sine=sample_rate=48000:duration=5.28",
+		"-c:v", "libx264", "-threads:v", "1", "-preset", "ultrafast", "-fps_mode", "passthrough",
+		"-c:a", "aac", "-movflags", "+faststart", path)
+	enlargeMP4Media(t, path)
+	assertContainerProbeParity(t, ffprobe, path, false)
+}
+
+func TestMP4PartialFirstPictureCannotClearDamage(t *testing.T) {
+	ffmpeg, ffprobe := containerProbeTools(t)
+	path := filepath.Join(t.TempDir(), "fragment.mp4")
+	// Audio ends too early to reach the threshold. If the first
+	// picture is also the last, FFprobe can flag the partial packet
+	// without reporting a missing sample after it.
+	requireProbeEncoder(t, ffmpeg, "eac3")
+	runProbeFixtureFFmpeg(t, ffmpeg,
+		"-itsoffset", "10", "-f", "lavfi", "-i", "testsrc2=size=160x90:rate=25:duration=0.04",
+		"-f", "lavfi", "-i", "sine=sample_rate=48000:duration=3.5",
+		"-c:v", "libx264", "-threads:v", "1", "-preset", "ultrafast", "-fps_mode", "passthrough",
+		"-c:a", "eac3", "-movflags", "+faststart", path)
+	if _, err := probeMarkedFileStreamsOnly(t.Context(), ffprobe, path); err != nil {
+		t.Fatalf("complete file: %v", err)
+	}
+	out, err := exec.CommandContext(t.Context(), ffprobe, "-v", "error", "-select_streams", "v:0",
+		"-show_entries", "packet=pos", "-of", "csv=p=0", "-read_intervals", "%+#1", path).Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pos, err := strconv.ParseInt(strings.TrimSpace(string(out)), 10, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(path, pos+4); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := probeFileStreamsOnly(t.Context(), ffprobe, path); !errors.Is(err, errTruncatedMedia) {
+		t.Errorf("unmarked partial picture returned %v, want a truncation rejection", err)
+	}
+	if _, err := probeMarkedFileStreamsOnly(t.Context(), ffprobe, path); !errors.Is(err, errTruncatedMedia) {
+		t.Fatalf("partial first picture returned %v, want a truncation rejection", err)
+	}
+}
+
+func TestMP4BoundsTailRead(t *testing.T) {
+	ffmpeg, _ := containerProbeTools(t)
+	requireProbeEncoder(t, ffmpeg, "eac3")
+	for _, duration := range []string{"4", "180"} {
+		// The only sync sample is at zero. A seek reads both audio tracks
+		// from the beginning even if the video ends early.
+		path := filepath.Join(t.TempDir(), "movie.mp4")
+		runProbeFixtureFFmpeg(t, ffmpeg, "-f", "lavfi", "-i", "color=size=64x64:rate=1:duration="+duration,
+			"-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono:d=180", "-map", "0:v", "-map", "1:a", "-map", "1:a",
+			"-c:v", "libx264", "-preset", "ultrafast", "-threads:v", "1", "-g", "1000",
+			"-c:a:0", "eac3", "-c:a:1", "aac", "-b:a", "48k", "-movflags", "+faststart", path)
+		enlargeMP4Media(t, path)
+		result, _, err := readProbeContainer(t.Context(), path, containerProbeFormat(path))
+		if err != nil || result.PacketSeek != 0 {
+			t.Errorf("%ss of video: seek = %v, err = %v, want an independent tail read", duration, result.PacketSeek, err)
+		}
+	}
+}
+
+func enlargeMP4Media(t *testing.T, path string) {
+	t.Helper()
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -123,9 +222,6 @@ func TestLargeMP4UsesFFprobeOnlyForTheTail(t *testing.T) {
 			if err := os.Truncate(path, int64(len(data)+padding)); err != nil {
 				t.Fatal(err)
 			}
-			assertContainerTail(t, path, false)
-			assertContainerProbeParity(t, ffprobe, path, false)
-			assertProbeProcesses(t, ffprobe, path, 1)
 			return
 		}
 		at += size
@@ -158,7 +254,7 @@ func probeCapability(t *testing.T, ffprobe, field string) bool {
 func TestLargeMatroskaKeepsOpeningMetadataAndChecksTail(t *testing.T) {
 	ffmpeg, ffprobe := containerProbeTools(t)
 	want := 2
-	if probeCapability(t, ffprobe, "silo_metadata_first") {
+	if probeCapability(t, ffprobe, "silo_tail_packet") {
 		want = 1
 	}
 	path := filepath.Join(t.TempDir(), "large.mkv")
@@ -169,6 +265,16 @@ func TestLargeMatroskaKeepsOpeningMetadataAndChecksTail(t *testing.T) {
 	assertContainerTail(t, path, false)
 	assertContainerProbeParity(t, ffprobe, path, false)
 	assertProbeProcesses(t, ffprobe, path, want)
+
+	// Playback repair must be able to keep stream metadata even when
+	// the tail read runs out of time.
+	before := completedProbeProcesses(t)
+	if _, err := probeFileStreamsOnly(t.Context(), ffprobe, path); err != nil {
+		t.Fatal(err)
+	}
+	if calls := completedProbeProcesses(t) - before; calls != 2 {
+		t.Fatalf("playback repair made %d calls, want separate metadata and tail reads", calls)
+	}
 }
 
 func TestProbeMatroskaTailAfterLastCue(t *testing.T) {
@@ -268,7 +374,7 @@ func TestProbeContainerPQKeepsFrameProbe(t *testing.T) {
 		if got.VideoTracks[0].FrameColorRange != "tv" || got.VideoTracks[0].HDR10PlusUnchecked {
 			t.Fatalf("missing first frame facts: %+v", got.VideoTracks[0])
 		}
-		if probeCapability(t, ffprobe, "silo_pq_frame") {
+		if probeCapability(t, ffprobe, "silo_tail_packet") && probeCapability(t, ffprobe, "silo_pq_frame") {
 			assertProbeProcesses(t, ffprobe, mkv, 1)
 		}
 	})

@@ -72,11 +72,39 @@ var errTailUnsettled = errors.New("the end of the file could not be read")
 // codecTypeAudio is ffprobe's codec_type of an audio stream.
 const codecTypeAudio = "audio"
 
+type tailInterval struct {
+	seek, until float64
+}
+
+// Compare at the precision FFprobe accepts and reports. Subtracting
+// the tail length can otherwise put a boundary just past a valid PTS.
+func probeMicros(seconds float64) float64 { return math.Round(seconds * 1e6) }
+
+// FFprobe seeks the video track first in an MP4. If that track starts
+// near the end, even the first audio packet it returns can be beyond
+// the normal one second window. Keep the original threshold but let
+// FFprobe report packets at the first video timestamp.
+func tailReadInterval(streams []ffprobeStream, seek, end float64, mp4 bool) tailInterval {
+	window := tailInterval{seek, seek + 1}
+	if mp4 {
+		for _, stream := range streams {
+			if !mediaprobe.IsPrimaryVideoStream(stream) {
+				continue
+			}
+			if first := parseFloat(stream.StartTime); probeMicros(first) >= probeMicros(window.until) && first < end {
+				window.until = min(first+1, end)
+			}
+			break
+		}
+	}
+	return window
+}
+
 // checkMediaReachesEnd reads a file with an indexed container from
 // truncatedTailSeconds before its end and returns errTruncatedMedia when its
 // audio and video stop before that point, and ffprobe either found nothing
 // to read there in an MP4 (its index points past the end of the file) or
-// reported that the file ended early. Requiring both keeps a whole file whose
+// reported an early end or a corrupt packet there. This keeps a whole file whose
 // header overstates its length, which ffprobe reads to its real end without
 // complaint, from being called damaged. ffprobe can also end that read
 // quietly on a storage error, so a file that looks cut short is read a second
@@ -128,10 +156,11 @@ func checkMediaReachesEnd(ctx context.Context, ffprobePath, filePath string, raw
 	// Only use a combined read for the same interval as the opening
 	// metadata requires. A timestamp on audio or video proves it reaches
 	// that point. Leave all other cases to the usual independent checks.
-	if preverified.seek > 0 && preverified.seek == seek && preverified.format == raw.Format.FormatName {
+	if preverified.seek > 0 && preverified.format == raw.Format.FormatName && probeMicros(preverified.seek) == probeMicros(seek) {
 		for _, packet := range raw.Packets {
 			pts, err := strconv.ParseFloat(packet.PTS, 64)
-			if err == nil && media[packet.StreamIndex] && pts >= seek && pts <= end {
+			if err == nil && media[packet.StreamIndex] && !strings.Contains(packet.Flags, "C") &&
+				probeMicros(pts) >= probeMicros(seek) && probeMicros(pts) <= probeMicros(end) {
 				return nil
 			}
 		}
@@ -150,11 +179,12 @@ func checkMediaReachesEnd(ctx context.Context, ffprobePath, filePath string, raw
 			return ignoreUnsettledTail(ctx, filePath, fmt.Errorf("%w: %s: %w", errTailUnsettled, filePath, err), limits)
 		}
 	}
-	err := readMediaTail(ctx, ffprobePath, filePath, seek, end, media, mp4, limits)
+	window := tailReadInterval(raw.Streams, seek, end, mp4)
+	err := readMediaTail(ctx, ffprobePath, filePath, window, end, media, mp4, limits)
 	if !errors.Is(err, errTruncatedMedia) {
 		return ignoreUnsettledTail(ctx, filePath, err, limits)
 	}
-	switch again := readMediaTail(ctx, ffprobePath, filePath, seek, end, media, mp4, limits); {
+	switch again := readMediaTail(ctx, ffprobePath, filePath, window, end, media, mp4, limits); {
 	case again == nil:
 		slog.WarnContext(ctx, "scanner: a second read of the end of the file found it whole; check the storage it lives on", "component", "scanner", "path", filePath, "first_read", err)
 		return nil
@@ -180,21 +210,31 @@ type tailPacket struct {
 	PTS         string `json:"pts_time"`
 	DTS         string `json:"dts_time"`
 	Duration    string `json:"duration_time"`
+	Flags       string `json:"flags"`
 }
 
 // A packet seek can change stream parameters. Only pass metadata arguments
 // when FFprobe can report the opening metadata before that seek.
-func probeTail(ctx context.Context, ffprobePath, filePath string, seek float64, limits probeLimits, metadata []string) (ffprobeOutput, string, error) {
+func probeTail(ctx context.Context, ffprobePath, filePath string, window tailInterval, limits probeLimits, metadata []string) (ffprobeOutput, string, error) {
 	runCtx, cancel := context.WithTimeout(ctx, min(limits.probe, truncationReadTimeout))
 	defer cancel()
 	// -read_intervals goes first: ffprobe 8.0 skips every packet when an open
 	// interval follows a -show_entries naming several packet fields.
-	args := []string{"-read_intervals", probeSeconds(seek) + "%" + probeSeconds(seek+1)}
-	const entries = "packet=stream_index,pts_time,dts_time,duration_time"
+	args := []string{"-read_intervals", probeSeconds(window.seek) + "%" + probeSeconds(window.until)}
 	if metadata != nil {
-		args = append(args, "-silo_metadata_first", "-show_entries", entries)
+		// An interval can begin many packets before the requested
+		// timestamp. A single qualifying packet keeps their JSON from
+		// exhausting the output budget and forcing a second tail read.
+		args = append(args, "-silo_metadata_first", "-silo_tail_packet", "-show_entries", "packet=stream_index,pts_time,flags")
 		args = append(args, metadata...)
 	} else {
+		entries := "packet=stream_index,pts_time,dts_time,duration_time"
+		if window.until > window.seek+1 {
+			// A partial first picture still has its index timestamp.
+			// Request flags only on this wider read to keep the usual
+			// packet list within the same output budget.
+			entries += ",flags"
+		}
 		args = append(args, "-v", "error", "-print_format", "json", "-show_entries", entries, filePath)
 	}
 	cmd := fspath.CommandContext(runCtx, ffprobePath, args...)
@@ -224,13 +264,14 @@ func probeTail(ctx context.Context, ffprobePath, filePath string, seek float64, 
 	return tail, stderr.String(), nil
 }
 
-// readMediaTail reads filePath from the keyframe before seek to a second past
-// it and returns errTruncatedMedia when the audio and video in media stop
+// readMediaTail reads the requested interval from the preceding keyframe.
+// It returns errTruncatedMedia when the audio and video in media stop
 // before seek as checkMediaReachesEnd describes, a storage error ffprobe
 // reported, errTailUnsettled, or nil. Only packets of the streams in media
 // count as something found there; mp4 reports an MP4/QuickTime file.
-func readMediaTail(ctx context.Context, ffprobePath, filePath string, seek, end float64, media map[int]bool, mp4 bool, limits probeLimits) error {
-	tail, stderr, err := probeTail(ctx, ffprobePath, filePath, seek, limits, nil)
+func readMediaTail(ctx context.Context, ffprobePath, filePath string, window tailInterval, end float64, media map[int]bool, mp4 bool, limits probeLimits) error {
+	seek := window.seek
+	tail, stderr, err := probeTail(ctx, ffprobePath, filePath, window, limits, nil)
 	if err != nil {
 		return err
 	}
@@ -242,6 +283,7 @@ func readMediaTail(ctx context.Context, ffprobePath, filePath string, seek, end 
 	// surviving front of a cut file. A Matroska file cut short says so (a
 	// truncation marker), so any of its cues counts.
 	found, dataEnd := false, math.Inf(-1)
+	var corruptTail bool
 	for _, packet := range tail.Packets {
 		isMedia, timed := media[packet.StreamIndex]
 		if !timed {
@@ -259,11 +301,21 @@ func readMediaTail(ctx context.Context, ffprobePath, filePath string, seek, end 
 			length = 0
 		}
 		found = found || !mp4 || at+length >= seek
-		if isMedia {
-			dataEnd = max(dataEnd, at+length)
+		if !isMedia {
+			continue
 		}
+		if strings.Contains(packet.Flags, "C") {
+			// A cut into the only picture can leave no later sample
+			// for the MP4 demuxer to report as missing. Earlier audio
+			// does not make that picture readable.
+			if mp4 && window.until > seek+1 && probeMicros(at) >= probeMicros(seek) {
+				corruptTail = true
+			}
+			continue
+		}
+		dataEnd = max(dataEnd, at+length)
 	}
-	if dataEnd >= seek {
+	if probeMicros(dataEnd) >= probeMicros(seek) {
 		return nil
 	}
 	lower := strings.ToLower(stderr)
@@ -275,6 +327,8 @@ func readMediaTail(ctx context.Context, ffprobePath, filePath string, seek, end 
 		// file with no audio or video around seek reads nothing too, so it
 		// must also say it ended early.
 		return fmt.Errorf("%w: %s has no media data after %.1fs of %.1fs", errTruncatedMedia, filePath, seek, end)
+	case corruptTail:
+		return fmt.Errorf("%w: %s has only corrupt media after %.1fs of %.1fs", errTruncatedMedia, filePath, seek, end)
 	case endedEarly:
 		return fmt.Errorf("%w: %s has audio and video to %.1fs of %.1fs", errTruncatedMedia, filePath, dataEnd, end)
 	}

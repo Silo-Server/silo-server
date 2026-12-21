@@ -239,8 +239,6 @@ func probeMediaFile(ctx context.Context, ffprobePath string, filePath string, li
 }
 
 func probeStreamMetadata(ctx context.Context, ffprobePath, filePath string, limits probeLimits, hint preverifiedTail) (*ffprobeOutput, error) {
-	probeCtx, cancel := context.WithTimeout(ctx, limits.probe)
-	defer cancel()
 	// Errors go to stderr (kept on the *exec.ExitError) so IsProbeRejection
 	// can tell an unreadable source from damaged content; stdout stays JSON.
 	args := slices.Concat(limits.inputOptions, []string{
@@ -262,7 +260,7 @@ func probeStreamMetadata(ctx context.Context, ffprobePath, filePath string, limi
 	if hint.seek > 0 {
 		// A failed interval or an older FFprobe cannot reject the file.
 		// Retry the original metadata command unless storage failed.
-		combined, stderr, err := probeTail(probeCtx, ffprobePath, filePath, hint.seek, limits, metadata)
+		combined, stderr, err := probeTail(ctx, ffprobePath, filePath, tailInterval{hint.seek, hint.seek + 1}, limits, metadata)
 		if err != nil && !errors.Is(err, errTailUnsettled) {
 			return nil, err
 		}
@@ -270,13 +268,17 @@ func probeStreamMetadata(ctx context.Context, ffprobePath, filePath string, limi
 			combined.Frames = nil
 		}
 		if err == nil && stderr == "" && combined.Format.FormatName == hint.format &&
-			len(combined.Streams) > 0 && combined.Format.ProbeScore > probeScoreRetry && hint.sameFile(probeCtx, filePath) {
+			len(combined.Streams) > 0 && combined.Format.ProbeScore > probeScoreRetry && hint.sameFile(ctx, filePath) {
 			return &combined, nil
 		}
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	// A stalled combined read must leave the plain metadata command
+	// its own budget. Both still respect the caller's deadline.
+	probeCtx, cancel := context.WithTimeout(ctx, limits.probe)
+	defer cancel()
 	cmd := fspath.CommandContext(probeCtx, ffprobePath, args...)
 	cmd.WaitDelay = limits.waitDelay
 

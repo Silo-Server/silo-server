@@ -127,3 +127,24 @@ func TestProbeLimitsScalePacketScanWithFileSize(t *testing.T) {
 		}
 	}
 }
+
+func TestMetadataFallbackAfterTailTimeout(t *testing.T) {
+	t.Parallel()
+	ffprobe := filepath.Join(t.TempDir(), "ffprobe")
+	writeFakeTool(t, ffprobe, `#!/bin/sh
+if [ "$1" = "-read_intervals" ]; then
+    : > "$0.tail"
+    exec sleep 20
+fi
+test -e "$0.tail" || exit 1
+printf '%s\n' '{"streams":[{"codec_type":"video","codec_name":"h264"}]}'
+`)
+
+	raw, err := probeStreamMetadata(t.Context(), ffprobe, "movie.mkv", shortProbeLimits, preverifiedTail{seek: 5})
+	if err != nil {
+		t.Fatalf("metadata fallback after a stalled tail read: %v", err)
+	}
+	if len(raw.Streams) != 1 || raw.Streams[0].CodecName != "h264" {
+		t.Fatalf("fallback returned %+v, want the opening video stream", raw.Streams)
+	}
+}

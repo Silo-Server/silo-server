@@ -114,6 +114,30 @@ func (f *mkvProbeFile) canFullProbe() bool {
 	return hasVideo
 }
 
+// A compact seek reads through the interval even when the ordinary
+// packet list would have already hit its 4 MiB output limit. Estimate
+// packet volume from the track headers before offering that seek.
+func (f *mkvProbeFile) boundedPacketSeek(distance float64) bool {
+	if distance < 0 || distance > 30 {
+		return false
+	}
+	var rate float64
+	for _, t := range f.tracks {
+		// Allow for high frame rates when no duration is recorded.
+		// A TrueHD access unit covers 40 samples at 48 kHz.
+		hz := 120.0
+		if t.entry.DefaultDuration != 0 {
+			hz = float64(time.Second) / float64(t.entry.DefaultDuration)
+		}
+		if t.entry.CodecID == "A_TRUEHD" {
+			hz = max(hz, 1200)
+		}
+		rate += hz
+	}
+	// Leave space for variable packet sizes and the one second window.
+	return (distance+1)*rate <= 24000
+}
+
 func (f *mkvProbeFile) confirmTail(ctx context.Context, seek float64, readOpening bool) (float64, bool) {
 	var video uint64
 	for _, t := range f.tracks {
@@ -136,7 +160,8 @@ func (f *mkvProbeFile) confirmTail(ctx context.Context, seek float64, readOpenin
 	// clusters. Count the whole indexed span, including block headers.
 	const maxMatroskaTailSpan = 6 << 20
 	if f.clusterEnd-first > maxMatroskaTailSpan {
-		f.oversizedTail = true
+		distance := seek - float64(cues[0].time)*f.tickSeconds
+		f.oversizedTail = f.boundedPacketSeek(distance)
 		return 0, false
 	}
 	// Collect stream starts and the opening codec packets. When the seek
