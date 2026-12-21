@@ -1,0 +1,195 @@
+package sections
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+
+	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/settingsresolve"
+	"github.com/Silo-Server/silo-server/internal/userstore"
+)
+
+// ValidateLibraryChoice refuses a library choice a row of the type cannot be
+// saved with. A row of collections shows no titles, so it takes none.
+func ValidateLibraryChoice(t SectionType, config json.RawMessage) error {
+	choice, err := catalog.ParseLibraryChoice(config)
+	if err != nil {
+		return err
+	}
+	if choice != nil && HoldsCollections(t) {
+		return errors.New("library_choice is not available on a row of collections")
+	}
+	return nil
+}
+
+// EffectiveOverrideConfig is the config an admin row runs with under a
+// profile's override config. An override holding only a library choice is laid
+// over the admin config, so the row keeps following the administrator's other
+// settings; any other override config replaces the admin config whole, and an
+// absent one leaves it.
+func EffectiveOverrideConfig(base *PageSection, override json.RawMessage) json.RawMessage {
+	admin := pageConfig(base.Scope, base.Config)
+	if trimmed := bytes.TrimSpace(override); len(trimmed) == 0 || string(trimmed) == jsonNullLiteral {
+		return admin
+	}
+	if !bytes.Contains(override, []byte(catalog.LibraryChoiceKey)) {
+		return override
+	}
+	var doc map[string]json.RawMessage
+	if json.Unmarshal(override, &doc) != nil {
+		return override
+	}
+	choice, ok := doc[catalog.LibraryChoiceKey]
+	if !ok || len(doc) != 1 {
+		return pageConfig(base.Scope, override)
+	}
+	if base.Scope == scopeLibrary {
+		return admin
+	}
+	// The admin's own include keys stay in the merged config, where the choice
+	// makes every reader ignore them. Removing them could turn a config in the
+	// older filter format into one read as a query definition.
+	merged := map[string]json.RawMessage{}
+	if json.Unmarshal(admin, &merged) != nil || merged == nil {
+		merged = map[string]json.RawMessage{}
+	}
+	merged[catalog.LibraryChoiceKey] = choice
+	out, err := json.Marshal(merged)
+	if err != nil {
+		return admin
+	}
+	return out
+}
+
+// pageConfig is a row's stored config as its page reads it: a library page
+// shows its own library, so a library choice there means nothing.
+func pageConfig(scope string, config json.RawMessage) json.RawMessage {
+	if scope != scopeLibrary || !bytes.Contains(config, []byte(catalog.LibraryChoiceKey)) {
+		return config
+	}
+	var doc map[string]json.RawMessage
+	if json.Unmarshal(config, &doc) != nil || doc == nil {
+		return config
+	}
+	delete(doc, catalog.LibraryChoiceKey)
+	out, err := json.Marshal(doc)
+	if err != nil {
+		return config
+	}
+	return out
+}
+
+// ContinueWatchingChoiceConfig is the config the injected Next Up row takes:
+// the library choice of the page's first Continue Watching row, or nil when it
+// has none. The profile's hidden and removed rows count, so hiding Continue
+// Watching does not change what Next Up shows.
+func ContinueWatchingChoiceConfig(admin []*PageSection, overrides []ProfileSectionOverride) json.RawMessage {
+	shown := slices.Clone(overrides)
+	for i := range shown {
+		shown[i].Hidden, shown[i].Removed = false, false
+	}
+	for _, row := range Resolve(admin, shown) {
+		if row.SectionType != SectionContinueWatching || ContinueTypeFromConfig(row.Config) != ContinueTypeWatching {
+			continue
+		}
+		choice, _ := catalog.ParseLibraryChoice(row.Config)
+		if choice == nil {
+			return nil
+		}
+		config, err := json.Marshal(map[string]any{catalog.LibraryChoiceKey: choice})
+		if err != nil {
+			return nil
+		}
+		return config
+	}
+	return nil
+}
+
+// ScopeHomeRows sets the LibraryScope of each Home row of titles that shows
+// fewer libraries than the viewer can open: those, less the libraries the
+// profile leaves out of Home, less the ones the row leaves out, within the
+// ones the row includes. It drops a row left with no library. Rows of
+// collections, and rows with nothing left out, stay as they are.
+//
+// The scope is a list of libraries to show, so a title stays while any copy
+// the viewer can open is in one of them. AccessFilter.DisabledLibraryIDs would
+// instead hide a title for having any copy in a library left out.
+//
+// allLibraries lists every library there is. It is called at most once, and
+// only for an unrestricted viewer with something left out.
+func ScopeHomeRows(rows []ResolvedSection, homeExcluded []int, viewer catalog.AccessFilter, allLibraries func() ([]int, error)) ([]ResolvedSection, error) {
+	var accessible []int
+	loaded := false
+	out := make([]ResolvedSection, 0, len(rows))
+	for _, row := range rows {
+		choice, _ := catalog.ParseLibraryChoice(row.Config)
+		narrows := len(homeExcluded) > 0 || (choice != nil && choice.Mode != catalog.LibraryChoiceAll)
+		if HoldsCollections(row.SectionType) || !narrows {
+			out = append(out, row)
+			continue
+		}
+		if !loaded {
+			libraries := viewer.AllowedLibraryIDs
+			if libraries == nil {
+				var err error
+				if libraries, err = allLibraries(); err != nil {
+					return nil, err
+				}
+			}
+			accessible = without(libraries, viewer.DisabledLibraryIDs)
+			loaded = true
+		}
+		scope := without(accessible, homeExcluded)
+		if choice != nil && choice.Mode == catalog.LibraryChoiceExcept {
+			scope = without(scope, choice.LibraryIDs)
+		}
+		if include := ParseConfigFilters(row.Config).LibraryIDs(); len(include) > 0 {
+			scope = narrowLibraryScope(scope, include)
+		}
+		if len(scope) == 0 {
+			continue
+		}
+		// Ids of deleted or inaccessible libraries leave nothing out.
+		if len(scope) < len(accessible) {
+			row.LibraryScope = scope
+		}
+		out = append(out, row)
+	}
+	if len(out) < len(rows) {
+		// The hero may have been a row with nothing left to show.
+		PickHero(out)
+	}
+	return out, nil
+}
+
+// without returns ids less excluded, never nil.
+func without(ids, excluded []int) []int {
+	out := make([]int, 0, len(ids))
+	for _, id := range ids {
+		if !slices.Contains(excluded, id) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// HomeExcludedLibraries are the libraries the acting profile leaves out of
+// every Home row (ui.home_libraries). Like NextUpMode, a request that passed
+// viewer access answers from its scope without a store read. A failed read
+// leaves nothing out: the setting is a preference, not access.
+func HomeExcludedLibraries(ctx context.Context, store userstore.UserStore, adminDefaults settingsresolve.ServerSettings, profileID string) []int {
+	if profileID == "" {
+		return nil
+	}
+	if scope, ok := access.GetScope(ctx); ok && scope.ProfileID == profileID && scope.NextUpMode != "" {
+		return scope.HomeExcludedLibraryIDs
+	}
+	if store == nil {
+		return nil
+	}
+	return access.ResolveViewerPreferences(ctx, store, adminDefaults, profileID).HomeExcludedLibraryIDs
+}

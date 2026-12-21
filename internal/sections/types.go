@@ -198,6 +198,16 @@ type ResolvedSection struct {
 	// set this; admin/home rendering leaves it false to keep next-up cards.
 	SuppressNextUp bool `json:"-"`
 
+	// LibraryScope, when non-nil, is every library the row may show titles
+	// from, empty for none: ScopeHomeRows sets it, and FetchOne narrows the
+	// viewer's libraries to it. Nil leaves the row to the viewer's access and
+	// the config's own include filter.
+	LibraryScope []int `json:"-"`
+	// viewerAccess is the viewer's own access while FetchOne reads the row
+	// narrowed to LibraryScope, else nil. Whether the viewer may see a
+	// collection is decided by it.
+	viewerAccess *catalog.AccessFilter
+
 	// DisableTVEventGrouping keeps compatibility callers that require a flat
 	// list of series on the generic recently-added query path. Native TV rails
 	// leave this false to use scan-event-aware episode/series grouping.
@@ -273,7 +283,11 @@ func ParseConfigFilters(config json.RawMessage) SectionConfigFilters {
 		// media_items type; MediaScope carries it.
 		f.FilterType = ""
 	}
-	if len(f.LibraryIDs()) == 0 {
+	if choice, _ := catalog.ParseLibraryChoice(config); choice != nil {
+		// A library choice replaces the older include keys, also when it
+		// includes every library.
+		f.FilterLibraryID, f.FilterLibraryIDs = nil, scope.LibraryIDs
+	} else if len(f.LibraryIDs()) == 0 {
 		f.FilterLibraryIDs = scope.LibraryIDs
 	}
 	return f

@@ -173,7 +173,8 @@ func (h *SectionHandler) PreviewAccountProfileSection(ctx context.Context, q Sec
 	// A preview is a read: a watchlist row lists the profile's watchlist as
 	// stored instead of first promoting arrived titles onto it.
 	hideWatched := req.LibraryID == nil && h.accountProfileHidesWatched(ctx, q, viewer)
-	preview, err := h.fetchSectionPreview(sections.WithoutWatchlistPromotion(ctx), req, q.UserID, q.ProfileID, filter, true, hideWatched)
+	homeExcluded := h.homeExcludedLibraries(access.SetScope(ctx, viewer), q.UserID, q.ProfileID)
+	preview, err := h.fetchSectionPreview(sections.WithoutWatchlistPromotion(ctx), req, q.UserID, q.ProfileID, filter, homeExcluded, true, hideWatched)
 	if err != nil {
 		return AdminSectionPreviewResult{}, err
 	}

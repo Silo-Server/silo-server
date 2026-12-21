@@ -639,6 +639,19 @@ func (r *FolderRepository) GetEnabled(ctx context.Context) ([]*models.MediaFolde
 	return folders, nil
 }
 
+// ListIDs answers the id of every library, disabled ones included.
+func (r *FolderRepository) ListIDs(ctx context.Context) ([]int, error) {
+	rows, err := r.pool.Query(ctx, `SELECT id FROM media_folders ORDER BY id`)
+	if err != nil {
+		return nil, fmt.Errorf("listing folder IDs: %w", err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[int])
+	if err != nil {
+		return nil, fmt.Errorf("listing folder IDs: %w", err)
+	}
+	return ids, nil
+}
+
 // ExistingIDs returns the subset of ids that name a media folder, enabled or
 // not, in ascending order. It answers referential questions (may this id be
 // stored in a library allowlist?) without loading the rows.

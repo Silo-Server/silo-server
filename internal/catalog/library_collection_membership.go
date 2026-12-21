@@ -58,6 +58,14 @@ type LibraryCollectionMembership struct {
 // sel is the rating sources clients are shown: a default or own sort by a
 // source it hides is skipped.
 func ResolveLibraryCollectionMembership(c *models.LibraryCollection, access AccessFilter, sel ratingsources.Selection) (LibraryCollectionMembership, error) {
+	return ResolveNarrowedCollectionMembership(c, access, access, sel)
+}
+
+// ResolveNarrowedCollectionMembership is ResolveLibraryCollectionMembership
+// for a row that shows only some of the viewer's libraries: viewer, the
+// viewer's own access, decides whether the collection is reachable, and access
+// where its titles come from.
+func ResolveNarrowedCollectionMembership(c *models.LibraryCollection, viewer, access AccessFilter, sel ratingsources.Selection) (LibraryCollectionMembership, error) {
 	defaultSort, hasDefaultSort := ParseCollectionDefaultSort(c.SortConfig, false)
 	if !IsLiveQueryType(c.CollectionType) {
 		m := LibraryCollectionMembership{}
@@ -92,7 +100,7 @@ func ResolveLibraryCollectionMembership(c *models.LibraryCollection, access Acce
 		placement = []int{c.LibraryID}
 	}
 	if len(placement) > 0 {
-		if _, none := access.LibraryScope(placement); none {
+		if _, none := viewer.LibraryScope(placement); none {
 			m.OutOfScope = true
 		}
 	}

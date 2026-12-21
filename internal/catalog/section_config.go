@@ -18,8 +18,9 @@ type SectionConfigScope struct {
 }
 
 // ParseSectionConfigScope reads the media scope and libraries from a stored
-// section config. Flat filter_library_id(s) keys take precedence; otherwise
-// the scope and libraries come from the config's query definition.
+// section config. A library choice holds the libraries when there is one; else
+// flat filter_library_id(s) keys take precedence; otherwise the scope and
+// libraries come from the config's query definition.
 func ParseSectionConfigScope(config json.RawMessage) SectionConfigScope {
 	var flat struct {
 		FilterType       string `json:"filter_type"`
@@ -39,6 +40,9 @@ func ParseSectionConfigScope(config json.RawMessage) SectionConfigScope {
 			scope.LibraryIDs = append([]int(nil), def.LibraryIDs...)
 		}
 	}
+	if choice, _ := ParseLibraryChoice(config); choice != nil {
+		scope.LibraryIDs = choice.included()
+	}
 	scope.MediaScope = strings.ToLower(strings.TrimSpace(scope.MediaScope))
 	return scope
 }
@@ -46,8 +50,20 @@ func ParseSectionConfigScope(config json.RawMessage) SectionConfigScope {
 // ParseSectionQueryDefinition parses a stored section config as a query
 // definition. A config is legacy when a legacy key holds a value
 // (filter_type, filter_library_id(s), a flat order, or a string sort);
-// otherwise it is a structured query definition.
+// otherwise it is a structured query definition. A library choice in the config
+// replaces the definition's libraries and nothing else.
 func ParseSectionQueryDefinition(config json.RawMessage) (QueryDefinition, error) {
+	def, err := parseSectionQueryDefinition(config)
+	if err != nil {
+		return def, err
+	}
+	if choice, _ := ParseLibraryChoice(config); choice != nil {
+		def.LibraryIDs = normalizeLibraryIDs(choice.included())
+	}
+	return def, nil
+}
+
+func parseSectionQueryDefinition(config json.RawMessage) (QueryDefinition, error) {
 	if len(config) == 0 {
 		return QueryDefinition{}.Normalize(), nil
 	}

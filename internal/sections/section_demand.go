@@ -93,7 +93,7 @@ func (l *SectionDemandLister) ListConfigs(ctx context.Context, sectionType Secti
 					continue
 				}
 				if override.Config != "" && override.Config != jsonNullLiteral {
-					configs = append(configs, json.RawMessage(override.Config))
+					configs = append(configs, EffectiveOverrideConfig(base, json.RawMessage(override.Config)))
 				}
 				continue
 			}

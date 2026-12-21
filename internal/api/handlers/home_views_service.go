@@ -42,8 +42,7 @@ func (h *SectionHandler) homeSections(ctx context.Context, viewer SectionViewer,
 	resolved = sections.ForClient(resolved, viewer.Web)
 	resolvedAt := time.Now()
 	userID := apimw.GetUserID(ctx)
-	resolved = capSectionItemLimits(h.maybeInjectNextUp(ctx, resolved, userID), viewer.ItemLimitCap)
-	nextUpAt := time.Now()
+	resolved = capSectionItemLimits(resolved, viewer.ItemLimitCap)
 	hideWatched := h.homeHidesWatchedItems(ctx)
 	withItems := h.fetcher.FetchAll(ctx, homeSectionsForFetch(resolved, hideWatched), nil, libraryIDs, userID, profileID, accessFilter)
 	fetchedAt := time.Now()
@@ -83,12 +82,11 @@ func (h *SectionHandler) homeSections(ctx context.Context, viewer SectionViewer,
 	}
 	// build_response_ms keeps its meaning (everything after fetch_all) so old
 	// and new lines compare; filter_ms and the per-lookup fields split it.
-	var fields [10 + sectionLookupCount]slog.Attr
+	var fields [9 + sectionLookupCount]slog.Attr
 	attrs := append(fields[:0],
 		slog.Int64("total_ms", elapsed.Milliseconds()),
 		slog.Int64("resolve_ms", resolvedAt.Sub(start).Milliseconds()),
-		slog.Int64("next_up_ms", nextUpAt.Sub(resolvedAt).Milliseconds()),
-		slog.Int64("fetch_all_ms", fetchedAt.Sub(nextUpAt).Milliseconds()),
+		slog.Int64("fetch_all_ms", fetchedAt.Sub(resolvedAt).Milliseconds()),
 		slog.Int64("build_response_ms", time.Since(fetchedAt).Milliseconds()),
 		slog.Int64("filter_ms", filteredAt.Sub(fetchedAt).Milliseconds()),
 		slog.Bool("hide_watched", hideWatched),
@@ -118,7 +116,6 @@ func (h *SectionHandler) homeSectionItems(ctx context.Context, sectionID string,
 	// A row the viewer's client does not receive is not found.
 	resolved = sections.ForClient(resolved, viewer.Web)
 	userID := apimw.GetUserID(ctx)
-	resolved = h.maybeInjectNextUp(ctx, resolved, userID)
 	hideWatched := h.homeHidesWatchedItems(ctx)
 	for _, s := range resolved {
 		if s.ID != sectionID {
@@ -238,7 +235,6 @@ func (h *SectionHandler) homeLayoutWithItems(ctx context.Context, viewer Section
 	}
 	resolved = sections.ForClient(resolved, viewer.Web)
 	userID := apimw.GetUserID(ctx)
-	resolved = h.maybeInjectNextUp(ctx, resolved, userID)
 	view := HomeLayoutView{Layout: sectionLayoutOf(resolved), IncludedSections: []SectionView{}}
 	n := min(includeItems, MaxHomeLayoutIncludedSections, len(resolved))
 	if n <= 0 || h.fetcher == nil {

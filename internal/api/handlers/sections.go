@@ -239,6 +239,9 @@ func validateSectionConfigFor(sectionType sections.SectionType, config json.RawM
 	if _, err := sections.ParseContinueType(config); err != nil {
 		return err.Error(), false
 	}
+	if err := sections.ValidateLibraryChoice(sectionType, config); err != nil {
+		return err.Error(), false
+	}
 
 	var rawLibraryConfig struct {
 		FilterType       string `json:"filter_type"`
@@ -479,6 +482,10 @@ func (h *SectionHandler) loadProfileSectionOverrides(ctx context.Context, userID
 	return toSectionOverrides(overrides), nil
 }
 
+// loadResolvedHomeSections resolves the acting profile's Home rows as every
+// Home read shows them: with the injected Next Up row, each row's library
+// scope, and without rows the viewer cannot see or that have no library left.
+// It also answers the viewer's libraries and access, before any row's scope.
 func (h *SectionHandler) loadResolvedHomeSections(ctx context.Context) ([]sections.ResolvedSection, []int, catalog.AccessFilter, string, error) {
 	profileID := apimw.GetProfileID(ctx)
 	userID := apimw.GetUserID(ctx)
@@ -536,8 +543,47 @@ func (h *SectionHandler) loadResolvedHomeSections(ctx context.Context) ([]sectio
 	}
 
 	resolved = filterResolvedSectionsByAccess(resolved, accessFilter)
+	resolved = h.maybeInjectNextUp(ctx, resolved, userID, func() json.RawMessage {
+		return sections.ContinueWatchingChoiceConfig(adminSections, overrides)
+	})
+	resolved, err = h.scopeHomeRows(ctx, resolved, h.homeExcludedLibraries(ctx, userID, profileID), accessFilter)
+	if err != nil {
+		slog.ErrorContext(ctx, "resolving home row libraries", "component", "api", "error", err)
+		return nil, nil, catalog.AccessFilter{}, profileID, err
+	}
 
 	return resolved, libraryIDs, accessFilter, profileID, nil
+}
+
+// scopeHomeRows is sections.ScopeHomeRows over the server's libraries.
+func (h *SectionHandler) scopeHomeRows(ctx context.Context, rows []sections.ResolvedSection, homeExcluded []int, viewer catalog.AccessFilter) ([]sections.ResolvedSection, error) {
+	return sections.ScopeHomeRows(rows, homeExcluded, viewer, func() ([]int, error) {
+		if h.FolderRepo == nil {
+			return nil, errors.New("library repository not configured")
+		}
+		return h.FolderRepo.ListIDs(ctx)
+	})
+}
+
+// homeExcludedLibraries is sections.HomeExcludedLibraries for a profile of the
+// account userID.
+func (h *SectionHandler) homeExcludedLibraries(ctx context.Context, userID int, profileID string) []int {
+	var store userstore.UserStore
+	if h.StoreProvider != nil && userID > 0 {
+		if opened, err := h.StoreProvider.ForUser(ctx, userID); err == nil {
+			store = opened
+		}
+	}
+	return sections.HomeExcludedLibraries(ctx, store, h.sectionAdminDefaults(), profileID)
+}
+
+// sectionAdminDefaults are the administrator's setting defaults the fetcher
+// resolves profile settings with; nil for the contract's.
+func (h *SectionHandler) sectionAdminDefaults() settingsresolve.ServerSettings {
+	if h.fetcher == nil {
+		return nil
+	}
+	return h.fetcher.AdminDefaults
 }
 
 func (h *SectionHandler) loadResolvedLibrarySections(ctx context.Context, libraryID int) ([]sections.ResolvedSection, catalog.AccessFilter, string, error) {
@@ -566,7 +612,7 @@ func (h *SectionHandler) loadResolvedLibrarySections(ctx context.Context, librar
 	}
 
 	resolved := sections.Resolve(adminSections, overrides)
-	resolved = h.maybeInjectNextUp(ctx, resolved, userID)
+	resolved = h.maybeInjectNextUp(ctx, resolved, userID, nil)
 
 	accessFilter := catalog.AccessFilter{}
 	if scope, ok := access.GetScope(ctx); ok {
@@ -822,25 +868,33 @@ func (h *SectionHandler) saveProfileOverrides(ctx context.Context, q SectionOver
 		isUserAdded := o.SectionID == ""
 		o.IsUserAdded = isUserAdded
 		if !isUserAdded {
-			if o.Hidden || o.Removed {
+			// A hidden or removed Continue Watching row's choice still
+			// reaches Next Up, so every write is checked.
+			choice, err := catalog.ParseLibraryChoice(o.Config)
+			if err != nil {
+				return apiError(http.StatusBadRequest, "invalid_config", err.Error())
+			}
+			if choice == nil && (o.Hidden || o.Removed) {
 				continue
 			}
 			base, hasBase, err := loadBaseSection(o.SectionID)
 			if err != nil {
 				return err
 			}
-			if hasBase && base.Enabled && base.SectionType == sections.SectionTrendingDiscover {
-				cfg := o.Config
-				if !hasSectionConfig(cfg) {
-					cfg = base.Config
+			if hasBase {
+				if err := sections.ValidateLibraryChoice(base.SectionType, o.Config); err != nil {
+					return apiError(http.StatusBadRequest, "invalid_config", err.Error())
 				}
+			}
+			if o.Hidden || o.Removed {
+				continue
+			}
+			if hasBase && base.Enabled && base.SectionType == sections.SectionTrendingDiscover {
+				cfg := sections.EffectiveOverrideConfig(base, o.Config)
 				refreshCandidates = append(refreshCandidates, trendingCandidate{id: o.ID, config: append(json.RawMessage(nil), cfg...)})
 			}
 			if hasBase && base.Enabled && base.SectionType == sections.SectionSeasonalThemed {
-				cfg := o.Config
-				if !hasSectionConfig(cfg) {
-					cfg = base.Config
-				}
+				cfg := sections.EffectiveOverrideConfig(base, o.Config)
 				seasonalConfigs = append(seasonalConfigs, append(json.RawMessage(nil), cfg...))
 			}
 			continue
@@ -868,6 +922,9 @@ func (h *SectionHandler) saveProfileOverrides(ctx context.Context, q SectionOver
 			cfg = o.Config
 		}
 		if err := rec.Validate(cfg); err != nil {
+			return apiError(http.StatusBadRequest, "invalid_config", err.Error())
+		}
+		if err := sections.ValidateLibraryChoice(sections.SectionType(recipeType), cfg); err != nil {
 			return apiError(http.StatusBadRequest, "invalid_config", err.Error())
 		}
 		// A row of collections has no title to show as the hero.
@@ -929,10 +986,7 @@ func (h *SectionHandler) saveProfileOverrides(ctx context.Context, q SectionOver
 				}
 				if ok {
 					oldType = string(base.SectionType)
-					oldConfig = base.Config
-					if hasSectionConfig(json.RawMessage(old.Config)) {
-						oldConfig = json.RawMessage(old.Config)
-					}
+					oldConfig = sections.EffectiveOverrideConfig(base, json.RawMessage(old.Config))
 				}
 			} else if old.IsUserAdded || old.SectionID == "" {
 				if old.UserSectionType != "" {
@@ -1889,8 +1943,9 @@ func (h *SectionHandler) listSectionItemUserStatesFor(ctx context.Context, userI
 }
 
 // maybeInjectNextUp injects a SectionNextUp entry after SectionContinueWatching
-// if the profile's ui.next_up_mode setting resolves to "separate".
-func (h *SectionHandler) maybeInjectNextUp(ctx context.Context, resolved []sections.ResolvedSection, userID int) []sections.ResolvedSection {
+// if the profile's ui.next_up_mode setting resolves to "separate". config, when
+// set, answers the config the row takes.
+func (h *SectionHandler) maybeInjectNextUp(ctx context.Context, resolved []sections.ResolvedSection, userID int, config func() json.RawMessage) []sections.ResolvedSection {
 	if h.StoreProvider == nil || userID <= 0 {
 		return resolved
 	}
@@ -1898,12 +1953,12 @@ func (h *SectionHandler) maybeInjectNextUp(ctx context.Context, resolved []secti
 	if err != nil {
 		return resolved
 	}
-	var adminDefaults settingsresolve.ServerSettings
-	if h.fetcher != nil {
-		adminDefaults = h.fetcher.AdminDefaults
-	}
-	if sections.NextUpMode(ctx, store, adminDefaults, apimw.GetProfileID(ctx)) == sections.NextUpModeSeparate {
-		return injectNextUpSection(resolved)
+	if sections.NextUpMode(ctx, store, h.sectionAdminDefaults(), apimw.GetProfileID(ctx)) == sections.NextUpModeSeparate {
+		var rowConfig json.RawMessage
+		if config != nil {
+			rowConfig = config()
+		}
+		return injectNextUpSection(resolved, rowConfig)
 	}
 	return resolved
 }
@@ -1912,13 +1967,14 @@ func (h *SectionHandler) maybeInjectNextUp(ctx context.Context, resolved []secti
 // contiguous continue rows that start with the video Continue Watching row.
 // The row has no override of its own, so it shows as many items as that
 // Continue Watching row.
-func injectNextUpSection(resolved []sections.ResolvedSection) []sections.ResolvedSection {
+func injectNextUpSection(resolved []sections.ResolvedSection, config json.RawMessage) []sections.ResolvedSection {
 	nextUp := sections.ResolvedSection{
 		ID:          "system-next-up",
 		SectionType: sections.SectionNextUp,
 		Title:       "Next Up",
 		TitleKey:    sections.TitleKeyNextUp,
 		ItemLimit:   20,
+		Config:      config,
 	}
 
 	for i, s := range resolved {
@@ -2004,9 +2060,4 @@ func jsonConfigEqual(left, right json.RawMessage) bool {
 		return reflect.DeepEqual(leftValue, rightValue)
 	}
 	return bytes.Equal(bytes.TrimSpace(left), bytes.TrimSpace(right))
-}
-
-func hasSectionConfig(config json.RawMessage) bool {
-	trimmed := bytes.TrimSpace(config)
-	return len(trimmed) > 0 && !bytes.Equal(trimmed, []byte("null"))
 }

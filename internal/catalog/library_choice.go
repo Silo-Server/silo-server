@@ -1,0 +1,89 @@
+package catalog
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+)
+
+// LibraryChoiceKey is the reserved section config key holding a row's
+// LibraryChoice.
+const LibraryChoiceKey = "library_choice"
+
+// The modes of a LibraryChoice.
+const (
+	LibraryChoiceAll    = "all"
+	LibraryChoiceExcept = "except"
+	LibraryChoiceOnly   = "only"
+)
+
+// MaxLibraryChoiceIDs bounds the libraries one choice names.
+const MaxLibraryChoiceIDs = 512
+
+// LibraryChoice is which libraries a Home row of titles shows: every library,
+// every one but LibraryIDs, or only LibraryIDs. A config that holds one has
+// its whole library choice there: the config's older include keys
+// (filter_library_id, filter_library_ids, and library_ids of a query
+// definition) are then ignored.
+type LibraryChoice struct {
+	Mode       string `json:"mode"`
+	LibraryIDs []int  `json:"library_ids,omitempty"`
+}
+
+// ParseLibraryChoice reads the library choice of a section config, or nil when
+// the config holds none. The error describes a choice no row may be saved
+// with; a reader of a stored config ignores such a choice.
+func ParseLibraryChoice(config json.RawMessage) (*LibraryChoice, error) {
+	// Most configs hold no choice, and this runs for every row of every read.
+	if !bytes.Contains(config, []byte(LibraryChoiceKey)) {
+		return nil, nil //nolint:nilnil // a config without a choice is not an error
+	}
+	var doc map[string]json.RawMessage
+	if json.Unmarshal(config, &doc) != nil {
+		return nil, nil //nolint:nilnil // the config's own parser reports it
+	}
+	raw, ok := doc[LibraryChoiceKey]
+	if !ok {
+		return nil, nil //nolint:nilnil // the key's text was inside a value
+	}
+	var choice *LibraryChoice
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if dec.Decode(&choice) != nil || choice == nil {
+		return nil, errors.New("library_choice must be an object with mode and library_ids")
+	}
+	switch choice.Mode {
+	case LibraryChoiceAll:
+		if len(choice.LibraryIDs) > 0 {
+			return nil, errors.New("library_choice.library_ids must be empty when mode is all")
+		}
+	case LibraryChoiceExcept, LibraryChoiceOnly:
+		if len(choice.LibraryIDs) == 0 {
+			return nil, fmt.Errorf("library_choice.library_ids must name a library when mode is %s", choice.Mode)
+		}
+	default:
+		return nil, errors.New("library_choice.mode must be all, except, or only")
+	}
+	if len(choice.LibraryIDs) > MaxLibraryChoiceIDs {
+		return nil, fmt.Errorf("library_choice.library_ids must name at most %d libraries", MaxLibraryChoiceIDs)
+	}
+	seen := make(map[int]struct{}, len(choice.LibraryIDs))
+	for _, id := range choice.LibraryIDs {
+		if _, dup := seen[id]; dup || id <= 0 {
+			return nil, errors.New("library_choice.library_ids must be unique positive library IDs")
+		}
+		seen[id] = struct{}{}
+	}
+	return choice, nil
+}
+
+// included is the choice as an include list: the libraries of an "only"
+// choice, and nil for the others, which name none to include.
+func (c *LibraryChoice) included() []int {
+	if c.Mode != LibraryChoiceOnly {
+		return nil
+	}
+	return slices.Clone(c.LibraryIDs)
+}

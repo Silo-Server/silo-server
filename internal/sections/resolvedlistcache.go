@@ -839,7 +839,16 @@ func (f *Fetcher) resolvedListKey(ctx context.Context, resolved ResolvedSection,
 	if err != nil {
 		return "", fmt.Errorf("loading library collection revision: %w", err)
 	}
-	return key + "|collection_revision=" + strconv.FormatInt(revision, 10), nil
+	key += "|collection_revision=" + strconv.FormatInt(revision, 10)
+	if resolved.viewerAccess != nil {
+		// The row's scope is in the key already. Whether the collection is
+		// reachable at all depends on the viewer's own libraries.
+		var b strings.Builder
+		b.WriteString("|viewer=")
+		writeOptionalSortedInts(&b, resolved.viewerAccess.AllowedLibraryIDs)
+		key += b.String()
+	}
+	return key, nil
 }
 
 func hashSectionConfig(config json.RawMessage) string {

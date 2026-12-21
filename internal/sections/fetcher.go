@@ -365,8 +365,18 @@ func writeSortedInts(b *strings.Builder, values []int) {
 // FetchOne runs one section query and returns it with items. Continue
 // Watching and its Next Up read the profile's dropped series once between
 // them, or once for the whole request when the caller installed
-// catalog.WithDroppedSeriesMemo.
+// catalog.WithDroppedSeriesMemo. A Home row with a LibraryScope is read as if
+// the viewer could open only those of its libraries.
 func (f *Fetcher) FetchOne(ctx context.Context, resolved ResolvedSection, libraryID *int, libraryIDs []int, userID int, profileID string, filter catalog.AccessFilter) (SectionWithItems, error) {
+	if resolved.LibraryScope != nil && libraryID == nil {
+		viewer := collectionRailQueryAccess(filter, nil, libraryIDs)
+		resolved.viewerAccess = &viewer
+		libraryIDs = narrowLibraryScope(narrowLibraryScope(resolved.LibraryScope, libraryIDs), filter.AllowedLibraryIDs)
+		filter.AllowedLibraryIDs = libraryIDs
+		if len(libraryIDs) == 0 {
+			return SectionWithItems{ResolvedSection: resolved, Items: []*models.MediaItem{}, ItemMeta: map[string]SectionItemMeta{}}, nil
+		}
+	}
 	ctx = catalog.WithDroppedSeriesMemo(ctx)
 	result, err := f.fetchOne(ctx, resolved, libraryID, libraryIDs, userID, profileID, filter)
 	keepTitleKeyForOwnTitle(resolved, &result)
@@ -541,7 +551,9 @@ func (f *Fetcher) fetchContinueWatchingSection(ctx context.Context, resolved Res
 
 	effectiveLibID := libraryID
 	effectiveLibraryIDs := libraryIDs
-	if effectiveLibID == nil && len(configLibraryIDs) > 0 {
+	// A LibraryScope already lies within the config's libraries, and replacing
+	// it would bring back the ones it leaves out.
+	if effectiveLibID == nil && len(configLibraryIDs) > 0 && resolved.LibraryScope == nil {
 		effectiveLibraryIDs = configLibraryIDs
 	}
 
@@ -1464,7 +1476,11 @@ func (f *Fetcher) fetchCollection(ctx context.Context, s ResolvedSection, librar
 	// sort applies here — a viewer's personal override is honored on the
 	// collection's own browse page.
 	queryAccess := collectionRailQueryAccess(filter, libraryID, libraryIDs)
-	membership, err := catalog.ResolveLibraryCollectionMembership(collection, queryAccess, catalog.LibraryCollectionRatingSelection(ctx, f.RatingSources, collection))
+	viewerAccess := queryAccess
+	if s.viewerAccess != nil {
+		viewerAccess = *s.viewerAccess
+	}
+	membership, err := catalog.ResolveNarrowedCollectionMembership(collection, viewerAccess, queryAccess, catalog.LibraryCollectionRatingSelection(ctx, f.RatingSources, collection))
 	if err != nil {
 		// The stored query no longer parses or validates, e.g. a legacy
 		// per-profile rule. Like jellycompat, list nothing rather than fail
