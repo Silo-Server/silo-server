@@ -252,10 +252,16 @@ export function useProfileHomeRowsAdapter(): ProfileHomeRowsAdapter {
   // from the row as last saved: a change still on its way would otherwise be
   // fetched before it lands and cached under its new key.
   const { savedSections } = homeRows;
-  const { data: homeCapabilities } = useHomeCapabilities();
-  const homeLibrariesSetting = useEffectiveSettings({ keys: HOME_LIBRARIES_KEYS }).data?.[
-    SETTING_KEYS.UI_HOME_LIBRARIES
-  ];
+  const { data: homeCapabilities, isPending: capabilitiesPending } = useHomeCapabilities();
+  const homeLibrariesRead = useEffectiveSettings({ keys: HOME_LIBRARIES_KEYS });
+  const homeLibrariesSetting = homeLibrariesRead.data?.[SETTING_KEYS.UI_HOME_LIBRARIES];
+  // Until these reads settle, a row Home doesn't have can't be told from one it
+  // has. A failed read settles too, and an older server has no such rows.
+  const homeLibrariesPending =
+    page.kind === "home" &&
+    (capabilitiesPending ||
+      (homeCapabilities?.library_choice === true &&
+        (librariesQuery.isPending || homeLibrariesRead.isPending)));
   const homeLibraries = useMemo<RowLibraries | undefined>(
     () =>
       homeCapabilities?.library_choice && libraries && homeLibrariesSetting
@@ -271,7 +277,7 @@ export function useProfileHomeRowsAdapter(): ProfileHomeRowsAdapter {
   const peek = useCallback(
     (row: HomeRow): PeekRequest | null => {
       const saved = serverSections.get(row.id);
-      if (!saved || saved.hidden) return null;
+      if (!saved || saved.hidden || homeLibrariesPending) return null;
       const savedRow = toHomeRow(saved);
       // Home has no such row to read while no library of it is left.
       if (
@@ -297,7 +303,7 @@ export function useProfileHomeRowsAdapter(): ProfileHomeRowsAdapter {
           ),
       };
     },
-    [lastWriteAt, page, queryClient, rowLibraries, serverSections],
+    [homeLibrariesPending, lastWriteAt, page, queryClient, rowLibraries, serverSections],
   );
 
   return {
