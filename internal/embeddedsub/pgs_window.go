@@ -7,14 +7,16 @@ import (
 )
 
 const (
-	// MaxPGSLeadIn is how far before a window its PGS lead-in may start.
+	// PGSSegmentPCS is the type of a presentation composition segment.
+	PGSSegmentPCS = 0x16
+	// MaxPGSLeadIn is how far before a window's first packet its PGS lead-in
+	// may start; a window cut from a cached .sup counts from its position.
 	MaxPGSLeadIn = maxLookback
 	// pgsLeadInWait bounds the time spent reading a lead-in, so that slow
 	// storage costs the window its lead-in, not the window itself.
 	pgsLeadInWait = 3 * time.Second
 
 	pgsCodecID          = "S_HDMV/PGS"
-	pgsSegmentPCS       = 0x16
 	pgsSegmentHeader    = 3 // type and size
 	pgsStateOffset      = 7
 	pgsObjectsOffset    = 10
@@ -33,7 +35,7 @@ func PGSDecoderReset(pcs []byte) bool {
 // pgsComposition returns the presentation composition a packet starts with,
 // or nil. Files muxed by an older FFmpeg hold one segment per packet.
 func (p Packet) pgsComposition() []byte {
-	if len(p.Data) <= pgsSegmentHeader+pgsObjectsOffset || p.Data[0] != pgsSegmentPCS {
+	if len(p.Data) <= pgsSegmentHeader+pgsObjectsOffset || p.Data[0] != PGSSegmentPCS {
 		return nil
 	}
 	return p.Data[pgsSegmentHeader:]
@@ -109,10 +111,7 @@ func (m *matroskaRead) pgsLeadIn(ctx context.Context, first Packet, read []Packe
 		if m.budget.take(len(sel)*cueMetadataBytes) != nil {
 			return nil, cuesRead
 		}
-		jobs := m.jobs(sel)
-		results, err := runPacketJobs(ctx, len(jobs), concurrency, func(jobCtx context.Context, j int) jobResult {
-			return m.do(jobCtx, jobs[j])
-		})
+		results, err := m.readCues(ctx, sel, concurrency)
 		if err != nil {
 			return nil, cuesRead
 		}

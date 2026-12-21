@@ -117,10 +117,7 @@ func readMatroskaPackets(ctx context.Context, r *fileReader, b *budget, idx *Ind
 		for _, i := range sel {
 			done[i] = true
 		}
-		jobs := m.jobs(sel)
-		results, err := runPacketJobs(ctx, len(jobs), concurrency, func(jobCtx context.Context, j int) jobResult {
-			return m.do(jobCtx, jobs[j])
-		})
+		results, err := m.readCues(ctx, sel, concurrency)
 		if err != nil {
 			return nil, err
 		}
@@ -151,18 +148,16 @@ func readMatroskaPackets(ctx context.Context, r *fileReader, b *budget, idx *Ind
 		}
 		lookback = min(longest, maxLookback)
 	}
-	if whole {
-		sortPackets(res.Packets)
-	} else {
-		read := res.Packets
+	read := res.Packets
+	if !whole {
 		res.Packets = windowPackets(slices.Clone(read), t.sortedCueTimes(), from, to)
+	}
+	sortPackets(res.Packets)
+	if !whole && t.CodecID == pgsCodecID && needsPGSLeadIn(res.Packets) {
+		leadIn, cues := m.pgsLeadIn(ctx, res.Packets[0], read, done, concurrency)
+		res.Packets = append(leadIn, res.Packets...)
 		sortPackets(res.Packets)
-		if t.CodecID == pgsCodecID && needsPGSLeadIn(res.Packets) {
-			leadIn, cues := m.pgsLeadIn(ctx, res.Packets[0], read, done, concurrency)
-			res.Packets = append(leadIn, res.Packets...)
-			sortPackets(res.Packets)
-			res.Stats.Cues += cues
-		}
+		res.Stats.Cues += cues
 	}
 	m.mu.Lock()
 	res.Stats.Clusters = len(m.heads)
@@ -204,6 +199,14 @@ func (m *matroskaRead) jobs(sel []int) []job {
 		jobs = append(jobs, job{cues: []int{i}, scan: true})
 	}
 	return jobs
+}
+
+// readCues reads the packets of the selected cues, in the order of their jobs.
+func (m *matroskaRead) readCues(ctx context.Context, sel []int, concurrency int) ([]jobResult, error) {
+	jobs := m.jobs(sel)
+	return runPacketJobs(ctx, len(jobs), concurrency, func(jobCtx context.Context, j int) jobResult {
+		return m.do(jobCtx, jobs[j])
+	})
 }
 
 func (m *matroskaRead) do(ctx context.Context, j job) jobResult {

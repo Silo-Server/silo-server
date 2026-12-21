@@ -220,8 +220,8 @@ func windowFromDecoderReset(opts StreamExtractOpts) StreamExtractOpts {
 	if opts.SeekSeconds <= 0 {
 		return opts
 	}
-	reset, err := readSupDecoderReset(opts.InputPath, opts.SeekSeconds)
-	if err != nil || reset < 0 || opts.SeekSeconds-reset > embeddedsub.MaxPGSLeadIn.Seconds() {
+	reset, ok := readSupDecoderReset(opts.InputPath, opts.SeekSeconds)
+	if !ok || opts.SeekSeconds-reset > embeddedsub.MaxPGSLeadIn.Seconds() {
 		return opts
 	}
 	if opts.DurationSeconds > 0 {
@@ -233,49 +233,51 @@ func windowFromDecoderReset(opts StreamExtractOpts) StreamExtractOpts {
 
 const supSegmentHeaderBytes = 13
 
+// parseSupSegmentHeader reads a .sup segment's header: its type, its time in
+// seconds and the size of the payload after it.
+func parseSupSegmentHeader(header []byte) (kind byte, at float64, size int64, err error) {
+	if len(header) < supSegmentHeaderBytes || header[0] != 'P' || header[1] != 'G' {
+		return 0, 0, 0, errors.New("not a .sup stream")
+	}
+	return header[10], float64(binary.BigEndian.Uint32(header[2:6])) / 90000, int64(binary.BigEndian.Uint16(header[11:13])), nil
+}
+
 // readSupDecoderReset returns the time, in seconds, of the last display set in
 // a .sup file that starts at or before position and that a decoder can start
-// from, or -1 when there is none within embeddedsub.WindowMaxBytes. It reads
-// the segments' headers and the start of each presentation composition.
-func readSupDecoderReset(path string, position float64) (float64, error) {
+// from. ok is false when the file has none within embeddedsub.WindowMaxBytes
+// of position, or can't be read. It reads only the segments' headers and the
+// start of each presentation composition.
+func readSupDecoderReset(path string, position float64) (reset float64, ok bool) {
 	f, err := fspath.Open(path)
 	if err != nil {
-		return 0, err
+		return 0, false
 	}
 	defer func() { _ = f.Close() }()
-	const pcsType, pcsBytes = 0x16, 8
+	const compositionBytes = 11 // up to the objects it places
 	var (
-		head            [supSegmentHeaderBytes + pcsBytes]byte
-		reset           = -1.0
+		head            [supSegmentHeaderBytes + compositionBytes]byte
 		offset, resetAt int64
 	)
 	for {
 		n, err := f.ReadAt(head[:], offset)
-		if n < supSegmentHeaderBytes {
-			if errors.Is(err, io.EOF) {
-				break
-			}
-			return 0, err
+		if n == 0 && errors.Is(err, io.EOF) {
+			break
 		}
-		if head[0] != 'P' || head[1] != 'G' {
-			return 0, errors.New("not a .sup stream")
+		kind, at, size, err := parseSupSegmentHeader(head[:n])
+		if err != nil {
+			return 0, false
 		}
-		size := int64(binary.BigEndian.Uint16(head[11:13]))
-		if head[10] == pcsType {
-			at := float64(binary.BigEndian.Uint32(head[2:6])) / 90000
+		if kind == embeddedsub.PGSSegmentPCS {
 			if at > position {
 				break
 			}
 			if embeddedsub.PGSDecoderReset(head[supSegmentHeaderBytes:n]) {
-				reset, resetAt = at, offset
+				reset, resetAt, ok = at, offset, true
 			}
 		}
 		offset += supSegmentHeaderBytes + size
 	}
-	if offset-resetAt > embeddedsub.WindowMaxBytes {
-		return -1, nil
-	}
-	return reset, nil
+	return reset, ok && offset-resetAt <= embeddedsub.WindowMaxBytes
 }
 
 // readSupFirstCue returns the time, in seconds, of the first segment in a
@@ -290,10 +292,8 @@ func readSupFirstCue(path string) (float64, error) {
 	if _, err := io.ReadFull(f, header); err != nil {
 		return 0, err
 	}
-	if header[0] != 'P' || header[1] != 'G' {
-		return 0, errors.New("not a .sup stream")
-	}
-	return float64(binary.BigEndian.Uint32(header[2:6])) / 90000, nil
+	_, at, _, err := parseSupSegmentHeader(header)
+	return at, err
 }
 
 // streamExtractArgs builds the ffmpeg argument list for a streaming

@@ -7,8 +7,8 @@ import (
 )
 
 // A PGS window that opens on a display set placing objects an earlier one
-// defined must reach back to the set a decoder can start from, however long
-// ago that was, or the screen at the window's start can't be drawn (#2459).
+// defined must reach back to the set a decoder can start from, within
+// MaxPGSLeadIn, or the screen at the window's start can't be drawn (#2459).
 func TestReadPacketsPGSWindowStartsAtADecoderReset(t *testing.T) {
 	const normal, acquisition, epoch = 0x00, 0x40, 0x80
 	type set struct {
@@ -17,7 +17,8 @@ func TestReadPacketsPGSWindowStartsAtADecoderReset(t *testing.T) {
 		objects byte
 		corrupt bool
 	}
-	// Screens of one epoch, every 10 s from 100 s to 200 s.
+	// An epoch at 5 s cleared at 8 s, then one with a screen every 10 s from
+	// 100 s to 200 s.
 	sign := []set{{at: 5, state: epoch, objects: 1}, {at: 8, state: normal}, {at: 100, state: epoch, objects: 1}}
 	for at := int64(110); at <= 200; at += 10 {
 		sign = append(sign, set{at: at, state: normal, objects: 1})
