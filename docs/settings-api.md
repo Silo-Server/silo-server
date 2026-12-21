@@ -656,7 +656,7 @@ Watch-state rules:
 - Watch-state deliveries for one external user and item are applied one at a
   time across API servers, so these rules also hold for events that arrive
   together. A delivery that waits 30 seconds for another one of the same item
-  fails with 500 and changes nothing.
+  fails with 500 and changes no watch state.
 
 A Plex connection's `base_url` follows the history import rule for server
 addresses: it must be on the public internet unless the account is an admin or

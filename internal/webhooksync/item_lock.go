@@ -30,7 +30,7 @@ const (
 
 var errItemLockBusy = errors.New("another delivery for the same item is still being applied")
 
-// itemLocks serializes deliveries for one connection, external user and item
+// itemLocks serializes watch-state deliveries for one connection, external user and item
 // across API nodes with PostgreSQL session advisory locks. The guarded work
 // spans the item state in PostgreSQL and a user store that may be SQLite, so
 // one transaction cannot cover it.
@@ -39,15 +39,23 @@ type itemLocks struct {
 	// slots bounds the locks this node holds at once. Each pins a pooled
 	// connection while its delivery's reads and writes need others.
 	slots chan struct{}
-	wait  time.Duration
+	// ownSession gives each lock a session outside the pool instead.
+	ownSession bool
+	wait, poll time.Duration
 }
 
 func newItemLocks(pool *pgxpool.Pool) *itemLocks {
+	l := &itemLocks{pool: pool, wait: itemLockWait, poll: itemLockPoll}
 	slots := 1
 	if pool != nil {
-		slots = min(4, max(1, int(pool.Config().MaxConns)/4))
+		maxConns := int(pool.Config().MaxConns)
+		slots = min(4, max(1, maxConns/4))
+		if maxConns < itemLockSmallPool {
+			l.ownSession, l.poll = true, itemLockSessionPoll
+		}
 	}
-	return &itemLocks{pool: pool, slots: make(chan struct{}, slots), wait: itemLockWait}
+	l.slots = make(chan struct{}, slots)
+	return l
 }
 
 // lock waits for the item's lock and returns its release. A waiter holds no
@@ -56,10 +64,6 @@ func newItemLocks(pool *pgxpool.Pool) *itemLocks {
 // session.
 func (l *itemLocks) lock(ctx context.Context, connectionID, externalUserID, externalItemID string) (func(), error) {
 	key := itemLockKey(connectionID, externalUserID, externalItemID)
-	poll := itemLockPoll
-	if l.ownSession() {
-		poll = itemLockSessionPoll
-	}
 	var deadline time.Time
 	for {
 		unlock, err := l.try(ctx, key)
@@ -79,7 +83,7 @@ func (l *itemLocks) lock(ctx context.Context, connectionID, externalUserID, exte
 		select {
 		case <-ctx.Done():
 			return nil, fmt.Errorf("locking webhook item: %w", ctx.Err())
-		case <-time.After(poll):
+		case <-time.After(l.poll):
 		}
 	}
 }
@@ -99,7 +103,7 @@ func (l *itemLocks) try(ctx context.Context, key int64) (func(), error) {
 	var held interface{ Release(context.Context) error }
 	var acquired bool
 	var err error
-	if l.ownSession() {
+	if l.ownSession {
 		held, acquired, err = pglock.TryAcquireSession(acquireCtx, l.pool, key)
 	} else {
 		held, acquired, err = pglock.TryAcquire(acquireCtx, l.pool, key)
@@ -114,10 +118,6 @@ func (l *itemLocks) try(ctx context.Context, key int64) (func(), error) {
 			slog.WarnContext(ctx, "webhook sync: failed to release item lock", "component", "webhooksync", "error", err)
 		}
 	}, nil
-}
-
-func (l *itemLocks) ownSession() bool {
-	return l.pool.Config().MaxConns < itemLockSmallPool
 }
 
 // itemLockKey hashes the IDs, which hold no NUL byte (storableIDs), so two

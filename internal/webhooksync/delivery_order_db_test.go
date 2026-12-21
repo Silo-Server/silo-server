@@ -242,22 +242,17 @@ func TestConcurrentWebhookDeliveriesKeepNewestEventDB(t *testing.T) {
 			}
 			go func() { _, err := f.deliver(ctx, newerNode, tc.newer); newerDone <- err }()
 			// The newer delivery either waits for the older one or finishes.
-			var newerErr error
-			finished := false
 			select {
 			case <-tries.tried:
-			case newerErr = <-newerDone:
-				finished = true
+			case err := <-newerDone:
+				newerDone <- err
 			}
 			close(pause.resume)
 			if err := <-olderDone; err != nil {
 				t.Errorf("older delivery: %v", err)
 			}
-			if !finished {
-				newerErr = <-newerDone
-			}
-			if newerErr != nil {
-				t.Errorf("newer delivery: %v", newerErr)
+			if err := <-newerDone; err != nil {
+				t.Errorf("newer delivery: %v", err)
 			}
 			f.requireState(t, i, tc.want, tc.newest)
 		})

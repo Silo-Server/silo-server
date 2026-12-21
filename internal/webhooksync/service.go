@@ -343,7 +343,7 @@ func (s *Service) ProcessWebhookBounded(ctx context.Context, secret string, r *h
 	if event.Action == ActionPlaybackStarted {
 		state, unlock, err := s.repo.LockItemState(ctx, conn.ID, event.UserID, event.ExternalItemID)
 		if err != nil {
-			return s.failWebhook(ctx, conn.ID, result, err, "Failed to load existing item state")
+			return s.failWebhook(ctx, conn.ID, result, err, "Failed to lock or load existing item state")
 		}
 		defer unlock()
 		if state != nil && state.LastCompleted {
@@ -374,7 +374,7 @@ func (s *Service) ProcessWebhookBounded(ctx context.Context, secret string, r *h
 	case ActionMarkUnplayed:
 		state, unlock, err := s.repo.LockItemState(ctx, conn.ID, event.UserID, event.ExternalItemID)
 		if err != nil {
-			return s.failWebhook(ctx, conn.ID, result, err, "Failed to load existing item state")
+			return s.failWebhook(ctx, conn.ID, result, err, "Failed to lock or load existing item state")
 		}
 		defer unlock()
 		if state != nil && !event.OccurredAt.After(state.LastEventAt) {
@@ -440,7 +440,7 @@ func (s *Service) ProcessWebhookBounded(ctx context.Context, secret string, r *h
 
 	state, unlock, err := s.repo.LockItemState(ctx, conn.ID, event.UserID, event.ExternalItemID)
 	if err != nil {
-		return s.failWebhook(ctx, conn.ID, result, err, "Failed to load existing item state")
+		return s.failWebhook(ctx, conn.ID, result, err, "Failed to lock or load existing item state")
 	}
 	defer unlock()
 	applied := ItemState{
