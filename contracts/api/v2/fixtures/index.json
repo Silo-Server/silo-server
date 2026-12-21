@@ -7515,7 +7515,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"a868b1469d816eec582ef3d2882a3697fa4691d41ba5d7120ff7e108364fe526\""
+        "ETag": "W/\"d9e5e6302ad8475c809ee97e896eb6cf70c2e69f4506cff69831d09c334dba7e\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AppKeyCapability",
@@ -15376,6 +15376,27 @@
       "response_media_type": "application/problem+json",
       "schema": "#/components/schemas/Problem",
       "body_file": "progress_bootstrap_invalid_cursor.json"
+    },
+    {
+      "name": "put_passkey_approval_secondary_profile",
+      "operation_id": "putPasskeyApproval",
+      "scenario": "A secondary profile cannot authorize a passkey to approve new administrator devices.",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v2/auth/keys/passkey-approval",
+        "headers": {
+          "Authorization": "Bearer tok-household",
+          "X-Profile-Id": "p-kid"
+        },
+        "body": "{\"person_key_id\":\"PgujdSfBbNNyXngLWCsOgw\",\"tag\":\"8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA\",\"key\":\"FIwawKrmkR0OjLTSmkUnD12un0Ty7HcSwnMuQ-CUsj0\"}"
+      },
+      "expected_status": 403,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "put_passkey_approval_secondary_profile.json"
     },
     {
       "name": "put_profile_set_ok",

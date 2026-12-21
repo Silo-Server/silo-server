@@ -121,7 +121,7 @@ func mainProfileChangedProblem() *Problem {
 func registerAppKeyPending(reg *Registry) {
 	list := humaOp(http.MethodGet, Prefix+"/auth/keys/pending", "listPendingAppKeys", "app-keys",
 		"List the signed-in account's devices waiting for approval.")
-	list.Description = pendingSessionRule + " Only an administrator's account has waiting devices: a device a person key introduces to it waits for approval for 24 hours. Each item is a device object as listAppKeys returns it. Answers while auth.app_key_sign_in is off." + demoVisitorKeyListRule + setupCodeSessionNote
+	list.Description = pendingSessionRule + " Only an administrator's account has waiting devices: a device introduced without a trusted passkey proof waits for approval for up to 24 hours. Each item is a device object as listAppKeys returns it. Answers while auth.app_key_sign_in is off." + demoVisitorKeyListRule + setupCodeSessionNote
 	list.Errors = []int{http.StatusForbidden}
 	Register(reg, Operation{Operation: list, Class: ClassAuthenticated, ServiceBacked: true, Origins: grantedRefusedSignIn}, reg.listPendingAppKeys)
 

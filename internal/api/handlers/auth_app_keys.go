@@ -101,6 +101,11 @@ func (h *AuthHandler) ReplacePersonKey(ctx context.Context, claims *auth.Claims,
 	return h.appKeys.ReplacePersonKey(ctx, claims, key, acting)
 }
 
+// PutPasskeyApproval changes one passkey binding for this account.
+func (h *AuthHandler) PutPasskeyApproval(ctx context.Context, claims *auth.Claims, change appkeys.PasskeyBinding, acting auth.ActingProfile) error {
+	return h.appKeys.PutPasskeyApproval(ctx, claims, change, acting)
+}
+
 // ListPendingAppKeys lists the caller's device keys waiting for approval.
 func (h *AuthHandler) ListPendingAppKeys(ctx context.Context, claims *auth.Claims) ([]*models.AppDeviceKey, error) {
 	return h.appKeys.ListPendingKeys(ctx, claims)

@@ -177,7 +177,7 @@ func registerAppKeySignIn(reg *Registry) {
 
 	introduce := humaOp(http.MethodPost, Prefix+"/auth/keys/introduce", "introduceAppKey", "app-keys",
 		"Enroll this device's key with the account's person key and open a login session.")
-	introduce.Description = "The body is an introduce envelope signed with the account's person key, with device_sig from the device key in the payload. The device key is enrolled and opens the session. For an administrator's account it is stored waiting for approval, and the device repeats signInWithAppKey until it is approved. An account holds at most 10 waiting keys inside their 24 hours; an introduce that would add an eleventh is 409 conflict, after its challenge is spent. A waiting key past its 24 hours does not count, and a retention task later revokes it. A public key already enrolled on this server is 409 conflict. Spends the per-address key_sign_in rate-limit budget." + appKeySignedBodyNote + introduceSealedReply + providerAnswersDescription
+	introduce.Description = "The body is an introduce envelope signed with the account's person key, with device_sig from the device key in the payload. The device key is enrolled and opens the session. For an administrator the signed payload can include passkey_approval {tag,sig} from a Silo Sync passkey authorized by putPasskeyApproval. A verified proof for this device and challenge opens the session immediately. Without a matching binding the device waits for approval and repeats signInWithAppKey. A malformed proof or bad approval signature returns 422 validation_failed. An account holds at most 10 waiting keys inside their 24 hours; an introduce that would add an eleventh is 409 conflict, after its challenge is spent. A waiting key past its 24 hours does not count, and a retention task later revokes it. A public key already enrolled on this server is 409 conflict. Spends the per-address key_sign_in rate-limit budget." + appKeySignedBodyNote + introduceSealedReply + providerAnswersDescription
 	introduce.Errors = []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusConflict, http.StatusUnprocessableEntity, http.StatusTooManyRequests}
 	introduceOp := Operation{Operation: introduce, RetrySafety: RetrySafetyNonRetryable,
 		Class: ClassPublic, ServiceBacked: true, Audited: true, RateLimitBucket: bucketKeySignIn, MaxBodyBytes: 32 << 10}
@@ -185,9 +185,9 @@ func registerAppKeySignIn(reg *Registry) {
 
 	signIn := humaOp(http.MethodPost, Prefix+"/auth/keys/sign-in", "signInWithAppKey", "app-keys",
 		"Open a login session with an enrolled device key.")
-	signIn.Description = "The body is a sign-in envelope signed with the device key, with no device_sig. A key waiting for an administrator's approval answers approval_required, sealed, at most once every five seconds (sooner is 429 rate_limited with Retry-After) and for 24 hours; after that, or once denied, it is 403 key_denied." + pendingRetryNote + " A key whose provider binding changed during the request also answers 429 with a one-second Retry-After: wait, get a fresh challenge and sign a new envelope. That attempt goes through every sign-in check again, so it can still be refused (for example 409 provider_sign_in_required or 503). Spends the per-address key_sign_in rate-limit budget." + appKeySignedBodyNote + signInSealedReply + providerAnswersDescription
+	signIn.Description = "The body is a sign-in envelope signed with the device key, with no device_sig. A verified passkey_approval {tag,sig} in the signed payload approves a still pending device and opens its session immediately. A malformed proof or bad approval signature returns 422 validation_failed. Without a matching binding a pending key answers approval_required, sealed, at most once every five seconds (sooner is 429 rate_limited with Retry-After) and for 24 hours; after that, or once denied, it is 403 key_denied." + pendingRetryNote + " A key whose provider binding changed during the request also answers 429 with a one-second Retry-After: wait, get a fresh challenge and sign a new envelope. That attempt goes through every sign-in check again, so it can still be refused (for example 409 provider_sign_in_required or 503). Spends the per-address key_sign_in rate-limit budget." + appKeySignedBodyNote + signInSealedReply + providerAnswersDescription
 	signIn.Errors = []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusConflict, http.StatusUnprocessableEntity, http.StatusTooManyRequests}
-	signInOp := Operation{Operation: signIn, RetrySafety: RetrySafetyNonRetryable,
+	signInOp := Operation{Operation: signIn, RetrySafety: RetrySafetyNonRetryable, Audited: true,
 		Class: ClassPublic, ServiceBacked: true, RateLimitBucket: bucketKeySignIn, MaxBodyBytes: 32 << 10}
 	Register(reg, signInOp, reg.signInWithAppKey)
 
@@ -558,8 +558,10 @@ var appKeyProblems = []struct {
 	{auth.ErrAppKeyAlreadyEnrolled, TypeConflict, "That public key is already enrolled on this server."},
 	{auth.ErrPersonKeyConflict, TypeConflict, "The account already has a different person key."},
 	{auth.ErrPersonKeyExists, TypeConflict, "The account already has a different person key."},
+	{auth.ErrPasskeyBindingConflict, TypeConflict, "This passkey binding has changed or was retired."},
+	{auth.ErrPasskeyBindingLimit, TypeConflict, "The account already has 16 active passkey bindings."},
 	{auth.ErrPendingKeyLimit, TypeConflict, "This account already has the most devices waiting for approval; approve or deny one first."},
-	{auth.ErrApproverNotAdmin, TypePermissionDenied, "Only an administrator account approves a waiting device."},
+	{auth.ErrApproverNotAdmin, TypePermissionDenied, "Only an administrator account can approve a device or authorize a passkey to approve one."},
 	{auth.ErrAppKeyNotFound, TypeNotFound, "No such device key on this account."},
 	// The administrator's row and the key's own come first: errors.Is
 	// matches each to ErrSessionNotAllowed too.
