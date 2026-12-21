@@ -17,6 +17,11 @@ overrides:
   undici@<7.30.1: 7.30.1
   vite@>=6.0.0 <6.4.6: 6.4.6
 
+patchedDependencies:
+  mediabunny@1.62.1:
+    hash: 4b3c1f80afda42c232a7df6ec2e8a9f1e0f8032ae16c835cab5f06ffd4733a7e
+    path: patches/mediabunny@1.62.1.patch
+
 importers:
 
   .:
@@ -110,7 +115,7 @@ importers:
         version: 0.576.0(react@19.3.1)
       mediabunny:
         specifier: 1.62.1
-        version: 1.62.1
+        version: 1.62.1(patch_hash=4b3c1f80afda42c232a7df6ec2e8a9f1e0f8032ae16c835cab5f06ffd4733a7e)
       node-unrar-js:
         specifier: ^2.0.2
         version: 2.0.2
@@ -6055,7 +6060,7 @@ snapshots:
 
   mdn-data@2.27.1: {}
 
-  mediabunny@1.62.1:
+  mediabunny@1.62.1(patch_hash=4b3c1f80afda42c232a7df6ec2e8a9f1e0f8032ae16c835cab5f06ffd4733a7e):
     dependencies:
       '@types/dom-mediacapture-transform': 0.1.12
       '@types/dom-webcodecs': 0.1.13

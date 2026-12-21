@@ -43,6 +43,10 @@ func (h twoProfileAdminHouseholds) ForUser(ctx context.Context, userID int) (use
 	return h.fakeHouseholds.ForUser(ctx, userID)
 }
 
+const putApprovalBody = `{"person_key_id":"PgujdSfBbNNyXngLWCsOgw","tag":"8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA","key":"` + testPersonKey + `"}`
+
+const retireApprovalBody = `{"person_key_id":"PgujdSfBbNNyXngLWCsOgw","tag":"8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA"}`
+
 const pendingKeyPath = "/auth/keys/pending/0c5f1a52-7e0c-4f0e-9f43-2f1f6f0c7d11"
 
 // keyCreatingRoutes are the app key routes that need the verified main
@@ -53,6 +57,7 @@ func keyCreatingRoutes() []struct{ method, path, body string } {
 		{method: http.MethodPost, path: "/auth/keys/enroll", body: enrollBody},
 		{method: http.MethodPut, path: "/auth/keys/person", body: `{"person_key":"` + testPersonKey + `"}`},
 		{method: http.MethodPost, path: pendingKeyPath + "/approve", body: `{}`},
+		{method: http.MethodPut, path: "/auth/keys/passkey-approval", body: putApprovalBody},
 		{method: http.MethodPost, path: "/auth/app-codes", body: `{}`},
 	}
 }
