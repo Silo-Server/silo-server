@@ -112,3 +112,58 @@ func TestPruneFinishedKeepsActiveRecentAndEventLinkedRunsDB(t *testing.T) {
 		t.Fatalf("kept %v, want the run of the pruned event deleted", got)
 	}
 }
+
+// An event whose change joined a run another event started names the run in
+// its change log, with no link. The run outlives the event that started it
+// until the event naming it is pruned.
+func TestPruneFinishedKeepsRunsNamedInARetainedChangeLogDB(t *testing.T) {
+	ctx, pool, repo, folderID := openDirectRunTestRepository(t)
+	other := time.Date(2001, time.June, 1, 0, 0, 0, 0, time.UTC)
+	autoscanCutoff := other.AddDate(0, 0, -60)
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM autoscan_events WHERE capability_id = 'scan-run-prune-named-test'`)
+	})
+
+	id := fmt.Sprintf("prune-named-test-%d", folderID)
+	requested := autoscanCutoff.AddDate(0, 0, -1)
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO scan_runs (id, media_folder_id, mode, path, trigger, status, requested_at, completed_at)
+		VALUES ($1, $2, 'subtree', '/media/joined', $3, $4, $5, $5)`,
+		id, folderID, TriggerAutoscan, StatusCompleted, requested,
+	); err != nil {
+		t.Fatalf("seed scan run: %v", err)
+	}
+	var eventID int64
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO autoscan_events (plugin_id, capability_id, started_at, completed_at, status, change_log)
+		VALUES ('silo.autoscan.test', 'scan-run-prune-named-test', $1, $1, 'success',
+		        jsonb_build_array(jsonb_build_object('source_path', '/media/joined', 'outcome', 'reused', 'scan_run_id', $2::text)))
+		RETURNING id`, requested, id,
+	).Scan(&eventID); err != nil {
+		t.Fatalf("seed autoscan event: %v", err)
+	}
+	kept := func() bool {
+		t.Helper()
+		var n int
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM scan_runs WHERE id = $1`, id).Scan(&n); err != nil {
+			t.Fatalf("count scan run: %v", err)
+		}
+		return n == 1
+	}
+
+	if _, err := repo.PruneFinished(ctx, PruneCutoffs{Autoscan: autoscanCutoff, Other: other}, 10, 10); err != nil {
+		t.Fatalf("PruneFinished: %v", err)
+	}
+	if !kept() {
+		t.Fatal("deleted a run a retained event's change log names")
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM autoscan_events WHERE id = $1`, eventID); err != nil {
+		t.Fatalf("delete event: %v", err)
+	}
+	if _, err := repo.PruneFinished(ctx, PruneCutoffs{Autoscan: autoscanCutoff, Other: other}, 10, 10); err != nil {
+		t.Fatalf("PruneFinished: %v", err)
+	}
+	if kept() {
+		t.Fatal("kept the run after the event naming it was pruned")
+	}
+}

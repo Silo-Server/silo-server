@@ -29,13 +29,21 @@ type PruneResult struct {
 // first, from idx_scan_runs_active_lookup. Accepted and running runs are never
 // selected. A run still linked to an autoscan event stays until the event is
 // pruned, so the event's change log keeps naming its runs; the foreign key then
-// clears the link and a later cleanup removes the run.
+// clears the link and a later cleanup removes the run. A later event whose
+// change joined a run another event started names that run in its change log
+// alone, with no link, so a run named in any retained change log stays too.
+// The named ids are read once per statement.
 const prunableRunsSQL = `
 	SELECT id
 	FROM scan_runs
 	WHERE status IN ('completed', 'failed', 'cancelled')
 	  AND autoscan_event_id IS NULL
 	  AND requested_at < CASE WHEN trigger = $3 THEN $1::timestamptz ELSE $2::timestamptz END
+	  AND id NOT IN (
+		SELECT change->>'scan_run_id'
+		FROM autoscan_events, jsonb_array_elements(change_log) AS change
+		WHERE change ? 'scan_run_id'
+	  )
 	ORDER BY requested_at`
 
 // PruneFinished deletes finished scan runs older than their cutoff, at most
