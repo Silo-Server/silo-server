@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import type { ReactNode } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { render, waitFor } from "@testing-library/react";
 
 import { SETTING_KEYS } from "@/lib/settingsContract";
@@ -109,6 +109,46 @@ describe("useSettingValuesRealtime", () => {
       });
     },
   );
+
+  // Which rows Home has follows Libraries on Home, so a mounted Home reads its
+  // layout again before the signal reloads the rows in it.
+  it("re-reads Home's layout, then its rows, after Libraries on Home changes", async () => {
+    const { queryClient, wrapper } = createHarness();
+    const signalAtRead: unknown[] = [];
+    function Layout() {
+      useQuery({
+        queryKey: sectionKeys.homeLayout(),
+        queryFn: () => {
+          signalAtRead.push(queryClient.getQueryData(mediaSurfaceKeys.refreshSignal()));
+          return { sections: [] };
+        },
+      });
+      return null;
+    }
+    const itemsKey = sectionKeys.homeItems("recent");
+    queryClient.setQueryData(itemsKey, { section: { items: [] } });
+    queryClient.setQueryData(mediaSurfaceKeys.refreshSignal(), 0);
+    render(
+      <>
+        <Subscriber />
+        <Layout />
+      </>,
+      { wrapper },
+    );
+    await waitFor(() => expect(signalAtRead).toEqual([0]));
+    subscriptions
+      .find((entry) => entry.channel === "user_settings")
+      ?.handlers?.onEvent?.(
+        changedFrame({
+          key: SETTING_KEYS.UI_HOME_LIBRARIES,
+          scope: "profile",
+          profile_id: "profile-1",
+        }),
+      );
+    await waitFor(() => expect(queryClient.getQueryData(mediaSurfaceKeys.refreshSignal())).toBe(1));
+    expect(signalAtRead).toEqual([0, 0]);
+    expect(queryClient.getQueryState(itemsKey)?.isInvalidated).toBe(true);
+  });
 
   // Another node can answer the first re-read before it has reloaded the
   // administrator's defaults, so a server-default change is re-read once more

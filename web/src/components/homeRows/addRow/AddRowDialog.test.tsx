@@ -87,6 +87,14 @@ describe("Edit row's libraries", () => {
     });
   });
 
+  it("saves All except with nothing ticked as all libraries", async () => {
+    const user = userEvent.setup();
+    open({ config: { filter_library_ids: [1] } }, { libraries: LIBRARIES, homeExcluded: [] });
+    await user.click(screen.getByRole("radio", { name: /All except/ }));
+    await user.click(saveButton());
+    expect(save.mock.calls[0]![0].config).toEqual({ library_choice: { mode: "all" } });
+  });
+
   it("keeps a library left out of Home in the row's choice, and renames without touching it", async () => {
     const user = userEvent.setup();
     const config = { filter_library_ids: [3] };

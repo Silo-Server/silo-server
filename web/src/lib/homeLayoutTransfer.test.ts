@@ -493,6 +493,31 @@ describe("planHomeLayoutImport with library choices", () => {
     ]);
     expect(plan.skippedSections).toMatchObject([{ title: "Gone", reason: "library" }]);
   });
+
+  it("goes by the choice, not the older keys beside it, on the same server", () => {
+    const row = (user_title: string, user_config: Record<string, unknown>) => ({
+      user_section_type: "recently_added",
+      user_title,
+      user_config,
+    });
+    const plan = planHomeLayoutImport(
+      layoutFile({
+        pages: [
+          {
+            scope: "home",
+            overrides: [
+              row("Except", { ...choice("except", 1), filter_library_ids: [9] }),
+              row("Only gone", { ...choice("only", 9), filter_library_ids: [1] }),
+            ],
+          },
+        ],
+      }),
+      target(),
+      sequentialIds(),
+    );
+    expect(plan.pages[0]?.overrides.map((o) => o.user_title)).toEqual(["Except"]);
+    expect(plan.skippedSections).toMatchObject([{ title: "Only gone", reason: "library" }]);
+  });
 });
 
 describe("home layout round trip on the same profile", () => {
