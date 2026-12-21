@@ -519,7 +519,9 @@ dates. `null` on any other field preserves its value. Explicit empty strings,
 zeroes, and empty arrays remain edits. An air timezone must be empty or a valid
 IANA timezone. A date must be a `YYYY-MM-DD` calendar date; any other string,
 an empty one included, is `422 validation_failed` at that member and nothing is
-written. `custom_tags` replaces a movie's or series' custom tags
+written. `countries` is stored as a refresh stores it: two-letter ISO 3166-1
+codes without repeats, and a value that isn't a country code in uppercase.
+`custom_tags` replaces a movie's or series' custom tags
 ([catalog-api.md](catalog-api.md#custom-tags)); for a season, an episode or
 another item type it is `422 validation_failed` at `body.custom_tags`, and
 nothing is written. `imdb_id`, `tmdb_id` and `tvdb_id` are stored trimmed, an IMDb ID in
