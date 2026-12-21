@@ -25,7 +25,8 @@ cat > s6-setuidgid <<'SH'
 #!/bin/sh
 [ "$1" = redis ] || exit 1
 shift
-( : >&9 ) || exit 1
+# Redis closes nonstandard descriptors when it re-executes.
+if [ "$1" = redis-server ]; then exec 9>&-; else ( : >&9 ) || exit 1; fi
 exec 7<>.redis.lock
 if flock -n 7; then echo 'Missing Redis lock' >&2; exit 1; fi
 if [ "$1" = redis-server ]; then touch started; exit 0; fi
@@ -46,8 +47,9 @@ start() {
   rm -f started
   bash run 2>log || { cat log >&2; exit 1; }
   test -f started
+  test -n "$(find .redis.lock -perm 0600)"
 }
-for scenario in zeros dangling unterminated duplicate unsafe linked transaction repeat interrupted healthy middle mixed earlier custom inside partial empty large extended symlink copy syncfail base rdb; do
+for scenario in zeros postsync dangling unterminated duplicate unsafe linked transaction repeat interrupted healthy middle mixed earlier custom inside partial empty large extended symlink copy syncfail base rdb; do
   echo "Testing $scenario"
   mkdir -p "$dir"
   manifest=$dir/appendonly.aof.manifest
@@ -87,10 +89,28 @@ for scenario in zeros dangling unterminated duplicate unsafe linked transaction 
   chmod 0640 "$last"
   if [[ $scenario == symlink ]]; then cp target snapshot; fi
   cp -R redis original
+  if [[ $scenario == postsync ]]; then
+    # Fail the directory sync after the new file has become visible.
+    cat > ./sync <<'SH'
+#!/bin/sh
+if [ -d "$1" ] && [ -f "$1/.before-repair" ] && [ ! -e "$1/.aof-recovery/appendonly.aof.2.incr.aof" ]; then exit 1; fi
+exit 0
+SH
+    chmod +x ./sync
+    rm -f started
+    for attempt in 1 2; do
+      if bash run 2>log || [[ -e started ]]; then
+        echo "Started without confirming publication on attempt $attempt" >&2
+        exit 1
+      fi
+      cmp prefix "$last"
+    done
+    rm ./sync
+  fi
   start
   rm -f ln
   case $scenario in
-    zeros|linked|transaction|repeat|interrupted|empty|large|extended|copy|base|rdb)
+    zeros|postsync|linked|transaction|repeat|interrupted|empty|large|extended|copy|base|rdb)
       if [[ $scenario == empty ]]; then test ! -s "$last"; else cmp prefix "$last"; fi
       cmp "original/${last#redis/}" "$backup"
       test -n "$(find "$last" -perm 0640)"
@@ -125,6 +145,7 @@ for scenario in zeros dangling unterminated duplicate unsafe linked transaction 
   rm -f sync
   rm -rf redis original
 done
+chmod 0644 .redis.lock
 exec 8<>.redis.lock
 flock -n 8
 rm -f started

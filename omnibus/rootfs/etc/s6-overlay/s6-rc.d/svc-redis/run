@@ -18,7 +18,18 @@ fi
 # and server inherit it, so a restart cannot race either of them.
 # shellcheck disable=SC2016 # The daemon shell expands HOME and the arguments.
 exec_clean '' s6-notifyoncheck -d -n 0 -w 1000 bash -eu -c '
-  exec 9<>/config/.redis.lock
+  # Other accounts can contend for a lock even on a read-only descriptor.
+  # Tighten any existing file in place so its inode stays locked.
+  lock=/config/.redis.lock
+  if [[ -L $lock || ( -e $lock && ! -f $lock ) ]]; then
+    echo "[omnibus] redis: unsafe lock path" >&2
+    exit 1
+  fi
+  old_umask=$(umask)
+  umask 077
+  exec 9<>"$lock"
+  umask "$old_umask"
+  chmod 0600 "$lock"
   flock -n 9 || { echo "[omnibus] redis: data lock unavailable" >&2; exit 1; }
 
   # A snapshot alone can restore a revoked playback session. Force AOF even
@@ -30,6 +41,17 @@ exec_clean '' s6-notifyoncheck -d -n 0 -w 1000 bash -eu -c '
     s6-setuidgid redis bash /etc/silo-omnibus/recover-redis-aof ||
       echo "[omnibus] warning: redis: AOF recovery failed. Leaving recovery to Redis." >&2
   fi
-  exec s6-setuidgid redis redis-server "${config[@]}" --appendonly yes "$@"
+  # The backup is durable before rename. While it exists, confirm the
+  # directory update even on retries where the repaired tail looks clean.
+  if [[ -f "$HOME/appendonlydir/.before-repair" ]]; then
+    s6-setuidgid redis sync "$HOME/appendonlydir" || {
+      echo "[omnibus] redis: cannot confirm AOF publication, refusing startup" >&2
+      exit 1
+    }
+  fi
+
+  # Redis closes descriptors above 2 during DEBUG RESTART. The foreground
+  # server gets configuration from a file or arguments and never reads stdin.
+  exec s6-setuidgid redis redis-server "${config[@]}" --appendonly yes "$@" <&9 9>&-
 ' _ "${listen[@]}" --port 6379 --unixsocket '' --protected-mode yes \
   --dir /config/redis --daemonize no --supervised no

@@ -130,11 +130,15 @@ otherwise discard later revocations.
 
 After s6 starts the readiness monitor, the daemon locks `/config/.redis.lock`
 for recovery and the lifetime of Redis, including with a custom configuration.
-The monitor never inherits the lock. Under this lock, each default startup clears
+The monitor never inherits the lock. The foreground server holds the private
+lock on its unused standard input so an internal Redis restart preserves it.
+Under this lock, each default startup clears
 stale staging files. The helper syncs the repaired copy and keeps one backup
 of the latest original segment in `appendonlydir/.before-repair`. It uses
 hard links where supported and copies otherwise. It syncs the directory
-after publishing the backup and again after replacing the live segment.
+after publishing the backup. While the backup exists, the launcher syncs the
+directory before starting Redis. A failed sync blocks startup until a retry
+succeeds, even if the repaired file already looks clean.
 Custom `redis.conf` deployments handle their own recovery.
 
 ## Starting without root

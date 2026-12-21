@@ -108,6 +108,6 @@ if [[ ! $backup -ef $incr ]]; then
   mv -f "$stage/original" "$backup"
 fi
 sync .
+# The launcher syncs this directory before starting Redis, including on retry.
 mv -f "$stage/$incr" "$incr"
-sync .
 echo "[omnibus] warning: redis: removed $drop bytes from $incr. Original saved in $PWD/$backup" >&2
