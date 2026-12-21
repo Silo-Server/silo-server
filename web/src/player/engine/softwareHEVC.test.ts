@@ -58,17 +58,21 @@ it("fails a threaded start if the worker lacks cross-origin isolation", async ()
   await expect(openSoftwareHEVC({ ...config, threaded: true })).rejects.toThrow();
 });
 
-it("loads the decoder again after a failed start", async () => {
+it.each([
+  ["single-threaded", "./wasm/silo-hevc-decoder.mjs", false],
+  ["threaded", "./wasm/silo-hevc-decoder-mt.mjs", true],
+])("loads the %s decoder again after a failed start", async (_name, path, threaded) => {
   const load = vi.fn().mockRejectedValue(new Error("offline"));
+  vi.stubGlobal("crossOriginIsolated", true);
   vi.resetModules();
-  vi.doMock("./wasm/silo-hevc-decoder.mjs", () => ({ default: load }));
+  vi.doMock(path, () => ({ default: load }));
   try {
     const { openSoftwareHEVC: open } = await import("./softwareHEVC");
-    await expect(open(config)).rejects.toThrow("offline");
-    await expect(open(config)).rejects.toThrow("offline");
+    await expect(open({ ...config, threaded })).rejects.toThrow("offline");
+    await expect(open({ ...config, threaded })).rejects.toThrow("offline");
     expect(load).toHaveBeenCalledTimes(2);
   } finally {
-    vi.doUnmock("./wasm/silo-hevc-decoder.mjs");
+    vi.doUnmock(path);
   }
 });
 

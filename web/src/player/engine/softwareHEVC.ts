@@ -67,6 +67,11 @@ async function loadThreadedModule(): Promise<SiloHEVCThreadedModule> {
     const loading = (threaded ??= import("./wasm/silo-hevc-decoder-mt.mjs").then(
       ({ default: load }) => load(),
     ));
+    // A seek during a failed download may still succeed. A load that only
+    // outlasts the deadline stays, so terminateHEVCThreads can close its pool.
+    loading.catch(() => {
+      if (threaded === loading) threaded = undefined;
+    });
     const module = await Promise.race([loading, deadline]);
     if (threaded !== loading) throw new Error("HEVC threads stopped.");
     pool = module.PThread;
