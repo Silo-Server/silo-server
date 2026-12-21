@@ -413,6 +413,13 @@ func TestApproversAndAdministratorsDB(t *testing.T) {
 	w.set(account(admin), limited(say(uhd, movie, approval), 0, 7), say(uhd, series, off))
 	w.want("approval", admin, movie, uhd)
 	w.want("no "+uhd, admin, series, uhd)
+	// A block keeps one from asking and not from the queue.
+	open := pending(movie)
+	w.exec(`UPDATE users SET requests_allowed = false WHERE id = $1`, admin.AccountID)
+	w.want("no request", admin, movie)
+	if got := w.decide(admin, open); got != "allowed" {
+		t.Fatalf("a blocked administrator approving = %q", got)
+	}
 }
 
 // Approvers and ResolveGrants name the same people, at every scope and for
@@ -420,21 +427,24 @@ func TestApproversAndAdministratorsDB(t *testing.T) {
 func TestApproversDB(t *testing.T) {
 	w := newWorld(t)
 	helpers, plain := w.group(), w.group()
-	admin, offAdmin, disabledAdmin, blockedAdmin := w.account("admin", 0), w.account("admin", 0), w.account("admin", 0), w.account("admin", 0)
+	admin, offAdmin, disabledAdmin := w.account("admin", 0), w.account("admin", 0), w.account("admin", 0)
+	blockedAdmin, blockedAdminProfile := w.account("admin", 0), w.account("admin", 0)
+	admins := []person{admin, offAdmin, blockedAdmin, blockedAdminProfile}
 	inGroup, optedOut, outside := w.account("user", helpers), w.account("user", helpers), w.account("user", plain)
 	own, blocked, blockedProfile, disabled := w.account("user", plain), w.account("user", plain), w.account("user", plain), w.account("user", plain)
 	children := []person{w.profile(admin.AccountID, false), w.profile(own.AccountID, false)}
-	everyone := append([]person{admin, offAdmin, disabledAdmin, blockedAdmin, inGroup, optedOut, outside, own, blocked, blockedProfile, disabled}, children...)
+	everyone := append([]person{admin, offAdmin, disabledAdmin, blockedAdmin, blockedAdminProfile, inGroup, optedOut, outside, own, blocked, blockedProfile, disabled}, children...)
 	w.set(account(offAdmin), say(approver, movie, off))
 	for _, who := range []person{own, blocked, blockedProfile, disabled} {
 		w.set(account(who), say(approver, movie, allowed))
 	}
 	w.exec(`UPDATE users SET enabled = false WHERE id = ANY($1)`, []int{disabledAdmin.AccountID, disabled.AccountID})
 	w.exec(`UPDATE users SET requests_allowed = false WHERE id = ANY($1)`, []int{blockedAdmin.AccountID, blocked.AccountID})
-	w.exec(`UPDATE user_profiles SET requests_blocked = true WHERE id = $1`, blockedProfile.ProfileID)
+	w.exec(`UPDATE user_profiles SET requests_blocked = true WHERE id = ANY($1)`, []string{blockedProfile.ProfileID, blockedAdminProfile.ProfileID})
 
-	check := func(why, mediaType string, want ...person) {
+	check := func(why, mediaType string, others ...person) {
 		t.Helper()
+		want := append(slices.Clone(admins), others...)
 		found, err := w.perms.Approvers(t.Context(), w.owner, mediaType)
 		if err != nil {
 			t.Fatal(err)
@@ -455,18 +465,18 @@ func TestApproversDB(t *testing.T) {
 			}
 		}
 	}
-	check("account settings", movie, admin, offAdmin, own)
-	check("no settings", series, admin, offAdmin)
+	check("account settings", movie, own)
+	check("no settings", series)
 	w.set(scope{GroupID: helpers}, say(approver, movie, allowed))
 	w.set(account(optedOut), say(approver, movie, off))
-	check("a group", movie, admin, offAdmin, own, inGroup)
+	check("a group", movie, own, inGroup)
 	w.set(scope{}, say(approver, movie, allowed))
 	w.set(scope{GroupID: plain}, say(approver, movie, off))
-	check("the server, one group less", movie, admin, offAdmin, own, inGroup)
+	check("the server, one group less", movie, own, inGroup)
 	w.set(scope{GroupID: plain})
-	check("the server", movie, admin, offAdmin, own, inGroup, outside)
+	check("the server", movie, own, inGroup, outside)
 	w.server(false, true, 1000)
-	check("requests off", movie, admin, offAdmin)
+	check("requests off", movie)
 }
 
 // What a person may do is checked again when the request gets going.

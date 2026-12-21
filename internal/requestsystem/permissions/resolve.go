@@ -176,8 +176,9 @@ func scanPerson(line pgx.CollectableRow) (*person, error) {
 func (p *person) holdings(pluginID, mediaType string) map[string]holding {
 	held := map[string]holding{}
 	approve := p.policy.allowance(key{"", requestsystem.PermissionApprove, mediaType}, p.primary)
-	// An administrator clears the queue also while requests are off.
-	if approve.level == LevelAllowed && p.enabled && !p.blocked && (!p.closed || p.admin) {
+	// A block is about asking. An administrator keeps the queue through one,
+	// and while requests are off.
+	if approve.level == LevelAllowed && p.enabled && (p.admin || !p.blocked && !p.closed) {
 		held[requestsystem.PermissionApprove] = holding{level: LevelAllowed}
 	}
 	if p.blocked || p.closed {
@@ -240,7 +241,7 @@ func (s *Store) ResolveGrants(ctx context.Context, tx pgx.Tx, owner requestsyste
 func (s *Store) Approvers(ctx context.Context, owner requestsystem.Owner, mediaType string) ([]requestsystem.Person, error) {
 	// Only people who may hold it; holdings decides. Starting from the few
 	// settings that allow it keeps this quick with many accounts.
-	people, err := readPeople(ctx, s.pool, owner, `u.enabled AND p.is_primary AND NOT p.requests_blocked AND u.id IN (
+	people, err := readPeople(ctx, s.pool, owner, `u.enabled AND p.is_primary AND (u.role = $3 OR NOT p.requests_blocked) AND u.id IN (
 		WITH allows AS (
 			SELECT sc.group_id, sc.user_id FROM request_permission_scopes sc JOIN request_permission_settings st ON st.scope_id = sc.id
 			WHERE st.permission = $4 AND st.media_type = $5 AND st.level = 'allowed'
