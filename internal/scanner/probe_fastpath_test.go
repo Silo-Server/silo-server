@@ -220,7 +220,40 @@ func TestMP4WithLateVideoKeepsPlaybackMetadata(t *testing.T) {
 					t.Errorf("marked=%t: repaired video lacks playback metadata: %+v", limits.unsettledTailFails, got.VideoTracks)
 				}
 			}
+			if tc.audio == "aac" && tc.sar == "1" {
+				checkPaddedMP4SampleEntry(t, ffprobe, path)
+			}
 		})
+	}
+}
+
+func checkPaddedMP4SampleEntry(t *testing.T, ffprobe, path string) {
+	t.Helper()
+	// A sample entry can include padding outside the decoded
+	// picture. Recovery must not reject this unchanged movie.
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stsd := bytes.Index(data, []byte("stsd"))
+	if stsd < 0 || stsd+48 > len(data) || string(data[stsd+16:stsd+20]) != "avc1" {
+		t.Fatal("missing AVC sample entry")
+	}
+	binary.BigEndian.PutUint16(data[stsd+46:], 184)
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, limits := range []probeLimits{defaultProbeLimits, markedProbeLimits(defaultProbeLimits)} {
+		plain := limits
+		plain.inputOptions = []string{"-hide_banner"}
+		want, err := probeMediaFile(t.Context(), ffprobe, path, plain, false, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := probeMediaFile(t.Context(), ffprobe, path, limits, false, false)
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("marked=%t: expected opening metadata for the padded sample entry, got %+v, %v", limits.unsettledTailFails, got, err)
+		}
 	}
 }
 

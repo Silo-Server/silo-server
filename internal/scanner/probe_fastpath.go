@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -130,10 +131,10 @@ func tryContainerProbeWithTail(ctx context.Context, ffprobePath, path string, li
 			if err != nil {
 				return nil, preverifiedTail{}, err
 			}
-			if !tail.sameFile(ctx, path) || deep != nil && !sameVideoTrack(*s, deep.Streams[0]) {
+			if !tail.sameFile(ctx, path) {
 				return nil, preverifiedTail{}, errMP4Changed
 			}
-			if deep == nil {
+			if deep == nil || !sameVideoTrack(*s, deep.Streams[0]) {
 				// Keep the opening identity across the fallback, but require
 				// FFprobe to check the end independently.
 				return nil, preverifiedTail{info: info, format: format}, errContainerProbe
@@ -259,10 +260,19 @@ func recoverDelayedMP4Video(ctx context.Context, ffprobePath, path string, raw *
 			continue
 		}
 		v := deep.Streams[0]
-		if deep.Format.FormatName != raw.Format.FormatName || deep.Format.Size != raw.Format.Size ||
-			deep.Format.StartTime != raw.Format.StartTime || deep.Format.Duration != raw.Format.Duration ||
-			strconv.FormatInt(tail.info.Size(), 10) != raw.Format.Size || !sameVideoTrack(*s, v) {
+		if strconv.FormatInt(tail.info.Size(), 10) != raw.Format.Size {
 			return errMP4Changed
+		}
+		if deep.Format.FormatName != raw.Format.FormatName || deep.Format.Size != raw.Format.Size ||
+			deep.Format.StartTime != raw.Format.StartTime || deep.Format.Duration != raw.Format.Duration || !sameVideoTrack(*s, v) {
+			err := verifyMP4Opening(recoveryCtx, ffprobePath, path, raw, i)
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if err != nil {
+				return err
+			}
+			continue
 		}
 		// Preserve FFprobe's original track identities, labels and side data.
 		s.PixFmt, s.BitsPerRawSample = v.PixFmt, v.BitsPerRawSample
@@ -272,6 +282,25 @@ func recoverDelayedMP4Video(ctx context.Context, ffprobePath, path string, raw *
 		if raw.Frames == nil {
 			raw.Frames = deep.Frames
 		}
+	}
+	return nil
+}
+
+// A decoded picture can disagree with an MP4 sample entry. Keep the
+// original fields if a second opening confirms them. Comparing size and
+// mtime alone would miss a rewrite that restored the modification time.
+func verifyMP4Opening(ctx context.Context, ffprobePath, path string, raw *ffprobeOutput, i int) error {
+	opening, err := probeStreamMetadata(ctx, ffprobePath, path, defaultProbeLimits, preverifiedTail{})
+	if ctx.Err() != nil {
+		// The conflicting results could belong to different files. Retry
+		// the scan later if the shared picture budget ran out.
+		return errProbeTimeout
+	}
+	if err != nil {
+		return err
+	}
+	if i >= len(opening.Streams) || !reflect.DeepEqual(raw.Format, opening.Format) || !reflect.DeepEqual(raw.Streams[i], opening.Streams[i]) {
+		return errMP4Changed
 	}
 	return nil
 }
