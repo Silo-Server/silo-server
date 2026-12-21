@@ -108,4 +108,6 @@ type RemoteOperation struct {
 	Action string `json:"action"`
 	Status string `json:"status"`
 	Reason string `json:"reason,omitempty"`
+	// Skipped names the requested screens that did not start.
+	Skipped []string `json:"skipped,omitempty" nullable:"false"`
 }

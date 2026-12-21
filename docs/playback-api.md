@@ -116,10 +116,10 @@ an ID was reused with different inputs. Refresh on 404 or 409.
 | Action | Inputs and effect |
 | --- | --- |
 | `move` | One idle target. The source yields only after the target accepts. |
-| `add` | One or more idle targets. The current player continues. Each new player needs a stream and any encoder its own plan requires. |
-| `play`, `pause`, `seek` | Apply to the current group. Seek requires an absolute position, including zero. |
+| `add` | One or more idle targets. The current player continues. Each new player needs a stream and any encoder its own plan requires. Screens start one by one as they accept. |
+| `play`, `pause`, `seek` | Apply to the current group, also while other screens are joining it. Seek requires an absolute position, including zero. |
 | `remove`, `only` | Name one participant to remove or keep. |
-| `stop_all` | Stop every participant. Closing a controller does not stop playback. |
+| `stop_all` | Stop every participant and cancel screens still joining. Closing a controller does not stop playback. |
 | `save_group`, `delete_group` | Save a name with `target_ids`, update by `group_id`, or delete by `group_id`. These actions need no player. |
 
 A receiving device answers `respondRemotePlayback` with the exact
@@ -142,12 +142,43 @@ the same response. Only the receiver can acknowledge its commands.
    Each output keeps its own playback and admin lifecycle. The leader
    writes profile progress and the final stop closes the shared history.
 
-Offers expire after 30 seconds. Starts and restores get 90 seconds. Other
-commands expire after 15 seconds. The account stream check runs before
-inviting and again before publishing starts. A failed capacity check
-reports `stream_limit_reached`. A device can still fail during planning
-or presentation. An operation that starts only some selected screens
-reports failure. Use the resulting roster to see which screens are playing.
+A phone has 30 seconds to answer an offer and a TV has 8. Starts and
+restores get 90 seconds. Other commands expire after 15 seconds. Read the
+actual deadline from `expires_at_ms`. The account stream check covers every
+selected screen before inviting and each screen again as it accepts. A
+failed capacity check reports `stream_limit_reached`.
+
+An `add` completes when at least one screen starts. `skipped` names the
+screens that declined, did not answer or failed. A `move` that does not
+reach its destination names it there too. A shared control completes when at
+least one screen carries it out. A newer seek replaces an unanswered seek,
+and a newer Play or Pause replaces an unanswered Play or Pause. The two
+kinds wait for each other, so a screen has one command at a time.
+
+Until a screen answers a shared control, the snapshot shows it where the
+control puts it. A follower that acts first must not be corrected to what
+the leader did before.
+
+If the destination of a move goes away before it takes the stream, the
+source gets a `restore`. A destination that took the stream may still be
+playing, so the server never starts a second copy.
+
+### Changing episode in a group
+
+A group stays together when one of its screens starts another episode of the
+same series, by autoplay or Next. That screen becomes the leader. Screens
+that reach the same episode by themselves within 20 seconds stay in the
+group. The others get a command with `operation_action` `next`:
+
+1. A `yield` for the episode they still play. `execute_at_ms` is half a
+   second ahead, or four seconds near the end of an episode so autoplay can
+   finish first. If the screen advances by itself, the command disappears.
+2. A `restore` with the new file and position. Pressing Next again replaces
+   it with another `restore` under the same `operation_id`. Accept each one
+   until the operation has no more commands.
+
+While screens are on different episodes, do not correct drift. Starting an
+unrelated title leaves the group.
 
 ## Bandwidth probe
 

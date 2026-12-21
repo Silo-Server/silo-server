@@ -14,6 +14,9 @@ func (r *room) history(ctx context.Context, tx pgx.Tx, a Actor) error {
 	var starts []remotehistory.Start
 	for _, d := range r.Devices {
 		out := remotehistory.Output{SessionID: d.SessionID, Writer: d.GroupID == "" || d.Leader}
+		if !out.Writer {
+			out.Follows = r.followed(d)
+		}
 		for _, op := range r.Operations {
 			cmd, ok := op.Commands[d.ID]
 			if !ok {
@@ -21,7 +24,8 @@ func (r *room) history(ctx context.Context, tx pgx.Tx, a Actor) error {
 			}
 			switch cmd.Action {
 			case commandYield:
-				out.Yielding = true
+				// Giving way to the next episode finishes this one.
+				out.Yielding = op.Request.Action == actionMove
 			case commandStop:
 				out.Finishing = op.Request.Action == actionStopAll && out.Writer
 			case commandStart, commandRestore:
@@ -33,4 +37,13 @@ func (r *room) history(ctx context.Context, tx pgx.Tx, a Actor) error {
 		}
 	}
 	return remotehistory.Sync(ctx, tx, a.UserID, a.ProfileID, outputs, starts)
+}
+
+func (r *room) followed(d *device) string {
+	for _, lead := range r.Devices {
+		if lead.Leader && lead.GroupID == d.GroupID && lead.ContentID == d.ContentID {
+			return lead.SessionID
+		}
+	}
+	return ""
 }

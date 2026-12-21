@@ -1,0 +1,424 @@
+package remote
+
+import (
+	"context"
+	"errors"
+	"strconv"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/cache"
+	"github.com/Silo-Server/silo-server/internal/playback"
+	"github.com/Silo-Server/silo-server/internal/playback/planstore"
+)
+
+type seriesFixture struct {
+	t        *testing.T
+	pool     *pgxpool.Pool
+	plans    *planstore.Postgres
+	api      *Service
+	user     int
+	episodes []string
+	files    []int
+}
+
+type screen struct {
+	Actor
+	fixture *seriesFixture
+	name    string
+	snap    Snapshot
+	session string
+	episode int
+}
+
+// The catalog keeps an episode's file on its series and links the episode.
+func newSeriesFixture(t *testing.T, episodes int) *seriesFixture {
+	t.Helper()
+	pool, user, _, _, _, must := transferFixture(t)
+	f := &seriesFixture{t: t, pool: pool, plans: planstore.NewPostgres(pool), user: user}
+	f.api = New(pool, playback.NewSessionManager(4, 0))
+	series := "series-" + uuid.NewString()
+	var folder int
+	must(pool.QueryRow(f.t.Context(), `INSERT INTO media_folders(type,name) VALUES('series',$1) RETURNING id`, series).Scan(&folder))
+	deferExec(t, pool, `DELETE FROM media_folders WHERE id=$1`, folder)
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		_, err := pool.Exec(f.t.Context(), sql, args...)
+		must(err)
+	}
+	exec(`INSERT INTO media_items(content_id,type,title) VALUES($1,'series',$1)`, series)
+	deferExec(t, pool, `DELETE FROM media_items WHERE content_id=$1`, series)
+	exec(`INSERT INTO seasons(content_id,series_id,season_number) VALUES($1,$2,1)`, series+"-s1", series)
+	for n := range episodes {
+		episode := series + "-e" + strconv.Itoa(n+1)
+		exec(`INSERT INTO episodes(content_id,series_id,season_id,season_number,episode_number) VALUES($1,$2,$3,1,$4)`, episode, series, series+"-s1", n+1)
+		var file int
+		must(pool.QueryRow(f.t.Context(), `INSERT INTO media_files(content_id,episode_id,media_folder_id,file_path,season_number,episode_number,duration)
+			VALUES($1,$2,$3,$4,1,$5,1200) RETURNING id`, series, episode, folder, "/fixtures/"+episode+".mkv", n+1).Scan(&file))
+		f.episodes = append(f.episodes, episode)
+		f.files = append(f.files, file)
+	}
+	return f
+}
+
+func (f *seriesFixture) screen(name string) *screen {
+	return &screen{Actor: Actor{f.user, "viewer", uuid.NewString()}, fixture: f, name: name}
+}
+
+// play saves the attempt the native player would, then reports it.
+func (s *screen) play(episode int, attempt string, position float64) {
+	s.fixture.t.Helper()
+	f := s.fixture
+	s.session, s.episode = uuid.NewString(), episode
+	if err := f.plans.SaveAttempt(f.t.Context(), playback.AttemptRecordV3{PlaybackAttemptID: attempt, SessionID: s.session, UserID: s.UserID, ProfileID: s.ProfileID,
+		LoginSessionID: s.LoginID, RequestedMediaFileID: f.files[episode], EffectiveMediaFileID: f.files[episode], CurrentPlanID: "playing", ExpiresAt: time.Now().Add(time.Hour)}); err != nil {
+		f.t.Fatal(err)
+	}
+	if position >= 0 {
+		s.report(position)
+	}
+}
+
+func (s *screen) report(position float64) {
+	s.fixture.t.Helper()
+	req := SyncRequest{Name: s.name, Platform: platformTVOS}
+	if s.session != "" {
+		req.SessionID, req.ContentID, req.Position = s.session, s.fixture.episodes[s.episode], position
+	}
+	s.keep(s.fixture.api.Sync(s.fixture.t.Context(), s.Actor, req))
+}
+
+func (s *screen) keep(snap Snapshot, err error) {
+	s.fixture.t.Helper()
+	if err != nil {
+		s.fixture.t.Fatalf("%s: %v", s.name, err)
+	}
+	s.snap = snap
+}
+
+func (s *screen) stop() {
+	s.fixture.t.Helper()
+	if _, _, err := s.fixture.plans.StopAttempt(s.fixture.t.Context(), s.session, uuid.NewString(), nil); err != nil {
+		s.fixture.t.Fatal(err)
+	}
+	s.session = ""
+}
+
+// obey carries out the command waiting for this screen.
+func (s *screen) obey(want string) RemoteCommand {
+	s.fixture.t.Helper()
+	s.report(0)
+	if len(s.snap.Commands) != 1 || s.snap.Commands[0].Action != want {
+		s.fixture.t.Fatalf("%s expected %s, got %+v", s.name, want, s.snap.Commands)
+	}
+	cmd := s.snap.Commands[0]
+	answer := response(cmd, resultReady)
+	switch want {
+	case commandYield, commandStop:
+		s.stop()
+		answer.Result = resultEnded
+	case commandStart, commandRestore:
+		for n, id := range s.fixture.episodes {
+			if id == cmd.ContentID {
+				s.play(n, cmd.PlaybackAttemptID, -1)
+			}
+		}
+		answer.Result, answer.SessionID = resultStarted, s.session
+	}
+	s.keep(s.fixture.api.Respond(s.fixture.t.Context(), s.Actor, answer))
+	return cmd
+}
+
+func (s *screen) self() RemoteDevice {
+	for _, d := range s.snap.Devices {
+		if d.ID == s.snap.SelfID {
+			return d
+		}
+	}
+	return RemoteDevice{}
+}
+
+func (f *seriesFixture) add(lead *screen, others ...*screen) {
+	f.t.Helper()
+	req := OperationRequest{ID: uuid.NewString(), Action: actionAdd, SourceID: lead.snap.SelfID, SessionID: lead.session}
+	for _, s := range others {
+		s.report(0)
+		req.TargetIDs = append(req.TargetIDs, s.snap.SelfID)
+	}
+	lead.keep(f.api.Operate(f.t.Context(), lead.Actor, req))
+	for _, s := range others {
+		s.obey(commandOffer)
+		s.obey(commandStart)
+	}
+}
+
+func TestGroupFollowsAnEpisodeChangeDB(t *testing.T) {
+	f := newSeriesFixture(t, 3)
+	lead, bed, den := f.screen("Office"), f.screen("Bedroom"), f.screen("Den")
+	lead.play(0, uuid.NewString(), 100)
+	if got := lead.self(); got.ContentID != f.episodes[0] {
+		t.Fatalf("an episode is not a playable Remote source: %+v", got)
+	}
+	f.add(lead, bed, den)
+
+	together := func(episode int, leader *screen) {
+		t.Helper()
+		group := ""
+		for _, s := range []*screen{lead, bed, den} {
+			s.report(1)
+			self := s.self()
+			if group == "" {
+				group = self.GroupID
+			}
+			if self.GroupID == "" || self.GroupID != group || self.ContentID != f.episodes[episode] || self.Leader != (s == leader) || len(s.snap.Commands) != 0 {
+				t.Fatalf("%s left the group: %+v", s.name, self)
+			}
+			policy, err := f.plans.RemoteHistory(f.t.Context(), f.user, s.ProfileID, s.session)
+			if err != nil || policy.ViewingID != leader.session || policy.Writer != (s == leader) {
+				t.Fatalf("%s writes its own history for the shared episode: %+v, %v", s.name, policy, err)
+			}
+		}
+	}
+
+	// Next on one TV. It stops, reports nothing while it loads, then plays.
+	bed.stop()
+	bed.report(0)
+	bed.play(1, uuid.NewString(), 0)
+	for _, s := range []*screen{lead, den} {
+		old := s.session
+		if cmd := s.obey(commandYield); cmd.OperationAction != actionNext || cmd.ContentID != f.episodes[0] {
+			t.Fatalf("%s was asked to close the wrong episode: %+v", s.name, cmd)
+		}
+		if policy, err := f.plans.RemoteHistory(f.t.Context(), f.user, s.ProfileID, old); err != nil || s == den && (policy.Checkpoint || !policy.LastFollower) {
+			t.Fatalf("the last screen did not finish the first episode: %+v, %v", policy, err)
+		}
+		if cmd := s.obey(commandRestore); cmd.ContentID != f.episodes[1] {
+			t.Fatalf("%s opened the wrong episode: %+v", s.name, cmd)
+		}
+	}
+	together(1, bed)
+
+	// Autoplay advances every screen by itself, a moment apart.
+	for _, s := range []*screen{lead, bed, den} {
+		s.stop()
+		s.report(0)
+	}
+	for _, s := range []*screen{den, lead, bed} {
+		s.play(2, uuid.NewString(), 0)
+	}
+	together(2, den)
+}
+
+func TestGroupSettlesOnOneEpisodeDB(t *testing.T) {
+	begin := func(t *testing.T) (*seriesFixture, *screen, *screen) {
+		f := newSeriesFixture(t, 3)
+		lead, bed := f.screen("Office"), f.screen("Bedroom")
+		lead.play(0, uuid.NewString(), 100)
+		f.add(lead, bed)
+		return f, lead, bed
+	}
+	settled := func(f *seriesFixture, episode int, screens ...*screen) {
+		f.t.Helper()
+		for _, s := range screens {
+			s.report(1)
+			if self := s.self(); self.GroupID == "" || self.ContentID != f.episodes[episode] || len(s.snap.Commands) != 0 {
+				f.t.Fatalf("%s is not with the group: %+v", s.name, self)
+			}
+		}
+	}
+	t.Run("next pressed twice", func(t *testing.T) {
+		f, lead, bed := begin(t)
+		lead.stop()
+		lead.play(1, uuid.NewString(), 0)
+		bed.obey(commandYield)
+		first := bed.snap.Commands[0]
+		lead.stop()
+		lead.play(2, uuid.NewString(), 0)
+		second := bed.obey(commandRestore)
+		if second.ID == first.ID || second.OperationID != first.OperationID || second.ContentID != f.episodes[2] {
+			t.Fatalf("kept opening the skipped episode: %+v then %+v", first, second)
+		}
+		settled(f, 2, lead, bed)
+	})
+	t.Run("shuffle picks two episodes", func(t *testing.T) {
+		f, lead, bed := begin(t)
+		for _, s := range []*screen{lead, bed} {
+			s.stop()
+			s.report(0)
+		}
+		lead.play(1, uuid.NewString(), 0)
+		bed.play(2, uuid.NewString(), 0)
+		bed.obey(commandYield)
+		bed.obey(commandRestore)
+		settled(f, 1, lead, bed)
+	})
+	t.Run("autoplay keeps its own stream", func(t *testing.T) {
+		f, lead, bed := begin(t)
+		f.api = New(f.pool, playback.NewSessionManager(2, 0))
+		lead.stop()
+		lead.play(1, uuid.NewString(), 0)
+		bed.report(100)
+		if len(bed.snap.Commands) != 1 {
+			t.Fatalf("commands %+v", bed.snap.Commands)
+		}
+		bed.stop()
+		if _, err := f.api.sessions.StartSessionWithFilesContext(f.t.Context(), f.user, bed.ProfileID, f.files[1], f.files[1], playback.PlayDirect, false); err != nil {
+			t.Fatalf("a TV lost its own stream slot between episodes: %v", err)
+		}
+	})
+	t.Run("viewer leaves for another title", func(t *testing.T) {
+		f, lead, bed := begin(t)
+		other := newSeriesFixture(t, 1)
+		f.episodes, f.files = append(f.episodes, other.episodes[0]), append(f.files, other.files[0])
+		lead.stop()
+		lead.play(3, uuid.NewString(), 0)
+		bed.report(100)
+		if len(bed.snap.Commands) != 0 || bed.self().GroupID != "" || lead.self().GroupID != "" {
+			t.Fatalf("an unrelated title took the group along: %+v", bed.snap)
+		}
+	})
+}
+
+func TestSecondEpisodeOfAFileCanMoveDB(t *testing.T) {
+	f := newSeriesFixture(t, 2)
+	if _, err := f.pool.Exec(f.t.Context(), `UPDATE media_files SET multi_episode_start=1,multi_episode_end=2 WHERE id=$1`, f.files[0]); err != nil {
+		t.Fatal(err)
+	}
+	f.files[1] = f.files[0]
+	tv := f.screen("Office")
+	tv.play(1, uuid.NewString(), 700)
+	if got := tv.self().ContentID; got != f.episodes[1] {
+		t.Fatalf("reported %q", got)
+	}
+}
+
+func TestMoveRecoversWithoutAnAnswerDB(t *testing.T) {
+	expire := func(f *seriesFixture, ids ...string) {
+		if err := pgx.BeginFunc(f.t.Context(), f.pool, func(tx pgx.Tx) error {
+			var r room
+			if err := tx.QueryRow(f.t.Context(), `SELECT roster FROM playback_remote_profiles WHERE user_id=$1 FOR UPDATE`, f.user).Scan(&r); err != nil {
+				return err
+			}
+			for _, op := range r.Operations {
+				op.Deadline = 1
+			}
+			for _, id := range ids {
+				r.Devices[id].Until = 1
+			}
+			_, err := tx.Exec(f.t.Context(), `UPDATE playback_remote_profiles SET roster=$2 WHERE user_id=$1`, f.user, r)
+			return err
+		}); err != nil {
+			f.t.Fatal(err)
+		}
+	}
+	begin := func(t *testing.T) (*seriesFixture, *screen, *screen) {
+		f := newSeriesFixture(t, 1)
+		tv, bed := f.screen("Office"), f.screen("Bedroom")
+		tv.play(0, uuid.NewString(), 300)
+		bed.report(0)
+		tv.keep(f.api.Operate(f.t.Context(), tv.Actor, OperationRequest{ID: uuid.NewString(), Action: actionMove, SourceID: tv.snap.SelfID, SessionID: tv.session, TargetIDs: []string{bed.snap.SelfID}}))
+		bed.obey(commandOffer)
+		return f, tv, bed
+	}
+	t.Run("destination loses power", func(t *testing.T) {
+		f, tv, bed := begin(t)
+		tv.obey(commandYield)
+		expire(f, bed.snap.SelfID)
+		if cmd := tv.obey(commandRestore); cmd.Position < 300 {
+			t.Fatalf("resumed at %v", cmd.Position)
+		}
+	})
+	t.Run("destination owns the stream", func(t *testing.T) {
+		f, tv, bed := begin(t)
+		tv.obey(commandYield)
+		bed.report(0)
+		cmd := bed.snap.Commands[0]
+		start := playback.StartRequestV3{PlaybackAttemptID: cmd.PlaybackAttemptID, AllowAlternateVersions: new(false), StartPosition: new(300.0)}
+		if _, err := f.api.sessions.StartSessionWithFilesContext(WithAttempt(f.t.Context(), start, bed.LoginID), f.user, bed.ProfileID, f.files[0], f.files[0], playback.PlayDirect, false); err != nil {
+			t.Fatal(err)
+		}
+		expire(f)
+		tv.report(0)
+		if len(tv.snap.Commands) != 0 {
+			t.Fatalf("two screens could play one move: %+v", tv.snap.Commands)
+		}
+	})
+	t.Run("source reply lost", func(t *testing.T) {
+		f, tv, bed := begin(t)
+		if _, _, err := f.plans.StopAttempt(f.t.Context(), tv.session, uuid.NewString(), &playback.ProgressSampleV3{Sequence: 1, Position: 333}); err != nil {
+			t.Fatal(err)
+		}
+		expire(f)
+		if cmd := bed.obey(commandStart); cmd.Position != 333 {
+			t.Fatalf("continued at %v", cmd.Position)
+		}
+	})
+}
+
+// A version or quality switch admits its new session before the old one's
+// lifecycle ends. Only that one session may be ignored.
+func TestReplacedSessionDoesNotCountDB(t *testing.T) {
+	pool, user, file, _, start, must := transferFixture(t)
+	ctx := t.Context()
+	viewer := Actor{user, "viewer", uuid.NewString()}
+	old := start(viewer, uuid.NewString())
+	manager := New(pool, playback.NewSessionManager(1, 0)).sessions
+	begin := func(ctx context.Context) error {
+		session, err := manager.StartSessionWithFilesContext(ctx, user, viewer.ProfileID, file, file, playback.PlayDirect, false)
+		if err == nil {
+			must(manager.StopSession(session.ID))
+		}
+		return err
+	}
+	if err := begin(playback.WithReplacedSession(ctx, uuid.NewString())); !errors.Is(err, playback.ErrTooManyStreams) {
+		t.Fatalf("an unrelated replacement freed a stream: %v", err)
+	}
+	must(begin(playback.WithReplacedSession(ctx, old)))
+}
+
+type loopbackBus struct {
+	cache.EventBus
+	handlers []cache.EventHandler
+}
+
+func (b *loopbackBus) Subscribe(_ context.Context, _ string, handler cache.EventHandler) error {
+	b.handlers = append(b.handlers, handler)
+	return nil
+}
+
+func (b *loopbackBus) Publish(_ context.Context, _ string, event cache.Event) error {
+	for _, handler := range b.handlers {
+		handler(event)
+	}
+	return nil
+}
+
+func TestChangeWakesDevicesOnOtherNodes(t *testing.T) {
+	bus := &loopbackBus{}
+	here, there := New(nil, nil), New(nil, nil)
+	for _, node := range []*Service{here, there} {
+		if err := node.UseEventBus(t.Context(), bus); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tv := Actor{7, "profile with spaces", "tv"}
+	remote, done := there.subscribe(tv)
+	defer done()
+	local, stop := here.subscribe(tv)
+	defer stop()
+	here.announce(t.Context(), viewer{tv.UserID, tv.ProfileID})
+	select {
+	case <-remote:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the other node still waits for its next check")
+	}
+	select {
+	case <-local:
+		t.Fatal("a node woke its own devices twice")
+	default:
+	}
+}

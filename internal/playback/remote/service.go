@@ -3,8 +3,12 @@ package remote
 import (
 	"context"
 	"errors"
+	"fmt"
+	"log/slog"
+	"maps"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -13,6 +17,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/cache"
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
@@ -33,10 +39,12 @@ type Service struct {
 	sessions  *playback.SessionManager
 	mu        sync.Mutex
 	listeners map[viewer]*waiting
+	node      string
+	bus       cache.EventBus
 }
 
 func New(db *pgxpool.Pool, sessions *playback.SessionManager) *Service {
-	s := &Service{db: db, sessions: sessions, listeners: make(map[viewer]*waiting)}
+	s := &Service{db: db, sessions: sessions, listeners: make(map[viewer]*waiting), node: uuid.NewString()}
 	if sessions != nil && db != nil {
 		sessions.SetSharedAdmission(s.admit, s.release)
 		sessions.AddFinishHook(s.release)
@@ -79,6 +87,42 @@ func (s *Service) notify(key viewer) {
 	}
 }
 
+// UseEventBus wakes devices waiting on other API nodes as soon as a change
+// commits. Without it they notice within their one second check, which is
+// later than a shared Pause is due.
+func (s *Service) UseEventBus(ctx context.Context, bus cache.EventBus) error {
+	s.bus = bus
+	return bus.Subscribe(ctx, cache.ChannelRemotePlayback, func(event cache.Event) {
+		node, key, ok := parseWake(event.Payload)
+		if ok && node != s.node {
+			s.notify(key)
+		}
+	})
+}
+
+func (s *Service) announce(ctx context.Context, key viewer) {
+	if s.bus == nil {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+		defer cancel()
+		event := cache.Event{Type: cache.EventRemotePlaybackChanged, Payload: fmt.Sprintf("%s %d %s", s.node, key.user, key.profile)}
+		if err := s.bus.Publish(ctx, cache.ChannelRemotePlayback, event); err != nil {
+			slog.DebugContext(ctx, "remote playback wake was not published", "component", "playback", "error", err)
+		}
+	}()
+}
+
+func parseWake(payload string) (string, viewer, bool) {
+	parts := strings.SplitN(payload, " ", 3)
+	if len(parts) != 3 {
+		return "", viewer{}, false
+	}
+	user, err := strconv.Atoi(parts[1])
+	return parts[0], viewer{user, parts[2]}, err == nil
+}
+
 type mutation func(pgx.Tx, *room, string, int64) error
 
 // Edit a single profile under a row lock. Never hold a database connection
@@ -112,6 +156,9 @@ func (s *Service) change(ctx context.Context, a Actor, register bool, mutate mut
 			r.Devices = make(map[string]*device)
 		}
 		r.Revision = revision
+		if err := r.recoverMoves(ctx, tx, a, now); err != nil {
+			return err
+		}
 		r.expire(now)
 		var self string
 		for id, d := range r.Devices {
@@ -160,12 +207,29 @@ func (s *Service) change(ctx context.Context, a Actor, register bool, mutate mut
 		return Snapshot{}, err
 	}
 	if changed {
-		s.notify(viewer{a.UserID, a.ProfileID})
+		key := viewer{a.UserID, a.ProfileID}
+		s.notify(key)
+		s.announce(ctx, key)
 	}
 	return result, nil
 }
 
 func (r *room) expire(now int64) {
+	for _, op := range r.Operations {
+		if op.State.Status != statusPending || !op.fansOut() {
+			continue
+		}
+		waiting := len(op.Commands)
+		for _, id := range slices.Sorted(maps.Keys(op.Commands)) {
+			if d := r.Devices[id]; d == nil || d.Until <= now || op.Commands[id].ExpiresAtMS <= now {
+				r.skip(op, id, reasonTimeout)
+			}
+		}
+		if waiting > len(op.Commands) {
+			r.Revision++
+		}
+		op.settle(now)
+	}
 	r.Operations = slices.DeleteFunc(r.Operations, func(op *operation) bool {
 		if op.Deadline > now {
 			return false
@@ -173,8 +237,16 @@ func (r *room) expire(now int64) {
 		if op.State.Status != statusPending {
 			return true
 		}
-		op.finish("timeout", now)
 		r.Revision++
+		if transport(op.Request.Action) {
+			op.State.Reason = reasonTimeout
+			op.settleControl(now)
+			return false
+		}
+		if op.Request.Action == actionMove {
+			r.skip(op, op.Request.TargetIDs[0], reasonTimeout)
+		}
+		op.finish(reasonTimeout, now)
 		return false
 	})
 	for id, d := range r.Devices {
@@ -195,24 +267,96 @@ func (r *room) expire(now int64) {
 		}
 		r.Revision++
 	}
+	r.deliver(now)
+}
+
+// recoverMoves takes the next step of a move nobody can acknowledge anymore.
+// Playback must not end because a screen lost power or a reply was lost.
+func (r *room) recoverMoves(ctx context.Context, tx pgx.Tx, a Actor, now int64) error {
+	for _, op := range r.Operations {
+		if op.State.Status != statusPending || op.Request.Action != actionMove {
+			continue
+		}
+		var err error
+		switch op.Stage {
+		case commandStart:
+			err = r.recoverStart(ctx, tx, a, op, now)
+		case commandYield:
+			err = r.recoverYield(ctx, tx, a, op, now)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// A destination that is gone, and never took the stream, cannot start late:
+// its reservation ends with the command. The source can play again.
+func (r *room) recoverStart(ctx context.Context, tx pgx.Tx, a Actor, op *operation, now int64) error {
+	target := op.Request.TargetIDs[0]
+	if d := r.Devices[target]; op.Deadline > now && d != nil && d.Until > now {
+		return nil
+	}
+	if err := canAbandon(ctx, tx, a, op.Commands[target]); errors.Is(err, ErrConflict) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	if r.restoreSource(op, now) {
+		r.Revision++
+	}
+	return nil
+}
+
+// The source stopped, and only its reply is missing.
+func (r *room) recoverYield(ctx context.Context, tx pgx.Tx, a Actor, op *operation, now int64) error {
+	src := r.Devices[op.Request.SourceID]
+	if op.Deadline > now || src == nil {
+		return nil
+	}
+	var position *float64
+	err := tx.QueryRow(ctx, `SELECT (last_sample->>'position')::float8 FROM playback_v3_attempts
+		WHERE session_id=$1::uuid AND user_id=$2 AND profile_id=$3 AND stopped_at IS NOT NULL`,
+		op.Request.SessionID, a.UserID, a.ProfileID).Scan(&position)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if position != nil {
+		op.Playback.Position = *position
+	}
+	cmd := op.Commands[src.ID]
+	r.detach(src)
+	op.Commands = nil
+	r.Revision++
+	return r.advance(op, cmd, now)
 }
 
 // Read the durable binding instead of trusting an id reported over LAN.
 // Never attach a temporary Watch Party preparation or a client-owned clock.
-func playbackFor(ctx context.Context, tx pgx.Tx, a Actor, session string) (RemotePlayback, string, error) {
+// An episode's file belongs to its series and links the episode itself. A
+// file with several episodes plays as the one the device names.
+func playbackFor(ctx context.Context, tx pgx.Tx, a Actor, session, content string) (RemotePlayback, string, error) {
 	if !canonical(session) {
 		return RemotePlayback{}, "", ErrInvalid
 	}
 	var p RemotePlayback
 	var attempt string
-	err := tx.QueryRow(ctx, `SELECT a.playback_attempt_id,a.effective_media_file_id::text,coalesce(f.content_id,'')
+	err := tx.QueryRow(ctx, `SELECT a.playback_attempt_id,a.effective_media_file_id::text,
+  CASE WHEN f.episode_id IS NULL THEN coalesce(f.content_id,'')
+       WHEN $5<>'' AND EXISTS(SELECT FROM (`+catalog.SpannedEpisodesSQL("mf.id=f.id")+`) spanned WHERE spanned.content_id=$5) THEN $5
+       ELSE f.episode_id END
  FROM playback_v3_attempts a JOIN media_files f ON f.id=a.effective_media_file_id
- JOIN media_items item ON item.content_id=f.content_id AND item.type IN ('movie','episode')
- WHERE a.session_id=$1::uuid AND a.user_id=$2 AND a.profile_id=$3 AND a.login_session_id=$4
+ JOIN media_items item ON item.content_id=f.content_id
+  AND (item.type='movie' AND f.episode_id IS NULL OR item.type='series' AND f.episode_id IS NOT NULL)
+ WHERE a.session_id=$1::uuid AND a.user_id=$2 AND a.profile_id=$3 AND a.login_session_id=$4 AND f.extra_id IS NULL
  AND coalesce(f.presentation_part_total,1)<=1 AND a.expires_at>clock_timestamp() AND a.stopped_at IS NULL
  AND a.party_preparation_revision IS NULL AND a.normalized_request->>'watch_party_preparation' IS NULL
  AND a.normalized_request->>'progress_persistence' IS DISTINCT FROM 'client'
- FOR SHARE OF a`, session, a.UserID, a.ProfileID, a.LoginID).Scan(&attempt, &p.FileID, &p.ContentID)
+ FOR SHARE OF a`, session, a.UserID, a.ProfileID, a.LoginID, content).Scan(&attempt, &p.FileID, &p.ContentID)
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && p.ContentID == "" {
 		return RemotePlayback{}, "", ErrConflict
 	}
@@ -295,12 +439,12 @@ func (r *room) report(ctx context.Context, tx pgx.Tx, a Actor, d *device, req Sy
 	}
 	if req.SessionID == "" {
 		if d.SessionID != "" {
-			r.detach(d)
+			r.leave(d, now)
 			r.Revision++
 		}
 		return nil
 	}
-	p, _, err := playbackFor(ctx, tx, a, req.SessionID)
+	p, _, err := playbackFor(ctx, tx, a, req.SessionID, req.ContentID)
 	if err != nil {
 		return err
 	}
@@ -313,8 +457,14 @@ func (r *room) report(ctx context.Context, tx pgx.Tx, a Actor, d *device, req Sy
 	p.SubtitleTrackID = req.SubtitleTrackID
 	p.SubtitlesOff = req.SubtitlesOff
 	previous := d.at(now)
-	if previous.SessionID != p.SessionID || previous.FileID != p.FileID {
-		r.detach(d)
+	replaced := previous.SessionID != p.SessionID || previous.FileID != p.FileID
+	if replaced {
+		if d.SessionID != "" {
+			r.leave(d, now)
+		}
+		if d.Duration, err = duration(ctx, tx, p.FileID); err != nil {
+			return err
+		}
 	}
 	if math.Abs(previous.Position-p.Position) < 1 {
 		previous.Position = p.Position
@@ -324,7 +474,26 @@ func (r *room) report(ctx context.Context, tx pgx.Tx, a Actor, d *device, req Sy
 	}
 	d.RemotePlayback = p
 	d.SampleMS = now
+	if was := d.Was; replaced && was != nil {
+		d.Was = nil
+		if was.Until <= now {
+			return nil
+		}
+		same, err := sameSeries(ctx, tx, was.ContentID, p.ContentID)
+		if err != nil {
+			return err
+		}
+		if same {
+			r.follow(d, *was, now)
+		}
+	}
 	return nil
+}
+
+func duration(ctx context.Context, tx pgx.Tx, file string) (float64, error) {
+	var seconds float64
+	err := tx.QueryRow(ctx, `SELECT coalesce(precise_duration,duration,0)::float8 FROM media_files WHERE id=$1::text::bigint`, file).Scan(&seconds)
+	return seconds, err
 }
 
 func (s *Service) Operate(ctx context.Context, a Actor, req OperationRequest) (Snapshot, error) {
@@ -350,7 +519,7 @@ func (s *Service) Operate(ctx context.Context, a Actor, req OperationRequest) (S
 		d := r.Devices[req.SourceID]
 		owner := a
 		owner.LoginID = d.Login
-		current, _, err := playbackFor(ctx, tx, owner, d.SessionID)
+		current, _, err := playbackFor(ctx, tx, owner, d.SessionID, d.ContentID)
 		if err != nil {
 			return err
 		}
@@ -358,7 +527,12 @@ func (s *Service) Operate(ctx context.Context, a Actor, req OperationRequest) (S
 			return ErrConflict
 		}
 		if req.Action == actionMove || req.Action == actionAdd {
-			return r.Operations[len(r.Operations)-1].preflight(ctx, tx, a.UserID, limits, now)
+			op := r.Operations[len(r.Operations)-1]
+			fits, err := op.fits(ctx, tx, a.UserID, limits, len(op.Request.TargetIDs))
+			if err == nil && !fits {
+				op.finish(reasonStreamLimit, now)
+			}
+			return err
 		}
 		return nil
 	})
@@ -385,7 +559,7 @@ func (s *Service) Respond(ctx context.Context, a Actor, req ResponseRequest) (Sn
 			if !found || cmd.ID != req.CommandID {
 				continue
 			}
-			if req.Result == resultReady && cmd.Action == commandOffer && len(op.Commands) == 1 {
+			if req.Result == resultReady && cmd.Action == commandOffer {
 				return r.acceptOffer(ctx, tx, a, op, self, req, now, limits)
 			}
 			if req.Result == statusFailed && cmd.PlaybackAttemptID != "" {
@@ -394,7 +568,7 @@ func (s *Service) Respond(ctx context.Context, a Actor, req ResponseRequest) (Sn
 				}
 			}
 			if req.Result == resultStarted {
-				p, attempt, err := playbackFor(ctx, tx, a, req.SessionID)
+				p, attempt, err := playbackFor(ctx, tx, a, req.SessionID, cmd.ContentID)
 				if err != nil {
 					return err
 				}
@@ -432,7 +606,12 @@ func (s *Service) Available(ctx context.Context, a Actor) (bool, error) {
 }
 
 func (r *room) rejectOffer(op *operation, self string, req ResponseRequest, now int64, reason string) error {
-	op.finish(reason, now)
+	if op.fansOut() {
+		r.skip(op, self, reason)
+		op.settle(now)
+	} else {
+		r.abort(op, reason, now)
+	}
 	op.Replies[req.CommandID] = answer{self, req}
 	r.Revision++
 	return nil
@@ -445,18 +624,17 @@ func (r *room) acceptOffer(ctx context.Context, tx pgx.Tx, a Actor, op *operatio
 	}
 	owner := a
 	owner.LoginID = source.Login
-	current, _, err := playbackFor(ctx, tx, owner, source.SessionID)
+	current, _, err := playbackFor(ctx, tx, owner, source.SessionID, source.ContentID)
 	if errors.Is(err, ErrConflict) || err == nil && current.FileID != op.Playback.FileID {
 		return r.rejectOffer(op, self, req, now, reasonSourceChanged)
 	}
 	if err != nil {
 		return err
 	}
-	if err := op.preflight(ctx, tx, a.UserID, limits, now); err != nil {
+	if fits, err := op.fits(ctx, tx, a.UserID, limits, 1); err != nil {
 		return err
-	}
-	if op.State.Status == statusFailed {
-		return r.rejectOffer(op, self, req, now, op.State.Reason)
+	} else if !fits {
+		return r.rejectOffer(op, self, req, now, reasonStreamLimit)
 	}
 
 	return r.respond(self, req, req.SessionID, now)

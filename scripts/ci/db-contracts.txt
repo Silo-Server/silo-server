@@ -1716,6 +1716,11 @@
 ./internal/playback/remote TestReplacementCapacityRollbackDB
 ./internal/playback/remote TestStoppedDuringSharedAdmissionDB
 ./internal/playback/remote TestStopEverywhereHistoryDB
+./internal/playback/remote TestGroupFollowsAnEpisodeChangeDB
+./internal/playback/remote TestGroupSettlesOnOneEpisodeDB
+./internal/playback/remote TestSecondEpisodeOfAFileCanMoveDB
+./internal/playback/remote TestMoveRecoversWithoutAnAnswerDB
+./internal/playback/remote TestReplacedSessionDoesNotCountDB
 ./internal/playback/planstore TestRemoteHistoryOwnershipDB
 ./internal/playback/planstore TestRemoteCheckpointUsesWinningStopDB
 ./internal/playback/planstore TestRemoteHistorySurvivesStopCleanupDB

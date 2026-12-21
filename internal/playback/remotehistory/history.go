@@ -14,6 +14,9 @@ type Output struct {
 	Writer    bool
 	Yielding  bool
 	Finishing bool
+	// Follows is the leader's session. A screen that reached the group's
+	// episode by itself has no reservation tying it to that viewing.
+	Follows string
 }
 
 type Start struct {
@@ -25,7 +28,7 @@ type Start struct {
 // Reserve the destination before the first frame. A v3 start may send a
 // heartbeat, fail, or be stopped before the controller hears back.
 func Sync(ctx context.Context, tx pgx.Tx, userID int, profileID string, outputs []Output, starts []Start) error {
-	var sessions, roles, sources, attempts, parents []string
+	var sessions, roles, sources, attempts, parents, followers, leaders []string
 	for _, out := range outputs {
 		if out.SessionID == "" {
 			continue
@@ -42,6 +45,11 @@ func Sync(ctx context.Context, tx pgx.Tx, userID int, profileID string, outputs 
 			role = "writer"
 		}
 		roles = append(roles, role)
+		if out.Follows != "" {
+			followers = append(followers, out.SessionID)
+			leaders = append(leaders, out.Follows)
+			sources = append(sources, out.Follows)
+		}
 	}
 	for _, start := range starts {
 		sources = append(sources, start.SourceSessionID)
@@ -74,7 +82,54 @@ func Sync(ctx context.Context, tx pgx.Tx, userID int, profileID string, outputs 
 			return err
 		}
 	}
+	if len(followers) > 0 {
+		_, err := tx.Exec(ctx, `
+            INSERT INTO playback_remote_history (user_id,profile_id,playback_attempt_id,viewing_id,role)
+            SELECT h.user_id,h.profile_id,own.playback_attempt_id,h.viewing_id,'follower'
+            FROM unnest($3::text[], $4::text[]) AS p(follower,leader)
+            JOIN playback_v3_attempts own ON own.session_id=p.follower::uuid AND own.user_id=$1 AND own.profile_id=$2
+            JOIN playback_v3_attempts a ON a.session_id=p.leader::uuid
+            JOIN playback_remote_history h ON (h.user_id,h.profile_id,h.playback_attempt_id)=(a.user_id,a.profile_id,a.playback_attempt_id)
+            WHERE h.user_id=$1 AND h.profile_id=$2
+            ON CONFLICT DO NOTHING`, userID, profileID, followers, leaders)
+		if err != nil {
+			return err
+		}
+	}
+	if err := reopenClosedViewings(ctx, tx, userID, profileID, sessions); err != nil {
+		return err
+	}
 	return electWriters(ctx, tx, userID, profileID, sessions, roles)
+}
+
+// An unconfirmed screen may never play, so it cannot hold back the last
+// confirmed screen's final history entry. If it plays after that stop, give
+// it a viewing of its own. The closed one already has its only final entry
+// and would drop the later stop as a replay. A move is not closed: its
+// source leaves a checkpoint for the destination to continue.
+func reopenClosedViewings(ctx context.Context, tx pgx.Tx, userID int, profileID string, sessions []string) error {
+	_, err := tx.Exec(ctx, `
+        WITH members AS (
+            SELECT h.playback_attempt_id,h.viewing_id,h.role,a.session_id,a.stopped_at,
+                   a.stopped_at IS NULL AND a.expires_at>NOW() AS live
+            FROM playback_remote_history h
+            JOIN playback_v3_attempts a USING (user_id,profile_id,playback_attempt_id)
+            WHERE h.user_id=$1 AND h.profile_id=$2
+        ), closed AS (
+            SELECT viewing_id FROM members
+            GROUP BY viewing_id
+            HAVING bool_or(role IN ('writer','finishing') AND stopped_at IS NOT NULL)
+               AND NOT bool_or(role IN ('writer','follower','yield','finishing') AND live)
+        ), next AS (
+            SELECT DISTINCT ON (viewing_id) viewing_id,session_id
+            FROM members JOIN closed USING (viewing_id)
+            WHERE role='waiting' AND live AND session_id=ANY($3::text[]::uuid[])
+            ORDER BY viewing_id,playback_attempt_id
+        )
+        UPDATE playback_remote_history h SET viewing_id=next.session_id,updated_at=clock_timestamp()
+        FROM next WHERE h.user_id=$1 AND h.profile_id=$2
+          AND h.viewing_id=next.viewing_id AND h.role='waiting'`, userID, profileID, sessions)
+	return err
 }
 
 func electWriters(ctx context.Context, tx pgx.Tx, userID int, profileID string, sessions, roles []string) error {

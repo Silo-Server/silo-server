@@ -110,7 +110,7 @@ func TestRemoteHistoryEffects(t *testing.T) {
 // No roster refresh is guaranteed between stops. The first stop may
 // checkpoint, but must leave the terminal commit for the last screen.
 func TestRemoteLastScreenHistoryDB(t *testing.T) {
-	for _, scenario := range []string{"natural", "stop all", "partial stop", "both stops pending"} {
+	for _, scenario := range []string{"natural", "stop all", "partial stop", "both stops pending", "late start"} {
 		for _, backend := range []string{"postgres", "sqlite"} {
 			t.Run(scenario+"/"+backend, func(t *testing.T) {
 				_, pool, user := lifecycleTestDB(t)
@@ -163,6 +163,25 @@ func TestRemoteLastScreenHistoryDB(t *testing.T) {
 				join := remotehistory.Start{SourceSessionID: leader.SessionID, AttemptID: uuid.NewString()}
 				sync([]remotehistory.Output{leader}, join)
 				peer := remotehistory.Output{SessionID: start(join.AttemptID)}
+				if scenario == "late start" {
+					// The new screen saved its attempt but has not presented a
+					// frame. It may never start, so the first stop is final.
+					// Its own play must still be saved once it is confirmed.
+					first := stop(leader.SessionID, 420)
+					peer.Writer = true
+					sync([]remotehistory.Output{peer})
+					last := stop(peer.SessionID, 960)
+					if first == "" || last == "" || first == last || len(provider.stops) != 2 ||
+						provider.stops[1].PlaybackSessionID != peer.SessionID || provider.stops[1].PositionSeconds != 960 {
+						t.Errorf("stops split across viewings: %q then %q, provider %+v", first, last, provider.stops)
+					}
+					pos, err := store.GetProgress(ctx, profile, "movie")
+					must(err)
+					if pos == nil || pos.PositionSeconds != 960 {
+						t.Errorf("late screen lost its resume position: %+v", pos)
+					}
+					return
+				}
 				leader.Finishing = scenario != "natural"
 				sync([]remotehistory.Output{leader, peer})
 				if scenario == "both stops pending" {

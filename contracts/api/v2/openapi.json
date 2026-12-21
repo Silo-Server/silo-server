@@ -64432,6 +64432,12 @@
           "reason": {
             "type": "string"
           },
+          "skipped": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "status": {
             "type": "string"
           }

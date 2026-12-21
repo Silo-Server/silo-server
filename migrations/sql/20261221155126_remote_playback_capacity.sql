@@ -16,10 +16,7 @@ CREATE TABLE playback_remote_capacity (
 );
 CREATE INDEX playback_remote_capacity_user ON playback_remote_capacity(user_id, expires_at);
 CREATE INDEX playback_remote_live_by_user ON playback_session_lifecycle(user_id) WHERE state <> 'stopped';
-CREATE INDEX playback_remote_attempts_by_user ON playback_v3_attempts(user_id, updated_at)
-    WHERE stopped_at IS NULL AND session_id IS NOT NULL;
 
 -- +goose Down
-DROP INDEX playback_remote_attempts_by_user;
 DROP INDEX playback_remote_live_by_user;
 DROP TABLE playback_remote_capacity;

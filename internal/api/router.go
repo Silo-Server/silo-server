@@ -1681,7 +1681,17 @@ func newChiRouter(deps Dependencies) chi.Router {
 		playbackHandler.StreamDeny = deps.streamDeny()
 		if deps.DB != nil && playbackHandler.InstallationID != "" && playbackHandler.StreamDeny != nil && os.Getenv("SILO_REMOTE_PLAYBACK") == "1" {
 			playbackHandler.RemoteHistoryEnabled = true
-			remotePlayback = remote.New(deps.DB, deps.SessionMgr)
+			devices := remote.New(deps.DB, deps.SessionMgr)
+			if deps.EventBus != nil {
+				busCtx := deps.AppContext
+				if busCtx == nil {
+					busCtx = context.Background()
+				}
+				if err := devices.UseEventBus(busCtx, deps.EventBus); err != nil {
+					slog.Warn("remote playback devices on other nodes will notice changes more slowly", "component", "api", "error", err)
+				}
+			}
+			remotePlayback = devices
 		}
 		// Maintenance also bounds the in-memory fallback store: without it a
 		// DB-less deployment accumulates attempts and replans forever.

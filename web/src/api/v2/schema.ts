@@ -43354,6 +43354,7 @@ export interface components {
       action: string;
       id: string;
       reason?: string;
+      skipped?: string[];
       status: string;
     };
     RemoteOperationRequest: {

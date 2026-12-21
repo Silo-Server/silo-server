@@ -14,6 +14,10 @@ import (
 )
 
 const (
+	platformTVOS      = "tvos"
+	platformAndroidTV = "android_tv"
+	platformRoku      = "roku"
+
 	actionMove          = "move"
 	actionAdd           = "add"
 	actionRemove        = "remove"
@@ -24,6 +28,7 @@ const (
 	actionSeek          = "seek"
 	actionSaveGroup     = "save_group"
 	actionDeleteGroup   = "delete_group"
+	actionNext          = "next" // Issued by the server when a group changes episode.
 	commandOffer        = "offer"
 	commandYield        = "yield"
 	commandStart        = "start"
@@ -38,8 +43,19 @@ const (
 	resultStarted       = "started"
 	resultEnded         = "ended"
 	reasonSourceChanged = "source_changed"
+	reasonCanceled      = "cancelled" //nolint:misspell // Shipped clients match this spelling.
+	reasonStreamLimit   = "stream_limit_reached"
+	reasonTimeout       = "timeout"
 
 	leaseMS         = 45_000
+	commandMS       = 15_000
+	consentMS       = 30_000 // A person answers on a phone.
+	tvOfferMS       = 8_000  // A TV answers by itself.
+	startupMS       = 90_000 // The native player's own window, including fallback.
+	transportLeadMS = 500
+	// Playback reports nothing while a screen loads its next episode.
+	episodeGapMS    = 20_000
+	autoplayLeadMS  = 4_000
 	maxScreens      = 16
 	maxReceipts     = 128
 	receiptLifetime = time.Hour
@@ -58,6 +74,15 @@ type device struct {
 	Login    string
 	Until    int64
 	SampleMS int64
+	Duration float64     `json:",omitempty"`
+	Was      *membership `json:",omitempty"`
+}
+
+// membership remembers a group across the gap between two episodes.
+type membership struct {
+	GroupID   string
+	ContentID string
+	Until     int64
 }
 type operation struct {
 	Owner    string
@@ -69,6 +94,14 @@ type operation struct {
 	Deadline int64
 	Commands map[string]RemoteCommand
 	Replies  map[string]answer
+	// Joined counts the screens that carried it out. Screens of an add or an
+	// episode change proceed one at a time.
+	Joined int    `json:",omitempty"`
+	Group  string `json:",omitempty"`
+	Hold   int64  `json:",omitempty"`
+	// Waiting screens still owe an answer to a seek before a Pause, or the
+	// other way around. Neither may be lost.
+	Waiting []string `json:",omitempty"`
 }
 type answer struct {
 	DeviceID string
@@ -89,7 +122,7 @@ func (r *room) snapshot(self string, now int64) Snapshot {
 			continue
 		}
 		view := d.RemoteDevice
-		view.RemotePlayback = d.at(now)
+		view.RemotePlayback = r.commanded(d, now)
 		result.Devices = append(result.Devices, view)
 	}
 	slices.SortFunc(result.Devices, func(a, b RemoteDevice) int {
@@ -104,6 +137,33 @@ func (r *room) snapshot(self string, now int64) Snapshot {
 		}
 	}
 	return result
+}
+
+// commanded shows a screen where its unanswered Play, Pause or Seek puts it.
+// Screens act together but answer one by one. A follower that answers first
+// must not be corrected back to what the leader did before.
+func (r *room) commanded(d *device, now int64) RemotePlayback {
+	p := d.at(now)
+	for _, op := range r.Operations {
+		if slices.Contains(op.Waiting, d.ID) {
+			p.Paused, p.Position = op.Playback.Paused, op.Playback.Position
+			continue
+		}
+		cmd, ok := op.Commands[d.ID]
+		if !ok || !transport(cmd.Action) || cmd.SessionID != p.SessionID {
+			continue
+		}
+		p.Paused = cmd.Paused
+		p.Position = cmd.Position
+		if !p.Paused && now > cmd.ExecuteAtMS {
+			p.Position += float64(now-cmd.ExecuteAtMS) / 1000
+		}
+	}
+	return p
+}
+
+func transport(action string) bool {
+	return action == actionPlay || action == actionPause || action == actionSeek
 }
 
 func validLabel(name string, n int) bool {
@@ -216,12 +276,10 @@ func (r *room) begin(op *operation, now int64) error {
 	op.Playback = src.at(now)
 	op.Members = r.groupMembers(src)
 	targets := req.TargetIDs
-	for _, id := range append(slices.Clone(op.Members), targets...) {
-		for _, prev := range r.Operations {
-			if prev.State.Status == statusPending && (slices.Contains(prev.Members, id) || slices.Contains(prev.Request.TargetIDs, id)) {
-				return ErrConflict
-			}
-		}
+	// Shared controls act a moment later, where the source will be by then.
+	ahead := r.commanded(src, now+transportLeadMS)
+	if err := r.supersede(op, now); err != nil {
+		return err
 	}
 	switch req.Action {
 	case actionMove, actionAdd:
@@ -244,56 +302,183 @@ func (r *room) begin(op *operation, now int64) error {
 		if len(targets) != 0 || (req.Action == actionSeek) != (req.Position != nil) {
 			return ErrInvalid
 		}
-		if req.Action == actionSeek {
+		if req.Action == actionStopAll {
+			r.dispatch(op, commandStop, op.Members, now)
+			return nil
+		}
+		op.Playback = ahead
+		switch req.Action {
+		case actionSeek:
 			op.Playback.Position = *req.Position
-		}
-		if req.Action == actionPause {
+		case actionPause:
 			op.Playback.Paused = true
-		}
-		if req.Action == actionPlay {
+		case actionPlay:
 			op.Playback.Paused = false
 		}
-		action := req.Action
-		if action == actionStopAll {
-			action = commandStop
-		}
-		r.dispatch(op, action, op.Members, now)
+		return r.control(op, src, now)
 	default:
 		return ErrInvalid
 	}
 	return nil
 }
 
+// supersede settles the pending work a new request replaces. A newer seek
+// replaces the last one, and so does a newer Play or Pause. Screens still
+// joining do not lock the controls of those already playing.
+func (r *room) supersede(op *operation, now int64) error {
+	ids := append(slices.Clone(op.Members), op.Request.TargetIDs...)
+	for _, prev := range r.Operations {
+		if prev.State.Status != statusPending || !slices.ContainsFunc(ids, func(id string) bool {
+			return slices.Contains(prev.Members, id) || slices.Contains(prev.Request.TargetIDs, id)
+		}) {
+			continue
+		}
+		joining := prev.fansOut() || prev.Request.Action == actionMove && prev.Stage == commandOffer
+		switch {
+		case transport(prev.Request.Action) && transport(op.Request.Action) &&
+			(prev.Request.Action == actionSeek) != (op.Request.Action == actionSeek):
+		case transport(prev.Request.Action), prev.Request.Action == actionNext && len(prev.Commands) == 0:
+			prev.finish("", now)
+		case joining && transport(op.Request.Action):
+		case joining && op.Request.Action == actionStopAll:
+			prev.finish(reasonCanceled, now)
+		default:
+			return ErrConflict
+		}
+	}
+	return nil
+}
+
+// control sends a shared control to the group. A screen that is changing
+// episode follows once it starts, and never seeks by another title's clock.
+func (r *room) control(op *operation, src *device, now int64) error {
+	var ready []string
+	for _, id := range op.Members {
+		if op.Request.Action == actionSeek && r.Devices[id].ContentID != src.ContentID {
+			continue
+		}
+		switch pending := r.outstanding(id); {
+		case pending == "":
+			ready = append(ready, id)
+		case transport(pending):
+			op.Waiting = append(op.Waiting, id)
+		case id == src.ID:
+			return ErrConflict
+		}
+	}
+	r.dispatch(op, op.Request.Action, ready, now)
+	op.Deadline = max(op.Deadline, now+commandMS)
+	return nil
+}
+
+func (r *room) outstanding(id string) string {
+	for _, op := range r.Operations {
+		if cmd, ok := op.Commands[id]; ok {
+			return cmd.Action
+		}
+	}
+	return ""
+}
+
+// deliver sends a waiting control to each screen that is free for it.
+func (r *room) deliver(now int64) {
+	for _, op := range r.Operations {
+		op.Waiting = slices.DeleteFunc(op.Waiting, func(id string) bool {
+			d := r.Devices[id]
+			if d == nil || d.SessionID == "" {
+				return true
+			}
+			if r.outstanding(id) != "" {
+				return false
+			}
+			r.issue(op, op.Request.Action, id, now)
+			return true
+		})
+		if op.State.Status == statusPending && transport(op.Request.Action) && len(op.Commands)+len(op.Waiting) == 0 {
+			op.settleControl(now)
+		}
+	}
+}
+
+// settleControl reports a control as done if any screen carried it out. One
+// that did not answer catches up with its leader or leaves the group.
+func (op *operation) settleControl(now int64) {
+	if op.Joined > 0 {
+		op.State.Reason = ""
+	}
+	op.finish(op.State.Reason, now)
+}
+
 func (r *room) dispatch(op *operation, stage string, ids []string, now int64) {
 	op.Stage = stage
 	op.Commands = make(map[string]RemoteCommand, len(ids))
-	op.Deadline = now + 15_000
+	op.Deadline = 0
+	for _, id := range ids {
+		r.issue(op, stage, id, now)
+	}
+}
+
+func (r *room) issue(op *operation, stage, id string, now int64) {
+	d := r.Devices[id]
+	cmd := RemoteCommand{OperationAction: op.Request.Action, ID: uuid.NewString(), OperationID: op.State.ID, Action: stage, RemotePlayback: op.Playback, ExpiresAtMS: now + commandMS}
+	if src := r.Devices[op.Request.SourceID]; src != nil {
+		cmd.SourceName = src.Name
+	}
 	switch stage {
 	case commandOffer:
-		op.Deadline = now + 30_000
+		cmd.SessionID = ""
+		cmd.ExpiresAtMS = now + consentMS
+		if d.Platform == platformTVOS || d.Platform == platformAndroidTV || d.Platform == platformRoku {
+			cmd.ExpiresAtMS = now + tvOfferMS
+		}
 	case commandStart, commandRestore:
-		// Allow the same startup window as the native player, including fallback.
-		op.Deadline = now + 90_000
-	}
-	for _, id := range ids {
-		cmd := RemoteCommand{OperationAction: op.Request.Action, ID: uuid.NewString(), OperationID: op.State.ID, Action: stage, RemotePlayback: op.Playback, ExpiresAtMS: op.Deadline}
-		if d := r.Devices[op.Request.SourceID]; d != nil {
-			cmd.SourceName = d.Name
-		}
-		switch stage {
-		case commandOffer, commandStart, commandRestore:
-			cmd.SessionID = ""
-			if stage != commandOffer {
-				cmd.PlaybackAttemptID = uuid.NewString()
-			}
-		default:
-			cmd.SessionID = r.Devices[id].SessionID
-			if stage == actionPlay || stage == actionPause || stage == actionSeek {
-				cmd.ExecuteAtMS = now + 500
+		cmd.SessionID = ""
+		cmd.PlaybackAttemptID = uuid.NewString()
+		cmd.ExpiresAtMS = now + startupMS
+	default:
+		if op.Request.Action == actionNext {
+			// Name the episode this screen still plays, not the next one.
+			cmd.RemotePlayback = d.at(now)
+			cmd.ExecuteAtMS = now + transportLeadMS
+			if d.Duration <= 0 || cmd.Position > 0.85*d.Duration {
+				cmd.ExecuteAtMS = now + autoplayLeadMS
 			}
 		}
-		op.Commands[id] = cmd
+		cmd.SessionID = d.SessionID
+		if transport(stage) {
+			cmd.ExecuteAtMS = now + transportLeadMS
+		}
 	}
+	op.Commands[id] = cmd
+	op.Deadline = max(op.Deadline, cmd.ExpiresAtMS)
+}
+
+// fansOut reports whether each screen proceeds on its own. One that is busy,
+// asleep or broken must not hold back the others.
+func (op *operation) fansOut() bool {
+	return op.Request.Action == actionAdd || op.Request.Action == actionNext
+}
+
+func (r *room) skip(op *operation, id, reason string) {
+	delete(op.Commands, id)
+	if op.State.Reason != reasonStreamLimit {
+		op.State.Reason = reason
+	}
+	if d := r.Devices[id]; d != nil && op.Request.Action != actionNext && !slices.Contains(op.State.Skipped, d.Name) {
+		op.State.Skipped = append(op.State.Skipped, d.Name)
+	}
+}
+
+// settle finishes a fanned out operation after its last screen.
+func (op *operation) settle(now int64) {
+	if len(op.Commands) > 0 || op.Hold > now {
+		return
+	}
+	reason := op.State.Reason
+	if op.Joined > 0 || op.Request.Action == actionNext {
+		reason = ""
+	}
+	op.finish(reason, now)
 }
 
 func (op *operation) finish(reason string, now int64) {
@@ -304,6 +489,7 @@ func (op *operation) finish(reason string, now int64) {
 	op.State.Reason = reason
 	op.Deadline = now + receiptLifetime.Milliseconds()
 	op.Commands = nil
+	op.Waiting = nil
 }
 
 func (r *room) respond(who string, resp ResponseRequest, session string, now int64) error {
@@ -330,8 +516,11 @@ func (r *room) respond(who string, resp ResponseRequest, session string, now int
 		switch resp.Result {
 		case statusFailed, resultDeclined:
 			// A failure after dispatch must not discard another screen's
-			// pending first frame or stop. Do not publish partial success.
-			if cmd.Action != commandOffer && len(op.Commands) > 1 {
+			// pending first frame or stop.
+			if op.fansOut() {
+				r.skip(op, who, resp.Result)
+				op.settle(now)
+			} else if cmd.Action != commandOffer && (len(op.Commands) > 1 || transport(cmd.Action)) {
 				delete(op.Commands, who)
 				op.State.Reason = resp.Result
 			} else {
@@ -343,6 +532,7 @@ func (r *room) respond(who string, resp ResponseRequest, session string, now int
 			}
 		}
 		op.Replies[cmd.ID] = answer{who, resp}
+		r.deliver(now)
 		r.Revision++
 		return nil
 	}
@@ -362,14 +552,22 @@ func (r *room) apply(op *operation, cmd RemoteCommand, who string, resp Response
 		if resp.Result != resultReady || d.SessionID != "" {
 			return ErrConflict
 		}
+		if op.Request.Action == actionAdd {
+			r.launch(op, commandStart, who, now)
+			return nil
+		}
 	case commandYield, commandStop:
 		if resp.Result != resultEnded {
 			return ErrConflict
 		}
+		r.detach(d)
+		if op.Request.Action == actionNext {
+			r.launch(op, commandRestore, who, now)
+			return nil
+		}
 		if resp.Position != nil {
 			op.Playback.Position = *resp.Position
 		}
-		r.detach(d)
 	case commandStart, commandRestore:
 		if resp.Result != resultStarted || session == "" || (d.SessionID != "" && d.SessionID != session) {
 			return ErrConflict
@@ -380,8 +578,9 @@ func (r *room) apply(op *operation, cmd RemoteCommand, who string, resp Response
 			d.Position = *resp.Position
 		}
 		d.SampleMS = now
-		if op.Request.Action == actionAdd {
-			r.join(op, d)
+		if op.fansOut() && r.join(op, d) {
+			op.Joined++
+			r.matchTransport(op, d, now)
 		}
 	default:
 		if resp.Result != resultApplied {
@@ -394,12 +593,55 @@ func (r *room) apply(op *operation, cmd RemoteCommand, who string, resp Response
 			d.Position = *resp.Position
 			d.SampleMS = now
 		}
+		op.Joined++
+		delete(op.Commands, who)
+		return nil
 	}
 	delete(op.Commands, who)
+	if op.fansOut() {
+		op.settle(now)
+		return nil
+	}
 	if len(op.Commands) > 0 {
 		return nil
 	}
 	return r.advance(op, cmd, now)
+}
+
+// matchTransport pauses or resumes a screen that started before it could
+// hear a control the rest of its group already carried out.
+func (r *room) matchTransport(joined *operation, d *device, now int64) {
+	src := r.Devices[joined.Request.SourceID]
+	state := r.commanded(src, now+transportLeadMS)
+	if state.Paused == d.Paused {
+		return
+	}
+	action := actionPlay
+	if state.Paused {
+		action = actionPause
+	}
+	id := uuid.NewString()
+	op := &operation{
+		Request:  OperationRequest{ID: id, Action: action, SourceID: src.ID, SessionID: src.SessionID},
+		State:    RemoteOperation{ID: id, Action: action, Status: statusPending},
+		Members:  []string{d.ID},
+		Playback: state,
+		Replies:  make(map[string]answer),
+	}
+	r.dispatch(op, action, op.Members, now)
+	r.Operations = append(r.Operations, op)
+}
+
+// launch starts one screen of a group where its source is now.
+func (r *room) launch(op *operation, stage, id string, now int64) {
+	src := r.Devices[op.Request.SourceID]
+	if src == nil || src.SessionID != op.Request.SessionID || src.Until <= now {
+		r.skip(op, id, reasonSourceChanged)
+		op.settle(now)
+		return
+	}
+	op.Playback = src.at(now)
+	r.issue(op, stage, id, now)
 }
 
 func (op *operation) validDestinations() bool {
@@ -427,14 +669,12 @@ func (r *room) advance(op *operation, cmd RemoteCommand, now int64) error {
 			return nil
 		}
 		op.Playback = src.at(now)
-		if op.Request.Action == actionMove {
-			r.dispatch(op, commandYield, []string{src.ID}, now)
-		} else {
-			r.dispatch(op, commandStart, op.Request.TargetIDs, now)
-		}
+		r.dispatch(op, commandYield, []string{src.ID}, now)
 	case commandYield:
 		if !r.targetsIdle(op, now) {
-			r.dispatch(op, commandRestore, []string{op.Request.SourceID}, now)
+			if !r.restoreSource(op, now) {
+				op.finish("destination_changed", now)
+			}
 			return nil
 		}
 		r.dispatch(op, commandStart, op.Request.TargetIDs, now)
@@ -459,13 +699,24 @@ func (r *room) abort(op *operation, reason string, now int64) {
 	// An explicit refusal before presentation permits restoration. A lost
 	// response is ambiguous and must never trigger another simultaneous play.
 	if op.Request.Action == actionMove && op.Stage == commandStart && reason == statusFailed {
-		src := r.Devices[op.Request.SourceID]
-		if src != nil && src.SessionID == "" && src.Until > now {
-			r.dispatch(op, commandRestore, []string{src.ID}, now)
+		if r.restoreSource(op, now) {
 			return
 		}
 	}
+	if op.Request.Action == actionMove {
+		r.skip(op, op.Request.TargetIDs[0], reason)
+	}
 	op.finish(reason, now)
+}
+
+func (r *room) restoreSource(op *operation, now int64) bool {
+	src := r.Devices[op.Request.SourceID]
+	if src == nil || src.SessionID != "" || src.Until <= now {
+		return false
+	}
+	r.skip(op, op.Request.TargetIDs[0], "")
+	r.dispatch(op, commandRestore, []string{src.ID}, now)
+	return true
 }
 
 func (r *room) detach(d *device) {
@@ -493,15 +744,17 @@ func (r *room) detach(d *device) {
 
 // A destination can present while the source changes titles. Acknowledge
 // that frame and track it independently, without attaching the new title.
-func (r *room) join(op *operation, d *device) {
+func (r *room) join(op *operation, d *device) bool {
 	src := r.Devices[op.Request.SourceID]
 	if src == nil || src.SessionID != op.Request.SessionID {
 		op.State.Reason = reasonSourceChanged
-		return
+		return false
 	}
 	if src.GroupID == "" {
-		src.GroupID = op.Request.ID
+		src.GroupID = cmp.Or(op.Group, op.Request.ID)
 		src.Leader = true
 	}
 	d.GroupID = src.GroupID
+	d.Leader = false
+	return true
 }

@@ -32,7 +32,7 @@ func lockAccount(ctx context.Context, tx pgx.Tx, user int) error {
 
 // Count a session once even while it has a startup lease, a plan and a
 // lifecycle row. A move holds the precise source slot across the stop.
-func used(ctx context.Context, tx pgx.Tx, user int, excludeSession, excludeSlot string) (int, int, error) {
+func used(ctx context.Context, tx pgx.Tx, user int, excludeSessions []string, excludeSlot string) (int, int, error) {
 	var streams, encoders int
 	err := tx.QueryRow(ctx, `
 	WITH occupied AS (
@@ -64,10 +64,10 @@ func used(ctx context.Context, tx pgx.Tx, user int, excludeSession, excludeSlot 
 	  AND NOT EXISTS(SELECT FROM playback_session_lifecycle l WHERE l.session_id=a.session_id)
 	), slots AS (
 	  SELECT id,bool_or(encoder) encoder,bool_or(stream) stream FROM occupied
-	  WHERE id IS DISTINCT FROM NULLIF($2,'')::uuid GROUP BY id
+	  WHERE id::text<>ALL($2::text[]) GROUP BY id
 	)
 	SELECT count(*) FILTER(WHERE stream),count(*) FILTER(WHERE encoder) FROM slots`,
-		user, excludeSession, excludeSlot, playback.PausedStreamSlotGrace, playback.StartupSessionGrace,
+		user, excludeSessions, excludeSlot, playback.PausedStreamSlotGrace, playback.StartupSessionGrace,
 		playback.DefaultActiveSessionGrace, playback.DefaultPausedSessionGrace, playback.NoProgressSlotGrace).Scan(&streams, &encoders)
 	return streams, encoders, err
 }
@@ -94,7 +94,8 @@ func (s *Service) admit(ctx context.Context, session playback.Session, limits pl
 		}
 		transcode := session.PlayMethod == playback.PlayTranscode
 		if limits.MaxStreams > 0 || limits.MaxTranscodes > 0 && transcode {
-			streams, encoders, err := used(ctx, tx, session.UserID, session.ID, slot)
+			exclude := []string{session.ID, playback.ReplacedSession(ctx)}
+			streams, encoders, err := used(ctx, tx, session.UserID, exclude, slot)
 			if err != nil {
 				return err
 			}
@@ -183,6 +184,12 @@ func (s *Service) releaseClaim(ctx context.Context, id, version string) {
 	}
 }
 
+// A screen asked to give way for the next episode may still get there by
+// itself. Its own start must not compete with a slot held for it.
+func (op *operation) holdsSlot(cmd RemoteCommand) bool {
+	return cmd.PlaybackAttemptID != "" || cmd.Action == commandYield && op.Request.Action == actionMove
+}
+
 // Reserve the full set before publishing any start. A yield temporarily
 // owns the original session's slot. Transfer that hold to the issued start
 // or restore command in the same transaction that removes the old command.
@@ -196,7 +203,7 @@ func (r *room) reserve(ctx context.Context, tx pgx.Tx, a Actor) error {
 	var ids []string
 	for _, op := range r.Operations {
 		for _, cmd := range op.Commands {
-			if cmd.Action == commandYield || cmd.PlaybackAttemptID != "" {
+			if op.holdsSlot(cmd) {
 				ids = append(ids, cmd.ID)
 			}
 		}
@@ -207,12 +214,9 @@ func (r *room) reserve(ctx context.Context, tx pgx.Tx, a Actor) error {
 		return err
 	}
 	for _, op := range r.Operations {
-		if op.State.Status != statusPending || op.Stage != commandYield && op.Stage != commandStart && op.Stage != commandRestore {
-			continue
-		}
 		for id, cmd := range op.Commands {
 			d := r.Devices[id]
-			if d == nil {
+			if d == nil || !op.holdsSlot(cmd) {
 				continue
 			}
 			if _, err := tx.Exec(ctx, `INSERT INTO playback_remote_capacity(user_id,profile_id,slot_id,operation_id,source_session_id,login_id,file_id,attempt_id,expires_at)
@@ -225,27 +229,21 @@ func (r *room) reserve(ctx context.Context, tx pgx.Tx, a Actor) error {
 	return nil
 }
 
-// Check the selected set before inviting any device and again on the last
-// acceptance. reserve runs under this same transaction and account lock.
-func (op *operation) preflight(ctx context.Context, tx pgx.Tx, user int, limits playback.SessionLimits, now int64) error {
+// Check the selected set before inviting any device and each one again as it
+// accepts. reserve runs under this same transaction and account lock.
+func (op *operation) fits(ctx context.Context, tx pgx.Tx, user int, limits playback.SessionLimits, screens int) (bool, error) {
 	if limits.MaxStreams <= 0 {
-		return nil
+		return true, nil
 	}
 	if err := lockAccount(ctx, tx, user); err != nil {
-		return err
+		return false, err
 	}
-	exclude := ""
+	exclude := []string{}
 	if op.Request.Action == actionMove {
-		exclude = op.Request.SessionID
+		exclude = append(exclude, op.Request.SessionID)
 	}
 	streams, _, err := used(ctx, tx, user, exclude, "")
-	if err != nil {
-		return err
-	}
-	if streams+len(op.Request.TargetIDs) > limits.MaxStreams {
-		op.finish("stream_limit_reached", now)
-	}
-	return nil
+	return streams+screens <= limits.MaxStreams, err
 }
 
 // A lost acknowledgement is not a failed start. Serialize with admission

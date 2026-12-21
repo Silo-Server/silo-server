@@ -2,6 +2,7 @@ package remote
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -214,8 +215,151 @@ func TestAddKeepsOtherAcknowledgementsAfterOnePlayerFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	group := r.Devices["bed"].GroupID
-	if group == "" || group != r.Devices["office"].GroupID || r.Operations[0].State.Status != statusFailed {
-		t.Fatal("partial group start lost a playing member or silently succeeded")
+	if state := r.Operations[0].State; group == "" || group != r.Devices["office"].GroupID ||
+		state.Status != statusCompleted || !slices.Equal(state.Skipped, []string{"Phone"}) {
+		t.Fatalf("partial group start lost a playing member or hid the missing one: %+v", state)
+	}
+}
+
+func TestAddStartsReadyScreensWithoutWaitingForTheRest(t *testing.T) {
+	r := roomForTest()
+	r.Devices["office"].Paused = false
+	r.Devices["office"].SampleMS = 100
+	for _, id := range []string{"den", "attic"} {
+		r.Devices[id] = &device{RemoteDevice: RemoteDevice{ID: id, Name: id}, Login: id, Until: 100000}
+	}
+	for _, id := range []string{"bed", "den", "attic"} {
+		r.Devices[id].Platform = platformTVOS
+	}
+	add := OperationRequest{ID: uuid.NewString(), Action: actionAdd, SourceID: "office", SessionID: "first", TargetIDs: []string{"bed", "den", "attic"}}
+	if err := r.operate("phone", add, 100); err != nil {
+		t.Fatal(err)
+	}
+	command := func(id string, now int64) RemoteCommand {
+		t.Helper()
+		cmds := r.snapshot(id, now).Commands
+		if len(cmds) != 1 {
+			t.Fatalf("%s has commands %+v", id, cmds)
+		}
+		return cmds[0]
+	}
+	reply := func(id, result, session string, now int64) {
+		t.Helper()
+		if err := r.respond(id, response(command(id, now), result), session, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reply("den", resultDeclined, "", 200)
+	reply("bed", resultReady, "", 2100)
+	// The attic TV is asleep and never answers.
+	if start := command("bed", 2100); start.Action != commandStart || start.Position != 23 {
+		t.Fatalf("a ready TV waited for the others or lost the live position: %+v", start)
+	}
+	// Its slow start must not lock the screens already playing.
+	pause := OperationRequest{ID: uuid.NewString(), Action: actionPause, SourceID: "office", SessionID: "first"}
+	if err := r.operate("phone", pause, 2200); err != nil {
+		t.Fatalf("Pause refused while a TV joins: %v", err)
+	}
+	reply("office", resultApplied, "", 2800)
+	reply("bed", resultStarted, "second", 3000)
+	if late := command("bed", 3000); late.Action != actionPause || late.SessionID != "second" {
+		t.Fatalf("a TV that joined after Pause plays on alone: %+v", late)
+	}
+	reply("bed", resultApplied, "", 3600)
+	r.expire(100 + tvOfferMS)
+	state := r.snapshot("phone", 9000).Operations[0]
+	if state.Status != statusCompleted || !slices.Equal(state.Skipped, []string{"den", "attic"}) || r.Devices["bed"].GroupID == "" {
+		t.Fatalf("the TVs that started were lost with the ones that did not: %+v", state)
+	}
+}
+
+func TestStopEverywhereCancelsScreensStillJoining(t *testing.T) {
+	r := roomForTest()
+	add := OperationRequest{ID: uuid.NewString(), Action: actionAdd, SourceID: "office", SessionID: "first", TargetIDs: []string{"bed"}}
+	if err := r.operate("phone", add, 100); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.respond("bed", response(r.snapshot("bed", 110).Commands[0], resultReady), "", 110); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.operate("phone", OperationRequest{ID: uuid.NewString(), Action: actionStopAll, SourceID: "office", SessionID: "first"}, 120); err != nil {
+		t.Fatal(err)
+	}
+	if left := r.snapshot("bed", 120).Commands; len(left) != 0 || r.Operations[0].State.Reason != reasonCanceled {
+		t.Fatalf("a screen could still start after Stop everywhere: %+v", left)
+	}
+	if stop := r.snapshot("office", 120).Commands; len(stop) != 1 || stop[0].Action != commandStop {
+		t.Fatalf("source not stopped: %+v", stop)
+	}
+}
+
+// Screens act together and answer one by one. The first follower to answer
+// corrects itself by this snapshot.
+func TestSnapshotShowsCommandsTheLeaderHasNotAnswered(t *testing.T) {
+	r := roomForTest()
+	for _, id := range []string{"office", "bed"} {
+		d := r.Devices[id]
+		d.RemotePlayback = RemotePlayback{SessionID: id, FileID: "123", ContentID: "episode", Position: 50}
+		d.GroupID, d.SampleMS = "watching", 1000
+	}
+	r.Devices["office"].Leader = true
+	leader := func(now int64) RemoteDevice {
+		devices := r.snapshot("bed", now).Devices
+		return devices[slices.IndexFunc(devices, func(d RemoteDevice) bool { return d.ID == "office" })]
+	}
+	request := func(action string, position *float64, now int64) {
+		t.Helper()
+		if err := r.operate("phone", OperationRequest{ID: uuid.NewString(), Action: action, SourceID: "office", SessionID: "office", Position: position}, now); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.respond("bed", response(r.snapshot("bed", now).Commands[0], resultApplied), "", now+600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	request(actionSeek, new(300.0), 2000)
+	if got := leader(3500); got.Position != 301 || got.Paused {
+		t.Errorf("follower would seek back to the old position: %+v", got)
+	}
+	// Pause follows the seek the leader still owes. Neither is lost.
+	request(actionPause, nil, 3500)
+	if got := leader(9000); got.Position != 301.5 || !got.Paused {
+		t.Errorf("follower would resume: %+v", got)
+	}
+	request(actionPlay, nil, 9000)
+	request(actionPause, nil, 9700)
+	for _, want := range []string{actionSeek, actionPause} {
+		cmds := r.snapshot("office", 10400).Commands
+		if len(cmds) != 1 || cmds[0].Action != want {
+			t.Fatalf("leader owes %s, got %+v", want, cmds)
+		}
+		if err := r.respond("office", response(cmds[0], resultApplied), "", 10400); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, op := range r.Operations {
+		if op.State.Status != statusCompleted {
+			t.Errorf("unsettled control: %+v", op.State)
+		}
+	}
+}
+
+func TestSleepingScreenDoesNotFailASharedControl(t *testing.T) {
+	r := roomForTest()
+	for _, id := range []string{"office", "bed"} {
+		d := r.Devices[id]
+		d.RemotePlayback = RemotePlayback{SessionID: id, FileID: "123", ContentID: "episode"}
+		d.GroupID = "watching"
+	}
+	r.Devices["office"].Leader = true
+	if err := r.operate("phone", OperationRequest{ID: uuid.NewString(), Action: actionPause, SourceID: "office", SessionID: "office"}, 100); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.respond("office", response(r.snapshot("office", 100).Commands[0], resultApplied), "", 700); err != nil {
+		t.Fatal(err)
+	}
+	r.expire(100 + commandMS)
+	if state := r.snapshot("phone", 20000).Operations[0]; state.Status != statusCompleted {
+		t.Fatalf("Pause worked on the other screen but reports %+v", state)
 	}
 }
 

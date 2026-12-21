@@ -17,6 +17,20 @@ type SharedClaim struct {
 	Restore func(PlayMethod)
 }
 
+type replacedSessionKey struct{}
+
+// WithReplacedSession names the session a new start takes over from. Its
+// lifecycle ends only once the new one is attached, so until then it must
+// not count against the viewer's limits on any node.
+func WithReplacedSession(ctx context.Context, sessionID string) context.Context {
+	return context.WithValue(ctx, replacedSessionKey{}, sessionID)
+}
+
+func ReplacedSession(ctx context.Context) string {
+	id, _ := ctx.Value(replacedSessionKey{}).(string)
+	return id
+}
+
 type replacementReservation struct {
 	method PlayMethod
 	undo   func()
