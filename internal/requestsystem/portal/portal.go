@@ -669,11 +669,12 @@ func (s *Service) checkValues(ctx context.Context, system *System, plugin reques
 	if form == nil {
 		return response, nil // refused, stale or invalid already
 	}
+	const unavailable = "This choice is not available."
 	problems := map[string]string{}
 	for id, value := range req.GetValues().GetFields() {
 		at := slices.IndexFunc(form.GetFields(), func(field *pluginv1.RequestField) bool { return field.GetId() == id })
 		if at < 0 {
-			problems[id] = "This choice is not available."
+			problems[id] = unavailable
 			continue
 		}
 		field := form.GetFields()[at]
@@ -681,12 +682,20 @@ func (s *Service) checkValues(ctx context.Context, system *System, plugin reques
 			continue
 		}
 		chosen, ok := chosenOptions(value)
-		for _, choice := range chosen {
-			option := slices.IndexFunc(field.GetOptions(), func(o *pluginv1.RequestFieldOption) bool { return o.GetValue() == choice })
-			ok = ok && option >= 0 && field.GetOptions()[option].GetDisabledReason() == "" && may(field.GetOptions()[option].GetPermission())
-		}
 		if !ok {
-			problems[id] = "This choice is not available."
+			problems[id] = unavailable
+			continue
+		}
+		for _, choice := range chosen {
+			at := slices.IndexFunc(field.GetOptions(), func(o *pluginv1.RequestFieldOption) bool { return o.GetValue() == choice })
+			if at < 0 || !may(field.GetOptions()[at].GetPermission()) {
+				problems[id] = unavailable
+				break
+			}
+			if reason := field.GetOptions()[at].GetDisabledReason(); reason != "" {
+				problems[id] = reason
+				break
+			}
 		}
 	}
 	if len(problems) > 0 {

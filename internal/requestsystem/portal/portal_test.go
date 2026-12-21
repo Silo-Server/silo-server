@@ -118,6 +118,8 @@ func newDesk() (*desk, *portal.Service) {
 		form: &pluginv1.RequestForm{Fields: []*pluginv1.RequestField{{
 			Id: "version", Type: "select", DefaultValue: structpb.NewStringValue("4k"), Options: []*pluginv1.RequestFieldOption{
 				{Value: "standard", Label: "Standard"}, {Value: "4k", Label: "4K", Permission: "request.4k"},
+				{Value: "taken", Label: "Extended", DisabledReason: "Already in your library"},
+				{Value: "hidden", Label: "8K", Permission: "request.8k", DisabledReason: "Requested by Sam"},
 			},
 		}}},
 	}
@@ -301,8 +303,8 @@ func TestOptionsNeedTheirPermission(t *testing.T) {
 		t.Fatal(err)
 	}
 	field := response.GetForm().GetFields()[0]
-	if len(field.GetOptions()) != 1 || field.GetOptions()[0].GetValue() != "standard" || field.GetDefaultValue() != nil {
-		t.Fatalf("form = %v, want Standard alone and no default", field)
+	if len(field.GetOptions()) != 2 || field.GetOptions()[0].GetValue() != "standard" || field.GetOptions()[1].GetValue() != "taken" || field.GetDefaultValue() != nil {
+		t.Fatalf("form = %v, want what needs no permission and no default", field)
 	}
 
 	send := ask
@@ -314,6 +316,15 @@ func TestOptionsNeedTheirPermission(t *testing.T) {
 		_, invalid := errors.AsType[*portal.InvalidError](err)
 		if forwarded := len(d.acted) > before; forwarded != ok || invalid == ok {
 			t.Errorf("%s: forwarded %v, error %v", value, forwarded, err)
+		}
+	}
+	// A choice that was taken meanwhile says why. One the viewer may not see
+	// says nothing of it.
+	for value, want := range map[string]string{"taken": "Already in your library", "hidden": "This choice is not available."} {
+		send.Values = &structpb.Struct{Fields: map[string]*structpb.Value{"version": structpb.NewStringValue(value)}}
+		_, err := s.Act(t.Context(), viewer(requester, "one"), send)
+		if invalid, ok := errors.AsType[*portal.InvalidError](err); !ok || invalid.Fields["version"] != want {
+			t.Errorf("%s: %v, want %q", value, err, want)
 		}
 	}
 	send.Values = &structpb.Struct{Fields: map[string]*structpb.Value{"version": structpb.NewStringValue("4k")}}
