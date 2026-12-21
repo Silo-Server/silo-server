@@ -88,6 +88,12 @@ type SessionOrigin struct {
 	// belongs to another app the person allowed. A session naming a key whose
 	// row is not stored counts too, failing closed.
 	GrantKey bool
+	// FromSetupCode reports that a setup code's session let this session in,
+	// directly or through others: it approved the device sign-in or handoff
+	// that opened it (auth_sessions.approved_by_session_id, followed up the
+	// chain). Such a session keeps the setup code's limits, so nothing it
+	// does outlives "Not you? Remove it" either.
+	FromSetupCode bool
 }
 
 // ReadSessionOrigin reads how the claims' login session was opened.
@@ -113,7 +119,15 @@ func ReadSessionOrigin(ctx context.Context, db rowQuerier, claims *Claims) (Sess
 	var origin SessionOrigin
 	var openedVia, keyID, enrolledVia *string
 	var demoAccount *bool
+	var fromSetupCode bool
 	err := db.QueryRow(ctx, `SELECT s.opened_via, s.device_key_id::text, k.enrolled_via,
+		s.approved_by_session_id IS NOT NULL AND EXISTS (
+			WITH RECURSIVE up AS (
+				SELECT a.id, a.approved_by_session_id, a.opened_via FROM auth_sessions a WHERE a.id = s.approved_by_session_id
+				UNION
+				SELECT p.id, p.approved_by_session_id, p.opened_via FROM auth_sessions p JOIN up ON p.id = up.approved_by_session_id
+			) SELECT 1 FROM up WHERE up.opened_via = 'setup_code'
+		),
 		CASE WHEN s.opened_via IS NULL THEN EXISTS (
 			SELECT 1 FROM (
 				SELECT btrim(value, U&'\0009\000A\000B\000C\000D\0020\0085\00A0\1680\2000\2001\2002\2003\2004\2005\2006\2007\2008\2009\200A\2028\2029\202F\205F\3000') AS username
@@ -122,7 +136,7 @@ func ReadSessionOrigin(ctx context.Context, db rowQuerier, claims *Claims) (Sess
 			WHERE d.username <> '' AND u.id = s.user_id
 		) END
 		FROM auth_sessions s LEFT JOIN auth_device_keys k ON k.id = s.device_key_id
-		WHERE s.id = $1 AND s.user_id = $2`, claims.SessionID, claims.UserID).Scan(&openedVia, &keyID, &enrolledVia, &demoAccount)
+		WHERE s.id = $1 AND s.user_id = $2`, claims.SessionID, claims.UserID).Scan(&openedVia, &keyID, &enrolledVia, &fromSetupCode, &demoAccount)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return SessionOrigin{}, ErrSessionRevoked
 	}
@@ -141,6 +155,7 @@ func ReadSessionOrigin(ctx context.Context, db rowQuerier, claims *Claims) (Sess
 	// A key row that is not stored counts as another app's, as in
 	// LimitedToItself: nothing stored says the key was the person's own.
 	origin.GrantKey = keyID != nil && (enrolledVia == nil || *enrolledVia == models.AppKeyEnrolledGrant)
+	origin.FromSetupCode = fromSetupCode
 	return origin, nil
 }
 
@@ -174,11 +189,12 @@ func (o SessionOrigin) Allows(action SessionAction) bool {
 	if o.OpenedVia == models.SessionOpenedDemo {
 		return action == ActionApproveDeviceSignIn
 	}
-	if o.OpenedVia == models.SessionOpenedSetupCode {
+	if o.OpenedVia == models.SessionOpenedSetupCode || o.FromSetupCode {
 		// Its code may have traveled in a link: everything that leaves
 		// access behind once "Not you? Remove it" ends the session is
-		// refused. A device it approves is traced back to it and ended
-		// with it, so that approval is allowed.
+		// refused, for it and for every session it let in. A device it
+		// approves is traced back to it and ended with it, so that
+		// approval is allowed.
 		return action == ActionApproveDeviceSignIn
 	}
 	if action == ActionApproveDeviceSignIn || action == ActionIssueCredential {

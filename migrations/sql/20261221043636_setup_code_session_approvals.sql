@@ -29,6 +29,8 @@ CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_device_login_requests_approved_by_se
 -- Remove it" could no longer end a TV a setup code's session let in. The
 -- rollback ends them first: every live session descended from a setup code's
 -- session, and every approval such a session made that no device collected.
+-- It revokes in SQL, so nothing is announced: their streams run until their
+-- leases end.
 -- +goose StatementBegin
 DO '
 BEGIN

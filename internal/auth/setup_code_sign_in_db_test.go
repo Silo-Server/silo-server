@@ -696,6 +696,7 @@ func TestSetupCodeSessionApprovalsAreUndoneDB(t *testing.T) {
 	}
 	// Another session's TV is not the phone's to undo.
 	other := approveAndCollect("other", issuing)
+	checkSetupCodeLimitsCarryOver(t, env, []*Claims{tv, nextTV}, other)
 
 	checkSetupUndone(t, env, issuing, issued, []string{phone.SessionID, tv.SessionID, nextTV.SessionID, handoff},
 		[]string{issuing.SessionID, other.SessionID}, func() (*DeviceLoginPollResult, error) { return devices.Poll(ctx, pending.DeviceCode, "") })
@@ -740,5 +741,26 @@ func checkSetupUndone(t *testing.T, env *keyEnv, issuing *Claims, issued IssuedA
 		if !strings.Contains(approvedAudit, id) {
 			t.Errorf("audited approved sessions = %s, missing %s", approvedAudit, id)
 		}
+	}
+}
+
+// checkSetupCodeLimitsCarryOver: a session a setup code's session let in,
+// directly or through another, keeps its limits (it may approve a device
+// sign-in, which is traced, and nothing that outlives "Not you? Remove it",
+// such as linking a provider or creating an API key). A TV another session
+// approved keeps a device sign-in's usual rights.
+func checkSetupCodeLimitsCarryOver(t *testing.T, env *keyEnv, letIn []*Claims, other *Claims) {
+	t.Helper()
+	ctx := t.Context()
+	for _, claims := range letIn {
+		if err := SessionMayIssueCredential(ctx, env.pool, claims); !errors.Is(err, ErrSessionNotAllowed) {
+			t.Errorf("session %s, which the phone let in, issuing a credential: %v, want refused", claims.SessionID, err)
+		}
+		if err := SessionAllows(ctx, env.pool, claims, ActionApproveDeviceSignIn); err != nil {
+			t.Errorf("session %s, which the phone let in, approving a device: %v", claims.SessionID, err)
+		}
+	}
+	if err := SessionMayIssueCredential(ctx, env.pool, other); err != nil {
+		t.Errorf("a TV another session approved, issuing a credential: %v", err)
 	}
 }

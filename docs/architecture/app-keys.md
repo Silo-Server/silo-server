@@ -1247,7 +1247,14 @@ the session the TV collects keeps it (`auth_sessions.approved_by_session_id`).
 lock, which a TV collecting its approval also takes, it ends the phone's
 session, every session the phone let in and every session those let in, and
 denies any approval among them that no device has collected yet. The ended
-sessions are announced, so their streams stop. The audit row names the phone's
+sessions are announced, so their streams stop. A session the phone let in,
+directly or through another, keeps the phone's limits
+(`SessionOrigin.FromSetupCode`, read by following `approved_by_session_id`
+up the chain): it may approve a device sign-in, which is traced the same way,
+and nothing else that would outlive Remove, such as linking a provider or
+creating an API key. Remove is offered while the code's row is kept, an hour
+after the redeem; after that the person ends the phone and each TV from
+Signed-in sessions, one at a time. The audit row names the phone's
 session (`ended_login_session_id`) and the others
 (`ended_approved_session_ids`). Browsing, playback, profiles and settings work
 as in any session. `getAppKeySessionAccess` answers `sign_in_again` for it
