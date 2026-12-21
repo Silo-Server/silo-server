@@ -416,9 +416,10 @@ in the same transaction. A SQLite batch commits in the profile store. For
 those profiles, fanout matches the current entry's version to the promotion's
 source token. This distinguishes two promotions even when an import reused
 the date. For records created before the upgrade, fanout checks the promotion
-marker and the original date at SQLite's precision. Removing the item or
-adding it again manually stops the previous notice. A later promotion
-replaces the old date and aliases.
+marker and the original date at SQLite's precision. Before removing such an
+entry, a SQLite batch records its source while the profile still has it.
+Removing the item or adding it again manually stops the previous notice.
+A later SQLite promotion replaces the old date and aliases.
 Retention removes records past the staleness horizon. Deleting a profile
 also deletes its records. Individual removals continue to use the notification
 system's user store wrapper.

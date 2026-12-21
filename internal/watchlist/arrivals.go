@@ -153,6 +153,46 @@ func recordPromotion(ctx context.Context, q Querier, userID int, profileID strin
 	return nil
 }
 
+// BindLegacyPromotions records the original source before a SQLite batch can
+// remove the only copy of it. If the batch fails, the original entry still
+// matches. A concurrent promotion always writes its own source, so the update
+// cannot overwrite it.
+func BindLegacyPromotions(ctx context.Context, q Querier, store userstore.UserStore, userID int, profileID string, ids []string) error {
+	rows, err := q.Query(ctx, `
+		SELECT media_item_id, title_added_at FROM watchlist_title_promotions
+		WHERE user_id = $1 AND profile_id = $2 AND media_item_id = ANY($3) AND promotion_source IS NULL`,
+		userID, profileID, ids)
+	if err != nil {
+		return fmt.Errorf("finding legacy watchlist promotions: %w", err)
+	}
+	type legacyPromotion struct {
+		ID      string
+		AddedAt time.Time
+	}
+	legacy, err := pgx.CollectRows(rows, pgx.RowToStructByPos[legacyPromotion])
+	if err != nil || len(legacy) == 0 {
+		return err
+	}
+	items, sources := make([]string, len(legacy)), make([]string, len(legacy))
+	for i, old := range legacy {
+		items[i] = old.ID
+		entry, err := store.GetWatchlistEntry(ctx, profileID, old.ID)
+		if err != nil {
+			return fmt.Errorf("reading legacy watchlist entry: %w", err)
+		}
+		// An absent or manually added entry has no matching promotion.
+		if matchesLegacyPromotion(entry, old.AddedAt) {
+			sources[i] = entry.Version
+		}
+	}
+	_, err = q.Exec(ctx, `
+		UPDATE watchlist_title_promotions p SET promotion_source = v.source
+		FROM unnest($3::text[], $4::text[]) v(id, source)
+		WHERE p.user_id = $1 AND p.profile_id = $2 AND p.media_item_id = v.id AND p.promotion_source IS NULL`,
+		userID, profileID, items, sources)
+	return err
+}
+
 // ForgetPromotion deletes the record of a title entry promoted onto the item,
 // once the item leaves the profile's library watchlist: the profile no longer
 // waits for the title. The notification system calls it from its user store
@@ -350,11 +390,15 @@ func (a *Arrivals) currentPromotion(ctx context.Context, w Waiter, contentID str
 		return false, nil
 	}
 	if source != nil {
-		return entry.Version == *source, nil
+		return *source != "" && entry.Version == *source, nil
 	}
-	// Pre-upgrade promotions kept only the title date. SQLite stores it
-	// at second precision. An ordinary add never has a title source.
-	return strings.HasPrefix(entry.Version, promotionSourcePrefix) && entry.AddedAt == addedAt.UTC().Format(time.RFC3339), nil
+	return matchesLegacyPromotion(entry, addedAt), nil
+}
+
+// Pre-upgrade promotions kept only the title date. SQLite stores it at
+// second precision. An ordinary add never has a title source.
+func matchesLegacyPromotion(entry *userstore.WatchlistEntry, addedAt time.Time) bool {
+	return entry != nil && strings.HasPrefix(entry.Version, promotionSourcePrefix) && entry.AddedAt == addedAt.UTC().Format(time.RFC3339)
 }
 
 // currentFirst orders an item's TMDB IDs with its current one first.

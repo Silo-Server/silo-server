@@ -134,16 +134,22 @@ func TestWatchlistArrivalAfterSQLiteBatchRemovalDB(t *testing.T) {
 	if _, err := pool.Exec(ctx, `
 		WITH cleared AS (DELETE FROM user_watchlist_titles)
 		INSERT INTO watchlist_title_promotions (user_id, profile_id, media_item_id, title_added_at)
-			VALUES (1, 'gone', $1, now() - interval '1 day'), (1, 'readded', $1, now() - interval '1 day')`, c.series); err != nil {
+			VALUES (1, 'gone', $1, now()), (1, 'readded', $1, now()), (1, 'replaced', $1, now())`, c.series); err != nil {
 		t.Fatal(err)
 	}
 	store := userdb.NewSQLiteUserStore(openUserDB(t))
 	var at time.Time
 	if err := pool.QueryRow(ctx, `UPDATE watchlist_title_promotions SET title_added_at = date_trunc('second', now() - interval '1 day')
-		WHERE profile_id IN ('gone', 'readded', 'promoted') RETURNING title_added_at`).Scan(&at); err != nil {
+		WHERE profile_id IN ('gone', 'readded', 'promoted', 'replaced') RETURNING title_added_at`).Scan(&at); err != nil {
 		t.Fatal(err)
 	}
-	for _, profile := range []string{"promoted", "gone", "readded"} {
+	stores := preferenceTransactionTestProvider{store: store}
+	system := &System{pool: pool, stores: stores}
+	wrapped, err := WrapUserStoreProvider(stores, system).ForUser(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, profile := range []string{"promoted", "gone", "readded", "replaced"} {
 		if err := store.CreateProfile(ctx, userstore.Profile{ID: profile, Name: profile}); err != nil {
 			t.Fatal(err)
 		}
@@ -151,7 +157,7 @@ func TestWatchlistArrivalAfterSQLiteBatchRemovalDB(t *testing.T) {
 			t.Fatal(err)
 		}
 		if profile != "promoted" {
-			if _, _, err := store.UpdateWatchlistBatch(ctx, profile, nil, []string{c.series}, at); err != nil {
+			if _, _, err := wrapped.(userstore.WatchlistBatchUpdater).UpdateWatchlistBatch(ctx, profile, nil, []string{c.series}, at); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -159,8 +165,13 @@ func TestWatchlistArrivalAfterSQLiteBatchRemovalDB(t *testing.T) {
 	if _, err := store.AddToWatchlistAt(ctx, "readded", c.series, at); err != nil {
 		t.Fatal(err)
 	}
-	worker := newAccessFanoutWorker(pool, scopeByProfile{"promoted": {}, "gone": {}, "readded": {}})
-	system := &System{pool: pool, Fanout: worker, stores: preferenceTransactionTestProvider{store: store}}
+	// The removed promotion predates the source column. A replacement
+	// interrupted after its SQLite insert must not inherit its notice.
+	if _, err := store.AddPromotedWatchlistEntry(ctx, "replaced", c.series, at, "title:1:3"); err != nil {
+		t.Fatal(err)
+	}
+	worker := newAccessFanoutWorker(pool, scopeByProfile{"promoted": {}, "gone": {}, "readded": {}, "replaced": {}})
+	system.Fanout = worker
 	system.SetWatchlistArrivals(&watchlist.Arrivals{}, nil)
 	if _, err := worker.processBatch(ctx); err != nil {
 		t.Fatal(err)

@@ -111,6 +111,7 @@ func (p *interestTrackingProvider) BindSession(pool *pgxpool.Pool, conn *pgx.Con
 // capabilities the backing store has.
 func (p *interestTrackingProvider) track(store userstore.UserStore, userID int) userstore.UserStore {
 	tracked := &interestTrackingStore{UserStore: store, userID: userID, system: p.system, updater: p.system.Interest}
+	tracked.externalWatchlist = !p.StoresAccountsIn(p.system.pool)
 	// Preserve the interface upgrades callers probe for. These are conditional
 	// on the backing store: advertising a capability it does not have would
 	// send callers down a fast path that can only fail.
@@ -144,9 +145,10 @@ func (p *interestTrackingProvider) Close() error {
 
 type interestTrackingStore struct {
 	userstore.UserStore
-	userID  int
-	system  *System
-	updater *InterestUpdater
+	userID            int
+	system            *System
+	updater           *InterestUpdater
+	externalWatchlist bool
 }
 
 // Onboarding progress is forwarded explicitly: the decorator intercepts no
@@ -464,6 +466,11 @@ func (s *interestTrackingStore) UpdateWatchlistBatch(
 	updater, ok := s.UserStore.(userstore.WatchlistBatchUpdater)
 	if !ok {
 		return nil, nil, errors.New("wrapped user store does not support atomic watchlist batch updates")
+	}
+	if s.externalWatchlist && s.system.pool != nil && len(removeIDs) > 0 {
+		if err := watchlist.BindLegacyPromotions(ctx, s.system.pool, s.UserStore, s.userID, profileID, removeIDs); err != nil {
+			return nil, nil, err
+		}
 	}
 	return updater.UpdateWatchlistBatch(ctx, profileID, addIDs, removeIDs, addedAt)
 }
