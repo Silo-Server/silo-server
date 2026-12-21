@@ -44,6 +44,8 @@ export function HomeLibrariesDialog({
   const t = useT();
   const rowTitle = useHomeRowTitle();
   const helpId = useId();
+  // Opened without a Radix trigger, so it hands focus back itself.
+  const [opener] = useState(() => document.activeElement);
   const [ids, setIds] = useState<number[]>([...excludedIds]);
   const nothingLeft =
     libraries.length > 0 && libraries.every((library) => ids.includes(library.id));
@@ -57,7 +59,13 @@ export function HomeLibrariesDialog({
       );
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
-      <DialogContent className="sm:max-w-[640px]">
+      <DialogContent
+        className="sm:max-w-[640px]"
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          if (opener instanceof HTMLElement) opener.focus();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{t("web.home.preferences.librariesLabel")}</DialogTitle>
           <DialogDescription>{t("web.home.preferences.librariesDialogHelp")}</DialogDescription>
