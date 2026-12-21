@@ -26,7 +26,7 @@ describe("detectHLSSupport", () => {
       createElement: () => ({ canPlayType: () => "maybe" }),
     });
 
-    expect(detectHLSSupport()).toEqual({ supported: true, native: true });
+    expect(detectHLSSupport()).toEqual({ supported: true, native: true, mse: false });
   });
 
   it("falls back to the hls.js Media Source Extensions probe", () => {
@@ -35,7 +35,7 @@ describe("detectHLSSupport", () => {
     });
     vi.stubGlobal("MediaSource", { isTypeSupported: () => true });
 
-    expect(detectHLSSupport()).toEqual({ supported: true, native: false });
+    expect(detectHLSSupport()).toEqual({ supported: true, native: false, mse: true });
   });
 });
 
