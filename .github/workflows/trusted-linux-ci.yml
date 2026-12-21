@@ -264,6 +264,20 @@ jobs:
             failed=1
           done <<< "$references"
           exit "$failed"
+      # Use the same Debian release as the omnibus image. No Redis daemon
+      # or full image build is needed for the offline recovery tests.
+      - name: Check bundled Redis recovery on omnibus changes
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if git diff --quiet "$PR_BASE" HEAD -- omnibus; then exit 0; fi
+          docker run --rm -v "$PWD/omnibus:/mnt/omnibus:ro" debian:trixie-slim \
+            sh -ec '
+              apt-get update -qq
+              apt-get install -y --no-install-recommends redis-server
+              bash /mnt/omnibus/tests/redis-aof.sh
+            '
       # Run independent repository checks concurrently so checkout + checks
       # complete well inside the target wall-clock budget. Every group's output
       # and exit status is collected and surfaced on failure.

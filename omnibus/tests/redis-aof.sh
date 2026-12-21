@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+# Test the service startup path with the image's offline checker and no daemon.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/../rootfs/etc" && pwd)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+command -v redis-check-aof >/dev/null
+cd "$tmp"
+cp -R "$root/silo-omnibus" .
+# Redirect container paths to the fixture and stop at the handoff to s6.
+# shellcheck disable=SC2016 # Expand PWD in the generated service script.
+sed -e 's|/etc/silo-omnibus|./silo-omnibus|g' -e 's|/config/|"$PWD"/|g' \
+    -e '/^source /a\
+enabled() { return 0; }
+' "$root/s6-overlay/s6-rc.d/svc-redis/run" > run
+# The readiness monitor must not inherit the daemon lock. Both the helper
+# and the daemon must inherit it, even after the service script exits.
+cat > s6-notifyoncheck <<'SH'
+#!/bin/sh
+if ( : >&9 ) 2>/dev/null; then echo 'Readiness inherited the lock' >&2; exit 1; fi
+shift 5
+exec "$@"
+SH
+cat > s6-setuidgid <<'SH'
+#!/bin/sh
+[ "$1" = redis ] || exit 1
+shift
+( : >&9 ) || exit 1
+exec 7<>.redis.lock
+if flock -n 7; then echo 'Missing Redis lock' >&2; exit 1; fi
+if [ "$1" = redis-server ]; then touch started; exit 0; fi
+exec "$@"
+SH
+chmod +x s6-setuidgid s6-notifyoncheck
+export PATH="$PWD:$PATH"
+printf '%s' $'*2\r\n$6\r\nSELECT\r\n$1\r\n0\r\n' > prefix
+printf '%s' $'*1\r\n$5\r\nMULTI\r\n' > multi
+printf '%s' $'*2\r\n$3\r\nDEL\r\n$1\r\nx\r\n' > delete
+head -c 512 /dev/zero > zeros
+dir=redis/appendonlydir
+first=$dir/appendonly.aof.1.incr.aof
+last=$dir/appendonly.aof.2.incr.aof
+backup=$dir/.before-repair
+stage=$dir/.aof-recovery
+start() {
+  rm -f started
+  bash run 2>log || { cat log >&2; exit 1; }
+  test -f started
+}
+for scenario in zeros dangling unterminated duplicate unsafe linked transaction repeat interrupted healthy middle mixed earlier custom inside partial empty large extended symlink copy syncfail base rdb; do
+  echo "Testing $scenario"
+  mkdir -p "$dir"
+  manifest=$dir/appendonly.aof.manifest
+  printf 'file %s seq 1 type i\nfile %s seq 2 type i startoffset 0 endoffset 1' "${first##*/}" "${last##*/}" > "$manifest"
+  if [[ $scenario == extended ]]; then printf ' future 2' >> "$manifest"; fi
+  if [[ $scenario == duplicate ]]; then printf ' seq 2' >> "$manifest"; fi
+  if [[ $scenario != unterminated ]]; then echo >> "$manifest"; fi
+  cp prefix "$first"
+  cp prefix "$last"
+  case $scenario in
+    copy) printf '#!/bin/sh\nexit 1\n' > ./ln; chmod +x ln ;;
+    syncfail) printf '#!/bin/sh\nexit 1\n' > ./sync; chmod +x sync ;;
+    rdb)
+      # Empty RDB with an EOF opcode and disabled checksum.
+      printf 'REDIS0012\377\0\0\0\0\0\0\0\0' > "$dir/appendonly.aof.1.base.rdb"
+      printf 'file appendonly.aof.1.base.rdb seq 1 type b\nfile appendonly.aof.2.incr.aof seq 2 type i\n' > "$manifest"
+      ;;
+    base)
+      cp prefix "$dir/appendonly.aof.1.base.aof"
+      printf 'file appendonly.aof.1.base.aof seq 1 type b\nfile appendonly.aof.1.incr.aof seq 1 type h\nfile appendonly.aof.2.incr.aof seq 2 type i\n' > "$manifest"
+      ;;
+    transaction) cat multi >> "$last" ;;
+    middle|mixed) printf 'bad\r\n' >> "$last"; cat delete >> "$last" ;;
+    earlier) printf 'bad\r\n' >> "$first" ;;
+    custom) echo 'appenddirname custom' > redis/redis.conf ;;
+    inside) cat multi delete >> "$last" ;;
+    partial) head -c 12 multi >> "$last" ;;
+    empty) : > "$last" ;;
+    large) head -c 131072 /dev/zero >> "$last" ;;
+    interrupted) mkdir "$stage"; ln "$first" "$stage/${first##*/}" ;;
+    dangling) rm "$manifest"; ln -s missing "$manifest" ;;
+    unsafe) ln -s missing "$backup" ;;
+    linked) ln "$last" "$backup" ;;
+    symlink) mv "$last" target; ln -s ../../target "$last" ;;
+  esac
+  case $scenario in healthy|middle) ;; *) cat zeros >> "$last" ;; esac
+  chmod 0640 "$last"
+  if [[ $scenario == symlink ]]; then cp target snapshot; fi
+  cp -R redis original
+  start
+  rm -f ln
+  case $scenario in
+    zeros|linked|transaction|repeat|interrupted|empty|large|extended|copy|base|rdb)
+      if [[ $scenario == empty ]]; then test ! -s "$last"; else cmp prefix "$last"; fi
+      cmp "original/${last#redis/}" "$backup"
+      test -n "$(find "$last" -perm 0640)"
+      (cd "$dir" && redis-check-aof appendonly.aof.manifest >/dev/null)
+      if [[ $scenario == repeat ]]; then
+        cat delete zeros >> "$last"
+        cp "$last" damaged
+        start
+        cmp damaged "$backup"
+        cat prefix delete | cmp - "$last"
+      fi
+      mkdir -p "$stage"
+      ln "$first" "$stage/${first##*/}"
+      start
+      test ! -s log
+      test ! -e "$stage"
+      ;;
+    healthy|middle|custom) test ! -s log; diff -r original redis ;;
+    dangling|unsafe)
+      test -s log
+      if [[ $scenario == dangling ]]; then test -L "$manifest"; else test -L "$backup"; fi
+      cmp "original/${last#redis/}" "$last"
+      ;;
+    symlink)
+      test -s log
+      test -L "$last"
+      cmp snapshot target
+      rm target snapshot
+      ;;
+    *) test -s log; start; diff -r original redis ;;
+  esac
+  rm -f sync
+  rm -rf redis original
+done
+exec 8<>.redis.lock
+flock -n 8
+rm -f started
+if bash run || [[ -e started ]]; then echo 'Started during recovery' >&2; exit 1; fi

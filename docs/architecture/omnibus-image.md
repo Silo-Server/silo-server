@@ -120,6 +120,23 @@ file (`appendfsync everysec`), forced on the command line even with a
 `redis.conf`: a snapshot alone can restore a playback session older than its
 revocation. A host crash can still lose about a second of writes.
 
+After a power loss, Redis can reject an incremental file padded with zeros,
+as [@enrico1203 reported in #6494](https://github.com/Silo-Server/silo-server/issues/6494).
+With the default configuration, `svc-redis` runs the offline checker as
+`redis` on a copy of the last incremental segment. It accepts a repair
+only if the removed bytes are all zeros, optionally preceded by the exact `MULTI`
+opener, and the full manifest passes validation. An earlier error could
+otherwise discard later revocations.
+
+After s6 starts the readiness monitor, the daemon locks `/config/.redis.lock`
+for recovery and the lifetime of Redis, including with a custom configuration.
+The monitor never inherits the lock. Under this lock, each default startup clears
+stale staging files. The helper syncs the repaired copy and keeps one backup
+of the latest original segment in `appendonlydir/.before-repair`. It uses
+hard links where supported and copies otherwise. It syncs the directory
+after publishing the backup and again after replacing the live segment.
+Custom `redis.conf` deployments handle their own recovery.
+
 ## Starting without root
 
 The init scripts only do container work: map the `silo` account onto `PUID`,

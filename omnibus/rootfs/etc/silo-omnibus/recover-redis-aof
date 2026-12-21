@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# Run as redis before starting the bundled server with its default config.
+# @enrico1203 identified the zero-filled AOF tail after power loss in #6494.
+set -euo pipefail
+export LC_ALL=C
+umask 077
+cd "$HOME"
+[[ -d appendonlydir && ! -L appendonlydir ]] || exit 0
+cd appendonlydir
+fail() {
+  echo "[omnibus] warning: redis: $*" >&2
+  exit 1
+}
+
+# The service holds the Redis lock. Clear only our own staging files, even
+# after a crash between the final rename and normal cleanup.
+stage=.aof-recovery
+backup=.before-repair
+cleanup() {
+  [[ -d $stage && ! -L $stage ]] || fail "unexpected recovery path $stage"
+  rm -f "$stage"/appendonly.aof.* "$stage/original"
+  rmdir "$stage"
+}
+if [[ -e $stage || -L $stage ]]; then cleanup; fi
+manifest=appendonly.aof.manifest
+[[ -e $manifest || -L $manifest ]] || exit 0
+[[ -f $manifest && ! -L $manifest ]] || fail "unsafe AOF manifest"
+
+# Keep the file identity strict. Redis ignores extra metadata pairs.
+incr=
+files=()
+# Redis rejects an unterminated entry. Never select an earlier segment
+# when read returns EOF with the final entry still in its buffer.
+while read -r -a fields || {
+  (( ${#fields[@]} == 0 )) || fail "unterminated AOF manifest entry"
+  break
+}; do
+  (( ${#fields[@]} )) || continue
+  [[ ${fields[0]} != '#'* ]] || continue
+  (( ${#fields[@]} >= 6 && ${#fields[@]} % 2 == 0 )) || fail "incomplete AOF manifest entry"
+  [[ ${fields[0]} == file && ${fields[2]} == seq && ${fields[4]} == type ]] || fail "unknown AOF manifest format"
+  name=${fields[1]}
+  number=${fields[3]}
+  [[ $number =~ ^[0-9]+$ ]] || fail "invalid AOF sequence"
+  for ((i=6; i<${#fields[@]}; i+=2)); do
+    case ${fields[i]} in
+      [Ff][Ii][Ll][Ee]|[Ss][Ee][Qq]|[Tt][Yy][Pp][Ee]) fail "duplicate AOF manifest field" ;;
+    esac
+  done
+  case ${fields[5]} in
+    h) continue ;;
+    b) [[ $name == "appendonly.aof.$number.base.rdb" || $name == "appendonly.aof.$number.base.aof" ]] || fail "unexpected base name" ;;
+    i) [[ $name == "appendonly.aof.$number.incr.aof" ]] || fail "unexpected incremental name"
+       incr=$name ;;
+    *) fail "unknown AOF segment type" ;;
+  esac
+  [[ -f $name && ! -L $name ]] || fail "missing or unsafe AOF segment $name"
+  files+=("$name")
+done < "$manifest"
+[[ -n $incr && $(tail -c 1 "$incr" | od -An -tu1 | tr -d ' ') == 0 ]] || exit 0
+if [[ -L $backup || ( -e $backup && ! -f $backup ) ]]; then fail "unsafe backup path $backup"; fi
+
+mkdir "$stage"
+trap cleanup EXIT
+cp -p "$incr" "$stage/$incr"
+(cd "$stage" && redis-check-aof --fix "$incr" <<< y >/dev/null) ||
+  fail "checker could not repair the staged copy of $incr"
+
+# Redis stops at the first error, which could precede valid revocations.
+# Compare the entire proposed deletion with zeros or an empty MULTI followed
+# by zeros. Never discard a command from inside a transaction.
+size=$(wc -c < "$incr")
+keep=$(wc -c < "$stage/$incr")
+drop=$((size - keep))
+(( drop > 0 )) || fail "checker found no removable tail in $incr"
+# Reconstruct the original to check the retained prefix as well.
+matches_original() {
+  local opener=$1
+  (( drop > ${#opener} )) || return 1
+  {
+    cat "$stage/$incr" &&
+      printf '%s' "$opener" &&
+      head -c "$((drop - ${#opener}))" /dev/zero
+  } | cmp -s - "$incr"
+}
+if ! matches_original ''; then
+  multi=$'*1\r\n$5\r\nMULTI\r\n'
+  matches_original "$multi" || fail "refusing to discard non-padding data in $incr"
+fi
+
+# The manifest check is read-only. Fall back to copies on volumes without links.
+stage_original() {
+  ln "$1" "$2" 2>/dev/null || cp -p "$1" "$2"
+}
+stage_original "$manifest" "$stage/$manifest"
+for name in "${files[@]}"; do
+  [[ $name == "$incr" ]] || stage_original "$name" "$stage/$name"
+done
+(cd "$stage" && redis-check-aof "$manifest" >/dev/null) ||
+  fail "staged AOF chain failed validation for $incr"
+
+# Publish one durable backup before replacing the live file. After an
+# interrupted attempt, the existing backup may already link to the original.
+sync "$stage/$incr"
+if [[ ! $backup -ef $incr ]]; then
+  stage_original "$incr" "$stage/original"
+  sync "$stage/original"
+  mv -f "$stage/original" "$backup"
+fi
+sync .
+mv -f "$stage/$incr" "$incr"
+sync .
+echo "[omnibus] warning: redis: removed $drop bytes from $incr. Original saved in $PWD/$backup" >&2
