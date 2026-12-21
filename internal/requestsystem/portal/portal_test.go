@@ -209,6 +209,36 @@ func TestConnectedAppKeepsToItsOwnRequests(t *testing.T) {
 	}
 }
 
+// The right to approve stays with the person, also where a plugin guards
+// something else with it, and the plugin is not told the app has it.
+func TestConnectedAppNeverApproves(t *testing.T) {
+	d, s := newDesk()
+	d.records[0].AccountId = "4" // the administrator's own, made through the app
+	d.records[0].Actions = []*pluginv1.RequestAction{{Id: "approve", Kind: approve}, {Id: "force", Kind: other, Permission: "request.approve"}, {Id: "vote", Kind: other, Permission: "vote"}}
+	d.form.Fields[0].Options[1].Permission = "request.approve"
+	who := app(admin, "one")
+	for id, kind := range map[string]pluginv1.RequestActionKind{"approve": approve, "force": other} {
+		if _, err := s.Act(t.Context(), who, portal.Action{ID: id, Kind: kind, RecordID: "r1"}); !errors.Is(err, portal.ErrForbidden) {
+			t.Errorf("%s = %v, want forbidden", id, err)
+		}
+	}
+	ask := portal.Action{ID: "create", Kind: create, MediaType: "movie", TMDBID: 1, Values: &structpb.Struct{
+		Fields: map[string]*structpb.Value{"version": structpb.NewStringValue("4k")},
+	}}
+	if _, err := s.Act(t.Context(), who, ask); err == nil {
+		t.Error("a choice guarded by the right to approve was accepted")
+	}
+	if len(d.acted) != 0 {
+		t.Fatalf("forwarded %v", d.acted)
+	}
+	if _, err := s.Act(t.Context(), who, portal.Action{ID: "vote", Kind: other, RecordID: "r1"}); err != nil {
+		t.Fatal(err)
+	}
+	if slices.ContainsFunc(d.acted[0].GetViewer().GetGrants(), func(g *pluginv1.RequestGrant) bool { return g.GetKey() == "request.approve" }) {
+		t.Error("the plugin was told the app may approve")
+	}
+}
+
 // A blocked or rating limited profile neither sees nor manages what the rest
 // of the household asked for, and asks for no more of a title above its limit.
 func TestLimitedProfileKeepsToItself(t *testing.T) {

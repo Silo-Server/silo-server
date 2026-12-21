@@ -188,12 +188,25 @@ func (h held) has(mediaType, key string) bool {
 	return level == levelAllowed || level == levelApproval
 }
 
+// grants returns what the viewer holds here. A connected app never gets the
+// person's right to approve, whatever an action or a choice asks for: every
+// check, and what the plugin is told, follows from this.
 func (s *Service) grants(ctx context.Context, system *System, viewer Viewer) (held, error) {
-	return s.perms.Grants(ctx, system.Owner, viewer.person())
+	all, err := s.perms.Grants(ctx, system.Owner, viewer.person())
+	if err != nil || !viewer.connectedApp() {
+		return all, err
+	}
+	out := make(held, len(all))
+	for mediaType, grants := range all {
+		out[mediaType] = slices.DeleteFunc(slices.Clone(grants), func(grant *pluginv1.RequestGrant) bool {
+			return grant.GetKey() == requestsystem.PermissionApprove
+		})
+	}
+	return out, nil
 }
 
-func mayApprove(viewer Viewer, grants held, mediaType string) bool {
-	return !viewer.connectedApp() && grants.level(mediaType, requestsystem.PermissionApprove) == levelAllowed
+func mayApprove(grants held, mediaType string) bool {
+	return grants.level(mediaType, requestsystem.PermissionApprove) == levelAllowed
 }
 
 // Status is what a client needs to know before it offers requests.
@@ -218,7 +231,7 @@ func (s *Service) Status(ctx context.Context, viewer Viewer) (*Status, error) {
 	out := &Status{System: system}
 	for _, mediaType := range system.MediaTypes {
 		out.Allowed = out.Allowed || grants.has(mediaType, requestsystem.PermissionRequest)
-		if mayApprove(viewer, grants, mediaType) {
+		if mayApprove(grants, mediaType) {
 			out.Approves = append(out.Approves, mediaType)
 		}
 	}
@@ -274,7 +287,7 @@ type Record struct {
 // actions the viewer may take, or nil when they may not see it.
 func (s *Service) show(own reach, grants held, record *pluginv1.RequestRecord) *Record {
 	viewer := own.viewer
-	if !own.owns(record) && !mayApprove(viewer, grants, record.GetTitle().GetMediaType()) {
+	if !own.owns(record) && !mayApprove(grants, record.GetTitle().GetMediaType()) {
 		return nil
 	}
 	out := proto.CloneOf(record)
@@ -290,7 +303,7 @@ func (s *Service) show(own reach, grants held, record *pluginv1.RequestRecord) *
 // mayAct applies the rule of an action's kind, and the permission it names.
 func mayAct(own reach, grants held, record *pluginv1.RequestRecord, action *pluginv1.RequestAction) bool {
 	mediaType := record.GetTitle().GetMediaType()
-	approver := mayApprove(own.viewer, grants, mediaType)
+	approver := mayApprove(grants, mediaType)
 	switch action.GetKind() {
 	case kindApprove, kindDecline:
 		return approver
@@ -363,7 +376,7 @@ func (s *Service) filter(ctx context.Context, system *System, viewer Viewer, gra
 		return out, nil
 	}
 	out.MediaTypes = slices.DeleteFunc([]string{"movie", "series"}, func(mediaType string) bool {
-		return !mayApprove(viewer, grants, mediaType)
+		return !mayApprove(grants, mediaType)
 	})
 	if len(out.MediaTypes) == 0 {
 		return out, ErrForbidden
