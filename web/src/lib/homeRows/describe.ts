@@ -35,6 +35,8 @@ export interface DescribeContext {
   collection?: (id: string) => CollectionSummary | null | undefined;
   /** The list names each row's libraries itself (see `rowLibraryNote`). */
   librariesNoted?: boolean;
+  /** The profile leaves libraries out of Home, so no row there uses all of them. */
+  librariesLeftOut?: boolean;
 }
 
 /** The plain name of a collection type: Manual, Smart or Synced list. */
@@ -303,13 +305,13 @@ const FIXED_SENTENCES: Record<string, MessageKey> = {
 function describeRecentlyAdded(
   config: Record<string, unknown>,
   onHome: boolean,
-  librariesNoted: boolean,
+  { librariesNoted, librariesLeftOut }: DescribeContext,
 ): string {
   if (!onHome) return t("web.home.rows.describe.recentlyAddedLibrary", { scope: scopeOf(config) });
   const { mode, library_ids } = libraryChoiceOf(config);
   const libraries = library_ids.length;
-  if (mode === "all") return t("web.home.rows.describe.recentlyAddedAll");
-  if (librariesNoted || mode === "except") return t("web.home.rows.describe.recentlyAdded");
+  if (mode === "all" && !librariesLeftOut) return t("web.home.rows.describe.recentlyAddedAll");
+  if (librariesNoted || mode !== "only") return t("web.home.rows.describe.recentlyAdded");
   return t("web.home.rows.describe.recentlyAddedFrom", { count: libraries });
 }
 
@@ -340,7 +342,7 @@ function describeKind(row: HomeRow, context: DescribeContext): DescriptionPart[]
       if (config.continue_type === "reading") return [t("web.home.rows.describe.cwReading")];
       return [t("web.home.rows.describe.cwWatching")];
     case "recently_added":
-      return [describeRecentlyAdded(config, onHome, context.librariesNoted === true)];
+      return [describeRecentlyAdded(config, onHome, context)];
     case "new_to_library": {
       const days = num(config.lookback_days) ?? 30;
       return [t("web.home.rows.describe.newToLibrary", { count: days, days: days })];

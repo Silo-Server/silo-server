@@ -147,6 +147,9 @@ export function HomeRowsPage({
     surface,
     collection,
     librariesNoted: rowLibraries !== undefined,
+    librariesLeftOut: rowLibraries?.libraries.some(({ id }) =>
+      rowLibraries.homeExcluded.includes(id),
+    ),
   };
 
   function move(row: HomeRow, to: "top" | "bottom") {

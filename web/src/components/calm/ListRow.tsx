@@ -40,7 +40,7 @@ export interface ListRowProps {
   dragging?: boolean;
   /** Just added: a short highlight so the eye finds it. */
   highlighted?: boolean;
-  /** On, but with nothing to show: the name and line are dimmed. */
+  /** On, but with nothing to show: the name and line are dimmed, and the line wraps. */
   dimmed?: boolean;
 }
 
@@ -185,8 +185,9 @@ export function ListRow({
             </div>
             <p
               className={cn(
-                "mt-1 truncate text-[0.8125rem] leading-[1.45]",
-                dimmed ? quiet : "text-muted-foreground",
+                "mt-1 text-[0.8125rem] leading-[1.45]",
+                // A dimmed row's line says why nothing shows, so it is never cut off.
+                dimmed ? cn(quiet, "break-words") : "text-muted-foreground truncate",
               )}
             >
               {meta}
