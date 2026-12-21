@@ -12,12 +12,12 @@ import { useT } from "@/i18n";
 import { joinNames } from "@/lib/collections/nameList";
 import {
   rowLibraryState,
-  takesLibraryChoice,
   toggledLibraryIds,
   type ChoiceLibrary,
 } from "@/lib/homeRows/libraryChoice";
 import type { HomeRow } from "@/lib/homeRows/types";
 import { useHomeRowTitle } from "@/lib/sectionTitle";
+import { holdsCollections } from "@/lib/sectionTypes";
 import { LibraryCheckChips } from "./LibraryCheckChips";
 
 /**
@@ -61,7 +61,7 @@ export function HomeLibrariesDialog({
   const gone = nothingLeft
     ? []
     : rows.filter((row) => {
-        if (!row.shown || !takesLibraryChoice(row.sectionType, "home")) return false;
+        if (!row.shown || holdsCollections(row.sectionType)) return false;
         const state = rowLibraryState(row, libraries, ids);
         // A row whose libraries are gone for another reason isn't this setting's doing.
         return !state.showing && state.leftOutOfHome.length > 0;

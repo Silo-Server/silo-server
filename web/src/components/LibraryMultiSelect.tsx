@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ChevronDown } from "lucide-react";
 import { useT, type Translate } from "@/i18n";
+import { toggledLibraryIds } from "@/lib/homeRows/libraryChoice";
 
 interface LibraryOption {
   id: number;
@@ -61,17 +62,6 @@ function formatLibraryFilterSummary(
     count_text: more,
     name: names[0] ?? fallback,
   });
-}
-
-function toggleLibrarySelection(
-  selectedIds: number[],
-  libraryId: number,
-  checked: boolean,
-): number[] {
-  if (checked) {
-    return selectedIds.includes(libraryId) ? selectedIds : [...selectedIds, libraryId];
-  }
-  return selectedIds.filter((id) => id !== libraryId);
 }
 
 export default function LibraryMultiSelect({
@@ -153,7 +143,7 @@ export default function LibraryMultiSelect({
           const handleCheckedChange = (checked: boolean | "indeterminate") => {
             const next = Boolean(checked);
             if (!eligible && next) return;
-            onChange(toggleLibrarySelection(value, library.id, next));
+            onChange(toggledLibraryIds(value, library.id, next));
           };
           return (
             <DropdownMenuCheckboxItem

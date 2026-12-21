@@ -18,7 +18,7 @@ import {
 } from "@/hooks/queries/homeRows/useProfileHomeRowsAdapter";
 import { useUserLibraries } from "@/hooks/queries/libraries";
 import { useProfileSectionSettings } from "@/hooks/queries/sections";
-import { joinNames } from "@/lib/collections/nameList";
+import { libraryNames } from "@/lib/homeRows/libraryChoice";
 import {
   useEffectiveSettings,
   useSetSettingValue,
@@ -318,12 +318,12 @@ export default function HomeScreenSettings() {
       {
         onSuccess: () => {
           setHomeLibrariesOpen(false);
-          const names = (homeLibraries?.libraries ?? [])
-            .filter((library) => excludedIds.includes(library.id))
-            .map((library) => library.name);
+          const leftOut = (homeLibraries?.libraries ?? []).filter((library) =>
+            excludedIds.includes(library.id),
+          );
           toast.success(
-            names.length > 0
-              ? t("web.home.preferences.librariesSaved", { libraries: joinNames(names) })
+            leftOut.length > 0
+              ? t("web.home.preferences.librariesSaved", { libraries: libraryNames(leftOut) })
               : t("web.home.preferences.librariesSavedAll"),
             undo && {
               action: {

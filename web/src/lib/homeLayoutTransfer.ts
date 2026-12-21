@@ -2,7 +2,11 @@ import type { components } from "@/api/v2/schema";
 import { t, type MessageKey } from "@/i18n";
 import type { ProfileSectionBaseline } from "@/lib/homeLayoutBaseline";
 import { collectionRefsOf } from "@/lib/homeRows/collectionList";
-import { libraryChoiceValue, storedLibraryChoice } from "@/lib/homeRows/libraryChoice";
+import {
+  libraryChoiceValue,
+  OLDER_INCLUDE_KEYS,
+  storedLibraryChoice,
+} from "@/lib/homeRows/libraryChoice";
 import { FILTER_SECTION_TYPES } from "@/lib/sectionTypes";
 
 // Home layout export and import: a profile's saved section overrides for the
@@ -392,7 +396,7 @@ function remapConfigLibraries(
   const choice = storedLibraryChoice(config);
   if (choice) {
     // The server reads the choice alone, so the older keys only named libraries it ignores.
-    for (const key of ["filter_library_id", "filter_library_ids", "library_ids"]) delete next[key];
+    for (const key of OLDER_INCLUDE_KEYS) delete next[key];
     const ids = choice.library_ids.map((id) => libraries.get(id)?.id);
     // A library with no match here has nothing to leave out; one to show does.
     if (choice.mode === "only" && ids.includes(undefined)) return null;
@@ -508,9 +512,9 @@ function positiveIds(value: unknown): number[] {
 }
 
 // Whether each library filter in a config names at least one library the
-// profile can open, read the way the server reads it: filter_library_ids
-// together with filter_library_id, else library_ids (or library_choice alone
-// when it has one, where only "only" can name no library here), plus a custom filter's
+// profile can open, read the way the server reads it: library_choice alone when
+// there is one (only "only" names libraries to show), else filter_library_ids
+// together with filter_library_id, else library_ids; plus a custom filter's
 // filter_library and an editorial section's library_id. An empty filter
 // means every library. The server limits a section to the libraries the
 // profile can open, so one reachable library is enough.

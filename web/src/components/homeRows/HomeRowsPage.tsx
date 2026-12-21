@@ -146,10 +146,7 @@ export function HomeRowsPage({
     pageKind: page.kind,
     surface,
     collection,
-    librariesNoted: rowLibraries !== undefined,
-    librariesLeftOut: rowLibraries?.libraries.some(({ id }) =>
-      rowLibraries.homeExcluded.includes(id),
-    ),
+    rowLibraries,
   };
 
   function move(row: HomeRow, to: "top" | "bottom") {

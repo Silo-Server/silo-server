@@ -12,7 +12,7 @@ import { Switch } from "@/components/ui/switch";
 import { useT } from "@/i18n";
 import { optionsFor } from "@/lib/settingsDisplay";
 import { SETTING_DEFINITIONS, SETTING_KEYS } from "@/lib/settingsContract";
-import { joinNames } from "@/lib/collections/nameList";
+import { libraryNames } from "@/lib/homeRows/libraryChoice";
 import type { RowLibraries } from "@/lib/homeRows/types";
 import { nextUpModeLabel } from "./nextUpModeLabel";
 
@@ -105,7 +105,7 @@ export function HomePreferencesCard({
               {leftOut.length > 0 ? (
                 <span className="text-foreground font-medium">
                   {t("web.home.rows.describe.librariesExcept", {
-                    libraries: joinNames(leftOut.map((library) => library.name)),
+                    libraries: libraryNames(leftOut),
                   })}
                 </span>
               ) : (

@@ -1,9 +1,10 @@
 import { useId, useRef } from "react";
 import { RadioCardItem, RadioGroup } from "@/components/ui/radio-group";
 import { useT, type MessageKey } from "@/i18n";
-import { joinNames } from "@/lib/collections/nameList";
 import {
+  LIBRARY_CHOICE_PROBLEM_TEXT,
   libraryChoiceOf,
+  libraryNames,
   rowLibraryState,
   toggledLibraryIds,
   withLibraryChoice,
@@ -72,7 +73,7 @@ export function LibraryChoiceField({
   const state = rowLibraryState({ sectionType, config }, libraries, homeExcluded);
   const leftOut = libraries.filter((library) => homeExcluded.includes(library.id));
   const namesOf = (list: readonly ChoiceLibrary[]) => ({
-    libraries: joinNames(list.map((library) => library.name)),
+    libraries: libraryNames(list),
     count: list.length,
   });
 
@@ -80,10 +81,7 @@ export function LibraryChoiceField({
   let tone = "text-muted-foreground";
   if (problem) {
     tone = "text-destructive";
-    help =
-      problem === "pick-one"
-        ? t("web.home.addRow.libraryChoice.pickOne")
-        : t("web.home.addRow.libraryChoice.allLeftOut");
+    help = t(LIBRARY_CHOICE_PROBLEM_TEXT[problem]);
   } else if (
     !state.showing &&
     libraries.length > 0 &&

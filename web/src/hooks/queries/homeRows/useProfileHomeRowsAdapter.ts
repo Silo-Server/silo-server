@@ -10,11 +10,8 @@ import {
   useHomeCapabilities,
 } from "@/hooks/queries/sections";
 import { useEffectiveSettings } from "@/hooks/queries/settingValues";
-import {
-  homeExcludedLibraryIds,
-  rowLibraryState,
-  takesLibraryChoice,
-} from "@/lib/homeRows/libraryChoice";
+import { homeExcludedLibraryIds, rowLibraryState } from "@/lib/homeRows/libraryChoice";
+import { holdsCollections } from "@/lib/sectionTypes";
 import { SETTING_KEYS } from "@/lib/settingsContract";
 import { pageParam, parsePageParam, samePage } from "@/lib/homeRows/pages";
 import {
@@ -282,7 +279,7 @@ export function useProfileHomeRowsAdapter(): ProfileHomeRowsAdapter {
       // Home has no such row to read while no library of it is left.
       if (
         rowLibraries &&
-        takesLibraryChoice(savedRow.sectionType, page.kind) &&
+        !holdsCollections(savedRow.sectionType) &&
         !rowLibraryState(savedRow, rowLibraries.libraries, rowLibraries.homeExcluded).showing
       )
         return null;

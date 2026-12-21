@@ -3,11 +3,14 @@
 // flat filter_library_ids / filter_library_id keys first and falls back to the
 // query-definition library_ids only when neither flat key is set (see
 // ParseConfigFilters in internal/sections/types.go); these helpers keep the same
-// precedence so the editor shows and writes what the server will use.
+// precedence so the editor shows and writes what the server will use. They do
+// not read a library_choice, which replaces these keys; libraryChoiceOf in
+// lib/homeRows/libraryChoice.ts does.
 
 export const LIBRARY_FILTER_SECTION_TYPES = new Set(["recently_added", "recently_released"]);
 
-function positiveIds(value: unknown): number[] {
+/** The distinct usable library IDs in a config list. */
+export function positiveIds(value: unknown): number[] {
   if (!Array.isArray(value)) return [];
   const ids: number[] = [];
   for (const id of value) {
@@ -42,7 +45,7 @@ export function sectionLibraryFilterIds(config: Record<string, unknown>): number
 // The library a generated row belongs to, read in the backend's order
 // (generated_library_id, then filter_library_id; see
 // parseGeneratedHomeLibraryRecentConfig in internal/sections/generated.go).
-function generatedOwnerId(config: Record<string, unknown>): number | null {
+export function generatedOwnerId(config: Record<string, unknown>): number | null {
   if (typeof config.generated_source !== "string" || config.generated_source === "") return null;
   for (const id of [config.generated_library_id, config.filter_library_id]) {
     if (typeof id === "number" && Number.isInteger(id) && id > 0) return id;

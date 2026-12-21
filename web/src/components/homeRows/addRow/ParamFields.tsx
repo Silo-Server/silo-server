@@ -105,8 +105,8 @@ function PersonalListFields({
   config,
   onChange,
   libraries,
-  ownLibraries,
-}: FieldProps & { libraries: ParamLibrary[]; ownLibraries: boolean }) {
+  librariesElsewhere,
+}: FieldProps & { libraries: ParamLibrary[]; librariesElsewhere: boolean }) {
   const t = useT();
   const id = useId();
   const filterType =
@@ -135,7 +135,7 @@ function PersonalListFields({
           </SelectContent>
         </Select>
       </Field>
-      {ownLibraries ? (
+      {librariesElsewhere ? null : (
         <Field label={t("web.home.addRow.libraries")}>
           <LibraryMultiSelect
             libraries={libraries}
@@ -146,7 +146,7 @@ function PersonalListFields({
             }
           />
         </Field>
-      ) : null}
+      )}
       <Field label={t("web.home.addRow.order")} htmlFor={`${id}-order`}>
         <Select
           value={listOrderValue(config)}
@@ -344,7 +344,11 @@ export function ParamFields({
     case "watchlist":
     case "favorites":
       return (
-        <PersonalListFields {...props} libraries={libraries} ownLibraries={!librariesElsewhere} />
+        <PersonalListFields
+          {...props}
+          libraries={libraries}
+          librariesElsewhere={librariesElsewhere}
+        />
       );
     case "returning_shows":
       return (

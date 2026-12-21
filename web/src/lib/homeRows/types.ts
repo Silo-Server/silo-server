@@ -4,6 +4,7 @@
  * adapter hook, so nothing under components/homeRows reads an account role or
  * an API type.
  */
+import type { ChoiceLibrary } from "./libraryChoice";
 import { t } from "@/i18n";
 import type { CollectionOption } from "@/hooks/queries/useAllUserCollections";
 import type { PeekRequest } from "@/components/calm/usePeekLimiter";
@@ -85,7 +86,7 @@ export interface HomeRowsCapabilities {
 /** What a Home row's library choice is made from. */
 export interface RowLibraries {
   /** The libraries this surface's viewer can open. */
-  libraries: Array<{ id: number; name: string; type?: string }>;
+  libraries: ChoiceLibrary[];
   /** The libraries the profile left out of every Home row; none on the admin surface. */
   homeExcluded: number[];
 }

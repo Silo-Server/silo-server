@@ -3,10 +3,11 @@ import { serverText, t, type MessageKey } from "@/i18n";
 import { collectionKindLabel, collectionKindOf } from "@/lib/collections/types";
 import { formatDecimal } from "@/lib/numberFormat";
 import { homeRowTitle } from "@/lib/sectionTitle";
-import { joinNameParts, joinNames } from "@/lib/collections/nameList";
+import { joinNameParts } from "@/lib/collections/nameList";
+import { holdsCollections } from "@/lib/sectionTypes";
 import { rowKindLabel } from "./catalog";
 import { collectionRefsOf } from "./collectionList";
-import { libraryChoiceOf, rowLibraryState, takesLibraryChoice } from "./libraryChoice";
+import { libraryChoiceOf, libraryNames, rowLibraryState } from "./libraryChoice";
 import type { HomeRow, PageRef, RowLibraries, Surface } from "./types";
 
 /**
@@ -33,10 +34,8 @@ export interface DescribeContext {
    * surface knows it is gone, or undefined when it can't tell (yet).
    */
   collection?: (id: string) => CollectionSummary | null | undefined;
-  /** The list names each row's libraries itself (see `rowLibraryNote`). */
-  librariesNoted?: boolean;
-  /** The profile leaves libraries out of Home, so no row there uses all of them. */
-  librariesLeftOut?: boolean;
+  /** Set when the list names each row's libraries itself (see `rowLibraryNote`). */
+  rowLibraries?: RowLibraries;
 }
 
 /** The plain name of a collection type: Manual, Smart or Synced list. */
@@ -305,14 +304,14 @@ const FIXED_SENTENCES: Record<string, MessageKey> = {
 function describeRecentlyAdded(
   config: Record<string, unknown>,
   onHome: boolean,
-  { librariesNoted, librariesLeftOut }: DescribeContext,
+  { rowLibraries }: DescribeContext,
 ): string {
   if (!onHome) return t("web.home.rows.describe.recentlyAddedLibrary", { scope: scopeOf(config) });
   const { mode, library_ids } = libraryChoiceOf(config);
-  const libraries = library_ids.length;
-  if (mode === "all" && !librariesLeftOut) return t("web.home.rows.describe.recentlyAddedAll");
-  if (librariesNoted || mode !== "only") return t("web.home.rows.describe.recentlyAdded");
-  return t("web.home.rows.describe.recentlyAddedFrom", { count: libraries });
+  const leftOut = rowLibraries?.libraries.some(({ id }) => rowLibraries.homeExcluded.includes(id));
+  if (mode === "all" && !leftOut) return t("web.home.rows.describe.recentlyAddedAll");
+  if (rowLibraries || mode !== "only") return t("web.home.rows.describe.recentlyAdded");
+  return t("web.home.rows.describe.recentlyAddedFrom", { count: library_ids.length });
 }
 
 /**
@@ -476,8 +475,7 @@ export function rowLibraryNote(
   row: HomeRow,
   { libraries, homeExcluded }: RowLibraries,
 ): RowLibraryNote | null {
-  if (!takesLibraryChoice(row.sectionType, "home")) return null;
-  const names = (list: ReadonlyArray<{ name: string }>) => joinNames(list.map((l) => l.name));
+  if (holdsCollections(row.sectionType)) return null;
   const choice = libraryChoiceOf(row.config);
   const state = rowLibraryState(row, libraries, homeExcluded);
   if (!state.showing) {
@@ -486,7 +484,7 @@ export function rowLibraryNote(
       parts: [
         state.leftOutOfHome.length > 0
           ? t("web.home.rows.describe.notShowingLeftOut", {
-              libraries: names(state.leftOutOfHome),
+              libraries: libraryNames(state.leftOutOfHome),
             })
           : t("web.home.rows.describe.notShowingUnavailable"),
       ],
@@ -498,13 +496,15 @@ export function rowLibraryNote(
     const shown = picked.filter((library) => !homeExcluded.includes(library.id));
     return {
       showing: true,
-      parts: [t("web.home.rows.describe.librariesOnly", { libraries: names(shown) })],
+      parts: [t("web.home.rows.describe.librariesOnly", { libraries: libraryNames(shown) })],
     };
   }
   if (picked.length === 0) return null;
   return {
     showing: true,
-    parts: [{ strong: t("web.home.rows.describe.librariesExcept", { libraries: names(picked) }) }],
+    parts: [
+      { strong: t("web.home.rows.describe.librariesExcept", { libraries: libraryNames(picked) }) },
+    ],
   };
 }
 

@@ -3,6 +3,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { homeRow } from "@/lib/homeRows/homeRow.test-support";
 import type { RowDraft } from "@/lib/homeRows/rowDraft";
 import type { HomeRow, HomeRowsAdapter, RowLibraries } from "@/lib/homeRows/types";
 import { AddRowDialog } from "./AddRowDialog";
@@ -16,17 +17,7 @@ const LIBRARIES = [
 const save = vi.fn<(draft: RowDraft) => void>();
 
 function open(row: Partial<HomeRow>, rowLibraries?: RowLibraries) {
-  const edited: HomeRow = {
-    id: "row",
-    title: "Top picks",
-    sectionType: "recently_added",
-    config: {},
-    itemLimit: 20,
-    hero: false,
-    shown: true,
-    own: false,
-    ...row,
-  };
+  const edited = homeRow({ title: "Top picks", ...row });
   const adapter = {
     surface: "profile",
     page: { kind: "home" },
@@ -76,23 +67,19 @@ describe("Edit row's libraries", () => {
     await user.click(libraryBox(/^Movies/));
     expect(saveButton()).toBeDisabled();
 
+    // Nothing ticked yet leaves nothing out.
     await user.click(screen.getByRole("radio", { name: /All except/ }));
+    await user.click(saveButton());
+    expect(save.mock.calls[0]![0].config).toEqual({ library_choice: { mode: "all" } });
+
     for (const { name } of LIBRARIES) await user.click(libraryBox(new RegExp(`^${name}`)));
     expect(saveButton()).toBeDisabled();
 
     await user.click(libraryBox(/^Movies/));
     await user.click(saveButton());
-    expect(save.mock.calls[0]![0].config).toEqual({
+    expect(save.mock.calls[1]![0].config).toEqual({
       library_choice: { mode: "except", library_ids: [2, 3] },
     });
-  });
-
-  it("saves All except with nothing ticked as all libraries", async () => {
-    const user = userEvent.setup();
-    open({ config: { filter_library_ids: [1] } }, { libraries: LIBRARIES, homeExcluded: [] });
-    await user.click(screen.getByRole("radio", { name: /All except/ }));
-    await user.click(saveButton());
-    expect(save.mock.calls[0]![0].config).toEqual({ library_choice: { mode: "all" } });
   });
 
   it("keeps a library left out of Home in the row's choice, and renames without touching it", async () => {

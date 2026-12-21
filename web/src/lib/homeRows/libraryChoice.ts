@@ -3,10 +3,10 @@
  * config's `library_choice` and, when it is there, ignores the older include
  * keys; without it those keys keep working, and read here as "Only these".
  */
-import { sectionLibraryFilterIds } from "@/lib/sectionLibraryFilter";
-import { holdsCollections } from "@/lib/sectionTypes";
-import { libraryKind } from "./bulkCopy";
-import type { PageRef } from "./types";
+import type { MessageKey } from "@/i18n";
+import { joinNames } from "@/lib/collections/nameList";
+import { generatedOwnerId, positiveIds, sectionLibraryFilterIds } from "@/lib/sectionLibraryFilter";
+import { continueScope, libraryKind } from "./bulkCopy";
 
 type Config = Record<string, unknown>;
 
@@ -27,25 +27,19 @@ export interface ChoiceLibrary {
 
 const ALL: LibraryChoice = { mode: "all", library_ids: [] };
 
-/** Every config key that says which libraries a row uses, and which one owns a generated row. */
-const LIBRARY_KEYS = [
-  "library_choice",
+/** The older include keys, which a `library_choice` replaces. */
+export const OLDER_INCLUDE_KEYS = [
   "filter_library_id",
   "filter_library_ids",
   "library_ids",
-  "generated_library_id",
 ] as const;
 
-function libraryIds(value: unknown): number[] {
-  if (!Array.isArray(value)) return [];
-  return [
-    ...new Set(value.filter((id): id is number => Number.isInteger(id) && (id as number) > 0)),
-  ];
-}
+/** Every config key that says which libraries a row uses, and which one owns a generated row. */
+const LIBRARY_KEYS = ["library_choice", ...OLDER_INCLUDE_KEYS, "generated_library_id"] as const;
 
-/** Whether the row's libraries can be chosen: any Home row whose cards are titles. */
-export function takesLibraryChoice(sectionType: string, page: PageRef["kind"]): boolean {
-  return page === "home" && !holdsCollections(sectionType);
+/** The libraries' names as one list. */
+export function libraryNames(libraries: readonly ChoiceLibrary[]): string {
+  return joinNames(libraries.map((library) => library.name));
 }
 
 /** The config's own `library_choice`, or null when it has none it can use. */
@@ -55,7 +49,7 @@ export function storedLibraryChoice(config: Config | undefined): LibraryChoice |
   const { mode, library_ids } = raw as Config;
   if (mode === "all") return ALL;
   if (mode !== "except" && mode !== "only") return null;
-  return { mode, library_ids: libraryIds(library_ids) };
+  return { mode, library_ids: positiveIds(library_ids) };
 }
 
 /** The choice a row has now, from `library_choice` or the older include keys. */
@@ -95,21 +89,13 @@ export function libraryChoiceValue({ mode, library_ids }: LibraryChoice): Config
   return mode === "all" ? { mode } : { mode, library_ids };
 }
 
-/** The library a generated row belongs to, in the server's order. */
-function generatedOwner(config: Config): number | undefined {
-  if (typeof config.generated_source !== "string" || config.generated_source === "") return;
-  return [config.generated_library_id, config.filter_library_id].find(
-    (id): id is number => Number.isInteger(id) && (id as number) > 0,
-  );
-}
-
 /**
  * A draft config with a new choice, which replaces the older include keys. The
  * choice may still be unfinished (no library ticked); a generated row keeps
  * its owner until `settleLibraryChoice`, so an unticked library can come back.
  */
 export function withLibraryChoice(config: Config, choice: LibraryChoice): Config {
-  const owner = generatedOwner(config);
+  const owner = generatedOwnerId(config);
   // An older rule config stores its sort as a string, and the server tells that
   // format by its filter keys, so one stays, empty.
   const olderFormat =
@@ -118,7 +104,7 @@ export function withLibraryChoice(config: Config, choice: LibraryChoice): Config
   return {
     ...withoutLibraryKeys(config),
     ...(olderFormat ? { filter_library_ids: [] } : {}),
-    ...(owner === undefined ? {} : { generated_library_id: owner }),
+    ...(owner === null ? {} : { generated_library_id: owner }),
     library_choice: libraryChoiceValue(choice),
   };
 }
@@ -136,8 +122,8 @@ export function settleLibraryChoice(config: Config, stored?: Config): Config {
     return withLibrariesOf(config, stored);
   }
   const next = withLibraryChoice(config, choice);
-  const owner = generatedOwner(config);
-  return owner !== undefined && !choiceIncludes(choice, owner)
+  const owner = generatedOwnerId(config);
+  return owner !== null && !choiceIncludes(choice, owner)
     ? { ...next, generated_library_id: null }
     : next;
 }
@@ -165,7 +151,7 @@ const SCOPE_KINDS: Record<string, readonly string[]> = {
 const DEDICATED_KINDS = new Set([...Object.values(SCOPE_KINDS).flat(), "podcast"]);
 
 /** What a row's type and config say about the row. */
-export interface RowContent {
+interface RowContent {
   sectionType: string;
   config: Config;
 }
@@ -176,16 +162,8 @@ function rowMediaScope({ sectionType, config }: RowContent): string {
   const filterType = text(config.filter_type);
   const scope = text(config.media_scope);
   switch (sectionType) {
-    case "continue_watching": {
-      const continueType = text(config.continue_type);
-      if (continueType === "listening") return "audiobook";
-      if (continueType === "reading") return "ebook";
-      if (continueType === "") {
-        for (const type of [filterType, scope])
-          if (type === "audiobook" || type === "ebook") return type;
-      }
-      return "video";
-    }
+    case "continue_watching":
+      return continueScope(config);
     case "returning_shows":
       return "series";
     case "trending_discover":
@@ -225,9 +203,7 @@ function mayHold(library: ChoiceLibrary, kinds: readonly string[]): boolean {
 }
 
 /** `showing`, or why a row has nothing to show, with the libraries Home leaves out of it. */
-export type RowLibraryState =
-  | { showing: true }
-  | { showing: false; leftOutOfHome: ChoiceLibrary[] };
+type RowLibraryState = { showing: true } | { showing: false; leftOutOfHome: ChoiceLibrary[] };
 
 /**
  * Whether a row still has a library to show once Home's own left-out libraries
@@ -252,6 +228,11 @@ export function rowLibraryState(
 }
 
 export type LibraryChoiceProblem = "pick-one" | "all-left-out";
+
+export const LIBRARY_CHOICE_PROBLEM_TEXT: Record<LibraryChoiceProblem, MessageKey> = {
+  "pick-one": "web.home.addRow.libraryChoice.pickOne",
+  "all-left-out": "web.home.addRow.libraryChoice.allLeftOut",
+};
 
 /**
  * Why a choice can't be saved. One the user hasn't changed never blocks a
@@ -285,7 +266,7 @@ export function libraryScopeIds(config: Config, libraries: readonly ChoiceLibrar
 /** The library ids in the "Libraries on Home" setting's value. */
 export function homeExcludedLibraryIds(value: unknown): number[] {
   return typeof value === "object" && value !== null
-    ? libraryIds((value as Config).exclude_library_ids)
+    ? positiveIds((value as Config).exclude_library_ids)
     : [];
 }
 

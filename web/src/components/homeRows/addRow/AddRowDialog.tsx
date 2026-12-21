@@ -21,9 +21,9 @@ import { pageLabel as labelOfPage, libraryPagesOf } from "@/lib/homeRows/pages";
 import { collectionIdOf } from "@/lib/homeRows/payloads";
 import { holdsCollections } from "@/lib/sectionTypes";
 import {
+  LIBRARY_CHOICE_PROBLEM_TEXT,
   libraryChoiceProblem,
   settleLibraryChoice,
-  takesLibraryChoice,
 } from "@/lib/homeRows/libraryChoice";
 import {
   canSaveDraft,
@@ -179,10 +179,8 @@ export function AddRowDialog({
     };
   }, [collections, page, adapter.rows, adapter.surface, draft]);
   const rowLibraries =
-    draft && takesLibraryChoice(draft.sectionType, adapter.page.kind)
-      ? adapter.rowLibraries
-      : undefined;
-  // The config the row was opened with, which a library choice changed back returns to.
+    draft && !holdsCollections(draft.sectionType) ? adapter.rowLibraries : undefined;
+  // A library choice changed back to the opened row's keeps that row's stored keys.
   const storedConfig =
     original && draft && original.sectionType === draft.sectionType ? original.config : {};
   const libraryProblem =
@@ -199,13 +197,9 @@ export function AddRowDialog({
     ...draft,
     config: settleLibraryChoice(draft.config, storedConfig),
   };
-  const libraryWait =
-    libraryProblem === "pick-one"
-      ? t("web.home.addRow.libraryChoice.pickOne")
-      : libraryProblem === "all-left-out"
-        ? t("web.home.addRow.libraryChoice.allLeftOut")
-        : null;
-  const previewWait = (draft ? previewWaitText(draft, adapter.surface) : null) ?? libraryWait;
+  const previewWait =
+    (draft ? previewWaitText(draft, adapter.surface) : null) ??
+    (libraryProblem && t(LIBRARY_CHOICE_PROBLEM_TEXT[libraryProblem]));
   // Why the strip shows no titles: this surface has no preview, or the draft can't have one yet.
   let previewOffText = t("web.home.addRow.previewUnavailable");
   if (adapter.surface === "profile")

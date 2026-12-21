@@ -92,13 +92,21 @@ function rowLibraryKind(row: {
   }
   if (row.sectionType === "next_in_series") return "audiobook";
   if (row.sectionType !== "continue_watching") return undefined;
+  const scope = continueScope(config);
+  return scope === "video" ? undefined : scope;
+}
+
+/** What a Continue row holds; an older config without `continue_type` says it in its type filter. */
+export function continueScope(config: Record<string, unknown>): "audiobook" | "ebook" | "video" {
   const lower = (value: unknown) => (typeof value === "string" ? value.trim().toLowerCase() : "");
   const continueType = lower(config.continue_type);
   if (continueType === "listening") return "audiobook";
   if (continueType === "reading") return "ebook";
-  if (continueType !== "") return undefined;
-  const filterType = lower(config.filter_type);
-  return filterType === "audiobook" || filterType === "ebook" ? filterType : undefined;
+  if (continueType === "") {
+    for (const type of [lower(config.filter_type), lower(config.media_scope)])
+      if (type === "audiobook" || type === "ebook") return type;
+  }
+  return "video";
 }
 
 /**

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { describeRow, rowLibraryNote } from "./describe";
+import { homeRow } from "./homeRow.test-support";
 import type { HomeRow } from "./types";
 
 const LIBRARIES = [
@@ -7,16 +8,8 @@ const LIBRARIES = [
   { id: 2, name: "TV Shows", type: "tvshows" },
   { id: 3, name: "Audiobooks", type: "audiobooks" },
 ];
-const row = (config: Record<string, unknown>, sectionType = "recently_added"): HomeRow => ({
-  id: "row",
-  title: "Row",
-  sectionType,
-  config,
-  itemLimit: 20,
-  hero: false,
-  shown: true,
-  own: false,
-});
+const row = (config: Record<string, unknown>, sectionType = "recently_added") =>
+  homeRow({ config, sectionType });
 
 describe("rowLibraryNote for a row limited to a media type", () => {
   // The same cases as the server's TestScopeHomeRows: the two must agree.
@@ -67,12 +60,12 @@ describe("rowLibraryNote for a row limited to a media type", () => {
 
 describe("describeRow on a Home with libraries left out", () => {
   it("doesn't say a row uses all libraries", () => {
-    const context = { pageKind: "home" as const, librariesNoted: true };
-    expect(describeRow(row({}), context)).toEqual([
-      "Newest movies and episodes from all libraries",
-    ]);
-    expect(describeRow(row({}), { ...context, librariesLeftOut: true })).toEqual([
-      "Newest additions",
-    ]);
+    const describeWith = (homeExcluded: number[]) =>
+      describeRow(row({}), {
+        pageKind: "home",
+        rowLibraries: { libraries: LIBRARIES, homeExcluded },
+      });
+    expect(describeWith([])).toEqual(["Newest movies and episodes from all libraries"]);
+    expect(describeWith([2])).toEqual(["Newest additions"]);
   });
 });
