@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -81,6 +82,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/playback/connectionstore"
 	"github.com/Silo-Server/silo-server/internal/playback/planstore"
+	"github.com/Silo-Server/silo-server/internal/playback/remote"
 	"github.com/Silo-Server/silo-server/internal/plugins"
 	"github.com/Silo-Server/silo-server/internal/policy"
 	"github.com/Silo-Server/silo-server/internal/profileavatar"
@@ -3130,6 +3132,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 	}
 	if playbackHandler != nil {
 		v2deps.Playback = playbackHandler
+		if deps.DB != nil && playbackHandler.PlanStoreV3 != nil && os.Getenv("SILO_REMOTE_PLAYBACK") == "1" {
+			v2deps.PlaybackRemote = remote.New(deps.DB, deps.SessionMgr)
+		}
 		if sessionRepo != nil && userRepo != nil {
 			v2deps.PlaybackControlSocket = handlers.NewPlaybackControlSocketV2(playbackHandler, deps.RedisClient, sessionRepo, userRepo, viewerResolver, actingAdmin)
 		}

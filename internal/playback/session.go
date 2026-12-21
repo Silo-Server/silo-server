@@ -412,6 +412,7 @@ type SessionManager struct {
 	maxTranscodes        int
 	limitProvider        SessionLimitProvider
 	admissionDecider     AdmissionDecider
+	sharedAdmission      SharedAdmission
 	activeGrace          time.Duration
 	pausedGrace          time.Duration
 	expireHooks          []func(*Session)
@@ -676,6 +677,18 @@ func (m *SessionManager) StartSessionWithFilesContext(
 		return nil, err
 	}
 
+	session, err := m.startLocal(ctx, userID, profileID, effectiveFileID, requestedFileID, method, transcodeAudio, limits)
+	if err != nil {
+		return nil, err
+	}
+	if err := m.admitShared(ctx, session.ID, method, limits); err != nil {
+		_ = m.StopSession(session.ID)
+		return nil, err
+	}
+	return session, nil
+}
+
+func (m *SessionManager) startLocal(ctx context.Context, userID int, profileID string, effectiveFileID, requestedFileID int, method PlayMethod, transcodeAudio bool, limits SessionLimits) (*Session, error) {
 	for {
 		m.mu.Lock()
 		decider := m.admissionDecider
@@ -1043,6 +1056,10 @@ func (m *SessionManager) CheckReplacementAllowed(ctx context.Context, sessionID 
 			}
 			stillCurrent.replacementPlayMethod = method
 			m.mu.Unlock()
+			if err := m.admitShared(ctx, sessionID, method, limits); err != nil {
+				m.CancelReplacementReservation(sessionID)
+				return err
+			}
 			return nil
 		}
 		decision, err := decider(ctx, AdmissionRequest{UserID: userID, Limits: limits, CurrentActiveStreams: otherStreams, CurrentActiveTranscodes: otherTranscodes, RequestedMethod: method, RequiresVideoTranscode: method == PlayTranscode, RequiresAudioTranscode: transcodeAudio})
@@ -1062,6 +1079,10 @@ func (m *SessionManager) CheckReplacementAllowed(ctx context.Context, sessionID 
 		if countsStable {
 			stillCurrent.replacementPlayMethod = method
 			m.mu.Unlock()
+			if err := m.admitShared(ctx, sessionID, method, limits); err != nil {
+				m.CancelReplacementReservation(sessionID)
+				return err
+			}
 			return nil
 		}
 		m.mu.Unlock()

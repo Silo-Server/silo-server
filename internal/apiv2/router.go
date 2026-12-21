@@ -314,6 +314,7 @@ type Dependencies struct {
 	SubtitleAICancel      SubtitleAICancelService
 	SubtitleAICreate      SubtitleAICreateService
 	Playback              PlaybackService
+	PlaybackRemote        RemotePlaybackService
 	PlaybackMedia         *PlaybackMediaHandlers
 	// Auth is the bearer/API-key gate shared with the v1 router.
 	Auth *apimw.AuthMiddleware

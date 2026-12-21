@@ -1088,6 +1088,9 @@ export const v2Operations = {
   "POST /api/v2/password-resets/lookup": "lookupPasswordResetLink",
   "POST /api/v2/password-resets/{token}/complete": "completePasswordReset",
   "POST /api/v2/playback/bandwidth-probe/results": "reportPlaybackBandwidthProbe",
+  "POST /api/v2/playback/remote/operations": "requestRemotePlayback",
+  "POST /api/v2/playback/remote/responses": "respondRemotePlayback",
+  "POST /api/v2/playback/remote/sync": "syncRemotePlayback",
   "POST /api/v2/playback/route-events": "reportPlaybackRouteEvent",
   "POST /api/v2/playback/sessions/{session_id}/control/ws-ticket":
     "createPlaybackControlSocketTicket",

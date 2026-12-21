@@ -1,0 +1,231 @@
+package remote
+
+import (
+	"context"
+	"errors"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/playback"
+	"github.com/Silo-Server/silo-server/internal/playback/planstore"
+)
+
+// Two API instances race to move the same native session. The recipient
+// must acknowledge only the matching attempt, after the original ends.
+func TestRemoteTransferAcrossReplicasDB(t *testing.T) {
+	ctx := t.Context()
+	pool, user, file, title, start, must := transferFixture(t)
+	attempts := planstore.NewPostgres(pool)
+	left := New(pool, playback.NewSessionManager(1, 1))
+	right := New(pool, playback.NewSessionManager(1, 1))
+	source := Actor{user, "viewer", uuid.NewString()}
+	dest := Actor{user, "viewer", uuid.NewString()}
+	session := start(source, uuid.NewString())
+	playing := SyncRequest{Name: "Office", Platform: "tvos", SessionID: session, ContentID: title, Position: 49, Paused: true}
+	idle := SyncRequest{Name: "Bedroom", Platform: "android_tv"}
+	src, err := left.Sync(ctx, source, playing)
+	must(err)
+	if _, err := left.Sync(ctx, dest, playing); !errors.Is(err, ErrConflict) {
+		t.Fatalf("unrelated login claimed playback: %v", err)
+	}
+	dst, err := right.Sync(ctx, dest, idle)
+	must(err)
+	outsider, err := right.Sync(ctx, Actor{user, "other", uuid.NewString()}, idle)
+	must(err)
+	if len(outsider.Devices) != 1 || len(dst.Devices) != 2 {
+		t.Fatal("profile directory scope")
+	}
+	denied, err := left.Operate(ctx, source, OperationRequest{ID: uuid.NewString(), Action: "add", SourceID: src.SelfID, SessionID: session, TargetIDs: []string{dst.SelfID}})
+	must(err)
+	if len(denied.Operations) != 1 || denied.Operations[0].Reason != "stream_limit_reached" {
+		t.Fatal("add did not quote the full account before inviting the TV")
+	}
+	move := OperationRequest{Action: "move", SourceID: src.SelfID, SessionID: session, TargetIDs: []string{dst.SelfID}}
+	raceMoves(t, source, move, left, right)
+	dst, err = right.Sync(ctx, dest, idle)
+	must(err)
+	if len(dst.Commands) != 1 || dst.Commands[0].Action != "offer" {
+		t.Fatalf("offer: %+v", dst.Commands)
+	}
+	accept := response(dst.Commands[0], "ready")
+	if _, err = left.Respond(ctx, source, accept); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("claimed another device's offer: %v", err)
+	}
+	_, err = left.Respond(ctx, dest, accept)
+	must(err)
+	src, err = right.Sync(ctx, source, playing)
+	must(err)
+	if len(src.Commands) != 1 || src.Commands[0].Action != "yield" {
+		t.Fatalf("yield: %+v", src.Commands)
+	}
+	stop := response(src.Commands[0], "ended")
+	if _, err = left.Respond(ctx, source, stop); !errors.Is(err, ErrConflict) {
+		t.Fatalf("yield while still active: %v", err)
+	}
+	_, _, err = attempts.StopAttempt(ctx, session, uuid.NewString(), nil)
+	must(err)
+	if _, err := right.sessions.StartSessionWithFilesContext(ctx, user, "other", file, file, playback.PlayDirect, false); !errors.Is(err, playback.ErrTooManyStreams) {
+		t.Fatalf("other profile stole a slot during yield: %v", err)
+	}
+	_, err = right.Respond(ctx, source, stop)
+	must(err)
+	dst, err = left.Sync(ctx, dest, idle)
+	must(err)
+	if len(dst.Commands) != 1 || dst.Commands[0].Action != "start" || dst.Commands[0].Position != 49 {
+		t.Fatalf("start: %+v", dst.Commands)
+	}
+	confirm := response(dst.Commands[0], "started")
+	confirm.SessionID = start(dest, uuid.NewString())
+	if _, err = right.Respond(ctx, dest, confirm); !errors.Is(err, ErrConflict) {
+		t.Fatalf("wrong attempt: %v", err)
+	}
+	_, _, err = attempts.StopAttempt(ctx, confirm.SessionID, uuid.NewString(), nil)
+	must(err)
+	request := playback.StartRequestV3{PlaybackAttemptID: dst.Commands[0].PlaybackAttemptID, AllowAlternateVersions: new(false), StartPosition: new(49.0)}
+	if _, err := left.sessions.StartSessionWithFilesContext(WithAttempt(ctx, request, source.LoginID), user, source.ProfileID, file, file, playback.PlayDirect, false); !errors.Is(err, playback.ErrPlaybackNotAllowed) {
+		t.Fatalf("reservation redeemed by wrong device: %v", err)
+	}
+	mounted, err := right.sessions.StartSessionWithFilesContext(WithAttempt(ctx, request, dest.LoginID), user, dest.ProfileID, file, file, playback.PlayDirect, false)
+	must(err)
+	confirm.SessionID = mounted.ID
+	must(attempts.SaveAttempt(ctx, playback.AttemptRecordV3{PlaybackAttemptID: request.PlaybackAttemptID, SessionID: mounted.ID, UserID: user, ProfileID: dest.ProfileID, LoginSessionID: dest.LoginID, RequestedMediaFileID: file, EffectiveMediaFileID: file, CurrentPlanID: "playing", ExpiresAt: time.Now().Add(time.Hour)}))
+	// Losing the first-frame acknowledgement must never start two copies.
+	if _, err := left.Respond(ctx, dest, response(dst.Commands[0], statusFailed)); !errors.Is(err, ErrConflict) {
+		t.Fatalf("restored while destination active: %v", err)
+	}
+	final, err := right.Respond(ctx, dest, confirm)
+	must(err)
+	again, err := left.Respond(ctx, dest, confirm)
+	must(err)
+	if final.Revision != again.Revision || len(again.Commands) > 0 || len(again.Operations) != 0 {
+		t.Fatal("lost acknowledgement was not idempotent or operation leaked")
+	}
+}
+
+// Both managers start with an empty in-memory count. Only the database
+// sees the other replica's startup, before either publishes its lifecycle.
+func TestCapacityBeforeLifecycleDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("requires a migrated PostgreSQL test database")
+	}
+	ctx := t.Context()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	var user int
+	if err := pool.QueryRow(ctx, `INSERT INTO users(username,role) VALUES($1,'user') RETURNING id`, "remote-"+uuid.NewString()).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	deferExec(t, pool, `DELETE FROM users WHERE id=$1`, user)
+	for _, tc := range []struct {
+		streams, encoders int
+		limit             error
+	}{{1, 0, playback.ErrTooManyStreams}, {0, 1, playback.ErrTooManyTranscodes}} {
+		nodes := []*playback.SessionManager{playback.NewSessionManager(tc.streams, tc.encoders), playback.NewSessionManager(tc.streams, tc.encoders)}
+		type start struct {
+			owner   *playback.SessionManager
+			session *playback.Session
+			err     error
+		}
+		results := make(chan start, 2)
+		for _, m := range nodes {
+			New(pool, m)
+			go func() {
+				s, e := m.StartSessionWithFilesContext(ctx, user, uuid.NewString(), 42, 42, playback.PlayTranscode, false)
+				results <- start{m, s, e}
+			}()
+		}
+		first, second := <-results, <-results
+		if first.err != nil {
+			first, second = second, first
+		}
+		if first.err != nil || !errors.Is(second.err, tc.limit) {
+			t.Fatalf("wanted one winner and %v; got %v, %v", tc.limit, first.err, second.err)
+		}
+		if err := first.owner.FinishSession(ctx, first.session.ID); err != nil {
+			t.Fatal(err)
+		}
+		if s, e := second.owner.StartSessionWithFilesContext(ctx, user, "other", 42, 42, playback.PlayTranscode, false); e != nil {
+			t.Fatal(e)
+		} else if err := second.owner.FinishSession(ctx, s.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func deferExec(t *testing.T, pool *pgxpool.Pool, sql string, arg any) {
+	t.Helper()
+	t.Cleanup(func() {
+		if _, err := pool.Exec(context.Background(), sql, arg); err != nil {
+			t.Error(err)
+		}
+	})
+}
+
+func transferFixture(t *testing.T) (*pgxpool.Pool, int, int, string, func(Actor, string) string, func(error)) {
+	t.Helper()
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("requires a migrated PostgreSQL test database")
+	}
+	ctx := t.Context()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	title := "remote-" + uuid.NewString()
+	var user, folder, file int
+	must(pool.QueryRow(ctx, `INSERT INTO users(username,role) VALUES ($1,'user') RETURNING id`, title).Scan(&user))
+	deferExec(t, pool, `DELETE FROM users WHERE id=$1`, user)
+	must(pool.QueryRow(ctx, `INSERT INTO media_folders(type,name) VALUES('movies',$1) RETURNING id`, title).Scan(&folder))
+	deferExec(t, pool, `DELETE FROM media_folders WHERE id=$1`, folder)
+	_, err = pool.Exec(ctx, `INSERT INTO media_items(content_id,type,title) VALUES($1,'movie',$1)`, title)
+	must(err)
+	deferExec(t, pool, `DELETE FROM media_items WHERE content_id=$1`, title)
+	must(pool.QueryRow(ctx, `INSERT INTO media_files(content_id,media_folder_id,file_path) VALUES($1,$2,$3) RETURNING id`, title, folder, "/fixtures/"+title+".mkv").Scan(&file))
+	attempts := planstore.NewPostgres(pool)
+	start := func(actor Actor, id string) string {
+		t.Helper()
+		session := uuid.NewString()
+		must(attempts.SaveAttempt(ctx, playback.AttemptRecordV3{PlaybackAttemptID: id, SessionID: session, UserID: user, ProfileID: actor.ProfileID, LoginSessionID: actor.LoginID, RequestedMediaFileID: file, EffectiveMediaFileID: file, CurrentPlanID: "playing", ExpiresAt: time.Now().Add(time.Hour)}))
+		return session
+	}
+
+	return pool, user, file, title, start, must
+}
+
+func raceMoves(t *testing.T, source Actor, move OperationRequest, left, right *Service) {
+	t.Helper()
+	ctx := t.Context()
+	results := make(chan error, 2)
+	for _, node := range []*Service{left, right} {
+		go func() {
+			req := move
+			req.ID = uuid.NewString()
+			_, err := node.Operate(ctx, source, req)
+			results <- err
+		}()
+	}
+	first, second := <-results, <-results
+	if first != nil {
+		first, second = second, first
+	}
+	if first != nil || !errors.Is(second, ErrConflict) {
+		t.Fatalf("move winners: %v %v", first, second)
+	}
+
+}

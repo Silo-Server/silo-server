@@ -1,0 +1,201 @@
+package remote
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/Silo-Server/silo-server/internal/playback"
+)
+
+type attemptKey struct{}
+type launch struct {
+	id, login string
+	pinned    bool
+}
+
+// WithAttempt lets the selected device redeem its own reservation via the
+// normal v3 planner. No credential or reservation URL passes between devices.
+func WithAttempt(ctx context.Context, req playback.StartRequestV3, login string) context.Context {
+	return context.WithValue(ctx, attemptKey{}, launch{req.PlaybackAttemptID, login, !req.AllowsAlternateVersions() && req.StartPosition != nil && req.ProgressPersistence != playback.ProgressPersistenceClientV3 && req.WatchPartyPreparation == nil})
+}
+
+// Take the account lock only for the short capacity decision, never for a
+// client round trip, an encoder launch or a policy lookup.
+func lockAccount(ctx context.Context, tx pgx.Tx, user int) error {
+	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(1380273487,$1::int)`, user)
+	return err
+}
+
+// Count a session once even while it has a startup lease, a plan and a
+// lifecycle row. A move holds the precise source slot across the stop.
+func used(ctx context.Context, tx pgx.Tx, user int, excludeSession, excludeSlot string) (int, int, error) {
+	var streams, encoders int
+	err := tx.QueryRow(ctx, `
+	WITH occupied AS (
+	  SELECT coalesce(c.session_id,c.source_session_id,c.slot_id) id,c.transcode encoder,true stream
+	  FROM playback_remote_capacity c
+	  LEFT JOIN playback_v3_attempts a ON a.session_id=c.session_id
+	  LEFT JOIN playback_session_lifecycle l ON l.session_id=c.session_id
+	  WHERE c.user_id=$1 AND c.expires_at>now() AND c.slot_id IS DISTINCT FROM NULLIF($3,'')::uuid
+	  AND a.stopped_at IS NULL AND l.state IS DISTINCT FROM 'stopped'
+	  UNION ALL
+	  SELECT l.session_id,coalesce(a.frozen_recipe->>'play_method',l.start_facts->>'play_method')='transcode',
+	     CASE WHEN l.state='paused' THEN greatest(l.activity_at,l.updated_at,a.updated_at)>now()-$4::interval ELSE true END
+	  FROM playback_session_lifecycle l LEFT JOIN playback_v3_attempts a ON a.session_id=l.session_id
+	  WHERE l.user_id=$1 AND l.state<>'stopped' AND a.stopped_at IS NULL
+	  UNION ALL
+	  SELECT a.session_id,a.frozen_recipe->>'play_method'='transcode',true
+	  FROM playback_v3_attempts a
+	  WHERE a.user_id=$1 AND a.session_id IS NOT NULL AND a.stopped_at IS NULL AND a.expires_at>now()
+	  AND a.updated_at>now()-$5::interval
+	  AND NOT EXISTS(SELECT FROM playback_session_lifecycle l WHERE l.session_id=a.session_id)
+	), slots AS (
+	  SELECT id,bool_or(encoder) encoder,bool_or(stream) stream FROM occupied
+	  WHERE id IS DISTINCT FROM NULLIF($2,'')::uuid GROUP BY id
+	)
+	SELECT count(*) FILTER(WHERE stream),count(*) FILTER(WHERE encoder) FROM slots`,
+		user, excludeSession, excludeSlot, playback.PausedStreamSlotGrace, playback.StartupSessionGrace).Scan(&streams, &encoders)
+	return streams, encoders, err
+}
+
+func (s *Service) admit(ctx context.Context, session playback.Session, limits playback.SessionLimits) error {
+	intent, _ := ctx.Value(attemptKey{}).(launch)
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if err := lockAccount(ctx, tx, session.UserID); err != nil {
+			return err
+		}
+		var slot string
+		if intent.id != "" {
+			var allowed bool
+			err := tx.QueryRow(ctx, `SELECT slot_id::text,user_id=$2 AND profile_id=$3 AND login_id=$4 AND file_id=$5 AND expires_at>clock_timestamp() AND session_id IS NULL
+				FROM playback_remote_capacity WHERE attempt_id=$1 FOR UPDATE`, intent.id, session.UserID, session.ProfileID, intent.login, session.MediaFileID).Scan(&slot, &allowed)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+			if slot != "" && (!allowed || !intent.pinned) {
+				return playback.ErrPlaybackNotAllowed
+			}
+		}
+		transcode := session.PlayMethod == playback.PlayTranscode
+		if limits.MaxStreams > 0 || limits.MaxTranscodes > 0 && transcode {
+			streams, encoders, err := used(ctx, tx, session.UserID, session.ID, slot)
+			if err != nil {
+				return err
+			}
+			if limits.MaxStreams > 0 && streams >= limits.MaxStreams {
+				return playback.ErrTooManyStreams
+			}
+			if transcode && limits.MaxTranscodes > 0 && encoders >= limits.MaxTranscodes {
+				return playback.ErrTooManyTranscodes
+			}
+		}
+		if slot != "" {
+			_, err := tx.Exec(ctx, `UPDATE playback_remote_capacity SET session_id=$2,transcode=$3,expires_at=now()+$4::interval WHERE slot_id=$1`, slot, session.ID, transcode, playback.StartupSessionGrace)
+			return err
+		}
+		if limits.MaxStreams <= 0 && limits.MaxTranscodes <= 0 {
+			return nil
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO playback_remote_capacity(user_id,profile_id,slot_id,session_id,transcode,expires_at)
+			VALUES($1,$2,$3,$3,$4,now()+$5::interval)
+			ON CONFLICT(session_id) DO UPDATE SET transcode=excluded.transcode,expires_at=excluded.expires_at`, session.UserID, session.ProfileID, session.ID, transcode, playback.StartupSessionGrace)
+		return err
+	})
+}
+
+func (s *Service) release(ctx context.Context, session *playback.Session) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	_, _ = s.db.Exec(ctx, `DELETE FROM playback_remote_capacity WHERE session_id=$1 AND operation_id IS NULL`, session.ID)
+}
+
+// Reserve the full set before publishing any start. A yield temporarily
+// owns the original session's slot. Transfer that hold to the issued start
+// or restore command in the same transaction that removes the old command.
+func (r *room) reserve(ctx context.Context, tx pgx.Tx, a Actor) error {
+	if err := lockAccount(ctx, tx, a.UserID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM playback_remote_capacity WHERE user_id=$1 AND expires_at<now()-interval '1 day'`, a.UserID); err != nil {
+		return err
+	}
+	var ids []string
+	for _, op := range r.Operations {
+		for _, cmd := range op.Commands {
+			if cmd.Action == commandYield || cmd.PlaybackAttemptID != "" {
+				ids = append(ids, cmd.ID)
+			}
+		}
+	}
+	if _, err := tx.Exec(ctx, `UPDATE playback_remote_capacity SET expires_at=now()
+	WHERE user_id=$1 AND profile_id=$2 AND operation_id IS NOT NULL AND session_id IS NULL AND expires_at>now()
+	AND NOT (slot_id=ANY(coalesce($3::text[],'{}')::uuid[]))`, a.UserID, a.ProfileID, ids); err != nil {
+		return err
+	}
+	for _, op := range r.Operations {
+		if op.State.Status != statusPending || op.Stage != commandYield && op.Stage != commandStart && op.Stage != commandRestore {
+			continue
+		}
+		for id, cmd := range op.Commands {
+			d := r.Devices[id]
+			if d == nil {
+				continue
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO playback_remote_capacity(user_id,profile_id,slot_id,operation_id,source_session_id,login_id,file_id,attempt_id,expires_at)
+			 VALUES($1,$2,$3,$4,NULLIF($5,'')::uuid,$6,$7::text::bigint,NULLIF($8,''),$9)
+			 ON CONFLICT(slot_id) DO NOTHING`, a.UserID, a.ProfileID, cmd.ID, cmd.OperationID, cmd.SessionID, d.Login, cmd.FileID, cmd.PlaybackAttemptID, time.UnixMilli(cmd.ExpiresAtMS)); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// Check the selected set before inviting any device and again on the last
+// acceptance. reserve runs under this same transaction and account lock.
+func (op *operation) preflight(ctx context.Context, tx pgx.Tx, user int, limits playback.SessionLimits, now int64) error {
+	if limits.MaxStreams <= 0 {
+		return nil
+	}
+	if err := lockAccount(ctx, tx, user); err != nil {
+		return err
+	}
+	exclude := ""
+	if op.Request.Action == actionMove {
+		exclude = op.Request.SessionID
+	}
+	streams, _, err := used(ctx, tx, user, exclude, "")
+	if err != nil {
+		return err
+	}
+	if streams+len(op.Request.TargetIDs) > limits.MaxStreams {
+		op.finish("stream_limit_reached", now)
+	}
+	return nil
+}
+
+// A lost acknowledgement is not a failed start. Serialize with admission
+// so either the attempt is still unclaimed and can be withdrawn, or the
+// receiving player has to stop it before another screen may resume.
+func canAbandon(ctx context.Context, tx pgx.Tx, a Actor, cmd RemoteCommand) error {
+	if err := lockAccount(ctx, tx, a.UserID); err != nil {
+		return err
+	}
+	var busy bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS (
+	SELECT FROM playback_remote_capacity c
+	LEFT JOIN playback_v3_attempts p ON p.playback_attempt_id=c.attempt_id
+	WHERE c.attempt_id=$1 AND c.user_id=$2 AND c.profile_id=$3
+	AND c.session_id IS NOT NULL AND p.stopped_at IS NULL
+	AND (p.playback_attempt_id IS NULL OR p.session_id IS NOT NULL))`, cmd.PlaybackAttemptID, a.UserID, a.ProfileID).Scan(&busy)
+	if err != nil {
+		return err
+	}
+	if busy {
+		return ErrConflict
+	}
+	return nil
+}

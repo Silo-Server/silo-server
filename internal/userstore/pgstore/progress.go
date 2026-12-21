@@ -85,10 +85,16 @@ func (s *PostgresUserStore) WriteSequencedPlaybackProgress(
 	defer func() { _ = tx.Rollback(ctx) }()
 	var current bool
 	err = tx.QueryRow(ctx, `
-		SELECT TRUE FROM playback_v3_attempts
+		SELECT TRUE FROM playback_v3_attempts a
 		WHERE session_id = $1::uuid AND last_sequence = $2 AND user_id = $3 AND profile_id = $4
-		  AND stopped_at IS NULL AND expires_at > NOW()
-		FOR UPDATE`, sample.SessionID, sample.Sequence, s.userID, profileID).Scan(&current)
+		  AND (($5::text = '' AND stopped_at IS NULL) OR ($5 <> '' AND stop_id::text = $5))
+		  AND expires_at > NOW()
+		  AND NOT EXISTS (
+		    SELECT FROM playback_remote_history h
+		    WHERE h.user_id=a.user_id AND h.profile_id=a.profile_id AND h.playback_attempt_id=a.playback_attempt_id
+		      AND (h.role NOT IN ('writer','yield','finishing') OR h.writer_since > $6::timestamptz)
+		  )
+		FOR UPDATE`, sample.SessionID, sample.Sequence, s.userID, profileID, sample.StopID, sample.AcceptedAt).Scan(&current)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, false, nil
 	}

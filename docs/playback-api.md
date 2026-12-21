@@ -12,6 +12,9 @@ unavailable store is `503`.
 | Operation | Method and path | Success |
 | --- | --- | --- |
 | `getPlaybackCapabilities` | GET `/api/v2/playback/capabilities` | 200 capability state |
+| `syncRemotePlayback` | POST `/api/v2/playback/remote/sync` | 200 device snapshot |
+| `requestRemotePlayback` | POST `/api/v2/playback/remote/operations` | 200 operation snapshot |
+| `respondRemotePlayback` | POST `/api/v2/playback/remote/responses` | 200 acknowledgement snapshot |
 | `startPlayback` | POST `/api/v2/playback/start` | 201 v3 decision |
 | `updatePlaybackProgress` | POST `/api/v2/playback/{session_id}/progress` | 200 mutation receipt |
 | `stopPlayback` | DELETE `/api/v2/playback/{session_id}` | 200 mutation receipt |
@@ -58,6 +61,89 @@ membership, command-aware readiness, and ready/buffering/syncing member status.
 `deliveries` lists `original_http`, `server_remux_progressive`,
 `server_remux_hls` and, when transcoding is enabled, `server_transcode_hls`.
 `revision` is a digest of the rest.
+
+## Remote devices
+
+A server with Remote enabled advertises `remote_devices_v1`,
+`playback_move_v1` and `playback_group_v1` in the playback capability
+response for eligible viewers. Check for these features before polling. The
+existing local Remote protocol still controls a single TV independently.
+The server feature defaults to off. Set `SILO_REMOTE_PLAYBACK=1` on every
+API node together after applying the migrations. Mixing admission policies
+across nodes can admit competing starts.
+
+The directory belongs to one signed in account and one verified profile.
+Each device uses its own ordinary login, bearer credential and profile
+headers. API keys, impersonation, temporary playback sessions, sessions
+opened by another app, and demo visitors cannot participate. A controller
+does not consume a stream. Only native online movie and episode attempts
+with a server resume timeline can move. Keep Watch Party, offline playback,
+and multipart timelines out of this directory.
+
+### Presence and delivery
+
+Send `name`, `platform` and, while playing, `session_id` and the current
+original file position in seconds to `syncRemotePlayback`. Include the pause
+state and chosen track identities, including `subtitles_off` for an explicit
+choice. The server checks the login and resolves the content and file from
+the active v3 session. Omit playback fields while idle.
+
+The snapshot contains `self_id`, `revision`, `server_ms`, live devices,
+saved groups, the caller's operations and commands addressed to this login.
+A device ID is opaque and specific to this profile. Never send playback
+URLs, bearer tokens or login IDs between devices. A saved group remembers
+device IDs across temporary absences. A device disappears from the live
+list after 45 seconds without a report.
+
+In the foreground send the last revision with `wait_ms` up to 15000.
+Interrupt the wait to report a player change. Refresh after an operation or
+response, ignore older snapshots and stop polling on sign out or profile
+change. Use bounded backoff on transport errors. The server only exposes
+committed revisions and uses the database clock for deadlines.
+
+### Moving and sharing playback
+
+Send a fresh UUID in `id` to `requestRemotePlayback`. Include the selected
+`source_id` and its current `session_id`. Retry the same request body on a
+lost reply. A 200 response can still mean pending. Follow the matching
+operation to completion or failure. A 409 means the selection changed or
+an ID was reused with different inputs. Refresh on 404 or 409.
+
+| Action | Inputs and effect |
+| --- | --- |
+| `move` | One idle target. The source yields only after the target accepts. |
+| `add` | One or more idle targets. The current player continues. Each new player needs a stream and any encoder its own plan requires. |
+| `play`, `pause`, `seek` | Apply to the current group. Seek requires an absolute position, including zero. |
+| `remove`, `only` | Name one participant to remove or keep. |
+| `stop_all` | Stop every participant. Closing a controller does not stop playback. |
+| `save_group`, `delete_group` | Save a name with `target_ids`, update by `group_id`, or delete by `group_id`. These actions need no player. |
+
+A receiving device answers `respondRemotePlayback` with the exact
+`command_id` and result. Deduplicate commands through reconnects. Check
+`expires_at_ms` and the mounted session before acting. Retries must carry
+the same response. Only the receiver can acknowledge its commands.
+
+1. For an `offer`, check eligibility. A phone needs consent unless its
+   viewer explicitly requested the pull. Report `ready` or `declined`.
+2. On `yield` or `stop`, close the matching player with the normal v3 stop
+   and its final sample. Wait for the durable stop before reporting `ended`.
+3. On `start` or `restore`, use the command's new `playback_attempt_id`,
+   exact file, `allow_alternate_versions=false`, explicit start position,
+   pause and track choices. Report `started` only after presenting the
+   matching player. Stop any failed attempt before reporting `failed`.
+   A confirmed failed move can restore the original screen with a fresh
+   attempt. A missing acknowledgement alone never starts another copy.
+4. Apply shared transport commands at `execute_at_ms` and report `applied`.
+   Followers use the leader's projected file position to correct drift.
+   Each output keeps its own playback and admin lifecycle. The leader
+   writes profile progress and the final stop closes the shared history.
+
+Offers expire after 30 seconds. Starts and restores get 90 seconds. Other
+commands expire after 15 seconds. The account stream check runs before
+inviting and again before publishing starts. A failed capacity check
+reports `stream_limit_reached`. A device can still fail during planning
+or presentation. An operation that starts only some selected screens
+reports failure. Use the resulting roster to see which screens are playing.
 
 ## Bandwidth probe
 

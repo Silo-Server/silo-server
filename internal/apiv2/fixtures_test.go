@@ -1821,6 +1821,7 @@ func fixtureCases() []fixtureCase {
 	cases = append(cases, adminSubtitleJobFixtureCases()...)
 	cases = append(cases, unavailableEpisodesFixtureCases()...)
 	cases = append(cases, adminInsightsProblemsPageFixtureCases()...)
+	cases = append(cases, remotePlaybackFixtureCases()...)
 	return cases
 }
 
@@ -2403,6 +2404,7 @@ func fixtureDeps() Dependencies {
 	deps.SubtitleAICancel = &fakeSubtitleAICancel{}
 	deps.SubtitleAICreate = &fakeSubtitleAICreate{}
 	deps.Playback = fixturePlayback()
+	deps.PlaybackRemote = &remoteFixture{}
 	deps.RequestLifecycle = &fakeLifecycle{}
 	deps.WatchProviders = &fakeWatchLifecycle{}
 	catalog := &fakeCatalog{}

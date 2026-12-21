@@ -14,6 +14,9 @@ type PlaybackSample struct {
 	SessionID  string
 	Sequence   int64
 	AcceptedAt time.Time
+	// StopID allows the winning stop to save a remote transfer checkpoint.
+	// Ordinary heartbeats cannot write after the attempt has stopped.
+	StopID string
 }
 
 // SequencedPlaybackProgressWriter commits an ordered heartbeat and its file

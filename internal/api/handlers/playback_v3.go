@@ -42,6 +42,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/nodesource"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/playback/connectionstore"
+	"github.com/Silo-Server/silo-server/internal/playback/remote"
 	"github.com/Silo-Server/silo-server/internal/settingsresolve"
 	"github.com/Silo-Server/silo-server/internal/streamlocation"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
@@ -2835,6 +2836,7 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 	if intent.partyRevision != 0 {
 		ctx = playback.WithPartyPreparation(ctx)
 	}
+	ctx = remote.WithAttempt(ctx, req, apimw.LoginSessionID(r.Context()))
 	session, err := h.sessionMgr.StartSessionWithFilesContext(ctx, userID, profileID, effectiveFile.ID, requestedFile.ID, result.PlayMethod, result.TranscodeAudio)
 	if err != nil {
 		return playback.DecisionResponseV3{}, sessionStartErrorV3(err)
@@ -3122,6 +3124,10 @@ func (h *PlaybackHandler) submitPlaybackStart(ctx context.Context, task playback
 	}
 	targetID := playbackProgressTarget(&task.file)
 	if targetID == "" {
+		return
+	}
+	owner, err := h.playbackHistory(ctx, &task.session)
+	if err != nil || !owner.Writer || (owner.ViewingID != "" && owner.ViewingID != task.session.ID) {
 		return
 	}
 	event := h.scrobbleEventForSession(ctx, &task.session, targetID, float64(task.file.Duration), task.session.Position)

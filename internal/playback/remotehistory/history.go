@@ -1,0 +1,133 @@
+// Package remotehistory keeps one profile history for native attempts
+// participating in the same viewing. Each attempt keeps its own lifecycle.
+package remotehistory
+
+import (
+	"context"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+type Output struct {
+	SessionID string
+	Writer    bool
+	Yielding  bool
+	Finishing bool
+}
+
+type Start struct {
+	AttemptID       string
+	SourceSessionID string
+}
+
+// Sync runs under the remote profile lock before publishing new commands.
+// Reserve the destination before the first frame. A v3 start may send a
+// heartbeat, fail, or be stopped before the controller hears back.
+func Sync(ctx context.Context, tx pgx.Tx, userID int, profileID string, outputs []Output, starts []Start) error {
+	var sessions, roles, sources, attempts, parents []string
+	for _, out := range outputs {
+		if out.SessionID == "" {
+			continue
+		}
+		sessions = append(sessions, out.SessionID)
+		role := "follower"
+		switch {
+		case out.Yielding:
+			role = "yield"
+			sources = append(sources, out.SessionID)
+		case out.Writer && out.Finishing:
+			role = "finishing"
+		case out.Writer:
+			role = "writer"
+		}
+		roles = append(roles, role)
+	}
+	for _, start := range starts {
+		sources = append(sources, start.SourceSessionID)
+		attempts = append(attempts, start.AttemptID)
+		parents = append(parents, start.SourceSessionID)
+	}
+	if len(sources) > 0 {
+		// A move may follow an earlier promotion or restoration. Never change
+		// the existing viewing ID to an intermediate player's session ID.
+		_, err := tx.Exec(ctx, `
+            INSERT INTO playback_remote_history (user_id,profile_id,playback_attempt_id,viewing_id,role)
+            SELECT user_id,profile_id,playback_attempt_id,session_id,'writer'
+            FROM playback_v3_attempts
+            WHERE user_id=$1 AND profile_id=$2 AND session_id=ANY($3::text[]::uuid[])
+            ON CONFLICT DO NOTHING`, userID, profileID, sources)
+		if err != nil {
+			return err
+		}
+	}
+	if len(starts) > 0 {
+		_, err := tx.Exec(ctx, `
+            INSERT INTO playback_remote_history (user_id,profile_id,playback_attempt_id,viewing_id,role)
+            SELECT h.user_id,h.profile_id,p.target,h.viewing_id,'waiting'
+            FROM unnest($3::text[], $4::text[]) AS p(target,source)
+            JOIN playback_v3_attempts a ON a.session_id=p.source::uuid
+            JOIN playback_remote_history h USING (user_id, profile_id, playback_attempt_id)
+            WHERE h.user_id=$1 AND h.profile_id=$2
+            ON CONFLICT DO NOTHING`, userID, profileID, attempts, parents)
+		if err != nil {
+			return err
+		}
+	}
+	// A closed follower remains fenced even if its stop is replayed on
+	// another server. A promoted follower may only submit new samples.
+	_, err := tx.Exec(ctx, `
+        WITH active AS (
+            SELECT id::uuid, role FROM unnest($3::text[], $4::text[]) AS outputs(id,role)
+        ), members AS (
+            SELECT h.playback_attempt_id,h.viewing_id,h.role,
+                   active.role AS wanted,a.stopped_at
+            FROM playback_remote_history h
+            LEFT JOIN playback_v3_attempts a USING (user_id,profile_id,playback_attempt_id)
+            LEFT JOIN active ON active.id=a.session_id
+            WHERE h.user_id=$1 AND h.profile_id=$2 AND h.role NOT IN ('retired','yielded')
+        ), changes AS (
+            SELECT m.playback_attempt_id,
+                CASE
+                    WHEN m.role='finishing' AND m.stopped_at IS NOT NULL THEN m.role
+                    -- While Stop Everywhere drains, roster leadership may
+                    -- rotate. The original leader still owns the last sample.
+                    WHEN m.role='follower' AND m.wanted='finishing' THEN m.role
+                    WHEN m.wanted IS NOT NULL THEN m.wanted
+                    WHEN m.role='yield' THEN 'yielded'
+                    WHEN m.role='waiting' AND m.playback_attempt_id=ANY($5::text[]) THEN m.role
+                    WHEN m.role IN ('waiting','follower') THEN 'retired'
+                    WHEN EXISTS (SELECT FROM members next WHERE next.viewing_id=m.viewing_id
+                                AND next.wanted IN ('writer','yield','finishing')) THEN 'retired'
+                    ELSE m.role
+                END AS role
+            FROM members m
+        )
+        UPDATE playback_remote_history h SET role=c.role,updated_at=clock_timestamp(),
+            writer_since=CASE WHEN h.role IN ('waiting','follower') AND c.role IN ('writer','yield','finishing')
+                              THEN clock_timestamp() ELSE h.writer_since END
+        FROM changes c WHERE h.user_id=$1 AND h.profile_id=$2
+          AND h.playback_attempt_id=c.playback_attempt_id AND h.role<>c.role`, userID, profileID, sessions, roles, attempts)
+	if err != nil {
+		return err
+	}
+	// Entries for a failed start may never have an attempt to cascade from.
+	_, err = tx.Exec(ctx, `
+        DELETE FROM playback_remote_history h WHERE h.user_id=$1 AND h.profile_id=$2
+          AND updated_at < now()-interval '1 day'
+          AND NOT EXISTS(SELECT FROM playback_v3_attempts a WHERE a.playback_attempt_id=h.playback_attempt_id)`, userID, profileID)
+	return err
+}
+
+// Policy is read at the point of delivery, including on a different replica
+// or after a worker restart. An empty ViewingID means ordinary playback.
+type Policy struct {
+	ViewingID   string
+	Writer      bool
+	Checkpoint  bool
+	WriterSince time.Time
+}
+
+func (p Policy) Accepts(at time.Time) bool {
+	return p.Writer && !at.Before(p.WriterSince)
+}
