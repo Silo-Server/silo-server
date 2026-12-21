@@ -235,7 +235,7 @@ type PutOptions struct {
 	CacheControl string
 	// Concurrency is how many parts a streaming upload sends at once; zero
 	// or one sends them one at a time. An upload of a body that cannot seek
-	// holds up to Concurrency+2 parts in memory, so set it only for a
+	// holds up to max(1, Concurrency)+2 parts in memory, so set it only for a
 	// trusted stream whose caller has sized its parts. PutObject ignores it.
 	Concurrency int
 }

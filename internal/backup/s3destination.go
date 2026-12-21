@@ -71,8 +71,9 @@ const unknownSizePartSize = 64 << 20
 // uploadMemory bounds the part buffers of one backup upload.
 const uploadMemory = 256 << 20
 
-// maxUploadConcurrency leaves most of s3client's 16 connections per endpoint
-// to other traffic, such as artwork on the same store.
+// maxUploadConcurrency leaves half of s3client's 16 connections per endpoint
+// to other traffic, such as artwork or a backup's own blob reads on the same
+// store.
 const maxUploadConcurrency = 8
 
 // uploadConcurrency is how many parts of partSize bytes a backup upload

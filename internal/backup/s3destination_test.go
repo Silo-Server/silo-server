@@ -388,10 +388,16 @@ func TestBucketUploadsSendPartsInParallel(t *testing.T) {
 		for _, sized := range []bool{true, false} {
 			t.Run(fmt.Sprintf("%s/sized=%v", name, sized), func(t *testing.T) {
 				srv := s3test.New(t, testBucket)
-				srv.DelayParts(50 * time.Millisecond)
 				dest := open(srv)
 				if sized {
+					// Each part waits for a second one, so a parallel upload
+					// shows two in flight however slow the runner is.
+					srv.HoldParts(2, 5*time.Second)
 					dest = dest.(partSizer).withPartSize(defaultPartSize)
+				} else {
+					// A sequential upload never has two in flight; the delay
+					// gives a parallel one the chance to.
+					srv.DelayParts(50 * time.Millisecond)
 				}
 				data := bytes.Repeat([]byte{7}, 6*defaultPartSize)
 				// A backup's body is a stream (target.put), which the uploader

@@ -44,6 +44,11 @@ type Server struct {
 	// once (see MaxPartsInFlight).
 	partsInFlight    int
 	maxPartsInFlight int
+	// holdFor, when set, holds each part upload until holdFor of them are
+	// in flight at once (closing peersArrived) or holdTimeout passes.
+	holdFor      int
+	holdTimeout  time.Duration
+	peersArrived chan struct{}
 	// listRequests counts ListObjectsV2 requests.
 	listRequests atomic.Int64
 	// getRequests and headRequests count object reads; bodyBytesSent counts
@@ -146,6 +151,17 @@ func (s *Server) DelayParts(d time.Duration) {
 	s.mu.Unlock()
 }
 
+// HoldParts holds every multipart part upload until n part uploads are in
+// flight at once, or for at most timeout. An uploader that sends parts in
+// parallel reaches n however slowly its requests arrive; one that sends them
+// one at a time waits out the timeout on every part.
+func (s *Server) HoldParts(n int, timeout time.Duration) {
+	s.mu.Lock()
+	s.holdFor, s.holdTimeout = n, timeout
+	s.peersArrived = make(chan struct{})
+	s.mu.Unlock()
+}
+
 // MaxPartsInFlight is the most part uploads served at the same time.
 func (s *Server) MaxPartsInFlight() int {
 	s.mu.Lock()
@@ -232,8 +248,22 @@ func (s *Server) multipart(w http.ResponseWriter, r *http.Request, bucketName, k
 		s.partsInFlight++
 		s.maxPartsInFlight = max(s.maxPartsInFlight, s.partsInFlight)
 		delay := s.partDelay
+		hold, holdTimeout, peers := s.holdFor, s.holdTimeout, s.peersArrived
+		if hold > 0 && s.partsInFlight >= hold {
+			select {
+			case <-peers:
+			default:
+				close(peers)
+			}
+		}
 		s.mu.Unlock()
 		time.Sleep(delay)
+		if hold > 0 {
+			select {
+			case <-peers:
+			case <-time.After(holdTimeout):
+			}
+		}
 		s.mu.Lock()
 		s.partsInFlight--
 		u := s.uploads[id]
