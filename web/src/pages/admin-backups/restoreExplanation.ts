@@ -83,10 +83,12 @@ export function reportExplanation(item: RestoreReportItem): string[] {
   const settings = item.settings ?? [];
   if (settings.length === 0 || !knowsStatuses(settings)) {
     // Another kind of item, a page left out because it changed, an older report, or a status
-    // this build doesn't know: the server's own text, unless it only repeats the reason.
+    // this build doesn't know: the server's own text. For the changed page it adds nothing to the reason.
     return [
       item.outcome === "left_out" && item.reason ? t(REASON_SENTENCES[item.reason]) : "",
-      item.reason === "changed_since_preview" ? "" : (item.message ?? ""),
+      item.section === "settings" && item.reason === "changed_since_preview"
+        ? ""
+        : (item.message ?? ""),
       ...item.notes,
     ].filter(Boolean);
   }

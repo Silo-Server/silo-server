@@ -20110,7 +20110,7 @@
   "web.admin.backups.restore.run.clearedKeys": [
     {
       "type": 0,
-      "value": "\u200F\u202EA service's address changed and the backup has no credentials this server can use for it, so these were cleared or turned off until they're entered again: \u202C"
+      "value": "\u200F\u202EA service's address changed and the backup is missing credentials this server can use for it, so these were cleared or turned off until they're entered again: \u202C"
     },
     {
       "type": 1,

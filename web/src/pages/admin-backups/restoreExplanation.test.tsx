@@ -164,6 +164,18 @@ describe("a settings page in the report", () => {
     expect(screen.queryByText(SERVER_TEXT)).toBeNull();
   });
 
+  it("keeps what the server says changed about an account", () => {
+    showReport({
+      section: "users",
+      kind: "account",
+      outcome: "left_out",
+      reason: "changed_since_preview",
+      notes: [],
+    });
+    screen.getByText(/^This server changed after the preview/);
+    screen.getByText(SERVER_TEXT);
+  });
+
   it("keeps the server's text of an older report, which has no setting outcomes", () => {
     showReport({});
     screen.getByText(SERVER_TEXT);
