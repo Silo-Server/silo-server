@@ -2076,7 +2076,8 @@ func newChiRouter(deps Dependencies) chi.Router {
 			privateStore = api
 		}
 		catalogSeedService := catalogseed.NewService(deps.DB, deps.PersonRepo, recommendations.NewRepo(deps.DB)).
-			WithLibraryCreated(sections.NewRepository(deps.DB).SeedNewLibrarySections)
+			WithLibraryCreated(sections.NewRepository(deps.DB).SeedNewLibrarySections).
+			WithRealtimeHub(deps.RealtimeHub)
 		if deps.Config != nil {
 			catalogSeedService.WithEmbeddingModel(deps.Config.Recommendations.EmbeddingModel)
 		}

@@ -139,6 +139,7 @@
 ./internal/catalog TestSeasonEpisodeLockedFieldsSurviveUpsertsDB
 ./internal/catalog TestSeasonEpisodeEditsKeepTitleDetailsDB
 ./internal/catalogseed TestSeedCarriesSeasonEpisodeLocksDB
+./internal/catalogseed TestOverwriteImportPublishesLibraryEnabledChangesDB
 ./internal/catalogseed TestImportedEpisodesAreVisibleAndMatchedDB
 ./internal/catalogseed TestImportSkipsProviderIDTakenConcurrentlyDB
 ./internal/metadata TestIdentify_SeasonEpisodeLocksFollowTheShow
@@ -2247,6 +2248,7 @@
 ./internal/api/handlers TestLibraryEnabledTogglePublishesCatalogLibraryChangedDB
 ./internal/api/handlers TestLibraryEpisodeOrderChangeWaitsForRunningRefreshDB
 ./internal/api/handlers TestLibraryDisableAfterConcurrentEnablePublishesDB
+./internal/api/handlers TestLibraryDeletePublishesCatalogLibraryChangedDB
 
 # A book's work ids are claims many editions may share, kept out of the
 # provider IDs: each answer replaces its own source's claims, a failed lookup

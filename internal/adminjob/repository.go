@@ -935,48 +935,53 @@ func (r *Repository) RequestCancellation(ctx context.Context, id string) (*model
 }
 
 // CreateLibraryDeletion commits disabling the target with its durable work
-// intent. Failure rolls both changes back, including an active-job conflict.
-func (r *Repository) CreateLibraryDeletion(ctx context.Context, userID int, req DeleteLibraryRequest) (*models.AdminJob, error) {
+// intent, and reports whether the library was enabled before the update.
+// Failure rolls both changes back, including an active-job conflict.
+func (r *Repository) CreateLibraryDeletion(ctx context.Context, userID int, req DeleteLibraryRequest) (*models.AdminJob, bool, error) {
 	payload, err := marshalPayload(req)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	id, err := idgen.NextID()
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	tag, err := tx.Exec(ctx, `UPDATE media_folders SET enabled = false WHERE id = $1`, req.LibraryID)
-	if err != nil {
-		return nil, err
+	// Lock the target row before reading enabled so concurrent toggles and
+	// duplicate deletions serialize against the committed state without
+	// blocking independent libraries.
+	var wasEnabled bool
+	if err := tx.QueryRow(ctx, `SELECT enabled IS TRUE FROM media_folders WHERE id = $1 FOR NO KEY UPDATE`, req.LibraryID).Scan(&wasEnabled); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, false, ErrJobNotFound
+		}
+		return nil, false, err
 	}
-	if tag.RowsAffected() != 1 {
-		return nil, ErrJobNotFound
+	if _, err := tx.Exec(ctx, `UPDATE media_folders SET enabled = false WHERE id = $1`, req.LibraryID); err != nil {
+		return nil, false, err
 	}
-	// The target row lock serializes duplicate deletion acceptance without
-	// preventing independent libraries from being deleted concurrently.
 	active, lookupErr := scanAdminJob(tx.QueryRow(ctx, `SELECT `+adminJobColumns+` FROM admin_jobs
  WHERE job_type = $1 AND status IN ('queued','running') AND request_payload->>'library_id' = $2 LIMIT 1`, JobTypeDeleteLibrary, strconv.Itoa(req.LibraryID)))
 	if lookupErr == nil {
-		return nil, &ActiveJobConflictError{Job: active}
+		return nil, false, &ActiveJobConflictError{Job: active}
 	}
 	if !errors.Is(lookupErr, ErrJobNotFound) {
-		return nil, lookupErr
+		return nil, false, lookupErr
 	}
 	job, err := scanAdminJob(tx.QueryRow(ctx, `INSERT INTO admin_jobs
  (id,job_type,status,created_by_user_id,request_payload,message)
  VALUES ($1,$2,$3,$4,$5,'Queued library deletion') RETURNING `+adminJobColumns,
 		id, JobTypeDeleteLibrary, StatusQueued, userID, payload))
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return job, nil
+	return job, wasEnabled, nil
 }
