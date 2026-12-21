@@ -423,7 +423,12 @@ func (p DeviceProfile) supportsVideoTranscodingOutput(version catalog.FileVersio
 	}
 	if videoCodec == compatTargetVideoCodec {
 		video.Profile = playback.H264EncodeProfile
-		video.Level = h264EncodeLevelCeiling(sourceVideo, video, videoBitrateKbps)
+		encodeKbps := videoBitrateKbps
+		if encodeKbps <= 0 {
+			// An uncapped encode has no rate ceiling. Estimate it from the source.
+			encodeKbps = compatSourceEncodeKbps(version, sourceVideo, compatTargetVideoCodec)
+		}
+		video.Level = h264EncodeLevelCeiling(sourceVideo, video, encodeKbps)
 	}
 	if videoBitrateKbps > 0 {
 		video.Bitrate = videoBitrateKbps
@@ -474,13 +479,16 @@ func (p DeviceProfile) supportsVideoTranscodingOutput(version catalog.FileVersio
 	return false
 }
 
-// h264EncodeLevelCeiling estimates the level a capped encode needs. An
-// unknown frame size or rate, or an uncapped encode, gives no ceiling.
+// h264EncodeLevelCeiling estimates the level an encode needs. A missing or
+// implausible frame rate counts as 30 fps (playback.H264LevelFor), and an
+// unknown rate leaves only the frame limits. Refusing either would take the
+// transcode away from a file whose probe lacks the fact. An unknown frame
+// size gives no ceiling.
 func h264EncodeLevelCeiling(source, output models.VideoTrack, kbps int) int {
-	fps := parseCompatFrameRate(output.FrameRate)
-	if output.Width <= 0 || output.Height <= 0 || fps <= 0 || math.IsNaN(fps) || math.IsInf(fps, 0) || kbps <= 0 {
+	if output.Width <= 0 || output.Height <= 0 {
 		return 0
 	}
+	fps := playback.PlausibleFrameRate(parseCompatFrameRate(output.FrameRate))
 	// Silo FFmpeg through silo7 rounds to a whole pixel, then up to even.
 	// Two extra pixels can cost another column of macroblocks.
 	width := output.Width

@@ -1650,8 +1650,8 @@ func segmentGOPFrames(opts TranscodeOpts) int {
 	if segDur <= 0 {
 		segDur = defaultSegmentDuration
 	}
-	if opts.SourceFrameRate > 0 && opts.SourceFrameRate <= 240 {
-		if gop := int(math.Round(opts.SourceFrameRate * float64(segDur))); gop > 0 {
+	if fps := PlausibleFrameRate(opts.SourceFrameRate); fps > 0 {
+		if gop := int(math.Round(fps * float64(segDur))); gop > 0 {
 			return gop
 		}
 	}
