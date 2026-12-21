@@ -16,11 +16,15 @@ import (
 	"github.com/Silo-Server/silo-server/internal/themesongs"
 )
 
-func (s *Scanner) scanThemeSongs(ctx context.Context, folder *models.MediaFolder, scope string, exact bool) error {
+// scanThemeSongs discovers theme files under scope. Directories under an
+// offline root are left alone with their cached themes: the scan that found
+// the root unreachable already protected it, and listing a hung mount would
+// block the scan until the mount answers.
+func (s *Scanner) scanThemeSongs(ctx context.Context, folder *models.MediaFolder, scope string, exact bool, offline []string) error {
 	if !supportsThemeSongs(folder.Type) {
 		return nil
 	}
-	discovery := themeDiscovery{roots: compactScanRoots(folder.Paths), ffprobe: s.ffprobePath, ancestors: make(map[themeIgnoreKey]themeIgnoreState), readDir: scanWalkListings(ctx).readAndRemember, probe: ProbeFile}
+	discovery := themeDiscovery{roots: compactScanRoots(folder.Paths), offline: offline, ffprobe: s.ffprobePath, ancestors: make(map[themeIgnoreKey]themeIgnoreState), readDir: scanWalkListings(ctx).readAndRemember, probe: ProbeFile}
 	return discovery.scan(ctx, themesongs.NewRepository(s.fileRepo.Pool()), folder.ID, scope, exact)
 }
 
@@ -31,8 +35,8 @@ func supportsThemeSongs(folderType string) bool {
 
 // Theme discovery follows a completed media scan. A theme database failure
 // must not turn that scan into a failed ingest, but cancellation still stops it.
-func (s *Scanner) scanOptionalThemeSongs(ctx context.Context, folder *models.MediaFolder, scope string, exact bool) error {
-	err := s.scanThemeSongs(ctx, folder, scope, exact)
+func (s *Scanner) scanOptionalThemeSongs(ctx context.Context, folder *models.MediaFolder, scope string, exact bool, offline []string) error {
+	err := s.scanThemeSongs(ctx, folder, scope, exact, offline)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
@@ -57,7 +61,10 @@ func (d *themeDiscovery) scan(ctx context.Context, repo *themesongs.Repository, 
 	}
 	for _, directory := range directories {
 		root := scopeLibraryRoot(directory, d.roots)
-		if root == "" {
+		// Skip owners under an offline root, and owners holding one (such as
+		// a theme-music folder configured as its own root), keeping their
+		// cached themes.
+		if root == "" || pathWithinAnyRoot(directory, d.offline) || anyPathWithinRoots(d.offline, []string{directory}) {
 			continue
 		}
 		cached := cachedDirectories[directory]
@@ -106,6 +113,7 @@ type themeIgnoreState struct {
 // files and skipped folder names apply below the nested root too.
 type themeDiscovery struct {
 	roots     []string
+	offline   []string // roots the scan found unreachable; never read
 	ffprobe   string
 	ancestors map[themeIgnoreKey]themeIgnoreState
 	readDir   func(string) ([]os.DirEntry, error)

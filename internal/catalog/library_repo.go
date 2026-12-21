@@ -21,7 +21,9 @@ type LibraryItemRepository struct {
 	pool *pgxpool.Pool
 	// removalGrace holds an orphaned item back from deletion while one of its
 	// files went missing within this window. See WithRemovalGrace.
-	removalGrace time.Duration
+	removalGrace      time.Duration
+	moveInventory     time.Time
+	deletedContentIDs []string
 }
 
 // NewLibraryItemRepository creates a new LibraryItemRepository backed by the
@@ -44,6 +46,16 @@ func NewLibraryItemRepository(pool *pgxpool.Pool) *LibraryItemRepository {
 func (r *LibraryItemRepository) WithRemovalGrace(grace time.Duration) *LibraryItemRepository {
 	cp := *r
 	cp.removalGrace = max(grace, 0)
+	return &cp
+}
+
+// WithScanInventory lets a full folder scan retire pending moves that
+// predate its inventory. Partial scans cannot determine abandonment.
+// Include titles of missing files already deleted from confirmed empty roots.
+func (r *LibraryItemRepository) WithScanInventory(at time.Time, deletedContentIDs []string) *LibraryItemRepository {
+	cp := *r
+	cp.moveInventory = at
+	cp.deletedContentIDs = deletedContentIDs
 	return &cp
 }
 
@@ -101,6 +113,18 @@ func (r *LibraryItemRepository) Upsert(ctx context.Context, contentID string, fo
 	}
 
 	return nil
+}
+
+// UpsertForMovieFile confirms membership only while the matched file
+// still belongs to this movie. Conversion to an extra locks the same row.
+func (r *LibraryItemRepository) UpsertForMovieFile(ctx context.Context, contentID string, folderID, fileID int) error {
+	_, err := r.pool.Exec(ctx, `
+		INSERT INTO media_item_libraries (content_id, media_folder_id, first_seen_at)
+		SELECT content_id, media_folder_id, now() FROM media_files
+		WHERE id=$1 AND media_folder_id=$2 AND content_id=$3 AND extra_id IS NULL
+		FOR SHARE
+		ON CONFLICT (content_id, media_folder_id) DO NOTHING`, fileID, folderID, contentID)
+	return err
 }
 
 // GetByItem returns all library junction records for a given content ID.
@@ -520,18 +544,48 @@ func (r *LibraryItemRepository) reconcileMemberships(ctx context.Context, folder
 }
 
 func (r *LibraryItemRepository) reconcileMembershipsOnce(ctx context.Context, folderID int, contentIDs, protectedPathPrefixes []string, onlyFileless bool) (int, int, []string, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return 0, 0, nil, fmt.Errorf("beginning membership reconciliation transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	removed, deleted, dirs, err := r.reconcileMembershipsTx(ctx, tx, folderID, contentIDs, protectedPathPrefixes, onlyFileless)
+	if err != nil {
+		return 0, 0, nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return 0, 0, nil, fmt.Errorf("committing membership reconciliation transaction: %w", err)
+	}
+	return removed, deleted, dirs, nil
+}
+
+// ReconcileConvertedFileTx repairs a primary file's former memberships in the
+// transaction that cleared its links. Like ReconcileRelinkedItems, it leaves
+// items with missing files for a scan that knows which roots are reachable.
+func (r *LibraryItemRepository) ReconcileConvertedFileTx(ctx context.Context, tx pgx.Tx, folderID int, contentID, episodeID string) ([]string, error) {
+	if episodeID != "" {
+		_, seriesIDs, err := deleteStaleEpisodeMemberships(ctx, tx, folderID, []string{episodeID})
+		if err != nil {
+			return nil, err
+		}
+		if err := RecomputeSeriesEpisodeMembershipDenorms(ctx, tx, seriesIDs); err != nil {
+			return nil, err
+		}
+	}
+	if contentID == "" {
+		return nil, nil
+	}
+	_, _, dirs, err := r.reconcileMembershipsTx(ctx, tx, folderID, []string{contentID}, nil, true)
+	return dirs, err
+}
+
+func (r *LibraryItemRepository) reconcileMembershipsTx(ctx context.Context, tx pgx.Tx, folderID int, contentIDs, protectedPathPrefixes []string, onlyFileless bool) (int, int, []string, error) {
 	args := []any{folderID}
 	itemPredicate := ""
 	if contentIDs != nil {
 		args = append(args, contentIDs)
 		itemPredicate = " AND mil.content_id = ANY($2::text[])"
 	}
-	tx, err := r.pool.Begin(ctx)
-	if err != nil {
-		return 0, 0, nil, fmt.Errorf("beginning membership reconciliation transaction: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-
 	// Manga series items (type='manga') are virtual parents with no media_file of
 	// their own — their membership is keyed to having chapters, not files. Exclude
 	// them here so file-presence reconciliation never sweeps a live series; orphan
@@ -582,6 +636,11 @@ func (r *LibraryItemRepository) reconcileMembershipsOnce(ctx context.Context, fo
 	// because it still had files has no membership left to remove here, yet
 	// may just have lost its last file.
 	orphanCandidates := removedContentIDs
+	// Confirmed empty roots directly delete files. A previously held title
+	// can then have neither a membership nor a file to find it by.
+	if contentIDs == nil && len(r.deletedContentIDs) > 0 {
+		orphanCandidates = appendUniqueStrings(orphanCandidates, r.deletedContentIDs...)
+	}
 	if onlyFileless {
 		orphanCandidates = contentIDs
 	}
@@ -621,7 +680,11 @@ func (r *LibraryItemRepository) reconcileMembershipsOnce(ctx context.Context, fo
 
 		if len(orphanIDs) > 0 {
 			var deletedContentIDs []string
-			deletedContentIDs, orphanedImageDirs, err = deleteOrphanedItemsAndImageDirs(ctx, tx, orphanIDs)
+			var inventoryAt *time.Time
+			if contentIDs == nil && len(protectedPathPrefixes) == 0 && !r.moveInventory.IsZero() {
+				inventoryAt = &r.moveInventory
+			}
+			deletedContentIDs, orphanedImageDirs, err = deleteOrphanedItemsAndImageDirs(ctx, tx, orphanIDs, folderID, inventoryAt)
 			if err != nil {
 				return 0, 0, nil, err
 			}
@@ -630,10 +693,6 @@ func (r *LibraryItemRepository) reconcileMembershipsOnce(ctx context.Context, fo
 				return 0, 0, nil, fmt.Errorf("enqueueing catalog search orphan deletes: %w", err)
 			}
 		}
-	}
-
-	if err := tx.Commit(ctx); err != nil {
-		return 0, 0, nil, fmt.Errorf("committing membership reconciliation transaction: %w", err)
 	}
 
 	return len(removedContentIDs), deletedItems, orphanedImageDirs, nil
@@ -658,12 +717,27 @@ func (r *LibraryItemRepository) reconcileMembershipsOnce(ctx context.Context, fo
 // item as gone and reported its directories as unreferenced, so the caller
 // would delete artwork a surviving item still uses. The raw paths are read
 // first because the deleted rows are gone afterwards.
-func deleteOrphanedItemsAndImageDirs(ctx context.Context, tx pgx.Tx, orphanIDs []string) ([]string, []string, error) {
+func deleteOrphanedItemsAndImageDirs(ctx context.Context, tx pgx.Tx, orphanIDs []string, folderID int, inventoryAt *time.Time) ([]string, []string, error) {
 	rawImageDirs, err := collectRawImageDirs(ctx, tx, orphanIDs)
 	if err != nil {
 		return nil, nil, err
 	}
+	// Lock the linked rows before testing for a hold. A renewal can be
+	// uncommitted when this statement starts. Filtering the old row before
+	// the lock would let the purge skip the wait and erase the held item.
+	// Only the same complete inventory that can sweep a move source may
+	// also discard its item.
 	rows, err := tx.Query(ctx, `
+		WITH linked_files AS MATERIALIZED (
+			SELECT content_id, missing_since IS NULL OR (
+				identity_json ? 'pending_move'
+				AND (media_folder_id <> $2 OR $3::timestamptz IS NULL OR updated_at >= $3)
+			) AS keep_item
+			FROM media_files
+			WHERE content_id = ANY($1)
+			ORDER BY id
+			FOR SHARE
+		)
 		DELETE FROM media_items mi
 		WHERE mi.content_id = ANY($1)
 		  AND NOT EXISTS (
@@ -673,12 +747,11 @@ func deleteOrphanedItemsAndImageDirs(ctx context.Context, tx pgx.Tx, orphanIDs [
 		  )
 		  AND NOT EXISTS (
 			SELECT 1
-			FROM media_files mf
-			WHERE mf.content_id = mi.content_id
-			  AND mf.missing_since IS NULL
+			FROM linked_files mf
+			WHERE mf.content_id = mi.content_id AND mf.keep_item
 		  )
 		RETURNING mi.content_id
-	`, orphanIDs)
+	`, orphanIDs, folderID, inventoryAt)
 	if err != nil {
 		return nil, nil, fmt.Errorf("deleting orphaned media items after folder reconciliation: %w", err)
 	}

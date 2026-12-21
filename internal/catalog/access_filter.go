@@ -221,10 +221,34 @@ func ApplyEpisodeMaturityLimits(alias string, filter AccessFilter, conditions *[
 	applyMaturityLimits(alias, alias+".series_id", filter.MaturityLimits, conditions, args, argIdx)
 }
 
+// excludedTagsSQL hides the title whose media_items row is titleKey (the
+// item itself, or an episode's series) when it carries one of the tags bound
+// at argIdx. Stored and excluded tags are both normalized
+// (access.NormalizeTags), so they compare exactly. Tags are looked up on the
+// title's own row rather than on alias, so episode read models that copy the
+// series' ratings need no copy of its tags, and a tag edit applies at once.
+//
+// The subquery does not depend on the outer row: Postgres builds the set of
+// excluded titles once per query, from the partial index on tagged titles,
+// and each row costs one hash lookup.
+func excludedTagsSQL(titleKey string, argIdx int) string {
+	return fmt.Sprintf(`%s NOT IN (
+			SELECT tagged.content_id FROM media_items tagged
+			WHERE tagged.custom_tags <> '{}' AND tagged.custom_tags && $%d::text[]
+		)`, titleKey, argIdx)
+}
+
 // matchNothingSQL is the predicate an unusable maturity ceiling renders.
 const matchNothingSQL = "1 = 0"
 
 func applyMaturityLimits(alias, allowedKey string, limits access.MaturityLimits, conditions *[]string, args *[]any, argIdx *int) {
+	// Outside the allowance below: a title allowance lifts rating limits,
+	// never an excluded tag.
+	if len(limits.ExcludedTags) > 0 {
+		*conditions = append(*conditions, excludedTagsSQL(allowedKey, *argIdx))
+		*args = append(*args, limits.ExcludedTags)
+		*argIdx = *argIdx + 1
+	}
 	limitConds := maturityLimitConditions(alias, limits, args, argIdx)
 	if len(limitConds) == 0 {
 		return
@@ -466,7 +490,16 @@ func EpisodePlayableUnderCeilingSQL(episodeExpr string, filter AccessFilter, bin
 	if MediaFileQualityCeilingSQL("mf", filter.MaxPlaybackQuality) == "" {
 		return ""
 	}
+	return episodePlayableSQL(episodeExpr, filter, bind)
+}
+
+// episodePlayableSQL requires a present linked or spanning file the viewer
+// may play, even when there is no quality ceiling.
+func episodePlayableSQL(episodeExpr string, filter AccessFilter, bind func(any) int) string {
 	fileAccess := strings.Join(mediaFileAccessConditions("mf", filter, bind), " AND ")
+	if fileAccess == "" {
+		fileAccess = cursorTruePredicate
+	}
 	return `(EXISTS (
 		SELECT 1 FROM media_files mf
 		WHERE mf.episode_id = ` + episodeExpr + `

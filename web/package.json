@@ -9,7 +9,7 @@
     "dev": "vite",
     "test": "vitest run",
     "build": "node scripts/typecheck.mjs && vite build",
-    "budget:check": "node scripts/check-bundle-budget.mjs",
+    "budget:check": "node scripts/check-bundle-budget.mjs && node scripts/check-player-licenses.mjs",
     "preview": "vite preview",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
@@ -107,6 +107,9 @@
       "postcss@<8.5.23": "8.5.23",
       "undici@<7.30.1": "7.30.1",
       "vite@>=6.0.0 <6.4.6": "6.4.6"
+    },
+    "patchedDependencies": {
+      "mediabunny@1.62.1": "patches/mediabunny@1.62.1.patch"
     }
   }
 }

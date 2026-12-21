@@ -8,13 +8,13 @@ import (
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 )
 
-// AdminNodeKeysService issues transcode node keys.
+// AdminNodeKeysService issues node keys.
 type AdminNodeKeysService interface {
 	IssueAdminNodeKey(ctx context.Context, id int) (string, error)
 }
 
 type AdminNodeKey struct {
-	NodeKey string `json:"node_key" doc:"The transcode node's new key, for its SILO_NODE_KEY setting. Shown only in this response; it is never returned again."`
+	NodeKey string `json:"node_key" doc:"The node's new key, for a transcode node's SILO_NODE_KEY setting. Shown only in this response; it is never returned again."`
 }
 
 // adminNodeKeyCacheControl keeps the one response that carries a node key out
@@ -27,10 +27,9 @@ type AdminNodeKeyOutput struct {
 }
 
 func registerAdminNodeKey(reg *Registry) {
-	op := Operation{Operation: humaOp("POST", Prefix+"/admin/nodes/{id}/key", "issueAdminNodeKey", "admin-nodes", "Issue a new key for a transcode node and return it once. Each call rotates: the previous key stops working on this server at once and on other servers and proxies within seconds. The node's running streams fail until it restarts with the new key; drain the node first to avoid that. A disabled node can take a key. Never replay an uncertain issue; issue again instead."), Class: ClassActingAdmin, DemoRestricted: true, ServiceBacked: true, RetrySafety: RetrySafetyNonRetryable}
+	op := Operation{Operation: humaOp("POST", Prefix+"/admin/nodes/{id}/key", "issueAdminNodeKey", "admin-nodes", "Issue a new key for a transcode node or a proxy and return it once. A node cannot start without its key: set it as SILO_NODE_KEY on the node. Each call rotates: the previous key stops working on this server at once and on other servers within seconds, and the node needs a restart with the new key. A transcode node's running streams fail until then; drain the node first to avoid that. A proxy's outstanding stream URLs end with its key, so its viewers restart playback. A key cannot be taken off a node again. A disabled node can take a key. Never replay an uncertain issue; issue again instead."), Class: ClassActingAdmin, DemoRestricted: true, ServiceBacked: true, RetrySafety: RetrySafetyNonRetryable}
 	op.DefaultStatus = http.StatusCreated
-	// A proxy node signs with the shared secret and takes no key, and a node
-	// the deployment configuration owns takes its key from there.
+	// A node the deployment configuration owns takes its key from there.
 	op.Errors = []int{http.StatusConflict}
 	Register(reg, op, func(ctx context.Context, in *AdminNodeCommandInput) (*AdminNodeKeyOutput, error) {
 		id, err := adminNodeCommandID(in)
@@ -45,7 +44,7 @@ func registerAdminNodeKey(reg *Registry) {
 			return nil, nodeDeploymentManagedProblem()
 		}
 		if errors.Is(err, nodepool.ErrNodeKeyNotIssuable) {
-			return nil, NewProblem(TypeConflict, "Only transcode nodes take a node key.")
+			return nil, NewProblem(TypeConflict, "This node takes no node key.")
 		}
 		if err != nil {
 			return nil, adminNodeCommandProblem(err)

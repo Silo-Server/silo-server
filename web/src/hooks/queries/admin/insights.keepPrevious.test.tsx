@@ -3,7 +3,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useAdminInsightsPeopleInfinite, useAdminInsightsTitles } from "./insights";
+import { V2TransportError } from "@/api/v2/request";
+import {
+  useAdminInsightsProblems,
+  useAdminInsightsPeopleInfinite,
+  useAdminInsightsTitles,
+} from "./insights";
 
 const mocks = vi.hoisted(() => ({
   request: vi.fn(),
@@ -110,5 +115,46 @@ describe("Insights tab queries keep the previous result while a new key loads", 
     expect(result.current.isLoading).toBe(false);
     expect(result.current.isPlaceholderData).toBe(true);
     expect(result.current.data?.pages[0]?.accounts).toEqual([{ user_id: "u1" }]);
+  });
+});
+
+describe("Problems capability negotiation", () => {
+  afterEach(cleanup);
+  it("keeps paging and kind filters off the legacy route on a server without the paged read", async () => {
+    mocks.request.mockImplementation(
+      async (route: string, { query }: { query?: Record<string, unknown> }) => {
+        if (route.endsWith("/capabilities")) return { problems: true };
+        if (!route.endsWith("/problems") || query?.problem_kind || query?.problems_limit)
+          throw Error("unsupported query");
+        return { problems: [{ session_id: "legacy" }] };
+      },
+    );
+    const { result } = renderHook(
+      () =>
+        useAdminInsightsProblems(window7d, { problem_kind: "failed_start", problems_limit: 10 }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.query.data?.problems[0]?.session_id).toBe("legacy"));
+    expect(result.current.paged).toBe(false);
+  });
+  it("drops paging parameters and controls when an older node serves the page request", async () => {
+    mocks.request.mockImplementation(
+      async (route: string, { query }: { query?: Record<string, unknown> }) => {
+        if (route.endsWith("/capabilities")) return { problems: true, problems_page: true };
+        if (route.endsWith("/page")) throw new V2TransportError(route, 404, "unknown route");
+        if (query?.problems_cursor || query?.problem_kind) throw Error("unsupported query");
+        return { problems: [{ session_id: "legacy" }] };
+      },
+    );
+    const { result } = renderHook(
+      () =>
+        useAdminInsightsProblems(window7d, {
+          problem_kind: "failed_start",
+          problems_cursor: "next",
+        }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.query.data?.problems[0]?.session_id).toBe("legacy"));
+    expect(result.current.query.data).not.toHaveProperty("timeline");
   });
 });
