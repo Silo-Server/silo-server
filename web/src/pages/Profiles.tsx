@@ -19,6 +19,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useAuth } from "@/hooks/useAuth";
 import { listUserLibraries, useAvailableUserLibraries } from "@/hooks/queries/libraries";
+import { homeLayoutQueryOptions } from "@/hooks/queries/sections";
+import { queryClient } from "@/lib/query-client";
 import { useProfiles } from "@/hooks/queries/profiles";
 import { sanitizeAuthRedirect } from "@/lib/authRedirect";
 import { canAddProfile } from "@/lib/profile-management";
@@ -86,7 +88,10 @@ export default function Profiles() {
     : undefined;
 
   function enterApp() {
-    navigate(redirectTarget ?? "/");
+    const target = redirectTarget ?? "/";
+    // Home is next: ask for its layout now rather than once it has mounted.
+    if (target === "/") void queryClient.prefetchQuery(homeLayoutQueryOptions(queryClient));
+    navigate(target);
   }
 
   function handleSelect(profile: Profile) {
