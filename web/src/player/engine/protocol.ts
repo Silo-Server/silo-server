@@ -82,6 +82,8 @@ export type PageToWorkerMessage =
       position: number;
       hevcGPU?: HEVCGPU;
     }
+  /** The playback speed, which software decoding has to keep up with. */
+  | { type: "rate"; rate: number }
   | { type: "frame-released"; generation: number }
   | { type: "planes-released"; buffer: ArrayBuffer }
   /** Asks for a `pong`, which a worker held by a synchronous decoder call cannot send. */

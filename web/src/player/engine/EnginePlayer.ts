@@ -47,8 +47,6 @@ const HIDDEN_TICK_MS = 100;
 const IDLE_TICK_MS = 250;
 /** Video further behind the clock than this on return to the tab is re-synced. */
 const RESYNC_LAG_SECONDS = 2;
-/** Software-decoded video this far behind live audio means the decoder is too slow for the speed. */
-const SOFTWARE_LAG_SECONDS = 3;
 /** Without audio, a frame this overdue means the decoder is starved. */
 const VIDEO_STALL_SECONDS = 0.25;
 /** Video decoder errors one session restarts decoding after before failing over. */
@@ -358,6 +356,7 @@ export class EnginePlayer {
     this.rateValue = rate;
     this.audio?.setRate(rate);
     this.clock?.setRate(rate);
+    this.post({ type: "rate", rate });
     this.dispatch("ratechange");
   }
 
@@ -466,6 +465,7 @@ export class EnginePlayer {
       this.fail(ENGINE_PAGE_FAILURES.startup, this.startupTimeoutMessage()),
     );
     this.post({ type: "open", source: this.source });
+    this.post({ type: "rate", rate: this.rateValue });
   }
 
   destroy(): void {
@@ -1130,20 +1130,16 @@ export class EnginePlayer {
           now > this.shown.timestamp + Math.max(this.shown.duration, 0.04) + VIDEO_STALL_SECONDS;
         clock.setRunning(!overdue);
         this.setWaiting(overdue);
-      } else if (this.shown && this.queue.length === 0 && !this.videoEnded) {
+      } else if (
+        this.shown &&
+        this.queue.length === 0 &&
+        !this.videoEnded &&
+        now - this.shownUntil() > STALL_TIMEOUT_MS / 1000
+      ) {
         // Live audio keeps the clock going when video stops arriving, so the
         // stall shows as a picture that has fallen this far behind it.
-        const behind = now - this.shownUntil();
-        // The worker checks its speed against normal playback only. A hidden
-        // tab falls behind for other reasons and seeks when it returns.
-        if (draw && this.source.video.softwareHEVC && behind > SOFTWARE_LAG_SECONDS) {
-          this.fail(ENGINE_VIDEO_DECODE_FAILED, "The software decoder fell behind playback.");
-          return;
-        }
-        if (behind > STALL_TIMEOUT_MS / 1000) {
-          this.failStalled("The browser engine stopped receiving video.");
-          return;
-        }
+        this.failStalled("The browser engine stopped receiving video.");
+        return;
       }
     }
 

@@ -1,6 +1,11 @@
 // @vitest-environment node
 import { afterEach, expect, it, vi } from "vitest";
-import { openSoftwareHEVC, terminateHEVCThreads, type SoftwareHEVCConfig } from "./softwareHEVC";
+import {
+  HEVCDecodeBudget,
+  openSoftwareHEVC,
+  terminateHEVCThreads,
+  type SoftwareHEVCConfig,
+} from "./softwareHEVC";
 
 // Four synthetic 64x64 full-range Main10 pictures from libx265. The two B
 // pictures arrive out of order, and the final pictures need an explicit drain.
@@ -51,6 +56,33 @@ it("closes a pool that finishes loading after a threaded start timed out", async
 
 it("fails a threaded start if the worker lacks cross-origin isolation", async () => {
   await expect(openSoftwareHEVC({ ...config, threaded: true })).rejects.toThrow();
+});
+
+it("loads the decoder again after a failed start", async () => {
+  const load = vi.fn().mockRejectedValue(new Error("offline"));
+  vi.resetModules();
+  vi.doMock("./wasm/silo-hevc-decoder.mjs", () => ({ default: load }));
+  try {
+    const { openSoftwareHEVC: open } = await import("./softwareHEVC");
+    await expect(open(config)).rejects.toThrow("offline");
+    await expect(open(config)).rejects.toThrow("offline");
+    expect(load).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.doUnmock("./wasm/silo-hevc-decoder.mjs");
+  }
+});
+
+it("measures decoding against the playback speed", () => {
+  // 25 fps pictures that take 25 ms each: enough for 1.5x, not for 2x.
+  const decode = (budget: HEVCDecodeBudget) => {
+    for (let i = 0; i < 60; i++) budget.record(25, i / 25);
+  };
+  const budget = new HEVCDecodeBudget();
+  budget.playbackRate = 1.5;
+  expect(() => decode(budget)).not.toThrow();
+  const fast = new HEVCDecodeBudget();
+  fast.playbackRate = 2;
+  expect(() => decode(fast)).toThrow(/budget/);
 });
 
 it("drains reordered HEVC pictures with their timestamps, sample precision and range", async () => {

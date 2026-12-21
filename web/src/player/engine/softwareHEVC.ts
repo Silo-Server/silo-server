@@ -43,6 +43,17 @@ export function terminateHEVCThreads(): void {
   threaded = undefined;
 }
 
+async function loadSingleModule(): Promise<SiloHEVCModule> {
+  try {
+    const { default: load } = await import("./wasm/silo-hevc-decoder.mjs");
+    return await load();
+  } catch (error) {
+    // A seek during a failed download may still succeed.
+    single = undefined;
+    throw error;
+  }
+}
+
 async function loadThreadedModule(): Promise<SiloHEVCThreadedModule> {
   if (!globalThis.crossOriginIsolated || typeof SharedArrayBuffer === "undefined") {
     throw new Error("Threaded HEVC requires cross-origin isolation.");
@@ -68,6 +79,7 @@ async function loadThreadedModule(): Promise<SiloHEVCThreadedModule> {
 /** Time spent submitting, decoding and copying. Reads and frame-credit
  * waits are outside the sample. A new seek starts a fresh measurement. */
 export class HEVCDecodeBudget {
+  playbackRate = 1;
   private lastPTS = -Infinity;
   private windowStart = 0;
   private count = 0;
@@ -96,7 +108,10 @@ export class HEVCDecodeBudget {
       // A fresh decoder fills its reorder buffer and frame-thread queue
       // before emitting a picture. Ignore only that first timing sample.
       const seconds = pts - this.windowStart;
-      this.slowWindows = this.warmed && this.decodeMs > seconds * 1000 ? this.slowWindows + 1 : 0;
+      this.slowWindows =
+        this.warmed && this.decodeMs * this.playbackRate > seconds * 1000
+          ? this.slowWindows + 1
+          : 0;
       this.warmed = true;
       // Measure in presentation order. Allow 2 ms for Matroska rounding.
       if (
@@ -143,9 +158,7 @@ export async function openSoftwareHEVC(
     throw new Error("Unsupported HEVC decoder configuration");
   }
   const threadedModule = config.threaded ? await loadThreadedModule() : null;
-  const module =
-    threadedModule ??
-    (await (single ??= import("./wasm/silo-hevc-decoder.mjs").then(({ default: load }) => load())));
+  const module = threadedModule ?? (await (single ??= loadSingleModule()));
   // Multiple seeks can be waiting on the same pool startup.
   if (cancelled?.()) throw new Error("Superseded HEVC start.");
   const pointer = module._malloc(description.length);
