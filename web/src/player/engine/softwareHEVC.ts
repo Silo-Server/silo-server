@@ -1,5 +1,5 @@
 import { SOFTWARE_HEVC_LIMITS, THREADED_HEVC_LIMITS } from "./codecs";
-import { planeBuffer } from "./planeCopy";
+import { planeBuffer, planePool } from "./planeCopy";
 import type { EnginePlaneFrame } from "./protocol";
 import type { EngineTransfer, HEVCGPU } from "./source";
 import type { SiloHEVCModule } from "./wasm/silo-hevc-decoder.mjs";
@@ -200,6 +200,40 @@ export async function openSoftwareHEVC(
   };
 }
 
+/** Browsers assume BT.601 below 720 lines and BT.709 from there when a stream
+ * names no colours. A frame built with an empty colour space gets BT.601 at any size. */
+function sdrColorSpace(
+  tagged: VideoColorSpaceInit | undefined,
+  height: number,
+  fullRange: boolean,
+): VideoColorSpaceInit {
+  const untagged = height < 720 ? "smpte170m" : "bt709";
+  return {
+    primaries: tagged?.primaries ?? untagged,
+    transfer: tagged?.transfer ?? untagged,
+    matrix: tagged?.matrix ?? untagged,
+    fullRange,
+  };
+}
+
+// TypeScript's DOM types predate the ten-bit formats.
+const TEN_BIT_FORMAT = "I420P10" as VideoPixelFormat;
+let tenBitFrames: boolean | undefined;
+
+/** Firefox has no ten-bit VideoFrame. The 2D canvas shows eight bits either way. */
+function supportsTenBitFrames(): boolean {
+  if (tenBitFrames === undefined) {
+    try {
+      const init = { format: TEN_BIT_FORMAT, codedWidth: 2, codedHeight: 2 };
+      new VideoFrame(new Uint16Array(6), { ...init, timestamp: 0 }).close();
+      tenBitFrames = true;
+    } catch {
+      tenBitFrames = false;
+    }
+  }
+  return tenBitFrames;
+}
+
 // FFmpeg pads each row. Copy only the visible samples directly into the
 // transferable buffer, without staging another frame in the WASM heap.
 function copyPicture(
@@ -258,16 +292,26 @@ function copyPicture(
   const range = module._hevc_range(handle);
   const fullRange = range === 0 ? colorSpace?.fullRange === true : range === 2;
   if (config.transfer === "sdr" && !config.hevcGPU) {
+    let format: VideoPixelFormat = "I420";
+    let data = buffer;
+    if (bitDepth === 10 && supportsTenBitFrames()) format = TEN_BIT_FORMAT;
+    else if (bitDepth === 10) {
+      const samples = new Uint16Array(buffer, 0, (ySize + 2 * uvSize) / 2);
+      const narrow = new Uint8Array(samples.length);
+      for (let i = 0; i < samples.length; i++) narrow[i] = samples[i]! >> 2;
+      planePool.push(buffer);
+      data = narrow.buffer;
+    }
     const init = {
-      format: (bitDepth === 10 ? "I420P10" : "I420") as VideoPixelFormat,
+      format,
       codedWidth: width,
       codedHeight: height,
       timestamp,
       duration,
-      colorSpace: { ...colorSpace, fullRange },
-      transfer: [buffer],
+      colorSpace: sdrColorSpace(colorSpace, height, fullRange),
+      transfer: [data],
     };
-    return { kind: "frame", frame: new VideoFrame(buffer, init) };
+    return { kind: "frame", frame: new VideoFrame(data, init) };
   }
   return {
     kind: "planes",
