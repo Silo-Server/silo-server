@@ -1821,6 +1821,8 @@ func fixtureCases() []fixtureCase {
 	cases = append(cases, adminSubtitleJobFixtureCases()...)
 	cases = append(cases, unavailableEpisodesFixtureCases()...)
 	cases = append(cases, adminInsightsProblemsPageFixtureCases()...)
+	cases = append(cases, adminRequestPermissionFixtureCases()...)
+	cases = append(cases, requestSystemFixtureCases()...)
 	return cases
 }
 
@@ -2348,6 +2350,8 @@ func fixtureDeps() Dependencies {
 	deps.Recommendations = &fakeRecommendations{seedCandidates: 1, cardsHasMore: true}
 	deps.Requests = fixtureRequests()
 	deps.AdminRequests = fixtureAdminRequests()
+	deps.RequestPermissions = fixtureRequestPermissions()
+	deps.RequestSystem, deps.RequestSystemSettings = &fakeRequestSystem{}, fixtureRequestSystemSettings()
 	deps.AdminHistoryImports = fixtureAdminHistoryImports()
 	deps.AdminAPIKeys = fixtureAdminAPIKeys()
 	deps.ThemeSongs = &fakeThemeSongs{}

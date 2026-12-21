@@ -34,11 +34,11 @@ type AdminRequestSystemOption struct {
 }
 
 type AdminRequestSystem struct {
-	Active              *AdminRequestSystemRef     `json:"active" doc:"The plugin that runs requests; null while the built-in request system does"`
-	ShareRequesterEmail bool                       `json:"share_requester_email" doc:"The active plugin sees requesters' email addresses, if it asks for them"`
-	Ready               bool                       `json:"ready" doc:"The active plugin can take requests"`
-	Problem             string                     `json:"problem,omitempty" doc:"What keeps the active plugin from taking requests"`
-	Available           []AdminRequestSystemOption `json:"available" doc:"Installed plugins that can run requests"`
+	Active              NullableObject[AdminRequestSystemRef] `json:"active" doc:"The plugin that runs requests; null while the built-in request system does"`
+	ShareRequesterEmail bool                                  `json:"share_requester_email" doc:"The active plugin sees requesters' email addresses, if it asks for them"`
+	Ready               bool                                  `json:"ready" doc:"The active plugin can take requests"`
+	Problem             string                                `json:"problem,omitempty" doc:"What keeps the active plugin from taking requests"`
+	Available           []AdminRequestSystemOption            `json:"available" doc:"Installed plugins that can run requests"`
 }
 
 type AdminRequestSystemOutput struct {
@@ -50,8 +50,8 @@ type AdminRequestSystemInput struct {
 	IfMatch     string `header:"If-Match"`
 	IfNoneMatch string `header:"If-None-Match"`
 	Body        struct {
-		Active              *AdminRequestSystemRef `json:"active" doc:"null returns to the built-in request system. Requests made so far stay with the system that has them"`
-		ShareRequesterEmail bool                   `json:"share_requester_email"`
+		Active              NullableObject[AdminRequestSystemRef] `json:"active" doc:"null returns to the built-in request system. Requests made so far stay with the system that has them"`
+		ShareRequesterEmail bool                                  `json:"share_requester_email"`
 	}
 }
 
@@ -97,7 +97,7 @@ func adminRequestSystemOf(ctx context.Context, svc RequestSystemSettingsService,
 	}
 	body := AdminRequestSystem{ShareRequesterEmail: settings.ShareEmail, Available: []AdminRequestSystemOption{}}
 	if settings.Active != nil {
-		body.Active = &AdminRequestSystemRef{PluginID: settings.Active.PluginID, CapabilityID: settings.Active.CapabilityID}
+		body.Active.Value = &AdminRequestSystemRef{PluginID: settings.Active.PluginID, CapabilityID: settings.Active.CapabilityID}
 		system, err := svc.Active(ctx)
 		if err != nil {
 			return nil, serviceProblem(err)
@@ -129,8 +129,8 @@ func (reg *Registry) updateAdminRequestSystem(ctx context.Context, in *AdminRequ
 		return nil, p
 	}
 	var active *requestsystem.Owner
-	if in.Body.Active != nil {
-		active = &requestsystem.Owner{PluginID: in.Body.Active.PluginID, CapabilityID: in.Body.Active.CapabilityID}
+	if chosen := in.Body.Active.Value; chosen != nil {
+		active = &requestsystem.Owner{PluginID: chosen.PluginID, CapabilityID: chosen.CapabilityID}
 	}
 	settings, err := svc.Update(ctx, active, in.Body.ShareRequesterEmail, current.Revision)
 	switch {

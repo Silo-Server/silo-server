@@ -29168,8 +29168,34 @@
         "additionalProperties": false,
         "properties": {
           "active": {
-            "$ref": "#/components/schemas/AdminRequestSystemRef",
-            "description": "The plugin that runs requests; null while the built-in request system does"
+            "additionalProperties": false,
+            "description": "The plugin that runs requests; null while the built-in request system does",
+            "properties": {
+              "capability_id": {
+                "examples": [
+                  "requests"
+                ],
+                "maxLength": 255,
+                "minLength": 1,
+                "type": "string"
+              },
+              "plugin_id": {
+                "examples": [
+                  "silo.requests"
+                ],
+                "maxLength": 255,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "plugin_id",
+              "capability_id"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
           },
           "available": {
             "description": "Installed plugins that can run requests",
@@ -29203,8 +29229,34 @@
         "additionalProperties": false,
         "properties": {
           "active": {
-            "$ref": "#/components/schemas/AdminRequestSystemRef",
-            "description": "null returns to the built-in request system. Requests made so far stay with the system that has them"
+            "additionalProperties": false,
+            "description": "null returns to the built-in request system. Requests made so far stay with the system that has them",
+            "properties": {
+              "capability_id": {
+                "examples": [
+                  "requests"
+                ],
+                "maxLength": 255,
+                "minLength": 1,
+                "type": "string"
+              },
+              "plugin_id": {
+                "examples": [
+                  "silo.requests"
+                ],
+                "maxLength": 255,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "plugin_id",
+              "capability_id"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
           },
           "share_requester_email": {
             "type": "boolean"

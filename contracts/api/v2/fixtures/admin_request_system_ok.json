@@ -1,0 +1,19 @@
+{
+  "active": {
+    "plugin_id": "silo.requests.example",
+    "capability_id": "requests"
+  },
+  "share_requester_email": false,
+  "ready": false,
+  "problem": "Add a server first.",
+  "available": [
+    {
+      "plugin_id": "silo.requests.example",
+      "capability_id": "requests",
+      "installation_id": "12",
+      "name": "Example Requests",
+      "description": "Sends requests to an example service.",
+      "uses_requester_email": true
+    }
+  ]
+}

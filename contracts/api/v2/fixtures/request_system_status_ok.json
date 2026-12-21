@@ -1,0 +1,16 @@
+{
+  "revision": "3edeef5dc0f7e5c48d812f15b75d9f9161456d2e7c87db01ebe05bf7cefc1a8e",
+  "state": "available",
+  "allowed": true,
+  "active": true,
+  "name": "Example Requests",
+  "vocabulary": 1,
+  "media_types": [
+    "movie",
+    "series"
+  ],
+  "ready": true,
+  "approves": [
+    "movie"
+  ]
+}
