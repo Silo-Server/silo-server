@@ -189,17 +189,19 @@ export default function ServerActivity({
     setLastPathname(pathname);
     setOpen(false);
   }
-  // Follows the state rather than the clicks, so navigating away or unmounting
-  // while open is reported as a close too.
-  useLayoutEffect(() => {
-    if (!open || !onOpenChange) return;
-    onOpenChange(true);
-    return () => onOpenChange(false);
-  }, [open, onOpenChange]);
   const data = useServerActivityData();
   const needsDisplay = !hideWhenEmpty || data.totalActive > 0 || open;
   const adminReady = useAdminMessages({ optional: true, enabled: needsDisplay });
-  if (!needsDisplay || !adminReady) return null;
+  const visible = needsDisplay && adminReady;
+  const panelShown = visible && open;
+  // Follows what is on screen rather than the clicks, so navigating away or
+  // unmounting while open is reported as a close too.
+  useLayoutEffect(() => {
+    if (!panelShown || !onOpenChange) return;
+    onOpenChange(true);
+    return () => onOpenChange(false);
+  }, [panelShown, onOpenChange]);
+  if (!visible) return null;
   return <ServerActivityContent {...placement} data={data} open={open} onOpenChange={setOpen} />;
 }
 
@@ -296,7 +298,7 @@ function ServerActivityContent({
           align={align}
           sideOffset={sideOffset}
           collisionPadding={12}
-          className="data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 z-50 flex max-h-(--radix-popover-content-available-height) w-[320px] origin-[var(--radix-popover-content-transform-origin)] flex-col rounded-2xl border border-[color-mix(in_srgb,var(--border)_72%,transparent)] bg-[color-mix(in_srgb,var(--surface)_95%,transparent)] p-0 shadow-[0_24px_50px_-12px_rgb(0_0_0/0.5)] backdrop-blur-2xl"
+          className="data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 z-50 flex max-h-(--radix-popover-content-available-height) w-[320px] max-w-[calc(100vw-1.5rem)] origin-[var(--radix-popover-content-transform-origin)] flex-col rounded-2xl border border-[color-mix(in_srgb,var(--border)_72%,transparent)] bg-[color-mix(in_srgb,var(--surface)_95%,transparent)] p-0 shadow-[0_24px_50px_-12px_rgb(0_0_0/0.5)] backdrop-blur-2xl"
         >
           {/* Header */}
           <div className="flex items-center justify-between border-b border-[color-mix(in_srgb,var(--border)_50%,transparent)] px-4 py-3">
