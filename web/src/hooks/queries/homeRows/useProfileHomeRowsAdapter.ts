@@ -12,7 +12,6 @@ import {
 import { useEffectiveSettings } from "@/hooks/queries/settingValues";
 import {
   homeExcludedLibraryIds,
-  libraryChoiceOf,
   rowLibraryState,
   takesLibraryChoice,
 } from "@/lib/homeRows/libraryChoice";
@@ -274,15 +273,11 @@ export function useProfileHomeRowsAdapter(): ProfileHomeRowsAdapter {
       const saved = serverSections.get(row.id);
       if (!saved || saved.hidden) return null;
       const savedRow = toHomeRow(saved);
-      // Home has no such row to read while every library of it is left out.
+      // Home has no such row to read while no library of it is left.
       if (
         rowLibraries &&
         takesLibraryChoice(savedRow.sectionType, page.kind) &&
-        !rowLibraryState(
-          libraryChoiceOf(savedRow.config),
-          rowLibraries.libraries,
-          rowLibraries.homeExcluded,
-        ).showing
+        !rowLibraryState(savedRow, rowLibraries.libraries, rowLibraries.homeExcluded).showing
       )
         return null;
       return {

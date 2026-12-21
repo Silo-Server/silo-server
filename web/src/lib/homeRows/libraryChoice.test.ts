@@ -6,6 +6,7 @@ import {
   rowLibraryState,
   settleLibraryChoice,
   withLibraryChoice,
+  type LibraryChoice,
 } from "./libraryChoice";
 import { mergeReloadedDraft, withRules, type RowDraft } from "./rowDraft";
 
@@ -96,15 +97,21 @@ describe("settleLibraryChoice", () => {
 
 describe("rowLibraryState", () => {
   it("lets the Home setting win over a row's own choice", () => {
-    expect(rowLibraryState(only(3), LIBRARIES, [3])).toEqual({
+    const state = (choice: LibraryChoice, home: number[]) =>
+      rowLibraryState(
+        { sectionType: "trending_on_server", config: { library_choice: choice } },
+        LIBRARIES,
+        home,
+      );
+    expect(state(only(3), [3])).toEqual({
       showing: false,
       leftOutOfHome: [LIBRARIES[2]],
     });
-    expect(rowLibraryState(only(1, 3), LIBRARIES, [3])).toEqual({ showing: true });
-    expect(rowLibraryState(except(1, 2), LIBRARIES, [3]).showing).toBe(false);
-    expect(rowLibraryState(all, LIBRARIES, [1, 2, 3]).showing).toBe(false);
+    expect(state(only(1, 3), [3])).toEqual({ showing: true });
+    expect(state(except(1, 2), [3]).showing).toBe(false);
+    expect(state(all, [1, 2, 3]).showing).toBe(false);
     // The row's libraries are deleted or out of the viewer's reach.
-    expect(rowLibraryState(only(9), LIBRARIES, [])).toEqual({ showing: false, leftOutOfHome: [] });
+    expect(state(only(9), [])).toEqual({ showing: false, leftOutOfHome: [] });
   });
 });
 
@@ -152,5 +159,16 @@ describe("mergeReloadedDraft with libraries", () => {
       library_choice: { mode: "except", library_ids: [3] },
     });
     expect(changedUpstream).toEqual(["shows"]);
+  });
+
+  it("takes the server's libraries when the user changed something else", () => {
+    const limited = { filter_library_ids: [1] };
+    const { draft: merged, changedUpstream } = mergeReloadedDraft(
+      draft({}),
+      { ...draft({}), title: "Popular" },
+      draft(limited),
+    );
+    expect(merged).toMatchObject({ title: "Popular", config: limited });
+    expect(changedUpstream).toEqual(["libraries"]);
   });
 });

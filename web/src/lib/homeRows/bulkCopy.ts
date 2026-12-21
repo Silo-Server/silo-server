@@ -61,9 +61,14 @@ const LIBRARY_KINDS: Record<string, string> = {
   podcasts: "podcast",
 };
 
-function libraryKindOf(page: LibraryPage | undefined): string | undefined {
-  const type = page?.libraryType?.trim().toLowerCase();
+/** A library type's kind; a type with one spelling, or an unknown one, names itself. */
+export function libraryKind(libraryType: string | undefined): string | undefined {
+  const type = libraryType?.trim().toLowerCase();
   return type ? (LIBRARY_KINDS[type] ?? type) : undefined;
+}
+
+function libraryKindOf(page: LibraryPage | undefined): string | undefined {
+  return libraryKind(page?.libraryType);
 }
 
 /**

@@ -5,6 +5,7 @@
  */
 import { sectionLibraryFilterIds } from "@/lib/sectionLibraryFilter";
 import { holdsCollections } from "@/lib/sectionTypes";
+import { libraryKind } from "./bulkCopy";
 import type { PageRef } from "./types";
 
 type Config = Record<string, unknown>;
@@ -20,6 +21,8 @@ export interface LibraryChoice {
 export interface ChoiceLibrary {
   id: number;
   name: string;
+  /** The library's type, such as "movies". */
+  type?: string;
 }
 
 const ALL: LibraryChoice = { mode: "all", library_ids: [] };
@@ -148,6 +151,79 @@ function keptBy<T extends ChoiceLibrary>(choice: LibraryChoice, libraries: reado
   return libraries.filter((library) => choiceIncludes(choice, library.id));
 }
 
+/** The library kinds that can hold each media scope. A manga library's chapters are ebooks. */
+const SCOPE_KINDS: Record<string, readonly string[]> = {
+  movie: ["movie"],
+  series: ["tv"],
+  episode: ["tv"],
+  video: ["movie", "tv"],
+  audiobook: ["audiobook"],
+  ebook: ["ebook", "manga"],
+  manga: ["manga"],
+};
+
+const DEDICATED_KINDS = new Set([...Object.values(SCOPE_KINDS).flat(), "podcast"]);
+
+/** What a row's type and config say about the row. */
+export interface RowContent {
+  sectionType: string;
+  config: Config;
+}
+
+/** The one media scope a row is limited to, or "" when nothing limits it. */
+function rowMediaScope({ sectionType, config }: RowContent): string {
+  const text = (value: unknown) => (typeof value === "string" ? value.trim().toLowerCase() : "");
+  const filterType = text(config.filter_type);
+  const scope = text(config.media_scope);
+  switch (sectionType) {
+    case "continue_watching": {
+      const continueType = text(config.continue_type);
+      if (continueType === "listening") return "audiobook";
+      if (continueType === "reading") return "ebook";
+      if (continueType === "") {
+        for (const type of [filterType, scope])
+          if (type === "audiobook" || type === "ebook") return type;
+      }
+      return "video";
+    }
+    case "returning_shows":
+      return "series";
+    case "trending_discover":
+      return filterType;
+    case "recently_added":
+    case "recently_released":
+    case "watchlist":
+    case "favorites":
+    case "genre":
+    case "custom_filter":
+    case "random":
+      // The server reads no media_scope from a config in its older format.
+      return filterType !== "" ||
+        (Array.isArray(config.filter_library_ids) && config.filter_library_ids.length > 0) ||
+        typeof config.filter_library_id === "number" ||
+        text(config.order) !== "" ||
+        typeof config.sort === "string"
+        ? filterType
+        : scope;
+    default:
+      return "";
+  }
+}
+
+/**
+ * The library kinds a row's titles can come from, or null when its type and
+ * config set no limit. The server's rowItemTypes must agree with it.
+ */
+function rowLibraryKinds(row: RowContent): readonly string[] | null {
+  return SCOPE_KINDS[rowMediaScope(row)] ?? null;
+}
+
+/** Only a dedicated library is known not to hold a kind; a mixed or unknown one may hold any. */
+function mayHold(library: ChoiceLibrary, kinds: readonly string[]): boolean {
+  const kind = libraryKind(library.type);
+  return kind === undefined || !DEDICATED_KINDS.has(kind) || kinds.includes(kind);
+}
+
 /** `showing`, or why a row has nothing to show, with the libraries Home leaves out of it. */
 export type RowLibraryState =
   | { showing: true }
@@ -155,14 +231,21 @@ export type RowLibraryState =
 
 /**
  * Whether a row still has a library to show once Home's own left-out libraries
- * are taken away. `libraries` are the ones the viewer can open.
+ * are taken away. `libraries` are the ones the viewer can open. As on the
+ * server, a library that can't hold the row's kind of title counts only while
+ * neither the row nor Home leaves anything out.
  */
 export function rowLibraryState(
-  choice: LibraryChoice,
+  row: RowContent,
   libraries: readonly ChoiceLibrary[],
   homeExcluded: readonly number[],
 ): RowLibraryState {
-  const kept = keptBy(choice, libraries);
+  const leavesOut =
+    homeExcluded.length > 0 || (storedLibraryChoice(row.config)?.library_ids.length ?? 0) > 0;
+  const kinds = leavesOut ? rowLibraryKinds(row) : null;
+  const kept = keptBy(libraryChoiceOf(row.config), libraries).filter(
+    (library) => !kinds || mayHold(library, kinds),
+  );
   return kept.some((library) => !homeExcluded.includes(library.id))
     ? { showing: true }
     : { showing: false, leftOutOfHome: kept };
@@ -187,7 +270,9 @@ export function libraryChoiceProblem(
   if (choice.mode === "only") {
     return keptBy(choice, libraries).length === 0 ? "pick-one" : null;
   }
-  return rowLibraryState(choice, libraries, homeExcluded).showing ? null : "all-left-out";
+  return keptBy(choice, libraries).some((library) => !homeExcluded.includes(library.id))
+    ? null
+    : "all-left-out";
 }
 
 /** The libraries a rule's value lists look in; empty means all of them. */

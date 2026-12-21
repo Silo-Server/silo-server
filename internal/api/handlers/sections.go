@@ -558,11 +558,11 @@ func (h *SectionHandler) loadResolvedHomeSections(ctx context.Context) ([]sectio
 
 // scopeHomeRows is sections.ScopeHomeRows over the server's libraries.
 func (h *SectionHandler) scopeHomeRows(ctx context.Context, rows []sections.ResolvedSection, homeExcluded []int, viewer catalog.AccessFilter) ([]sections.ResolvedSection, error) {
-	return sections.ScopeHomeRows(rows, homeExcluded, viewer, func() ([]int, error) {
+	return sections.ScopeHomeRows(rows, homeExcluded, viewer, func() (map[int]string, error) {
 		if h.FolderRepo == nil {
 			return nil, errors.New("library repository not configured")
 		}
-		return h.FolderRepo.ListIDs(ctx)
+		return h.FolderRepo.ListTypes(ctx)
 	})
 }
 

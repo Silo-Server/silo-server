@@ -54,3 +54,26 @@ it("names the shown rows that would have nothing left, and never saves an empty 
   await user.click(save);
   expect(onSave).toHaveBeenCalledWith([9, 2]);
 });
+
+it("warns about rows whose media type no library left can hold", async () => {
+  const user = userEvent.setup();
+  render(
+    <HomeLibrariesDialog
+      libraries={[
+        { id: 1, name: "Movies", type: "movies" },
+        { id: 2, name: "TV Shows", type: "tv" },
+      ]}
+      excludedIds={[]}
+      rows={[
+        row("New shows", { config: { media_scope: "series" } }),
+        row("New movies", { config: { media_scope: "movie" } }),
+        row("Out of reach", { config: { library_choice: { mode: "only", library_ids: [9] } } }),
+      ]}
+      busy={false}
+      onSave={() => {}}
+      onClose={() => {}}
+    />,
+  );
+  await user.click(screen.getByRole("checkbox", { name: "TV Shows" }));
+  expect(screen.getByText(/It has nothing else to show/)).toHaveTextContent(/^New shows\./);
+});

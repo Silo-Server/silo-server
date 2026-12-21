@@ -38,6 +38,7 @@ const MODES: ReadonlyArray<{ mode: LibraryChoiceMode; label: MessageKey; hint: M
  * row keeps them in its choice, so they return with the Home setting.
  */
 export function LibraryChoiceField({
+  sectionType,
   config,
   onChange,
   libraries,
@@ -45,6 +46,7 @@ export function LibraryChoiceField({
   problem,
   withNextUp,
 }: {
+  sectionType: string;
   config: Record<string, unknown>;
   onChange: (config: Record<string, unknown>) => void;
   libraries: readonly ChoiceLibrary[];
@@ -67,7 +69,7 @@ export function LibraryChoiceField({
     onChange(withLibraryChoice(config, { mode, library_ids }));
   }
 
-  const state = rowLibraryState(choice, libraries, homeExcluded);
+  const state = rowLibraryState({ sectionType, config }, libraries, homeExcluded);
   const leftOut = libraries.filter((library) => homeExcluded.includes(library.id));
   const namesOf = (list: readonly ChoiceLibrary[]) => ({
     libraries: joinNames(list.map((library) => library.name)),

@@ -5,10 +5,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
+	"sync"
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/librarykind"
+	"github.com/Silo-Server/silo-server/internal/sections/recipes"
 	"github.com/Silo-Server/silo-server/internal/settingsresolve"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -112,18 +116,21 @@ func ContinueWatchingChoiceConfig(admin []*PageSection, overrides []ProfileSecti
 // ScopeHomeRows sets the LibraryScope of each Home row of titles that shows
 // fewer libraries than the viewer can open: those, less the libraries the
 // profile leaves out of Home, less the ones the row leaves out, within the
-// ones the row includes. It drops a row left with no library. Rows of
-// collections, and rows with nothing left out, stay as they are.
+// ones the row includes. It drops a row left with no library that can hold its
+// titles (rowItemTypes). Rows of collections, and rows with nothing left out,
+// stay as they are.
 //
 // The scope is a list of libraries to show, so a title stays while any copy
 // the viewer can open is in one of them. AccessFilter.DisabledLibraryIDs would
 // instead hide a title for having any copy in a library left out.
 //
-// allLibraries lists every library there is. It is called at most once, and
-// only for an unrestricted viewer with something left out.
-func ScopeHomeRows(rows []ResolvedSection, homeExcluded []int, viewer catalog.AccessFilter, allLibraries func() ([]int, error)) ([]ResolvedSection, error) {
+// allLibraries answers the type of every library there is, by id. It is called
+// at most once, and only with something left out: for an unrestricted viewer,
+// or for a row limited to a media type.
+func ScopeHomeRows(rows []ResolvedSection, homeExcluded []int, viewer catalog.AccessFilter, allLibraries func() (map[int]string, error)) ([]ResolvedSection, error) {
 	var accessible []int
 	loaded := false
+	libraryTypes := sync.OnceValues(allLibraries)
 	out := make([]ResolvedSection, 0, len(rows))
 	for _, row := range rows {
 		choice, _ := catalog.ParseLibraryChoice(row.Config)
@@ -135,10 +142,11 @@ func ScopeHomeRows(rows []ResolvedSection, homeExcluded []int, viewer catalog.Ac
 		if !loaded {
 			libraries := viewer.AllowedLibraryIDs
 			if libraries == nil {
-				var err error
-				if libraries, err = allLibraries(); err != nil {
+				types, err := libraryTypes()
+				if err != nil {
 					return nil, err
 				}
+				libraries = slices.Sorted(maps.Keys(types))
 			}
 			accessible = without(libraries, viewer.DisabledLibraryIDs)
 			loaded = true
@@ -153,6 +161,15 @@ func ScopeHomeRows(rows []ResolvedSection, homeExcluded []int, viewer catalog.Ac
 		if len(scope) == 0 {
 			continue
 		}
+		if itemTypes := rowItemTypes(row); itemTypes != nil {
+			types, err := libraryTypes()
+			if err != nil {
+				return nil, err
+			}
+			if !slices.ContainsFunc(scope, func(id int) bool { return libraryMayHold(types[id], itemTypes) }) {
+				continue
+			}
+		}
 		// Ids of deleted or inaccessible libraries leave nothing out.
 		if len(scope) < len(accessible) {
 			row.LibraryScope = scope
@@ -164,6 +181,60 @@ func ScopeHomeRows(rows []ResolvedSection, homeExcluded []int, viewer catalog.Ac
 		PickHero(out)
 	}
 	return out, nil
+}
+
+// rowItemTypes lists the item types a row can show, or nil when its type or
+// config sets no limit. The web's rowLibraryKinds must agree with it.
+func rowItemTypes(row ResolvedSection) []string {
+	switch row.SectionType {
+	case SectionContinueWatching:
+		switch ContinueTypeFromConfig(row.Config) {
+		case ContinueTypeListening:
+			return []string{mediaScopeAudiobook}
+		case ContinueTypeReading:
+			return []string{mediaScopeEbook}
+		default:
+			return []string{mediaScopeMovie, mediaScopeEpisode}
+		}
+	case SectionReturningShows:
+		return []string{mediaScopeSeries}
+	case SectionTrendingDiscover:
+		var p recipes.TrendingDiscoverParams
+		_ = json.Unmarshal(row.Config, &p)
+		return catalog.MediaScopeItemTypes(p.FilterType)
+	case SectionRecentlyAdded, SectionRecentlyReleased, SectionWatchlist, SectionFavorites,
+		SectionGenre, SectionCustomFilter, SectionRandom:
+		return catalog.MediaScopeItemTypes(ParseConfigFilters(row.Config).MediaScope)
+	default:
+		return nil
+	}
+}
+
+// libraryMayHold reports whether a library of the type can hold an item of any
+// of itemTypes. Only a dedicated library is known not to: a mixed library, or
+// one of an unknown type, may hold anything. A manga library's chapters are
+// ebooks.
+func libraryMayHold(libraryType string, itemTypes []string) bool {
+	kinds := librarykind.Of(libraryType)
+	if kinds.Mixed || kinds == (librarykind.Kinds{}) {
+		return true
+	}
+	return slices.ContainsFunc(itemTypes, func(itemType string) bool {
+		switch itemType {
+		case mediaScopeMovie:
+			return kinds.Movie
+		case mediaScopeSeries, mediaScopeEpisode:
+			return kinds.TV
+		case mediaScopeAudiobook:
+			return kinds.Audiobook
+		case mediaScopeEbook:
+			return kinds.Ebook || kinds.Manga
+		case mediaScopeManga:
+			return kinds.Manga
+		default:
+			return true
+		}
+	})
 }
 
 // without returns ids less excluded, never nil.

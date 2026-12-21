@@ -265,6 +265,7 @@ export function RowForm({
       <ParamFields {...fieldProps} slot="primary" />
       {libraryChoice ? (
         <LibraryChoiceField
+          sectionType={draft.sectionType}
           config={draft.config}
           onChange={setConfig}
           libraries={libraryChoice.libraries}

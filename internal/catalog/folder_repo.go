@@ -639,17 +639,27 @@ func (r *FolderRepository) GetEnabled(ctx context.Context) ([]*models.MediaFolde
 	return folders, nil
 }
 
-// ListIDs answers the id of every library, disabled ones included.
-func (r *FolderRepository) ListIDs(ctx context.Context) ([]int, error) {
-	rows, err := r.pool.Query(ctx, `SELECT id FROM media_folders ORDER BY id`)
+// ListTypes answers the type of every library by its id, disabled ones
+// included.
+func (r *FolderRepository) ListTypes(ctx context.Context) (map[int]string, error) {
+	rows, err := r.pool.Query(ctx, `SELECT id, type FROM media_folders`)
 	if err != nil {
-		return nil, fmt.Errorf("listing folder IDs: %w", err)
+		return nil, fmt.Errorf("listing folder types: %w", err)
 	}
-	ids, err := pgx.CollectRows(rows, pgx.RowTo[int])
-	if err != nil {
-		return nil, fmt.Errorf("listing folder IDs: %w", err)
+	defer rows.Close()
+	types := map[int]string{}
+	for rows.Next() {
+		var id int
+		var libraryType string
+		if err := rows.Scan(&id, &libraryType); err != nil {
+			return nil, fmt.Errorf("listing folder types: %w", err)
+		}
+		types[id] = libraryType
 	}
-	return ids, nil
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("listing folder types: %w", err)
+	}
+	return types, nil
 }
 
 // ExistingIDs returns the subset of ids that name a media folder, enabled or

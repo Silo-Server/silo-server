@@ -11,7 +11,6 @@ import {
 import { useT } from "@/i18n";
 import { joinNames } from "@/lib/collections/nameList";
 import {
-  libraryChoiceOf,
   rowLibraryState,
   takesLibraryChoice,
   toggledLibraryIds,
@@ -51,12 +50,12 @@ export function HomeLibrariesDialog({
     libraries.length > 0 && libraries.every((library) => ids.includes(library.id));
   const gone = nothingLeft
     ? []
-    : rows.filter(
-        (row) =>
-          row.shown &&
-          takesLibraryChoice(row.sectionType, "home") &&
-          !rowLibraryState(libraryChoiceOf(row.config), libraries, ids).showing,
-      );
+    : rows.filter((row) => {
+        if (!row.shown || !takesLibraryChoice(row.sectionType, "home")) return false;
+        const state = rowLibraryState(row, libraries, ids);
+        // A row whose libraries are gone for another reason isn't this setting's doing.
+        return !state.showing && state.leftOutOfHome.length > 0;
+      });
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
       <DialogContent

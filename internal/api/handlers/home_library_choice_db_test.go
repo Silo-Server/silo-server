@@ -163,6 +163,9 @@ func TestHomeLibraryChoiceDB(t *testing.T) {
 	inA, inB := append([]string{both}, onlyA...), []string{onlyB, both}
 
 	const rowID = "home-library-choice"
+	setType := func(library int, libraryType string) {
+		f.exec(t, `UPDATE media_folders SET type=$1 WHERE id=$2`, libraryType, library)
+	}
 	// The title rule keeps other tests' titles out of the row.
 	f.exec(t, `UPDATE media_items SET title=$1 WHERE content_id=ANY($2)`, f.profile, f.ids)
 	rules := fmt.Sprintf(`"match":"all","groups":[{"match":"all","rules":[{"field":"title","op":"is","value":%q}]}],"sort":{"field":"title","order":"asc"}`, f.profile)
@@ -171,9 +174,15 @@ func TestHomeLibraryChoiceDB(t *testing.T) {
 		choice       string
 		homeExcluded []int
 		allowed      []int
+		scope        string
+		bType        string   // b's library type, else movies
 		want         []string // nil: Home has no such row
 	}{
 		{name: "everything", want: f.ids},
+		{name: "no library left for the media type", scope: "movie", bType: "tv", homeExcluded: []int{f.a}, allowed: []int{f.a, f.b}},
+		{name: "a chosen library of another type", scope: "movie", bType: "tv", choice: choiceConfig("only", f.b)},
+		{name: "a mixed library left", scope: "movie", bType: "mixed", homeExcluded: []int{f.a}, allowed: []int{f.a, f.b}, want: inB},
+		{name: "a media type with nothing left out", scope: "movie", bType: "tv", allowed: []int{f.b}, want: inB},
 		{name: "except a keeps the title also in b", choice: choiceConfig("except", f.a), want: inB},
 		{name: "only a", choice: choiceConfig("only", f.a), want: inA},
 		{name: "home-wide", homeExcluded: []int{f.b}, want: inA},
@@ -186,6 +195,13 @@ func TestHomeLibraryChoiceDB(t *testing.T) {
 			config := `{` + rules + `}`
 			if tc.choice != "" {
 				config = tc.choice[:len(tc.choice)-1] + `,` + rules + `}`
+			}
+			if tc.scope != "" {
+				config = config[:len(config)-1] + `,"media_scope":"` + tc.scope + `"}`
+			}
+			if tc.bType != "" {
+				setType(f.b, tc.bType)
+				defer setType(f.b, "movies")
 			}
 			f.allowed = tc.allowed
 			f.leaveOutOfHome(t, tc.homeExcluded...)

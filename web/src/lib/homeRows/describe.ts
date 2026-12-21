@@ -477,7 +477,7 @@ export function rowLibraryNote(
   if (!takesLibraryChoice(row.sectionType, "home")) return null;
   const names = (list: ReadonlyArray<{ name: string }>) => joinNames(list.map((l) => l.name));
   const choice = libraryChoiceOf(row.config);
-  const state = rowLibraryState(choice, libraries, homeExcluded);
+  const state = rowLibraryState(row, libraries, homeExcluded);
   if (!state.showing) {
     return {
       showing: false,

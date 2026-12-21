@@ -129,8 +129,10 @@ Two settings decide which libraries a Home row of titles draws from. A client of
 
 A title is left out only when every copy the viewer can open is in a library left out. Neither
 setting widens access: a library the viewer cannot open adds nothing, and ids of deleted libraries
-are ignored. A row left with no library is absent from the layout, the aggregate read and
-`getHomeSectionItems`, and browsing it as a catalog section answers not found; its Explore all page
+are ignored. Once a row or the profile leaves a library out, a library also has to be able to hold
+the row's media type to count: a row of movies has nothing left when only TV libraries remain. A
+mixed library can hold any type. A row left with no library is absent from the layout, the aggregate
+read and `getHomeSectionItems`, and browsing it as a catalog section answers not found; its Explore all page
 otherwise shows the same libraries as the row. Episode cards follow the episode's own files, not the
 series' libraries. A row that shows a collection the viewer may see still shows it, with the titles
 in the row's libraries.

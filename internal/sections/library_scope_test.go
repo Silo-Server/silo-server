@@ -11,13 +11,16 @@ import (
 
 func TestScopeHomeRows(t *testing.T) {
 	everyLibrary := []int{1, 2, 3}
+	everyType := map[int]string{1: "movies", 2: "TV", 3: "mixed"}
+	noTV := map[int]string{1: "movies", 2: "TV", 3: "audiobooks"}
 	for _, tc := range []struct {
 		name         string
 		sectionType  SectionType
 		config       string
 		homeExcluded []int
 		viewer       catalog.AccessFilter
-		want         []int // nil: the row is left on its ordinary path
+		types        map[int]string // else everyType
+		want         []int          // nil: the row is left on its ordinary path
 		dropped      bool
 	}{
 		{name: "nothing left out", config: `{"media_scope":"movie"}`},
@@ -36,6 +39,20 @@ func TestScopeHomeRows(t *testing.T) {
 		{name: "a library the profile hid stays hidden", config: `{"library_choice":{"mode":"except","library_ids":[1]}}`,
 			viewer: catalog.AccessFilter{DisabledLibraryIDs: []int{2}}, want: []int{3}},
 		{name: "deleted libraries leave nothing out", config: `{"library_choice":{"mode":"except","library_ids":[9]}}`, homeExcluded: []int{8}},
+		{name: "no library left for shows", config: `{"media_scope":"series"}`, homeExcluded: []int{2}, types: noTV, dropped: true},
+		{name: "no library left for a restricted viewer's shows", config: `{"media_scope":"series"}`, homeExcluded: []int{2}, types: noTV,
+			viewer: catalog.AccessFilter{AllowedLibraryIDs: everyLibrary}, dropped: true},
+		{name: "a library left for shows", config: `{"media_scope":"series"}`, homeExcluded: []int{1}, types: noTV, want: []int{2, 3}},
+		{name: "a mixed library may hold anything", config: `{"media_scope":"manga"}`, homeExcluded: []int{1, 2}, want: []int{3}},
+		{name: "a library of unknown type may hold anything", config: `{"media_scope":"series"}`, homeExcluded: []int{2}, types: map[int]string{1: "movies", 2: "tv", 3: "comics"}, want: []int{1, 3}},
+		{name: "manga chapters are ebooks", config: `{"media_scope":"ebook"}`, homeExcluded: []int{1}, types: map[int]string{1: "ebooks", 2: "tv", 3: "manga"}, want: []int{2, 3}},
+		{name: "older type filter", config: `{"filter_type":"series"}`, homeExcluded: []int{2}, types: noTV, dropped: true},
+		{name: "media type with an explicit all", config: `{"media_scope":"manga","library_choice":{"mode":"all"}}`},
+		{name: "Continue Listening", sectionType: SectionContinueWatching, config: `{"continue_type":"listening"}`, homeExcluded: []int{3}, types: noTV, dropped: true},
+		{name: "Continue Watching", sectionType: SectionContinueWatching, config: `{}`, homeExcluded: []int{1, 2}, types: noTV, dropped: true},
+		{name: "Returning Shows", sectionType: SectionReturningShows, config: `{}`, homeExcluded: []int{2}, types: noTV, dropped: true},
+		{name: "Trending worldwide, shows only", sectionType: SectionTrendingDiscover, config: `{"filter_type":"series"}`, homeExcluded: []int{2}, types: noTV, dropped: true},
+		{name: "a kind without a media type", sectionType: SectionTrendingOnServer, config: `{"media_scope":"series"}`, homeExcluded: []int{2}, types: noTV, want: []int{1, 3}},
 		{name: "a row of collections", sectionType: SectionCollectionPosters, config: `{}`, homeExcluded: everyLibrary},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -45,10 +62,16 @@ func TestScopeHomeRows(t *testing.T) {
 			}
 			row := ResolvedSection{ID: "row", SectionType: sectionType, Config: json.RawMessage(tc.config)}
 			reads := 0
-			got, err := ScopeHomeRows([]ResolvedSection{row, row}, tc.homeExcluded, tc.viewer, func() ([]int, error) {
+			got, err := ScopeHomeRows([]ResolvedSection{row, row}, tc.homeExcluded, tc.viewer, func() (map[int]string, error) {
 				reads++
-				return everyLibrary, nil
+				if tc.types != nil {
+					return tc.types, nil
+				}
+				return everyType, nil
 			})
+			if reads > 1 {
+				t.Fatalf("listed the libraries %d times", reads)
+			}
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -63,8 +86,8 @@ func TestScopeHomeRows(t *testing.T) {
 			if len(got) != 2 || !reflect.DeepEqual(got[0], want) {
 				t.Fatalf("rows = %+v, want scope %v and nothing else changed", got, tc.want)
 			}
-			if reads > 1 || (reads > 0 && tc.viewer.AllowedLibraryIDs != nil) {
-				t.Fatalf("listed the libraries %d times", reads)
+			if reads > 0 && tc.viewer.AllowedLibraryIDs != nil && rowItemTypes(row) == nil {
+				t.Fatal("listed the libraries for a restricted viewer's row without a media type")
 			}
 		})
 	}

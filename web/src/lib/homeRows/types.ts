@@ -85,7 +85,7 @@ export interface HomeRowsCapabilities {
 /** What a Home row's library choice is made from. */
 export interface RowLibraries {
   /** The libraries this surface's viewer can open. */
-  libraries: Array<{ id: number; name: string }>;
+  libraries: Array<{ id: number; name: string; type?: string }>;
   /** The libraries the profile left out of every Home row; none on the admin surface. */
   homeExcluded: number[];
 }
