@@ -110,8 +110,11 @@ writers never block and never log. Neither Redis nor Postgres is on that path.
   goroutine later, and a caller may change a map once the log call returns.
 - A full buffer drops the entry, and a batch that is given up is dropped. Both are
   counted in `silo_log_writer_dropped_total{stream, reason}` (`buffer_full`,
-  `insert_failed`). App records also reach stderr and OTLP. Audit entries have no
-  other copy, so an audit drop is permanent loss.
+  `insert_failed`). The server log level and muted prefixes apply to stderr and
+  configured OTLP export independently of Admin capture. For example, with capture
+  at INFO and console output at ERROR, a dropped INFO record has no fallback copy.
+  Dropped audit entries are also lost. Recovery resumes delivery of queued entries
+  but cannot restore discarded ones.
 - After a batch is inserted, `logstream.Hub` hands each row to local live-tail
   subscribers directly and queues it (1,024 rows) for a goroutine that publishes to
   other nodes through the Redis event bus. The consumer never waits on Redis. While
@@ -121,7 +124,10 @@ writers never block and never log. Neither Redis nor Postgres is on that path.
   `publish_failed`). The hub logs when publishing starts failing and when it recovers,
   not for each row.
 - The opslog consumer reports its own failures to stderr and OTLP only, so a failing
-  batch cannot queue records about itself.
+  batch cannot queue records about itself. Both writers bypass prefix muting for
+  the final error when they discard a batch. Retry warnings still respect muting.
+  If a retry succeeds after the buffer fills, the counter records the overflow
+  but there is no final error to explain the outage.
 - Consumers run past the application context and stop after the HTTP servers drain,
   and the hub then sends its queue before the event bus closes, so graceful-shutdown
   logging is persisted and reaches other nodes. A node that dies loses the entries
