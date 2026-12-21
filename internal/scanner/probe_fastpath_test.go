@@ -133,6 +133,39 @@ func TestLargeMP4UsesFFprobeOnlyForTheTail(t *testing.T) {
 	t.Fatal("generated MP4 did not end with mdat")
 }
 
+func TestFFprobeVersionWithoutPatchNumber(t *testing.T) {
+	if refs, ok := parseFFprobeDecoderRefs("8.1"); !ok || refs != 0 {
+		t.Fatalf("8.1 returned refs=%d, supported=%v", refs, ok)
+	}
+	if refs, ok := parseFFprobeDecoderRefs("n6.1"); !ok || refs != 1 {
+		t.Fatalf("n6.1 returned refs=%d, supported=%v", refs, ok)
+	}
+	if _, ok := parseFFprobeDecoderRefs("8.10"); ok {
+		t.Fatal("8.10 mistaken for 8.1")
+	}
+}
+
+func TestLargeMatroskaKeepsOpeningMetadataAndChecksTail(t *testing.T) {
+	ffmpeg, ffprobe := containerProbeTools(t)
+	capability, err := exec.CommandContext(t.Context(), ffprobe, "-v", "error",
+		"-show_entries", "program_version=silo_metadata_first", "-of", "default=nw=1:nk=1").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := 2
+	if strings.TrimSpace(string(capability)) == "1" {
+		want = 1
+	}
+	path := filepath.Join(t.TempDir(), "large.mkv")
+	// PCM takes the indexed tail over the native read budget without a large encode.
+	encodeProbeFixture(t, ffmpeg, path, "libx264", "pcm_s32le", []string{
+		"-t", "8", "-ac", "2", "-ar", "192000",
+	})
+	assertContainerTail(t, path, false)
+	assertContainerProbeParity(t, ffprobe, path, false)
+	assertProbeProcesses(t, ffprobe, path, want)
+}
+
 func TestProbeMatroskaTailAfterLastCue(t *testing.T) {
 	ffmpeg, ffprobe := containerProbeTools(t)
 	for _, tc := range []struct {
@@ -449,7 +482,7 @@ func containerProbeTools(t *testing.T) (string, string) {
 		t.Skip("FFmpeg and FFprobe are required")
 	}
 	requireProbeEncoder(t, ffmpeg, "libx264")
-	if _, ok := ffprobeDecoderRefs(t.Context(), ffprobe); !ok {
+	if _, ok := readFFprobeRevision(t.Context(), ffprobe); !ok {
 		t.Skip("FFprobe binary version is outside the supported container probe versions")
 	}
 	return ffmpeg, ffprobe

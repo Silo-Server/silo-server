@@ -18,6 +18,7 @@ type mkvProbeFile struct {
 	opening                  byteSpan
 	elements                 map[uint64]byteSpan
 	tickSeconds              float64
+	oversizedTail            bool
 	tracks                   []mkvProbeTrack
 	scratch                  [matroska.MaxHeaderLen]byte
 }
@@ -62,6 +63,9 @@ func probeMatroskaResult(ctx context.Context, source io.ReaderAt, size int64, ta
 	}
 	wantFull := tailSeek == nil && f.canFullProbe()
 	verifiedEnd, ok := f.confirmTail(ctx, seek, wantFull)
+	if f.oversizedTail && seek > 0 {
+		return ContainerProbeResult{PacketSeek: seek}
+	}
 	if !ok {
 		return ContainerProbeResult{}
 	}
@@ -132,6 +136,7 @@ func (f *mkvProbeFile) confirmTail(ctx context.Context, seek float64, readOpenin
 	// clusters. Count the whole indexed span, including block headers.
 	const maxMatroskaTailSpan = 6 << 20
 	if f.clusterEnd-first > maxMatroskaTailSpan {
+		f.oversizedTail = true
 		return 0, false
 	}
 	// Collect stream starts and the opening codec packets. When the seek

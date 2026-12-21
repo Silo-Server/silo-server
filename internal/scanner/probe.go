@@ -34,6 +34,7 @@ type ffprobeOutput struct {
 	Format   ffprobeFormat    `json:"format"`
 	Streams  []ffprobeStream  `json:"streams"`
 	Chapters []ffprobeChapter `json:"chapters"`
+	Packets  []tailPacket     `json:"packets"`
 }
 
 type ffprobeScalarString = mediaprobe.ScalarString
@@ -186,39 +187,12 @@ func probeMediaFile(ctx context.Context, ffprobePath string, filePath string, li
 		}
 		preverified = tail
 	}
-	probeCtx, cancel := context.WithTimeout(ctx, limits.probe)
-	defer cancel()
-	// Errors go to stderr (kept on the *exec.ExitError) so IsProbeRejection
-	// can tell an unreadable source from damaged content; stdout stays JSON.
-	args := slices.Concat(limits.inputOptions, []string{
-		"-v", "error",
-		"-print_format", "json",
-		"-show_format",
-		"-show_streams",
-		"-show_chapters",
-	})
-	if !fspath.IsRelayed(filePath) {
-		args = append(args, "-protocol_whitelist", "file", "-format_whitelist", mediacontainer.FormatWhitelist())
-	}
-	args = append(args, filePath)
-	cmd := fspath.CommandContext(probeCtx, ffprobePath, args...)
-	cmd.WaitDelay = limits.waitDelay
-
-	if preverified.whole && !preverified.sameFile(probeCtx, filePath) {
+	if preverified.info != nil && !preverified.sameFile(ctx, filePath) {
 		preverified = preverifiedTail{}
 	}
-	output, err := cmd.Output()
-	processmetrics.Record(processmetrics.Probe, cmd.ProcessState, err, probeCtx.Err())
+	raw, err := probeStreamMetadata(ctx, ffprobePath, filePath, limits, preverified)
 	if err != nil {
-		if probeTimedOut(ctx, probeCtx) {
-			return nil, fmt.Errorf("%w: no result for %s within %s", errProbeTimeout, filePath, limits.probe)
-		}
-		return nil, fmt.Errorf("ffprobe failed for %s: %w", filePath, err)
-	}
-
-	var raw ffprobeOutput
-	if err := json.Unmarshal(output, &raw); err != nil {
-		return nil, fmt.Errorf("ffprobe JSON parse failed for %s: %w", filePath, err)
+		return nil, err
 	}
 	if !mediacontainer.AdmitsFormat(raw.Format.FormatName) {
 		return nil, fmt.Errorf("%w: %s (%q)", errUnsupportedFormat, filePath, raw.Format.FormatName)
@@ -228,7 +202,7 @@ func probeMediaFile(ctx context.Context, ffprobePath string, filePath string, li
 			return nil, err
 		}
 	}
-	if err := checkMediaReachesEnd(ctx, ffprobePath, filePath, &raw, limits, preverified); err != nil {
+	if err := checkMediaReachesEnd(ctx, ffprobePath, filePath, raw, limits, preverified); err != nil {
 		return nil, err
 	}
 	if readFrameSideData {
@@ -237,7 +211,7 @@ func probeMediaFile(ctx context.Context, ffprobePath string, filePath string, li
 		}
 	}
 
-	probe := convertProbeDataForKind(&raw, forceAudioDetails)
+	probe := convertProbeDataForKind(raw, forceAudioDetails)
 	applyMatroskaSubtitleTracks(ctx, filePath, probe)
 	if probe.Duration == 0 {
 		if frameRate, hasVideo := primaryVideoFrameRate(raw.Streams); hasVideo {
@@ -261,6 +235,57 @@ func probeMediaFile(ctx context.Context, ffprobePath string, filePath string, li
 	}
 
 	return probe, nil
+}
+
+func probeStreamMetadata(ctx context.Context, ffprobePath, filePath string, limits probeLimits, hint preverifiedTail) (*ffprobeOutput, error) {
+	probeCtx, cancel := context.WithTimeout(ctx, limits.probe)
+	defer cancel()
+	// Errors go to stderr (kept on the *exec.ExitError) so IsProbeRejection
+	// can tell an unreadable source from damaged content; stdout stays JSON.
+	args := slices.Concat(limits.inputOptions, []string{
+		"-v", "error",
+		"-print_format", "json",
+		"-show_format",
+		"-show_streams",
+		"-show_chapters",
+	})
+	if !fspath.IsRelayed(filePath) {
+		args = append(args, "-protocol_whitelist", "file", "-format_whitelist", mediacontainer.FormatWhitelist())
+	}
+	args = append(args, filePath)
+	if hint.seek > 0 {
+		// A failed interval or an older FFprobe cannot reject the file.
+		// Retry the original metadata command unless storage failed.
+		combined, stderr, err := probeTail(probeCtx, ffprobePath, filePath, hint.seek, limits, args)
+		if err != nil && !errors.Is(err, errTailUnsettled) {
+			return nil, err
+		}
+		if err == nil && stderr == "" && combined.Format.FormatName == hint.format &&
+			len(combined.Streams) > 0 && combined.Format.ProbeScore > probeScoreRetry && hint.sameFile(probeCtx, filePath) {
+			return &combined, nil
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+	}
+	cmd := fspath.CommandContext(probeCtx, ffprobePath, args...)
+	cmd.WaitDelay = limits.waitDelay
+
+	output, err := cmd.Output()
+	processmetrics.Record(processmetrics.Probe, cmd.ProcessState, err, probeCtx.Err())
+	if err != nil {
+		if probeTimedOut(ctx, probeCtx) {
+			return nil, fmt.Errorf("%w: no result for %s within %s", errProbeTimeout, filePath, limits.probe)
+		}
+		return nil, fmt.Errorf("ffprobe failed for %s: %w", filePath, err)
+	}
+
+	var raw ffprobeOutput
+	if err := json.Unmarshal(output, &raw); err != nil {
+		return nil, fmt.Errorf("ffprobe JSON parse failed for %s: %w", filePath, err)
+	}
+	raw.Packets = nil
+	return &raw, nil
 }
 
 // probeScoreRetry is FFmpeg's AVPROBE_SCORE_RETRY. A format detected at or

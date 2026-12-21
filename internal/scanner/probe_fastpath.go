@@ -2,6 +2,7 @@ package scanner
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"math"
@@ -47,6 +48,7 @@ type preverifiedTail struct {
 	from   float64
 	end    float64
 	whole  bool
+	seek   float64
 }
 
 func (t preverifiedTail) sameFile(ctx context.Context, path string) bool {
@@ -79,12 +81,18 @@ func tryContainerProbeWithTail(ctx context.Context, ffprobePath, path string, li
 	}
 	// Wrappers and unsupported versions always need FFprobe. Check the
 	// binary before reading the container or walking its indexed tail.
-	refs, ok := ffprobeDecoderRefs(ctx, ffprobePath)
+	revision, ok := readFFprobeRevision(ctx, ffprobePath)
 	if !ok {
 		return nil, preverifiedTail{}, errContainerProbe
 	}
 	result, info, err := readProbeContainer(ctx, path, format)
-	if err != nil || !result.Whole && result.Probe == nil || ctx.Err() != nil {
+	if err != nil || ctx.Err() != nil {
+		return nil, preverifiedTail{}, errContainerProbe
+	}
+	if revision.metadataFirst && result.PacketSeek > 0 {
+		return nil, preverifiedTail{info: info, format: format, seek: result.PacketSeek}, errContainerProbe
+	}
+	if !result.Whole && result.Probe == nil {
 		return nil, preverifiedTail{}, errContainerProbe
 	}
 	tail := preverifiedTail{info: info, format: format, from: result.VerifiedFrom, end: result.VerifiedEnd, whole: result.Whole}
@@ -115,7 +123,7 @@ func tryContainerProbeWithTail(ctx context.Context, ffprobePath, path string, li
 			}
 		}
 		primary = true
-		s.Refs = refs
+		s.Refs = revision.refs
 	}
 	if !primary {
 		return nil, tail, errContainerProbe
@@ -156,13 +164,14 @@ func tryContainerProbeWithTail(ctx context.Context, ffprobePath, path string, li
 func probeSeconds(value float64) string { return strconv.FormatFloat(value, 'f', 6, 64) }
 
 // FFprobe <= 8.0 reported the decoder default in refs; 8.1 only prints it
-// on frame reads. Read the banner once per binary revision to keep that
-// persisted field identical. Wrappers keep the usual subprocess behavior.
+// on frame reads. Check this and support for reporting metadata before
+// a packet seek once per binary revision. Wrappers keep the usual behavior.
 type ffprobeRevision struct {
-	path string
-	info os.FileInfo
-	refs int
-	ok   bool
+	path          string
+	info          os.FileInfo
+	refs          int
+	metadataFirst bool
+	ok            bool
 }
 
 var (
@@ -170,17 +179,17 @@ var (
 	ffprobeVersionRead  singleflight.Group
 )
 
-func ffprobeDecoderRefs(ctx context.Context, path string) (int, bool) {
+func readFFprobeRevision(ctx context.Context, path string) (*ffprobeRevision, bool) {
 	resolved, err := exec.LookPath(fspath.Decode(path))
 	if err != nil {
-		return 0, false
+		return nil, false
 	}
 	info, err := os.Stat(resolved) //nolint:gosec // Executable path configured by the operator.
 	if err != nil || !info.Mode().IsRegular() {
-		return 0, false
+		return nil, false
 	}
 	if cached := lastFFprobeRevision.Load(); cached != nil && cached.matches(resolved, info) {
-		return cached.refs, cached.ok
+		return cached, cached.ok
 	}
 	key := resolved + "\x00" + info.ModTime().String() + "\x00" + strconv.FormatInt(info.Size(), 10)
 	wait := ffprobeVersionRead.DoChan(key, func() (any, error) {
@@ -192,14 +201,24 @@ func ffprobeDecoderRefs(ctx context.Context, path string) (int, bool) {
 		revision := &ffprobeRevision{path: resolved, info: info}
 		if nativeFFprobeBinary(resolved, info) {
 			out := &cappedBuffer{limit: 16 << 10}
-			cmd := fspath.CommandContext(checkCtx, fspath.Encode(resolved), "-version")
+			cmd := fspath.CommandContext(checkCtx, fspath.Encode(resolved), "-v", "error", "-of", "json",
+				"-show_entries", "program_version=version,silo_metadata_first")
 			cmd.Stdout, cmd.WaitDelay = out, 100*time.Millisecond
 			err := cmd.Run()
 			processmetrics.Record(processmetrics.Probe, cmd.ProcessState, err, checkCtx.Err())
 			if err != nil {
 				return revision, nil
 			}
-			revision.refs, revision.ok = parseFFprobeDecoderRefs(out.buf.String())
+			var result struct {
+				Program struct {
+					Version       string `json:"version"`
+					MetadataFirst int    `json:"silo_metadata_first"`
+				} `json:"program_version"`
+			}
+			if json.Unmarshal(out.buf.Bytes(), &result) == nil {
+				revision.refs, revision.ok = parseFFprobeDecoderRefs(result.Program.Version)
+				revision.metadataFirst = result.Program.MetadataFirst == 1
+			}
 		}
 		lastFFprobeRevision.Store(revision)
 		return revision, nil
@@ -208,11 +227,11 @@ func ffprobeDecoderRefs(ctx context.Context, path string) (int, bool) {
 	case result := <-wait:
 		revision, ok := result.Val.(*ffprobeRevision)
 		if !ok || !revision.matches(resolved, info) {
-			return 0, false
+			return nil, false
 		}
-		return revision.refs, revision.ok
+		return revision, revision.ok
 	case <-ctx.Done():
-		return 0, false
+		return nil, false
 	}
 }
 
@@ -242,16 +261,16 @@ func nativeFFprobeBinary(path string, expected os.FileInfo) bool {
 	}
 }
 
-func parseFFprobeDecoderRefs(banner string) (int, bool) {
-	version, ok := strings.CutPrefix(banner, "ffprobe version ")
+func parseFFprobeDecoderRefs(version string) (int, bool) {
+	major, tail, ok := strings.Cut(strings.TrimPrefix(version, "n"), ".")
 	if !ok {
 		return 0, false
 	}
-	major, tail, ok := strings.Cut(strings.TrimPrefix(version, "n"), ".")
-	if !ok || len(tail) < 2 || tail[1] != '.' && tail[1] != ' ' && tail[1] != '-' {
-		return 0, false
+	// The structured version can end at the minor number.
+	if i := strings.IndexAny(tail, ". -"); i >= 0 {
+		tail = tail[:i]
 	}
-	switch major + "." + tail[:1] {
+	switch major + "." + tail {
 	case "6.1", "7.1", "8.0":
 		return 1, true
 	case "8.1":
