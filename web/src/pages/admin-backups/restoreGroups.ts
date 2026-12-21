@@ -152,12 +152,8 @@ export function groupSectionItems(items: readonly RestoreItem[]): SectionGroups 
       // A page kept back for several reasons names each in its row, under the general heading.
       const mixed = hasMixedReasons(item);
       const key = mixed ? "mixed" : (item.reason ?? `status:${item.status}`);
-      const title =
-        (mixed
-          ? undefined
-          : item.reason
-            ? BLOCKED_TITLES[item.reason]
-            : BLOCKED_STATUS_TITLES[item.status]) ?? "web.admin.backups.restore.blocked.fallback";
+      const known = item.reason ? BLOCKED_TITLES[item.reason] : BLOCKED_STATUS_TITLES[item.status];
+      const title = (!mixed && known) || "web.admin.backups.restore.blocked.fallback";
       const group = blocked.get(key);
       if (group) group.items.push(item);
       else blocked.set(key, { title, items: [item] });

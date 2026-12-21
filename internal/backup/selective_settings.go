@@ -209,16 +209,15 @@ func settingsPageItems(plans []settingPlan) []PreviewItem {
 				item.ExternalService = item.ExternalService || plan.preview.Class == SettingExternalService
 			}
 		}
-		message := strings.Join(counts.notes(), " ")
 		if counts.writes() > 0 {
 			item.Status, item.Reason, item.Selectable = ItemDiffers, "", true
-		} else if reason, why := counts.keptBack(); reason != "" {
-			item.Status, item.Reason, message = ItemDiffers, reason, why
+			item.Message = strings.Join(counts.notes(), " ")
+		} else if reason, message := counts.keptBack(); reason != "" {
+			item.Status, item.Reason, item.Message = ItemDiffers, reason, message
 			if reason == ReasonNeedsAnotherKey {
 				item.Status = ItemNeedsAnotherKey
 			}
 		}
-		item.Message = message
 		out = append(out, item)
 	}
 	return out
@@ -253,8 +252,8 @@ func (a *applier) applySettingsPage(ctx context.Context, tx pgx.Tx, id string) (
 	}
 	item.Settings = counts.reported()
 	if len(values) == 0 {
-		if reason, why := counts.keptBack(); reason != "" {
-			return leftOut(item, reason, why), nil
+		if reason, message := counts.keptBack(); reason != "" {
+			return leftOut(item, reason, message), nil
 		}
 		return unchanged(item), nil
 	}

@@ -82,7 +82,8 @@ const (
 	// catalog and restores it again for its settings.
 	ReasonNeedsInstall = "needs_install"
 	// ReasonKeptStricter: every setting of the page that differs would
-	// widen access, so the live values stay.
+	// widen access, so the live values stay. A page kept back for several
+	// reasons carries the first (settingCounts.keptBack).
 	ReasonKeptStricter = "kept_stricter"
 	// ReasonUnverifiedBackup: what the item would restore connects to
 	// outside services, which a backup this server cannot verify never
@@ -639,8 +640,8 @@ type ReportItem struct {
 	Settings []ReportSetting `json:"settings,omitempty"`
 }
 
-// ReportSetting is one setting of a restored settings page: SettingRestored,
-// SettingCleared, or the status it was left out with.
+// ReportSetting is one setting that differed on a settings page a restore
+// ran: SettingRestored, SettingCleared, or the status it was left out with.
 type ReportSetting struct {
 	Key    string `json:"key"`
 	Status string `json:"status"`

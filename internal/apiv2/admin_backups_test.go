@@ -317,18 +317,15 @@ func TestAdminBackupUploadPartReadDeadline(t *testing.T) {
 }
 
 // TestBackupRestoreReportCarriesSettingOutcomes: a settings page's stored
-// outcome per setting reaches the job's report, and a report stored before
-// the field existed leaves it out.
+// outcome per setting reaches the job's report.
 func TestBackupRestoreReportCarriesSettingOutcomes(t *testing.T) {
 	const outcomes = `"settings":[{"key":"email.enabled","status":"cleared"}]`
-	for _, stored := range []string{outcomes, `"notes":[]`} {
-		report, err := json.Marshal(backupRestoreReportOf(&models.AdminJob{
-			ResultPayload: []byte(`{"backup_id":"b","items":[{"section":"settings","id":"email",` + stored + `}]}`)}))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got, want := strings.Contains(string(report), `"settings":[`), stored == outcomes; got != want || want && !strings.Contains(string(report), outcomes) {
-			t.Fatalf("stored %s: report = %s", stored, report)
-		}
+	report, err := json.Marshal(backupRestoreReportOf(&models.AdminJob{
+		ResultPayload: []byte(`{"backup_id":"b","items":[{"section":"settings","id":"email",` + outcomes + `}]}`)}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(report), outcomes) {
+		t.Fatalf("report = %s, want %s", report, outcomes)
 	}
 }

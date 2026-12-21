@@ -109,25 +109,18 @@ func (c *settingCounts) reported() []ReportSetting {
 // sentence to show, which names every reason when several apply. Both are ""
 // when nothing differs.
 func (c *settingCounts) keptBack() (reason, message string) {
-	reasons := 0
-	for _, r := range []struct {
-		count        int
-		reason, text string
-	}{
-		{c.needsKey, ReasonNeedsAnotherKey, "The settings that differ were encrypted with another SECRET_KEY."},
-		{c.stricter, ReasonKeptStricter, "Every setting that differs would widen access, so this server keeps its stricter current values."},
-		{c.unverified, ReasonUnverifiedBackup, msgUnverifiedServices},
-		{c.environment, ReasonManagedByEnvironment, "This server's environment sets the settings that differ, or part of their connection, so this server keeps its current values."},
-	} {
-		if r.count == 0 {
-			continue
-		}
-		if reasons++; reasons == 1 {
-			reason, message = r.reason, r.text
-		}
+	switch {
+	case c.needsKey > 0:
+		reason, message = ReasonNeedsAnotherKey, "The settings that differ were encrypted with another SECRET_KEY."
+	case c.stricter > 0:
+		reason, message = ReasonKeptStricter, "Every setting that differs would widen access, so this server keeps its stricter current values."
+	case c.unverified > 0:
+		reason, message = ReasonUnverifiedBackup, msgUnverifiedServices
+	case c.environment > 0:
+		reason, message = ReasonManagedByEnvironment, "This server's environment sets the settings that differ, or part of their connection, so this server keeps its current values."
 	}
-	if reasons > 1 {
-		message = strings.Join(c.notes(), " ")
+	if notes := c.notes(); len(notes) > 1 {
+		message = strings.Join(notes, " ")
 	}
 	return reason, message
 }

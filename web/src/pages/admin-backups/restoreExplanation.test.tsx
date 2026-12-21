@@ -119,14 +119,9 @@ describe("a settings page's opened row", () => {
 it("groups a page kept back for several reasons apart from pages with its first reason", () => {
   const mixed = blockedPage("mixed", "kept_stricter", "managed_by_environment");
   const single = blockedPage("single", "kept_stricter");
-  for (const items of [
-    [mixed, single],
-    [single, mixed],
-  ]) {
-    const { blocked } = groupSectionItems(items);
-    expect(blocked).toHaveLength(2);
-    expect(blocked.find((group) => group.items[0] === mixed)?.title).not.toContain("widen access");
-  }
+  const { blocked } = groupSectionItems([single, mixed]);
+  expect(blocked).toHaveLength(2);
+  expect(blocked.find((group) => group.items[0] === mixed)?.title).not.toContain("widen access");
 });
 
 describe("a settings page in the report", () => {

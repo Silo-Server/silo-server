@@ -1,5 +1,5 @@
 import { exactAmount, t, type MessageKey, type TextValues } from "@/i18n";
-import { appLanguage } from "@/lib/appLocale";
+import { appLanguage, joinList } from "@/lib/appLocale";
 import { emailDir } from "@/lib/direction";
 import { DATA_TYPE_IDS, DATA_TYPE_PHRASES, pendingCount } from "@/lib/profileDataTypes";
 import type {
@@ -728,7 +728,8 @@ export function itemExplanation(item: RestoreItem): string[] {
 export function reportExplanation(item: RestoreReportItem): string[] {
   const settings = item.settings ?? [];
   if (settings.length === 0 || !knowsStatuses(settings)) {
-    // An older report, or a status this build doesn't know: the server's own text.
+    // Another kind of item, a page left out because it changed, an older report, or a status
+    // this build doesn't know: the server's own text.
     return [
       item.outcome === "left_out" && item.reason ? t(REASON_SENTENCES[item.reason]) : "",
       item.message ?? "",
@@ -740,13 +741,13 @@ export function reportExplanation(item: RestoreReportItem): string[] {
   const restored = keysOf("restored");
   const lines =
     restored.length > 0
-      ? [t("web.admin.backups.restore.run.restoredKeys", { keys: restored.join(", ") })]
+      ? [t("web.admin.backups.restore.run.restoredKeys", { keys: joinList(restored) })]
       : [];
   for (const { status, text } of settingNotes(settings)) {
     // The report has no settings table, so it names what was cleared.
     lines.push(
       status === "cleared"
-        ? t("web.admin.backups.restore.run.clearedKeys", { keys: keysOf(status).join(", ") })
+        ? t("web.admin.backups.restore.run.clearedKeys", { keys: joinList(keysOf(status)) })
         : text,
     );
   }
