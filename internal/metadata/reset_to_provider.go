@@ -21,13 +21,15 @@ func (s *MetadataService) ResetTargetForLibrary(ctx context.Context, targetType,
 type childReset struct {
 	episode   bool
 	contentID string
+	// language is the one the row's text is in.
+	language string
 }
 
 // apply empties the reset row's lockable fields and drops its locks. The
 // refresh calls it once its providers answered, listing the row or not, so
 // the write that follows gives each field the provider's value or none. A
-// write in another language than the series' own keeps the row's title and
-// overview, which that write doesn't replace.
+// write in a language that is neither the series' own nor the row's keeps the
+// row's title and overview, which that write doesn't replace.
 func (r *childReset) apply(ctx context.Context, s *MetadataService, keepText bool) error {
 	if r.episode {
 		return s.episodeRepo.ResetEdits(ctx, r.contentID, keepText)

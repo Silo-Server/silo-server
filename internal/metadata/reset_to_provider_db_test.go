@@ -31,6 +31,7 @@ func TestResetToProvider_SeasonAndEpisodeRows(t *testing.T) {
 		episodesErr   error
 		unlisted      bool
 		otherLanguage bool
+		lentText      bool
 		wantErr       bool
 		providerTitle string
 	}{
@@ -41,6 +42,8 @@ func TestResetToProvider_SeasonAndEpisodeRows(t *testing.T) {
 		// A refresh in another language than the series' own leaves the base
 		// row's text alone, so the reset keeps it too.
 		{name: "episode in another language", target: RefreshTargetEpisode, otherLanguage: true},
+		// The episode's own text is in the library's language, not the series'.
+		{name: "episode with text in the library's language", target: RefreshTargetEpisode, lentText: true, providerTitle: "Provider episode"},
 		{name: "provider outage", target: RefreshTargetEpisode, episodesErr: errors.New("tvdb: HTTP 503: service unavailable"), wantErr: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -61,10 +64,15 @@ func TestResetToProvider_SeasonAndEpisodeRows(t *testing.T) {
 			// A German series refreshed through an English library is a write
 			// in another language.
 			folderID := 0
-			if tc.otherLanguage {
+			if tc.otherLanguage || tc.lentText {
 				folderID = insertTestFolder(t, pool, "series")
 				if _, err := pool.Exec(t.Context(), `UPDATE media_items SET default_metadata_language = 'de' WHERE content_id = $1`, seriesID); err != nil {
 					t.Fatal(err)
+				}
+				if tc.otherLanguage {
+					if _, err := pool.Exec(t.Context(), `UPDATE episodes SET default_metadata_language = 'de' WHERE series_id = $1`, seriesID); err != nil {
+						t.Fatal(err)
+					}
 				}
 			}
 			expiresAt := time.Now().Add(time.Hour)

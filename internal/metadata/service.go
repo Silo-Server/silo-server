@@ -5498,7 +5498,7 @@ func (s *MetadataService) refreshSeasonTarget(ctx context.Context, seasonID stri
 	}
 	var seasonReset *childReset
 	if reset {
-		seasonReset = &childReset{contentID: season.ContentID}
+		seasonReset = &childReset{contentID: season.ContentID, language: season.DefaultMetadataLanguage}
 	}
 	return season.SeriesID, s.refreshSeriesChildTarget(ctx, season.SeriesID, season.SeasonNumber, 0, folderID, mode, seasonReset)
 }
@@ -5514,7 +5514,7 @@ func (s *MetadataService) refreshEpisodeTarget(ctx context.Context, episodeID st
 	}
 	var episodeReset *childReset
 	if reset {
-		episodeReset = &childReset{episode: true, contentID: episode.ContentID}
+		episodeReset = &childReset{episode: true, contentID: episode.ContentID, language: episode.DefaultMetadataLanguage}
 	}
 	return episode.SeriesID, s.refreshSeriesChildTarget(ctx, episode.SeriesID, episode.SeasonNumber, episode.EpisodeNumber, folderID, mode, episodeReset)
 }
@@ -5657,7 +5657,7 @@ func (s *MetadataService) refreshSeriesChildTarget(
 			dropForeignChildText(seasons, episodes, language)
 		}
 		if reset != nil && !resetApplied && (canonical || !resetLanguageListed) {
-			if err := reset.apply(ctx, s, !canonical); err != nil {
+			if err := reset.apply(ctx, s, !canonical && !ownsBaseText(reset.language, language)); err != nil {
 				return err
 			}
 			resetApplied = true
