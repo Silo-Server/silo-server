@@ -144,8 +144,9 @@ type copyGroupRun struct {
 	// A group read can fail outside mu. Manifest waiters check this
 	// before FFmpeg has reported its exit.
 	broken atomic.Bool
-	// disproven records that the run broke because the plan is wrong for
-	// this file, so not even its finished segments vouch for the playlist.
+	// disproven records that the run broke because no run can serve this
+	// file from the plan, so not even its finished segments vouch for the
+	// playlist. A new start keeps FFmpeg's own.
 	disproven atomic.Bool
 	// pruned holds the segments the pruner removed during this run. The
 	// pruner never visits a number behind its cursor again in this
@@ -564,7 +565,7 @@ func plannedSegmentTooLarge(file keyframes.Version) bool {
 }
 
 func (run *copyGroupRun) markBroken(err error) {
-	if errors.Is(err, errGroupsMismatchPlan) || errors.Is(err, ErrKeyframePlanChanged) {
+	if errors.Is(err, errGroupsMismatchPlan) || errors.Is(err, errPlannedSegmentTooLarge) || errors.Is(err, ErrKeyframePlanChanged) {
 		run.disproven.Store(true)
 	}
 	run.broken.Store(true)
@@ -916,8 +917,8 @@ func (a *copyGroupAssembler) failed() bool {
 	return a.processFailed.Load() || (a.run != nil && a.run.broken.Load())
 }
 
-// refused reports whether the planned playlist must be withheld: the plan is
-// wrong for the file, or the copy failed with nothing to play. A damaged file
+// refused reports whether the planned playlist must be withheld: the plan
+// can't serve the file, or the copy failed with nothing to play. A damaged file
 // or a storage error partway leaves segments the player can still reach, and a
 // request for a missing one restarts FFmpeg.
 func (a *copyGroupAssembler) refused() bool {

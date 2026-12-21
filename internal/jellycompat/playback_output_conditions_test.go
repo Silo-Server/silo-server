@@ -78,6 +78,7 @@ func TestH264TranscodeLevelConditions(t *testing.T) {
 		// Missing facts must not take away a transcode the client can play.
 		{"missing frame rate", "", "", "LessThanEqual", "41", 1920, 1080, 6000, true},
 		{"implausible frame rate", "90000", "", "LessThanEqual", "41", 1920, 1080, 6000, true},
+		{"missing frame size", "24", "", "LessThanEqual", "41", 0, 0, 6000, true},
 		{"missing frame rate above the limit", "", "", "LessThanEqual", "41", 3840, 2160, 6000, false},
 		{"uncapped", "24", "", "LessThanEqual", "41", 1920, 1080, 0, true},
 		{"uncapped 1080p60", "60", "", "LessThanEqual", "41", 1920, 1080, 0, false},

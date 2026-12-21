@@ -620,6 +620,35 @@ func TestCopyGroupAssemblerStopsPlanningAFileWhenAGroupIsTooLarge(t *testing.T) 
 	}
 }
 
+// Every restart would stop at the same oversized segment. Refuse the playlist
+// even with earlier segments ready, so a new start uses FFmpeg's own.
+func TestCopyGroupAssemblerRefusesAPlanWithALaterOversizedSegment(t *testing.T) {
+	dir := t.TempDir()
+	a, prefix, _ := rejectableRun(t, dir)
+	writeCopyGroups(t, dir, prefix, 2)
+	if err := a.scan(t.Context(), "", false); err != nil {
+		t.Fatal(err)
+	}
+	if !a.hasSegment(0) {
+		t.Fatal("the first segment was not assembled")
+	}
+	// Sparse: the scan stats it and never reads it.
+	path := filepath.Join(dir, prefix+"000002.m4s")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(path, maxPlannedSegmentBytes+1); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.scan(t.Context(), "", false); !errors.Is(err, errPlannedSegmentTooLarge) {
+		t.Fatalf("scan err %v; want errPlannedSegmentTooLarge", err)
+	}
+	s := &TranscodeSession{opts: plannedOpts(), copyPlan: a.plan, copyGroups: a}
+	if _, err := s.BuildPlaybackManifest("segment/", ""); !errors.Is(err, ErrTranscodeFailed) {
+		t.Fatalf("published a plan that cannot finish: %v", err)
+	}
+}
+
 // rejectableRun starts a run of a four-segment fMP4 plan whose file version
 // Reject can mark, and reports whether it was.
 func rejectableRun(t *testing.T, dir string) (a *copyGroupAssembler, prefix string, rejected func() bool) {
