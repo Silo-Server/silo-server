@@ -2070,16 +2070,22 @@ func appendToneMapVideoToolboxRateControl(args []string, opts TranscodeOpts) []s
 	)
 }
 
-// The transfer and queue changes pay off on native 4K HEVC output.
-// Smaller streams keep their existing startup latency and surface use.
-func qsvFullSizeHDR(opts TranscodeOpts) bool {
+// qsvUHDToneMap checks the QSV input and output bounds. Smaller rungs
+// still need the full visible picture before OpenCL scales it.
+func qsvUHDToneMap(opts TranscodeOpts) bool {
 	height, _ := scaleTargetHeight(opts.TargetResolution)
+	cropped := opts.SourceVideoHeight >= 1440 && opts.SourceVideoHeight < 2160 && opts.SourceVideoHeight%2 == 0 &&
+		opts.ToneMapSourceKind == tonemap.SourcePQ && sourceIsHEVCMain10(opts)
 	return opts.HWAccel == transcodeHWQSV && opts.ToneMapMode == tonemap.ModeHardware &&
 		opts.ToneMapFilter == tonemap.HardwareFilterSiloOpenCL && !tonemap.IsSDRSource(opts.ToneMapSourceKind) &&
 		!opts.SoftwareVideoDecode && !opts.gpuDecodeFailed && !opts.softwareEncode && !opts.preparedFileEncode &&
-		opts.SourceVideoProgressive && opts.SourceVideoWidth == 3840 && opts.SourceVideoHeight == 2160 &&
-		normalizeCodecV3(opts.TargetCodecVideo) == transcodeCodecHEVC && opts.TargetBitrateKbps > 0 &&
-		(height == 2160 || opts.TargetResolution == "")
+		opts.SourceVideoProgressive && opts.SourceVideoWidth == 3840 && (opts.SourceVideoHeight == 2160 || cropped) &&
+		opts.TargetBitrateKbps > 0 && (height > 0 && height <= opts.SourceVideoHeight || opts.TargetResolution == "")
+}
+
+// Only native HEVC output uses the deeper queue and optional GPU text.
+func qsvFullSizeHDR(opts TranscodeOpts) bool {
+	return qsvUHDToneMap(opts) && normalizeCodecV3(opts.TargetCodecVideo) == transcodeCodecHEVC && !sourceNeedsScale(opts)
 }
 
 func appendToneMapHWVideoArgs(args []string, opts TranscodeOpts, codec string, hasBitrateCap bool) ([]string, bool) {
@@ -2947,22 +2953,32 @@ func toneMapGraphOutputsHardwareSurface(opts TranscodeOpts) bool {
 }
 
 func appendToneMapExecutorFilterArgs(args []string, opts TranscodeOpts) []string {
+	var filter string
 	switch {
 	case bitmapBurnInActive(opts):
 		return appendToneMappedBitmapSubtitleArgs(args, opts)
 	case opts.SubtitleBurnIn && opts.SubtitleTrackIndex >= 0:
-		filter := toneMappedTextSubtitleFilter(opts)
-		if filter == "" {
-			return args
-		}
-		return append(args, "-vf", filter)
+		filter = toneMappedTextSubtitleFilter(opts)
 	default:
-		filter := toneMapScaleFilter(opts)
-		if filter == "" {
-			return args
-		}
-		return append(args, "-vf", filter)
+		filter = toneMapScaleFilter(opts)
 	}
+	if filter == "" {
+		return args
+	}
+	if opts.SourceVideoHeight < 2160 && qsvUHDToneMap(opts) {
+		// VAAPI can leave a top crop on the surface. Apply it before
+		// OpenCL derives the aspect ratio. Matched surfaces pass through.
+		filter = fmt.Sprintf("scale_vaapi=w=%d:h=%d,", opts.SourceVideoWidth, opts.SourceVideoHeight) + filter
+		if sourceNeedsScale(opts) {
+			// OpenCL uses the VAAPI link aspect ratio when resizing.
+			// Declare the visible ratio, retaining anamorphic pixels.
+			filter = fmt.Sprintf("setdar=sar*%d/%d:max=100000,", opts.SourceVideoWidth, opts.SourceVideoHeight) + filter
+		}
+		// The fixed VAAPI target also handles size changes. FFmpeg's
+		// automatic software scaler cannot read the QSV output.
+		args = append(args, "-noautoscale")
+	}
+	return append(args, videoFilterOption, filter)
 }
 
 // softwareToneMapScaledFilter returns the software tone-map graph scaled to
@@ -3623,7 +3639,8 @@ func resolveGPUTextSubtitleContext(ctx context.Context, opts TranscodeOpts) (Tra
 	opts.gpuTextSubtitleState = gpuTextSubtitleDisabled
 	switch {
 	case qsvGPUTextSubtitleEligible(opts):
-		if supportsSiloSubtitlesOpenCL(ctx, ResolveFFmpegPath(opts.FFmpegPath), opts.HWDevice) {
+		// On shorter frames the extra probe delays startup on integrated GPUs.
+		if (opts.SourceVideoHeight == 2160 || isArcA310(opts.HWDevice)) && supportsSiloSubtitlesOpenCL(ctx, ResolveFFmpegPath(opts.FFmpegPath), opts.HWDevice) {
 			opts.gpuTextSubtitleState = gpuTextSubtitleEnabled
 		}
 		return opts, ctx.Err()

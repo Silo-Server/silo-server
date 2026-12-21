@@ -564,6 +564,33 @@ func TestSiloSubtitlesProbeChecksExactListingAndSmoke(t *testing.T) {
 	if !supportsSiloSubtitlesOpenCL(t.Context(), ffmpeg, device) {
 		t.Fatal("the working OpenCL compositor was unavailable")
 	}
+	// A cropped film may arrive as a taller VAAPI surface with a top
+	// offset. The caption path and its CPU fallback need the same frame.
+	film := TranscodeOpts{
+		InputPath: "/video.mkv", OutputDir: dir, FFmpegPath: ffmpeg, HWAccel: transcodeHWQSV, HWDevice: device,
+		SourceVideoCodec: transcodeCodecHEVC, SourceVideoProfile: "Main 10", SourceVideoBitDepth: 10, SourceVideoProgressive: true, SourceVideoWidth: 3840, SourceVideoHeight: 1600,
+		TargetCodecVideo: transcodeCodecHEVC, TargetResolution: "1600p", TargetBitrateKbps: 20000,
+		ToneMapMode: tonemap.ModeHardware, ToneMapSourceKind: tonemap.SourcePQ, ToneMapFilter: tonemap.HardwareFilterSiloOpenCL,
+		SubtitleBurnIn: true, SubtitleCodec: "ass",
+	}
+	previous := isArcA310
+	t.Cleanup(func() { isArcA310 = previous })
+	graph := func(arc bool) string {
+		isArcA310 = func(string) bool { return arc }
+		opts, err := resolveGPUTextSubtitleContext(t.Context(), film)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(buildFFmpegArgs(opts), " ")
+	}
+	const frame = "scale_vaapi=w=3840:h=1600"
+	assertTokens(t, graph(true), []string{frame, "-noautoscale", "-abort_on partial_hls", "silo_subtitles_opencl="}, []string{"hwdownload"})
+	assertTokens(t, graph(false), []string{frame, "-noautoscale", "hwdownload,format=nv12,subtitles="}, []string{"silo_subtitles_opencl="})
+	film.TargetResolution = "800p"
+	assertTokens(t, graph(true), []string{"setdar=sar*3840/1600:max=100000," + frame, "w=-2:h=800", "hwdownload,format=nv12,subtitles=", "-async_depth 1"}, []string{"silo_subtitles_opencl=", "-abort_on partial_hls"})
+	film.TargetResolution = "2160p"
+	assertTokens(t, graph(true), []string{"hwdownload,format=nv12,subtitles="}, []string{frame, "-noautoscale", "silo_subtitles_opencl="})
+
 	// The first reservation is this request. A second request cannot
 	// reuse this cached success while a peer owns the same GPU.
 	t.Cleanup(countHWDeviceWorkload(device))
