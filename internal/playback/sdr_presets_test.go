@@ -863,6 +863,65 @@ func TestQSVTextSubtitleScalerRequiresAvailableDevice(t *testing.T) {
 	assertTokens(t, strings.Join(s.cmd.Args, " "), []string{scaler, "-noautoscale"}, nil)
 }
 
+func TestQSVSharedSubtitleScaler(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shell script fake ffmpeg")
+	}
+	bin, mode, _ := writeSDRProbeFakeFFmpeg(t)
+	if err := os.WriteFile(mode, []byte("silo6"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(InvalidateHWProbeCache)
+	opts := qsvSDRBaseOpts()
+	opts.FFmpegPath, opts.HWDevice, opts.SourceFrameRate = bin, os.DevNull, 23.976
+	opts.SourceVideoWidth, opts.SourceVideoHeight, opts.SourceVideoProfile = 3840, 2160, "High"
+	opts.SubtitleBurnIn, opts.SubtitleCodec = true, "ass"
+	previous := isArcA310
+	t.Cleanup(func() { isArcA310 = previous })
+	arc := true
+	isArcA310 = func(device string) bool { return arc && device == opts.HWDevice }
+	check := func(input TranscodeOpts, want bool) {
+		t.Helper()
+		args := strings.Join(buildFFmpegArgs(input), " ")
+		if strings.Contains(args, "silo_scale_opencl=") != want || strings.Contains(args, "-threads:v:0 1") != want {
+			t.Errorf("expected OpenCL = %t for %d jobs, got %s", want, hwDeviceActiveCount(input.HWDevice), args)
+		}
+	}
+	for range 2 {
+		t.Cleanup(countHWDeviceWorkload(opts.HWDevice))
+	}
+	check(opts, true)
+	arc = false
+	check(opts, false)
+	arc = true
+	other := opts
+	other.SourceVideoProfile = "High 4:2:2"
+	check(other, false)
+	other.SourceVideoCodec, other.SourceVideoProfile = transcodeCodecHEVC, "Main"
+	check(other, false)
+	other = opts
+	other.TargetResolution = "1080p"
+	check(other, false)
+	other = opts
+	other.SourceFrameRate = 60
+	check(other, false)
+	for range 2 {
+		t.Cleanup(countHWDeviceWorkload(opts.HWDevice))
+	}
+	check(opts, true)
+	// The fifth job must also count reservations under another name for
+	// the same render node. Non-Linux builds have no DRM device numbers.
+	peer := opts.HWDevice
+	if runtime.GOOS == "linux" {
+		peer = filepath.Join(t.TempDir(), "by-path")
+		if err := os.Symlink(opts.HWDevice, peer); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(countHWDeviceWorkload(peer))
+	check(opts, false)
+}
+
 func TestSDRCapabilityProbesCachingAndInvalidation(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX shell script fake ffmpeg")
