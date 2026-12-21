@@ -1,4 +1,4 @@
-import { useCallback, useState, useMemo, useEffect, useRef } from "react";
+import { useState, useMemo, useEffect, useLayoutEffect, useRef } from "react";
 import { Link, useLocation } from "react-router";
 import { Popover as PopoverPrimitive } from "radix-ui";
 import {
@@ -181,14 +181,21 @@ export default function ServerActivity({
   // Mounted on non-admin pages for admins with `hideWhenEmpty`; check activity
   // before requesting the admin locale chunk so an idle Home screen never
   // downloads admin translations.
-  const [open, setOpenState] = useState(false);
-  const setOpen = useCallback(
-    (next: boolean) => {
-      setOpenState(next);
-      onOpenChange?.(next);
-    },
-    [onOpenChange],
-  );
+  const [open, setOpen] = useState(false);
+  const { pathname } = useLocation();
+  // Browser Back and Forward change the page without closing the panel.
+  const [lastPathname, setLastPathname] = useState(pathname);
+  if (lastPathname !== pathname) {
+    setLastPathname(pathname);
+    setOpen(false);
+  }
+  // Follows the state rather than the clicks, so navigating away or unmounting
+  // while open is reported as a close too.
+  useLayoutEffect(() => {
+    if (!open || !onOpenChange) return;
+    onOpenChange(true);
+    return () => onOpenChange(false);
+  }, [open, onOpenChange]);
   const data = useServerActivityData();
   const needsDisplay = !hideWhenEmpty || data.totalActive > 0 || open;
   const adminReady = useAdminMessages({ optional: true, enabled: needsDisplay });
@@ -211,7 +218,6 @@ function ServerActivityContent({
   onOpenChange: (open: boolean) => void;
 }) {
   const t = useT();
-  const location = useLocation();
 
   const {
     sessions,
@@ -234,7 +240,7 @@ function ServerActivityContent({
   const totalActiveLabel = formatBadgeCount(totalActive, activeScansMayBeTruncated);
 
   return (
-    <PopoverPrimitive.Root key={location.pathname} open={open} onOpenChange={setOpen}>
+    <PopoverPrimitive.Root open={open} onOpenChange={setOpen}>
       <PopoverPrimitive.Trigger asChild>
         <button
           type="button"
@@ -253,7 +259,8 @@ function ServerActivityContent({
           }
           className={cn(
             compact
-              ? "bg-foreground text-background ring-sidebar focus-visible:outline-ring flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-1 text-[0.625rem] font-bold ring-2 focus-visible:outline-2 focus-visible:outline-offset-2"
+              ? // The ::before widens the 18px count to a 24px target.
+                "bg-foreground text-background ring-sidebar focus-visible:outline-ring relative flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-1 text-[0.625rem] font-bold ring-2 before:absolute before:-inset-[3px] focus-visible:outline-2 focus-visible:outline-offset-2"
               : "hover:bg-accent/60 relative flex h-9 w-9 items-center justify-center rounded-xl transition-colors",
             className,
           )}
@@ -289,7 +296,7 @@ function ServerActivityContent({
           align={align}
           sideOffset={sideOffset}
           collisionPadding={12}
-          className="data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 z-50 w-[320px] origin-[var(--radix-popover-content-transform-origin)] rounded-2xl border border-[color-mix(in_srgb,var(--border)_72%,transparent)] bg-[color-mix(in_srgb,var(--surface)_95%,transparent)] p-0 shadow-[0_24px_50px_-12px_rgb(0_0_0/0.5)] backdrop-blur-2xl"
+          className="data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 z-50 flex max-h-(--radix-popover-content-available-height) w-[320px] origin-[var(--radix-popover-content-transform-origin)] flex-col rounded-2xl border border-[color-mix(in_srgb,var(--border)_72%,transparent)] bg-[color-mix(in_srgb,var(--surface)_95%,transparent)] p-0 shadow-[0_24px_50px_-12px_rgb(0_0_0/0.5)] backdrop-blur-2xl"
         >
           {/* Header */}
           <div className="flex items-center justify-between border-b border-[color-mix(in_srgb,var(--border)_50%,transparent)] px-4 py-3">
@@ -305,8 +312,7 @@ function ServerActivityContent({
             )}
           </div>
 
-          {/* On a short window the list shrinks to fit under the 3rem header. */}
-          <div className="max-h-[min(400px,calc(var(--radix-popover-content-available-height)-3rem))] overflow-y-auto">
+          <div className="max-h-[400px] min-h-0 overflow-y-auto">
             {/* Recent preparation failures are not activity, but hiding them
                 behind the empty state would leave them nowhere to be seen. */}
             {totalActive === 0 && scansLoaded && !preparationCounts?.failed_recent ? (

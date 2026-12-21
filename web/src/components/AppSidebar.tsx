@@ -466,9 +466,6 @@ export default function AppSidebar({
   const [hovered, setHovered] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [activityOpen, setActivityOpen] = useState(false);
-  // Read through `activityShown` so a button that goes away while its panel
-  // is open can't hold the sidebar expanded.
-  const activityShown = showActivity && activityOpen;
   const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const handleMouseEnter = useCallback(() => {
     if (!collapsed) return;
@@ -477,28 +474,24 @@ export default function AppSidebar({
   const handleMouseLeave = useCallback(() => {
     if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
     hoverTimerRef.current = null;
-    if (profileMenuOpen || activityShown) return;
+    if (profileMenuOpen || activityOpen) return;
     setHovered(false);
-  }, [profileMenuOpen, activityShown]);
-  // Like the profile menu: opening the panel from the rail expands the
-  // sidebar under it, and closing it lets the rail collapse again.
-  const handleActivityOpenChange = useCallback(
-    (open: boolean) => {
-      if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
-      hoverTimerRef.current = null;
-      setActivityOpen(open);
-      if (!open && !collapsed) return;
-      setHovered(open);
-    },
-    [collapsed],
-  );
+  }, [profileMenuOpen, activityOpen]);
+  // `activityOpen` alone holds the sidebar expanded. Closing also drops the
+  // hover, since leaving the sidebar for the panel was ignored above.
+  const handleActivityOpenChange = useCallback((open: boolean) => {
+    if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
+    hoverTimerRef.current = null;
+    setActivityOpen(open);
+    if (!open) setHovered(false);
+  }, []);
   useEffect(() => {
     return () => {
       if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
     };
   }, []);
 
-  const sidebarExpanded = isSidebarExpanded(collapsed, hovered, profileMenuOpen || activityShown);
+  const sidebarExpanded = isSidebarExpanded(collapsed, hovered, profileMenuOpen || activityOpen);
   const showLabels = sidebarExpanded;
   const railCollapsed = isSidebarRailCollapsed(collapsed, sidebarExpanded);
   // While the rail is hover-expanded over a title's page, leaving that page
