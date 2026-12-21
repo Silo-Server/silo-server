@@ -104,6 +104,13 @@ func TestRemoteTransferAcrossReplicasDB(t *testing.T) {
 	if final.Revision != again.Revision || len(again.Commands) > 0 || len(again.Operations) != 0 {
 		t.Fatal("lost acknowledgement was not idempotent or operation leaked")
 	}
+	_, _, err = attempts.StopAttempt(ctx, mounted.ID, uuid.NewString(), nil)
+	must(err)
+	must(right.sessions.StopSession(mounted.ID))
+	next, err := left.sessions.StartSessionWithFilesContext(ctx, user, "other", file, file, playback.PlayDirect, false)
+	must(err)
+	must(left.sessions.StopSession(next.ID))
+
 }
 
 // Both managers start with an empty in-memory count. Only the database

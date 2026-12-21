@@ -115,14 +115,15 @@ func (s *Service) admit(ctx context.Context, session playback.Session, limits pl
 func (s *Service) release(ctx context.Context, session *playback.Session) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 	defer cancel()
-	// Keep a reserved attempt bound to its login and file until withdrawal.
-	// A claimant that failed before SaveAttempt can retry or signal failure.
+	// Only a rollback before SaveAttempt returns the claim to the command.
+	// A durable stop must stay bound to its session so used sees stopped_at
+	// and a late start cannot redeem the same reservation all over again.
 	_, err := s.db.Exec(ctx, `WITH released AS (
 		DELETE FROM playback_remote_capacity WHERE session_id=$1 AND operation_id IS NULL
 	)
 	UPDATE playback_remote_capacity c SET session_id=NULL,transcode=false
 	WHERE c.session_id=$1 AND c.operation_id IS NOT NULL AND NOT EXISTS (
-	    SELECT FROM playback_v3_attempts a WHERE a.session_id=$1 AND a.stopped_at IS NULL
+	    SELECT FROM playback_v3_attempts a WHERE a.session_id=$1
 	)`, session.ID)
 	if err != nil {
 		slog.WarnContext(ctx, "Failed to release playback reservation", "error", err)
