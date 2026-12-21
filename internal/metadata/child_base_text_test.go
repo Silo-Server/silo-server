@@ -21,6 +21,10 @@ func TestNewSeasonAndEpisodeBaseTextLanguage(t *testing.T) {
 	numbered := pass{language: "en", seasonTitle: "Season 2", episodeTitle: "Episode 3", mode: MergeReplaceUnlocked}
 	frenchLater := pass{language: "fr", seasonTitle: "Le retour", episodeTitle: "La grande tempête", overview: "Le port rouvre.", mode: MergeReplaceUnlocked}
 
+	titleOnly := pass{language: "en", seasonTitle: "The Return", episodeTitle: "The Storm"}
+	unannounced := pass{language: "en", seasonTitle: "Season 2", episodeTitle: "TBA"}
+	frenchNumbers := pass{language: "fr", seasonTitle: "Saison 2", episodeTitle: "Épisode 3"}
+
 	placeholder := base{seasonTitle: "Season 2", episodeTitle: "Episode 3", language: "en"}
 	inFrench := base{"Deuxième saison", "La tempête", "Le port ferme.", "fr", "tvdb://fr.jpg"}
 	inEnglish := base{"The Return", "The Storm", "The harbor closes.", "en", "tvdb://en.jpg"}
@@ -40,6 +44,14 @@ func TestNewSeasonAndEpisodeBaseTextLanguage(t *testing.T) {
 		{"canonical text later replaces lent text", []string{"fr"}, "", []pass{french, english}, inEnglish},
 		{"a canonical stand-in keeps lent text", []string{"fr"}, "", []pass{french, numbered},
 			base{"Deuxième saison", "La tempête", "Le port ferme.", "fr", "tvdb://en.jpg"}},
+		{"canonical text arriving in parts leaves no other language", []string{"fr"}, "", []pass{french, titleOnly},
+			base{"The Return", "The Storm", "", "en", "tvdb://en.jpg"}},
+		{"canonical text arriving in parts is completed", []string{"fr"}, "", []pass{french, titleOnly, english}, inEnglish},
+		{"an unannounced canonical title keeps lent text", []string{"fr"}, "", []pass{french, unannounced},
+			base{"Deuxième saison", "La tempête", "Le port ferme.", "fr", "tvdb://en.jpg"}},
+		{"a canonical stand-in replaces another language's", []string{"fr"}, "", []pass{frenchNumbers, numbered},
+			base{"Season 2", "Episode 3", "", "en", "tvdb://en.jpg"}},
+		{"a stand-in is lent text once no library is canonical", []string{"fr"}, "", []pass{numbered, french}, inFrench},
 		{"the fallback language lends its text", []string{"en", "fr"}, "fr", []pass{french}, inFrench},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

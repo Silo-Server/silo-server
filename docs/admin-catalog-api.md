@@ -494,7 +494,8 @@ it. A reset of an item pinned unmatched fails too, since no provider describes
 it, and a reset whose write merges the item onto another existing item leaves
 that item's edits and locks alone. A reset through a library whose metadata language
 isn't the item's own writes that language's text to the localization rows, as
-any refresh does, and keeps the base row's title, overview and tagline. When
+any refresh does, and keeps the base row's title, overview and tagline. A season
+or episode whose base text is in that language is rewritten instead. When
 the refresh adopts that language as the item's own, because every library
 holding the item uses it, the base row is rewritten in it instead. Clients
 that can't read the capability document, such as delegated curators, can send

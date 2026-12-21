@@ -21,12 +21,15 @@ import (
 //     does or when it is the fallback language.
 //
 // Canonical text replaces both when a refresh brings it, whatever the
-// refresh's merge mode. The row is canonical from then on; a field the provider
-// left empty keeps its lent text until a refresh brings that too.
+// refresh's merge mode. The whole row is canonical from then on: a field the
+// provider left empty is empty, not left in the other language, whose text is in
+// its localization row. A stand-in no canonical pass will fill any more, since
+// the last library in that language is gone, is lent text by the next pass that
+// has some.
 
 // lendsBaseText reports whether a pass in language, which is not the series'
-// canonical one, gives the seasons and episodes it creates its own text and
-// artwork.
+// canonical one, gives the seasons and episodes it creates, and those that only
+// have a stand-in, its own text and artwork.
 func (s *MetadataService) lendsBaseText(ctx context.Context, seriesID, canonicalLanguage, language string) bool {
 	if fallback := s.FallbackLanguage(); fallback != "" && baseMetadataLanguage(language) == fallback {
 		return true
@@ -58,46 +61,59 @@ func replaceableArtworkSource(sourcePath string) bool {
 }
 
 // childBaseText is the text of a season or episode, as stored or as a provider
-// sent it.
-type childBaseText struct{ title, overview *string }
+// sent it. standIn tells a title that only numbers the row.
+type childBaseText struct {
+	title, overview *string
+	standIn         func(title string) bool
+}
+
+func seasonBaseText(season *SeasonResult) childBaseText {
+	return childBaseText{&season.Title, &season.Overview, func(title string) bool {
+		return title == fallbackSeasonTitle(season.SeasonNumber) || titleutil.IsNumberedSeasonTitle(title, season.SeasonNumber)
+	}}
+}
+
+func episodeBaseText(episode *EpisodeResult) childBaseText {
+	return childBaseText{&episode.Title, &episode.Overview, func(title string) bool {
+		return realStoredText(title, episode.EpisodeNumber) == ""
+	}}
+}
+
+func (t childBaseText) hasTitle() bool {
+	title := strings.TrimSpace(*t.title)
+	return title != "" && !t.standIn(title)
+}
+
+// hasText reports whether t says more than the row's number.
+func (t childBaseText) hasText() bool {
+	return t.hasTitle() || strings.TrimSpace(*t.overview) != ""
+}
+
+// fillsStandIn reports whether a pass brings text to a stored row that has
+// none in any language, and that no edit is holding.
+func fillsStandIn(stored, provider childBaseText, locks []int) bool {
+	return !stored.hasText() && provider.hasText() &&
+		!slices.Contains(locks, int(FieldName)) && !slices.Contains(locks, int(FieldOverview))
+}
 
 // yieldBaseText readies stored text for the merge with a provider's text in
 // language, so text that is only standing in gives way under a fill-empty merge
 // too. It returns the language the merged text is in.
-func yieldBaseText(stored, provider childBaseText, storedLanguage, language string, standIn func(title string) bool) string {
-	realTitle := strings.TrimSpace(*provider.title) != "" && !standIn(*provider.title)
+func yieldBaseText(stored, provider childBaseText, storedLanguage, language string) string {
 	if storedLanguage == "" || strings.EqualFold(storedLanguage, language) {
-		if realTitle && standIn(*stored.title) {
+		if provider.hasTitle() && !stored.hasTitle() {
 			*stored.title = ""
 		}
 		return language
 	}
-	if !realTitle && strings.TrimSpace(*provider.overview) == "" {
+	if stored.hasText() && !provider.hasText() {
 		// The provider has nothing in language yet: the lent text stays.
 		*provider.title = ""
 		return storedLanguage
 	}
-	if strings.TrimSpace(*provider.title) != "" {
-		*stored.title = ""
-	}
-	if strings.TrimSpace(*provider.overview) != "" {
-		*stored.overview = ""
-	}
+	// A row holds one language, so later text finds nothing foreign to keep.
+	*stored.title, *stored.overview = "", ""
 	return language
-}
-
-func yieldSeasonText(stored, provider *SeasonResult, storedLanguage, language string) string {
-	return yieldBaseText(childBaseText{&stored.Title, &stored.Overview}, childBaseText{&provider.Title, &provider.Overview},
-		storedLanguage, language, func(title string) bool {
-			return strings.EqualFold(strings.TrimSpace(title), fallbackSeasonTitle(provider.SeasonNumber))
-		})
-}
-
-func yieldEpisodeText(stored, provider *EpisodeResult, storedLanguage, language string) string {
-	return yieldBaseText(childBaseText{&stored.Title, &stored.Overview}, childBaseText{&provider.Title, &provider.Overview},
-		storedLanguage, language, func(title string) bool {
-			return titleutil.IsNumberedEpisodeTitle(title, provider.EpisodeNumber)
-		})
 }
 
 // clearSeasonBase leaves a new season's text and poster to the canonical pass.

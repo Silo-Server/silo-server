@@ -33,6 +33,7 @@ func TestResetToProvider_SeasonAndEpisodeRows(t *testing.T) {
 		otherLanguage bool
 		lentText      bool
 		allLanguages  bool
+		downLanguage  string
 		wantErr       bool
 		providerTitle string
 	}{
@@ -47,6 +48,9 @@ func TestResetToProvider_SeasonAndEpisodeRows(t *testing.T) {
 		{name: "episode with text in the library's language", target: RefreshTargetEpisode, lentText: true, providerTitle: "Provider episode"},
 		// The refresh fetches both languages, and the series' own has nothing.
 		{name: "episode only its own language lists", target: RefreshTargetEpisode, lentText: true, allLanguages: true, providerTitle: "Provider episode"},
+		// The answer in the series' own language resets it; a failure in the
+		// other one comes too late to fail the reset.
+		{name: "episode whose own language is down", target: RefreshTargetEpisode, lentText: true, allLanguages: true, downLanguage: "en", providerTitle: "Provider episode"},
 		{name: "provider outage", target: RefreshTargetEpisode, episodesErr: errors.New("tvdb: HTTP 503: service unavailable"), wantErr: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -84,7 +88,10 @@ func TestResetToProvider_SeasonAndEpisodeRows(t *testing.T) {
 			if tc.allLanguages {
 				exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, seriesID, folderID)
 				folderID = 0
-				chainProvider = unlistedInLanguage{provider, "de"}
+				chainProvider = lackingLanguage{provider, "de", nil}
+				if tc.downLanguage != "" {
+					chainProvider = lackingLanguage{provider, tc.downLanguage, errors.New("tvdb: HTTP 503: service unavailable")}
+				}
 			}
 			f.service.staticProviders = []Provider{chainProvider}
 			season, episode := f.read(t, seriesID)
@@ -125,22 +132,24 @@ func TestResetToProvider_SeasonAndEpisodeRows(t *testing.T) {
 	}
 }
 
-// unlistedInLanguage is a provider with no seasons or episodes in language.
-type unlistedInLanguage struct {
+// lackingLanguage is a provider that lists no seasons or episodes in language,
+// or fails with err when asked for them.
+type lackingLanguage struct {
 	*targetRefreshProvider
 	language string
+	err      error
 }
 
-func (p unlistedInLanguage) GetSeasons(ctx context.Context, req SeasonsRequest) ([]SeasonResult, error) {
+func (p lackingLanguage) GetSeasons(ctx context.Context, req SeasonsRequest) ([]SeasonResult, error) {
 	if req.Language == p.language {
-		return nil, nil
+		return nil, p.err
 	}
 	return p.targetRefreshProvider.GetSeasons(ctx, req)
 }
 
-func (p unlistedInLanguage) GetEpisodes(ctx context.Context, req EpisodesRequest) ([]EpisodeResult, error) {
+func (p lackingLanguage) GetEpisodes(ctx context.Context, req EpisodesRequest) ([]EpisodeResult, error) {
 	if req.Language == p.language {
-		return nil, nil
+		return nil, p.err
 	}
 	return p.targetRefreshProvider.GetEpisodes(ctx, req)
 }

@@ -5615,6 +5615,18 @@ func (s *MetadataService) refreshSeriesChildTarget(
 	// answered, and in the series' own language when the refresh fetches it.
 	seriesLanguage := strings.TrimSpace(series.DefaultMetadataLanguage)
 	resetLanguageListed := seriesLanguage == "" || slices.ContainsFunc(languages, func(l string) bool { return strings.EqualFold(l, seriesLanguage) })
+	if reset != nil {
+		// Its lookups come first, so one that fails leaves the row as it was.
+		slices.SortStableFunc(languages, func(a, b string) int {
+			switch isA, isB := strings.EqualFold(a, seriesLanguage), strings.EqualFold(b, seriesLanguage); {
+			case isA == isB:
+				return 0
+			case isA:
+				return -1
+			}
+			return 1
+		})
+	}
 	resetApplied := false
 	for _, language := range languages {
 		canonicalLanguage := strings.TrimSpace(series.DefaultMetadataLanguage)
@@ -5625,26 +5637,24 @@ func (s *MetadataService) refreshSeriesChildTarget(
 			canonicalLanguage = "en"
 		}
 		canonical := strings.EqualFold(language, canonicalLanguage)
-		// Only the pass that empties the target, or one that writes its base
-		// text, is held to the reset's every-provider-answered rule: one in the
-		// series' own language or the one the row's text is in. A write in any
-		// other language keeps the base text and, like any refresh, keeps a
-		// stored value a provider sends empty, so a lookup that fails there
-		// can't empty anything and fails as softly as an ordinary refresh's,
-		// even after the reset committed.
+		// Only the pass that empties the target is held to the reset's
+		// every-provider-answered rule: the first one with an answer in the
+		// series' own language or the one the row's text is in. Any later write,
+		// like an ordinary refresh's, keeps a stored value a provider sends
+		// empty, so a lookup that fails there can't empty anything and fails as
+		// softly, even after the reset committed.
 		ownText := reset != nil && ownsBaseText(reset.language, language)
-		strict := reset != nil && (canonical || ownText || (!resetApplied && !resetLanguageListed))
-		resets := strict && !resetApplied
+		resets := reset != nil && !resetApplied && (canonical || ownText || !resetLanguageListed)
 
-		providerIDs, err := s.resolveSeriesRefreshProviderIDs(ctx, series, folderID, language, skipLocal, strict)
+		providerIDs, err := s.resolveSeriesRefreshProviderIDs(ctx, series, folderID, language, skipLocal, resets)
 		if err != nil {
 			return err
 		}
-		seasons, seasonSearched, seasonsComplete, err := s.fetchTargetSeasonResults(ctx, providerIDs, folderID, language, seasonNumber, childCtx, skipLocal, strict)
+		seasons, seasonSearched, seasonsComplete, err := s.fetchTargetSeasonResults(ctx, providerIDs, folderID, language, seasonNumber, childCtx, skipLocal, resets)
 		if err != nil {
 			return err
 		}
-		episodes, episodeStructures, episodeSearched, err := s.fetchTargetEpisodeResults(ctx, providerIDs, folderID, language, seasonNumber, episodeNumber, childCtx, skipLocal, strict)
+		episodes, episodeStructures, episodeSearched, err := s.fetchTargetEpisodeResults(ctx, providerIDs, folderID, language, seasonNumber, episodeNumber, childCtx, skipLocal, resets)
 		if err != nil {
 			return err
 		}
@@ -7094,10 +7104,14 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		providerSeason.PosterPath, providerSeason.PosterSourcePath = splitProviderImagePath(season.PosterPath)
 		fetchedSeason := providerSeason
 		baseLanguage := canonicalLanguage
-		writesBase := isCanonicalWrite || (existingSeason != nil && ownsBaseText(existingSeason.DefaultMetadataLanguage, language))
+		writesBase := isCanonicalWrite
+		mergedSeason := seasonResultFromModel(existingSeason)
+		if existingSeason != nil && !isCanonicalWrite {
+			writesBase = ownsBaseText(existingSeason.DefaultMetadataLanguage, language) ||
+				(fillsStandIn(seasonBaseText(&mergedSeason), seasonBaseText(&providerSeason), existingSeason.LockedFields) && lendsBase())
+		}
 		if existingSeason != nil && writesBase {
-			mergedSeason := seasonResultFromModel(existingSeason)
-			baseLanguage = yieldSeasonText(&mergedSeason, &providerSeason, existingSeason.DefaultMetadataLanguage, language)
+			baseLanguage = yieldBaseText(seasonBaseText(&mergedSeason), seasonBaseText(&providerSeason), existingSeason.DefaultMetadataLanguage, language)
 			MergeSeasonResult(&providerSeason, &mergedSeason, mergeMode)
 			// preserveCachedArtwork sees the raw provider path so a local
 			// file:// source still routes into *_source_path here.
@@ -7685,10 +7699,14 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			providerEpisode := ep
 			providerEpisode.StillPath, providerEpisode.StillSourcePath = splitProviderImagePath(ep.StillPath)
 			baseLanguage := canonicalLanguage
-			writesBase := isCanonicalWrite || (existingEpisode != nil && ownsBaseText(existingEpisode.DefaultMetadataLanguage, language))
+			writesBase := isCanonicalWrite
+			mergedEpisode := episodeResultFromModel(existingEpisode)
+			if existingEpisode != nil && !isCanonicalWrite {
+				writesBase = ownsBaseText(existingEpisode.DefaultMetadataLanguage, language) ||
+					(fillsStandIn(episodeBaseText(&mergedEpisode), episodeBaseText(&providerEpisode), existingEpisode.LockedFields) && lendsBase())
+			}
 			if existingEpisode != nil && writesBase {
-				mergedEpisode := episodeResultFromModel(existingEpisode)
-				baseLanguage = yieldEpisodeText(&mergedEpisode, &providerEpisode, existingEpisode.DefaultMetadataLanguage, language)
+				baseLanguage = yieldBaseText(episodeBaseText(&mergedEpisode), episodeBaseText(&providerEpisode), existingEpisode.DefaultMetadataLanguage, language)
 				MergeEpisodeResult(&providerEpisode, &mergedEpisode, mergeMode)
 				// preserveCachedArtwork sees the raw provider path so a local
 				// file:// source still routes into *_source_path here.
