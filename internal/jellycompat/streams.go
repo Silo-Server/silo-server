@@ -964,7 +964,15 @@ func (h *PlaybackHandler) HandleMasterManifest(w http.ResponseWriter, r *http.Re
 			return
 		}
 		if !decision.Selected() {
-			h.teardownPlaySession(context.WithoutCancel(r.Context()), playSession, nil, nil)
+			// A full proxy may be counting this very play. Keep the running
+			// worker for existing readers, but wait for the planner to admit
+			// a redirect before sending any more traffic to the proxy.
+			if decision.Outcome == noderouting.OutcomeCapacityUnavailable && reader.published &&
+				h.compatWorkerServing(upstreamSession.TranscodeNodeURL) {
+				w.Header().Set("Retry-After", "5")
+			} else {
+				h.teardownPlaySession(context.WithoutCancel(r.Context()), playSession, nil, nil)
+			}
 			if lastPreparationErr != nil {
 				writeCompatTranscodeError(w, lastPreparationErr)
 				return

@@ -399,6 +399,69 @@ func TestMasterManifestReusesWorkerAtJobCap(t *testing.T) {
 	}
 }
 
+func TestMasterManifestKeepsPublishedWorkerWhenProxyFull(t *testing.T) {
+	h, mgr, store := newRemoteTranscodeHandler(t, "", &stubRecipeNodeStore{})
+	var starts, stops atomic.Int32
+	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/transcode/start":
+			starts.Add(1)
+			writeJSON(w, http.StatusAccepted, transcodenode.TranscodeStartResponse{RequireAudioTrack: true})
+		case r.Method == http.MethodDelete:
+			stops.Add(1)
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(node.Close)
+	workers := nodepooltest.NewTranscodePool()
+	workers.SetNodes([]*nodepool.Node{{ID: 1, URL: node.URL, Enabled: true, Healthy: true, MaxJobs: new(1), Group: new("a")}})
+	const proxy = "https://proxy.example"
+	proxies := nodepool.NewProxyPool()
+	proxies.SetNodes([]*nodepool.Node{
+		{ID: 2, URL: proxy, Enabled: true, Healthy: true, MaxJobs: new(1), Group: new("a")},
+		{ID: 3, URL: "https://other.example", Enabled: true, Healthy: true, Group: new("b")},
+	})
+	h.NodePlanner = nodepool.NewPlanner(proxies, workers)
+	h.PlaybackConfig = func() config.PlaybackConfig {
+		policy := config.DefaultPlaybackRoutingPolicy()
+		policy.VideoTranscodeEgress = config.PlaybackEgressProxyOnly
+		return config.PlaybackConfig{Routing: policy}
+	}
+	source := testRemoteTranscodeSource()
+	store.Put(PlaybackSession{
+		ID: "play-1", CompatToken: "compat-token", RouteItemID: "item", MediaSources: []PlaybackMediaSource{source},
+		UpstreamSessionID: "upstream-1", UpstreamPlayMethod: "transcode",
+	})
+	get := func() *httptest.ResponseRecorder {
+		session := &Session{Token: "compat-token", StreamAppUserID: 7, ProfileID: "profile-1"}
+		req := httptest.NewRequestWithContext(context.WithValue(t.Context(), compatSessionKey, session), http.MethodGet,
+			"/Videos/item/master.m3u8?PlaySessionId=play-1&MediaSourceId="+source.ID, nil)
+		rr := httptest.NewRecorder()
+		h.HandleMasterManifest(rr, req)
+		return rr
+	}
+	if rr := get(); rr.Code != http.StatusTemporaryRedirect || !strings.HasPrefix(rr.Header().Get("Location"), proxy+"/") {
+		t.Fatalf("initial manifest status = %d, want redirect to the worker's proxy", rr.Code)
+	}
+	workers.ApplyHealthReport(1, node.URL, nodepool.HealthReport{Healthy: true, ActiveJobs: 1}, time.Now())
+	proxies.ApplyHealthReport(2, proxy, nodepool.HealthReport{Healthy: true, ActiveJobs: 1}, time.Now())
+	if rr := get(); rr.Code != http.StatusServiceUnavailable || rr.Header().Get("Location") != "" ||
+		rr.Header().Get("Retry-After") == "" || !strings.Contains(rr.Body.String(), compatRouteCapacityUnavailableCode) {
+		t.Fatalf("full proxy status = %d, want a capacity refusal without redirect", rr.Code)
+	}
+	play, ok := store.Get("play-1")
+	if !ok || !play.TranscodeStarted || play.Recipe == nil || play.RoutingAssignment == nil ||
+		play.RoutingAssignment.EgressNodeID != 2 || len(mgr.stopCalls) != 0 || stops.Load() != 0 {
+		t.Fatalf("capacity refusal ended the published play or discarded its route (stored = %t, stops = %d)", ok, stops.Load())
+	}
+	proxies.ApplyHealthReport(2, proxy, nodepool.HealthReport{Healthy: true}, time.Now())
+	if rr := get(); rr.Code != http.StatusTemporaryRedirect || !strings.HasPrefix(rr.Header().Get("Location"), proxy+"/") || starts.Load() != 1 {
+		t.Fatalf("retry status = %d, starts = %d, want a redirect without restarting the worker", rr.Code, starts.Load())
+	}
+}
+
 func TestCanceledMasterManifestKeepsPublishedRemoteTranscode(t *testing.T) {
 	const playlist = "/transcode/upstream-1/master.m3u8"
 	for _, tc := range []struct {
