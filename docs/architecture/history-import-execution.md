@@ -193,10 +193,12 @@ Each paged listing stops at 200,000 pages, 5,000,000 items, or 32 GiB in total, 
 budget covers the whole run, across every listing, Plex section, ID lookup, and metadata
 sweep: 64 GiB read. These stop a runaway source that keeps reporting more rows than it
 delivers; they do not protect memory. What a run holds beyond the page it is reading,
-looked-up series included, is capped at an estimated 64 MiB. Lookups by ID keep only the
-items they asked for, one per ID, and count them as each response arrives. The warnings
-and unmatched titles kept for the run summary are limited in number and cut to 2 KiB each.
-A TMDB, IMDb, or TVDB ID longer than 64 bytes is ignored.
+looked-up series and the list of Plex sections included, is capped at an estimated 64 MiB.
+Lookups by ID keep only the items they asked for, one per ID, and count them as each
+response arrives. The warnings and unmatched titles kept for the run summary are limited in
+number and cut to 2 KiB each, and so are the unmatched titles written to the log.
+A TMDB, IMDb, or TVDB ID longer than 64 bytes is ignored. A multi-episode file whose item
+ID is longer than 256 bytes imports as its first episode only.
 Going over a limit fails the run with its own message, and the failure log names the
 limit. That includes lists whose other failures only add a warning (resume positions,
 favorites, the watchlist, Plex sections, and metadata lookups), so an import never
