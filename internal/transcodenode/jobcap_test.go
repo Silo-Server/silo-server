@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -643,78 +644,36 @@ func newTeardownBlockingServer(t *testing.T) (*Server, *blockingExitSink, func()
 	return s, sink, releaseTeardown
 }
 
-// While a same-ID replacement is shutting down the old FFmpeg process at the
-// job cap, its playback identity stays visible so a second same-ID start is
-// admitted and completes sequentially instead of returning 503 at_capacity.
-func TestReplacementTeardownPreservesIdentityForSecondSameIDStart(t *testing.T) {
-	s, sink, releaseTeardown := newTeardownBlockingServer(t)
-
-	start := func(sessionID, playbackSessionID string) *httptest.ResponseRecorder {
-		return postStartRequest(t, s, TranscodeStartRequest{
-			SessionID:         sessionID,
-			PlaybackSessionID: playbackSessionID,
-			InputPath:         "/media/movie.mkv",
-			TargetCodecVideo:  "h264",
-			TargetCodecAudio:  "aac",
-			SegmentDuration:   2,
+// While a same-id replacement waits for the old FFmpeg to exit, the node still
+// hosts the session: another start for the id is admitted at the cap and
+// replaces it in turn, whether or not it names its playback session.
+func TestSameIDStartDuringReplacementTeardownIsAdmitted(t *testing.T) {
+	for _, playbackSessionID := range []string{"playback-x", ""} {
+		t.Run("playback session "+strconv.Quote(playbackSessionID), func(t *testing.T) {
+			s, sink, releaseTeardown := newTeardownBlockingServer(t)
+			gate := &sourceGate{entered: make(chan struct{}), release: make(chan struct{})}
+			s.opener = &gatedSources{gates: map[string]*sourceGate{"/media/again.mkv": gate}}
+			if rr := startTransport(t, s, "session-x", playbackSessionID, "/media/movie.mkv"); rr.Code != http.StatusAccepted {
+				t.Fatalf("initial start: %d %s", rr.Code, rr.Body.String())
+			}
+			first, second := make(chan *httptest.ResponseRecorder, 1), make(chan *httptest.ResponseRecorder, 1)
+			go func() { first <- startTransport(t, s, "session-x", playbackSessionID, "/media/movie.mkv") }()
+			<-sink.entered
+			go func() { second <- startTransport(t, s, "session-x", playbackSessionID, "/media/again.mkv") }()
+			// A start opens its source only once it is admitted.
+			select {
+			case <-gate.entered:
+			case rr := <-second:
+				t.Fatalf("start during the teardown: %d %s, want it admitted", rr.Code, rr.Body.String())
+			}
+			releaseTeardown()
+			close(gate.release)
+			for _, done := range []chan *httptest.ResponseRecorder{first, second} {
+				if rr := <-done; rr.Code != http.StatusAccepted {
+					t.Fatalf("replacement: %d %s", rr.Code, rr.Body.String())
+				}
+			}
+			assertJobs(t, s, 1)
 		})
-	}
-
-	if rr := start("session-x", "playback-x"); rr.Code != http.StatusAccepted {
-		t.Fatalf("initial start: %d %s", rr.Code, rr.Body.String())
-	}
-
-	firstReplaceDone := make(chan *httptest.ResponseRecorder, 1)
-	go func() {
-		firstReplaceDone <- start("session-x", "playback-x")
-	}()
-	<-sink.entered
-
-	secondReplaceDone := make(chan *httptest.ResponseRecorder, 1)
-	go func() {
-		secondReplaceDone <- start("session-x", "playback-x")
-	}()
-
-	// Wait until the second same-ID start has either been admitted (holding
-	// the continuation allowance while waiting on the lifecycle lock) or
-	// failed early with 503.
-	admitted := false
-	deadline := time.Now().Add(5 * time.Second)
-	for !admitted {
-		select {
-		case rr := <-secondReplaceDone:
-			releaseTeardown()
-			<-firstReplaceDone
-			t.Fatalf("second same-id start during old teardown returned early: %d %s (want 202)", rr.Code, rr.Body.String())
-		default:
-		}
-		s.admission.Lock()
-		admitted = s.continuing["playback-x"] > 0
-		s.admission.Unlock()
-		if admitted {
-			break
-		}
-		if time.Now().After(deadline) {
-			releaseTeardown()
-			<-firstReplaceDone
-			t.Fatal("timed out waiting for second same-id start to enter admission")
-		}
-		time.Sleep(5 * time.Millisecond) //nolint:forbidigo // waits for second same-id start to pass admitStart during teardown
-	}
-
-	releaseTeardown()
-	firstRR := <-firstReplaceDone
-	secondRR := <-secondReplaceDone
-	if firstRR.Code != http.StatusAccepted {
-		t.Fatalf("first same-id replacement: %d %s (want 202)", firstRR.Code, firstRR.Body.String())
-	}
-	if secondRR.Code != http.StatusAccepted {
-		t.Fatalf("second same-id replacement during old teardown: %d %s (want 202)", secondRR.Code, secondRR.Body.String())
-	}
-	if !s.hostsSession("session-x") {
-		t.Fatal("session-x not hosted after sequential replacements")
-	}
-	if got := s.activeJobs.Load(); got != 1 || s.admitted != 0 || len(s.continuing) != 0 {
-		t.Fatalf("active jobs = %d, admitted = %d, continuing = %v; want 1, 0, empty", got, s.admitted, s.continuing)
 	}
 }
