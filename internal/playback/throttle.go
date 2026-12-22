@@ -17,6 +17,19 @@ const (
 
 	// minThresholdSeconds is the minimum allowed throttle threshold.
 	minThresholdSeconds = 60
+
+	// maxCountedSegmentSeconds caps how much of the buffer one copied segment
+	// counts for. A gap in the source's timestamps can list a segment as far
+	// longer than the media in it, and counting all of that would hold FFmpeg
+	// with little to play. At half the minimum threshold, FFmpeg is also never
+	// held with fewer than two segments left for the client to download.
+	maxCountedSegmentSeconds = minThresholdSeconds / 2
+
+	// unplacedSegmentHold is how long a request for a copied segment that
+	// FFmpeg's playlist can't place yet keeps FFmpeg running on toward it. The
+	// player asks again well within it, and a request nobody repeats stops
+	// counting.
+	unplacedSegmentHold = 30 * time.Second
 )
 
 // Server settings that control transcode throttling, and the values that apply
@@ -158,12 +171,11 @@ func (t *TranscodeThrottler) CheckOnce() {
 		return
 	}
 
-	gapSegments := progress.ProducedHead - progress.LastRequestedSegment
-	segmentDuration := progress.SegmentDuration
-	if segmentDuration <= 0 {
-		segmentDuration = t.segmentDuration
+	if progress.SegmentDuration <= 0 {
+		progress.SegmentDuration = t.segmentDuration
 	}
-	gap := gapSegments * segmentDuration
+	gap := t.session.secondsAhead(progress)
+	threshold := float64(t.thresholdSeconds)
 
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -192,14 +204,79 @@ func (t *TranscodeThrottler) CheckOnce() {
 		return
 	}
 
-	if gap >= t.thresholdSeconds && !t.paused {
-		log.Printf("playback: throttler pausing ffmpeg (gap=%ds, threshold=%ds)", gap, t.thresholdSeconds)
+	if gap >= threshold && !t.paused {
+		log.Printf("playback: throttler pausing ffmpeg (gap=%.0fs, threshold=%ds)", gap, t.thresholdSeconds)
 		t.sendPause()
 		t.paused = true
-	} else if gap < t.thresholdSeconds && t.paused {
-		log.Printf("playback: throttler resuming ffmpeg (gap=%ds, threshold=%ds)", gap, t.thresholdSeconds)
+	} else if gap < threshold && t.paused {
+		log.Printf("playback: throttler resuming ffmpeg (gap=%.0fs, threshold=%ds)", gap, t.thresholdSeconds)
 		t.sendResume()
 		t.paused = false
+	}
+}
+
+// secondsAhead returns how many seconds of media FFmpeg has produced past the
+// client's position. Encoded segments all have the requested length. Copied
+// ones are cut at the source's keyframes, so they count for the duration the
+// playlist gives them, up to maxCountedSegmentSeconds. A copy is never ahead of
+// a segment a request is waiting for.
+func (s *TranscodeSession) secondsAhead(progress SegmentProgress) float64 {
+	first, head := max(progress.LastRequestedSegment, s.awaitedCopySegment(time.Now()))+1, progress.ProducedHead
+	nominal := float64(progress.SegmentDuration)
+	ahead := 0.0
+	count := func(duration float64) {
+		if !(duration > 0) {
+			duration = nominal
+		}
+		ahead += min(duration, maxCountedSegmentSeconds)
+	}
+	switch {
+	case s.copyGroups != nil:
+		durations := s.copyPlan.durations
+		for n := max(first, 0); n <= min(head, len(durations)-1); n++ {
+			count(durations[n])
+		}
+	case progress.copySegments != nil:
+		// The newest entries are last, so this walks only the lead.
+		for i := len(progress.copySegments) - 1; i >= 0 && progress.copySegments[i].number >= first; i-- {
+			if progress.copySegments[i].number <= head {
+				count(progress.copySegments[i].duration)
+			}
+		}
+	default:
+		ahead = float64(head-progress.LastRequestedSegment) * nominal
+	}
+	return ahead
+}
+
+// awaitedCopySegment returns the highest segment the player of a copy is
+// waiting for, or -1: one with a request open now, or one that
+// noteUnplacedSegment recorded within unplacedSegmentHold.
+func (s *TranscodeSession) awaitedCopySegment(now time.Time) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	awaited := -1
+	if now.Sub(s.unplacedSegmentAt) < unplacedSegmentHold {
+		awaited = s.unplacedSegment
+	}
+	for segNum := range s.segmentWaiters {
+		awaited = max(awaited, segNum)
+	}
+	return awaited
+}
+
+// noteUnplacedSegment records a request for a copied segment that FFmpeg's
+// playlist can't place in the source yet, so FFmpeg can't restart there. A
+// copy without a keyframe plan, rebuilt after its node was lost, starts over
+// from its first segment, and holding FFmpeg a full buffer past that would
+// leave the player asking forever. Of a parallel fetch's requests, the highest
+// counts.
+func (s *TranscodeSession) noteUnplacedSegment(segNum int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := time.Now()
+	if segNum >= s.unplacedSegment || now.Sub(s.unplacedSegmentAt) >= unplacedSegmentHold {
+		s.unplacedSegment, s.unplacedSegmentAt = segNum, now
 	}
 }
 
