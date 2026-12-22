@@ -2797,6 +2797,7 @@
 # Native /api/v2 batch and bulk endpoints: atomic updates, concurrency locking,
 # authorization, library scoping, and watcher/notification side effects.
 ./internal/api/handlers TestAdminCollectionBatchServiceValidationAndSyncDB
+./internal/api/handlers TestAdminCollectionManualEditsKeepEpisodeAndSeasonMembersDB
 ./internal/api/handlers TestPatchFavoritesDB
 ./internal/api/handlers TestPatchUnmatchedItemsIgnoredDB
 ./internal/api/handlers TestPatchNotInterestedDB

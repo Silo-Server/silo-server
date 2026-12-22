@@ -1758,7 +1758,12 @@ operations. Check `items_batch`, `max_items_per_replace` (5,000), and
   plus `type` (`movie` or `series`). The server resolves references inside the
   transaction using the collection's current libraries. Even with `If-Match: *`,
   an ambiguous reference, a duplicate target or a nonempty list that matches
-  nothing returns `422` and preserves the existing members. The response reports
+  nothing returns `422` and preserves the existing members. A `content_id` that
+  is already a member counts as matched and moves to its requested position,
+  even after it leaves the collection's libraries. That includes an episode or
+  season, which a synced list converted to manual can hold. A `content_id` of
+  any other episode or season is unmatched. Members the request leaves out are
+  removed, whatever their type. The response reports
   missing references in `unmatched` and `unmatched_sample`. A successful
   replacement returns the ETag of its own commit. If a later edit changes the
   order or membership, using that ETag for the next replacement returns `412`.
@@ -1769,6 +1774,11 @@ operations. Check `items_batch`, `max_items_per_replace` (5,000), and
   references answer `422`. A direct `content_id` can remove a stored member
   after the title leaves the collection's libraries. External references still
   resolve within those libraries. Removing an absent member has no effect.
+  `remove` accepts the `content_id` of an episode or season member. `add` takes
+  titles only and reports an episode or season as unmatched, member or not.
+
+The single-item `PUT` also adds an episode or season by its ID when it has a
+file in the collection's libraries, so an editor can put back one it removed.
 
 ## Server smart collection libraries
 
