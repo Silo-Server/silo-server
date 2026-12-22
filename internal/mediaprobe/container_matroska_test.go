@@ -47,6 +47,17 @@ func TestMatroskaIndexedTailSkipsMiddleClusters(t *testing.T) {
 		if !ok {
 			t.Fatal("indexing failed with 10,000 middle clusters")
 		}
+		if keyframe {
+			// A complete index does not establish that the installed
+			// demuxer can read a newer Matroska document.
+			header := ebmlElement(matroska.IDEBML,
+				ebmlElement(matroska.IDDocType, []byte("matroska")),
+				ebmlUintElement(matroska.IDDocTypeReadVersion, 4))
+			newer := append(header, file[len(ebmlHeader("matroska")):]...)
+			if _, ok := readMKVProbeFile(bytes.NewReader(newer), int64(len(newer))); ok {
+				t.Fatal("accepted a file that requires Matroska read version 4")
+			}
+		}
 		f.tickSeconds = 0.001
 		f.tracks = []mkvProbeTrack{{entry: matroska.TrackEntry{Number: 1, Type: matroska.TrackTypeVideo}}}
 		if _, got := f.confirmTail(t.Context(), 12, true); got != keyframe {
@@ -60,8 +71,26 @@ func TestMatroskaIndexedTailSkipsMiddleClusters(t *testing.T) {
 		if keyframe {
 			f.clusterEnd += 10 << 20
 			reader.reads = 0
-			if _, got := f.confirmTail(t.Context(), 12, true); got || reader.reads != 1 {
-				t.Fatalf("oversized tail verified=%v with %d reads, want only the cue index read", got, reader.reads)
+			if _, got := f.confirmTail(t.Context(), 12, true); got || !f.oversizedTail || reader.reads != 1 {
+				t.Fatalf("oversized tail verified=%v with %d reads, want a combined seek after reading just the cues", got, reader.reads)
+			}
+			// A compact read from a distant keyframe can consume the
+			// entire file even when ordinary packet output would be capped.
+			if _, got := f.confirmTail(t.Context(), 180, true); got || f.oversizedTail {
+				t.Fatal("offered a combined seek from a keyframe 168 seconds early")
+			}
+			// Two TrueHD tracks can fill the packet limit even with
+			// a keyframe less than 30 seconds before the seek.
+			for _, n := range []uint64{2, 3} {
+				f.tracks = append(f.tracks, mkvProbeTrack{entry: matroska.TrackEntry{
+					Number: n, Type: matroska.TrackTypeAudio, CodecID: "A_TRUEHD",
+				}})
+			}
+			if f.confirmTail(t.Context(), 41, true); f.oversizedTail {
+				t.Fatal("offered a combined seek through over 70,000 audio packets")
+			}
+			if f.confirmTail(t.Context(), 13, true); !f.oversizedTail {
+				t.Fatal("skipped a nearby cue with two TrueHD tracks")
 			}
 		}
 	}

@@ -8,8 +8,8 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
-// A rescan reprobes an unchanged file whenever something beside it changes,
-// such as a downloaded subtitle. When that rescan's first-frame read fails,
+// This file is too small to hash, so adding a subtitle triggers another
+// probe even though the file is unchanged. If its first frame cannot be read,
 // the HDR10+ status an earlier read recorded must survive.
 func TestRescanKeepsHDR10PlusWhenTheFrameReadFailsDB(t *testing.T) {
 	ctx := t.Context()
