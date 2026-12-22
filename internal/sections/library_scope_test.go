@@ -169,6 +169,20 @@ func TestProfileLibraryChoiceKeepsTheAdminConfig(t *testing.T) {
 	}
 }
 
+func TestProfileLibraryChoiceFollowsLaterAdminEdits(t *testing.T) {
+	admin := &PageSection{ID: "row", Scope: scopeHome, SectionType: SectionRecentlyAdded, Config: json.RawMessage(`{"media_scope":"movie","library_ids":[1]}`)}
+	saved := []ProfileSectionOverride{{ID: "o", SectionID: admin.ID, Config: json.RawMessage(`{"library_choice":{"mode":"except","library_ids":[2]}}`)}}
+	admin.Config = json.RawMessage(`{"media_scope":"series","library_choice":{"mode":"only","library_ids":[3]}}`)
+	want := `{"library_choice":{"mode":"except","library_ids":[2]},"media_scope":"series"}`
+	for name, rows := range map[string][]ResolvedSection{
+		"Home": Resolve([]*PageSection{admin}, saved), "settings": ResolveForSettings([]*PageSection{admin}, saved),
+	} {
+		if got := string(rows[0].Config); got != want {
+			t.Errorf("%s config = %s, want the new rules with the profile's choice %s", name, got, want)
+		}
+	}
+}
+
 func TestLibraryPagesIgnoreLibraryChoices(t *testing.T) {
 	admin := []*PageSection{
 		{ID: "own", Scope: scopeLibrary, SectionType: SectionRecentlyAdded, Config: json.RawMessage(`{"library_choice":{"mode":"only","library_ids":[9]},"media_scope":"movie"}`)},
