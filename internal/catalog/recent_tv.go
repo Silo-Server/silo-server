@@ -1115,9 +1115,10 @@ func buildRecentTVResultQuery(totalColumn, fromClause string) string {
 }
 
 // UseSeriesPoster puts the series poster on the card of a single-episode
-// arrival, so every Recently Added TV card shows its show's poster. An episode
-// card's own poster is its season's first; it stays when the series has none.
-// The thumbhash moves with the path so the placeholder matches the image.
+// arrival, so it matches the series cards beside it in an arrival-grouped
+// Recently Added list. An episode card's own poster is its season's first; it
+// stays when the series has none. Episode-scoped rows are not grouped and keep
+// it too. The thumbhash moves with the path so the placeholder matches the image.
 func UseSeriesPoster(item *models.MediaItem, parent models.EpisodeParentArtwork) {
 	if parent.SeriesPosterPath == "" {
 		return
