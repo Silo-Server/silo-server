@@ -271,6 +271,14 @@ func (reg *Registry) createAppCode(ctx context.Context, in *SessionAppCodeInput)
 	if setup && !svc.SetupCodesIssued() {
 		return nil, CapabilityProblem(StateDisabled, setupCodeDomain)
 	}
+	// Read before issuing, so a failed read never leaves a live code behind
+	// an error answer.
+	linksAllowed := false
+	if setup {
+		if linksAllowed, err = svc.SetupLinksAllowed(ctx); err != nil {
+			return nil, serviceProblem(err)
+		}
+	}
 	issued, err := svc.IssueSessionAppCode(ctx, claimsFrom(ctx), acting, in.Body.Purpose)
 	if err != nil {
 		return nil, appKeyProblem(err)
@@ -281,11 +289,7 @@ func (reg *Registry) createAppCode(ctx context.Context, in *SessionAppCodeInput)
 	}
 	out.Body.ID = issued.Handle
 	if issued.LinkAllowed {
-		allowed, err := svc.SetupLinksAllowed(ctx)
-		if err != nil {
-			return nil, serviceProblem(err)
-		}
-		out.Body.Setup = setupLinksFor(out.Body.ServerAddress, issued.Code, allowed)
+		out.Body.Setup = setupLinksFor(out.Body.ServerAddress, issued.Code, linksAllowed)
 	}
 	return out, nil
 }

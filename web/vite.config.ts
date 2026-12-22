@@ -221,6 +221,7 @@ const ADMIN_MESSAGE_PREFIX = "web.admin.";
  */
 const EXTRA_MESSAGE_PREFIXES = [
   "web.settings.",
+  "web.continueInApp.",
   "web.collections.",
   "web.watchTogether.",
   "watchParty.",

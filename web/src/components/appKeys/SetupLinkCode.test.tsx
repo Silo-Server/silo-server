@@ -3,16 +3,11 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { SessionAppCode } from "@/api/v2/appCodes";
 import vectors from "@/lib/setupLink.vectors.json";
-import { OPEN_AFTER_RENEW_KEY } from "@/lib/setupLinkOpen";
 import { MIN_LINK_LIFE_MS, SetupLinkCode } from "./SetupLinkCode";
 
-const state = vi.hoisted(() => ({ handheld: false, copy: vi.fn(), open: vi.fn() }));
+const state = vi.hoisted(() => ({ handheld: false, copy: vi.fn() }));
 vi.mock("@/lib/handheld", () => ({ isHandheldDevice: () => state.handheld }));
 vi.mock("@/lib/clipboard", () => ({ copyTextToClipboard: state.copy }));
-vi.mock("@/lib/setupLinkOpen", async (original) => ({
-  ...(await original<typeof import("@/lib/setupLinkOpen")>()),
-  openSetupLink: state.open,
-}));
 vi.mock("react-qr-code", async () =>
   (await import("@/components/appKeys/codeLinkGuard.test-support")).qrCodeMock(),
 );
@@ -29,7 +24,6 @@ const appCode = {
 beforeEach(() => {
   state.handheld = false;
   state.copy.mockReset().mockResolvedValue(undefined);
-  state.open.mockReset();
   sessionStorage.clear();
 });
 afterEach(cleanup);
@@ -91,7 +85,10 @@ it("opens a link with life left by itself, without a new code", () => {
   expect(onRenew).not.toHaveBeenCalled();
 });
 
-it("replaces a code about to expire, then opens the new link", () => {
+// Only a link the person tapped opens the app, so the page never opens one
+// by itself: a tap on a code about to expire replaces it, and the new code's
+// button takes the next tap.
+it("replaces a code about to expire, and the new link takes the next tap", () => {
   state.handheld = true;
   const onRenew = vi.fn();
   const view = render(
@@ -105,8 +102,6 @@ it("replaces a code about to expire, then opens the new link", () => {
   );
   expect(fireEvent.click(continueLink())).toBe(false);
   expect(onRenew).toHaveBeenCalledTimes(1);
-  expect(sessionStorage.getItem(OPEN_AFTER_RENEW_KEY)).toBe("1");
-  expect(state.open).not.toHaveBeenCalled();
 
   const fresh = vectors.cases.filter((c) => c.valid)[1]!.link;
   view.rerender(
@@ -114,9 +109,11 @@ it("replaces a code about to expire, then opens the new link", () => {
       appCode={appCode}
       link={fresh}
       expiresAt={Date.now() + 600_000}
+      onRenew={onRenew}
       renewing={false}
     />,
   );
-  expect(state.open).toHaveBeenCalledWith(fresh);
-  expect(sessionStorage.getItem(OPEN_AFTER_RENEW_KEY)).toBeNull();
+  expect(continueLink().getAttribute("href")).toBe(fresh);
+  expect(fireEvent.click(continueLink())).toBe(true);
+  expect(onRenew).toHaveBeenCalledTimes(1);
 });

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Copy } from "lucide-react";
 import type { AppCode } from "@/api/v2/appCodes";
 import { ManualCode, ScanCodeImage } from "@/components/appKeys/AppCodeStep";
@@ -6,12 +6,13 @@ import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { isHandheldDevice } from "@/lib/handheld";
-import { openLinkAfterRenew, openSetupLink, OPEN_AFTER_RENEW_KEY } from "@/lib/setupLinkOpen";
 
 /**
  * The shortest life a code may have left when its link is opened: the Silo
- * app still has to start, show "Continue as" and wait for a tap. A code with
- * less left is replaced first, and the new link opens by itself.
+ * app still has to start, show "Continue as" and wait for a tap. A tap on a
+ * code with less left replaces it instead, and the new code's button takes
+ * the next tap. The page never opens the link by itself: iOS and Android open
+ * the app only from a link the person tapped.
  */
 export const MIN_LINK_LIFE_MS = 2 * 60_000;
 
@@ -32,8 +33,8 @@ type Props = {
  * the link, with Copy link and a small "Continue in the Silo App" for a tablet
  * or phone that looks like a computer. On a phone or tablet there is no QR
  * code to scan: one "Continue in the Silo App" button opens the link. Every
- * way of opening it makes sure the code has life left: one about to expire is
- * replaced first.
+ * way of opening it makes sure the code has life left: a tap on one about to
+ * expire replaces it, and the next tap opens the new one.
  */
 export function SetupLinkCode({ appCode, link, expiresAt, onRenew, renewing }: Props) {
   const t = useT();
@@ -41,21 +42,10 @@ export function SetupLinkCode({ appCode, link, expiresAt, onRenew, renewing }: P
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const [replacing, setReplacing] = useState(false);
 
-  // A code replaced because it was about to expire opens as soon as its
-  // successor's link is here.
-  useEffect(() => {
-    if (openLinkAfterRenew(expiresAt, MIN_LINK_LIFE_MS)) openSetupLink(link);
-  }, [link, expiresAt]);
-
   const open = (event: React.MouseEvent<HTMLAnchorElement>) => {
     if (expiresAt - Date.now() >= MIN_LINK_LIFE_MS) return; // the link's own navigation
     event.preventDefault();
     if (!onRenew || renewing) return;
-    try {
-      sessionStorage.setItem(OPEN_AFTER_RENEW_KEY, "1");
-    } catch {
-      // Without storage the new link waits for another tap.
-    }
     setReplacing(true);
     onRenew();
   };

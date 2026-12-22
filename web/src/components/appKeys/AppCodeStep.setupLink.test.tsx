@@ -6,12 +6,8 @@ import vectors from "@/lib/setupLink.vectors.json";
 import { SessionCodeStep } from "./AppCodeStep";
 import { MIN_LINK_LIFE_MS } from "./SetupLinkCode";
 
-const state = vi.hoisted(() => ({ handheld: true, open: vi.fn() }));
+const state = vi.hoisted(() => ({ handheld: true }));
 vi.mock("@/lib/handheld", () => ({ isHandheldDevice: () => state.handheld }));
-vi.mock("@/lib/setupLinkOpen", async (original) => ({
-  ...(await original<typeof import("@/lib/setupLinkOpen")>()),
-  openSetupLink: state.open,
-}));
 vi.mock("react-qr-code", async () =>
   (await import("@/components/appKeys/codeLinkGuard.test-support")).qrCodeMock(),
 );
@@ -37,8 +33,6 @@ function setupCode(c: { code?: string; address?: string; link: string }, expires
 
 beforeEach(() => {
   state.handheld = true;
-  state.open.mockReset();
-  sessionStorage.clear();
 });
 afterEach(cleanup);
 
@@ -55,8 +49,8 @@ it("keeps the scan heading on a computer", () => {
 });
 
 // The renewed code brings its own deadline: the link panel must see it, or
-// the new link never opens and every tap asks for yet another code.
-it("opens the renewed code's link after a tap on one about to expire", () => {
+// every tap on the new link asks for yet another code.
+it("lets the renewed code's link open on the next tap", () => {
   const onRenew = vi.fn();
   const short = (MIN_LINK_LIFE_MS - 30_000) / 1000;
   const view = render(
@@ -66,5 +60,9 @@ it("opens the renewed code's link after a tap on one about to expire", () => {
   expect(onRenew).toHaveBeenCalledTimes(1);
 
   view.rerender(<SessionCodeStep appCode={setupCode(second, 600)} setup onRenew={onRenew} />);
-  expect(state.open).toHaveBeenCalledWith(second.link);
+  const next = screen.getByRole("link", { name: "Continue in the Silo App" });
+  expect(next.getAttribute("href")).toBe(second.link);
+  // fireEvent returns false when the default (following the link) was prevented.
+  expect(fireEvent.click(next)).toBe(true);
+  expect(onRenew).toHaveBeenCalledTimes(1);
 });

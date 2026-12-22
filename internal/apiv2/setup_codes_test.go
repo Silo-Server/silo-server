@@ -2,6 +2,7 @@ package apiv2
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -175,6 +176,16 @@ func TestSetupCodesAcceptedButNotIssued(t *testing.T) {
 	}
 	if keys.calls != 0 {
 		t.Errorf("issued %d codes; want none", keys.calls)
+	}
+}
+
+// A failed auth.setup_links read answers an error before any code exists, so
+// no live code is left behind an error.
+func TestCreateSetupCodeIssuesNothingWhenTheSettingCantBeRead(t *testing.T) {
+	keys := &fakeAppKeys{existingOnly: true, setupLinksErr: errors.New("settings store down")}
+	rec := do(t, NewHandler(appKeyDeps(keys)), http.MethodPost, Prefix+"/auth/app-codes", `{"purpose":"setup"}`, mainProfile(memberToken))
+	if rec.Code < 500 || keys.calls != 0 {
+		t.Fatalf("status %d, issue calls %d: want a 5xx and no code issued", rec.Code, keys.calls)
 	}
 }
 

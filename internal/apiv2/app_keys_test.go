@@ -34,6 +34,8 @@ type fakeAppKeys struct {
 	setupCodesNotIssued bool
 	// setupLinksOff answers SetupLinksAllowed false (auth.setup_links off).
 	setupLinksOff bool
+	// setupLinksErr fails the auth.setup_links read.
+	setupLinksErr error
 	enabled       bool
 	err           error
 	grantErr      error
@@ -114,7 +116,9 @@ func (f *fakeAppKeys) SetupCodesIssued() bool        { return !f.setupCodesNotIs
 
 func (f *fakeAppKeys) AppKeySignInEnabled(context.Context) (bool, error) { return f.enabled, nil }
 
-func (f *fakeAppKeys) SetupLinksAllowed(context.Context) (bool, error) { return !f.setupLinksOff, nil }
+func (f *fakeAppKeys) SetupLinksAllowed(context.Context) (bool, error) {
+	return !f.setupLinksOff, f.setupLinksErr
+}
 
 func (f *fakeAppKeys) IssueKeyChallenge(context.Context) (string, int64, error) {
 	f.calls++

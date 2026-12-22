@@ -11,10 +11,10 @@ import {
 } from "@/components/ui/dialog";
 import { MIN_LINK_LIFE_MS } from "@/components/appKeys/SetupLinkCode";
 import { useAppKeyCapability } from "@/hooks/queries/appKeys";
+import { useAuth } from "@/hooks/useAuth";
 import { useT } from "@/i18n";
 import { endContinueInAppOffer } from "@/lib/continueInAppOffer";
 import { parseSetupLink } from "@/lib/setupLink";
-import { openSetupLink } from "@/lib/setupLinkOpen";
 
 /**
  * Right after a person creates an account or accepts an invitation on a phone
@@ -25,29 +25,43 @@ import { openSetupLink } from "@/lib/setupLinkOpen";
  * nothing is offered. The offer shows once. App.tsx mounts it only while the
  * offer waits (continueInAppOffered).
  */
+type SetupLink = { href: string; expiresAt: number };
+
+/** A new setup code's setup link, or null where the server gives none. */
+async function setupLink(signal?: AbortSignal): Promise<SetupLink | null> {
+  try {
+    const code = await createSessionAppCode(signal, "setup");
+    const href = code.setup?.universal_link;
+    if (!href || !parseSetupLink(href)) return null;
+    return { href, expiresAt: Date.now() + code.expires_in * 1000 };
+  } catch {
+    return null;
+  }
+}
+
 export default function ContinueInAppOffer() {
   const t = useT();
   const capability = useAppKeyCapability();
-  const [link, setLink] = useState<{ href: string; expiresAt: number } | null>(null);
+  const { user } = useAuth();
+  // A setup code never signs in an administrator: nothing to offer.
+  const admin = user?.role === "admin";
+  const [link, setLink] = useState<SetupLink | null>(null);
+  const [renewing, setRenewing] = useState(false);
   const setupCodes = capability.data?.setup_codes === true;
 
   useEffect(() => {
     if (capability.isPending) return;
-    if (!setupCodes) {
+    if (!setupCodes || admin) {
       endContinueInAppOffer();
       return;
     }
     const controller = new AbortController();
-    createSessionAppCode(controller.signal, "setup")
-      .then((code) => {
-        const candidate = code.setup?.universal_link;
-        if (candidate && parseSetupLink(candidate)) {
-          setLink({ href: candidate, expiresAt: Date.now() + code.expires_in * 1000 });
-        } else endContinueInAppOffer();
-      })
-      .catch(() => endContinueInAppOffer());
+    void setupLink(controller.signal).then((fresh) => {
+      if (fresh) setLink(fresh);
+      else endContinueInAppOffer();
+    });
     return () => controller.abort();
-  }, [capability.isPending, setupCodes]);
+  }, [capability.isPending, setupCodes, admin]);
 
   if (!link) return null;
   return (
@@ -70,13 +84,19 @@ export default function ContinueInAppOffer() {
             <a
               href={link.href}
               onClick={(event) => {
-                endContinueInAppOffer();
-                if (link.expiresAt - Date.now() >= MIN_LINK_LIFE_MS) return;
-                // The code is about to expire: open a fresh one's link.
+                if (link.expiresAt - Date.now() >= MIN_LINK_LIFE_MS) {
+                  endContinueInAppOffer(); // the link's own navigation opens the app
+                  return;
+                }
+                // The code is about to expire: this tap gets a fresh one, whose
+                // button takes the next tap (only a tapped link opens the app).
                 event.preventDefault();
-                void createSessionAppCode(undefined, "setup").then((code) => {
-                  const fresh = code.setup?.universal_link;
-                  if (fresh && parseSetupLink(fresh)) openSetupLink(fresh);
+                if (renewing) return;
+                setRenewing(true);
+                void setupLink().then((fresh) => {
+                  setRenewing(false);
+                  if (fresh) setLink(fresh);
+                  else endContinueInAppOffer();
                 });
               }}
             >

@@ -1148,10 +1148,12 @@ apps and the connect site test against the same file.
 
 **When the server gives it.** `createAppCode` answers it as
 `setup.universal_link` with the same rules as `link_allowed`: a setup code on
-an account that isn't an administrator's. Like the Play link, it is given for
-every server address a phone could reach, private ones included, and never for
-the loopback host name, names under it, or loopback, unspecified and multicast
-IPs.
+an account that isn't an administrator's, while Allow setup links is on. Like
+the Play link, it is given for every server address a phone could reach,
+private ones included, and never for the loopback host name, names under it, or
+loopback, unspecified and multicast IPs. Unlike the Play link it has no size
+limit, but it needs the server address in canonical form (as the join link
+does); an address that isn't gets the Play link without the setup link.
 
 **The connect site.** It keeps no visit logs or analytics, loads no outside
 scripts and can't send data anywhere. On iPhone and iPad it opens the Silo app
