@@ -292,8 +292,8 @@ func completePlaybackSample(ctx context.Context, tx preferenceSettingsExecutor, 
 	return n > 0, err
 }
 
-func (s *SQLiteUserStore) UpdateProgressHints(_ context.Context, profileID, mediaItemID string, hints userstore.VersionHints) error {
-	return UpdateProgressHints(s.db, profileID, mediaItemID, hints)
+func (s *SQLiteUserStore) UpdateProgressHints(ctx context.Context, profileID, mediaItemID string, hints userstore.VersionHints) error {
+	return UpdateProgressHints(ctx, s.db, profileID, mediaItemID, hints)
 }
 
 func (s *SQLiteUserStore) ClearProgress(_ context.Context, profileID, mediaItemID string) error {

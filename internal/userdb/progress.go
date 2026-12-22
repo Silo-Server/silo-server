@@ -597,8 +597,8 @@ func ClearProgressBatch(db *sql.DB, profileID string, mediaItemIDs []string, upd
 // UpdateProgressHints writes the version hints of an existing progress row. It
 // matches no row when no hint changed: the stamp trigger restamps synced_seq on
 // every update, which would resend an unchanged row to every offline-sync device.
-func UpdateProgressHints(db *sql.DB, profileID, mediaItemID string, hints userstore.VersionHints) error {
-	_, err := db.Exec(`
+func UpdateProgressHints(ctx context.Context, db *sql.DB, profileID, mediaItemID string, hints userstore.VersionHints) error {
+	_, err := db.ExecContext(ctx, `
 		UPDATE watch_progress
 		SET last_file_id = ?1, last_resolution = ?2, last_hdr = ?3, last_codec_video = ?4, last_edition_key = ?5
 		WHERE profile_id = ?6 AND media_item_id = ?7

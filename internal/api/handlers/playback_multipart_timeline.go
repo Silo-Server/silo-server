@@ -76,7 +76,7 @@ func (h *PlaybackHandler) applyStartResumeV3(r *http.Request, req playback.Start
 	if implicit {
 		// Watched stays set during a rewatch. A positive multipart position is
 		// still a resume point for a client that understands the item clock.
-		if saved == nil || saved.PositionSeconds <= 0 || saved.Completed && !(saves && parttimeline.IsVideoPart(requested)) {
+		if saved == nil || saved.PositionSeconds <= 0 || saved.Completed && (!saves || !parttimeline.IsVideoPart(requested)) {
 			return start, nil
 		}
 		if requested.PresentationPartTotal <= 1 {

@@ -23,9 +23,10 @@ type stopStep struct {
 func RunStopOrder(t *testing.T, store userstore.UserStore) {
 	t.Helper()
 	ctx := t.Context()
-	if err := store.CreateProfile(ctx, userstore.Profile{ID: "p1", Name: "Viewer"}); err != nil {
+	if err := store.CreateProfile(ctx, userstore.Profile{ID: "p1", Name: unmarkViewer}); err != nil {
 		t.Fatal(err)
 	}
+	const phone, tv = "phone", "tv"
 	base := time.Now().UTC().Add(-10 * time.Minute).Truncate(time.Second)
 	stop := func(t *testing.T, item, session string, lastPlayed time.Time, position float64) {
 		t.Helper()
@@ -47,12 +48,12 @@ func RunStopOrder(t *testing.T, store userstore.UserStore) {
 		completed bool
 		plays     int
 	}{
-		{name: "late stop keeps the newer play", steps: []stopStep{{"phone", 2, 600}, {"tv", 1, 300}}, want: 600, plays: 2},
-		{name: "most recent play wins", steps: []stopStep{{"phone", 1, 600}, {"tv", 2, 300}}, want: 300, plays: 2},
-		{name: "third device still loses to the newest", steps: []stopStep{{"phone", 3, 600}, {"tv", 1, 300}, {"laptop", 2, 450}}, want: 600, plays: 3},
-		{name: "late stop that finishes marks watched", steps: []stopStep{{"phone", 2, 600}, {"tv", 1, 950}}, want: 600, completed: true, plays: 2},
-		{name: "late stop after another device finished", steps: []stopStep{{"phone", 2, 950}, {"tv", 1, 300}}, want: 0, completed: true, plays: 2},
-		{name: "sync write does not hold a stop back", steps: []stopStep{{"", 0, 600}, {"tv", 1, 300}}, want: 300, plays: 1},
+		{name: "late stop keeps the newer play", steps: []stopStep{{phone, 2, 600}, {tv, 1, 300}}, want: 600, plays: 2},
+		{name: "most recent play wins", steps: []stopStep{{phone, 1, 600}, {tv, 2, 300}}, want: 300, plays: 2},
+		{name: "third device still loses to the newest", steps: []stopStep{{phone, 3, 600}, {tv, 1, 300}, {"laptop", 2, 450}}, want: 600, plays: 3},
+		{name: "late stop that finishes marks watched", steps: []stopStep{{phone, 2, 600}, {tv, 1, 950}}, want: 600, completed: true, plays: 2},
+		{name: "late stop after another device finished", steps: []stopStep{{phone, 2, 950}, {tv, 1, 300}}, want: 0, completed: true, plays: 2},
+		{name: "sync write does not hold a stop back", steps: []stopStep{{"", 0, 600}, {tv, 1, 300}}, want: 300, plays: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			item := uuid.NewString()
@@ -98,7 +99,7 @@ func RunStopOrder(t *testing.T, store userstore.UserStore) {
 func RunFilePosition(t *testing.T, store userstore.UserStore) {
 	t.Helper()
 	ctx := t.Context()
-	if err := store.CreateProfile(ctx, userstore.Profile{ID: "p1", Name: "Viewer"}); err != nil {
+	if err := store.CreateProfile(ctx, userstore.Profile{ID: "p1", Name: unmarkViewer}); err != nil {
 		t.Fatal(err)
 	}
 	save := func(t *testing.T, item string, position, inFile float64, file int) {
@@ -173,7 +174,7 @@ func RunFilePosition(t *testing.T, store userstore.UserStore) {
 func RunPlaybackReports(t *testing.T, store userstore.UserStore) {
 	t.Helper()
 	ctx := t.Context()
-	if err := store.CreateProfile(ctx, userstore.Profile{ID: "p1", Name: "Viewer"}); err != nil {
+	if err := store.CreateProfile(ctx, userstore.Profile{ID: "p1", Name: unmarkViewer}); err != nil {
 		t.Fatal(err)
 	}
 	earlier := time.Now().UTC().Add(-10 * time.Minute)

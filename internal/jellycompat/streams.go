@@ -2767,24 +2767,8 @@ func (h *PlaybackHandler) handlePlaybackReport(w http.ResponseWriter, r *http.Re
 	// point, matching the native playback persistence rule. A paused client that
 	// repeats its position has not played since the report that saved it, and
 	// must not take the resume point from a device that has.
-	if positionSeconds > 0 && !repeatsPause && h.storeProvider != nil && playSession.ItemID != "" {
-		source, identified := reportedSource(playSession, req.MediaSourceID)
-		progress, placed := h.itemProgress(r.Context(), playSession.ItemID, source, identified, positionSeconds)
-		if store, storeErr := h.storeProvider.ForUser(r.Context(), session.StreamAppUserID); storeErr == nil && placed {
-			completed, err := userstore.SavePlaybackReport(r.Context(), store, userstore.PlaybackReport{
-				ProfileID: session.ProfileID, MediaItemID: playSession.ItemID,
-				Position: progress.position, Duration: progress.duration, Thresholds: progress.thresholds, Hints: progress.hints,
-				Session: userstore.PlaybackSample{SessionID: playSession.UpstreamSessionID, AcceptedAt: lastPlayed}, Stop: stop,
-			})
-			if err == nil && completed {
-				refreshTasteProfile = true
-				// A player that never sends Stopped still finished the item;
-				// the observer takes a finished movie off the watchlist.
-				if h.completionObserver != nil {
-					h.completionObserver.HandleWatchedCompleted(r.Context(), session.StreamAppUserID, session.ProfileID, []string{playSession.ItemID})
-				}
-			}
-		}
+	if positionSeconds > 0 && !repeatsPause && h.saveReportedPosition(r.Context(), session, playSession, req.MediaSourceID, positionSeconds, lastPlayed, stop) {
+		refreshTasteProfile = true
 	}
 	if refreshTasteProfile && playSession.ItemID != "" {
 		notifySignalsChanged(r.Context(), h.signalsNotifier, session.StreamAppUserID, session.ProfileID)
@@ -2811,6 +2795,37 @@ func (h *PlaybackHandler) handlePlaybackReport(w http.ResponseWriter, r *http.Re
 	}
 
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// saveReportedPosition saves a report's position as the item's resume point and
+// reports whether it marked the item watched. lastPlayed orders a stop.
+func (h *PlaybackHandler) saveReportedPosition(ctx context.Context, session *Session, playSession *PlaybackSession, mediaSourceID string, position float64, lastPlayed time.Time, stop bool) bool {
+	if h.storeProvider == nil || playSession.ItemID == "" {
+		return false
+	}
+	source, identified := reportedSource(playSession, mediaSourceID)
+	progress, placed := h.itemProgress(ctx, playSession.ItemID, source, identified, position)
+	if !placed {
+		return false
+	}
+	store, err := h.storeProvider.ForUser(ctx, session.StreamAppUserID)
+	if err != nil {
+		return false
+	}
+	completed, err := userstore.SavePlaybackReport(ctx, store, userstore.PlaybackReport{
+		ProfileID: session.ProfileID, MediaItemID: playSession.ItemID,
+		Position: progress.position, Duration: progress.duration, Thresholds: progress.thresholds, Hints: progress.hints,
+		Session: userstore.PlaybackSample{SessionID: playSession.UpstreamSessionID, AcceptedAt: lastPlayed}, Stop: stop,
+	})
+	if err != nil || !completed {
+		return false
+	}
+	// A player that never sends Stopped still finished the item; the observer
+	// takes a finished movie off the watchlist.
+	if h.completionObserver != nil {
+		h.completionObserver.HandleWatchedCompleted(ctx, session.StreamAppUserID, session.ProfileID, []string{playSession.ItemID})
+	}
+	return true
 }
 
 // lastCompatPlay is when the play last reported to this server, or zero when it
