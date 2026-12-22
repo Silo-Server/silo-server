@@ -85,6 +85,23 @@ func TestReadPacketsPGSWindowStartsAtADecoderReset(t *testing.T) {
 	}
 }
 
+// A window with a damaged set of its own gets no lead-in: it would skip that
+// set, and the caller reads the track another way.
+func TestReadPacketsDamagedPGSWindowGetsNoLeadIn(t *testing.T) {
+	path, idx := readFixture(t, pgsFixture([]pgsSet{
+		{at: 100, state: 0x80, objects: 1}, {at: 160, objects: 1},
+		{at: 170, objects: 1, corrupt: true}, {at: 180, objects: 1}, {at: 190, objects: 1},
+	}))
+	res, err := ReadPackets(t.Context(), path, idx, 1, 185*time.Second, 195*time.Second, ReadOptions{})
+	var damaged *DamagedError
+	if !errors.As(err, &damaged) {
+		t.Fatalf("err = %v, want a DamagedError", err)
+	}
+	if got := packetSeconds(res); !slices.Equal(got, []int64{180, 190}) {
+		t.Fatalf("window holds sets %v, want only its own at 180 and 190", got)
+	}
+}
+
 // A lead-in read stalled past PGSLeadInWait must not hold up the window that
 // was already read, and keeps the packet-read slot until it ends.
 func TestPGSLeadInDoesNotHoldUpTheWindow(t *testing.T) {

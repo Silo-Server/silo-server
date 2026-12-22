@@ -161,11 +161,11 @@ func readMatroskaPackets(ctx context.Context, r *fileReader, b *budget, idx *Ind
 	if len(damage) > 0 {
 		damaged = &DamagedError{Cues: len(damage), First: damage[0]}
 	}
-	if !whole && t.CodecID == pgsCodecID && needsPGSLeadIn(res.Packets) {
+	if damaged == nil && !whole && t.CodecID == pgsCodecID && needsPGSLeadIn(res.Packets) {
 		wait := pgsLeadInTime(ctx)
 		if opts.early != nil {
 			window := *res
-			opts.early(&window, damaged, wait)
+			opts.early(&window, nil, wait)
 		}
 		leadIn, cues := m.pgsLeadIn(ctx, wait, res.Packets[0], read, done, concurrency)
 		// A new slice: the caller may already have the window's.
