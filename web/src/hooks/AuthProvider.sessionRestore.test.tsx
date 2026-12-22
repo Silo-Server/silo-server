@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import authenticationRequired from "../../../contracts/api/v2/fixtures/authentication_required.json";
 
-import { getAccessToken, setAccessToken } from "@/api/client";
+import { getAccessToken, refreshAuthentication, setAccessToken } from "@/api/client";
 import {
   clearStoredImpersonationAdminSession,
   loadStoredImpersonationAdminSession,
@@ -107,6 +107,16 @@ function Harness({ oauthPage }: { oauthPage: boolean }) {
 
 const laura = { id: "1", username: "laura", email: "", role: "user", permissions: [] };
 const sam = { id: "2", username: "sam", email: "", role: "user", permissions: [] };
+
+/** The unverified part of a token the server signs: who it is for, and who is viewing as them. */
+function tokenFor(name: string, userId: number, impersonatorUserId?: number): string {
+  const claims = {
+    user_id: userId,
+    session_id: `session-${userId}`,
+    impersonator_user_id: impersonatorUserId,
+  };
+  return `${name}.${btoa(JSON.stringify(claims))}.sig`;
+}
 
 describe("AuthProvider session restore", () => {
   let server: ReturnType<typeof createHeldServer>;
@@ -301,6 +311,31 @@ describe("AuthProvider session restore", () => {
     expect(storage.get(storage.KEYS.REFRESH_TOKEN)).toBe("refresh-laura");
   });
 
+  it("follows another account's sign-in from another tab at the next refresh", async () => {
+    render(<Harness oauthPage={false} />);
+    await server.answer(await server.held("POST /api/v2/auth/refresh"), 200, {
+      access_token: tokenFor("access", 1),
+      refresh_token: tokenFor("refresh", 1),
+      expires_in: 3600,
+    });
+    await server.answer(await server.held("GET /api/v2/account/me"), 200, laura);
+    await waitFor(() => expect(screen.getByTestId("auth")).toHaveTextContent("restored:laura"));
+
+    storage.set(storage.KEYS.REFRESH_TOKEN, tokenFor("refresh", 2));
+    await act(async () => {
+      expect(await refreshAuthentication()).toBe(false);
+    });
+    const refresh = await server.held("POST /api/v2/auth/refresh");
+    expect(refresh.body).toEqual({ refresh_token: tokenFor("refresh", 2) });
+    await server.answer(refresh, 200, {
+      access_token: "access-sam",
+      refresh_token: "refresh-sam",
+      expires_in: 3600,
+    });
+    await server.answer(await server.held("GET /api/v2/account/me", "Bearer access-sam"), 200, sam);
+    await waitFor(() => expect(screen.getByTestId("auth")).toHaveTextContent("restored:sam"));
+  });
+
   it("discards the stored session when the boot refresh is refused", async () => {
     render(<Harness oauthPage={false} />);
     await server.answer(await server.held("POST /api/v2/auth/refresh"), 401, {
@@ -329,7 +364,7 @@ describe("AuthProvider returning to the preserved administrator session", () => 
   };
 
   function ImpersonationProbe() {
-    const { user, loading, endImpersonation, login, logout } = useAuth();
+    const { user, loading, beginImpersonation, endImpersonation, login, logout } = useAuth();
     const [outcome, setOutcome] = useState("pending");
     return (
       <>
@@ -345,6 +380,39 @@ describe("AuthProvider returning to the preserved administrator session", () => 
           }}
         >
           end
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            try {
+              beginImpersonation(
+                {
+                  access_token: tokenFor("access", 3, 9),
+                  refresh_token: tokenFor("refresh", 3, 9),
+                  expires_in: 3600,
+                  user: {
+                    id: 3,
+                    username: "carol",
+                    email: "",
+                    role: "user",
+                    permissions: [],
+                    download_allowed: true,
+                    impersonation: {
+                      active: true,
+                      impersonator_user_id: 9,
+                      impersonator_username: "admin",
+                    },
+                  },
+                },
+                "/admin/users/3",
+              );
+              setOutcome("viewing");
+            } catch {
+              setOutcome("refused");
+            }
+          }}
+        >
+          view as carol
         </button>
         <button type="button" onClick={() => void login("laura", "pw").catch(() => {})}>
           login
@@ -554,6 +622,59 @@ describe("AuthProvider returning to the preserved administrator session", () => 
         request.authorization === "Bearer access-admin",
     );
     expect(adminReads).toHaveLength(1);
+  });
+
+  it("keeps the administrator's own refresh token when another tab is already viewing", async () => {
+    const adminAccess = tokenFor("access", 9);
+    const adminRefresh = tokenFor("refresh", 9);
+    clearStoredImpersonationAdminSession();
+    storage.set(storage.KEYS.REFRESH_TOKEN, adminRefresh);
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <AuthProvider>
+          <ImpersonationProbe />
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+    await server.answer(await server.held("POST /api/v2/auth/refresh"), 200, {
+      access_token: adminAccess,
+      refresh_token: adminRefresh,
+      expires_in: 3600,
+    });
+    await server.answer(await server.held("GET /api/v2/account/me"), 200, admin);
+    await waitFor(() => expect(screen.getByTestId("auth")).toHaveTextContent("restored:admin"));
+
+    // Another tab starts viewing as sam, then this one, still the
+    // administrator, starts viewing as carol.
+    saveStoredImpersonationAdminSession({
+      accessToken: adminAccess,
+      refreshToken: adminRefresh,
+      returnPath: "/admin/users/2",
+    });
+    storage.set(storage.KEYS.REFRESH_TOKEN, tokenFor("refresh", 2, 9));
+    await click("view as carol");
+    expect(screen.getByTestId("auth")).toHaveTextContent("restored:carol");
+    expect(storage.get(storage.KEYS.REFRESH_TOKEN)).toBe(tokenFor("refresh", 3, 9));
+
+    await click("end");
+    await server.answer(await server.held("POST /api/v2/auth/impersonation/end"), 204, null);
+    await server.answer(
+      await server.held("GET /api/v2/account/me", `Bearer ${adminAccess}`),
+      200,
+      admin,
+    );
+    await waitFor(() => expect(screen.getByTestId("auth")).toHaveTextContent("restored:admin"));
+    expect(storage.get(storage.KEYS.REFRESH_TOKEN)).toBe(adminRefresh);
+
+    // Laura signs in in another tab, which leaves no administrator session to
+    // return to: her sign-in stays, and the unused viewing session is ended.
+    storage.set(storage.KEYS.REFRESH_TOKEN, tokenFor("refresh", 1));
+    await click("view as carol");
+    expect(screen.getByTestId("outcome")).toHaveTextContent("refused");
+    expect(screen.getByTestId("auth")).toHaveTextContent("restored:admin");
+    expect(storage.get(storage.KEYS.REFRESH_TOKEN)).toBe(tokenFor("refresh", 1));
+    expect(loadStoredImpersonationAdminSession()).toBeNull();
+    await server.held("POST /api/v2/auth/logout", `Bearer ${tokenFor("access", 3, 9)}`);
   });
 
   it("keeps another tab's restored administrator when the boot recovery reads late", async () => {

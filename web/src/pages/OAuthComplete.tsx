@@ -52,8 +52,12 @@ export default function OAuthComplete() {
         if (unmounted.current) return;
         const next = sanitizeAuthRedirect(tokens.next) || "/";
         setAccessToken(tokens.access_token);
-        setRefreshToken(tokens.refresh_token);
-        const user = userFromAccount(await v2("GET /api/v2/account/me"));
+        // completeLogin stores the refresh token. Stored before this read, it
+        // would sit beside the previous account's profile until the read ends,
+        // where another tab could pick both up. So this read can't refresh.
+        const user = userFromAccount(
+          await v2("GET /api/v2/account/me", { retryAuthentication: false }),
+        );
         if (unmounted.current) return;
         completeLogin({
           access_token: tokens.access_token,

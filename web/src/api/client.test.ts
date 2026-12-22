@@ -6,6 +6,7 @@ import {
   lastRefreshFailureWasTransient,
   onRoleChanged,
   onSessionRejected,
+  onSessionReplaced,
   refreshAuthentication,
   SessionRefreshUnavailableError,
   setAccessToken,
@@ -412,6 +413,139 @@ describe("session rejection", () => {
       await v2("GET /api/v2/profiles").catch(() => undefined);
       expect(rejected).toHaveBeenCalledTimes(1);
       expect(roleChanged).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("when another tab changes the stored session", () => {
+    const replaced = vi.fn();
+    let finishRefresh!: (response: Response) => void;
+
+    // The unverified part of a token the server signs: who it is for.
+    function token(name: string, userId: number, sessionId: string): string {
+      const payload = btoa(JSON.stringify({ user_id: userId, session_id: sessionId }));
+      return `${name}.${payload.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}.sig`;
+    }
+    const lauraAccess = token("access", 1, "laura-session");
+    const lauraRefresh = token("refresh", 1, "laura-session");
+    const samRefresh = token("refresh", 2, "sam-session");
+    const lauraAnswer = () =>
+      refreshedTokens(
+        token("access-2", 1, "laura-session"),
+        token("refresh-2", 1, "laura-session"),
+      );
+
+    /** Another tab's write reaches storage only, not this tab's memory. */
+    function storeFromAnotherTab(refreshToken: string | null) {
+      if (refreshToken) localStorage.setItem(storage.KEYS.REFRESH_TOKEN, refreshToken);
+      else localStorage.removeItem(storage.KEYS.REFRESH_TOKEN);
+    }
+
+    function holdRefreshes() {
+      const fetchMock = vi.fn<typeof fetch>(
+        () =>
+          new Promise<Response>((resolve) => {
+            finishRefresh = resolve;
+          }),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+      return fetchMock;
+    }
+
+    beforeEach(() => {
+      replaced.mockReset();
+      onSessionReplaced(replaced);
+      setRefreshToken(lauraRefresh);
+    });
+
+    afterEach(() => onSessionReplaced(null));
+
+    it.each([
+      ["a sign-out", null],
+      ["another account's sign-in", samRefresh],
+    ])("does not undo %s with a refresh that answers late", async (_change, stored) => {
+      setAccessToken(lauraAccess);
+      holdRefreshes();
+      const refresh = refreshAuthentication();
+      storeFromAnotherTab(stored);
+      finishRefresh(lauraAnswer());
+
+      await expect(refresh).resolves.toBe(false);
+      expect(localStorage.getItem(storage.KEYS.REFRESH_TOKEN)).toBe(stored);
+      expect(getAccessToken()).toBe(lauraAccess);
+      expect(replaced).toHaveBeenCalledTimes(1);
+      expect(rejected).not.toHaveBeenCalled();
+    });
+
+    it("does not undo a sign-out with a boot restore that answers late", async () => {
+      holdRefreshes();
+      const restore = bootstrapAccessToken();
+      storeFromAnotherTab(null);
+      finishRefresh(lauraAnswer());
+
+      await expect(restore).resolves.toBe(false);
+      expect(localStorage.getItem(storage.KEYS.REFRESH_TOKEN)).toBeNull();
+      expect(getAccessToken()).toBeNull();
+      expect(lastRefreshFailureWasTransient()).toBe(false);
+    });
+
+    it.each([
+      ["accepted", lauraAnswer],
+      ["refused", () => refreshProblem(401, "session_expired")],
+    ])(
+      "boots into the account stored during an exchange the server %s",
+      async (_result, answer) => {
+        const fetchMock = holdRefreshes();
+        const restore = bootstrapAccessToken();
+        storeFromAnotherTab(samRefresh);
+        finishRefresh(answer());
+        await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+        expect(JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body))).toEqual({
+          refresh_token: samRefresh,
+        });
+        finishRefresh(refreshedTokens("sam-access", "sam-rotated"));
+
+        await expect(restore).resolves.toBe(true);
+        expect(getAccessToken()).toBe("sam-access");
+        expect(localStorage.getItem(storage.KEYS.REFRESH_TOKEN)).toBe("sam-rotated");
+      },
+    );
+
+    it("keeps both rotations when two tabs refresh the same session", async () => {
+      setAccessToken(lauraAccess);
+      holdRefreshes();
+      const refresh = refreshAuthentication();
+      const otherTabRotation = token("refresh-other-tab", 1, "laura-session");
+      storeFromAnotherTab(otherTabRotation);
+      finishRefresh(lauraAnswer());
+
+      await expect(refresh).resolves.toBe(true);
+      expect(getAccessToken()).toBe(token("access-2", 1, "laura-session"));
+      expect(localStorage.getItem(storage.KEYS.REFRESH_TOKEN)).toBe(otherTabRotation);
+      expect(replaced).not.toHaveBeenCalled();
+    });
+
+    it("never refreshes or replays a request as the other account", async () => {
+      setAccessToken(lauraAccess);
+      storeFromAnotherTab(samRefresh);
+      // The app drops its in-memory session to follow the stored one.
+      replaced.mockImplementation(() => setAccessToken(null));
+      const answers: ((response: Response) => void)[] = [];
+      const fetchMock = vi.fn<typeof fetch>(
+        () => new Promise<Response>((resolve) => answers.push(resolve)),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+
+      const first = v2("GET /api/v2/profiles");
+      const second = v2("GET /api/v2/profiles");
+      await vi.waitFor(() => expect(answers).toHaveLength(2));
+      for (const [index, request] of [first, second].entries()) {
+        answers[index]!(refreshProblem(401, "authentication_required"));
+        await expect(request).rejects.toMatchObject({ status: 401 });
+      }
+
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(replaced).toHaveBeenCalledTimes(1);
+      expect(localStorage.getItem(storage.KEYS.REFRESH_TOKEN)).toBe(samRefresh);
     });
   });
 

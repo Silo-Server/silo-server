@@ -79,6 +79,8 @@ it("redeems the code once and goes on to where the sign-in started", async () =>
   expect(completeLogin).toHaveBeenCalledWith(
     expect.objectContaining({ access_token: "access", user: { id: "1", username: "alice" } }),
   );
+  // completeLogin stores the session together with dropping the old profile.
+  expect(tokens.refresh).not.toHaveBeenCalled();
 });
 
 it("sends a refused code back to the login page, which does not restart the provider", async () => {

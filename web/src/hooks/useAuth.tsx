@@ -14,6 +14,7 @@ import {
   onProfileUnverified,
   onRoleChanged,
   onSessionRejected,
+  onSessionReplaced,
   refreshAuthentication,
   setAccessToken,
   setProfileId,
@@ -21,7 +22,7 @@ import {
   setRefreshToken,
   type SessionIdentitySnapshot,
 } from "@/api/client";
-import { endProfileEpoch, storage } from "@/utils/storage";
+import { endProfileEpoch, rereadProfileChoice, storage } from "@/utils/storage";
 import { forgetBandwidthEstimate } from "@/player/bandwidth-readings";
 import { isProfileLaunchPending } from "@/lib/profileLaunch";
 import type { LoginResponse, Profile, User } from "@/api/types";
@@ -36,10 +37,11 @@ import {
 import { queryClient } from "@/lib/query-client";
 import { authProviderQueryOptions } from "@/hooks/queries/authProviders";
 import { homeLayoutQueryOptions } from "@/hooks/queries/sections";
+import { useFollowOtherTabs } from "@/hooks/useFollowOtherTabs";
 import {
   clearStoredImpersonationAdminSession,
   loadStoredImpersonationAdminSession,
-  saveStoredImpersonationAdminSession,
+  preserveImpersonationAdminSession,
   type StoredImpersonationAdminSession,
 } from "@/lib/impersonationSession";
 
@@ -84,6 +86,7 @@ interface AuthState {
   completeLogin: (data: LoginResponse) => void;
   setupInitialUser: (username: string, email: string, password: string) => Promise<void>;
   signup: (username: string, email: string, password: string, inviteCode: string) => Promise<void>;
+  /** Throws, keeping this session, when another account is signed in to the browser. */
   beginImpersonation: (data: LoginResponse, returnPath: string) => void;
   /** Resolves false when a sign-out or another sign-in overtook it, leaving that session alone. */
   endImpersonation: () => Promise<boolean>;
@@ -349,7 +352,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     try {
       const restoredProfile = JSON.parse(savedProfile) as Profile;
-      if (restoredProfile.id) {
+      // Restoring is not choosing: writing the id again would make it the
+      // remembered profile over one picked in another tab during this restore.
+      if (restoredProfile.id && restoredProfile.id !== storage.get(storage.KEYS.PROFILE_ID)) {
         setProfileId(restoredProfile.id);
       }
       setProfile(restoredProfile);
@@ -409,22 +414,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [clearProfile]);
 
   const clearAuthState = useCallback(() => {
-    clearActiveAuthState();
+    // Cleared first: clearActiveAuthState tells the other tabs, and one that
+    // still found the administrator's session would restore it.
     clearStoredImpersonationAdminSession();
+    clearActiveAuthState();
   }, [clearActiveAuthState]);
 
   // Bumped by each boot restore run; a run whose number is no longer current
   // stops applying results and does not end the loading state.
   const restoreRunRef = useRef(0);
   // Drops this tab's session from memory only and restores the browser's
-  // stored session, as a reload would. Used when another tab has taken over
-  // the stored session, which this tab must neither clear nor overwrite.
+  // stored session, as a reload would. Used when another tab has replaced or
+  // removed the stored session, which this tab must neither clear nor overwrite.
   const followBrowserSession = useCallback(() => {
     restoreRunRef.current += 1;
     setAccessToken(null);
-    // The profile proof in memory is this tab's; take the stored one, as a
-    // page load does. The stored value itself is left as it is.
+    // The profile and its proof in memory are this tab's; take the stored
+    // ones, as a page load does. The stored values are left as they are.
+    rereadProfileChoice();
     setProfileToken(storage.get(storage.KEYS.PROFILE_TOKEN));
+    // With no session left to restore, the login page must not send this tab
+    // to the provider, which could undo a sign-out made in the other tab.
+    if (storage.get(storage.KEYS.REFRESH_TOKEN) || loadStoredImpersonationAdminSession()) {
+      clearSignedOut();
+    } else {
+      markSignedOut();
+    }
     queryClient.clear();
     setProfile(null);
     setUser(null);
@@ -432,6 +447,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setLoading(true);
     setRestoreAttempt((attempt) => attempt + 1);
   }, []);
+
+  useEffect(() => {
+    onSessionReplaced(followBrowserSession);
+    return () => onSessionReplaced(null);
+  }, [followBrowserSession]);
 
   // The preserved administrator tokens are a copy taken before the account
   // read, so a sign-out or sign-in during it does not reach them: isCurrent
@@ -476,12 +496,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           followBrowserSession();
           return true;
         }
-        endProfileEpoch();
-        clearProfile();
-        queryClient.clear();
         setAccessToken(restoredSession.accessToken);
         setRefreshToken(restoredSession.refreshToken);
         clearStoredImpersonationAdminSession();
+        endProfileEpoch();
+        clearProfile();
+        queryClient.clear();
         setUser(restoredSession.user);
         setSetupRequired(false);
         return true;
@@ -508,17 +528,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const beginImpersonation = useCallback(
     (data: LoginResponse, returnPath: string) => {
-      const accessToken = getAccessToken();
-      const refreshToken = storage.get(storage.KEYS.REFRESH_TOKEN);
-
-      if (accessToken && refreshToken) {
-        saveStoredImpersonationAdminSession({
-          accessToken,
-          refreshToken,
+      try {
+        preserveImpersonationAdminSession(
+          getAccessToken(),
+          storage.get(storage.KEYS.REFRESH_TOKEN),
           returnPath,
-        });
-      } else {
-        clearStoredImpersonationAdminSession();
+        );
+      } catch (error) {
+        // The server already opened the viewing session, which nothing will use.
+        void endSessionWithProvider(data.access_token, undefined, { withProvider: false });
+        throw error;
       }
 
       queryClient.clear();
@@ -544,6 +563,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearActiveAuthState,
     });
   }, [clearActiveAuthState, followBrowserSession, restoreAdminUser]);
+
+  useFollowOtherTabs(followBrowserSession);
 
   const refreshSetupStatus = useCallback(async () => {
     try {

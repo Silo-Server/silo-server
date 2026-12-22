@@ -6,6 +6,7 @@ import { useAdminUserCapabilities, useImpersonateUser } from "@/hooks/queries/ad
 import { useAuth } from "@/hooks/useAuth";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useT } from "@/i18n";
+import { AdminSessionReplacedError } from "@/lib/impersonationSession";
 import { TOUCH_TARGETS } from "@/lib/touchTargets";
 
 export function AdminUserImpersonationDialog({
@@ -58,6 +59,10 @@ export function AdminUserImpersonationDialog({
             navigate("/profiles");
           })
           .catch((err: unknown) => {
+            if (err instanceof AdminSessionReplacedError) {
+              onError(t("web.admin.sessions.playback.failure.staleAuthority"));
+              return;
+            }
             onError(
               err instanceof Error ? err.message : t("web.admin.users.impersonateDialog.failed"),
             );
