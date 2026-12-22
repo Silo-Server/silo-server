@@ -91,9 +91,8 @@ func TestForwardRestartPreservesConfiguredBackBuffer(t *testing.T) {
 func TestNonForwardRestartKeepsPreservedRangePrunable(t *testing.T) {
 	session, dir := restartRetentionSession(t, []int{3, 40, 64, 65, 70}, time.Now().Add(-time.Minute), 70, 40)
 
-	// Audio switches commonly restart from the reported playback position,
-	// which can trail the player's completed-download high-water mark.
-	session.SetAudioTrackIndex(1)
+	// A restart position can trail the player's completed-download high-water
+	// mark.
 	if err := session.Restart(context.Background(), 260, 65); err != nil {
 		t.Fatalf("Restart: %v", err)
 	}
@@ -116,6 +115,67 @@ func TestNonForwardRestartKeepsPreservedRangePrunable(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, segmentFilename(65, TranscodeOpts{}))); err != nil {
 		t.Fatalf("replacement startup segment was removed: %v", err)
 	}
+}
+
+// A Jellyfin audio switch changes the session's options, then restarts FFmpeg
+// in the same directory. No segment of the old track may stay on disk, on
+// either side of the restart point, nor may one a failed switch left behind
+// survive its rollback. A seek on the new track keeps that track's segments.
+func TestAudioSwitchRestartRemovesTheOldTracksSegments(t *testing.T) {
+	session, dir := restartRetentionSession(t, nil, time.Time{}, -1, -1)
+	ffmpeg := session.opts.FFmpegPath
+	files := []string{"stream.m3u8", segmentFilename(3, session.opts), segmentFilename(65, session.opts), segmentFilename(90, session.opts)}
+	write := func() {
+		t.Helper()
+		for _, name := range files {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	check := func(step string, wantKept bool) {
+		t.Helper()
+		for _, name := range files {
+			if _, err := os.Stat(filepath.Join(dir, name)); (err == nil) != wantKept {
+				t.Errorf("%s: %s on disk = %v, want %v", step, name, err == nil, wantKept)
+			}
+		}
+	}
+	restart := func(step string) {
+		t.Helper()
+		if err := session.Restart(context.Background(), 260, 65); err != nil {
+			t.Fatalf("%s: %v", step, err)
+		}
+	}
+
+	restart("first run")
+	write()
+	restart("seek")
+	check("seek", true)
+
+	session.SetAudioTrackIndex(1)
+	restart("switch")
+	check("switch", false)
+
+	write()
+	restart("seek after the switch")
+	check("seek after the switch", true)
+
+	setFFmpeg := func(path string) {
+		session.mu.Lock()
+		defer session.mu.Unlock()
+		session.opts.FFmpegPath = path
+	}
+	session.SetAudioTrackIndex(2)
+	setFFmpeg(filepath.Join(dir, "missing-ffmpeg"))
+	if err := session.Restart(context.Background(), 260, 65); err == nil {
+		t.Fatal("switch with a missing FFmpeg succeeded")
+	}
+	write()
+	session.SetAudioTrackIndex(1)
+	setFFmpeg(ffmpeg)
+	restart("rollback")
+	check("rollback", false)
 }
 
 func TestForwardRestartWithoutCompletedDownloadPreservesFreshFiles(t *testing.T) {
