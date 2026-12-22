@@ -36,10 +36,10 @@ type ABSSessionStore struct {
 
 // IssueTokens inserts newly minted JTIs into abs_sessions in one transaction
 // that holds the account's users row FOR SHARE. Every sign-out everywhere
-// (auth.RevokeSignInsInTransaction, an admin's sign-out) and every logout that
-// revokes a whole profile (RevokeTokensForPrincipal) locks that row before it revokes the
-// account's tokens and login sessions or the profile's tokens. So either the
-// revocation committed first and the check of from below sees it, or it
+// (auth.RevokeSignInsInTransaction, an admin's sign-out) locks that row
+// before it revokes the account's tokens and login sessions, and so does a
+// logout that revokes a whole profile (RevokeTokensForPrincipal). So either
+// the revocation committed first and the check of from below sees it, or it
 // waits for this commit and its revoking UPDATE sees the new rows. A
 // disabled account gets no new tokens. Duplicate tokens are silently ignored
 // (ON CONFLICT DO NOTHING).

@@ -658,7 +658,7 @@
 ./internal/invitations TestClaimsTakeSettingsLockFirstDB
 ./internal/invitations TestJoinAppCodeReservationsDB
 
-# Audiobookshelf-compatible tokens minted while the account is signed out everywhere do not outlive it.
+# Audiobookshelf-compatible tokens minted while the account is signed out everywhere or its profile logs out do not outlive it.
 ./internal/audiobooks TestABSTokensMintedDuringSignOutEverywhereDB
 ./internal/audiobooks TestABSTokenIssuanceWaitsForTheAccountDB
 
