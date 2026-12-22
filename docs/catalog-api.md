@@ -122,8 +122,9 @@ Two settings decide which libraries a Home row of titles draws from. A client of
 - **The row's own choice** is `library_choice` in its `config`, or `user_config` on a profile-built
   row. `{"mode":"all"}` shows every library, `{"mode":"except","library_ids":[3,7]}` all but those,
   and `{"mode":"only","library_ids":[1]}` just those. `except` and `only` take 1 to 512 unique
-  positive ids and `all` takes none. An `except` row shows libraries added later; an `only` row does
-  not. An invalid choice, or one on a row of collections, is refused with 422 `validation_failed`.
+  positive ids up to 2147483647 and `all` takes none. An `except` row shows libraries added later;
+  an `only` row does not. An invalid choice, or one on a row of collections, is refused with 422
+  `validation_failed`.
 - **Libraries on Home** is the profile setting `ui.home_libraries`. The libraries it lists are left
   out of every Home row of titles, also rows added later, and it wins over a row's `only`.
 
@@ -140,6 +141,9 @@ in the row's libraries.
 With `library_choice` present, the server ignores the config's older include keys
 (`filter_library_id`, `filter_library_ids` and `library_ids`). Without it they apply.
 
+Both settings are preferences, not access control: if the server cannot read `ui.home_libraries`, it
+leaves nothing out and still shows only what the viewer can open.
+
 A profile override of an admin row whose `config` holds only `library_choice` keeps following the
 administrator's other settings of that row. Any other override config replaces the admin config
 whole. `getProfileSectionSettings` returns the merged config, which may still carry the ignored
@@ -147,10 +151,15 @@ include keys, and `listProfileSectionOverrides` the saved one. `getProfileSectio
 a row that the profile itself limited to libraries it can no longer open, so the profile can change
 it. A row the administrator limited to such libraries stays out.
 
-The separate Next Up row follows the choice of the page's first Continue Watching row, also while the
-profile hides or removes that row, so a client keeps `library_choice` on the hidden or removed
-override. Rows of collections and library pages ignore both settings, and so do search, Watch
-Tonight and the Jellyfin API.
+The separate Next Up row follows the choice of the page's first Continue Watching row, also while
+the profile hides or removes that row, so a client keeps `library_choice` on the hidden or removed
+override. A client that predates `library_choice` and removes the row without sending its `config`
+drops the choice, and Next Up then follows the administrator's row. Rows of collections and library
+pages ignore both settings, and so do search, Watch Tonight and the Jellyfin API.
+
+During a rolling upgrade, a node on an earlier version ignores both settings and reads an override
+that holds only `library_choice` as the row's whole config, so the row loses its other settings
+there. Change library choices only once every node runs a version that reports `library_choice`.
 
 ## Section titles
 
