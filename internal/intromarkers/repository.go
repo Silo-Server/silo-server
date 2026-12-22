@@ -820,6 +820,59 @@ func (r *Repository) LoadSeasonState(ctx context.Context, state SeasonState, ana
 	return &existing, nil
 }
 
+// seasonStateRef names one stored analysis among the groups a
+// LoadSeasonStates call asked for: the group's index and the analysis hash.
+type seasonStateRef struct {
+	group        int
+	analysisHash string
+}
+
+// LoadSeasonStates returns the stored analyses of groups under any of
+// analysisHashes; see LoadSeasonState. Each holds only what decides whether it
+// still stands: its input signature, status, and time.
+func (r *Repository) LoadSeasonStates(ctx context.Context, groups []SeasonState, analysisHashes []string) (map[seasonStateRef]SeasonState, error) {
+	seasonIDs := make([]string, len(groups))
+	folderIDs := make([]int, len(groups))
+	groupKeys := make([]string, len(groups))
+	for i, group := range groups {
+		seasonIDs[i], folderIDs[i], groupKeys[i] = group.SeasonID, group.MediaFolderID, group.AnalysisGroupKey
+	}
+	rows, err := r.pool.Query(ctx, `
+		SELECT wanted.position::int - 1,
+		       state.config_hash,
+		       state.input_signature,
+		       state.status,
+		       state.analyzed_at
+		FROM unnest($1::text[], $2::int[], $3::text[]) WITH ORDINALITY
+		     AS wanted(season_id, media_folder_id, analysis_group_key, position)
+		JOIN intro_season_analysis_state state
+		  ON state.season_id = wanted.season_id
+		 AND state.media_folder_id = wanted.media_folder_id
+		 AND state.analysis_group_key = wanted.analysis_group_key
+		WHERE state.algorithm_version = $4
+		  AND state.config_hash = ANY($5::text[])`,
+		seasonIDs, folderIDs, groupKeys, AlgorithmVersion, analysisHashes)
+	if err != nil {
+		return nil, fmt.Errorf("loading intro season states: %w", err)
+	}
+	defer rows.Close()
+	states := make(map[seasonStateRef]SeasonState, len(groups))
+	for rows.Next() {
+		var (
+			ref   seasonStateRef
+			state SeasonState
+		)
+		if err := rows.Scan(&ref.group, &ref.analysisHash, &state.InputSignature, &state.Status, &state.AnalyzedAt); err != nil {
+			return nil, fmt.Errorf("scanning intro season state: %w", err)
+		}
+		states[ref] = state
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating intro season states: %w", err)
+	}
+	return states, nil
+}
+
 // UpsertSeasonState stores a season group's analysis under analysisHash; see
 // LoadSeasonState.
 func (r *Repository) UpsertSeasonState(ctx context.Context, state SeasonState, analysisHash string) error {

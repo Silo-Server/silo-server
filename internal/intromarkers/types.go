@@ -420,6 +420,12 @@ func (s SeasonState) settled(now time.Time) bool {
 	}
 }
 
+// standsFor reports whether s, which may be nil, is an analysis that still
+// stands at now for a group whose inputs have signature.
+func (s *SeasonState) standsFor(signature string, now time.Time) bool {
+	return s != nil && s.InputSignature == signature && s.settled(now)
+}
+
 const (
 	silenceAttemptNoImprovement = "no_improvement"
 	silenceAttemptFailed        = "failed"

@@ -97,6 +97,7 @@ type introRepository interface {
 	PatchMarker(ctx context.Context, patch MarkerPatch) (bool, error)
 	WithdrawMarker(ctx context.Context, withdrawal MarkerWithdrawal) (bool, error)
 	LoadSeasonState(ctx context.Context, state SeasonState, analysisHash string) (*SeasonState, error)
+	LoadSeasonStates(ctx context.Context, groups []SeasonState, analysisHashes []string) (map[seasonStateRef]SeasonState, error)
 	UpsertSeasonState(ctx context.Context, state SeasonState, analysisHash string) error
 	UnsettleSeasonState(ctx context.Context, state SeasonState, analysisHash string) error
 	LoadFingerprint(ctx context.Context, candidate Candidate, cfg Config) (*Fingerprint, error)
@@ -511,6 +512,9 @@ func (a *Analyzer) runEpisodes(ctx context.Context, kinds EpisodeMarkerKinds, re
 			}
 			countGroupJobs(&summary, jobs)
 			if !unsupported {
+				var skipped RunSummary
+				jobs, skipped = a.openGroupJobs(ctx, jobs, creditsTail)
+				mergeRunSummary(&summary, skipped)
 				for _, job := range jobs {
 					if !send(job) {
 						return
@@ -1313,6 +1317,29 @@ type groupJob struct {
 	chapterIntros map[int]MarkerPatch
 }
 
+// changedByChapters reports whether the page's chapter pass wrote or withdrew
+// a marker of the job's kind on a file of the group since it was read.
+func (j groupJob) changedByChapters() bool {
+	for i := range j.group.Candidates {
+		fileID := j.group.Candidates[i].FileID
+		if _, ok := j.unsettledFileIDs[fileID]; ok {
+			return true
+		}
+		if _, ok := j.chapterIntros[fileID]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+// inputSignature is the signature of what the job's analysis reads.
+func (j groupJob) inputSignature() string {
+	if j.kind == kindCredits {
+		return creditsInputSignature(j.group.Candidates)
+	}
+	return groupInputSignature(j.group)
+}
+
 // countGroupJobs counts the season groups each marker kind considers.
 func countGroupJobs(summary *RunSummary, jobs []groupJob) {
 	for _, job := range jobs {
@@ -1356,10 +1383,86 @@ func (a *Analyzer) analyzeJob(ctx context.Context, job groupJob, opts analyzeGro
 	return a.analyzeGroup(ctx, job.group, opts)
 }
 
+// openGroupJobs returns the jobs of a page whose group has no stored analysis
+// that still stands, and counts the others as skipped. It reads the page's
+// season states at once: most groups have not changed, and a query for each
+// would cost more than the rest of their check. analyzeJob decides again from
+// the current state, so a group it leaves in is never analyzed for nothing,
+// and one whose chapter markers this run changed always stays in.
+func (a *Analyzer) openGroupJobs(ctx context.Context, jobs []groupJob, creditsTail bool) ([]groupJob, RunSummary) {
+	var summary RunSummary
+	settled := make([]bool, len(jobs))
+	for _, kind := range allMarkerKinds.markerKinds() {
+		hashes := []string{a.config.AnalysisConfigHash()}
+		if kind == kindCredits {
+			hashes = creditsSettledHashes(creditsTail)
+		}
+		var (
+			indexes []int
+			groups  []SeasonState
+		)
+		for i, job := range jobs {
+			if job.kind != kind || job.changedByChapters() {
+				continue
+			}
+			indexes = append(indexes, i)
+			groups = append(groups, SeasonState{SeasonID: job.group.SeasonID, MediaFolderID: job.group.MediaFolderID, AnalysisGroupKey: job.group.AnalysisGroupKey})
+		}
+		if len(groups) == 0 {
+			continue
+		}
+		states, err := a.repo.LoadSeasonStates(ctx, groups, hashes)
+		if err != nil {
+			// Each job then reads its own state.
+			if ctx.Err() == nil {
+				a.logger.WarnContext(ctx, "loading marker season states failed", "kind", kind.String(), "error", err)
+			}
+			continue
+		}
+		now := time.Now()
+		for position, index := range indexes {
+			if groupStateStands(jobs[index], states, position, hashes, now) {
+				settled[index] = true
+				if kind == kindCredits {
+					summary.CreditsGroupsSkipped++
+				} else {
+					summary.GroupsSkipped++
+				}
+			}
+		}
+	}
+	open := make([]groupJob, 0, len(jobs))
+	for i, job := range jobs {
+		if !settled[i] {
+			open = append(open, job)
+		}
+	}
+	return open, summary
+}
+
+// groupStateStands reports whether one of the states stored for the group at
+// position, under hashes with the run's own first, still stands for job.
+func groupStateStands(job groupJob, states map[seasonStateRef]SeasonState, position int, hashes []string, now time.Time) bool {
+	signature := ""
+	for i, hash := range hashes {
+		state, ok := states[seasonStateRef{group: position, analysisHash: hash}]
+		if !ok {
+			continue
+		}
+		if signature == "" {
+			signature = job.inputSignature()
+		}
+		if job.kind == kindCredits && creditsStateStands(&state, i == 0, signature, now) ||
+			job.kind == kindIntro && state.standsFor(signature, now) {
+			return true
+		}
+	}
+	return false
+}
+
 // analyzeGroups runs the season group jobs feed sends on workerCount workers
-// with opts. Most jobs are skipped or served from cached fingerprints, so
-// workers keep the ffmpeg slots busy while other jobs compare or wait on the
-// database. feed runs on the calling goroutine; send blocks until a worker
+// with opts. Many jobs are served from cached fingerprints, so workers keep
+// the ffmpeg slots busy while other jobs compare or wait on the database. feed runs on the calling goroutine; send blocks until a worker
 // takes the job and reports false once ctx is done, so feed can load more
 // jobs only as the workers free up. progress is called with the number of
 // jobs finished.
@@ -1618,8 +1721,7 @@ func (a *Analyzer) analyzeGroup(ctx context.Context, group candidateGroup, opts 
 	if err != nil {
 		return summary, err
 	}
-	if !opts.force && !anyCandidateIn(group.Candidates, opts.unsettledFileIDs) && existing != nil &&
-		existing.InputSignature == state.InputSignature && existing.settled(time.Now()) {
+	if !opts.force && !anyCandidateIn(group.Candidates, opts.unsettledFileIDs) && existing.standsFor(state.InputSignature, time.Now()) {
 		summary.GroupsSkipped++
 		return summary, nil
 	}

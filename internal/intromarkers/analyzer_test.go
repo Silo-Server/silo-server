@@ -201,6 +201,20 @@ func (f *fakeIntroRepository) LoadSeasonState(_ context.Context, _ SeasonState, 
 	return &state, nil
 }
 
+func (f *fakeIntroRepository) LoadSeasonStates(ctx context.Context, groups []SeasonState, analysisHashes []string) (map[seasonStateRef]SeasonState, error) {
+	states := map[seasonStateRef]SeasonState{}
+	for i, group := range groups {
+		for _, hash := range analysisHashes {
+			if state, err := f.LoadSeasonState(ctx, group, hash); err != nil {
+				return nil, err
+			} else if state != nil {
+				states[seasonStateRef{group: i, analysisHash: hash}] = *state
+			}
+		}
+	}
+	return states, nil
+}
+
 func (f *fakeIntroRepository) UpsertSeasonState(_ context.Context, state SeasonState, _ string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
