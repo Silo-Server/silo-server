@@ -78,6 +78,7 @@ func (perItemDetails) GetItemDetailsByIDs(context.Context, *Session, []string, *
 // content service, and per item through the same service with its batch
 // disabled.
 type detailBatchFixture struct {
+	pool               *pgxpool.Pool
 	tracer             *detailBatchTracer
 	userID             int
 	token              string
@@ -139,7 +140,7 @@ func newDetailBatchFixture(tb testing.TB, failing *failedEpisodeFiles) *detailBa
 
 	codec := NewResourceIDCodec()
 	session := Session{Token: prefix + "token", ProfileID: "profile-1", PseudoUserID: PseudoUserID(userID, "profile-1"), StreamAppUserID: userID}
-	f := &detailBatchFixture{userID: userID, tracer: tracer, token: session.Token, batched: &detailCallCounter{ContentService: content}, perItem: &detailCallCounter{ContentService: perItemDetails{content}}}
+	f := &detailBatchFixture{pool: pool, userID: userID, tracer: tracer, token: session.Token, batched: &detailCallCounter{ContentService: content}, perItem: &detailCallCounter{ContentService: perItemDetails{content}}}
 	router := func(content ContentService) http.Handler {
 		sessions := NewSessionStore(time.Hour, time.Now)
 		if err := sessions.Put(session); err != nil {
@@ -407,6 +408,27 @@ func (s *failedMovieSettings) ListSettingValuesForResolution(ctx context.Context
 	return s.UserStore.ListSettingValuesForResolution(ctx, query)
 }
 
+// failedEpisodeAudio fails the lookups an episode's audio selection makes:
+// the stored preference, or the settings that hold the audio language.
+type failedEpisodeAudio struct {
+	userstore.UserStore
+	settings bool
+}
+
+func (s *failedEpisodeAudio) GetAudioPreference(ctx context.Context, profile, id string) (*userstore.AudioPreference, error) {
+	if !s.settings {
+		return nil, errors.New("audio preference unavailable")
+	}
+	return s.UserStore.GetAudioPreference(ctx, profile, id)
+}
+
+func (s *failedEpisodeAudio) ListSettingValuesForResolution(ctx context.Context, query userstore.SettingResolutionQuery) ([]userstore.SettingValue, error) {
+	if s.settings {
+		return nil, errors.New("audio settings unavailable")
+	}
+	return s.UserStore.ListSettingValuesForResolution(ctx, query)
+}
+
 func TestWatchedImportBatchFailureDB(t *testing.T) {
 	t.Run("episode files", func(t *testing.T) {
 		files := &failedEpisodeFiles{}
@@ -441,6 +463,24 @@ func TestWatchedImportBatchFailureDB(t *testing.T) {
 			content.detailSvc.SetUserStoreProvider(&completedProgressStoreProvider{store: settings})
 			checkWatchedBatchFailure(t, f, &settings.individual, "Movie", 3)
 		})
+	})
+	t.Run("episode audio", func(t *testing.T) {
+		f := newDetailBatchFixture(t, nil)
+		content := f.batched.ContentService.(*directContentService)
+		store, err := content.storeProvider.ForUser(t.Context(), f.userID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Only a file with audio tracks has an audio selection to make.
+		if _, err := f.pool.Exec(t.Context(), `UPDATE media_files SET audio_tracks = '[{"language":"en","codec":"aac"}]' WHERE episode_id LIKE $1`, strings.TrimSuffix(f.token, "token")+"%"); err != nil {
+			t.Fatal(err)
+		}
+		for name, settings := range map[string]bool{"preferences": false, "settings": true} {
+			t.Run(name, func(t *testing.T) {
+				content.detailSvc.SetUserStoreProvider(&completedProgressStoreProvider{store: &failedEpisodeAudio{UserStore: store, settings: settings}})
+				checkWatchedBatchFailure(t, f, new(atomic.Int32), "Episode", 0)
+			})
+		}
 	})
 }
 

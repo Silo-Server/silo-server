@@ -3857,15 +3857,19 @@ func (s *DetailService) buildEpisodeDetail(ctx context.Context, episode *models.
 	detail.EditionAliases = ResolveEditionAliases(files, filter)
 	files = FilterMediaFilesByAccess(files, filter)
 	files = s.prepareBrowseFiles(ctx, files)
+	audio := s.episodeAudioResolver(ctx, seriesCtx, filter, episode.SeriesID)
 	detail.Versions, detail.PlaybackVariants, detail.Subtitles, detail.Intro, detail.Credits, detail.Recap, detail.Preview = s.buildPlaybackInfoWith(
 		ctx,
 		files,
 		filter,
-		s.episodeAudioResolver(ctx, seriesCtx, filter, episode.SeriesID),
+		audio,
 		seriesCtx.trickplay,
 		!seriesCtx.skipMarkerPreviews,
 		detail.EditionAliases,
 	)
+	if seriesCtx.strictBatch && audio.err != nil {
+		return nil, fmt.Errorf("resolving episode audio: %w", audio.err)
+	}
 	sortVideoVersions(detail.Type, detail.Versions)
 	detail.OverlaySummary = overlays.BuildSummary(files)
 	s.episodeSubtitleDefaults(ctx, seriesCtx, filter, episode.SeriesID, files).applyToItemDetail(detail)
@@ -4350,6 +4354,10 @@ type audioPrefResolver struct {
 	originalLang string
 
 	resolvedLang map[int]string
+
+	// err is the first failed preference or language lookup. Selection falls
+	// back to the unset default; strict batches return err instead.
+	err error
 }
 
 // newAudioPrefResolver resolves the per-user store once and prepares the
@@ -4382,7 +4390,9 @@ func (r *audioPrefResolver) audioPreference(ctx context.Context) *mediatrack.Aud
 	if !r.audioDone {
 		r.audioDone = true
 		if strings.TrimSpace(r.contentID) != "" {
-			if pref, prefErr := r.store.GetAudioPreference(ctx, r.profileID, r.contentID); prefErr == nil && pref != nil {
+			pref, err := r.store.GetAudioPreference(ctx, r.profileID, r.contentID)
+			r.recordError(err)
+			if err == nil && pref != nil {
 				r.audioPref = &mediatrack.AudioTrackPreference{
 					AudioTrackIndex: pref.AudioTrackIndex,
 					AudioLanguage:   pref.AudioLanguage,
@@ -4407,9 +4417,16 @@ func (r *audioPrefResolver) audioLanguage(ctx context.Context, libraryID int) st
 	if lang, ok := r.resolvedLang[libraryID]; ok {
 		return lang
 	}
-	lang := r.svc.resolvedAudioLanguage(ctx, r.store, r.audioLanguageContext(libraryID))
+	lang, err := r.svc.resolvedAudioLanguage(ctx, r.store, r.audioLanguageContext(libraryID))
+	r.recordError(err)
 	r.resolvedLang[libraryID] = lang
 	return lang
+}
+
+func (r *audioPrefResolver) recordError(err error) {
+	if r.err == nil {
+		r.err = err
+	}
 }
 
 // audioLanguageContext is the context audioLanguage resolves one library's
@@ -4430,13 +4447,13 @@ func (r *audioPrefResolver) audioLanguageContext(libraryID int) settingsresolve.
 // context, or "" when nothing is stored.
 func (s *DetailService) resolvedAudioLanguage(
 	ctx context.Context, store userstore.UserStore, rc settingsresolve.Context,
-) string {
+) (string, error) {
 	resolved, err := s.settingsResolver().Resolve(ctx, store, rc,
 		[]string{settingskeys.PlaybackAudioLanguage}, nil)
 	if err != nil {
-		return ""
+		return "", err
 	}
-	return audioLanguageFromResolved(resolved)
+	return audioLanguageFromResolved(resolved), nil
 }
 
 // audioLanguageFromResolved reads playback.audio_language from a resolution
