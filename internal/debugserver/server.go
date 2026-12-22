@@ -42,6 +42,7 @@ func Start(c Config, instance string) (*Server, error) {
 		failures.Inc()
 		return nil, err
 	}
+	SetMemoryProfiling(true)
 	runtime.SetBlockProfileRate(c.BlockRate)
 	runtime.SetMutexProfileFraction(c.MutexFraction)
 	return startListener(ln, c, instance), nil

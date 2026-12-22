@@ -300,6 +300,11 @@ present; responses carry `Cache-Control: no-store`. Loopback binding trusts ever
 process in the network namespace; it does not isolate tenants sharing a host or
 pod.
 
+Heap profile sampling runs only while the listener is on, one sample per 2 MiB
+allocated. Go keeps a record of every distinct sampled stack for the life of the
+process, so a process that serves no profiles samples nothing.
+`GODEBUG=memprofilerate=N` overrides both; use `524288` for a finer profile.
+
 Captures are bounded per process:
 
 | Profile | Bound |
