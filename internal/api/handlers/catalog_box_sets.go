@@ -166,9 +166,9 @@ func (h *CatalogHandler) BoxSet(ctx context.Context, v ItemViewer, collectionID 
 }
 
 // ItemBoxSet returns the box set a movie's page shows: the movie's box set
-// as the viewer sees it, in the presentation library or, when none is named or
-// the named one does not hold the movie, the first of the movie's libraries
-// with box sets on. It is nil when the item has none, and
+// as the viewer sees it, in the presentation library or, when none is named,
+// the viewer cannot open it or it does not hold the movie, the first of the
+// movie's libraries with box sets on. It is nil when the item has none, and
 // a 404 only when the item is missing, hidden from the viewer, or not a
 // catalog title (episodes and seasons are not in media_items), so a page
 // asking for every movie does not read as probing (issue #952).
@@ -198,7 +198,7 @@ func (h *CatalogHandler) ItemBoxSet(ctx context.Context, v ItemViewer, contentID
 		return nil, nil
 	}
 	// The movies read as in the box set's library, as getCatalogBoxSet
-	// shows them there, even when the page named none.
+	// shows them there, even when the page named none or one that is ignored.
 	if v.Access.PresentationLibraryID == nil {
 		v.Access.PresentationLibraryID = &found.LibraryID
 	}

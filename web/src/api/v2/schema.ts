@@ -133586,7 +133586,7 @@ export interface operations {
         backdrop_width?: number;
         /** @description Artwork size for every image in the response; absent picks each surface's default */
         image_size?: "small" | "medium" | "large" | "original";
-        /** @description The library the movie is being viewed in; only its box set is returned. Absent, or a library that does not hold the movie, uses the first of the movie's libraries with box sets on */
+        /** @description The library the movie is being viewed in; only its box set is returned. Absent, or a library that does not hold the movie or that the viewer cannot open, uses the first of the movie's libraries with box sets on */
         library_id?: string;
         /** @description Width in device pixels the client draws logo_url at. Overrides image_size for logos */
         logo_width?: number;
@@ -133710,7 +133710,7 @@ export interface operations {
         backdrop_width?: number;
         /** @description Artwork size for every image in the response; absent picks each surface's default */
         image_size?: "small" | "medium" | "large" | "original";
-        /** @description The library the title is being viewed in. It picks the box set whose synced copy is left out, as getCatalogItemBoxSet does. Absent, or a library that does not hold the title, uses the first of the title's libraries with box sets on */
+        /** @description The library the title is being viewed in. It picks the box set whose synced copy is left out, as getCatalogItemBoxSet does. Absent, or a library that does not hold the title or that the viewer cannot open, uses the first of the title's libraries with box sets on */
         library_id?: string;
         /** @description Width in device pixels the client draws logo_url at. Overrides image_size for logos */
         logo_width?: number;

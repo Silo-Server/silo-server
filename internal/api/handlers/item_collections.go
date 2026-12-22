@@ -71,10 +71,6 @@ func (s *ItemCollections) ItemCollections(ctx context.Context, v ItemViewer, use
 		}
 		return ItemCollectionsView{}, fmt.Errorf("checking title access: %w", err)
 	}
-	var err error
-	if v.Access, err = s.Items.PresentationFilter(ctx, contentID, v.Access); err != nil {
-		return ItemCollectionsView{}, fmt.Errorf("checking the title's library: %w", err)
-	}
 	cards, err := s.cards(ctx, v, userID, contentID)
 	if err != nil {
 		return ItemCollectionsView{}, err
@@ -220,11 +216,15 @@ func (s *ItemCollections) shownBoxSet(ctx context.Context, v ItemViewer, content
 	if s.BoxSets == nil {
 		return 0, nil
 	}
-	libraryID := 0
-	if v.Access.PresentationLibraryID != nil {
-		libraryID = *v.Access.PresentationLibraryID
+	filter, err := s.Items.PresentationFilter(ctx, contentID, v.Access)
+	if err != nil {
+		return 0, fmt.Errorf("checking the title's library: %w", err)
 	}
-	found, ok, err := s.BoxSets.MovieBoxSet(ctx, contentID, libraryID, v.Access)
+	libraryID := 0
+	if filter.PresentationLibraryID != nil {
+		libraryID = *filter.PresentationLibraryID
+	}
+	found, ok, err := s.BoxSets.MovieBoxSet(ctx, contentID, libraryID, filter)
 	if err != nil {
 		return 0, fmt.Errorf("finding the title's box set: %w", err)
 	}

@@ -77,7 +77,7 @@ type CatalogBoxSetInput struct {
 // CatalogItemBoxSetInput names the movie whose box set a page shows.
 type CatalogItemBoxSetInput struct {
 	ID        string `path:"id" doc:"Content id of the movie" example:"movie:heat-1995"`
-	LibraryID ID     `query:"library_id" doc:"The library the movie is being viewed in; only its box set is returned. Absent, or a library that does not hold the movie, uses the first of the movie's libraries with box sets on" example:"1"`
+	LibraryID ID     `query:"library_id" doc:"The library the movie is being viewed in; only its box set is returned. Absent, or a library that does not hold the movie or that the viewer cannot open, uses the first of the movie's libraries with box sets on" example:"1"`
 	ArtworkQuery
 }
 
