@@ -461,7 +461,7 @@ func (reg *Registry) getProfileSectionBaseline(ctx context.Context, in *SectionO
 	if p != nil {
 		return nil, p
 	}
-	baseline, err := reg.deps.ProfileSections.GetProfileSectionBaseline(ctx, q.UserID, q.Scope, libraryID)
+	baseline, err := reg.deps.ProfileSections.GetProfileSectionBaseline(ctx, q.UserID, q.ProfileID, q.Scope, libraryID)
 	if err != nil {
 		return nil, serviceProblem(err)
 	}

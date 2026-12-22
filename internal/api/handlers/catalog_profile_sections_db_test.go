@@ -18,6 +18,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/sections"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/storetest"
 )
 
 func TestCatalogProfileSectionsDB(t *testing.T) {
@@ -66,7 +67,7 @@ func TestCatalogProfileSectionsDB(t *testing.T) {
 			}}
 			save := func() {
 				t.Helper()
-				if err := store.SaveSectionOverrides(ctx, owner, scope, libraryKey, nil, overrides); err != nil {
+				if err := storetest.SaveSectionOverrides(ctx, store, owner, scope, libraryKey, nil, overrides); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -180,8 +181,8 @@ type failingSectionStore struct {
 	err error
 }
 
-func (s *failingSectionStore) ListSectionOverrides(context.Context, string, string, string) ([]userstore.SectionOverride, error) {
-	return nil, s.err
+func (s *failingSectionStore) ReadSectionPage(context.Context, string, string, string) (userstore.SectionPage, error) {
+	return userstore.SectionPage{}, s.err
 }
 
 // A custom filter row on the viewer's own state (watched is false) lists that
@@ -202,7 +203,7 @@ func TestCatalogProfileCustomFilterSectionReadsProfileStateDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	rowID := f.ids[0] + "-unwatched"
-	if err := store.SaveSectionOverrides(ctx, profile, "home", "", nil, []userstore.SectionOverride{{
+	if err := storetest.SaveSectionOverrides(ctx, store, profile, "home", "", nil, []userstore.SectionOverride{{
 		ID: rowID, IsUserAdded: true, UserSectionType: "custom_filter", UserTitle: "Unwatched",
 		UserConfig: fmt.Sprintf(`{"library_ids":[%d],"match":"all","groups":[{"match":"all","rules":[{"field":"watched","op":"is","value":false}]}],"sort":{"field":"added_at","order":"desc"}}`, f.library),
 	}}); err != nil {

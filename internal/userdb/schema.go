@@ -298,6 +298,7 @@ CREATE TABLE IF NOT EXISTS profile_section_overrides (
     user_section_type TEXT,
     user_config       TEXT,
     user_title        TEXT,
+    section_lock      TEXT,
     created_at        TEXT    NOT NULL,
     updated_at        TEXT    NOT NULL
 );

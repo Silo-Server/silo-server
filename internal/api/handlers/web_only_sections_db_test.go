@@ -17,6 +17,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/sections"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/storetest"
 )
 
 // webOnlyRowsPage is one page (Home or a library page) of the web-only hero
@@ -85,7 +86,7 @@ func (p webOnlyRowsPage) items(t *testing.T, id string, v SectionViewer) error {
 
 func (p webOnlyRowsPage) saveOverrides(t *testing.T, overrides []userstore.SectionOverride) {
 	t.Helper()
-	if err := p.store.SaveSectionOverrides(t.Context(), p.profile, p.scope, p.libraryKey, nil, overrides); err != nil {
+	if err := storetest.SaveSectionOverrides(t.Context(), p.store, p.profile, p.scope, p.libraryKey, nil, overrides); err != nil {
 		t.Fatal(err)
 	}
 }

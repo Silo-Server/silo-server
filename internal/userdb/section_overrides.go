@@ -3,129 +3,115 @@ package userdb
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
 
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
-// ListSectionOverrides returns all section overrides for a profile+scope+library.
-func ListSectionOverrides(db *sql.DB, profileID, scope, libraryID string) ([]userstore.SectionOverride, error) {
-	return listSectionOverrides(context.Background(), db, profileID, scope, libraryID)
-}
-
-// listSectionOverrides is ListSectionOverrides on a database or on the
-// connection of an open transaction.
-func listSectionOverrides(ctx context.Context, db sqlQueryer, profileID, scope, libraryID string) ([]userstore.SectionOverride, error) {
-	query := `SELECT id, profile_id, scope, COALESCE(library_id,''), COALESCE(section_id,''),
+// sectionOverrideColumns are the columns scanSectionOverrides reads.
+const sectionOverrideColumns = `id, profile_id, scope, COALESCE(library_id,''), COALESCE(section_id,''),
 		position, hidden, removed, COALESCE(section_type,''), COALESCE(title,''),
 		featured, item_limit, COALESCE(config,''),
 		COALESCE(is_user_added, 0), COALESCE(user_section_type,''),
-		COALESCE(user_config,''), COALESCE(user_title,''),
-		created_at, updated_at
-		FROM profile_section_overrides
-		WHERE profile_id = ? AND scope = ? AND COALESCE(library_id,'') = ?
-		ORDER BY COALESCE(position, 999999)`
-
-	rows, err := db.QueryContext(ctx, query, profileID, scope, libraryID)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rows.Close() }()
-
-	var overrides []userstore.SectionOverride
-	for rows.Next() {
-		var o userstore.SectionOverride
-		if err := rows.Scan(
-			&o.ID, &o.ProfileID, &o.Scope, &o.LibraryID, &o.SectionID,
-			&o.Position, &o.Hidden, &o.Removed, &o.SectionType, &o.Title,
-			&o.Featured, &o.ItemLimit, &o.Config,
-			&o.IsUserAdded, &o.UserSectionType, &o.UserConfig, &o.UserTitle,
-			&o.CreatedAt, &o.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		overrides = append(overrides, o)
-	}
-	return overrides, rows.Err()
-}
+		COALESCE(user_config,''), COALESCE(user_title,''), COALESCE(section_lock,''),
+		created_at, updated_at`
 
 // sqlQueryer is a database or a transaction.
 type sqlQueryer interface {
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 }
 
-// ListAllSectionOverrides returns all overrides in one account database.
-func ListAllSectionOverrides(ctx context.Context, db sqlQueryer) ([]userstore.SectionOverride, error) {
-	query := `SELECT id, profile_id, scope, COALESCE(library_id,''), COALESCE(section_id,''),
-		position, hidden, removed, COALESCE(section_type,''), COALESCE(title,''),
-		featured, item_limit, COALESCE(config,''),
-		COALESCE(is_user_added, 0), COALESCE(user_section_type,''),
-		COALESCE(user_config,''), COALESCE(user_title,''),
-		created_at, updated_at
-		FROM profile_section_overrides
-		ORDER BY profile_id, scope, COALESCE(library_id,''), COALESCE(position, 999999)`
-
-	rows, err := db.QueryContext(ctx, query)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
+func scanSectionOverrides(rows *sql.Rows) ([]userstore.SectionOverride, error) {
+	defer func() { _ = rows.Close() }()
 	var overrides []userstore.SectionOverride
 	for rows.Next() {
 		var o userstore.SectionOverride
+		var lock string
 		if err := rows.Scan(
 			&o.ID, &o.ProfileID, &o.Scope, &o.LibraryID, &o.SectionID,
 			&o.Position, &o.Hidden, &o.Removed, &o.SectionType, &o.Title,
 			&o.Featured, &o.ItemLimit, &o.Config,
-			&o.IsUserAdded, &o.UserSectionType, &o.UserConfig, &o.UserTitle,
+			&o.IsUserAdded, &o.UserSectionType, &o.UserConfig, &o.UserTitle, &lock,
 			&o.CreatedAt, &o.UpdatedAt,
 		); err != nil {
 			return nil, err
+		}
+		if lock != "" {
+			if err := json.Unmarshal([]byte(lock), &o.Lock); err != nil {
+				return nil, fmt.Errorf("decoding section lock: %w", err)
+			}
 		}
 		overrides = append(overrides, o)
 	}
 	return overrides, rows.Err()
 }
 
-// SaveSectionOverrides replaces all section overrides for a profile+scope+library.
-func SaveSectionOverrides(db *sql.DB, profileID, scope, libraryID string, overrides []userstore.SectionOverride) error {
-	tx, err := db.Begin()
+// ListSectionOverrides returns one profile's section overrides for one page,
+// on a database or on the connection of an open transaction.
+func ListSectionOverrides(ctx context.Context, db sqlQueryer, profileID, scope, libraryID string) ([]userstore.SectionOverride, error) {
+	rows, err := db.QueryContext(ctx, `SELECT `+sectionOverrideColumns+`
+		FROM profile_section_overrides
+		WHERE profile_id = ? AND scope = ? AND COALESCE(library_id,'') = ?
+		ORDER BY COALESCE(position, 999999)`, profileID, scope, libraryID)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer tx.Rollback()
-
-	_, err = tx.Exec(
-		`DELETE FROM profile_section_overrides WHERE profile_id = ? AND scope = ? AND COALESCE(library_id,'') = ?`,
-		profileID, scope, libraryID,
-	)
-	if err != nil {
-		return err
-	}
-
-	for _, o := range overrides {
-		now := nowUTC()
-		if err := insertSectionOverride(context.Background(), tx, profileID, scope, libraryID, o, now, now); err != nil {
-			return err
-		}
-	}
-
-	return tx.Commit()
+	return scanSectionOverrides(rows)
 }
 
-// saveScopedSectionOverrides replaces only the entries listed or named by
-// writes (see userstore.MergeSectionOverrides) and keeps the rest with the
-// fields and stamps they were stored with. It reads the page before it writes,
-// so it runs on a BEGIN IMMEDIATE transaction: a deferred one cannot upgrade
-// to a writer once another writer changed what it read. A refused merge rolls
-// back with nothing written.
-func (s *SQLiteUserStore) saveScopedSectionOverrides(ctx context.Context, profileID, scope, libraryID string, listed []string, writes []userstore.SectionOverride) error {
+// ListAllSectionOverrides returns all overrides in one account database.
+func ListAllSectionOverrides(ctx context.Context, db sqlQueryer) ([]userstore.SectionOverride, error) {
+	rows, err := db.QueryContext(ctx, `SELECT `+sectionOverrideColumns+`
+		FROM profile_section_overrides
+		ORDER BY profile_id, scope, COALESCE(library_id,''), COALESCE(position, 999999)`)
+	if err != nil {
+		return nil, err
+	}
+	return scanSectionOverrides(rows)
+}
+
+// ReadSectionPage implements userstore.UserStore. The two reads need no
+// transaction: no write changes both, and each state between them is one the
+// profile had.
+func (s *SQLiteUserStore) ReadSectionPage(ctx context.Context, profileID, scope, libraryID string) (userstore.SectionPage, error) {
+	return readSectionPage(ctx, s.db, profileID, scope, libraryID)
+}
+
+type sectionPageReader interface {
+	sqlQueryer
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+func readSectionPage(ctx context.Context, db sectionPageReader, profileID, scope, libraryID string) (page userstore.SectionPage, err error) {
+	if page.Freeze, err = sectionFreeze(ctx, db, profileID); err != nil {
+		return page, err
+	}
+	page.Overrides, err = ListSectionOverrides(ctx, db, profileID, scope, libraryID)
+	return page, err
+}
+
+// sectionFreeze returns the profile's freeze record, empty when it has none.
+func sectionFreeze(ctx context.Context, db sectionPageReader, profileID string) (string, error) {
+	var freeze string
+	err := db.QueryRowContext(ctx, "SELECT value FROM user_settings WHERE key = ?", userstore.SectionFreezeKey(profileID)).Scan(&freeze)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", fmt.Errorf("reading section freeze: %w", err)
+	}
+	return freeze, nil
+}
+
+// UpdateSectionOverrides implements userstore.UserStore. It reads the page
+// before it writes, so it runs on a BEGIN IMMEDIATE transaction: a deferred one
+// cannot upgrade to a writer once another writer changed what it read.
+func (s *SQLiteUserStore) UpdateSectionOverrides(ctx context.Context, profileID, scope, libraryID string, update func(userstore.SectionPage) ([]userstore.SectionOverride, error)) error {
 	return s.withImmediateSettingsTransaction(ctx, func(exec preferenceSettingsExecutor) error {
-		stored, err := listSectionOverrides(ctx, exec, profileID, scope, libraryID)
+		page, err := readSectionPage(ctx, exec, profileID, scope, libraryID)
 		if err != nil {
 			return err
 		}
-		result, err := userstore.MergeSectionOverrides(stored, listed, writes)
+		next, err := update(page)
 		if err != nil {
 			return err
 		}
@@ -135,17 +121,46 @@ func (s *SQLiteUserStore) saveScopedSectionOverrides(ctx context.Context, profil
 		); err != nil {
 			return err
 		}
-		// The merge returns the kept entries first, then the writes.
-		keptCount := len(result) - len(writes)
 		now := nowUTC()
-		for i, o := range result {
-			createdAt, updatedAt := now, now
-			if i < keptCount {
-				createdAt, updatedAt = o.CreatedAt, o.UpdatedAt
+		for _, o := range next {
+			if o.CreatedAt == "" {
+				o.CreatedAt, o.UpdatedAt = now, now
 			}
-			if err := insertSectionOverride(ctx, exec, profileID, scope, libraryID, o, createdAt, updatedAt); err != nil {
+			if err := insertSectionOverride(ctx, exec, profileID, scope, libraryID, o); err != nil {
 				return err
 			}
+		}
+		return nil
+	})
+}
+
+// UpdateSectionFreeze implements userstore.UserStore.
+func (s *SQLiteUserStore) UpdateSectionFreeze(ctx context.Context, profileID string, update func(freeze string) (string, error)) error {
+	return s.withImmediateSettingsTransaction(ctx, func(exec preferenceSettingsExecutor) error {
+		var exists bool
+		if err := exec.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM profiles WHERE id = ?)", profileID).Scan(&exists); err != nil {
+			return fmt.Errorf("reading profile for section freeze: %w", err)
+		}
+		if !exists {
+			return nil
+		}
+		current, err := sectionFreeze(ctx, exec, profileID)
+		if err != nil {
+			return err
+		}
+		next, err := update(current)
+		if err != nil || next == current {
+			return err
+		}
+		key := userstore.SectionFreezeKey(profileID)
+		if next == "" {
+			_, err = exec.ExecContext(ctx, "DELETE FROM user_settings WHERE key = ?", key)
+		} else {
+			_, err = exec.ExecContext(ctx,
+				"INSERT INTO user_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", key, next)
+		}
+		if err != nil {
+			return fmt.Errorf("writing section freeze: %w", err)
 		}
 		return nil
 	})
@@ -157,26 +172,34 @@ type sqlExecer interface {
 }
 
 // insertSectionOverride stores one entry; an empty ID gets a new UUID.
-func insertSectionOverride(ctx context.Context, db sqlExecer, profileID, scope, libraryID string, o userstore.SectionOverride, createdAt, updatedAt string) error {
+func insertSectionOverride(ctx context.Context, db sqlExecer, profileID, scope, libraryID string, o userstore.SectionOverride) error {
 	id := o.ID
 	if id == "" {
 		id = generateUUID()
+	}
+	var lock string
+	if o.Lock != nil {
+		data, err := json.Marshal(o.Lock)
+		if err != nil {
+			return fmt.Errorf("encoding section lock: %w", err)
+		}
+		lock = string(data)
 	}
 	_, err := db.ExecContext(ctx,
 		`INSERT INTO profile_section_overrides
 			(id, profile_id, scope, library_id, section_id, position, hidden, removed,
 			 section_type, title, featured, item_limit, config,
-			 is_user_added, user_section_type, user_config, user_title,
+			 is_user_added, user_section_type, user_config, user_title, section_lock,
 			 created_at, updated_at)
 		VALUES (?, ?, ?, NULLIF(?,''), NULLIF(?,''), ?, ?, ?,
 			NULLIF(?,''), NULLIF(?,''), ?, ?, NULLIF(?,''),
-			?, NULLIF(?,''), NULLIF(?,''), NULLIF(?,''),
+			?, NULLIF(?,''), NULLIF(?,''), NULLIF(?,''), NULLIF(?,''),
 			?, ?)`,
 		id, profileID, scope, libraryID, o.SectionID,
 		o.Position, o.Hidden, o.Removed,
 		o.SectionType, o.Title, o.Featured, o.ItemLimit, o.Config,
-		o.IsUserAdded, o.UserSectionType, o.UserConfig, o.UserTitle,
-		createdAt, updatedAt,
+		o.IsUserAdded, o.UserSectionType, o.UserConfig, o.UserTitle, lock,
+		o.CreatedAt, o.UpdatedAt,
 	)
 	return err
 }

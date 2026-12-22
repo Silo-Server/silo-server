@@ -136,6 +136,7 @@ func ResolveForSettings(admin []*PageSection, overrides []ProfileSectionOverride
 		if hasOverride {
 			rs.Customized = true
 			rs.Hidden = o.Hidden
+			rs.Locked = o.Locked
 			if o.Position != nil {
 				rs.Position = *o.Position
 			}

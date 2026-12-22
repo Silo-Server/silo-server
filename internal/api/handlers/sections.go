@@ -34,10 +34,7 @@ import (
 
 // SectionHandler handles section management and batch section endpoints.
 type SectionHandler struct {
-	repo          *sections.Repository
-	sectionReader interface {
-		GetByID(context.Context, string) (*sections.PageSection, error)
-	}
+	repo                  *sections.Repository
 	sectionLister         sectionScopeLister
 	fetcher               *sections.Fetcher
 	previewFetcher        sectionPreviewFetcher // set to fetcher at construction; separate for test injection
@@ -79,7 +76,7 @@ func (h *SectionHandler) refreshSeasonalLists(ctx context.Context, configs ...js
 
 // NewSectionHandler creates a new SectionHandler.
 func NewSectionHandler(repo *sections.Repository, fetcher *sections.Fetcher) *SectionHandler {
-	return &SectionHandler{repo: repo, sectionReader: repo, sectionLister: repo, fetcher: fetcher, previewFetcher: fetcher, episodeFetcher: fetcher, playableTargets: fetcher}
+	return &SectionHandler{repo: repo, sectionLister: repo, fetcher: fetcher, previewFetcher: fetcher, episodeFetcher: fetcher, playableTargets: fetcher}
 }
 
 type sectionEpisodeFetcher interface {
@@ -464,25 +461,6 @@ type homeLayoutResponse struct {
 	Sections []resolvedSectionLayoutResponse `json:"sections"`
 }
 
-// loadProfileSectionOverrides fails closed so a settings outage cannot restore
-// a hidden row or replace the profile's chosen collection with the server row.
-func (h *SectionHandler) loadProfileSectionOverrides(ctx context.Context, userID int, profileID, scope, libraryID string) ([]sections.ProfileSectionOverride, error) {
-	if h.StoreProvider == nil || profileID == "" {
-		return nil, nil
-	}
-	store, err := h.StoreProvider.ForUser(ctx, userID)
-	if err != nil {
-		slog.ErrorContext(ctx, "accessing user store for profile sections", "component", "api", "scope", scope, "error", err)
-		return nil, err
-	}
-	overrides, err := store.ListSectionOverrides(ctx, profileID, scope, libraryID)
-	if err != nil {
-		slog.ErrorContext(ctx, "loading profile section overrides", "component", "api", "scope", scope, "error", err)
-		return nil, err
-	}
-	return toSectionOverrides(overrides), nil
-}
-
 // loadResolvedHomeSections resolves the acting profile's Home rows as every
 // Home read shows them: with the injected Next Up row, each row's library
 // scope, and without rows the viewer cannot see or that have no library left.
@@ -492,25 +470,11 @@ func (h *SectionHandler) loadResolvedHomeSections(ctx context.Context, nextUpTim
 	profileID := apimw.GetProfileID(ctx)
 	userID := apimw.GetUserID(ctx)
 
-	adminSections, err := h.repo.ListByScope(ctx, "home", nil)
+	page, err := h.loadProfilePage(ctx, userID, profileID, adminSectionScopeHome, nil)
 	if err != nil {
 		return nil, nil, catalog.AccessFilter{}, profileID, err
 	}
-
-	// Fall back to default sections when none are admin-configured.
-	if len(adminSections) == 0 {
-		adminSections, err = h.defaultHomeSections(ctx)
-		if err != nil {
-			return nil, nil, catalog.AccessFilter{}, profileID, err
-		}
-	}
-
-	overrides, err := h.loadProfileSectionOverrides(ctx, userID, profileID, adminSectionScopeHome, "")
-	if err != nil {
-		return nil, nil, catalog.AccessFilter{}, profileID, err
-	}
-
-	resolved := sections.Resolve(adminSections, overrides)
+	resolved := sections.Resolve(page.rows, page.overrides)
 
 	var libraryIDs []int
 	accessFilter := catalog.AccessFilter{}
@@ -549,7 +513,7 @@ func (h *SectionHandler) loadResolvedHomeSections(ctx context.Context, nextUpTim
 	// Next Up's choice and the rows' scopes share one read.
 	allLibraries := sync.OnceValues(func() (map[int]catalog.FolderKind, error) { return h.listLibraryKinds(ctx) })
 	resolved = h.maybeInjectNextUp(ctx, resolved, userID, func() json.RawMessage {
-		return sections.ContinueWatchingChoiceConfig(adminSections, overrides, accessFilter, allLibraries)
+		return sections.ContinueWatchingChoiceConfig(page.rows, page.overrides, accessFilter, allLibraries)
 	})
 	if nextUpTime != nil {
 		*nextUpTime = time.Since(nextUpStart)
@@ -600,28 +564,11 @@ func (h *SectionHandler) loadResolvedLibrarySections(ctx context.Context, librar
 	profileID := apimw.GetProfileID(ctx)
 	userID := apimw.GetUserID(ctx)
 
-	adminSections, err := h.repo.ListByScope(ctx, "library", &libraryID)
+	page, err := h.loadProfilePage(ctx, userID, profileID, adminSectionScopeLibrary, &libraryID)
 	if err != nil {
 		return nil, catalog.AccessFilter{}, profileID, err
 	}
-
-	// Fall back to default sections when none are admin-configured.
-	if len(adminSections) == 0 {
-		defaults, defaultsErr := h.defaultLibrarySections(ctx, libraryID)
-		if defaultsErr != nil {
-			slog.WarnContext(ctx, "loading typed library section defaults", "component", "api", "library_id", libraryID, "error", defaultsErr)
-			adminSections = sections.DefaultLibrarySections(&libraryID)
-		} else {
-			adminSections = defaults
-		}
-	}
-
-	overrides, err := h.loadProfileSectionOverrides(ctx, userID, profileID, adminSectionScopeLibrary, strconv.Itoa(libraryID))
-	if err != nil {
-		return nil, catalog.AccessFilter{}, profileID, err
-	}
-
-	resolved := sections.Resolve(adminSections, overrides)
+	resolved := sections.Resolve(page.rows, page.overrides)
 	resolved = h.maybeInjectNextUp(ctx, resolved, userID, nil)
 
 	accessFilter := catalog.AccessFilter{}
@@ -666,18 +613,6 @@ type SectionOverridesQuery struct {
 	ProfileID string
 	Scope     string
 	LibraryID string
-}
-
-// holds reports whether the admin section is a row of q's page: the same
-// scope and, for a library page, the same library.
-func (q SectionOverridesQuery) holds(section *sections.PageSection) bool {
-	if section == nil || section.Scope != q.Scope {
-		return false
-	}
-	if q.Scope != adminSectionScopeLibrary {
-		return true
-	}
-	return section.LibraryID != nil && strconv.Itoa(*section.LibraryID) == q.LibraryID
 }
 
 // The addressed library must be visible before reading or changing its
@@ -734,6 +669,7 @@ func (h *SectionHandler) listProfileOverrides(ctx context.Context, q SectionOver
 	// it capped, as the resolver applies it, so a client that sends back
 	// what it read is not refused by saveProfileOverrides.
 	for i := range overrides {
+		overrides[i].Lock = nil // the server's own record; it can hold a row the viewer may not see
 		if limit := overrides[i].ItemLimit; limit != nil && *limit > sections.MaxItemLimit {
 			capped := sections.MaxItemLimit
 			overrides[i].ItemLimit = &capped
@@ -819,136 +755,14 @@ func (h *SectionHandler) SaveProfileOverrides(ctx context.Context, q SectionOver
 // that decides which admin sections a scoped save counts, and the profile's
 // access to the collections its rows name, nil to leave them unchecked.
 //
-//nolint:funlen,gocyclo // saveProfileOverrides' body, already over both limits, only gains the listed, pageAccess and collections parameters
+// Everything that depends on what the profile has saved, its freeze included,
+// is decided inside the store's transaction (sectionSave.apply). What that
+// needs from the database is read before it.
 func (h *SectionHandler) saveProfileOverrides(ctx context.Context, q SectionOverridesQuery, listed []string, writes []SectionOverrideWrite, isAdmin bool, pageAccess pageAccessFunc, collections *sectionCollectionAccess) error {
-	// Gate: validate user-added overrides before touching the store.
-	// ID -> the profile-built rows refuseNewProfileRow refuses as new rows;
-	// each must already be saved on this page with the same recipe.
-	type keptRow struct {
-		recipeType string
-		refusal    error
+	save := &sectionSave{q: q, listed: listed, writes: writes, collections: collections}
+	if err := save.validateWrites(isAdmin); err != nil {
+		return err
 	}
-	keptRefused := make(map[string]keptRow)
-
-	type trendingCandidate struct {
-		id     string
-		config json.RawMessage
-	}
-	refreshCandidates := make([]trendingCandidate, 0, len(writes))
-	var seasonalConfigs []json.RawMessage
-	seenIDs := make(map[string]struct{}, len(writes))
-	// baseSections caches the admin sections of q's page by id, nil for an
-	// id that names none there.
-	baseSections := make(map[string]*sections.PageSection)
-	loadBaseSection := func(sectionID string) (*sections.PageSection, bool, error) {
-		if sectionID == "" || h.sectionReader == nil {
-			return nil, false, nil
-		}
-		if section, ok := baseSections[sectionID]; ok {
-			return section, section != nil, nil
-		}
-		section, err := h.sectionReader.GetByID(ctx, sectionID)
-		if err != nil && !errors.Is(err, sections.ErrSectionNotFound) {
-			return nil, false, apiError(http.StatusInternalServerError, "internal_error", "Failed to load section")
-		}
-		// An admin section of another page is no row of this one: the
-		// resolver never applies this page's override to it.
-		if err != nil || !q.holds(section) {
-			section = nil
-		}
-		baseSections[sectionID] = section
-		return section, section != nil, nil
-	}
-	for i := range writes {
-		o := &writes[i]
-		if o.ID != "" {
-			if _, exists := seenIDs[o.ID]; exists {
-				return apiError(http.StatusBadRequest, "duplicate_override", "section override IDs must be unique")
-			}
-			seenIDs[o.ID] = struct{}{}
-		}
-		// The fetchers size their buffers from item_limit, so an unbounded
-		// value lets one profile exhaust server memory on every home load.
-		if o.ItemLimit != nil && *o.ItemLimit > sections.MaxItemLimit {
-			return apiError(http.StatusBadRequest, "invalid_item_limit", fmt.Sprintf("item_limit must be at most %d", sections.MaxItemLimit))
-		}
-		// SectionID is the authoritative shape discriminator used by the resolver
-		// and scheduled-demand scan. Canonicalize IsUserAdded to match it so a
-		// contradictory payload cannot validate one config and execute another.
-		isUserAdded := o.SectionID == ""
-		o.IsUserAdded = isUserAdded
-		if !isUserAdded {
-			// A hidden or removed Continue Watching row's choice still
-			// reaches Next Up, so every write is checked.
-			choice, err := catalog.ParseLibraryChoice(o.Config)
-			if err != nil {
-				return apiError(http.StatusBadRequest, "invalid_config", err.Error())
-			}
-			if choice == nil && (o.Hidden || o.Removed) {
-				continue
-			}
-			base, hasBase, err := loadBaseSection(o.SectionID)
-			if err != nil {
-				return err
-			}
-			if hasBase {
-				if err := sections.ValidateLibraryChoice(base.SectionType, o.Config); err != nil {
-					return apiError(http.StatusBadRequest, "invalid_config", err.Error())
-				}
-			}
-			if o.Hidden || o.Removed {
-				continue
-			}
-			if hasBase && base.Enabled && base.SectionType == sections.SectionTrendingDiscover {
-				cfg := sections.EffectiveOverrideConfig(base, o.Config)
-				refreshCandidates = append(refreshCandidates, trendingCandidate{id: o.ID, config: append(json.RawMessage(nil), cfg...)})
-			}
-			if hasBase && base.Enabled && base.SectionType == sections.SectionSeasonalThemed {
-				cfg := sections.EffectiveOverrideConfig(base, o.Config)
-				seasonalConfigs = append(seasonalConfigs, append(json.RawMessage(nil), cfg...))
-			}
-			continue
-		}
-
-		// Prefer the explicit user_section_type; fall back to legacy section_type
-		// for parity with resolveUserAdded.
-		recipeType := o.UserSectionType
-		if recipeType == "" {
-			recipeType = o.SectionType
-		}
-		rec, ok := recipes.Get(recipeType)
-		if !ok {
-			return apiError(http.StatusBadRequest, "unknown_recipe", "section_type not registered: "+recipeType)
-		}
-		if refusal := refuseNewProfileRow(recipeType, isAdmin); refusal != nil {
-			if o.ID == "" {
-				return refusal
-			}
-			keptRefused[o.ID] = keptRow{recipeType: recipeType, refusal: refusal}
-		}
-		// Validate whichever config the resolver will actually use.
-		cfg := o.UserConfig
-		if len(cfg) == 0 {
-			cfg = o.Config
-		}
-		if err := rec.Validate(cfg); err != nil {
-			return apiError(http.StatusBadRequest, "invalid_config", err.Error())
-		}
-		if err := sections.ValidateLibraryChoice(sections.SectionType(recipeType), cfg); err != nil {
-			return apiError(http.StatusBadRequest, "invalid_config", err.Error())
-		}
-		// A row of collections has no title to show as the hero.
-		if !sections.CanBeHero(sections.SectionType(recipeType)) {
-			o.Featured = nil
-		}
-		if recipeType == string(sections.SectionTrendingDiscover) && !o.Hidden && !o.Removed {
-			refreshCandidates = append(refreshCandidates, trendingCandidate{id: o.ID, config: append(json.RawMessage(nil), cfg...)})
-		}
-		if recipeType == string(sections.SectionSeasonalThemed) && !o.Hidden && !o.Removed {
-			seasonalConfigs = append(seasonalConfigs, append(json.RawMessage(nil), cfg...))
-		}
-	}
-
 	if h.StoreProvider == nil {
 		return apiError(http.StatusInternalServerError, "internal_error", "User store not available")
 	}
@@ -956,102 +770,39 @@ func (h *SectionHandler) saveProfileOverrides(ctx context.Context, q SectionOver
 	if err != nil {
 		return apiError(http.StatusInternalServerError, "internal_error", "Failed to access user store")
 	}
-	existing, err := store.ListSectionOverrides(ctx, q.ProfileID, q.Scope, q.LibraryID)
-	if err != nil {
-		return apiError(http.StatusInternalServerError, "internal_error", "Failed to load overrides")
-	}
-	if listed != nil {
-		if err := h.refuseListedIDCollision(ctx, q, listed, existing, writes, pageAccess); err != nil {
-			return err
-		}
-	}
-	existingByID := make(map[string]userstore.SectionOverride, len(existing))
-	for _, override := range existing {
-		existingByID[override.ID] = override
-	}
-	for id, kept := range keptRefused {
-		old, ok := existingByID[id]
-		if !ok || old.SectionID != "" || userAddedRecipe(old) != kept.recipeType {
-			return kept.refusal
-		}
-	}
-	adminSection := func(sectionID string) (*sections.PageSection, error) {
-		base, _, err := loadBaseSection(sectionID)
-		return base, err
-	}
-	if err := collections.checkWrittenCollections(ctx, existing, writes, adminSection); err != nil {
+	save.libraryID = pageLibrary(q)
+	if save.live, err = h.livePage(ctx, q.Scope, save.libraryID); err != nil {
 		return err
 	}
-	refreshConfigsByKey := make(map[string]json.RawMessage, len(refreshCandidates))
-	for _, candidate := range refreshCandidates {
-		key := sections.CanonicalTrendingConfigKey(candidate.config)
-		old, exists := existingByID[candidate.id]
-		if exists {
-			oldType := old.SectionType
-			oldConfig := json.RawMessage(old.Config)
-			if old.SectionID != "" {
-				base, ok, err := loadBaseSection(old.SectionID)
-				if err != nil {
-					return err
-				}
-				if ok {
-					oldType = string(base.SectionType)
-					oldConfig = sections.EffectiveOverrideConfig(base, json.RawMessage(old.Config))
-				}
-			} else if old.IsUserAdded || old.SectionID == "" {
-				if old.UserSectionType != "" {
-					oldType = old.UserSectionType
-				}
-				if old.UserConfig != "" {
-					oldConfig = json.RawMessage(old.UserConfig)
-				}
-			}
-			if oldType == string(sections.SectionTrendingDiscover) && !old.Hidden && !old.Removed && sections.CanonicalTrendingConfigKey(oldConfig) == key {
-				continue
-			}
-		}
-		refreshConfigsByKey[key] = candidate.config
-	}
-
-	overrides := make([]userstore.SectionOverride, len(writes))
-	for i, o := range writes {
-		var configStr string
-		if len(o.Config) > 0 {
-			configStr = string(o.Config)
-		}
-		overrides[i] = userstore.SectionOverride{
-			ID:              o.ID,
-			ProfileID:       q.ProfileID,
-			Scope:           q.Scope,
-			LibraryID:       q.LibraryID,
-			SectionID:       o.SectionID,
-			Position:        o.Position,
-			Hidden:          o.Hidden,
-			Removed:         o.Removed,
-			SectionType:     o.SectionType,
-			Title:           o.Title,
-			Featured:        o.Featured,
-			ItemLimit:       o.ItemLimit,
-			Config:          configStr,
-			IsUserAdded:     o.IsUserAdded,
-			UserSectionType: o.UserSectionType,
-			UserConfig:      string(o.UserConfig),
-			UserTitle:       o.UserTitle,
+	if listed != nil {
+		if save.pageFilter, err = pageAccess(ctx, q.UserID); err != nil {
+			return apiError(http.StatusInternalServerError, "internal_error", "Failed to resolve section access")
 		}
 	}
-
-	if err := store.SaveSectionOverrides(ctx, q.ProfileID, q.Scope, q.LibraryID, listed, overrides); err != nil {
-		switch {
-		case errors.Is(err, userstore.ErrSectionOverrideIDInUse):
-			return apiError(http.StatusBadRequest, "override_id_in_use", "a section override id belongs to a saved row this save keeps")
-		case errors.Is(err, userstore.ErrSectionOverrideLimit):
-			return apiError(http.StatusBadRequest, "override_limit", fmt.Sprintf("a page holds at most %d section overrides", userstore.MaxSectionOverridesPerPage))
+	if err := collections.load(ctx, writes); err != nil {
+		return err
+	}
+	err = store.UpdateSectionOverrides(ctx, q.ProfileID, q.Scope, q.LibraryID, func(saved userstore.SectionPage) ([]userstore.SectionOverride, error) {
+		return save.apply(ctx, saved)
+	})
+	switch {
+	case err == nil:
+	case errors.Is(err, userstore.ErrSectionOverrideIDInUse):
+		return apiError(http.StatusBadRequest, "override_id_in_use", "a section override id belongs to a saved row this save keeps")
+	case errors.Is(err, userstore.ErrSectionOverrideLimit):
+		return apiError(http.StatusBadRequest, "override_limit", fmt.Sprintf("a page holds at most %d section overrides", userstore.MaxSectionOverridesPerPage))
+	default:
+		if _, ok := errors.AsType[*APIError](err); ok {
+			return err
 		}
+		if _, ok := errors.AsType[*SectionCollectionRefError](err); ok {
+			return err
+		}
+		slog.ErrorContext(ctx, "saving section overrides", "component", "api", "scope", q.Scope, "error", err)
 		return apiError(http.StatusInternalServerError, "internal_error", "Failed to save overrides")
 	}
 	if h.TrendingRefresher != nil {
-		for _, config := range refreshConfigsByKey {
-			config := config
+		for _, config := range save.trendingConfigs {
 			go func() {
 				refreshCtx, cancel := context.WithTimeout(queryattr.Detach(context.WithoutCancel(ctx)), 2*time.Minute)
 				defer cancel()
@@ -1059,7 +810,7 @@ func (h *SectionHandler) saveProfileOverrides(ctx context.Context, q SectionOver
 			}()
 		}
 	}
-	h.refreshSeasonalLists(ctx, seasonalConfigs...)
+	h.refreshSeasonalLists(ctx, save.seasonalConfigs...)
 	return nil
 }
 
@@ -1108,26 +859,11 @@ func (h *SectionHandler) ResolveProfileSectionSettings(ctx context.Context, user
 // resolveProfileSectionSettings is ResolveProfileSectionSettings after the
 // library check.
 func (h *SectionHandler) resolveProfileSectionSettings(ctx context.Context, userID int, profileID, scope string, libraryID *int, filter catalog.AccessFilter) ([]sections.ResolvedSection, error) {
-	adminSections, err := h.activeAdminSections(ctx, scope, libraryID)
+	page, err := h.loadProfilePage(ctx, userID, profileID, scope, libraryID)
 	if err != nil {
 		return nil, err
 	}
-
-	var overrides []sections.ProfileSectionOverride
-	if h.StoreProvider != nil && profileID != "" {
-		store, storeErr := h.StoreProvider.ForUser(ctx, userID)
-		if storeErr == nil {
-			libStr := ""
-			if libraryID != nil {
-				libStr = strconv.Itoa(*libraryID)
-			}
-			userOverrides, _ := store.ListSectionOverrides(ctx, profileID, scope, libStr)
-			overrides = toSectionOverrides(userOverrides)
-		}
-	}
-
-	resolved := sections.ResolveForSettings(adminSections, overrides)
-	return settingsRowsByAccess(resolved, adminSections, filter), nil
+	return page.settingsRows(filter), nil
 }
 
 // settingsRowsByAccess is filterResolvedSectionsByAccess for the page a profile
@@ -1135,6 +871,8 @@ func (h *SectionHandler) resolveProfileSectionSettings(ctx context.Context, user
 // puts out of its reach, so the profile can change that choice; such a row is
 // not on the page, so it is never the hero. A row the administrator limited to
 // libraries the viewer cannot open stays out, and its title with it.
+// admin holds the page's rows with locks applied, so a locked row is judged by
+// the definition the profile sees.
 func settingsRowsByAccess(resolved []sections.ResolvedSection, admin []*sections.PageSection, filter catalog.AccessFilter) []sections.ResolvedSection {
 	visible := filterResolvedSectionsByAccess(slices.Clone(resolved), filter)
 	if len(visible) == len(resolved) {
@@ -2044,45 +1782,6 @@ func injectNextUpSection(resolved []sections.ResolvedSection, config json.RawMes
 
 	// If no resume row is found, prepend.
 	return append([]sections.ResolvedSection{nextUp}, resolved...)
-}
-
-func toSectionOverrides(storeOverrides []userstore.SectionOverride) []sections.ProfileSectionOverride {
-	result := make([]sections.ProfileSectionOverride, len(storeOverrides))
-	for i, o := range storeOverrides {
-		var cfg json.RawMessage
-		if o.Config != "" {
-			cfg = json.RawMessage(o.Config)
-		}
-		var userCfg json.RawMessage
-		if o.UserConfig != "" {
-			userCfg = json.RawMessage(o.UserConfig)
-		}
-		result[i] = sections.ProfileSectionOverride{
-			ID:          o.ID,
-			ProfileID:   o.ProfileID,
-			Scope:       o.Scope,
-			LibraryID:   o.LibraryID,
-			SectionID:   o.SectionID,
-			Position:    o.Position,
-			Hidden:      o.Hidden,
-			Removed:     o.Removed,
-			SectionType: sections.SectionType(o.SectionType),
-			Title:       o.Title,
-			Featured:    o.Featured,
-			ItemLimit:   o.ItemLimit,
-			Config:      cfg,
-			CreatedAt:   o.CreatedAt,
-			UpdatedAt:   o.UpdatedAt,
-			// User-added recipe fields. Without these the resolver sees
-			// SectionType="" / IsUserAdded=false on every load and silently
-			// drops profile-built sections.
-			IsUserAdded:     o.IsUserAdded,
-			UserSectionType: sections.SectionType(o.UserSectionType),
-			UserConfig:      userCfg,
-			UserTitle:       o.UserTitle,
-		}
-	}
-	return result
 }
 
 // Only the shared PostgreSQL provider stores every account's overrides in the

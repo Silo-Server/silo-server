@@ -14,6 +14,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/sections"
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/storetest"
 )
 
 // fakeAdminProfileSections keeps one override set per profile of account 7
@@ -317,7 +318,7 @@ func TestReplaceProfileSectionOverridesChecksNamedCollections(t *testing.T) {
 
 	t.Run("a saved row naming a deleted collection is sent back", func(t *testing.T) {
 		store := newScopedSectionStore(t, "p-owner")
-		if err := store.SaveSectionOverrides(t.Context(), "p-owner", "home", "", nil, []userstore.SectionOverride{
+		if err := storetest.SaveSectionOverrides(t.Context(), store, "p-owner", "home", "", nil, []userstore.SectionOverride{
 			{ID: "k1", IsUserAdded: true, UserSectionType: "collection", UserTitle: "Picks", UserConfig: `{"user_collection_id":"c-gone"}`},
 		}); err != nil {
 			t.Fatalf("seed override: %v", err)

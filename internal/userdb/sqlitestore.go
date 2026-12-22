@@ -597,15 +597,8 @@ func (s *SQLiteUserStore) ReorderCollectionGroups(_ context.Context, _ []string)
 
 // --- Section Overrides ---
 
-func (s *SQLiteUserStore) ListSectionOverrides(_ context.Context, profileID, scope, libraryID string) ([]userstore.SectionOverride, error) {
-	return ListSectionOverrides(s.db, profileID, scope, libraryID)
-}
-
-func (s *SQLiteUserStore) SaveSectionOverrides(ctx context.Context, profileID, scope, libraryID string, listed []string, overrides []userstore.SectionOverride) error {
-	if listed == nil {
-		return SaveSectionOverrides(s.db, profileID, scope, libraryID, overrides)
-	}
-	return s.saveScopedSectionOverrides(ctx, profileID, scope, libraryID, listed, overrides)
+func (s *SQLiteUserStore) ListSectionOverrides(ctx context.Context, profileID, scope, libraryID string) ([]userstore.SectionOverride, error) {
+	return ListSectionOverrides(ctx, s.db, profileID, scope, libraryID)
 }
 
 func (s *SQLiteUserStore) RenameCollectionRows(ctx context.Context, kind, collectionID, oldTitle, newTitle string, visibleTo func(profileID string) bool) error {
@@ -630,8 +623,8 @@ func (s *SQLiteUserStore) DeleteSetting(_ context.Context, key string) error {
 	return DeleteSetting(s.db, key)
 }
 
-func (s *SQLiteUserStore) ListSettings(_ context.Context) ([]userstore.SettingEntry, error) {
-	return ListSettings(s.db)
+func (s *SQLiteUserStore) ListSettings(ctx context.Context) ([]userstore.SettingEntry, error) {
+	return ListSettings(ctx, s.db)
 }
 
 func (s *SQLiteUserStore) GetDeviceSetting(_ context.Context, profileID, deviceID, key string) (*userstore.DeviceSettingEntry, error) {

@@ -11,6 +11,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/sections"
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/storetest"
 )
 
 func TestProfileSectionSettingsRejectInaccessibleLibrary(t *testing.T) {
@@ -57,7 +58,7 @@ func TestScopedSaveKeepsRowsOutsideTheEditorsRead(t *testing.T) {
 	}
 
 	four := 4
-	if err := store.SaveSectionOverrides(t.Context(), profileID, "home", "", nil, []userstore.SectionOverride{
+	if err := storetest.SaveSectionOverrides(t.Context(), store, profileID, "home", "", nil, []userstore.SectionOverride{
 		{ID: "ov-a", SectionID: "adm-a", Hidden: true, Title: "Mine", Position: &four},
 		{ID: "ov-c", SectionID: "adm-c", Hidden: true, Title: "C mine"},
 		{ID: "ov-d", Position: &four, IsUserAdded: true, UserSectionType: string(sections.SectionRecentlyAdded), UserTitle: "D", UserConfig: string(hiddenLibraryConfig)},
@@ -98,6 +99,10 @@ func TestScopedSaveKeepsRowsOutsideTheEditorsRead(t *testing.T) {
 	for _, id := range []string{"ov-a", "ov-c", "ov-d"} {
 		want := overrideByID(seeded, id)
 		have := overrideByID(got, id)
+		// The save compares every entry of the page with the server's rows.
+		if have != nil {
+			have.Lock = nil
+		}
 		if have == nil || !reflect.DeepEqual(have, want) {
 			t.Errorf("override %s = %+v, want it unchanged: %+v", id, have, want)
 		}
@@ -158,7 +163,7 @@ func TestProfileSettingsKeepRowsTheProfileLimitedItself(t *testing.T) {
 	h := &SectionHandler{sectionLister: &stubSectionScopeLister{all: []*sections.PageSection{chosen, open, private, both}}, StoreProvider: accountStores{1: store}}
 	const onlyNine = `{"library_choice":{"mode":"only","library_ids":[9]}}`
 	yes, two, three := true, 2, 3
-	if err := store.SaveSectionOverrides(t.Context(), profileID, "home", "", nil, []userstore.SectionOverride{
+	if err := storetest.SaveSectionOverrides(t.Context(), store, profileID, "home", "", nil, []userstore.SectionOverride{
 		{ID: "o-chosen", SectionID: "chosen", Featured: &yes, Config: onlyNine},
 		{ID: "o-both", SectionID: "private-chosen", Config: onlyNine},
 		{ID: "own", Position: &two, IsUserAdded: true, UserSectionType: string(sections.SectionRecentlyAdded), UserTitle: "Own", UserConfig: onlyNine},

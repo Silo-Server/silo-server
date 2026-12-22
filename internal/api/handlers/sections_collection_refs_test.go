@@ -22,11 +22,11 @@ import (
 func TestCheckWrittenCollectionsAcceptsTheAdminSectionsOwnReferences(t *testing.T) {
 	store := newAccountProfileStore(t, "refs", "p1")
 	h := &SectionHandler{StoreProvider: accountStores{1: store}}
-	adminSection := func(sectionID string) (*sections.PageSection, error) {
+	adminSection := func(sectionID string) *sections.PageSection {
 		if sectionID == "s-admin" {
-			return &sections.PageSection{ID: sectionID, SectionType: sections.SectionCollection, Config: json.RawMessage(`{"user_collection_id":"c-admin"}`)}, nil
+			return &sections.PageSection{ID: sectionID, SectionType: sections.SectionCollection, Config: json.RawMessage(`{"user_collection_id":"c-admin"}`)}
 		}
-		return nil, nil
+		return nil
 	}
 	check := func(writes ...SectionOverrideWrite) error {
 		return h.sectionCollectionAccess(1, "p1", catalog.AccessFilter{}, nil).checkWrittenCollections(t.Context(), nil, writes, adminSection)
@@ -135,14 +135,17 @@ func TestCheckWrittenCollectionsGrandfathersPerRow(t *testing.T) {
 	requireRefError(t, check(SectionOverrideWrite{ID: "o3", SectionID: "s3", Config: json.RawMessage(`{"library_collection_id":123}`)}), "config.library_collection_id", true)
 }
 
-// stubSectionReader answers the admin sections it holds by id.
-type stubSectionReader map[string]*sections.PageSection
+// stubLibraryPage holds the rows of one library's page; other pages have none.
+type stubLibraryPage struct {
+	libraryID int
+	stubSectionScopeLister
+}
 
-func (r stubSectionReader) GetByID(_ context.Context, id string) (*sections.PageSection, error) {
-	if s, ok := r[id]; ok {
-		return s, nil
+func (p *stubLibraryPage) ListByScopeAll(ctx context.Context, scope string, libraryID *int) ([]*sections.PageSection, error) {
+	if scope != "library" || libraryID == nil || *libraryID != p.libraryID {
+		return nil, nil
 	}
-	return nil, sections.ErrSectionNotFound
+	return p.stubSectionScopeLister.ListByScopeAll(ctx, scope, libraryID)
 }
 
 // An override may resend what its admin section names only when that
@@ -153,9 +156,9 @@ func TestSaveProfileOverridesReadsTheAdminSectionOfTheSavedPage(t *testing.T) {
 	store := newAccountProfileStore(t, "family", "p-kid", "p-main")
 	private := createPersonalCollection(t, store, "p-main", false)
 	named := json.RawMessage(`{"user_collection_id":"` + private + `"}`)
-	h := &SectionHandler{StoreProvider: accountStores{7: store}, sectionReader: stubSectionReader{
-		"s-lib": {ID: "s-lib", Scope: "library", LibraryID: new(5), SectionType: sections.SectionCollection, Config: named, Enabled: true},
-	}}
+	h := &SectionHandler{StoreProvider: accountStores{7: store}, sectionLister: &stubLibraryPage{libraryID: 5, stubSectionScopeLister: stubSectionScopeLister{all: []*sections.PageSection{
+		{ID: "s-lib", Scope: "library", LibraryID: new(5), SectionType: sections.SectionCollection, Config: named, Enabled: true},
+	}}}}
 	writes := []SectionOverrideWrite{{ID: "o1", SectionID: "s-lib", Config: named}}
 	save := func(q SectionOverridesQuery) error {
 		return h.SaveAccountProfileOverrides(adminContext(), q, access.Scope{}, nil, writes)

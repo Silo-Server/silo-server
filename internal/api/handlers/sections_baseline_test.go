@@ -45,7 +45,7 @@ func TestGetProfileSectionBaselineLeavesOutRowsTheProfileCannotSee(t *testing.T)
 		LibrariesRestricted: true,
 		AllowedLibraryIDs:   []int{1},
 	})
-	got, err := h.GetProfileSectionBaseline(ctx, 1, "home", nil)
+	got, err := h.GetProfileSectionBaseline(ctx, 1, "", "home", nil)
 	if err != nil {
 		t.Fatalf("GetProfileSectionBaseline failed: %v", err)
 	}
@@ -78,7 +78,7 @@ func TestGetProfileSectionBaselineKeepsRowsInLibrariesTheProfileHid(t *testing.T
 		"restricted":   {LibrariesRestricted: true, AllowedLibraryIDs: []int{1}, HiddenLibraryIDs: []int{3}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got, err := h.GetProfileSectionBaseline(access.SetScope(context.Background(), scope), 1, "home", nil)
+			got, err := h.GetProfileSectionBaseline(access.SetScope(context.Background(), scope), 1, "", "home", nil)
 			if err != nil {
 				t.Fatalf("GetProfileSectionBaseline failed: %v", err)
 			}
@@ -102,7 +102,7 @@ func TestSectionBaselineAndSettingsFallBackWhenNoRowsEnabled(t *testing.T) {
 		},
 	}
 
-	baseline, err := h.GetProfileSectionBaseline(context.Background(), 1, "home", nil)
+	baseline, err := h.GetProfileSectionBaseline(context.Background(), 1, "", "home", nil)
 	if err != nil {
 		t.Fatalf("GetProfileSectionBaseline failed: %v", err)
 	}

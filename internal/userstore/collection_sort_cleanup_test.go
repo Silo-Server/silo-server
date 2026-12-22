@@ -8,6 +8,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/userdb"
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/storetest"
 )
 
 type cleanupUserLister struct {
@@ -76,7 +77,7 @@ func TestCollectionRowRenamerFollowsALaterRename(t *testing.T) {
 	if err := store.CreateProfile(ctx, userstore.Profile{ID: "p", Name: "p"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.SaveSectionOverrides(ctx, "p", "home", "", nil, []userstore.SectionOverride{{
+	if err := storetest.SaveSectionOverrides(ctx, store, "p", "home", "", nil, []userstore.SectionOverride{{
 		ID: "row", IsUserAdded: true, UserSectionType: "collection", UserTitle: "A",
 		UserConfig: `{"library_collection_id":"c1"}`,
 	}}); err != nil {

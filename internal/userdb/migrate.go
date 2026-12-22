@@ -6,7 +6,7 @@ import (
 	"fmt"
 )
 
-const schemaVersion = 41
+const schemaVersion = 42
 
 func runMigrations(db *sql.DB) error {
 	version, err := userVersion(db)
@@ -434,6 +434,14 @@ WHERE key = 'ui.card_presentation'
 			return err
 		}
 	}
+	if version < 42 {
+		if err := addSectionLock(tx); err != nil {
+			return fmt.Errorf("migration v42 failed: %w", err)
+		}
+		if _, err := tx.ExecContext(context.Background(), "PRAGMA user_version = 42"); err != nil {
+			return err
+		}
+	}
 	if _, err := tx.Exec(profilePINRevisionSchema); err != nil {
 		return fmt.Errorf("creating profile PIN revision trigger: %w", err)
 	}
@@ -834,5 +842,17 @@ func addProfileExcludedTags(tx *sql.Tx) error {
 		return nil
 	}
 	_, err := tx.ExecContext(context.Background(), `ALTER TABLE profiles ADD COLUMN excluded_tags TEXT NOT NULL DEFAULT '[]'`)
+	return err
+}
+
+// addSectionLock adds profile_section_overrides.section_lock, the JSON of
+// userstore.SectionLock. Existing rows keep NULL: they are compared with the
+// server's rows after the upgrade (sections.ClassifyAccountOverrides). The
+// Postgres store keeps the lock inside its override JSON.
+func addSectionLock(tx *sql.Tx) error {
+	if columnExists(tx, "profile_section_overrides", "section_lock") {
+		return nil
+	}
+	_, err := tx.ExecContext(context.Background(), "ALTER TABLE profile_section_overrides ADD COLUMN section_lock TEXT")
 	return err
 }

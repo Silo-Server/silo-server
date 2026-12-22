@@ -18,6 +18,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/settingskeys"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/storetest"
 )
 
 // homeLibraryFixture is a profile's Home over two libraries, a and b, with the
@@ -84,7 +85,7 @@ func (f *homeLibraryFixture) leaveOutOfHome(t *testing.T, ids ...int) {
 
 func (f *homeLibraryFixture) saveRows(t *testing.T, scope, library string, rows ...userstore.SectionOverride) {
 	t.Helper()
-	if err := f.store.SaveSectionOverrides(t.Context(), f.profile, scope, library, nil, rows); err != nil {
+	if err := storetest.SaveSectionOverrides(t.Context(), f.store, f.profile, scope, library, nil, rows); err != nil {
 		t.Fatal(err)
 	}
 }

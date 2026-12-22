@@ -143,7 +143,7 @@ func (tx *preferenceSettingsTx) CreateProfile(ctx context.Context, profile users
 
 func (tx *preferenceSettingsTx) ListSettings(ctx context.Context) ([]userstore.SettingEntry, error) {
 	rows, err := tx.exec.Query(ctx,
-		"SELECT key, value FROM user_settings WHERE user_id = $1 ORDER BY key", tx.userID)
+		"SELECT key, value FROM user_settings WHERE user_id = $1 AND NOT starts_with(key, $2) ORDER BY key", tx.userID, userstore.SectionFreezePrefix)
 	if err != nil {
 		return nil, fmt.Errorf("listing settings: %w", err)
 	}

@@ -55,8 +55,8 @@ func (s *PostgresUserStore) DeleteSetting(ctx context.Context, key string) error
 
 func (s *PostgresUserStore) ListSettings(ctx context.Context) ([]userstore.SettingEntry, error) {
 	rows, err := s.pool.Query(ctx,
-		"SELECT key, value FROM user_settings WHERE user_id = $1 ORDER BY key",
-		s.userID,
+		"SELECT key, value FROM user_settings WHERE user_id = $1 AND NOT starts_with(key, $2) ORDER BY key",
+		s.userID, userstore.SectionFreezePrefix,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("listing settings: %w", err)

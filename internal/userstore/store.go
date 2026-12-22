@@ -287,11 +287,22 @@ type UserStore interface {
 
 	// Section Overrides
 	ListSectionOverrides(ctx context.Context, profileID, scope, libraryID string) ([]SectionOverride, error)
-	// SaveSectionOverrides stores the profile's overrides for one page. A nil
-	// listed replaces the whole page; otherwise it replaces only the entries
-	// listed or named by a write (see MergeSectionOverrides) and keeps the rest.
-	// A refused merge returns its sentinel and leaves the stored set unchanged.
-	SaveSectionOverrides(ctx context.Context, profileID, scope, libraryID string, listed []string, overrides []SectionOverride) error
+	// ReadSectionPage returns the profile's overrides for one page and its
+	// freeze record.
+	ReadSectionPage(ctx context.Context, profileID, scope, libraryID string) (SectionPage, error)
+	// UpdateSectionOverrides replaces the profile's overrides for one page with
+	// update's result. It reads the page, runs update and writes in one
+	// transaction that no other writer of the account's overrides or freeze
+	// records overlaps. An entry without a CreatedAt gets new stamps, and one
+	// without an ID gets one; any other entry is stored as returned. An error
+	// from update is returned as it is and leaves the stored set unchanged.
+	// update must not use the database: it runs while the transaction holds a
+	// connection, so waiting for a second one could exhaust the pool.
+	UpdateSectionOverrides(ctx context.Context, profileID, scope, libraryID string, update func(SectionPage) ([]SectionOverride, error)) error
+	// UpdateSectionFreeze replaces the profile's freeze record with update's
+	// result under the same rules; an empty result deletes it. It writes
+	// nothing for a profile the account does not have.
+	UpdateSectionFreeze(ctx context.Context, profileID string, update func(freeze string) (string, error)) error
 	ResetSectionOverrides(ctx context.Context, profileID, scope, libraryID string) error
 	// RenameCollectionRows retitles the account's profile-built rows for one
 	// collection (kind is CollectionKindLibrary or CollectionKindUser) whose

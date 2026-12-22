@@ -1059,7 +1059,7 @@ func (f *fakeProfileSections) ResolveProfileSectionSettings(_ context.Context, u
 	}, nil
 }
 
-func (f *fakeProfileSections) GetProfileSectionBaseline(_ context.Context, userID int, scope string, libraryID *int) (handlers.ProfileSectionBaseline, error) {
+func (f *fakeProfileSections) GetProfileSectionBaseline(_ context.Context, userID int, _, scope string, libraryID *int) (handlers.ProfileSectionBaseline, error) {
 	f.lastQuery = handlers.SectionOverridesQuery{UserID: userID, Scope: scope}
 	if libraryID != nil {
 		f.lastQuery.LibraryID = strconv.Itoa(*libraryID)

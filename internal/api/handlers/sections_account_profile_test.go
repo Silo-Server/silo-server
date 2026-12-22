@@ -12,6 +12,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/userdb"
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/storetest"
 )
 
 // accountStores hands each account its own store, so a write addressed to
@@ -62,7 +63,7 @@ func seedOverrides(t *testing.T, store userstore.UserStore, profileID string, se
 		pos := i
 		rows = append(rows, userstore.SectionOverride{ID: profileID + "-" + id, ProfileID: profileID, Scope: "home", SectionID: id, Position: &pos})
 	}
-	if err := store.SaveSectionOverrides(context.Background(), profileID, "home", "", nil, rows); err != nil {
+	if err := storetest.SaveSectionOverrides(context.Background(), store, profileID, "home", "", nil, rows); err != nil {
 		t.Fatalf("seed overrides: %v", err)
 	}
 }

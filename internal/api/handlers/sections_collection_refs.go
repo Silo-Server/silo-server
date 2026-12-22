@@ -398,6 +398,27 @@ func (a *sectionCollectionAccess) libraryEnabled(ctx context.Context, id int) (b
 	return a.enabled[id], nil
 }
 
+// load answers visibility for every collection writes name, so
+// checkWrittenCollections reads nothing: it runs inside the store's
+// transaction, which must not wait for a second connection.
+func (a *sectionCollectionAccess) load(ctx context.Context, writes []SectionOverrideWrite) error {
+	if a == nil {
+		return nil
+	}
+	for _, o := range writes {
+		config, _ := writeOverrideConfig(o)
+		for _, ref := range sectionCollectionRefsOf(config, "", o.SectionID != "") {
+			if ref.wrongType {
+				continue
+			}
+			if _, err := a.visible(ctx, ref); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // checkWrittenCollections refuses a save whose rows name a collection the
 // profile cannot see. A row may keep naming what the same row named when the
 // page was last saved (the admin section it overrides, or the profile-built
@@ -412,13 +433,13 @@ func (a *sectionCollectionAccess) libraryEnabled(ctx context.Context, id int) (b
 // profile-built row its own recipe.
 //
 // A nil a checks nothing: the profile's own save passes nil.
-func (a *sectionCollectionAccess) checkWrittenCollections(ctx context.Context, existing []userstore.SectionOverride, writes []SectionOverrideWrite, adminSection func(sectionID string) (*sections.PageSection, error)) error {
+func (a *sectionCollectionAccess) checkWrittenCollections(ctx context.Context, existing []userstore.SectionOverride, writes []SectionOverrideWrite, adminSection func(sectionID string) *sections.PageSection) error {
 	if a == nil {
 		return nil
 	}
-	baseOf := func(sectionID string) (*sections.PageSection, error) {
+	baseOf := func(sectionID string) *sections.PageSection {
 		if sectionID == "" || adminSection == nil {
-			return nil, nil
+			return nil
 		}
 		return adminSection(sectionID)
 	}
@@ -428,10 +449,7 @@ func (a *sectionCollectionAccess) checkWrittenCollections(ctx context.Context, e
 		if row == "" {
 			continue
 		}
-		base, err := baseOf(o.SectionID)
-		if err != nil {
-			return err
-		}
+		base := baseOf(o.SectionID)
 		rowType := userAddedRecipe(o)
 		if o.SectionID != "" {
 			rowType = sectionTypeOf(base)
@@ -444,10 +462,7 @@ func (a *sectionCollectionAccess) checkWrittenCollections(ctx context.Context, e
 		}
 	}
 	for i, o := range writes {
-		base, err := baseOf(o.SectionID)
-		if err != nil {
-			return err
-		}
+		base := baseOf(o.SectionID)
 		rowType := o.UserSectionType
 		if rowType == "" {
 			rowType = o.SectionType

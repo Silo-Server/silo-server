@@ -150,6 +150,9 @@ type ProfileSectionOverride struct {
 	UserSectionType SectionType     `json:"user_section_type,omitempty"`
 	UserConfig      json.RawMessage `json:"user_config,omitempty"`
 	UserTitle       string          `json:"user_title,omitempty"`
+
+	// Locked is whether the override locks its server row; see ApplyLocks.
+	Locked bool `json:"-"`
 }
 
 // ResolvedSection is the merged result of admin section + profile override.
@@ -189,6 +192,9 @@ type ResolvedSection struct {
 	// ResolveForSettings fills them, with DefaultTitle.
 	DefaultTitleKey  string            `json:"-"`
 	DefaultTitleArgs map[string]string `json:"-"`
+	// Locked is whether the profile's changes keep the administrator's later
+	// edits of this row from reaching it. Only ResolveForSettings fills it.
+	Locked bool `json:"-"`
 
 	// SuppressNextUp, when true on a continue-watching section, skips the
 	// next-up injection, the combined sort, and the one-card-per-series
