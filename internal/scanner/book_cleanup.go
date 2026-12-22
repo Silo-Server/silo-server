@@ -16,9 +16,12 @@ import (
 )
 
 // sweepMissingBooks keeps membership reconciliation and trash in the same
-// transaction so they use the same observations from this walk.
+// transaction so they use the same observations from this walk. Trash removal
+// runs in a savepoint: when it fails, the removals before it still commit and
+// the returned TrashError counts them.
 func (s *Scanner) sweepMissingBooks(ctx context.Context, folder *models.MediaFolder, scope *catalog.BookCleanupScope) (trashed, removedMemberships, deletedItems int, err error) {
 	var orphanedImageDirs []string
+	var trashErr error
 	if s.emptyTrashAfterScan {
 		s.finishDepartures(ctx, folder, departureCleanup{sweep: true})
 	}
@@ -30,10 +33,11 @@ func (s *Scanner) sweepMissingBooks(ctx context.Context, folder *models.MediaFol
 				return fmt.Errorf("reconciling book memberships for folder %d: %w", folder.ID, err)
 			}
 			if s.emptyTrashAfterScan {
-				trashed, err = deleteMissingFiles(ctx, tx, folder.ID, s.fileRemovalGrace, nil, time.Time{}, scope)
-				if err != nil {
-					return fmt.Errorf("emptying book trash for folder %d: %w", folder.ID, err)
-				}
+				trashErr = pgx.BeginFunc(ctx, tx, func(savepoint pgx.Tx) error {
+					var err error
+					trashed, err = deleteMissingFiles(ctx, savepoint, folder.ID, s.fileRemovalGrace, nil, time.Time{}, scope)
+					return err
+				})
 			}
 			return nil
 		})
@@ -42,6 +46,13 @@ func (s *Scanner) sweepMissingBooks(ctx context.Context, folder *models.MediaFol
 		return 0, 0, 0, err
 	}
 	s.deleteOrphanedBookArtwork(ctx, orphanedImageDirs)
+	if trashErr != nil {
+		return 0, removedMemberships, deletedItems, &TrashError{
+			Err:                fmt.Errorf("emptying trash for folder %d: %w", folder.ID, trashErr),
+			MembershipsRemoved: removedMemberships,
+			ItemsDeleted:       deletedItems,
+		}
+	}
 	return trashed, removedMemberships, deletedItems, nil
 }
 
