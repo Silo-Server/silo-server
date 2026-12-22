@@ -82,7 +82,7 @@ Title badges and request lists are served from stored records. If the plugin goe
 
 A plugin can leave the label empty for a standard phase or action. Clients then show their own translated text, so common states and actions appear in the viewer's language.
 
-A title's `requestable` means Silo would accept another request. Only the plugin knows whether anything is left to ask for. For a title that has a request or is in the library, a client sends `create` with `preview` and offers another request only when the answer is a form.
+A title's `requestable` flag means Silo allows another request, not that any choice remains; only the plugin knows whether anything is left to ask for. When a title already has a request or is in the library, the client sends `create` with `preview` and offers another request only if the plugin returns a form.
 
 ## Multiple servers
 
