@@ -887,6 +887,12 @@ func (h *SectionHandler) saveProfileOverrides(ctx context.Context, q SectionOver
 		slog.ErrorContext(ctx, "saving section overrides", "component", "api", "scope", q.Scope, "error", err)
 		return apiError(http.StatusInternalServerError, "internal_error", "Failed to save overrides")
 	}
+	h.refreshSavedLists(ctx, save)
+	return nil
+}
+
+// refreshSavedLists fetches, in the background, the lists a save's rows need.
+func (h *SectionHandler) refreshSavedLists(ctx context.Context, save *sectionSave) {
 	if h.TrendingRefresher != nil {
 		for _, config := range save.trendingConfigs {
 			go func() {
@@ -897,7 +903,6 @@ func (h *SectionHandler) saveProfileOverrides(ctx context.Context, q SectionOver
 		}
 	}
 	h.refreshSeasonalLists(ctx, save.seasonalConfigs...)
-	return nil
 }
 
 // ResetProfileOverrides deletes the profile's override set for one page.
@@ -919,10 +924,28 @@ func (h *SectionHandler) resetProfileOverrides(ctx context.Context, q SectionOve
 	if err != nil {
 		return apiError(http.StatusInternalServerError, "internal_error", "Failed to access user store")
 	}
+	save := h.resetRefreshes(ctx, q)
 	if err := store.ResetSectionOverrides(ctx, q.ProfileID, q.Scope, q.LibraryID); err != nil {
 		return apiError(http.StatusInternalServerError, "internal_error", "Failed to reset overrides")
 	}
+	h.refreshSavedLists(ctx, save)
 	return nil
+}
+
+// resetRefreshes notes the lists the page's locked rows show once it is reset.
+// A page that cannot be read is still reset; its lists then wait for the
+// scheduled refresh.
+func (h *SectionHandler) resetRefreshes(ctx context.Context, q SectionOverridesQuery) *sectionSave {
+	save := &sectionSave{q: q, libraryID: pageLibrary(q)}
+	saved, err := h.readSavedPage(ctx, q.UserID, q.ProfileID, q.Scope, save.libraryID)
+	if err != nil {
+		return save
+	}
+	page, err := selectServerPage(ctx, saved.Freeze, q.Scope, save.libraryID, func() (sections.SelectedPage, error) { return h.livePage(ctx, q.Scope, save.libraryID) })
+	if err == nil {
+		save.collectRefreshes(page, saved.Overrides, nil, nil)
+	}
+	return save
 }
 
 // ResolveProfileSectionSettings merges the admin sections of one page with

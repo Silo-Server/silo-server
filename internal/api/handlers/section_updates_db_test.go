@@ -534,14 +534,22 @@ func (c sentConfigs) RefreshConfig(_ context.Context, config json.RawMessage) { 
 // one that nothing else asks for.
 func TestUnlockRefreshesTheServersListDB(t *testing.T) {
 	f := newSectionUpdatesFixture(t)
-	for name, unlock := range map[string]func(id string) []SectionOverrideWrite{
-		"with its position": func(id string) []SectionOverrideWrite {
-			return []SectionOverrideWrite{{SectionID: id, Position: new(1)}}
-		},
-		"left out": func(string) []SectionOverrideWrite { return nil },
+	save := func(write SectionOverrideWrite) func(*testing.T, string) {
+		return func(t *testing.T, id string) {
+			write.SectionID = id
+			f.save(t, 0, []string{id}, write)
+		}
+	}
+	for name, unlock := range map[string]func(t *testing.T, id string){
+		"with its position": save(SectionOverrideWrite{Position: new(1)}),
+		"left out":          func(t *testing.T, id string) { f.save(t, 0, []string{id}) },
 		// The config equals the lock's copy, so the save drops it.
-		"sends the old config back": func(id string) []SectionOverrideWrite {
-			return []SectionOverrideWrite{{SectionID: id, Position: new(1), Config: json.RawMessage(`{"source":"tmdb","window":"day"}`)}}
+		"sends the old config back": save(SectionOverrideWrite{Position: new(1), Config: json.RawMessage(`{"source":"tmdb","window":"day"}`)}),
+		"page reset": func(t *testing.T, _ string) {
+			ctx, _ := f.context(t)
+			if err := f.handler.ResetProfileOverrides(ctx, f.query(0)); err != nil {
+				t.Fatal(err)
+			}
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -556,7 +564,7 @@ func TestUnlockRefreshesTheServersListDB(t *testing.T) {
 
 			sent := make(sentConfigs, 8)
 			f.handler.TrendingRefresher = sent
-			f.save(t, 0, []string{row.ID}, unlock(row.ID)...)
+			unlock(t, row.ID)
 			select {
 			case config := <-sent:
 				if !strings.Contains(config, "week") {

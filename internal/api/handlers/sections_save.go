@@ -118,12 +118,7 @@ func (s *sectionSave) apply(ctx context.Context, saved userstore.SectionPage) ([
 			return nil, err
 		}
 	}
-	existingByID := make(map[string]userstore.SectionOverride, len(saved.Overrides))
-	savedByRow := make(map[string]userstore.SectionOverride, len(saved.Overrides))
-	for _, o := range saved.Overrides {
-		existingByID[o.ID] = o
-		savedByRow[o.SectionID] = o
-	}
+	existingByID, savedByRow := indexOverrides(saved.Overrides)
 	for id, kept := range s.keptRefused {
 		old, ok := existingByID[id]
 		if !ok || old.SectionID != "" || userAddedRecipe(old) != kept.recipeType {
@@ -151,8 +146,18 @@ func (s *sectionSave) apply(ctx context.Context, saved userstore.SectionPage) ([
 		return nil, err
 	}
 	result := sections.NormalizeOverrides(page, saved.Overrides, next, len(next)-len(written))
-	s.collectRefreshes(page, existingByID, savedByRow, written, result)
+	s.collectRefreshes(page, saved.Overrides, written, result)
 	return result, nil
+}
+
+func indexOverrides(overrides []userstore.SectionOverride) (byID, byRow map[string]userstore.SectionOverride) {
+	byID = make(map[string]userstore.SectionOverride, len(overrides))
+	byRow = make(map[string]userstore.SectionOverride, len(overrides))
+	for _, o := range overrides {
+		byID[o.ID] = o
+		byRow[o.SectionID] = o
+	}
+	return byID, byRow
 }
 
 func (s *sectionSave) storedWrites() []userstore.SectionOverride {
@@ -187,12 +192,10 @@ func (s *sectionSave) storedWrites() []userstore.SectionOverride {
 // overrides after the save. A server row is judged by its entry there, not by
 // what the client sent: the save drops fields that change nothing, and a row
 // left without an entry shows the server's version.
-func (s *sectionSave) collectRefreshes(page sections.SelectedPage, existingByID, savedByRow map[string]userstore.SectionOverride, written, result []userstore.SectionOverride) {
+func (s *sectionSave) collectRefreshes(page sections.SelectedPage, saved, written, result []userstore.SectionOverride) {
 	s.trendingConfigs, s.seasonalConfigs = map[string]json.RawMessage{}, nil
-	resultByRow := make(map[string]userstore.SectionOverride, len(result))
-	for _, o := range result {
-		resultByRow[o.SectionID] = o
-	}
+	existingByID, savedByRow := indexOverrides(saved)
+	_, resultByRow := indexOverrides(result)
 	var rows []userstore.SectionOverride
 	serverRows := map[string]struct{}{}
 	for _, o := range written {
