@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"slices"
 	"sync"
 	"time"
 
@@ -150,18 +151,37 @@ func readMatroskaPackets(ctx context.Context, r *fileReader, b *budget, idx *Ind
 		}
 		lookback = min(longest, maxLookback)
 	}
+	read := res.Packets
 	if !whole {
-		res.Packets = windowPackets(res.Packets, t.sortedCueTimes(), from, to)
+		res.Packets = windowPackets(slices.Clone(read), t.sortedCueTimes(), from, to)
 	}
 	sortPackets(res.Packets)
-	m.mu.Lock()
-	res.Stats.Clusters = len(m.heads)
-	res.Stats.ScannedClusters = m.scanned
-	m.mu.Unlock()
+	m.countClusters(&res.Stats)
+	var damaged error
 	if len(damage) > 0 {
-		return res, &DamagedError{Cues: len(damage), First: damage[0]}
+		damaged = &DamagedError{Cues: len(damage), First: damage[0]}
 	}
-	return res, nil
+	if damaged == nil && !whole && t.CodecID == pgsCodecID && needsPGSLeadIn(res.Packets) {
+		wait := pgsLeadInTime(ctx)
+		if opts.early != nil {
+			window := *res
+			opts.early(&window, nil, wait)
+		}
+		leadIn, cues := m.pgsLeadIn(ctx, wait, res.Packets[0], read, done, concurrency)
+		// A new slice: the caller may already have the window's.
+		res.Packets = slices.Concat(leadIn, res.Packets)
+		sortPackets(res.Packets)
+		res.Stats.Cues += cues
+		m.countClusters(&res.Stats)
+	}
+	return res, damaged
+}
+
+func (m *matroskaRead) countClusters(stats *ReadStats) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	stats.Clusters = len(m.heads)
+	stats.ScannedClusters = m.scanned
 }
 
 func cmp0[T comparable](v, def T) T {

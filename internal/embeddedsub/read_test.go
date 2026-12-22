@@ -639,7 +639,7 @@ func TestPacketReadsBoundAbandonedWork(t *testing.T) {
 					ctx, cancel := context.WithCancel(t.Context())
 					done := make(chan error, 1)
 					go func() {
-						_, err := runPacketRead(ctx, key, func() (*Result, error) {
+						_, err := runPacketRead(ctx, key, func(func(*Result, error, time.Duration)) (*Result, error) {
 							_, err := runJobs(ctx, 2, 2, func(int) bool {
 								started.Add(1)
 								<-release
@@ -668,13 +668,13 @@ func TestPacketReadsBoundAbandonedWork(t *testing.T) {
 				}
 				unblock()
 				synctest.Wait()
-				if _, err := runPacketRead(t.Context(), key, func() (*Result, error) { return &Result{}, nil }); err != nil {
+				if _, err := runPacketRead(t.Context(), key, func(func(*Result, error, time.Duration)) (*Result, error) { return &Result{}, nil }); err != nil {
 					t.Fatalf("read after blocked workers exit: %v", err)
 				}
-				if _, err := runPacketRead(t.Context(), key, func() (*Result, error) { panic("bad packet") }); err == nil {
+				if _, err := runPacketRead(t.Context(), key, func(func(*Result, error, time.Duration)) (*Result, error) { panic("bad packet") }); err == nil {
 					t.Fatal("packet read panic did not fail the caller")
 				}
-				if _, err := runPacketRead(t.Context(), key, func() (*Result, error) { return &Result{}, nil }); err != nil {
+				if _, err := runPacketRead(t.Context(), key, func(func(*Result, error, time.Duration)) (*Result, error) { return &Result{}, nil }); err != nil {
 					t.Fatalf("read after a panic: %v", err)
 				}
 			})

@@ -13,7 +13,7 @@ const (
 
 var droppedEntries = promauto.NewCounterVec(prometheus.CounterOpts{
 	Name: "silo_log_writer_dropped_total",
-	Help: "Operational (app) and activity (audit) log entries that never reached Postgres, by reason. App records also went to stderr and OTLP; audit entries have no other copy.",
+	Help: "Operational (app) and activity (audit) log entries dropped before reaching Postgres, by reason. Filtered app records and audit entries may have no other copy.",
 }, []string{"stream", "reason"})
 
 // countDropped records n entries of stream lost for reason.
