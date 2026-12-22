@@ -1,6 +1,6 @@
 import { useId, useRef } from "react";
 import { RadioCardItem, RadioGroup } from "@/components/ui/radio-group";
-import { useT, type MessageKey } from "@/i18n";
+import { exactAmount, useT, type MessageKey } from "@/i18n";
 import {
   LIBRARY_CHOICE_PROBLEM_TEXT,
   libraryChoiceOf,
@@ -74,7 +74,7 @@ export function LibraryChoiceField({
   const leftOut = libraries.filter((library) => homeExcluded.includes(library.id));
   const namesOf = (list: readonly ChoiceLibrary[]) => ({
     libraries: libraryNames(list),
-    count: list.length,
+    amount: exactAmount(list.length),
   });
 
   let help: string;

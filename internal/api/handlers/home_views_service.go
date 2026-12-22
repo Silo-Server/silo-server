@@ -36,11 +36,10 @@ func (h *SectionHandler) HomeSections(ctx context.Context, viewer SectionViewer)
 func (h *SectionHandler) homeSections(ctx context.Context, viewer SectionViewer, keepEmptyRows bool) (SectionsView, error) {
 	start := time.Now()
 	var nextUpTime time.Duration
-	resolved, libraryIDs, accessFilter, profileID, err := h.loadResolvedHomeSections(ctx, &nextUpTime)
+	resolved, libraryIDs, accessFilter, profileID, err := h.loadResolvedHomeSections(ctx, viewer.Web, &nextUpTime)
 	if err != nil {
 		return SectionsView{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to load sections")
 	}
-	resolved = sections.ForClient(resolved, viewer.Web)
 	resolvedAt := time.Now()
 	userID := apimw.GetUserID(ctx)
 	resolved = capSectionItemLimits(resolved, viewer.ItemLimitCap)
@@ -111,12 +110,10 @@ func (h *SectionHandler) HomeSectionItems(ctx context.Context, sectionID string,
 // whose items cannot be fetched answers with no items, as the frozen v1
 // endpoint always has.
 func (h *SectionHandler) homeSectionItems(ctx context.Context, sectionID string, viewer SectionViewer, emptyOnFetchError bool) (SectionView, error) {
-	resolved, libraryIDs, accessFilter, profileID, err := h.loadResolvedHomeSections(ctx, nil)
+	resolved, libraryIDs, accessFilter, profileID, err := h.loadResolvedHomeSections(ctx, viewer.Web, nil)
 	if err != nil {
 		return SectionView{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to load sections")
 	}
-	// A row the viewer's client does not receive is not found.
-	resolved = sections.ForClient(resolved, viewer.Web)
 	userID := apimw.GetUserID(ctx)
 	hideWatched := h.homeHidesWatchedItems(ctx)
 	for _, s := range resolved {
@@ -231,11 +228,10 @@ func (h *SectionHandler) HomeLayoutWithItems(ctx context.Context, viewer Section
 }
 
 func (h *SectionHandler) homeLayoutWithItems(ctx context.Context, viewer SectionViewer, includeItems int, budget time.Duration) (HomeLayoutView, error) {
-	resolved, libraryIDs, accessFilter, profileID, err := h.loadResolvedHomeSections(ctx, nil)
+	resolved, libraryIDs, accessFilter, profileID, err := h.loadResolvedHomeSections(ctx, viewer.Web, nil)
 	if err != nil {
 		return HomeLayoutView{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to load sections")
 	}
-	resolved = sections.ForClient(resolved, viewer.Web)
 	userID := apimw.GetUserID(ctx)
 	view := HomeLayoutView{Layout: sectionLayoutOf(resolved), IncludedSections: []SectionView{}}
 	n := min(includeItems, MaxHomeLayoutIncludedSections, len(resolved))

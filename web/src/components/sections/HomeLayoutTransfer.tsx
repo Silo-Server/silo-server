@@ -147,8 +147,11 @@ export function HomeLayoutImportDialog({ onClose, libraries }: HomeLayoutImportD
     staleTime: 5 * 60 * 1000,
   });
   const recipeCatalog = recipeCatalogQuery.data;
-  // A server that can't answer doesn't have library choices, so only the wait blocks the plan.
-  const { data: homeCapabilities, isPending: capabilitiesPending } = useHomeCapabilities();
+  const {
+    data: homeCapabilities,
+    isPending: capabilitiesPending,
+    isError: capabilitiesFailed,
+  } = useHomeCapabilities();
   const supportsLibraryChoice = homeCapabilities?.library_choice === true;
   // Only an admin adds new rows of an admin-only kind (Editor's picks).
   const allowAdminOnlyRecipes = useOptionalAuth()?.user?.role === "admin";
@@ -245,6 +248,8 @@ export function HomeLayoutImportDialog({ onClose, libraries }: HomeLayoutImportD
     identityQuery.isError ||
     (refs.personalCollections && collectionsQuery.isError) ||
     (refs.profiles && profilesQuery.isError) ||
+    // Taken for a server without library choices, it would drop the saved ones.
+    (capabilitiesFailed && !homeCapabilities) ||
     recipeCatalogQuery.isError;
 
   const hideOptions = useMemo(() => {

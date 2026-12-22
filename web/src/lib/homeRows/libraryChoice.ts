@@ -81,7 +81,16 @@ function libraryKeysOf(config: Config): Config {
 
 /** `config` with the libraries of `source`. */
 export function withLibrariesOf(config: Config, source: Config): Config {
-  return { ...withoutLibraryKeys(config), ...libraryKeysOf(source) };
+  const keys = libraryKeysOf(source);
+  // The server reads a config with a filter key in its older format, which has
+  // no place for the sort of a query with rules.
+  if (typeof config.sort === "object" && config.sort !== null) {
+    const ids = sectionLibraryFilterIds(source);
+    delete keys.filter_library_id;
+    delete keys.filter_library_ids;
+    if (ids.length > 0) keys.library_ids = ids;
+  }
+  return { ...withoutLibraryKeys(config), ...keys };
 }
 
 /** A choice as the config stores it: "all" names no libraries. */
@@ -201,7 +210,7 @@ function rowMediaScope({ sectionType, config }: RowContent): string {
 /**
  * The library kinds a row's titles can come from, or null when its type and
  * config set no limit. The server's rowItemTypes must agree with it:
- * contracts/home-row-libraries.json holds the cases both are tested with.
+ * docs/design/schemas/home-row-libraries/v1/vectors.json holds the cases both are tested with.
  */
 function rowLibraryKinds(row: RowContent): readonly string[] | null {
   return SCOPE_KINDS[rowMediaScope(row)] ?? null;
@@ -265,6 +274,21 @@ export function libraryChoiceProblem(
   return keptBy(choice, libraries).some((library) => !homeExcluded.includes(library.id))
     ? null
     : "all-left-out";
+}
+
+/**
+ * Whether the separate Next Up row follows the choice of the row being edited,
+ * or added when `id` is undefined: it follows the page's first Watching row.
+ */
+export function leadsNextUp(
+  row: RowContent,
+  id: string | undefined,
+  rows: readonly (RowContent & { id: string })[],
+): boolean {
+  const isWatching = ({ sectionType, config }: RowContent) =>
+    sectionType === "continue_watching" && continueScope(config) === "video";
+  const first = rows.find(isWatching);
+  return isWatching(row) && (first === undefined || first.id === id);
 }
 
 /** The libraries a rule's value lists look in; empty means all of them. */

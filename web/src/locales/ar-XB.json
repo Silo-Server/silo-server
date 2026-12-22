@@ -129829,15 +129829,15 @@
   ],
   "web.home.addRow.libraryChoice.homeNote": [
     {
-      "type": 6,
-      "value": "count",
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 5,
+      "value": "amount",
       "options": {
-        "one": {
+        "exactlyOne": {
           "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
             {
               "type": 1,
               "value": "libraries"
@@ -129848,12 +129848,20 @@
             }
           ]
         },
-        "other": {
+        "exactlyTwo": {
           "value": [
             {
-              "type": 0,
-              "value": "\u200F"
+              "type": 1,
+              "value": "libraries"
             },
+            {
+              "type": 0,
+              "value": "\u202E are already left out of Home in your Home Screen settings.\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
             {
               "type": 1,
               "value": "libraries"
@@ -129864,9 +129872,7 @@
             }
           ]
         }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      }
     }
   ],
   "web.home.addRow.libraryChoice.leaveOutLabel": [
@@ -129889,14 +129895,18 @@
   ],
   "web.home.addRow.libraryChoice.notForNow": [
     {
-      "type": 6,
-      "value": "count",
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 5,
+      "value": "amount",
       "options": {
-        "one": {
+        "exactlyOne": {
           "value": [
             {
               "type": 0,
-              "value": "\u200F\u202EThis row won’t show for now, because \u202C"
+              "value": "\u202EThis row won’t show for now, because \u202C"
             },
             {
               "type": 1,
@@ -129908,11 +129918,27 @@
             }
           ]
         },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u202EThis row won’t show for now, because \u202C"
+            },
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": "\u202E are left out of Home.\u202C"
+            }
+          ]
+        },
         "other": {
           "value": [
             {
               "type": 0,
-              "value": "\u200F\u202EThis row won’t show for now, because \u202C"
+              "value": "\u202EThis row won’t show for now, because \u202C"
             },
             {
               "type": 1,
@@ -129924,9 +129950,7 @@
             }
           ]
         }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      }
     }
   ],
   "web.home.addRow.libraryChoice.only": [
@@ -132737,15 +132761,15 @@
   ],
   "web.home.preferences.librariesRowsGoneHelp": [
     {
-      "type": 6,
-      "value": "count",
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 5,
+      "value": "amount",
       "options": {
-        "one": {
+        "exactlyOne": {
           "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
             {
               "type": 1,
               "value": "rows"
@@ -132756,12 +132780,20 @@
             }
           ]
         },
-        "other": {
+        "exactlyTwo": {
           "value": [
             {
-              "type": 0,
-              "value": "\u200F"
+              "type": 1,
+              "value": "rows"
             },
+            {
+              "type": 0,
+              "value": "\u202E. They have nothing else to show.\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
             {
               "type": 1,
               "value": "rows"
@@ -132772,22 +132804,32 @@
             }
           ]
         }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      }
     }
   ],
   "web.home.preferences.librariesSaved": [
     {
-      "type": 6,
-      "value": "count",
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 5,
+      "value": "amount",
       "options": {
-        "one": {
+        "exactlyOne": {
           "value": [
             {
-              "type": 0,
-              "value": "\u200F"
+              "type": 1,
+              "value": "libraries"
             },
+            {
+              "type": 0,
+              "value": "\u202E left out of Home.\u202C"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
             {
               "type": 1,
               "value": "libraries"
@@ -132801,10 +132843,6 @@
         "other": {
           "value": [
             {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
               "type": 1,
               "value": "libraries"
             },
@@ -132814,9 +132852,7 @@
             }
           ]
         }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      }
     }
   ],
   "web.home.preferences.librariesSavedAll": [
@@ -134140,14 +134176,34 @@
   ],
   "web.home.rows.describe.notShowingLeftOut": [
     {
-      "type": 6,
-      "value": "count",
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 5,
+      "value": "amount",
       "options": {
-        "one": {
+        "exactlyOne": {
           "value": [
             {
               "type": 0,
-              "value": "\u200F\u202ENot showing · \u202C"
+              "value": "\u202ENot showing · \u202C"
+            },
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": "\u202E left out of Home\u202C"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u202ENot showing · \u202C"
             },
             {
               "type": 1,
@@ -134163,7 +134219,7 @@
           "value": [
             {
               "type": 0,
-              "value": "\u200F\u202ENot showing · \u202C"
+              "value": "\u202ENot showing · \u202C"
             },
             {
               "type": 1,
@@ -134175,9 +134231,7 @@
             }
           ]
         }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      }
     }
   ],
   "web.home.rows.describe.notShowingUnavailable": [

@@ -47,28 +47,26 @@ it("names the shown rows that would have nothing left, and never saves an empty 
 
   await user.click(screen.getByRole("checkbox", { name: "Movies" }));
   await user.click(save);
-  expect(onSave).toHaveBeenCalledWith([9, 2]);
+  expect(onSave).toHaveBeenCalledWith([9, 2], expect.any(Function));
 });
 
 it("sends one save for a double click, and lets a failed one be tried again", async () => {
   const user = userEvent.setup();
   const onSave = vi.fn();
-  const dialog = (busy: boolean) => (
+  render(
     <HomeLibrariesDialog
       libraries={[{ id: 1, name: "Movies" }]}
       excludedIds={[]}
       rows={[]}
-      busy={busy}
+      busy={false}
       onSave={onSave}
       onClose={() => {}}
-    />
+    />,
   );
-  const { rerender } = render(dialog(false));
   await user.dblClick(screen.getByRole("button", { name: "Save" }));
   expect(onSave).toHaveBeenCalledTimes(1);
 
-  rerender(dialog(true));
-  rerender(dialog(false));
+  onSave.mock.calls[0]![1]();
   await user.click(screen.getByRole("button", { name: "Save" }));
   expect(onSave).toHaveBeenCalledTimes(2);
 });

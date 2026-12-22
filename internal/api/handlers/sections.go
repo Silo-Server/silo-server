@@ -491,9 +491,10 @@ type homeLayoutResponse struct {
 // loadResolvedHomeSections resolves the acting profile's Home rows as every
 // Home read shows them: with the injected Next Up row, each row's library
 // scope, and without rows the viewer cannot see or that have no library left.
-// It also answers the viewer's libraries and access, before any row's scope. A
-// non-nil nextUpTime receives how long adding the Next Up row took.
-func (h *SectionHandler) loadResolvedHomeSections(ctx context.Context, nextUpTime *time.Duration) ([]sections.ResolvedSection, []int, catalog.AccessFilter, string, error) {
+// It also answers the viewer's libraries and access, before any row's scope.
+// Without web it leaves out a web-only hero, which then has no say in where
+// Next Up goes. A non-nil nextUpTime receives how long adding Next Up took.
+func (h *SectionHandler) loadResolvedHomeSections(ctx context.Context, web bool, nextUpTime *time.Duration) ([]sections.ResolvedSection, []int, catalog.AccessFilter, string, error) {
 	profileID := apimw.GetProfileID(ctx)
 	userID := apimw.GetUserID(ctx)
 
@@ -536,19 +537,35 @@ func (h *SectionHandler) loadResolvedHomeSections(ctx context.Context, nextUpTim
 	}
 
 	resolved = filterResolvedSectionsByAccess(rowsWithinReach(resolved, page.rows, accessFilter), accessFilter)
-	nextUpStart := time.Now()
 	// Next Up's choice and the rows' scopes share one read.
 	allLibraries := sync.OnceValues(func() (map[int]catalog.FolderKind, error) { return h.listLibraryKinds(ctx) })
+	homeExcluded := h.homeExcludedLibraries(ctx, userID, profileID)
+	scopeRows := func(rows []sections.ResolvedSection) ([]sections.ResolvedSection, error) {
+		rows, err := sections.ScopeHomeRows(rows, homeExcluded, accessFilter, allLibraries)
+		if err != nil {
+			slog.ErrorContext(ctx, "resolving home row libraries", "component", "api", "error", err)
+		}
+		return rows, err
+	}
+	if resolved, err = scopeRows(resolved); err != nil {
+		return nil, nil, catalog.AccessFilter{}, profileID, err
+	}
+	// A row with no library left gives up the hero, so only now is it known
+	// which row the client doesn't get.
+	resolved = sections.ForClient(resolved, web)
+	nextUpStart := time.Now()
 	resolved = h.maybeInjectNextUp(ctx, resolved, userID, func() json.RawMessage {
 		return sections.ContinueWatchingChoiceConfig(page.rows, page.overrides, accessFilter, allLibraries)
 	})
+	if i := slices.IndexFunc(resolved, func(s sections.ResolvedSection) bool { return s.ID == nextUpSectionID }); i >= 0 {
+		nextUp, err := scopeRows(resolved[i : i+1])
+		if err != nil {
+			return nil, nil, catalog.AccessFilter{}, profileID, err
+		}
+		resolved = slices.Concat(resolved[:i], nextUp, resolved[i+1:])
+	}
 	if nextUpTime != nil {
 		*nextUpTime = time.Since(nextUpStart)
-	}
-	resolved, err = sections.ScopeHomeRows(resolved, h.homeExcludedLibraries(ctx, userID, profileID), accessFilter, allLibraries)
-	if err != nil {
-		slog.ErrorContext(ctx, "resolving home row libraries", "component", "api", "error", err)
-		return nil, nil, catalog.AccessFilter{}, profileID, err
 	}
 
 	return resolved, libraryIDs, accessFilter, profileID, nil
@@ -1775,13 +1792,16 @@ func (h *SectionHandler) maybeInjectNextUp(ctx context.Context, resolved []secti
 	return resolved
 }
 
+// nextUpSectionID is the id of the injected Next Up row.
+const nextUpSectionID = "system-next-up"
+
 // injectNextUpSection inserts a synthetic SectionNextUp entry after the
 // contiguous continue rows that start with the video Continue Watching row.
 // The row has no override of its own, so it shows as many items as that
 // Continue Watching row.
 func injectNextUpSection(resolved []sections.ResolvedSection, config json.RawMessage) []sections.ResolvedSection {
 	nextUp := sections.ResolvedSection{
-		ID:          "system-next-up",
+		ID:          nextUpSectionID,
 		SectionType: sections.SectionNextUp,
 		Title:       "Next Up",
 		TitleKey:    sections.TitleKeyNextUp,
