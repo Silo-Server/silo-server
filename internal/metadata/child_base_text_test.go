@@ -199,6 +199,8 @@ func TestLockedAndLocalValuesHoldTheBaseRow(t *testing.T) {
 	}{
 		{"title locked, only a title arrives", row{"Ma tempête", "Le port ferme.", "fr", ""}, []int{int(FieldName)}, "en",
 			EpisodeResult{Title: "The Storm"}, row{"Ma tempête", "Le port ferme.", "fr", ""}},
+		{"title locked, all text arrives", row{"Ma tempête", "Le port ferme.", "fr", ""}, []int{int(FieldName)}, "en",
+			EpisodeResult{Title: "The Storm", Overview: "The harbor closes."}, row{"Ma tempête", "The harbor closes.", "en", ""}},
 		{"both locked", row{"Ma tempête", "Mon résumé.", "fr", ""}, []int{int(FieldName), int(FieldOverview)}, "en",
 			EpisodeResult{Title: "The Storm", Overview: "The harbor closes."}, row{"Ma tempête", "Mon résumé.", "fr", ""}},
 		{"locked stand-in", row{"Episode 3", "", "en", ""}, []int{int(FieldName)}, "fr", french, row{"Episode 3", "", "en", ""}},
@@ -210,6 +212,8 @@ func TestLockedAndLocalValuesHoldTheBaseRow(t *testing.T) {
 			libraries := newFakeLibraryRepo()
 			libraries.setMetadataLanguages(seriesID, []string{"fr"}, nil)
 			service.libraryRepo = libraries
+			localizations := newFakeEpisodeLocalizationRepo()
+			service.episodeLocalizationRepo = localizations
 			persist := func(language string, episode EpisodeResult) *models.Episode {
 				t.Helper()
 				episode.SeasonNumber, episode.EpisodeNumber = 1, 3
@@ -226,6 +230,10 @@ func TestLockedAndLocalValuesHoldTheBaseRow(t *testing.T) {
 			got := persist(tc.language, tc.provider)
 			if (row{got.Title, got.Overview, got.DefaultMetadataLanguage, got.StillSourcePath}) != tc.want {
 				t.Errorf("episode = %q, %q in %q with %q, want %+v", got.Title, got.Overview, got.DefaultMetadataLanguage, got.StillSourcePath, tc.want)
+			}
+			// Saved as a translation, an admin's edit would outlive a reset.
+			if loc, _ := localizations.Get(t.Context(), got.ContentID, tc.stored.language); len(tc.locks) > 0 && loc != nil && loc.Title == tc.stored.title {
+				t.Errorf("%s row = %+v, want the locked title left out", tc.stored.language, loc)
 			}
 		})
 	}

@@ -157,16 +157,19 @@ func yieldBaseText(stored, provider childBaseText, storedLanguage, language stri
 		return storedLanguage
 	}
 	if stored.hasText() {
-		// The provider may have nothing in language yet, or only a part.
-		unanswered := (stored.hasTitle() && !provider.hasTitle()) ||
-			(strings.TrimSpace(*stored.overview) != "" && strings.TrimSpace(*provider.overview) == "")
-		title := *stored.title
-		if !stored.hasTitle() {
+		// The provider may have nothing in language yet, or only a part. A
+		// locked value stays on the row, so it needs no saving.
+		var title, overview string
+		if stored.hasTitle() && !titleLocked {
 			// Saved, a stand-in would hide the new title from the old
 			// language's viewers and block that language's own.
-			title = ""
+			title = *stored.title
 		}
-		if !provider.hasText() || provider.originalLanguage != "" || (unanswered && !keep(title, *stored.overview)) {
+		if !overviewLocked {
+			overview = strings.TrimSpace(*stored.overview)
+		}
+		unanswered := (title != "" && !provider.hasTitle()) || (overview != "" && strings.TrimSpace(*provider.overview) == "")
+		if !provider.hasText() || provider.originalLanguage != "" || (unanswered && !keep(title, overview)) {
 			*provider.title, *provider.overview = "", ""
 			return storedLanguage
 		}
