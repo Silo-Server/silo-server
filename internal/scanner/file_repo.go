@@ -3287,6 +3287,37 @@ func (r *FileRepository) DeleteByIDs(ctx context.Context, ids []int) (int, error
 	return deleted, nil
 }
 
+// DeleteOutsideRootsByIDs removes specific media file rows belonging to
+// folderID only while the library's committed paths still match loadedPaths.
+// This matches snapshotTable.deleteOutsideRoots and prevents a full scan from
+// deleting files under a root added or restored while the scan ran.
+func (r *FileRepository) DeleteOutsideRootsByIDs(ctx context.Context, folderID int, ids []int, loadedPaths []string) (int, error) {
+	if len(ids) == 0 {
+		return 0, nil
+	}
+
+	sorted := make([]string, len(loadedPaths))
+	copy(sorted, loadedPaths)
+	sort.Strings(sorted)
+
+	var deleted int
+	err := r.pool.QueryRow(ctx, `WITH deleted AS (
+		DELETE FROM media_files
+		WHERE media_folder_id = $1
+		  AND id = ANY($2)
+		  AND NOT (identity_json ? 'pending_departure')
+		  AND COALESCE((SELECT array_agg(p.path ORDER BY p.path COLLATE "C") FROM media_folder_paths p WHERE p.media_folder_id = $1), ARRAY[]::text[]) = $3::text[]
+		RETURNING id, extra_id
+	)`+catalog.ClearEmptiedExtraStillsCTE+`
+	SELECT count(*) FROM deleted`,
+		folderID, ids, sorted,
+	).Scan(&deleted)
+	if err != nil {
+		return 0, fmt.Errorf("deleting media files outside roots by id: %w", err)
+	}
+	return deleted, nil
+}
+
 // Confirming an empty root allows cleanup there. It cannot confirm that a
 // move was abandoned when the walk could not see every destination.
 // Count newly missing files from the same rows the database actually deleted.
@@ -3309,10 +3340,17 @@ func (r *FileRepository) deleteEmptyRootFiles(ctx context.Context, ids []int, in
 }
 
 // ListIDsOutsideRoots returns file row ids for a folder whose paths are no
-// longer covered by any configured root.
-func (r *FileRepository) ListIDsOutsideRoots(ctx context.Context, folderID int, roots []string) ([]int, error) {
+// longer covered by any configured root, provided the folder's committed paths
+// in media_folder_paths still match loadedPaths.
+func (r *FileRepository) ListIDsOutsideRoots(ctx context.Context, folderID int, roots, loadedPaths []string) ([]int, error) {
+	sorted := make([]string, len(loadedPaths))
+	copy(sorted, loadedPaths)
+	sort.Strings(sorted)
+
+	const pathsUnchangedClause = `COALESCE((SELECT array_agg(p.path ORDER BY p.path COLLATE "C") FROM media_folder_paths p WHERE p.media_folder_id = $1), ARRAY[]::text[]) = $2::text[]`
+
 	if len(roots) == 0 {
-		rows, err := r.pool.Query(ctx, `SELECT id FROM media_files WHERE media_folder_id = $1`, folderID)
+		rows, err := r.pool.Query(ctx, `SELECT id FROM media_files WHERE media_folder_id = $1 AND `+pathsUnchangedClause, folderID, sorted)
 		if err != nil {
 			return nil, fmt.Errorf("querying file ids outside roots: %w", err)
 		}
@@ -3332,12 +3370,12 @@ func (r *FileRepository) ListIDsOutsideRoots(ctx context.Context, folderID int, 
 		return ids, nil
 	}
 
-	args := make([]any, 0, 1+len(roots)*2)
-	args = append(args, folderID)
-	coveredClauses, coveredArgs := rootCoverageClauses(roots, 2)
+	args := make([]any, 0, 2+len(roots)*2)
+	args = append(args, folderID, sorted)
+	coveredClauses, coveredArgs := rootCoverageClauses(roots, 3)
 	args = append(args, coveredArgs...)
 
-	query := `SELECT id FROM media_files WHERE media_folder_id = $1 AND NOT (` + strings.Join(coveredClauses, " OR ") + `)`
+	query := `SELECT id FROM media_files WHERE media_folder_id = $1 AND ` + pathsUnchangedClause + ` AND NOT (` + strings.Join(coveredClauses, " OR ") + `)`
 	rows, err := r.pool.Query(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("querying file ids outside roots: %w", err)

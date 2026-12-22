@@ -1989,7 +1989,7 @@ func (s *Scanner) scanFolderByRoots(
 	}
 	result.MembershipsRemoved = removedMemberships
 	result.ItemsDeleted = deletedItems
-	staleOutsideRoots, err := s.fileRepo.ListIDsOutsideRoots(ctx, folder.ID, roots)
+	staleOutsideRoots, err := s.fileRepo.ListIDsOutsideRoots(ctx, folder.ID, roots, folder.Paths)
 	if err != nil {
 		return nil, fmt.Errorf("listing stale files outside configured roots for folder %d: %w", folder.ID, err)
 	}
@@ -2011,7 +2011,7 @@ func (s *Scanner) scanFolderByRoots(
 		result.FilesDeleted += trashed
 	}
 
-	deletedOutsideRoots, err := s.fileRepo.DeleteByIDs(ctx, staleOutsideRoots)
+	deletedOutsideRoots, err := s.fileRepo.DeleteOutsideRootsByIDs(ctx, folder.ID, staleOutsideRoots, folder.Paths)
 	if err != nil {
 		return nil, fmt.Errorf("deleting stale files outside configured roots for folder %d: %w", folder.ID, err)
 	}

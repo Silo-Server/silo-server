@@ -1899,3 +1899,116 @@ func TestFullScanIndexesUnreadableFileWithoutHeldMoveDB(t *testing.T) {
 		t.Fatalf("unreadable file without a held move was not indexed: %v", err)
 	}
 }
+
+// Adding or restoring a library root while a full scan runs must not cause the
+// in-flight scan to delete media_files under that root using its stale
+// folder.Paths snapshot.
+func TestFullScanKeepsFilesWhenPathsChangeDuringScanDB(t *testing.T) {
+	t.Run("root_added_during_scan", func(t *testing.T) {
+		ctx := t.Context()
+		archive, added := t.TempDir(), t.TempDir()
+		snapshotReconcileMovie(t, archive, "Keeper (2021)", 1)
+		addedMovie := filepath.Join(snapshotReconcileMovie(t, added, "New Arrival (2022)", 2), "New Arrival (2022).mkv")
+		pool, folder, scan := snapshotReconcileLibrary(t, archive)
+		snapshotReconcileScan(t, scan, folder)
+
+		// Capture the stale folder snapshot the in-flight full scan started with.
+		staleFolder := *folder
+		staleFolder.Paths = slices.Clone(folder.Paths)
+
+		var indexedID int
+		var once sync.Once
+		walk := WithProgressReporter(ctx, func(p ProgressUpdate) {
+			if p.Phase != "reconciling" || p.CurrentScope != "folder" {
+				return
+			}
+			once.Do(func() {
+				updated := *folder
+				snapshotReconcileSetPaths(t, pool, &updated, []string{archive, added})
+				if err := scan.ScanFile(ctx, addedMovie, &updated); err != nil {
+					t.Errorf("scan file in newly added root: %v", err)
+					return
+				}
+				f, err := scan.fileRepo.GetByPath(ctx, addedMovie)
+				if err != nil {
+					t.Errorf("read file in newly added root: %v", err)
+					return
+				}
+				indexedID = f.ID
+			})
+		})
+
+		result, err := scan.ScanFolder(walk, &staleFolder)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if indexedID == 0 {
+			t.Fatal("progress hook did not run")
+		}
+		if result.FilesDeleted != 0 {
+			t.Fatalf("FilesDeleted = %d, want 0", result.FilesDeleted)
+		}
+		after, err := scan.fileRepo.GetByPath(ctx, addedMovie)
+		if err != nil {
+			t.Fatalf("file in added root was deleted by concurrent full scan: %v", err)
+		}
+		if after.ID != indexedID {
+			t.Fatalf("file id changed from %d to %d", indexedID, after.ID)
+		}
+	})
+
+	t.Run("removed_root_restored_during_scan", func(t *testing.T) {
+		ctx := t.Context()
+		archive, restored := t.TempDir(), t.TempDir()
+		snapshotReconcileMovie(t, archive, "Keeper (2021)", 1)
+		restoredMovie := filepath.Join(snapshotReconcileMovie(t, restored, "Returned (2023)", 2), "Returned (2023).mkv")
+		pool, folder, scan := snapshotReconcileLibrary(t, archive, restored)
+		snapshotReconcileScan(t, scan, folder)
+
+		before, err := scan.fileRepo.GetByPath(ctx, restoredMovie)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Simulate the removal scan starting with only archive in folder.Paths,
+		// while the user restores the removed root before the scan reconciles.
+		snapshotReconcileSetPaths(t, pool, folder, []string{archive})
+		staleFolder := *folder
+		staleFolder.Paths = slices.Clone(folder.Paths)
+
+		var once sync.Once
+		walk := WithProgressReporter(ctx, func(p ProgressUpdate) {
+			if p.Phase != "reconciling" || p.CurrentScope != "folder" {
+				return
+			}
+			once.Do(func() {
+				updated := *folder
+				snapshotReconcileSetPaths(t, pool, &updated, []string{archive, restored})
+			})
+		})
+
+		result, err := scan.ScanFolder(walk, &staleFolder)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if result.FilesDeleted != 0 {
+			t.Fatalf("FilesDeleted = %d, want 0", result.FilesDeleted)
+		}
+		after, err := scan.fileRepo.GetByPath(ctx, restoredMovie)
+		if err != nil {
+			t.Fatalf("restored root file was deleted by stale removal scan: %v", err)
+		}
+		if after.ID != before.ID {
+			t.Fatalf("file id changed from %d to %d", before.ID, after.ID)
+		}
+
+		// Direct race guard: even if DeleteOutsideRootsByIDs receives stale IDs
+		// listed before the path change, it must delete zero rows once paths differ.
+		deleted, err := scan.fileRepo.DeleteOutsideRootsByIDs(ctx, folder.ID, []int{before.ID}, []string{archive})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if deleted != 0 {
+			t.Fatalf("DeleteOutsideRootsByIDs deleted %d rows after path change, want 0", deleted)
+		}
+	})
+}
