@@ -114,6 +114,7 @@
 ./internal/scanner TestHDR10PlusBackfillStopsWhenStorageStallsDB
 ./internal/scanner TestRescanKeepsHDR10PlusWhenTheFrameReadFailsDB
 ./internal/scanner TestHDR10PlusBackfillWaitsADayAfterANoFrameReadDB
+./internal/scanner TestPlaybackProbeRepairPreservesConcurrentBackfillDB
 ./internal/scanner TestAttachmentBitrateBackfillRecomputesFontHeavyFilesOnceDB
 ./internal/scanner TestAttachmentBitrateBackfillResumesAfterStorageStallDB
 ./internal/scanner TestRescanKeepsProbeWhenOnlySidecarsChangeDB
