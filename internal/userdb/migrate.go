@@ -847,7 +847,7 @@ func addProfileExcludedTags(tx *sql.Tx) error {
 
 // addSectionLock adds profile_section_overrides.section_lock, the JSON of
 // userstore.SectionLock. Existing rows keep NULL: they are compared with the
-// server's rows after the upgrade (sections.ClassifyAccountOverrides). The
+// server's rows after the upgrade (sections.ClassifySavedOverrides). The
 // Postgres store keeps the lock inside its override JSON.
 func addSectionLock(tx *sql.Tx) error {
 	if columnExists(tx, "profile_section_overrides", "section_lock") {

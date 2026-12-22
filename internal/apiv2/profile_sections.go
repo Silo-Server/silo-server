@@ -190,8 +190,8 @@ type ProfileSectionBaselineRow struct {
 // profile overrides are applied, for home layout export snapshots and import
 // previews.
 type ProfileSectionBaseline struct {
-	SectionTokens   []string                    `json:"section_tokens" doc:"Opaque server-keyed tokens, bound to the acting profile, for every server section on this page in a library the profile is allowed (enabled, disabled, or fallback defaults when no stored row is enabled), sorted deterministically. Rows tied to libraries the profile isn't allowed are left out."`
-	VisibleSections []ProfileSectionBaselineRow `json:"visible_sections" doc:"Pre-override active server sections the acting profile's access policy permits, in display order"`
+	SectionTokens   []string                    `json:"section_tokens" doc:"Opaque server-keyed tokens, bound to the acting profile, for every server section on this page in a library the profile is allowed (enabled, disabled, or fallback defaults when no stored row is enabled; while updates are off, the sections of the page the profile kept), sorted deterministically. Rows tied to libraries the profile isn't allowed are left out."`
+	VisibleSections []ProfileSectionBaselineRow `json:"visible_sections" doc:"Pre-override active server sections, or those of the page the profile kept while updates are off, that the acting profile's access policy permits, in display order"`
 }
 
 // ProfileSectionBaselineOutput is the getProfileSectionBaseline response.
@@ -242,7 +242,7 @@ func registerProfileSections(reg *Registry) {
 
 	Register(reg, Operation{
 		Operation: humaOp(http.MethodDelete, Prefix+"/profile/sections", "resetProfileSectionOverrides", "profile_sections",
-			"Delete the acting profile's section overrides for one page, restoring the admin layout."),
+			"Delete the acting profile's section overrides for one page. The page then shows the server's current rows, or the ones the profile kept while updates are off."),
 		Class:          ClassProfileScoped,
 		DemoRestricted: true,
 		RetrySafety:    RetrySafetyNonRetryable,

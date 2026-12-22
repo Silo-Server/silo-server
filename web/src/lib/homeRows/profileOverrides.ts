@@ -125,7 +125,8 @@ function removedRowConfig(
  * The hero choice a save stores for a row, or undefined to store none: the
  * row's value when the profile changed it since `base` was read, else the
  * saved choice stored again as the row shows it. A page has one hero banner,
- * so a row that lost it to another stores false. A row hidden now or when the
+ * so an own row that lost it to another stores false; a server row then stores
+ * nothing (see lostHero). A row hidden now or when the
  * page was read is never shown as the hero, so it keeps its saved choice,
  * also when this save shows it again.
  */

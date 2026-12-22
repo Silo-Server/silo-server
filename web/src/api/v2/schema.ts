@@ -7913,7 +7913,7 @@ export interface paths {
     post?: never;
     /**
      * Reset a profile's section overrides.
-     * @description Deletes one profile's override set for one page, so that profile follows the admin layout again. Other profiles keep theirs. The reset is audited and follows the Owner rules: 403 permission_denied when an administrator other than the server Owner resets a profile of the Owner's account or of another admin account. 404 not_found when the profile does not belong to the account.
+     * @description Deletes one profile's override set for one page, so that profile follows the admin layout again, or the page it kept while its updates are off. Other profiles keep theirs. The reset is audited and follows the Owner rules: 403 permission_denied when an administrator other than the server Owner resets a profile of the Owner's account or of another admin account. 404 not_found when the profile does not belong to the account.
      */
     delete: operations["resetAdminUserProfileSectionOverrides"];
     options?: never;
@@ -14074,7 +14074,7 @@ export interface paths {
     /** Replace the acting profile's section overrides for one page. */
     put: operations["replaceProfileSectionOverrides"];
     post?: never;
-    /** Delete the acting profile's section overrides for one page, restoring the admin layout. */
+    /** Delete the acting profile's section overrides for one page. The page then shows the server's current rows, or the ones the profile kept while updates are off. */
     delete: operations["resetProfileSectionOverrides"];
     options?: never;
     head?: never;
@@ -42284,9 +42284,9 @@ export interface components {
       pin: string;
     };
     ProfileSectionBaseline: {
-      /** @description Opaque server-keyed tokens, bound to the acting profile, for every server section on this page in a library the profile is allowed (enabled, disabled, or fallback defaults when no stored row is enabled), sorted deterministically. Rows tied to libraries the profile isn't allowed are left out. */
+      /** @description Opaque server-keyed tokens, bound to the acting profile, for every server section on this page in a library the profile is allowed (enabled, disabled, or fallback defaults when no stored row is enabled; while updates are off, the sections of the page the profile kept), sorted deterministically. Rows tied to libraries the profile isn't allowed are left out. */
       section_tokens: string[];
-      /** @description Pre-override active server sections the acting profile's access policy permits, in display order */
+      /** @description Pre-override active server sections, or those of the page the profile kept while updates are off, that the acting profile's access policy permits, in display order */
       visible_sections: components["schemas"]["ProfileSectionBaselineRow"][];
     };
     ProfileSectionBaselineRow: {

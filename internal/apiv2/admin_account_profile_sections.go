@@ -115,7 +115,7 @@ func registerAdminProfileSections(reg *Registry) {
 
 	reset := adminProfileSectionsOperation(http.MethodDelete, "", "resetAdminUserProfileSectionOverrides",
 		"Reset a profile's section overrides.",
-		"Deletes one profile's override set for one page, so that profile follows the admin layout again. Other profiles keep theirs. The reset is audited and follows the Owner rules: 403 permission_denied when an administrator other than the server Owner resets a profile of the Owner's account or of another admin account. 404 not_found when the profile does not belong to the account.")
+		"Deletes one profile's override set for one page, so that profile follows the admin layout again, or the page it kept while its updates are off. Other profiles keep theirs. The reset is audited and follows the Owner rules: 403 permission_denied when an administrator other than the server Owner resets a profile of the Owner's account or of another admin account. 404 not_found when the profile does not belong to the account.")
 	reset.DefaultStatus = http.StatusNoContent
 	Register(reg, reset, func(ctx context.Context, in *AdminProfileSectionsInput) (*struct{}, error) {
 		page, p := reg.adminProfileSectionsPage(ctx, in.ID, in.ProfileID, in.SectionOverridesScopeInput, adminProfileSectionsAccount, true)

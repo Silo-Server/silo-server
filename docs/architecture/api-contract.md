@@ -1656,7 +1656,8 @@ server that accepts `listed_ids` from an older one that refuses the member.
 export and import. For one page (`scope`, `library_id`) it returns `section_tokens`, opaque
 tokens for the server rows on the page in libraries the acting profile is allowed: every stored
 row, enabled or disabled, and, when no stored row is enabled, the default rows the page falls
-back to as well. Libraries the profile only hid from its own browsing still count. It also
+back to as well. For a profile that turned off server updates they are the rows of the page it
+kept. Libraries the profile only hid from its own browsing still count. It also
 returns `visible_sections`, the active server rows the profile may see before its own overrides,
 each with its `token`. Rows tied to libraries the profile isn't allowed are left out of both, so
 a restricted profile learns nothing about them. A token is an HMAC of the profile, page, and
@@ -2700,8 +2701,10 @@ A profile's saved overrides of server rows and its freeze record rest on these r
 - The freeze record holds the server rows of Home and every library, also libraries the profile
   cannot open, so gaining one does not make its page look new. It is one private account setting per
   profile, left out of the generic settings reads. Access is applied on every read.
-- Every read of a page a profile sees starts at `SectionHandler.loadProfilePage`. An unreadable
-  override set or freeze record is an error, never the live page.
+- `sections.Freeze` decides whether a profile gets the frozen or the live page, for reads, the
+  layout baseline, saves and the comparison of older overrides. Reads of a page with the profile's
+  changes start at `SectionHandler.loadProfilePage`. An unreadable override set or freeze record is
+  an error, never the live page.
 - The mode, the comparison and the write share one user-store transaction under the account's
   section lock.
 - A row that only a freeze or a lock still holds keeps its content: the scheduled trending and

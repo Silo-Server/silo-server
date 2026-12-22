@@ -104,8 +104,8 @@ func exportSectionOverrides(ctx context.Context, tx pgx.Tx, owner userdata.Owner
 }
 
 // Bounds on imported section overrides. The editor saves one page's
-// overrides per request, under the API's request body cap, so a page's
-// stored value is never larger; a page has a few dozen sections.
+// overrides per request, under the API's request body cap; a page has a few
+// dozen sections.
 const (
 	maxOverridesPerPage = 200
 	maxOverrides        = 5000

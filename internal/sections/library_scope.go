@@ -31,9 +31,8 @@ func ValidateLibraryChoice(t SectionType, config json.RawMessage) error {
 
 // EffectiveOverrideConfig is the config an admin row runs with under a
 // profile's override config. An override holding only a library choice is laid
-// over the admin config, so the row keeps following the administrator's other
-// settings; any other override config replaces the admin config whole, and an
-// absent one leaves it.
+// over the config of base, for a locked row the copy it was locked with; any
+// other override config replaces that config whole, and an absent one leaves it.
 func EffectiveOverrideConfig(base *PageSection, override json.RawMessage) json.RawMessage {
 	admin := pageConfig(base.Scope, base.Config)
 	if trimmed := bytes.TrimSpace(override); len(trimmed) == 0 || string(trimmed) == jsonNullLiteral {

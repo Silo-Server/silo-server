@@ -16,11 +16,11 @@ type serverPagesReader interface {
 	ReadServerPages(context.Context) (*ServerPages, error)
 }
 
-// SectionDemandLister finds the effective configs of every enabled section of
-// a type, from server sections and profile overrides, so background refreshers
-// (trending snapshots, seasonal lists) know what to fetch. It deliberately
-// reads current state on every scheduled run so missed save-time refreshes
-// recover without a separate demand index.
+// SectionDemandLister finds the effective configs of every section of a type
+// that a page shows, from server sections and what profiles changed, locked or
+// froze, so background refreshers (trending snapshots, seasonal lists) know
+// what to fetch. It deliberately reads current state on every scheduled run so
+// missed save-time refreshes recover without a separate demand index.
 type SectionDemandLister struct {
 	server serverPagesReader
 	users  userstore.UserLister
