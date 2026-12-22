@@ -432,7 +432,8 @@ func (r *room) report(ctx context.Context, tx pgx.Tx, a Actor, d *device, req Sy
 	// outgoing identity until the transaction that acknowledges the stop.
 	for _, op := range r.Operations {
 		if cmd, ok := op.Commands[d.ID]; ok {
-			if (cmd.Action == commandYield || cmd.Action == commandStop) && req.SessionID == "" {
+			// It can also pause on its way out. The others would follow that.
+			if (cmd.Action == commandYield || cmd.Action == commandStop) && (req.SessionID == "" || req.SessionID == cmd.SessionID) {
 				return nil
 			}
 			if (cmd.Action == commandStart || cmd.Action == commandRestore) && req.SessionID != "" {

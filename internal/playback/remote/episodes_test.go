@@ -637,3 +637,21 @@ func TestPositionHoldsWhenItWasReadDB(t *testing.T) {
 		}
 	}
 }
+
+// A player pauses on its way out. That is not the viewer pausing the group.
+func TestLeavingScreenDoesNotPauseTheOthersDB(t *testing.T) {
+	f, lead, bed := groupOfTwo(t)
+	bed.ask(actionRemove, lead)
+	if !lead.self().Leader {
+		t.Fatal("the screen that leaves has to lead")
+	}
+	lead.keep(f.api.Sync(t.Context(), lead.Actor, SyncRequest{Name: lead.name, Platform: platformTVOS, SessionID: lead.session, ContentID: f.episodes[0], Position: 101, Paused: true}))
+	if self := lead.self(); self.Paused {
+		t.Fatalf("followers would pause: %+v", self)
+	}
+	lead.obey(commandStop)
+	bed.report(101)
+	if bed.self().Paused {
+		t.Fatal("the remaining screen is paused")
+	}
+}

@@ -1726,6 +1726,7 @@
 ./internal/playback/remote TestScreenRemovedWhileLoadingStopsDB
 ./internal/playback/remote TestStopEverywhereReachesARestartedPlayerDB
 ./internal/playback/remote TestPositionHoldsWhenItWasReadDB
+./internal/playback/remote TestLeavingScreenDoesNotPauseTheOthersDB
 ./internal/playback/remote TestSourceChangesVersionBeforeATVAnswersDB
 ./internal/playback/remote TestSecondEpisodeOfAFileCanMoveDB
 ./internal/playback/remote TestMoveRecoversWithoutAnAnswerDB

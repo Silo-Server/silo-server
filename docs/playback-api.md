@@ -187,6 +187,9 @@ gets a 404. Sync and follow the snapshot.
 A screen that has not answered its `stop` does not hold up shared controls or
 Stop Everywhere for the others.
 
+Once a screen has a `yield` or `stop`, its reports for that session no longer
+change the snapshot, so a pause on the way out does not reach the others.
+
 A group holds 16 screens, including those still joining.
 
 An `add` completes when at least one screen starts. `skipped` names the
