@@ -324,9 +324,13 @@ func validateSectionScope(scope string, libraryID *int) (string, bool) {
 
 // collectionCleanupDelay is how long after a row is deleted its collection is
 // checked and deleted. A profile that was freezing its pages or locking the row
-// at that moment read the row before it went and stores it within that time:
-// the wait is longer than the HTTP server's write timeout of two minutes.
+// at that moment read the row before it went and stores it within that time or
+// not at all (sectionWriteLimit).
 const collectionCleanupDelay = 3 * time.Minute
+
+// sectionWriteLimit bounds a profile's write from reading the server's rows to
+// its commit, any wait for the account's lock included.
+const sectionWriteLimit = time.Minute
 
 const collectionCleanupTimeout = 2 * time.Minute
 
@@ -858,6 +862,8 @@ func (h *SectionHandler) saveProfileOverrides(ctx context.Context, q SectionOver
 		return apiError(http.StatusInternalServerError, "internal_error", "Failed to access user store")
 	}
 	save.libraryID = pageLibrary(q)
+	ctx, cancel := context.WithTimeout(ctx, sectionWriteLimit)
+	defer cancel()
 	if save.live, err = h.livePage(ctx, q.Scope, save.libraryID); err != nil {
 		return err
 	}
@@ -925,28 +931,25 @@ func (h *SectionHandler) resetProfileOverrides(ctx context.Context, q SectionOve
 	if err != nil {
 		return apiError(http.StatusInternalServerError, "internal_error", "Failed to access user store")
 	}
-	save := h.resetRefreshes(ctx, q)
-	if err := store.ResetSectionOverrides(ctx, q.ProfileID, q.Scope, q.LibraryID); err != nil {
+	// The lists the page's locked rows show once it is reset are fetched. A page
+	// that cannot be read is still reset, and leaves them to the scheduled refresh.
+	save := &sectionSave{q: q, libraryID: pageLibrary(q)}
+	live, liveErr := h.livePage(ctx, q.Scope, save.libraryID)
+	err = store.UpdateSectionOverrides(ctx, q.ProfileID, q.Scope, q.LibraryID, func(saved userstore.SectionPage) ([]userstore.SectionOverride, error) {
+		page, err := selectServerPage(ctx, saved.Freeze, q.Scope, save.libraryID, func() (sections.SelectedPage, error) { return live, liveErr })
+		if err == nil {
+			save.collectRefreshes(page, saved.Overrides, nil, nil)
+		}
+		return nil, nil
+	})
+	if err != nil {
+		err = store.ResetSectionOverrides(ctx, q.ProfileID, q.Scope, q.LibraryID)
+	}
+	if err != nil {
 		return apiError(http.StatusInternalServerError, "internal_error", "Failed to reset overrides")
 	}
 	h.refreshSavedLists(ctx, save)
 	return nil
-}
-
-// resetRefreshes notes the lists the page's locked rows show once it is reset.
-// A page that cannot be read is still reset; its lists then wait for the
-// scheduled refresh.
-func (h *SectionHandler) resetRefreshes(ctx context.Context, q SectionOverridesQuery) *sectionSave {
-	save := &sectionSave{q: q, libraryID: pageLibrary(q)}
-	saved, err := h.readSavedPage(ctx, q.UserID, q.ProfileID, q.Scope, save.libraryID)
-	if err != nil {
-		return save
-	}
-	page, err := selectServerPage(ctx, saved.Freeze, q.Scope, save.libraryID, func() (sections.SelectedPage, error) { return h.livePage(ctx, q.Scope, save.libraryID) })
-	if err == nil {
-		save.collectRefreshes(page, saved.Overrides, nil, nil)
-	}
-	return save
 }
 
 // ResolveProfileSectionSettings merges the admin sections of one page with

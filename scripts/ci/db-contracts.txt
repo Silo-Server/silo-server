@@ -2685,6 +2685,8 @@
 ./internal/api/handlers TestServerVersionFollowsAccessDB
 ./internal/api/handlers TestUnlockRefreshesTheServersListDB
 ./internal/api/handlers TestTurningUpdatesOffAgainChangesNothingDB
+./internal/api/handlers TestResetFetchesTheListOfThePageItResetsDB
+./internal/api/handlers TestSectionWritesEndBeforeTheCollectionCleanupDB
 ./internal/api/handlers TestManagedCollectionOutlivesItsFrozenRowDB
 ./internal/api/handlers TestWidenedRowFollowsItsServerLibraryDB
 ./internal/api/handlers TestProfileResetKeepsFrozenPagesDB

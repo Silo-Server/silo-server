@@ -577,6 +577,93 @@ func TestUnlockRefreshesTheServersListDB(t *testing.T) {
 	}
 }
 
+// beforeWriteStores calls a hook with the context of each section write, before
+// the write takes the account's lock.
+type beforeWriteStores struct {
+	userstore.UserStoreProvider
+	hook func(context.Context)
+}
+
+type beforeWriteStore struct {
+	userstore.UserStore
+	hook func(context.Context)
+}
+
+func (p beforeWriteStores) ForUser(ctx context.Context, userID int) (userstore.UserStore, error) {
+	store, err := p.UserStoreProvider.ForUser(ctx, userID)
+	return beforeWriteStore{store, p.hook}, err
+}
+
+func (s beforeWriteStore) UpdateSectionOverrides(ctx context.Context, profileID, scope, libraryID string, update func(userstore.SectionPage) ([]userstore.SectionOverride, error)) error {
+	s.hook(ctx)
+	return s.UserStore.UpdateSectionOverrides(ctx, profileID, scope, libraryID, update)
+}
+
+func (s beforeWriteStore) ResetSectionOverrides(ctx context.Context, profileID, scope, libraryID string) error {
+	s.hook(ctx)
+	return s.UserStore.ResetSectionOverrides(ctx, profileID, scope, libraryID)
+}
+
+func (s beforeWriteStore) UpdateSectionFreeze(ctx context.Context, profileID string, update func(string) (string, error)) error {
+	s.hook(ctx)
+	return s.UserStore.UpdateSectionFreeze(ctx, profileID, update)
+}
+
+// Another device turns updates back on just before a reset is stored. The page
+// is live by then, so the reset fetches the live row's list.
+func TestResetFetchesTheListOfThePageItResetsDB(t *testing.T) {
+	f := newSectionUpdatesFixture(t)
+	row := f.admin(t, "Trending", 1, 0)
+	window := func(value string) {
+		f.edit(t, row, func(r *sections.PageSection) {
+			r.SectionType, r.Config = sections.SectionTrendingDiscover, json.RawMessage(`{"source":"tmdb","window":"`+value+`"}`)
+		})
+	}
+	window("day")
+	f.save(t, 0, []string{row.ID}, SectionOverrideWrite{SectionID: row.ID, Title: "Mine"})
+	f.toggle(t, false)
+	window("week")
+
+	sent := make(sentConfigs, 8)
+	f.handler.TrendingRefresher = sent
+	stores := f.handler.StoreProvider
+	f.handler.StoreProvider = beforeWriteStores{stores, func(context.Context) {
+		f.handler.StoreProvider = stores
+		f.toggle(t, true)
+	}}
+	ctx, _ := f.context(t)
+	if err := f.handler.ResetProfileOverrides(ctx, f.query(0)); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case config := <-sent:
+		if !strings.Contains(config, "week") {
+			t.Errorf("fetched %s, want the live row's list", config)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("the list the row now shows was not fetched")
+	}
+}
+
+// A write that read a row before it was deleted ends before the row's
+// collection is cleaned up, however long it waits for the account's lock.
+func TestSectionWritesEndBeforeTheCollectionCleanupDB(t *testing.T) {
+	f := newSectionUpdatesFixture(t)
+	row := f.admin(t, "Row", 1, 0)
+	writes := 0
+	f.handler.StoreProvider = beforeWriteStores{f.handler.StoreProvider, func(ctx context.Context) {
+		writes++
+		if deadline, ok := ctx.Deadline(); !ok || time.Until(deadline) >= collectionCleanupDelay {
+			t.Errorf("write %d may end after the cleanup", writes)
+		}
+	}}
+	f.save(t, 0, []string{row.ID}, SectionOverrideWrite{SectionID: row.ID, Title: "Mine"})
+	f.toggle(t, false)
+	if writes != 2 {
+		t.Errorf("%d writes, want a save and a switch", writes)
+	}
+}
+
 // Turning updates off again changes nothing, also once the server's pages have
 // outgrown what can be kept.
 func TestTurningUpdatesOffAgainChangesNothingDB(t *testing.T) {

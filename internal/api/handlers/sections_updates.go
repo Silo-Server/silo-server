@@ -236,6 +236,8 @@ func (h *SectionHandler) SetSectionUpdates(ctx context.Context, userID int, prof
 	if err != nil {
 		return err
 	}
+	ctx, cancel := context.WithTimeout(ctx, sectionWriteLimit)
+	defer cancel()
 	var record string
 	if !enabled {
 		// Pages that can no longer be read or kept must not fail a profile that
