@@ -179,7 +179,7 @@ func TestUnchangedBooksDoNotQueryLiteraryWorks(t *testing.T) {
 			var skipped int64
 			var err error
 			if kind == "ebooks" {
-				err = s.reconcileEbookFile(ctx, folder, paths[0], &skipped, newEbookGroupLocks())
+				err = s.reconcileEbookFileWithSkipState(ctx, folder, paths[0], &skipped, nil, newEbookGroupLocks(), nil)
 			} else {
 				_, err = s.reconcileAudiobookFolder(ctx, folder, paths[0], nil, nil, time.Time{}, false, &skipped, nil, nil)
 			}

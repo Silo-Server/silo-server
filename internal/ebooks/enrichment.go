@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -1039,48 +1038,6 @@ func (e *Enricher) autoLinkLiteraryWork(ctx context.Context, contentID string) {
 	}
 }
 
-func (e *Enricher) cacheRemotePoster(ctx context.Context, contentID string, result *metadata.MetadataResult) {
-	if e == nil || result == nil || result.PosterPath == "" {
-		return
-	}
-	if !strings.HasPrefix(result.PosterPath, "http://") && !strings.HasPrefix(result.PosterPath, "https://") {
-		return
-	}
-	if isNilImageCacher(e.imageCacher) {
-		return
-	}
-
-	cached, err := e.imageCacher.CacheImage(ctx, metadata.CacheImageRequest{
-		SourceURL:   result.PosterPath,
-		ProviderID:  ebookMetadataImageProviderID,
-		ContentType: "ebooks",
-		ContentID:   contentID,
-		ImageType:   metadata.ImagePoster,
-	})
-	if err != nil {
-		slog.WarnContext(ctx, "ebook enrichment: poster cache failed, keeping provider URL", "component", "ebooks",
-			"content_id", contentID,
-			"url", result.PosterPath,
-			"error", err,
-		)
-		return
-	}
-	if cached == nil {
-		slog.WarnContext(ctx, "ebook enrichment: poster cache returned no result, keeping provider URL", "component", "ebooks",
-			"content_id", contentID,
-			"url", result.PosterPath,
-		)
-		return
-	}
-
-	if storedPath := metadata.CachedImageOriginalPath(cached); storedPath != "" {
-		result.PosterPath = storedPath
-	}
-	if cached.Thumbhash != "" {
-		result.PosterThumbhash = cached.Thumbhash
-	}
-}
-
 func (e *Enricher) enqueueRemoteArtwork(ctx context.Context, contentID string, result *metadata.MetadataResult) {
 	if e == nil || e.imageCacheJobs == nil || result == nil || contentID == "" {
 		return
@@ -1120,19 +1077,6 @@ func (e *Enricher) enqueueRemoteArtwork(ctx context.Context, contentID string, r
 
 func isRemoteHTTPImage(path string) bool {
 	return strings.HasPrefix(path, "http://") || strings.HasPrefix(path, "https://")
-}
-
-func isNilImageCacher(cacher metadata.ImageCacher) bool {
-	if cacher == nil {
-		return true
-	}
-	value := reflect.ValueOf(cacher)
-	switch value.Kind() {
-	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Ptr, reflect.Slice:
-		return value.IsNil()
-	default:
-		return false
-	}
 }
 
 // ebookMetadataUpdate builds the update for the fields the provider returned.

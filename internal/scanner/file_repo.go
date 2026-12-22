@@ -2420,26 +2420,6 @@ func (r *FileRepository) GetByPath(ctx context.Context, path string) (*models.Me
 	return scanMediaFile(r.pool.QueryRow(ctx, query, path))
 }
 
-// IsActivePath reports whether path is the exact logical path of a media file
-// that is still active in the catalog. Scanner paths are authoritative here:
-// they deliberately preserve readable symlinks instead of replacing them with
-// their physical targets.
-func (r *FileRepository) IsActivePath(ctx context.Context, path string) (bool, error) {
-	var active bool
-	err := r.pool.QueryRow(ctx, `
-		SELECT EXISTS (
-			SELECT 1
-			FROM media_files
-			WHERE file_path = $1
-			  AND missing_since IS NULL
-		)
-	`, path).Scan(&active)
-	if err != nil {
-		return false, fmt.Errorf("checking active media file path: %w", err)
-	}
-	return active, nil
-}
-
 // IsActiveFile reports whether media file id is still active in the catalog
 // at exactly path. Scanner paths are authoritative here, as for IsActivePath.
 // The core checks a transcode node's source grant with it: a node may open a
@@ -2491,34 +2471,6 @@ func (r *FileRepository) ActiveFileIDs(ctx context.Context, ids []int, paths []s
 		return nil, fmt.Errorf("iterating active media file ids: %w", err)
 	}
 	return out, nil
-}
-
-// GetByHash retrieves a media file by its file hash.
-func (r *FileRepository) GetByHash(ctx context.Context, hash string) (*models.MediaFile, error) {
-	query := `SELECT ` + fileColumns + ` FROM media_files WHERE file_hash = $1 LIMIT 1`
-	return scanMediaFile(r.pool.QueryRow(ctx, query, hash))
-}
-
-// GetUnmatched returns media files where content_id is absent and the file
-// is still present on disk (missing_since IS NULL). Results are capped at
-// limit. Files are ordered so never-attempted files are processed first,
-// then by ascending ID for deterministic batching.
-func (r *FileRepository) GetUnmatched(ctx context.Context, limit int) ([]*models.MediaFile, error) {
-	query := `SELECT ` + mfFileColumns + ` FROM media_files mf
-		JOIN media_folders folders ON folders.id = mf.media_folder_id
-		WHERE (mf.content_id IS NULL OR mf.content_id = '') AND mf.extra_id IS NULL
-		  AND mf.missing_since IS NULL
-		  AND mf.match_suppressed_at IS NULL
-		  AND folders.enabled = true
-		ORDER BY mf.match_attempted_at ASC NULLS FIRST, mf.id ASC
-		LIMIT $1`
-	rows, err := r.pool.Query(ctx, query, limit)
-	if err != nil {
-		return nil, fmt.Errorf("querying unmatched files: %w", err)
-	}
-	defer rows.Close()
-
-	return scanMediaFiles(rows)
 }
 
 // ClaimUnmatched atomically selects a batch of unmatched files and stamps the
@@ -2691,14 +2643,6 @@ func (r *FileRepository) ClaimUnmatchedMixed(ctx context.Context, limit int) ([]
 	defer rows.Close()
 
 	return scanMediaFiles(rows)
-}
-
-// MarkMatchAttempted records that the match worker processed a file.
-func (r *FileRepository) MarkMatchAttempted(ctx context.Context, fileID int) error {
-	_, err := r.pool.Exec(ctx,
-		"UPDATE media_files SET match_attempted_at = NOW() WHERE id = $1",
-		fileID)
-	return err
 }
 
 // IsMatchSuppressed reports whether a raw unmatched file has been cancelled
@@ -2910,32 +2854,6 @@ func normalizeRawMatchBacklogMode(mode RawMatchBacklogMode) RawMatchBacklogMode 
 	default:
 		return RawMatchBacklogGeneric
 	}
-}
-
-// GetUnmatchedByFolderAndPathPrefix returns unmatched files for a single media
-// folder restricted to a subtree path.
-func (r *FileRepository) GetUnmatchedByFolderAndPathPrefix(ctx context.Context, folderID int, pathPrefix string, limit int) ([]*models.MediaFile, error) {
-	query := `SELECT ` + mfFileColumns + ` FROM media_files mf
-		JOIN media_folders folders ON folders.id = mf.media_folder_id
-		WHERE mf.media_folder_id = $1
-		  AND (mf.content_id IS NULL OR mf.content_id = '') AND mf.extra_id IS NULL
-		  AND mf.missing_since IS NULL
-		  AND mf.match_suppressed_at IS NULL
-		  AND folders.enabled = true
-		  AND (mf.file_path = $2 OR mf.file_path LIKE $3 ESCAPE '\')
-		ORDER BY mf.id ASC`
-	args := []any{folderID, pathPrefix, pathPrefixLike(pathPrefix)}
-	if limit > 0 {
-		query += ` LIMIT $4`
-		args = append(args, limit)
-	}
-	rows, err := r.pool.Query(ctx, query, args...)
-	if err != nil {
-		return nil, fmt.Errorf("querying unmatched files by path prefix: %w", err)
-	}
-	defer rows.Close()
-
-	return scanMediaFiles(rows)
 }
 
 // ClaimUnmatchedByFolderAndPathPrefix atomically claims unmatched files in a
@@ -3525,18 +3443,6 @@ func (r *FileRepository) deleteOutsideRoots(ctx context.Context, folderID int, i
 	return deleted, nil
 }
 
-// GetByFolder returns all media files belonging to the specified folder.
-func (r *FileRepository) GetByFolder(ctx context.Context, folderID int) ([]*models.MediaFile, error) {
-	query := `SELECT ` + fileColumns + ` FROM media_files WHERE media_folder_id = $1 ORDER BY file_path ASC`
-	rows, err := r.pool.Query(ctx, query, folderID)
-	if err != nil {
-		return nil, fmt.Errorf("querying files by folder: %w", err)
-	}
-	defer rows.Close()
-
-	return scanMediaFiles(rows)
-}
-
 // GetByFolderAndPathPrefix returns all files for a folder that live under a
 // subtree path.
 func (r *FileRepository) GetByFolderAndPathPrefix(ctx context.Context, folderID int, pathPrefix string) ([]*models.MediaFile, error) {
@@ -4016,38 +3922,6 @@ func (r *FileRepository) unwrittenFileError(ctx context.Context, fileID int) err
 	return ErrFileMoved
 }
 
-// ReplaceContentID reassigns all files linked to one content item to another.
-func (r *FileRepository) ReplaceContentID(ctx context.Context, oldContentID, newContentID string) (int, error) {
-	tag, err := r.pool.Exec(ctx, `
-		UPDATE media_files
-		SET content_id = $1, updated_at = NOW()
-		WHERE content_id = $2
-	`, newContentID, oldContentID)
-	if err != nil {
-		return 0, fmt.Errorf("replacing content_id on files: %w", err)
-	}
-	return int(tag.RowsAffected()), nil
-}
-
-// UpdateContentIDByPathPrefix sets content_id on all present (non-missing)
-// media files in a folder whose path starts with the given prefix. It returns
-// the number of rows affected. This is used by the backfill script to bulk-link
-// files under a canonical root to their owning content item.
-func (r *FileRepository) UpdateContentIDByPathPrefix(ctx context.Context, folderID int, pathPrefix, contentID string) (int, error) {
-	tag, err := r.pool.Exec(ctx, `
-		UPDATE media_files
-		SET content_id = $1, updated_at = NOW()
-		WHERE media_folder_id = $2
-		  AND missing_since IS NULL
-		  AND (content_id IS NULL OR content_id = '') AND extra_id IS NULL
-		  AND (file_path = $3 OR file_path LIKE $4 ESCAPE '\')
-	`, contentID, folderID, pathPrefix, pathPrefixLike(pathPrefix))
-	if err != nil {
-		return 0, fmt.Errorf("updating content_id by path prefix: %w", err)
-	}
-	return int(tag.RowsAffected()), nil
-}
-
 // UpdateContentIDByObservedRootPath assigns one content item to all present
 // files under the same observed root path in a media folder. Files an admin
 // split pinned with a file-scope identity override keep their item. It returns
@@ -4084,14 +3958,6 @@ func (r *FileRepository) UpdateContentIDByObservedRootPath(ctx context.Context, 
 		return 0, nil, fmt.Errorf("updating content_id by observed root path: %w", err)
 	}
 	return updated, replaced, nil
-}
-
-// ClearContentID removes any matched media item linkage from a file row.
-func (r *FileRepository) ClearContentID(ctx context.Context, fileID int) error {
-	_, err := r.pool.Exec(ctx,
-		"UPDATE media_files SET content_id = NULL, updated_at = NOW() WHERE id = $1",
-		fileID)
-	return err
 }
 
 // ClearContentLinksByPathPrefix removes content and episode link fields for
@@ -4467,44 +4333,6 @@ func (r *FileRepository) findContentIDByObservedRootPath(ctx context.Context, fo
 			return "", nil
 		}
 		return "", fmt.Errorf("querying content_id by observed root path: %w", err)
-	}
-	return contentID, nil
-}
-
-// FindContentIDByGroupKey finds an existing linked content item for files in
-// the same logical content group within a media folder.
-func (r *FileRepository) FindContentIDByGroupKey(
-	ctx context.Context,
-	folderID int,
-	groupKeyVersion int,
-	contentGroupKey string,
-	preferredType string,
-) (string, error) {
-	query := `SELECT mf.content_id
-		FROM media_files mf
-		JOIN media_items mi ON mi.content_id = mf.content_id
-		WHERE mf.media_folder_id = $1
-		  AND mf.group_key_version = $2
-		  AND mf.content_group_key = $3
-		  AND mf.content_id IS NOT NULL
-		  AND mf.missing_since IS NULL
-		ORDER BY `
-
-	args := []any{folderID, groupKeyVersion, contentGroupKey}
-	if preferredType != "" {
-		query += `CASE WHEN mi.type = $4 THEN 0 ELSE 1 END, `
-		args = append(args, preferredType)
-	}
-	query += `CASE WHEN lower(trim(mi.status)) = 'matched' THEN 0 ELSE 1 END,
-		mf.id ASC LIMIT 1`
-
-	var contentID string
-	err := r.pool.QueryRow(ctx, query, args...).Scan(&contentID)
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return "", nil
-		}
-		return "", fmt.Errorf("querying content_id by group key: %w", err)
 	}
 	return contentID, nil
 }

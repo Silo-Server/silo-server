@@ -267,7 +267,7 @@ func TestEbookMoveRechecksCandidatesAfterProbeDB(t *testing.T) {
 		// the probe. The original row's path and version stay the same.
 		_, updateErr = pool.Exec(ctx, `UPDATE media_files SET content_group_key = $1 WHERE file_path = $2`, key, rivalPath)
 	})
-	if err := s.reconcileEbookFile(ctx, c.folder, newPath, new(int64), groups); err != nil {
+	if err := s.reconcileEbookFileWithSkipState(ctx, c.folder, newPath, new(int64), nil, groups, nil); err != nil {
 		t.Fatal(err)
 	}
 	if !ran || held || updateErr != nil {
@@ -312,7 +312,7 @@ func TestEbookMoveIgnoresVersionChangesOnPresentCopyDB(t *testing.T) {
 	}
 	t.Cleanup(hookedPool.Close)
 	s := NewScanner(NewFileRepository(hookedPool), "ffprobe", nil, 2, false, time.Hour)
-	if err := s.reconcileEbookFile(ctx, c.folder, newPath, new(int64), newEbookGroupLocks()); err != nil {
+	if err := s.reconcileEbookFileWithSkipState(ctx, c.folder, newPath, new(int64), nil, newEbookGroupLocks(), nil); err != nil {
 		t.Fatal(err)
 	}
 	if updateErr != nil || reads != 2 {
@@ -339,7 +339,7 @@ func TestEbookMoveWithNilGroupLocksDB(t *testing.T) {
 	if err := os.Rename(c.book, newPath); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.scanner.reconcileEbookFile(t.Context(), c.folder, newPath, new(int64), nil); err != nil {
+	if err := c.scanner.reconcileEbookFileWithSkipState(t.Context(), c.folder, newPath, new(int64), nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if n := c.count(t, `SELECT count(*) FROM media_files WHERE id = $1 AND file_path = $2`, fileID, newPath); n != 1 {

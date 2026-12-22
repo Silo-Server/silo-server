@@ -892,42 +892,6 @@ func (r *SeriesRootMatchQueueRepository) ListByFolder(ctx context.Context, folde
 	return out, total, nil
 }
 
-func (r *SeriesRootMatchQueueRepository) CountByFolder(ctx context.Context, folderID int) (int, error) {
-	if err := r.requireConfigured(); err != nil {
-		return 0, err
-	}
-	if err := requirePositiveSeriesQueueID("folder id", folderID); err != nil {
-		return 0, err
-	}
-	var total int
-	if err := r.pool.QueryRow(ctx, `
-		SELECT COUNT(*) FROM series_root_match_queue WHERE media_folder_id = $1
-	`, folderID).Scan(&total); err != nil {
-		return 0, fmt.Errorf("counting series root queue rows: %w", err)
-	}
-	return total, nil
-}
-
-func (r *SeriesRootMatchQueueRepository) CountStatesByFolder(ctx context.Context, folderID int) (int, int, error) {
-	if err := r.requireConfigured(); err != nil {
-		return 0, 0, err
-	}
-	if err := requirePositiveSeriesQueueID("folder id", folderID); err != nil {
-		return 0, 0, err
-	}
-	var pending, parked int
-	if err := r.pool.QueryRow(ctx, `
-		SELECT
-			COUNT(*) FILTER (WHERE state = 'pending'),
-			COUNT(*) FILTER (WHERE state = 'parked')
-		FROM series_root_match_queue
-		WHERE media_folder_id = $1
-	`, folderID).Scan(&pending, &parked); err != nil {
-		return 0, 0, fmt.Errorf("counting series queue states: %w", err)
-	}
-	return pending, parked, nil
-}
-
 // CountStatesByFolders returns queue aggregates for every requested library in
 // one query. Libraries without rows are omitted from the result map.
 func (r *SeriesRootMatchQueueRepository) CountStatesByFolders(ctx context.Context, folderIDs []int) (map[int]MatchQueueStateCounts, error) {
@@ -963,17 +927,6 @@ func (r *SeriesRootMatchQueueRepository) CountStatesByFolders(ctx context.Contex
 		return nil, fmt.Errorf("iterating series queue state counts: %w", err)
 	}
 	return counts, nil
-}
-
-func (r *SeriesRootMatchQueueRepository) CountByFolderAndState(ctx context.Context, folderID int, state string) (int, error) {
-	if err := r.requireConfigured(); err != nil {
-		return 0, err
-	}
-	var total int
-	if err := r.pool.QueryRow(ctx, `SELECT COUNT(*) FROM series_root_match_queue WHERE media_folder_id = $1 AND state = $2`, folderID, state).Scan(&total); err != nil {
-		return 0, fmt.Errorf("counting series root queue state: %w", err)
-	}
-	return total, nil
 }
 
 func scanSeriesRootJobs(rows pgx.Rows) ([]models.SeriesRootMatchJob, error) {

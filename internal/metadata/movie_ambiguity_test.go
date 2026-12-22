@@ -17,9 +17,8 @@ type movieAliasProvider struct {
 	queries []SearchQuery
 }
 
-func (p *movieAliasProvider) Slug() string       { return p.slug }
-func (p *movieAliasProvider) Name() string       { return p.slug }
-func (p *movieAliasProvider) ForTypes() []string { return []string{"movie"} }
+func (p *movieAliasProvider) Slug() string { return p.slug }
+func (p *movieAliasProvider) Name() string { return p.slug }
 func (p *movieAliasProvider) Search(_ context.Context, query SearchQuery) ([]SearchResult, error) {
 	p.queries = append(p.queries, query)
 	return p.results[query.Title], p.err

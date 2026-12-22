@@ -816,42 +816,6 @@ func (r *MovieMatchQueueRepository) ListByFolder(ctx context.Context, folderID i
 	return out, total, nil
 }
 
-func (r *MovieMatchQueueRepository) CountByFolder(ctx context.Context, folderID int) (int, error) {
-	if err := r.requireConfigured(); err != nil {
-		return 0, err
-	}
-	if err := requirePositiveMovieQueueID("folder id", folderID); err != nil {
-		return 0, err
-	}
-	var total int
-	if err := r.pool.QueryRow(ctx, `
-		SELECT COUNT(*) FROM movie_match_queue WHERE media_folder_id = $1
-	`, folderID).Scan(&total); err != nil {
-		return 0, fmt.Errorf("counting movie queue rows: %w", err)
-	}
-	return total, nil
-}
-
-func (r *MovieMatchQueueRepository) CountStatesByFolder(ctx context.Context, folderID int) (int, int, error) {
-	if err := r.requireConfigured(); err != nil {
-		return 0, 0, err
-	}
-	if err := requirePositiveMovieQueueID("folder id", folderID); err != nil {
-		return 0, 0, err
-	}
-	var pending, parked int
-	if err := r.pool.QueryRow(ctx, `
-		SELECT
-			COUNT(*) FILTER (WHERE state = 'pending'),
-			COUNT(*) FILTER (WHERE state = 'parked')
-		FROM movie_match_queue
-		WHERE media_folder_id = $1
-	`, folderID).Scan(&pending, &parked); err != nil {
-		return 0, 0, fmt.Errorf("counting movie queue states: %w", err)
-	}
-	return pending, parked, nil
-}
-
 // CountStatesByFolders returns queue aggregates for every requested library in
 // one query. Libraries without rows are omitted from the result map.
 func (r *MovieMatchQueueRepository) CountStatesByFolders(ctx context.Context, folderIDs []int) (map[int]MatchQueueStateCounts, error) {
@@ -887,17 +851,6 @@ func (r *MovieMatchQueueRepository) CountStatesByFolders(ctx context.Context, fo
 		return nil, fmt.Errorf("iterating movie queue state counts: %w", err)
 	}
 	return counts, nil
-}
-
-func (r *MovieMatchQueueRepository) CountByFolderAndState(ctx context.Context, folderID int, state string) (int, error) {
-	if err := r.requireConfigured(); err != nil {
-		return 0, err
-	}
-	var total int
-	if err := r.pool.QueryRow(ctx, `SELECT COUNT(*) FROM movie_match_queue WHERE media_folder_id = $1 AND state = $2`, folderID, state).Scan(&total); err != nil {
-		return 0, fmt.Errorf("counting movie queue state: %w", err)
-	}
-	return total, nil
 }
 
 func (r *MovieMatchQueueRepository) loadFilesByIDs(ctx context.Context, ids []int, leaseToken string) ([]*models.MediaFile, error) {
