@@ -207,6 +207,18 @@ Until a screen answers a shared control, the snapshot shows it where the
 control puts it. A follower that acts first must not be corrected to what
 the leader did before.
 
+Between two reports the server moves a screen that is not paused on as if it
+played. It cannot see that a leader still loads after a seek, so clients keep
+to these rules to start together. Two reports agree if their positions, each
+minus the time it was read, are within 50 ms.
+
+- A leader that loads, with or without a picture, reports its real position
+  at least every 500 ms. It never sends two different reports that agree
+  within 200 ms, and repeats the first one instead.
+- A follower takes a leader for playing once two different reports agree that
+  are at least 200 ms apart, or after one second without a new one. The
+  position the server planned for the control does not count as a report.
+
 If the destination of a move goes away before it takes the stream, the
 source gets a `restore`. A destination that took the stream may still be
 playing, so the server never starts a second copy.
