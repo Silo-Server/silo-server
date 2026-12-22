@@ -346,7 +346,8 @@ off: nothing else would report that watch, so it is sent however old, and once
 any newer play of the title has ended. The provider files it when it arrives.
 
 Any other plugin provider may show live sessions and drop one only on its stop,
-so it gets a stop for every ended session, however old. The event's
+so it gets a stop for every ended session, however old, except a Jellyfin
+client's staged stop that was dropped after its hour. The event's
 `occurred_at` is when the play ended. The sweep keeps that time as the session's
 `updated_at` before it sends, because the lifecycle row is pruned after a day,
 and a failed attempt does not change it. When the title was started again on the

@@ -1390,6 +1390,7 @@
 ./internal/watchsync TestScrobbleSweepKeepsThePlaysDateDB
 ./internal/watchsync TestScrobbleSweepWaitsForANewerPlayDB
 ./internal/watchsync TestScrobbleSweepRunsOnOneServerDB
+./internal/watchsync TestScrobbleSweepKeepsAPartyPlaysDateDB
 ./internal/watchsync TestScrobbleSweepDeliversAFinishedPlayDB
 ./internal/watchsync TestScrobbleSweepSkipsAPlayRepeatedMeanwhileDB
 

@@ -53,6 +53,9 @@ type scrobbleSweepStore interface {
 	// leaves updated_at, the play's end, alone, so a later attempt still dates
 	// the event to the play.
 	recordSweptScrobble(ctx context.Context, session ScrobbleSession, action, lastError string, stopSentAt *time.Time) error
+	// dateConfirmedScrobble puts the play's end back as session's updated_at
+	// after a confirmed delivery used it as its lease.
+	dateConfirmedScrobble(ctx context.Context, session ScrobbleSession) error
 }
 
 func (r *PostgresRepository) withScrobbleSweepLock(ctx context.Context, fn func(context.Context) error) error {
@@ -60,50 +63,60 @@ func (r *PostgresRepository) withScrobbleSweepLock(ctx context.Context, fn func(
 	return err
 }
 
+// lifecycleIDSQL is scrobble session alias's key in playback_session_lifecycle.
+// It casts the text side, because casting the lifecycle's UUID would hide its
+// primary key from the planner.
+func lifecycleIDSQL(alias string) string {
+	return `CASE WHEN ` + alias + `.playback_session_id ~ '^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$'
+		THEN ` + alias + `.playback_session_id::uuid END`
+}
+
 // newerPlaySQL selects the later plays of session s's title on its connection.
-const newerPlaySQL = `
+var newerPlaySQL = `
 	SELECT 1 FROM watch_provider_scrobble_sessions n
-	LEFT JOIN playback_session_lifecycle nl ON nl.session_id::text = n.playback_session_id
+	LEFT JOIN playback_session_lifecycle nl ON nl.session_id = ` + lifecycleIDSQL("n") + `
 	WHERE n.connection_id = s.connection_id AND n.media_item_id = s.media_item_id AND n.started_at > s.started_at`
 
 // unsettledNewerPlaySQL narrows newerPlaySQL to plays that are live, or that
 // ended so recently that their own end may still be on its way. $1 is
 // confirmedStopLease and $2 endedLifecycleRetention.
-const unsettledNewerPlaySQL = newerPlaySQL + `
+var unsettledNewerPlaySQL = newerPlaySQL + `
 		AND NOT CASE WHEN nl.session_id IS NULL
 			THEN n.stop_sent_at IS NOT NULL OR n.updated_at < now() - $2::interval
 			ELSE nl.state = 'stopped' AND nl.updated_at < now() - $1::interval END`
 
 func (r *PostgresRepository) listEndedScrobbles(ctx context.Context, keepers, mirrors []string) ([]ScrobbleSession, error) {
 	rows, err := r.pool.Query(ctx, `
-		WITH ended AS (
-			SELECT s.playback_session_id, s.connection_id, COALESCE(lc.updated_at, s.updated_at) AS ended_at,
-				EXISTS (`+newerPlaySQL+`) AS superseded
+		WITH ended AS MATERIALIZED (
+			SELECT s.playback_session_id, s.connection_id, s.media_item_id, s.started_at,
+				COALESCE(lc.updated_at, s.updated_at) AS ended_at, rule.after_newer
 			FROM watch_provider_scrobble_sessions s
 			JOIN watch_provider_connections c ON c.id = s.connection_id
-			LEFT JOIN playback_session_lifecycle lc ON lc.session_id::text = s.playback_session_id
+			CROSS JOIN LATERAL (SELECT c.provider = ANY($4::text[])
+				OR (s.completed AND s.last_action = 'stop' AND NOT c.export_watched_enabled) AS after_newer) rule
+			LEFT JOIN playback_session_lifecycle lc ON lc.session_id = `+lifecycleIDSQL("s")+`
 			WHERE s.stop_sent_at IS NULL
 				AND s.last_action NOT IN (`+reservedScrobbleActions+`)
+				AND c.provider = ANY($3::text[] || $4::text[])
 				AND c.scrobble_enabled AND (c.rate_limited_until IS NULL OR c.rate_limited_until <= now())
 				-- The server that ended the play may still be telling the provider.
 				AND s.updated_at < now() - $1::interval
-				AND (
-					(c.provider = ANY($3::text[])
-						AND lc.state = 'stopped' AND lc.updated_at < now() - $1::interval
-						AND lc.updated_at >= now() - $5::interval
-						AND NOT EXISTS (`+newerPlaySQL+`))
-					OR ((c.provider = ANY($4::text[])
-							OR (c.provider = ANY($3::text[]) AND s.completed AND s.last_action = 'stop' AND NOT c.export_watched_enabled))
-						AND ((lc.state = 'stopped' AND lc.updated_at < now() - $1::interval)
-							-- The row of an ended play is pruned after a day.
-							OR (lc.session_id IS NULL AND s.updated_at < now() - $2::interval))
-						AND NOT EXISTS (`+unsettledNewerPlaySQL+`))
-				)
+				AND ((lc.state = 'stopped' AND lc.updated_at < now() - $1::interval)
+					-- The row of an ended play is pruned after a day.
+					OR (lc.session_id IS NULL AND s.updated_at < now() - $2::interval))
+				AND (rule.after_newer OR lc.updated_at >= now() - $5::interval)
 			FOR UPDATE OF s SKIP LOCKED
+		), due AS (
+			-- Apart from the scan above, so it looks up newer plays only for
+			-- the few sessions that ended.
+			SELECT s.playback_session_id, s.connection_id, s.ended_at, EXISTS (`+newerPlaySQL+`) AS superseded
+			FROM ended s
+			WHERE NOT EXISTS (`+unsettledNewerPlaySQL+`)
+				AND (s.after_newer OR NOT EXISTS (`+newerPlaySQL+`))
 		), dated AS (
 			UPDATE watch_provider_scrobble_sessions s
 			SET updated_at = e.ended_at
-			FROM ended e
+			FROM due e
 			WHERE s.playback_session_id = e.playback_session_id AND s.connection_id = e.connection_id
 			RETURNING s.*, e.superseded
 		)
@@ -182,6 +195,16 @@ func (r *PostgresRepository) recordSweptScrobble(ctx context.Context, session Sc
 			AND last_action NOT IN (`+reservedScrobbleActions+`)
 	`, session.PlaybackSessionID, session.ConnectionID, action, session.LastProgress, lastError, stopSentAt); err != nil {
 		return fmt.Errorf("record swept scrobble session: %w", err)
+	}
+	return nil
+}
+
+func (r *PostgresRepository) dateConfirmedScrobble(ctx context.Context, session ScrobbleSession) error {
+	if _, err := r.pool.Exec(ctx, `
+		UPDATE watch_provider_scrobble_sessions SET updated_at = $3
+		WHERE playback_session_id = $1 AND connection_id = $2::uuid AND last_action = 'stop_confirmed'
+	`, session.PlaybackSessionID, session.ConnectionID, session.EndedAt); err != nil {
+		return fmt.Errorf("date confirmed scrobble session: %w", err)
 	}
 	return nil
 }
@@ -283,7 +306,10 @@ func (s *Service) sweepScrobble(ctx context.Context, session ScrobbleSession, ti
 		// A reconnect during setup must not redirect this session.
 		call, cancel := context.WithTimeout(ctx, ConfirmedStopDispatchTimeout)
 		defer cancel()
-		return s.dispatchScrobbleConfirmed(call, provider, scrobbler, conn, event, func() ScrobbleEvent { return event })
+		if err := s.dispatchScrobbleConfirmed(call, provider, scrobbler, conn, event, func() ScrobbleEvent { return event }); err != nil {
+			return err
+		}
+		return s.repo.dateConfirmedScrobble(ctx, session)
 	}
 	cfg, err := s.serverConfig(ctx, conn.Provider)
 	if err == nil {
@@ -352,11 +378,9 @@ func (s *Service) sweptScrobble(ctx context.Context, conn Connection, session Sc
 		return "", session, err
 	case !finished:
 		return action, saved, nil
-	case session.Superseded:
-		// The later play finished the title, which leaves nothing to resume.
+	case mirror || session.Superseded:
+		// The title is finished, which leaves nothing to resume.
 		session.LastProgress = 0
-		return action, session, nil
-	case mirror:
 		return action, session, nil
 	default:
 		// An unfinished event would undo the title at the provider. Watched

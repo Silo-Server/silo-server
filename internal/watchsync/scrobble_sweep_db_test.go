@@ -199,6 +199,31 @@ func TestScrobbleSweepKeepsThePlaysDateDB(t *testing.T) {
 	}
 }
 
+// A Watch Party stop goes through the confirmed path, whose lease overwrites
+// the play's end. The provider files the stop under that end, so an import must
+// still find it there, or the viewer gets the watch twice.
+func TestScrobbleSweepKeepsAPartyPlaysDateDB(t *testing.T) {
+	ctx := t.Context()
+	f := newSweepDBFixture(t)
+	id := f.addPlay(t, testMovieMediaID, "start", "stopped", 5*time.Hour)
+	f.exec(t, `UPDATE watch_provider_scrobble_sessions SET party_provider_account_id='account',history_id='history-1' WHERE playback_session_id=$1`, id)
+	var sent []time.Time
+	service := NewService(f.repo, registryWith(t, f.mirror(func(event ScrobbleEvent) error {
+		sent = append(sent, event.OccurredAt)
+		return nil
+	})))
+	if err := service.SweepOpenScrobbles(ctx); err != nil {
+		t.Fatal(err)
+	}
+	stops, err := f.repo.ListScrobbleStops(ctx, f.conn.ID, []string{testMovieMediaID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sent) != 1 || !playNear(stops[testMovieMediaID], sent[0], importedWatchSamePlayWindow) {
+		t.Fatalf("sent stops dated %v, which match none of %v", sent, stops)
+	}
+}
+
 // A finished play whose stop failed is the viewer's only record of it at a
 // provider without watched export. It must arrive as finished, however late
 // and even when the title was started again since.

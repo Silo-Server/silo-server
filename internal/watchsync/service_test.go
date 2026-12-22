@@ -1091,6 +1091,8 @@ func (r *serviceFakeRepo) recordSweptScrobble(ctx context.Context, session Scrob
 	return r.UpdateScrobbleSession(ctx, session.PlaybackSessionID, session.ConnectionID, action, session.LastProgress, session.Completed, session.HistoryID, lastError, stopSentAt)
 }
 
+func (r *serviceFakeRepo) dateConfirmedScrobble(context.Context, ScrobbleSession) error { return nil }
+
 func (r *serviceFakeRepo) listEndedScrobbles(context.Context, []string, []string) ([]ScrobbleSession, error) {
 	r.scrobbleMu.Lock()
 	defer r.scrobbleMu.Unlock()
@@ -2679,7 +2681,7 @@ func TestServiceSweepOpenScrobblesSendsWhatTheProviderLacks(t *testing.T) {
 		{name: "delivered pause", lastAction: "pause", position: 5000, wantMirror: "stop 1000"},
 		{name: "failed pause", lastAction: "pause", lastError: "offline", position: 5000, want: "pause 1000", wantMirror: "stop 1000"},
 		{name: "cut off while playing", lastAction: "start", position: 5000, want: "pause 5000", wantMirror: "stop 5000"},
-		{name: "cut off after finishing", lastAction: "start", completed: true, wantMirror: "stop 1000"},
+		{name: "cut off after finishing", lastAction: "start", completed: true, wantMirror: "stop 0"},
 		{name: "undelivered stop", lastAction: "stop", position: 5000, want: "stop 1000", wantMirror: "stop 1000"},
 		{name: "title finished by a later play", lastAction: "stop", completed: true, superseded: true, want: "stop 0", wantMirror: "stop 0"},
 		{name: "scrobbling turned off", lastAction: "stop", disabled: true},
