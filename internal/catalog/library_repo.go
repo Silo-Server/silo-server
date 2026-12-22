@@ -33,13 +33,14 @@ func NewLibraryItemRepository(pool *pgxpool.Pool) *LibraryItemRepository {
 }
 
 // WithRemovalGrace returns a copy of the repository whose membership
-// reconciliation keeps an orphaned movie, series, or audiobook while any of its
-// files was marked missing within grace (the scanner's file removal grace). Its
-// membership is still removed, so the item is hidden at once, but a replacement
-// file that arrives in time (an arr upgrade deletes the old release before
-// importing the new one, a monitored book folder rename scans the old path
-// first) relinks to the same item: collections, manual edits, artwork,
-// progress, and the added date survive. A reconciliation after the grace has passed
+// reconciliation keeps an orphaned movie, series, audiobook, or ebook while any
+// of its files was marked missing within grace (the scanner's file removal
+// grace). Its membership is still removed, so the item is hidden at once, but a
+// replacement file that arrives in time (an arr upgrade deletes the old release
+// before importing the new one, a monitored book folder rename scans the old
+// path first, an ebook comes back at its path) relinks to the same item:
+// collections, manual edits, artwork, progress, reader state, and the added
+// date survive. A reconciliation after the grace has passed
 // deletes the item; until then the trash sweep keeps its file rows (see
 // scanner FileRepository.DeleteMissingByFolder). Zero keeps the immediate
 // delete.
@@ -798,12 +799,18 @@ func collectFolderFileOrphanIDs(ctx context.Context, tx pgx.Tx, folderID int, co
 }
 
 // excludeOrphansWithRecentlyMissingFiles returns the orphanIDs to delete now:
-// all but movies, series, and audiobooks with a file marked missing at or after
-// cutoff. A held item keeps its file rows, so collectFolderFileOrphanIDs finds
-// it again on a later pass. Ebooks and manga chapters are never held: their
-// parent and chapter listings read child tables that only an item delete
-// clears, so a held item would stay listed. Audiobook listings require a
-// library membership instead.
+// all but movies, series, audiobooks, and ebooks with a file marked missing at
+// or after cutoff. A held item keeps its file rows, so
+// collectFolderFileOrphanIDs finds it again on a later pass, and its reader
+// state (ebook_reader_progress, ebook_reader_config, ebook_reader_annotations
+// cascade from the item) survives until then. Book listings, the ebook series
+// and author rows included, require a library membership, so a held book
+// stays out of them. Manga chapters (type 'ebook' rows linked in
+// manga_chapters) are never held: a series' chapter list reads manga_chapters
+// without a membership check, and only an item delete clears that row. A
+// chapter the manga scanner published only in part (item, file and membership
+// written, the manga_chapters link not yet) is told apart by its file's
+// library type, so it takes the same immediate delete.
 func excludeOrphansWithRecentlyMissingFiles(ctx context.Context, tx pgx.Tx, orphanIDs []string, cutoff time.Time) ([]string, error) {
 	rows, err := tx.Query(ctx, `
 		SELECT cid FROM unnest($1::text[]) AS cid
@@ -812,7 +819,17 @@ func excludeOrphansWithRecentlyMissingFiles(ctx context.Context, tx pgx.Tx, orph
 			FROM media_items mi
 			JOIN media_files mf ON mf.content_id = mi.content_id
 			WHERE mi.content_id = cid
-			  AND mi.type IN ('movie', 'series', 'audiobook')
+			  AND (
+				mi.type IN ('movie', 'series', 'audiobook')
+				OR (
+					mi.type = 'ebook'
+					AND `+MangaChapterExclusionWhere("mi")+`
+					AND NOT EXISTS (
+						SELECT 1 FROM media_folders lib
+						WHERE lib.id = mf.media_folder_id AND lower(btrim(lib.type)) = 'manga'
+					)
+				)
+			  )
 			  AND mf.missing_since >= $2
 		)
 	`, orphanIDs, cutoff)

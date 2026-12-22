@@ -73,6 +73,7 @@
 ./internal/catalog TestSearchLeavesOutItemsInNoLibraryPostgres
 ./internal/api/handlers TestUnmatchedItemsLeaveOutItemsInNoLibraryDB
 ./internal/api/handlers TestPersonalListPagesKeepVisibleEpisodesDB
+./internal/api/handlers TestPersonalListPagesLeaveOutHeldItemsDB
 ./internal/catalog TestPersonalListPageFollowsAccessDB
 ./internal/catalog TestWatchlistSkipsHiddenSavedSortDB
 ./internal/audiobooks TestABSListsLeaveOutBooksInNoLibraryDB
@@ -353,6 +354,15 @@
 ./internal/scanner TestScanBookFolderKeepsBookIndexedByConcurrentScanDB
 ./internal/scanner TestScanAudiobookFolderKeepsBookRestoredUnchangedDB
 ./internal/scanner TestScanFileReconcilesVanishedBookDB
+
+# An ebook whose file goes missing is held for the removal grace with its
+# reader progress, settings and annotations, outside every listing; it comes
+# back as the same item at its path and is deleted after the grace.
+./internal/scanner TestEbookWithMissingFileIsHeldForRemovalGraceDB
+./internal/catalog TestBookListingsLeaveOutHeldEbookDB
+# A manga chapter left without its chapter link by an interrupted scan is not
+# held as an ebook; it is deleted when its file vanishes.
+./internal/scanner TestMangaChapterWithoutChapterLinkIsNotHeldDB
 
 # A rescan of a retagged, unmatched ebook keeps the fields and author credits an
 # admin locked, including locked fields left empty.
@@ -2321,10 +2331,18 @@
 ./internal/catalog TestSeparateBookWorkIDsMigrationDB
 ./internal/audiobooks TestAudiobookMatchStoresWorkClaimDB
 ./internal/ebooks TestEbookEnrichmentStoresWorkClaimsDB
+# Scheduled ebook enrichment neither counts nor claims the job of an ebook in
+# no library, and a claim it already holds is released with its retry state.
+./internal/ebooks TestEnrichmentQueueSkipsEbookInNoLibraryDB
 ./internal/metadata TestEbookRefreshStoresWorkClaimsDB
 ./internal/metadata TestEbookRefreshDropsWorkClaimsOfAContradictingAnswerDB
 ./internal/metadata TestEbookIdentifyClearsOldWorkClaimsDB
 ./internal/literaryworks TestCandidatesIncludeEditionsSharingOnlyAWorkIDDB
+
+# Literary matching leaves out an edition in no library (held by the file
+# removal grace) and rechecks membership when it persists an automatic link.
+./internal/literaryworks TestMatchingLeavesOutHeldEditionsDB
+./internal/literaryworks TestAutoLinkItemsSkipsAnchorHeldSinceSelectionDB
 
 # Provisioning rolls back an entire conflicting declaration, fences a second
 # writer on a dedicated session, and preserves generations on identical input.
