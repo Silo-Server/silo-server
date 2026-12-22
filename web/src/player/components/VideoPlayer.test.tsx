@@ -569,6 +569,68 @@ describe("VideoPlayer room catch-up", () => {
     expect(activations()).toHaveLength(1);
   });
 
+  // Regression (#3663): a browser plays a progressive remux from its keyframe,
+  // so a short skip whose keyframe was behind playback went back, and the
+  // timeline froze on the target.
+  it("skips a progressive remux forward to a keyframe past the target", async () => {
+    const onReanchorSeek = vi.fn(async () => true);
+    const plan = fixturePlanV3({
+      ...directPlan,
+      delivery: "server_remux_progressive",
+      timeline: {
+        ...directPlan.timeline,
+        source_start_seconds: 1514,
+        stream_origin_seconds: 1514,
+        timeline_offset_seconds: 1514,
+        player_start_seconds: 0,
+        can_seek_anywhere: false,
+      },
+    });
+    const { container, rerenderPlayer } = renderPlayer({
+      plan,
+      onReanchorSeek,
+      seekIntervals: { back: 5, forward: 5 },
+    });
+    const video = container.querySelector("video")!;
+    await act(async () => {});
+    expect(video.src).not.toBe("");
+    fireEvent.loadedMetadata(video);
+    video.currentTime = 1;
+    fireFrameTimeUpdate(video);
+
+    act(() => void controls.current!.onSeek(1520));
+    expect(onReanchorSeek).toHaveBeenLastCalledWith(1520, 1515);
+    expect(controls.current!.currentTime).toBe(1520);
+
+    // The server answers with the keyframe at 1524.
+    video.currentTime = 0;
+    rerenderPlayer({
+      planRevision: 2,
+      streamUrl: "/api/v1/stream/session-1?revision=2",
+      onReanchorSeek,
+      plan: fixturePlanV3({
+        ...plan,
+        timeline: {
+          ...plan.timeline,
+          source_start_seconds: 1524,
+          stream_origin_seconds: 1524,
+          timeline_offset_seconds: 1524,
+        },
+      }),
+    });
+    await act(async () => {});
+    expect(controls.current!.currentTime).toBe(1524);
+    fireEvent.loadedMetadata(video);
+    video.currentTime = 2;
+    fireFrameTimeUpdate(video);
+    expect(controls.current!.currentTime).toBe(1526);
+    expect(onReanchorSeek).toHaveBeenCalledOnce();
+
+    // A seek back names no origin: the keyframe before the target is right.
+    act(() => void controls.current!.onSeek(1500));
+    expect(onReanchorSeek).toHaveBeenLastCalledWith(1500);
+  });
+
   it("ignores the old stream while a late room start is reanchoring", async () => {
     let finishReanchor: (ok: boolean) => void = () => {};
     const onReanchorSeek = vi.fn(

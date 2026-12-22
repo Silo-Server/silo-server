@@ -395,6 +395,8 @@ export interface ReplanRequestV3 {
   attempt_count: number;
   quality_preference: string;
   position_seconds: number;
+  /** Where playback was; only on a `seek_reanchor`, to a `seek_from_v1` server. */
+  seek_from_seconds?: number;
   bandwidth_estimate_kbps?: number;
   bandwidth_estimate_source?: "probe" | "observed_rebuffer";
   /** The current plan's measured throughput; only with an `observed_rebuffer` estimate. */

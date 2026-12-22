@@ -59013,6 +59013,13 @@
             "minLength": 8,
             "type": "string"
           },
+          "seek_from_seconds": {
+            "description": "Only with seek_reanchor, from a client that cannot skip a progressive remux's lead-in: where playback was when the viewer sought. A forward seek whose keyframe is not past it starts at a later keyframe instead. Send it only when the server advertises seek_from_v1.",
+            "format": "double",
+            "maximum": 31536000,
+            "minimum": 0,
+            "type": "number"
+          },
           "selected_tracks": {
             "$ref": "#/components/schemas/SelectedTracksV3"
           }

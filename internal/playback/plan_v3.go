@@ -187,10 +187,12 @@ func (input PlannerInputV3) hlsVideoRegistry() *TransformationRegistryV3 {
 }
 
 type PlannerResultV3 struct {
-	Plan           *PlanV3
-	Terminal       *TerminalV3
-	PlayMethod     PlayMethod
-	TranscodeAudio bool
+	Plan *PlanV3
+	// SeekFromSeconds is a seek reanchor's ReplanRequestV3.SeekFromSeconds.
+	SeekFromSeconds *float64
+	Terminal        *TerminalV3
+	PlayMethod      PlayMethod
+	TranscodeAudio  bool
 	// AdaptationReasons says why the route changes the file, in
 	// AdaptationReasons order; empty for the original file. Server-side only:
 	// sessions report it to the admin activity views, never on the plan.

@@ -40896,6 +40896,11 @@ export interface components {
       quality_preference: string;
       /** @description Client-minted identity of this replan; a retry with the same body replays the durable decision */
       replan_request_id: string;
+      /**
+       * Format: double
+       * @description Only with seek_reanchor, from a client that cannot skip a progressive remux's lead-in: where playback was when the viewer sought. A forward seek whose keyframe is not past it starts at a later keyframe instead. Send it only when the server advertises seek_from_v1.
+       */
+      seek_from_seconds?: number;
       selected_tracks: components["schemas"]["SelectedTracksV3"];
     };
     PlaybackRouteEventBody: {

@@ -28,6 +28,7 @@ const (
 	FeatureParallelBandwidthProbeV1          = "parallel_bandwidth_probe_v1"
 	FeatureConnectionRecoveryV1              = "connection_recovery_v1"
 	FeaturePlaybackPlanSummaryV1             = "playback_plan_summary_v1"
+	FeatureSeekFromV1                        = "seek_from_v1"
 	FeaturePlaybackPlanV3                    = "playback_plan_v3"
 	FeatureServerRemoteStreamBitratePolicyV3 = "server_remote_stream_bitrate_policy_v1"
 	FeatureServerLocalStreamBitratePolicyV3  = "server_local_stream_bitrate_policy_v1"
@@ -409,7 +410,7 @@ func ServerFeaturesV3() []string {
 // advertises and honors only on /api/v2. They postdate the /api/v1 freeze, so
 // the frozen surface neither advertises nor negotiates them.
 func NativeServerFeaturesV3() []string {
-	return append(ServerFeaturesV3(), FeatureBufferingQualityV1, FeaturePlaybackPlanSummaryV1, FeatureSubripSidecarV3, FeatureMarkerThumbnailsV3, FeatureHLSSubtitleRenditionsV3, FeaturePlanActiveQualityV3, FeatureHLSRemuxSubtitleRenditionsV3, FeatureHLSCopyMPEGTSV3, FeatureHLSVariableSubstitutionV3, FeatureCodecChannelCeilingsV3, FeatureNativeEmbeddedLimitationsV3, FeatureHLSSubtitleRenditionsAllV3, FeatureProgressiveRangeRefusalV3, FeatureSurroundBitstreamConversionV3, FeatureParallelRangeOriginV1, FeaturePausedTimeoutV3, FeatureHLSTransportMarkerV3, FeatureDV8BaseLayerCompatibilityIDsV3, FeatureConnectionRecoveryV1, FeatureExplicitCodecListsV3, FeatureCodecManagedRangeV3, FeatureH2648BitOnlyV3)
+	return append(ServerFeaturesV3(), FeatureBufferingQualityV1, FeaturePlaybackPlanSummaryV1, FeatureSubripSidecarV3, FeatureMarkerThumbnailsV3, FeatureHLSSubtitleRenditionsV3, FeaturePlanActiveQualityV3, FeatureHLSRemuxSubtitleRenditionsV3, FeatureHLSCopyMPEGTSV3, FeatureHLSVariableSubstitutionV3, FeatureCodecChannelCeilingsV3, FeatureNativeEmbeddedLimitationsV3, FeatureHLSSubtitleRenditionsAllV3, FeatureProgressiveRangeRefusalV3, FeatureSurroundBitstreamConversionV3, FeatureParallelRangeOriginV1, FeaturePausedTimeoutV3, FeatureHLSTransportMarkerV3, FeatureDV8BaseLayerCompatibilityIDsV3, FeatureConnectionRecoveryV1, FeatureExplicitCodecListsV3, FeatureCodecManagedRangeV3, FeatureH2648BitOnlyV3, FeatureSeekFromV1)
 }
 
 // HLSVariableSubstitutionV3 reports whether the request's hls delivery
@@ -1028,10 +1029,14 @@ type ReplanRequestV3 struct {
 	// LocalMutations reports client-applied local plan mutations (for example
 	// a PCM recovery route) so the server can fold them into the attempt key it
 	// computes for the failed plan. Clients never hash anything themselves.
-	LocalMutations          []string `json:"local_mutations,omitempty"`
-	AttemptCount            int      `json:"attempt_count"`
-	QualityPreference       string   `json:"quality_preference"`
-	PositionSeconds         float64  `json:"position_seconds"`
+	LocalMutations    []string `json:"local_mutations,omitempty"`
+	AttemptCount      int      `json:"attempt_count"`
+	QualityPreference string   `json:"quality_preference"`
+	PositionSeconds   float64  `json:"position_seconds"`
+	// SeekFromSeconds is where playback was when the viewer sought, on a
+	// seek_reanchor from a client that can't skip a progressive remux's
+	// lead-in. A forward seek then never starts at or before it.
+	SeekFromSeconds         *float64 `json:"seek_from_seconds,omitempty"`
 	Metered                 bool     `json:"metered"`
 	BandwidthEstimateKbps   *int     `json:"bandwidth_estimate_kbps,omitempty"`
 	BandwidthEstimateSource string   `json:"bandwidth_estimate_source,omitempty"`
@@ -1528,6 +1533,14 @@ func (r *ReplanRequestV3) Validate() error {
 	}
 	if len(r.AttemptedPlanKeys) > 16 || len(r.Failure.Classification) > 64 || len(r.Failure.Message) > 512 || len(r.Failure.DecoderName) > 128 || !isFiniteV3(r.PositionSeconds) || r.PositionSeconds < 0 || r.PositionSeconds > 31_536_000 {
 		return errors.New("replan bounds exceeded")
+	}
+	if from := r.SeekFromSeconds; from != nil {
+		if r.EffectiveOperation() != ReplanOperationSeekReanchorV3 {
+			return errors.New("seek_from_seconds requires seek_reanchor")
+		}
+		if !isFiniteV3(*from) || *from < 0 || *from > 31_536_000 {
+			return errors.New("replan bounds exceeded")
+		}
 	}
 	if len(r.LocalMutations) > 8 {
 		return errors.New("local_mutations exceeds supported size")

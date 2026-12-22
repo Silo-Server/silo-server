@@ -3539,6 +3539,13 @@ func (h *PlaybackHandler) prepareTransportTimelineV3(ctx context.Context, sessio
 				return preparedTimelineV3{}, &transportErrorV3{reason: transcodeStartFailedReasonV3, message: "Failed to resolve remux seek position.", retryable: true, cause: err}
 			}
 		}
+		if from := result.SeekFromSeconds; from != nil && result.Plan.Delivery == playback.DeliveryRemuxProgressiveV3 &&
+			requested > *from && origin <= *from {
+			if later, ok := h.nextCopySeekAnchorV3(ctx, session, file, requested, *from); ok {
+				requested, origin, startSegment = later.seekSeconds, later.streamOriginSeconds, later.startSegmentNumber
+				result.Plan.Timeline.SourceStartSeconds = origin
+			}
+		}
 		configureCopyRemuxTimelineV3(result.Plan, origin)
 		return preparedTimelineV3{seekSeconds: requested, streamOriginSeconds: origin, startSegmentNumber: startSegment, copySeekAnchorResolved: true}, nil
 	case playback.DeliveryTranscodeHLSV3:
@@ -3549,6 +3556,45 @@ func (h *PlaybackHandler) prepareTransportTimelineV3(ctx context.Context, sessio
 	default:
 		return preparedTimelineV3{}, nil
 	}
+}
+
+// maxCopySeekLookaheadSeconds bounds how far past a forward seek's target
+// nextCopySeekAnchorV3 looks for a keyframe.
+const maxCopySeekLookaheadSeconds = 16
+
+// nextCopySeekAnchorV3 finds a keyframe past from for a forward seek whose own
+// keyframe is at or before from. A browser can't skip a progressive remux's
+// lead-in, so it would play from that keyframe and the seek would not move
+// playback forward. The copy seek resolver answers the last keyframe at or
+// before a position, so this asks it for positions past the target, doubling
+// the distance. It reports false when the source has no such keyframe within
+// maxCopySeekLookaheadSeconds or can't be probed; the seek then starts at its
+// own keyframe.
+func (h *PlaybackHandler) nextCopySeekAnchorV3(ctx context.Context, session *playback.Session, file *models.MediaFile, requested, from float64) (preparedTimelineV3, bool) {
+	resolver := h.copySeekAnchor
+	if resolver == nil {
+		resolver = playback.ResolveCopySeekAnchor
+	}
+	for ahead := 1.0; ahead <= maxCopySeekLookaheadSeconds; ahead *= 2 {
+		seek := requested + ahead
+		if file.Duration > 0 && seek >= float64(file.Duration) {
+			break
+		}
+		origin, startSegment, err := resolver(ctx, h.playbackConfig().FFmpegPath, file.FilePath, seek, 2)
+		if err != nil {
+			slog.WarnContext(ctx, "could not find a later keyframe for a forward seek",
+				"component", "api",
+				"playback_session_id", session.ID,
+				"requested_seek_seconds", requested,
+				"error", err,
+			)
+			break
+		}
+		if origin > from {
+			return preparedTimelineV3{seekSeconds: seek, streamOriginSeconds: origin, startSegmentNumber: startSegment}, true
+		}
+	}
+	return preparedTimelineV3{}, false
 }
 
 // moveTailStartToLastVideoSegmentV3 moves an encoded transcode's start that
@@ -6995,7 +7041,7 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 			renditionTracks:              pinnedRenditionTracksForRecordV3(record),
 		}
 		if seekReanchor {
-			if pass.err = h.reanchorFrozenSeekV3(r.Context(), record, req.PositionSeconds, &pass); pass.err != nil {
+			if pass.err = h.reanchorFrozenSeekV3(r.Context(), record, req, &pass); pass.err != nil {
 				return pass
 			}
 		} else {
@@ -7313,11 +7359,11 @@ func applyTransportToneMapModeV3(result *playback.PlannerResultV3, transport pre
 // reanchorFrozenSeekV3 replays the attempt's frozen recipe for a seek
 // reanchor into pass.result. A subtitle the frozen route no longer carries, or a
 // recipe that cannot be reopened, is a transport error.
-func (h *PlaybackHandler) reanchorFrozenSeekV3(ctx context.Context, record *playback.AttemptRecordV3, position float64, pass *replanKeyPassV3) *transportErrorV3 {
+func (h *PlaybackHandler) reanchorFrozenSeekV3(ctx context.Context, record *playback.AttemptRecordV3, req playback.ReplanRequestV3, pass *replanKeyPassV3) *transportErrorV3 {
 	if err := h.validateFrozenSubtitleIdentityV3(ctx, pass.file, record.FrozenRecipe); err != nil {
 		return subtitleArtifactErrorV3("The selected subtitle is no longer available at its frozen route.", err)
 	}
-	result, err := frozenSeekReanchorResultV3(record, position, time.Now())
+	result, err := frozenSeekReanchorResultV3(record, req.PositionSeconds, time.Now())
 	if err != nil {
 		return &transportErrorV3{
 			reason:    "seek_reanchor_recipe_unavailable",
@@ -7325,6 +7371,7 @@ func (h *PlaybackHandler) reanchorFrozenSeekV3(ctx context.Context, record *play
 			retryable: true,
 		}
 	}
+	result.SeekFromSeconds = req.SeekFromSeconds
 	pass.result = result
 	return nil
 }

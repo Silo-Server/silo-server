@@ -334,7 +334,10 @@ interface VideoPlayerProps {
    * `seek_reanchor` replan when a seek target falls outside the seekable window.
    * Reports whether the replan landed a plan at the requested position.
    */
-  onReanchorSeek?: (positionSeconds: number) => boolean | Promise<boolean>;
+  onReanchorSeek?: (
+    positionSeconds: number,
+    seekFromSeconds?: number,
+  ) => boolean | Promise<boolean>;
   /** A seek the player made inside the stream it has, without a replan. */
   onSeek?: (positionSeconds: number) => void;
   preferredSubtitleLanguage?: string | null;
@@ -1865,6 +1868,12 @@ export function VideoPlayer({
     [rememberPendingSeek],
   );
 
+  // The viewer's forward seek outside a room, and where playback was. A browser
+  // plays a progressive remux from its keyframe instead of the target, so the
+  // server needs both to answer with a keyframe that is still ahead. `sent`
+  // once a reanchor asked for it.
+  const forwardSeekRef = useRef<{ from: number; seconds: number; sent: boolean } | null>(null);
+
   // Asks the server for a stream anchored at `seconds`. The replan decides
   // whether that took: a refused or failed replan leaves playback where it
   // was. With no handler it returns false.
@@ -1887,14 +1896,20 @@ export function VideoPlayer({
         }
         return ok;
       };
-      const accepted = onReanchorSeek(seconds);
+      const forward = forwardSeekRef.current;
+      const seekFrom =
+        plan.delivery === "server_remux_progressive" && forward?.seconds === seconds
+          ? forward
+          : null;
+      if (seekFrom) seekFrom.sent = true;
+      const accepted = seekFrom ? onReanchorSeek(seconds, seekFrom.from) : onReanchorSeek(seconds);
       if (typeof accepted === "boolean") return finish(accepted);
       return accepted.then(finish, (error: unknown) => {
         finish(false);
         throw error;
       });
     },
-    [noteViewerSeek, onReanchorSeek, releasePendingSeek],
+    [noteViewerSeek, onReanchorSeek, plan.delivery, releasePendingSeek],
   );
   const reanchorAtRef = useRef(reanchorAt);
   reanchorAtRef.current = reanchorAt;
@@ -1911,6 +1926,12 @@ export function VideoPlayer({
       if (!video) return false;
 
       resetRoomCatchupRate();
+
+      const from = pendingSeekTimeRef.current ?? elementMediaPosition();
+      forwardSeekRef.current =
+        !watchTogetherRoomId && from !== null && seconds > from
+          ? { from, seconds, sent: false }
+          : null;
 
       // A seek this stream takes: the replan in flight, and a change queued
       // behind it, resume there too.
@@ -1977,6 +1998,7 @@ export function VideoPlayer({
     },
     [
       canSeekAnywhere,
+      elementMediaPosition,
       handleSeek,
       isHlsStream,
       noteViewerSeek,
@@ -1986,6 +2008,7 @@ export function VideoPlayer({
       rememberPendingSeek,
       resetRoomCatchupRate,
       resumeAfterEnd,
+      watchTogetherRoomId,
     ],
   );
 
@@ -3254,6 +3277,22 @@ export function VideoPlayer({
     const pendingSeekIsHeld = () =>
       pendingSeekTimeRef.current !== null && pendingSeekTimeRef.current === roomHeldSeekRef.current;
     const unheldPendingSeek = () => (pendingSeekIsHeld() ? null : pendingSeekTimeRef.current);
+    // A stream that starts past the forward seek it was asked for is the
+    // server's answer to it: the target's own keyframe was not ahead. The
+    // seek is done, and the controls follow the stream.
+    const forwardSeek = forwardSeekRef.current;
+    const forwardStart = toMediaTime(effectiveInitialPosition, planTimelineOffsetRef.current);
+    if (
+      forwardSeek?.sent &&
+      !replanningRef.current &&
+      pendingSeekTimeRef.current === forwardSeek.seconds &&
+      forwardStart > forwardSeek.seconds
+    ) {
+      forwardSeekRef.current = null;
+      replanSeekRef.current = null;
+      rememberPendingSeek(null);
+      setCurrentTime(forwardStart);
+    }
     const replanSeek = replanSeekRef.current;
     let replanTarget: number | null = null;
     if (replanSeek && replanSeek.revision !== planRevision) {

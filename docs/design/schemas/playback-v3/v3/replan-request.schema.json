@@ -121,6 +121,12 @@
         "clear"
       ]
     },
+    "seek_from_seconds": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 31536000,
+      "description": "Only with operation seek_reanchor and a server that advertises seek_from_v1: where playback was when the viewer sought, from a client that cannot skip a progressive remux's lead-in."
+    },
     "media_transport": {
       "type": "string",
       "enum": [

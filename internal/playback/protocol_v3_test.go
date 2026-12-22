@@ -140,6 +140,25 @@ func TestReplanRequestV3OperationDefaultsAndValidates(t *testing.T) {
 	}
 }
 
+func TestReplanRequestV3AcceptsASeekOriginOnlyOnASeekReanchor(t *testing.T) {
+	for _, tc := range []struct {
+		operation ReplanOperationV3
+		from      float64
+		wantOK    bool
+	}{
+		{ReplanOperationSeekReanchorV3, 0, true},
+		{ReplanOperationSeekReanchorV3, -1, false},
+		{ReplanOperationSeekReanchorV3, 31_536_001, false},
+		{ReplanOperationTrackChangeV3, 12, false},
+	} {
+		request := replanFixtureV3("seek-from-0001")
+		request.Operation, request.Failure, request.SeekFromSeconds = tc.operation, FailureV3{}, &tc.from
+		if err := request.Validate(); (err == nil) != tc.wantOK {
+			t.Errorf("%s from %v: err = %v, want accepted %v", tc.operation, tc.from, err, tc.wantOK)
+		}
+	}
+}
+
 func TestReplanRequestV3RejectsInvalidNetworkAndTrackEvidence(t *testing.T) {
 	request := replanFixtureV3("validation-0001")
 

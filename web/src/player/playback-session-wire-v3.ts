@@ -91,6 +91,8 @@ export interface ReplanOptions {
   learnedLimit?: "ignore" | "clear";
   operation: ReplanOperationV3;
   positionSeconds: number;
+  /** Where playback was when the viewer sought forward. Sent only on a `seek_reanchor`. */
+  seekFromSeconds?: number;
   /** Present only on `track_change`; `null` clears the subtitle selection. */
   audio?: TrackIdentityV3;
   subtitle?: TrackIdentityV3 | null;
@@ -223,6 +225,9 @@ export function buildReplanRequestV3(input: ReplanRequestInput): ReplanRequestV3
     attempt_count: input.attemptCount,
     quality_preference: input.qualityPreference,
     position_seconds: clampPosition(input.positionSeconds),
+    ...(input.operation === "seek_reanchor" && input.seekFromSeconds !== undefined
+      ? { seek_from_seconds: clampPosition(input.seekFromSeconds) }
+      : {}),
     selected_tracks: selectedTracks,
     client_capabilities: input.clientCapabilities,
     client_playback_context: input.clientPlaybackContext,

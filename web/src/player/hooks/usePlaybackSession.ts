@@ -297,7 +297,7 @@ export interface UsePlaybackSessionResult extends PlaybackSessionState {
    * `seek_reanchor` replan when the target lies outside the seekable window.
    * Resolves with whether a plan at the new position was adopted.
    */
-  reanchorSeek: (positionSeconds: number) => Promise<boolean>;
+  reanchorSeek: (positionSeconds: number, seekFromSeconds?: number) => Promise<boolean>;
   /**
    * The player moved to `positionSeconds` inside the stream it has, without a
    * replan. A quality, track or output change queued behind the replan in
@@ -2656,12 +2656,12 @@ export function usePlaybackSession(
   );
 
   const reanchorSeek = useCallback(
-    (positionSeconds: number): Promise<boolean> => {
+    (positionSeconds: number, seekFromSeconds?: number): Promise<boolean> => {
       reconnectRef.current.reopened = null;
       playbackPositionRef.current = positionSeconds;
       awaitingInitialPlayerPositionRef.current = false;
       reportEvent("seek_reanchor_requested");
-      return replan({ operation: "seek_reanchor", positionSeconds });
+      return replan({ operation: "seek_reanchor", positionSeconds, seekFromSeconds });
     },
     [replan, reportEvent],
   );
