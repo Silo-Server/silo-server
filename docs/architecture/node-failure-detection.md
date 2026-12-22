@@ -181,7 +181,9 @@ with a broken route to a node, or a `SECRET_KEY` that cannot read a proxy's key,
 therefore loses that node for itself only.
 
 A row that contradicts the pool's own verdict starts one check of the node from
-this process, once per stored result:
+this process, once per stored result. Results stored while that check still waits
+for another one to finish share it, so checks of a node that never answers here
+cannot queue up and hold back the sweep:
 
 - The row says unhealthy: the node stays placed until the check answers. The check
   itself takes at most 5 seconds, but first waits for any other check of the node
@@ -195,8 +197,10 @@ this process, once per stored result:
 
 The admin node list shows the row. While one server cannot reach a node, the
 list can show it as unhealthy for a few seconds after each of that server's
-sweeps, and as healthy the rest of the time. The log of the server that cannot
-reach it has the `stream node unhealthy` warning with the reason.
+sweeps, and as healthy the rest of the time. The server that cannot reach it logs
+a `stream node unhealthy` warning with the reason when the node first fails there,
+and `stream node unhealthy for this server while another server reaches it` once
+per outage, so look for either rather than for a warning on every sweep.
 
 ## Known gaps
 

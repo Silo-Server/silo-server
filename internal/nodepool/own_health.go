@@ -2,6 +2,7 @@ package nodepool
 
 import (
 	"context"
+	"log/slog"
 	"time"
 )
 
@@ -28,6 +29,14 @@ type ownVerdict struct {
 	// row is read. Compared only for equality: it comes from another server's
 	// clock.
 	contestedAt time.Time
+}
+
+// contestedRecheck names the waiting recheck of one node against one stored
+// verdict; see HealthChecker.contestedWaiting.
+type contestedRecheck struct {
+	nodeID        int
+	url           string
+	storedHealthy bool
 }
 
 // contestedNode is a pooled node whose stored verdict, storedHealthy, is the
@@ -151,10 +160,21 @@ func (hc *HealthChecker) watchStoredVerdicts(ctx context.Context) {
 // finished meanwhile already settled it. When the stored verdict was healthy,
 // only an answer is published: storing one more failure would contradict the
 // server that reaches the node, and the two would go on answering each other.
+//
+// A recheck still waiting for the node's check lock covers later contests with
+// the same stored verdict, so a node that never answers here cannot queue up
+// checks faster than they time out.
 func (hc *HealthChecker) recheckContestedNode(ctx context.Context, c contestedNode, nodes func() []*Node, applyHealth applyHealthFunc, applyCapabilities applyCapabilitiesFunc) {
+	key := contestedRecheck{nodeID: c.node.ID, url: normalizeNodeURL(c.node.URL), storedHealthy: c.storedHealthy}
+	if _, waiting := hc.contestedWaiting.LoadOrStore(key, struct{}{}); waiting {
+		return
+	}
 	hc.rechecks.Go(func() {
 		unlock := hc.lockNodeCheck(c.node.ID)
 		defer unlock()
+		// Released before the check is sent: a result stored from here on may
+		// be newer than its answer.
+		hc.contestedWaiting.Delete(key)
 		for _, n := range nodes() {
 			if n == nil || n.ID != c.node.ID || !sameNodeURL(n.URL, c.node.URL) {
 				continue
@@ -165,6 +185,14 @@ func (hc *HealthChecker) recheckContestedNode(ctx context.Context, c contestedNo
 			report := hc.checkNode(ctx, n)
 			if report.Healthy || !c.storedHealthy {
 				hc.publishHealth(ctx, n, report, applyHealth, applyCapabilities)
+				return
+			}
+			// Said once per outage. A node that was already unhealthy when this
+			// process first checked it has no other warning, and the admin node
+			// list shows the other server's result.
+			if warned, _ := hc.contestedWarned.Swap(n.ID, n.URL); warned != n.URL {
+				slog.WarnContext(ctx, "stream node unhealthy for this server while another server reaches it", "component", "nodepool",
+					"id", n.ID, "name", n.Name, "url", n.URL, "reason", report.Reason, "detail", unhealthyDetail(report.Reason))
 			}
 			return
 		}

@@ -479,6 +479,12 @@ type HealthChecker struct {
 	// one node share a single recheck.
 	rechecks        sync.WaitGroup
 	recheckInFlight sync.Map
+	// contestedWaiting holds the contestedRecheck keys whose recheck has not
+	// started yet; see recheckContestedNode.
+	contestedWaiting sync.Map
+	// contestedWarned holds, by node id, the URL this process has warned it
+	// cannot reach while another server can; a healthy result clears it.
+	contestedWarned sync.Map
 
 	// nodeChecks holds one lock per node id; see lockNodeCheck.
 	nodeChecksMu sync.Mutex
@@ -651,6 +657,9 @@ func (hc *HealthChecker) publishHealth(ctx context.Context, n *Node, report Heal
 	// on the checked URL, like the database write below: the pool can be
 	// reloaded with a different worker on this id while the check runs.
 	applyHealth(n.ID, n.URL, report, report.CheckedAt())
+	if healthy {
+		hc.contestedWarned.Delete(n.ID)
+	}
 
 	if n.Healthy && !healthy {
 		slog.WarnContext(ctx, "stream node unhealthy", "component", "nodepool", "id", n.ID, "name", n.Name, "url", n.URL,

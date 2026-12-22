@@ -54,6 +54,8 @@ func TestPoolReloadKeepsThisServersOwnHealthVerdict(t *testing.T) {
 				nodes.SetNodes(storedNode(kind, url, false, failedAt))
 				if n := nodes.Nodes()[0]; !n.Healthy || n.ActiveJobs != 3 || n.DrainState != DrainStateDraining || n.AdvertisedCapabilitiesHash == nil {
 					t.Fatalf("after another server's failed check: healthy=%v jobs=%d drain=%q capability hash=%v", n.Healthy, n.ActiveJobs, n.DrainState, n.AdvertisedCapabilitiesHash)
+				} else if n.LastHealthCheck.Equal(failedAt) {
+					t.Fatal("the kept load took the failed check's time, which would drop newer reservations")
 				}
 				checker.rechecks.Wait()
 			}
@@ -69,11 +71,15 @@ func TestPoolReloadKeepsThisServersOwnHealthVerdict(t *testing.T) {
 				t.Fatal("a dead node another server reported stayed in placement")
 			}
 
-			// Another server reaches it and this one still cannot.
-			nodes.SetNodes(storedNode(kind, url, true, failedAt.Add(2*time.Minute)))
+			// Another server reaches it and this one still cannot. That failure
+			// stays here: published, it would contradict the other server again.
+			reachedAt := failedAt.Add(2 * time.Minute)
+			nodes.SetNodes(storedNode(kind, url, true, reachedAt))
 			checker.rechecks.Wait()
-			if nodes.Nodes()[0].Healthy {
+			if n := nodes.Nodes()[0]; n.Healthy {
 				t.Fatal("this server took back a node it cannot reach")
+			} else if !n.LastHealthCheck.Equal(reachedAt) {
+				t.Fatal("this server published another failure of a node the other server reaches")
 			}
 
 			// It answers here too by the time another server stores a new result.
@@ -90,5 +96,41 @@ func TestPoolReloadKeepsThisServersOwnHealthVerdict(t *testing.T) {
 				t.Fatal("the replacement node inherited the previous node's verdict")
 			}
 		})
+	}
+}
+
+// A server that cannot reach a node waits out each check, while every server
+// that can stores a new result. Rechecks that queued up behind the node's check
+// lock would hold back this server's sweep, which waits for every node.
+func TestContestedRechecksOfOneNodeDoNotQueueUp(t *testing.T) {
+	var requests atomic.Int32
+	url := newStatsHealthNodeFunc(t, func() string {
+		requests.Add(1)
+		return ""
+	})
+	transcodes := newKeyedTranscodePool()
+	checker := NewHealthChecker(NewProxyPool(), transcodes, nil)
+	checker.watchStoredVerdicts(context.Background())
+	start := time.Now()
+	transcodes.SetNodes(storedNode(NodeTypeTranscode, url, true, start))
+	checker.checkAll(context.Background())
+	requests.Store(0)
+
+	// Another check of the node is still running while five results arrive.
+	unlock := checker.lockNodeCheck(1)
+	for i := range 5 {
+		transcodes.SetNodes(storedNode(NodeTypeTranscode, url, true, start.Add(time.Duration(i+1)*time.Second)))
+	}
+	unlock()
+	checker.rechecks.Wait()
+	if got := requests.Load(); got != 1 {
+		t.Fatalf("health requests = %d, want one recheck for all the results stored while it waited", got)
+	}
+
+	// The next result still gets a recheck of its own.
+	transcodes.SetNodes(storedNode(NodeTypeTranscode, url, true, start.Add(time.Minute)))
+	checker.rechecks.Wait()
+	if got := requests.Load(); got != 2 {
+		t.Fatalf("health requests = %d, want a recheck for the result stored after it", got)
 	}
 }
