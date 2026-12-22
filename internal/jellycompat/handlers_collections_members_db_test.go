@@ -90,7 +90,6 @@ func TestBoxSetChildrenListsEpisodeAndSeasonMembersDB(t *testing.T) {
 		accessFilter: viewer,
 	}
 	parentID := codec.EncodeStringID(EncodedIDCollection, collection.ID)
-
 	seriesID := codec.EncodeStringID(EncodedIDItem, series)
 	want := []boxSetChild{
 		{id: codec.EncodeStringID(EncodedIDItem, episode), kind: "Episode", name: "Two", seriesID: seriesID, index: 2, parentIndex: 1},
