@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import type { QueryClient } from "@tanstack/react-query";
+import type { QueryClient, QueryFilters } from "@tanstack/react-query";
 import { catalogKeys, mediaSurfaceKeys } from "@/hooks/queries/keys";
 
 export function useSectionRefreshSignal() {
@@ -24,13 +24,17 @@ export function bumpHomeRefreshSignal(queryClient: QueryClient) {
  * titles, filters and filter searches. For a change to the libraries a row
  * draws from; other catalog pages don't follow those.
  */
-export function invalidateHomeRowCatalogQueries(queryClient: QueryClient) {
-  return queryClient.invalidateQueries({
+export async function invalidateHomeRowCatalogQueries(queryClient: QueryClient) {
+  const filters: QueryFilters = {
     predicate: ({ queryKey }) =>
       (queryKey[0] === catalogKeys.all[0] || queryKey[0] === "catalogFacetSearch") &&
       queryKey.some((part) => {
         const params = part as { source?: string; scope?: string } | null | undefined;
         return params?.source === "section" && params.scope === "home";
       }),
-  });
+  };
+  // Invalidating joins a first load already under way, whose answer from before
+  // the change would then count as fresh.
+  await queryClient.cancelQueries(filters);
+  await queryClient.invalidateQueries(filters);
 }
