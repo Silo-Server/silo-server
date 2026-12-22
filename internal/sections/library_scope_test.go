@@ -99,7 +99,7 @@ func TestScopeHomeRows(t *testing.T) {
 // The web's libraryChoice.test.ts reads the same cases, so the page and its
 // settings agree on which rows have nothing left to show.
 func TestScopeHomeRowsMediaKinds(t *testing.T) {
-	raw, err := os.ReadFile("../../contracts/home-row-libraries.json")
+	raw, err := os.ReadFile("../../docs/design/schemas/home-row-libraries/v1/vectors.json")
 	if err != nil {
 		t.Fatal(err)
 	}

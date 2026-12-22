@@ -183,7 +183,7 @@ func ScopeHomeRows(rows []ResolvedSection, homeExcluded []int, viewer catalog.Ac
 
 // rowItemTypes lists the item types a row can show, or nil when its type or
 // config sets no limit. The web's rowLibraryKinds must agree with it:
-// contracts/home-row-libraries.json holds the cases both are tested with.
+// docs/design/schemas/home-row-libraries/v1/vectors.json holds the cases both are tested with.
 func rowItemTypes(row ResolvedSection) []string {
 	switch row.SectionType {
 	case SectionContinueWatching:

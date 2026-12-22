@@ -201,7 +201,7 @@ function rowMediaScope({ sectionType, config }: RowContent): string {
 /**
  * The library kinds a row's titles can come from, or null when its type and
  * config set no limit. The server's rowItemTypes must agree with it:
- * contracts/home-row-libraries.json holds the cases both are tested with.
+ * docs/design/schemas/home-row-libraries/v1/vectors.json holds the cases both are tested with.
  */
 function rowLibraryKinds(row: RowContent): readonly string[] | null {
   return SCOPE_KINDS[rowMediaScope(row)] ?? null;

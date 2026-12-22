@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { queryDefinitionFromSectionConfig } from "@/api/types";
-import rowLibraries from "../../../../contracts/home-row-libraries.json";
+import rowLibraries from "../../../../docs/design/schemas/home-row-libraries/v1/vectors.json";
 import {
   libraryChoiceOf,
   libraryChoiceProblem,
