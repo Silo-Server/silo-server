@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -84,6 +85,124 @@ func TestPlanCopySegments(t *testing.T) {
 		if math.Abs(plan.durations[i]-want[i]) > 1e-9 {
 			t.Fatalf("durations = %v, want %v", plan.durations, want)
 		}
+	}
+}
+
+// Replace the inode while preserving both the size and modification time.
+func replaceCopyFixture(t *testing.T) func(string) {
+	stamp := time.Unix(1770000000, 0)
+	return func(path string) {
+		t.Helper()
+		next := path + ".next"
+		if err := os.WriteFile(next, []byte("stub"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(next, stamp, stamp); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(next, path); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// Replacing either input with a different inode of the same size and
+// modification time must force another probe, including during a miss.
+func TestPlanCopySegmentsReusesOnlyCurrentStartTimes(t *testing.T) {
+	dir := t.TempDir()
+	opts := plannedOpts()
+	opts.InputPath = filepath.Join(dir, "movie.mkv")
+	opts.FFmpegPath = filepath.Join(dir, "ffmpeg")
+	if runtime.GOOS == "windows" {
+		opts.FFmpegPath += ".exe"
+	}
+	probe := mediaprobe.FFprobePathFromFFmpeg(opts.FFmpegPath)
+	replace := replaceCopyFixture(t)
+	replace(opts.InputPath)
+	replace(probe)
+	if _, ok := copyProbe(opts); !ok {
+		t.Skip("filesystem needs a handle to identify the probe binary")
+	}
+	stubKeyframeIndex(t, keyframes.Index{}, nil)
+	var afterIndex func()
+	loadKeyframeIndex = func(_ context.Context, path string) (keyframes.Index, error) {
+		f, err := os.Open(path)
+		if err != nil {
+			return keyframes.Index{}, err
+		}
+		defer func() { _ = f.Close() }()
+		info, err := f.Stat()
+		if err != nil {
+			return keyframes.Index{}, err
+		}
+		idx := keyframes.Index{File: keyframes.SourceVersion(path, f, info), Keyframes: []float64{1, 3, 5}, VideoEnd: 7}
+		if afterIndex != nil {
+			afterIndex()
+		}
+		return idx, nil
+	}
+	var calls int
+	var duringProbe func()
+	probeInputStart = func(context.Context, TranscodeOpts) (float64, error) {
+		calls++
+		if calls == 1 {
+			return 0, os.ErrPermission
+		}
+		if duringProbe != nil {
+			duringProbe()
+		}
+		return float64(calls) / 100, nil
+	}
+	check := func(want int) {
+		t.Helper()
+		plan, err := planCopySegments(t.Context(), opts)
+		if err != nil || plan == nil || calls != want || plan.inputStart != float64(want)/100 {
+			t.Fatalf("plan %+v, %v, probes %d, want %d", plan, err, calls, want)
+		}
+	}
+	if _, err := planCopySegments(t.Context(), opts); !errors.Is(err, os.ErrPermission) {
+		t.Fatalf("failed probe: %v", err)
+	}
+	check(2)
+	check(2)
+	replace(opts.InputPath)
+	check(3)
+	replace(probe)
+	check(4)
+	InvalidateHWProbeCache()
+	check(5)
+	replace(opts.InputPath)
+	duringProbe = func() { replace(opts.InputPath) }
+	if plan, err := planCopySegments(t.Context(), opts); plan != nil || !errors.Is(err, ErrKeyframePlanUnavailable) {
+		t.Fatalf("source changed during probe: plan %v, error %v", plan, err)
+	}
+	duringProbe = nil
+	check(7)
+	check(7)
+
+	// The source can also change after loading the index on a cache hit.
+	afterIndex = func() { replace(opts.InputPath) }
+	if plan, err := planCopySegments(t.Context(), opts); plan != nil || !errors.Is(err, ErrKeyframePlanUnavailable) {
+		t.Errorf("stale cache hit: got plan %v, error %v", plan, err)
+	}
+	afterIndex = nil
+
+	// The first generation owns these segments. A restart or a rebuild
+	// must not splice the replacement's packets into that playlist.
+	opts.OutputDir = t.TempDir()
+	plan := mustResolveCopyPlan(t, t.Context(), opts)
+	if plan == nil {
+		t.Fatal("expected a plan")
+	}
+	session := &TranscodeSession{opts: opts, copyPlan: plan, outputDir: opts.OutputDir}
+	replace(opts.InputPath)
+	if err := session.Restart(t.Context(), 2, 1); !errors.Is(err, ErrKeyframePlanChanged) {
+		t.Errorf("restart after replacement: %v", err)
+	}
+	opts.Reconstructed = true
+	opts.KeyframePlanned = true
+	if _, err := resolveCopyPlan(t.Context(), opts); !errors.Is(err, ErrKeyframePlanChanged) {
+		t.Errorf("restoring an obsolete playlist: %v", err)
 	}
 }
 
@@ -228,7 +347,7 @@ func TestPlannedSegmentRecoveryDecision(t *testing.T) {
 	plan := &copySegmentPlan{durations: make([]float64, 500), keyframes: make([]float64, 500), firstKey: make([]int, 500)}
 	s.copyGroups = newCopyGroupAssembler(dir, plan)
 	s.copyGroups.assembled[15] = true
-	if err := os.WriteFile(filepath.Join(dir, plannedSegmentName(15)), nil, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, plannedSegmentName(15)), []byte("segment"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if got := decide(15, SegmentProgress{Running: true, StartSegmentNumber: 10, ProducedHead: 20}); !got.Wait {
@@ -256,7 +375,7 @@ func TestPlannedRestartSkipsASegmentAssembledMeanwhile(t *testing.T) {
 	dir := t.TempDir()
 	a := newCopyGroupAssembler(dir, plan)
 	a.assembled[3] = true
-	if err := os.WriteFile(filepath.Join(dir, plannedSegmentName(3)), nil, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, plannedSegmentName(3)), []byte("segment"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	// The request decided under the FFmpeg still running, so no other
@@ -569,6 +688,28 @@ func checkPlannedCopySession(t *testing.T, ctx context.Context, ffmpeg, source s
 	checkRun("from the start", first, 0, segments)
 	checkOutput("from the start", first)
 
+	// A permission change invalidates cached timings, but it must
+	// not end playback when a restart still produces the same cuts.
+	checkMode := func() {
+		t.Helper()
+		if runtime.GOOS == "windows" {
+			return
+		}
+		info, err := os.Stat(source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(source, info.Mode().Perm()^0o200); err != nil {
+			t.Fatal(err)
+		}
+		rebuild := opts
+		rebuild.Reconstructed, rebuild.KeyframePlanned = true, true
+		if restored, err := resolveCopyPlan(ctx, rebuild); err != nil || restored == nil || !slices.Equal(restored.durations, plan.durations) {
+			t.Errorf("rebuild after changing mode: %v", err)
+		}
+	}
+	checkMode()
+
 	// Drop the second half, as if pruned, and restart mid-stream.
 	const restartAt = 9
 	for n := restartAt; n < segments; n++ {
@@ -598,6 +739,9 @@ func checkPlannedCopySession(t *testing.T, ctx context.Context, ffmpeg, source s
 	// FFmpeg's seek for segment 1 aims at the keyframe before it. Where the
 	// keyframes are closer together than the run's shift (close-keyframes),
 	// it lands on an earlier one, and the run must still place its groups.
+	// Restore the permissions before seeking again. This must compare
+	// with the last accepted mode on disk and in the active session.
+	checkMode()
 	if err := os.Remove(segmentPath(1)); err != nil {
 		t.Fatal(err)
 	}
@@ -693,4 +837,61 @@ func planOrNil(t *testing.T, opts TranscodeOpts) *copySegmentPlan {
 		t.Fatal(err)
 	}
 	return plan
+}
+
+// A remount, SMB or FUSE can renumber an unchanged file, and chown or a backup
+// touches only its ctime. A seek must survive all of them, and must still
+// refuse other bytes under the same size and modification time.
+func TestPlannedRestartFollowsTheSourceBytes(t *testing.T) {
+	stamp := time.Unix(1770000000, 0)
+	path := filepath.Join(t.TempDir(), "movie.mkv")
+	replace := func(data string) {
+		t.Helper()
+		next := path + ".next"
+		if err := os.WriteFile(next, []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(next, stamp, stamp); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(next, path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	replace("original")
+	if copyTestVersion(t, path).Revision == "" {
+		t.Skip("this filesystem has no file revision")
+	}
+	stubKeyframeIndex(t, keyframes.Index{Keyframes: []float64{0, 2, 4, 6}}, nil)
+	loadKeyframeIndex = func(_ context.Context, path string) (keyframes.Index, error) {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return keyframes.Index{}, err
+		}
+		return keyframes.Index{Keyframes: []float64{0, 2, 4, 6}, VideoEnd: 8, File: copyTestVersion(t, path), Sample: data}, nil
+	}
+	opts := plannedOpts()
+	opts.InputPath = path
+	plan := planOrNil(t, opts)
+	if plan == nil {
+		t.Fatal("no plan")
+	}
+	before := copyTestVersion(t, path).Revision
+	if err := os.Chtimes(path, stamp, stamp); err != nil {
+		t.Fatal(err)
+	}
+	if copyTestVersion(t, path).Revision == before {
+		t.Log("the filesystem did not advance ctime")
+	}
+	if err := plan.checkSource(t.Context(), path); err != nil {
+		t.Errorf("ctime alone ended the session: %v", err)
+	}
+	replace("original")
+	if err := plan.checkSource(t.Context(), path); err != nil {
+		t.Errorf("a new inode ended the session: %v", err)
+	}
+	replace("replaced")
+	if err := plan.checkSource(t.Context(), path); !errors.Is(err, ErrKeyframePlanChanged) {
+		t.Errorf("accepted other bytes: %v", err)
+	}
 }

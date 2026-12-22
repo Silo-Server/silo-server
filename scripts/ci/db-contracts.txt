@@ -112,6 +112,9 @@
 ./internal/scanner TestHDR10PlusBackfillWaitsADayAfterANoFrameReadDB
 ./internal/scanner TestAttachmentBitrateBackfillRecomputesFontHeavyFilesOnceDB
 ./internal/scanner TestAttachmentBitrateBackfillResumesAfterStorageStallDB
+./internal/scanner TestRescanKeepsProbeWhenOnlySidecarsChangeDB
+./internal/scanner TestScanFileRechecksSidecarWriteAfterConcurrentScanDB
+./internal/scanner TestSidecarRescanRepairsLegacyVideoTracksDB
 ./internal/scanner TestRescanKeepsSidecarsItCouldNotListDB
 ./internal/scanner TestScanStateCarriesProbeRejectionDB
 ./internal/scanner TestRescanKeepsProbeFactsOfARejectedUnchangedFileDB

@@ -1,6 +1,6 @@
 //go:build windows
 
-package playback
+package fspath
 
 import (
 	"fmt"
@@ -18,12 +18,15 @@ type windowsFileBasicInfo struct {
 	FileAttributes uint32
 }
 
-func directPlayFilesystemRevision(file *os.File, _ os.FileInfo) (string, bool) {
+func fileRevision(file *os.File, _ os.FileInfo) (string, FileStamp, bool) {
+	if file == nil {
+		return "", FileStamp{}, false
+	}
 	handle := windows.Handle(file.Fd())
 
 	var identity windows.ByHandleFileInformation
 	if err := windows.GetFileInformationByHandle(handle, &identity); err != nil {
-		return "", false
+		return "", FileStamp{}, false
 	}
 
 	var basic windowsFileBasicInfo
@@ -33,17 +36,21 @@ func directPlayFilesystemRevision(file *os.File, _ os.FileInfo) (string, bool) {
 		(*byte)(unsafe.Pointer(&basic)),
 		uint32(unsafe.Sizeof(basic)),
 	); err != nil {
-		return "", false
+		return "", FileStamp{}, false
 	}
 
 	size := uint64(identity.FileSizeHigh)<<32 | uint64(identity.FileSizeLow)
 	fileID := uint64(identity.FileIndexHigh)<<32 | uint64(identity.FileIndexLow)
-	return fmt.Sprintf(
+	revision := fmt.Sprintf(
 		"windows:%x:%x:%x:%x:%x",
 		identity.VolumeSerialNumber,
 		fileID,
 		basic.ChangeTime,
 		basic.LastWriteTime,
 		size,
-	), true
+	)
+	return revision, FileStamp{
+		ID: fileID, Device: uint64(identity.VolumeSerialNumber),
+		Links: uint64(identity.NumberOfLinks), Mode: basic.FileAttributes,
+	}, true
 }

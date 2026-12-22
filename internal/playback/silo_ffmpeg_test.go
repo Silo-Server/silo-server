@@ -198,6 +198,88 @@ func TestSiloFFmpegNVENCGraphs(t *testing.T) {
 	})
 }
 
+func TestSDRTextSubtitleScaleAndComposite(t *testing.T) {
+	withSDRCapabilitySeams(t, func() {
+		siloScaleCUDASupported = func(context.Context, string) bool { return true }
+	})
+	enableSiloSubtitlesForTest(t)
+	opts := nvencSDRBaseOpts()
+	opts.SourceVideoCodec, opts.SourceVideoProfile, opts.SourceVideoBitDepth = transcodeCodecHEVC, "Main 10", 10
+	opts.SourceVideoWidth, opts.SourceVideoHeight = 3842, 2160
+	opts.SubtitleBurnIn, opts.SubtitleCodec = true, "ass"
+	opts.HWDevice = "1"
+
+	// The older Silo filters round w=-2 up to 1282 for this input. The
+	// compositor must see the planned 1280 pixels before the final pin.
+	const cuda = "silo_scale_cuda=w=1280:h=720:algo=lanczos:format=nv12,"
+	assertTokens(t, strings.Join(buildFFmpegArgs(opts), " "),
+		[]string{cuda + "silo_subtitles_cuda="}, []string{"hwdownload"})
+
+	// Keep the stock scaler for profiles which can expose 4:2:2 or 4:4:4
+	// decode surfaces, and when the profile is unknown.
+	for _, profile := range []string{"Rext", "Main 4:2:2 10", "Main 4:4:4", ""} {
+		other := opts
+		other.SourceVideoProfile = profile
+		assertTokens(t, strings.Join(buildFFmpegArgs(other), " "),
+			[]string{"scale_cuda=w=-2:h=720:format=nv12,silo_subtitles_cuda="}, []string{"silo_scale_cuda="})
+	}
+
+	// The CPU compositor downloads only the scaled frame, then uploads
+	// it to the same device used by the decoder.
+	opts.gpuCompositeFailed = true
+	assertTokens(t, strings.Join(buildFFmpegArgs(opts), " "),
+		[]string{"-init_hw_device cuda=cu:1", "-filter_hw_device cu", "-hwaccel_device cu", cuda + "hwdownload,format=nv12,subtitles=", "format=nv12,hwupload"},
+		[]string{"silo_subtitles_cuda=", "hwupload_cuda"})
+
+	opts.SourceVideoWidth = 1921
+	assertTokens(t, strings.Join(buildFFmpegArgs(opts), " "),
+		[]string{"hwdownload,format=p010le,", "scale=-2:720,subtitles="}, []string{"silo_scale_cuda="})
+}
+
+func TestSubtitleScalerFailureRetriesOnlyTheScaler(t *testing.T) {
+	for _, tc := range []struct {
+		hw, stderr, want, forbid string
+	}{
+		{transcodeHWNVENC, "[Parsed_silo_scale_cuda_0 @ 0x1] unsupported input sw format yuv444p", "scale_cuda=w=-2:h=720:format=nv12,silo_subtitles_cuda=", "silo_scale_cuda="},
+		{transcodeHWNVENC, "[Parsed_hwdownload_1 @ 0x1] Failed to download frame: -5.", "hwdownload,format=p010le,", "silo_scale_cuda="},
+		{transcodeHWQSV, "[Parsed_scale_vaapi_0 @ 0x1] Failed to configure output pad on Parsed_scale_vaapi_0", "hwdownload,format=p010le,", "opencl"},
+		{transcodeHWQSV, "silo_scale_opencl: alloc horiz_y_img failed: -61", "hwdownload,format=p010le,", "opencl"},
+		{transcodeHWQSV, "Failed to set value 'opencl=ocl@va' for option 'init_hw_device'", "hwdownload,format=p010le,", "opencl"},
+		{transcodeHWQSV, "[Parsed_hwmap_1 @ 0x1] Failed to map frame: -5.", "hwdownload,format=p010le,", "opencl"},
+		{transcodeHWQSV, "[Parsed_hwdownload_3 @ 0x1] Failed to download frame: -5.", "hwdownload,format=p010le,", "opencl"},
+	} {
+		t.Run(tc.hw, func(t *testing.T) {
+			opts := nvencSDRBaseOpts()
+			opts.HWAccel = tc.hw
+			opts.SourceVideoCodec, opts.SourceVideoProfile, opts.SourceVideoBitDepth = transcodeCodecHEVC, "Main 10", 10
+			opts.SourceVideoWidth, opts.SourceVideoHeight = 3840, 2160
+			opts.SubtitleBurnIn, opts.SubtitleCodec = true, "ass"
+			opts.gpuTextSubtitleState = gpuTextSubtitleEnabled
+			if tc.hw == transcodeHWNVENC && strings.Contains(tc.stderr, "hwdownload") {
+				opts.gpuTextSubtitleState = gpuTextSubtitleDisabled
+			}
+			opts.sdrCaps = sdrCapabilityState{siloScaleCUDA: sdrCapYes, qsvSubtitleScale: sdrCapYes, qsvVME: sdrCapNo}
+			cause := classifyGenerationFailure(errors.New("exit status 1"), opts, tc.stderr)
+			stock := opts
+			stock.sdrCaps = sdrCapabilityState{}
+			if gpuSubtitleScaleFailure(stock, tc.stderr) {
+				t.Fatal("an inactive scaler must not trigger a retry")
+			}
+			explicit := NewSoftwareDecodeRetryPipeline(opts, cause)
+			auto := NewResolvedAutoTranscodePipelineForTest(opts)
+			if !explicit.Enabled() || !auto.RetryOnCPUComposite(cause) || auto.RetryOnCPUComposite(cause) {
+				t.Fatal("both pipelines must retry a failed scaler once")
+			}
+			for _, retry := range []TranscodeOpts{explicit.Current(), auto.Current()} {
+				if retry.SoftwareVideoDecode || retry.HWAccel != tc.hw || retry.gpuCompositeFailed {
+					t.Fatalf("retry changed decoder, encoder or compositor: %+v", retry)
+				}
+				assertTokens(t, strings.Join(buildFFmpegArgs(retry), " "), []string{tc.want}, []string{tc.forbid})
+			}
+		})
+	}
+}
+
 func TestSiloFFmpegVideoToolboxGraphs(t *testing.T) {
 	enableSiloSubtitlesForTest(t)
 	rev := tonemap.SourceRevision{MediaFileID: 1, FileSize: 100}

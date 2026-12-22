@@ -3,6 +3,7 @@ package tonemap
 import (
 	"bytes"
 	"cmp"
+	"iter"
 	"strconv"
 	"strings"
 )
@@ -105,12 +106,34 @@ func SoftwareFilterScaled(kind SourceKind, filterName string, height int) string
 	return SoftwareConversionFilterScaled(kind, filterName, height) + "," + HDRMetadataRemovalFilter()
 }
 
-// FilterListingHas reports whether an FFmpeg -filters listing contains an exact
-// filter name rather than an incidental textual match.
+// FilterNames yields the name column of each FFmpeg -filters entry.
+// Descriptions can mention other filters, so ignore the rest of the line.
+func FilterNames(output []byte) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		for line := range bytes.Lines(output) {
+			var flags, name []byte
+			for field := range bytes.FieldsSeq(line) {
+				if flags == nil {
+					flags = field
+					continue
+				}
+				if name == nil {
+					name = field
+					continue
+				}
+				if bytes.Contains(field, []byte("->")) && !yield(string(name)) {
+					return
+				}
+				break
+			}
+		}
+	}
+}
+
+// FilterListingHas reports whether FFmpeg listed this exact filter.
 func FilterListingHas(output []byte, name string) bool {
-	for _, line := range bytes.Split(output, []byte{'\n'}) {
-		fields := bytes.Fields(line)
-		if len(fields) >= 3 && bytes.Contains(fields[2], []byte("->")) && strings.EqualFold(string(fields[1]), name) {
+	for filter := range FilterNames(output) {
+		if strings.EqualFold(filter, name) {
 			return true
 		}
 	}
@@ -200,7 +223,9 @@ func VulkanFilter(kind SourceKind, height int) string {
 // VulkanDownloadFilter is VulkanFilter ending in system memory, for graphs
 // that render subtitles on the CPU after tone mapping.
 func VulkanDownloadFilter(kind SourceKind, height int) string {
-	return vulkanToneMapFilter(kind, height) + ",hwdownload,format=" + pixelFormatNV12
+	// Let libplacebo write NV12 into a software frame. An explicit hwdownload
+	// forces it to allocate a Vulkan output surface and copy it back first.
+	return vulkanToneMapFilter(kind, height) + ",format=" + pixelFormatNV12
 }
 
 // vulkanToneMapFilter ends with the tone-mapped frame on the Vulkan device as
@@ -385,6 +410,13 @@ func CUDAInitDeviceArgs(alias, device string) []string {
 		spec += ":" + trimmed
 	}
 	return []string{initHWDeviceFlag, spec}
+}
+
+// CUDADecodeDeviceArgs binds decoding and generic hwupload filters to
+// the same CUDA context. A standalone hwupload_cuda opens GPU zero.
+func CUDADecodeDeviceArgs(alias, device string) []string {
+	return append(CUDAInitDeviceArgs(alias, device), "-filter_hw_device", alias,
+		"-hwaccel", "cuda", "-hwaccel_device", alias, "-hwaccel_output_format", "cuda")
 }
 
 // VAAPIOpenCLInitArgs declares the OpenCL device a VAAPI graph derives from

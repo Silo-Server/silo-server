@@ -207,6 +207,7 @@ func TestResolveFFmpegPathFallsBackOnlyForMissingLegacyDefault(t *testing.T) {
 
 func TestHWProbeCacheSeparatesBackendsAndDevices(t *testing.T) {
 	setupHWAccelTest(t)
+	withSDRCapabilitySeams(t, func() { isAMDDRMDevice = func(string) bool { return false } })
 	ffmpeg := writeFakeFFmpeg(t, fullyCapableProbe())
 
 	keys := map[string]string{
@@ -243,6 +244,64 @@ func TestHWProbeCacheSeparatesBackendsAndDevices(t *testing.T) {
 	logData := fakeFFmpegLog(t, ffmpeg)
 	if got := strings.Count(string(logData), "\n"); got != 8 {
 		t.Fatalf("probe command count = %d, want 8 across three distinct cache keys; log:\n%s", got, logData)
+	}
+}
+
+func TestAMDVAAPIDetectionReusesCappedEncode(t *testing.T) {
+	setupHWAccelTest(t)
+	withSDRCapabilitySeams(t, func() {
+		isAMDDRMDevice = func(string) bool { return true }
+	})
+	ffmpeg := writeFakeFFmpeg(t, fullyCapableProbe())
+	opts := TranscodeOpts{
+		FFmpegPath: ffmpeg.path, HWAccel: transcodeHWVAAPI, HWDevice: "/dev/dri/renderD129",
+		TargetCodecVideo: transcodeCodecH264, TargetBitrateKbps: 5000,
+	}
+	if ok, reason := ffmpegSupportsBackendContext(t.Context(), opts.HWAccel, ffmpeg.path, opts.HWDevice); !ok {
+		t.Fatalf("AMD detection failed: %s", reason)
+	}
+	resolved, err := resolveVAAPIRateControl(t.Context(), opts)
+	if err != nil || resolved.vaapiRateControl != vaapiRateControlVBR {
+		t.Fatalf("rate control %q, error %v", resolved.vaapiRateControl, err)
+	}
+	log := fakeFFmpegLog(t, ffmpeg)
+	if strings.Count(log, "\n") != 1 || !strings.Contains(log, "-c:v h264_vaapi -rc_mode VBR") {
+		t.Fatalf("want one shared capped smoke encode, got %q", log)
+	}
+	// Another render node still needs its own VBR probe.
+	opts.HWDevice = "/dev/dri/renderD130"
+	if _, err = resolveVAAPIRateControl(t.Context(), opts); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Count(fakeFFmpegLog(t, ffmpeg), "-rc_mode VBR"); got != 2 {
+		t.Fatalf("got %d VBR tests for two devices", got)
+	}
+}
+
+func TestAMDVAAPIDetectionKeepsDefaultFallback(t *testing.T) {
+	setupHWAccelTest(t)
+	withSDRCapabilitySeams(t, func() { isAMDDRMDevice = func(string) bool { return true } })
+	path := filepath.Join(t.TempDir(), "ffmpeg")
+	script := `#!/bin/sh
+case " $* " in
+  *" -rc_mode VBR "*) exit 1 ;;
+  *" -c:v h264_vaapi "*) exit 0 ;;
+  *) exit 1 ;;
+esac
+`
+	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if ok, reason := ffmpegSupportsBackendContext(t.Context(), transcodeHWVAAPI, path, "amd-device"); !ok {
+		t.Fatalf("VBR failure discarded a usable device: %s", reason)
+	}
+	opts := TranscodeOpts{
+		FFmpegPath: path, HWAccel: transcodeHWVAAPI, HWDevice: "amd-device",
+		TargetCodecVideo: transcodeCodecH264, TargetBitrateKbps: 5000,
+	}
+	resolved, err := resolveVAAPIRateControl(t.Context(), opts)
+	if err != nil || resolved.vaapiRateControl != vaapiRateControlCBR {
+		t.Fatalf("rate control %q, error %v", resolved.vaapiRateControl, err)
 	}
 }
 
@@ -494,7 +553,7 @@ func writeFakeFFmpegScript(t *testing.T, path, logPath string, probe fakeFFmpegP
 		script += "    echo ' ... scale_cuda V->V GPU video scaling'\n"
 	}
 	if probe.uploadCUDA {
-		script += "    echo ' ... hwupload_cuda V->V upload CUDA frames'\n"
+		script += "    echo ' ... hwupload V->V upload hardware frames'\n"
 	}
 	script += "    exit 0 ;;\n"
 	for _, encoder := range []string{"h264_nvenc", "h264_qsv", "h264_vaapi", "h264_videotoolbox", "hevc_videotoolbox"} {
