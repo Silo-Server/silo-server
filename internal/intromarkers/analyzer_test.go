@@ -50,16 +50,14 @@ func (f *fakeIntroRepository) CountEnabledLibraries(context.Context) (int, error
 	return f.enabledLibraries, nil
 }
 
-func (f *fakeIntroRepository) CountEligibleCandidates(context.Context) (int, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return len(f.eligibleCandidates), nil
+func (f *fakeIntroRepository) CountEpisodeSeasons(context.Context) (int, error) {
+	return 1, nil
 }
 
 // ListEligibleCandidatePage pages eligibleCandidates by season ID, keeping
 // their order within a page. Unlike the query, it keeps an empty season ID,
 // on the first page.
-func (f *fakeIntroRepository) ListEligibleCandidatePage(_ context.Context, after *episodeCandidateCursor, seasons int) ([]Candidate, *episodeCandidateCursor, error) {
+func (f *fakeIntroRepository) ListEligibleCandidatePage(_ context.Context, after *episodeCandidateCursor, seasons int, rules seasonCheckRules) (episodeCandidatePage, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var seasonIDs []string
@@ -72,17 +70,25 @@ func (f *fakeIntroRepository) ListEligibleCandidatePage(_ context.Context, after
 	if len(seasonIDs) > seasons {
 		seasonIDs = seasonIDs[:seasons]
 	}
-	var page []Candidate
+	page := episodeCandidatePage{states: map[seasonStateKey]SeasonState{}}
 	for _, candidate := range f.eligibleCandidates {
 		if slices.Contains(seasonIDs, candidate.SeasonID) {
-			page = append(page, candidate)
+			page.candidates = append(page.candidates, candidate)
+			for _, hash := range rules.analysisHashes {
+				if f.seasonState != nil && (f.seasonStateHash == "" || f.seasonStateHash == hash) {
+					page.states[seasonStateKey{group: seasonGroupKey(candidate), analysisHash: hash}] = *f.seasonState
+				}
+			}
 		}
 	}
-	var next *episodeCandidateCursor
 	if len(seasonIDs) == seasons {
-		next = &episodeCandidateCursor{seasonID: seasonIDs[len(seasonIDs)-1]}
+		page.next = &episodeCandidateCursor{seasonID: seasonIDs[len(seasonIDs)-1]}
 	}
-	return page, next, nil
+	return page, nil
+}
+
+func (f *fakeIntroRepository) RecordSeasonChecks(context.Context, seasonCheckRules, []seasonCheck) error {
+	return nil
 }
 
 func (f *fakeIntroRepository) ListCandidatesForEpisode(_ context.Context, episodeID string) ([]Candidate, error) {
@@ -200,20 +206,6 @@ func (f *fakeIntroRepository) LoadSeasonState(_ context.Context, _ SeasonState, 
 	}
 	state := *f.seasonState
 	return &state, nil
-}
-
-func (f *fakeIntroRepository) LoadSeasonStates(ctx context.Context, groups []SeasonState, analysisHashes []string) (map[seasonStateRef]SeasonState, error) {
-	states := map[seasonStateRef]SeasonState{}
-	for i, group := range groups {
-		for _, hash := range analysisHashes {
-			if state, err := f.LoadSeasonState(ctx, group, hash); err != nil {
-				return nil, err
-			} else if state != nil {
-				states[seasonStateRef{group: i, analysisHash: hash}] = *state
-			}
-		}
-	}
-	return states, nil
 }
 
 func (f *fakeIntroRepository) UpsertSeasonState(_ context.Context, state SeasonState, _ string) error {

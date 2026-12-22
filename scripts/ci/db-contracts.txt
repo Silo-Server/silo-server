@@ -1246,6 +1246,13 @@
 # The nightly episode pass loads whole seasons a page at a time.
 ./internal/intromarkers TestEligibleCandidatePagesHoldWholeSeasonsPostgres
 
+# The nightly episode pass skips a season until something it read changes.
+./internal/intromarkers TestScheduledRunLoadsOnlyChangedSeasonsPostgres
+./internal/intromarkers TestScheduledRunKeepsSeasonRetriesPostgres
+./internal/intromarkers TestChapterOnlyRunLeavesComparisonsToOthersPostgres
+./internal/intromarkers TestRecordingSeasonChecksDoesNotWaitForADeletedSeasonPostgres
+./internal/intromarkers TestSeasonRecordMatchesTheFilesLoadedPostgres
+
 # A season scan repairs displaced intro chapters and duplicate online timings.
 ./internal/intromarkers TestReconcileRecapOffsetIntrosPostgres
 ./internal/intromarkers TestCorrectDisplacedIntroOnEachComparedVersion
