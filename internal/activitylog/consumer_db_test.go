@@ -1,18 +1,45 @@
 package activitylog
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"os"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/logfilter"
 	"github.com/Silo-Server/silo-server/internal/logstream"
 )
+
+func TestDroppedActivityBatchSurvivesQuietPrefix(t *testing.T) {
+	// A closed pool fails the shutdown flush without a live database.
+	pool, err := pgxpool.New(t.Context(), "postgres://localhost/silo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool.Close()
+
+	var console bytes.Buffer
+	prev := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	inner := slog.NewTextHandler(&console, &slog.HandlerOptions{Level: slog.LevelError})
+	slog.SetDefault(slog.New(logfilter.New(inner, "activity log")))
+
+	ch := make(chan *LogEntry, 1)
+	ch <- &LogEntry{Method: "GET"}
+	close(ch)
+	NewConsumer(pool, nil).Run(t.Context(), ch)
+	if !strings.Contains(console.String(), "entries dropped") {
+		t.Fatalf("missing activity log drop error on console: %q", console.String())
+	}
+}
 
 func TestRecordLastActivityKeepsNewestDB(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")

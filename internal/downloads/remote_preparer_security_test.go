@@ -109,7 +109,7 @@ func TestNodeAwarePreparerCoalescesConcurrentColdCapabilityProbes(t *testing.T) 
 		preparer.SetNodeKeys(nodeauthtest.NodeKey(cfg.Auth.JWTSecret))
 		preparer.probeClient = &http.Client{Transport: transport}
 		type result struct {
-			capabilities tonemap.Capabilities
+			capabilities tonemap.ProbeResult
 			err          error
 		}
 		results := make(chan result, callers)

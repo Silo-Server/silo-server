@@ -785,6 +785,12 @@ func mergeStepArgs(sql, sourceID, canonicalID string) []any {
 	}
 }
 
+// mergedCustomTagsSQL is the custom tags of the rows dest and src together:
+// dest's, then src's that dest lacks. Tags are stored normalized, so they
+// compare exactly. A merge keeps both rows' tags so a tag that hides the
+// title from a profile survives it.
+const mergedCustomTagsSQL = `dest.custom_tags || ARRAY(SELECT unnest(src.custom_tags) EXCEPT SELECT unnest(dest.custom_tags))`
+
 var mediaItemMergeSteps = []mediaItemMergeStep{
 	// A provider ID is unique per (provider, provider_id, item_type), so the
 	// source row itself blocks inserting a copy for the canonical item. Move
@@ -810,6 +816,7 @@ var mediaItemMergeSteps = []mediaItemMergeStep{
 			    tmdb_id = COALESCE(NULLIF(dest.tmdb_id, ''), src.tmdb_id),
 			    tvdb_id = COALESCE(NULLIF(dest.tvdb_id, ''), src.tvdb_id),
 			    identity_chosen_at = GREATEST(dest.identity_chosen_at, src.identity_chosen_at),
+			    custom_tags = ` + mergedCustomTagsSQL + `,
 			    updated_at = NOW()
 			FROM media_items src
 			WHERE dest.content_id = $2 AND src.content_id = $1`},
@@ -1045,7 +1052,17 @@ var mediaItemMergeSteps = []mediaItemMergeStep{
 			SET first_seen_at = LEAST(stale_media_ids.first_seen_at, EXCLUDED.first_seen_at),
 			    last_seen_at = GREATEST(stale_media_ids.last_seen_at, EXCLUDED.last_seen_at)`},
 	{"delete source stale media ids", `DELETE FROM stale_media_ids WHERE content_id = $1`},
-	{"move watch provider history exports", `UPDATE watch_provider_history_exports SET media_item_id = $2, updated_at = NOW() WHERE media_item_id = $1`},
+	// Locked in the order a provider sync locks them, so the two cannot deadlock,
+	// and in one statement, so a play added meanwhile is not locked out of order.
+	{"move watch provider history exports", `
+			WITH locked AS (
+				SELECT id FROM watch_provider_history_exports
+				WHERE media_item_id = $1
+				ORDER BY connection_id, history_id
+				FOR NO KEY UPDATE
+			)
+			UPDATE watch_provider_history_exports e SET media_item_id = $2, updated_at = NOW()
+			FROM locked WHERE e.id = locked.id`},
 	{"move watch provider scrobble sessions", `UPDATE watch_provider_scrobble_sessions SET media_item_id = $2, updated_at = NOW() WHERE media_item_id = $1`},
 	{"merge watch provider list items by provider key", `
 			UPDATE watch_provider_list_items dest

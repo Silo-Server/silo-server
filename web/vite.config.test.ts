@@ -7,12 +7,14 @@
 
 import { randomBytes } from "node:crypto";
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,12 +22,45 @@ import path from "node:path";
 import { brotliDecompressSync, gunzipSync } from "node:zlib";
 import type { ResolvedConfig, Rollup } from "vite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { playerLicenses } from "./scripts/player-licenses";
 import {
   brotliQualityForAsset,
   catalogParts,
   extraMessageIdsIn,
   precompressStaticAssets,
 } from "./vite.config";
+
+it.each([
+  // An empty custom section changes the build while leaving the WASM valid.
+  ["src/player/engine/wasm/silo-audio-decoders.wasm", Buffer.from([0, 1, 0])],
+  ["src/player/engine/wasm/silo-audio-decoders.mjs", "\n// replacement loader\n"],
+  ["wasm/audio-decoders/bridge.c", "\n// changed after linking\n"],
+  ["wasm/audio-decoders/ffmpeg.patch", "unbuilt patch\n"],
+] as const)("refuses to publish a decoder after a change to %s", async (file, change) => {
+  const root = mkdtempSync(path.join(tmpdir(), "silo-player-license-"));
+  try {
+    for (const input of [".prettierrc", "wasm", "patches", "src/player/engine/wasm"]) {
+      cpSync(path.join(import.meta.dirname, input), path.join(root, input), {
+        recursive: true,
+        filter: (file) => path.basename(file) !== "relinked",
+      });
+    }
+    symlinkSync(
+      path.join(import.meta.dirname, "node_modules"),
+      path.join(root, "node_modules"),
+      "junction",
+    );
+    writeFileSync(path.join(root, file), change, { flag: "a" });
+    const { generateBundle } = playerLicenses(root);
+    if (typeof generateBundle !== "function") throw new Error("Missing license build hook");
+    const ctx = { emitFile: () => "" } as unknown as Rollup.PluginContext;
+    await expect(
+      generateBundle.call(ctx, {} as Rollup.NormalizedOutputOptions, {}, true),
+    ).rejects.toThrow(/silo-audio-decoders.*rebuild/i);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 /**
  * The Go frontend handler (internal/server/frontend.go) serves a file's .br or

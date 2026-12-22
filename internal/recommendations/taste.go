@@ -218,9 +218,9 @@ func (e *Engine) rebuildTasteProfile(ctx context.Context, userID int, profileID 
 		return false, fmt.Errorf("list watchlist: %w", err)
 	}
 
-	watchProgress, err := e.signalReader().WatchProgressForUser(ctx, userID, profileID)
+	ebookProgress, err := e.signalReader().EbookProgress(ctx, userID, profileID)
 	if err != nil {
-		return false, fmt.Errorf("get watch progress: %w", err)
+		return false, fmt.Errorf("get ebook progress: %w", err)
 	}
 
 	rewatchCounts, err := e.signalReader().RewatchCounts(ctx, userID, profileID)
@@ -249,7 +249,7 @@ func (e *Engine) rebuildTasteProfile(ctx context.Context, userID int, profileID 
 	for _, w := range watchlist {
 		rawIDSet[w.MediaItemID] = struct{}{}
 	}
-	for _, wp := range watchProgress {
+	for _, wp := range ebookProgress {
 		rawIDSet[wp.MediaItemID] = struct{}{}
 	}
 	for _, rc := range rewatchCounts {
@@ -261,9 +261,45 @@ func (e *Engine) rebuildTasteProfile(ctx context.Context, userID int, profileID 
 		rawIDs = append(rawIDs, id)
 	}
 
-	refs, err := e.repo.ResolveCanonicalContentRefs(ctx, rawIDs)
-	if err != nil {
-		return false, fmt.Errorf("resolve canonical content refs: %w", err)
+	// Watch progress is folded into its titles a page at a time, so memory
+	// follows the titles watched and not the length of the history. The first
+	// page is looked up together with the other signals' items.
+	var refs map[string]canonicalContentRef
+	var implicit *implicitSignalBuilder
+	resolve := func(ids []string) (map[string]canonicalContentRef, error) {
+		if implicit == nil {
+			ids = append(ids, rawIDs...)
+		}
+		resolved, err := e.repo.ResolveCanonicalContentRefs(ctx, ids)
+		if err != nil {
+			return nil, fmt.Errorf("resolve canonical content refs: %w", err)
+		}
+		if implicit == nil {
+			refs = resolved
+			implicit = newImplicitSignalBuilder(ebookProgress, rewatchCounts, refs, now, halfLife)
+		}
+		return resolved, nil
+	}
+	if err := e.signalReader().EachWatchProgressPage(ctx, userID, profileID, func(progress []WatchProgressRow) error {
+		ids := make([]string, 0, len(progress)+len(rawIDs))
+		for _, wp := range progress {
+			ids = append(ids, wp.MediaItemID)
+		}
+		pageRefs, err := resolve(ids)
+		if err != nil {
+			return err
+		}
+		for _, wp := range progress {
+			implicit.addProgress(wp, pageRefs[wp.MediaItemID])
+		}
+		return nil
+	}); err != nil {
+		return false, fmt.Errorf("get watch progress: %w", err)
+	}
+	if implicit == nil { // no watch progress
+		if _, err := resolve(nil); err != nil {
+			return false, err
+		}
 	}
 
 	signalCounts := make(map[string]int)
@@ -291,9 +327,7 @@ func (e *Engine) rebuildTasteProfile(ctx context.Context, userID int, profileID 
 		signalCounts[kind]++
 	}
 
-	countWatchSignals(signalCounts, watchProgress, rewatchCounts, refs, now)
-
-	implicitSignals, completedSet := buildCanonicalImplicitSignals(watchProgress, rewatchCounts, refs, now, halfLife)
+	implicitSignals, completedSet := implicit.finish(signalCounts)
 	for canonicalID, weight := range implicitSignals {
 		ensureSignal(canonicalID).ImplicitWeight += weight
 	}
@@ -567,48 +601,6 @@ func (e *Engine) clearTasteProfile(ctx context.Context, userID int, profileID st
 		return fmt.Errorf("clear taste profile: %w", err)
 	}
 	return nil
-}
-
-// countWatchSignals adds the watch and rewatch signal counts to counts, once
-// per canonical title: a series counts as one title however many of its
-// episodes were watched, in the bucket of its strongest watch.
-func countWatchSignals(counts map[string]int, progress []WatchProgressRow, rewatches []RewatchCount, refs map[string]canonicalContentRef, now time.Time) {
-	strongest := make(map[string]float64)
-	for _, wp := range progress {
-		ref, ok := refs[wp.MediaItemID]
-		if !ok || ref.CanonicalID == "" {
-			continue
-		}
-		weight, ok := implicitWatchWeight(wp, now)
-		if !ok {
-			continue
-		}
-		if best, seen := strongest[ref.CanonicalID]; !seen || weight > best {
-			strongest[ref.CanonicalID] = weight
-		}
-	}
-	for _, weight := range strongest {
-		switch weight {
-		case WeightWatchHigh:
-			counts["watch_high"]++
-		case WeightWatchMed:
-			counts["watch_med"]++
-		case WeightWatchLow:
-			counts[signalKindWatchLow]++
-		}
-	}
-
-	rewatched := make(map[string]struct{})
-	for _, rc := range rewatches {
-		ref, ok := refs[rc.MediaItemID]
-		if !ok || ref.CanonicalID == "" || rc.Count < 2 {
-			continue
-		}
-		rewatched[ref.CanonicalID] = struct{}{}
-	}
-	if len(rewatched) > 0 {
-		counts["rewatch"] += len(rewatched)
-	}
 }
 
 // summaryTopGenres is how many genres the taste-profile summary names.

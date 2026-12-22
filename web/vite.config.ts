@@ -7,6 +7,7 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import path from "path";
 import os from "os";
+import { playerLicenses } from "./scripts/player-licenses";
 import { configDefaults } from "vitest/config";
 
 /// <reference types="vitest" />
@@ -501,6 +502,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [
+      playerLicenses(__dirname),
       catalogParts(),
       extraTextOutOfLaunchBundle(),
       react(),
@@ -542,6 +544,16 @@ export default defineConfig(({ mode }) => {
     },
     worker: {
       format: "es",
+      rollupOptions: {
+        output: {
+          banner: (chunk) =>
+            chunk.moduleIds.some(
+              (id) => id.includes("/mediabunny/") || id.includes("/engine/wasm/"),
+            )
+              ? "/*! Player licenses and corresponding source: /licenses/player.txt */"
+              : "",
+        },
+      },
     },
     optimizeDeps: {
       // jassub spawns its own module worker with import.meta.url paths; the

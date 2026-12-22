@@ -286,9 +286,6 @@ each page of unheld sessions in one query.
 - If an end cannot stop its attempt but still records the play as stopped, a copy still
   in contact elsewhere stays until that contact stops or the attempt expires. That
   predates these rules.
-- A Jellyfin candidate whose contact stopped is judged by `UpdatedAt` on the play row.
-  Reports and segments rarely write it, so after a play moves to another server, the old
-  server's copy can still retire it. That predates these rules.
 - A server from before these rules saves no progress time, so while servers of both
   versions run, a newer server can end a play only the older one is serving. An older
   server's sweep can also save contact as progress. That delays an idle play's end, but
@@ -331,6 +328,19 @@ change, so no play can keep it from the others. For each one this server does no
 - A Jellyfin session ends through the shared compatibility expiry claim
   (`ClaimNativeSessionExpiry`), which re-checks under its lock the play's progress,
   after 31 minutes without any, or else the play row's activity. Media from a node counts.
+  For an idle copy, the claim checks shared progress over the idle window or one
+  minute, whichever is longer, to cover periodic saves during buffered playback.
+  A pause on another server gets the session manager’s default 30-minute grace.
+  After a resume the claim allows one minute for the next progress save.
+  A locked lifecycle row defers the claim. Without recent progress or a
+  state change, contact decides.
+  Servers holding the same upstream session keep their local copy when the claim
+  fails. The usual stream limits still apply. When a play moves to a different
+  upstream session, the old one can expire without retiring the new binding.
+  During a rolling upgrade, an older replica can still retire the play from
+  the grant timestamp alone, and its expiry hook can retire a play that moved
+  to another upstream session, because it hides the play by ID without
+  checking the binding.
 - An Audiobookshelf session ends after 24 hours without a holder.
 - An Audiobookshelf reported play ends 90 seconds after its last report. Closing its
   row is the claim, made only while no report has arrived since the cutoff, so a play
@@ -345,6 +355,61 @@ before reporting any progress is therefore ended by the sweep, as `expired`.
 An end the sweep makes records history from the row the session stored when it
 started, at the last position the attempt knows; a play whose media file left the
 catalog is recorded without the item and duration only the file gave.
+
+A native session that expires while idle, paused or stalled records its play in history.
+If it never reported progress, expiry leaves the resume point alone. Startup can
+read that position before another device finishes the item and save the attempt
+afterward. Attempt creation therefore cannot date the position.
+
+The attempt store stamps each accepted sample with `accepted_at` after locking
+the attempt. Replays return the original stamp. A replan does not change it.
+The stop receipt copies the stamp to `accepted_sample_at` so another server can
+finish an interrupted expiry. A sample from before stamping began
+can fill a missing position. It cannot replace an existing position because
+its order is unknown. Its session ID and the Unix epoch identify its own
+write if a later threshold change makes the play complete.
+
+Heartbeats and expiry recovery write the resume point and file hints together.
+Both stores compare the original acceptance time with the time of the saved
+position (`resume_at` in Postgres, `resume_at_ns` in SQLite). A later seek wins
+even if the earlier sample is retried or recovered last. A history reset can
+raise `updated_at` to keep the play visible without changing that comparison.
+Writers that replace progress without supplying an ordering time invalidate the
+old sample. Those rows use `updated_at` as a fallback. SQLite compares fractional
+dates when available and keeps an existing position on a whole second tie.
+The upgrade that added the ordering time set it to the upgrade time on rows
+whose `updated_at` was ahead of the clock. Otherwise such a row would refuse
+every new sample until the clock passed its date.
+
+A delayed heartbeat or expiry that reaches the watched threshold still marks
+the item watched. A start position alone never signals completion. Explicit
+stops, resume clears and watched marks use the attempt database clock for
+ordering, including when SQLite stores the profile. SQLite reads that
+clock before reserving the writer. If another connection committed during
+the lookup or the wait for the writer, SQLite releases the writer and
+samples again. After five conflicts the operation returns an error without
+changing progress.
+
+If credits or settings changed since the heartbeat, a replay or expiry clears
+the position only when the session and sample time match. A later rewatch
+keeps its position, timestamp and file hints. The same ordering applies when
+an expired play marks the remaining episodes of a combined file watched.
+
+Offline updates still compare device event dates. Webhook writes also keep
+their original event dates. If the device clock
+runs ahead, the resume ordering time stops at the server write time, so
+a new native seek can take effect immediately. SQLite uses the attempt
+clock here too. The provider reuses a reading across store lookups for events that
+predate it.
+
+If the server cannot confirm that expiry committed,
+it leaves the write to a retry or the lifecycle sweep. Writing the local
+copy as a fresh stop could otherwise prevent recovery of a newer seek.
+If it cannot read the attempt at all, nothing was stopped, and it records
+the expiry from the local copy without the sample-time check. A play
+without a lifecycle row has no other end, so this keeps its history. Here
+the local position can replace a newer seek, as it can for a Jellyfin copy
+or a copy whose attempt has already expired.
 
 **Guarantee.** Every session announced by `session.started` (native or Jellyfin) gets
 an admin history row with an `end_reason` and `lifecycle_seq` within its idle grace

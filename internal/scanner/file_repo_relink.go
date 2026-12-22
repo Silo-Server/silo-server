@@ -31,10 +31,20 @@ func (r *FileRepository) MovedFileCandidates(ctx context.Context, folderID int, 
 	return scanScanStateRows(rows)
 }
 
+// A nested library can already own the destination. Only check selected
+// moves so that ordinary new files require no extra query.
+func (r *FileRepository) destinationInOtherLibrary(ctx context.Context, folderID int, path string) (bool, error) {
+	var occupied bool
+	err := r.pool.QueryRow(ctx, `SELECT EXISTS (
+		SELECT 1 FROM media_files WHERE file_path = $1 AND media_folder_id <> $2
+	)`, path, folderID).Scan(&occupied)
+	return occupied, err
+}
+
 // movedFileFence is the WHERE clause, after "id = $1", that applies a relink
 // only while the row is still the one the caller verified: same path, bytes,
-// modification time, and links, and not an extra. Its arguments follow
-// identityArgs' $1 to $24 and the new path as $25.
+// modification time, links, group and recovery state, and not an extra.
+// Its arguments follow identityArgs ($1 to $24) and the new path ($25).
 const movedFileFence = `
 		  AND file_path = $26
 		  AND file_hash = $27
@@ -42,10 +52,12 @@ const movedFileFence = `
 		  AND file_modified_at IS NOT DISTINCT FROM $29
 		  AND content_id IS NOT DISTINCT FROM $30
 		  AND episode_id IS NOT DISTINCT FROM $31
+		  AND group_key_version = $32 AND content_group_key = $33
+		  AND identity_json = $34::jsonb
 		  AND extra_id IS NULL`
 
 // movedFileArgs returns the arguments for a relink write: identityArgs, the
-// new path ($25), and the fence ($26 to $31).
+// new path ($25), and the fence ($26 to $34).
 func movedFileArgs(moved *scanStateFile, mf models.MediaFile) ([]any, error) {
 	externalSubtitlesJSON, err := serializeJSONB(mf.ExternalSubtitles)
 	if err != nil {
@@ -59,6 +71,7 @@ func movedFileArgs(moved *scanStateFile, mf models.MediaFile) ([]any, error) {
 		moved.FileModifiedAt,
 		nilIfEmpty(moved.ContentID),
 		nilIfEmpty(moved.EpisodeID),
+		moved.GroupKeyVersion, moved.ContentGroupKey, moved.IdentityJSON,
 	), nil
 }
 
@@ -68,7 +81,7 @@ func movedFileArgs(moved *scanStateFile, mf models.MediaFile) ([]any, error) {
 // file's id stay as they are, and so do its links. Marker thumbnails stay too:
 // their identities hash the path, so they are rewritten for the new one (see
 // relinkedMarkerThumbnails). It reports false when the row changed meanwhile
-// or another row holds the new path; the caller then treats the file as new.
+// or another row holds the new path. The caller checks the destination before retrying.
 func (r *FileRepository) RelinkMovedFile(ctx context.Context, moved *scanStateFile, mf models.MediaFile) (bool, error) {
 	args, err := movedFileArgs(moved, mf)
 	if err != nil {
@@ -88,7 +101,7 @@ func (r *FileRepository) RelinkMovedFile(ctx context.Context, moved *scanStateFi
 	tag, err := r.pool.Exec(ctx, `UPDATE media_files SET `+identityAssignments+`,
 		file_path = $25,
 		missing_since = NULL,
-		marker_thumbnails = CASE WHEN marker_thumbnails = $32::jsonb THEN $33::jsonb ELSE '[]'::jsonb END,
+		marker_thumbnails = CASE WHEN marker_thumbnails = $35::jsonb THEN $36::jsonb ELSE '[]'::jsonb END,
 		updated_at = NOW()
 	WHERE id = $1`+movedFileFence, args...)
 	if err != nil {
@@ -284,15 +297,15 @@ func moveRowToTitle(ctx context.Context, tx pgx.Tx, moved *scanStateFile, mf mod
 	),
 	moved AS (
 		UPDATE media_files SET `+identityGroupColumns+`
-			season_number = COALESCE($34::int, $12::int),
-			episode_number = COALESCE($35::int, $13::int),
+			season_number = COALESCE($37::int, $12::int),
+			episode_number = COALESCE($38::int, $13::int),
 			`+identityVariantColumns+`,
 			file_path = $25,
 			missing_since = NULL,
-			content_id = $32::text,
-			episode_id = $33::text,
-			created_at = COALESCE($36::timestamptz, NOW()),
-			first_seen_scan_run_id = $37::text,
+			content_id = $35::text,
+			episode_id = $36::text,
+			created_at = COALESCE($39::timestamptz, NOW()),
+			first_seen_scan_run_id = $40::text,
 			marker_thumbnails = '[]'::jsonb,
 			match_suppressed_at = NULL,
 			match_attempted_at = NULL,
@@ -317,7 +330,8 @@ func moveRowToTitle(ctx context.Context, tx pgx.Tx, moved *scanStateFile, mf mod
 			p.media_folder_id, p.file_path, p.file_size, p.file_modified_at,
 			p.content_id, p.episode_id, p.season_number, p.episode_number,
 			p.canonical_root_path, p.observed_root_path, p.content_group_key, p.group_key_version,
-			p.base_title, p.base_year, p.base_type, p.identity_confidence, p.identity_json,
+			p.base_title, p.base_year, p.base_type, p.identity_confidence,
+			p.identity_json - 'pending_move' - 'pending_departure' - 'pending_provider_check',
 			p.edition_raw, p.edition_key, p.edition_confidence, p.edition_source,
 			p.presentation_kind, p.presentation_group_key, p.presentation_part_index, p.presentation_part_total,
 			p.multi_episode_start, p.multi_episode_end,
@@ -327,10 +341,10 @@ func moveRowToTitle(ctx context.Context, tx pgx.Tx, moved *scanStateFile, mf mod
 		WHERE EXISTS (SELECT 1 FROM moved)
 		  AND (
 			((p.content_id IS NOT NULL OR p.episode_id IS NOT NULL)
-			  AND (p.content_id, p.episode_id) IS DISTINCT FROM ($32::text, $33::text))
+			  AND (p.content_id, p.episode_id) IS DISTINCT FROM ($35::text, $36::text))
 			OR EXISTS (
 				SELECT 1 FROM downloads d
-				WHERE d.media_file_id = p.id AND (d.content_id, d.episode_id) IS DISTINCT FROM ($32::text, $33::text)
+				WHERE d.media_file_id = p.id AND (d.content_id, d.episode_id) IS DISTINCT FROM ($35::text, $36::text)
 			)
 		  )
 		RETURNING id
@@ -343,7 +357,7 @@ func moveRowToTitle(ctx context.Context, tx pgx.Tx, moved *scanStateFile, mf mod
 		UPDATE downloads d SET media_file_id = (SELECT id FROM left_behind), updated_at = NOW()
 		WHERE d.media_file_id = $1
 		  AND EXISTS (SELECT 1 FROM left_behind)
-		  AND (d.content_id, d.episode_id) IS DISTINCT FROM ($32::text, $33::text)
+		  AND (d.content_id, d.episode_id) IS DISTINCT FROM ($35::text, $36::text)
 		RETURNING d.id
 	)
 	SELECT count(*)::int FROM moved`, args...).Scan(&count)

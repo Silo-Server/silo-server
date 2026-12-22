@@ -130,7 +130,7 @@ func TestRequeuedImageCacheCleanupFinishesALargeLibrary(t *testing.T) {
 	if err := r.withClaim(claimed).UpdateProgressResult(t.Context(), job.ID, recorded, total, "Cleaning cached images", earlier); err != nil {
 		t.Fatal(err)
 	}
-	if requeued, err := r.RequeueStaleRunning(t.Context(), time.Now().Add(time.Minute)); err != nil || requeued == 0 {
+	if requeued, err := r.RequeueStaleRunning(t.Context(), 0); err != nil || requeued == 0 {
 		t.Fatalf("stale requeue %d %v", requeued, err)
 	}
 

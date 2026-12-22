@@ -1,6 +1,7 @@
 package playback
 
 import (
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -60,6 +61,9 @@ func SourceDescriptorFromFileV3(file *models.MediaFile, audioIndex int) SourceDe
 		source.DVBLCompatID = track.DVBLCompatID
 		source.DVBaseLayerProven = track.DVConfigPresent && track.DVBLCompatIDPresent && track.DVBLPresent
 		source.VideoCopyUnsafe = videoCopyUnsafeFile(file)
+		if track.MaxDecPicBuffering != nil {
+			source.videoMaxDecPicBuffering = *track.MaxDecPicBuffering
+		}
 		switch EnhancementLayerV3(strings.ToLower(track.DVEnhancementLayer)) {
 		case EnhancementNoneV3, EnhancementMELV3, EnhancementFELV3, EnhancementUnknownV3:
 			source.DVEnhancementLayer = EnhancementLayerV3(strings.ToLower(track.DVEnhancementLayer))
@@ -165,8 +169,8 @@ func videoEligibleV3(source SourceDescriptorV3, request StartRequestV3) (bool, b
 			// stops at maxTradedFrameRateV3.
 			rateAtMaxSize := request.Capabilities.VideoEvidence == EvidenceExactV3 &&
 				source.FrameRate <= maxTradedFrameRateV3+0.01
-			hevcLevelInFamily := request.Capabilities.VideoEvidence == EvidenceExactV3 && capability.Hardware
-			if videoDecodeTakesSourceV3(capability, source, skipProfileLevel, rateAtMaxSize, hevcLevelInFamily) {
+			hevcLevelFromStream := request.Capabilities.VideoEvidence == EvidenceExactV3 && capability.Hardware
+			if videoDecodeTakesSourceV3(capability, source, skipProfileLevel, rateAtMaxSize, hevcLevelFromStream) {
 				return true, false
 			}
 		}
@@ -182,16 +186,16 @@ func videoEligibleV3(source SourceDescriptorV3, request StartRequestV3) (bool, b
 // videoDecodeTakesSourceV3 reports whether one decode entry's bounds admit
 // the source. An omitted bound is unconstrained. rateAtMaxSize lets the
 // source trade frame rate against size as decoderTakesFrameV3 describes;
-// otherwise the entry's rate is absolute. hevcLevelInFamily lets an HEVC
+// otherwise the entry's rate is absolute. hevcLevelFromStream lets an HEVC
 // level tag exceed the entry's levels as hevcLevelFitsDecoderV3 describes.
-func videoDecodeTakesSourceV3(capability VideoDecodeCapabilityV3, source SourceDescriptorV3, skipProfileLevel, rateAtMaxSize, hevcLevelInFamily bool) bool {
+func videoDecodeTakesSourceV3(capability VideoDecodeCapabilityV3, source SourceDescriptorV3, skipProfileLevel, rateAtMaxSize, hevcLevelFromStream bool) bool {
 	if !skipProfileLevel {
 		if len(capability.Profiles) > 0 && !videoProfileSupportedV3(source.VideoCodec, source.VideoProfile, capability.Profiles) {
 			return false
 		}
 		if len(capability.Levels) > 0 {
 			levelFits := (source.VideoLevel > 0 && containsAtLeastV3(capability.Levels, source.VideoLevel)) ||
-				(hevcLevelInFamily && hevcLevelFitsDecoderV3(source, slices.Max(capability.Levels)))
+				(hevcLevelFromStream && hevcLevelFitsDecoderV3(source, slices.Max(capability.Levels)))
 			if !levelFits {
 				return false
 			}
@@ -234,25 +238,66 @@ var hevcLevelLimitsV3 = map[int]hevcLevelLimitV3{
 // decoder's highest level stays within that level's decoding work. Encoders
 // pick the level from the declared buffer and peak bitrate as well as picture
 // size and rate, so a 4K24 encode with a high VBV ceiling is tagged 5.2
-// though a 5.1 decoder handles its pictures. The tag must share the decoder
-// level's picture-size family, and the source's sample rate and average
-// bitrate must fit the decoder's level. Peaks and per-picture slice counts
-// are not in the metadata, which is why the bitrate bound is Main tier's.
-// The stored frame rate is an average too, so a variable-rate stream could
-// hide faster stretches: the sample rate is checked at no less than
-// maxTradedFrameRateV3.
+// though a 5.1 decoder handles its pictures. The source's sample rate and
+// average bitrate must fit the decoder's level. A tag in the decoder level's
+// picture-size family shares its decoded picture buffer, slice-segment and
+// tile limits; a tag in a larger family must also fit the decoder level's
+// picture limits as hevcPictureFitsLevelV3 describes. Peaks and per-picture
+// slice and tile counts are not in the metadata, which is why the bitrate
+// bound is Main tier's. The stored frame rate is an average too, so a
+// variable-rate stream could hide faster stretches: the sample rate is
+// checked at no less than maxTradedFrameRateV3.
 func hevcLevelFitsDecoderV3(source SourceDescriptorV3, decoderLevel int) bool {
 	sourceLimit, sourceKnown := hevcLevelLimitsV3[source.VideoLevel]
 	decoderLimit, decoderKnown := hevcLevelLimitsV3[decoderLevel]
-	if !strings.EqualFold(source.VideoCodec, transcodeCodecHEVC) || !sourceKnown || !decoderKnown ||
-		sourceLimit.maxLumaPs != decoderLimit.maxLumaPs {
+	if !strings.EqualFold(source.VideoCodec, transcodeCodecHEVC) || !sourceKnown || !decoderKnown {
 		return false
 	}
 	lumaPs := source.Width * source.Height
+	if sourceLimit.maxLumaPs != decoderLimit.maxLumaPs {
+		if !hevcPictureFitsLevelV3(source, decoderLimit.maxLumaPs) {
+			return false
+		}
+		// The cross-family limits are checked on the coded picture.
+		lumaPs = models.HEVCCodedDimension(source.Width) * models.HEVCCodedDimension(source.Height)
+	}
 	frameRate := max(source.FrameRate, maxTradedFrameRateV3)
 	return lumaPs > 0 && lumaPs <= decoderLimit.maxLumaPs &&
 		float64(lumaPs)*frameRate <= float64(decoderLimit.maxLumaSr) &&
 		source.BitrateKbps > 0 && source.BitrateKbps <= decoderLimit.maxBRKbps
+}
+
+// hevcPictureFitsLevelV3 reports whether a source's pictures fit a level with
+// maxLumaPs (H.265 A.4.1, A.4.2): the picture within maxLumaPs, neither
+// dimension above sqrt(8 x maxLumaPs), and the decoded picture buffer its
+// sequence parameter set declares within MaxDpbSize for its picture size. An
+// unknown buffer does not fit: a level 6 tag allows a 4K picture 16 buffered
+// pictures where level 5 allows 6. The limits apply to the coded picture,
+// taken as models.HEVCCodedDimension of each stored display dimension; the
+// scanner records no buffer for a stream whose coded picture is larger.
+func hevcPictureFitsLevelV3(source SourceDescriptorV3, maxLumaPs int) bool {
+	codedWidth := models.HEVCCodedDimension(source.Width)
+	codedHeight := models.HEVCCodedDimension(source.Height)
+	maxDimension := int(math.Sqrt(8 * float64(maxLumaPs)))
+	return source.videoMaxDecPicBuffering > 0 && codedWidth*codedHeight <= maxLumaPs &&
+		codedWidth <= maxDimension && codedHeight <= maxDimension &&
+		source.videoMaxDecPicBuffering <= hevcMaxDpbSizeV3(codedWidth*codedHeight, maxLumaPs)
+}
+
+// hevcMaxDpbSizeV3 is MaxDpbSize (H.265 A.4.2) for a picture of lumaPs
+// samples at a level with maxLumaPs: smaller pictures may buffer more.
+func hevcMaxDpbSizeV3(lumaPs, maxLumaPs int) int {
+	const maxDpbPicBuf = 6
+	switch {
+	case lumaPs <= maxLumaPs>>2:
+		return min(4*maxDpbPicBuf, 16)
+	case lumaPs <= maxLumaPs>>1:
+		return min(2*maxDpbPicBuf, 16)
+	case lumaPs <= (3*maxLumaPs)>>2:
+		return min(4*maxDpbPicBuf/3, 16)
+	default:
+		return maxDpbPicBuf
+	}
 }
 
 // maxTradedFrameRateV3 is the highest source frame rate a copy route admits
@@ -518,8 +563,46 @@ func clientManagesOriginalDynamicRangeV3(source SourceDescriptorV3, request Star
 		return false
 	}
 	delivery, ok := request.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3]
-	return ok && delivery.Enabled && delivery.SupportedOnDevice &&
-		containsFoldV3(delivery.ValidatedClaims, ClaimClientManagedDynamicRangeV3)
+	if !ok || !delivery.Enabled || !delivery.SupportedOnDevice ||
+		!claimsManagedRangeV3(delivery.ValidatedClaims, source.VideoCodec) {
+		return false
+	}
+	if source.DynamicRange != DynamicRangeDolbyVisionV3 || !webPlaybackV3(request) {
+		return true
+	}
+	// The browser engine removes HEVC RPUs and enhancement layers. It can
+	// present only a proven, standards-compatible base layer. Other clients
+	// can apply the RPU themselves, including for Profile 5.
+	if source.VideoCodec != transcodeCodecHEVC || !source.DVBaseLayerProven {
+		return false
+	}
+	switch source.DVProfile {
+	case 7:
+		return source.DVBLCompatID == 6
+	case 8:
+		_, compatible := dolbyVisionBaseLayerRangeV3(source.DVBLCompatID)
+		return source.DVEnhancementLayer == EnhancementNoneV3 && compatible
+	default:
+		return false
+	}
+}
+
+// Older clients claim every decoder they list. A browser can instead name
+// just the codecs whose ten-bit configurations its own decoder accepts.
+func claimsManagedRangeV3(claims []string, codec string) bool {
+	if containsFoldV3(claims, ClaimClientManagedDynamicRangeV3) {
+		return true
+	}
+	switch codec {
+	case transcodeCodecHEVC, codecVP9, codecAV1, transcodeCodecH264:
+		return containsFoldV3(claims, "client_managed_dynamic_range_"+codec+"_v1")
+	default:
+		return false
+	}
+}
+
+func webPlaybackV3(request StartRequestV3) bool {
+	return strings.EqualFold(strings.TrimSpace(request.ClientPlaybackContext.Device.Platform), "web")
 }
 
 // clientSelectsOriginalAudioTrackV3 is delivery-scoped because original HTTP
@@ -546,54 +629,79 @@ func clientSupportsHLGV3(request StartRequestV3) bool {
 	return hdr != nil && hdr.HLG
 }
 
-// clientDV8BaseLayerFallbackV3 reports whether the original_http executor may
-// play a single-layer Dolby Vision Profile 8 source through its ordinary HEVC
-// decoder, and which base range that presents. It is delivery-scoped like the
-// other original_http claims and, unlike clientManagesOriginalDynamicRangeV3,
-// the server keeps every other gate: an eligible profile and enhancement
-// layer, a compatibility id whose base range is standards-defined and that
-// the delivery names when it names any (DV8BaseLayerCompatibilityIDs), that
-// range supported by the active output, and an HEVC decode entry that fits
-// the source (checked by videoEligibleV3 on the caller's side).
-func clientDV8BaseLayerFallbackV3(source SourceDescriptorV3, request StartRequestV3) (bool, string) {
-	if source.DynamicRange != DynamicRangeDolbyVisionV3 || source.DVProfile != 8 ||
+// dvBaseLayerRouteV3 is one Dolby Vision profile's base-layer route: the
+// original_http claim that admits it, the codec the claim's decoder takes
+// (empty when the profile is not checked against one), and what the plan
+// reports.
+type dvBaseLayerRouteV3 struct {
+	claim, codec, decoder, decisionReason, dvReason string
+}
+
+// dvBaseLayerRoutesV3 holds the base-layer routes by Dolby Vision profile.
+// Each claim promises one decoder, so neither covers the other profile.
+var dvBaseLayerRoutesV3 = map[int]dvBaseLayerRouteV3{
+	8:  {claim: ClaimClientDV8BaseLayerFallbackV3, decoder: "HEVC", decisionReason: decisionReasonClientDV8BaseLayerV3, dvReason: "base_layer_compatible_hevc"},
+	10: {claim: ClaimClientDV10BaseLayerFallbackV3, codec: codecAV1, decoder: "AV1", decisionReason: decisionReasonClientDV10BaseLayerV3, dvReason: "base_layer_compatible_av1"},
+}
+
+// clientDVBaseLayerFallbackV3 reports which base-layer route, if any, lets
+// the original_http executor play a single-layer Dolby Vision source through
+// an ordinary decoder for its codec, and which base range that presents:
+// Profile 8 through HEVC, Profile 10 through AV1. It is delivery-scoped like
+// the other original_http claims and, unlike
+// clientManagesOriginalDynamicRangeV3, the server keeps every other gate: an
+// eligible profile and enhancement layer, a compatibility id whose base range
+// is standards-defined and, for Profile 8, that the delivery names when it
+// names any (DV8BaseLayerCompatibilityIDs), that range supported by the active
+// output, and a decode entry that fits the source (checked by videoEligibleV3
+// on the caller's side).
+func clientDVBaseLayerFallbackV3(source SourceDescriptorV3, request StartRequestV3) (*dvBaseLayerRouteV3, string) {
+	if source.DynamicRange != DynamicRangeDolbyVisionV3 ||
 		source.DVEnhancementLayer != EnhancementNoneV3 || !source.DVBaseLayerProven {
-		return false, ""
+		return nil, ""
+	}
+	route, ok := dvBaseLayerRoutesV3[source.DVProfile]
+	if !ok || route.codec != "" && !strings.EqualFold(source.VideoCodec, route.codec) {
+		return nil, ""
 	}
 	delivery, ok := request.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3]
 	if !ok || !delivery.Enabled || !delivery.SupportedOnDevice ||
-		!containsFoldV3(delivery.ValidatedClaims, ClaimClientDV8BaseLayerFallbackV3) {
-		return false, ""
+		!containsFoldV3(delivery.ValidatedClaims, route.claim) {
+		return nil, ""
 	}
-	if len(delivery.DV8BaseLayerCompatibilityIDs) > 0 && !containsIntV3(delivery.DV8BaseLayerCompatibilityIDs, source.DVBLCompatID) {
-		return false, ""
+	// The list narrows the Profile 8 claim only: it says nothing about what the
+	// AV1 decoder presents.
+	if source.DVProfile == 8 && len(delivery.DV8BaseLayerCompatibilityIDs) > 0 &&
+		!containsIntV3(delivery.DV8BaseLayerCompatibilityIDs, source.DVBLCompatID) {
+		return nil, ""
 	}
 	baseRange, ok := dolbyVisionBaseLayerRangeV3(source.DVBLCompatID)
 	if !ok {
-		return false, ""
+		return nil, ""
 	}
 	switch baseRange {
 	case DynamicRangeHDR10V3:
 		if !clientSupportsHDR10V3(request, source) {
-			return false, ""
+			return nil, ""
 		}
 	case DynamicRangeHLGV3:
 		if !clientSupportsHLGV3(request) {
-			return false, ""
+			return nil, ""
 		}
 	case DynamicRangeSDRV3:
 	default:
-		return false, ""
+		return nil, ""
 	}
-	return true, baseRange
+	return &route, baseRange
 }
 
-// dolbyVisionBaseLayerRangeV3 maps a Profile 8 base-layer compatibility id to
-// the dynamic range an ordinary HEVC decoder presents, using only the
-// standard Profile 8 pairings the tone-map path accepts without a source
-// preflight: 1 is PQ (HDR10), 2 is BT.709 SDR, 4 is BT.2100 HLG. Id 6 is a
-// Profile 7 pairing that some Profile 8 files carry, 5 (BT.2020 SDR) needs
-// a gamut conversion, and 0, 3, and reserved ids fail closed.
+// dolbyVisionBaseLayerRangeV3 maps a Profile 8 or 10 base-layer compatibility
+// id to the dynamic range an ordinary decoder presents, using only the
+// standard pairings the tone-map path accepts without a source preflight
+// (Profile 10 defines the same 1, 2, and 4): 1 is PQ (HDR10), 2 is BT.709
+// SDR, 4 is BT.2100 HLG. Id 6 is a Profile 7 pairing that some Profile 8
+// files carry, 5 (BT.2020 SDR) needs a gamut conversion, and 0, 3, and
+// reserved ids fail closed.
 func dolbyVisionBaseLayerRangeV3(compatID int) (string, bool) {
 	switch compatID {
 	case 1:

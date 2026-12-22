@@ -521,9 +521,12 @@ func (r *SeasonRepository) GetByIDs(ctx context.Context, contentIDs []string) ([
 	if len(contentIDs) == 0 {
 		return nil, nil
 	}
-	rows, err := r.pool.Query(ctx, `SELECT `+seasonColumns+` FROM seasons WHERE content_id = ANY($1)`, contentIDs)
+	query := `SELECT ` + seasonColumns + `
+		FROM seasons
+		WHERE content_id = ANY($1::text[])`
+	rows, err := r.pool.Query(ctx, query, contentIDs)
 	if err != nil {
-		return nil, fmt.Errorf("getting seasons by ids: %w", err)
+		return nil, fmt.Errorf("fetching seasons by ids: %w", err)
 	}
 	defer rows.Close()
 	return scanSeasons(rows)

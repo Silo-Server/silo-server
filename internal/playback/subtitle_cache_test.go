@@ -1,7 +1,9 @@
 package playback
 
 import (
+	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -12,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -650,6 +653,164 @@ func TestServeSUPExtractWindowedUsesCachedTrack(t *testing.T) {
 	}
 	if !info.ModTime().After(old.Add(time.Minute)) {
 		t.Fatalf("windowed serve must bump LRU recency: mtime = %v", info.ModTime())
+	}
+}
+
+// A window cut from the cached track must start at the last display set a PGS
+// decoder can start from, or the screen up at the seek point can't be drawn
+// (#2459), and still end where the client asked.
+func TestServeSUPExtractWindowedStartsAtDecoderReset(t *testing.T) {
+	// Epochs start at 100 s and 1000 s; every other set is a normal one.
+	var cues []float64
+	for at := 100.0; at <= 1100; at += 20 {
+		cues = append(cues, at)
+	}
+	track := testSupStream(cues, 0)
+	for offset, n := 0, 0; offset < len(track); offset += 13 + int(binary.BigEndian.Uint16(track[offset+11:])) {
+		if track[offset+10] == 0x16 {
+			if at := cues[n]; at != 100 && at != 1000 {
+				track[offset+13+7] = 0
+			}
+			n++
+		}
+	}
+	for _, tc := range []struct {
+		name                       string
+		position, duration         float64
+		wantPosition, wantDuration float64
+	}{
+		{"inside an epoch", 1090, 600, 1000, 690},
+		{"open to the end", 1090, 0, 1000, 0},
+		{"too far into an epoch", 990, 600, 990, 600},
+		{"before the first set", 50, 600, 0, 650},
+		{"past a cut-off last header", 1200, 600, 1000, 800},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, source := newTestCache(t)
+			fillEntry(t, c, source, 0, string(track)+"PG\x00")
+			req := httptest.NewRequest(http.MethodGet, "/sub.sup", nil)
+			var got StreamExtractOpts
+			err := c.ServeSUPExtract(httptest.NewRecorder(), req, windowedSupOpts(source, 0, tc.position, tc.duration), func(_ context.Context, opts StreamExtractOpts) error {
+				got = opts
+				return nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.SeekSeconds != tc.wantPosition || got.DurationSeconds != tc.wantDuration {
+				t.Fatalf("window at %gs for %gs read from %gs for %gs, want %gs for %gs", tc.position, tc.duration,
+					got.SeekSeconds, got.DurationSeconds, tc.wantPosition, tc.wantDuration)
+			}
+		})
+	}
+}
+
+type countingReader struct {
+	io.Reader
+	reads int
+}
+
+func (r *countingReader) Read(p []byte) (int, error) {
+	r.reads++
+	return r.Reader.Read(p)
+}
+
+// Every window cut from the cached track looks for its decoder reset, so a
+// seek late in a long track must not cost a read per segment before it.
+func TestReadSupDecoderResetLateInLongTrack(t *testing.T) {
+	var cues []float64
+	for at := 1.0; at <= 9000; at++ {
+		cues = append(cues, at)
+	}
+	track := testSupStream(cues, 0)
+	f := &countingReader{Reader: bytes.NewReader(track)}
+	reset, ok := readSupDecoderReset(t.Context(), f, 8990.5)
+	if !ok || reset != 8990 {
+		t.Fatalf("reset = %g, %v, want 8990, true", reset, ok)
+	}
+	if limit := len(track)/supScanBufferBytes + 2; f.reads > limit {
+		t.Fatalf("read a %d-byte track in %d reads, want at most %d", len(track), f.reads, limit)
+	}
+}
+
+// A cached track its storage doesn't answer for costs the window its lead-in,
+// not the window itself. A pipe nobody writes to holds up the open.
+func TestWindowFromDecoderResetGivesUpOnStalledStorage(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "stalled.sup")
+	if err := syscall.Mkfifo(path, 0o600); err != nil {
+		t.Skip("cannot create a named pipe:", err)
+	}
+	t.Cleanup(func() {
+		if f, err := os.OpenFile(path, os.O_RDWR, 0); err == nil {
+			_ = f.Close()
+		}
+	})
+	want := StreamExtractOpts{InputPath: path, SeekSeconds: 1090, DurationSeconds: 600}
+	got := make(chan StreamExtractOpts, 1)
+	go func() { got <- windowFromDecoderReset(context.Background(), want, 10*time.Millisecond) }()
+	select {
+	case opts := <-got:
+		if opts.SeekSeconds != want.SeekSeconds || opts.DurationSeconds != want.DurationSeconds {
+			t.Fatalf("window = %g for %g, want %g for %g", opts.SeekSeconds, opts.DurationSeconds, want.SeekSeconds, want.DurationSeconds)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the window waited for a stalled read")
+	}
+}
+
+// waitForDecoderResetScans waits until no search holds a place, those that
+// outlived their window included.
+func waitForDecoderResetScans(t *testing.T) {
+	t.Helper()
+	deadline := time.After(10 * time.Second)
+	for i := range cap(supDecoderResetScans) {
+		select {
+		case supDecoderResetScans <- struct{}{}:
+		case <-deadline:
+			t.Fatalf("%d searches never ended", cap(supDecoderResetScans)-i)
+		}
+	}
+	for range cap(supDecoderResetScans) {
+		<-supDecoderResetScans
+	}
+}
+
+// Searches stuck on stalled storage outlive their windows. They must not pile
+// up with every seek, and once the storage answers windows get their lead-in
+// again.
+func TestWindowFromDecoderResetBoundsStuckSearches(t *testing.T) {
+	dir := t.TempDir()
+	stalled, healthy := filepath.Join(dir, "stalled.sup"), filepath.Join(dir, "healthy.sup")
+	if err := syscall.Mkfifo(stalled, 0o600); err != nil {
+		t.Skip("cannot create a named pipe:", err)
+	}
+	// The writer stays open, so a search that only now reaches its open gets
+	// through too.
+	release := sync.OnceFunc(func() {
+		if f, err := os.OpenFile(stalled, os.O_RDWR, 0); err == nil {
+			t.Cleanup(func() { _ = f.Close() })
+		}
+	})
+	t.Cleanup(release)
+	if err := os.WriteFile(healthy, testSupStream([]float64{1, 1000}, 0), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	from := func(path string, wait time.Duration) float64 {
+		return windowFromDecoderReset(context.Background(), StreamExtractOpts{InputPath: path, SeekSeconds: 1090}, wait).SeekSeconds
+	}
+	waitForDecoderResetScans(t) // an earlier test may have left one
+	var seeks sync.WaitGroup
+	for range 3 * cap(supDecoderResetScans) {
+		seeks.Go(func() { from(stalled, 10*time.Millisecond) })
+	}
+	seeks.Wait()
+	if at := from(healthy, 10*time.Second); at != 1090 {
+		t.Fatalf("with every search stuck, the window starts at %g, want 1090: searches are not bounded", at)
+	}
+	release()
+	waitForDecoderResetScans(t)
+	if at := from(healthy, 10*time.Second); at != 1000 {
+		t.Fatalf("after the storage answered, the window starts at %g, want 1000", at)
 	}
 }
 

@@ -27,6 +27,7 @@ type CatalogResourceHandler struct {
 // the profile has any entry PromoteWatchlistItem could move.
 type WatchlistItemPromoter interface {
 	PromoteWatchlistItem(ctx context.Context, access catalog.AccessFilter, contentID string)
+	PromoteWatchlistItems(ctx context.Context, access catalog.AccessFilter, contentIDs []string)
 	QueuePromotable(b *pgx.Batch, access catalog.AccessFilter, promotable *bool)
 }
 

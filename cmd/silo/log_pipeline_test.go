@@ -3,12 +3,15 @@ package main
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
 	"strconv"
 	"strings"
 	"sync"
@@ -21,6 +24,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/activitylog"
 	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/logfilter"
 	"github.com/Silo-Server/silo-server/internal/logstream"
 )
 
@@ -72,6 +76,29 @@ func TestOperationalLoggingReturnsWhileRedisIsDown(t *testing.T) {
 	}
 	if ops != 0 {
 		t.Fatalf("slog.Info attempted %v Redis operations, want 0", ops)
+	}
+}
+
+// TestStartupFailureReachesTheErrorConsole runs a failing startup step in a
+// child process with the console at ERROR and the failure message muted. The
+// process exits before the operational log is flushed, so stderr is the only
+// place the reason can appear.
+func TestStartupFailureReachesTheErrorConsole(t *testing.T) {
+	if os.Getenv("SILO_TEST_STARTUP_FAILURE") == "1" {
+		console := logfilter.New(buildBaseHandler("text", slog.LevelError, nil), "startup failed")
+		configureOperationalLogging(t.Context(), unreachablePool(t), newMemorySettings(),
+			logstream.NewHub("node-a", nil), console, "node-a")
+		newBackupService(nil, &config.BootstrapConfig{}, nil, nil)
+		return
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestStartupFailureReachesTheErrorConsole$")
+	cmd.Env = append(os.Environ(), "SILO_TEST_STARTUP_FAILURE=1")
+	output, err := cmd.CombinedOutput()
+	if exit, ok := errors.AsType[*exec.ExitError](err); !ok || exit.ExitCode() != 1 {
+		t.Fatalf("startup failure: error %v, want exit code 1; output:\n%s", err, output)
+	}
+	if !strings.Contains(string(output), "backup archive key: ") {
+		t.Fatalf("startup failed without saying why; output:\n%s", output)
 	}
 }
 

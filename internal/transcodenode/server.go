@@ -27,6 +27,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/buildinfo"
 	"github.com/Silo-Server/silo-server/internal/chapterthumbs"
 	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/ctxerr"
 	"github.com/Silo-Server/silo-server/internal/downloadprepare"
 	"github.com/Silo-Server/silo-server/internal/downloadstorage"
 	"github.com/Silo-Server/silo-server/internal/fspath"
@@ -429,14 +430,14 @@ const sessionIdleTTL = 10 * time.Minute
 const sessionReapInterval = time.Minute
 
 // TranscodeStartReadinessTimeout is the node-side RequireReady manifest budget
-// for one FFmpeg attempt.
+// for one execution stage.
 const TranscodeStartReadinessTimeout = playback.ManifestStartupTimeout
 
 // TranscodeStartReadyMaxDuration bounds how long a RequireReady start can wait
-// on manifests across attempts: under hw_accel=auto each early exit moves to a
-// safer path with its own TranscodeStartReadinessTimeout. Callers size their
+// on manifests across stages. A new decoder or encoder gets a fresh wait,
+// while subtitle filter retries share the current deadline. Callers size their
 // start deadline to it so a fallback that succeeds on the node is not canceled.
-const TranscodeStartReadyMaxDuration = time.Duration(playback.MaxAutoTranscodeStartupAttempts) * TranscodeStartReadinessTimeout
+const TranscodeStartReadyMaxDuration = time.Duration(playback.MaxAutoTranscodeStartupStages) * TranscodeStartReadinessTimeout
 
 // progressiveRemuxShutdownTimeout bounds a destructive reload when a canceled
 // FFmpeg process does not exit. A timed-out reload must fail rather than report
@@ -601,6 +602,8 @@ type Server struct {
 	// cache refresh, while the 15-minute background refresh and operator
 	// re-probe bypass it and rebuild against live hardware.
 	cachedCapability atomic.Pointer[cachedTranscodeCapabilitySnapshot]
+	// A request and the scheduled refresh can notice the same Vulkan retry.
+	capabilityRefreshing atomic.Bool
 
 	// metrics samples host and GPU resources in the background. Nil until
 	// StartMetricsSampler runs, which leaves health exactly as it was before.
@@ -692,8 +695,14 @@ func (s *Server) currentCapabilityKey() transcodeCapabilityKey {
 // current.
 func (s *Server) cachedCapabilitySnapshot(key transcodeCapabilityKey) (playback.HWAccelInfo, bool) {
 	snap := s.cachedCapability.Load()
-	if snap == nil || snap.key != key || (!snap.expiresAt.IsZero() && !time.Now().Before(snap.expiresAt)) {
+	now := time.Now()
+	if snap == nil || snap.key != key || (!snap.expiresAt.IsZero() && !now.Before(snap.expiresAt)) {
 		return playback.HWAccelInfo{}, false
+	}
+	if !now.Before(snap.refreshAt) && snap.info.VulkanTimedOut() && s.capabilityRefreshing.CompareAndSwap(false, true) {
+		// The build has its own deadline and serves later clients even
+		// after the request that noticed the retry has gone away.
+		go s.runCapabilityRefresh(context.Background(), false)
 	}
 	return snap.info, true
 }
@@ -718,6 +727,14 @@ func (s *Server) storeCapabilitySnapshotLocked(key transcodeCapabilityKey, info 
 	now := time.Now()
 	snap := &cachedTranscodeCapabilitySnapshot{key: key, info: info, refreshAt: now.Add(capabilitySnapshotInterval)}
 	switch retryAt, probeRetries := tonemap.ProbeRetryAt(playback.ResolveFFmpegPath(key.ffmpegPath), info.Resolved, toneMapDevice); {
+	case info.VulkanTimedOut() && configuredEncoderVerified(key.hwAccel, info):
+		// Retry Vulkan early without withdrawing the validated report.
+		// A failed retry must not extend the report's normal lifetime.
+		snap.expiresAt = snap.refreshAt
+		snap.refreshAt = now.Add(unsettledCapabilitySnapshotTTL)
+		if probeRetries {
+			snap.refreshAt = retryAt
+		}
 	case !configuredHardwareVerified(key.hwAccel, info):
 		snap.expiresAt = now.Add(unsettledCapabilitySnapshotTTL)
 		// A failure that repeats with the same answer is less likely to be a
@@ -728,9 +745,7 @@ func (s *Server) storeCapabilitySnapshotLocked(key transcodeCapabilityKey, info 
 		}
 		snap.refreshAt = now.Add(min(unsettledCapabilityRefreshInterval<<min(snap.unsettledStreak, 4), capabilitySnapshotInterval))
 	case probeRetries:
-		// The tone-map probe will retry a part of its inventory it could not
-		// settle (a Dolby Vision smoke that failed for a passing reason), so
-		// the snapshot built from it is due again then too.
+		// An unsettled Dolby Vision check expires the snapshot.
 		snap.expiresAt = retryAt
 		snap.refreshAt = retryAt
 	}
@@ -755,9 +770,10 @@ func configuredHardwareVerified(configured string, info playback.HWAccelInfo) bo
 		// it on. That cannot recover, so only the software inventory counts.
 		toneMapBackend = playback.HWAccelNone
 	}
-	if !tonemap.CapabilitiesComplete(info.ToneMapCapabilities, toneMapBackend) {
-		return false
-	}
+	return tonemap.CapabilitiesComplete(info.ToneMapCapabilities, toneMapBackend) && configuredEncoderVerified(configured, info)
+}
+
+func configuredEncoderVerified(configured string, info playback.HWAccelInfo) bool {
 	configured = strings.ToLower(strings.TrimSpace(configured))
 	switch configured {
 	case "", playback.HWAccelNone:
@@ -1009,7 +1025,7 @@ func (s *Server) StartHardwareEncoderWarmup(ctx context.Context) <-chan struct{}
 	go func() {
 		defer close(done)
 		defer s.gpu.endWork()
-		if err := playback.WarmHardwareEncoder(ctx, playbackCfg.FFmpegPath, playbackCfg.HWAccel, playbackCfg.HWDevice); err != nil {
+		if err := playback.WarmHardwareEncoder(ctx, playbackCfg.FFmpegPath, playbackCfg.HWAccel, playbackCfg.HWDevice, playbackCfg.TranscodePreset); err != nil {
 			slog.DebugContext(ctx, "transcode node hardware encoder warmup failed", "component", "transcodenode", "error", err)
 		}
 	}()
@@ -1808,11 +1824,12 @@ func (s *Server) buildCapabilitySnapshotLocked(ctx context.Context) (playback.HW
 	}
 	info.ProbeRequestTimeoutMillis = playback.CapabilityRequestTimeout(configuredHWAccel, hwDevice).Milliseconds()
 	toneMapDevice := playback.ToneMapProbeDevice(hwDevice, info.Resolved)
-	capabilities, err := tonemap.Probe(resolveCtx, playback.ResolveFFmpegPath(ffmpegPath), info.Resolved, toneMapDevice)
+	probe, err := tonemap.Probe(resolveCtx, playback.ResolveFFmpegPath(ffmpegPath), info.Resolved, toneMapDevice)
 	if err != nil {
 		return playback.HWAccelInfo{}, "", err
 	}
-	info.ToneMapCapabilities = capabilities
+	info.ToneMapCapabilities = probe.Capabilities
+	info.VulkanTimeouts = probe.VulkanTimeouts
 	registry, err := playback.ProbeTransformationRegistryWithToneMapV3Result(resolveCtx, ffmpegPath, info.ToneMapCapabilities)
 	if err != nil {
 		return playback.HWAccelInfo{}, "", err
@@ -1848,10 +1865,7 @@ func (s *Server) handleHWCapabilities(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if cached, ok := s.cachedCapabilitySnapshot(s.currentCapabilityKey()); ok {
-		w.Header().Set("Content-Type", "application/json")
-		if err := json.NewEncoder(w).Encode(cached); err != nil {
-			slog.DebugContext(r.Context(), "failed to encode cached capability response", "error", err)
-		}
+		writeHWCapabilities(w, r, cached)
 		return
 	}
 	info, err := s.buildCapabilitySnapshot(r.Context())
@@ -1863,8 +1877,30 @@ func (s *Server) handleHWCapabilities(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "capability probe unavailable", http.StatusServiceUnavailable)
 		return
 	}
+	writeHWCapabilities(w, r, info)
+}
+
+func writeHWCapabilities(w http.ResponseWriter, r *http.Request, info playback.HWAccelInfo) {
+	if info.VulkanTimedOut() {
+		w.Header().Set("Cache-Control", "no-store")
+		acceptsTimeouts := r.Header.Get(acceptToneMapTimeoutsHeader) == "1"
+		for _, kind := range tonemap.AllSourceKinds() {
+			if !info.VulkanTimedOutFor(kind) {
+				continue
+			}
+			if acceptsTimeouts {
+				w.Header().Add(toneMapProbeTimeoutHeader, string(kind))
+			} else if !info.ToneMapCapabilities.Supports(tonemap.ModeHardware, kind) {
+				// An older API would cache the missing route as unsupported.
+				http.Error(w, "tone-map capability probe unavailable", http.StatusServiceUnavailable)
+				return
+			}
+		}
+	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(info)
+	if err := json.NewEncoder(w).Encode(info); err != nil {
+		slog.DebugContext(r.Context(), "failed to encode capability response", "error", err)
+	}
 }
 
 // capabilitySnapshotInterval is how often the node recomputes its capability
@@ -1889,7 +1925,9 @@ func (s *Server) StartCapabilitySnapshots(ctx context.Context, ready <-chan stru
 			case <-ready:
 			}
 		}
-		s.refreshCapabilitySnapshot(ctx)
+		if s.capabilityRefreshing.CompareAndSwap(false, true) {
+			s.runCapabilityRefresh(ctx, true)
+		}
 		ticker := time.NewTicker(unsettledCapabilityRefreshInterval)
 		defer ticker.Stop()
 		for {
@@ -1897,9 +1935,7 @@ func (s *Server) StartCapabilitySnapshots(ctx context.Context, ready <-chan stru
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				if s.capabilitySnapshotDue(time.Now()) {
-					s.refreshCapabilitySnapshot(ctx)
-				}
+				s.refreshCapabilitySnapshot(ctx)
 			}
 		}
 	}()
@@ -1922,9 +1958,28 @@ func (s *Server) capabilitySnapshotDue(now time.Time) bool {
 }
 
 func (s *Server) refreshCapabilitySnapshot(ctx context.Context) {
+	if s.capabilityRefreshing.CompareAndSwap(false, true) {
+		s.runCapabilityRefresh(ctx, false)
+	}
+}
+
+func (s *Server) runCapabilityRefresh(ctx context.Context, startup bool) {
+	defer s.capabilityRefreshing.Store(false)
+	// A refresh may have finished between a request reading the snapshot
+	// and claiming the retry. Only startup always rebuilds.
+	if !startup && !s.capabilitySnapshotDue(time.Now()) {
+		return
+	}
+	snap := s.cachedCapability.Load()
 	previous := s.storedCapabilityHash()
 	info, err := s.buildCapabilitySnapshot(ctx)
 	if err != nil {
+		if snap != nil && snap.info.VulkanTimedOut() {
+			// Back off without restoring a snapshot superseded by a rebuild.
+			next := *snap
+			next.refreshAt = time.Now().Add(unsettledCapabilitySnapshotTTL)
+			s.cachedCapability.CompareAndSwap(snap, &next)
+		}
 		// Keep the previous hash: a failed probe is not evidence the hardware
 		// changed, and clearing it would look like a downgrade to the API.
 		slog.DebugContext(ctx, "transcode node capability snapshot failed", "component", "transcodenode", "error", err)
@@ -2122,6 +2177,9 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 	// and seeks; until then every return closes it.
 	source, err := s.openStartSource(r.Context(), req)
 	if err != nil {
+		if code := startSourceErrorCode(err); code != "" {
+			w.Header().Set(SourceErrorHeader, code)
+		}
 		status, message := sourceFailure(r.Context(), err)
 		http.Error(w, message, status)
 		return
@@ -3190,9 +3248,9 @@ func (s *Server) handleManifest(w http.ResponseWriter, r *http.Request) {
 	var manifest []byte
 	var err error
 	if r.URL.Query().Get(playback.SourceTimelineQueryParam) == "1" {
-		manifest, err = session.BuildSourceAlignedPlaybackManifest("segment/", r.URL.RawQuery)
+		manifest, err = session.BuildSourceAlignedPlaybackManifestContext(r.Context(), "segment/", r.URL.RawQuery)
 	} else {
-		manifest, err = session.BuildPlaybackManifest("segment/", r.URL.RawQuery)
+		manifest, err = session.BuildPlaybackManifestContext(r.Context(), "segment/", r.URL.RawQuery)
 	}
 	if errors.Is(err, playback.ErrManifestQueryTooLong) {
 		http.Error(w, "playlist request query too long", http.StatusBadRequest)
@@ -3203,7 +3261,7 @@ func (s *Server) handleManifest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		slog.ErrorContext(r.Context(), "get manifest", "component", "transcodenode", "error", err, "session", sessionID, "playback_session_id", session.Opts().LogSessionID())
+		slog.Log(r.Context(), ctxerr.LogLevel(r.Context(), err, slog.LevelError), "get manifest", "component", "transcodenode", "error", err, "session", sessionID, "playback_session_id", session.Opts().LogSessionID())
 		http.Error(w, "manifest not ready", http.StatusServiceUnavailable)
 		return
 	}

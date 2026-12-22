@@ -407,7 +407,7 @@ func TestSQLitePlaybackProgressSkipsHintsBelowMinimumResume(t *testing.T) {
 	if err := store.UpdateProgressHints(ctx, "profile-1", "movie-1", userstore.VersionHints{FileID: 1}); err != nil {
 		t.Fatal(err)
 	}
-	written, completed, err := userstore.WritePlaybackProgress(ctx, store, "session-1", 1, "profile-1", "movie-1", 30, 3600, thresholds, userstore.VersionHints{FileID: 2})
+	written, completed, err := userstore.WritePlaybackProgress(ctx, store, userstore.PlaybackSample{SessionID: "session-1", Sequence: 1, AcceptedAt: time.Now()}, "profile-1", "movie-1", 30, 3600, thresholds, userstore.VersionHints{FileID: 2})
 	if err != nil || written || completed {
 		t.Fatalf("skipped sample: written=%t, completed=%t, err=%v", written, completed, err)
 	}
@@ -785,8 +785,9 @@ func TestSubtitleFontServiceReconstructsAndChecksAdmission(t *testing.T) {
 	if failure, ok := errors.AsType[*APIError](err); !ok || failure.Status != http.StatusNotFound {
 		t.Fatalf("missing source file = %v, want 404", err)
 	}
-	if _, err := manager.GetSession(sessionID); !errors.Is(err, playback.ErrSessionNotFound) {
-		t.Fatalf("missing source left session live: %v", err)
+	// The play goes on: only the request for the fonts failed.
+	if _, err := manager.GetSession(sessionID); err != nil {
+		t.Fatalf("a font request for a missing file ended the session: %v", err)
 	}
 }
 

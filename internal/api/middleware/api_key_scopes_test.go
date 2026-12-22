@@ -174,13 +174,18 @@ func TestAPIKeyScopesAllow(t *testing.T) {
 	}
 }
 
-// A monitoring key is read-only. The one write this test admits is minting an
-// events socket ticket (POST /api/v2/events/ws-ticket), which only opens a
-// read-only stream; that row lands with key-minted socket tickets.
+// A monitoring key is read-only. The only POST routes this test admits are
+// minting an events socket ticket (POST /api/v2/events/ws-ticket), which only
+// opens a read-only stream, and the read-only batch catalog lookup
+// (POST /api/v2/admin/catalog/items/lookup), which uses POST only to send up
+// to 200 lookup references in the request body.
 func TestAPIKeyMonitorScopeOnlyReads(t *testing.T) {
-	const ticketRoute = `^/api/v2/events/ws-ticket$`
+	allowedReadOnlyPOST := map[string]bool{
+		`^/api/v2/events/ws-ticket$`:           true,
+		`^/api/v2/admin/catalog/items/lookup$`: true,
+	}
 	for _, route := range apiKeyScopeRoutes[auth.ScopeAdminMonitorRead] {
-		if route.method != http.MethodGet && (route.method != http.MethodPost || route.pattern.String() != ticketRoute) {
+		if route.method != http.MethodGet && (route.method != http.MethodPost || !allowedReadOnlyPOST[route.pattern.String()]) {
 			t.Errorf("%s %s admits a write", route.method, route.pattern)
 		}
 	}

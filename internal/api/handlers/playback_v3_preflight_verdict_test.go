@@ -119,30 +119,37 @@ func TestValidateLocalTransportCapabilitiesV3MarksOnlyDefiniteMismatchIneligible
 		ToneMapMode: tonemap.ModeHardware, ToneMapSourceKind: tonemap.SourcePQ,
 	}
 	for name, tc := range map[string]struct {
-		probe            func(context.Context, string, string, string) (tonemap.Capabilities, error)
+		probe            func(context.Context, string, string, string) (tonemap.ProbeResult, error)
 		registryProbeErr error
 		wantIneligible   bool
 	}{
 		"executor lacks the source kind": {
-			probe: func(context.Context, string, string, string) (tonemap.Capabilities, error) {
-				return tonemap.Capabilities{{
+			probe: func(context.Context, string, string, string) (tonemap.ProbeResult, error) {
+				return tonemap.ProbeResult{Capabilities: tonemap.Capabilities{{
 					Mode: tonemap.ModeSoftware, Backend: tonemap.BackendSoftware, Filter: tonemap.SoftwareFilterBT2390,
 					SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ},
-				}}, nil
+				}}}, nil
 			},
 			wantIneligible: true,
 		},
+		"Vulkan has not finished hardware PQ": {
+			probe: func(context.Context, string, string, string) (tonemap.ProbeResult, error) {
+				var result tonemap.ProbeResult
+				result.MarkVulkanTimeout(tonemap.SourcePQ)
+				return result, nil
+			},
+		},
 		"capability probe timed out": {
-			probe: func(context.Context, string, string, string) (tonemap.Capabilities, error) {
-				return nil, context.DeadlineExceeded
+			probe: func(context.Context, string, string, string) (tonemap.ProbeResult, error) {
+				return tonemap.ProbeResult{}, context.DeadlineExceeded
 			},
 		},
 		"transformation probe timed out": {
-			probe: func(context.Context, string, string, string) (tonemap.Capabilities, error) {
-				return tonemap.Capabilities{{
+			probe: func(context.Context, string, string, string) (tonemap.ProbeResult, error) {
+				return tonemap.ProbeResult{Capabilities: tonemap.Capabilities{{
 					Mode: tonemap.ModeSoftware, Backend: tonemap.BackendSoftware, Filter: tonemap.SoftwareFilterBT2390,
 					SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ},
-				}}, nil
+				}}}, nil
 			},
 			registryProbeErr: context.DeadlineExceeded,
 		},
@@ -174,11 +181,51 @@ func TestValidateLocalTransportCapabilitiesV3MarksOnlyDefiniteMismatchIneligible
 	}
 }
 
-// TestPrepareTransportV3IneligibleLocalExecutorKeepsPreflightRejection runs
-// the route loop as reported in #2266: the API server's own executor can't
-// tone-map the source and a transcode node rejects the file. The node's
-// rejection must stay final.
+// The API cannot tone-map PQ here, so only the remote node can run
+// either recipe. A refusal the node tags as its mount's rules it out for
+// both. An untagged 409, from an older node or a text subtitle the node
+// could not stage, keeps the software retry.
+func TestPrepareTransportV3RemoteToneMapRefusal(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		status     int
+		code       string
+		proxyOnly  bool
+		wantStarts int32
+	}{
+		{"mount mismatch", http.StatusConflict, transcodenode.MountMismatchCode, false, 1},
+		{"proxy-only routing without a pinned retry", http.StatusConflict, transcodenode.MountMismatchCode, true, 1},
+		{"untagged conflict", http.StatusConflict, "", false, 2},
+		{"mount not answering", http.StatusServiceUnavailable, transcodenode.MountUnresponsiveCode, false, 1},
+		{"unclassified refusal", http.StatusServiceUnavailable, "", false, 2},
+		{"hardware unavailable", http.StatusServiceUnavailable, transcodenode.ToneMapExecutorUnavailableCode, false, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			starts, err := refusedToneMapStartV3(t, tonemap.ModeHardware, tc.status, tc.code, tc.proxyOnly)
+			if starts != tc.wantStarts {
+				t.Fatalf("node starts = %d, want %d", starts, tc.wantStarts)
+			}
+			if tc.proxyOnly && err != nil && err.routeRefusal {
+				t.Fatalf("worker refusal was reported as a routing failure: %v", err)
+			}
+			if err == nil || !err.retryable {
+				t.Fatalf("want retryable start failure, got %v", err)
+			}
+		})
+	}
+}
+
+// An ineligible local executor must preserve the node's final verdict (#2266).
 func TestPrepareTransportV3IneligibleLocalExecutorKeepsPreflightRejection(t *testing.T) {
+	_, transportErr := refusedToneMapStartV3(t, tonemap.ModeSoftware, http.StatusUnprocessableEntity, transcodenode.ToneMapSourcePreflightRejectedCode, false)
+	if transportErr == nil || transportErr.retryable || transportErr.reason != transcodeStartFailedReasonV3 ||
+		transportErr.message != sourcePreflightRejectedMessageV3 || !errors.Is(transportErr.cause, tonemap.ErrSourcePreflightRejected) {
+		t.Fatalf("transport error = %#v, want the node's final preflight rejection", transportErr)
+	}
+}
+
+func refusedToneMapStartV3(t *testing.T, mode tonemap.Mode, status int, code string, proxyOnly bool) (int32, *transportErrorV3) {
+	t.Helper()
 	required := []playback.TransformationV3{
 		{Name: playback.TransformationVideoToH264V3, Executor: playback.ExecutorServerV3, RecipeVersion: playback.TransformationVideoToH264RecipeVersionV3},
 		{Name: playback.TransformationAudioToAACV3, Executor: playback.ExecutorServerV3, RecipeVersion: playback.TransformationAudioToAACRecipeVersionV3},
@@ -189,13 +236,20 @@ func TestPrepareTransportV3IneligibleLocalExecutorKeepsPreflightRejection(t *tes
 		switch {
 		case r.Method == http.MethodGet && r.URL.Path == "/hw-capabilities":
 			writeJSON(w, http.StatusOK, playback.HWAccelInfo{Transformations: required, ToneMapCapabilities: tonemap.Capabilities{{
+				Mode: tonemap.ModeHardware, Backend: tonemap.BackendNVENC, Filter: tonemap.HardwareFilterCUDA,
+				SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ},
+			}, {
 				Mode: tonemap.ModeSoftware, Backend: tonemap.BackendSoftware, Filter: tonemap.SoftwareFilterBT2390,
 				SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ},
 			}}})
 		case r.Method == http.MethodPost && r.URL.Path == "/transcode/start":
 			nodeStarts.Add(1)
-			w.Header().Set(transcodenode.ToneMapExecutionErrorHeader, transcodenode.ToneMapSourcePreflightRejectedCode)
-			w.WriteHeader(http.StatusUnprocessableEntity)
+			if code == transcodenode.MountMismatchCode || code == transcodenode.MountUnresponsiveCode {
+				w.Header().Set(transcodenode.SourceErrorHeader, code)
+			} else if code != "" {
+				w.Header().Set(transcodenode.ToneMapExecutionErrorHeader, code)
+			}
+			w.WriteHeader(status)
 		case r.Method == http.MethodDelete:
 			w.WriteHeader(http.StatusNoContent)
 		default:
@@ -209,9 +263,15 @@ func TestPrepareTransportV3IneligibleLocalExecutorKeepsPreflightRejection(t *tes
 	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret = "test-secret"
 	handler.NodeKeys = nodeauthtest.SameKey("test-secret")
-	handler.NodePlanner = nodepool.NewPlanner(nodepool.NewProxyPool(), transcodes)
+	proxies := nodepool.NewProxyPool()
+	policy := config.DefaultPlaybackRoutingPolicy()
+	if proxyOnly {
+		proxies.SetNodes([]*nodepool.Node{{ID: 41, URL: testLANProxyURL, Enabled: true, Healthy: true}})
+		policy.VideoTranscodeEgress = config.PlaybackEgressProxyOnly
+	}
+	handler.NodePlanner = nodepool.NewPlanner(proxies, transcodes)
 	handler.PlaybackConfig = func() config.PlaybackConfig {
-		return config.PlaybackConfig{HWAccel: playback.HWAccelNone, TranscodeEnabled: true, Routing: config.DefaultPlaybackRoutingPolicy()}
+		return config.PlaybackConfig{HWAccel: playback.HWAccelNone, TranscodeEnabled: true, Routing: policy}
 	}
 	specs := make([]playback.TransformationSpecV3, 0, len(required))
 	for _, transformation := range required {
@@ -222,19 +282,19 @@ func TestPrepareTransportV3IneligibleLocalExecutorKeepsPreflightRejection(t *tes
 		config.PlaybackTranscodeSoftwareToneMapSettingKey: "true",
 	}}
 	var localProbes atomic.Int32
-	handler.v3ToneMapProbe = func(context.Context, string, string, string) (tonemap.Capabilities, error) {
+	handler.v3ToneMapProbe = func(context.Context, string, string, string) (tonemap.ProbeResult, error) {
 		localProbes.Add(1)
-		return tonemap.Capabilities{{
+		return tonemap.ProbeResult{Capabilities: tonemap.Capabilities{{
 			Mode: tonemap.ModeSoftware, Backend: tonemap.BackendSoftware, Filter: tonemap.SoftwareFilterBT2390,
 			SourceKinds: []tonemap.SourceKind{tonemap.SourceHLG},
-		}}, nil
+		}}}, nil
 	}
 	file := stableToneMapTransportFileV3(t)
 	result := playback.PlannerResultV3{
 		Plan:       &playback.PlanV3{PlanID: "plan:ineligible-local", Delivery: playback.DeliveryTranscodeHLSV3, Transformations: required},
 		PlayMethod: playback.PlayTranscode, TargetVideoCodec: "h264", TargetAudioCodec: "aac", TargetBitrateKbps: file.Bitrate,
 		SubtitleTrackIndex: -1, SubtitleTransportTrackIndex: -1,
-		ToneMapPolicy: tonemap.PolicySoftwareOnly, ToneMapMode: tonemap.ModeSoftware, ToneMapSourceKind: tonemap.SourcePQ,
+		ToneMapPolicy: tonemap.PolicyHardwareThenSoftware, ToneMapMode: mode, ToneMapSourceKind: tonemap.SourcePQ,
 		ToneMapRecipeVersion: playback.TransformationHDRToSDRToneMapRecipeVersionV3, ToneMapSourceRevision: tonemap.RevisionForFile(file),
 	}
 
@@ -245,11 +305,8 @@ func TestPrepareTransportV3IneligibleLocalExecutorKeepsPreflightRejection(t *tes
 		result,
 		mediaAuthModeV3{},
 	)
-	if localProbes.Load() == 0 || nodeStarts.Load() == 0 {
+	if (!proxyOnly && localProbes.Load() == 0) || nodeStarts.Load() == 0 {
 		t.Fatalf("route loop did not reach both executors: local probes %d, node starts %d", localProbes.Load(), nodeStarts.Load())
 	}
-	if transportErr == nil || transportErr.retryable || transportErr.reason != transcodeStartFailedReasonV3 ||
-		transportErr.message != sourcePreflightRejectedMessageV3 || !errors.Is(transportErr.cause, tonemap.ErrSourcePreflightRejected) {
-		t.Fatalf("transport error = %#v, want the node's final preflight rejection", transportErr)
-	}
+	return nodeStarts.Load(), transportErr
 }

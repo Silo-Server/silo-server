@@ -11,6 +11,7 @@ import {
 } from "@/lib/mediaFormat";
 import { t, type MessageKey, type TextValues } from "@/i18n";
 import { videoRangeLabel } from "@/lib/videoRange";
+import type { BrowserEngineOutput } from "./engine";
 import type { DeliveryV3, PlanV3 } from "./protocol-v3";
 import {
   QUALITY_ORIGINAL_V3,
@@ -51,6 +52,7 @@ interface BuildPlaybackInfoSectionsInput {
   runtimeStats: RuntimePlaybackStats;
   /** True while the browser decode engine plays the stream instead of the media element. */
   browserEngine?: boolean;
+  browserOutput?: BrowserEngineOutput;
 }
 
 export function buildPlaybackInfoSections({
@@ -60,6 +62,7 @@ export function buildPlaybackInfoSections({
   requestedVersion,
   runtimeStats,
   browserEngine = false,
+  browserOutput,
 }: BuildPlaybackInfoSectionsInput): PlaybackInfoSection[] {
   const videoTrack = currentSourceVersion ? pickVideoTrack(currentSourceVersion) : undefined;
   const audioTrack = currentSourceVersion
@@ -82,6 +85,22 @@ export function buildPlaybackInfoSections({
             ? t("web.player.info.playerBrowserDecoder")
             : t("web.player.info.playerHtmlVideo"),
         },
+        ...(browserOutput
+          ? [
+              {
+                label: t("web.player.info.videoRangeType"),
+                value: browserOutput.dynamicRange.toUpperCase(),
+              },
+              ...(browserOutput.audioChannels
+                ? [
+                    {
+                      label: t("web.player.info.audioCodec"),
+                      value: `PCM ${browserOutput.audioChannels === 8 ? "7.1" : browserOutput.audioChannels === 6 ? "5.1" : "2.0"}`,
+                    },
+                  ]
+                : []),
+            ]
+          : []),
         { label: t("web.player.info.playMethod"), value: formatDelivery(plan.delivery) },
         { label: t("web.player.info.protocol"), value: formatProtocol(streamUrl) },
         { label: t("web.player.info.streamType"), value: formatStreamType(plan) },

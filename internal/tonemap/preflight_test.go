@@ -372,6 +372,21 @@ func TestSourceConversionPreflightFilterMapsQSVFramesOnce(t *testing.T) {
 	}
 }
 
+func TestNVENCConversionChecksUseOneCUDADevice(t *testing.T) {
+	req := SourcePreflightRequest{Mode: ModeHardware, Backend: BackendNVENC, HardwareDevice: "1",
+		Kind: SourceSDRBT2020, Filter: HardwareFilterCUDA, SourceBitDepth: 10}
+	for _, args := range [][]string{
+		sourceConversionPreflightArgs(req, 0, ""),
+		hardwareSmokeArgs("input.hevc", req.Backend, req.Filter, req.HardwareDevice, req.Kind),
+	} {
+		joined := strings.Join(args, " ")
+		if !strings.Contains(joined, "-init_hw_device cuda=cu:1 -filter_hw_device cu") ||
+			!strings.Contains(joined, "-hwaccel_device cu") || !strings.Contains(joined, "format=nv12,hwupload ") {
+			t.Errorf("CUDA conversion did not return frames to the decoder device: %s", joined)
+		}
+	}
+}
+
 func TestSourceConversionPreflightBuildsVideoToolboxPaths(t *testing.T) {
 	for _, softwareDecode := range []bool{false, true} {
 		t.Run(strconv.FormatBool(softwareDecode), func(t *testing.T) {

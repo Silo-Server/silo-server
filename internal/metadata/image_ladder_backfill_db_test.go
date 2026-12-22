@@ -53,12 +53,20 @@ func TestLadderBackfillCandidatesDB(t *testing.T) {
 // source that is queued, running, or parked after failing holds the row. No job,
 // a succeeded job, a failed job whose cooldown is over, or a job for an older
 // source or another image type leaves it to be enqueued.
+//
+// It also checks which of them let the backfill finish: only a job that failed
+// for good. One such image must not hold the backfill open, and an image that may
+// still recover must, because no sweep queues it again once the backfill is
+// recorded as finished.
 func TestLadderBackfillSkipsCandidatesHeldByJobsDB(t *testing.T) {
 	pool := imageCacheQueueTestPool(t)
 	ctx := t.Context()
 
 	contentID := fmt.Sprintf("zz-ladder-held-%d", time.Now().UnixNano())
-	const source = "https://image.tmdb.org/t/p/original/poster.jpg"
+	const (
+		source = "https://image.tmdb.org/t/p/original/poster.jpg"
+		gone   = "imagecache: download: unexpected status 404"
+	)
 	base := "tmdb/movies/" + contentID
 	cleanup := func() {
 		bg := context.Background()
@@ -83,12 +91,18 @@ func TestLadderBackfillSkipsCandidatesHeldByJobsDB(t *testing.T) {
 		source    string
 		imageType string        // defaults to poster
 		retry     time.Duration // next_attempt_at relative to now
+		lastError string
 		held      bool
+		finished  bool // whether the backfill counts the poster as done
 	}{
 		{name: "no job"},
 		{name: "queued", status: ImageCacheStatusQueued, source: source, retry: time.Hour, held: true},
 		{name: "running", status: ImageCacheStatusRunning, source: source, held: true},
-		{name: "failed and parked", status: ImageCacheStatusFailed, source: source, retry: 7 * 24 * time.Hour, held: true},
+		{name: "failed and parked", status: ImageCacheStatusFailed, source: source, retry: imageCacheFailedCooldown, lastError: "imagecache: download: context deadline exceeded", held: true},
+		{name: "source gone, queued for a weekly retry", status: ImageCacheStatusQueued, source: source, retry: imageCacheDeferredRetry, lastError: gone, held: true},
+		{name: "source gone, failed for good", status: ImageCacheStatusFailed, source: source, retry: imageCachePermanentPark, lastError: gone, held: true, finished: true},
+		{name: "older source failed for good", status: ImageCacheStatusFailed, source: "https://image.tmdb.org/t/p/original/old.jpg", retry: imageCachePermanentPark, lastError: gone},
+		{name: "storage not mounted on one server", status: ImageCacheStatusQueued, source: source, retry: time.Hour, lastError: localImageStorageUnavailable + ": /media", held: true},
 		{name: "failed with its cooldown over", status: ImageCacheStatusFailed, source: source, retry: -time.Minute},
 		{name: "succeeded", status: ImageCacheStatusSucceeded, source: source},
 		{name: "queued for an older source", status: ImageCacheStatusQueued, source: "https://image.tmdb.org/t/p/original/old.jpg"},
@@ -104,14 +118,14 @@ func TestLadderBackfillSkipsCandidatesHeldByJobsDB(t *testing.T) {
 					INSERT INTO metadata_image_cache_jobs (
 						target_type, target_content_id, series_id, source_path, provider_id,
 						provider_content_id, content_type, image_type, target_language,
-						status, next_attempt_at, locked_at
+						status, next_attempt_at, locked_at, last_error
 					)
 					VALUES (
 						'item', $1, $1, $2, 'tmdb', '1', 'movie', $5, '',
 						$3::text, NOW() + $4::double precision * interval '1 second',
-						CASE WHEN $3::text = 'running' THEN NOW() END
+						CASE WHEN $3::text = 'running' THEN NOW() END, $6
 					)
-				`, contentID, tc.source, tc.status, tc.retry.Seconds(), cmp.Or(tc.imageType, ImageCacheImagePoster)); err != nil {
+				`, contentID, tc.source, tc.status, tc.retry.Seconds(), cmp.Or(tc.imageType, ImageCacheImagePoster), tc.lastError); err != nil {
 					t.Fatalf("seed job: %v", err)
 				}
 			}
@@ -136,7 +150,107 @@ func TestLadderBackfillSkipsCandidatesHeldByJobsDB(t *testing.T) {
 			if enqueueable != want {
 				t.Fatalf("enqueueable candidates = %d, want %d", enqueueable, want)
 			}
+			// Read the rows behind the completion check; the check itself
+			// covers every fixture in a shared database.
+			var finished bool
+			if err := pool.QueryRow(ctx, `
+				SELECT NOT EXISTS (
+					SELECT 1 FROM (`+ladderRemainingRowsSQL(ladderCandidateRowsSQL())+`) remaining
+					WHERE remaining.target_type = 'item' AND remaining.image_type = 'poster' AND remaining.target_content_id = $1
+				)`, contentID).Scan(&finished); err != nil {
+				t.Fatalf("query remaining ladder artwork: %v", err)
+			}
+			if finished != tc.finished {
+				t.Fatalf("poster counts as done = %v, want %v", finished, tc.finished)
+			}
 		})
+	}
+}
+
+// ladderPlanNode is one node of an EXPLAIN (ANALYZE, FORMAT JSON) plan.
+type ladderPlanNode struct {
+	Relation string  `json:"Relation Name"`
+	Rows     float64 `json:"Actual Rows"`
+	Filtered float64 `json:"Rows Removed by Filter"`
+	Compared float64 `json:"Rows Removed by Join Filter"`
+	Loops    float64 `json:"Actual Loops"`
+	Plans    []ladderPlanNode
+}
+
+// work returns how many rows the plan read from relation, and how many pairs of
+// rows it compared and dropped in joins.
+func (n ladderPlanNode) work(relation string) (read, compared float64) {
+	if n.Relation == relation {
+		read = (n.Rows + n.Filtered) * n.Loops
+	}
+	compared = n.Compared * n.Loops
+	for _, child := range n.Plans {
+		r, c := child.work(relation)
+		read, compared = read+r, compared+c
+	}
+	return read, compared
+}
+
+// TestLadderBackfillChecksUseIndexesDB runs both checks that end a backfill on a
+// catalog with 3,000 images whose job failed for good and 3,000 image manifests.
+// The whole-catalog check must find each image's job through the index: comparing
+// every left-out image with every such job takes minutes once a catalog has many.
+// The check under the lock, after one title was written, must not read every
+// manifest, because artwork updates wait for it.
+func TestLadderBackfillChecksUseIndexesDB(t *testing.T) {
+	pool := imageCacheQueueTestPool(t)
+	ctx := t.Context()
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+
+	const images = 3000
+	prefix := fmt.Sprintf("zz-ladder-plan-%d-", time.Now().UnixNano())
+	for _, statement := range []string{
+		`INSERT INTO media_items (content_id, type, title, poster_source_path, poster_path)
+			SELECT $1 || n, 'movie', 'Ladder plan', 'https://image.tmdb.org/t/p/original/' || $1 || n || '.jpg', 'tmdb/movies/' || $1 || n || '/poster/original.r1.webp'
+			FROM generate_series(1, $2::int) n`,
+		`INSERT INTO artwork_revision_gc_candidates (original_path, image_type, object_keys, not_before)
+			SELECT 'tmdb/movies/' || $1 || n || '/poster/original.r1.webp', 'poster', ARRAY['tmdb/movies/' || $1 || n || '/poster/w780.r1.webp'], NOW()
+			FROM generate_series(1, $2::int) n`,
+		`INSERT INTO metadata_image_cache_jobs (target_type, target_content_id, series_id, source_path, provider_id,
+				provider_content_id, content_type, image_type, status, next_attempt_at)
+			SELECT 'item', $1 || n, $1 || n, 'https://image.tmdb.org/t/p/original/' || $1 || n || '.jpg', 'tmdb', '1', 'movie', 'poster', 'failed', NOW() + interval '100 years'
+			FROM generate_series(1, $2::int) n`,
+	} {
+		if _, err := tx.Exec(ctx, statement, prefix, images); err != nil {
+			t.Fatalf("seed: %v", err)
+		}
+	}
+	if _, err := tx.Exec(ctx, `ANALYZE media_items, artwork_revision_gc_candidates, metadata_image_cache_jobs`); err != nil {
+		t.Fatal(err)
+	}
+	explain := func(check string, args ...any) ladderPlanNode {
+		t.Helper()
+		var plan []struct{ Plan ladderPlanNode }
+		if err := tx.QueryRow(ctx, `EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) SELECT EXISTS (`+check+`)`, args...).Scan(&plan); err != nil {
+			t.Fatalf("explain: %v", err)
+		}
+		return plan[0].Plan
+	}
+
+	if _, compared := explain(ladderRemainingRowsSQL(ladderCandidateRowsSQL())).work(""); compared > 10*images {
+		t.Errorf("the whole-catalog check compared %.0f pairs of images and jobs for %d left-out images", compared, images)
+	}
+
+	// A savepoint has a transaction ID of its own, so this title is the only row
+	// written since that ID.
+	if _, err := tx.Exec(ctx, `SAVEPOINT edit`); err != nil {
+		t.Fatal(err)
+	}
+	var since string
+	if err := tx.QueryRow(ctx, `UPDATE media_items SET title = 'Edited' WHERE content_id = $1 RETURNING xmin::text`, prefix+"1").Scan(&since); err != nil {
+		t.Fatal(err)
+	}
+	if read, _ := explain(ladderRemainingRowsSQL(ladderCandidateRowsSinceSQL()), since).work("artwork_revision_gc_candidates"); read > 10 {
+		t.Errorf("the check under the lock read %.0f image manifests for one written title", read)
 	}
 }
 
