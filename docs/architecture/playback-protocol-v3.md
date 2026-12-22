@@ -669,8 +669,11 @@ higher into the track's `max_dec_pic_buffering`, and playback's probe repair
 reads it for files scanned before that. The planner takes the coded picture as
 each stored display dimension rounded up to 64 samples. The scanner records 0,
 which fails like an unknown buffer, when the SPS codes a larger picture (a
-conformance window that crops more than block padding) or the read fails, so
-a completed repair is not repeated.
+conformance window that crops more than block padding), the PPS enables tiles
+(level 6 allows more of them than level 5) or the parameter sets can't be
+parsed, so a completed repair is not repeated. A read that storage failed or
+that timed out records nothing and is retried. The value is stored probe
+state. API responses leave it out.
 
 **Every validated video route requires complete routing metadata.** Before any
 tier logic runs, the server requires video codec, bit depth, width, height,

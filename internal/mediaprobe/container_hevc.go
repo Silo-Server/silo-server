@@ -42,6 +42,9 @@ func hevcConfig(data []byte) (videoConfig, bool) {
 	}
 	v, ok := hevcSPS(sets[1][2:], uint64(profile), uint64(level))
 	v.nalSize, v.parameterSets = nalSize, sets[:]
+	if v.stream.MaxDecPicBuffering != nil && HEVCMayUseTiles(sets[2][2:]) {
+		*v.stream.MaxDecPicBuffering = 0
+	}
 	return v, ok
 }
 

@@ -64,11 +64,41 @@ func TestHEVCMaxDecPicBufferingFromFFprobeDump(t *testing.T) {
 			width: 3840, height: 1600,
 		},
 		{
+			// The first record with tiles_enabled_flag set in its PPS. Level 6
+			// allows more tiles than level 5, so the buffer is not recorded.
+			name: "hvcC record with tiles",
+			dump: `
+00000000: 0122 2000 0000 9000 0000 0000 baf0 00fc  ." .............
+00000010: fdfa fa00 000f 0320 0001 0018 4001 0c01  ....... ....@...
+00000020: ffff 2220 0000 0300 9000 0003 0000 0300  .." ............
+00000030: ba9d 9809 2100 0100 2b42 0101 2220 0000  ....!...+B.." ..
+00000040: 0300 9000 0003 0000 0300 baa0 0a08 0c1f  ................
+00000050: 3b65 9d99 2930 bc05 a020 0000 0300 2000  ;e..)0... .... .
+00000060: 0003 0301 2200 0100 0644 01c0 73c3 89    ...."....D..s..
+`,
+			width: 3840, height: 2160,
+		},
+		{
 			name: "SPS cut short",
 			dump: `
 00000000: 0000 0001 4001 0c01 ffff 2220 0000 0300  ....@....." ....
 00000010: 9000 0003 0000 0300 ba95 9009 0000 0000  ................
 00000020: 0142 0101 2220 0000 0300 9000 0003 0000  .B.." ..........
+`,
+			width: 3840, height: 2160,
+		},
+		{
+			// The Annex B dump above with a second SPS that is only a header:
+			// the stream may switch to a set nobody could read.
+			name: "second SPS unreadable",
+			dump: `
+00000000: 0000 0001 4001 0c04 ffff 2220 0000 0300  ....@....." ....
+00000010: 9000 0003 0000 0300 ba00 0095 94ac a565  ...............e
+00000020: 0240 0000 0000 0142 0104 2220 0000 0300  .@.....B.." ....
+00000030: 9000 0003 0000 0300 ba00 00a0 0a08 0c1f  ................
+00000040: 3b65 9594 aca5 654a 4c2f 0168 0800 0003  ;e....eJL/.h....
+00000050: 0008 0000 0300 c040 0000 0000 0144 01c0  .......@.....D..
+00000060: 73c1 8900 0000 0142 01                   s......B.
 `,
 			width: 3840, height: 2160,
 		},

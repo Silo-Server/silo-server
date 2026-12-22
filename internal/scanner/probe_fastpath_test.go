@@ -132,6 +132,22 @@ case " $* " in *" -show_streams "*) mv "$REPLACEMENT" "$ORIGINAL" ;; esac
 		if err == nil || got != nil || IsProbeRejection(t.Context(), path, err) {
 			t.Fatalf("changed HEVC file: got %+v, %v, want a retryable probe error", got, err)
 		}
+
+		// A parameter set read that storage failed leaves the buffer unread for
+		// a later repair. One FFprobe rejects over the content settles at 0.
+		for message, wantRead := range map[string]bool{"Input/output error": false, "Invalid data found": true} {
+			writeFakeTool(t, wrapper, `#!/bin/sh
+case " $* " in *" -show_data "*) echo "`+message+`" >&2; exit 1 ;; esac
+exec "$REAL_FFPROBE" "$@"
+`)
+			got, err := probeFileStreamsOnly(t.Context(), wrapper, path)
+			if err != nil || len(got.VideoTracks) != 1 {
+				t.Fatalf("%s: got %+v, %v, want the main probe's tracks", message, got, err)
+			}
+			if pictures := got.VideoTracks[0].MaxDecPicBuffering; (pictures != nil) != wantRead || wantRead && *pictures != 0 {
+				t.Errorf("%s: buffer = %v, want read = %v", message, pictures, wantRead)
+			}
+		}
 	})
 	t.Run("HEVC EAC3 Matroska and MP4", func(t *testing.T) {
 		requireProbeEncoder(t, ffmpeg, "libx265")

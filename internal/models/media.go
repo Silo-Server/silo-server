@@ -474,10 +474,11 @@ type VideoTrack struct {
 	// sequence parameter set says a decoder must hold
 	// (sps_max_dec_pic_buffering_minus1 + 1 at the highest sub-layer). It is
 	// read only for tracks HEVCLevelNeedsDecPicBuffering selects. Nil means it
-	// was never read; 0 means the read failed, the stream's parameter set
-	// could not be parsed, or its coded picture is larger than
-	// HEVCCodedDimension assumes for the stored size.
-	MaxDecPicBuffering *int `json:"max_dec_pic_buffering,omitempty" doc:"Decoded pictures an HEVC stream tagged level 6 or higher declares its decoder must hold, from its sequence parameter set; 0 when it could not be read or the stream crops its coded picture by more than coding-block padding, absent when the stream was not read for it"`
+	// was never read; 0 means the stream's parameter sets could not be parsed,
+	// its pictures use tiles, or its coded picture is larger than
+	// HEVCCodedDimension assumes for the stored size. It is stored probe state
+	// for the playback planner: API responses leave it out.
+	MaxDecPicBuffering *int `json:"max_dec_pic_buffering,omitempty" hidden:"true"`
 	// MultiplePPS records whether an H.264 stream redefines the same
 	// pic_parameter_set_id in-band with more than one distinct content. Such
 	// streams cannot be safely stream-copied into an avc1/fMP4 HLS segment:

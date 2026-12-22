@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os/exec"
 	"strconv"
 	"strings"
 	"time"
@@ -23,20 +24,29 @@ import (
 // transport stream), so this is the same order of work as the stream probe.
 const hevcParameterSetProbeTimeout = 15 * time.Second
 
-// hevcSPSNALType is the sequence parameter set NAL unit type (H.265 table 7-1).
-const hevcSPSNALType = 33
+// Parameter set NAL unit types (H.265 table 7-1).
+const (
+	hevcSPSNALType = 33
+	hevcPPSNALType = 34
+)
 
-var errHEVCConfigChanged = errors.New("HEVC parameter sets changed between FFprobe reads")
+var (
+	errHEVCConfigChanged = errors.New("HEVC parameter sets changed between FFprobe reads")
+	// errHEVCReadRetryable marks a parameter set read that failed for a
+	// reason other than the file's content.
+	errHEVCReadRetryable = errors.New("HEVC parameter set read can be retried")
+)
 
 // applyPrimaryHEVCDecPicBuffering records the decoded picture buffer the
 // primary video stream's sequence parameter set declares, when
 // models.HEVCLevelNeedsDecPicBuffering selects the stream. A stream whose
-// read fails, whose parameter sets cannot be parsed, or whose coded picture
-// is larger than playback assumes (models.HEVCCodedDimension) records 0:
-// playback then refuses it as it would an unread one, and its probe repair
-// does not read it again on every view. A file whose bytes change is probed,
-// and read, again. Cancellation or a change in the stream configuration
-// aborts the probe so the caller can retry it.
+// parameter sets FFprobe or the parser rejects, that uses tiles, or whose
+// coded picture is larger than playback assumes (models.HEVCCodedDimension)
+// records 0: playback then refuses it as it would an unread one, and its
+// probe repair does not read it again on every view. A file whose bytes
+// change is probed, and read, again. A read that storage failed or that timed
+// out records nothing, so a later repair retries it. Cancellation or a change
+// in the stream configuration aborts the probe so the caller can retry it.
 func applyPrimaryHEVCDecPicBuffering(ctx context.Context, ffprobePath, filePath string, streams []ffprobeStream, audioMedia bool, limits probeLimits) error {
 	for i := range streams {
 		// Pick streams as convertProbeDataForKind does, so this reads the
@@ -60,6 +70,9 @@ func applyPrimaryHEVCDecPicBuffering(ctx context.Context, ffprobePath, filePath 
 				"path", filePath,
 				"error", err,
 			)
+			if errors.Is(err, errHEVCReadRetryable) {
+				return nil
+			}
 		}
 		streams[i].MaxDecPicBuffering = &pictures
 		return nil
@@ -91,7 +104,13 @@ func probeHEVCDecPicBuffering(ctx context.Context, ffprobePath, filePath string,
 	processmetrics.Record(processmetrics.Probe, cmd.ProcessState, err, probeCtx.Err())
 	if err != nil {
 		if probeTimedOut(ctx, probeCtx) {
-			return 0, fmt.Errorf("%w: no parameter sets for %s within %s", errProbeTimeout, filePath, hevcParameterSetProbeTimeout)
+			return 0, fmt.Errorf("%w: no parameter sets for %s within %s", errHEVCReadRetryable, filePath, hevcParameterSetProbeTimeout)
+		}
+		// FFprobe that didn't start, was killed or couldn't read the file
+		// says nothing about the content.
+		var exitErr *exec.ExitError
+		if !errors.As(err, &exitErr) || !exitErr.Exited() || probeStderrAccessFailure(exitErr.Stderr) != nil {
+			return 0, fmt.Errorf("%w: %s: %w", errHEVCReadRetryable, filePath, err)
 		}
 		return 0, fmt.Errorf("ffprobe parameter set read failed for %s: %w", filePath, err)
 	}
@@ -144,25 +163,41 @@ func parseFFprobeDataDump(dump string) []byte {
 // hevcDecPicBuffering returns the largest decoded picture buffer any base
 // layer SPS in extradata declares, for a stream stored as width x height.
 // extradata is an hvcC configuration record (MP4, Matroska) or an Annex B
-// byte stream (MPEG-TS, raw HEVC). It returns 0 when no SPS parses, or when
-// one codes a picture larger than models.HEVCCodedDimension assumes for the
-// stored size: playback judges the buffer against that size, so a stream that
-// crops more than coding-block padding for display must not pass on a buffer
-// its coded picture does not fit.
+// byte stream (MPEG-TS, raw HEVC). It returns 0 when an SPS is missing or
+// doesn't parse, or when one codes a picture larger than
+// models.HEVCCodedDimension assumes for the stored size: playback judges the
+// buffer against that size, so a stream that crops more than coding-block
+// padding for display must not pass on a buffer its coded picture does not
+// fit. It also returns 0 unless every PPS rules out tiles, as
+// mediaprobe.HEVCMayUseTiles describes.
 func hevcDecPicBuffering(extradata []byte, width, height int) int {
-	best := 0
+	best, untiled := 0, false
 	for _, nal := range hevcExtradataNALs(extradata) {
-		if len(nal) < 3 || int(nal[0]>>1)&0x3f != hevcSPSNALType || (nal[0]&1)<<5|nal[1]>>3 != 0 {
+		if len(nal) < 2 || (nal[0]&1)<<5|nal[1]>>3 != 0 {
+			continue
+		}
+		switch int(nal[0]>>1) & 0x3f {
+		case hevcPPSNALType:
+			if mediaprobe.HEVCMayUseTiles(nal[2:]) {
+				return 0
+			}
+			untiled = true
+			continue
+		case hevcSPSNALType:
+		default:
 			continue
 		}
 		sps, err := parseHEVCSPS(unescapeRBSP(nal[2:]))
 		if err != nil {
-			continue
+			return 0
 		}
 		if sps.width > models.HEVCCodedDimension(width) || sps.height > models.HEVCCodedDimension(height) {
 			return 0
 		}
 		best = max(best, sps.maxDecPicBuffering)
+	}
+	if !untiled {
+		return 0
 	}
 	return best
 }
