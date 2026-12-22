@@ -180,9 +180,11 @@ func TestAudioSwitchRestartRemovesTheOldTracksSegments(t *testing.T) {
 
 // A segment recovery can be restarting FFmpeg when an audio switch sets its
 // options. The switch restarts FFmpeg next, with the options the session holds
-// then, so the recovery must not put the old track's back.
+// then, so the recovery must not put the old track's back. Until the switch
+// restarts FFmpeg, the old track's segments must not be served as the new one's.
 func TestRestartKeepsAnAudioSwitchMadeWhileItRuns(t *testing.T) {
-	session, _ := restartRetentionSession(t, nil, time.Time{}, -1, -1)
+	session, _ := restartRetentionSession(t, []int{65}, time.Time{}, -1, -1)
+	segment := segmentFilename(65, session.opts)
 	done := make(chan struct{})
 	session.done = done
 	// The restart cancels the old FFmpeg after it has read the options.
@@ -198,6 +200,12 @@ func TestRestartKeepsAnAudioSwitchMadeWhileItRuns(t *testing.T) {
 	if opts := session.Opts(); opts.AudioTrackIndex != 1 || !opts.RequireAudioTrack || opts.SourceAudioChannels != 6 {
 		t.Fatalf("audio track %d, required %t, %d channels; want the switch's 1, true, 6",
 			opts.AudioTrackIndex, opts.RequireAudioTrack, opts.SourceAudioChannels)
+	}
+	if lease, err := session.OpenSegment(segment); !errors.Is(err, ErrSegmentNotFound) {
+		if lease != nil {
+			_ = lease.Close()
+		}
+		t.Fatalf("OpenSegment before the switch restarts = %v, want ErrSegmentNotFound", err)
 	}
 }
 

@@ -440,8 +440,8 @@ type TranscodeSession struct {
 	segmentIncarnation   string
 	// segmentAudioRecipe is the audioRecipeKey of the run that owns the
 	// segments on disk. It is separate from opts because an audio switch
-	// changes opts before it restarts FFmpeg. StartTranscode sets it, then only
-	// the restart in flight reads or writes it.
+	// changes opts before it restarts FFmpeg. Only encoded sessions use it. mu
+	// guards it.
 	segmentAudioRecipe string
 	// dv81Converted maps each media segment a DV7ToDV81BitstreamFilter
 	// session has rewritten to the segmentGeneration it was rewritten in, so
@@ -5763,7 +5763,7 @@ func (s *TranscodeSession) openSegment(name string) (lease *SegmentLease, dv81 b
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.restarting != nil {
+	if s.restarting != nil || s.audioSwitchPendingLocked() {
 		return nil, false, "", ErrSegmentNotFound
 	}
 
@@ -6143,6 +6143,15 @@ func (s *TranscodeSession) cleanStaleOutputForRestart(previous, next TranscodeOp
 	return true
 }
 
+// audioSwitchPendingLocked reports whether an audio switch has set an encoded
+// session's options but not yet restarted FFmpeg, as when it waits behind a
+// segment recovery. The segments on disk are still the old track's. The caller
+// holds s.mu.
+func (s *TranscodeSession) audioSwitchPendingLocked() bool {
+	return s.segmentAudioRecipe != "" && !strings.EqualFold(s.opts.TargetCodecVideo, "copy") &&
+		s.segmentAudioRecipe != audioRecipeKey(s.opts)
+}
+
 // cleanSegmentsForAudioSwitch removes the manifest and every segment when next
 // emits another audio recipe than the segments on disk, and reports whether it
 // did. Segments before the restart point go too: a backward seek would replay
@@ -6153,8 +6162,11 @@ func (s *TranscodeSession) cleanStaleOutputForRestart(previous, next TranscodeOp
 // The recipe is recorded before the replacement starts, so a restart that rolls
 // a failed switch back also removes what the failed run wrote.
 func (s *TranscodeSession) cleanSegmentsForAudioSwitch(next TranscodeOpts) bool {
-	previous, current := s.segmentAudioRecipe, audioRecipeKey(next)
+	current := audioRecipeKey(next)
+	s.mu.Lock()
+	previous := s.segmentAudioRecipe
 	s.segmentAudioRecipe = current
+	s.mu.Unlock()
 	if previous == "" || previous == current || strings.EqualFold(next.TargetCodecVideo, "copy") {
 		return false
 	}
