@@ -20,7 +20,8 @@ type day struct {
 	log      []string
 	system   *System
 	changed  bool
-	due      int // requests that wait to be handed over
+	due      int                       // requests that wait to be handed over
+	handed   func(requestsystem.Owner) // runs with each of them
 	dueErr   error
 	describe error
 }
@@ -93,10 +94,13 @@ func (d *day) Sweep(context.Context, requestsystem.Owner) (int, error) {
 	d.note("sweep")
 	return 0, nil
 }
-func (d *day) DeliverDue(context.Context, requestsystem.Owner, requestsystem.Plugin, time.Duration) (int, error) {
+func (d *day) DeliverDue(_ context.Context, owner requestsystem.Owner, _ requestsystem.Plugin, _ time.Duration) (int, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.note("due")
+	if d.handed != nil {
+		d.handed(owner)
+	}
 	if d.dueErr != nil {
 		return 0, d.dueErr
 	}
@@ -131,16 +135,45 @@ func pass(d time.Duration) {
 // A person who asks does not wait for the next look, and a long queue does not
 // wait for one either.
 func TestRunnerWorksAtOnce(t *testing.T) {
-	d := &day{system: ready(), due: maxRounds + 2}
+	const waiting = 12
+	d := &day{system: ready(), due: waiting}
 	live(t, d, func(r *Runner) {
 		pass(time.Second)
 		r.Wake()
 		pass(0)
-		if got := len(d.times("due")); got != maxRounds+3 { // one look finds nothing
-			t.Fatalf("%d calls for %d requests after the wake", got, maxRounds+2)
+		if got := len(d.times("due")); got != waiting+1 { // the last finds nothing
+			t.Fatalf("%d calls for %d requests after the wake", got, waiting)
 		}
-		if at := d.times("events"); !slices.Equal(at, []string{"1s", "1s"}) {
-			t.Fatalf("events looked at %q, want between the rounds of a long queue", at)
+		if got := len(d.times("events")); got != waiting+1 {
+			t.Fatalf("events looked at %d times, want between the batches of a long queue", got)
+		}
+	})
+}
+
+// Once an administrator chose another system, the last one gets no more of a
+// long queue, and the new one does not wait for what the last one did wrong.
+func TestRunnerFollowsASwitch(t *testing.T) {
+	d := &day{system: ready(), due: 12}
+	old, next := d.system.Owner, requestsystem.Owner{PluginID: "next", CapabilityID: "requests"}
+	got := map[requestsystem.Owner]int{}
+	d.handed = func(owner requestsystem.Owner) {
+		if got[owner]++; got[old] == 3 {
+			d.system.Owner = next
+		}
+	}
+	live(t, d, func(r *Runner) {
+		r.Wake()
+		pass(0)
+		if got[old] != 3 || got[next] == 0 {
+			t.Fatalf("batches by plugin %v, want 3 for the one that was active", got)
+		}
+		d.set(func() { d.dueErr = errors.New("it crashed") })
+		pass(10 * time.Minute)
+		d.set(func() { d.dueErr, d.system.Owner, d.handed = nil, old, nil })
+		before := len(d.times("due"))
+		pass(tick)
+		if len(d.times("due")) == before {
+			t.Fatal("a plugin that never failed waited for one that did")
 		}
 	})
 }

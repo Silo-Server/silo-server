@@ -175,14 +175,26 @@ func (n *Notifier) tell(ctx context.Context, person requestsystem.Person, about 
 	if err != nil || delivery == nil {
 		return err
 	}
-	// nil also means that the inbox has it already, from a call that ended
-	// before it could note so below, or that the person's access changed since
-	// it was checked.
-	if _, err := n.system.DispatchOperational(ctx, *delivery, notifications.OperationalDispatch{
+	sent, err := n.system.DispatchOperational(ctx, *delivery, notifications.OperationalDispatch{
 		WebhookFilter:           func(hook notifications.Webhook) bool { return hook.NotifyRequests },
 		PluginDestinationFilter: func(destination notifications.PluginDestination) bool { return destination.NotifyRequests },
-	}); err != nil {
+	})
+	if err != nil {
 		return fmt.Errorf("delivering a request notice: %w", err)
+	}
+	if sent == nil {
+		// Either the inbox has it already, from a call that ended before it
+		// could note so below, or the person's access changed since it was
+		// checked and they were left out.
+		if err := n.pool.QueryRow(ctx, `
+			SELECT EXISTS (SELECT 1 FROM notification_deliveries WHERE user_id = $1 AND profile_id = $2
+				AND reason_flags ? 'record_id' AND reason_flags ->> 'record_id' = $3 AND reason_flags ->> 'dedupe_key' = $4)`,
+			person.AccountID, person.ProfileID, about.id, req.GetDedupeKey()).Scan(&told); err != nil {
+			return fmt.Errorf("looking for a request notice: %w", err)
+		}
+		if !told {
+			return nil
+		}
 	}
 	_, err = n.pool.Exec(ctx, `
 		INSERT INTO request_system_notices (record_id, dedupe_key, user_id, profile_id) VALUES ($1, $2, $3, $4)

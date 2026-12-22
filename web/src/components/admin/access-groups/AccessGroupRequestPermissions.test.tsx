@@ -1,0 +1,128 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useState } from "react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import {
+  json,
+  problem,
+  RequestTestApp,
+  requestServer,
+} from "@/components/requests/requestSystem.test-support";
+import { adminKeys } from "@/hooks/queries/keys";
+import {
+  AccessGroupRequestPermissions,
+  useGroupRequestPermissions,
+} from "./AccessGroupRequestPermissions";
+
+const plugin = (id: string) => ({ plugin_id: id, capability_id: "requests" });
+const path = (id: string) => `/admin/request-permissions/${id}/requests`;
+const tagged = (etag: string) => ({ ETag: `"${etag}"` });
+
+function system(active: ReturnType<typeof plugin> | null) {
+  return json(
+    { active, share_requester_email: false, ready: active !== null, available: [] },
+    200,
+    tagged("system"),
+  );
+}
+
+/** One plugin's permission, which no scope has set yet. */
+function permissionRoutes(id: string, name: string) {
+  const permission = {
+    key: "extra",
+    shared: false,
+    name,
+    description: "",
+    media_types: ["movie"],
+    suggested: "off",
+  };
+  const settings = () => json({ settings: [] }, 200, tagged(`${id}-settings`));
+  return {
+    [`GET ${path(id)}`]: () =>
+      json(
+        {
+          ...plugin(id),
+          media_types: ["movie"],
+          permissions: [permission],
+          suggestions_accepted: true,
+        },
+        200,
+        tagged(`${id}-catalog`),
+      ),
+    [`GET ${path(id)}/settings/server`]: settings,
+    [`GET ${path(id)}/settings/groups/1`]: settings,
+  };
+}
+
+function Editor() {
+  const staged = useGroupRequestPermissions(1, undefined);
+  const [saved, setSaved] = useState<boolean>();
+  const client = useQueryClient();
+  return (
+    <>
+      <AccessGroupRequestPermissions staged={staged} />
+      <button onClick={() => void staged.save().then(setSaved)}>Save group</button>
+      <output>{saved === undefined ? "" : saved ? "Saved" : "Not saved"}</output>
+      <button
+        onClick={() => void client.invalidateQueries({ queryKey: adminKeys.requestSystem() })}
+      >
+        Read the system again
+      </button>
+    </>
+  );
+}
+
+function open(routes: Parameters<typeof requestServer>[0]) {
+  requestServer({
+    ...permissionRoutes("a.plugin", "First permission"),
+    ...permissionRoutes("b.plugin", "Second permission"),
+    ...routes,
+  });
+  render(
+    <RequestTestApp>
+      <Editor />
+    </RequestTestApp>,
+  );
+}
+
+beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn();
+  Element.prototype.hasPointerCapture = vi.fn(() => false);
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+it("says when it can't tell what runs requests, and looks again", async () => {
+  let answer = () => problem("internal", 500);
+  open({ "GET /admin/request-system": () => answer() });
+  expect(await screen.findByRole("alert")).toBeInTheDocument();
+  answer = () => system(plugin("a.plugin"));
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect(await screen.findByText("First permission")).toBeInTheDocument();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it.each([
+  ["another plugin", plugin("b.plugin")],
+  ["the built-in system", null],
+])("says that a save failed after %s took over", async (_name, next) => {
+  let running: ReturnType<typeof plugin> | null = plugin("a.plugin");
+  let fail = () => {};
+  open({
+    "GET /admin/request-system": () => system(running),
+    [`PUT ${path("a.plugin")}/settings/groups/1`]: () =>
+      new Promise((resolve) => (fail = () => resolve(problem("internal", 500)))),
+  });
+  fireEvent.keyDown(await screen.findByRole("combobox", { name: "Access" }), { key: "ArrowDown" });
+  fireEvent.click(await screen.findByRole("option", { name: "Allowed" }));
+  fireEvent.click(screen.getByText("Save group"));
+  running = next;
+  fireEvent.click(screen.getByText("Read the system again"));
+  await waitFor(() => expect(screen.queryByText("First permission")).toBeNull());
+  if (next) await screen.findByText("Second permission");
+  fail();
+  expect(await screen.findByText("Not saved")).toBeInTheDocument();
+  expect(screen.getByRole("alert")).toHaveTextContent("Couldn’t save request permissions.");
+});

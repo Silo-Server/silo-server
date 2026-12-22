@@ -213,6 +213,36 @@ describe("requesting a title", () => {
     expect(submitted.map((body) => body.values)).toEqual(sent ? [{ note: "x" }] : []);
   });
 
+  it("reads the form again for text typed while it was being read", async () => {
+    const text = field({ id: "note", reloads: true });
+    let land = () => {};
+    const server = requestServer({
+      "GET /request-system/status": () => json(systemStatus()),
+      "POST /request-system/actions": (body) => {
+        const answer = json(formResult([text]));
+        return (body as RequestSystemActionBody).values?.note === "a"
+          ? new Promise<Response>((resolve) => (land = () => resolve(answer)))
+          : answer;
+      },
+    });
+    const user = open();
+    await user.click(screen.getByText("Go"));
+    const box = await screen.findByLabelText("Field note");
+    await user.type(box, "a");
+    await user.tab();
+    await screen.findByText("Updating form…");
+    await user.type(box, "b");
+    land();
+    await waitFor(() => expect(screen.queryByText("Updating form…")).toBeNull());
+    await user.tab();
+    await waitFor(() => expect(server.actions()).toHaveLength(3));
+    expect(server.actions()[2]).toMatchObject({ preview: true, values: { note: "ab" } });
+    // Nothing was typed since, so leaving it once more reads nothing.
+    await user.click(box);
+    await user.tab();
+    expect(server.actions()).toHaveLength(3);
+  });
+
   it("leaves the next form open when an earlier one gets its answer", async () => {
     let land = (_answer: Response) => {};
     plugin([formResult([note])], [() => new Promise<Response>((resolve) => (land = resolve))]);

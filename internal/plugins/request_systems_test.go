@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 
@@ -50,5 +51,16 @@ func TestSendSettings(t *testing.T) {
 	plugin.err = errors.New("it did not answer")
 	if sent, err := svc.SendSettings(t.Context(), 7); sent || !errors.Is(err, plugin.err) {
 		t.Fatalf("a plugin that fails: sent %v, %v", sent, err)
+	}
+
+	// While the plugin is being started again, its start decides.
+	plugin.got = nil
+	lock := svc.runtimeLock(7)
+	lock.Lock()
+	defer lock.Unlock()
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer cancel()
+	if sent, err := svc.SendSettings(ctx, 7); sent || !errors.Is(err, context.DeadlineExceeded) || plugin.got != nil {
+		t.Fatalf("beside a start: sent %v, %v, the plugin got %v", sent, err, plugin.got)
 	}
 }

@@ -1,21 +1,33 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useQueryClient } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   json,
+  problem,
   RequestTestApp,
   requestServer,
   systemStatus,
 } from "@/components/requests/requestSystem.test-support";
+import { requestKeys } from "@/hooks/queries/keys";
 import { useProfileRequestPermissions } from "./useProfileRequestPermissions";
 
 const PATH = "/profiles/child/request-permissions/a.plugin/requests";
 
 function Editor() {
   const permissions = useProfileRequestPermissions("child");
+  const [saved, setSaved] = useState<boolean>();
+  const client = useQueryClient();
   return (
     <>
       {permissions.section}
-      <button onClick={() => void permissions.save()}>Save profile</button>
+      <button onClick={() => void permissions.save().then(setSaved)}>Save profile</button>
+      <output>{saved === undefined ? "" : saved ? "Saved" : "Not saved"}</output>
+      <button
+        onClick={() => void client.invalidateQueries({ queryKey: requestKeys.systemStatus() })}
+      >
+        Read the status again
+      </button>
     </>
   );
 }
@@ -38,22 +50,23 @@ const setting = (level: string) => ({
   window_days: null,
 });
 
-function open() {
+const permissions = (name: string) => () =>
+  json(
+    {
+      permissions: [{ key: "extra", shared: false, name, description: "", media_types: ["movie"] }],
+      settings: [],
+    },
+    200,
+    { ETag: `"${name}"` },
+  );
+
+function open(routes: Parameters<typeof requestServer>[0] = {}) {
   const server = requestServer({
     "GET /request-system/status": () => json(systemStatus()),
-    [`GET ${PATH}`]: () =>
-      json(
-        {
-          permissions: [
-            { key: "extra", shared: false, name: "Extra", description: "", media_types: ["movie"] },
-          ],
-          settings: [],
-        },
-        200,
-        { ETag: '"p1"' },
-      ),
+    [`GET ${PATH}`]: permissions("Extra"),
     [`PUT ${PATH}`]: (body) =>
       json({ permissions: [], ...(body as object) }, 200, { ETag: '"p2"' }),
+    ...routes,
   });
   render(
     <RequestTestApp>
@@ -90,3 +103,72 @@ it("saves a permission turned off, though its limit was left half filled in", as
   await waitFor(() => expect(server.sent(`PUT ${PATH}`)).toHaveLength(1));
   expect(server.sent(`PUT ${PATH}`)[0]).toEqual({ settings: [setting("off")] });
 });
+
+it("lets go of edits when another plugin takes over", async () => {
+  const SECOND = PATH.replace("a.plugin", "b.plugin");
+  let running = "a.plugin";
+  const server = open({
+    "GET /request-system/status": () => json(systemStatus({ plugin_id: running })),
+    [`GET ${SECOND}`]: permissions("Second"),
+  });
+  await choose("Access", "Off");
+  running = "b.plugin";
+  fireEvent.click(screen.getByText("Read the status again"));
+  expect(await screen.findByText("Second")).toBeInTheDocument();
+  expect(screen.getByRole("combobox", { name: "Access" })).toHaveTextContent(
+    "Same as your account",
+  );
+  fireEvent.click(screen.getByText("Save profile"));
+  await act(async () => {});
+  expect(server.calls.filter((call) => call.route.startsWith("PUT"))).toEqual([]);
+});
+
+it.each([
+  [
+    "lands",
+    "another plugin",
+    () => json({ permissions: [], settings: [setting("off")] }, 200, { ETag: '"p2"' }),
+    "Saved",
+    false,
+  ],
+  [
+    "is out of date",
+    "another plugin",
+    () => problem("precondition_failed", 412),
+    "Not saved",
+    true,
+  ],
+  ["fails", "another plugin", () => problem("internal", 500), "Not saved", true],
+  ["fails", "the built-in system", () => problem("internal", 500), "Not saved", true],
+])(
+  "shows only the outcome of a save that %s after %s took over",
+  async (_end, next, answer, outcome, explained) => {
+    const SECOND = PATH.replace("a.plugin", "b.plugin");
+    const pluginNext = next === "another plugin";
+    let running = systemStatus();
+    let land = () => {};
+    open({
+      "GET /request-system/status": () => json(running),
+      [`GET ${SECOND}`]: permissions("Second"),
+      [`PUT ${PATH}`]: () => new Promise((resolve) => (land = () => resolve(answer()))),
+    });
+    await choose("Access", "Off");
+    fireEvent.click(screen.getByText("Save profile"));
+    running = systemStatus(
+      pluginNext
+        ? { plugin_id: "b.plugin" }
+        : { active: false, plugin_id: undefined, capability_id: undefined },
+    );
+    fireEvent.click(screen.getByText("Read the status again"));
+    await waitFor(() => expect(screen.queryByText("Extra")).toBeNull());
+    if (pluginNext) await screen.findByText("Second");
+    land();
+    expect(await screen.findByText(outcome)).toBeInTheDocument();
+    expect(screen.queryAllByRole("alert")).toHaveLength(explained ? 1 : 0);
+    // Only the plugin whose edits were refused could be reloaded.
+    expect(screen.queryByRole("button", { name: "Reload" })).toBeNull();
+    const access = screen.queryByRole("combobox", { name: "Access" });
+    if (pluginNext) expect(access).toHaveTextContent("Same as your account");
+    else expect(access).toBeNull();
+  },
+);

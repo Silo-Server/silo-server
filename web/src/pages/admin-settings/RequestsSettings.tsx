@@ -128,7 +128,8 @@ function RequestsSettingsContent({ routing }: { routing: boolean }) {
   const serversQuery = useRequestIntegrations();
   const installationsQuery = useAdminPluginInstallations();
   const updateSettings = useUpdateRequestSettings();
-  const system = useAdminRequestSystem().data;
+  const systemQuery = useAdminRequestSystem();
+  const system = systemQuery.data;
   const plugin = system?.active ?? undefined;
   const permissions = useStagedRequestPermissions(plugin, { kind: "server" });
   const installations = useMemo(
@@ -232,6 +233,21 @@ function RequestsSettingsContent({ routing }: { routing: boolean }) {
     }
   }
 
+  // Until it is known what runs requests, the page would show the built-in
+  // system's servers and rules, which do nothing under a plugin.
+  if (systemQuery.isPending) return <PageSkeleton />;
+  if (!system) {
+    return (
+      <div className="space-y-4">
+        <SettingsPageHeader title={t("web.admin.settings.requests.page.title")} />
+        <p role="alert">{t("web.admin.settings.requests.general.loadFailed")}</p>
+        <Button variant="outline" onClick={() => void systemQuery.refetch()}>
+          {t("common.retry")}
+        </Button>
+      </div>
+    );
+  }
+
   const draft = general.draft;
   const servers = serversQuery.data ?? [];
   const routes = routesQuery.data ?? [];
@@ -250,7 +266,7 @@ function RequestsSettingsContent({ routing }: { routing: boolean }) {
 
       <div className="flex-1 space-y-5">
         {/* Without a plugin to choose there is nothing to decide. */}
-        {system && (system.active || system.available.length > 0) ? (
+        {system.active || system.available.length > 0 ? (
           <RequestSystemGroup system={system} />
         ) : null}
         {/* Locked while the save bar is saving: a save adopts what the server

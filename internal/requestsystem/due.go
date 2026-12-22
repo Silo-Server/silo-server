@@ -37,16 +37,19 @@ func (s *Store) ClaimDue(ctx context.Context, owner Owner, limit int, lease time
 
 func (s *Store) claimDue(ctx context.Context, owner Owner, again bool, limit int, lease time.Duration) ([]DueRecord, error) {
 	claim := uuid.NewString()
+	// Materialized, or a plan may run the limited query once for each record,
+	// and every run claims others.
 	rows, err := s.pool.Query(ctx, `
-		UPDATE request_system_records r
-		SET claim = $3, claimed_until = now() + make_interval(secs => $4)
-		FROM (
+		WITH due AS MATERIALIZED (
 			SELECT id FROM request_system_records
 			WHERE plugin_id = $1 AND capability_id = $2 AND due_at <= now()
 			  AND (claimed_until IS NULL OR claimed_until <= now()) AND (claim IS NOT NULL) = $6
 			ORDER BY due_at, id
 			LIMIT $5 FOR UPDATE SKIP LOCKED
-		) due
+		)
+		UPDATE request_system_records r
+		SET claim = $3, claimed_until = now() + make_interval(secs => $4)
+		FROM due
 		WHERE r.id = due.id
 		RETURNING r.id, r.revision, r.due_at, r.claim`,
 		owner.PluginID, owner.CapabilityID, claim, lease.Seconds(), limit, again)

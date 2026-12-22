@@ -2548,9 +2548,12 @@ with `view=queue`, those they may decide on, and
 `POST /request-system/actions` performs an action. With `preview` it only
 returns the form. A client otherwise sends a new `submission_id` for each
 attempt and repeats it when a reply is lost: the server answers a repeat with
-the first result. An unknown field type in a form is skipped when optional, and
-sends the person to the web when required. While no plugin is active the status
-says so, and the other operations answer 409 `capability_disabled`.
+the first result. It keeps results for 24 hours, up to the latest 100 per
+profile, and separately for each request system: after an administrator
+switched systems, a repeat is a new attempt with the one that is active. An
+unknown field type in a form is skipped when optional, and sends the person to
+the web when required. While no plugin is active the status says so, and the
+other operations answer 409 `capability_disabled`.
 `GET`/`PUT /admin/request-system` chooses which system runs requests, with
 `If-Match`.
 

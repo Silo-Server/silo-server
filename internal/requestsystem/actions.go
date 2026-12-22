@@ -116,13 +116,13 @@ func (a *action) answer() (*pluginv1.RequestActionResponse, error) {
 }
 
 // repeat is the answer for next, which was sent under the same key: the first
-// one's, or nil while it has none.
+// one's, or nil while it has none or when it is no longer kept.
 func (a *action) repeat(next *action) (*pluginv1.RequestActionResponse, error) {
+	if a.expired { // the key is free again
+		return nil, nil
+	}
 	if string(a.fingerprint) != string(next.fingerprint) || a.source.AppKeyID != next.source.AppKeyID {
 		return nil, ErrKeyReused
-	}
-	if a.expired {
-		return nil, nil
 	}
 	return a.answer()
 }
@@ -199,11 +199,12 @@ func (s *Store) StartAction(ctx context.Context, owner Owner, req *pluginv1.Requ
 // keptActions.
 func (s *Store) pruneActions(ctx context.Context, owner Owner, person Person, key string) error {
 	if _, err := s.pool.Exec(ctx, `
-		DELETE FROM request_system_actions a USING (
+		WITH old AS MATERIALIZED (
 			SELECT ctid FROM request_system_actions WHERE expires_at <= now()
 			ORDER BY (plugin_id = $1 AND capability_id = $2 AND user_id = $3 AND profile_id = $4 AND idempotency_key = $5) DESC, expires_at
 			LIMIT 100 FOR UPDATE SKIP LOCKED
-		) old WHERE a.ctid = old.ctid`, owner.PluginID, owner.CapabilityID, person.AccountID, person.ProfileID, key); err != nil {
+		)
+		DELETE FROM request_system_actions a USING old WHERE a.ctid = old.ctid`, owner.PluginID, owner.CapabilityID, person.AccountID, person.ProfileID, key); err != nil {
 		return fmt.Errorf("removing expired request actions: %w", err)
 	}
 	if _, err := s.pool.Exec(ctx, `

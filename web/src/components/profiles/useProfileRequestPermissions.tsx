@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   getProfileRequestPermissions,
   putProfileRequestPermissions,
@@ -56,10 +56,8 @@ export function useProfileRequestPermissions(profileID: string | undefined): {
   const t = useT();
   const queryClient = useQueryClient();
   const system = useHouseholdRequestSystem(profileID !== undefined);
-  const queryKey = requestKeys.profilePermissions(
-    profileID ?? "",
-    system ? `${system.plugin_id}/${system.capability_id}` : "",
-  );
+  const systemKey = system ? `${system.plugin_id}/${system.capability_id}` : "";
+  const queryKey = requestKeys.profilePermissions(profileID ?? "", systemKey);
   const query = useQuery({
     queryKey,
     queryFn: () => getProfileRequestPermissions(system!, profileID!),
@@ -80,10 +78,23 @@ export function useProfileRequestPermissions(profileID: string | undefined): {
     retry: false,
     mutationFn: (save: RequestPermissionSettings) =>
       putProfileRequestPermissions(system!, profileID!, save),
-    onSuccess: (saved) => queryClient.setQueryData(queryKey, saved),
   });
   const [error, setError] = useState("");
   const [conflict, setConflict] = useState(false);
+  // Edits of one plugin's permissions mean nothing once another runs requests.
+  const [editedSystem, setEditedSystem] = useState(systemKey);
+  if (editedSystem !== systemKey) {
+    setEditedSystem(systemKey);
+    staged.clear();
+    setConflict(false);
+    setError("");
+  }
+  // A save can end after another plugin took over. What it brings then belongs
+  // to nothing on screen.
+  const shownSystem = useRef(systemKey);
+  useEffect(() => {
+    shownSystem.current = systemKey;
+  }, [systemKey]);
   const { base, draft } = staged;
   const errors = draft ? permissionErrors(draft) : {};
 
@@ -96,10 +107,16 @@ export function useProfileRequestPermissions(profileID: string | undefined): {
         settings: permissionSettings(base.rows, draft, base.settings),
         etag: base.etag,
       });
-      staged.adopt({ rows: base.rows, settings: saved.settings, etag: saved.etag });
+      queryClient.setQueryData(queryKey, saved);
+      if (shownSystem.current === systemKey) {
+        staged.adopt({ rows: base.rows, settings: saved.settings, etag: saved.etag });
+      }
       return true;
     } catch (cause) {
-      const stale = cause instanceof V2ProblemError && cause.status === 412;
+      const stale =
+        shownSystem.current === systemKey &&
+        cause instanceof V2ProblemError &&
+        cause.status === 412;
       setConflict(stale);
       setError(
         stale
@@ -152,36 +169,38 @@ export function useProfileRequestPermissions(profileID: string | undefined): {
     );
   }
 
-  // A plugin the server has not heard from has no permissions to show.
+  // A plugin the server has not heard from has no permissions to show. A save
+  // that failed is still explained.
   const nothing = !system || isNotFoundProblem(query.error) || base?.rows.length === 0;
   return {
     isSaving: mutation.isPending,
     save,
-    section: nothing ? null : (
-      <section
-        aria-labelledby="profile-request-permissions"
-        className="border-border space-y-4 rounded-md border p-4"
-      >
-        <div className="space-y-1">
-          <h3 id="profile-request-permissions" className="text-sm font-semibold">
-            {t("web.requests.permissions.household.heading")}
-          </h3>
-          <p className="text-muted-foreground text-sm">
-            {t("web.requests.permissions.household.intro")}
-          </p>
-        </div>
-        {body}
-        {error ? (
-          <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
-            <p className="text-destructive">{error}</p>
-            {conflict ? (
-              <Button type="button" variant="outline" size="sm" onClick={() => void reload()}>
-                {t("web.requests.permissions.household.reload")}
-              </Button>
-            ) : null}
+    section:
+      nothing && !error ? null : (
+        <section
+          aria-labelledby="profile-request-permissions"
+          className="border-border space-y-4 rounded-md border p-4"
+        >
+          <div className="space-y-1">
+            <h3 id="profile-request-permissions" className="text-sm font-semibold">
+              {t("web.requests.permissions.household.heading")}
+            </h3>
+            <p className="text-muted-foreground text-sm">
+              {t("web.requests.permissions.household.intro")}
+            </p>
           </div>
-        ) : null}
-      </section>
-    ),
+          {nothing ? null : body}
+          {error ? (
+            <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
+              <p className="text-destructive">{error}</p>
+              {conflict ? (
+                <Button type="button" variant="outline" size="sm" onClick={() => void reload()}>
+                  {t("web.requests.permissions.household.reload")}
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+        </section>
+      ),
   };
 }

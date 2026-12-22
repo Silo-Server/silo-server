@@ -405,7 +405,7 @@ export function RequestsCard({
           onClick={() => {
             void accountLimit.refetch();
             void settings.refetch();
-            if (permissions.system) permissions.refetch();
+            permissions.refetch();
             if (request.groupId !== null) void groupLimit.refetch();
           }}
         >

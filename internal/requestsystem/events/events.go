@@ -129,20 +129,28 @@ type Outbox struct {
 // NewOutbox creates the outbox.
 func NewOutbox(pool *pgxpool.Pool) *Outbox { return &Outbox{pool: pool} }
 
-// KeepOnly forgets what waits for every plugin but the active one, and what
-// they were told about the library. nil means no plugin runs requests. Call
-// it before each delivery pass, but not when the active plugin could not be
-// determined.
+// KeepOnly forgets what every plugin but the active one was told about the
+// library and the changes that wait for it: one that becomes active again is
+// told what is there then. That a person was removed or took a title off their
+// watchlist is told only once, so it waits until the plugin is back. nil means
+// no plugin runs requests. Call it before each delivery pass, but not when the
+// active plugin could not be determined.
 func (o *Outbox) KeepOnly(ctx context.Context, active *requestsystem.Owner) error {
 	var owner requestsystem.Owner // names no plugin
 	if active != nil {
 		owner = *active
 	}
-	for _, table := range []string{"request_system_events", "request_system_library", "request_system_turns"} {
+	// Events go before what the plugin was told: a change recorded in between is
+	// then told once more, and not lost.
+	for _, forget := range []struct{ table, rows string }{
+		{"request_system_events", "kind = '" + kindLibraryChanged + "'"},
+		{"request_system_library", "true"},
+		{"request_system_turns", "true"},
+	} {
 		// A locked row belongs to someone who is about to be done with it.
 		if _, err := o.pool.Exec(ctx, `
-			DELETE FROM `+table+` t USING (
-				SELECT ctid FROM `+table+` WHERE (plugin_id, capability_id) <> ($1, $2) FOR UPDATE SKIP LOCKED
+			DELETE FROM `+forget.table+` t USING (
+				SELECT ctid FROM `+forget.table+` WHERE `+forget.rows+` AND (plugin_id, capability_id) <> ($1, $2) FOR UPDATE SKIP LOCKED
 			) old WHERE t.ctid = old.ctid`,
 			owner.PluginID, owner.CapabilityID); err != nil {
 			return fmt.Errorf("forgetting events of inactive request plugins: %w", err)

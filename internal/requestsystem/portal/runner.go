@@ -20,9 +20,6 @@ const (
 	describeRetry = time.Minute
 	// handleTimeout bounds one call that hands the plugin work.
 	handleTimeout = 2 * time.Minute
-	// maxRounds bounds one pass over due requests, so that library events and
-	// a change of the active system are not kept waiting by a long queue.
-	maxRounds = 10
 
 	minBackoff = 5 * time.Second
 	maxBackoff = 5 * time.Minute
@@ -59,6 +56,8 @@ type Runner struct {
 	library    Library
 	sweepEvery time.Duration
 	wake       chan struct{}
+
+	owner requestsystem.Owner // active at the last look
 
 	// A plugin that does not answer is left alone for longer each time.
 	backoff time.Duration
@@ -113,8 +112,14 @@ func (r *Runner) active(ctx context.Context) *System {
 		return nil
 	}
 	var owner *requestsystem.Owner
+	var active requestsystem.Owner // names no plugin
 	if system != nil {
-		owner = &system.Owner
+		owner, active = &system.Owner, system.Owner
+	}
+	if active != r.owner {
+		// The failures of the last system are not this one's.
+		r.owner, r.failing = active, false
+		r.backoff, r.resume, r.askAgain = 0, time.Time{}, time.Time{}
 	}
 	if err := r.events.KeepOnly(ctx, owner); err != nil {
 		r.report(ctx, "forgetting inactive request systems", err)
@@ -122,8 +127,10 @@ func (r *Runner) active(ctx context.Context) *System {
 	return system
 }
 
-// work hands over everything that is due. A plugin that is not set up is not
-// called: it could do nothing with a request.
+// work hands over what is due, one batch of requests at a time: with more
+// waiting it looks again, so that a long queue holds up neither events nor a
+// change of the active system. A plugin that is not set up is not called: it
+// could do nothing with a request.
 func (r *Runner) work(ctx context.Context) {
 	system := r.active(ctx)
 	if system == nil || !system.Ready || time.Now().Before(r.resume) {
@@ -134,25 +141,18 @@ func (r *Runner) work(ctx context.Context) {
 	if _, err := r.events.Deliver(ctx, system.Owner, open, handleTimeout); err != nil {
 		r.report(ctx, "delivering request events", err)
 	}
-	if err := r.deliverDue(ctx, system.Owner, open); err != nil {
+	// Started only when needed: an idle server has no plugin running.
+	handed, err := r.due.DeliverDue(ctx, system.Owner, &lazyPlugin{open: open}, handleTimeout)
+	if err != nil {
 		r.backoff = min(max(r.backoff*2, minBackoff), maxBackoff)
 		r.resume = time.Now().Add(r.backoff)
 		r.report(ctx, "handing over due requests", err)
 		return
 	}
 	r.backoff, r.failing = 0, false
-}
-
-func (r *Runner) deliverDue(ctx context.Context, owner requestsystem.Owner, open func(context.Context) (requestsystem.Plugin, error)) error {
-	for range maxRounds {
-		// Started only when needed: an idle server has no plugin running.
-		n, err := r.due.DeliverDue(ctx, owner, &lazyPlugin{open: open}, handleTimeout)
-		if err != nil || n == 0 {
-			return err
-		}
+	if handed > 0 {
+		r.Wake()
 	}
-	r.Wake() // more is waiting
-	return nil
 }
 
 func (r *Runner) sweep(ctx context.Context) {

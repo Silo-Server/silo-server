@@ -146,8 +146,9 @@ func TestWithdrawingKeepsTheSlotDB(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if refused := response.GetProblem().GetCode() == limited; refused != tc.kept {
-				t.Fatalf("next request refused = %v (%v), want %v", refused, response.GetProblem(), tc.kept)
+			limit, made := response.GetProblem().GetCode() == limited, response.GetProblem() == nil && len(response.GetRecords()) == 1
+			if limit != tc.kept || made == tc.kept {
+				t.Fatalf("next request = %v, want the slot kept %v", response, tc.kept)
 			}
 		})
 	}

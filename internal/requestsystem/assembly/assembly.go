@@ -171,7 +171,8 @@ func (a *Assembly) Run(ctx context.Context) { a.runner.Run(ctx) }
 const recentlyDelivered = 24 * time.Hour
 
 // Waiters adds the people whose plugin request tells them about a title to
-// those the built-in system tells, so a watchlist does not tell them again.
+// those the built-in system tells, so a watchlist does not tell them again. A
+// plugin that is turned off, removed or not set up tells nobody.
 type Waiters struct{ *mediarequests.Repository }
 
 // AwaitingFulfillment implements notifications.RequestWaiters.
@@ -192,8 +193,9 @@ func (w Waiters) AwaitingFulfillment(ctx context.Context, tx pgx.Tx, mediaType m
 		SELECT DISTINCT r.user_id, r.profile_id
 		FROM request_system_records r
 		JOIN unnest($2::int[], $3::text[]) AS p(user_id, profile_id) ON p.user_id = r.user_id AND p.profile_id = r.profile_id
-		JOIN request_system_settings s ON s.plugin_id = r.plugin_id AND s.capability_id = r.capability_id
+		JOIN request_system_settings s ON s.plugin_id = r.plugin_id AND s.capability_id = r.capability_id AND s.ready
 		WHERE r.title_keys && $1
+		  AND EXISTS (SELECT 1 FROM plugin_installations i WHERE i.plugin_id = r.plugin_id AND i.enabled)
 		  AND (r.phase IN ('waiting', 'working', 'attention') OR r.phase = 'done' AND r.updated_at > now() - make_interval(secs => $4))`,
 		keys, accounts, ids, recentlyDelivered.Seconds())
 	if err != nil {

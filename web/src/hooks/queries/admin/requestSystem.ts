@@ -146,7 +146,7 @@ export function useAcceptRequestPermissionSuggestions() {
     // another administrator may have accepted them.
     onSettled: (_saved, _error, catalog) =>
       queryClient.invalidateQueries({
-        queryKey: ["admin", "requests", "permissions", systemName(catalog)],
+        queryKey: adminKeys.requestPermissionsRoot(systemName(catalog)),
       }),
   });
 }

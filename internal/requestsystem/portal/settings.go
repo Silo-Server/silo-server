@@ -217,8 +217,9 @@ func mediaTypes(description *pluginv1.DescribeRequestSystemResponse) []string {
 // refreshTimeout bounds a background description.
 const refreshTimeout = 30 * time.Second
 
-// Refresh asks the active plugin what it offers now. One that does not answer
-// keeps its last description: a restart must not turn requests off.
+// Refresh asks the active plugin what it offers now, with its latest settings.
+// One that does not answer keeps its last description: a restart must not turn
+// requests off. Only the runner calls it.
 func (m *Manager) Refresh(ctx context.Context) error {
 	settings, err := m.Settings(ctx)
 	if err != nil || settings.Active == nil {
@@ -230,22 +231,27 @@ func (m *Manager) Refresh(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if _, err := m.Changed(ctx); err != nil {
+		return err
+	}
 	description, err := m.describe(ctx, *settings.Active)
 	if err != nil {
 		return err
 	}
-	if err := m.declare(ctx, *settings.Active, description); err != nil {
-		return err
-	}
-	// The administrator may have chosen another system meanwhile. The
-	// revision is theirs, so a description does not change it.
-	if _, err := m.pool.Exec(ctx, `
+	// The administrator may have chosen another system meanwhile, and another
+	// server may have asked later and got its answer sooner. The revision is
+	// the administrator's, so a description does not change it.
+	saved, err := m.pool.Exec(ctx, `
 		UPDATE request_system_settings SET media_types = $3, ready = $4, problem = $5, described_at = $6
-		WHERE id AND plugin_id = $1 AND capability_id = $2`,
-		settings.Active.PluginID, settings.Active.CapabilityID, mediaTypes(description), description.GetReady(), description.GetProblem(), asked); err != nil {
+		WHERE id AND plugin_id = $1 AND capability_id = $2 AND (described_at IS NULL OR described_at <= $6)`,
+		settings.Active.PluginID, settings.Active.CapabilityID, mediaTypes(description), description.GetReady(), description.GetProblem(), asked)
+	if err != nil {
 		return fmt.Errorf("saving the request system's description: %w", err)
 	}
-	return nil
+	if saved.RowsAffected() == 0 {
+		return nil
+	}
+	return m.declare(ctx, *settings.Active, description)
 }
 
 // now is the database's time. A description counts from when the plugin was

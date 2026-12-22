@@ -17,7 +17,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -128,20 +127,26 @@ func TestRequestServerProcess(t *testing.T) {
 		return client.RequestSystem(requestOwner.CapabilityID)
 	}
 
-	var working atomic.Bool
+	var delivering sync.Mutex // guards working, and is held for a whole round
+	working := false
+	deliver := func() {
+		delivering.Lock()
+		defer delivering.Unlock()
+		if !working {
+			return
+		}
+		client, err := plugin()
+		if err == nil {
+			_, err = store.DeliverDue(t.Context(), requestOwner, client, 2*time.Second)
+		}
+		if err != nil && t.Context().Err() == nil {
+			fmt.Fprintln(os.Stderr, "deliver:", err)
+		}
+	}
 	go func() {
 		for t.Context().Err() == nil {
 			pause(20 * time.Millisecond)
-			if !working.Load() {
-				continue
-			}
-			client, err := plugin()
-			if err == nil {
-				_, err = store.DeliverDue(t.Context(), requestOwner, client, 2*time.Second)
-			}
-			if err != nil && t.Context().Err() == nil {
-				fmt.Fprintln(os.Stderr, "deliver:", err)
-			}
+			deliver()
 		}
 	}()
 
@@ -165,7 +170,9 @@ func TestRequestServerProcess(t *testing.T) {
 			t.Fatal(err)
 		}
 		if call.Work != nil {
-			working.Store(*call.Work)
+			delivering.Lock()
+			working = *call.Work
+			delivering.Unlock()
 			reply(serverReply{ID: call.ID})
 			continue
 		}
@@ -481,7 +488,13 @@ func TestRequestSystemAcrossServersDB(t *testing.T) { //nolint:funlen,gocyclo //
 	two.work(false)
 	for _, point := range []string{"die-before-order", "die-after-order"} {
 		one.crash(point)
-		r := one.act(create(first))
+		// The server may not have noticed yet that its plugin died last time,
+		// and answers with an error then. Asking again with the same key works.
+		req := create(first)
+		r := one.act(req)
+		for deadline := time.Now().Add(10 * time.Second); r.Error != "" && time.Now().Before(deadline); r = one.act(req) {
+			pause(10 * time.Millisecond)
+		}
 		if r.Record == "" {
 			t.Fatalf("request on a server whose plugin is about to %s = %+v", point, r)
 		}

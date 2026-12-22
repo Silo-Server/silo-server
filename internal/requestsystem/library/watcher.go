@@ -136,7 +136,7 @@ func (w *Watcher) sweep(ctx context.Context, owner requestsystem.Owner, claim st
 		if err != nil {
 			return changed, fmt.Errorf("extending the library sweep: %w", err)
 		}
-		n, err := w.page(ctx, owner, page, now, since)
+		n, err := w.page(ctx, owner, claim, page, now, since)
 		changed += n
 		if err != nil {
 			return changed, err
@@ -175,12 +175,12 @@ func (w *Watcher) titles(ctx context.Context, owner requestsystem.Owner) ([]*tit
 }
 
 // page compares a page of titles and saves what changed.
-func (w *Watcher) page(ctx context.Context, owner requestsystem.Owner, titles []*title, now, since time.Time) (int, error) {
+func (w *Watcher) page(ctx context.Context, owner requestsystem.Owner, claim string, titles []*title, now, since time.Time) (int, error) {
 	changed, tell, err := w.compare(ctx, owner, titles, now, since)
 	if err != nil {
 		return 0, err
 	}
-	return w.save(ctx, owner, changed, tell)
+	return w.save(ctx, owner, claim, changed, tell)
 }
 
 // compare returns the titles whose knowledge has to be saved, brought up to
@@ -333,8 +333,10 @@ func (w *Watcher) copies(ctx context.Context, holdings []*holding, libraries str
 
 // save stores the plugin's new knowledge of the changed titles and an event
 // for each in tell, all or nothing. A title saved by another server since it
-// was read is left as that server saved it, without an event.
-func (w *Watcher) save(ctx context.Context, owner requestsystem.Owner, changed, tell []*title) (int, error) {
+// was read is left as that server saved it, without an event. A sweep that lost
+// its turn saves nothing: another server took over, or the plugin is no longer
+// the active one and what it knew was forgotten.
+func (w *Watcher) save(ctx context.Context, owner requestsystem.Owner, claim string, changed, tell []*title) (int, error) {
 	if len(changed) == 0 {
 		return 0, nil
 	}
@@ -352,6 +354,12 @@ func (w *Watcher) save(ctx context.Context, owner requestsystem.Owner, changed, 
 	}
 	told := 0
 	err := pgx.BeginFunc(ctx, w.pool, func(tx pgx.Tx) error {
+		turn, err := tx.Exec(ctx, `
+			SELECT FROM request_system_turns WHERE plugin_id = $1 AND capability_id = $2 AND sweep_claim = $3 FOR UPDATE`,
+			owner.PluginID, owner.CapabilityID, claim)
+		if err != nil || turn.RowsAffected() == 0 {
+			return err
+		}
 		rows, err := tx.Query(ctx, `
 			INSERT INTO request_system_library AS l (plugin_id, capability_id, title, revision, content_ids, reported, arrived, missed)
 			SELECT $1, $2, n.title, n.revision, n.items, n.reported, n.arrived, n.missed

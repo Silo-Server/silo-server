@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useRef, useState, type ReactNode } from "react";
+import { useCallback, useRef, useState, type ReactNode, type RefObject } from "react";
 import { toast } from "sonner";
 import type { RequestSystemForm } from "@/api/requestSystem";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -56,7 +56,12 @@ function focusOrigin(): HTMLElement | null {
  * the form or the question that goes with it, sends it, and says what came of
  * it. An action that needs nothing is sent straight away.
  */
-export function useRequestAction(): RequestActionControls {
+export function useRequestAction({
+  focusFallback,
+}: {
+  /** Gets focus after a dialog when what opened it is gone, such as a row that left its list. */
+  focusFallback?: RefObject<HTMLElement | null>;
+} = {}): RequestActionControls {
   const t = useT();
   const queryClient = useQueryClient();
   const resolveSystem = useResolveRequestSystem();
@@ -79,6 +84,7 @@ export function useRequestAction(): RequestActionControls {
   const returnFocus = (event: Event) => {
     event.preventDefault();
     if (opener.current?.isConnected) opener.current.focus();
+    else focusFallback?.current?.focus({ preventScroll: true });
   };
 
   const preview = useCallback(

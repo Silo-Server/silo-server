@@ -31,6 +31,7 @@ func TestWaitersDB(t *testing.T) {
 		age    string
 		tmdb   string
 		active string
+		plugin string // what became of it, as SQL
 		want   bool
 	}{
 		"waiting":               {phase: "waiting", want: true},
@@ -43,6 +44,9 @@ func TestWaitersDB(t *testing.T) {
 		"deleted":               {phase: "removed"},
 		"another title":         {phase: "working", tmdb: "604"},
 		"another active system": {phase: "working", active: "test.other"},
+		"plugin turned off":     {phase: "working", plugin: `UPDATE plugin_installations SET enabled = false WHERE plugin_id = 'test.requests'`},
+		"plugin removed":        {phase: "working", plugin: `DELETE FROM plugin_installations WHERE plugin_id = 'test.requests'`},
+		"plugin not set up":     {phase: "working", plugin: `UPDATE request_system_settings SET ready = false`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			tx, err := pool.BeginTx(t.Context(), pgx.TxOptions{})
@@ -77,8 +81,12 @@ func TestWaitersDB(t *testing.T) {
 			if age == "" {
 				age = "0"
 			}
-			exec(`INSERT INTO request_system_settings (id, plugin_id, capability_id) VALUES (true, $1, 'requests')
-				ON CONFLICT (id) DO UPDATE SET plugin_id = $1, capability_id = 'requests'`, active)
+			exec(`INSERT INTO plugin_installations (plugin_id, version, install_path) VALUES ($1, '1.0.0', '/x')`, plugin)
+			exec(`INSERT INTO request_system_settings (id, plugin_id, capability_id, ready) VALUES (true, $1, 'requests', true)
+				ON CONFLICT (id) DO UPDATE SET plugin_id = $1, capability_id = 'requests', ready = true`, active)
+			if tc.plugin != "" {
+				exec(tc.plugin)
+			}
 			exec(`INSERT INTO request_system_records (id, plugin_id, capability_id, user_id, profile_id, media_type, external_ids, title_keys,
 					name, year, seasons, permissions, approval, approved_permissions, phase, label, detail, reason, content, unique_keys, data, updated_at)
 				VALUES ($1, $2, 'requests', $3, $4, 'movie', jsonb_build_object('tmdb', $5::text), ARRAY['movie:tmdb:' || $5::text],

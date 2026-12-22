@@ -260,6 +260,8 @@ func TestSweepsTellOnceDB(t *testing.T) {
 		items = append(items, w.item(library, title))
 		w.request(title, "waiting")
 	}
+	w.exec(`INSERT INTO request_system_turns (plugin_id, capability_id, sweep_claim, sweep_until, watching_since)
+		VALUES ($1, $2, 'ours', now() + interval '1 minute', now())`, w.owner.PluginID, w.owner.CapabilityID)
 	for _, resolution := range []string{"1080p", "2160p"} { // the first comparison and a later one
 		for _, item := range items {
 			w.file(library, item, resolution)
@@ -275,11 +277,14 @@ func TestSweepsTellOnceDB(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+		if n, err := w.watcher.save(t.Context(), w.owner, "lost", changed[0], tell[0]); n != 0 || err != nil {
+			t.Fatalf("a page of a sweep that lost its turn = %d, %v; want nothing saved", n, err)
+		}
 		var told [2]int
 		var errs [2]error
 		var both sync.WaitGroup
 		for i, server := range servers {
-			both.Go(func() { told[i], errs[i] = server.save(t.Context(), w.owner, changed[i], tell[i]) })
+			both.Go(func() { told[i], errs[i] = server.save(t.Context(), w.owner, "ours", changed[i], tell[i]) })
 		}
 		both.Wait()
 		if errs[0] != nil || errs[1] != nil || told[0]+told[1] != count {
@@ -289,8 +294,6 @@ func TestSweepsTellOnceDB(t *testing.T) {
 
 	w.told()
 	w.exec(`DELETE FROM request_system_library WHERE plugin_id = $1`, w.owner.PluginID)
-	w.exec(`INSERT INTO request_system_turns (plugin_id, capability_id, sweep_claim, sweep_until, watching_since)
-		VALUES ($1, $2, 'other', now() + interval '1 minute', now())`, w.owner.PluginID, w.owner.CapabilityID)
 	if n, err := w.watcher.Sweep(t.Context(), w.owner); n != 0 || err != nil {
 		t.Fatalf("a sweep beside another = %d, %v; want nothing done", n, err)
 	}

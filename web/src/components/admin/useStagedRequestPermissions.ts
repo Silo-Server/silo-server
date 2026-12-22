@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type {
   RequestPermissionCatalog,
   RequestPermissionScope,
@@ -90,6 +90,12 @@ export function useStagedRequestPermissions(
     staged.clear();
     setConflict(false);
   }
+  // A save or a reload can end after another system took over. What it brings
+  // then belongs to nothing on screen.
+  const shownSystem = useRef(systemKey);
+  useEffect(() => {
+    shownSystem.current = systemKey;
+  }, [systemKey]);
   const errors = staged.draft ? permissionErrors(staged.draft) : {};
 
   return {
@@ -103,7 +109,10 @@ export function useStagedRequestPermissions(
     conflict,
     isSaving: saveSettings.isPending,
     loadFailed: (catalog.isError || settings.isError) && !staged.base,
-    /** Saves the staged edits. Throws when refused; a 412 also sets `conflict`. */
+    /**
+     * Saves the staged edits. Throws when that failed; a 412 also sets
+     * `conflict`, unless another system runs requests by then.
+     */
     save: async () => {
       const { base, draft } = staged;
       if (!system || !base || !draft) return;
@@ -117,9 +126,10 @@ export function useStagedRequestPermissions(
             etag: base.saved.etag,
           },
         });
+        if (shownSystem.current !== systemKey) return;
         staged.adopt(permissionRecord({ etag: base.catalogETag, rows: base.rows }, saved, kind));
       } catch (error) {
-        if (isRequestEditorConflict(error)) setConflict(true);
+        if (shownSystem.current === systemKey && isRequestEditorConflict(error)) setConflict(true);
         throw error;
       }
     },
@@ -130,6 +140,7 @@ export function useStagedRequestPermissions(
     /** Starts over from what the server has now; false when it can't be read. */
     reload: async (): Promise<boolean> => {
       const [newCatalog, newSettings] = await Promise.all([catalog.refetch(), settings.refetch()]);
+      if (shownSystem.current !== systemKey) return true;
       if (newCatalog.isError || newSettings.isError || !newCatalog.data || !newSettings.data) {
         return false;
       }

@@ -100,6 +100,13 @@ func (s *Service) SendSettings(ctx context.Context, installationID int) (bool, e
 	if !s.host.Running(installationID) {
 		return false, nil
 	}
+	// A start reads the settings under this lock too. Without it, a plugin
+	// started meanwhile could get the older ones read here.
+	lock := s.runtimeLock(installationID)
+	if err := lock.lockContext(ctx); err != nil {
+		return false, err
+	}
+	defer lock.Unlock()
 	config, err := s.globalConfigEntries(ctx, installationID)
 	if err != nil {
 		return false, err

@@ -2729,6 +2729,7 @@
 ./internal/requestsystem/portal TestChoosingARequestSystemDB
 ./internal/requestsystem/portal TestChangedPluginSettingsAreNoticedDB
 ./internal/requestsystem/portal TestSettingsOfAnotherServerReachThePluginDB
+./internal/requestsystem/portal TestLaterDescriptionStandsDB
 ./internal/requestsystem/portal TestAccountsDB
 ./internal/requestsystem/permissions TestScopesOverrideDB
 ./internal/requestsystem/permissions TestProfileOnlyNarrowsDB
@@ -2744,6 +2745,7 @@
 ./internal/requestsystem/events TestDeliverUntilAcknowledgedDB
 ./internal/requestsystem/events TestOneServerDeliversDB
 ./internal/requestsystem/events TestPluginDownForDaysDB
+./internal/requestsystem/events TestRemovalsWaitForAnInactivePluginDB
 ./internal/requestsystem/events TestPersonRemovedDB
 ./internal/requestsystem/events TestAccountDeletedDuringDeliveryDB
 ./internal/requestsystem/library TestSweepTellsLossesAfterGraceDB

@@ -126,6 +126,9 @@ func TestRepeatedKeyAfterACrashDB(t *testing.T) {
 	if got, err := other.Answered(t.Context(), w.owner, act, requestsystem.Source{}); got != nil || err != nil {
 		t.Fatalf("an answer past its lifetime = %v, %v", got, err)
 	}
+	if got, err := other.Answered(t.Context(), w.owner, action(who, create, about(request(waiting), movie("2")), key), requestsystem.Source{}); got != nil || err != nil {
+		t.Fatalf("the key for another title past its lifetime = %v, %v; want it free", got, err)
+	}
 	if got := start(act); got.Status != requestsystem.ActionRun {
 		t.Fatalf("call after the result's lifetime = %+v, want run", got)
 	}
@@ -282,7 +285,11 @@ func TestUnfinishedRecordsComeAloneDB(t *testing.T) {
 		record.DueAt = timestamppb.New(time.Now().Add(-ago))
 		return w.new(who, record).GetId()
 	}
-	bad, good := add("1", 3*time.Hour), add("2", 2*time.Hour)
+	bad := add("1", 3*time.Hour)
+	// What PostgreSQL knows of the table on a server with its first request:
+	// for one record it plans the claim differently.
+	w.exec(`VACUUM (ANALYZE) request_system_records`)
+	good := add("2", 2*time.Hour)
 	claim := func() (ids []string) {
 		t.Helper()
 		claimed, err := w.store.ClaimDue(t.Context(), w.owner, 10, lease)

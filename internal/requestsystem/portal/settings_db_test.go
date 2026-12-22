@@ -252,6 +252,42 @@ func TestSettingsOfAnotherServerReachThePluginDB(t *testing.T) {
 	s.setErr = nil
 	look("it answers again", 2)
 	look("nothing changed since", 2)
+
+	save()
+	s.asked = func() {
+		if s.settings != 3 {
+			t.Errorf("the plugin was asked with its settings sent %d times, want 3", s.settings)
+		}
+	}
+	if err := m.Refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Of two servers that ask the plugin at once, the one that asked last is
+// right, whichever answer arrives first.
+func TestLaterDescriptionStandsDB(t *testing.T) {
+	s, m := newShop(t)
+	ctx := t.Context()
+	if _, err := m.Update(ctx, &s.owner, false, -1); err != nil {
+		t.Fatal(err)
+	}
+	slow, now := s.says, &pluginv1.DescribeRequestSystemResponse{MediaTypes: []string{"movie", "series"}, Ready: true,
+		Permissions: []*pluginv1.RequestPermission{{Key: "request.4k", Name: "4K", MediaTypes: []string{"movie"}}}}
+	s.asked = func() {
+		s.asked, s.says = nil, now
+		if err := m.Refresh(ctx); err != nil {
+			t.Fatal(err)
+		}
+		s.says = slow
+	}
+	if err := m.Refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+	system, err := m.Active(ctx)
+	if err != nil || !slices.Equal(system.MediaTypes, now.MediaTypes) || !slices.Equal(s.declared, []string{"request.4k"}) {
+		t.Fatalf("active = %+v, %v, declared %q; want the later answer", system, err, s.declared)
+	}
 }
 
 // People are named as the household knows them, and only existing ones are.

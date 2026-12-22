@@ -546,6 +546,8 @@ export const adminKeys = {
   requestUserLimit: (userId: number) => ["admin", "requests", "users", userId, "limit"] as const,
   /** Which request system runs, and the plugins that could. */
   requestSystem: () => ["admin", "requests", "system"] as const,
+  /** Everything read about one system's permissions. */
+  requestPermissionsRoot: (system: string) => ["admin", "requests", "permissions", system] as const,
   requestPermissions: (system: string, what: string, scope: string) =>
     ["admin", "requests", "permissions", system, what, scope] as const,
   // Scoped to the admin authority: the limit's validator names the profile

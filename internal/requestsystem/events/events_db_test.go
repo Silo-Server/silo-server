@@ -301,6 +301,37 @@ func TestPluginDownForDaysDB(t *testing.T) {
 	}
 }
 
+// What happened once is still told to a plugin that becomes active again.
+func TestRemovalsWaitForAnInactivePluginDB(t *testing.T) {
+	w := newWorld(t)
+	gone, stays := w.person(), w.person()
+	w.request(gone, "1", "waiting")
+	w.request(stays, "2", "waiting")
+	w.changed("1")
+	if err := events.WatchlistRemoved(t.Context(), w.pool, w.owner, stays, "movie", map[string]string{"tmdb": "2"}); err != nil {
+		t.Fatal(err)
+	}
+	w.exec(`DELETE FROM users WHERE id = $1`, gone.AccountID)
+	for _, active := range []*requestsystem.Owner{nil, {PluginID: "another", CapabilityID: "requests"}} {
+		if err := events.NewOutbox(w.pool).KeepOnly(t.Context(), active); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w.must(2)
+	var kinds []string
+	for _, event := range w.plugin.handed {
+		switch {
+		case event.GetPersonRemoved().GetAccountId() == strconv.Itoa(gone.AccountID):
+			kinds = append(kinds, "person")
+		case event.GetWatchlistRemoved().GetAccountId() == strconv.Itoa(stays.AccountID):
+			kinds = append(kinds, "watchlist")
+		}
+	}
+	if slices.Sort(kinds); !slices.Equal(kinds, []string{"person", "watchlist"}) {
+		t.Fatalf("the plugin was told %q when it came back, want both removals", kinds)
+	}
+}
+
 // people are the person_removed events, as account and profile.
 func (w *world) people() []string {
 	w.t.Helper()

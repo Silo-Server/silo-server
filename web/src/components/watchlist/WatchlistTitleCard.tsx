@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { WatchlistTitle } from "@/api/v2/watchlistTitles";
 import MediaCardArtwork, {
   MEDIA_CARD_CAPTION_CLASS,
@@ -8,7 +9,7 @@ import CardOverlays from "@/components/overlays/CardOverlays";
 import { RequestDownloadBar } from "@/components/overlays/RequestDownloadBar";
 import { RequestAction, WatchlistAction } from "@/components/RequestPosterCard";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
-import { usePluginTitle } from "@/hooks/queries/useRequestSystem";
+import { useMoreToRequest, usePluginTitle } from "@/hooks/queries/useRequestSystem";
 import { numberText, useT } from "@/i18n";
 import {
   formatMediaType,
@@ -56,6 +57,12 @@ export default function WatchlistTitleCard({
 }) {
   const t = useT();
   const plugin = usePluginTitle(title);
+  // A title with an open request can have more to ask for, which only the
+  // plugin can say. The button shows on hover and focus, so it is asked then,
+  // not for every card of the list.
+  const [approached, setApproached] = useState(false);
+  const open = plugin?.record !== undefined && isOpenRecord(plugin.record);
+  const moreToRequest = useMoreToRequest(title, approached && open && plugin.requestable);
   // A plugin that runs requests says in its own words where the title stands.
   // A title TMDB lost has to be found again first.
   const status: WatchlistTitleStatus =
@@ -67,8 +74,7 @@ export default function WatchlistTitleCard({
             badgeIcon: null,
             caption: recordText(t, plugin.record),
           }),
-          requestable:
-            plugin.requestable && !(plugin.record !== undefined && isOpenRecord(plugin.record)),
+          requestable: open ? moreToRequest : plugin.requestable,
         }
       : titleStatus;
   const href = requestDetailHref(title.media_type, title.tmdb_id);
@@ -82,7 +88,12 @@ export default function WatchlistTitleCard({
     : null;
 
   return (
-    <div className="media-card group/card w-full" data-testid="watchlist-title-card">
+    <div
+      className="media-card group/card w-full"
+      data-testid="watchlist-title-card"
+      onPointerEnter={() => setApproached(true)}
+      onFocus={() => setApproached(true)}
+    >
       <div className="group/media relative">
         <ViewTransitionLink
           to={href}

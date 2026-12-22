@@ -135,7 +135,11 @@ func (reg *Registry) updateAdminRequestSystem(ctx context.Context, in *AdminRequ
 	settings, err := svc.Update(ctx, active, in.Body.ShareRequesterEmail, current.Revision)
 	switch {
 	case errors.Is(err, portal.ErrStaleSettings):
-		return nil, NewProblem(TypePreconditionFailed, "The request system settings changed since they were read.")
+		latest, err := svc.Settings(ctx)
+		if err != nil {
+			return nil, serviceProblem(err)
+		}
+		return nil, StaleVersionProblem(requestSystemSettingsTag(latest.Revision))
 	case errors.Is(err, portal.ErrUnavailable):
 		return nil, NewProblem(TypeDependencyUnavailable, "The plugin is not installed, is turned off or did not answer. Nothing was changed.")
 	case err != nil:

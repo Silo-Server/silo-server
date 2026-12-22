@@ -26,7 +26,8 @@ const SERVER: RequestPolicySource = { kind: "server" };
  * holds what neither they nor the plugin turned off, and has no limits.
  */
 export function useAccountRequestPermissions(user: AdminUser, groupName: string | undefined) {
-  const system = useAdminRequestSystem().data?.active ?? undefined;
+  const lookup = useAdminRequestSystem();
+  const system = lookup.data?.active ?? undefined;
   const catalog = useRequestPermissionCatalog(system);
   const own = useRequestPermissionSettings(system, { kind: "account", id: user.id });
   const admin = user.role === "admin";
@@ -72,8 +73,10 @@ export function useAccountRequestPermissions(user: AdminUser, groupName: string 
     own: ready ? own.data : undefined,
     inherited,
     effective,
-    isError: catalog.isError || own.isError || group.isError || server.isError,
+    isError: lookup.isError || catalog.isError || own.isError || group.isError || server.isError,
     refetch: () => {
+      void lookup.refetch();
+      if (!system) return;
       void catalog.refetch();
       void own.refetch();
       if (groupID !== null) void group.refetch();

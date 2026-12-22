@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { RefreshCw } from "lucide-react";
 import type { MediaRequest } from "@/api/types";
-import { RequestRecordList } from "@/components/requests/RequestRecordList";
+import { RecordsLoading, RequestRecordList } from "@/components/requests/RequestRecordList";
 import { Button } from "@/components/ui/button";
 import { useMyMediaRequests } from "@/hooks/queries/useRequests";
 import { useT } from "@/i18n";
@@ -33,7 +33,8 @@ export function PluginRequests({
           view="mine"
           linkTitles={linkTitles}
           loadFailed={t("web.requests.hub.loadFailed")}
-          empty={earlierRequests.length > 0 ? null : empty}
+          // "Nothing requested" is only true once both lists are read.
+          empty={earlier.isPending ? <RecordsLoading /> : earlier.data?.length === 0 ? empty : null}
         />
       </div>
       {earlier.isError ? (

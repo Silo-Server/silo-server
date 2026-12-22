@@ -2,6 +2,7 @@ import { act, cleanup, render, screen, waitFor, within } from "@testing-library/
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  formResult,
   json,
   record,
   recordsPage,
@@ -69,6 +70,60 @@ describe("Requests while a plugin runs them", () => {
     // Its own alone: the plugin's are in the plugin's list.
     const lists = server.calls.filter((call) => call.route === "GET /requests/mine");
     expect(lists.at(-1)?.url.searchParams.get("system")).toBe("built_in");
+  });
+
+  it("says there are no requests only once the built-in system's are read too", async () => {
+    const none = recordsPage([]);
+    let land = () => {};
+    requestServer({
+      "GET /request-system/status": () => json(systemStatus()),
+      "GET /request-system/requests": () => none,
+      "GET /requests/mine": () =>
+        new Promise((resolve) => {
+          land = () => resolve(json({ items: [], page: { has_more: false } }));
+        }),
+    });
+    open("yours");
+    await waitFor(() => expect(none.bodyUsed).toBe(true));
+    await act(async () => {});
+    expect(screen.queryByText("You haven’t requested anything.")).toBeNull();
+    expect(screen.getByRole("status", { name: "Loading requests…" })).toBeInTheDocument();
+    land();
+    expect(await screen.findByText("You haven’t requested anything.")).toBeInTheDocument();
+  });
+
+  it.each([
+    { what: "decided by someone else, with others left", result: "refused", left: 1 },
+    { what: "decided here, as the last one", result: "done", left: 0 },
+  ])("keeps focus in the queue when a request leaves it: $what", async ({ result, left }) => {
+    const asked = (id: string) =>
+      record({
+        id,
+        title: id,
+        mine: false,
+        actions: [{ id: "no", kind: "decline", label: "Decline", needs_input: true }],
+      });
+    let waiting = [asked("First"), ...(left ? [asked("Second")] : [])];
+    requestServer({
+      "GET /request-system/status": () => json(systemStatus({ approves: ["movie"], waiting: 1 })),
+      "GET /request-system/requests": () => recordsPage(waiting),
+      "POST /request-system/actions": (body) => {
+        if ((body as { preview?: boolean }).preview) return json(formResult([]));
+        waiting = waiting.slice(1);
+        return json({ result, message: "Answer from the plugin" });
+      },
+    });
+    const user = open("queue");
+    await user.click(await screen.findByRole("button", { name: "Decline: First" }));
+    await user.click(await screen.findByRole("button", { name: "Send it" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Decline: First", hidden: true })).toBeNull(),
+    );
+    // A refusal stays on screen until the dialog is closed.
+    if (result === "refused") await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const queue = screen.getAllByRole("tabpanel").at(-1)!;
+    await waitFor(() => expect(queue).toContainElement(document.activeElement as HTMLElement));
   });
 
   it("opens the queue to someone who approves, and to nobody else", async () => {

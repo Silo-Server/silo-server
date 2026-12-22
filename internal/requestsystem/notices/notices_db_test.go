@@ -50,9 +50,18 @@ type settings struct{}
 
 func (settings) Get(context.Context, string) (string, error) { return "", nil }
 
+// earlier is what a person had access to a moment ago.
+type earlier struct{ scope access.Scope }
+
+func (e earlier) Resolve(context.Context, access.ResolveInput) (access.Scope, error) {
+	return e.scope, nil
+}
+
 type world struct {
 	t        *testing.T
 	pool     *pgxpool.Pool
+	system   *notifications.System
+	scopes   *access.Resolver
 	owner    requestsystem.Owner
 	people   *people
 	ratings  *ratings
@@ -79,9 +88,9 @@ func newWorld(t *testing.T) *world {
 	}
 	stores := pgstore.NewPostgresProvider(pool)
 	users := auth.NewUserRepository(pool)
-	scopes := access.NewResolver(users, stores, nil)
-	system := notifications.NewSystem(pool, settings{}, stores, scopes, users, events.NewHub("test", nil), nil, nil, nil, nil)
-	w.notifier = notices.New(pool, system, scopes, w.people, w.ratings)
+	w.scopes = access.NewResolver(users, stores, nil)
+	w.system = notifications.NewSystem(pool, settings{}, stores, w.scopes, users, events.NewHub("test", nil), nil, nil, nil, nil)
+	w.notifier = notices.New(pool, w.system, w.scopes, w.people, w.ratings)
 	w.who = w.person()
 	w.record = uuid.NewString()
 	w.exec(`INSERT INTO request_system_records (id, plugin_id, capability_id, user_id, profile_id, media_type, external_ids, title_keys,
@@ -231,9 +240,18 @@ func TestAvailableNeedsAccessDB(t *testing.T) {
 	w.exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, item, library)
 	w.exec(`INSERT INTO media_files (media_folder_id, content_id, file_path) VALUES ($1, $2, $2)`, library, item)
 
+	scope, err := w.scopes.Resolve(t.Context(), access.ResolveInput{UserID: w.who.AccountID, ProfileID: w.who.ProfileID, SkipPINVerification: true})
+	if err != nil {
+		t.Fatal(err)
+	}
 	w.set(w.who, "library_restrictions_enabled", "true")
 	w.must("requester", "available", "here")
 	w.expect("in a library they may not see", w.who)
+	now := w.notifier
+	w.notifier = notices.New(w.pool, w.system, earlier{scope}, w.people, w.ratings)
+	w.must("requester", "available", "here")
+	w.expect("they lost it while they were being told", w.who)
+	w.notifier = now
 	w.set(w.who, "library_restrictions_enabled", "false")
 	w.must("requester", "available", "here")
 	w.expect("now they can open it", w.who, "request.fulfilled")

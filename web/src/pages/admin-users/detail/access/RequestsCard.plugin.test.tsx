@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { AdminUser } from "@/api/types";
 import {
   json,
+  problem,
   RequestTestApp,
   requestServer,
 } from "@/components/requests/requestSystem.test-support";
@@ -89,10 +90,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("starts a second edit from what is saved by then, not from the first one's start", async () => {
-  let stored = "allowed";
-  let limit: object = { user_id: 7, limit_mode: "inherit", approval_mode: "inherit" };
-  const server = requestServer({
+const system = () =>
+  json(
+    { active: plugin, share_requester_email: false, ready: true, available: [] },
+    200,
+    tagged("system"),
+  );
+
+function serve(routes: Parameters<typeof requestServer>[0]) {
+  return requestServer({
     "GET /admin/request-settings": () =>
       json(
         {
@@ -106,17 +112,9 @@ it("starts a second edit from what is saved by then, not from the first one's st
         200,
         tagged("settings"),
       ),
-    "GET /admin/request-users/7/limit": () => json(limit, 200, tagged("limit")),
-    "PUT /admin/request-users/7/limit": (body) => {
-      limit = { user_id: 7, ...(body as object) };
-      return json(limit, 200, tagged("limit-2"));
-    },
-    "GET /admin/request-system": () =>
-      json(
-        { active: plugin, share_requester_email: false, ready: true, available: [] },
-        200,
-        tagged("system"),
-      ),
+    "GET /admin/request-users/7/limit": () =>
+      json({ user_id: 7, limit_mode: "inherit", approval_mode: "inherit" }, 200, tagged("limit")),
+    "GET /admin/request-system": system,
     [`GET ${PERMISSIONS}`]: () =>
       json(
         {
@@ -139,9 +137,12 @@ it("starts a second edit from what is saved by then, not from the first one's st
       ),
     [`GET ${PERMISSIONS}/settings/server`]: () => json({ settings: [] }, 200, tagged("server")),
     [`GET ${PERMISSIONS}/settings/users/7`]: () =>
-      json({ settings: [extra(stored)] }, 200, tagged(stored)),
-    [`PUT ${PERMISSIONS}/settings/users/7`]: (body) => json(body, 200, tagged("saved")),
+      json({ settings: [extra("allowed")] }, 200, tagged("own")),
+    ...routes,
   });
+}
+
+function open() {
   const editor = { user: USER, etag: '"user"', profileContext: { profileId: "owner" } } as never;
   render(
     <RequestTestApp>
@@ -150,7 +151,24 @@ it("starts a second edit from what is saved by then, not from the first one's st
       </CardEditingProvider>
     </RequestTestApp>,
   );
-  const card = () => screen.getByRole("region", { name: "Requests" });
+}
+
+const card = () => screen.getByRole("region", { name: "Requests" });
+
+it("starts a second edit from what is saved by then, not from the first one's start", async () => {
+  let stored = "allowed";
+  let limit: object = { user_id: 7, limit_mode: "inherit", approval_mode: "inherit" };
+  const server = serve({
+    "GET /admin/request-users/7/limit": () => json(limit, 200, tagged("limit")),
+    "PUT /admin/request-users/7/limit": (body) => {
+      limit = { user_id: 7, ...(body as object) };
+      return json(limit, 200, tagged("limit-2"));
+    },
+    [`GET ${PERMISSIONS}/settings/users/7`]: () =>
+      json({ settings: [extra(stored)] }, 200, tagged(stored)),
+    [`PUT ${PERMISSIONS}/settings/users/7`]: (body) => json(body, 200, tagged("saved")),
+  });
+  open();
   const edit = () => screen.getByRole("button", { name: "Edit Requests" });
   const save = () => fireEvent.click(within(card()).getByRole("button", { name: "Save" }));
   await within(card()).findByText("Allowed");
@@ -171,4 +189,17 @@ it("starts a second edit from what is saved by then, not from the first one's st
   save();
   await act(async () => {});
   expect(server.sent(`PUT ${PERMISSIONS}/settings/users/7`)).toEqual([]);
+});
+
+it("says when it can't tell which system runs requests, and asks again on retry", async () => {
+  let answer = () => problem("internal", 500);
+  const server = serve({ "GET /admin/request-system": () => answer() });
+  open();
+  const alert = await within(card()).findByRole("alert");
+  answer = system;
+  fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+  expect(await within(card()).findByText("Allowed")).toBeInTheDocument();
+  expect(within(card()).queryByRole("alert")).toBeNull();
+  // Nothing was read about the permissions of a system nobody named.
+  expect(server.calls.filter((call) => call.route.includes("undefined"))).toEqual([]);
 });

@@ -130,7 +130,8 @@ export function RequestActionDialog({
       case "form": {
         // What the person changed while the form was read counts too.
         const kept = initialValues(outcome.form, latestValues.current);
-        readWith.current = kept;
+        // The form does not know of it yet: leaving that field reads it again.
+        readWith.current = initialValues(outcome.form, current);
         setForm(outcome.form);
         setValues(kept);
         setErrors({});

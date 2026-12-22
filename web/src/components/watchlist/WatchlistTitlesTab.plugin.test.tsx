@@ -1,10 +1,12 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import type { RequestSystemActionBody } from "@/api/requestSystem";
 import type { WatchlistTitle } from "@/api/v2/watchlistTitles";
 import {
   field,
   formResult,
   json,
+  record,
   RequestTestApp,
   requestServer,
   systemStatus,
@@ -35,18 +37,12 @@ const title = (id: number) =>
     request: { requestable: true },
   }) as unknown as WatchlistTitle;
 
-it("holds the other cards' buttons while one request is asked about", async () => {
+function open() {
   vi.stubGlobal("matchMedia", () => ({
     matches: false,
     addEventListener() {},
     removeEventListener() {},
   }));
-  let answer = (_form: Response) => {};
-  requestServer({
-    "GET /request-system/status": () => json(systemStatus()),
-    "POST /request-system/titles": titlesRoute({}),
-    "POST /request-system/actions": () => new Promise<Response>((resolve) => (answer = resolve)),
-  });
   render(
     <RequestTestApp>
       <WatchlistTitlesTab
@@ -58,6 +54,16 @@ it("holds the other cards' buttons while one request is asked about", async () =
       />
     </RequestTestApp>,
   );
+}
+
+it("holds the other cards' buttons while one request is asked about", async () => {
+  let answer = (_form: Response) => {};
+  requestServer({
+    "GET /request-system/status": () => json(systemStatus()),
+    "POST /request-system/titles": titlesRoute({}),
+    "POST /request-system/actions": () => new Promise<Response>((resolve) => (answer = resolve)),
+  });
+  open();
   const second = () => screen.getByRole("button", { name: /^Request Movie 2/ });
   fireEvent.click(await screen.findByRole("button", { name: /^Request Movie 1/ }));
   await waitFor(() => expect(second()).toBeDisabled());
@@ -66,4 +72,32 @@ it("holds the other cards' buttons while one request is asked about", async () =
   await waitFor(() =>
     expect(screen.getByRole("button", { name: /^Request Movie 2/, hidden: true })).toBeEnabled(),
   );
+});
+
+it("offers more of a requested title when the plugin does, asking only about the card in use", async () => {
+  const server = requestServer({
+    "GET /request-system/status": () => json(systemStatus()),
+    "POST /request-system/titles": titlesRoute({
+      1: { records: [record({ tmdb_id: 1, label: "First on its way" })] },
+      2: { records: [record({ tmdb_id: 2, label: "Second on its way" })] },
+    }),
+    "POST /request-system/actions": (body) =>
+      (body as RequestSystemActionBody).tmdb_id === 1
+        ? json(formResult([field({ id: "version" })]))
+        : json({ result: "refused", message: "Already requested" }),
+  });
+  open();
+  await screen.findByText("First on its way");
+  await screen.findByText("Second on its way");
+  expect(server.actions()).toEqual([]);
+
+  fireEvent.focus(screen.getByRole("link", { name: "Movie 2" }));
+  await waitFor(() => expect(server.actions()).toHaveLength(1));
+  fireEvent.pointerEnter(screen.getAllByTestId("watchlist-title-card")[0]!);
+  expect(await screen.findByRole("button", { name: /^Request Movie 1/ })).toBeEnabled();
+  expect(screen.queryByRole("button", { name: /^Request Movie 2/ })).toBeNull();
+  expect(server.actions().map((body) => [body.tmdb_id, body.preview])).toEqual([
+    [2, true],
+    [1, true],
+  ]);
 });

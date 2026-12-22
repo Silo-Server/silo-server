@@ -27,13 +27,17 @@ import {
  */
 export function useGroupRequestPermissions(groupID: number, authority: AdminAuthority | undefined) {
   const t = useT();
-  const system = useAdminRequestSystem().data?.active ?? undefined;
+  const lookup = useAdminRequestSystem();
+  const system = lookup.data?.active ?? undefined;
   const staged = useStagedRequestPermissions(system, { kind: "group", id: groupID }, authority);
   const server = useRequestPermissionSettings(system, { kind: "server" }, authority).data;
   const [error, setError] = useState("");
   return {
     ...staged,
     system,
+    /** It is not known whether a plugin runs requests. */
+    lookupFailed: lookup.isError && !lookup.data,
+    lookUpAgain: () => void lookup.refetch(),
     server,
     error,
     /** Saves the staged edits; false when that failed, which the part then shows. */
@@ -67,7 +71,13 @@ export function AccessGroupRequestPermissions({
 }) {
   const t = useT();
   const { system, base, draft, server } = staged;
-  if (!system) return null;
+  const error = staged.error ? (
+    <p role="alert" className="text-destructive text-sm">
+      {staged.error}
+    </p>
+  ) : null;
+  // A save can fail after the built-in system took over; that still needs saying.
+  if (!system && !staged.lookupFailed) return error;
   const inherited = (row: PermissionRow) => {
     if (!server) return undefined;
     const { level, quota } = resolvePermission(row, [["server", server.settings]]);
@@ -78,10 +88,14 @@ export function AccessGroupRequestPermissions({
   };
   return (
     <div className="border-border/60 space-y-4 border-t pt-4">
-      {staged.loadFailed ? (
+      {staged.lookupFailed || staged.loadFailed ? (
         <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
           <p>{t("web.admin.settings.requests.permissions.loadFailed")}</p>
-          <Button variant="outline" size="sm" onClick={() => void staged.reload()}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={staged.lookupFailed ? staged.lookUpAgain : () => void staged.reload()}
+          >
             {t("common.retry")}
           </Button>
         </div>
@@ -101,11 +115,7 @@ export function AccessGroupRequestPermissions({
           disabled={staged.isSaving}
         />
       )}
-      {staged.error ? (
-        <p role="alert" className="text-destructive text-sm">
-          {staged.error}
-        </p>
-      ) : null}
+      {error}
       {staged.conflict ? (
         <EditorConflict
           onReload={async () => {

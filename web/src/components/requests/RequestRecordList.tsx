@@ -37,17 +37,12 @@ export function RequestRecordList({
 }) {
   const t = useT();
   const list = useRequestSystemRecords(view);
-  const controls = useRequestAction();
-  const listRef = useRef<HTMLUListElement>(null);
+  // The list, or what stands in its place once the last row is gone.
+  const listRef = useRef<HTMLUListElement & HTMLDivElement>(null);
+  const controls = useRequestAction({ focusFallback: listRef });
   useKeepFocus(listRef, list.records);
 
-  if (list.isPending) {
-    return (
-      <div role="status" aria-label={t("web.requests.system.loading")}>
-        <RecordsSkeleton />
-      </div>
-    );
-  }
+  if (list.isPending) return <RecordsLoading />;
   if (list.isError && list.records.length === 0) {
     return (
       <div role="alert" className="flex flex-col items-center gap-4 py-16 text-center">
@@ -62,7 +57,9 @@ export function RequestRecordList({
   return (
     <>
       {list.records.length === 0 && !list.hasNextPage ? (
-        empty
+        <div ref={listRef} tabIndex={-1} className="outline-none">
+          {empty}
+        </div>
       ) : (
         <ul ref={listRef} tabIndex={-1} className="divide-border/60 divide-y outline-none">
           {list.records.map((record) => (
@@ -97,7 +94,7 @@ export function RequestRecordList({
  * list, instead of being lost.
  */
 function useKeepFocus(
-  listRef: React.RefObject<HTMLUListElement | null>,
+  listRef: React.RefObject<HTMLElement | null>,
   records: readonly RequestSystemRecord[],
 ) {
   const focusedRow = useRef<string | null>(null);
@@ -213,6 +210,15 @@ function RecordRow({
         />
       </div>
     </li>
+  );
+}
+
+export function RecordsLoading() {
+  const t = useT();
+  return (
+    <div role="status" aria-label={t("web.requests.system.loading")}>
+      <RecordsSkeleton />
+    </div>
   );
 }
 

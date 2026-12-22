@@ -151,7 +151,10 @@ func (f *fakeRequestSystemSettings) Update(_ context.Context, active *requestsys
 	if f.err != nil {
 		return nil, f.err
 	}
-	if f.overtaken || expected != f.settings.Revision {
+	if f.overtaken {
+		f.settings.Revision++
+	}
+	if expected != f.settings.Revision {
 		return nil, portal.ErrStaleSettings
 	}
 	f.settings = portal.Settings{Active: active, ShareEmail: share, Revision: expected + 1}
@@ -293,10 +296,16 @@ func TestRequestSystemChoiceIsGuarded(t *testing.T) {
 	settings.err = portal.ErrUnavailable
 	requireProblem(t, do(t, h, http.MethodPut, requestSystemPath, body, guarded), TypeDependencyUnavailable)
 	settings.err, settings.overtaken = nil, true
-	requireProblem(t, do(t, h, http.MethodPut, requestSystemPath, body, guarded), TypePreconditionFailed)
+	overtaken := do(t, h, http.MethodPut, requestSystemPath, body, guarded)
+	requireProblem(t, overtaken, TypePreconditionFailed)
 	if settings.overtaken = false; settings.settings.Active == nil {
 		t.Fatal("a refused change was kept")
 	}
+	latest := do(t, h, http.MethodGet, requestSystemPath, "", actingRequestAdmin).Header().Get("ETag")
+	if got := overtaken.Header().Get("ETag"); got != latest || got == tag {
+		t.Fatalf("a change that came too late got the tag %q, want %q", got, latest)
+	}
+	tag, guarded = latest, with(actingRequestAdmin, "If-Match", latest)
 	saved := do(t, h, http.MethodPut, requestSystemPath, body, guarded)
 	if saved.Code != http.StatusOK || settings.settings.Active != nil || saved.Header().Get("ETag") == tag {
 		t.Fatalf("save = %d %s", saved.Code, saved.Body)

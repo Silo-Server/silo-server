@@ -92,7 +92,7 @@ Each Silo server runs its own copy of the plugin. Administrator settings are sto
 
 Plugins place external orders outside `Act`, when Silo delivers a due record through `Handle`. The plugin commits its intent first and checks the external service before retrying, preventing lost or duplicate orders after a crash on either side. One server claims each due record at a time under a lease that expires if the server stops. If a claimed record is not finished before its lease expires, Silo retries it alone after all other due records, so a record that crashes the plugin does not block the rest.
 
-Events for the plugin (library changes, removed users, and watchlist removals) wait in an outbox until the plugin acknowledges them. After a failed call, Silo backs off and delivers events one at a time, deferring any event the plugin fails to handle.
+Events for the plugin (library changes, removed users, and watchlist removals) wait in an outbox until the plugin acknowledges them. After a failed call, Silo backs off and delivers events one at a time, deferring any event the plugin fails to handle. When another system becomes active, Silo drops the waiting library changes, and compares the library afresh if the plugin becomes active again. Removals of users and watchlist entries stay in the outbox until then.
 
 ## Deletions
 
