@@ -755,7 +755,11 @@ func TestSeriesRootUnlinkableRepairBacksOffDB(t *testing.T) {
 
 		f.exec(`UPDATE series_root_match_queue SET available_at = NOW() + INTERVAL '1 day' WHERE media_folder_id = $1`)
 		f.addFile("Orchard.S01E02.mkv", 1, 2)
-		f.scan(false)
+		f.exec(`UPDATE media_files SET content_id = NULL WHERE media_folder_id = $1 AND season_number = 1`)
+		f.scan(true)
+		// The finished scan matches its new file now, not on the worker's next round.
+		f.flush(1)
+		f.exec(`UPDATE media_files SET content_id = $2 WHERE media_folder_id = $1`, f.series)
 		jobs := f.claim()
 		if len(jobs) != 1 || !jobs[0].RerunRequested {
 			t.Fatalf("new file waited for the repair backoff: %+v", jobs)
@@ -768,6 +772,7 @@ func TestSeriesRootUnlinkableRepairBacksOffDB(t *testing.T) {
 			}
 			f.checkRow("pending", 120)
 		}
+		f.flush(0)
 		f.exec(`UPDATE series_root_match_queue SET available_at = NOW() WHERE media_folder_id = $1`)
 		if jobs = f.claim(); len(jobs) != 1 || jobs[0].RerunRequested {
 			t.Fatalf("repair retry repeats the forced rematch: %+v", jobs)
@@ -804,6 +809,13 @@ func (f unlinkableRepair) exec(sql string, args ...any) {
 	f.t.Helper()
 	if _, err := f.pool.Exec(f.t.Context(), sql, append([]any{f.folder}, args...)...); err != nil {
 		f.t.Fatal(err)
+	}
+}
+
+func (f unlinkableRepair) flush(want int) {
+	f.t.Helper()
+	if n, err := f.queue.FlushQuietWindow(f.t.Context(), f.folder, ""); err != nil || n != want {
+		f.t.Fatalf("flushed %d rows, err %v, want %d", n, err, want)
 	}
 }
 

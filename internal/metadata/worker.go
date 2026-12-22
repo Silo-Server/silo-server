@@ -2244,8 +2244,8 @@ type tvQuietWindowFlusher interface {
 // FlushTVQuietWindow makes the first match attempt at the TV roots queued under
 // pathPrefix due now rather than after the queue's quiet window. A finished
 // library or subtree scan calls it, since the files that window waits for have
-// all been seen. An empty pathPrefix covers the whole folder. A root already
-// attempted, leased, or backed off keeps its schedule.
+// all been seen. An empty pathPrefix covers the whole folder. A leased or
+// backed-off root keeps its schedule.
 func (w *MatchWorker) FlushTVQuietWindow(ctx context.Context, folderID int, pathPrefix string) error {
 	if w == nil || !w.enableTVSeriesRootQueue {
 		return nil

@@ -1084,9 +1084,9 @@ func (r *SeriesRootMatchQueueRepository) RetryNowByFolder(ctx context.Context, f
 // FlushQuietWindow makes the first attempt at a root due now instead of when
 // its quiet window ends. A scan that has finished listing its scope will queue
 // no more files for these roots, so the wait that coalesces a burst of file
-// events has no more to gain. Only rows never attempted and not leased move: a
-// row backed off after a failure keeps its backoff. An empty pathPrefix flushes
-// the whole folder. It returns the number of rows made due.
+// events has no more to gain. Only unleased rows that wait for no backoff move:
+// those never attempted, and those whose files changed since the last attempt.
+// An empty pathPrefix flushes the whole folder. It returns the number of rows made due.
 func (r *SeriesRootMatchQueueRepository) FlushQuietWindow(ctx context.Context, folderID int, pathPrefix string) (int, error) {
 	if err := r.requireConfigured(); err != nil {
 		return 0, err
@@ -1105,7 +1105,7 @@ func (r *SeriesRootMatchQueueRepository) FlushQuietWindow(ctx context.Context, f
 			updated_at = NOW()
 		WHERE q.media_folder_id = $1
 		  AND q.state = 'pending'
-		  AND q.attempt_count = 0
+		  AND (q.attempt_count = 0 OR (q.rerun_requested AND q.failure_kind = ''))
 		  AND q.lease_token = ''
 		  AND q.available_at > NOW()
 		  AND ($2 = '' OR `+seriesRootInScopeSQL+`)
