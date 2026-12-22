@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { queryDefinitionFromSectionConfig } from "@/api/types";
+import rowLibraries from "../../../../contracts/home-row-libraries.json";
 import {
   libraryChoiceOf,
   libraryChoiceProblem,
@@ -96,6 +97,30 @@ describe("settleLibraryChoice", () => {
 });
 
 describe("rowLibraryState", () => {
+  // The server's TestScopeHomeRowsMediaKinds reads the same cases.
+  it.each(rowLibraries.cases)(
+    "shows $section_type $config only with a library that can hold it",
+    ({ section_type, config, libraries }) => {
+      const types = ["movies", "tv", "audiobooks", "ebooks", "manga", "podcasts"];
+      const showing = [...types, "mixed", "comics"].filter(
+        (type) =>
+          rowLibraryState(
+            { sectionType: section_type, config },
+            [
+              { id: 1, name: "Left", type },
+              { id: 2, name: "Left out", type: "mixed" },
+            ],
+            [2],
+          ).showing,
+      );
+      expect(showing).toEqual([
+        ...types.filter((type) => libraries.includes(type)),
+        "mixed",
+        "comics",
+      ]);
+    },
+  );
+
   it("lets the Home setting win over a row's own choice", () => {
     const state = (choice: LibraryChoice, home: number[]) =>
       rowLibraryState(

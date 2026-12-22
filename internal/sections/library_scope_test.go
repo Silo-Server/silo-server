@@ -2,7 +2,9 @@ package sections
 
 import (
 	"encoding/json"
+	"os"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -50,15 +52,8 @@ func TestScopeHomeRows(t *testing.T) {
 		{name: "a library left for shows", config: `{"media_scope":"series"}`, homeExcluded: []int{1}, types: noTV, want: []int{2, 3}},
 		{name: "a mixed library may hold anything", config: `{"media_scope":"manga"}`, homeExcluded: []int{1, 2}, want: []int{3}},
 		{name: "a library of unknown type may hold anything", config: `{"media_scope":"series"}`, homeExcluded: []int{2}, types: map[int]string{1: "movies", 2: "tv", 3: "comics"}, want: []int{1, 3}},
-		{name: "manga chapters are ebooks", config: `{"media_scope":"ebook"}`, homeExcluded: []int{1}, types: map[int]string{1: "ebooks", 2: "tv", 3: "manga"}, want: []int{2, 3}},
-		{name: "older type filter", config: `{"filter_type":"series"}`, homeExcluded: []int{2}, types: noTV, dropped: true},
 		{name: "media type with an explicit all", config: `{"media_scope":"manga","library_choice":{"mode":"all"}}`, types: noTV},
 		{name: "a chosen library of another type", config: `{"media_scope":"series","library_choice":{"mode":"only","library_ids":[1]}}`, types: noTV, dropped: true},
-		{name: "Continue Listening", sectionType: SectionContinueWatching, config: `{"continue_type":"listening"}`, homeExcluded: []int{3}, types: noTV, dropped: true},
-		{name: "Continue Watching", sectionType: SectionContinueWatching, config: `{}`, homeExcluded: []int{1, 2}, types: noTV, dropped: true},
-		{name: "Returning Shows", sectionType: SectionReturningShows, config: `{}`, homeExcluded: []int{2}, types: noTV, dropped: true},
-		{name: "Trending worldwide, shows only", sectionType: SectionTrendingDiscover, config: `{"filter_type":"series"}`, homeExcluded: []int{2}, types: noTV, dropped: true},
-		{name: "a kind without a media type", sectionType: SectionTrendingOnServer, config: `{"media_scope":"series"}`, homeExcluded: []int{2}, types: noTV, want: []int{1, 3}},
 		{name: "a row of collections", sectionType: SectionCollectionPosters, config: `{}`, homeExcluded: everyLibrary},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -98,6 +93,40 @@ func TestScopeHomeRows(t *testing.T) {
 				t.Fatalf("rows = %+v, want scope %v and nothing else changed", got, tc.want)
 			}
 		})
+	}
+}
+
+// The web's libraryChoice.test.ts reads the same cases, so the page and its
+// settings agree on which rows have nothing left to show.
+func TestScopeHomeRowsMediaKinds(t *testing.T) {
+	raw, err := os.ReadFile("../../contracts/home-row-libraries.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var contract struct {
+		Cases []struct {
+			SectionType SectionType     `json:"section_type"`
+			Config      json.RawMessage `json:"config"`
+			Libraries   []string        `json:"libraries"`
+		} `json:"cases"`
+	}
+	if err := json.Unmarshal(raw, &contract); err != nil || len(contract.Cases) == 0 {
+		t.Fatalf("cases = %d, %v", len(contract.Cases), err)
+	}
+	for _, tc := range contract.Cases {
+		for _, libraryType := range []string{"movies", "tv", "audiobooks", "ebooks", "manga", "podcasts", "mixed", "comics"} {
+			rows, err := ScopeHomeRows([]ResolvedSection{{SectionType: tc.SectionType, Config: tc.Config}}, []int{2}, catalog.AccessFilter{},
+				func() (map[int]catalog.FolderKind, error) {
+					return map[int]catalog.FolderKind{1: {Type: libraryType, Enabled: true}, 2: {Type: "mixed", Enabled: true}}, nil
+				})
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := libraryType == "mixed" || libraryType == "comics" || slices.Contains(tc.Libraries, libraryType)
+			if shown := len(rows) == 1; shown != want {
+				t.Errorf("%s %s with only a %s library left: shown = %v, want %v", tc.SectionType, tc.Config, libraryType, shown, want)
+			}
+		}
 	}
 }
 

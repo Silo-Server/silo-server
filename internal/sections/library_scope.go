@@ -172,7 +172,8 @@ func ScopeHomeRows(rows []ResolvedSection, homeExcluded []int, viewer catalog.Ac
 }
 
 // rowItemTypes lists the item types a row can show, or nil when its type or
-// config sets no limit. The web's rowLibraryKinds must agree with it.
+// config sets no limit. The web's rowLibraryKinds must agree with it:
+// contracts/home-row-libraries.json holds the cases both are tested with.
 func rowItemTypes(row ResolvedSection) []string {
 	switch row.SectionType {
 	case SectionContinueWatching:
@@ -184,11 +185,22 @@ func rowItemTypes(row ResolvedSection) []string {
 		default:
 			return []string{mediaScopeMovie, mediaScopeEpisode}
 		}
+	case SectionNextUp:
+		return []string{mediaScopeEpisode}
+	case SectionNextInSeries:
+		return []string{mediaScopeAudiobook}
 	case SectionReturningShows:
 		return []string{mediaScopeSeries}
+	case SectionShortWatches, SectionAnniversaries:
+		return []string{mediaScopeMovie}
+	case SectionMoodCollection, SectionGenreRoulette:
+		return []string{mediaScopeMovie, mediaScopeSeries}
 	case SectionTrendingDiscover:
 		var p recipes.TrendingDiscoverParams
 		_ = json.Unmarshal(row.Config, &p)
+		if p.FilterType == "" {
+			return []string{mediaScopeMovie, mediaScopeSeries}
+		}
 		return catalog.MediaScopeItemTypes(p.FilterType)
 	case SectionRecentlyAdded, SectionRecentlyReleased, SectionWatchlist, SectionFavorites,
 		SectionGenre, SectionCustomFilter, SectionRandom:

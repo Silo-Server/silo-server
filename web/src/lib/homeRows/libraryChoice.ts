@@ -164,10 +164,20 @@ function rowMediaScope({ sectionType, config }: RowContent): string {
   switch (sectionType) {
     case "continue_watching":
       return continueScope(config);
+    case "next_up":
+      return "episode";
+    case "next_in_series":
+      return "audiobook";
     case "returning_shows":
       return "series";
+    case "short_watches":
+    case "anniversaries":
+      return "movie";
+    case "mood_collection":
+    case "genre_roulette":
+      return "video";
     case "trending_discover":
-      return filterType;
+      return filterType || "video";
     case "recently_added":
     case "recently_released":
     case "watchlist":
@@ -190,7 +200,8 @@ function rowMediaScope({ sectionType, config }: RowContent): string {
 
 /**
  * The library kinds a row's titles can come from, or null when its type and
- * config set no limit. The server's rowItemTypes must agree with it.
+ * config set no limit. The server's rowItemTypes must agree with it:
+ * contracts/home-row-libraries.json holds the cases both are tested with.
  */
 function rowLibraryKinds(row: RowContent): readonly string[] | null {
   return SCOPE_KINDS[rowMediaScope(row)] ?? null;

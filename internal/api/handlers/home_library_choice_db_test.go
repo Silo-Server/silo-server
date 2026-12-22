@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -252,6 +253,7 @@ func TestHomeLibraryChoiceDB(t *testing.T) {
 // hides or removes that row.
 func TestHomeLibraryChoiceEpisodesDB(t *testing.T) {
 	f := newHomeLibraryFixture(t)
+	f.exec(t, `UPDATE media_folders SET type='mixed' WHERE id=$1`, f.b)
 	repo := sections.NewRepository(f.pool)
 	admin, err := repo.Create(t.Context(), &sections.PageSection{Scope: "home", SectionType: sections.SectionContinueWatching,
 		Title: "Continue Watching", ItemLimit: 20, Enabled: true, Position: -1000, Config: json.RawMessage(`{"type":"watching"}`)})
@@ -306,6 +308,7 @@ func TestHomeLibraryChoiceEpisodesDB(t *testing.T) {
 		name         string
 		mode         string
 		override     userstore.SectionOverride
+		aType        string // a's library type, else mixed
 		homeExcluded []int
 		watching     []string // nil: hidden
 		nextUp       []string // nil: no such row
@@ -318,8 +321,10 @@ func TestHomeLibraryChoiceEpisodesDB(t *testing.T) {
 		{name: "home-wide wins over only", mode: "separate", override: userstore.SectionOverride{Config: choiceConfig("only", f.a, f.b)}, homeExcluded: []int{f.b},
 			watching: []string{started[f.a]}, nextUp: []string{next[f.a]}},
 		{name: "home-wide", mode: "separate", homeExcluded: []int{f.b}, watching: []string{started[f.a]}, nextUp: []string{next[f.a]}},
+		{name: "only a movie library left", mode: "separate", aType: "movies", homeExcluded: []int{f.b}, watching: []string{started[f.a]}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			f.exec(t, `UPDATE media_folders SET type=$1 WHERE id=$2`, cmp.Or(tc.aType, "mixed"), f.a)
 			f.set(t, settingskeys.UiNextUpMode, `"`+tc.mode+`"`)
 			f.leaveOutOfHome(t, tc.homeExcluded...)
 			tc.override.ID, tc.override.SectionID = admin.ID+"-o", admin.ID
