@@ -1136,7 +1136,13 @@ export default function App() {
   // once against different entries.
   const [router] = useState(() => {
     const router = createBrowserRouter(appRoutes);
-    router.subscribe(({ location }) => markEntry(location));
+    router.subscribe(({ location }) => {
+      // Back to someone else's page: the guard sends this person Home, but only
+      // once the page would render. Until then their address would show.
+      if (!markEntry(location)) {
+        queueMicrotask(() => void router.navigate("/", { replace: true }));
+      }
+    });
     // Back and Forward can replay transitions remembered before a reload or
     // resize. Those navigations bypass the link and navigate helpers.
     const subscribe = router.subscribe.bind(router);

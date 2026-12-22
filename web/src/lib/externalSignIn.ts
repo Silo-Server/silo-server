@@ -97,6 +97,18 @@ export function leaveForProvider(url: string): void {
   window.location.assign(url);
 }
 
+/**
+ * Takes the page a sign-in was asked for out of the login page's address, on
+ * the way to a provider. The provider's start carries that page already, and
+ * the login page stays in the history: the next person to go Back to it would
+ * be sent on to the page.
+ */
+export function dropRedirectFromAddress(): void {
+  const url = new URL(window.location.href);
+  url.searchParams.delete("redirect");
+  window.history.replaceState(window.history.state, "", url);
+}
+
 // Set when someone signs out in this tab, so the login page does not send
 // them straight back to a provider that still has its own session open;
 // that would sign them in again at once. Cleared by the next sign-in.

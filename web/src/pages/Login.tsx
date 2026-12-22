@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import QRCode from "react-qr-code";
-import { Link, Navigate, useSearchParams } from "react-router";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { sessionFromTokenPair } from "@/api/v2/account";
 import { v2, V2ProblemError, type V2Result } from "@/api/v2/request";
@@ -30,6 +30,7 @@ import { personId, returnPage } from "@/lib/pageOwner";
 import { formatDeviceCode, spokenDeviceCode } from "@/lib/deviceCode";
 import {
   clearSignedOut,
+  dropRedirectFromAddress,
   leaveForProvider,
   networkIdentityName,
   networkSignInRefusalText,
@@ -137,6 +138,7 @@ export default function Login() {
     retrySessionRestore,
   } = useAuth();
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const { serverName, loginSubtitle } = useServerBranding();
   // Always refetch on mount so a cached answer from before an admin closed
   // signups can't show the link, and show it only from that fresh result.
@@ -251,8 +253,19 @@ export default function Login() {
       return;
     }
     autoRedirected.current = true;
+    dropRedirectFromAddress();
     leaveForProvider(autoRedirectHref);
   }, [autoRedirectHref, readyToRedirect]);
+
+  // Going Back can restore this page as it was left, still remembering the
+  // redirect that its address no longer holds. Follow the address.
+  useEffect(() => {
+    const followAddress = (event: PageTransitionEvent) => {
+      if (event.persisted) void navigate({ search: window.location.search }, { replace: true });
+    };
+    window.addEventListener("pageshow", followAddress);
+    return () => window.removeEventListener("pageshow", followAddress);
+  }, [navigate]);
 
   const navigateAfterLogin = usePostSignInNavigation(redirectTarget);
 
@@ -605,7 +618,13 @@ export default function Login() {
             <div className="space-y-2">
               {oauthProviders.map((entry) => (
                 <Button key={entry.id} asChild variant="outline" className="w-full gap-3">
-                  <a href={startHref(entry.installation_id ?? "")} onClick={() => clearSignedOut()}>
+                  <a
+                    href={startHref(entry.installation_id ?? "")}
+                    onClick={() => {
+                      clearSignedOut();
+                      dropRedirectFromAddress();
+                    }}
+                  >
                     {entry.icon_url && <img src={entry.icon_url} alt="" className="h-5 w-5" />}
                     <span>{t("signIn.withProvider", { provider: entry.display_name })}</span>
                   </a>

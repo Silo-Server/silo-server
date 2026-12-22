@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { BrowserRouter } from "react-router";
 import { v2Problem } from "@/api/v2/problems.test-support";
 import { markSignedOut } from "@/lib/externalSignIn";
+import Login from "./Login";
 import {
   renderLogin,
   signInWithPassword,
@@ -108,6 +111,39 @@ it("goes straight to the only provider when password sign-in is off", async () =
   expect(screen.getByText("Taking you to Company SSO…")).toBeTruthy();
   expect(screen.queryByLabelText("Password")).toBeNull();
   expect(screen.queryByRole("link", { name: "Forgot password?" })).toBeNull();
+});
+
+// The login page stays in the history, where the next person can go Back to it.
+it.each([
+  ["automatically", [OIDC]],
+  ["with the provider's button", [LOCAL, OIDC]],
+])("forgets the asked-for page once left for the provider %s", async (_how, providers) => {
+  window.history.replaceState(null, "", "/login?redirect=%2Fitem%2F9&switch=0");
+  auth.providers = providers;
+  let addressOnLeaving: string | undefined;
+  leave.mockImplementation(() => (addressOnLeaving = window.location.search));
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <BrowserRouter>
+        <Login />
+      </BrowserRouter>
+    </QueryClientProvider>,
+  );
+  const link = await screen.findByRole("link", { name: "Sign in with Company SSO" });
+  if (providers.length > 1) {
+    // Stands in for the browser following the link, which jsdom can't.
+    link.addEventListener("click", (event) => event.preventDefault());
+    window.addEventListener("click", leave, { once: true });
+    fireEvent.click(link);
+  }
+  await waitFor(() => expect(addressOnLeaving).toBe("?switch=0"));
+  // The start still carries the page for the person who asked for it.
+  expect(link).toHaveAttribute("href", "/api/v2/auth/oauth/5/start?next=%2Fitem%2F9");
+
+  // Back, with the page restored from the browser's cache.
+  fireEvent(window, Object.assign(new Event("pageshow"), { persisted: true }));
+  await waitFor(() => expect(link).toHaveAttribute("href", "/api/v2/auth/oauth/5/start"));
+  await settled();
 });
 
 it("shows the password form instead with /login?local=1", async () => {

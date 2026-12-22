@@ -45,6 +45,26 @@ describe("belongsToSomeoneElse", () => {
     expect(belongsToSomeoneElse(link, "ben")).toBe(false);
   });
 
+  // "Skip to content" adds an entry the router did not make, so it has no key of its own.
+  it("tells one person's skip link on a page from the next person's", () => {
+    const skipped = { ...page("default", "/calendar"), hash: "#main-content" };
+    const skipAs = (person: string, key: string) => {
+      const calendar = page(key, "/calendar");
+      visit(calendar);
+      leave = showPage(calendar, person);
+      window.history.pushState(null, "", "/calendar#main-content");
+      markEntry(skipped);
+    };
+    skipAs("ana", "k6");
+    const anas = window.history.state as unknown;
+    leave();
+    skipAs("ben", "k7");
+    expect(belongsToSomeoneElse(skipped, "ben")).toBe(false);
+
+    window.history.replaceState(anas, "");
+    expect(belongsToSomeoneElse(skipped, "ben")).toBe(true);
+  });
+
   it.each([
     ["a settings page", page("k4", "/settings/profiles"), false],
     [

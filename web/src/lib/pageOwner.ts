@@ -95,14 +95,16 @@ function pageOwner(location: PageLocation): string | null {
   if (!hasOwner(location)) return null;
   const entry = historyEntryId(location);
   const known = owners.get(entry);
-  if (known !== undefined) return known;
+  const state = entryState(location);
+  // Skip links on one page all share an entry id, so there the entry comes first.
+  if (known !== undefined && !(state && location.key === "default")) return known;
   // An address loaded again can come without its history, as when the session
   // ends during a reload. The last page shown here is still that person's.
   const last = read(LAST_PAGE_KEY);
   const owner =
-    entryState(location)?.[STATE_KEY] ??
+    state?.[STATE_KEY] ??
     read(UNMARKED_KEY)[entry] ??
-    (last.page === pageAddress(location) ? last.owner : null);
+    (last.page === pageAddress(location) ? last.owner : known);
   const answer = typeof owner === "string" ? owner : null;
   owners.set(entry, answer);
   return answer;
@@ -142,10 +144,14 @@ export function showPage(location: PageLocation, person: string): () => void {
 
 /**
  * Makes the entry just navigated to the viewer's. A page left before it loaded
- * is never shown, but it is in the history too.
+ * is never shown, but it is in the history too. Returns false, changing
+ * nothing, when the entry is someone else's.
  */
-export function markEntry(location: PageLocation): void {
-  if (viewer !== null && !belongsToSomeoneElse(location, viewer)) claimPage(location, viewer);
+export function markEntry(location: PageLocation): boolean {
+  if (viewer === null) return true;
+  if (belongsToSomeoneElse(location, viewer)) return false;
+  claimPage(location, viewer);
+  return true;
 }
 
 /**
