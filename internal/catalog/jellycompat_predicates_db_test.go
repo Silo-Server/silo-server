@@ -104,12 +104,12 @@ func TestJellycompatPredicatesPostgres(t *testing.T) {
 			link(id, disabledID)
 		}
 	}
-	base := BrowseFilters{Type: "movie", ContentIDs: movieIDs, Genres: []string{"Drama"}, Years: []int{2024}, IsFavorite: true, IsPlayed: new(false), UserID: userID, ProfileID: profiles[0], LibraryIDs: []int{libraryID}, DisabledLibraryIDs: []int{disabledID}, MaturityLimits: access.MaturityLimits{MaxContentRating: "PG"}, Sort: "sort_title", Order: "asc", Limit: 1, Offset: 1}
+	base := BrowseFilters{Type: "movie", ContentIDs: movieIDs, Genres: []string{"Drama"}, Years: []int{2024}, IsFavorite: new(true), IsPlayed: new(false), UserID: userID, ProfileID: profiles[0], LibraryIDs: []int{libraryID}, DisabledLibraryIDs: []int{disabledID}, MaturityLimits: access.MaturityLimits{MaxContentRating: "PG"}, Sort: "sort_title", Order: "asc", Limit: 1, Offset: 1}
 	browse := NewBrowseRepository(pool)
 	t.Run("played only binds every parameter", func(t *testing.T) {
 		for _, completed := range []bool{true, false} {
 			query := base
-			query.IsFavorite = false
+			query.IsFavorite = nil
 			query.IsPlayed = new(completed)
 			query.Offset = 0
 			result, err := browse.BrowsePage(ctx, query, true)
@@ -144,6 +144,18 @@ func TestJellycompatPredicatesPostgres(t *testing.T) {
 		}
 		if result.Total != 1 || len(result.Items) != 1 || result.Items[0].ContentID != movieIDs[2] {
 			t.Fatalf("played total=%d ids=%v", result.Total, orderedIDs(result.Items))
+		}
+	})
+	t.Run("movies that are not favorites", func(t *testing.T) {
+		q := base
+		q.IsFavorite, q.IsPlayed = new(false), nil
+		result, err := browse.BrowsePage(ctx, q, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Movie 6 is another profile's favorite, so it still counts here.
+		if result.Total != 2 || len(result.Items) != 1 || result.Items[0].ContentID != movieIDs[6] {
+			t.Fatalf("not favorite total=%d ids=%v", result.Total, orderedIDs(result.Items))
 		}
 	})
 	t.Run("movie profile isolation", func(t *testing.T) {
@@ -291,7 +303,7 @@ func TestJellycompatPredicatesPostgres(t *testing.T) {
 	t.Run("episode played only binds every parameter", func(t *testing.T) {
 		for _, completed := range []bool{true, false} {
 			query := q
-			query.IsFavorite = false
+			query.IsFavorite = nil
 			query.IsPlayed = new(completed)
 			query.Offset = 0
 			items, total, err := episodes.BrowseEpisodes(ctx, seriesID, seasonIDs[0], nil, "", query, access, true)
@@ -327,7 +339,7 @@ func TestJellycompatPredicatesPostgres(t *testing.T) {
 		}
 
 		favorites := all
-		favorites.IsFavorite = true
+		favorites.IsFavorite = new(true)
 		favorites.Limit = 0
 		items, total, err = episodes.BrowseEpisodes(ctx, "", "", nil, "", favorites, access, true)
 		if err != nil {
@@ -335,6 +347,10 @@ func TestJellycompatPredicatesPostgres(t *testing.T) {
 		}
 		if total != 5 || len(items) != 0 {
 			t.Fatalf("favorite count total=%d items=%d, want 5 and no page", total, len(items))
+		}
+		favorites.IsFavorite = new(false)
+		if _, total, err = episodes.BrowseEpisodes(ctx, "", "", nil, "", favorites, access, true); err != nil || total != 1 {
+			t.Fatalf("not favorite count total=%d err=%v, want 1", total, err)
 		}
 
 		// A Jellyfin Ids list keeps only the named episodes; a series ID names

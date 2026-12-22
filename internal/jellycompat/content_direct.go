@@ -434,7 +434,7 @@ func (s *directContentService) BrowseItems(ctx context.Context, session *Session
 		UserID:                  session.StreamAppUserID,
 		ProfileID:               session.ProfileID,
 		IsPlayed:                played,
-		IsFavorite:              parseBool(params.Get("is_favorite"), false),
+		IsFavorite:              favoriteFilter(params.Get("is_favorite")),
 		IsResumable:             parseBool(params.Get("is_resumable"), false),
 		Genre:                   params.Get("genre"),
 		Genres:                  splitNonemptyGenres(params.Get("genres")),
@@ -472,7 +472,7 @@ func (s *directContentService) BrowseItems(ctx context.Context, session *Session
 	// Limit=0 wants only the total. Count directly unless played state is a
 	// profile overlay applied after the catalog query.
 	if parseBool(params.Get("count_only"), false) && isPlayedFilter == "" &&
-		(s.catalogUserState || (!filters.IsFavorite && filters.IsPlayed == nil && !filters.IsResumable)) {
+		(s.catalogUserState || (filters.IsFavorite == nil && filters.IsPlayed == nil && !filters.IsResumable)) {
 		if counter, ok := s.browseRepo.(interface {
 			BrowseCount(context.Context, catalog.BrowseFilters) (int, error)
 		}); ok {
@@ -483,7 +483,7 @@ func (s *directContentService) BrowseItems(ctx context.Context, session *Session
 			return &upstreamBrowseResponse{Total: total, Items: []upstreamListItem{}}, nil
 		}
 	}
-	if !s.catalogUserState && (filters.IsFavorite || filters.IsPlayed != nil || filters.IsResumable || isPlayedFilter != "") {
+	if !s.catalogUserState && (filters.IsFavorite != nil || filters.IsPlayed != nil || filters.IsResumable || isPlayedFilter != "") {
 		if isPlayedFilter != "" {
 			filters.IsPlayed = new(parseBool(isPlayedFilter, false))
 		}

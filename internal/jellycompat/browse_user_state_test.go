@@ -48,7 +48,7 @@ func TestConfiguredBrowseStateSQLiteCountAndPage(t *testing.T) {
 	}
 	for _, call := range browse.calls {
 		f := call.filters
-		if f.IsFavorite || f.IsPlayed != nil || f.IsResumable || !slices.Equal(f.Genres, []string{"Drama"}) || !slices.Equal(f.Years, []int{2024}) || f.Limit != compatBrowseChunkLimit {
+		if f.IsFavorite != nil || f.IsPlayed != nil || f.IsResumable || !slices.Equal(f.Genres, []string{"Drama"}) || !slices.Equal(f.Years, []int{2024}) || f.Limit != compatBrowseChunkLimit {
 			t.Fatalf("candidate filters: %+v", f)
 		}
 	}
@@ -62,6 +62,11 @@ func TestConfiguredBrowseStateSQLiteCountAndPage(t *testing.T) {
 	result, err = svc.BrowseItems(t.Context(), &Session{StreamAppUserID: 1, ProfileID: "p1"}, params)
 	if err != nil || result.Total != 200 || result.Items[0].ContentID != "movie-003" {
 		t.Fatalf("unplayed count/page: %+v %v", result, err)
+	}
+	params.Del("is_played")
+	result, err = svc.BrowseItems(t.Context(), &Session{StreamAppUserID: 1, ProfileID: "p1"}, params)
+	if err != nil || result.Total != 200 || result.Items[0].ContentID != "movie-003" {
+		t.Fatalf("not favorite count/page: %+v %v", result, err)
 	}
 }
 
@@ -133,7 +138,7 @@ func TestConfiguredBrowseStatePropagatesErrors(t *testing.T) {
 	for _, failure := range []string{"favorite", "progress", "history"} {
 		t.Run(failure, func(t *testing.T) {
 			store := failedBrowseStateStore{UserStore: newJellycompatUserStore(t), failure: failure}
-			_, err := (&directContentService{}).matchConfiguredUserState(t.Context(), store, "p1", []upstreamListItem{{ContentID: "movie", Type: "movie"}}, catalog.BrowseFilters{IsFavorite: true, IsPlayed: new(true)}, 1)
+			_, err := (&directContentService{}).matchConfiguredUserState(t.Context(), store, "p1", []upstreamListItem{{ContentID: "movie", Type: "movie"}}, catalog.BrowseFilters{IsFavorite: new(true), IsPlayed: new(true)}, 1)
 			if err == nil {
 				t.Fatal("state error hidden")
 			}
@@ -218,7 +223,7 @@ func TestConfiguredBrowseHugeLimitWithoutTotal(t *testing.T) {
 		}
 	}
 	svc := &directContentService{storeProvider: compatTestUserStoreProvider{store: store}}
-	filters := catalog.BrowseFilters{IsFavorite: true, Offset: 1, Limit: math.MaxInt}
+	filters := catalog.BrowseFilters{IsFavorite: new(true), Offset: 1, Limit: math.MaxInt}
 	result, err := svc.browseConfiguredUserState(t.Context(), &Session{StreamAppUserID: 1, ProfileID: "p1"}, filters, false, func(catalog.BrowseFilters) ([]upstreamListItem, bool, error) {
 		return items, false, nil
 	})

@@ -172,7 +172,7 @@ func TestParentEpisodesComposeFiltersBeforePage(t *testing.T) {
 				} else {
 					result = performItemsRequest(t, h, "/Items?ParentId="+seriesID+"&"+params)
 				}
-				if repo.seriesID != "series" || repo.seasonNumber == nil || *repo.seasonNumber != 2 || repo.filters.IsPlayed == nil || *repo.filters.IsPlayed || !repo.filters.IsFavorite || repo.filters.ProfileID == "" || repo.filters.Offset != 3 || repo.filters.Limit != 1 || len(repo.filters.Genres) != 1 || len(repo.filters.Years) != 1 || repo.access.MaxContentRating != "PG" || repo.includeTotal != tc.includeTotal {
+				if repo.seriesID != "series" || repo.seasonNumber == nil || *repo.seasonNumber != 2 || repo.filters.IsPlayed == nil || *repo.filters.IsPlayed || (repo.filters.IsFavorite == nil || !*repo.filters.IsFavorite) || repo.filters.ProfileID == "" || repo.filters.Offset != 3 || repo.filters.Limit != 1 || len(repo.filters.Genres) != 1 || len(repo.filters.Years) != 1 || repo.access.MaxContentRating != "PG" || repo.includeTotal != tc.includeTotal {
 					t.Fatalf("lost parent predicate or count option: %+v", repo)
 				}
 				wantTotal := 0

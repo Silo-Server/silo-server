@@ -2,7 +2,10 @@ package jellycompat
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"slices"
 	"strconv"
@@ -34,7 +37,7 @@ func (s *mixedBrowseMovies) BrowseItems(_ context.Context, _ *Session, params ur
 	// movie-1 is the favorite; content_ids is an Ids allowlist.
 	all = slices.DeleteFunc(all, func(item upstreamListItem) bool {
 		ids, types := params.Get("content_ids"), params.Get("type")
-		return (params.Get("is_favorite") == "true" && item.ContentID != "movie-1") || (ids != "" && !slices.Contains(strings.Split(ids, ","), item.ContentID)) ||
+		return (params.Get("is_favorite") != "" && params.Get("is_favorite") != strconv.FormatBool(item.ContentID == "movie-1")) || (ids != "" && !slices.Contains(strings.Split(ids, ","), item.ContentID)) ||
 			(types != "" && !slices.Contains(strings.Split(types, ","), item.Type))
 	})
 	offset, _ := strconv.Atoi(params.Get("offset"))
@@ -79,7 +82,7 @@ func (r *mixedBrowseEpisodes) BrowseEpisodes(_ context.Context, seriesID, season
 	r.pages = append(r.pages, f)
 	// ep-1 is the favorite; ContentIDs is an Ids allowlist.
 	all := slices.DeleteFunc(slices.Clone(r.all), func(ep *models.Episode) bool {
-		return (f.IsFavorite && ep.ContentID != "ep-1") || (f.ContentIDs != nil && !slices.Contains(f.ContentIDs, ep.ContentID)) ||
+		return (f.IsFavorite != nil && *f.IsFavorite != (ep.ContentID == "ep-1")) || (f.ContentIDs != nil && !slices.Contains(f.ContentIDs, ep.ContentID)) ||
 			(seriesID != "" && ep.SeriesID != seriesID) || (seasonID != "" && ep.SeasonID != seasonID)
 	})
 	total := 0
@@ -220,6 +223,10 @@ func TestFavoritesAndIdsWithEpisodeAndOtherTypesIncludeEpisodes(t *testing.T) {
 		{"Filters=IsFavorite&Recursive=true&SortBy=SortName", nil, "", []string{"movie-1", "ep-1"}},
 		{"SortBy=SortName", []string{"movie-2", "ep-2"}, "", []string{"movie-2", "ep-2"}},
 		{"Filters=IsFavorite", []string{"movie-1", "movie-2", "ep-1", "ep-3"}, "", []string{"movie-1", "ep-1"}},
+		// IsFavorite=false keeps the rest, unless Filters asks for favorites.
+		{"IncludeItemTypes=Movie,Episode&IsFavorite=false&Recursive=true", nil, "", []string{"movie-2", "ep-2", "ep-3"}},
+		{"IsFavorite=false", []string{"movie-1", "movie-2", "ep-1", "ep-3"}, "", []string{"movie-2", "ep-3"}},
+		{"IncludeItemTypes=Movie,Episode&IsFavorite=false&Filters=IsFavorite&Recursive=true", nil, "", []string{"movie-1", "ep-1"}},
 		// A series or season ParentId keeps only its own episodes.
 		{"IncludeItemTypes=Episode&Recursive=true", []string{"ep-1", "ep-2"}, "series", []string{"ep-1", "ep-2"}},
 		{"IncludeItemTypes=Episode&Recursive=true", []string{"ep-1", "ep-2"}, "other-series", nil},
@@ -300,6 +307,38 @@ func TestFavoritesAndIdsWithEpisodeAndOtherTypesIncludeEpisodes(t *testing.T) {
 				t.Fatalf("items = %v total = %d, want %v total %d", gotIDs, result.TotalRecordCount, tc.wantIDs, len(tc.wantIDs))
 			}
 		})
+	}
+}
+
+// Items/Counts reads isFavorite=false as the items that are not favorites, box
+// sets included, and a value that is no boolean as no filter.
+func TestItemCountsByFavorite(t *testing.T) {
+	for query, want := range map[string]itemCountsDTO{
+		"":                  {MovieCount: 2, EpisodeCount: 3, BoxSetCount: 1, ItemCount: 6},
+		"?isFavorite=true":  {MovieCount: 1, EpisodeCount: 1, ItemCount: 2},
+		"?isFavorite=false": {MovieCount: 1, EpisodeCount: 2, BoxSetCount: 1, ItemCount: 4},
+		"?isFavorite=maybe": {MovieCount: 2, EpisodeCount: 3, BoxSetCount: 1, ItemCount: 6},
+	} {
+		movies := &mixedBrowseMovies{}
+		h, _ := newMixedBrowseHandler(movies)
+		h.content = &mixedBrowseMoviesWithLibraries{mixedBrowseMovies: movies}
+		h.collections = &fakeCollectionSource{collections: []*models.LibraryCollection{{ID: "collection-1", LibraryID: 1, Title: "Picks", Visibility: "visible"}}}
+		req := httptest.NewRequest(http.MethodGet, "/Items/Counts"+query, nil)
+		rec := httptest.NewRecorder()
+		h.HandleItemCounts(rec, req.WithContext(context.WithValue(req.Context(), compatSessionKey, collectionsTestSession())))
+		var got itemCountsDTO
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || got != want {
+			t.Fatalf("Items/Counts%s = %+v err=%v, want %+v", query, got, err, want)
+		}
+	}
+}
+
+// Latest, seasons and episodes have no IsFavorite parameter in Jellyfin, so
+// false there must not hide favorites; only HandleItems applies it.
+func TestSharedItemsQueryIgnoresIsFavoriteFalse(t *testing.T) {
+	req := httptest.NewRequest(http.MethodGet, "/Items/Latest?IsFavorite=false", nil)
+	if got := buildBrowseParams(parseItemsQuery(req, NewResourceIDCodec())).Get("is_favorite"); got != "" {
+		t.Fatalf("is_favorite = %q, want no filter", got)
 	}
 }
 
