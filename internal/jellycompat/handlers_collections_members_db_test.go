@@ -7,6 +7,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/config"
@@ -58,14 +60,7 @@ func TestBoxSetChildrenListsEpisodeAndSeasonMembersDB(t *testing.T) {
 	jellyfin12Exec(t, pool, `INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title, overview, runtime, still_path, imdb_id, tmdb_id, tvdb_id) VALUES ($1, $2, $3, 1, 3, 'Three', '', 0, '', '', '', '')`, prefix+"-s1e3", series, season)
 	jellyfin12Exec(t, pool, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, title, overview, runtime, still_path, imdb_id, tmdb_id, tvdb_id) VALUES ($1, $2, 2, 1, 'Elsewhere', '', 0, '', '', '', '')`, prefix+"-s2e1", series)
 	jellyfin12Exec(t, pool, `INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2), ($3, $4), ($5, $2), ($6, $4)`, episode, tv, hiddenEpisode, hidden, prefix+"-s1e3", prefix+"-s2e1")
-	seedEpisodeFiles := func() {
-		jellyfin12Exec(t, pool, `INSERT INTO media_files (content_id, episode_id, media_folder_id, file_path)
-			SELECT e.series_id, e.content_id, el.media_folder_id, e.content_id || '.mkv'
-			FROM episode_libraries el JOIN episodes e ON e.content_id = el.episode_id
-			WHERE e.series_id = ANY($1) AND NOT EXISTS (SELECT 1 FROM media_files mf WHERE mf.episode_id = e.content_id)`,
-			[]string{series, hiddenSeries, matureSeries})
-	}
-	seedEpisodeFiles()
+	seedEpisodeFiles(t, pool, series, hiddenSeries, matureSeries)
 	if err := collections.ReplaceItems(ctx, collection.ID, []catalog.LibraryCollectionItemInput{
 		{MediaItemID: matureEpisode, Kind: catalog.CollectionMemberEpisode},
 		{MediaItemID: hiddenEpisode, Kind: catalog.CollectionMemberEpisode},
@@ -129,20 +124,7 @@ func TestBoxSetChildrenListsEpisodeAndSeasonMembersDB(t *testing.T) {
 		t.Errorf("play all first page = %d items (total %d), want Two (total 2)", len(first.Items), first.TotalRecordCount)
 	}
 	checkSeasonMemberWatchState(t, h, parentID, episode, prefix+"-s1e3")
-
-	// A season plays in episode order whatever order its episodes arrived in,
-	// without the one in a library the viewer can't open.
-	jellyfin12Exec(t, pool, `INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title, overview, runtime, still_path, imdb_id, tmdb_id, tvdb_id) VALUES
-		($1, $3, $4, 1, 4, 'Four', '', 0, '', '', '', ''), ($2, $3, $4, 1, 1, 'One', '', 0, '', '', '', '')`, prefix+"-s1e4", prefix+"-s1e1", series, season)
-	jellyfin12Exec(t, pool, `INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $3), ($2, $4)`, prefix+"-s1e4", prefix+"-s1e1", hidden, tv)
-	seedEpisodeFiles()
-	seasonLeaves, err := h.collectionSeasonEpisodeIDs(ctx, &Session{}, []string{season})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, want := seasonLeaves[season], []string{prefix + "-s1e1", episode, prefix + "-s1e3"}; !slices.Equal(got, want) {
-		t.Errorf("season episodes = %v, want %v", got, want)
-	}
+	checkSeasonPlaysInOrder(t, pool, h, series, season, tv, hidden)
 }
 
 // checkSeasonMemberWatchState: a season member is played once the viewer
@@ -270,4 +252,31 @@ func TestCompatSeasonListItemsNeedAnEpisodeTheViewerCanOpenDB(t *testing.T) {
 	if item := seasons[open]; item.EpisodeCount == nil || *item.EpisodeCount != 1 {
 		t.Fatalf("season beside a disabled library = %+v, want one episode", item)
 	}
+}
+
+// checkSeasonPlaysInOrder: a season plays in episode order whatever order its
+// episodes arrived in, without the one in a library the viewer can't open.
+func checkSeasonPlaysInOrder(t *testing.T, pool *pgxpool.Pool, h *ItemsHandler, series, season string, tv, hidden int) {
+	t.Helper()
+	jellyfin12Exec(t, pool, `INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title, overview, runtime, still_path, imdb_id, tmdb_id, tvdb_id) VALUES
+		($1, $3, $4, 1, 4, 'Four', '', 0, '', '', '', ''), ($2, $3, $4, 1, 1, 'One', '', 0, '', '', '', '')`, season+"e4", season+"e1", series, season)
+	jellyfin12Exec(t, pool, `INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $3), ($2, $4)`, season+"e4", season+"e1", hidden, tv)
+	seedEpisodeFiles(t, pool, series)
+	seasonLeaves, err := h.collectionSeasonEpisodeIDs(t.Context(), &Session{}, []string{season})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := seasonLeaves[season], []string{season + "e1", season + "e2", season + "e3"}; !slices.Equal(got, want) {
+		t.Errorf("season episodes = %v, want %v", got, want)
+	}
+}
+
+// seedEpisodeFiles gives every episode of the series that is in a library a
+// present file there.
+func seedEpisodeFiles(t *testing.T, pool *pgxpool.Pool, series ...string) {
+	t.Helper()
+	jellyfin12Exec(t, pool, `INSERT INTO media_files (content_id, episode_id, media_folder_id, file_path)
+		SELECT e.series_id, e.content_id, el.media_folder_id, e.content_id || '.mkv'
+		FROM episode_libraries el JOIN episodes e ON e.content_id = el.episode_id
+		WHERE e.series_id = ANY($1) AND NOT EXISTS (SELECT 1 FROM media_files mf WHERE mf.episode_id = e.content_id)`, series)
 }

@@ -274,9 +274,9 @@ func (qb *QueryBuilder) UserHistoryCTEArgs() []any {
 // that could legitimately produce two non-NULL values per row.
 // See https://www.postgresql.org/docs/current/functions-conditional.html#FUNCTIONS-GREATEST-LEAST
 func UserHistoryCTESQL(argIdx int, seasons bool) string {
-	credited := "(src.media_item_id), (ep.series_id)"
+	datedIDs := "(src.media_item_id), (ep.series_id)"
 	if seasons {
-		credited += ", (ep.season_id)"
+		datedIDs += ", (ep.season_id)"
 	}
 	return fmt.Sprintf(`user_last_watched AS (
 	SELECT watched.media_item_id, MAX(GREATEST(src.uwh_at, src.uwp_at)) AS last_watched
@@ -305,7 +305,7 @@ func UserHistoryCTESQL(argIdx int, seasons bool) string {
 		  AND COALESCE(src.uwh_at, src.uwp_at) <= hhi.hidden_before
 	)
 	GROUP BY watched.media_item_id
-)`, argIdx, argIdx+1, argIdx, argIdx+1, argIdx, argIdx+1, EbookFinishedProgressThresholdSQL, credited, argIdx, argIdx+1)
+)`, argIdx, argIdx+1, argIdx, argIdx+1, argIdx, argIdx+1, EbookFinishedProgressThresholdSQL, datedIDs, argIdx, argIdx+1)
 }
 
 func (qb *QueryBuilder) BuildSortClause(sortConfig QuerySort) (string, []any, error) {
