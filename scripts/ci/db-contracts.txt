@@ -947,6 +947,10 @@
 ./internal/metadata TestImageLadderBackfillLateOldArtworkReopensCompletedVersion
 ./internal/metadata TestImageLadderBackfillCurrentArtworkKeepsCompletedVersion
 ./internal/metadata TestImageLadderBackfillLateOldBackdropReopensCompletedVersion
+# The confirmation that ends a backfill sees artwork without the new rung, also
+# when an older server publishes it meanwhile, does not hold up publications while
+# it checks the catalog, and is not held up by an image whose source is gone.
+./internal/metadata TestLadderBackfillConfirmationDB
 
 # A refresh write keeps artwork an admin published after the refresh read the
 # item, season or episode, including a publication still committing and a row
