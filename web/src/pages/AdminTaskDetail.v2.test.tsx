@@ -325,7 +325,7 @@ it("says in the interface language that a run reached its max runtime", async ()
 
   const reason = "Gestoppt nach 1 Min., 30 Sek.";
   const badge = (await screen.findAllByText("abgebrochen"))[0]!;
-  expect(badge.closest("tr")).toHaveTextContent(reason);
+  expect(screen.getByRole("cell", { name: reason })).toBeInTheDocument();
   expect(screen.getByRole("cell", { name: "Some other reason" })).toBeInTheDocument();
   fireEvent.focus(badge.parentElement!);
   expect(await screen.findByRole("tooltip")).toHaveTextContent(reason);
