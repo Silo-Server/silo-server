@@ -10,6 +10,20 @@
       "hidden": true,
       "is_custom": false,
       "customized": true,
+      "locked": true,
+      "server_version": {
+        "title": "Keep going",
+        "featured": true,
+        "item_limit": 30,
+        "config": {
+          "library_choice": {
+            "library_ids": [
+              3
+            ],
+            "mode": "except"
+          }
+        }
+      },
       "position": 0
     },
     {

@@ -40,6 +40,33 @@ func (p profilePage) settingsRows(filter catalog.AccessFilter) []sections.Resolv
 	return settingsRowsByAccess(sections.ResolveForSettings(p.rows, p.overrides), p.rows, filter)
 }
 
+// addServerVersions sets each locked row's ServerVersion: the row this page
+// would list if the profile unlocked that row and kept its position.
+func (p profilePage) addServerVersions(rows []sections.ResolvedSection, filter catalog.AccessFilter) {
+	for i := range rows {
+		if !rows[i].Locked {
+			continue
+		}
+		id := rows[i].ID
+		unlocked := p
+		unlocked.rows, unlocked.overrides = slices.Clone(p.rows), slices.Clone(p.overrides)
+		for j, row := range unlocked.rows {
+			if row.ID == id {
+				unlocked.rows[j] = p.server.Row(id)
+			}
+		}
+		for j, o := range unlocked.overrides {
+			if o.SectionID == id {
+				unlocked.overrides[j] = sections.ProfileSectionOverride{ID: o.ID, SectionID: id, Position: o.Position}
+			}
+		}
+		listed := unlocked.settingsRows(filter)
+		if j := slices.IndexFunc(listed, func(s sections.ResolvedSection) bool { return s.ID == id }); j >= 0 {
+			rows[i].ServerVersion = &listed[j]
+		}
+	}
+}
+
 // loadProfilePage loads a page for the profile, with the live page for no
 // profile. It fails closed: an unreadable user store or freeze record must not
 // restore a hidden row, replace the profile's choices with the server's, or

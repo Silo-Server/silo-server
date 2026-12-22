@@ -863,7 +863,9 @@ func (h *SectionHandler) resolveProfileSectionSettings(ctx context.Context, user
 	if err != nil {
 		return nil, err
 	}
-	return page.settingsRows(filter), nil
+	rows := page.settingsRows(filter)
+	page.addServerVersions(rows, filter)
+	return rows, nil
 }
 
 // settingsRowsByAccess is filterResolvedSectionsByAccess for the page a profile

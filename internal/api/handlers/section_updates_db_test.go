@@ -192,6 +192,10 @@ func TestSectionLocksDB(t *testing.T) {
 				if after.Title != before.Title || after.ItemLimit != before.ItemLimit || string(after.Config) != string(before.Config) || !after.Locked {
 					t.Fatalf("a locked row changed from %+v to %+v", before, after)
 				}
+				offered := after.ServerVersion
+				if offered == nil {
+					t.Fatal("a locked row does not say what unlocking it gives")
+				}
 
 				// A client that knows of no lock resends the whole row it was
 				// shown, under an id of its own.
@@ -205,6 +209,10 @@ func TestSectionLocksDB(t *testing.T) {
 				undone := f.settings(t, 0)[row.ID]
 				if undone.Locked || undone.Title != "Edited" || undone.ItemLimit != 33 || undone.Hidden || !strings.Contains(string(undone.Config), "sort") {
 					t.Fatalf("an undone row = %+v, want the administrator's current one", undone)
+				}
+				if undone.ServerVersion != nil || offered.Title != undone.Title || offered.ItemLimit != undone.ItemLimit ||
+					offered.Featured != undone.Featured || string(offered.Config) != string(undone.Config) {
+					t.Fatalf("unlocking gave %+v, want what the lock offered: %+v", undone, offered)
 				}
 			})
 		}
@@ -348,7 +356,14 @@ func TestSectionUpdatesOffKeepsThePagesDB(t *testing.T) {
 			t.Errorf("pending = %v\nwant      %v", pending, want)
 		}
 
+		// Unlocking gives the frozen version now, and the live one afterwards.
+		if v := f.settings(t, 0)[three.ID].ServerVersion; v == nil || v.Title != "three" || v.ItemLimit != 20 {
+			t.Errorf("server version while off = %+v, want the frozen row", v)
+		}
 		f.toggle(t, true)
+		if v := f.settings(t, 0)[three.ID].ServerVersion; v == nil || v.ItemLimit != 5 {
+			t.Errorf("server version with updates = %+v, want the live row", v)
+		}
 		if got := f.updates(t); !got.Enabled || len(got.Pending) != 0 {
 			t.Errorf("back on: %+v", got)
 		}
@@ -397,6 +412,25 @@ func TestFrozenRowsFollowRevokedAccessDB(t *testing.T) {
 		}
 		if strings.Contains(string(seen), "Secret") {
 			t.Errorf("a revoked library's names are still served: %s", seen)
+		}
+	})
+}
+
+// A locked row stays on the page when the administrator moves it to libraries
+// the profile cannot open, but what unlocking gives is then not described.
+func TestServerVersionFollowsAccessDB(t *testing.T) {
+	eachSectionStore(t, func(t *testing.T, f *sectionUpdatesFixture) {
+		row := f.admin(t, "Open", 1, 0)
+		f.save(t, 0, []string{row.ID}, SectionOverrideWrite{SectionID: row.ID, ItemLimit: new(7)})
+		f.edit(t, row, func(r *sections.PageSection) {
+			r.Title, r.Config = "Secret", json.RawMessage(fmt.Sprintf(`{"filter_library_ids":[%d]}`, f.b))
+		})
+		if got := f.settings(t, 0)[row.ID]; got.ServerVersion == nil || got.ServerVersion.Title != "Secret" {
+			t.Fatalf("with access, server version = %+v", got.ServerVersion)
+		}
+		f.allowed = []int{f.a}
+		if got := f.settings(t, 0)[row.ID]; got.Title != "Open" || got.ServerVersion != nil {
+			t.Errorf("without access: row %+v, server version %+v; want the locked row and no server version", got, got.ServerVersion)
 		}
 	})
 }

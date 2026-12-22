@@ -27599,6 +27599,8 @@ export interface components {
        * @example continue_watching
        */
       section_type: string;
+      /** @description For a locked section, what unlocking it would show: the administrator's current version, or the frozen one while the profile's updates are off. Absent when the section is not locked, and when the profile may not see that version */
+      server_version?: components["schemas"]["ProfileSectionServerVersion"];
       /**
        * @description The title this profile sees: its own title override, or the administrator's title
        * @example Continue Watching
@@ -42305,6 +42307,38 @@ export interface components {
        */
       section_updates?: boolean;
     };
+    ProfileSectionServerVersion: {
+      /** @description The administrator's config; absent when none, {} when explicitly empty */
+      config?: {
+        [key: string]: unknown;
+      };
+      /**
+       * @description Whether the section would be the page's hero
+       * @example false
+       */
+      featured: boolean;
+      /**
+       * Format: int64
+       * @example 20
+       */
+      item_limit: number;
+      /** @example Continue Watching */
+      title: string;
+      /**
+       * @description Values of the title_key message's placeholders by name, such as library for a generated library row; present only with title_key, and absent when the message has none
+       * @example {
+       *       "library": "Movies"
+       *     }
+       */
+      title_args?: {
+        [key: string]: string;
+      };
+      /**
+       * @description Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or the profile typed the title, except that upgrading keyed existing titles identical to a built-in name, and a profile title equal to the administrator's keeps the key. A client acts on title_key whenever it is present
+       * @example home.section.recentlyAddedIn
+       */
+      title_key?: string;
+    };
     ProfileSectionSetting: {
       /** @description The recipe's effective config; absent when none, {} when explicitly empty */
       config?: {
@@ -42368,6 +42402,8 @@ export interface components {
        * @example continue_watching
        */
       section_type: string;
+      /** @description For a locked section, what unlocking it would show: the administrator's current version, or the frozen one while the profile's updates are off. Absent when the section is not locked, and when the profile may not see that version */
+      server_version?: components["schemas"]["ProfileSectionServerVersion"];
       /**
        * @description The title this profile sees: its own title override, or the administrator's title
        * @example Continue Watching

@@ -129,16 +129,27 @@ type ProfileSectionSetting struct {
 	DefaultTitle string `json:"default_title" doc:"The administrator's title for this row; title shows it unless the profile saved a title override. Empty for a section the profile built" example:"Continue Watching"`
 	// DefaultTitleKey and DefaultTitleArgs describe DefaultTitle as
 	// SectionTitleKey describes Title.
-	DefaultTitleKey  string            `json:"default_title_key,omitempty" doc:"Key of the shared translation catalog message whose English is default_title, under the same rules as title_key: present only while default_title is the server's own text, and absent when an administrator typed it" example:"home.section.continueWatching"`
-	DefaultTitleArgs map[string]string `json:"default_title_args,omitempty" doc:"Values of the default_title_key message's placeholders by name; present only with default_title_key, and absent when the message has none" example:"{\"library\":\"Movies\"}"`
-	Featured         bool              `json:"featured" example:"false"`
-	ItemLimit        int               `json:"item_limit" example:"20"`
-	Hidden           bool              `json:"hidden" doc:"Hidden by the profile" example:"false"`
-	IsCustom         bool              `json:"is_custom" doc:"Built by the profile rather than defined by an administrator" example:"false"`
-	Customized       bool              `json:"customized" doc:"An admin section the profile has changed" example:"true"`
-	Locked           bool              `json:"locked,omitempty" doc:"Whether the profile's changes to this admin section keep the administrator's later edits of it away: any change but a move locks it, and undoing every change unlocks it. A locked section shows the administrator's version from when it was locked, with the profile's changes, and default_title is that version's title. Saving it with only id, section_id and position unlocks it. A section the profile only moved is customized but not locked, and one the profile built is never locked. Absent when false" example:"false"`
-	Position         int               `json:"position" example:"0"`
-	Config           SectionConfig     `json:"config,omitzero" doc:"The recipe's effective config; absent when none, {} when explicitly empty"`
+	DefaultTitleKey  string                       `json:"default_title_key,omitempty" doc:"Key of the shared translation catalog message whose English is default_title, under the same rules as title_key: present only while default_title is the server's own text, and absent when an administrator typed it" example:"home.section.continueWatching"`
+	DefaultTitleArgs map[string]string            `json:"default_title_args,omitempty" doc:"Values of the default_title_key message's placeholders by name; present only with default_title_key, and absent when the message has none" example:"{\"library\":\"Movies\"}"`
+	Featured         bool                         `json:"featured" example:"false"`
+	ItemLimit        int                          `json:"item_limit" example:"20"`
+	Hidden           bool                         `json:"hidden" doc:"Hidden by the profile" example:"false"`
+	IsCustom         bool                         `json:"is_custom" doc:"Built by the profile rather than defined by an administrator" example:"false"`
+	Customized       bool                         `json:"customized" doc:"An admin section the profile has changed" example:"true"`
+	Locked           bool                         `json:"locked,omitempty" doc:"Whether the profile's changes to this admin section keep the administrator's later edits of it away: any change but a move locks it, and undoing every change unlocks it. A locked section shows the administrator's version from when it was locked, with the profile's changes, and default_title is that version's title. Saving it with only id, section_id and position unlocks it. A section the profile only moved is customized but not locked, and one the profile built is never locked. Absent when false" example:"false"`
+	ServerVersion    *ProfileSectionServerVersion `json:"server_version,omitempty" doc:"For a locked section, what unlocking it would show: the administrator's current version, or the frozen one while the profile's updates are off. Absent when the section is not locked, and when the profile may not see that version"`
+	Position         int                          `json:"position" example:"0"`
+	Config           SectionConfig                `json:"config,omitzero" doc:"The recipe's effective config; absent when none, {} when explicitly empty"`
+	SectionTitleKey
+}
+
+// ProfileSectionServerVersion is the administrator's version of a section the
+// profile locked.
+type ProfileSectionServerVersion struct {
+	Title     string        `json:"title" example:"Continue Watching"`
+	Featured  bool          `json:"featured" doc:"Whether the section would be the page's hero" example:"false"`
+	ItemLimit int           `json:"item_limit" example:"20"`
+	Config    SectionConfig `json:"config,omitzero" doc:"The administrator's config; absent when none, {} when explicitly empty"`
 	SectionTitleKey
 }
 
@@ -418,6 +429,15 @@ func profileSectionSettingsOf(resolved []sections.ResolvedSection) (*ProfileSect
 		if p != nil {
 			return nil, p
 		}
+		var serverVersion *ProfileSectionServerVersion
+		if v := s.ServerVersion; v != nil {
+			serverConfig, p := sectionConfigOf(string(v.Config))
+			if p != nil {
+				return nil, p
+			}
+			serverVersion = &ProfileSectionServerVersion{Title: v.Title, Featured: v.Featured, ItemLimit: v.ItemLimit,
+				Config: serverConfig, SectionTitleKey: sectionTitleKeyOf(v.TitleKey, v.TitleArgs)}
+		}
 		defaultKey := sectionTitleKeyOf(s.DefaultTitleKey, s.DefaultTitleArgs)
 		items = append(items, ProfileSectionSetting{
 			ID:               s.ID,
@@ -432,6 +452,7 @@ func profileSectionSettingsOf(resolved []sections.ResolvedSection) (*ProfileSect
 			IsCustom:         s.IsCustom,
 			Customized:       s.Customized,
 			Locked:           s.Locked,
+			ServerVersion:    serverVersion,
 			Position:         s.Position,
 			Config:           config,
 			// Describes title: absent under a title override of the profile's own.

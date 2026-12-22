@@ -26722,6 +26722,10 @@
             ],
             "type": "string"
           },
+          "server_version": {
+            "$ref": "#/components/schemas/ProfileSectionServerVersion",
+            "description": "For a locked section, what unlocking it would show: the administrator's current version, or the frozen one while the profile's updates are off. Absent when the section is not locked, and when the profile may not see that version"
+          },
           "title": {
             "description": "The title this profile sees: its own title override, or the administrator's title",
             "examples": [
@@ -61984,6 +61988,62 @@
         ],
         "type": "object"
       },
+      "ProfileSectionServerVersion": {
+        "additionalProperties": false,
+        "properties": {
+          "config": {
+            "additionalProperties": true,
+            "description": "The administrator's config; absent when none, {} when explicitly empty",
+            "type": "object",
+            "x-silo-extension-bag": "section-config"
+          },
+          "featured": {
+            "description": "Whether the section would be the page's hero",
+            "examples": [
+              false
+            ],
+            "type": "boolean"
+          },
+          "item_limit": {
+            "examples": [
+              20
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "title": {
+            "examples": [
+              "Continue Watching"
+            ],
+            "type": "string"
+          },
+          "title_args": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Values of the title_key message's placeholders by name, such as library for a generated library row; present only with title_key, and absent when the message has none",
+            "examples": [
+              {
+                "library": "Movies"
+              }
+            ],
+            "type": "object"
+          },
+          "title_key": {
+            "description": "Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or the profile typed the title, except that upgrading keyed existing titles identical to a built-in name, and a profile title equal to the administrator's keeps the key. A client acts on title_key whenever it is present",
+            "examples": [
+              "home.section.recentlyAddedIn"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "featured",
+          "item_limit"
+        ],
+        "type": "object"
+      },
       "ProfileSectionSetting": {
         "additionalProperties": false,
         "properties": {
@@ -62079,6 +62139,10 @@
               "continue_watching"
             ],
             "type": "string"
+          },
+          "server_version": {
+            "$ref": "#/components/schemas/ProfileSectionServerVersion",
+            "description": "For a locked section, what unlocking it would show: the administrator's current version, or the frozen one while the profile's updates are off. Absent when the section is not locked, and when the profile may not see that version"
           },
           "title": {
             "description": "The title this profile sees: its own title override, or the administrator's title",

@@ -195,6 +195,9 @@ type ResolvedSection struct {
 	// Locked is whether the profile's changes keep the administrator's later
 	// edits of this row from reaching it. Only ResolveForSettings fills it.
 	Locked bool `json:"-"`
+	// ServerVersion is a locked row as unlocking it would show it. Only the
+	// settings read fills it, and it is nil when the profile may not see it.
+	ServerVersion *ResolvedSection `json:"-"`
 
 	// SuppressNextUp, when true on a continue-watching section, skips the
 	// next-up injection, the combined sort, and the one-card-per-series
