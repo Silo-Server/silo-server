@@ -60,9 +60,11 @@ for a later pass that reads it.
 
 For season requests, even a copy above the limit means the series is already
 in the library. While a download server that takes series cannot fetch single
-seasons, a series held only above the viewer's limit is `already_available`
-everywhere: the detail, the cards, watchlist titles and creation
-(`addUnrequestableSeries`). A request made before such a server was set up is
+seasons, a series held only above the viewer's limit and without an active
+request is `already_available` everywhere: the detail, the cards, watchlist
+titles and creation (`addUnrequestableSeries`). While it has an active request,
+that request's state is reported and the limit decides `availability` as for
+any title. A request made before such a server was set up is
 not submitted until a router honors the season selection.
 
 ## Routing facts

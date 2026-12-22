@@ -108,12 +108,16 @@ func (f *fakeWatchlistTitles) AddWatchlistTitle(_ context.Context, viewer handle
 	return handlers.WatchlistTitleAdded{ItemID: f.itemID, AddedAt: fixedTime()}, nil
 }
 
-func (f *fakeWatchlistTitles) ObserveWatchlistTitle(_ context.Context, _ handlers.PersonalListViewer, title watchlist.TitleIDs) (*watchlist.Observation, error) {
+func (f *fakeWatchlistTitles) ObserveWatchlistTitle(_ context.Context, _ handlers.PersonalListViewer, title watchlist.TitleIDs) (*watchlist.Observation, bool, error) {
 	known := f.known[title.TitleKey]
 	if known == nil {
-		return nil, nil
+		return nil, false, nil
 	}
-	return &watchlist.Observation{Title: *known, EntryVersion: "1"}, nil
+	return &watchlist.Observation{Title: *known, EntryVersion: "1"}, false, nil
+}
+
+func (f *fakeWatchlistTitles) ListsItemWithoutTMDBID(context.Context, handlers.PersonalListViewer, string) (bool, error) {
+	return false, nil
 }
 
 func (f *fakeWatchlistTitles) WatchlistTitleChanged(context.Context, handlers.PersonalListViewer, *watchlist.Observation) (bool, error) {

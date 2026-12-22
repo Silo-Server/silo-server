@@ -354,8 +354,9 @@ kept. Promotion on library reads does not depend on that gate.
   both forms: no entry outside the library and no library watchlist entry for
   its library copy. A title promotion moved while an add was requesting, or
   one a re-add put back, is on the watchlist and keeps its request. An absent
-  entry succeeds with 204. A library entry that may have been reordered or
-  replaced meanwhile stays, with `409 conflict`, as when removing the item.
+  entry succeeds with 204, except in the TMDB outage described below. A library
+  entry that may have been reordered or replaced meanwhile stays, with
+  `409 conflict`, as when removing the item.
 
 Both mutations are `non_retryable`: an add can create or follow a request and a removal can
 cancel a watchlist-made request. The library watchlist mutations they reuse are
@@ -364,10 +365,19 @@ Discovery results and the title detail carry `in_watchlist`. The server checks
 title entries by TMDB ID and the library watchlist by `library_content_id`.
 For viewers with a quality limit, a card without a library link can also
 match one visible library item by the IDs the add uses: TMDB, IMDb and TVDB
-(`OnLibraryWatchlist`). Removing such a title reads its IMDb and TVDB IDs from
-TMDB when no entry kept them, and answers `503` when it finds no entry and TMDB
-cannot answer. `GET /api/v2/requests/status` advertises
-`watchlist_titles_supported`, which is false while requests are off (the
+(`OnLibraryWatchlist`).
+
+A removal first looks for the title by the given TMDB ID and the IDs a stored
+title kept. Only when no watchlist tracks the title and no visible library item
+matches does it read the title's IMDb and TVDB IDs from TMDB and look again,
+because the listed item may carry no TMDB ID. If TMDB cannot answer, it still
+withdraws the request under the given ID. It then answers `503` if the profile's
+library watchlist has an item of the same media type with an IMDb or TVDB ID
+and no TMDB ID (`ListsItemWithoutTMDBID`), since that may be the title, and
+`204` otherwise.
+
+`GET /api/v2/requests/status` advertises `watchlist_titles_supported`,
+which is false while requests are off (the
 operations then answer `409 capability_disabled`) and for a profile blocked from
 requests (they answer `403`); either way the entries are kept. See [api-contract.md](api-contract.md#watchlist-titles).
 

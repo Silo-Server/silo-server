@@ -2232,7 +2232,12 @@ by TMDB ID, under the `watchlist` tag:
 - `DELETE /api/v2/watchlist/titles/{media_type}/{tmdb_id}`
   (`deleteWatchlistTitle`) answers `204` whether or not the entry existed. It
   accepts a title's current or former TMDB ID and also removes the matching
-  library watchlist entry. Like `deleteWatchlistEntry`, it answers
+  library watchlist entry. When neither a watchlist nor a library item the
+  viewer can see has the title by the IDs the server holds, it reads the
+  title's IMDb and TVDB IDs from TMDB. If TMDB cannot answer, the request is
+  still withdrawn, and the answer is `503 dependency_unavailable` only when the
+  library watchlist has an item of the same media type without a TMDB ID,
+  which may be this title. Like `deleteWatchlistEntry`, it answers
   `409 conflict` and keeps a library entry it cannot tell apart from a new one
   with the same added time; the request may already have been withdrawn.
 

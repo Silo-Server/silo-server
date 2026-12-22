@@ -16736,10 +16736,10 @@ export interface paths {
       cookie?: never;
     };
     get?: never;
-    /** Add a title to the acting profile's watchlist. A title the library has goes onto the library watchlist; otherwise it is kept by TMDB ID. When watchlist requests apply, a title outside the library is requested, or its open request followed; a library title held only above the viewer's playback quality limit is requested only while it has no open request. Automatic retries are unsafe because provider, refresh and request effects are not change-gated. */
+    /** Add a title to the acting profile's watchlist. A title the library has goes onto the library watchlist; otherwise it is kept by TMDB ID. When watchlist requests apply, a title outside the library is requested, or its open request followed; a library title held only above the viewer's playback quality limit is requested only while it has no open request, and a series held that way not at all while missing_seasons_requestable on GET /requests/status is false. Automatic retries are unsafe because provider, refresh and request effects are not change-gated. */
     put: operations["addWatchlistTitle"];
     post?: never;
-    /** Remove a title from the acting profile's watchlist by its current or a former TMDB ID, from the library watchlist too, and withdraw the request the watchlist made for it while nothing has been sent. An absent entry succeeds, but automatic retries can repeat provider and refresh effects. If the server cannot distinguish a reorder from a new library watchlist entry with the same added time, it keeps the entry and returns 409 conflict. The request may already have been withdrawn. Refresh the watchlist and retry only if the viewer still wants to remove the title. */
+    /** Remove a title from the acting profile's watchlist by its current or a former TMDB ID, from the library watchlist too, and withdraw the request the watchlist made for it while nothing has been sent. An absent entry succeeds, but automatic retries can repeat provider and refresh effects. When neither a watchlist nor a library item the viewer can see has the title by the IDs the server holds, its IMDb and TVDB IDs are read from TMDB. If TMDB cannot answer, the request is still withdrawn, and the response is 503 dependency_unavailable only when the library watchlist has an item of the same media type without a TMDB ID, which may be this title. If the server cannot distinguish a reorder from a new library watchlist entry with the same added time, it keeps the entry and returns 409 conflict. The request may already have been withdrawn. Refresh the watchlist and retry only if the viewer still wants to remove the title. */
     delete: operations["deleteWatchlistTitle"];
     options?: never;
     head?: never;
@@ -43409,7 +43409,7 @@ export interface components {
     };
     RequestMediaDetail: {
       /**
-       * @description missing or available in this server's catalog: in any enabled library, whatever the viewer's library access, counting only versions within the viewer's playback quality limit (a title held only in 4K is missing for a viewer limited to Standard, except a series whose missing seasons cannot be requested, see missing_seasons_requestable on GET /requests/status)
+       * @description missing or available in this server's catalog: in any enabled library, whatever the viewer's library access, counting only versions within the viewer's playback quality limit (a title held only in 4K is missing for a viewer limited to Standard, except, while it has no active request, a series whose missing seasons cannot be requested, see missing_seasons_requestable on GET /requests/status)
        * @example missing
        */
       availability: string;
@@ -43527,7 +43527,7 @@ export interface components {
     };
     RequestMediaResult: {
       /**
-       * @description missing or available in this server's catalog: in any enabled library, whatever the viewer's library access, counting only versions within the viewer's playback quality limit (a title held only in 4K is missing for a viewer limited to Standard, except a series whose missing seasons cannot be requested, see missing_seasons_requestable on GET /requests/status)
+       * @description missing or available in this server's catalog: in any enabled library, whatever the viewer's library access, counting only versions within the viewer's playback quality limit (a title held only in 4K is missing for a viewer limited to Standard, except, while it has no active request, a series whose missing seasons cannot be requested, see missing_seasons_requestable on GET /requests/status)
        * @example missing
        */
       availability: string;

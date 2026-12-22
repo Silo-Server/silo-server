@@ -27,13 +27,13 @@ type readdAfterRemoval struct {
 	afterObserve func()
 }
 
-func (h *readdAfterRemoval) ObserveWatchlistTitle(ctx context.Context, viewer handlers.PersonalListViewer, title watchlist.TitleIDs) (*watchlist.Observation, error) {
-	observed, err := h.PersonalDataHandler.ObserveWatchlistTitle(ctx, viewer, title)
+func (h *readdAfterRemoval) ObserveWatchlistTitle(ctx context.Context, viewer handlers.PersonalListViewer, title watchlist.TitleIDs) (*watchlist.Observation, bool, error) {
+	observed, matched, err := h.PersonalDataHandler.ObserveWatchlistTitle(ctx, viewer, title)
 	if replace := h.afterObserve; replace != nil {
 		h.afterObserve = nil
 		replace()
 	}
-	return observed, err
+	return observed, matched, err
 }
 
 func (h *readdAfterRemoval) WatchlistMembership(ctx context.Context, viewer handlers.PersonalListViewer, keys []watchlist.TitleKey, ids []string) (map[watchlist.TitleKey]bool, map[string]bool, error) {

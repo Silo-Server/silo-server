@@ -2204,6 +2204,9 @@
 # A library item with only an IMDb or TVDB ID is added, read as listed and
 # removed from a request card by the same identity rules.
 ./internal/apiv2 TestLibraryWatchlistItemWithoutTMDBIDDB
+# While TMDB is down a title delete still withdraws its request on either user
+# store, and fails only when a listed item without a TMDB ID may be the title.
+./internal/apiv2 TestDeleteWatchlistTitleWhileTMDBIsDownDB
 
 # After TMDB repointed a movie and promotion moved its entry onto the library
 # item with the new ID, sync still finds that item through the IDs its row
