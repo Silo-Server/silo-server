@@ -1136,7 +1136,7 @@ export default function App() {
   // once against different entries.
   const [router] = useState(() => {
     const router = createBrowserRouter(appRoutes);
-    router.subscribe(markEntry);
+    router.subscribe(({ location }) => markEntry(location));
     // Back and Forward can replay transitions remembered before a reload or
     // resize. Those navigations bypass the link and navigate helpers.
     const subscribe = router.subscribe.bind(router);

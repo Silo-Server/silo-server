@@ -12,14 +12,15 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import getCurrentUserOk from "../../../contracts/api/v2/fixtures/get_current_user_ok.json";
 import getHomeLayoutOk from "../../../contracts/api/v2/fixtures/get_home_layout_ok.json";
 import listProfilesOk from "../../../contracts/api/v2/fixtures/list_profiles_ok.json";
-import { setAccessToken } from "@/api/client";
 import type { components } from "@/api/v2/schema";
-import { useAuth } from "@/hooks/useAuth";
-import { queryClient } from "@/lib/query-client";
+import type { useAuth as UseAuth } from "@/hooks/useAuth";
 import { storage } from "@/utils/storage";
 import { createFakeServer, settle, type FakeServer } from "./requestBudget";
 
 const SEARCH = "/catalog?source=query&q=surprise+party";
+
+// The app of the current page load; see load().
+let useAuth: typeof UseAuth;
 
 function Page({ name }: { name: string }) {
   const { profile } = useAuth();
@@ -65,8 +66,6 @@ vi.mock("@/player/hooks/useCodecDetection", async () => {
   );
   return { ...actual, prewarmCodecDetection: () => Promise.resolve() };
 });
-
-import App from "@/App";
 
 class InertWebSocket extends EventTarget {
   readonly readyState = 0;
@@ -134,12 +133,26 @@ async function press(name: string) {
   await quiet();
 }
 
-/** A page load at `address`, by whoever the browser remembers. */
+/** The app's modules, lazy routes included, so settle() has only requests to wait for. */
+function importApp() {
+  return Promise.all([
+    import("@/App"),
+    import("@/hooks/useAuth"),
+    import("@/pages/Login"),
+    import("@/pages/Profiles"),
+  ]);
+}
+
+/**
+ * A page load, at `address` or as a reload. The app is imported again: what it
+ * kept in memory does not survive a real one either.
+ */
 async function load(address?: string) {
   cleanup();
-  queryClient.clear();
-  setAccessToken(null);
+  vi.resetModules();
   if (address) window.history.pushState(null, "", address);
+  const [{ default: App }, auth] = await importApp();
+  useAuth = auth.useAuth;
   render(<App />);
   await quiet();
 }
@@ -161,10 +174,10 @@ const address = () => `${window.location.pathname}${window.location.search}`;
 const page = () => screen.getByTestId("page").textContent;
 
 describe("the page left behind when someone else takes over", () => {
+  // Transforming the whole app for the first time can outlast a test's own limit.
   beforeAll(async () => {
-    // Lazy routes: loaded first, so settle() has only requests to wait for.
-    await Promise.all([import("@/pages/Login"), import("@/pages/Profiles")]);
-  });
+    await importApp();
+  }, 60_000);
 
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
@@ -189,8 +202,6 @@ describe("the page left behind when someone else takes over", () => {
 
   afterEach(() => {
     cleanup();
-    queryClient.clear();
-    setAccessToken(null);
     vi.unstubAllGlobals();
     vi.useRealTimers();
   });
@@ -247,6 +258,24 @@ describe("the page left behind when someone else takes over", () => {
   it("opens Home for someone else when the session had ended before a reload", async () => {
     server.revokeSessions();
     await load();
+    expect(address()).toBe("/login");
+    await signIn("sam");
+    await press("Kim");
+    expect(page()).toBe("Home for Kim: /");
+  });
+
+  it("returns the same person to their page when the session had ended before a reload", async () => {
+    server.revokeSessions();
+    await load();
+    await signIn("laura");
+    await press("Ana");
+    expect(page()).toBe(`Search for Ana: ${SEARCH}`);
+  });
+
+  // A reload that overlaps the end of the session, or Enter in the address bar.
+  it("opens Home for someone else when the address is loaded again without its history", async () => {
+    server.revokeSessions();
+    await load(SEARCH);
     expect(address()).toBe("/login");
     await signIn("sam");
     await press("Kim");

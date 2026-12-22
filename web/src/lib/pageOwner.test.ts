@@ -1,7 +1,14 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { User } from "@/api/types";
-import { belongsToSomeoneElse, markEntry, personId, showPage } from "./pageOwner";
+import {
+  belongsToSomeoneElse,
+  leavePageTarget,
+  markEntry,
+  personId,
+  resetPageOwner,
+  showPage,
+} from "./pageOwner";
 
 const page = (key: string, pathname: string, search = "") => ({ key, pathname, search, hash: "" });
 const visit = (location: ReturnType<typeof page>) =>
@@ -14,6 +21,7 @@ const visit = (location: ReturnType<typeof page>) =>
 describe("belongsToSomeoneElse", () => {
   let leave: () => void;
   beforeEach(() => {
+    resetPageOwner();
     const search = page("k1", "/catalog", "?q=surprise+party");
     visit(search);
     leave = showPage(search, "ana");
@@ -23,7 +31,7 @@ describe("belongsToSomeoneElse", () => {
   it("keeps a page left before it loaded", () => {
     const title = page("k2", "/item/9");
     visit(title);
-    markEntry();
+    markEntry(title);
     leave();
     expect(belongsToSomeoneElse(title, "ben")).toBe(true);
     expect(belongsToSomeoneElse(title, "ana")).toBe(false);
@@ -33,7 +41,7 @@ describe("belongsToSomeoneElse", () => {
     leave();
     const link = page("k3", "/item/9");
     visit(link);
-    markEntry();
+    markEntry(link);
     expect(belongsToSomeoneElse(link, "ben")).toBe(false);
   });
 
@@ -60,4 +68,48 @@ it("tells an administrator viewing as an account from the account's own person",
   };
   expect(personId(viewed, profile)).not.toBe(personId(own, profile));
   expect(personId(own, null)).toBeNull();
+});
+
+describe("after a reload", () => {
+  const search = page("k1", "/catalog", "?q=surprise+party");
+
+  /** The module as a new page load finds it: no memory, the tab's history and storage. */
+  async function reloaded() {
+    vi.resetModules();
+    return import("./pageOwner");
+  }
+
+  beforeEach(() => {
+    resetPageOwner();
+    visit(search);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  // The guard renders again while the sign-in page is still loading.
+  it("keeps the page out of the address once its history entry is replaced", async () => {
+    showPage(search, "ana")();
+    const { leavePageTarget } = await reloaded();
+    expect(leavePageTarget("/login", search)).toBe("/login");
+    window.history.replaceState({ key: "k9" }, "", "/login");
+    expect(leavePageTarget("/login", search)).toBe("/login");
+  });
+
+  it("keeps a link in the address once its history entry is replaced", () => {
+    const target = "/login?redirect=%2Fcatalog%3Fq%3Dsurprise%2Bparty";
+    expect(leavePageTarget("/login", search)).toBe(target);
+    window.history.replaceState({ key: "k9" }, "", target);
+    expect(leavePageTarget("/login", search)).toBe(target);
+  });
+
+  it("still knows the owner when the browser refused to keep it in the history", async () => {
+    vi.spyOn(window.history, "replaceState").mockImplementation(() => {
+      throw new DOMException("The operation is insecure.", "SecurityError");
+    });
+    showPage(search, "ana")();
+    showPage(page("k2", "/calendar"), "ana")();
+    expect(belongsToSomeoneElse(search, "ben")).toBe(true);
+    const { belongsToSomeoneElse: afterReload } = await reloaded();
+    expect(afterReload(search, "ben")).toBe(true);
+    expect(afterReload(search, "ana")).toBe(false);
+  });
 });
