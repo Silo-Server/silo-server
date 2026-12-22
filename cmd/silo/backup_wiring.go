@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"log"
 	"log/slog"
 	"strings"
 	"time"
@@ -33,11 +32,11 @@ import (
 func newBackupService(pool *pgxpool.Pool, bc *config.BootstrapConfig, settings *serversettings.EncryptedSettingsRepo, deps *api.Dependencies) *backup.Service {
 	archiveKey, err := backup.NewArchiveKey(bc.SecretKey)
 	if err != nil {
-		log.Fatalf("backup archive key: %v", err)
+		fatalf("backup archive key: %v", err)
 	}
 	manifestKey, err := secret.BackupManifestKey(bc.SecretKey)
 	if err != nil {
-		log.Fatalf("backup manifest key: %v", err)
+		fatalf("backup manifest key: %v", err)
 	}
 	return backup.New(backup.Options{
 		Pool:                pool,

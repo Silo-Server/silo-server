@@ -285715,7 +285715,7 @@
             }
           },
           {
-            "description": "PGS: opt into a positioned window instead of the whole track.",
+            "description": "PGS: opt into a positioned window instead of the whole track. It can begin with display sets from before position, so that a decoder can draw the screen at position.",
             "in": "query",
             "name": "windowed",
             "schema": {
@@ -286002,7 +286002,7 @@
             }
           },
           {
-            "description": "PGS: opt into a positioned window instead of the whole track.",
+            "description": "PGS: opt into a positioned window instead of the whole track. It can begin with display sets from before position, so that a decoder can draw the screen at position.",
             "in": "query",
             "name": "windowed",
             "schema": {
@@ -304858,7 +304858,7 @@
             }
           },
           {
-            "description": "Existing PGS window option; interpreted only for SUP.",
+            "description": "Existing PGS window option; interpreted only for SUP. The window can begin with display sets from before position, so that a decoder can draw the screen at position.",
             "in": "query",
             "name": "windowed",
             "schema": {
@@ -304866,7 +304866,7 @@
             }
           },
           {
-            "description": "Existing PGS window option; interpreted only for SUP.",
+            "description": "Existing PGS window option; interpreted only for SUP. The window can begin with display sets from before position, so that a decoder can draw the screen at position.",
             "in": "query",
             "name": "position",
             "schema": {
@@ -304874,7 +304874,7 @@
             }
           },
           {
-            "description": "Existing PGS window option; interpreted only for SUP.",
+            "description": "Existing PGS window option; interpreted only for SUP. The window can begin with display sets from before position, so that a decoder can draw the screen at position.",
             "in": "query",
             "name": "duration",
             "schema": {
