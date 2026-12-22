@@ -25,7 +25,7 @@ const second = {
   link: first.link.replace(/[^.]+$/, renewedCode),
 };
 
-function setupCode(c: typeof first, expiresIn: number) {
+function setupCode(c: { code?: string; address?: string; link: string }, expiresIn: number) {
   return {
     code: c.code,
     expires_in: expiresIn,
