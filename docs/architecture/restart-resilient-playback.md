@@ -371,7 +371,7 @@ which a player reads as a network error. Its retry meets the marker.
 - Without Redis there is no marker: only a revoked login session ends a
   response in flight.
 
-**Lookup cache.** Each process caches a lookup's answer per id for two
+**Lookup cache.** Each process caches a "not denied" answer per id for two
 seconds. That bounds Redis load to one GET per session per window, and is the
 longest a deny written on another server can lag on a process that has just
 checked the same session. HLS segments are two seconds long by default, so
@@ -379,14 +379,25 @@ most segment requests read Redis; a GET is sub-millisecond.
 
 - A lookup that failed is kept as "not denied" for the same two seconds, so a
   broken Redis costs one attempt per id per window.
+- A denial is final, so a process that wrote or read one keeps it for the token
+  lifetime and refuses the session without asking Redis again. Past 8,192
+  entries it keeps new denials for 22 seconds only.
 - The cache is swept of expired answers once it holds 1,024, and past 16,384
   it stops caching "not denied" answers for ids it does not hold.
 
 **Fail-open on absence.** The normal case is *no* marker, which serves; a Redis
-error or a lookup past the one-second timeout also serves, with a warning logged
-at most once a minute; only a present deny withholds bytes. This is a deliberate
+error or a lookup past the one-second wait also serves, with a warning logged
+at most once a minute; only a present deny withholds bytes. The read itself runs
+for up to five seconds, so a marker that arrives after the wait refuses the next
+request. Reads no request waits on, the recheck of open responses and a proxy's
+revocation sync, use the five seconds too. This is a deliberate
 reliability-first choice: availability over revocation latency. A deployment
 without Redis keeps the token TTL as its only bound.
+
+**A stop while Redis stalls.** The server that ends a session refuses it at
+once. The stop waits up to two seconds for the marker and the write carries on
+for up to 20, through a graceful shutdown too. Until it lands, the other servers
+can serve the session. If it fails, they can until its tokens expire.
 
 **Why this shape.** It keeps token-carried reconstruction's single-box and
 verify-anywhere properties and adds revocation with no client coordination (G12)

@@ -656,9 +656,12 @@ before it relays to a transcode node or lets one rebuild a session, so a
 still-valid token cannot revive a session on any replica. A proxy reads no
 markers: it asks the API about the sessions it serves about once a second
 and refuses or ends the denied ones
-([revocation sync](architecture/proxy-nodes.md#revocation-sync)). The API's lookups are cached in
-process for two seconds. When Redis is unavailable the check fails open with a
-warning: serving never waits on Redis. A deployment without Redis keeps the
+([revocation sync](architecture/proxy-nodes.md#revocation-sync)). The API caches a "not
+denied" lookup in process for two seconds and keeps a denial. When Redis is
+unavailable or takes over a second to answer, the check fails open with a
+warning. An answer that arrives later still refuses the next request. A stop
+waits at most two seconds for the marker, so while Redis stalls other servers
+can serve the session until it lands. A deployment without Redis keeps the
 token TTL as its bound.
 
 A direct-play or progressive response that is already being written when the

@@ -23,9 +23,11 @@ type fakeStreamDenyClient struct {
 	// stall holds each Set for this long, or until its context ends, like a
 	// Redis that accepts a command and does not answer it.
 	stall time.Duration
-	gets  int
-	sets  int
-	mgets int
+	// readStall is stall for each Get and MGet.
+	readStall time.Duration
+	gets      int
+	sets      int
+	mgets     int
 }
 
 type fakeStreamDenyKey struct {
@@ -37,14 +39,19 @@ func newFakeStreamDenyClient() *fakeStreamDenyClient {
 	return &fakeStreamDenyClient{keys: make(map[string]fakeStreamDenyKey)}
 }
 
+func holdReply(ctx context.Context, stall time.Duration) {
+	if stall <= 0 {
+		return
+	}
+	select {
+	case <-ctx.Done():
+	case <-time.After(stall):
+	}
+}
+
 func (f *fakeStreamDenyClient) Set(ctx context.Context, key string, value any, expiration time.Duration) *redis.StatusCmd {
 	cmd := redis.NewStatusCmd(ctx)
-	if f.stall > 0 {
-		select {
-		case <-ctx.Done():
-		case <-time.After(f.stall):
-		}
-	}
+	holdReply(ctx, f.stall)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.sets++
@@ -63,6 +70,7 @@ func (f *fakeStreamDenyClient) Set(ctx context.Context, key string, value any, e
 
 func (f *fakeStreamDenyClient) Get(ctx context.Context, key string) *redis.StringCmd {
 	cmd := redis.NewStringCmd(ctx)
+	holdReply(ctx, f.readStall)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.gets++
@@ -85,9 +93,14 @@ func (f *fakeStreamDenyClient) Get(ctx context.Context, key string) *redis.Strin
 
 func (f *fakeStreamDenyClient) MGet(ctx context.Context, keys ...string) *redis.SliceCmd {
 	cmd := redis.NewSliceCmd(ctx)
+	holdReply(ctx, f.readStall)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.mgets++
+	if err := ctx.Err(); err != nil {
+		cmd.SetErr(err)
+		return cmd
+	}
 	if f.err != nil {
 		cmd.SetErr(f.err)
 		return cmd
@@ -227,6 +240,46 @@ func TestStreamDenyWriteHasItsOwnTimeLimit(t *testing.T) {
 		synctest.Wait()
 		if _, ok := client.keys[StreamDenyKey("sid-2")]; !ok {
 			t.Fatal("the marker was dropped when its caller stopped waiting")
+		}
+	})
+}
+
+// A Redis that answers, but later than a segment request waits, still ends a
+// session another server stopped: its next request is refused, stays refused
+// when Redis then fails, and an open response is ended.
+func TestStreamDenySlowRedisStillRefusesAStoppedSession(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		deny, client, clock, _ := newTestStreamDeny(t)
+		client.readStall = 1500 * time.Millisecond
+		client.keys[StreamDenyKey("sid-1")] = fakeStreamDenyKey{value: streamDenyValue}
+		client.keys[StreamDenyKey("sid-2")] = fakeStreamDenyKey{value: streamDenyValue}
+
+		start := time.Now()
+		if deny.Denied(t.Context(), "sid-1") {
+			t.Fatal("the first lookup did not fail open; the test would prove nothing")
+		}
+		if waited := time.Since(start); waited != time.Second {
+			t.Fatalf("a slow lookup held its request for %s, want 1s", waited)
+		}
+		<-time.After(client.readStall)
+		synctest.Wait()
+		if !deny.Denied(t.Context(), "sid-1") {
+			t.Fatal("the marker arrived late and was dropped")
+		}
+		client.setErr(errors.New("redis down"))
+		clock.Advance(time.Hour)
+		if !deny.Denied(t.Context(), "sid-1") {
+			t.Fatal("a session known to be stopped was served again when Redis failed")
+		}
+		client.setErr(nil)
+
+		streams := newOpenStreams(clock.Now)
+		deny.SetOpenStreams(streams)
+		open, release := streams.Watch(OpenStream{SessionID: "sid-2"})
+		defer release()
+		deny.recheckOpen(t.Context())
+		if !streamWasCut(open) {
+			t.Fatal("a slow recheck left a stopped session's response open")
 		}
 	})
 }

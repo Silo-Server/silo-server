@@ -38,9 +38,15 @@ const (
 	streamDenyOpenRecheck = 2 * time.Second
 	// streamDenyRecheckBatch bounds one MGET of a recheck or LookupMany.
 	streamDenyRecheckBatch = 512
-	// streamDenyLookupTimeout keeps a slow Redis from stalling a segment
-	// request; a lookup past it fails open like any other Redis error.
-	streamDenyLookupTimeout = time.Second
+	// streamDenyLookupWait keeps a slow Redis from stalling a segment
+	// request; a lookup past it fails open like any other Redis error. The
+	// read carries on after it, so a late marker still refuses the next
+	// request.
+	streamDenyLookupWait = time.Second
+	// streamDenyReadTimeout bounds one read of the markers. A read nobody's
+	// segment waits on (WatchOpen, a proxy's revocation sync) uses all of it,
+	// so a slow Redis delays a revocation there and does not lose it.
+	streamDenyReadTimeout = 5 * time.Second
 	// streamDenyWriteTimeout bounds the write of one marker. A lost marker
 	// leaves the session's tokens valid until they expire, so it leaves room
 	// for the client to retry past a stall or a dead connection.
@@ -56,6 +62,12 @@ const (
 	// for a session it does not hold is not cached. Those sessions read Redis
 	// on every request until the sweep makes room.
 	streamDenyCacheMax = 16384
+	// streamDenyKeepMax is the cache size up to which a denial is kept for as
+	// long as a token can live. A denied session never comes back, so a server
+	// that knows of the stop needs no Redis to keep refusing it. Past this size
+	// a denial is kept for streamDenyKeepMin, which outlasts its own write.
+	streamDenyKeepMax = streamDenyCacheMax / 2
+	streamDenyKeepMin = streamDenyWriteTimeout + streamDenyCacheTTL
 )
 
 // streamDenyClient is the slice of the go-redis client the marker needs.
@@ -79,6 +91,9 @@ type StreamDeny struct {
 	lastWarn  time.Time
 	// streams are the open responses a deny ends; nil until SetOpenStreams.
 	streams *OpenStreams
+
+	// writes are the marker writes still in flight; see WaitWrites.
+	writes sync.WaitGroup
 }
 
 type streamDenyEntry struct {
@@ -131,12 +146,10 @@ func (d *StreamDeny) Deny(ctx context.Context, sessionID string) {
 	if d == nil || sessionID == "" {
 		return
 	}
-	// Until the write settles a lookup can miss the marker, so this process
-	// answers from its own record for as long as the write may take.
-	d.rememberFor(sessionID, true, streamDenyWriteTimeout+streamDenyCacheTTL)
+	d.remember(sessionID, true)
 	d.cutOpen(ctx, d.openStreams(), sessionID, streamDenySignalLocal)
 	written := make(chan struct{})
-	go func() {
+	d.writes.Go(func() {
 		defer close(written)
 		writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), streamDenyWriteTimeout)
 		defer cancel()
@@ -144,7 +157,7 @@ func (d *StreamDeny) Deny(ctx context.Context, sessionID string) {
 			d.logger().WarnContext(ctx, "stream deny marker write failed; session may keep serving until its tokens expire",
 				"component", "playback", "session", sessionID, "playback_session_id", sessionID, "error", err)
 		}
-	}()
+	})
 	wait := time.NewTimer(streamDenyWriteWait)
 	defer wait.Stop()
 	select {
@@ -153,9 +166,20 @@ func (d *StreamDeny) Deny(ctx context.Context, sessionID string) {
 	}
 }
 
-// Denied reports whether sessionID carries a deny marker. Results are cached
-// in-process for streamDenyCacheTTL. A Redis error fails open: the session is
-// reported as not denied and the failure is logged at most once a minute.
+// WaitWrites waits for the marker writes that outlived their callers, each of
+// which ends within streamDenyWriteTimeout. A server that shuts down calls it
+// before it closes the Redis client, once nothing calls Deny any more:
+// otherwise the other servers never learn of those stops.
+func (d *StreamDeny) WaitWrites() {
+	if d != nil {
+		d.writes.Wait()
+	}
+}
+
+// Denied reports whether sessionID carries a deny marker. An answer of "not
+// denied" is cached in-process for streamDenyCacheTTL. A Redis error, or no
+// answer within streamDenyLookupWait, fails open: the session is reported as
+// not denied and the failure is logged at most once a minute.
 func (d *StreamDeny) Denied(ctx context.Context, sessionID string) bool {
 	if d == nil || sessionID == "" {
 		return false
@@ -163,29 +187,37 @@ func (d *StreamDeny) Denied(ctx context.Context, sessionID string) bool {
 	if denied, ok := d.cached(sessionID); ok {
 		return denied
 	}
-	lookupCtx, cancel := context.WithTimeout(ctx, streamDenyLookupTimeout)
-	defer cancel()
-	err := d.client.Get(lookupCtx, StreamDenyKey(sessionID)).Err()
-	denied := false
-	switch {
-	case err == nil:
-		// Presence is the marker; the value only documents intent.
-		denied = true
-	case errors.Is(err, redis.Nil):
-	case ctx.Err() != nil:
+	type answer struct {
+		denied bool
+		err    error
+	}
+	read := make(chan answer, 1)
+	go func() {
+		// Not the caller's context: a marker that arrives after the caller
+		// stopped waiting is remembered for the next request.
+		denied, err := d.Lookup(context.WithoutCancel(ctx), sessionID)
+		read <- answer{denied, err}
+	}()
+	wait := time.NewTimer(streamDenyLookupWait)
+	defer wait.Stop()
+	var got answer
+	select {
+	case got = <-read:
+	case <-wait.C:
+		got.err = context.DeadlineExceeded
+	case <-ctx.Done():
 		// The caller went away mid-lookup, which says nothing about the
 		// marker. Leave it uncached so the next request reads Redis.
 		return false
-	default:
-		if d.shouldWarn() {
-			d.logger().WarnContext(ctx, "stream deny marker lookup failed; failing open",
-				"component", "playback", "session", sessionID, "playback_session_id", sessionID, "error", err)
-		}
+	}
+	if got.err != nil && d.shouldWarn() {
+		d.logger().WarnContext(ctx, "stream deny marker lookup failed; failing open",
+			"component", "playback", "session", sessionID, "playback_session_id", sessionID, "error", got.err)
 	}
 	// A failed lookup is cached too, so a broken Redis costs one attempt per
 	// session per window instead of one per request.
-	d.remember(sessionID, denied)
-	return denied
+	d.remember(sessionID, got.denied)
+	return got.denied
 }
 
 // Lookup reads sessionID's marker from Redis, skipping the local cache, and
@@ -196,7 +228,7 @@ func (d *StreamDeny) Lookup(ctx context.Context, sessionID string) (bool, error)
 	if d == nil || sessionID == "" {
 		return false, nil
 	}
-	lookupCtx, cancel := context.WithTimeout(ctx, streamDenyLookupTimeout)
+	lookupCtx, cancel := context.WithTimeout(ctx, streamDenyReadTimeout)
 	defer cancel()
 	err := d.client.Get(lookupCtx, StreamDenyKey(sessionID)).Err()
 	switch {
@@ -226,7 +258,7 @@ func (d *StreamDeny) LookupMany(ctx context.Context, ids []string) ([]string, er
 		for i, id := range batch {
 			keys[i] = StreamDenyKey(id)
 		}
-		lookupCtx, cancel := context.WithTimeout(ctx, streamDenyLookupTimeout)
+		lookupCtx, cancel := context.WithTimeout(ctx, streamDenyReadTimeout)
 		values, err := d.client.MGet(lookupCtx, keys...).Result()
 		cancel()
 		if err != nil {
@@ -258,18 +290,12 @@ func (d *StreamDeny) cached(sessionID string) (denied, ok bool) {
 }
 
 func (d *StreamDeny) remember(sessionID string, denied bool) {
-	d.rememberFor(sessionID, denied, streamDenyCacheTTL)
-}
-
-func (d *StreamDeny) rememberFor(sessionID string, denied bool, ttl time.Duration) {
 	now := d.now()
-	expires := now.Add(ttl)
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if held, holds := d.cache[sessionID]; holds && held.denied && now.Before(held.expires) && (!denied || held.expires.After(expires)) {
-		// A deny landed while the lookup that found no marker was in
-		// flight, so the lookup is the older answer. A lookup that found the
-		// marker must not cut short what Deny remembers while it writes.
+	if held, holds := d.cache[sessionID]; holds && held.denied && now.Before(held.expires) {
+		// A denial is final. A lookup that found no marker was in flight when
+		// the deny landed, or the marker is still being written.
 		return
 	}
 	if len(d.cache) >= streamDenyCacheSweepAt && !now.Before(d.nextSweep) {
@@ -283,7 +309,14 @@ func (d *StreamDeny) rememberFor(sessionID string, denied bool, ttl time.Duratio
 	if _, holds := d.cache[sessionID]; len(d.cache) >= streamDenyCacheMax && !denied && !holds {
 		return
 	}
-	d.cache[sessionID] = streamDenyEntry{denied: denied, expires: expires}
+	ttl := streamDenyCacheTTL
+	if denied {
+		ttl = MaxTokenTTL
+		if len(d.cache) >= streamDenyKeepMax {
+			ttl = streamDenyKeepMin
+		}
+	}
+	d.cache[sessionID] = streamDenyEntry{denied: denied, expires: now.Add(ttl)}
 }
 
 // shouldWarn admits one warning per streamDenyWarnEvery across both paths.

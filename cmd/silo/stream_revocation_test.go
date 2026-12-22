@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"io"
+	"net"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -90,6 +92,48 @@ func TestStreamRevocationLookupEndsBeforeTheSocketTimeout(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("a lookup past its time limit still waits on the socket")
+	}
+}
+
+// A stop returns before a stalled Redis takes its marker. A server that shuts
+// down then still delivers it, or the other servers would keep serving.
+func TestStreamRevocationShutdownDeliversAPendingMarker(t *testing.T) {
+	mr := miniredis.RunT(t)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	answer := make(chan struct{})
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer func() { _ = conn.Close() }()
+				<-answer
+				up, err := net.Dial("tcp", mr.Addr())
+				if err != nil {
+					return
+				}
+				defer func() { _ = up.Close() }()
+				go func() { _, _ = io.Copy(conn, up) }()
+				_, _ = io.Copy(up, conn)
+			}()
+		}
+	}()
+
+	deny, _, closeRedis := newStreamRevocation(t.Context(), config.RedisConfig{URL: "redis://" + ln.Addr().String()})
+	deny.Deny(t.Context(), "play-1")
+	if mr.Exists(playback.StreamDenyKey("play-1")) {
+		t.Fatal("the marker landed before Redis answered; the test would prove nothing")
+	}
+	time.AfterFunc(500*time.Millisecond, func() { close(answer) })
+	closeRedis()
+	if !mr.Exists(playback.StreamDenyKey("play-1")) {
+		t.Fatal("shutdown dropped the marker of a stop that had already returned")
 	}
 }
 

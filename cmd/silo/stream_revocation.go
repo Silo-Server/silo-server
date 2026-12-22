@@ -33,7 +33,7 @@ const (
 // The store bounds its Redis calls with context deadlines while a segment or
 // a stop waits on them, so its client's sockets must give up at that deadline
 // rather than at the URL's read timeout. The caller closes that client with
-// the returned function.
+// the returned function, which first lets pending marker writes finish.
 func newStreamRevocation(ctx context.Context, cfg config.RedisConfig) (deny *playback.StreamDeny, streams *playback.OpenStreams, closeRedis func()) {
 	client, err := cache.NewDeadlineRedisClientForRole(cfg, "api")
 	if err != nil {
@@ -43,7 +43,10 @@ func newStreamRevocation(ctx context.Context, cfg config.RedisConfig) (deny *pla
 	deny = playback.NewStreamDeny(client)
 	deny.SetOpenStreams(streams)
 	deny.WatchOpen(ctx)
-	return deny, streams, func() { _ = cache.CloseRedisClient(client) }
+	return deny, streams, func() {
+		deny.WaitWrites()
+		_ = cache.CloseRedisClient(client)
+	}
 }
 
 // loginSessionChecker reports whether a login session of an account is still
