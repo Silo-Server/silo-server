@@ -49,6 +49,10 @@ type ContributionRow struct {
 	// an earlier submission: the provider has a row for the file's segment.
 	// The daily task resends manual markers this way. It is not stored.
 	Correction bool
+	// Auto makes Claim refuse one part of a split movie or episode, as
+	// CandidateLocalMarkerFiles does. A scan can record the split after the
+	// daily task listed the file. It is not stored.
+	Auto bool
 }
 
 // ContributionClaim identifies one ownership generation of a contribution
@@ -228,6 +232,19 @@ func (s *ContributionStore) Claim(ctx context.Context, row ContributionRow, stal
 		return ContributionClaim{}, false, fmt.Errorf("lock marker contribution claim: %w", err)
 	}
 
+	if row.Auto {
+		var whole bool
+		err := tx.QueryRow(ctx, `
+			SELECT COALESCE(presentation_part_total, 1) <= 1
+			FROM media_files WHERE id = $1
+			FOR SHARE`, row.MediaFileID).Scan(&whole)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return ContributionClaim{}, false, fmt.Errorf("check marker submission is for a whole item: %w", err)
+		}
+		if !whole {
+			return ContributionClaim{}, false, errContributionSuperseded
+		}
+	}
 	if row.Amend {
 		var current bool
 		if err := tx.QueryRow(ctx, `

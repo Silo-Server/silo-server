@@ -580,6 +580,7 @@ func (s *ContributionService) contributeSegment(
 
 	row := newContributionRow(sub, file, ids, seg, source)
 	row.Correction = opts.Corrections
+	row.Auto = opts.Auto
 	claim, claimed, err := s.store.Claim(ctx, row, contributionClaimLease)
 	if errors.Is(err, errContributionNotCorrection) {
 		return ContributionOutcome{}, false

@@ -1341,6 +1341,30 @@ func TestContributionStoreLeavesOutPartsOfASplitEpisode(t *testing.T) {
 			t.Errorf("part total %v: offered = %t, want %t", tc.partTotal, offered, tc.want)
 		}
 	}
+
+	// The part total is now 2. The task holds a file it loaded before that,
+	// and a scan can record the split while it waits to send.
+	file.Duration, file.SeasonNumber, file.EpisodeNumber = 1800, 1, 9
+	file.CreditsStart, file.CreditsEnd = floatPtr(1700), floatPtr(1790)
+	file.CreditsMarkersSource, file.CreditsMarkersAlgorithm = strPtr(models.MarkerSourceScanner), strPtr("credits-chapter:v1")
+	file.CreditsMarkersConfidence = floatPtr(0.95)
+	sub := &fakeSubmitter{id: fixture.provider}
+	reg := NewRegistry(nil)
+	_ = reg.Register(sub)
+	svc := NewContributionService(reg, NewDBExternalIDResolver(fixture.pool),
+		fakeConfig{sub.id: {Provider: sub.id, ContributeEnabled: true, ContributeAutoLocal: true}}, fixture.store, nil)
+	share := func(auto bool, want string) {
+		t.Helper()
+		outcomes, err := svc.ContributeFile(context.Background(), file, ContributeOptions{Segments: []MarkerKind{MarkerKindCredits}, Auto: auto})
+		if err != nil {
+			t.Fatalf("ContributeFile: %v", err)
+		}
+		if len(outcomes) != 1 || outcomes[0].Status != want {
+			t.Errorf("auto %t: outcomes = %+v, want one %s", auto, outcomes, want)
+		}
+	}
+	share(true, OutcomeStatusSkipped)
+	share(false, SubmissionStatusPending)
 }
 
 // A movie is contributed the way an episode is: detected credits on a movie
