@@ -650,13 +650,15 @@ func (h *Handler) revokeLogoutPrincipal(r *http.Request) {
 		}
 		return
 	}
-	if err := h.deps.TokenStore.RevokeTokensForPrincipal(r.Context(), claims.UserID, claims.ProfileID); err != nil {
+	// The revocation can wait for a refresh in progress, so it outlives a
+	// client that hangs up after sending its logout.
+	closeCtx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 10*time.Second)
+	defer cancel()
+	if err := h.deps.TokenStore.RevokeTokensForPrincipal(closeCtx, claims.UserID, claims.ProfileID); err != nil {
 		slog.WarnContext(r.Context(), "abs logout: revoke principal tokens failed", "component", "audiobooks", "jti", claims.JTI, "user", claims.UserID, "err", err)
 		return
 	}
 	if h.deps.PlaybackSessionStore != nil {
-		closeCtx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 10*time.Second)
-		defer cancel()
 		if cstore, ok := h.deps.PlaybackSessionStore.(PlaybackSessionCloseStore); ok {
 			closed, err := cstore.CloseOpenSessionsForPrincipalReturning(closeCtx, claims.UserID, claims.ProfileID)
 			if err != nil {
