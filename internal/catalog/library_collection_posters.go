@@ -82,10 +82,9 @@ func buildCollectionCollageSourcesSQL(collectionIDs []string, access AccessFilte
 	args := []any{collectionIDs, collageSourceWindow}
 	argIdx := 3
 	var members strings.Builder
-	// The title branch stops at the window in member order, as the
-	// collection's order index reads it, so a large collection of titles
-	// isn't read whole; the episode and season branches read only those
-	// members.
+	// Each branch stops at the window in member order, as the collection's
+	// order index reads it, so a large collection isn't read whole.
+	const firstInOrder = "ORDER BY lci.position, lci.source_rank, lci.member_id LIMIT $2"
 	members.WriteString(`
 				(SELECT mi.poster_path, lci.position, lci.source_rank, lci.member_id
 				FROM library_collection_items lci
@@ -94,8 +93,9 @@ func buildCollectionCollageSourcesSQL(collectionIDs []string, access AccessFilte
 	for _, condition := range itemAccessConditions(access, &args, &argIdx) {
 		members.WriteString("\n\t\t\t\t  AND " + condition)
 	}
-	members.WriteString("\n\t\t\t\tORDER BY lci.position, lci.source_rank, lci.member_id LIMIT $2)")
-	members.WriteString(CollectionEpisodeAndSeasonMembersSQL("mi.poster_path, lci.position, lci.source_rank, lci.member_id", "lci.collection_id = c.id", access, &args, &argIdx))
+	members.WriteString("\n\t\t\t\t" + firstInOrder + ")")
+	members.WriteString(collectionEpisodeAndSeasonMembersSQL("mi.poster_path, lci.position, lci.source_rank, lci.member_id",
+		"lci.collection_id = c.id AND mi.poster_path <> ''", firstInOrder, access, &args, &argIdx))
 	return `
 		SELECT c.id, src.poster_path
 		FROM unnest($1::text[]) WITH ORDINALITY AS c(id, ord)
@@ -103,7 +103,6 @@ func buildCollectionCollageSourcesSQL(collectionIDs []string, access AccessFilte
 			SELECT m.poster_path, m.position, m.source_rank, m.member_id
 			FROM (` + members.String() + `
 			) m
-			WHERE m.poster_path <> ''
 			ORDER BY m.position, m.source_rank, m.member_id
 			LIMIT $2
 		) src

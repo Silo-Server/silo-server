@@ -215,6 +215,70 @@ func TestLibraryCollectionCardIncludesEpisodeAndSeasonMembersDB(t *testing.T) {
 	}
 }
 
+// A collage draws from the first members with a poster, titles, episodes and
+// seasons alike in collection order, however many without one come before.
+func TestCollectionCollageSkipsMembersWithoutPostersDB(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	prefix := fmt.Sprintf("collage-posterless-%d", time.Now().UnixNano())
+	blank, shown, movie := prefix+"-blank", prefix+"-shown", prefix+"-movie"
+	var library int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('mixed', $1, true) RETURNING id`, prefix).Scan(&library); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		cleanup := context.Background()
+		_, _ = pool.Exec(cleanup, `DELETE FROM library_collections WHERE slug = $1`, prefix)
+		_, _ = pool.Exec(cleanup, `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{blank, shown, movie})
+		_, _ = pool.Exec(cleanup, `DELETE FROM media_folders WHERE id = $1`, library)
+	})
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO media_items (content_id, type, title, poster_path) VALUES ($1, 'series', 'Blank', ''), ($2, 'series', 'Shown', 'show.jpg'), ($3, 'movie', 'Movie', 'movie.jpg')`, []any{blank, shown, movie}},
+		{`INSERT INTO media_item_libraries (content_id, media_folder_id) SELECT unnest($1::text[]), $2`, []any{[]string{blank, shown, movie}, library}},
+		{`INSERT INTO seasons (content_id, series_id, season_number, poster_path)
+		  SELECT series || '-s' || n, series, n, CASE WHEN series = $2 THEN 'season-' || n || '.jpg' ELSE '' END
+		  FROM unnest(ARRAY[$1, $2]::text[]) series, generate_series(1, $3) n`, []any{blank, shown, collageSourceWindow + 1}},
+		{`INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title)
+		  SELECT content_id || 'e1', series_id, content_id, season_number, 1, 'One' FROM seasons WHERE series_id = ANY($1)`, []any{[]string{blank, shown}}},
+		{`INSERT INTO episode_libraries (episode_id, media_folder_id) SELECT content_id, $2 FROM episodes WHERE series_id = ANY($1)`, []any{[]string{blank, shown}, library}},
+	} {
+		if _, err := pool.Exec(ctx, q.sql, q.args...); err != nil {
+			t.Fatalf("seed: %v", err)
+		}
+	}
+	repo := NewLibraryCollectionRepository(pool)
+	c, err := repo.Create(ctx, CreateLibraryCollectionInput{LibraryID: library, LibraryIDs: []int{library}, Slug: prefix, Title: "Holiday", CollectionType: "mdblist"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var members []LibraryCollectionItemInput
+	add := func(id, kind string) {
+		members = append(members, LibraryCollectionItemInput{MediaItemID: id, Kind: kind, Position: len(members)})
+	}
+	for n := 1; n <= collageSourceWindow+1; n++ {
+		season := fmt.Sprintf("%s-s%d", blank, n)
+		add(season, CollectionMemberSeason)
+		add(season+"e1", CollectionMemberEpisode)
+	}
+	add(shown+"-s3", CollectionMemberSeason)
+	add(movie, "")
+	add(shown+"-s2e1", CollectionMemberEpisode)
+	add(shown+"-s1", CollectionMemberSeason)
+	if err := repo.ReplaceItems(ctx, c.ID, members); err != nil {
+		t.Fatal(err)
+	}
+	sources, err := repo.ListCollectionCollageSources(ctx, []string{c.ID}, AccessFilter{AllowedLibraryIDs: []int{library}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := sources[c.ID], []string{"season-3.jpg", "movie.jpg", "season-2.jpg", "season-1.jpg"}; !slices.Equal(got, want) {
+		t.Errorf("collage sources = %v, want %v", got, want)
+	}
+}
+
 // The catalog pages a collection's episode and season members with its
 // titles, in curated order and under a sort alike, as the web collection
 // page and Jellyfin's resolved order read them, and lists them for shuffle,

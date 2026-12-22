@@ -262,14 +262,22 @@ func useLibraryCollectionMembersRelation(executor *QueryExecutor, collectionID s
 // select of a collection's title members in the same columns, it lists every
 // member the collection's page shows.
 func CollectionEpisodeAndSeasonMembersSQL(selectList, collectionMatch string, access AccessFilter, args *[]any, argIdx *int) string {
+	return collectionEpisodeAndSeasonMembersSQL(selectList, collectionMatch, "", access, args, argIdx)
+}
+
+// collectionEpisodeAndSeasonMembersSQL ends each branch with tail, an ORDER BY
+// and LIMIT for a reader of only the first members. memberMatch can also test
+// mi.
+func collectionEpisodeAndSeasonMembersSQL(selectList, memberMatch, tail string, access AccessFilter, args *[]any, argIdx *int) string {
 	var sql strings.Builder
 	for _, rel := range collectionMemberRelations {
-		sql.WriteString("\nUNION ALL\nSELECT " + selectList + "\nFROM library_collection_items lci\nJOIN " +
+		sql.WriteString("\nUNION ALL\n(SELECT " + selectList + "\nFROM library_collection_items lci\nJOIN " +
 			rel.from + " ON mi.content_id = lci." + rel.memberColumn +
-			"\nWHERE lci.media_item_id IS NULL AND " + collectionMatch)
+			"\nWHERE lci.media_item_id IS NULL AND " + memberMatch)
 		for _, condition := range rel.accessConditions(access, args, argIdx) {
 			sql.WriteString("\n  AND " + condition)
 		}
+		sql.WriteString("\n" + tail + ")")
 	}
 	return sql.String()
 }
