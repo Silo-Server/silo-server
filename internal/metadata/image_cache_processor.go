@@ -291,6 +291,9 @@ type ImageCacheRunStats struct {
 	UploadedVariants int
 	ExistingVariants int
 	RuntimeLimited   bool
+	// LadderBlocked is set by RunLadderBackfill when artwork still lacks the
+	// new size but the run could queue none of it.
+	LadderBlocked bool
 
 	// Backlog is the outstanding queue sampled once, when this run started, and
 	// never moves during the run. It forms this execution's progress denominator
@@ -1019,6 +1022,7 @@ func (p *ImageCacheProcessor) RunLadderBackfill(
 			if err != nil {
 				return total, false, err
 			}
+			total.LadderBlocked = remainingWork && total.EnqueuedExisting == 0
 			return total, !remainingWork, nil
 		}
 

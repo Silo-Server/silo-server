@@ -80,6 +80,24 @@ func TestSeasonStateIsKeyedByAnalysisHashPostgres(t *testing.T) {
 		}
 	}
 
+	// The nightly run reads a page's states at once. Another group of the
+	// season, which has none, must not be given this one's.
+	unanalyzed := state
+	unanalyzed.AnalysisGroupKey = "default|default|en"
+	states, err := repo.LoadSeasonStates(ctx, []SeasonState{unanalyzed, state}, []string{introHash, otherHash})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(states) != 2 {
+		t.Fatalf("page states = %+v, want the analyzed group's two", states)
+	}
+	for hash, want := range map[string]string{introHash: seasonStatusPartial, otherHash: seasonStatusNotFound} {
+		loaded := states[seasonStateRef{group: 1, analysisHash: hash}]
+		if loaded.Status != want || loaded.InputSignature != state.InputSignature || loaded.AnalyzedAt.Before(before) {
+			t.Fatalf("page state under %s = %+v, want status %s with its signature and time", hash, loaded, want)
+		}
+	}
+
 	// Withdrawing a chapter intro unsettles the intro analysis alone.
 	if err := repo.UnsettleSeasonState(ctx, state, introHash); err != nil {
 		t.Fatal(err)
@@ -559,7 +577,7 @@ func TestChapterFallbackAfterProbePostgres(t *testing.T) {
 	}
 	// A scheduled chapter pass can also replace a correction when the
 	// chapter duration has changed since the original match.
-	_, summary, _, _ := a.processChapterCandidates(ctx, []Candidate{before}, chapterProcessingOptions{})
+	summary, _, _ := a.processChapterCandidates(ctx, []Candidate{before}, chapterProcessingOptions{})
 	if len(summary.Errors) == 0 || summary.ChapterMarkersWritten != 0 {
 		t.Fatalf("scheduled scan accepted a stale chapter: wrote=%d, errors=%v", summary.ChapterMarkersWritten, summary.Errors)
 	}
@@ -623,7 +641,7 @@ func TestChapterCopyAfterSourceCorrectionPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, summary, _, _ := a.processChapterCandidates(ctx, files, chapterProcessingOptions{allowEpisodeCopy: true})
+	summary, _, _ := a.processChapterCandidates(ctx, files, chapterProcessingOptions{allowEpisodeCopy: true})
 	var start float64
 	if err := pool.QueryRow(ctx, "SELECT intro_start FROM media_files WHERE id=$1", files[1].FileID).Scan(&start); err != nil || start != 11 {
 		t.Fatalf("copy of new chapter: start=%v, err=%v, errors=%v", start, err, summary.Errors)
