@@ -320,6 +320,7 @@ func TestJellyfinPositionEditOnAMultipartItem(t *testing.T) {
 		{name: "percentage while a part is missing", req: updateUserDataRequest{PlayedPercentage: new(25.0)}, want: 155, inFile: 35, file: 43, missing: true},
 		{name: "position", req: updateUserDataRequest{PlaybackPositionTicks: ticks(50)}, want: 170, inFile: 50, file: 43},
 		{name: "percentage", req: updateUserDataRequest{PlayedPercentage: new(25.0)}, want: 60, inFile: 60, file: 42},
+		{name: "all of it", req: updateUserDataRequest{PlayedPercentage: new(100.0)}, want: 240, inFile: 120, file: 43},
 		{name: "date only", req: updateUserDataRequest{LastPlayedDate: &played}, want: 155, inFile: 35, file: 43},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -239,7 +239,9 @@ func editedPosition(files []*models.MediaFile, saved *upstreamProgress, edit use
 			return edit, err
 		}
 		point := timeline.At(timeline.Total() * *percent / 100)
-		if part, err = parttimeline.Copy(files, part, nil, point, func(*models.MediaFile) bool { return true }); err != nil {
+		// Any copy of the part will do: 100 percent is the end of the last one,
+		// which no copy plays past.
+		if part, err = parttimeline.Copy(files, part, nil, parttimeline.Point{Index: point.Index}, func(*models.MediaFile) bool { return true }); err != nil {
 			return edit, err
 		}
 		local = point.Local

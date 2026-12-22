@@ -272,8 +272,9 @@ last part can mark it played.
 - **Reading.** `PlaybackPositionTicks` is the position inside the part to resume. Item
   details list that part first. When a part has ended, the next one resumes, one second in at
   the earliest, because apps take 0 as no resume point.
-- **`PlaybackInfo` without a `MediaSourceId`.** With `StartTimeTicks` above 0 it offers only
-  copies of the part to resume. Otherwise it lists the first part first.
+- **`PlaybackInfo` without a `MediaSourceId`.** For a partly watched item, `StartTimeTicks`
+  above 0 offers only copies of the part to resume, and 0 lists the first part first. An item
+  with no saved position keeps the order of its versions, widest first.
 - **Playback reports.** The position counts inside the reported media source.
 - **User-data updates.** `PlaybackPositionTicks` counts inside the part that details list
   first. `PlayedPercentage` counts on the whole item. While a part is missing, an update keeps
