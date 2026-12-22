@@ -178,7 +178,7 @@ export default function Recommendations() {
   return (
     <div className="space-y-2 pb-10">
       {/* Header */}
-      <div className="px-4 pt-6 pb-4 sm:px-6 lg:px-10 xl:px-12">
+      <div className="px-4 pt-6 pb-4 sm:px-6 lg:px-10 lg:pt-14 xl:px-12">
         <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <h1 className="text-foreground text-2xl font-bold tracking-tight sm:text-3xl">
