@@ -2,6 +2,7 @@ package tasks
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -116,6 +117,23 @@ func TestLadderBackfillRunsOnceAndRecordsTheVersion(t *testing.T) {
 	}
 }
 
+// A queue that can't be checked skips the scheduled run, but not a pass that is
+// due and doesn't need the queue.
+func TestDueLadderPassRunsWhenTheQueueCannotBeChecked(t *testing.T) {
+	failed := errors.New("queue check failed")
+	runner := &ladderRunner{fakeMetadataImageCacheRunner: fakeMetadataImageCacheRunner{drainWorkErr: failed}}
+	state := &fakeLadderState{version: 1}
+	task := NewCacheMetadataImagesTask(runner)
+	task.SetLadderBackfill(state, 2)
+	if run, err := task.ShouldRun(t.Context()); err != nil || !run {
+		t.Errorf("ShouldRun with a pass due = %v, %v; want true", run, err)
+	}
+	state.version = 2
+	if run, err := task.ShouldRun(t.Context()); run || !errors.Is(err, failed) {
+		t.Errorf("ShouldRun with no pass due = %v, %v; want the failed check", run, err)
+	}
+}
+
 func TestLadderBackfillFinalConfirmationCanReopenThePass(t *testing.T) {
 	runner := &ladderRunner{complete: true}
 	state := &fakeLadderState{rejectConfirm: true}
@@ -176,6 +194,19 @@ func TestLadderBackfillBacksOffWhileNothingCanBeQueued(t *testing.T) {
 		if got := sweeps(step.sinceLast); got != step.want {
 			t.Fatalf("step %d, %v after the last sweep: %d sweeps, want %d", i, step.sinceLast, got, step.want)
 		}
+	}
+	// A reopened ladder starts over with a short wait. Only a run may say so:
+	// the scheduler's check can overlap one an administrator started.
+	state.lastAttempt = time.Time{}
+	wait := task.ladderScanInterval.Load()
+	if run, err := task.ShouldRun(t.Context()); err != nil || !run {
+		t.Fatalf("ShouldRun on a reopened ladder = %v, %v; want true", run, err)
+	}
+	if got := task.ladderScanInterval.Load(); got != wait {
+		t.Fatalf("ShouldRun changed the wait from %v to %v", time.Duration(wait), time.Duration(got))
+	}
+	if got := sweeps(0) + sweeps(31*time.Minute); got != 2 {
+		t.Fatalf("a reopened ladder that is still blocked ran %d sweeps in 31 minutes, want 2", got)
 	}
 	state.lastAttempt = time.Time{}
 	runner.ladderStats.LadderBlocked = false
