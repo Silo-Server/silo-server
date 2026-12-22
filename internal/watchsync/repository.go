@@ -1387,18 +1387,17 @@ func (r *PostgresRepository) upsertHistoryExportBatch(ctx context.Context, expor
 		lastAttemptAts[i] = export.LastAttemptAt
 		lastErrors[i] = export.LastError
 	}
-	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
-		// A disconnect locks the connection and then its exports. Locking in that
-		// order too keeps the two from deadlocking: the insert's foreign key check
-		// would otherwise lock the connection last.
-		if _, err := tx.Exec(ctx, `
-			SELECT 1 FROM watch_provider_connections WHERE id = ANY($1::uuid[]) ORDER BY id FOR KEY SHARE
-		`, connectionIDs); err != nil {
-			return err
-		}
-		// Ordered so two syncs of one connection, or a sync and a title merge,
-		// lock rows in the same order.
-		_, err := tx.Exec(ctx, `
+	// A disconnect locks the connection and then its exports. The count makes this
+	// lock the connection first too, before the sort hands the insert its first
+	// row. The insert's foreign key check would otherwise lock it last, and the two
+	// could deadlock.
+	//
+	// Sorted so two syncs of one connection, or a sync and a title merge, lock rows
+	// in the same order.
+	if _, err := r.pool.Exec(ctx, `
+		WITH locked_connections AS (
+			SELECT id FROM watch_provider_connections WHERE id = ANY($1::uuid[]) ORDER BY id FOR KEY SHARE
+		)
 		INSERT INTO watch_provider_history_exports (
 			connection_id, history_id, media_item_id, watched_at, provider_item_key, status,
 			attempt_count, last_attempt_at, last_error
@@ -1416,9 +1415,10 @@ func (r *PostgresRepository) upsertHistoryExportBatch(ctx context.Context, expor
 		LEFT JOIN watch_provider_history_exports stored
 			ON stored.connection_id = incoming.connection_id::uuid
 			AND stored.history_id = incoming.history_id
-		WHERE stored.id IS NULL
-			OR stored.provider_item_key <> incoming.provider_item_key
-			OR NOT `+historyExportKeepsStatusSQL("stored")+`
+		WHERE (SELECT count(*) FROM locked_connections) >= 0
+			AND (stored.id IS NULL
+				OR stored.provider_item_key <> incoming.provider_item_key
+				OR NOT `+historyExportKeepsStatusSQL("stored")+`)
 		ORDER BY incoming.connection_id, incoming.history_id
 		ON CONFLICT (connection_id, history_id) DO UPDATE SET
 			provider_item_key = EXCLUDED.provider_item_key,
@@ -1429,10 +1429,7 @@ func (r *PostgresRepository) upsertHistoryExportBatch(ctx context.Context, expor
 			END,
 			updated_at = now()
 	`, connectionIDs, historyIDs, mediaItemIDs, watchedAts, providerItemKeys, statuses,
-			attemptCounts, lastAttemptAts, lastErrors)
-		return err
-	})
-	if err != nil {
+		attemptCounts, lastAttemptAts, lastErrors); err != nil {
 		return fmt.Errorf("upsert history exports: %w", err)
 	}
 	return nil
@@ -1515,7 +1512,8 @@ func (r *PostgresRepository) ListPendingHistoryExportsByHistoryIDs(
 		  AND history_id = ANY($2::text[])
 		  AND status IN ('pending', 'failed')
 		  AND attempt_count < 5
-		ORDER BY watched_at ASC
+		-- Plays marked together share a time; keep the caller's order.
+		ORDER BY watched_at ASC, array_position($2::text[], history_id)
 		LIMIT $3
 	`, connectionID, historyIDs, limit)
 	if err != nil {
