@@ -84,6 +84,7 @@ import {
   scheduleMediaSurfaceInvalidation,
   updateCatalogItemDetail,
 } from "@/hooks/queries/mediaSurfaceRefresh";
+import { isRepeatedPositionReport } from "@/hooks/queries/progressCatalogRefresh";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router";
@@ -606,10 +607,14 @@ function handleUserStateEvent(
           skipSimilarItems: payload.change !== "not_interested",
           knownRelatedIds,
           progressOnly: payload.change === "progress",
-          // A player reports its position every few seconds. One that
-          // finished the item or ended the play shows at once.
+          // A player reports its position every few seconds.
           deferCatalogViews:
-            payload.change === "progress" && !payload.playback_stopped && !payload.played,
+            payload.change === "progress" &&
+            isRepeatedPositionReport(
+              queryClient,
+              payload.content_id,
+              Boolean(payload.playback_stopped || payload.played),
+            ),
         }
       : { skipSimilarItems: true, progressOnly: payload.change === "progress" },
   );

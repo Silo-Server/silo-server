@@ -49,6 +49,34 @@ export function progressMayChangeCatalogView(query: Query, itemIds: ReadonlySet<
   return page === undefined || page.items.some((item) => itemIds.has(item.content_id));
 }
 
+const positionReports = new WeakMap<QueryClient, Map<string, number>>();
+
+// isRepeatedPositionReport records a progress event for itemId and reports
+// whether it is one more save of a play already being followed, whose catalog
+// refresh can wait. The first save doesn't wait: clearing a resume position or
+// one edit from another app sends the same event as a player does. Neither does
+// a finish or a stop, nor the next save after it, which can be the final
+// position landing just behind the stop.
+export function isRepeatedPositionReport(
+  queryClient: QueryClient,
+  itemId: string,
+  finishedOrStopped: boolean,
+): boolean {
+  const reports = positionReports.get(queryClient) ?? new Map<string, number>();
+  positionReports.set(queryClient, reports);
+  const now = Date.now();
+  for (const [id, at] of reports) {
+    if (now - at >= PROGRESS_CATALOG_REFRESH_MS) reports.delete(id);
+  }
+  if (finishedOrStopped) {
+    reports.delete(itemId);
+    return false;
+  }
+  const repeated = reports.has(itemId);
+  reports.set(itemId, now);
+  return repeated;
+}
+
 const progressCatalogRefreshes = new WeakMap<QueryClient, Set<string>>();
 
 // scheduleProgressCatalogRefresh refreshes the catalog views on screen that new

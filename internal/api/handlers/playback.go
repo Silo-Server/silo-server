@@ -1261,19 +1261,8 @@ func (h *PlaybackHandler) persistStopAndHistory(ctx context.Context, session *pl
 	}
 	// Let other clients re-read after the final writes, including when an
 	// earlier progress sample already marked the first episode watched.
-	if (result.ProgressWritten || result.HistoryID != "" || spanWritten) && h.EventsHub != nil && session.UserID > 0 && session.ProfileID != "" {
-		publishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		defer cancel()
-		publishErr := h.EventsHub.PublishJSON(publishCtx, evt.ChannelUserState, userStateChangedEvent, userStateEventPayload{
-			ProfileID:       session.ProfileID,
-			ContentID:       targetID,
-			SeriesID:        h.resolveSeriesID(publishCtx, file),
-			Change:          userStateChangeProgress,
-			PlaybackStopped: true,
-		}, evt.PublishOptions{UserID: session.UserID, ProfileID: session.ProfileID, V2Only: true})
-		if publishErr != nil {
-			slog.WarnContext(publishCtx, "failed to publish playback watch-state change", "component", "api", "session", session.ID, "error", publishErr)
-		}
+	if result.ProgressWritten || result.HistoryID != "" || spanWritten {
+		h.publishPlaybackStopped(ctx, session, file, targetID)
 	}
 	// A history row this stop wrote still counts when a later write failed:
 	// no later stop of a once-recorded play refreshes the profile for it.
@@ -1596,10 +1585,48 @@ func (h *PlaybackHandler) recordStopHistory(ctx context.Context, session *playba
 		return watchstate.PlaybackStopResult{}
 	}
 	result := h.persistStopAndHistory(ctx, session)
+	h.publishClientOwnedStop(ctx, session)
 	if result.WatchStateErr == nil {
 		_ = h.recordAdminStopHistory(ctx, session, reason)
 	}
 	return result
+}
+
+// publishClientOwnedStop announces the end of a play whose client saves its
+// own progress, as audiobook players do through progress sync. Those saves look
+// the same whether the play goes on or not, and persistStopAndHistory writes
+// and announces nothing for such a session, so other clients would show the
+// last position only at their ordinary progress interval.
+func (h *PlaybackHandler) publishClientOwnedStop(ctx context.Context, session *playback.Session) {
+	if !session.DisableProgressPersistence || session.IsJellyfinCompat || h.EventsHub == nil || h.fileResolver == nil {
+		return
+	}
+	file, err := h.loadFileByPreferredID(ctx, requestedMediaFileID(session), session.MediaFileID)
+	if err != nil {
+		slog.WarnContext(ctx, "failed to load file for playback stop event", "component", "api", "session", session.ID, "error", err)
+		return
+	}
+	if targetID := playbackProgressTarget(file); targetID != "" {
+		h.publishPlaybackStopped(ctx, session, file, targetID)
+	}
+}
+
+func (h *PlaybackHandler) publishPlaybackStopped(ctx context.Context, session *playback.Session, file *models.MediaFile, targetID string) {
+	if h.EventsHub == nil || session.UserID <= 0 || session.ProfileID == "" {
+		return
+	}
+	publishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	err := h.EventsHub.PublishJSON(publishCtx, evt.ChannelUserState, userStateChangedEvent, userStateEventPayload{
+		ProfileID:       session.ProfileID,
+		ContentID:       targetID,
+		SeriesID:        h.resolveSeriesID(publishCtx, file),
+		Change:          userStateChangeProgress,
+		PlaybackStopped: true,
+	}, evt.PublishOptions{UserID: session.UserID, ProfileID: session.ProfileID, V2Only: true})
+	if err != nil {
+		slog.WarnContext(publishCtx, "failed to publish playback watch-state change", "component", "api", "session", session.ID, "error", err)
+	}
 }
 
 // recordCommittedSubtitle gives a native play's entry the subtitle its

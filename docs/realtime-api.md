@@ -195,10 +195,17 @@ to the account and profile that owns the play.
 {"type":"event","channel":"user_state","event":"user_state.changed","event_id":"01J…","timestamp":"2026-11-19T23:42:54Z","data":{"profile_id":"profile-1","content_id":"episode-1","series_id":"series-1","change":"progress","playback_stopped":true}}
 ```
 
-`content_id` names the movie or episode that was playing. `series_id` is
-present when the server resolves the episode's series. `playback_stopped` is
-an optional boolean. Ordinary progress changes, including progress sync, omit
-it. An already-settled replay that changes no watch state emits no event.
+A stop also publishes this event when the client saves its own progress
+(`progress_persistence: "client"`), as audiobook players do through progress
+sync. The server writes nothing for that stop, and the client's last sync can
+land just after the event, so treat the next progress event for the item as
+part of the stop.
+
+`content_id` names the movie, episode or audiobook that was playing.
+`series_id` is present when the server resolves the episode's series.
+`playback_stopped` is an optional boolean. Ordinary progress changes, including
+progress sync, omit it. An already-settled replay that changes no watch state
+emits no event.
 
 When `playback_stopped` is true, clients can refresh Continue Watching and
 Next Up promptly instead of waiting for their ordinary progress refresh
@@ -208,12 +215,16 @@ Home after being away.
 
 ### Progress sync events
 
-Each item a progress sync wrote publishes `user_state.changed` with `change:
-"progress"`. A playing client can report every few seconds, so refresh lists
-for these at an interval rather than for each one. `played: true` is present
-when the write turned the item watched; refresh watched marks and lists for it
-promptly. It is absent on every other sync event, including later reports for an
-item already watched, and absence does not mean the item is unwatched.
+When a progress sync saves anything, each item it processed publishes
+`user_state.changed` with `change: "progress"`. A playing client can report
+every few seconds, so refresh lists for repeated reports at an interval rather
+than for each one. A single report can also be one edit, such as a cleared
+resume position, so refresh for the first one promptly.
+
+`played: true` is present when the write turned the item watched; refresh
+watched marks and lists for it promptly. It is absent on every other sync
+event, including later reports for an item already watched, and absence does
+not mean the item is unwatched.
 
 ### Catalog item changes
 

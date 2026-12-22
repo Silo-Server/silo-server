@@ -1172,7 +1172,8 @@ describe("RealtimeEventsProvider", () => {
 
   // An audiobook player reports every 10 seconds. Refetching the open library
   // each time reloaded its list, letters and count for as long as a book played.
-  it("refreshes open catalog views at an interval while a book plays, and at once when it finishes", async () => {
+  // Clearing a resume position sends one such event, so the first isn't delayed.
+  it("refreshes open catalog views at an interval while a book plays, and at once when it starts, finishes or stops", async () => {
     const queryClient = new QueryClient();
     const plain = JSON.stringify([{ groups: [], sort: { field: "title", order: "asc" } }]);
     const unwatched = JSON.stringify([
@@ -1223,6 +1224,12 @@ describe("RealtimeEventsProvider", () => {
     };
 
     await report({}, 10_000);
+    expect(reads).toContain("page with the book");
+    expect(reads).toContain("unwatched page without it");
+
+    reads.length = 0;
+    queryClient.setQueryData(closedPage, holding);
+    await report({}, 10_000);
     // A page nobody has open is stale at once, so it opens with the position.
     expect(queryClient.getQueryState(closedPage)?.isInvalidated).toBe(true);
     await report({}, 10_000);
@@ -1244,6 +1251,16 @@ describe("RealtimeEventsProvider", () => {
     await report({ played: true }, 700);
     expect(reads).toContain("unwatched page without it");
     expect(reads).toContain("groups");
+
+    await report({}, 10_000);
+    await report({}, 700);
+    reads.length = 0;
+    await report({ playback_stopped: true }, 700);
+    expect(reads).toContain("page with the book");
+    // The player's last save can land just behind its stop.
+    reads.length = 0;
+    await report({}, 700);
+    expect(reads).toContain("page with the book");
   });
 
   it.each([
