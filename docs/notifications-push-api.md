@@ -588,7 +588,11 @@ installation's stored account/profile:
   already sent cannot be recalled.
 - The stored generation returns the same `200` and writes nothing when the
   stored intent is a removal or retirement, so a replay after a lost response is
-  safe. The owner's `unregisterPushDevice` at that generation also replays.
+  safe. The owner's `unregisterPushDevice` at that generation also replays,
+  except after a retirement that fenced a
+  [reset](#android-reset-after-a-lost-installation-key) installation: the reset
+  cleared the profile, so that removal returns `409`. Delivery is already
+  removed.
 - A lower generation, or the stored generation when it belongs to a
   registration, returns `409`. A late retirement therefore never removes a
   newer registration.
@@ -627,16 +631,21 @@ installation stays reserved for the account until that account registers
 again: another account's ordered or legacy registration for the `device_id` is
 still refused. It answers `200`:
 
-- `{"reset": true}` when it cleared a binding.
+- `{"reset": true}` when it cleared a binding, or replaced the key of an earlier
+  reset that no registration has followed yet.
 - `{"reset": false}` when there was nothing to clear: the server has no ordered
-  record for that `device_id`, or the installation is already bound to the sent
-  key, so a reset repeated after its answer was lost leaves the registration
-  that followed it alone.
+  record for that `device_id`, or the installation is already bound to, or reset
+  with, the sent key. A reset repeated after its answer was lost therefore leaves
+  the registration that followed it alone, and that registration's generation
+  still orders later intents.
 - `403 permission_denied` when another account owns the installation, when
   `X-Push-Installation-Key` is not a canonical installation key, or when the
   credential is not a current login session. Nothing changes.
 
-Then register again with the same key the reset carried, from generation 1.
+Then register again with the same key the reset carried. A cleared installation
+accepts any positive generation, so the app can restart its counter at 1. When
+the answer was `false` because the installation is already bound to the key, use
+the next unused generation instead.
 A retirement sent with that key before the owner registers again stores its
 generation as a fence, so an older registration still in flight is refused with
 `409`; a retirement with any other key writes nothing. The same upgrade rule as

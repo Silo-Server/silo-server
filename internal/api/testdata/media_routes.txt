@@ -1004,6 +1004,7 @@ GET /api/v2/notifications/push/apple/display/{delivery_id}	non-media
 POST /api/v2/notifications/push/devices	non-media
 GET /api/v2/notifications/push/devices/capabilities	non-media
 DELETE /api/v2/notifications/push/devices/{device_id}	non-media
+POST /api/v2/notifications/push/devices/{device_id}/reset	non-media
 POST /api/v2/notifications/push/devices/{device_id}/retire	non-media
 POST /api/v2/notifications/read	non-media
 POST /api/v2/notifications/read-all	non-media
@@ -2283,6 +2284,7 @@ GET /api/v2/notifications/push/apple/display/{delivery_id}	non-media
 POST /api/v2/notifications/push/devices	non-media
 GET /api/v2/notifications/push/devices/capabilities	non-media
 DELETE /api/v2/notifications/push/devices/{device_id}	non-media
+POST /api/v2/notifications/push/devices/{device_id}/reset	non-media
 POST /api/v2/notifications/push/devices/{device_id}/retire	non-media
 POST /api/v2/notifications/read	non-media
 POST /api/v2/notifications/read-all	non-media

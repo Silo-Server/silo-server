@@ -156,6 +156,24 @@ func TestAndroidPushResetRetirementFencesALateRegistrationDB(t *testing.T) {
 	}
 }
 
+// The app is reinstalled again before it registers, so a second reset carries
+// another key. A retirement with that key must fence the registration sent
+// with it, so the second reset has to replace the first one's key.
+func TestAndroidPushSecondResetReplacesTheKeyThatFencesDB(t *testing.T) {
+	f := newAndroidResetFixture(t)
+	f.mustReset(f.reinstalled.InstallationKey)
+	late := f.reinstalled
+	late.InstallationKey, late.Generation = androidResetKey("4"), 2
+	f.mustReset(late.InstallationKey)
+	retire := AndroidPushRetirement{DeviceID: f.owner.DeviceID, InstallationKey: late.InstallationKey, Generation: 3}
+	if got, e := f.repo.RetireAndroidPush(f.t.Context(), retire); e != nil || !got.Removed {
+		t.Fatalf("retire after the second reset=%+v err=%v", got, e)
+	}
+	if _, err := f.repo.ApplyAndroidPush(f.t.Context(), late, f.cipher); !errors.Is(err, ErrPushGenerationConflict) {
+		t.Fatalf("registration older than the retirement=%v", err)
+	}
+}
+
 // Anyone who knows the device_id can call the retire route without a session.
 // A key other than the reset's must not fence, or the owner's registration
 // right after its reset would get a second key mismatch.

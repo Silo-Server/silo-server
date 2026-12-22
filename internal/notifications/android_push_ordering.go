@@ -338,9 +338,10 @@ type AndroidPushReset struct {
 // reads a cleared installation instead of a vanished one. The row keeps its
 // account, so no other account can bind the device_id before the owner
 // registers again. It also keeps the hash of the reset's key, which a
-// session-less retirement must match to store a fence. It reports false,
-// writing nothing, for an installation with no ordered record or one already
-// bound to the caller's key. An installation another account owns returns
+// session-less retirement must match to store a fence, so a later reset with
+// another key replaces that hash even before the owner registers. It reports
+// false, writing nothing, for an installation with no ordered record or one
+// already bound to, or reset with, the caller's key. An installation another account owns returns
 // ErrPushInstallationProof.
 func (r *PushDeviceRepository) ResetAndroidPushInstallation(ctx context.Context, cmd AndroidPushReset) (bool, error) {
 	if r == nil || r.pool == nil {
@@ -374,7 +375,7 @@ func (r *PushDeviceRepository) ResetAndroidPushInstallation(ctx context.Context,
 	if storedUser != cmd.UserID {
 		return false, ErrPushInstallationProof
 	}
-	if generation == 0 || hmac.Equal([]byte(storedKey), []byte(pushDigest([]byte(cmd.InstallationKey)))) {
+	if hmac.Equal([]byte(storedKey), []byte(pushDigest([]byte(cmd.InstallationKey)))) {
 		return false, nil
 	}
 	if _, err = tx.Exec(ctx, `DELETE FROM push_devices WHERE device_id=$1 AND platform=$2`, cmd.DeviceID, PushPlatformAndroid); err != nil {
