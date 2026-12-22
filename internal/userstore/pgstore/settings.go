@@ -97,8 +97,8 @@ func (s *PostgresUserStore) RegisterDevice(ctx context.Context, entry userstore.
 	}
 	_, err := s.pool.Exec(ctx,
 		`INSERT INTO user_devices
-			(user_id, profile_id, device_id, device_name, device_platform, last_seen_at)
-		 VALUES ($1, $2, $3, $4, $5, NOW())
+			(user_id, profile_id, device_id, device_name, device_platform, client_version, client_build, last_seen_at)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
 		 ON CONFLICT(user_id, profile_id, device_id) DO UPDATE SET
 			device_name = CASE
 				WHEN excluded.device_name <> '' THEN excluded.device_name
@@ -108,8 +108,17 @@ func (s *PostgresUserStore) RegisterDevice(ctx context.Context, entry userstore.
 				WHEN excluded.device_platform <> '' THEN excluded.device_platform
 				ELSE user_devices.device_platform
 			END,
+			client_version = CASE
+				WHEN excluded.client_version <> '' THEN excluded.client_version
+				ELSE user_devices.client_version
+			END,
+			client_build = CASE
+				WHEN excluded.client_version <> '' THEN excluded.client_build
+				ELSE user_devices.client_build
+			END,
 			last_seen_at = NOW()`,
 		s.userID, entry.ProfileID, entry.DeviceID, entry.DeviceName, entry.DevicePlatform,
+		entry.ClientVersion, entry.ClientBuild,
 	)
 	if err != nil {
 		return fmt.Errorf("registering device %q: %w", entry.DeviceID, err)
@@ -119,7 +128,7 @@ func (s *PostgresUserStore) RegisterDevice(ctx context.Context, entry userstore.
 
 func (s *PostgresUserStore) ListDevices(ctx context.Context) ([]userstore.DeviceEntry, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT profile_id, device_id, device_name, device_platform, last_seen_at
+		`SELECT profile_id, device_id, device_name, device_platform, client_version, client_build, last_seen_at
 		 FROM user_devices
 		 WHERE user_id = $1
 		 ORDER BY last_seen_at DESC, profile_id ASC, device_name ASC, device_id ASC`,
@@ -138,7 +147,7 @@ func (s *PostgresUserStore) ListDevices(ctx context.Context) ([]userstore.Device
 		// they are merged with. Reading the column as Postgres text would leak a
 		// second, unparseable format.
 		var lastSeen time.Time
-		if err := rows.Scan(&entry.ProfileID, &entry.DeviceID, &entry.DeviceName, &entry.DevicePlatform, &lastSeen); err != nil {
+		if err := rows.Scan(&entry.ProfileID, &entry.DeviceID, &entry.DeviceName, &entry.DevicePlatform, &entry.ClientVersion, &entry.ClientBuild, &lastSeen); err != nil {
 			return nil, fmt.Errorf("scanning device: %w", err)
 		}
 		entry.LastSeenAt = lastSeen.UTC().Format(time.RFC3339Nano)

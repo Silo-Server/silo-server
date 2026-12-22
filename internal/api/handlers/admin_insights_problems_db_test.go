@@ -93,8 +93,13 @@ func (f *problemsFixture) fold(t *testing.T, events ...playback.RouteEventRecord
 
 func (f *problemsFixture) refuse(t *testing.T, client, reason string) {
 	t.Helper()
+	f.refuseFrom(t, client, "", reason)
+}
+
+func (f *problemsFixture) refuseFrom(t *testing.T, client, build, reason string) {
+	t.Helper()
 	if err := f.store.RecordStartRefusal(t.Context(), playback.StartRefusalV3{
-		UserID: f.user, ProfileID: "p-viewer", MediaItemID: "movie-1", MediaFileID: 1, Reason: reason, ClientName: client,
+		UserID: f.user, ProfileID: "p-viewer", MediaItemID: "movie-1", MediaFileID: 1, Reason: reason, ClientName: client, ClientVersion: "1.3.0", ClientBuild: build,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -568,8 +573,8 @@ func problemsRefusals(t *testing.T) {
 		t.Errorf("old cutoff reopened expired records: %v since %v", past.Refusals, past.Coverage.RefusalsSince)
 	}
 	f.refuse(t, "policy-client", "stream_limit_reached")
-	f.refuse(t, "unsupported-client", "client_hls_unsupported")
-	f.refuse(t, "unsupported-client", "client_hls_unsupported")
+	f.refuseFrom(t, "unsupported-client", "30", "client_hls_unsupported")
+	f.refuseFrom(t, "unsupported-client", "31", "client_hls_unsupported")
 	f.refuse(t, "other-client", "hdr_transcode_unsupported")
 	f.refuse(t, "fault-client", "source_unreadable")
 	f.refuse(t, "fault-client", "a_reason_nobody_listed")
@@ -615,6 +620,8 @@ func problemsRefusals(t *testing.T) {
 	page := f.read(t, AdminInsightsProblemsQuery{RefusalKind: InsightsRefusalKindNotSupported, RefusalsLimit: 1, RefusalsAfter: &InsightsRefusalPosition{LastAt: top.LastAt, ID: top.ID}})
 	if page.RefusalsBefore != 1 || page.RefusalsTotal != 2 || len(page.Refusals) != 1 || page.Refusals[0].Count != 2 || page.RefusalsTruncated || page.Totals != out.Totals {
 		t.Errorf("unsupported page = %+v, total %d, want the repeated refusal and unchanged summary", page.Refusals, page.RefusalsTotal)
+	} else if got := page.Refusals[0]; got.ClientVersion != "1.3.0" || got.ClientBuild != "31" {
+		t.Errorf("repeated refusal names app %q build %q, want the latest attempt's 1.3.0 build 31", got.ClientVersion, got.ClientBuild)
 	}
 	if repeated != 2 {
 		t.Errorf("a repeated refusal counts %d, want one row with count 2", repeated)

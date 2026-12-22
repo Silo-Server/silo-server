@@ -33,6 +33,7 @@ type AdminInsightsCapabilities struct {
 	ProfileFilter   bool `json:"profile_filter" doc:"Activity, Devices, Titles and title detail accept profile_id together with user_id"`
 	Library         bool `json:"library" doc:"The Library read (getAdminInsightsLibrary) is served"`
 	Breakdowns      bool `json:"breakdowns" doc:"Activity carries per-bucket active accounts and profiles and end_reasons; Titles carries least_finished; Devices carries client_versions, protocol_buckets, subtitles and audio; People carries top_profiles"`
+	ClientBuild     bool `json:"client_build,omitempty" doc:"Devices' client_versions and the Problems reads' sessions and refusals carry client_build, and the latter two client_version"`
 	AIUsage         bool `json:"ai_usage" doc:"The AI usage read (getAdminInsightsAI) is served"`
 	Problems        bool `json:"problems" doc:"The Problems read (getAdminInsightsProblems) is served"`
 	ProblemsPage    bool `json:"problems_page,omitempty" doc:"True when the paginated Problems read (getAdminInsightsProblemsPage) is served, with daily counts, independent list pagination and kind filters. Absent on servers without it"`
@@ -337,7 +338,7 @@ type AdminInsightsDevices struct {
 	ResolutionChanges    []AdminInsightsResolutionChange `json:"resolution_changes" doc:"Sessions delivered at a lower resolution class than their source, by source and delivered class"`
 	TopTranscoders       []AdminInsightsTranscoderRow    `json:"top_transcoders" doc:"Up to 10 clients ranked by transcoded sessions, whatever min_sessions is"`
 	BucketUnit           string                          `json:"bucket_unit" enum:"day,week,month" doc:"Bucket size of protocol_buckets"`
-	ClientVersions       []AdminInsightsClientVersionRow `json:"client_versions" doc:"Up to 50 reported client versions with the most sessions; sessions without a version are left out"`
+	ClientVersions       []AdminInsightsClientVersionRow `json:"client_versions" doc:"Up to 100 reported client versions, one row per build, with the most sessions; sessions without a version are left out"`
 	ProtocolBuckets      []AdminInsightsProtocolBucket   `json:"protocol_buckets" doc:"Sessions per bucket from Silo's own clients and from Jellyfin-protocol clients"`
 	Subtitles            AdminInsightsSubtitleUsage      `json:"subtitles"`
 	Audio                AdminInsightsAudioUsage         `json:"audio"`
@@ -769,7 +770,7 @@ func adminInsightsDevicesOf(res *handlers.AdminInsightsDevices) AdminInsightsDev
 	}
 	for _, v := range res.ClientVersions {
 		body.ClientVersions = append(body.ClientVersions, AdminInsightsClientVersionRow{
-			ClientName: v.ClientName, DevicePlatform: v.DevicePlatform, ClientVersion: v.ClientVersion,
+			ClientName: v.ClientName, DevicePlatform: v.DevicePlatform, ClientVersion: v.ClientVersion, ClientBuild: v.ClientBuild,
 			IsJellyfinClient: v.IsJellyfinClient, Sessions: v.Sessions, LastSeenAt: destinationInstant(v.LastSeenAt),
 		})
 	}

@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"net/http"
 	"testing"
 
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
@@ -118,6 +119,19 @@ func TestEffectiveReadRegistersOnlyTheCallersOwnDevice(t *testing.T) {
 		readEffectiveAs(t, ctx, handler, EffectiveSettingsQuery{})
 		if registeredDevice(t, store, "profile-1", "device-1") != nil {
 			t.Error("a repeat read within the throttle window upserted the device again")
+		}
+	})
+
+	// The throttle does not hide an app update: the device registers again
+	// with its new build.
+	t.Run("app updated", func(t *testing.T) {
+		handler, store := newValuesTestHandler(t)
+		for _, build := range []string{"30", "31"} {
+			headers := http.Header{"X-Silo-Client-Version": {"1.3.0"}, "X-Silo-Client-Build": {build}}
+			readEffectiveAs(t, WithClientHeaders(ctx, headers), handler, EffectiveSettingsQuery{})
+			if got := registeredDevice(t, store, "profile-1", "device-1"); got == nil || got.ClientVersion != "1.3.0" || got.ClientBuild != build {
+				t.Errorf("device after a read from build %s = %+v", build, got)
+			}
 		}
 	})
 }

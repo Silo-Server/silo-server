@@ -96,6 +96,10 @@ type DeviceEntry struct {
 	DeviceID       string
 	DeviceName     string
 	DevicePlatform string
+	// ClientVersion and ClientBuild are the app version and build the device
+	// last reported, stored together: registering with no version keeps both.
+	ClientVersion string
+	ClientBuild   string
 	// LastSeenAt is an RFC3339 timestamp. Every store formats it the same way so
 	// callers can parse it and compare it against other RFC3339 timestamps.
 	LastSeenAt string

@@ -89,8 +89,8 @@ func RegisterDevice(db *sql.DB, entry userstore.DeviceEntry) error {
 	lastSeenAt := time.Now().UTC().Format(time.RFC3339Nano)
 	_, err := db.Exec(
 		`INSERT INTO user_devices
-			(profile_id, device_id, device_name, device_platform, last_seen_at)
-		 VALUES (?, ?, ?, ?, ?)
+			(profile_id, device_id, device_name, device_platform, client_version, client_build, last_seen_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?)
 		 ON CONFLICT(profile_id, device_id) DO UPDATE SET
 			device_name = CASE
 				WHEN excluded.device_name <> '' THEN excluded.device_name
@@ -100,8 +100,17 @@ func RegisterDevice(db *sql.DB, entry userstore.DeviceEntry) error {
 				WHEN excluded.device_platform <> '' THEN excluded.device_platform
 				ELSE user_devices.device_platform
 			END,
+			client_version = CASE
+				WHEN excluded.client_version <> '' THEN excluded.client_version
+				ELSE user_devices.client_version
+			END,
+			client_build = CASE
+				WHEN excluded.client_version <> '' THEN excluded.client_build
+				ELSE user_devices.client_build
+			END,
 			last_seen_at = excluded.last_seen_at`,
-		entry.ProfileID, entry.DeviceID, entry.DeviceName, entry.DevicePlatform, lastSeenAt,
+		entry.ProfileID, entry.DeviceID, entry.DeviceName, entry.DevicePlatform,
+		entry.ClientVersion, entry.ClientBuild, lastSeenAt,
 	)
 	if err != nil {
 		return fmt.Errorf("registering device %q: %w", entry.DeviceID, err)
@@ -111,7 +120,7 @@ func RegisterDevice(db *sql.DB, entry userstore.DeviceEntry) error {
 
 func ListDevices(db *sql.DB) ([]userstore.DeviceEntry, error) {
 	rows, err := db.Query(
-		`SELECT profile_id, device_id, device_name, device_platform, last_seen_at
+		`SELECT profile_id, device_id, device_name, device_platform, client_version, client_build, last_seen_at
 		 FROM user_devices
 		 ORDER BY last_seen_at DESC, profile_id ASC, device_name ASC, device_id ASC`,
 	)
@@ -123,7 +132,7 @@ func ListDevices(db *sql.DB) ([]userstore.DeviceEntry, error) {
 	var entries []userstore.DeviceEntry
 	for rows.Next() {
 		var entry userstore.DeviceEntry
-		if err := rows.Scan(&entry.ProfileID, &entry.DeviceID, &entry.DeviceName, &entry.DevicePlatform, &entry.LastSeenAt); err != nil {
+		if err := rows.Scan(&entry.ProfileID, &entry.DeviceID, &entry.DeviceName, &entry.DevicePlatform, &entry.ClientVersion, &entry.ClientBuild, &entry.LastSeenAt); err != nil {
 			return nil, fmt.Errorf("scanning device: %w", err)
 		}
 		entries = append(entries, entry)

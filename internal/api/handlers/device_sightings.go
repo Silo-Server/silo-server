@@ -3,10 +3,12 @@ package handlers
 import (
 	"context"
 	"log/slog"
+	"net/http"
 	"strings"
 
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/cache"
+	"github.com/Silo-Server/silo-server/internal/clientmetadata"
 	"github.com/Silo-Server/silo-server/internal/logredact"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -35,18 +37,39 @@ func NewDeviceSightings() *DeviceSightings {
 	return &DeviceSightings{seen: cache.NewTTLCache[struct{}]()}
 }
 
-func sightingKey(profileID, deviceID string) string {
-	return profileID + "\x00" + deviceID
+type clientHeadersContextKey struct{}
+
+// WithClientHeaders attaches the request's headers, from which a sighting reads
+// the app version and build. The map is read when a sighting is recorded, after
+// the origin gate has edited what the client declared.
+func WithClientHeaders(ctx context.Context, h http.Header) context.Context {
+	return context.WithValue(ctx, clientHeadersContextKey{}, h)
+}
+
+// reportedApp returns the app version and build the request's client reported.
+// A build means nothing without its version, so it is empty when that is.
+func reportedApp(ctx context.Context) (version, build string) {
+	h, _ := ctx.Value(clientHeadersContextKey{}).(http.Header)
+	version = clientmetadata.Normalize(headerText(h.Get("X-Silo-Client-Version")), clientmetadata.Version)
+	if version == "" {
+		return "", ""
+	}
+	return version, clientmetadata.Normalize(headerText(h.Get("X-Silo-Client-Build")), clientmetadata.Build)
+}
+
+// sightingKey includes the app version and build, so a device is registered
+// again as soon as its app is updated.
+func sightingKey(profileID, deviceID, version, build string) string {
+	return strings.Join([]string{profileID, deviceID, version, build}, "\x00")
 }
 
 // due reports whether the device should be registered now. It marks the device
 // seen before returning true. The check and mark are not atomic, so every
 // concurrent request that observes a miss may perform an idempotent upsert.
-func (s *DeviceSightings) due(profileID, deviceID string) bool {
+func (s *DeviceSightings) due(key string) bool {
 	if s.seen == nil {
 		return true
 	}
-	key := sightingKey(profileID, deviceID)
 	if _, seen := s.seen.Get(key); seen {
 		return false
 	}
@@ -56,9 +79,9 @@ func (s *DeviceSightings) due(profileID, deviceID string) bool {
 
 // forget clears the throttle mark after a failed registration, so the next
 // request from the device retries instead of waiting out the window.
-func (s *DeviceSightings) forget(profileID, deviceID string) {
+func (s *DeviceSightings) forget(key string) {
 	if s.seen != nil {
-		s.seen.Invalidate(sightingKey(profileID, deviceID))
+		s.seen.Invalidate(key)
 	}
 }
 
@@ -96,12 +119,14 @@ func (s *DeviceSightings) record(
 	if claims := apimw.GetClaims(ctx); claims != nil && claims.ImpersonatorUserID != nil {
 		return
 	}
-	if !s.due(profileID, device.DeviceID) {
+	version, build := reportedApp(ctx)
+	key := sightingKey(profileID, device.DeviceID, version, build)
+	if !s.due(key) {
 		return
 	}
 	store, err := storeOf()
 	if err != nil {
-		s.forget(profileID, device.DeviceID)
+		s.forget(key)
 		slog.WarnContext(ctx, "failed to access user store to register device", "component", "api",
 			"profile_id", profileID, "device_id", device.DeviceID, "error", logredact.SanitizeText(err.Error()))
 		return
@@ -115,8 +140,10 @@ func (s *DeviceSightings) record(
 		DeviceID:       device.DeviceID,
 		DeviceName:     device.DeviceName,
 		DevicePlatform: device.DevicePlatform,
+		ClientVersion:  version,
+		ClientBuild:    build,
 	}); err != nil {
-		s.forget(profileID, device.DeviceID)
+		s.forget(key)
 		slog.WarnContext(ctx, "failed to register request device", "component", "api",
 			"profile_id", profileID, "device_id", device.DeviceID, "error", logredact.SanitizeText(err.Error()))
 	}

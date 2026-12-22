@@ -5,6 +5,7 @@ import { JellyfinSessionPill } from "@/components/JellyfinSessionPill";
 import { Badge } from "@/components/ui/badge";
 import { TableCell, TableRow } from "@/components/ui/table";
 import { useT, type Translate } from "@/i18n";
+import { formatClientVersion } from "@/lib/appVersion";
 import { formatRelativeTime } from "@/lib/date";
 import { formatDateTime as formatPreferredDateTime } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
@@ -103,7 +104,7 @@ export function HistoryTableRow({
       <TableCell>
         <div className="space-y-0.5">
           <div className="flex items-center gap-1.5 text-xs font-medium">
-            <span>{row.client_name ?? EM_DASH}</span>
+            <span>{formatClientVersion(row) || EM_DASH}</span>
             <JellyfinSessionPill session={row} />
           </div>
           {row.device_platform ? (
