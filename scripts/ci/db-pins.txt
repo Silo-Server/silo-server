@@ -31,6 +31,7 @@
 ./internal/blobgc TestCollectorRetriesSingleObjectAfterPartialDeleteDB
 ./internal/blobgc TestCollectorReleasesReferencedRowsBeyondItsLimitDB
 ./internal/blobgc TestCollectorPagesPastUnreferencedRowsDB
+./internal/blobgc TestCollectorDeletesWhenReleasingFailsDB
 ./internal/blobgc TestCollectorUsesOneConnectionDB
 ./internal/blobgc TestSweeperUsesOneConnectionDB
 ./internal/blobgc TestSweeperResumesAfterBoundedRunDB

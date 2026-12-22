@@ -67,26 +67,28 @@ func collectRetryDelay(attempts int) time.Duration {
 
 // Collect takes every due prefix that is still referenced off the queue, then
 // deletes due prefixes until none is due, limit have been handled, or ctx
-// ends. An error from the database or a namespace's liveness check stops it; a
-// storage failure only reschedules its prefix.
+// ends. An error from the database or a namespace's liveness check stops the
+// step it happens in; a storage failure only reschedules its prefix. Deletions
+// go ahead when the first step fails, since each checks its own prefix again.
 func (c *Collector) Collect(ctx context.Context, limit int) (CollectStats, error) {
 	var stats CollectStats
-	if err := c.releaseReferenced(ctx, &stats); err != nil {
-		return stats, err
-	}
+	releaseErr := c.releaseReferenced(ctx, &stats)
+	deleteErr := c.deleteDue(ctx, limit, &stats)
+	return stats, errors.Join(releaseErr, deleteErr)
+}
+
+// deleteDue handles due prefixes one at a time, at most limit of them.
+func (c *Collector) deleteDue(ctx context.Context, limit int, stats *CollectStats) error {
 	for range limit {
 		if err := ctx.Err(); err != nil {
-			return stats, err
+			return err
 		}
-		done, err := c.collectOne(ctx, &stats)
-		if err != nil {
-			return stats, err
-		}
-		if done {
-			break
+		done, err := c.collectOne(ctx, stats)
+		if err != nil || done {
+			return err
 		}
 	}
-	return stats, nil
+	return nil
 }
 
 // releaseBatchSize is how many due rows releaseReferenced checks at once.

@@ -3,6 +3,7 @@ package blobgc
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -339,5 +340,32 @@ func TestCollectorPagesPastUnreferencedRowsDB(t *testing.T) {
 	}
 	if rows := queueRows(t, pool); len(rows) != releaseBatchSize {
 		t.Fatalf("queue holds %d rows, want the %d nothing references", len(rows), releaseBatchSize)
+	}
+}
+
+// TestCollectorDeletesWhenReleasingFailsDB makes the liveness check fail for
+// one due row. Deleting an earlier one must not wait for that to be repaired.
+func TestCollectorDeletesWhenReleasingFailsDB(t *testing.T) {
+	pool := testPool(t)
+	store := newFakeStore()
+	removed, broken := testPrefix(1), testPrefix(2)
+	store.objects[removed+"0/w300.webp"] = time.Now()
+	queue(t, pool, removed, -time.Hour)
+	queue(t, pool, broken, -time.Minute)
+	errCheck := errors.New("check failed")
+	ns := testNamespace(nil)
+	ns.Live = func(_ context.Context, _ Querier, prefixes []string) (map[string]bool, error) {
+		if slices.Contains(prefixes, broken) {
+			return nil, errCheck
+		}
+		return nil, nil
+	}
+
+	stats, err := NewCollector(pool, store, ns).Collect(t.Context(), 5)
+	if !errors.Is(err, errCheck) || stats.Deleted != 1 {
+		t.Fatalf("collected %+v, %v; want one deletion and the failed check reported", stats, err)
+	}
+	if rows := queueRows(t, pool); len(rows) != 1 || !rows[broken].due {
+		t.Fatalf("queue holds %v, want only the row whose check failed, still due", rows)
 	}
 }
