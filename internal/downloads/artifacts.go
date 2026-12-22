@@ -615,6 +615,19 @@ func (m *ArtifactManager) triggerDrain() {
 	}
 }
 
+// HasWork reports whether RunOnce or Cleanup has anything to do: a preparation
+// or a waiting download to move along, a remote copy to delete, or periodic
+// storage maintenance, the most frequent of the timed sweeps.
+func (m *ArtifactManager) HasWork(ctx context.Context) (bool, error) {
+	m.mu.Lock()
+	due := m.lastStorageSweep.IsZero() || time.Since(m.lastStorageSweep) >= storageMaintenanceInterval
+	m.mu.Unlock()
+	if due {
+		return true, nil
+	}
+	return m.repo.HasQueuedWork(ctx)
+}
+
 // RunOnce repairs queue state and drains pending work before probing ready
 // remote artifacts. Network health checks therefore never block newly queued
 // downloads at startup; any artifacts requeued by the bounded probe pass are

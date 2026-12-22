@@ -13,6 +13,7 @@ import (
 )
 
 type fakeMetadataImageCacheRunner struct {
+	drainWork   bool
 	stats       metadata.ImageCacheRunStats
 	updates     []metadata.ImageCacheRunStats
 	err         error
@@ -32,6 +33,10 @@ func (f *fakeMetadataImageCacheRunner) run(claimLimit int, concurrency int, maxR
 		reportProgress(update)
 	}
 	return f.stats, f.err
+}
+
+func (f *fakeMetadataImageCacheRunner) HasDrainWork(context.Context) (bool, error) {
+	return f.drainWork, nil
 }
 
 func (f *fakeMetadataImageCacheRunner) DrainUntilIdle(_ context.Context, workerID string, claimLimit int, concurrency int, maxRuntime time.Duration, reportProgress metadata.ImageCacheRunProgressReporter) (metadata.ImageCacheRunStats, error) {

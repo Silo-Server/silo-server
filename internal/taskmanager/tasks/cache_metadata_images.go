@@ -120,6 +120,8 @@ func cacheMetadataImagesClaimLimit(workers int) int {
 }
 
 type MetadataImageCacheRunner interface {
+	// HasDrainWork reports whether DrainUntilIdle has anything to do.
+	HasDrainWork(ctx context.Context) (bool, error)
 	DrainUntilIdle(ctx context.Context, workerID string, claimLimit int, concurrency int, maxRuntime time.Duration, reportProgress metadata.ImageCacheRunProgressReporter) (metadata.ImageCacheRunStats, error)
 }
 
@@ -163,10 +165,10 @@ type CacheMetadataImagesTask struct {
 	runner       MetadataImageCacheRunner
 	ladderState  MetadataImageLadderBackfillState
 	ladderTarget int
-	// ladderScanInterval is this server's current wait between sweeps, zero
-	// for ladderBackfillScanInterval. Only Execute touches it, and the task
-	// manager never runs a task twice at once.
-	ladderScanInterval time.Duration
+	// ladderScanInterval is this server's current wait between sweeps in
+	// nanoseconds, zero for ladderBackfillScanInterval. The scheduler's
+	// ShouldRun reads it while a run an administrator started may change it.
+	ladderScanInterval atomic.Int64
 }
 
 // SetLadderBackfill arms the one-shot artwork ladder backfill. Without it the
@@ -234,6 +236,18 @@ func (t *BackfillMetadataImagesTask) ShouldRun(context.Context) (bool, error) {
 // 100 and restarting.
 const drainPhaseCeiling = 50.0
 
+// ShouldRun keeps an empty queue from recording a run every minute.
+func (t *CacheMetadataImagesTask) ShouldRun(ctx context.Context) (bool, error) {
+	if t.runner == nil {
+		return false, nil
+	}
+	if work, err := t.runner.HasDrainWork(ctx); work || err != nil {
+		return work, err
+	}
+	backfiller, err := t.dueLadderBackfill(ctx)
+	return backfiller != nil, err
+}
+
 func (t *CacheMetadataImagesTask) Execute(ctx context.Context, progress taskmanager.ProgressReporter) error {
 	if t.runner == nil {
 		progress.Report(100, "Metadata image cache is not configured")
@@ -261,22 +275,12 @@ func (t *CacheMetadataImagesTask) Execute(ctx context.Context, progress taskmana
 // nil when there is none: a runner without ladder support, no recorded state, or
 // the current ladder version already backfilled.
 func (t *CacheMetadataImagesTask) pendingLadderBackfill(ctx context.Context, progress taskmanager.ProgressReporter) MetadataImageLadderBackfillRunner {
-	backfiller, ok := t.runner.(MetadataImageLadderBackfillRunner)
-	if !ok || t.ladderState == nil || t.ladderTarget <= 0 {
-		return nil
-	}
-	state, err := t.ladderState.Get(ctx)
+	backfiller, err := t.dueLadderBackfill(ctx)
 	if err != nil {
 		progress.Report(0, fmt.Sprintf("Artwork ladder backfill state unavailable: %v", err))
 		return nil
 	}
-	if state.BackfilledVersion >= t.ladderTarget {
-		return nil
-	}
-	if state.LastAttemptAt.IsZero() {
-		// Never swept, or a finished ladder was reopened, which clears the time.
-		t.ladderScanInterval = 0
-	} else if time.Since(state.LastAttemptAt) < max(t.ladderScanInterval, ladderBackfillScanInterval) {
+	if backfiller == nil {
 		return nil
 	}
 	// Written before the pass, not after, so a crash mid-sweep still paces the
@@ -286,6 +290,28 @@ func (t *CacheMetadataImagesTask) pendingLadderBackfill(ctx context.Context, pro
 		return nil
 	}
 	return backfiller
+}
+
+// dueLadderBackfill returns the runner of a ladder pass that is due, or nil.
+func (t *CacheMetadataImagesTask) dueLadderBackfill(ctx context.Context) (MetadataImageLadderBackfillRunner, error) {
+	backfiller, ok := t.runner.(MetadataImageLadderBackfillRunner)
+	if !ok || t.ladderState == nil || t.ladderTarget <= 0 {
+		return nil, nil
+	}
+	state, err := t.ladderState.Get(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if state.BackfilledVersion >= t.ladderTarget {
+		return nil, nil
+	}
+	if state.LastAttemptAt.IsZero() {
+		// Never swept, or a finished ladder was reopened, which clears the time.
+		t.ladderScanInterval.Store(0)
+	} else if time.Since(state.LastAttemptAt) < max(time.Duration(t.ladderScanInterval.Load()), ladderBackfillScanInterval) {
+		return nil, nil
+	}
+	return backfiller, nil
 }
 
 // phaseProgress maps one phase's own 0-100 reporting onto a stretch of the
@@ -342,9 +368,10 @@ func (t *CacheMetadataImagesTask) runLadderBackfill(
 		},
 	)
 	if stats.LadderBlocked {
-		t.ladderScanInterval = min(max(t.ladderScanInterval, ladderBackfillScanInterval)*2, ladderBackfillMaxScanInterval)
+		wait := max(time.Duration(t.ladderScanInterval.Load()), ladderBackfillScanInterval) * 2
+		t.ladderScanInterval.Store(int64(min(wait, ladderBackfillMaxScanInterval)))
 	} else {
-		t.ladderScanInterval = 0
+		t.ladderScanInterval.Store(0)
 	}
 	if err != nil {
 		progress.Report(100, fmt.Sprintf("Artwork ladder backfill interrupted after %d images: %v", stats.Succeeded, err))

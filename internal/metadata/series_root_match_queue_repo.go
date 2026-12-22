@@ -420,19 +420,9 @@ func (r *SeriesRootMatchQueueRepository) SyncInScope(ctx context.Context, folder
 	return nil
 }
 
-func (r *SeriesRootMatchQueueRepository) Claim(ctx context.Context, limit int) ([]models.SeriesRootMatchJob, error) {
-	if err := r.requireConfigured(); err != nil {
-		return nil, err
-	}
-	if limit <= 0 {
-		limit = 500
-	}
-	leaseToken := uuid.NewString()
-
-	rows, err := r.pool.Query(ctx, `
-		WITH candidates AS (
-			SELECT q.media_folder_id, q.observed_root_path,
-				(q.rerun_requested OR q.lease_forced_rerun) AS rerun_requested
+// seriesRootQueueDue is the FROM and WHERE of the rows Claim takes. A due row
+// can stay behind that nothing may claim, such as one of a disabled library.
+const seriesRootQueueDue = `
 			FROM series_root_match_queue q
 			JOIN media_folders folders ON folders.id = q.media_folder_id
 			WHERE q.state = 'pending'
@@ -456,7 +446,31 @@ func (r *SeriesRootMatchQueueRepository) Claim(ctx context.Context, limit int) (
 					mf.content_id IS NULL OR mf.content_id = '' OR
 					lower(trim(COALESCE(mi.status, ''))) IN ('pending', 'unmatched', 'ambiguous')
 				  ))
-			  )
+			  )`
+
+// HasDue reports whether Claim could take a job.
+func (r *SeriesRootMatchQueueRepository) HasDue(ctx context.Context) (bool, error) {
+	var due bool
+	err := r.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1`+seriesRootQueueDue+`)`).Scan(&due)
+	if err != nil {
+		return false, fmt.Errorf("checking for due series_root_match_queue jobs: %w", err)
+	}
+	return due, nil
+}
+
+func (r *SeriesRootMatchQueueRepository) Claim(ctx context.Context, limit int) ([]models.SeriesRootMatchJob, error) {
+	if err := r.requireConfigured(); err != nil {
+		return nil, err
+	}
+	if limit <= 0 {
+		limit = 500
+	}
+	leaseToken := uuid.NewString()
+
+	rows, err := r.pool.Query(ctx, `
+		WITH candidates AS (
+			SELECT q.media_folder_id, q.observed_root_path,
+				(q.rerun_requested OR q.lease_forced_rerun) AS rerun_requested`+seriesRootQueueDue+`
 			ORDER BY q.available_at ASC, q.last_attempted_at ASC NULLS FIRST, q.media_folder_id ASC, q.observed_root_path ASC
 			LIMIT $1
 			FOR UPDATE SKIP LOCKED

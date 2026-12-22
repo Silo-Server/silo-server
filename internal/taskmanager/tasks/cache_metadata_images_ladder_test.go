@@ -79,9 +79,26 @@ func TestLadderBackfillRunsOnceAndRecordsTheVersion(t *testing.T) {
 	runner := &ladderRunner{complete: true}
 	runner.ladderStats = metadata.ImageCacheRunStats{Succeeded: 12}
 	state := &fakeLadderState{version: 1}
+	// Scheduled runs skip an empty queue, but not a pass that is due.
+	due := func() bool {
+		t.Helper()
+		task := NewCacheMetadataImagesTask(runner)
+		task.SetLadderBackfill(state, 2)
+		run, err := task.ShouldRun(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return run
+	}
+	if !due() {
+		t.Fatal("ShouldRun = false with an empty queue and a ladder pass due")
+	}
 
 	progress := runLadderTask(t, runner, state, 2)
 
+	if due() {
+		t.Fatal("ShouldRun = true with an empty queue and the pass recorded")
+	}
 	if runner.ladderCalls != 1 {
 		t.Fatalf("ladder runs = %d, want 1", runner.ladderCalls)
 	}
@@ -130,8 +147,16 @@ func TestLadderBackfillBacksOffWhileNothingCanBeQueued(t *testing.T) {
 			state.lastAttempt = time.Now().Add(-sinceLast)
 		}
 		before := runner.ladderCalls
+		// The queue is empty, so only a sweep that is due starts a scheduled run.
+		due, err := task.ShouldRun(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
 		if err := task.Execute(t.Context(), &recordingProgress{}); err != nil {
 			t.Fatal(err)
+		}
+		if ran := runner.ladderCalls > before; due != ran {
+			t.Fatalf("%v after the last sweep: ShouldRun = %v, but a run swept: %v", sinceLast, due, ran)
 		}
 		return runner.ladderCalls - before
 	}
