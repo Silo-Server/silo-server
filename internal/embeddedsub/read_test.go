@@ -13,6 +13,7 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+	"unsafe"
 
 	"github.com/Silo-Server/silo-server/internal/matroska"
 )
@@ -319,6 +320,11 @@ func TestCollectCuesBoundsEntries(t *testing.T) {
 	tracks := []Track{{Number: 2}}
 	if ok, err := collectCues(cues(10), tracks, 0, 1_000_000, nil); !ok || err != nil || tracks[0].Cues.Len() == 0 {
 		t.Fatalf("a few cues: %+v, %v", tracks, err)
+	}
+	// Packing holds memory beside the unpacked cues, so it needs budget too.
+	unpacked := newBudget(10 * int64(unsafe.Sizeof(Cue{})))
+	if ok, err := collectCues(cues(10), []Track{{Number: 2}}, 0, 1_000_000, unpacked); ok || !errors.Is(err, ErrTooLarge) {
+		t.Fatalf("packing past the budget: ok %v, err %v, want ErrTooLarge", ok, err)
 	}
 	tracks = []Track{{Number: 2}}
 	if ok, err := collectCues(cues(maxIndexCues+1), tracks, 0, 1_000_000, nil); ok || err != nil || tracks[0].Cues.Len() != 0 {

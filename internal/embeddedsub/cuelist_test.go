@@ -26,6 +26,12 @@ func filmCues(n int) []Cue {
 	return cues
 }
 
+// packCues packs cues without a budget.
+func packCues(cues []Cue) CueList {
+	l, _ := packCuesWithin(cues, nil)
+	return l
+}
+
 func TestCueListRoundTrip(t *testing.T) {
 	for name, cues := range map[string][]Cue{
 		"film": filmCues(1500),

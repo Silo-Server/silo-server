@@ -139,7 +139,7 @@ func readMatroskaIndex(r io.ReaderAt, size int64, head []byte) (*Index, error) {
 		parseFrameCounts(tags, frames)
 	}
 	if el.cues != nil {
-		cueBudget := newBudgetWithin(int64(maxIndexCues)*int64(unsafe.Sizeof(Cue{})), indexConstructionBytes)
+		cueBudget := newBudgetWithin(maxIndexCues*(int64(unsafe.Sizeof(Cue{}))+maxPackedCue), indexConstructionBytes)
 		defer cueBudget.release()
 		ok, err := collectCues(el.cues, idx.Tracks, layout.start, scale, cueBudget)
 		if err != nil {
@@ -646,7 +646,10 @@ func collectCues(cues []byte, tracks []Track, segStart, scale int64, b *budget) 
 		t := &tracks[i]
 		slices.SortFunc(lists[i], compareCues)
 		cues := slices.CompactFunc(lists[i], sameBlock)
-		t.Cues = packCues(cues)
+		var err error
+		if t.Cues, err = packCuesWithin(cues, b); err != nil {
+			return false, err
+		}
 		t.allCueDurations = len(cues) > 0
 		for _, c := range cues {
 			t.maxCueDuration = max(t.maxCueDuration, c.Duration)
@@ -654,6 +657,7 @@ func collectCues(cues []byte, tracks []Track, segStart, scale int64, b *budget) 
 				t.allCueDurations = false
 			}
 		}
+		lists[i] = nil // packed; the next track's packing needs the room
 	}
 	return true, nil
 }
