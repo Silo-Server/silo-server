@@ -111,7 +111,19 @@ func (a *AppKeySignIn) SignInWithSetupCode(ctx context.Context, in SetupCodeSign
 		return nil, ErrAppCodeInvalid
 	}
 	binding := KeyBinding{IdentityID: row.identityID, ProviderBound: row.providerBound}
-	expiry, err := a.service.keyProviderExpiry(ctx, *row.userID, binding)
+	// The phone continues the provider sign-in of the session that showed
+	// the code, as a TV continues the session that approved it: the
+	// provider's limits count from that session's provider_since, not from a
+	// later sign-in on another device. It only ever moves later, so this
+	// read can only make the phone's session shorter, never longer.
+	var since *time.Time
+	if binding.ProviderBound {
+		if err := a.pool.QueryRow(ctx, `SELECT provider_since FROM auth_sessions WHERE id = $1 AND user_id = $2`,
+			row.sessionID, *row.userID).Scan(&since); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return nil, fmt.Errorf("reading the issuing session's provider sign-in: %w", err)
+		}
+	}
+	expiry, err := a.service.keyProviderExpiryFrom(ctx, *row.userID, binding, since)
 	if err != nil {
 		return nil, codeRefusal(sessionIdentityGone(err))
 	}
@@ -154,6 +166,9 @@ func (a *AppKeySignIn) SignInWithSetupCode(ctx context.Context, in SetupCodeSign
 			IdentityID:    chain.identityID,
 			ProviderSince: chain.providerSince,
 			OpenedVia:     models.SessionOpenedSetupCode,
+		}
+		if since != nil {
+			session.ProviderSince = since
 		}
 		if err := a.service.sessions.createWithQuerier(ctx, tx, session); err != nil {
 			return fmt.Errorf("creating setup code session: %w", err)

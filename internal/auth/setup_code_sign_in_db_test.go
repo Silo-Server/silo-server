@@ -271,7 +271,14 @@ func TestSignInWithSetupCodeKeepsProviderBindingDB(t *testing.T) {
 	env := newSetupCodeEnv(t, "setupprovider")
 	t.Cleanup(saveSettings(t, env.pool, config.AuthLocalPasswordLoginSettingKey))
 	env.setSetting(t, config.AuthLocalPasswordLoginSettingKey, "false")
-	issued := env.issueSetupCode(t, env.loginSession(t, env.user, models.SessionOpenedProvider, &env.identityID))
+	issuing := env.loginSession(t, env.user, models.SessionOpenedProvider, &env.identityID)
+	// The issuing session signed in with the provider three days ago; the
+	// identity signed in again elsewhere since. The phone continues the
+	// issuing session's provider sign-in, as a TV continues its approver's.
+	issuedSince := time.Now().Add(-72 * time.Hour).Truncate(time.Second)
+	env.exec(t, `UPDATE auth_sessions SET provider_since = $2 WHERE id = $1`, issuing.SessionID, issuedSince)
+	env.exec(t, `UPDATE plugin_auth_identities SET last_authenticated_at = NOW() WHERE id = $1`, env.identityID)
+	issued := env.issueSetupCode(t, issuing)
 	pair, err := env.signInWithCode(t, issued.Code)
 	if err != nil {
 		t.Fatalf("sign in: %v", err)
@@ -282,6 +289,9 @@ func TestSignInWithSetupCodeKeepsProviderBindingDB(t *testing.T) {
 	}
 	if session.IdentityID == nil || *session.IdentityID != env.identityID || session.ProviderSince == nil {
 		t.Fatalf("session = %+v, want identity %d", session, env.identityID)
+	}
+	if !session.ProviderSince.Equal(issuedSince) {
+		t.Errorf("phone's provider_since = %v; want the issuing session's %v", session.ProviderSince, issuedSince)
 	}
 }
 
