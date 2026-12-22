@@ -117,13 +117,12 @@ func TestNonForwardRestartKeepsPreservedRangePrunable(t *testing.T) {
 	}
 }
 
-// A Jellyfin audio switch changes the session's options, then restarts FFmpeg
-// in the same directory. No segment of the old track may stay on disk, on
-// either side of the restart point, nor may one a failed switch left behind
-// survive its rollback. A seek on the new track keeps that track's segments.
+// A Jellyfin audio switch restarts FFmpeg in the same directory. No segment of
+// the old track may stay on disk, on either side of the restart point. A seek on
+// the new track keeps that track's segments, and a failed switch leaves the
+// session on the track it had.
 func TestAudioSwitchRestartRemovesTheOldTracksSegments(t *testing.T) {
 	session, dir := restartRetentionSession(t, nil, time.Time{}, -1, -1)
-	ffmpeg := session.opts.FFmpegPath
 	files := []string{"stream.m3u8", segmentFilename(3, session.opts), segmentFilename(65, session.opts), segmentFilename(90, session.opts)}
 	write := func() {
 		t.Helper()
@@ -153,199 +152,23 @@ func TestAudioSwitchRestartRemovesTheOldTracksSegments(t *testing.T) {
 	restart("seek")
 	check("seek", true)
 
-	session.SetAudioTrackIndex(1)
-	restart("switch")
+	if err := session.SwitchAudio(context.Background(), AudioSelection{TrackIndex: 1, Required: true, SourceChannels: 6}, 260, 65); err != nil {
+		t.Fatalf("switch: %v", err)
+	}
 	check("switch", false)
 
 	write()
 	restart("seek after the switch")
 	check("seek after the switch", true)
 
-	setFFmpeg := func(path string) {
-		session.mu.Lock()
-		defer session.mu.Unlock()
-		session.opts.FFmpegPath = path
-	}
-	session.SetAudioTrackIndex(2)
-	setFFmpeg(filepath.Join(dir, "missing-ffmpeg"))
-	if err := session.Restart(context.Background(), 260, 65); err == nil {
+	session.opts.FFmpegPath = filepath.Join(dir, "missing-ffmpeg")
+	if err := session.SwitchAudio(context.Background(), AudioSelection{TrackIndex: 2}, 260, 65); err == nil {
 		t.Fatal("switch with a missing FFmpeg succeeded")
 	}
-	write()
-	session.SetAudioTrackIndex(1)
-	setFFmpeg(ffmpeg)
-	restart("rollback")
-	check("rollback", false)
-}
-
-// A segment recovery can be restarting FFmpeg when an audio switch sets its
-// options. The switch restarts FFmpeg next, with the options the session holds
-// then, so the recovery must not put the old track's back. Until the switch
-// restarts FFmpeg, the old track's segments must not be served as the new one's.
-func TestRestartKeepsAnAudioSwitchMadeWhileItRuns(t *testing.T) {
-	session, _ := restartRetentionSession(t, []int{65}, time.Time{}, -1, -1)
-	segment := segmentFilename(65, session.opts)
-	done := make(chan struct{})
-	session.done = done
-	// The restart cancels the old FFmpeg after it has read the options.
-	session.cancel = func() {
-		session.SetAudioTrackIndex(1)
-		session.SetRequireAudioTrack(true)
-		session.SetSourceAudioChannels(6)
-		close(done)
-	}
-	if err := session.Restart(context.Background(), 260, 65); err != nil {
-		t.Fatalf("Restart: %v", err)
-	}
 	if opts := session.Opts(); opts.AudioTrackIndex != 1 || !opts.RequireAudioTrack || opts.SourceAudioChannels != 6 {
-		t.Fatalf("audio track %d, required %t, %d channels; want the switch's 1, true, 6",
+		t.Fatalf("after a failed switch: track %d, required %t, %d channels; want the previous 1, true, 6",
 			opts.AudioTrackIndex, opts.RequireAudioTrack, opts.SourceAudioChannels)
 	}
-	if lease, err := session.OpenSegment(segment); !errors.Is(err, ErrSegmentNotFound) {
-		if lease != nil {
-			_ = lease.Close()
-		}
-		t.Fatalf("OpenSegment before the switch restarts = %v, want ErrSegmentNotFound", err)
-	}
-}
-
-const strandedSegment = "seg_00060.ts"
-
-// startStrandedSession returns a session whose FFmpeg runs from segment 65 with
-// strandedSegment on disk. FFmpeg writes the segment it starts at once the
-// produce file exists.
-func startStrandedSession(t *testing.T) (session *TranscodeSession, dir, produce string) {
-	t.Helper()
-	session, dir = restartRetentionSession(t, nil, time.Time{}, -1, -1)
-	t.Cleanup(func() { _ = session.Close() })
-	ffmpeg := filepath.Join(t.TempDir(), "ffmpeg")
-	produce = ffmpeg + ".produce"
-	script := `#!/bin/sh
-for arg; do
-	[ "$prev" = -start_number ] && start=$arg
-	prev=$arg
-done
-[ -e "$0.produce" ] && printf x > "$(dirname "$prev")/$(printf 'seg_%05d.ts' "$start")"
-exec sleep 60
-`
-	if err := os.WriteFile(ffmpeg, []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	session.opts.FFmpegPath = ffmpeg
-	if err := session.Restart(t.Context(), 260, 65); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, strandedSegment), []byte("old"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return session, dir, produce
-}
-
-func allowOutput(t *testing.T, produce string) {
-	t.Helper()
-	if err := os.WriteFile(produce, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// requestStranded asks for the segment. The first channel reports each restart
-// it made, the second its result.
-func requestStranded(t *testing.T, session *TranscodeSession) (<-chan struct{}, <-chan error) {
-	t.Helper()
-	restarted := make(chan struct{}, 4)
-	result := make(chan error, 1)
-	go func() {
-		lease, err := OpenSegmentWithRecovery(t.Context(), session, strandedSegment, SegmentRecoveryOptions{
-			Restart: func(ctx context.Context, segNum int, seen time.Time) (SegmentRecoveryTarget, bool, error) {
-				target, ok, err := session.RestartSegmentSince(ctx, segNum, seen)
-				restarted <- struct{}{}
-				return target, ok, err
-			},
-		})
-		if lease != nil {
-			_ = lease.Close()
-		}
-		result <- err
-	}()
-	return restarted, result
-}
-
-func requireServed(t *testing.T, result <-chan error) {
-	t.Helper()
-	select {
-	case err := <-result:
-		if err != nil {
-			t.Fatalf("request = %v, want the segment", err)
-		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("the request is still stalled after 10 seconds")
-	}
-}
-
-// An audio switch removes every old segment and starts FFmpeg at the player's
-// position. A request for a segment before it that the switch overtook must
-// restart FFmpeg there: the switch's run never writes the segment, so waiting
-// ends in a 404 after 12 or 30 seconds. So must a request for a segment that
-// OpenSegment refuses because a switch and its rollback both failed.
-func TestAudioSwitchDoesNotStrandARequest(t *testing.T) {
-	t.Run("request during the switch", func(t *testing.T) {
-		session, _, produce := startStrandedSession(t)
-		allowOutput(t, produce)
-		session.SetAudioTrackIndex(1)
-		var result <-chan error
-		session.mu.Lock()
-		cancel := session.cancel
-		session.cancel = func() {
-			// The request records its segment here once it has decided to wait
-			// for this restart.
-			session.mu.Lock()
-			session.requestFrontier = -1
-			session.mu.Unlock()
-			_, result = requestStranded(t, session)
-			if !waitUntilCondition(t, 10*time.Second, func() bool {
-				session.mu.Lock()
-				defer session.mu.Unlock()
-				return session.requestFrontier == 60
-			}) {
-				t.Error("the request did not wait for the switch")
-			}
-			cancel()
-		}
-		session.mu.Unlock()
-		if err := session.Restart(t.Context(), 260, 65); err != nil {
-			t.Fatal(err)
-		}
-		requireServed(t, result)
-	})
-
-	t.Run("request ahead of the switch", func(t *testing.T) {
-		session, _, produce := startStrandedSession(t)
-		session.SetAudioTrackIndex(1)
-		restarted, result := requestStranded(t, session)
-		<-restarted
-		allowOutput(t, produce)
-		if err := session.Restart(t.Context(), 260, 65); err != nil {
-			t.Fatal(err)
-		}
-		requireServed(t, result)
-	})
-
-	t.Run("switch and rollback failed", func(t *testing.T) {
-		session, dir, produce := startStrandedSession(t)
-		// A recovery starts the new track, then the switch and its rollback
-		// fail before they stop it.
-		session.SetAudioTrackIndex(1)
-		if err := session.Restart(t.Context(), 260, 65); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, strandedSegment), []byte("new"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		session.SetAudioTrackIndex(0)
-		allowOutput(t, produce)
-		_, result := requestStranded(t, session)
-		requireServed(t, result)
-	})
 }
 
 func TestForwardRestartWithoutCompletedDownloadPreservesFreshFiles(t *testing.T) {

@@ -52,6 +52,22 @@ func OpenSegmentWithRecovery(
 	segmentName string,
 	opts SegmentRecoveryOptions,
 ) (*SegmentLease, error) {
+	for {
+		lease, err := openSegmentWithRecovery(ctx, session, segmentName, opts)
+		if !errors.Is(err, errAudioSwitched) {
+			return lease, err
+		}
+	}
+}
+
+// openSegmentWithRecovery is one decision of OpenSegmentWithRecovery. It
+// returns errAudioSwitched when an audio switch overtook it.
+func openSegmentWithRecovery(
+	ctx context.Context,
+	session *TranscodeSession,
+	segmentName string,
+	opts SegmentRecoveryOptions,
+) (*SegmentLease, error) {
 	parseName := opts.SegmentNumberName
 	if parseName == "" {
 		parseName = segmentName
@@ -119,10 +135,7 @@ func OpenSegmentWithRecovery(
 	// range), either restart at the exact manifest-derived timeline position or
 	// return ErrSegmentNotFound for copy-mode segments outside the current
 	// manifest window.
-	// An audio switch that skipped the segment while this request waited leaves
-	// it to a restart too.
-	restart := decision.RestartOnTimeout || errors.Is(err, errSegmentRemovedByAudioSwitch)
-	if !restart || opts.Restart == nil {
+	if !decision.RestartOnTimeout || opts.Restart == nil {
 		return nil, err
 	}
 
@@ -153,13 +166,6 @@ func OpenSegmentWithRecovery(
 
 	// Throttler + exit monitor re-arm via the session's restart hook.
 	lease, err = session.WaitForOpenSegmentContext(ctx, segmentName, postRestartSegmentWaitTimeout)
-	if errors.Is(err, errSegmentRemovedByAudioSwitch) {
-		// The switch waited behind this request's restart, then replaced it.
-		if _, _, restartErr = opts.Restart(ctx, segNum, decision.Progress.GenerationStartedAt); restartErr != nil {
-			return nil, restartErr
-		}
-		lease, err = session.WaitForOpenSegmentContext(ctx, segmentName, postRestartSegmentWaitTimeout)
-	}
 	if errors.Is(err, ErrSegmentNotFound) && session.pastEndOfStream(segNum) {
 		// The restart started past the media's end, read nothing and
 		// finished: a seek into the playlist's tail before any FFmpeg of the
