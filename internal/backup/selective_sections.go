@@ -49,13 +49,9 @@ type sectionPlan struct {
 	local   *sections.PageSection
 }
 
-// sectionConfigIncludeKeys are the configuration keys naming the libraries a
-// row shows, which a library choice replaces, and sectionConfigLibraryKeys the
-// others naming a library.
-var (
-	sectionConfigIncludeKeys = []string{"library_ids", "filter_library_ids", "filter_library_id"}
-	sectionConfigLibraryKeys = []string{"generated_library_id", "library_id"}
-)
+// sectionConfigLibraryKeys are the configuration keys naming a library beside
+// catalog.LibraryIncludeKeys.
+var sectionConfigLibraryKeys = []string{"generated_library_id", "library_id"}
 
 // sectionConfigLibraries lists the library ids a configuration shows. The
 // libraries a library choice leaves out, and the ones in keys it replaces,
@@ -74,7 +70,7 @@ func sectionConfigLibraries(config json.RawMessage) []int {
 	choice, _ := catalog.ParseLibraryChoice(config)
 	keys := sectionConfigLibraryKeys
 	if choice == nil {
-		keys = append(slices.Clone(sectionConfigIncludeKeys), keys...)
+		keys = append(slices.Clone(catalog.LibraryIncludeKeys), keys...)
 	}
 	for _, key := range keys {
 		switch v := doc[key].(type) {

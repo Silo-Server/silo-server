@@ -315,17 +315,8 @@ func (h *SectionHandler) deleteUnreferencedSectionManagedCollection(ctx context.
 	if collectionID == "" || h.CollectionRepo == nil {
 		return
 	}
-	if h.StoreProvider != nil {
-		if h.UserRepo == nil {
-			return
-		}
-		kept, err := sections.ProfilesKeepCollection(ctx, h.UserRepo, h.StoreProvider, collectionID)
-		if err != nil {
-			slog.WarnContext(ctx, "keeping a section-managed collection whose use is unknown", "component", "api", "collection_id", collectionID, "error", err)
-		}
-		if kept || err != nil {
-			return
-		}
+	if h.StoreProvider != nil && h.profilesMayNeedCollection(ctx, collectionID) {
+		return
 	}
 	deleted, err := h.CollectionRepo.DeleteSectionManagedIfUnreferenced(ctx, collectionID)
 	if err != nil {
@@ -337,6 +328,27 @@ func (h *SectionHandler) deleteUnreferencedSectionManagedCollection(ctx context.
 	if deleted && h.SortPreferenceCleaner != nil {
 		h.SortPreferenceCleaner.DeleteForCollection(ctx, userstore.CollectionKindLibrary, collectionID)
 	}
+}
+
+// profilesMayNeedCollection reports whether a section-managed collection must
+// stay for a profile. Asking what profiles keep reads every account, so it asks
+// only about a collection the server would delete.
+func (h *SectionHandler) profilesMayNeedCollection(ctx context.Context, collectionID string) bool {
+	if h.UserRepo == nil {
+		return true
+	}
+	collection, err := h.CollectionRepo.GetByID(ctx, collectionID)
+	if errors.Is(err, catalog.ErrLibraryCollectionNotFound) || (err == nil && collection.ManagementMode != collectionManagementModeSection) {
+		return false // nothing to delete
+	}
+	kept := false
+	if err == nil {
+		kept, err = sections.ProfilesKeepCollection(ctx, h.UserRepo, h.StoreProvider, collectionID)
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "keeping a section-managed collection whose use is unknown", "component", "api", "collection_id", collectionID, "error", err)
+	}
+	return kept || err != nil
 }
 
 // --- Batch section endpoints ---

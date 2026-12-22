@@ -13,6 +13,12 @@ import (
 // LibraryChoice.
 const LibraryChoiceKey = "library_choice"
 
+const sectionLibraryIDsKey = "library_ids"
+
+// LibraryIncludeKeys are the older section config keys naming the libraries a
+// row shows, which a LibraryChoice replaces.
+var LibraryIncludeKeys = []string{sectionLibraryIDsKey, "filter_library_ids", "filter_library_id"}
+
 // The modes of a LibraryChoice.
 const (
 	LibraryChoiceAll    = "all"
