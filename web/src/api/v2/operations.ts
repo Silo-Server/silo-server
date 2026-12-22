@@ -1074,6 +1074,7 @@ export const v2Operations = {
   "POST /api/v2/notifications/plugin-destinations": "createNotificationPluginDestination",
   "POST /api/v2/notifications/plugin-destinations/{id}/test": "testNotificationPluginDestination",
   "POST /api/v2/notifications/push/devices": "registerPushDevice",
+  "POST /api/v2/notifications/push/devices/{device_id}/reset": "resetPushDeviceInstallation",
   "POST /api/v2/notifications/push/devices/{device_id}/retire": "retirePushDevice",
   "POST /api/v2/notifications/read": "markSelectedNotificationsRead",
   "POST /api/v2/notifications/read-all": "markNotificationsRead",

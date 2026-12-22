@@ -5473,6 +5473,13 @@
               "users"
             ],
             "type": "string"
+          },
+          "settings": {
+            "description": "The settings a settings page restored, cleared or left out, by key, with what the restore did with each; message and notes summarize them in English. A setting known to be unchanged is not listed. Absent when there are none, when the item failed or was left out as changed_since_preview, and in reports written before the field existed",
+            "items": {
+              "$ref": "#/components/schemas/AdminBackupRestoreReportSetting"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -5561,6 +5568,31 @@
           "outcome",
           "notes",
           "data"
+        ],
+        "type": "object"
+      },
+      "AdminBackupRestoreReportSetting": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "status": {
+            "description": "restored: the setting has the backup's value; cleared: a service secret cleared, or its switch turned off, because the service's address changed and the backup is missing a secret this server can read for it; any other status: left out, as in the preview",
+            "enum": [
+              "restored",
+              "cleared",
+              "needs_another_key",
+              "kept_stricter",
+              "unverified_backup",
+              "managed_by_environment"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "status"
         ],
         "type": "object"
       },
@@ -9576,6 +9608,10 @@
           "available": {
             "type": "boolean"
           },
+          "client_version": {
+            "description": "Devices here and in listAdminUserDevices carry client_version and client_build",
+            "type": "boolean"
+          },
           "revision": {
             "description": "Opaque revision of this document",
             "type": "string"
@@ -9741,6 +9777,14 @@
       "AdminDeviceDetail": {
         "additionalProperties": false,
         "properties": {
+          "client_build": {
+            "description": "Build of that version the device last reported, an opaque identifier; absent when unknown",
+            "type": "string"
+          },
+          "client_version": {
+            "description": "App version the device last reported; absent when it reported none",
+            "type": "string"
+          },
           "connections": {
             "items": {
               "$ref": "#/components/schemas/AdminDeviceConnection"
@@ -9820,6 +9864,14 @@
       "AdminDeviceMetadata": {
         "additionalProperties": false,
         "properties": {
+          "client_build": {
+            "description": "Build of that version the device last reported, an opaque identifier; absent when unknown",
+            "type": "string"
+          },
+          "client_version": {
+            "description": "App version the device last reported; absent when it reported none",
+            "type": "string"
+          },
           "device_id": {
             "type": "string"
           },
@@ -14651,6 +14703,10 @@
             "description": "Activity carries per-bucket active accounts and profiles and end_reasons; Titles carries least_finished; Devices carries client_versions, protocol_buckets, subtitles and audio; People carries top_profiles",
             "type": "boolean"
           },
+          "client_build": {
+            "description": "Devices' client_versions and the Problems reads' sessions and refusals carry client_build, and the latter two client_version",
+            "type": "boolean"
+          },
           "library": {
             "description": "The Library read (getAdminInsightsLibrary) is served",
             "type": "boolean"
@@ -14797,6 +14853,10 @@
       "AdminInsightsClientVersionRow": {
         "additionalProperties": false,
         "properties": {
+          "client_build": {
+            "description": "Build of that version the client reported, an opaque identifier; each build is its own row. Absent when unknown, which includes sessions recorded before builds were kept",
+            "type": "string"
+          },
           "client_name": {
             "type": "string"
           },
@@ -14926,7 +14986,7 @@
             "type": "string"
           },
           "client_versions": {
-            "description": "Up to 50 reported client versions with the most sessions; sessions without a version are left out",
+            "description": "Up to 100 reported client versions, one row per build, with the most sessions; sessions without a version are left out",
             "items": {
               "$ref": "#/components/schemas/AdminInsightsClientVersionRow"
             },
@@ -15899,7 +15959,15 @@
       "AdminInsightsProblemRefusal": {
         "additionalProperties": false,
         "properties": {
+          "client_build": {
+            "description": "Build of that version, an opaque identifier; absent when unknown",
+            "type": "string"
+          },
           "client_name": {
+            "type": "string"
+          },
+          "client_version": {
+            "description": "App version the client reported on the latest of these refusals; absent when unknown",
             "type": "string"
           },
           "count": {
@@ -15993,7 +16061,15 @@
             },
             "type": "array"
           },
+          "client_build": {
+            "description": "Build of that version the client reported, an opaque identifier; absent when unknown",
+            "type": "string"
+          },
           "client_name": {
+            "type": "string"
+          },
+          "client_version": {
+            "description": "App version the client reported; absent when unknown",
             "type": "string"
           },
           "device_model": {
@@ -18054,6 +18130,10 @@
           "audio_track_index": {
             "format": "int64",
             "type": "integer"
+          },
+          "client_build": {
+            "description": "Build of that version the client reported, an opaque identifier",
+            "type": "string"
           },
           "client_name": {
             "type": "string"
@@ -22625,6 +22705,10 @@
           "available": {
             "type": "boolean"
           },
+          "client_build": {
+            "description": "Entries carry client_build",
+            "type": "boolean"
+          },
           "client_identity": {
             "description": "Entries carry client_name and client_version",
             "type": "boolean"
@@ -22758,6 +22842,10 @@
               "string",
               "null"
             ]
+          },
+          "client_build": {
+            "description": "Build of that app version the client reported (Android versionCode or build number, Apple CFBundleVersion), an opaque identifier. Absent when unknown and on rows recorded before it was kept",
+            "type": "string"
           },
           "client_ip": {
             "description": "Viewer's last address on the playback session; null when none was recorded. Rows recorded by older servers may hold the address of the request that ended the attempt",
@@ -33707,6 +33795,14 @@
       "AdminUserDevice": {
         "additionalProperties": false,
         "properties": {
+          "client_build": {
+            "description": "Build of that version the device last reported, an opaque identifier; absent when unknown",
+            "type": "string"
+          },
+          "client_version": {
+            "description": "App version the device last reported; absent when it reported none",
+            "type": "string"
+          },
           "device_id": {
             "type": "string"
           },
@@ -34719,6 +34815,10 @@
             "description": "A registration applied at a new generation records the calling login session, and push to it stops when that session ends. A replay of the current generation records nothing, so an older registration binds only at a newer generation.",
             "type": "boolean"
           },
+          "installation_reset_available": {
+            "description": "resetPushDeviceInstallation is served: after a push_installation_key_mismatch refusal the app can reset its own installation and register again. Absent means false.",
+            "type": "boolean"
+          },
           "platforms": {
             "items": {
               "type": "string"
@@ -34797,6 +34897,19 @@
           "registration_id",
           "server_device_id",
           "push_mode"
+        ],
+        "type": "object"
+      },
+      "AndroidPushResetReceipt": {
+        "additionalProperties": false,
+        "properties": {
+          "reset": {
+            "description": "True when the server cleared the installation's binding and its Android push registrations, or replaced the key of an earlier reset that no registration has followed. False when there was nothing to clear: no ordered record for this device_id, or one already bound to, or reset with, the sent key, whose generation order still applies. After a cleared or absent record, the next registration with that key binds at any positive generation, unless a retirement reached the cleared record first and fenced older generations.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "reset"
         ],
         "type": "object"
       },
@@ -252802,7 +252915,8 @@
         ],
         "x-silo-capability-for": [
           "registerPushDevice",
-          "unregisterPushDevice"
+          "unregisterPushDevice",
+          "resetPushDeviceInstallation"
         ],
         "x-silo-class": "profile_scoped",
         "x-silo-conditional": true,
@@ -252986,6 +253100,180 @@
           }
         ],
         "summary": "Apply an ordered removal for the installation's current account/profile. Tombstones prevent stale registration replay.",
+        "tags": [
+          "notifications"
+        ],
+        "x-silo-class": "profile_scoped",
+        "x-silo-demo-restricted": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "refused",
+            "reason": "reaches the person's other devices"
+          }
+        },
+        "x-silo-retry-safety": "domain_identity",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/notifications/push/devices/{device_id}/reset": {
+      "post": {
+        "description": "A login session opened by another app the person allowed (its app key was enrolled through a grant) is refused with 403 permission_denied before anything is read or written: a registration is bound only to the account and device id until it has an ordered record, and a reset needs no installation key, so the session could remove or take over another device's. A session the person's own app key opened, and one opened by device sign-in, are not refused.",
+        "operationId": "resetPushDeviceInstallation",
+        "parameters": [
+          {
+            "description": "The household profile acting for this request; it must belong to the authenticated account.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The caller's current installation key, the one its next registration will send. An installation already bound to it is left alone, so a retried reset cannot undo the registration that followed it.",
+            "in": "header",
+            "name": "X-Push-Installation-Key",
+            "required": true,
+            "schema": {
+              "description": "The caller's current installation key, the one its next registration will send. An installation already bound to it is left alone, so a retried reset cannot undo the registration that followed it.",
+              "maxLength": 43,
+              "minLength": 43,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AndroidPushResetReceipt"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Clear this account's Android installation for a device_id so an app that lost its installation key, as after a reinstall or cleared storage, can register again from any generation.",
         "tags": [
           "notifications"
         ],

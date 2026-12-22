@@ -480,6 +480,11 @@ func (s *interestTrackingStore) WriteSequencedPlaybackProgress(
 	return written, completed, err
 }
 
+// OrdersPlaybackSamples answers for the wrapped store, which does the write.
+func (s *interestTrackingStore) OrdersPlaybackSamples() bool {
+	return userstore.OrdersPlaybackSamples(s.UserStore)
+}
+
 var _ userstore.PlaybackStopWriter = (*interestTrackingStore)(nil)
 
 func (s *interestTrackingStore) CommitPlaybackStop(ctx context.Context, stop userstore.PlaybackStopWrite) ([]userstore.WatchHistoryEntry, bool, error) {

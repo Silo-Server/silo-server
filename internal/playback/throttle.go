@@ -12,8 +12,18 @@ import (
 )
 
 const (
-	// throttleCheckInterval is how often the throttler checks the gap.
-	throttleCheckInterval = 5 * time.Second
+	// throttleCheckInterval is how often the throttler checks the gap while
+	// FFmpeg runs. A GPU encode covers half a minute of media in a second and a
+	// copy several minutes, so a slower check lets FFmpeg run far past the
+	// threshold and fills the disk with segments nobody may watch.
+	throttleCheckInterval = 250 * time.Millisecond
+	// pausedCheckInterval is how often it checks a held FFmpeg, whose gap
+	// closes only as fast as the client plays.
+	pausedCheckInterval = 5 * time.Second
+	// resumeMarginDivisor sets how far the gap closes before a held FFmpeg runs
+	// again: a tenth of the threshold. Without the margin, every segment the
+	// client plays would wake the encoder for a moment's work.
+	resumeMarginDivisor = 10
 
 	// minThresholdSeconds is the minimum allowed throttle threshold.
 	minThresholdSeconds = 60
@@ -148,20 +158,31 @@ func (t *TranscodeThrottler) Stop() {
 }
 
 func (t *TranscodeThrottler) run() {
-	ticker := time.NewTicker(throttleCheckInterval)
-	defer ticker.Stop()
+	timer := time.NewTimer(throttleCheckInterval)
+	defer timer.Stop()
 
 	for {
 		select {
 		case <-t.stopCh:
 			return
-		case <-ticker.C:
+		case <-timer.C:
 			if !t.session.IsRunning() {
 				return
 			}
 			t.CheckOnce()
+			timer.Reset(t.checkInterval())
 		}
 	}
+}
+
+// checkInterval returns how long to wait before the next check.
+func (t *TranscodeThrottler) checkInterval() time.Duration {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.paused {
+		return pausedCheckInterval
+	}
+	return throttleCheckInterval
 }
 
 // CheckOnce performs a single throttle check. Exported for testing.
@@ -208,7 +229,7 @@ func (t *TranscodeThrottler) CheckOnce() {
 		log.Printf("playback: throttler pausing ffmpeg (gap=%.0fs, threshold=%ds)", gap, t.thresholdSeconds)
 		t.sendPause()
 		t.paused = true
-	} else if gap < threshold && t.paused {
+	} else if gap < threshold-threshold/resumeMarginDivisor && t.paused {
 		log.Printf("playback: throttler resuming ffmpeg (gap=%.0fs, threshold=%ds)", gap, t.thresholdSeconds)
 		t.sendResume()
 		t.paused = false
