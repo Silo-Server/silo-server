@@ -141,6 +141,19 @@ func TestRecommendationSectionsFillFromTheWholePoolPostgres(t *testing.T) {
 		}
 	}
 
+	// A Home row narrowed to the second library holds one of the main row's
+	// picks, so the profile's other rows top it up.
+	reader.pool, reader.fill = scored[:41], scored
+	row := ResolvedSection{ID: "recs", SectionType: SectionRecommendedForYou, Title: "Recommended", ItemLimit: 20, LibraryScope: libraries[1:]}
+	narrowed, err := fetcher.FetchOne(ctx, row, nil, nil, 7, "p1", catalog.AccessFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := contentIDs(narrowed.Items); !slices.Equal(got, secondLibrary) {
+		t.Fatalf("narrowed Home row = %v, want the second library's picks %v", got, secondLibrary)
+	}
+	reader.pool = scored
+
 	// Because You Watched picks its anchor within the section's scope.
 	reader.scopes = nil
 	fetch(SectionBecauseYouWatched, 20, &libraries[1])

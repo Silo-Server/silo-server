@@ -40,7 +40,7 @@ func (f *Fetcher) fetchRecommendationRowWithTitle(ctx context.Context, section R
 	if err != nil {
 		return SectionWithItems{}, err
 	}
-	if section.SectionType == SectionRecommendedForYou && libraryID != nil && !row.Global() &&
+	if section.SectionType == SectionRecommendedForYou && (libraryID != nil || section.LibraryScope != nil) && !row.Global() &&
 		len(items) < recommendationSectionLimit(section.ItemLimit) {
 		if items, err = f.fillForYouSection(ctx, items, row, libraryID, libraryIDs, userID, profileID, filter, reader); err != nil {
 			return SectionWithItems{}, err
@@ -57,13 +57,12 @@ func (f *Fetcher) fetchRecommendationRowWithTitle(ctx context.Context, section R
 	return result, nil
 }
 
-// fillForYouSection follows a library's For You items, the main row's titles
-// in the library, with the library's titles from the profile's other
-// personal rows (see Reader.SectionForYouFill). The main row is ranked for
-// everything the profile can see, so a library with a small share of the
-// catalog can hold few of its titles. A row every profile is offered, such
-// as a new profile's Popular row, is not filled: the section is titled after
-// it.
+// fillForYouSection follows the For You items of a library, or of a Home row
+// with a LibraryScope, with titles there from the profile's other personal
+// rows (see Reader.SectionForYouFill). The main row is ranked for everything
+// the profile can see, so a library with a small share of the catalog can hold
+// few of its titles. A row every profile is offered, such as a new profile's
+// Popular row, is not filled: the section is titled after it.
 func (f *Fetcher) fillForYouSection(ctx context.Context, items []*models.MediaItem, row *recommendations.ForYouRow, libraryID *int, libraryIDs []int, userID int, profileID string, filter catalog.AccessFilter, reader recommendationReader) ([]*models.MediaItem, error) {
 	fill, err := reader.SectionForYouFill(ctx, userID, profileID, filter)
 	if err != nil {
