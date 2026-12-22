@@ -28,6 +28,8 @@ export interface SettingsSidebarProps {
   title: string;
   backTo: string;
   backLabel: string;
+  /** Placed at the end of the back link's row, e.g. the server activity button. */
+  backAction?: ReactNode;
   /** Groups to list, already narrowed by `search`. */
   groups: readonly SettingsSidebarGroup[];
   activeId: string | null;
@@ -55,6 +57,7 @@ export function SettingsSidebar({
   title,
   backTo,
   backLabel,
+  backAction,
   groups,
   activeId,
   search,
@@ -77,14 +80,20 @@ export function SettingsSidebar({
       )}
     >
       <div className="space-y-4 px-3 pt-6 pb-4">
-        <ViewTransitionLink
-          to={backTo}
-          up
-          className="text-muted-foreground hover:text-foreground hover:bg-accent/70 focus-visible:ring-ring/60 flex w-fit items-center gap-2 rounded-lg px-2 py-1.5 text-[0.8125rem] font-medium transition-colors focus-visible:ring-[3px] focus-visible:outline-none"
-        >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          {backLabel}
-        </ViewTransitionLink>
+        <div className="flex items-center justify-between gap-2">
+          <ViewTransitionLink
+            to={backTo}
+            up
+            className="text-muted-foreground hover:text-foreground hover:bg-accent/70 focus-visible:ring-ring/60 flex w-fit min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-[0.8125rem] font-medium transition-colors focus-visible:ring-[3px] focus-visible:outline-none"
+          >
+            <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="truncate">{backLabel}</span>
+          </ViewTransitionLink>
+          {/* A 36px button in a shorter row: the negative margin keeps the
+              row's height, and a long translated label is cut short rather
+              than wrapped, so the title doesn't move when the action appears. */}
+          {backAction ? <div className="-my-1 shrink-0">{backAction}</div> : null}
+        </div>
         <p className="px-2 text-[1.375rem] leading-tight font-extrabold tracking-[-0.03em]">
           {title}
         </p>

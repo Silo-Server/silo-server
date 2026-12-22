@@ -148,8 +148,15 @@ func TestSharedSessionsExcludeOnlyExclusiveHolders(t *testing.T) {
 	if err := second.conn.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&pid); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `SELECT pg_terminate_backend($1)`, pid); err != nil {
+	// Without a timeout, pg_terminate_backend only signals the backend, so
+	// pg_locks can still list its lock. With one it waits for the backend to
+	// exit (PostgreSQL 14 and later) and reports whether it did.
+	var ended bool
+	if err := pool.QueryRow(ctx, `SELECT pg_terminate_backend($1, 10000)`, pid).Scan(&ended); err != nil {
 		t.Fatal(err)
+	}
+	if !ended {
+		t.Fatal("the second holder's backend did not exit within 10 s")
 	}
 	if second.Held(ctx) {
 		t.Fatal("Held = true after the session died")
