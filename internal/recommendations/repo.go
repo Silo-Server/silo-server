@@ -80,22 +80,57 @@ watched_activity AS (
 
 // recentCompletedItemIDsQuery lists a profile's most recently completed
 // titles that are still in the catalog and of the media types bound at $4
-// (recommendableMediaTypes). Progress outlives a deleted item, and an episode
+// (recommendableMediaTypes), as found in its latest $5 completions, or in all
+// of them when $5 is NULL. Progress outlives a deleted item, and an episode
 // of a deleted series no longer rolls up to it, so a dead ID would otherwise
-// take an anchor's place; a finished book is passed over the same way.
-var recentCompletedItemIDsQuery = fmt.Sprintf(`
-	WITH %s
-	SELECT item_id
-	FROM   watched_activity
-	WHERE  user_id = $1 AND profile_id = $2 AND completed = true
-	  AND  EXISTS (
-		SELECT 1 FROM media_items mi
-		WHERE  mi.content_id = watched_activity.item_id AND mi.type = ANY($4)
-	  )
-	GROUP  BY item_id
-	ORDER  BY MAX(updated_at) DESC, item_id ASC
-	LIMIT  $3
-`, watchedActivityCTE)
+// take an anchor's place. Finished books are of no such type and not read.
+//
+// Each row also tells whether these were all the completions, and whether the
+// title was completed after the oldest of them, which fixes its place whatever
+// the older ones hold. A profile with no such title gets one row without one.
+const recentCompletedItemIDsQuery = `
+	WITH recent AS MATERIALIZED (
+		SELECT media_item_id, updated_at
+		FROM   user_watch_progress
+		WHERE  user_id = $1 AND profile_id = $2 AND completed = true
+		ORDER  BY updated_at DESC, media_item_id DESC
+		LIMIT  $5
+	), titles AS (
+		SELECT COALESCE(e.series_id, recent.media_item_id) AS item_id,
+		       MAX(recent.updated_at) AS completed_at
+		FROM   recent
+		LEFT JOIN episodes e ON e.content_id = recent.media_item_id
+		WHERE  NOT EXISTS (
+			SELECT 1
+			FROM   user_history_hidden_items hhi
+			WHERE  hhi.user_id = $1
+			  AND  hhi.profile_id = $2
+			  AND  hhi.media_item_id = recent.media_item_id
+			  AND  recent.updated_at <= hhi.hidden_before
+		)
+		GROUP  BY 1
+	)
+	SELECT latest.item_id,
+	       COALESCE(span.completions < $5, true),
+	       COALESCE(latest.completed_at > span.oldest, false)
+	FROM   (SELECT COUNT(*) AS completions, MIN(updated_at) AS oldest FROM recent) span
+	LEFT JOIN LATERAL (
+		SELECT item_id, completed_at
+		FROM   titles
+		WHERE  EXISTS (
+			SELECT 1 FROM media_items mi
+			WHERE  mi.content_id = titles.item_id AND mi.type = ANY($4)
+		)
+		ORDER  BY completed_at DESC, item_id ASC
+		LIMIT  $3
+	) latest ON true
+	ORDER  BY latest.completed_at DESC, latest.item_id ASC
+`
+
+// recentCompletionsPerTitle is how many of a profile's latest completions
+// GetRecentCompletedItemIDs reads for each title it wants before it reads all
+// of them: a series is one title however many of its episodes were watched.
+const recentCompletionsPerTitle = 50
 
 // recommendableMediaTypes are the media types every recommendation row
 // offers: the personal rows (For You, the cluster rows and type supplements,
@@ -2716,30 +2751,46 @@ func (r *Repo) GetNotInterestedMarks(ctx context.Context, userID int, profileID 
 }
 
 // GetRecentCompletedItemIDs returns the most recently completed canonical item
-// IDs of recommendableMediaTypes for a profile.
+// IDs of recommendableMediaTypes for a profile. The latest completions nearly
+// always hold them, so it reads the whole history only when they do not.
 func (r *Repo) GetRecentCompletedItemIDs(ctx context.Context, userID int, profileID string, limit int) ([]string, error) {
 	if limit <= 0 {
 		return []string{}, nil
 	}
+	ids, settled, err := r.recentCompletedItemIDs(ctx, userID, profileID, limit, new(limit*recentCompletionsPerTitle))
+	if err != nil || settled {
+		return ids, err
+	}
+	ids, _, err = r.recentCompletedItemIDs(ctx, userID, profileID, limit, nil)
+	return ids, err
+}
 
-	rows, err := r.pool.Query(ctx, recentCompletedItemIDsQuery, userID, profileID, limit, recommendableMediaTypes)
+// recentCompletedItemIDs runs recentCompletedItemIDsQuery over the latest
+// completions, or over all of them when completions is nil. settled reports
+// that reading more would not change the result.
+func (r *Repo) recentCompletedItemIDs(ctx context.Context, userID int, profileID string, limit int, completions *int) (ids []string, settled bool, err error) {
+	rows, err := r.pool.Query(ctx, recentCompletedItemIDsQuery, userID, profileID, limit, recommendableMediaTypes, completions)
 	if err != nil {
-		return nil, fmt.Errorf("get recent completed item IDs: %w", err)
+		return nil, false, fmt.Errorf("get recent completed item IDs: %w", err)
 	}
 	defer rows.Close()
 
-	ids := make([]string, 0, limit)
+	ids = make([]string, 0, limit)
+	var readAll, placed bool
 	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, fmt.Errorf("scan recent completed item ID: %w", err)
+		var id *string
+		if err := rows.Scan(&id, &readAll, &placed); err != nil {
+			return nil, false, fmt.Errorf("scan recent completed item ID: %w", err)
 		}
-		ids = append(ids, id)
+		if id != nil {
+			ids = append(ids, *id)
+		}
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate recent completed item IDs: %w", err)
+		return nil, false, fmt.Errorf("iterate recent completed item IDs: %w", err)
 	}
-	return ids, nil
+	// The last title is the oldest, so the others are placed when it is.
+	return ids, readAll || (placed && len(ids) == limit), nil
 }
 
 func scoredItemIDSet(ids []string) map[string]struct{} {
