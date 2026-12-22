@@ -245,8 +245,8 @@ func parseSupSegmentHeader(header []byte) (kind byte, at float64, size int64, er
 }
 
 // supDecoderResetScans holds a place for each running findSupDecoderReset. A
-// scan takes milliseconds, so they only run out when storage stalls, and
-// repeated seeks then can't pile up blocked reads.
+// scan takes milliseconds, so they run out in a burst of simultaneous seeks or
+// when storage stalls. Repeated seeks then can't pile up blocked reads.
 var supDecoderResetScans = make(chan struct{}, 16)
 
 // findSupDecoderReset is readSupDecoderReset on the file at path, given up when

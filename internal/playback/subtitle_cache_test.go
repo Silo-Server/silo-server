@@ -758,6 +758,23 @@ func TestWindowFromDecoderResetGivesUpOnStalledStorage(t *testing.T) {
 	}
 }
 
+// waitForDecoderResetScans waits until no search holds a place, those that
+// outlived their window included.
+func waitForDecoderResetScans(t *testing.T) {
+	t.Helper()
+	deadline := time.After(10 * time.Second)
+	for i := range cap(supDecoderResetScans) {
+		select {
+		case supDecoderResetScans <- struct{}{}:
+		case <-deadline:
+			t.Fatalf("%d searches never ended", cap(supDecoderResetScans)-i)
+		}
+	}
+	for range cap(supDecoderResetScans) {
+		<-supDecoderResetScans
+	}
+}
+
 // Searches stuck on stalled storage outlive their windows. They must not pile
 // up with every seek, and once the storage answers windows get their lead-in
 // again.
@@ -767,9 +784,11 @@ func TestWindowFromDecoderResetBoundsStuckSearches(t *testing.T) {
 	if err := syscall.Mkfifo(stalled, 0o600); err != nil {
 		t.Skip("cannot create a named pipe:", err)
 	}
+	// The writer stays open, so a search that only now reaches its open gets
+	// through too.
 	release := sync.OnceFunc(func() {
 		if f, err := os.OpenFile(stalled, os.O_RDWR, 0); err == nil {
-			_ = f.Close()
+			t.Cleanup(func() { _ = f.Close() })
 		}
 	})
 	t.Cleanup(release)
@@ -779,6 +798,7 @@ func TestWindowFromDecoderResetBoundsStuckSearches(t *testing.T) {
 	from := func(path string, wait time.Duration) float64 {
 		return windowFromDecoderReset(context.Background(), StreamExtractOpts{InputPath: path, SeekSeconds: 1090}, wait).SeekSeconds
 	}
+	waitForDecoderResetScans(t) // an earlier test may have left one
 	var seeks sync.WaitGroup
 	for range 3 * cap(supDecoderResetScans) {
 		seeks.Go(func() { from(stalled, 10*time.Millisecond) })
@@ -788,13 +808,7 @@ func TestWindowFromDecoderResetBoundsStuckSearches(t *testing.T) {
 		t.Fatalf("with every search stuck, the window starts at %g, want 1090: searches are not bounded", at)
 	}
 	release()
-	// Every place is free again only once every stuck search has ended.
-	for range cap(supDecoderResetScans) {
-		supDecoderResetScans <- struct{}{}
-	}
-	for range cap(supDecoderResetScans) {
-		<-supDecoderResetScans
-	}
+	waitForDecoderResetScans(t)
 	if at := from(healthy, 10*time.Second); at != 1000 {
 		t.Fatalf("after the storage answered, the window starts at %g, want 1000", at)
 	}
