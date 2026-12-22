@@ -1,6 +1,7 @@
 package playback
 
 import (
+	"bufio"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/embeddedsub"
 	"github.com/Silo-Server/silo-server/internal/fspath"
 )
 
@@ -209,6 +211,125 @@ func windowFromCachedSup(opts StreamExtractOpts, firstCue float64) StreamExtract
 	return opts
 }
 
+// windowFromDecoderReset moves a windowed extract from a cached .sup back to
+// the last display set at or before the window's start that a PGS decoder can
+// start from, so the screen up at that point can be drawn. The window's end
+// stays where it was. A reset further back than embeddedsub.MaxPGSLeadIn or
+// embeddedsub.WindowMaxBytes, as an index-read window allows, is left out, and
+// so is one not found within wait: the window then starts where it was asked
+// to.
+func windowFromDecoderReset(ctx context.Context, opts StreamExtractOpts, wait time.Duration) StreamExtractOpts {
+	if opts.SeekSeconds <= 0 {
+		return opts
+	}
+	reset, ok := findSupDecoderReset(ctx, opts.InputPath, opts.SeekSeconds, wait)
+	if !ok || opts.SeekSeconds-reset > embeddedsub.MaxPGSLeadIn.Seconds() {
+		return opts
+	}
+	if opts.DurationSeconds > 0 {
+		opts.DurationSeconds += opts.SeekSeconds - reset
+	}
+	opts.SeekSeconds = reset
+	return opts
+}
+
+const supSegmentHeaderBytes = 13
+
+// parseSupSegmentHeader reads a .sup segment's header: its type, its time in
+// seconds and the size of the payload after it.
+func parseSupSegmentHeader(header []byte) (kind byte, at float64, size int64, err error) {
+	if len(header) < supSegmentHeaderBytes || header[0] != 'P' || header[1] != 'G' {
+		return 0, 0, 0, errors.New("not a .sup stream")
+	}
+	return header[10], float64(binary.BigEndian.Uint32(header[2:6])) / 90000, int64(binary.BigEndian.Uint16(header[11:13])), nil
+}
+
+// supDecoderResetScans holds a place for each running findSupDecoderReset. A
+// scan takes milliseconds, so they run out in a burst of simultaneous seeks or
+// when storage stalls. Repeated seeks then can't pile up blocked reads.
+var supDecoderResetScans = make(chan struct{}, 16)
+
+// findSupDecoderReset is readSupDecoderReset on the file at path, given up when
+// ctx ends or after wait. An open or read the storage holds up can't be
+// interrupted, so it is left to finish on its own and keeps its place in
+// supDecoderResetScans until it does. With no place free, ok is false at once.
+func findSupDecoderReset(ctx context.Context, path string, position float64, wait time.Duration) (reset float64, ok bool) {
+	select {
+	case supDecoderResetScans <- struct{}{}:
+	default:
+		return 0, false
+	}
+	ctx, cancel := context.WithTimeout(ctx, wait)
+	defer cancel()
+	type result struct {
+		reset float64
+		ok    bool
+	}
+	found := make(chan result, 1)
+	go func() {
+		defer func() { <-supDecoderResetScans }()
+		f, err := fspath.Open(path)
+		if err != nil {
+			found <- result{}
+			return
+		}
+		defer func() { _ = f.Close() }()
+		reset, ok := readSupDecoderReset(ctx, f, position)
+		found <- result{reset, ok}
+	}()
+	select {
+	case r := <-found:
+		return r.reset, r.ok
+	case <-ctx.Done():
+		return 0, false
+	}
+}
+
+// supScanBufferBytes is how much of a cached .sup one read of a scan takes.
+const supScanBufferBytes = 256 << 10
+
+// readSupDecoderReset returns the time, in seconds, of the last display set in
+// a .sup file that starts at or before position and that a decoder can start
+// from. ok is false when the file has none within embeddedsub.WindowMaxBytes
+// of position, can't be read, or ctx ends first. A .sup has no index, so it
+// reads the file up to position, as ffmpeg's own seek does after it.
+func readSupDecoderReset(ctx context.Context, f io.Reader, position float64) (reset float64, ok bool) {
+	const compositionBytes = 11 // up to the objects it places
+	var (
+		r               = bufio.NewReaderSize(f, supScanBufferBytes)
+		offset, resetAt int64
+	)
+	for {
+		if ctx.Err() != nil {
+			return 0, false
+		}
+		head, err := r.Peek(supSegmentHeaderBytes + compositionBytes)
+		if len(head) < supSegmentHeaderBytes && errors.Is(err, io.EOF) {
+			break
+		}
+		kind, at, size, err := parseSupSegmentHeader(head)
+		if err != nil {
+			return 0, false
+		}
+		if kind == embeddedsub.PGSSegmentPCS {
+			if at > position {
+				break
+			}
+			if embeddedsub.PGSDecoderReset(head[supSegmentHeaderBytes:]) {
+				reset, resetAt, ok = at, offset, true
+			}
+		}
+		offset += supSegmentHeaderBytes + size
+		if _, err := r.Discard(int(supSegmentHeaderBytes + size)); err != nil {
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			return 0, false
+		}
+	}
+	return reset, ok && offset-resetAt <= embeddedsub.WindowMaxBytes
+}
+
 // readSupFirstCue returns the time, in seconds, of the first segment in a
 // .sup file.
 func readSupFirstCue(path string) (float64, error) {
@@ -217,14 +338,12 @@ func readSupFirstCue(path string) (float64, error) {
 		return 0, err
 	}
 	defer func() { _ = f.Close() }()
-	header := make([]byte, 13)
+	header := make([]byte, supSegmentHeaderBytes)
 	if _, err := io.ReadFull(f, header); err != nil {
 		return 0, err
 	}
-	if header[0] != 'P' || header[1] != 'G' {
-		return 0, errors.New("not a .sup stream")
-	}
-	return float64(binary.BigEndian.Uint32(header[2:6])) / 90000, nil
+	_, at, _, err := parseSupSegmentHeader(header)
+	return at, err
 }
 
 // streamExtractArgs builds the ffmpeg argument list for a streaming

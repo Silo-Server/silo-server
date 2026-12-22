@@ -2,7 +2,9 @@ package playback
 
 import (
 	"bytes"
+	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -103,7 +105,7 @@ func TestMPEGTSGroupsStartAndShift(t *testing.T) {
 		"partial packet": group[:len(group)-1],
 		"lost sync":      append([]byte{0}, group[1:]...),
 	} {
-		if _, err := reader.join([][]byte{bad}, 0); !errors.Is(err, errMPEGTS) {
+		if err := reader.join(io.Discard, [][]byte{bad}, 0); !errors.Is(err, errMPEGTS) {
 			t.Fatalf("%s: join err = %v, want errMPEGTS", name, err)
 		}
 	}
@@ -160,12 +162,13 @@ func TestContinuityPaddingPreservesShortPES(t *testing.T) {
 	start := tsGroup(9000, 8000, 7000, 6000)[2*mpegtsPacketSize : 3*mpegtsPacketSize]
 	payload := []byte{0, 0, 1, 0xe0, 0, 0, 0x80, 0xc0, 10, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}
 	tail := tsPacket(0x100, false, []byte{0}, payload)
-	joined, err := (mpegtsGroupReader{}).join([][]byte{start, tail}, 0)
+	var joined bytes.Buffer
+	err := (mpegtsGroupReader{}).join(&joined, [][]byte{start, tail}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var got []byte
-	err = mpegtsPackets(joined, func(p mpegtsPacket) (bool, error) {
+	err = mpegtsPackets(joined.Bytes(), func(p mpegtsPacket) (bool, error) {
 		if !p.pusi {
 			got = append(got, p.payload...)
 		}
@@ -174,4 +177,75 @@ func TestContinuityPaddingPreservesShortPES(t *testing.T) {
 	if err != nil || !bytes.Equal(got, payload) {
 		t.Fatalf("continuation payload = %x, %v, want %x", got, err, payload)
 	}
+}
+
+type cancelTSWriter struct{ cancel context.CancelFunc }
+
+func (w cancelTSWriter) Write(p []byte) (int, error) {
+	w.cancel()
+	return len(p), nil
+}
+
+// A seek can cancel the run while joining a large group. Stop reading it
+// after cancellation even if there is no next group to check.
+func TestMPEGTSJoinCanceledDuringGroup(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	path := filepath.Join(t.TempDir(), "group.ts")
+	data := bytes.Repeat(tsGroup(9000, 8000, 7000, 6000), 512)
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := copyGroupRun{reader: mpegtsGroupReader{}, canceled: ctx.Done()}
+	files := []copyGroupFile{{path: path, info: info}}
+	if err := run.joinGroups(cancelTSWriter{cancel}, files, nil); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled join: got %v, want context.Canceled", err)
+	}
+}
+
+// All input counters stay at zero, but each PID already has a multiple of
+// 16 payload packets. A join using the first and last counters alone would
+// repeat or split each PID 15 times and leave bytes past the corrected end.
+func TestMPEGTSJoinCounterReset(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "group.ts")
+	data := bytes.Repeat(tsGroup(9000, 8000, 7000, 6000), 128)
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	group := copyGroupFile{path: path, info: info}
+	var hint mpegtsHint
+	if err := group.lastCounters(&hint.last); err != nil {
+		t.Fatal(err)
+	}
+	// The corrected segment fits exactly. A speculative overrun would
+	// fail the write before the assembler can retry it.
+	var first bytes.Buffer
+	err = writeMPEGTSPackets(&first, packetBlocks(data), 0, len(data), mpegtsPadding{}, &hint)
+	if !errors.Is(err, errMPEGTSCounters) || first.Len() > len(data) {
+		t.Fatalf("first pass wrote %d of %d bytes, error %v", first.Len(), len(data), err)
+	}
+
+	f, err := os.CreateTemp(dir, "segment")
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := copyGroupRun{reader: mpegtsGroupReader{}}
+	files := []copyGroupFile{group}
+	if err := errors.Join(run.joinGroups(f, files, nil), f.Close()); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(f.Name())
+	if err != nil || len(got) != len(data) {
+		t.Fatalf("joined %d bytes, %v, want %d", len(got), err, len(data))
+	}
+	checkTransportContinuity(t, got)
 }

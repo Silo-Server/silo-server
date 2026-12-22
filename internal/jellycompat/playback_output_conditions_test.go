@@ -63,3 +63,46 @@ func TestEncodeTargetStopsAtTheSourceRate(t *testing.T) {
 		})
 	}
 }
+
+// Negotiation precedes encoder selection. A client can require an upper
+// bound, but the exact SPS level depends on the backend.
+func TestH264TranscodeLevelConditions(t *testing.T) {
+	for _, tc := range []struct {
+		name, fps, resolution, condition, level string
+		width, height, kbps                     int
+		want                                    bool
+	}{
+		{"QSV may choose 3.2", "24", "720p", "LessThanEqual", "31", 1920, 1080, 2000, false},
+		{"1080p24", "24", "", "LessThanEqual", "41", 1920, 1080, 6000, true},
+		{"1080p60", "60", "", "LessThanEqual", "41", 1920, 1080, 6000, false},
+		// Missing facts must not take away a transcode the client can play.
+		{"missing frame rate", "", "", "LessThanEqual", "41", 1920, 1080, 6000, true},
+		{"implausible frame rate", "90000", "", "LessThanEqual", "41", 1920, 1080, 6000, true},
+		{"missing frame size", "24", "", "LessThanEqual", "41", 0, 0, 6000, true},
+		{"missing frame rate above the limit", "", "", "LessThanEqual", "41", 3840, 2160, 6000, false},
+		{"uncapped", "24", "", "LessThanEqual", "41", 1920, 1080, 0, true},
+		{"uncapped 1080p60", "60", "", "LessThanEqual", "41", 1920, 1080, 0, false},
+		{"older scaler produces 1922 pixels", "24", "1080p", "LessThanEqual", "41", 3838, 2158, 6000, false},
+		{"encoder may choose 4.0", "24", "", "Equals", "41", 1920, 1080, 6000, false},
+		{"level 6.2 at its limit", "120", "", "LessThanEqual", "62", 8192, 4352, 500000, true},
+		{"exceeds level 6.2", "121", "", "LessThanEqual", "62", 8192, 4352, 500000, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			version := catalog.FileVersion{VideoTracks: []models.VideoTrack{{Codec: "hevc", Width: tc.width, Height: tc.height, FrameRate: tc.fps}}}
+			profile := DeviceProfile{TranscodingProfiles: []TranscodingProfile{{
+				Type: "Video", Protocol: "hls", Container: "ts", VideoCodec: "h264", AudioCodec: "aac",
+				Conditions: []ProfileCondition{{Condition: tc.condition, Property: "VideoLevel", Value: tc.level, IsRequired: true}},
+			}}}
+			if got := profile.supportsTranscodingOutput(version, 2, tc.kbps, tc.resolution); got != tc.want {
+				t.Errorf("supports transcode = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestTranscodeFitsWidthWithOlderScaler(t *testing.T) {
+	track := models.VideoTrack{Width: 3838, Height: 2158}
+	if got := compatFitResolution("1080p", track, 1080, 1920); got != "1078p" {
+		t.Fatalf("scaled resolution = %q, want 1078p to avoid encoding 1922 pixels", got)
+	}
+}

@@ -328,7 +328,7 @@ func (s *Scanner) loadScanBatch(ctx context.Context, run *scopeRun, paths []stri
 
 func (s *Scanner) processScanJob(ctx context.Context, run *scopeRun, job scanJob) {
 	path, batch := job.path, job.batch
-	action, updateReasons, processErr := s.processFile(ctx, path, run.folder, batch.existingByPath, batch.contentStatuses, batch.rootAssignments[path], batch.groupAssignments[path], run.subtitleCache, "")
+	action, updateReasons, processErr := s.processFileWithRetry(ctx, path, run.folder, batch.existingByPath, batch.contentStatuses, batch.rootAssignments[path], batch.groupAssignments[path], run.subtitleCache, "")
 	if processErr != nil {
 		slog.ErrorContext(ctx, "scanner: file processing failed", "component", "scanner", "path", path, "error", processErr)
 		run.conflicts.record(processErr, batch.rootAssignments[path].RootPath, batch.groupAssignments[path])

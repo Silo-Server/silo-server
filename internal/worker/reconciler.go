@@ -3,6 +3,7 @@ package worker
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"slices"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/cache"
@@ -150,6 +152,13 @@ func (r *Reconciler) ReconcileSessions(ctx context.Context, sessions []SessionSy
 		return nil
 	}
 
+	// A local snapshot normally belongs to one node. Keep its input order
+	// without copying every session into a second slice.
+	node := sessions[0].ReportingNode
+	if !slices.ContainsFunc(sessions[1:], func(s SessionSync) bool { return s.ReportingNode != node }) {
+		return r.ReconcileNodeSessions(ctx, node, sessions)
+	}
+
 	grouped := make(map[string][]SessionSync)
 	for _, session := range sessions {
 		grouped[session.ReportingNode] = append(grouped[session.ReportingNode], session)
@@ -198,26 +207,20 @@ func (r *Reconciler) ReconcileNodeSessions(ctx context.Context, reportingNode st
 	liveSessions := make([]SessionSync, 0, len(sessions))
 	for _, session := range sessions {
 		if existing[session.UserID] {
+			if strings.TrimSpace(session.ReportingNode) == "" {
+				session.ReportingNode = reportingNode
+			}
 			liveSessions = append(liveSessions, session)
 		}
 	}
 	sessions = liveSessions
 
-	currentSessions, err := loadNodeSessionsSnapshot(ctx, tx, reportingNode)
+	currentSessions, err := loadNodeSessionsSnapshot(ctx, tx, reportingNode, len(sessions))
 	if err != nil {
 		return fmt.Errorf("loading existing sessions for node %s: %w", reportingNode, err)
 	}
-	normalizedIncoming := normalizeSessionSyncs(reportingNode, sessions)
-	changed := !sessionSnapshotsEqual(currentSessions, normalizedIncoming)
 
-	sessionIDs := make([]string, 0, len(sessions))
-	for _, s := range sessions {
-		sessionIDs = append(sessionIDs, s.SessionID)
-		sessionNode := strings.TrimSpace(s.ReportingNode)
-		if sessionNode == "" {
-			sessionNode = reportingNode
-		}
-		_, err := tx.Exec(ctx, `
+	const upsertSession = `
 			INSERT INTO playback_sessions_sync
 				(session_id, user_id, profile_id, media_file_id, requested_media_file_id, play_method,
 				 reporting_node, started_at, updated_at, last_sync_at, client_ip,
@@ -281,9 +284,31 @@ func (r *Reconciler) ReconcileNodeSessions(ctx context.Context, reportingNode st
 				plan_id             = EXCLUDED.plan_id,
 				position_updated_at = EXCLUDED.position_updated_at,
 				last_sync_at        = NOW()
-		`, sessionSyncValues(s, sessionNode)...)
-		if err != nil {
-			return fmt.Errorf("upserting session %s: %w", s.SessionID, err)
+		`
+	// Keep the account locks and all writes in this transaction. Send
+	// ordered batches to bound memory and avoid a round trip per session.
+	sessionIDs := make([]string, 0, len(sessions))
+	for group := range slices.Chunk(sessions, 128) {
+		batch := &pgx.Batch{}
+		for _, s := range group {
+			sessionIDs = append(sessionIDs, s.SessionID)
+			batch.Queue(upsertSession, sessionSyncValues(s, strings.TrimSpace(s.ReportingNode))...)
+		}
+		results := tx.SendBatch(ctx, batch)
+		for _, s := range group {
+			if _, err := results.Exec(); err != nil {
+				_ = results.Close()
+				// pgx can fail to encode any row before it returns the
+				// first result. Name a session only for its own SQL error.
+				_, preparing := errors.AsType[pgx.ErrPreprocessingBatch](err)
+				if _, sqlError := errors.AsType[*pgconn.PgError](err); sqlError && !preparing {
+					return fmt.Errorf("upserting session %s: %w", s.SessionID, err)
+				}
+				return fmt.Errorf("upserting sessions for node %s: %w", reportingNode, err)
+			}
+		}
+		if err := results.Close(); err != nil {
+			return fmt.Errorf("upserting sessions for node %s: %w", reportingNode, err)
 		}
 	}
 
@@ -309,6 +334,15 @@ func (r *Reconciler) ReconcileNodeSessions(ctx context.Context, reportingNode st
 	}
 	if err := r.saveWatch(ctx, sessions); err != nil {
 		log.Printf("reconciler: failed to save watch time for node %s: %v", reportingNode, err)
+	}
+	// Sort the private copy after the writes, outside the transaction.
+	// A repeated session ID must still be updated in input order.
+	changed := len(currentSessions) != len(sessions)
+	if !changed {
+		sort.Slice(sessions, func(i, j int) bool {
+			return sessions[i].SessionID < sessions[j].SessionID
+		})
+		changed = !sessionSnapshotsEqual(currentSessions, sessions)
 	}
 	// The two publishes serve different consumers and are not alternatives:
 	// the events hub pushes "sessions.replaced" to connected admin clients,
@@ -368,6 +402,9 @@ func (r *Reconciler) saveWatch(ctx context.Context, sessions []SessionSync) erro
 	if err != nil {
 		return err
 	}
+	// Keep the live index predicate on the lock step alone. After a burst
+	// of starts, stale statistics can otherwise make the update scan v
+	// once for every live session. State is never null.
 	_, err = r.pool.Exec(ctx, `
 		WITH v AS MATERIALIZED (
 			SELECT lc.session_id, v.watch FROM playback_session_lifecycle lc
@@ -376,7 +413,7 @@ func (r *Reconciler) saveWatch(ctx context.Context, sessions []SessionSync) erro
 			ORDER BY lc.session_id FOR UPDATE OF lc
 		)
 		UPDATE playback_session_lifecycle lc SET watch = v.watch
-		FROM v WHERE lc.session_id = v.session_id AND lc.state <> 'stopped'
+		FROM v WHERE lc.session_id = v.session_id AND lc.state IS DISTINCT FROM 'stopped'
 		  AND lc.watch IS DISTINCT FROM v.watch
 		  AND (lc.watch IS NULL OR (lc.watch->>'until')::timestamptz <= (v.watch->>'until')::timestamptz)`, string(data))
 	return err
@@ -392,9 +429,7 @@ func (r *Reconciler) SaveWatch(ctx context.Context) error {
 	return r.saveWatch(ctx, r.sessionProvider())
 }
 
-// loadNodeSessionsSnapshot loads the normalized live-session view for one node.
-func loadNodeSessionsSnapshot(ctx context.Context, tx pgx.Tx, reportingNode string) ([]SessionSync, error) {
-	rows, err := tx.Query(ctx, `
+const nodeSessionsSnapshotSQL = `
 		SELECT
 			session_id,
 			user_id,
@@ -447,15 +482,21 @@ func loadNodeSessionsSnapshot(ctx context.Context, tx pgx.Tx, reportingNode stri
 		FROM playback_sessions_sync
 		WHERE COALESCE(reporting_node, '') = $1
 		ORDER BY session_id
-	`, reportingNode)
+	`
+
+// loadNodeSessionsSnapshot loads the normalized live-session view for one node.
+func loadNodeSessionsSnapshot(ctx context.Context, tx pgx.Tx, reportingNode string, expected int) ([]SessionSync, error) {
+	rows, err := tx.Query(ctx, nodeSessionsSnapshotSQL, reportingNode)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	var sessions []SessionSync
+	// Most snapshots have about as many rows as the previous one.
+	sessions := make([]SessionSync, 0, expected)
 	for rows.Next() {
-		var s SessionSync
+		sessions = append(sessions, SessionSync{})
+		s := &sessions[len(sessions)-1]
 		var positionUpdatedAt *time.Time
 		if err := rows.Scan(
 			&s.SessionID,
@@ -512,27 +553,11 @@ func loadNodeSessionsSnapshot(ctx context.Context, tx pgx.Tx, reportingNode stri
 		if positionUpdatedAt != nil {
 			s.PositionUpdatedAt = *positionUpdatedAt
 		}
-		sessions = append(sessions, s)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	return sessions, nil
-}
-
-func normalizeSessionSyncs(reportingNode string, sessions []SessionSync) []SessionSync {
-	normalized := make([]SessionSync, len(sessions))
-	for i, s := range sessions {
-		cp := s
-		if strings.TrimSpace(cp.ReportingNode) == "" {
-			cp.ReportingNode = reportingNode
-		}
-		normalized[i] = cp
-	}
-	sort.Slice(normalized, func(i, j int) bool {
-		return normalized[i].SessionID < normalized[j].SessionID
-	})
-	return normalized
 }
 
 // sessionSnapshotsEqual reports whether two normalized live-session views match.
