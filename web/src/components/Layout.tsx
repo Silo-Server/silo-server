@@ -51,6 +51,7 @@ import { markCriticalContentLoaded, useCriticalContentLoaded } from "@/lib/start
 import { useSettingsReturnPath } from "@/hooks/useSettingsReturnPath";
 import { lazyWithExtraMessages, useT } from "@/i18n";
 import { useSidebarSwap } from "@/hooks/useSidebarSwap";
+import { publishActivityButton } from "@/lib/activityButton";
 import { getInitial } from "@/lib/text";
 
 // Only admins see the activity indicator, so everyone else skips downloading it.
@@ -79,14 +80,6 @@ function AdminActivityIndicator({
       </Suspense>
     </LocalErrorBoundary>
   );
-}
-
-/**
- * Marks the root while the desktop activity button shows, so the headers it
- * would cover leave room for it (`clear-activity-button` in app.css).
- */
-function publishActivityButton(visible: boolean) {
-  document.documentElement.toggleAttribute("data-activity-button", visible);
 }
 
 interface LayoutProps {
@@ -564,7 +557,7 @@ export default function Layout({ children }: LayoutProps) {
         {/* Desktop admin activity indicator (top-right below any impersonation
             banner, hidden on mobile) */}
         {showAdminActivity && (
-          <div className="fixed end-5 top-[calc(1.5rem+var(--impersonation-banner-height))] z-40 hidden lg:block">
+          <div className="fixed end-5 top-[calc(1.25rem+var(--impersonation-banner-height))] z-40 hidden lg:block">
             <AdminActivityIndicator onVisibleChange={publishActivityButton} />
           </div>
         )}
@@ -576,7 +569,7 @@ export default function Layout({ children }: LayoutProps) {
           tabIndex={-1}
           data-sidebar-target-collapsed={targetDetailImmersion ? "true" : undefined}
           data-sidebar-visual-collapsed={visualDetailImmersion ? "true" : undefined}
-          className={`sidebar-main-stage relative min-h-screen scroll-mt-24 outline-none lg:scroll-mt-0 ${
+          className={`sidebar-main-stage relative min-h-screen scroll-mt-24 outline-none [--shell-sidebar:260px] lg:scroll-mt-0 ${
             targetDetailImmersion ? "lg:ms-16" : "lg:ms-[260px]"
           } ${hasBackgroundBar ? "pb-32 sm:pb-36" : ""}`}
           style={{ viewTransitionName: "main-content" }}
