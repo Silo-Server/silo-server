@@ -150,11 +150,12 @@ func (s *PostgresUserStore) GetFavorite(ctx context.Context, profileID, mediaIte
 func (s *PostgresUserStore) GetWatchlistEntry(ctx context.Context, profileID, mediaItemID string) (*userstore.WatchlistEntry, error) {
 	var e userstore.WatchlistEntry
 	var addedAt time.Time
-	err := s.pool.QueryRow(ctx,
-		`SELECT profile_id, media_item_id, added_at, xmin::text::bigint FROM user_watchlist
+	var plainRow bool
+	err := s.db.QueryRow(ctx,
+		`SELECT profile_id, media_item_id, added_at, COALESCE(promotion_source, xmin::text), promotion_source IS NULL FROM user_watchlist
 		 WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3`,
 		s.userID, profileID, mediaItemID,
-	).Scan(&e.ProfileID, &e.MediaItemID, &addedAt, &e.Generation)
+	).Scan(&e.ProfileID, &e.MediaItemID, &addedAt, &e.Version, &plainRow)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -162,7 +163,11 @@ func (s *PostgresUserStore) GetWatchlistEntry(ctx context.Context, profileID, me
 		return nil, fmt.Errorf("getting watchlist entry: %w", err)
 	}
 	e.AddedAt = timeToString(addedAt)
-	e.AddedAtMicros = addedAt.UnixMicro()
+	// ReplaceWatchlistOrder updates the row, which changes xmin. A promoted
+	// row keeps its source instead.
+	if plainRow {
+		e.ReorderableAt = addedAt.UnixMicro()
+	}
 	return &e, nil
 }
 
@@ -200,16 +205,27 @@ func (s *PostgresUserStore) AddToWatchlist(ctx context.Context, profileID, media
 }
 
 func (s *PostgresUserStore) AddToWatchlistAt(ctx context.Context, profileID, mediaItemID string, addedAt time.Time) (bool, error) {
-	tag, err := s.pool.Exec(ctx,
-		`INSERT INTO user_watchlist (user_id, profile_id, media_item_id, added_at)
-		 VALUES ($1, $2, $3, $4)
+	return s.AddPromotedWatchlistEntry(ctx, profileID, mediaItemID, addedAt, "")
+}
+
+func (s *PostgresUserStore) AddPromotedWatchlistEntry(ctx context.Context, profileID, mediaItemID string, addedAt time.Time, source string) (bool, error) {
+	tag, err := s.db.Exec(ctx,
+		`INSERT INTO user_watchlist (user_id, profile_id, media_item_id, added_at, promotion_source)
+		 VALUES ($1, $2, $3, $4, NULLIF($5, ''))
 		 ON CONFLICT DO NOTHING`,
-		s.userID, profileID, mediaItemID, addedAt.UTC(),
+		s.userID, profileID, mediaItemID, addedAt.UTC(), source,
 	)
 	if err != nil {
 		return false, err
 	}
 	return tag.RowsAffected() > 0, nil
+}
+
+func (s *PostgresUserStore) RemoveObservedWatchlistEntry(ctx context.Context, profileID, mediaItemID, version string) (bool, error) {
+	tag, err := s.pool.Exec(ctx, `DELETE FROM user_watchlist
+        WHERE user_id=$1 AND profile_id=$2 AND media_item_id=$3
+          AND COALESCE(promotion_source, xmin::text)=$4`, s.userID, profileID, mediaItemID, version)
+	return tag.RowsAffected() > 0, err
 }
 
 func (s *PostgresUserStore) RemoveFromWatchlist(ctx context.Context, profileID, mediaItemID string) (bool, error) {
@@ -221,23 +237,6 @@ func (s *PostgresUserStore) RemoveFromWatchlist(ctx context.Context, profileID, 
 		return false, err
 	}
 	return tag.RowsAffected() > 0, nil
-}
-
-func (s *PostgresUserStore) RemoveWatchlistEntry(ctx context.Context, entry userstore.WatchlistEntry) (bool, error) {
-	tag, err := s.pool.Exec(ctx,
-		`DELETE FROM user_watchlist WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3 AND xmin::text::bigint = $4`,
-		s.userID, entry.ProfileID, entry.MediaItemID, entry.Generation)
-	if err != nil || tag.RowsAffected() > 0 {
-		return tag.RowsAffected() > 0, err
-	}
-	// A sort_index update changes xmin too. A new added_at proves a
-	// replacement, but an identical timestamp can mean either a reorder
-	// or a fresh import. Never retry a delete against the newer row here.
-	current, err := s.GetWatchlistEntry(ctx, entry.ProfileID, entry.MediaItemID)
-	if err != nil || current == nil || current.AddedAtMicros != entry.AddedAtMicros {
-		return false, err
-	}
-	return false, userstore.ErrWatchlistChanged
 }
 
 func (s *PostgresUserStore) ListWatchlist(ctx context.Context, profileID string, limit, offset int) ([]userstore.WatchlistEntry, error) {

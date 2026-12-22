@@ -47,13 +47,13 @@ flush timeout so buffered spans/logs drain on exit.
 ### Log handler chain
 
 Logs are bridged, not rerouted. The OTel `otelslog` handler is added to the existing
-`slog` handler chain via **fan-out**, so every record still reaches stderr and the
-`opslog` DB/admin-stream pipeline unchanged:
+`slog` handler chain via **fan-out**, so OTLP receives what stderr does and the `opslog`
+DB/admin-stream pipeline is unchanged:
 
 ```
 slog.<Level>Context(ctx, …)
   → opslog.Handler            (DB capture + admin stream, when level ≥ capture)
-    → logfilter.Handler       (drops quieted subsystem prefixes)
+    → logfilter.Handler       (when level ≥ server log level; drops muted prefixes)
       → slog.MultiHandler
         ├── stderr (json/text)
         └── otelslog → OTLP    (level-gated + best-effort)
@@ -110,8 +110,11 @@ writers never block and never log. Neither Redis nor Postgres is on that path.
   goroutine later, and a caller may change a map once the log call returns.
 - A full buffer drops the entry, and a batch that is given up is dropped. Both are
   counted in `silo_log_writer_dropped_total{stream, reason}` (`buffer_full`,
-  `insert_failed`). App records also reach stderr and OTLP. Audit entries have no
-  other copy, so an audit drop is permanent loss.
+  `insert_failed`). The server log level and muted prefixes apply to stderr and
+  configured OTLP export independently of Admin capture. For example, with capture
+  at INFO and console output at ERROR, a dropped INFO record has no fallback copy.
+  Dropped audit entries are also lost. Recovery resumes delivery of queued entries
+  but cannot restore discarded ones.
 - After a batch is inserted, `logstream.Hub` hands each row to local live-tail
   subscribers directly and queues it (1,024 rows) for a goroutine that publishes to
   other nodes through the Redis event bus. The consumer never waits on Redis. While
@@ -121,7 +124,13 @@ writers never block and never log. Neither Redis nor Postgres is on that path.
   `publish_failed`). The hub logs when publishing starts failing and when it recovers,
   not for each row.
 - The opslog consumer reports its own failures to stderr and OTLP only, so a failing
-  batch cannot queue records about itself.
+  batch cannot queue records about itself. Both consumers bypass prefix muting
+  for the final error when they discard a batch. Retry warnings still respect muting.
+  If a retry succeeds after the buffer fills, the counter records the overflow
+  but there is no final error to explain the outage.
+- A startup failure in `cmd/silo` exits through `fatalf`, which logs at ERROR and bypasses
+  prefix muting. `log.Fatalf` becomes an INFO record once the handler is installed, so a
+  higher server log level would hide it, and the exit loses the Admin copy.
 - Consumers run past the application context and stop after the HTTP servers drain,
   and the hub then sends its queue before the event bus closes, so graceful-shutdown
   logging is persisted and reaches other nodes. A node that dies loses the entries
@@ -544,6 +553,16 @@ S3 operations, notification sends and configured pool roles. They exclude SQL, b
 keys, object names, URLs, request bodies and arbitrary error messages. Workload
 spans use fixed categories. Asynchronous attempts link an initiating trace when
 available and start their own trace; durable job identity is not a metric label.
+One attempt's trace records at most 1,000 dependency spans. Later calls still
+count in the dependency metrics but add no span. The trace context they pass to a
+worker node is marked unsampled, so a node with a parent-based sampler (the
+default) adds none either; `always_on` and `traceidratio` ignore that flag, so
+under those a node keeps adding its own spans. The work span's
+`silo.work.unrecorded_dependency_spans` attribute gives how many calls were left
+out by the time the attempt finished.
+Without that cap, a job that queries once per profile, series or file grows one
+trace past a tracing backend's per-trace limit, and the backend drops the rest of
+the trace, including the work span, which ends last.
 Persisted queues do not currently retain initiating trace context across restarts.
 
 API metric client labels are `web`, `apple`, `android`, `other`, or `none`.
@@ -744,8 +763,8 @@ tests (the second command, as `make verify-prometheus-rules`) but not the config
 check, so run the first command when changing `prometheus.yml`:
 
 ```sh
-docker run --rm --entrypoint promtool -v "$PWD/deploy/observability:/etc/prometheus:ro" prom/prometheus:v3.5.0 check config /etc/prometheus/prometheus.yml
-docker run --rm --entrypoint promtool -v "$PWD/deploy/observability:/etc/prometheus:ro" -w /etc/prometheus prom/prometheus:v3.5.0 test rules silo.rules.test.yml
+docker run --rm --entrypoint promtool -v "$PWD/deploy/observability:/etc/prometheus:ro" prom/prometheus:v3.13.7 check config /etc/prometheus/prometheus.yml
+docker run --rm --entrypoint promtool -v "$PWD/deploy/observability:/etc/prometheus:ro" -w /etc/prometheus prom/prometheus:v3.13.7 test rules silo.rules.test.yml
 ```
 
 The rules tests exercise alert logic with synthetic series. Package tests cover

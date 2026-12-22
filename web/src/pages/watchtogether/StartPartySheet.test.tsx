@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { EpisodeListItem, Season } from "@/api/types";
 import { makeItemDetail } from "@/pages/ItemDetail/itemDetail.test-support";
-import { useSeriesDetailWatchTogether } from "./DetailWatchTogether";
+import { useDetailWatchTogether, useSeriesDetailWatchTogether } from "./DetailWatchTogether";
 import { StartPartySheet, type StartPartyTarget } from "./StartPartySheet";
 
 const mocks = vi.hoisted(() => ({
@@ -14,38 +14,57 @@ const mocks = vi.hoisted(() => ({
       code: "ABCD",
       invite_path: "/join/ABCD",
       guest_control_policy: "host_only",
+      guests_can_seek: false,
     },
     room_access_token: "proof",
   })),
   stage: vi.fn(async () => ({})),
+  replace: vi.fn(async () => ({})),
+  phase: null as "lobby" | "playing" | null,
   policyFetching: false,
+  policy: "host_only",
+  setPolicy: vi.fn(),
   resolveEpisodes: null as ((value: { episodes: EpisodeListItem[] }) => void) | null,
 }));
 
+vi.mock("@/components/watchtogether/usePartyUpgrades", () => ({ usePartyUpgrades: () => true }));
+vi.mock("@/api/v2/watchTogetherPolicy", () => ({ updateRoomPolicy: mocks.setPolicy }));
 vi.mock("@/hooks/useViewTransition", () => ({ useViewTransitionNavigate: () => vi.fn() }));
 vi.mock("@/hooks/useAuth", () => ({ useOptionalAuth: () => null }));
 vi.mock("@/hooks/queries/settingValues", () => ({
   useSettingValue: () => ({
-    value: "host_only",
+    value: mocks.policy,
     isSuccess: !mocks.policyFetching,
     isFetching: mocks.policyFetching,
     refetch: vi.fn(),
   }),
 }));
 vi.mock("@/hooks/queries/episodes", () => ({
-  useItemEpisodes: (id: string | undefined) =>
+  useSeasonEpisodes: (id: string | undefined, season: number) =>
     useQuery({
-      queryKey: ["episodes", id],
+      queryKey: ["episodes", id, season],
       queryFn: () =>
         new Promise<{ episodes: EpisodeListItem[] }>((resolve) => {
           mocks.resolveEpisodes = resolve;
         }),
-      enabled: !!id,
+      enabled: !!id && season >= 0,
     }),
   useSeasons: vi.fn(),
-  useSeasonEpisodes: vi.fn(),
 }));
-vi.mock("./hooks/useLiveRoomPresence", () => ({ useLiveRoomPresence: () => null }));
+vi.mock("./hooks/useLiveRoomPresence", () => ({
+  useLiveRoomPresence: () =>
+    mocks.phase
+      ? {
+          room_id: "r",
+          code: "ABCD",
+          role: "host",
+          phase: mocks.phase,
+          selection_mode: "host_pick",
+          token: "proof",
+        }
+      : null,
+}));
+vi.mock("@/api/v2/watchTogetherSelection", () => ({ selectRoomItem: mocks.replace }));
 vi.mock("@/api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/api/client")>()),
   isCapturedProfileAuthorityActive: () => true,
@@ -58,6 +77,10 @@ vi.mock("@/api/v2/watchTogetherStage", () => ({ stageRoomItem: mocks.stage }));
 vi.mock("@/lib/watchTogetherActions", () => ({ copyWatchTogetherInvite: vi.fn(async () => {}) }));
 
 beforeEach(() => {
+  mocks.phase = null;
+  mocks.policy = "host_only";
+  mocks.setPolicy.mockClear();
+  mocks.replace.mockClear();
   mocks.stage.mockClear();
   mocks.policyFetching = false;
   mocks.resolveEpisodes = null;
@@ -195,4 +218,83 @@ it("holds Create while a cached season list refreshes after the play target move
   await waitFor(() => expect(createButton()).toBeEnabled());
   fireEvent.click(createButton());
   await expectStaged(nextUpEpisode.content_id);
+});
+
+function LiveDetails() {
+  const { menu, sheet } = useDetailWatchTogether({
+    item: makeItemDetail("movie", { title: "Signal" }),
+    target: { content_id: "movie", title: "Signal" },
+  });
+  return (
+    <>
+      <button type="button" onClick={menu?.liveRoom?.onPlay}>
+        Pick
+      </button>
+      {sheet}
+    </>
+  );
+}
+it("stages a detail page selection in a lobby without starting everyone", async () => {
+  mocks.phase = "lobby";
+  render(<LiveDetails />);
+  fireEvent.click(screen.getByRole("button", { name: "Pick" }));
+  expect(mocks.stage).toHaveBeenCalledTimes(1);
+  expect(mocks.replace).not.toHaveBeenCalled();
+});
+it("requires confirmation before replacing active playback from details", async () => {
+  mocks.phase = "playing";
+  render(<LiveDetails />);
+  fireEvent.click(screen.getByRole("button", { name: "Pick" }));
+  expect(mocks.replace).not.toHaveBeenCalled();
+  fireEvent.click(await screen.findByRole("button", { name: "Play Signal for everyone" }));
+  expect(mocks.replace).toHaveBeenCalledTimes(1);
+});
+
+it("grants seeking only when the host explicitly chooses everyone before creating a room", async () => {
+  mocks.setPolicy.mockResolvedValueOnce({
+    room: { guest_control_policy: "guest_play_pause", guests_can_seek: true },
+  });
+  render(
+    <StartPartySheet
+      open
+      onOpenChange={vi.fn()}
+      item={makeItemDetail("movie", { title: "Signal" })}
+      defaultTarget={{ content_id: "movie", title: "Signal" }}
+    />,
+  );
+  fireEvent.click(screen.getByLabelText("Everyone can play, pause, seek and skip intros"));
+  fireEvent.click(createButton());
+  await expectStaged("movie");
+  expect(mocks.setPolicy).toHaveBeenCalledWith(
+    "room-1",
+    "guest_play_pause",
+    expect.anything(),
+    true,
+  );
+});
+
+it("keeps the profile default selected when the saved pause policy could include seeking", async () => {
+  mocks.policy = "guest_play_pause";
+  mocks.createRoom.mockResolvedValueOnce({
+    room: {
+      room_id: "room-1",
+      code: "ABCD",
+      invite_path: "/join/ABCD",
+      guest_control_policy: "guest_play_pause",
+      guests_can_seek: true,
+    },
+    room_access_token: "proof",
+  });
+  render(
+    <StartPartySheet
+      open
+      onOpenChange={vi.fn()}
+      item={makeItemDetail("movie", { title: "Signal" })}
+      defaultTarget={{ content_id: "movie", title: "Signal" }}
+    />,
+  );
+  expect(screen.getByRole("radio", { name: "Profile default", checked: true })).toBeTruthy();
+  fireEvent.click(createButton());
+  await expectStaged("movie");
+  expect(mocks.setPolicy).not.toHaveBeenCalled();
 });

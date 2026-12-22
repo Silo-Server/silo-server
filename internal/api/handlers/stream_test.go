@@ -17,10 +17,13 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
+	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/noderouting"
 	"github.com/Silo-Server/silo-server/internal/playback"
+	"github.com/Silo-Server/silo-server/internal/playback/playbacktest"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
 	"github.com/Silo-Server/silo-server/internal/subtitles"
 )
@@ -196,6 +199,161 @@ func TestHandleStream_AbortsSessionWhenDirectPlayFileDisappearsAfterPreflight(t 
 	}
 }
 
+// replanningFileResolver runs replan while a request looks its file up.
+type replanningFileResolver struct {
+	testPlaybackFileResolver
+	replan func()
+}
+
+func (r replanningFileResolver) GetByID(ctx context.Context, id int) (*models.MediaFile, error) {
+	r.replan()
+	return r.testPlaybackFileResolver.GetByID(ctx, id)
+}
+
+// TestStreamAbortStopsTheTranscode: once a stream abort removes the session,
+// no stop or expiry finds it again, so the abort itself must close the
+// session's local transcode and stop its transport on a node.
+func TestStreamAbortStopsTheTranscode(t *testing.T) {
+	stopped := make(chan string, 4)
+	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodDelete {
+			stopped <- r.URL.Path
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer node.Close()
+
+	manager := playback.NewSessionManager(0, 0)
+	manager.RegisterReconstructed(&playback.Session{
+		ID: "transcoded", UserID: 1, MediaFileID: 42, PlayMethod: playback.PlayTranscode,
+		TranscodeNodeURL: node.URL, TranscodeTransportID: "transcoded-plan1",
+	})
+	playbackHandler := newKeyedPlaybackHandler(manager)
+	outputDir := t.TempDir()
+	if !playbackHandler.TranscodeManager().RegisterTranscodeSession("transcoded", playback.NewTranscodeSessionForTest(outputDir)) {
+		t.Fatal("could not register the local transcode")
+	}
+	missing := &models.MediaFile{ID: 42, FilePath: filepath.Join(t.TempDir(), "gone.mkv")}
+	// A replan moves the play to another transport while the request runs.
+	handler := NewStreamHandler(manager, replanningFileResolver{testPlaybackFileResolver{file: missing}, func() {
+		if err := manager.SetTranscodeRoute("transcoded", playback.TranscodeRoute{NodeURL: node.URL, TransportID: "transcoded-plan2"}); err != nil {
+			t.Error(err)
+		}
+	}})
+	handler.TM = playbackHandler.TranscodeManager()
+	handler.TeardownSession = playbackHandler.TeardownSession
+
+	rr := httptest.NewRecorder()
+	handler.HandleStream(rr, playbackTestRequest(http.MethodGet, "/api/v2/stream/transcoded", nil, map[string]string{"session_id": "transcoded"}))
+
+	if rr.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, body = %s", rr.Code, rr.Body.String())
+	}
+	if playbackHandler.TranscodeManager().GetTranscodeSession("transcoded") != nil {
+		t.Fatal("the local transcode outlived its session")
+	}
+	if _, err := os.Stat(outputDir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the transcode output was left behind: %v", err)
+	}
+	select {
+	case path := <-stopped:
+		if path != "/transcode/transcoded-plan2" {
+			t.Fatalf("stopped %q on the node, want the transport the play moved to", path)
+		}
+	default:
+		t.Fatal("the node was not told to stop the session's transport")
+	}
+}
+
+// replanDuringStopManager lets a replan, which commits under the lifecycle
+// lock, try to move the play while the abort removes its session.
+type replanDuringStopManager struct {
+	*playback.SessionManager
+	replan func()
+}
+
+func (m *replanDuringStopManager) StopSession(id string) error {
+	committed := make(chan struct{})
+	go func() {
+		defer close(committed)
+		m.replan()
+	}()
+	// The replan commits here only if the abort does not hold the lock.
+	select {
+	case <-committed:
+	case <-time.After(100 * time.Millisecond):
+	}
+	return m.SessionManager.StopSession(id)
+}
+
+// TestStreamAbortWaitsForAReplan: a replan that commits between the abort's
+// read of the session and its removal would start a transcode nothing stops.
+func TestStreamAbortWaitsForAReplan(t *testing.T) {
+	manager := playback.NewSessionManager(0, 0)
+	manager.RegisterReconstructed(&playback.Session{ID: "moving", UserID: 1, MediaFileID: 42, TranscodeTransportID: "plan1"})
+	playbackHandler := newKeyedPlaybackHandler(manager)
+	replanned := make(chan error, 1)
+	stream := NewStreamHandler(&replanDuringStopManager{SessionManager: manager, replan: func() {
+		defer playbackHandler.TranscodeManager().LockSessionLifecycle("moving")()
+		replanned <- manager.SetTranscodeRoute("moving", playback.TranscodeRoute{TransportID: "plan2"})
+	}}, testPlaybackFileResolver{})
+	stream.TM = playbackHandler.TranscodeManager()
+
+	stream.abortPlaybackSession(context.Background(), &playback.Session{ID: "moving", MediaFileID: 42})
+
+	if err := <-replanned; !errors.Is(err, playback.ErrSessionNotFound) {
+		t.Fatalf("a replan moved the play while it was being ended: %v", err)
+	}
+}
+
+// TestStreamAbortSparesAPlayMovedToAnotherFile: a late request for a version
+// that is gone must not end the play a replan has moved to another version.
+func TestStreamAbortSparesAPlayMovedToAnotherFile(t *testing.T) {
+	manager := playback.NewSessionManager(0, 0)
+	manager.RegisterReconstructed(&playback.Session{ID: "recovered", UserID: 1, MediaFileID: 43})
+
+	NewStreamHandler(manager, testPlaybackFileResolver{}).
+		abortPlaybackSession(context.Background(), &playback.Session{ID: "recovered", MediaFileID: 42})
+
+	if _, err := manager.GetSession("recovered"); err != nil {
+		t.Fatalf("a request for the old file ended the play: %v", err)
+	}
+}
+
+// contextPlanStore refuses a canceled request, as PostgreSQL does.
+type contextPlanStore struct{ *playback.MemoryPlanStoreV3 }
+
+func (s contextPlanStore) GetAttempt(ctx context.Context, id string) (*playback.AttemptRecordV3, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return s.MemoryPlanStoreV3.GetAttempt(ctx, id)
+}
+
+// TestStreamAbortEndsTheAttemptAfterItsClientLeft: the abort tears the
+// transcode down, so the attempt other servers read must end with it.
+func TestStreamAbortEndsTheAttemptAfterItsClientLeft(t *testing.T) {
+	f := newPlaybackServiceFixture(t)
+	memory, ok := f.handler.PlanStoreV3.(*playback.MemoryPlanStoreV3)
+	if !ok {
+		t.Fatalf("plan store = %T", f.handler.PlanStoreV3)
+	}
+	stream := NewStreamHandler(f.manager, f.handler.fileResolver)
+	stream.PlanStoreV3 = contextPlanStore{memory}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	stream.abortPlaybackSession(ctx, f.session)
+
+	record, err := memory.GetAttempt(context.Background(), f.session.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if record.StopID != abortStopID(f.session.ID) {
+		t.Fatalf("stop ID = %q, want the abort's", record.StopID)
+	}
+}
+
 func TestHandleStream_KeepsSessionWhenLookupFailsForNonMissingReason(t *testing.T) {
 	baseMgr := playback.NewSessionManager(0, 0)
 	session, err := baseMgr.StartSession(1, "profile-1", 42, playback.PlayDirect, false)
@@ -296,6 +454,54 @@ func TestHandleStream_AudioOnlyRemuxServesAudioContentType(t *testing.T) {
 			}
 			if got := rr.Header().Get("Content-Type"); got != tc.wantContent {
 				t.Fatalf("Content-Type = %q, want %q", got, tc.wantContent)
+			}
+		})
+	}
+}
+
+// Sending a direct or remux stream's bytes is what keeps its session, so each
+// must move the progress clock. A request that sends none must not.
+func TestHandleStream_OnlySentMediaIsProgress(t *testing.T) {
+	ffmpeg := filepath.Join(t.TempDir(), "ffmpeg")
+	if err := os.WriteFile(ffmpeg, []byte("#!/bin/sh\nprintf muxed\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, rangeHeader string
+		method            playback.PlayMethod
+		wantProgress      bool
+	}{
+		{"direct", "", playback.PlayDirect, true},
+		{"direct range", "bytes=0-1", playback.PlayDirect, true},
+		{"unsatisfiable range", "bytes=999999999-", playback.PlayDirect, false},
+		{"remux", "", playback.PlayRemux, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			file := &models.MediaFile{ID: 42, CodecVideo: "h264", FilePath: writePlaybackTestMediaFile(t, "source.mkv")}
+			sessionMgr := playback.NewSessionManager(0, 0)
+			session, err := sessionMgr.StartSession(1, "profile-1", file.ID, tc.method, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			started := session.LastPlaybackAt
+			handler := NewStreamHandler(sessionMgr, testPlaybackFileResolver{file: file})
+			handler.PlaybackConfig = func() config.PlaybackConfig {
+				return config.PlaybackConfig{FFmpegPath: ffmpeg}
+			}
+			req := httptest.NewRequest(http.MethodGet, "/stream/"+session.ID, nil)
+			if tc.rangeHeader != "" {
+				req.Header.Set("Range", tc.rangeHeader)
+			}
+			req = withPlaybackRouteParam(req.WithContext(newAuthorizedPlaybackContext()), "session_id", session.ID)
+			rr := httptest.NewRecorder()
+			handler.HandleStream(rr, req)
+
+			current, err := sessionMgr.GetSession(session.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := current.LastPlaybackAt.After(started); got != tc.wantProgress {
+				t.Fatalf("status %d, %d bytes: progress = %v, want %v", rr.Code, rr.Body.Len(), got, tc.wantProgress)
 			}
 		})
 	}
@@ -925,4 +1131,61 @@ func (busySubtitleSource) DemuxCopy(context.Context, string, playback.EmbeddedSu
 
 func (busySubtitleSource) KeepDemuxed(context.Context, string, playback.EmbeddedSubtitleRef, playback.DemuxCopy, int64, time.Time) error {
 	return playback.ErrSubtitleReadsBusy
+}
+
+// A direct-play response on the API is one request for the rest of the file.
+// A deny of its playback session ends it mid-write, and so does the end of
+// the login session whose access token opened it. A response of the same
+// account's other login session is left alone.
+func TestHandleStreamRevocationEndsOpenDirectPlayResponses(t *testing.T) {
+	const size = 256 << 20
+	file := &models.MediaFile{ID: 42, CodecVideo: "h264", FilePath: playbacktest.SparseMedia(t, "source.mkv", size)}
+	sessionMgr := playback.NewSessionManager(0, 0)
+	start := func() string {
+		session, err := sessionMgr.StartSession(1, "profile-1", file.ID, playback.PlayDirect, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return session.ID
+	}
+	handler := NewStreamHandler(sessionMgr, testPlaybackFileResolver{file: file})
+	handler.StreamDeny = relayStreamDeny(t)
+	handler.OpenStreams = playback.NewOpenStreams()
+	handler.StreamDeny.SetOpenStreams(handler.OpenStreams)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// What the router's authentication and route match would have set.
+		sessionID, loginSessionID := r.URL.Query().Get("session"), r.URL.Query().Get("login")
+		ctx := apimw.SetClaims(r.Context(), &auth.Claims{UserID: 1, Role: "user", TokenType: auth.TokenTypeAccess, SessionID: loginSessionID})
+		handler.HandleStream(w, withPlaybackRouteParam(r.WithContext(apimw.SetProfileID(ctx, "profile-1")), "session_id", sessionID))
+	}))
+	// After the responses' own cleanups: Close waits for the handlers, and a
+	// handler whose client stopped reading waits for its client.
+	t.Cleanup(server.Close)
+	open := func(sessionID, loginSessionID string) func() bool {
+		target := server.URL + "/?session=" + sessionID + "&login=" + loginSessionID
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, target, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return playbacktest.OpenStalled(t, server.Client(), req, size)
+	}
+
+	deniedID := start()
+	denied := open(deniedID, "login-kept")
+	signedOut := open(start(), "login-ended")
+	untouched := open(start(), "login-kept")
+
+	handler.StreamDeny.Deny(t.Context(), deniedID)
+	if !denied() {
+		t.Fatal("the API went on writing a response of a denied session")
+	}
+	ended := handler.OpenStreams.CutEndedLogins(t.Context(), 1, func(_ context.Context, loginSessionID string, _ int) (bool, error) {
+		return loginSessionID != "login-ended", nil
+	})
+	if ended != 1 || !signedOut() {
+		t.Fatalf("the ended login session lost %d responses, want its one broken off", ended)
+	}
+	if untouched() {
+		t.Fatal("a response nobody revoked was broken")
+	}
 }

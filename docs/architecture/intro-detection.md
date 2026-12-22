@@ -91,9 +91,12 @@ for a single item does not take the lock.
    into the next chapter. It withdraws a version copy (`episode-version-copy:v1`)
    once no version of the episode it could be copied from (a duration within
    three seconds) produces an intro with its start, and copies again from a
-   version that placed or kept its chapter intro in that run. A chapter
-   after a recap cannot supply or preserve a copy. The detector compares the
-   file's season group again even when its stored analysis still stands.
+   version that placed or kept its chapter intro in that run. To publish
+   a copy, the writer locks both files in ID order and verifies that the
+   source still holds the selected chapter marker and both chapter lists
+   still agree with the scan. A chapter after a recap cannot supply or
+   preserve a copy. The detector compares the file's season group again
+   even when its stored analysis still stands.
    The silence backfill runs after the nightly episode pass and leaves
    withdrawals to that pass, which can compare the whole group.
 2. **Chromaprint with silence edges** (`chromaprint:v5`). Remaining files are
@@ -156,9 +159,14 @@ for a single item does not take the lock.
      that is the chapter moved as a whole: both edges off the same way by
      more than 5 seconds and by amounts within 4 seconds of each other. The
      season's shared audio then has the chapter's length but lies elsewhere,
-     as when a release carries chapters authored for another cut. The
-     [recap check](#recap-offsets) can also correct the file itself.
-     A manual anchor is exempt from this check.
+     as when a release carries chapters authored for another cut. A manual
+     anchor is exempt from this check.
+   - For a chapter without a named recap, the detector can also correct that
+     file's own intro. The direct match from step 2 must score 0.90, the
+     sample must cover both ranges, and the comparison must cover the whole
+     group. Each file with a copied chapter needs its own match. A correction
+     on one version never clears the intro on another. Chapters after a named
+     recap use the [recap check](#recap-offsets).
    - Each file tries anchors nearest first in episode order, up to 16 files,
      and stops at five anchor episodes that match. An episode with several
      versions counts once, by the version that matched best. Placements
@@ -169,8 +177,13 @@ for a single item does not take the lock.
    - Each edge then moves onto the nearest chapter boundary of its own file
      within 2 seconds, so a release with untitled chapters at the intro's
      edges keeps them.
-   - A transfer replaces the step 2 result for its file. A file no anchor
-     matches keeps the step 2 result, or none.
+   - A transfer normally replaces the step 2 result for its file. A direct
+     match that corrects a displaced chapter (`chromaprint:displaced:v5`)
+     or a copy (`chromaprint:displaced-copy:v5`) takes precedence. A later
+     transfer or a refresh without audio cannot restore the rejected timing.
+     That chapter also stays out of the anchor list on later comparisons. A new
+     probe can still supply a chapter outside the sample or one that agrees with
+     the music.
    - A manually marked file is held out of the comparison and is never
      written, but its fingerprint is read so it can anchor the others, and a
      season with a single unmarked episode is analyzed when another episode
@@ -221,16 +234,47 @@ agreed with TheIntroDB less often than the unrefined start, so
 A season comparison that no longer finds an intro for a file withdraws the
 Chromaprint intro an earlier comparison stored for it (any `chromaprint:`
 identifier), as after a stricter matching rule or a change to the season's
-files. `WithdrawMarker` clears it only while the file still holds that
-scanner result, so manual and online intros stay, and so do chapter and
-version-copy intros, which step 1 withdraws on its own terms.
-Only a comparison over the whole season group withdraws: a group with a
-failed or deferred fingerprint, or with a file left out because a manual or
-online marker holds its intro, withdraws nothing, since the missing file
-could be the partner that confirms an intro. A group with a held-out file
-stores a distinct input signature, so it is compared again in full once no
-file is held out, as after the held-out file is deleted. A failed marker
-write leaves the group `failed`, so the next run analyzes it again.
+files. If the file has a usable intro chapter without a preceding recap,
+the scanner restores it even if it falls outside the audio sample.
+One exception applies when an earlier direct match disproved that chapter.
+Losing a comparison partner does not validate the rejected timing. While
+the chapter still meets the displacement and window checks, the scanner
+keeps the verified audio marker and excludes the chapter from anchor
+transfers and version copies. Another episode's `Opening` can change
+the selection between `Intro` and `Opening Credits`. For a verified
+correction the scanner checks both readings of the file's chapters.
+Adding or removing that episode cannot make a rejected chapter usable
+again. The scanner checks later matches against the chapter's duration.
+
+A file that rejected a copy may have no intro chapter of its own. It
+keeps its verified timing when the match disappears, even if the source
+version leaves the library. Clearing the marker would allow a later scan
+to copy the rejected timing again. A fresh probe can still supply a
+usable chapter, and a qualifying direct match can revise the timing.
+Changing the file identity clears either kind of correction.
+
+Both fallback and correction replace the observed scanner marker in one
+transaction. Under a row lock the writer checks the
+file identity, the previous marker and the chapter titles and bounds in
+order. The chapter pass and later audio comparisons also check those
+inputs before revising a correction. A new probe can change the chapters
+even when the file identity stays the same. Thumbnail updates do not
+affect this check.
+A failed replacement leaves the old marker available for playback until
+the next attempt. Without a fallback, the writer checks the same chapter
+evidence before withdrawing the scanner result. If a probe has added an
+opening, the next scan can restore it without a gap in playback markers.
+
+A failed or deferred fingerprint prevents withdrawal. A file held out
+because of a manual or online marker could also confirm the old match,
+so the scanner usually waits for a complete comparison. The exception
+is a stale anchor transfer. If all possible anchors were available and
+none placed the intro, the scanner can replace the transfer with the
+file's own usable chapter or clear it if there is none.
+
+A group with a held-out file stores a distinct input signature. The
+scanner compares it again in full once no file is held out. A failed
+marker write leaves the group `failed`, so the next run analyzes it again.
 
 Chromaprint points summarize a window that starts at the point's timestamp,
 so raw matches start and end early. Fixed leads measured against authored
@@ -255,6 +299,12 @@ it doesn't keep its group partial; a group of only such files settles as
 `not_found`. The group's input signature names each file (candidate or
 manual anchor) whose probe names no audio, so a later probe that finds the
 audio sends the settled group back to analysis.
+
+If the probe reports audio and extraction returns no fingerprint points
+without reporting a missing stream, the comparison lacks a possible
+partner. The group stays partial and cannot override a chapter. The
+scanner retries after the usual seven days and reuses the other files'
+cached fingerprints.
 
 ## Recap offsets
 
@@ -421,6 +471,20 @@ tombstone is no marker to clients, as a manual clear is.
   than reading the opening again.
 - `AnalysisBehaviorVersion` is part of the season state key. Bump it to
   re-run every season comparison over cached fingerprints.
+- The intro signature identifies files with a scanner chapter or a copy.
+  This gives groups containing those files one more comparison using cached
+  fingerprints. The scanner records which files it corrected so the next
+  scheduled scan can skip the group while those corrections are in place.
+  An older server can restore a rejected chapter or copy during a rolling
+  upgrade or rollback. The next complete comparison on an upgraded server
+  detects that change and can repair it from the cached fingerprints.
+- Older servers treat both `chromaprint:displaced:v5` and
+  `chromaprint:displaced-copy:v5` as unknown detectors. An old playback server
+  can show both provider timings while the database holds one correction. An old
+  provider refresh can store both timings in place of that correction. After
+  upgrading the playback and marker servers, check the stored intro and the
+  playback response with provider results. A stored pair needs a qualifying
+  local match to resolve it again.
 - A season group whose stored state settled it is skipped while its input
   signature is unchanged. The database clears a file's derived markers when
   its identity changes (hash, size, modification time, duration, item,

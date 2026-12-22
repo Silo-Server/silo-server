@@ -49,12 +49,16 @@ type Change struct {
 }
 
 // additiveRules lowers to INFO the oasdiff rules that flag a change the
-// contract policy (docs/architecture/api-contract.md) calls additive: response
-// enums gain values and clients keep an unknown fallback. Request enums stay
-// closed, so their removals keep oasdiff's level; their additions are already
-// INFO. Existing values are never renamed, so Diff keeps an addition breaking
-// when the same response property loses a value in the same diff.
+// contract policy (docs/architecture/api-contract.md) calls additive: optional
+// response properties (clients ignore unknown fields even though Huma emits
+// additionalProperties:false on response objects, which oasdiff v1.45+ promotes
+// to ERR) and response enums gaining values (clients keep an unknown fallback).
+// Request enums stay closed, so their removals keep oasdiff's level; their
+// additions are already INFO. Existing values are never renamed, so Diff keeps
+// a response enum addition breaking when the same property loses a value in the
+// same diff. Adding a required response property remains breaking.
 var additiveRules = map[string]checker.Level{
+	checker.ResponseOptionalPropertyAddedId:  checker.INFO,
 	checker.ResponsePropertyEnumValueAddedId: checker.INFO,
 }
 

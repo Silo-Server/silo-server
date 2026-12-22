@@ -39,5 +39,3 @@ jobs:
       actions: write
       contents: read
     uses: Silo-Server/silo-server/.github/workflows/trusted-linux-ci.yml@main
-    with:
-      self_hosted: false

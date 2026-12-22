@@ -275,6 +275,8 @@ export interface PlayerPlaybackStateChange {
   currentTime: number;
   duration: number;
   playing: boolean;
+  /** The end is no longer current after a replay or a seek back, even while paused. */
+  ended?: boolean;
   /** The file playing now, once the player has chosen one. */
   fileId?: number;
 }
@@ -359,7 +361,7 @@ export interface WatchPageProps {
   seriesContext?: SeriesContext;
   onNavigateEpisode?: (contentId: string, trigger: PlaybackStartTrigger) => void;
   onEnded?: (state?: PlaybackExitState) => void | Promise<void>;
-  onExit: (state?: PlaybackExitState) => void | Promise<void>;
+  onExit: (state?: PlaybackExitState, roomAction?: "changeTitle") => void | Promise<void>;
   onMinimize?: (state?: PlaybackExitState) => void | Promise<void>;
   resumeHints?: ResumeHints;
   playbackRequestKey?: string;

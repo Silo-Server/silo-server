@@ -3,6 +3,8 @@ package apiv2
 import (
 	"context"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/imagesize"
@@ -47,29 +49,41 @@ type WatchlistEntryOutput struct {
 	Body WatchlistEntry
 }
 
+// PatchWatchlistInput adds and/or removes up to 100 items on the acting
+// profile's watchlist in one atomic request.
+type PatchWatchlistInput struct {
+	Body struct {
+		Add    []ID `json:"add,omitempty" maxItems:"100" doc:"Catalog item IDs to add to the watchlist (up to 100 combined with remove)"`
+		Remove []ID `json:"remove,omitempty" maxItems:"100" doc:"Catalog item IDs to remove from the watchlist (up to 100 combined with add)"`
+	}
+}
+
 const opListWatchlist = "listWatchlist"
 
 func registerWatchlist(reg *Registry) {
 	cursors := NewCursors(reg.deps.CursorSecret)
 
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/watchlist", opListWatchlist, "watchlist",
-		"List the acting profile's watchlist as catalog cards, newest entry first; fully-watched series and items the viewer may not see are omitted.")),
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/watchlist", opListWatchlist, "watchlist",
+		"List the acting profile's watchlist as catalog cards, newest entry first; fully-watched series and items the viewer may not see are omitted.")), grantedProfileState),
 		func(ctx context.Context, in *WatchlistListInput) (*WatchlistCollectionOutput, error) {
 			return reg.listWatchlist(ctx, cursors, in)
 		})
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/watchlist/{item_id}", "getWatchlistEntry", "watchlist",
-		"Answer whether the item is on the acting profile's watchlist: the entry, or 404 when it is not (or the viewer may not see it).")),
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/watchlist/{item_id}", "getWatchlistEntry", "watchlist",
+		"Answer whether the item is on the acting profile's watchlist: the entry, or 404 when it is not (or the viewer may not see it).")), grantedProfileState),
 		reg.getWatchlistEntry)
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/watchlist/{item_id}/membership", "getWatchlistMembership", "watchlist",
-		"Answer whether the item is on the acting profile's watchlist as is_member, 200 either way; 404 only when the viewer may not see the item.")),
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/watchlist/{item_id}/membership", "getWatchlistMembership", "watchlist",
+		"Answer whether the item is on the acting profile's watchlist as is_member, 200 either way; 404 only when the viewer may not see the item.")), grantedProfileState),
 		reg.getWatchlistMembership)
-	Register(reg, viewerNoContentMutation(humaOp(http.MethodPut, Prefix+"/watchlist/{item_id}", "addToWatchlist", "watchlist",
-		"Add the item to the acting profile's watchlist. Adding an item already there succeeds and changes nothing, so a retry repeats no change or notification; it cannot resend notifications an interrupted earlier call never sent.")),
+	Register(reg, withOrigins(viewerNoContentMutation(humaOp(http.MethodPut, Prefix+"/watchlist/{item_id}", "addToWatchlist", "watchlist",
+		"Add the item to the acting profile's watchlist. Adding an item already there succeeds and changes nothing, so a retry repeats no change or notification; it cannot resend notifications an interrupted earlier call never sent.")), grantedProfileState),
 		reg.addToWatchlist)
 	remove := humaOp(http.MethodDelete, Prefix+"/watchlist/{item_id}", "deleteWatchlistEntry", "watchlist",
 		"Remove the item from the acting profile's watchlist and withdraw any unsent request the watchlist made for it. An absent entry succeeds without repeating changes or notifications. A retry cannot resend notifications an interrupted call never sent. If the server cannot distinguish a reorder from a new entry with the same added time, it keeps the entry and returns 409 conflict. The request may already have been withdrawn. Refresh the watchlist and retry only if the viewer still wants to remove the item.")
 	remove.Errors = []int{http.StatusConflict}
-	Register(reg, viewerNoContentMutation(remove), reg.deleteWatchlistEntry)
+	Register(reg, withOrigins(viewerNoContentMutation(remove), grantedProfileState), reg.deleteWatchlistEntry)
+	Register(reg, withOrigins(viewerNoContentMutation(humaOp(http.MethodPatch, Prefix+"/watchlist", "patchWatchlist", "watchlist",
+		"Atomically add and/or remove up to 100 items on the acting profile's watchlist in one transaction. Adding an inaccessible or unknown item fails atomically with 404 before any write; absent removals succeed as no-ops.")), grantedProfileState),
+		reg.patchWatchlist)
 }
 
 // listWatchlist answers from the same listing v1 GET /watchlist uses, paged
@@ -100,6 +114,7 @@ func (reg *Registry) listWatchlist(ctx context.Context, cursors *Cursors, in *Wa
 	if p != nil {
 		return nil, p
 	}
+	reg.attachCustomOverlaysFromContext(ctx, catalogItemPtrs(items)...)
 	return &WatchlistCollectionOutput{Body: WatchlistCollection{Collection: Paginated(items, next)}}, nil
 }
 
@@ -164,7 +179,9 @@ func (reg *Registry) deleteWatchlistEntry(ctx context.Context, in *WatchlistItem
 	}
 	itemID := string(in.ItemID)
 	requests := reg.deps.WatchlistRequests
-	linked := reg.deps.WatchlistTitles != nil && requests != nil
+	// A session another app's key opened removes the entry and withdraws no
+	// request, as in deleteWatchlistTitle.
+	linked := reg.deps.WatchlistTitles != nil && requests != nil && !grantedAppSession(claimsFrom(ctx))
 	listed := func() (bool, error) { return reg.libraryWatchlistHas(ctx, viewer, itemID) }
 	rv := mediarequests.Viewer{UserID: viewer.UserID, ProfileID: viewer.ProfileID}
 	var withdraw userstore.WatchlistWithdrawal
@@ -193,4 +210,83 @@ func (reg *Registry) deleteWatchlistEntry(ctx context.Context, in *WatchlistItem
 func (reg *Registry) libraryWatchlistHas(ctx context.Context, viewer handlers.PersonalListViewer, itemID string) (bool, error) {
 	_, onItems, err := reg.deps.WatchlistTitles.WatchlistMembership(ctx, viewer, nil, []string{itemID})
 	return onItems[itemID], err
+}
+
+func (reg *Registry) patchWatchlist(ctx context.Context, in *PatchWatchlistInput) (*struct{}, error) {
+	if reg.deps.PersonalLists == nil {
+		return nil, unavailable("watchlist")
+	}
+	viewer, p := personalListViewer(ctx, imagesize.Request{})
+	if p != nil {
+		return nil, p
+	}
+	addIDs, removeIDs, valErr := validateWatchlistIDSetDelta(in.Body.Add, in.Body.Remove, handlers.MaxWatchlistBatchItems)
+	if valErr != nil {
+		return nil, valErr
+	}
+	if err := reg.deps.PersonalLists.PatchWatchlist(ctx, viewer, addIDs, removeIDs); err != nil {
+		return nil, serviceProblem(err)
+	}
+	return nil, nil
+}
+
+const (
+	wlBatchErrProvideOne = "Provide at least one item in add or remove."
+	wlBatchErrEmptyID    = "Item ID must not be empty."
+	wlBatchErrDupAdd     = "Duplicate item ID in add."
+	wlBatchErrDupRemove  = "Duplicate item ID in remove."
+	wlBatchErrOverlap    = "Item ID cannot appear in both add and remove."
+)
+
+func validateWatchlistIDSetDelta(add, remove []ID, maxTotal int) ([]string, []string, *Problem) {
+	total := len(add) + len(remove)
+	if total == 0 {
+		return nil, nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
+			WithErrors(ProblemError{Location: locationBody, Code: codeInvalid, Detail: wlBatchErrProvideOne})
+	}
+	if total > maxTotal {
+		return nil, nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
+			WithErrors(ProblemError{Location: locationBody, Code: codeInvalid, Detail: "Combined add and remove items must not exceed " + strconv.Itoa(maxTotal) + "."})
+	}
+	var errs []ProblemError
+	addSet := make(map[string]struct{}, len(add))
+	addOut := make([]string, 0, len(add))
+	for i, raw := range add {
+		id := strings.TrimSpace(string(raw))
+		loc := "body.add[" + strconv.Itoa(i) + "]"
+		if id == "" {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: wlBatchErrEmptyID})
+			continue
+		}
+		if _, dup := addSet[id]; dup {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: wlBatchErrDupAdd})
+			continue
+		}
+		addSet[id] = struct{}{}
+		addOut = append(addOut, id)
+	}
+	removeSet := make(map[string]struct{}, len(remove))
+	removeOut := make([]string, 0, len(remove))
+	for i, raw := range remove {
+		id := strings.TrimSpace(string(raw))
+		loc := "body.remove[" + strconv.Itoa(i) + "]"
+		if id == "" {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: wlBatchErrEmptyID})
+			continue
+		}
+		if _, dup := removeSet[id]; dup {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: wlBatchErrDupRemove})
+			continue
+		}
+		if _, overlap := addSet[id]; overlap {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: wlBatchErrOverlap})
+			continue
+		}
+		removeSet[id] = struct{}{}
+		removeOut = append(removeOut, id)
+	}
+	if len(errs) > 0 {
+		return nil, nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").WithErrors(errs...)
+	}
+	return addOut, removeOut, nil
 }

@@ -24,11 +24,22 @@ func RemoveWatchlistItem(ctx context.Context, store UserStore, profileID, itemID
 	if withdraw != nil {
 		changed := func() (bool, error) {
 			current, err := store.GetWatchlistEntry(ctx, profileID, itemID)
-			return current == nil || current.Generation != entry.Generation, err
+			return current == nil || current.Version != entry.Version, err
 		}
 		if err := withdraw(changed); err != nil {
 			return false, err
 		}
 	}
-	return store.RemoveWatchlistEntry(ctx, *entry)
+	removed, err := store.RemoveObservedWatchlistEntry(ctx, profileID, itemID, entry.Version)
+	if err != nil || removed || entry.ReorderableAt == 0 {
+		return removed, err
+	}
+	// The row's version can change with its order. A new added time proves a
+	// replacement, but the same one can mean either a reorder or a fresh
+	// import. Never retry the delete against the newer row here.
+	current, err := store.GetWatchlistEntry(ctx, profileID, itemID)
+	if err != nil || current == nil || current.ReorderableAt != entry.ReorderableAt {
+		return false, err
+	}
+	return false, ErrWatchlistChanged
 }

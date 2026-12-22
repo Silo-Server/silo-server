@@ -9,6 +9,12 @@ import (
 	"time"
 )
 
+// ProfileName is a profile's ID and name, as a name check reads them.
+type ProfileName struct {
+	ID   string
+	Name string
+}
+
 // Profile represents a user profile.
 type Profile struct {
 	ID               string
@@ -34,7 +40,11 @@ type Profile struct {
 	// RequestsBlocked keeps the profile out of requests and request discovery
 	// even when its account may request. Stored as a block, not an allow, so
 	// the zero value of a profile built anywhere keeps today's behavior.
-	RequestsBlocked            bool
+	RequestsBlocked bool
+	// ExcludedTags are custom tags the profile may not see: a movie or series
+	// carrying one is hidden from it (see access.MaturityLimits.ExcludedTags).
+	// Stored as normalized by access.NormalizeTags; empty means none.
+	ExcludedTags               []string
 	QualityPreference          string
 	Language                   string
 	PreferredMetadataLanguage  string // ISO 639-1; "" = inherit library metadata language
@@ -54,6 +64,15 @@ type Profile struct {
 	// service writes the rows.
 	AllowedTitleIDs    []string
 	MaxPlaybackQuality string
+	// SyncID is the profile's shared ID: a lower-case UUID that is the same
+	// for this profile on every server its person uses; "" when it has none.
+	SyncID string
+	// AvatarSourceSHA256 is the lower-case hex SHA-256 that names an uploaded
+	// avatar: the hash the uploader supplied, or of the bytes this server
+	// received. It is "" when the avatar is not an upload, and for an upload
+	// that predates the column until profileAvatarSourceSHA256 in the
+	// handlers records the hash of the stored original, a re-encoded file.
+	AvatarSourceSHA256 string
 	CreatedAt          string
 	UpdatedAt          string
 }
@@ -84,8 +103,14 @@ type DeviceEntry struct {
 
 // UpdateProfileInput holds optional fields for updating a profile.
 type UpdateProfileInput struct {
-	Name   *string
+	Name *string
+	// Avatar replaces the avatar reference. It also clears the avatar's
+	// source hash unless AvatarSourceSHA256 comes with it, so a hash never
+	// outlives the picture it names.
 	Avatar *string
+	// AvatarSourceSHA256 is the source hash of an uploaded avatar, written
+	// only together with Avatar; Profile.AvatarSourceSHA256 says what it is.
+	AvatarSourceSHA256 *string
 	// PINHash replaces the profile's PIN: a bcrypt hash the caller made
 	// (passwordhash.Generate) before opening any transaction, or "" to remove
 	// the PIN.
@@ -98,7 +123,9 @@ type UpdateProfileInput struct {
 	// RequireAdvisoryAge: nil leaves it untouched.
 	RequireAdvisoryAge *bool
 	// RequestsBlocked: nil leaves it untouched.
-	RequestsBlocked            *bool
+	RequestsBlocked *bool
+	// ExcludedTags: nil leaves them untouched, and an empty list clears them.
+	ExcludedTags               *[]string
 	QualityPreference          *string
 	Language                   *string
 	PreferredMetadataLanguage  *string
@@ -315,15 +342,15 @@ type Favorite struct {
 
 // WatchlistEntry represents a watchlist item.
 type WatchlistEntry struct {
+	// Version identifies the row for a conditional delete. Only GetWatchlistEntry fills it.
+	Version     string `json:"-"`
 	ProfileID   string
 	MediaItemID string
 	AddedAt     string
-	// Generation is an opaque token for conditional removal, populated only
-	// by GetWatchlistEntry. Imported timestamps can repeat across additions.
-	Generation int64 `json:"-"`
-	// Keep PostgreSQL's full timestamp for removal checks. AddedAt is
-	// rounded to seconds for existing consumers.
-	AddedAtMicros int64 `json:"-"`
+	// ReorderableAt is the full-precision added time, in microseconds, of a
+	// row whose Version also changes when it is reordered. It is zero when
+	// only a replacement changes Version. Only GetWatchlistEntry fills it.
+	ReorderableAt int64 `json:"-"`
 }
 
 // NotInterestedEntry is a movie or series a profile marked Not interested.

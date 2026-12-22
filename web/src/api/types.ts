@@ -234,6 +234,7 @@ export interface JellyfinCompatWebInstallRequest {
 // Profiles
 export interface Profile {
   id: string;
+  sync_id?: string | null;
   name: string;
   avatar: string;
   avatar_url?: string;
@@ -257,6 +258,11 @@ export interface Profile {
    * server that predates the switch, which allows every profile.
    */
   requests_allowed?: boolean;
+  /**
+   * Custom tags whose titles the profile cannot see. Absent on a server that
+   * predates custom tags.
+   */
+  excluded_tags?: string[];
   quality_preference: string;
   language: string;
   preferred_metadata_language?: string;
@@ -560,6 +566,7 @@ export interface CreateHistoryImportMappingRequest {
 }
 
 export interface UpdateHistoryImportMappingRequest {
+  expected_profile_name?: string;
   silo_user_id?: number;
   silo_profile_id?: string;
 }
@@ -859,6 +866,12 @@ export interface BoxSetSummary {
   last_year?: number;
 }
 
+export interface CustomOverlayCardEntry {
+  id: string;
+  value?: string;
+  rank?: number;
+}
+
 export interface BrowseItem {
   content_id: string;
   play_content_id?: string;
@@ -903,6 +916,7 @@ export interface BrowseItem {
   last_air_date?: string | null;
   overlay_summary?: OverlaySummary | null;
   availability?: { have: number; total: number } | null;
+  custom_overlays?: CustomOverlayCardEntry[];
   sort_metrics?: BrowseItemSortMetrics | null;
   user_state?: MediaItemUserState;
   /** Audiobook and ebook browse cards: up to three author names in credit order. */
@@ -1160,7 +1174,7 @@ export interface MarkerSegment {
 
 /** Response shape from GET/PUT /markers/{items,files}/{id}. */
 export interface FileMarkersResponse {
-  file_id: number;
+  file_id: string;
   intro: MarkerSegment;
   credits: MarkerSegment;
   recap: MarkerSegment;
@@ -1293,6 +1307,8 @@ export interface ItemDetail {
   studios: string[];
   networks: string[];
   countries: string[];
+  /** A movie's or series' custom tags; sent only to metadata curators. */
+  custom_tags?: string[];
   locked_fields?: number[];
   release_date: string | null;
   first_air_date: string | null;
@@ -2205,6 +2221,7 @@ export interface MediaRequest {
   state?: RequestUserState;
   /** Why the request was declined or cancelled, when a reason was given. */
   outcome_reason?: string;
+  requested_by_app?: string;
   requested_by_user_id?: number;
   requested_by_profile_id?: string;
   is_anime?: boolean;
@@ -2720,6 +2737,11 @@ export interface AdminUser {
    * it off (auth.local_password_login).
    */
   break_glass: boolean;
+  /**
+   * The server lets the account sign in with a local password now, by password
+   * sign-in's server-and-account-state rule: a sign-in link can be made for it.
+   */
+  local_password_allowed: boolean;
   effective_policy: AdminUserEffectivePolicy;
   created_at: string;
   updated_at: string;
@@ -4794,6 +4816,7 @@ export interface SectionItem {
   logo_url: string;
   overlay_summary?: OverlaySummary | null;
   availability?: { have: number; total: number } | null;
+  custom_overlays?: CustomOverlayCardEntry[];
   badges?: string[];
   user_state?: MediaItemUserState;
   upcoming_event?: SectionItemUpcomingEvent | null;

@@ -204,9 +204,10 @@ func (l *walkListings) readAndRemember(dir string) ([]os.DirEntry, error) {
 var localMetadataSidecarExtensions = strings.Fields(".nfo .jpg .jpeg .png .webp .tbn .gif")
 
 // IsLocalMetadataSidecar reports whether path names a local metadata sidecar:
-// an .nfo document or sidecar artwork next to media.
+// an .nfo document or sidecar artwork next to media. A hidden file
+// (SkippedFileName) is never one.
 func IsLocalMetadataSidecar(path string) bool {
-	return slices.Contains(localMetadataSidecarExtensions, strings.ToLower(filepath.Ext(path)))
+	return slices.Contains(localMetadataSidecarExtensions, strings.ToLower(filepath.Ext(path))) && !SkippedFileName(path)
 }
 
 // SidecarListing maps each directory a video scan read to the names of the

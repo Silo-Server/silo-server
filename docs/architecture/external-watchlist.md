@@ -146,8 +146,8 @@ match:
   The add path likewise keeps such a title as an entry.
 - **None:** the library does not have it.
 
-`ItemProviderAliases` is the reverse: every current and former TMDB, IMDb and
-TVDB ID of one catalog item, used by `PromoteItem`.
+`ItemProviderAliasesForIDs` reads the current and former TMDB, IMDb and TVDB
+IDs for the requested movies and series. Each alias carries its media type.
 
 ## Promotion
 
@@ -195,6 +195,7 @@ A failure is logged and the read continues; the next read retries.
 | `GET /api/v2/watchlist` (`PersonalDataHandler.ListWatchlistPage`) | `PromoteProfile` on the first page only (no cursor, offset 0) |
 | Catalog query with `source: "watchlist"` (`CatalogResolver.resolvePersonalSource`) | `PromoteProfile` |
 | Watchlist section in `internal/sections/fetcher.go` (home rows and the recommendations fetcher) | `PromoteProfile` |
+| `POST /api/v2/catalog/items/batch` | `PromoteWatchlistItems` checks for pending titles once, matches aliases for visible movies and series together, and promotes only requested items before reading membership. A second visible copy outside the batch still makes a match ambiguous. |
 | Item detail `user_state.in_watchlist` (`CatalogResourceHandler.enrichViewerState`, movies and series) and `GET /api/v2/watchlist/{item_id}` | `PromoteItem`. With the PostgreSQL user store, item detail reads its viewer state in one batch (`batchedViewerState`) that also asks whether the profile has any entry (`QueuePromotable`); it calls `PromoteItem` and reads `in_watchlist` again only when there is one. |
 
 Other catalog reads (item lists through `ItemsHandler`, people, jellycompat) do
@@ -285,9 +286,12 @@ item’s TMDB IDs and matches IMDb and TVDB IDs using the catalog’s title
 identity rules. It withdraws before removal and checks again afterwards for
 requests created during removal. It reads candidate request IDs before
 rechecking membership so a later add keeps its new request. An item that is
-absent at the initial check touches no request.
+absent at the initial check touches no request. A session another app's key
+opened removes the item without withdrawing, and so does the batch
+`PATCH /api/v2/watchlist`.
 
-A PostgreSQL reorder changes the row version just as a new entry does. If the
+A PostgreSQL reorder changes the row version just as a new entry does, except on
+a row promoted from a title, which keeps its promotion source as its version. If the
 version changes during removal and the added time stays the same, the entry
 could also be a fresh import. The server keeps it and reports a conflict to
 sync or `409 conflict` to the client. Withdrawal may already have happened.

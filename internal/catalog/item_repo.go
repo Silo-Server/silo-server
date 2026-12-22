@@ -21,6 +21,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/artworkkey"
 	"github.com/Silo-Server/silo-server/internal/contentid"
 	"github.com/Silo-Server/silo-server/internal/idgen"
+	"github.com/Silo-Server/silo-server/internal/lang"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/pathscope"
 )
@@ -543,7 +544,8 @@ func scanItemsWithTotal(rows pgx.Rows) ([]*models.MediaItem, int, error) {
 }
 
 // Upsert inserts a new media item or updates all mutable fields if the
-// content_id already exists. The created_at timestamp is preserved on update.
+// content_id already exists, except the ones the stored row locks. The
+// created_at timestamp is preserved on update.
 func (r *ItemRepository) Upsert(ctx context.Context, item *models.MediaItem) error {
 	if r.searchIndexEvents.enqueueKnownDisabled(ctx) {
 		return r.upsert(ctx, r.pool, item)
@@ -697,7 +699,7 @@ var itemArtworkAssignments = func() string {
 }()
 
 // writeItem inserts item and, when update is set, overwrites every mutable
-// field of an existing row. It reports whether a row was written. An update
+// field an existing row doesn't lock. It reports whether a row was written. An update
 // that leaves the item matched also clears match_ignored_at, since an
 // admin's ignore only means something while the item is unmatched.
 func (r *ItemRepository) writeItem(ctx context.Context, execer itemExecer, item *models.MediaItem, update bool) (bool, error) {
@@ -750,23 +752,7 @@ func (r *ItemRepository) writeItem(ctx context.Context, execer itemExecer, item 
 		conflict = `
 		ON CONFLICT (content_id) DO UPDATE SET
 			type = EXCLUDED.type,
-			title = EXCLUDED.title,
-			sort_title = EXCLUDED.sort_title,
-			default_metadata_language = COALESCE(NULLIF(EXCLUDED.default_metadata_language, ''), media_items.default_metadata_language),
-			original_title = EXCLUDED.original_title,
-			year = EXCLUDED.year,
-			genres = EXCLUDED.genres,
-			content_rating = EXCLUDED.content_rating,
-			-- Audiobook runtime is maintained from active files. Preserve the
-			-- current value even when a metadata request read an older one.
-			runtime = CASE WHEN media_items.type = 'audiobook'
-				THEN media_items.runtime ELSE EXCLUDED.runtime END,
-			overview = EXCLUDED.overview,
-			tagline = EXCLUDED.tagline,
-			rating_imdb = EXCLUDED.rating_imdb,
-			rating_tmdb = EXCLUDED.rating_tmdb,
-			rating_rt_critic = EXCLUDED.rating_rt_critic,
-			rating_rt_audience = EXCLUDED.rating_rt_audience,
+			` + itemLockableAssignments + `,
 			imdb_id = EXCLUDED.imdb_id,
 			tmdb_id = EXCLUDED.tmdb_id,
 			tvdb_id = EXCLUDED.tvdb_id,
@@ -774,18 +760,7 @@ func (r *ItemRepository) writeItem(ctx context.Context, execer itemExecer, item 
 			metadata_s3_path = EXCLUDED.metadata_s3_path,
 			metadata_etag = EXCLUDED.metadata_etag,
 			season_count = EXCLUDED.season_count,
-			studios = EXCLUDED.studios,
-			networks = EXCLUDED.networks,
-			countries = EXCLUDED.countries,
-			keywords = EXCLUDED.keywords,
 			original_language = EXCLUDED.original_language,
-			release_date = EXCLUDED.release_date,
-			digital_release_date = EXCLUDED.digital_release_date,
-			physical_release_date = EXCLUDED.physical_release_date,
-			first_air_date = EXCLUDED.first_air_date,
-			last_air_date = EXCLUDED.last_air_date,
-			air_time = EXCLUDED.air_time,
-			air_timezone = EXCLUDED.air_timezone,
 			show_status = EXCLUDED.show_status,
 			episode_labels = EXCLUDED.episode_labels,
 			matched_at = EXCLUDED.matched_at,
@@ -795,7 +770,6 @@ func (r *ItemRepository) writeItem(ctx context.Context, execer itemExecer, item 
 			episode_metadata_last_checked_at = EXCLUDED.episode_metadata_last_checked_at,
 			status = EXCLUDED.status,
 			match_ignored_at = CASE WHEN lower(trim(EXCLUDED.status)) = 'matched' THEN NULL ELSE media_items.match_ignored_at END,
-			content_rating_age = EXCLUDED.content_rating_age,
 			advisory_age = EXCLUDED.advisory_age,
 			advisory_source = EXCLUDED.advisory_source,
 			updated_at = NOW()`
@@ -892,6 +866,20 @@ func nonNilStringSlice(values []string) []string {
 	return values
 }
 
+// CustomTags returns the item's custom tags; none for an item that has none
+// or does not exist.
+func (r *ItemRepository) CustomTags(ctx context.Context, contentID string) ([]string, error) {
+	var tags []string
+	err := r.pool.QueryRow(ctx, `SELECT custom_tags FROM media_items WHERE content_id = $1`, contentID).Scan(&tags)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading custom tags of %s: %w", contentID, err)
+	}
+	return tags, nil
+}
+
 // GetByID retrieves a media item by its content ID.
 func (r *ItemRepository) GetByID(ctx context.Context, contentID string) (*models.MediaItem, error) {
 	query := `SELECT ` + itemColumns + ` FROM media_items WHERE content_id = $1`
@@ -941,6 +929,23 @@ func (r *ItemRepository) GetStatusByIDs(ctx context.Context, ids []string) (map[
 		out[id] = status
 	}
 	return out, rows.Err()
+}
+
+// ListSeriesIDs returns which of the given content IDs are series, without
+// loading the items. Unknown IDs and items of any other type are left out.
+func (r *ItemRepository) ListSeriesIDs(ctx context.Context, contentIDs []string) ([]string, error) {
+	if len(contentIDs) == 0 {
+		return []string{}, nil
+	}
+	rows, err := r.pool.Query(ctx, `SELECT content_id FROM media_items WHERE content_id = ANY($1) AND type = 'series'`, contentIDs)
+	if err != nil {
+		return nil, fmt.Errorf("listing series ids: %w", err)
+	}
+	seriesIDs, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("scanning series ids: %w", err)
+	}
+	return seriesIDs, nil
 }
 
 // GetByIDsWithAccess fetches multiple media items by content_id, filtered by
@@ -2644,6 +2649,10 @@ func buildEnsureAccessibleSQL(contentID string, filter AccessFilter) (string, []
 // not accessible (mirrors EnsureAccessible returning ErrItemNotFound). Used by
 // GetItemDetailsByIDs to avoid a per-item EnsureAccessible fan-out.
 func (r *ItemRepository) EnsureAccessibleIDs(ctx context.Context, contentIDs []string, filter AccessFilter) (map[string]bool, error) {
+	return ensureAccessibleIDs(ctx, r.pool, contentIDs, filter)
+}
+
+func ensureAccessibleIDs(ctx context.Context, db rowQuerier, contentIDs []string, filter AccessFilter) (map[string]bool, error) {
 	result := make(map[string]bool, len(contentIDs))
 	if len(contentIDs) == 0 {
 		return result, nil
@@ -2655,7 +2664,7 @@ func (r *ItemRepository) EnsureAccessibleIDs(ctx context.Context, contentIDs []s
 	}
 
 	query, args := buildEnsureAccessibleIDsSQL(contentIDs, filter)
-	rows, err := r.pool.Query(ctx, query, args...)
+	rows, err := db.Query(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("checking items access: %w", err)
 	}
@@ -3042,7 +3051,12 @@ func (r *ItemRepository) UpdateMetadataTx(ctx context.Context, tx pgx.Tx, conten
 	addStringArray("genres", upd.Genres)
 	addStringArray("studios", upd.Studios)
 	addStringArray("networks", upd.Networks)
-	addStringArray("countries", upd.Countries)
+	if upd.Countries != nil {
+		// An edit locks the field, so no refresh canonicalizes it later.
+		countries := lang.CanonicalCountries(*upd.Countries)
+		addStringArray("countries", &countries)
+	}
+	addStringArray("custom_tags", upd.CustomTags)
 	addString("release_date", upd.ReleaseDate)
 	addString("first_air_date", upd.FirstAirDate)
 	addString("last_air_date", upd.LastAirDate)

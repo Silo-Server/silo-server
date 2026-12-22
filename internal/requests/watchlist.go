@@ -388,7 +388,7 @@ func (s *Service) followFromWatchlist(ctx context.Context, viewer Viewer, title 
 	}
 	// Follow under the request's own ID, which differs from the title's once
 	// TMDB repointed the title.
-	if _, err := s.Follow(ctx, viewer, title.MediaType, req.TMDBID); err != nil && !errors.Is(err, ErrNotRequested) {
+	if _, err := s.Follow(ctx, viewer, FollowTarget{MediaType: title.MediaType, TMDBID: req.TMDBID}); err != nil && !errors.Is(err, ErrNotRequested) {
 		s.logWatchlistRequest(ctx, "following the title's request failed", viewer, title, err)
 	}
 }
@@ -462,7 +462,7 @@ func (s *Service) WithdrawWatchlistRequests(ctx context.Context, viewer Viewer, 
 				return err
 			}
 		}
-		if err := s.store.UnfollowTitle(ctx, mediaType, tmdbID, viewer); err != nil {
+		if err := s.store.UnfollowTitle(ctx, FollowTarget{MediaType: mediaType, TMDBID: tmdbID}, viewer); err != nil {
 			return err
 		}
 	}

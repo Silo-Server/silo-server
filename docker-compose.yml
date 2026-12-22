@@ -4,10 +4,10 @@
 # docs/architecture/omnibus-image.md describes the image.
 #
 # Optional settings are commented out in the silo service: hardware
-# transcoding (VA-API or NVIDIA), and the ports proxy nodes on other hosts use
-# to reach this server. A node's own host runs this same file: a transcode
-# node with MODE, SILO_CORE_URL and SILO_NODE_KEY in its .env, a proxy node
-# with MODE, DATABASE_URL, REDIS_URL and SILO_NODE_URL; see the node section of
+# transcoding (VA-API or NVIDIA), and the ports another Silo server on
+# another host uses to reach this server's PostgreSQL and Redis. A node's own
+# host runs this same file: a proxy or transcode node with MODE,
+# SILO_CORE_URL and SILO_NODE_KEY in its .env; see the node section of
 # .env.example.
 #
 # This file is an example of a new install. An existing install keeps its own
@@ -57,6 +57,7 @@ services:
       JF_PORT: "8096"
       ABS_PORT: "13378"
       SILO_NET_DIRECT_UDP_PORT: ${SILO_NET_DIRECT_UDP_PORT:-8094}
+      SILO_SYNC_ENABLED: ${SILO_SYNC_ENABLED:-false}
       # The account that runs Silo, owns /config/silo, and reads the media.
       PUID: ${PUID:-1000}
       PGID: ${PGID:-1000}
@@ -77,11 +78,12 @@ services:
       - "${PORT:-8090}:8080"
       - "${JF_PORT:-8096}:8096"
       - "${ABS_PORT:-13378}:13378"
-      # Proxy nodes on other hosts: set ENABLE_NODE_ACCESS=true,
-      # POSTGRES_PASSWORD, REDIS_PASSWORD, and NODE_ACCESS_HOST in .env, then
-      # uncomment these two. Proxies sign in as silo with those passwords.
-      # Neither connection is encrypted, so use an address on a network you
-      # trust. Transcode nodes need neither: they reach this server on PORT.
+      # A Silo server on another host that reads this PostgreSQL and Redis:
+      # set ENABLE_NODE_ACCESS=true, POSTGRES_PASSWORD, REDIS_PASSWORD, and
+      # NODE_ACCESS_HOST in .env, then uncomment these two. It signs in as
+      # silo with those passwords. Neither connection is encrypted, so use an
+      # address on a network you trust. Proxy and transcode nodes need
+      # neither: they reach this server on PORT.
       # - "${NODE_ACCESS_HOST:?Set NODE_ACCESS_HOST in .env}:${POSTGRES_PORT:-5432}:5432"
       # - "${NODE_ACCESS_HOST:?Set NODE_ACCESS_HOST in .env}:${REDIS_PORT:-6379}:6379"
       # Direct connections. The engine advertises the UDP port it binds, so the

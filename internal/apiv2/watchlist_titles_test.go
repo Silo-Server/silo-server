@@ -96,17 +96,35 @@ func (f *fakeWatchlistTitles) AddWatchlistTitle(_ context.Context, viewer handle
 		if f.onList == nil {
 			f.onList = map[watchlist.TitleKey]bool{}
 		}
-		f.onList[watchlist.TitleKey{MediaType: snap.MediaType, TMDBID: snap.TMDBID}] = true
+		key := watchlist.TitleKey{MediaType: snap.MediaType, TMDBID: snap.TMDBID}
+		f.onList[key] = true
+		if f.known == nil {
+			f.known = make(map[watchlist.TitleKey]*watchlist.Title)
+		}
+		if f.known[key] == nil {
+			f.known[key] = &watchlist.Title{ID: 1, MediaType: snap.MediaType, TMDBID: snap.TMDBID, Title: snap.Title}
+		}
 	}
 	return handlers.WatchlistTitleAdded{ItemID: f.itemID, AddedAt: fixedTime()}, nil
 }
 
-func (f *fakeWatchlistTitles) RemoveWatchlistTitle(_ context.Context, viewer handlers.PersonalListViewer, mediaType string, tmdbID int) (*watchlist.Title, error) {
+func (f *fakeWatchlistTitles) ObserveWatchlistTitle(_ context.Context, _ handlers.PersonalListViewer, mediaType string, tmdbID int) (*watchlist.Observation, error) {
+	known := f.known[watchlist.TitleKey{MediaType: mediaType, TMDBID: tmdbID}]
+	if known == nil {
+		return nil, nil
+	}
+	return &watchlist.Observation{Title: *known, EntryVersion: "1"}, nil
+}
+
+func (f *fakeWatchlistTitles) RemoveWatchlistTitle(_ context.Context, viewer handlers.PersonalListViewer, mediaType string, tmdbID int, observed *watchlist.Observation) error {
+	if observed == nil {
+		return nil
+	}
 	f.viewers = append(f.viewers, viewer)
 	key := watchlist.TitleKey{MediaType: mediaType, TMDBID: tmdbID}
 	f.removed = append(f.removed, key)
 	delete(f.onList, key)
-	return f.known[key], nil
+	return nil
 }
 
 func (f *fakeWatchlistTitles) WatchlistTitleOff(_ context.Context, _ handlers.PersonalListViewer, snap watchlist.Snapshot) (bool, error) {
@@ -401,6 +419,40 @@ func TestDeleteWatchlistItemWithdrawsItsWatchlistRequest(t *testing.T) {
 	}
 }
 
+// A session another app's key opened spends none of the person's request
+// allowance: it adds a library title held only above the viewer's limit
+// without requesting it, and removes one without withdrawing its request.
+func TestLibraryWatchlistItemForAnotherAppTouchesNoRequest(t *testing.T) {
+	for _, tc := range []struct {
+		token                         string
+		wantRequests, wantWithdrawals int
+	}{{grantedAppToken, 0, 0}, {memberToken, 1, 1}} {
+		t.Run(tc.token, func(t *testing.T) {
+			lists := &fakePersonalLists{watchlist: watchlistRows()}
+			titles := &fakeWatchlistTitles{itemID: "series:c", library: lists,
+				itemTitles: map[string]watchlist.TitleKey{"series:c": {MediaType: "movie", TMDBID: 949}}}
+			reqs := &fakeWatchlistRequests{details: map[int]*tmdb.MediaDetail{949: {MediaType: "movie", ID: 949, Title: "Heat", Year: 1995}}}
+			deps := watchlistTitlesDeps(titles, reqs)
+			deps.PersonalLists = lists
+			h := newTestHandler(t, deps)
+			headers := with(bearer(tc.token), "X-Profile-Id", "p-owner")
+			if rec := do(t, h, http.MethodPut, "/api/v2/watchlist/titles/movie/949", "", headers); rec.Code != http.StatusOK {
+				t.Fatalf("add: %d %s", rec.Code, rec.Body.String())
+			}
+			if len(reqs.requested) != tc.wantRequests {
+				t.Fatalf("requested %v, want %d", reqs.requested, tc.wantRequests)
+			}
+			reqs.open = map[int]bool{949: true}
+			if rec := do(t, h, http.MethodDelete, "/api/v2/watchlist/series:c", "", headers); rec.Code != http.StatusNoContent {
+				t.Fatalf("delete: %d %s", rec.Code, rec.Body.String())
+			}
+			if len(reqs.withdrawn) != tc.wantWithdrawals {
+				t.Fatalf("withdrew %v, want %d", reqs.withdrawn, tc.wantWithdrawals)
+			}
+		})
+	}
+}
+
 // A result held only above the viewer's playback quality limit carries no
 // catalog item, yet reads as on the watchlist when its title's library item
 // is there.
@@ -463,4 +515,48 @@ func (f *fakeWatchlistRequests) WithdrawLibraryWatchlistRequests(ctx context.Con
 		return nil
 	}
 	return f.WithdrawWatchlistRequest(ctx, viewer, mediarequests.MediaType(key.MediaType), key.TMDBID)
+}
+
+// TestWatchlistTitleForAnotherAppMakesNoRequest: a session another app's key
+// opened may keep the profile's watchlist, but a request made in the
+// person's name spends their allowance, so its add writes the entry and
+// makes or follows no request, and its delete removes the entry and
+// withdraws none. The person's own session still requests and withdraws.
+// Catches the request step running again for such a session.
+func TestWatchlistTitleForAnotherAppMakesNoRequest(t *testing.T) {
+	for _, tc := range []struct {
+		token                         string
+		wantRequests, wantWithdrawals int
+	}{{grantedAppToken, 0, 0}, {memberToken, 1, 1}} {
+		t.Run(tc.token, func(t *testing.T) {
+			titles := &fakeWatchlistTitles{}
+			reqs := &fakeWatchlistRequests{details: map[int]*tmdb.MediaDetail{949: {MediaType: "movie", ID: 949, Title: "Heat", Year: 1995}}}
+			h := newTestHandler(t, watchlistTitlesDeps(titles, reqs))
+			headers := with(bearer(tc.token), "X-Profile-Id", "p-owner")
+			if rec := do(t, h, http.MethodPut, "/api/v2/watchlist/titles/movie/949", "", headers); rec.Code != http.StatusOK {
+				t.Fatalf("add: %d %s", rec.Code, rec.Body.String())
+			}
+			if len(titles.added) != 1 || len(reqs.requested) != tc.wantRequests {
+				t.Fatalf("added %d entries, requested %v", len(titles.added), reqs.requested)
+			}
+			if rec := do(t, h, http.MethodDelete, "/api/v2/watchlist/titles/movie/949", "", headers); rec.Code != http.StatusNoContent {
+				t.Fatalf("delete: %d %s", rec.Code, rec.Body.String())
+			}
+			if len(titles.removed) != 1 || (tc.wantWithdrawals == 0 && len(reqs.withdrawn) != 0) || len(reqs.withdrawn) < tc.wantWithdrawals {
+				t.Fatalf("removed %d entries, withdrew %v", len(titles.removed), reqs.withdrawn)
+			}
+		})
+	}
+}
+
+// The lookup misses, then an add commits before the delete reaches storage.
+func TestGrantedAppDeleteKeepsNewWatchlistTitle(t *testing.T) {
+	key := watchlist.TitleKey{MediaType: "movie", TMDBID: 949}
+	titles := &fakeWatchlistTitles{onList: map[watchlist.TitleKey]bool{key: true}}
+	h := newTestHandler(t, watchlistTitlesDeps(titles, &fakeWatchlistRequests{}))
+	headers := with(bearer(grantedAppToken), "X-Profile-Id", "p-owner")
+	rec := do(t, h, http.MethodDelete, "/api/v2/watchlist/titles/movie/949", "", headers)
+	if rec.Code != http.StatusNoContent || !titles.onList[key] {
+		t.Fatalf("delete status %d, entry retained %v", rec.Code, titles.onList[key])
+	}
 }

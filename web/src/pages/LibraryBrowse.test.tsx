@@ -7,11 +7,28 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setProfileId } from "@/api/client";
 import { createEmptyQueryDefinition } from "@/api/types";
 import { catalogKeys } from "@/hooks/queries/keys";
-import { installPolicyStorageMocks } from "@/pages/admin-policy/policyTestUtils";
+import { installPolicyStorageMocks, jsonResponse } from "@/pages/admin-policy/policyTestUtils";
 import LibraryBrowse from "./LibraryBrowse";
 
 // The filters panel reads its own options; this page test is about the grid.
 vi.mock("@/components/catalog/CatalogFiltersPanel", () => ({ default: () => null }));
+
+vi.mock("@/components/ItemGrid", () => ({
+  default: ({
+    pageSize,
+    onVisibleRangeChange,
+    totalItems,
+  }: {
+    pageSize: number;
+    onVisibleRangeChange: (start: number, end: number) => void;
+    totalItems: number;
+  }) =>
+    totalItems ? (
+      <button onClick={() => onVisibleRangeChange(pageSize, pageSize + 1)}>Next page</button>
+    ) : (
+      <span>No items found.</span>
+    ),
+}));
 
 function showLibrary(
   props: Pick<ComponentProps<typeof LibraryBrowse>, "libraryType" | "browseType"> = {
@@ -65,6 +82,94 @@ describe("library browse while offline", () => {
     fireEvent.click(tryAgain);
     expect((tryAgain as HTMLButtonElement).disabled).toBe(false);
     expect(fetchMock).not.toHaveBeenCalled();
+    client.clear();
+  });
+
+  it("keeps Try again available when a failed later page is retried offline", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(async (_url, options) => {
+        const body = JSON.parse(String(options?.body ?? "{}"));
+        if (body.cursor || body.seek) throw new TypeError("disconnected");
+        return jsonResponse({
+          window_cursor: "first",
+          items: [
+            {
+              content_id: "item-1",
+              type: "series",
+              title: "Example",
+              status: "matched",
+              genres: [],
+            },
+          ],
+          total: 120,
+          total_exact: true,
+          page: { has_more: true, next_cursor: "next" },
+        });
+      }),
+    );
+    const client = showLibrary();
+    fireEvent.click(await screen.findByText("Next page"));
+    await screen.findByText("Some items couldn't be loaded.");
+    await act(async () => {
+      onlineManager.setOnline(false);
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    });
+    await waitFor(() => {
+      expect(
+        client
+          .getQueryCache()
+          .getAll()
+          .some((q) => q.state.fetchStatus === "paused"),
+      ).toBe(true);
+      const retry = screen.getByRole("button", { name: "Try again" }) as HTMLButtonElement;
+      expect(retry.disabled).toBe(false);
+    });
+    client.clear();
+  });
+
+  // A failed refresh keeps the loaded titles. Retried offline, it pauses with
+  // the titles still on screen; Try again must not lock up until reconnect.
+  it("keeps Try again available when a failed refresh is retried offline", async () => {
+    let failReads = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(async () => {
+        if (failReads) throw new TypeError("disconnected");
+        return jsonResponse({
+          window_cursor: "first",
+          items: [
+            {
+              content_id: "item-1",
+              type: "series",
+              title: "Example",
+              status: "matched",
+              genres: [],
+            },
+          ],
+          total: 1,
+          total_exact: true,
+          page: { has_more: false },
+        });
+      }),
+    );
+    const client = showLibrary();
+    await screen.findByText("Next page");
+    failReads = true;
+    await act(() => client.refetchQueries({ queryKey: ["catalog", "list"] }));
+    await screen.findByText("Couldn't refresh this library.");
+    await act(async () => {
+      onlineManager.setOnline(false);
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    });
+    expect(
+      client
+        .getQueryCache()
+        .getAll()
+        .some((q) => q.state.fetchStatus === "paused"),
+    ).toBe(true);
+    const retry = screen.getByRole("button", { name: "Try again" }) as HTMLButtonElement;
+    expect(retry.disabled).toBe(false);
     client.clear();
   });
 
@@ -140,10 +245,7 @@ describe("audiobook group tabs after a failed refresh", () => {
     client.clear();
   });
 
-  // The sentinel stays in view after a later page fails. It must not fetch
-  // that page again by itself, or Try again stays disabled behind an endless
-  // retry.
-  it("waits for Try again after a later page fails", async () => {
+  function observeNextPage() {
     // Report the sentinel in view as soon as it is observed.
     vi.stubGlobal(
       "IntersectionObserver",
@@ -158,6 +260,36 @@ describe("audiobook group tabs after a failed refresh", () => {
         disconnect() {}
       },
     );
+  }
+
+  it("shows a retry for an offline next page while keeping loaded authors", async () => {
+    observeNextPage();
+    const fetchMock = vi.fn<typeof fetch>().mockRejectedValue(new TypeError("disconnected"));
+    vi.stubGlobal("fetch", fetchMock);
+    const client = showLibrary({ libraryType: "audiobook", browseType: "authors" });
+    await screen.findByText("Couldn't load these authors");
+    fetchMock.mockClear();
+    onlineManager.setOnline(false);
+    try {
+      const key = catalogKeys.audiobookGroups(7, "author", "count", "");
+      client.setQueryData(key, authorsPage({ hasMore: true }));
+      expect(await screen.findByText("Some items couldn't be loaded.")).toBeTruthy();
+      expect(screen.getByText("Ursula K. Le Guin")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      expect(fetchMock).not.toHaveBeenCalled();
+      act(() => onlineManager.setOnline(true));
+      await waitFor(() => expect(requestedCursors(fetchMock)).toEqual(["next"]));
+    } finally {
+      client.clear();
+      onlineManager.setOnline(true);
+    }
+  });
+
+  // The sentinel stays in view after a later page fails. It must not fetch
+  // that page again by itself, or Try again stays disabled behind an endless
+  // retry.
+  it("waits for Try again after a later page fails", async () => {
+    observeNextPage();
     const fetchMock = vi.fn<typeof fetch>().mockRejectedValue(new TypeError("offline"));
     vi.stubGlobal("fetch", fetchMock);
     const client = showLibrary({ libraryType: "audiobook", browseType: "authors" });

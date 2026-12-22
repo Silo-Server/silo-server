@@ -73,6 +73,24 @@ on a full library scan (`scopeRootVanished`). A folder whose parent is gone too,
 or that sits below a dangling symlink, stays protected, and the library root's
 own probes still apply to that scan.
 
+Playback marks a file too: a start, replan, or media request on the API server
+that finds the file gone hides it at once instead of waiting for a scan. It
+first looks for a dangling symlink at or above the file and checks the
+configured roots holding it, for at most two seconds per request
+(`resolveVanishedPlaybackFile`). When it finds such a link, or a root is
+unreachable, empty, or does not answer in time, the file counts as out of reach
+and stays listed. As in a scan, a link whose target was really deleted looks the
+same, so its title stays listed until the link itself is removed. Transcode
+nodes, media proxies, downloads, and the Jellyfin routes never mark files.
+
+A start whose requested file is out of reach plays another version of the title
+that is there, under the same rules as after a planner refusal: the request
+allows alternate versions, and the viewer may play the version. It looks for the
+other versions together, for at most two more seconds
+(`canStartAnotherVersionV3`). A pinned version, a version in several parts, a
+title with no other version that plays, and every other request answer `404`
+(a replan, its `source_unavailable` refusal).
+
 Arr webhooks report an upgrade as a delete followed by an import, in either
 order and possibly in separate deliveries. Neither order changes the outcome;
 the title is only hidden between the two.
@@ -299,3 +317,58 @@ scan's write leaves that row alone. OSHash samples the head and tail only, so
 the byte comparison is a strong heuristic, not proof. The same rules apply to
 full, subtree, and single-file scans (watcher and arr webhooks), because they
 all reach the relink through the scanner's per-file step.
+
+## Repairs a scan leaves pending
+
+A single-file scan cannot see a file's siblings, so it never replaces a
+group's or location's stored file count or usable sample. It seeds a missing
+row from the files on record and repairs the locations it touched. A location
+the last directory scan stored as split keeps its stored group count while it
+still holds two groups; one that splits or stops being split is counted from
+the files on record. Three keys
+in a file row's `identity_json` record work that one scan started and a later
+one must finish. They need no migration.
+
+- **`pending_move`** holds a move source before the relink writes anything
+  that can fail (`FileRepository.holdMoveSource`). A successful relink replaces
+  `identity_json` along with the path, which releases the hold. A subtree scan
+  or a sweep without a complete inventory keeps a held source, since the
+  destination can be anywhere. A full scan without protected roots can retire
+  a held source whose hold predates its inventory: the walk saw every file and
+  none resumed the move. A move that failed after finding its source protects
+  that path for the rest of the walk. A file whose candidate lookup failed,
+  or whose hash could not be read while a held source of the same size and
+  modification time exists, never found its source: it waits for a later
+  scan instead of taking a new row, and that walk keeps every held source.
+  A move that keeps its group records no departure, so the location it left
+  is repaired after the relink, once per location in a directory scan.
+- **`pending_departure`** records the group a file left when a single-file
+  scan or relink wrote its new group key but could not finish the old
+  group's snapshot repair. **`pending_provider_check`** records that the new
+  group's provider IDs still need the same check. The next scan or relink of
+  the file, a removal event for its path, and any cleanup about to delete the
+  row finish both (`Scanner.finishDepartures`). The trash sweep and direct
+  deletes keep a row that still records a departure, so a failed repair waits
+  for a later scan instead of disappearing with the row. A sweep that spares
+  held sources leaves their departure to the move's retry.
+
+A full video scan defers its missing pass until every root is walked, so a
+file restored meanwhile needs a newer sighting than the scan's inventory time.
+The full scan holds a shared advisory lock for its library
+(`FileRepository.holdFullScanInventory`) from before it reads that time until
+its last cleanup, on a session outside the query pool so that a
+one-connection pool keeps its connection. Before cleanup and again after the
+deferred missing pass it asks the database whether that session's backend
+still holds the lock, and leaves cleanup to the next scan if not. A subtree or
+single-file scan writes an unchanged file's
+sighting (`ConfirmPresent`) only while some full scan holds the lock, and
+otherwise only checks that the row is still present. Rewriting every
+unchanged row on each subtree scan would update every index on `media_files`.
+
+During a rolling upgrade an older node ignores these keys. Its scans behave
+as before this change: its trash sweep can delete a held source, and the move
+then gets a new row, and its rewrite of a file drops the markers, so the old
+group keeps a departed file's IDs until the next directory scan of that
+group. Its full scans take no inventory lock, so newer scoped scans write no
+sightings for them, as before this change. Newer nodes read a missing key as
+no pending work, so nothing an older node writes misleads them.

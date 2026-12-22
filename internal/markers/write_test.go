@@ -65,6 +65,8 @@ func TestAudioResolvesTwoIntroTimingsInEitherOrder(t *testing.T) {
 		{models.MarkerSourcePlugin, "chromaprint:v5", 20 * time.Second, 98 * time.Second},
 		{models.MarkerSourceOnline, "chromaprint:anchor:v5", 122 * time.Second, 202 * time.Second},
 		{models.MarkerSourcePlugin, "chromaprint:recap:v5", 11 * time.Second, 91 * time.Second},
+		{models.MarkerSourcePlugin, "chromaprint:displaced:v5", 13 * time.Second, 93 * time.Second},
+		{models.MarkerSourcePlugin, "chromaprint:displaced-copy:v5", 13 * time.Second, 93 * time.Second},
 	} {
 		provider := Result{SourceClass: tt.source, Markers: []Marker{
 			{Kind: MarkerKindIntro, Start: 122 * time.Second, End: 202500 * time.Millisecond, Confidence: 1},
@@ -78,7 +80,8 @@ func TestAudioResolvesTwoIntroTimingsInEitherOrder(t *testing.T) {
 		if len(stored.MarkerSegments) != 3 {
 			t.Fatalf("without audio, want both intros and credits, got %+v", stored.MarkerSegments)
 		}
-		for _, got := range []*models.MediaFile{ApplyResult(stored, audio), ApplyResult(ApplyResult(file, audio), provider)} {
+		local := ApplyResult(file, audio)
+		for _, got := range []*models.MediaFile{ApplyResult(stored, audio), ApplyResult(local, provider), OverlayOnline(local, stored)} {
 			if len(got.MarkerSegments) != 2 || got.CreditsStart == nil || *got.CreditsStart != 2700 ||
 				*got.IntroMarkersSource != models.MarkerSourceScanner || *got.IntroStart != tt.start.Seconds() || *got.IntroEnd != tt.end.Seconds() {
 				t.Errorf("%s should keep the local bounds and provider credits, got %+v", tt.algorithm, got.MarkerSegments)

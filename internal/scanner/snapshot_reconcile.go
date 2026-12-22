@@ -16,9 +16,10 @@ import (
 )
 
 // The four scan snapshot tables (scanned_media_groups, observed_media_locations,
-// media_group_locations and scanned_media_roots) are written through Reconcile
-// on their repositories. One batch per call takes the table's folder lock,
-// upserts only the rows that differ from the stored ones and, for a pruning
+// media_group_locations and scanned_media_roots) are reconciled by directory
+// scans and seeded by single-file scans. A file scan takes the four folder locks
+// in one transaction, in root, group, location and group-location order. A directory
+// scan takes one table's folder lock per batch, upserts changed rows and, for a pruning
 // call, deletes the stored rows of one scope that the scan did not see. A full
 // scan also sweeps the first three with DeleteOutsideRoots, which takes the same
 // folder lock and deletes the rows outside every library path that no file
@@ -143,17 +144,64 @@ type snapshotTable[T any] struct {
 	keys      []snapshotColumn[T]
 	values    []snapshotColumn[T]
 
+	fileSQL   string
 	upsertSQL string
 	deleteSQL string
 }
 
 func newSnapshotTable[T any](name, scopeColumn string, scopePath func(*T) string, keys, values []snapshotColumn[T]) snapshotTable[T] {
 	table := snapshotTable[T]{name: name, scopeColumn: scopeColumn, scopePath: scopePath, keys: keys, values: values}
-	table.upsertSQL = renderSnapshotUpsert(name, table.keySpecs(), table.valueSpecs())
+	keySpecs, valueSpecs := table.keySpecs(), table.valueSpecs()
+	table.upsertSQL = renderSnapshotInsert(name, keySpecs, valueSpecs, false) + renderSnapshotUpsert(name, keySpecs, valueSpecs)
+	table.fileSQL = renderSnapshotInsert(name, keySpecs, valueSpecs, true) + fileSnapshotConflict(name, keySpecs, valueSpecs)
 	if scopeColumn != "" {
-		table.deleteSQL = renderSnapshotDelete(name, scopeColumn, table.keySpecs())
+		table.deleteSQL = renderSnapshotDelete(name, scopeColumn, keySpecs)
 	}
 	return table
+}
+
+// These are the reasons naming.InferGroupIdentity marks a file ambiguous.
+// An identity override settles that file even if its original name conflicted.
+const ambiguousFileSQL = `NOT (f.identity_json ? 'identity_override') AND
+	(f.identity_json->'reasons') ?| ARRAY[
+		'unrelated_title', 'episode_pattern', 'series_title_conflict',
+		'series_assignment_conflict', 'series_identity_missing'
+	]`
+
+// A file can reveal a conflict or carry a manual correction. Automatic
+// provider IDs have already been checked against the group's present files.
+func fileSnapshotConflict(table string, keys, values []snapshotColumnSpec) string {
+	if table == scannedGroupTable {
+		// Refresh an operator's match (including its removal) without
+		// replacing the sample and evidence collected across all files.
+		var identity []snapshotColumnSpec
+		for _, column := range values {
+			switch column.name {
+			case "observed_file_count", "sample_file_path", "sample_observed_root_path", "evidence_json":
+				continue
+			}
+			identity = append(identity, column)
+		}
+		return renderSnapshotUpsert(table, keys, identity) + `
+			AND (EXCLUDED.state = 'ambiguous'
+				OR (t.state = 'resolved' AND (t.override_source = 'manual' OR EXCLUDED.override_source = 'manual'
+					OR (t.tmdb_id, t.imdb_id, t.tvdb_id) <> (EXCLUDED.tmdb_id, EXCLUDED.imdb_id, EXCLUDED.tvdb_id)))
+				OR (EXCLUDED.override_source = 'manual' AND EXISTS (
+					SELECT 1 FROM media_group_overrides o
+					WHERE o.media_folder_id = t.media_folder_id AND o.group_key_version = t.group_key_version
+						AND o.content_group_key = t.content_group_key
+				))
+				OR NOT EXISTS (
+					SELECT 1 FROM media_files f
+					WHERE f.media_folder_id = t.media_folder_id AND f.group_key_version = t.group_key_version
+						AND f.content_group_key = t.content_group_key AND f.missing_since IS NULL
+						AND f.file_path <> EXCLUDED.sample_file_path
+						AND CASE WHEN t.state = 'ambiguous' THEN
+							COALESCE(` + ambiguousFileSQL + `, true)
+						ELSE t.sample_file_path = EXCLUDED.sample_file_path OR f.file_path = t.sample_file_path END
+				))`
+	}
+	return "ON CONFLICT DO NOTHING"
 }
 
 func (tb snapshotTable[T]) keySpecs() []snapshotColumnSpec {
@@ -191,22 +239,69 @@ func snapshotArrayParams(specs []snapshotColumnSpec, first int) string {
 	return strings.Join(parts, ", ")
 }
 
-// renderSnapshotUpsert renders Statement 1. $1 is the folder ID and $2... the
-// column arrays, keys first. The NOT EXISTS filter keeps a row equal to the
-// stored one out of ON CONFLICT, which would otherwise lock it. The conflict
-// WHERE stays as the guard for writers that take no folder lock (nodes that
-// predate it, during a rolling upgrade).
-// Both timestamps are statement_timestamp(): one value for every row of the
-// statement, and the same for first_seen_at and last_seen_at of a new row.
-// clock_timestamp() would give each row its own, and a new row a last_seen_at
-// after its first_seen_at.
-func renderSnapshotUpsert(table string, keys, values []snapshotColumnSpec) string {
+// renderSnapshotInsert is shared by file and directory scans.
+// $1 is the folder ID and $2... the column arrays, keys first. Both timestamps
+// use statement_timestamp() so every new row gets the same first and last sighting.
+func renderSnapshotInsert(table string, keys, values []snapshotColumnSpec, singleFile bool) string {
 	all := append(append([]snapshotColumnSpec(nil), keys...), values...)
 	name := func(c snapshotColumnSpec) string { return c.name }
+	incoming := snapshotColumnSpec.incoming
+	var seed string
+	if singleFile && table != "media_group_locations" {
+		seed, incoming = fileSnapshotSeed(table, keys)
+	}
 	return "INSERT INTO " + table + " AS t (media_folder_id, " + snapshotJoin(all, ", ", name) + ", first_seen_at, last_seen_at)\n" +
-		"SELECT $1, " + snapshotJoin(all, ", ", snapshotColumnSpec.incoming) + ", statement_timestamp(), statement_timestamp()\n" +
-		"FROM unnest(" + snapshotArrayParams(all, 2) + ") AS i(" + snapshotJoin(all, ", ", name) + ")\n" +
-		"WHERE NOT EXISTS (\n" +
+		"SELECT $1, " + snapshotJoin(all, ", ", incoming) + ", statement_timestamp(), statement_timestamp()\n" +
+		"FROM unnest(" + snapshotArrayParams(all, 2) + ") AS i(" + snapshotJoin(all, ", ", name) + ")\n" + seed
+}
+
+func fileSnapshotSeed(table string, keys []snapshotColumnSpec) (string, func(snapshotColumnSpec) string) {
+	// An interrupted walk can leave the files committed without their
+	// snapshots. Count present siblings only for a missing snapshot. On
+	// conflict the directory scan's existing count and evidence win.
+	match := snapshotJoin(keys, " AND ", func(c snapshotColumnSpec) string { return "s." + c.name + " = i." + c.name })
+	members := snapshotJoin(keys, " AND ", func(c snapshotColumnSpec) string { return "f." + c.name + " = i." + c.name })
+	if table == "scanned_media_roots" {
+		members = "f.canonical_root_path = i.root_path"
+	}
+	var aggregates string
+	if table == scannedGroupTable || table == "observed_media_locations" {
+		// A folder scan marks both the group and the location ambiguous
+		// when a member conflicts, unless the operator settled its group.
+		aggregates = `, bool_or(` + ambiguousFileSQL + ` AND NOT EXISTS (
+			SELECT 1 FROM media_group_overrides o WHERE o.media_folder_id = f.media_folder_id
+				AND o.group_key_version = f.group_key_version AND o.content_group_key = f.content_group_key
+		)) AS ambiguous`
+	}
+	if table == scannedGroupTable {
+		aggregates += ", jsonb_agg(f.observed_root_path ORDER BY f.file_path) AS roots"
+	}
+	seed := `CROSS JOIN LATERAL (
+	SELECT count(*) AS files` + aggregates + `
+	FROM media_files f WHERE f.media_folder_id = $1 AND f.missing_since IS NULL AND ` + members + `
+	AND NOT EXISTS (SELECT 1 FROM ` + table + ` s WHERE s.media_folder_id = $1 AND ` + match + `)
+) seed
+`
+	return seed, func(c snapshotColumnSpec) string {
+		if c.name == "state" && aggregates != "" {
+			return "CASE WHEN seed.ambiguous THEN 'ambiguous' ELSE i.state END"
+		}
+		if c.name == "observed_file_count" {
+			return "COALESCE(NULLIF(seed.files, 0), i.observed_file_count)"
+		}
+		if c.name == "evidence_json" && table == scannedGroupTable {
+			return "CASE WHEN seed.files > 0 THEN jsonb_build_object('file_count', seed.files, 'observed_roots', seed.roots) ELSE " + c.incoming() + " END"
+		}
+		return c.incoming()
+	}
+}
+
+// renderSnapshotUpsert adds the update policy to the insert. The NOT EXISTS
+// filter keeps an equal row out of ON CONFLICT, which would otherwise lock it.
+// The conflict WHERE guards against older nodes that take no folder lock.
+func renderSnapshotUpsert(table string, keys, values []snapshotColumnSpec) string {
+	name := func(c snapshotColumnSpec) string { return c.name }
+	return "WHERE NOT EXISTS (\n" +
 		"\tSELECT 1 FROM " + table + " s\n" +
 		"\tWHERE s.media_folder_id = $1 AND " + snapshotJoin(keys, " AND ", func(c snapshotColumnSpec) string { return "s." + c.name + " = i." + c.name }) + "\n" +
 		"\t  AND (" + snapshotJoin(values, ", ", func(c snapshotColumnSpec) string { return "s." + c.name }) + ")\n" +
@@ -257,6 +352,14 @@ func (tb snapshotTable[T]) deleteArgs(folderID int, scope string, rows []T) []an
 	return args
 }
 
+func (tb snapshotTable[T]) queueFileSnapshot(batch *pgx.Batch, folderID int, rows []T) {
+	if len(rows) == 0 {
+		return
+	}
+	batch.Queue(snapshotFolderLockSQL(tb.name), snapshotFolderLockArg(folderID))
+	batch.Queue(tb.fileSQL, tb.upsertArgs(folderID, rows)...)
+}
+
 // reconcile makes the stored rows of folderID match rows in one batch, which
 // runs as one implicit transaction: the folder lock, the upsert of the rows that
 // differ and, when pruneScope is not empty and the table prunes, the plan
@@ -283,6 +386,24 @@ func (tb snapshotTable[T]) reconcile(ctx context.Context, pool *pgxpool.Pool, fo
 	return nil
 }
 
+// loadedPathsCurrentSQL holds while the committed library paths of folder $1
+// equal $2, the set a scan loaded when it started (loadedPathsArg). Every delete
+// of rows outside the library's paths requires it. An edit that replaced the
+// paths while the scan ran makes them differ, and the delete then removes
+// nothing: the scan the edit enqueued does the cleanup, and the rows another scan
+// wrote under a path the stale scan never knew stay. The check shares the
+// delete's snapshot, so a path edit commits before it or after it, never between
+// the check and the delete.
+const loadedPathsCurrentSQL = `(SELECT array_agg(p.path ORDER BY p.path COLLATE "C") FROM media_folder_paths p WHERE p.media_folder_id = $1) = $2::text[]`
+
+// loadedPathsArg returns the $2 of loadedPathsCurrentSQL. The committed side
+// sorts bytewise (COLLATE "C"), which is sort.Strings' order.
+func loadedPathsArg(loadedPaths []string) []string {
+	sorted := append([]string{}, loadedPaths...)
+	sort.Strings(sorted)
+	return sorted
+}
+
 // deleteOutsideRoots deletes the stored rows of folderID whose path lies outside
 // every one of roots and that no kept file of the folder backs, in one batch: the
 // folder lock, then the delete. A scan that infers a root above its library path
@@ -290,25 +411,17 @@ func (tb snapshotTable[T]) reconcile(ctx context.Context, pool *pgxpool.Pool, fo
 // roots; the media file at the row's key inside roots keeps the row, marked
 // missing or not: a file the scan could not reach keeps its row. The key columns
 // of every table this sweeps are media_files columns of the same name.
-// The delete also requires the folder's committed library paths to equal
-// loadedPaths, the set the scan loaded when it started. An edit that replaced the
-// paths while the scan ran makes them differ, and the delete then removes
-// nothing: the scan the edit enqueued does the cleanup, and the rows that scan
-// wrote under a path the stale scan never knew stay. Both reads share the
-// delete's snapshot, so a path edit commits before it or after it, never between
-// the check and the delete.
+// The delete also requires loadedPathsCurrentSQL, so a scan whose library paths
+// were replaced while it ran removes nothing.
 // roots is never empty: an empty list would put every row outside it.
 func (tb snapshotTable[T]) deleteOutsideRoots(ctx context.Context, pool *pgxpool.Pool, folderID int, roots, loadedPaths []string) error {
 	if len(roots) == 0 {
 		return fmt.Errorf("deleting %s outside roots: no configured roots", tb.name)
 	}
-	// The committed side sorts bytewise (COLLATE "C"), which is sort.Strings' order.
-	sorted := append([]string{}, loadedPaths...)
-	sort.Strings(sorted)
 	clauses, rootArgs := pathscope.CoverageClauses("t."+tb.scopeColumn, roots, 3)
 	// The same placeholders bind the file path's clauses: only the column differs.
 	fileClauses, _ := pathscope.CoverageClauses("f.file_path", roots, 3)
-	args := append([]any{folderID, sorted}, rootArgs...)
+	args := append([]any{folderID, loadedPathsArg(loadedPaths)}, rootArgs...)
 	batch := &pgx.Batch{}
 	batch.Queue(snapshotFolderLockSQL(tb.name), snapshotFolderLockArg(folderID))
 	batch.Queue("DELETE FROM "+tb.name+" t\n"+
@@ -317,7 +430,7 @@ func (tb snapshotTable[T]) deleteOutsideRoots(ctx context.Context, pool *pgxpool
 		"  AND NOT EXISTS (SELECT 1 FROM media_files f\n"+
 		"                  WHERE f.media_folder_id = $1 AND "+snapshotJoin(tb.keySpecs(), " AND ", func(c snapshotColumnSpec) string { return "f." + c.name + " = t." + c.name })+"\n"+
 		"                    AND ("+strings.Join(fileClauses, " OR ")+"))\n"+
-		"  AND (SELECT array_agg(p.path ORDER BY p.path COLLATE \"C\") FROM media_folder_paths p WHERE p.media_folder_id = $1) = $2::text[]", args...)
+		"  AND "+loadedPathsCurrentSQL, args...)
 	if err := sendSnapshotBatch(ctx, pool, batch); err != nil {
 		return fmt.Errorf("deleting %s outside roots: %w", tb.name, err)
 	}
@@ -351,7 +464,9 @@ func rowsWithinScope[T any](rows []T, scope string, path func(*T) string) []T {
 	return kept
 }
 
-var scannedGroupSnapshot = newSnapshotTable("scanned_media_groups", "sample_observed_root_path",
+const scannedGroupTable = "scanned_media_groups"
+
+var scannedGroupSnapshot = newSnapshotTable(scannedGroupTable, "sample_observed_root_path",
 	func(g *models.ScannedMediaGroup) string { return g.SampleObservedRootPath },
 	[]snapshotColumn[models.ScannedMediaGroup]{
 		snapshotIntColumn("group_key_version", func(g *models.ScannedMediaGroup) int { return g.GroupKeyVersion }),

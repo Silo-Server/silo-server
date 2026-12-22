@@ -117,7 +117,7 @@ func TestLibraryWatchlistWithdrawalDB(t *testing.T) {
 					}
 					create(item)
 					if scenario == "follow" {
-						if err := repo.FollowTitle(ctx, requests.MediaTypeMovie, id, viewer); err != nil {
+						if err := repo.FollowTitle(ctx, requests.FollowTarget{MediaType: requests.MediaTypeMovie, TMDBID: id}, viewer); err != nil {
 							t.Fatal(err)
 						}
 					}

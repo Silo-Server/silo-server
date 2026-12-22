@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
@@ -79,7 +80,8 @@ func writeMatchingToneMapFFprobe(t *testing.T, ffmpegPath string, track models.V
 		t.Fatal(err)
 	}
 	probePath := mediaprobe.FFprobePathFromFFmpeg(ffmpegPath)
-	script := "#!/bin/sh\nprintf '%s' '" + strings.ReplaceAll(string(output), "'", "'\\''") + "'\n"
+	script := "#!/bin/sh\ncase \"$*\" in *format=format_name*) echo matroska,webm; exit 0;; esac\n" +
+		"printf '%s' '" + strings.ReplaceAll(string(output), "'", "'\\''") + "'\n"
 	if err := os.WriteFile(probePath, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -326,11 +328,11 @@ func TestEnsureTranscodeSessionGivesSoftwareFallbackFreshManifestBudget(t *testi
 		}},
 		TranscodeDir: t.TempDir(), FFmpegPath: ffmpegPath, HWAccel: tonemap.BackendVideoToolbox,
 		tm: keyedTranscodeManager(),
-		compatToneMapProbe: func(context.Context, string, string, string) (tonemap.Capabilities, error) {
-			return tonemap.Capabilities{
+		compatToneMapProbe: func(context.Context, string, string, string) (tonemap.ProbeResult, error) {
+			return tonemap.ProbeResult{Capabilities: tonemap.Capabilities{
 				{Mode: tonemap.ModeHardware, Backend: tonemap.BackendVideoToolbox, Filter: tonemap.HardwareFilterVideoToolbox, SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ}},
 				{Mode: tonemap.ModeSoftware, Backend: tonemap.BackendSoftware, Filter: tonemap.SoftwareFilterBT2390, SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ}},
-			}, nil
+			}}, nil
 		},
 	}
 
@@ -342,6 +344,42 @@ func TestEnsureTranscodeSessionGivesSoftwareFallbackFreshManifestBudget(t *testi
 	if opts := session.Opts(); opts.ToneMapMode != tonemap.ModeSoftware || opts.HWAccel != playback.HWAccelNone || opts.TargetBitrateKbps != 0 {
 		t.Fatalf("fallback opts = mode %q hw %q bitrate %d, want software/none/unconstrained", opts.ToneMapMode, opts.HWAccel, opts.TargetBitrateKbps)
 	}
+}
+
+func TestCanceledManifestReadKeepsSharedTranscode(t *testing.T) {
+	const id = "upstream-1"
+	mgr := &testCompatSessionManager{sessions: map[string]*playback.Session{
+		id: {ID: id, UserID: 7, ProfileID: "profile-1", MediaFileID: 42, PlayMethod: playback.PlayTranscode},
+	}}
+	h, store := newActiveEncodingsHandler(mgr)
+	source := PlaybackMediaSource{FileID: 42, Version: testCompatVersion(), HLSRemux: true}
+	store.Put(PlaybackSession{ID: "play-1", UpstreamSessionID: id, UpstreamPlayMethod: "transcode", MediaSources: []PlaybackMediaSource{source}})
+	ffmpeg, _, _ := writeCompatAudioRecipeFFmpeg(t, true, "")
+	live, err := playback.StartTranscode(t.Context(), playback.TranscodeOpts{
+		SessionID: id, InputPath: "/media/movie.mkv", OutputDir: t.TempDir(), FFmpegPath: ffmpeg,
+		TargetCodecVideo: "copy", TargetCodecAudio: "copy", SegmentDuration: 2, HWAccel: playback.HWAccelNone, SubtitleTrackIndex: -1,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = live.Close() })
+	h.tm.RegisterTranscodeSession(id, live)
+
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		go func() {
+			synctest.Wait() // The reader is waiting for the first playlist.
+			cancel()
+		}()
+		_, err := h.ensureTranscodeManifest(ctx, &Session{StreamAppUserID: 7, ProfileID: "profile-1"}, "play-1", source)
+		if !errors.Is(err, context.Canceled) || !errors.Is(err, playback.ErrManifestNotReady) {
+			t.Errorf("manifest error = %v, want a canceled wait on a pending playlist", err)
+		}
+		if _, ok := store.Get("play-1"); !ok || len(mgr.stopCalls) != 0 || h.tm.GetTranscodeSession(id) != live || !live.IsRunning() {
+			t.Fatal("a canceled playlist request ended the shared transcode")
+		}
+	})
 }
 
 func TestShouldGenerateCompatFullManifestBoundsSegmentCount(t *testing.T) {
