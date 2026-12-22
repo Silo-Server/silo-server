@@ -966,9 +966,8 @@ func (r *Runner) requeueStaleJobs() {
 
 	failed, err := r.repo.FailStaleAtClaimLimit(ctx, r.staleAfter, time.Now().UTC().Add(r.retention))
 	if err != nil {
-		// Requeueing now could run a job past its limit. The next pass retries.
+		// Other jobs can still be recovered: requeueing leaves a job at its limit alone.
 		slog.Warn("admin jobs: failed to stop repeatedly interrupted jobs", "error", err)
-		return
 	}
 	for _, job := range failed {
 		slog.Error("admin jobs: job failed after repeated interruptions", "job_id", job.ID, "job_type", job.JobType, "claims", job.ClaimGeneration)

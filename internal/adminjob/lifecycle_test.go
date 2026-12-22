@@ -223,3 +223,54 @@ func TestStaleRecoveryStopsAJobThatKeepsLosingItsWorkerDB(t *testing.T) {
 		}
 	}
 }
+
+// untilCanceledRefresh fails its job as recovery does once it is running, then
+// reports whether the runner stopped it.
+type untilCanceledRefresh struct {
+	fail    func() error
+	stopped chan bool
+}
+
+func (e untilCanceledRefresh) Execute(ctx context.Context, _ LibraryRefreshRequest, _ func(int, int, string)) (*LibraryRefreshResult, error) {
+	if err := e.fail(); err != nil {
+		return nil, err
+	}
+	select {
+	case <-ctx.Done():
+		e.stopped <- true
+		return nil, ctx.Err()
+	case <-time.After(10 * time.Second):
+		e.stopped <- false
+		return nil, errors.New("not stopped")
+	}
+}
+
+// Recovery fails a job at its claim limit without a later claim, so a refresh
+// whose server only lost the database must notice the failure itself.
+func TestLibraryRefreshStopsOnceRecoveryFailedItsJobDB(t *testing.T) {
+	r := lifecycleRepo(t)
+	job, err := r.Create(t.Context(), CreateJobInput{JobType: JobTypeLibraryRefresh, CreatedByUserID: lifecycleUser(t, r, "refresh-failed-by-recovery"),
+		RequestPayload: LibraryRefreshRequest{LibraryID: 1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = r.pool.Exec(context.Background(), "DELETE FROM admin_jobs WHERE id=$1", job.ID) })
+	executor := untilCanceledRefresh{stopped: make(chan bool, 1), fail: func() error {
+		_, err := r.pool.Exec(t.Context(), `UPDATE admin_jobs SET status = 'failed' WHERE id = $1`, job.ID)
+		return err
+	}}
+	runner := NewRunner(NewRepository(r.pool), nil, nil, nil, executor, nil, nil, nil, nil)
+	runner.heartbeatInterval = 10 * time.Millisecond
+	runner.runNext()
+	select {
+	case stopped := <-executor.stopped:
+		if !stopped {
+			t.Fatal("the refresh kept running after recovery failed its job")
+		}
+	default:
+		t.Fatal("the refresh did not run")
+	}
+	if current, err := r.GetByID(t.Context(), job.ID); err != nil || current.Status != StatusFailed {
+		t.Fatalf("job = %+v, %v; want still failed", current, err)
+	}
+}

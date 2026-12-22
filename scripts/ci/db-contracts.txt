@@ -1638,6 +1638,7 @@
 # An export that is still uploading keeps its heartbeat, so it is not counted as lost.
 ./internal/adminjob TestStaleRecoveryStopsAJobThatKeepsLosingItsWorkerDB
 ./internal/adminjob TestCatalogExportHeartbeatsDuringUploadDB
+./internal/adminjob TestLibraryRefreshStopsOnceRecoveryFailedItsJobDB
 
 # A played mark later in the same second as a history removal stays visible.
 ./internal/userstore/pgstore TestImportedWritesAfterSameSecondRemovalDB
