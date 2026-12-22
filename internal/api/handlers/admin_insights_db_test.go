@@ -166,18 +166,20 @@ func seedInsightsMetrics(t *testing.T, pool *pgxpool.Pool, edgeNodeID int, yeste
 		VALUES ($1, $2, 600000000, 30000)`, yesterdayDay.Format("2006-01-02"), edgeNodeID); err != nil {
 		t.Fatal(err)
 	}
+	// The queries drop samples at or after now(), so today's samples use the
+	// day's first bucket. A later one is still in the future just after midnight.
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO dashboard_metric_samples (bucket, source, streams_total, streams_direct, streams_remux, streams_transcode, egress_kbps, download_egress_kbps)
 		VALUES ($1, 'shared', 99, 99, 0, 0, 999999, 0),
 		       ($2, 'shared', 3, 2, 0, 1, 10000, 0),
 		       ($2, 'proc:api-1', 0, 0, 0, 0, 4000, 1000)`,
-		yesterdayDay.Add(12*time.Hour), todayStart.Add(time.Minute)); err != nil {
+		yesterdayDay.Add(12*time.Hour), todayStart); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO dashboard_node_egress_samples (bucket, node_id, egress_kbps)
 		VALUES ($1, $2, 999999), ($3, $2, 10000)`,
-		yesterdayDay.Add(12*time.Hour), edgeNodeID, todayStart.Add(time.Minute)); err != nil {
+		yesterdayDay.Add(12*time.Hour), edgeNodeID, todayStart); err != nil {
 		t.Fatal(err)
 	}
 }
