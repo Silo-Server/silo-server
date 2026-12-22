@@ -155734,7 +155734,7 @@
   "web.settings.setupDevice.opening": [
     {
       "type": 0,
-      "value": "Getting a fresh link…"
+      "value": "Getting a new code…"
     }
   ],
   "web.settings.setupDevice.removeFailed": [
@@ -155795,6 +155795,12 @@
       "value": "."
     }
   ],
+  "web.settings.setupDevice.tapAgain": [
+    {
+      "type": 0,
+      "value": "Tap again to open Silo"
+    }
+  ],
   "web.settings.setupDevice.title": [
     {
       "type": 0,
@@ -155811,6 +155817,12 @@
     {
       "type": 0,
       "value": "Your phone or tablet"
+    }
+  ],
+  "web.settings.setupDevice.useCodeInstead": [
+    {
+      "type": 0,
+      "value": "Use a code instead"
     }
   ],
   "web.settings.setupDevice.usedBy": [

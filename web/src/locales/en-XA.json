@@ -168962,7 +168962,7 @@
   "web.settings.setupDevice.opening": [
     {
       "type": 0,
-      "value": "⟦Ĝéţţîñĝ å ƒŕéšĥ ļîñķ…~~~~~~~~~⟧"
+      "value": "⟦Ĝéţţîñĝ å ñéŵ çöđé…~~~~~~~~⟧"
     }
   ],
   "web.settings.setupDevice.removeFailed": [
@@ -169027,6 +169027,12 @@
       "value": ".~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.settings.setupDevice.tapAgain": [
+    {
+      "type": 0,
+      "value": "⟦Ţåþ åĝåîñ ţö öþéñ Šîļö~~~~~~~~~⟧"
+    }
+  ],
   "web.settings.setupDevice.title": [
     {
       "type": 0,
@@ -169043,6 +169049,12 @@
     {
       "type": 0,
       "value": "⟦Ýöûŕ þĥöñé öŕ ţåƀļéţ~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.setupDevice.useCodeInstead": [
+    {
+      "type": 0,
+      "value": "⟦Ûšé å çöđé îñšţéåđ~~~~~~~~⟧"
     }
   ],
   "web.settings.setupDevice.usedBy": [
