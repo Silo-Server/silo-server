@@ -93,16 +93,22 @@ export function useStagedRequestPermissions(
   // A save or a reload can end after another system took over, and a reload
   // after newer edits. What it brings then belongs to nothing on screen.
   const { draft } = staged;
-  const shown = useRef({ systemKey, draft });
+  const shownSystem = useRef(systemKey);
   useEffect(() => {
-    shown.current = { systemKey, draft };
-  }, [systemKey, draft]);
+    shownSystem.current = systemKey;
+  }, [systemKey]);
+  // Counts edits and saves. The draft itself also changes when a clean one
+  // follows the server, which a reload has to survive.
+  const edits = useRef(0);
   const errors = staged.draft ? permissionErrors(staged.draft) : {};
 
   return {
     base: staged.base,
     draft: staged.draft,
-    update: staged.update,
+    update: (change: (draft: PermissionDrafts) => PermissionDrafts) => {
+      edits.current += 1;
+      staged.update(change);
+    },
     changes: staged.changes,
     errors,
     /** The edits can't be saved as they are. */
@@ -128,12 +134,13 @@ export function useStagedRequestPermissions(
             etag: base.saved.etag,
           },
         });
-        if (shown.current.systemKey === systemKey) {
+        if (shownSystem.current === systemKey) {
+          edits.current += 1;
           staged.adopt(permissionRecord({ etag: base.catalogETag, rows: base.rows }, saved, kind));
         }
         return true;
       } catch (error) {
-        if (shown.current.systemKey !== systemKey || !isRequestEditorConflict(error)) throw error;
+        if (shownSystem.current !== systemKey || !isRequestEditorConflict(error)) throw error;
         setConflict(true);
         return false;
       }
@@ -147,12 +154,13 @@ export function useStagedRequestPermissions(
      * then; false when it can't be read.
      */
     reload: async (): Promise<boolean> => {
+      const before = edits.current;
       const [newCatalog, newSettings] = await Promise.all([catalog.refetch(), settings.refetch()]);
-      if (shown.current.systemKey !== systemKey) return true;
+      if (shownSystem.current !== systemKey) return true;
       if (newCatalog.isError || newSettings.isError || !newCatalog.data || !newSettings.data) {
         return false;
       }
-      if (shown.current.draft !== draft) return true;
+      if (edits.current !== before) return true;
       staged.adopt(
         permissionRecord(
           { etag: newCatalog.data.etag, rows: permissionRows(newCatalog.data.permissions) },

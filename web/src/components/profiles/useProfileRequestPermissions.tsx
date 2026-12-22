@@ -92,10 +92,13 @@ export function useProfileRequestPermissions(profileID: string | undefined): {
   // A save or a reload can end after another plugin took over, and a reload
   // after newer edits. What it brings then belongs to nothing on screen.
   const { base, draft } = staged;
-  const shown = useRef({ systemKey, draft });
+  const shownSystem = useRef(systemKey);
   useEffect(() => {
-    shown.current = { systemKey, draft };
-  }, [systemKey, draft]);
+    shownSystem.current = systemKey;
+  }, [systemKey]);
+  // Counts edits and saves. The draft itself also changes when a clean one
+  // follows the server, which a reload has to survive.
+  const edits = useRef(0);
   const errors = draft ? permissionErrors(draft) : {};
 
   async function save(): Promise<boolean> {
@@ -108,13 +111,14 @@ export function useProfileRequestPermissions(profileID: string | undefined): {
         etag: base.etag,
       });
       queryClient.setQueryData(queryKey, saved);
-      if (shown.current.systemKey === systemKey) {
+      if (shownSystem.current === systemKey) {
+        edits.current += 1;
         staged.adopt({ rows: base.rows, settings: saved.settings, etag: saved.etag });
       }
       return true;
     } catch (cause) {
       const stale =
-        shown.current.systemKey === systemKey &&
+        shownSystem.current === systemKey &&
         cause instanceof V2ProblemError &&
         cause.status === 412;
       setConflict(stale);
@@ -128,9 +132,10 @@ export function useProfileRequestPermissions(profileID: string | undefined): {
   }
 
   async function reload() {
+    const before = edits.current;
     const result = await query.refetch();
     if (!result.data || result.isError) return;
-    if (shown.current.systemKey !== systemKey || shown.current.draft !== draft) return;
+    if (shownSystem.current !== systemKey || edits.current !== before) return;
     staged.adopt({
       rows: permissionRows(result.data.permissions),
       settings: result.data.settings,
@@ -147,7 +152,10 @@ export function useProfileRequestPermissions(profileID: string | undefined): {
         rows={base.rows}
         scope="profile"
         draft={draft}
-        onChange={(key, row) => staged.update((all) => ({ ...all, [key]: row }))}
+        onChange={(key, row) => {
+          edits.current += 1;
+          staged.update((all) => ({ ...all, [key]: row }));
+        }}
         errors={errors}
         inheritLabel={t("web.requests.permissions.household.inherit")}
         disabled={mutation.isPending}

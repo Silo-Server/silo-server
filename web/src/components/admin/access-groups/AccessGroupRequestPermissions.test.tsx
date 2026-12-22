@@ -54,6 +54,14 @@ function permissionRoutes(id: string, name: string) {
   };
 }
 
+const setting = {
+  permission: "extra",
+  media_type: "movie",
+  limit_mode: "inherit",
+  max_requests: null,
+  window_days: null,
+};
+
 function Editor() {
   const staged = useGroupRequestPermissions(1, undefined);
   const [saved, setSaved] = useState<boolean>();
@@ -104,6 +112,42 @@ it("says when it can't tell what runs requests, and looks again", async () => {
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
+async function choose(label: string) {
+  fireEvent.keyDown(await screen.findByRole("combobox", { name: "Access" }), { key: "ArrowDown" });
+  fireEvent.click(await screen.findByRole("option", { name: label }));
+}
+
+it("ends a conflict when the page follows the server before the reload is done", async () => {
+  let land: (() => void) | undefined;
+  let reloading = false;
+  const answered = permissionRoutes("a.plugin", "First permission")[`GET ${path("a.plugin")}`]!;
+  open({
+    "GET /admin/request-system": () => system(plugin("a.plugin")),
+    [`GET ${path("a.plugin")}`]: () =>
+      reloading ? new Promise((resolve) => (land = () => resolve(answered()))) : answered(),
+    [`PUT ${path("a.plugin")}/settings/groups/1`]: () => problem("precondition_failed", 412),
+    [`GET ${path("a.plugin")}/settings/groups/1`]: () =>
+      json(
+        { settings: reloading ? [{ ...setting, level: "approval" }] : [] },
+        200,
+        tagged(reloading ? "newer" : "first"),
+      ),
+  });
+  await choose("Allowed");
+  fireEvent.click(screen.getByText("Save group"));
+  await screen.findByText("Not saved");
+  await choose("Use server default");
+  reloading = true;
+  fireEvent.click(screen.getByRole("button", { name: /^Reload/ }));
+  // The settings are there first, and the fields, without edits, show them.
+  await waitFor(() =>
+    expect(screen.getByRole("combobox", { name: "Access" })).toHaveTextContent("Needs approval"),
+  );
+  expect(land).toBeDefined();
+  land!();
+  await waitFor(() => expect(screen.queryByRole("button", { name: /^Reload/ })).toBeNull());
+});
+
 it("keeps edits made while a reload is on its way", async () => {
   let land: (() => void) | undefined;
   let refused = false;
@@ -119,12 +163,6 @@ it("keeps edits made while a reload is on its way", async () => {
       return new Promise((resolve) => (land = () => resolve(answer)));
     },
   });
-  const choose = async (label: string) => {
-    fireEvent.keyDown(await screen.findByRole("combobox", { name: "Access" }), {
-      key: "ArrowDown",
-    });
-    fireEvent.click(await screen.findByRole("option", { name: label }));
-  };
   await choose("Allowed");
   fireEvent.click(screen.getByText("Save group"));
   await screen.findByText("Not saved");
@@ -155,8 +193,7 @@ it.each([
     [`PUT ${path("a.plugin")}/settings/groups/1`]: () =>
       new Promise((resolve) => (fail = () => resolve(problem(type, status)))),
   });
-  fireEvent.keyDown(await screen.findByRole("combobox", { name: "Access" }), { key: "ArrowDown" });
-  fireEvent.click(await screen.findByRole("option", { name: "Allowed" }));
+  await choose("Allowed");
   fireEvent.click(screen.getByText("Save group"));
   running = next;
   fireEvent.click(screen.getByText("Read the system again"));

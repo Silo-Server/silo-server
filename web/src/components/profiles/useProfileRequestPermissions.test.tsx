@@ -203,3 +203,27 @@ it("keeps a reload that lands after a switch away from the other plugin's fields
   expect(screen.getByText("Second")).toBeInTheDocument();
   expect(screen.getByRole("combobox", { name: "Access" })).toHaveTextContent("Off");
 });
+
+it("keeps edits made while a reload is on its way", async () => {
+  let land: (() => void) | undefined;
+  let refused = false;
+  open({
+    [`GET ${PATH}`]: () =>
+      refused
+        ? new Promise((resolve) => (land = () => resolve(permissions("Extra")())))
+        : permissions("Extra")(),
+    [`PUT ${PATH}`]: () => {
+      refused = true;
+      return problem("precondition_failed", 412);
+    },
+  });
+  await choose("Access", "Off");
+  fireEvent.click(screen.getByText("Save profile"));
+  fireEvent.click(await screen.findByRole("button", { name: "Reload" }));
+  await waitFor(() => expect(land).toBeDefined());
+  await choose("Access", "Needs approval");
+  land!();
+  await act(async () => {});
+  expect(screen.getByRole("combobox", { name: "Access" })).toHaveTextContent("Needs approval");
+  expect(screen.getByRole("button", { name: "Reload" })).toBeInTheDocument();
+});

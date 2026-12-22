@@ -6,6 +6,7 @@ package portal
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strconv"
 
@@ -151,9 +152,12 @@ type reach struct {
 	viewer    Viewer
 	household bool // every profile of the account, not just theirs
 	sources   map[string]requestsystem.Source
+	// aboveLimit are the requests of others an approver is not shown, by ID:
+	// the title is above their own rating limit.
+	aboveLimit map[string]bool
 }
 
-func (s *Service) reach(ctx context.Context, system *System, viewer Viewer, records ...*pluginv1.RequestRecord) (reach, error) {
+func (s *Service) reach(ctx context.Context, system *System, viewer Viewer, grants held, records ...*pluginv1.RequestRecord) (reach, error) {
 	out := reach{viewer: viewer}
 	var err error
 	if !viewer.connectedApp() {
@@ -168,8 +172,43 @@ func (s *Service) reach(ctx context.Context, system *System, viewer Viewer, reco
 	for i, record := range records {
 		ids[i] = record.GetId()
 	}
-	out.sources, err = s.records.Sources(ctx, system.Owner, ids)
+	if out.sources, err = s.records.Sources(ctx, system.Owner, ids); err != nil {
+		return out, err
+	}
+	out.aboveLimit, err = s.aboveLimit(ctx, out, grants, records)
 	return out, err
+}
+
+// aboveLimit finds the requests an approver may decide on by permission but
+// not see. An administrator sees every request, as in the built-in system:
+// someone has to be able to decide on it.
+func (s *Service) aboveLimit(ctx context.Context, own reach, grants held, records []*pluginv1.RequestRecord) (map[string]bool, error) {
+	if own.viewer.IsAdmin {
+		return nil, nil
+	}
+	titles := map[string]mediarequests.WatchlistKey{}
+	for _, record := range records {
+		if !own.owns(record) && mayApprove(grants, record.GetTitle().GetMediaType()) {
+			titles[record.GetId()] = titleKey(record.GetTitle())
+		}
+	}
+	if len(titles) == 0 {
+		return nil, nil
+	}
+	within, err := s.access.WithinRatingLimits(ctx, own.viewer.Viewer, slices.Collect(maps.Values(titles)))
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for id, title := range titles {
+		out[id] = !within[title]
+	}
+	return out, nil
+}
+
+func titleKey(title *pluginv1.RequestTitle) mediarequests.WatchlistKey {
+	tmdb, _ := strconv.Atoi(title.GetExternalIds()["tmdb"])
+	return mediarequests.WatchlistKey{MediaType: mediarequests.MediaType(title.GetMediaType()), TMDBID: tmdb}
 }
 
 func (r reach) owns(record *pluginv1.RequestRecord) bool {
@@ -246,11 +285,7 @@ func (s *Service) Status(ctx context.Context, viewer Viewer) (*Status, error) {
 		}
 	}
 	if len(out.Approves) > 0 {
-		filter, err := s.filter(ctx, system, viewer, grants, ViewQueue)
-		if err != nil {
-			return nil, err
-		}
-		if out.Waiting, err = s.records.CountRecords(ctx, system.Owner, filter); err != nil {
+		if out.Waiting, err = s.waiting(ctx, system, viewer, grants); err != nil {
 			return nil, err
 		}
 	}
@@ -262,6 +297,24 @@ func (s *Service) Status(ctx context.Context, viewer Viewer) (*Status, error) {
 		out.Allowed = err == nil
 	}
 	return out, nil
+}
+
+// waiting counts what the queue shows the approver. With a rating limit that
+// takes looking at the requests, and it counts no more than one page of them.
+func (s *Service) waiting(ctx context.Context, system *System, viewer Viewer, grants held) (int, error) {
+	own, err := s.reach(ctx, system, viewer, grants)
+	if err != nil {
+		return 0, err
+	}
+	if !own.household && !viewer.IsAdmin {
+		shown, _, err := s.List(ctx, viewer, ViewQueue, nil, requestsystem.MaxPage)
+		return len(shown), err
+	}
+	filter, err := s.filter(ctx, system, viewer, grants, ViewQueue)
+	if err != nil {
+		return 0, err
+	}
+	return s.records.CountRecords(ctx, system.Owner, filter)
 }
 
 // Active returns the active system, nil while the built-in one runs.
@@ -306,7 +359,7 @@ type Record struct {
 // actions the viewer may take, or nil when they may not see it.
 func (s *Service) show(own reach, grants held, record *pluginv1.RequestRecord) *Record {
 	viewer := own.viewer
-	if !own.owns(record) && !mayApprove(grants, record.GetTitle().GetMediaType()) {
+	if !own.owns(record) && (!mayApprove(grants, record.GetTitle().GetMediaType()) || own.aboveLimit[record.GetId()]) {
 		return nil
 	}
 	out := proto.CloneOf(record)
@@ -383,7 +436,7 @@ func (s *Service) List(ctx context.Context, viewer Viewer, view View, after *req
 	if err != nil {
 		return nil, nil, err
 	}
-	own, err := s.reach(ctx, system, viewer, records...)
+	own, err := s.reach(ctx, system, viewer, grants, records...)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -399,7 +452,7 @@ func (s *Service) List(ctx context.Context, viewer Viewer, view View, after *req
 func (s *Service) filter(ctx context.Context, system *System, viewer Viewer, grants held, view View) (requestsystem.ListFilter, error) {
 	out := requestsystem.ListFilter{}
 	if view == ViewMine {
-		own, err := s.reach(ctx, system, viewer)
+		own, err := s.reach(ctx, system, viewer, grants)
 		if err != nil {
 			return out, err
 		}
@@ -446,7 +499,7 @@ func (s *Service) find(ctx context.Context, system *System, viewer Viewer, id st
 	if err != nil {
 		return nil, nil, nil, reach{}, err
 	}
-	own, err := s.reach(ctx, system, viewer, records[0])
+	own, err := s.reach(ctx, system, viewer, grants, records[0])
 	if err != nil {
 		return nil, nil, nil, reach{}, err
 	}
@@ -509,14 +562,13 @@ func (s *Service) Titles(ctx context.Context, viewer Viewer, titles []*pluginv1.
 	} else if err != nil {
 		return nil, err
 	}
-	own, err := s.reach(ctx, system, viewer, slices.Concat(found...)...)
+	own, err := s.reach(ctx, system, viewer, grants, slices.Concat(found...)...)
 	if err != nil {
 		return nil, err
 	}
 	keys := make([]mediarequests.WatchlistKey, len(titles))
 	for i, title := range titles {
-		tmdb, _ := strconv.Atoi(title.GetExternalIds()["tmdb"])
-		keys[i] = mediarequests.WatchlistKey{MediaType: mediarequests.MediaType(title.GetMediaType()), TMDBID: tmdb}
+		keys[i] = titleKey(title)
 	}
 	builtIn, err := s.access.OpenTitles(ctx, keys)
 	if err != nil {
@@ -717,8 +769,8 @@ func (s *Service) recordToChange(ctx context.Context, system *System, viewer Vie
 	// included. Giving a request up or deciding on one does not, nor does
 	// helping someone else's along, which can create nothing for the viewer.
 	if record.GetAccountId() == strconv.Itoa(viewer.UserID) && (action.Kind == kindRetry || action.Kind == kindOther) {
-		tmdb, _ := strconv.Atoi(record.GetTitle().GetExternalIds()["tmdb"])
-		if err := s.access.CheckTitleAccess(ctx, viewer.Viewer, mediarequests.MediaType(record.GetTitle().GetMediaType()), tmdb); err != nil {
+		title := titleKey(record.GetTitle())
+		if err := s.access.CheckTitleAccess(ctx, viewer.Viewer, title.MediaType, title.TMDBID); err != nil {
 			return "", nil, err
 		}
 	}

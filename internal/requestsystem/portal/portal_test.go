@@ -292,8 +292,8 @@ func TestLimitedProfileKeepsToItself(t *testing.T) {
 	}
 	// Being an approver as well does not lift it.
 	d.holds[requester] = append(d.holds[requester], "request.approve")
-	if _, err := s.Act(t.Context(), viewer(requester, "two"), portal.Action{ID: "retry", Kind: retry, RecordID: "r1"}); !errors.Is(err, mediarequests.ErrForbidden) {
-		t.Errorf("retry as an approver above the rating limit = %v, want forbidden", err)
+	if _, err := s.Act(t.Context(), viewer(requester, "two"), portal.Action{ID: "retry", Kind: retry, RecordID: "r1"}); !errors.Is(err, portal.ErrNotFound) {
+		t.Errorf("retry as an approver above the rating limit = %v, want not found", err)
 	}
 	if len(d.acted) != 0 {
 		t.Fatalf("forwarded %v", d.acted)
@@ -350,6 +350,47 @@ func TestStatusCountsWhatWaits(t *testing.T) {
 		if err != nil || status.Waiting != want {
 			t.Errorf("account %d: %+v, %v; want %d waiting", who, status, err, want)
 		}
+	}
+}
+
+// An approver with a rating limit of their own decides on what is within it and
+// is not told of the rest. An administrator can decide on everything.
+func TestLimitedApproverSeesOnlyWithinTheLimit(t *testing.T) {
+	d, s := newDesk()
+	d.alone = true
+	titles := []*pluginv1.RequestTitle{{MediaType: "movie", ExternalIds: map[string]string{"tmdb": "1"}}}
+	for name, tc := range map[string]struct {
+		who   int
+		above error
+		sees  int
+	}{
+		"above the limit":  {approver, mediarequests.ErrForbidden, 0},
+		"within the limit": {approver, nil, 1},
+		"an administrator": {admin, mediarequests.ErrForbidden, 1},
+	} {
+		d.above = tc.above
+		who := viewer(tc.who, "one")
+		status, err := s.Status(t.Context(), who)
+		if err != nil || status.Waiting != tc.sees {
+			t.Errorf("%s: %+v, %v; want %d waiting", name, status, err, tc.sees)
+		}
+		for _, view := range []portal.View{portal.ViewQueue, portal.ViewAll} {
+			if records, _, err := s.List(t.Context(), who, view, nil, 10); err != nil || len(records) != tc.sees {
+				t.Errorf("%s: %s lists %v, %v; want %d", name, view, records, err, tc.sees)
+			}
+		}
+		if got, err := s.Titles(t.Context(), who, titles); err != nil || len(got[0].Records) != tc.sees {
+			t.Errorf("%s: Titles = %+v, %v; want %d", name, got, err, tc.sees)
+		}
+		if _, err := s.Get(t.Context(), who, "r1"); errors.Is(err, portal.ErrNotFound) != (tc.sees == 0) {
+			t.Errorf("%s: Get = %v", name, err)
+		}
+		if _, err := s.Act(t.Context(), who, portal.Action{ID: "approve", Kind: approve, RecordID: "r1"}); errors.Is(err, portal.ErrNotFound) != (tc.sees == 0) {
+			t.Errorf("%s: approve = %v", name, err)
+		}
+	}
+	if len(d.acted) != 2 {
+		t.Fatalf("forwarded %v, want the two allowed approvals", d.acted)
 	}
 }
 

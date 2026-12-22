@@ -128,6 +128,13 @@ func TestWithdrawingKeepsTheSlotDB(t *testing.T) {
 			}
 			w.must("", updating(with(record, ended)))
 		}, true},
+		"taken off the watchlist before it was requested": {func(who requestsystem.Person, record *pluginv1.RequestRecord) {
+			if err := events.WatchlistRemoved(t.Context(), w.pool, who, "movie", record.GetTitle().GetExternalIds()); err != nil {
+				t.Fatal(err)
+			}
+			w.exec(`UPDATE request_system_events SET created_at = created_at - interval '1 minute' WHERE user_id = $1`, who.AccountID)
+			w.must("", updating(with(record, ended)))
+		}, false},
 		"declined": {func(_ requestsystem.Person, record *pluginv1.RequestRecord) {
 			w.must(w.act(other, decline, record), updating(with(record, ended)))
 		}, false},

@@ -61,7 +61,7 @@ Three keys are owned by Silo:
 | `request.approve` | Always available, set to off or allowed. |
 | `request.4k` | Available whenever the active plugin declares it, using Silo's own label and description. Settings are stored without a plugin ID so they persist across plugin switches. |
 
-`request.approve` applies only to an account's main profile so secondary household profiles cannot approve their own requests. A second adult who needs approval rights must use their own account.
+`request.approve` applies only to an account's main profile so secondary household profiles cannot approve their own requests. A second adult who needs approval rights must use their own account. An approver with a content-rating limit sees and decides only on requests for titles within it, and one whose rating is unknown counts as above it. Administrators see every request, so each one always has someone who can decide on it.
 
 Through their main profile, a server administrator can always approve requests and holds every declared permission unless explicitly restricted on that account. Approval rights cannot be removed from an administrator, and no account limit caps them.
 
