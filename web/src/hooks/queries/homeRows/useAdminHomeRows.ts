@@ -44,6 +44,7 @@ import {
   type PageRef,
   type RowLibraries,
 } from "@/lib/homeRows/types";
+import { invalidateHomeRowCatalogQueries } from "@/pages/homeSurfaceRefresh";
 
 type AdminSectionList = Awaited<ReturnType<typeof fetchAdminSections>>;
 type QuickField = "shown" | "hero";
@@ -253,10 +254,10 @@ export function useAdminHomeRows(): AdminHomeRows {
     return run;
   }, []);
 
-  const refresh = useCallback(
-    () => queryClient.invalidateQueries({ queryKey: sectionKeys.all }),
-    [queryClient],
-  );
+  const refresh = useCallback(() => {
+    if (scope === "home") void invalidateHomeRowCatalogQueries(queryClient);
+    return queryClient.invalidateQueries({ queryKey: sectionKeys.all });
+  }, [queryClient, scope]);
 
   const currentList = useCallback(
     () =>

@@ -13,7 +13,7 @@ import {
 import { useEventChannel } from "@/components/realtimeEventsContext";
 import { useOptionalAuth } from "@/hooks/useAuth";
 import type { ShortcutTarget } from "@/lib/uiCustomization";
-import { bumpHomeRefreshSignal } from "@/pages/homeSurfaceRefresh";
+import { bumpHomeRefreshSignal, invalidateHomeRowCatalogQueries } from "@/pages/homeSurfaceRefresh";
 import { invalidateAdminDeviceOverrideCounts } from "./admin/userKeys";
 import { deviceKeys, libraryKeys, sectionKeys, settingsKeys } from "./keys";
 import { refreshLocalizedMediaQueries } from "./mediaSurfaceRefresh";
@@ -521,6 +521,9 @@ function refreshForSettingChange(queryClient: ReturnType<typeof useQueryClient>,
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: [...settingsKeys.all, "values"] }),
     refreshHomeForSetting(queryClient, key),
+    key === SETTING_KEYS.UI_HOME_LIBRARIES
+      ? invalidateHomeRowCatalogQueries(queryClient)
+      : undefined,
     refreshLibrariesForSetting(queryClient, key),
     refreshLocalizedMediaForSetting(queryClient, key),
   ]).then(() => undefined);

@@ -27,6 +27,7 @@ import {
   type RemovedSystemOverride,
 } from "@/lib/homeRows/profileOverrides";
 import type { PageRef } from "@/lib/homeRows/types";
+import { invalidateHomeRowCatalogQueries } from "@/pages/homeSurfaceRefresh";
 
 /** One page as the profile edits it: its rows in order and the server rows it removed. */
 interface PageState {
@@ -229,6 +230,7 @@ export function useProfileHomeRows(): ProfileHomeRows {
         }
       }
       // A failed save may still have landed, so refetch after every attempt.
+      if (entry.page.kind === "home") void invalidateHomeRowCatalogQueries(queryClient);
       await queryClient.invalidateQueries({ queryKey: sectionKeys.all });
       // A newer change by the same profile carries the user's latest state,
       // this save's edits included, so it names this save's rows too: the

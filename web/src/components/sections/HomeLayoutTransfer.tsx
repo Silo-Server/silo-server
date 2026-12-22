@@ -37,6 +37,7 @@ import { fetchRecipeCatalog } from "@/lib/recipes";
 import { useSectionTitle } from "@/lib/sectionTitle";
 import { SETTING_KEYS } from "@/lib/settingsContract";
 import { randomUUID } from "@/lib/uuid";
+import { invalidateHomeRowCatalogQueries } from "@/pages/homeSurfaceRefresh";
 import {
   HOME_LAYOUT_MAX_LENGTH,
   HOME_LAYOUT_SKIP_REASON_LABELS,
@@ -365,6 +366,7 @@ export function HomeLayoutImportDialog({ onClose, libraries }: HomeLayoutImportD
         SETTING_KEYS.HOME_HIDE_WATCHED_ITEMS,
       );
     }
+    void invalidateHomeRowCatalogQueries(qc);
     await qc.invalidateQueries({ queryKey: sectionKeys.all });
     setApplying(false);
     if (failures.length === 0) {

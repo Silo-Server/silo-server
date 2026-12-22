@@ -7,6 +7,7 @@ import { v2Problem } from "@/api/v2/problems.test-support";
 import { useDeleteSection } from "@/hooks/queries/sections";
 import { RowChangedError } from "@/lib/homeRows/types";
 import { useAdminHomeRows } from "./useAdminHomeRows";
+import { cacheCatalogPages, HOME_CATALOG_PAGES } from "@/pages/homeSurfaceRefresh.test-support";
 
 const mocks = vi.hoisted(() => ({
   request: vi.fn(),
@@ -189,8 +190,9 @@ describe("useAdminHomeRows", () => {
   });
 
   it("turns a row off with the version it read, and stays pending until the list refetches", async () => {
-    const { result } = setup();
+    const { result, client } = setup();
     await ready(result);
+    const stale = cacheCatalogPages(client);
     hold = { operation: "GET /api/v2/admin/sections" };
     let done!: Promise<void>;
     act(() => {
@@ -212,6 +214,7 @@ describe("useAdminHomeRows", () => {
     expect(result.current.adapter.pending).toBe(false);
     expect(result.current.adapter.rows[0]!.shown).toBe(false);
     expect(result.current.adapter.canReorder).toBe(true);
+    expect(stale()).toEqual(HOME_CATALOG_PAGES);
   });
 
   it("refuses a quick action when the row changed since the page loaded", async () => {

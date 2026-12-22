@@ -6,6 +6,7 @@ import { render, waitFor } from "@testing-library/react";
 import { SETTING_KEYS } from "@/lib/settingsContract";
 import { adminKeys, deviceKeys, mediaSurfaceKeys, sectionKeys } from "./keys";
 import { ACCOUNT_DEVICES_QUERY, ACCOUNT_SETTINGS_QUERY, adminUsersKey } from "./admin/userKeys";
+import { cacheCatalogPages, HOME_CATALOG_PAGES } from "@/pages/homeSurfaceRefresh.test-support";
 import { storage } from "@/utils/storage";
 import {
   effectiveSettingsQueryKey,
@@ -148,6 +149,23 @@ describe("useSettingValuesRealtime", () => {
     await waitFor(() => expect(queryClient.getQueryData(mediaSurfaceKeys.refreshSignal())).toBe(1));
     expect(signalAtRead).toEqual([0, 0]);
     expect(queryClient.getQueryState(itemsKey)?.isInvalidated).toBe(true);
+  });
+
+  // Explore all of a Home row lists the same libraries as the row.
+  it("marks Home's Explore all pages stale after Libraries on Home changes", async () => {
+    const { queryClient, wrapper } = createHarness();
+    const stale = cacheCatalogPages(queryClient);
+    render(<Subscriber />, { wrapper });
+    subscriptions
+      .find((entry) => entry.channel === "user_settings")
+      ?.handlers?.onEvent?.(
+        changedFrame({
+          key: SETTING_KEYS.UI_HOME_LIBRARIES,
+          scope: "profile",
+          profile_id: "profile-1",
+        }),
+      );
+    await waitFor(() => expect(stale()).toEqual(HOME_CATALOG_PAGES));
   });
 
   // Another node can answer the first re-read before it has reloaded the
