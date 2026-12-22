@@ -31,7 +31,7 @@ func exportSectionFreeze(ctx context.Context, tx pgx.Tx, owner userdata.Owner) (
 	if err != nil || !exists {
 		return nil, err
 	}
-	if freeze == nil || userdata.CheckBounds(freeze) != nil || validateSectionFreeze(freeze) != nil {
+	if !restorableSectionFreeze(freeze) {
 		slog.WarnContext(ctx, "left a profile's kept pages out of its backup: they cannot be read", "component", "backup",
 			"user_id", owner.UserID, "profile_id", owner.ProfileID)
 		return nil, nil //nolint:nilnil // the document then has no freeze
@@ -50,6 +50,11 @@ func storedSectionFreeze(ctx context.Context, tx pgx.Tx, owner userdata.Owner) (
 		freeze = nil
 	}
 	return freeze, true, nil
+}
+
+// restorableSectionFreeze reports whether an import accepts the record.
+func restorableSectionFreeze(freeze *userstore.SectionFreeze) bool {
+	return freeze != nil && userdata.CheckBounds(freeze) == nil && validateSectionFreeze(freeze) == nil
 }
 
 func validateSectionFreeze(freeze *userstore.SectionFreeze) error {

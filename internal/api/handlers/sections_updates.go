@@ -247,13 +247,7 @@ func (h *SectionHandler) SetSectionUpdates(ctx context.Context, userID int, prof
 		if saved.Freeze != "" {
 			return nil
 		}
-		// Read before the store's transaction, which must not wait for a second
-		// connection. An edit saved in between is one made after the freeze.
-		pages, err := h.repo.ReadServerPages(ctx)
-		if err != nil {
-			return sectionUpdatesError(ctx, err)
-		}
-		if record, err = pages.Freeze(time.Now()); err != nil {
+		if record, err = h.newSectionFreeze(ctx); err != nil {
 			return sectionUpdatesError(ctx, err)
 		}
 	}
@@ -267,6 +261,17 @@ func (h *SectionHandler) SetSectionUpdates(ctx context.Context, userID int, prof
 		return sectionUpdatesError(ctx, err)
 	}
 	return nil
+}
+
+// newSectionFreeze returns the record that keeps every page as it is now. It is
+// read before the store's transaction, which must not wait for a second
+// connection. An edit saved in between is one made after the freeze.
+func (h *SectionHandler) newSectionFreeze(ctx context.Context) (string, error) {
+	pages, err := h.repo.ReadServerPages(ctx)
+	if err != nil {
+		return "", err
+	}
+	return pages.Freeze(time.Now())
 }
 
 func (h *SectionHandler) sectionUpdatesStore(ctx context.Context, userID int) (userstore.UserStore, error) {

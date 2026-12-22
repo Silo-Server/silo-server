@@ -2475,7 +2475,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		}
 		sections.InstallRecipeDelegate(sectionFetcher)
 		sectionHandler = handlers.NewSectionHandler(sectionRepo, sectionFetcher)
-		sectionHandler.BaseContext = deps.AppContext //nolint:fatcontext // set once on a new handler to the app context
+		sectionHandler.BaseContext = deps.AppContext
 		catalogResolver.WithSectionResolver(sectionHandler)
 		if deps.TrendingRefresher != nil {
 			sectionHandler.TrendingRefresher = deps.TrendingRefresher
