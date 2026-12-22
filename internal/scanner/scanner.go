@@ -178,6 +178,8 @@ type Scanner struct {
 	literaryWorkLinker   LiteraryWorkLinker
 	// scanBatchSize overrides defaultFullScanBatchSize when positive.
 	scanBatchSize int
+	// statisticsMinFiles overrides defaultScanStatisticsMinFiles when set.
+	statisticsMinFiles int
 }
 
 // SetImageCacher installs the imagecache.Cacher used by book scanners to push

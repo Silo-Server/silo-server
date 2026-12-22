@@ -378,54 +378,7 @@ func (r *MovieMatchQueueRepository) Claim(ctx context.Context, limit int) ([]mod
 	if err := r.requireConfigured(); err != nil {
 		return nil, err
 	}
-	if limit <= 0 {
-		limit = 500
-	}
-	leaseToken := uuid.NewString()
-
-	rows, err := r.pool.Query(ctx, `
-		WITH candidates AS (
-			SELECT q.media_file_id, q.available_at, q.last_attempted_at,
-				(q.rerun_requested OR q.lease_forced_rerun) AS rerun_requested,
-				(`+movieQueueExtrasOnly+`) AS extras_only`+movieQueueDue+`
-			ORDER BY q.available_at ASC, q.last_attempted_at ASC NULLS FIRST, q.media_file_id ASC
-			LIMIT $1
-			FOR UPDATE OF q SKIP LOCKED
-		),
-		updated AS (
-			UPDATE movie_match_queue q
-			SET last_attempted_at = NOW(),
-				attempt_count = q.attempt_count + 1,
-				available_at = NOW() + $2::interval,
-				lease_token = $3,
-				lease_forced_rerun = c.rerun_requested,
-				rerun_requested = false,
-				updated_at = NOW()
-			FROM candidates c
-			WHERE q.media_file_id = c.media_file_id
-			RETURNING q.media_file_id
-		)
-		SELECT c.media_file_id, c.rerun_requested, c.extras_only
-		FROM candidates c
-		JOIN updated u ON u.media_file_id = c.media_file_id
-		ORDER BY c.available_at ASC, c.last_attempted_at ASC NULLS FIRST, c.media_file_id ASC
-	`, limit, intervalLiteral(matchQueueClaimLease), leaseToken)
-	if err != nil {
-		return nil, fmt.Errorf("claiming movie queue rows: %w", err)
-	}
-	defer rows.Close()
-
-	claimed, err := scanClaimedMovies(rows)
-	if err != nil {
-		rows.Close()
-		return nil, r.releaseClaimAfterError(ctx, leaseToken, err)
-	}
-	ids := claimedMovieIDs(claimed)
-	files, err := r.loadFilesByIDs(ctx, ids, leaseToken)
-	if err != nil {
-		return nil, r.releaseClaimAfterError(ctx, leaseToken, err)
-	}
-	return movieMatchJobs(files, leaseToken, claimed), nil
+	return r.claim(ctx, limit, "")
 }
 
 func (r *MovieMatchQueueRepository) ClaimByFolderAndPathPrefix(
@@ -444,41 +397,42 @@ func (r *MovieMatchQueueRepository) ClaimByFolderAndPathPrefix(
 	if strings.TrimSpace(pathPrefix) == "" {
 		return nil, errors.New("path prefix is required")
 	}
+	pathPrefix = filepath.Clean(pathPrefix)
+	return r.claim(ctx, limit, `
+			  AND q.media_folder_id = $1
+			  AND (mf.file_path = $2 OR mf.file_path LIKE $3 ESCAPE '\')
+			  AND ($4::timestamptz IS NULL OR q.last_attempted_at IS NULL OR q.last_attempted_at < $4)`,
+		folderID, pathPrefix, pathPrefixLike(pathPrefix), nullTime(attemptBefore))
+}
+
+// claim leases the next limit due rows that also satisfy scope, a condition on
+// q and mf whose placeholders are numbered from $1 to match scopeArgs.
+//
+// OFFSET 0 checks eligibility row by row. Joined in, its conditions make
+// Postgres expect almost no due rows, so it reads and sorts the whole backlog
+// where it could walk the claim order index and stop at the limit.
+func (r *MovieMatchQueueRepository) claim(ctx context.Context, limit int, scope string, scopeArgs ...any) ([]models.MovieMatchJob, error) {
 	if limit <= 0 {
 		limit = 500
 	}
 	leaseToken := uuid.NewString()
-	pathPrefix = filepath.Clean(pathPrefix)
-	scopeLike := pathPrefixLike(pathPrefix)
+	n := len(scopeArgs)
 
-	rows, err := r.pool.Query(ctx, `
+	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
 		WITH candidates AS (
 			SELECT q.media_file_id, q.available_at, q.last_attempted_at,
 				(q.rerun_requested OR q.lease_forced_rerun) AS rerun_requested,
-				(`+movieQueueExtrasOnly+`) AS extras_only
-			FROM movie_match_queue q
-			JOIN media_files mf ON mf.id = q.media_file_id
-			JOIN media_folders folders ON folders.id = mf.media_folder_id
-			LEFT JOIN media_items mi ON mi.content_id = mf.content_id
-			WHERE q.media_folder_id = $1
-			  AND q.state = 'pending'
-			  AND q.available_at <= NOW()
-			  AND `+movieQueueClaimEligibleCond+`
-			  AND (
-				mf.file_path = $2 OR
-				mf.file_path LIKE $3 ESCAPE '\'
-			  )
-			  AND ($4::timestamptz IS NULL OR q.last_attempted_at IS NULL OR q.last_attempted_at < $4)
+				eligible.extras_only`+movieQueueDue+scope+`
 			ORDER BY q.available_at ASC, q.last_attempted_at ASC NULLS FIRST, q.media_file_id ASC
-			LIMIT $5
+			LIMIT $%d
 			FOR UPDATE OF q SKIP LOCKED
 		),
 		updated AS (
 			UPDATE movie_match_queue q
 			SET last_attempted_at = NOW(),
 				attempt_count = q.attempt_count + 1,
-				available_at = NOW() + $6::interval,
-				lease_token = $7,
+				available_at = NOW() + $%d::interval,
+				lease_token = $%d,
 				lease_forced_rerun = c.rerun_requested,
 				rerun_requested = false,
 				updated_at = NOW()
@@ -490,9 +444,9 @@ func (r *MovieMatchQueueRepository) ClaimByFolderAndPathPrefix(
 		FROM candidates c
 		JOIN updated u ON u.media_file_id = c.media_file_id
 		ORDER BY c.available_at ASC, c.last_attempted_at ASC NULLS FIRST, c.media_file_id ASC
-	`, folderID, pathPrefix, scopeLike, nullTime(attemptBefore), limit, intervalLiteral(matchQueueClaimLease), leaseToken)
+	`, n+1, n+2, n+3), append(scopeArgs, limit, intervalLiteral(matchQueueClaimLease), leaseToken)...)
 	if err != nil {
-		return nil, fmt.Errorf("claiming movie queue rows by scope: %w", err)
+		return nil, fmt.Errorf("claiming movie queue rows: %w", err)
 	}
 	defer rows.Close()
 
@@ -501,8 +455,7 @@ func (r *MovieMatchQueueRepository) ClaimByFolderAndPathPrefix(
 		rows.Close()
 		return nil, r.releaseClaimAfterError(ctx, leaseToken, err)
 	}
-	ids := claimedMovieIDs(claimed)
-	files, err := r.loadFilesByIDs(ctx, ids, leaseToken)
+	files, err := r.loadFilesByIDs(ctx, claimedMovieIDs(claimed), leaseToken)
 	if err != nil {
 		return nil, r.releaseClaimAfterError(ctx, leaseToken, err)
 	}
