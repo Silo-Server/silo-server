@@ -362,12 +362,13 @@ func (m *Manager) beginWithLockTimeout(ctx context.Context) (pgx.Tx, error) {
 
 // lockPartitions takes the table's partition lock for the transaction. It polls
 // because a blocked query holds a snapshot, which can deadlock a concurrent
-// index build; see ensureIndex.
+// index build; see ensureIndex. The simple protocol matters inside a
+// transaction: the extended one keeps the snapshot until the next statement.
 func (m *Manager) lockPartitions(ctx context.Context, tx pgx.Tx) error {
 	deadline := time.Now().Add(m.lockWait)
 	for {
 		var acquired bool
-		if err := tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock(hashtextextended($1, 0))`, "silo:partitions:public:"+m.table).Scan(&acquired); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock(hashtextextended($1, 0))`, pgx.QueryExecModeSimpleProtocol, "silo:partitions:public:"+m.table).Scan(&acquired); err != nil {
 			return err
 		}
 		if acquired {
