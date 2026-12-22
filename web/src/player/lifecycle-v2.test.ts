@@ -133,7 +133,12 @@ it.each([
 ])("sends where a seek came from only to a server that takes it: $features", async (tc) => {
   const fetcher = vi.fn().mockResolvedValue(reply(wireDecision));
   vi.stubGlobal("fetch", fetcher);
-  await replanV2(config, sessionId, { ...replan, operation: "seek_reanchor", seek_from_seconds: 12 }, tc.features);
+  await replanV2(
+    config,
+    sessionId,
+    { ...replan, operation: "seek_reanchor", seek_from_seconds: 12 },
+    tc.features,
+  );
   const body = JSON.parse(String((fetcher.mock.calls[0] as [string, RequestInit])[1].body));
   expect(body.seek_from_seconds).toBe(tc.sent);
 });
