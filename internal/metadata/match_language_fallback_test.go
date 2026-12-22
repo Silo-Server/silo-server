@@ -36,6 +36,15 @@ func TestInitialMatchFallsBackToEnglishTitles(t *testing.T) {
 			return out, nil
 		}
 	}
+	// A second provider that answers in Russian and fails in English.
+	englishOutage := func(q SearchQuery) ([]SearchResult, error) {
+		if q.Language == "en" {
+			return nil, errors.New("tvdb: server error 503 after 3 retries")
+		}
+		return []SearchResult{{
+			Name: "Фонарщик", Year: 2021, Provider: testTVDBProvider, ProviderIDs: map[string]string{testTVDBProvider: "9"},
+		}}, nil
+	}
 	hints := func(kind string) *MatchHints { return &MatchHints{Title: "Lantern Man", Year: 2022, Type: kind} }
 
 	cases := []struct {
@@ -113,22 +122,15 @@ func TestInitialMatchFallsBackToEnglishTitles(t *testing.T) {
 		{
 			// The second provider's work may carry the same English title.
 			name: "English match waits while a rival's titles are missing", language: "ru", hints: hints("movie"),
-			search: works("1"),
-			rival: func(q SearchQuery) ([]SearchResult, error) {
-				if q.Language == "en" {
-					return nil, errors.New("tvdb: server error 503 after 3 retries")
-				}
-				return []SearchResult{{
-					Name: "Фонарщик", Year: 2022, Provider: testTVDBProvider, ProviderIDs: map[string]string{testTVDBProvider: "9"},
-				}}, nil
-			},
+			search:       works("1"),
+			rival:        englishOutage,
 			wantOutcome:  MatchOutcomeProviderTransient,
 			wantSearches: []string{"ru:Lantern Man", "en:Lantern Man"},
 		},
 		{
-			// Work 1's details list the folder's title, but the half that
-			// answered shows work 2 is called that in English.
-			name: "partial English results still rule out an alias match", language: "ru",
+			// Work 1's details list the folder's title, but work 2 is the one
+			// called that in English.
+			name: "alias match waits for the failed half of the English search", language: "ru",
 			hints: &MatchHints{Title: "Laternenmann", Year: 2022, Type: "movie"},
 			search: func(language, title string) ([]SearchResult, error) {
 				out, err := works("1")(language, title)
@@ -137,12 +139,20 @@ func TestInitialMatchFallsBackToEnglishTitles(t *testing.T) {
 				}
 				return out, err
 			},
-			rival: func(q SearchQuery) ([]SearchResult, error) {
-				if q.Language == "en" {
-					return nil, errors.New("tvdb: server error 503 after 3 retries")
+			rival:        englishOutage,
+			wantOutcome:  MatchOutcomeProviderTransient,
+			wantSearches: []string{"ru:Laternenmann", "en:Laternenmann"},
+		},
+		{
+			name: "work found only by a partly failed English search waits too", language: "ru",
+			hints: &MatchHints{Title: "Laternenmann", Year: 2022, Type: "movie"},
+			search: func(language, title string) ([]SearchResult, error) {
+				if language != "en" {
+					return nil, nil
 				}
-				return nil, nil
+				return works("1")(language, title)
 			},
+			rival:        englishOutage,
 			wantOutcome:  MatchOutcomeProviderTransient,
 			wantSearches: []string{"ru:Laternenmann", "en:Laternenmann"},
 		},
