@@ -49,6 +49,7 @@ const (
 	templateBundleApplyTimeout = 2 * time.Hour
 	storageTransitionTimeout   = 7 * 24 * time.Hour
 	jobTimeoutLong             = 2 * time.Hour // catalog_export, catalog_import
+	exportUploadTimeout        = 30 * time.Minute
 )
 
 type Runner struct {
@@ -999,7 +1000,7 @@ func (r *Runner) executeCatalogExport(job *models.AdminJob) {
 	defer cancel()
 
 	// The heartbeat outlives ctx: recovery must not count a slow upload as a lost worker.
-	heartbeatCtx, stopHeartbeat := context.WithCancel(r.executionContext())
+	heartbeatCtx, stopHeartbeat := context.WithTimeout(r.executionContext(), jobTimeoutLong+exportUploadTimeout)
 	defer stopHeartbeat()
 	go r.heartbeatLoop(heartbeatCtx, job.ID, nil)
 
@@ -1049,7 +1050,7 @@ func (r *Runner) executeCatalogExport(job *models.AdminJob) {
 		job.ID+".json.gz",
 	))
 
-	uploadCtx, uploadCancel := context.WithTimeout(r.executionContext(), 30*time.Minute)
+	uploadCtx, uploadCancel := context.WithTimeout(r.executionContext(), exportUploadTimeout)
 	defer uploadCancel()
 	if err := r.repo.UpdateProgress(uploadCtx, job.ID, lastProgress.Total, lastProgress.Total, "Uploading catalog export"); err != nil {
 		slog.Warn("admin jobs: failed to mark upload phase", "job_id", job.ID, "error", err)
