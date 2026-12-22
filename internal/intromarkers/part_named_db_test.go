@@ -66,6 +66,9 @@ func TestPartNamedEpisodeJoinsItsSeasonGroupPostgres(t *testing.T) {
 		file(3, "Show - S01E03 - Third", "", "", nil),
 		file(4, "Show - S01E04 - The Story, Part 1", "split_episode", "Show S01E04 The Story,", &one),
 	}
+	// One part of a real split stays out of the page, the group and the reload.
+	split := file(5, "Show - S01E05 - Finale, Part 1", "split_episode", "Show S01E05 Finale,", &one)
+	exec(`UPDATE media_files SET presentation_part_total = 2 WHERE id = $1`, split)
 
 	repo := NewRepository(pool)
 	candidates, _, err := repo.ListEligibleCandidatePage(ctx, &episodeCandidateCursor{seasonID: prefix}, 1)
