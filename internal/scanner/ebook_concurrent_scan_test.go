@@ -338,9 +338,7 @@ func TestScanFileEbookKeepsBookPublishedDuringSiblingScanDB(t *testing.T) {
 // file goes missing. The removal grace holds the item with the reader's
 // progress, settings and annotations, and keeps it out of listings. The file
 // returning at its path within the grace brings back the same item with that
-// state, and a sweep after the grace deletes the item. A rename (the
-// vanished-file scan of the old path, then scans of the new one) keeps the
-// held item and its state for the grace.
+// state, and a sweep after the grace deletes the item.
 func TestEbookWithMissingFileIsHeldForRemovalGraceDB(t *testing.T) {
 	pool := newScannerTestPool(t)
 
@@ -393,33 +391,257 @@ func TestEbookWithMissingFileIsHeldForRemovalGraceDB(t *testing.T) {
 			t.Fatalf("reader state rows after the grace = %d, want 0", n)
 		}
 	})
+}
 
-	t.Run("renamed folder keeps the held book", func(t *testing.T) {
-		c := newHeldEbookCase(t, pool, filepath.Join("Hal Writer", "Held Book", "book.epub"))
-		contentID, fileID := c.seedReaderState(t)
-		oldDir := filepath.Dir(c.book)
-		newDir := oldDir + " (2019)"
-		if err := os.Rename(oldDir, newDir); err != nil {
-			t.Fatal(err)
-		}
-		renamed := filepath.Join(newDir, "book.epub")
-		// The watcher reports the delete first, then the create.
-		if err := c.scanner.ScanFile(t.Context(), c.book, c.folder); err != nil {
-			t.Fatalf("old path scan: %v", err)
-		}
-		c.requireHeld(t, contentID, fileID)
-		if err := c.scanner.ScanFile(t.Context(), renamed, c.folder); err != nil {
-			t.Fatalf("new path scan: %v", err)
-		}
-		c.scan(t)
-		if n := c.count(t, `SELECT count(*) FROM media_items WHERE content_id = $1`, contentID); n != 1 {
-			t.Fatal("held book deleted by the new path's scans")
-		}
-		if n := c.readerStateRows(t, contentID, fileID); n != 3 {
-			t.Fatalf("held book reader state rows = %d, want 3", n)
-		}
-		t.Logf("renamed path indexed as %q; held book %q", c.contentIDAt(t, renamed), contentID)
-	})
+func TestEbookRenameKeepsReaderStateDB(t *testing.T) {
+	pool := newScannerTestPool(t)
+	for _, order := range []string{"full scan", "delete first", "create first"} {
+		t.Run(order, func(t *testing.T) {
+			c := newHeldEbookCase(t, pool, filepath.Join("Before", "book.epub"))
+			contentID, fileID := c.seedReaderState(t)
+			var addedAt time.Time
+			if err := pool.QueryRow(t.Context(), `SELECT first_seen_at FROM media_item_libraries WHERE content_id = $1 AND media_folder_id = $2`, contentID, c.folder.ID).Scan(&addedAt); err != nil {
+				t.Fatalf("read added date: %v", err)
+			}
+			oldPath, newPath := c.book, filepath.Join(c.folder.Paths[0], "Renamed.epub")
+			renamed := newPath
+			if order == "delete first" {
+				oldPath, newPath = filepath.Dir(c.book), filepath.Join(c.folder.Paths[0], "Renamed Folder")
+				renamed = filepath.Join(newPath, filepath.Base(c.book))
+			}
+			if err := os.Rename(oldPath, newPath); err != nil {
+				t.Fatal(err)
+			}
+			switch order {
+			case "full scan":
+				c.scan(t)
+			case "delete first":
+				c.scanFile(t, c.book)
+				c.requireHeld(t, contentID, fileID)
+				c.scanFile(t, renamed)
+			case "create first":
+				c.scanFile(t, renamed)
+				c.requireMoved(t, renamed, contentID, fileID, addedAt)
+				c.scanFile(t, c.book)
+			}
+			c.requireMoved(t, renamed, contentID, fileID, addedAt)
+		})
+	}
+}
+
+func (c heldEbookCase) requireMoved(t *testing.T, renamed, contentID string, fileID int, addedAt time.Time) {
+	t.Helper()
+	if got := c.contentIDAt(t, renamed); got != contentID {
+		t.Fatalf("renamed ebook content ID = %q, want %q", got, contentID)
+	}
+	if n := c.count(t, `SELECT count(*) FROM media_files
+		WHERE id = $1 AND content_id = $2 AND file_path = $3 AND missing_since IS NULL
+		AND canonical_root_path = $3 AND observed_root_path = $3 AND media_folder_id = $4`,
+		fileID, contentID, renamed, c.folder.ID); n != 1 {
+		t.Fatal("original file row is not present at the new path")
+	}
+	if n := c.count(t, `SELECT count(*) FROM media_files WHERE file_path = $1`, c.book); n != 0 {
+		t.Fatal("a file row remains at the old path")
+	}
+	if n := c.count(t, `SELECT count(*) FROM media_item_libraries WHERE content_id = $1 AND media_folder_id = $2 AND first_seen_at = $3`, contentID, c.folder.ID, addedAt); n != 1 {
+		t.Fatal("renamed ebook is missing its membership or added date")
+	}
+	if n := c.count(t, `SELECT count(DISTINCT content_id) FROM media_files WHERE media_folder_id = $1
+		AND content_group_key = (SELECT content_group_key FROM media_files WHERE id = $2)`, c.folder.ID, fileID); n != 1 {
+		t.Fatalf("ebook item count for the group = %d, want 1", n)
+	}
+	if n := c.count(t, `SELECT
+		(SELECT count(*) FROM ebook_reader_progress WHERE user_id = $1 AND content_id = $2 AND file_id = $3
+			AND location = 'epubcfi(/6/4)' AND progress = 0.4) +
+		(SELECT count(*) FROM ebook_reader_config WHERE user_id = $1 AND content_id = $2 AND config = '{"font_size":18}') +
+		(SELECT count(*) FROM ebook_reader_annotations WHERE user_id = $1 AND content_id = $2 AND kind = 'highlight'
+			AND cfi_range = 'epubcfi(/6/4!/4/2,/1:0,/1:5)')`, c.userID, contentID, fileID); n != 3 {
+		t.Fatalf("unchanged reader state rows = %d, want 3", n)
+	}
+}
+
+func TestEbookRenameLeavesSeparateCopiesDB(t *testing.T) {
+	pool := newScannerTestPool(t)
+	for _, reason := range []string{"original present", "original root unreachable", "original root empty", "old path errors", "old path has unavailable symlink target", "other library", "weak identity with different size"} {
+		t.Run(reason, func(t *testing.T) {
+			c := newHeldEbookCase(t, pool, filepath.Join("Before", "book.epub"))
+			contentID, fileID := c.seedReaderState(t)
+			root, target, data := c.folder.Paths[0], c.folder, c.data
+			switch reason {
+			case "original root unreachable", "original root empty":
+				if err := os.Rename(root, filepath.Join(t.TempDir(), "offline")); err != nil {
+					t.Fatal(err)
+				}
+				if reason == "original root empty" {
+					if err := os.Mkdir(root, 0o755); err != nil {
+						t.Fatal(err)
+					}
+				}
+				root = t.TempDir()
+				target.Paths = append(target.Paths, root)
+			case "old path errors", "old path has unavailable symlink target":
+				oldDir := filepath.Dir(c.book)
+				if err := os.Rename(oldDir, oldDir+".offline"); err != nil {
+					t.Fatal(err)
+				}
+				linkTarget := oldDir
+				if reason == "old path has unavailable symlink target" {
+					linkTarget = filepath.Join(root, "unmounted", "Before")
+				}
+				if err := os.Symlink(linkTarget, oldDir); err != nil {
+					t.Fatal(err)
+				}
+			case "other library":
+				if err := os.Remove(c.book); err != nil {
+					t.Fatal(err)
+				}
+				// Keep both paths in scope so the library ID itself must exclude the old row.
+				targetID := seedDeadRootTestFolder(t, pool, "ebooks", fmt.Sprintf("target-ebook-%d", time.Now().UnixNano()))
+				target = &models.MediaFolder{ID: targetID, Type: "ebooks", Paths: []string{root}}
+				t.Cleanup(func() {
+					_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id IN (
+						SELECT content_id FROM media_files WHERE media_folder_id = $1)`, targetID)
+				})
+			case "weak identity with different size":
+				if err := os.Remove(c.book); err != nil {
+					t.Fatal(err)
+				}
+				data = testEbookBytes(t, "Held Book", "Hal Writer                                       ")
+				if len(data) == len(c.data) {
+					t.Fatal("test copies unexpectedly have the same size")
+				}
+			}
+			newPath := filepath.Join(root, "Incoming.epub")
+			if err := writeBookFile(newPath, data); err != nil {
+				t.Fatal(err)
+			}
+			if err := c.scanner.ScanFile(t.Context(), newPath, target); err != nil {
+				t.Fatalf("scan new file: %v", err)
+			}
+			c.requireSeparate(t, newPath, contentID, fileID)
+		})
+	}
+}
+
+func TestEbookRenameLeavesAmbiguousFilesDB(t *testing.T) {
+	pool := newScannerTestPool(t)
+	for _, sameItem := range []bool{false, true} {
+		t.Run(fmt.Sprintf("same item %t", sameItem), func(t *testing.T) {
+			c := newHeldEbookCase(t, pool, "Before.epub")
+			contentID, fileID := c.seedReaderState(t)
+			copyPath := filepath.Join(c.folder.Paths[0], "Copy.epub")
+			if err := writeBookFile(copyPath, c.data); err != nil {
+				t.Fatal(err)
+			}
+			c.scanFile(t, copyPath)
+			copyID := c.contentIDAt(t, copyPath)
+			if sameItem {
+				if _, err := pool.Exec(t.Context(), `UPDATE media_files SET content_id = $1 WHERE file_path = $2`, contentID, copyPath); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := pool.Exec(t.Context(), `DELETE FROM media_items WHERE content_id = $1`, copyID); err != nil {
+					t.Fatal(err)
+				}
+			}
+			// A present sibling format must not win the normal group lookup when
+			// the same-format move is ambiguous and both old rows are missing.
+			c.scanFB2(t)
+			newPath := filepath.Join(c.folder.Paths[0], "After.epub")
+			if err := os.Rename(c.book, newPath); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Remove(copyPath); err != nil {
+				t.Fatal(err)
+			}
+			c.scanFile(t, c.book)
+			c.scanFile(t, copyPath)
+			c.scanFile(t, newPath)
+			c.requireSeparate(t, newPath, contentID, fileID)
+			if c.contentIDAt(t, newPath) == copyID {
+				t.Fatal("new path took the second candidate's item")
+			}
+		})
+	}
+}
+
+func TestEbookReplacementFormatUsesExistingGroupingDB(t *testing.T) {
+	pool := newScannerTestPool(t)
+	for _, order := range []string{"create first", "delete first"} {
+		t.Run(order, func(t *testing.T) {
+			c := newHeldEbookCaseWithData(t, pool, "Before.epub", isbnEbookBytes(t, "Held Book"))
+			contentID, fileID := c.seedReaderState(t)
+			if err := os.Remove(c.book); err != nil {
+				t.Fatal(err)
+			}
+			if order == "delete first" {
+				c.scanFile(t, c.book)
+			}
+			newPath := filepath.Join(c.folder.Paths[0], "Replacement.pdf")
+			pdf := completePDFMetadataFixture([]byte(`%PDF-1.7
+1 0 obj
+<< /Title (Held Book) /Author (Hal Writer) /ISBN (` + testEbookISBN + `) >>
+endobj
+trailer
+<< /Info 1 0 R >>
+`))
+			if len(pdf) > len(c.data) {
+				t.Fatal("PDF fixture is larger than the EPUB")
+			}
+			pdf = append(pdf, bytes.Repeat([]byte(" "), len(c.data)-len(pdf))...)
+			if err := writeBookFile(newPath, pdf); err != nil {
+				t.Fatal(err)
+			}
+			c.scanFile(t, newPath)
+			if n := c.count(t, `SELECT count(*) FROM media_files WHERE file_path = $1
+				AND content_group_key = $2 AND file_size = $3`, newPath, "ebook:isbn:"+testEbookISBN, len(c.data)); n != 1 {
+				t.Fatal("replacement was not indexed with the original ISBN and size")
+			}
+			if order == "create first" {
+				c.scanFile(t, c.book)
+			}
+			if sameItem := c.contentIDAt(t, newPath) == contentID; sameItem != (order == "create first") {
+				t.Fatalf("replacement format shares the original item = %v for %s", sameItem, order)
+			}
+			if n := c.count(t, `SELECT count(*) FROM media_files WHERE id = $1 AND file_path = $2 AND missing_since IS NOT NULL`, fileID, c.book); n != 1 {
+				t.Fatal("replacement format took the old file row")
+			}
+			if n := c.readerStateRows(t, contentID, fileID); n != 3 {
+				t.Fatalf("original reader state row count = %d, want 3", n)
+			}
+		})
+	}
+}
+
+func (c heldEbookCase) scanFile(t *testing.T, path string) {
+	t.Helper()
+	if err := c.scanner.ScanFile(t.Context(), path, c.folder); err != nil {
+		t.Fatalf("scan file %s: %v", path, err)
+	}
+}
+
+func (c heldEbookCase) scanFB2(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(c.folder.Paths[0], "Sibling.fb2")
+	data := []byte(`<FictionBook><description><title-info><book-title>Held Book</book-title>
+		<author><first-name>Hal</first-name><last-name>Writer</last-name></author></title-info></description></FictionBook>`)
+	if err := writeBookFile(path, data); err != nil {
+		t.Fatal(err)
+	}
+	c.scanFile(t, path)
+	return path
+}
+
+func (c heldEbookCase) requireSeparate(t *testing.T, newPath, contentID string, fileID int) {
+	t.Helper()
+	if got := c.contentIDAt(t, newPath); got == contentID {
+		t.Fatalf("new file took the old item %q", got)
+	}
+	if n := c.count(t, `SELECT count(*) FROM media_files WHERE id = $1 AND content_id = $2 AND file_path = $3`, fileID, contentID, c.book); n != 1 {
+		t.Fatal("new file took the original file row")
+	}
+	if n := c.readerStateRows(t, contentID, fileID); n != 3 {
+		t.Fatalf("original reader state row count = %d, want 3", n)
+	}
 }
 
 // heldEbookCase is an ebook library holding one other book and the book a
@@ -434,6 +656,11 @@ type heldEbookCase struct {
 }
 
 func newHeldEbookCase(t *testing.T, pool *pgxpool.Pool, bookRel string) heldEbookCase {
+	t.Helper()
+	return newHeldEbookCaseWithData(t, pool, bookRel, testEbookBytes(t, "Held Book", "Hal Writer"))
+}
+
+func newHeldEbookCaseWithData(t *testing.T, pool *pgxpool.Pool, bookRel string, data []byte) heldEbookCase {
 	t.Helper()
 	name := fmt.Sprintf("held-ebook-%d", time.Now().UnixNano())
 	folderID := seedDeadRootTestFolder(t, pool, "ebooks", name)
@@ -455,7 +682,7 @@ func newHeldEbookCase(t *testing.T, pool *pgxpool.Pool, bookRel string) heldEboo
 		scanner: NewScanner(NewFileRepository(pool), "ffprobe", nil, 2, false, time.Hour),
 		userID:  userID,
 		book:    filepath.Join(root, bookRel),
-		data:    testEbookBytes(t, "Held Book", "Hal Writer"),
+		data:    data,
 	}
 	// Another book keeps the root from looking like a lost mount once the
 	// held book is gone.
@@ -598,14 +825,26 @@ func (c heldEbookCase) requireHeld(t *testing.T, contentID string, fileID int) {
 	}
 }
 
-// testEbookBytes returns an EPUB with the given title and author.
+const testEbookISBN = "9780441172719"
+
+func isbnEbookBytes(t *testing.T, title string) []byte {
+	t.Helper()
+	return testEbookBytesWithMetadata(t, title, "Hal Writer", `<dc:identifier>`+testEbookISBN+`</dc:identifier>`)
+}
+
 func testEbookBytes(t *testing.T, title, author string) []byte {
+	t.Helper()
+	return testEbookBytesWithMetadata(t, title, author, "")
+}
+
+func testEbookBytesWithMetadata(t *testing.T, title, author, metadata string) []byte {
 	t.Helper()
 	data, err := os.ReadFile(writeTestEPUBWithOPFBytes(t, []byte(`<?xml version="1.0" encoding="UTF-8"?>
 <package xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:opf="http://www.idpf.org/2007/opf">
   <metadata>
     <dc:title>`+title+`</dc:title>
     <dc:creator>`+author+`</dc:creator>
+    `+metadata+`
   </metadata>
 </package>`)))
 	if err != nil {
