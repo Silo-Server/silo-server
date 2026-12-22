@@ -108,7 +108,8 @@ func TestSamplingRestsUnreadAndAnswersFresh(t *testing.T) {
 			}
 		}
 		expect("startup", 7*time.Second, 2)
-		expect("unread for 10 minutes", 10*time.Minute, 10)
+		expect("the first 5 minutes", 5*time.Minute-7*time.Second, 59)
+		expect("unread for another 10 minutes", 10*time.Minute, 10)
 
 		// Minutes of idling since the last sample.
 		tree.write("stat", "cpu  0 0 0 60000 0 0 0 0\n")

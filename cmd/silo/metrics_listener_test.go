@@ -1,12 +1,14 @@
 package main
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus"
@@ -46,9 +48,21 @@ func TestQueueMetricsNeedAListener(t *testing.T) {
 		}
 		return slices.ContainsFunc(families, func(family *dto.MetricFamily) bool { return family.GetName() == "silo_queue_sample_available" })
 	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer func() {
+		// Another run in this process must not scrape these series.
+		cancel()
+		for deadline := time.After(10 * time.Second); scraped(); {
+			select {
+			case <-deadline:
+				t.Fatal("the queue series outlive their context")
+			case <-time.After(time.Millisecond):
+			}
+		}
+	}()
 	for _, address := range []string{"", "127.0.0.1:0"} {
 		t.Setenv(metricsListenEnv, address)
-		startQueueMetrics(t.Context(), pool)
+		startQueueMetrics(ctx, pool)
 		if got, want := scraped(), address != ""; got != want {
 			t.Errorf("listener %q: queue series scraped: %v, want %v", address, got, want)
 		}

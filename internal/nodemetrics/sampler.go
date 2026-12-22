@@ -310,6 +310,7 @@ func (s *Sampler) Start(ctx context.Context) {
 		return
 	}
 	registerCollector(s)
+	s.readAt.Store(time.Now().UnixNano()) // A start counts as a read.
 	go func() {
 		s.sample(ctx)
 		// The second sample always follows the first at the normal interval:
