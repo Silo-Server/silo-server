@@ -87,9 +87,7 @@ func TestTranscodeThrottlerRunsRebuiltCopyOnToRequestedSegment(t *testing.T) {
 // without moving the player's position, so the throttle must see the wait.
 func TestTranscodeThrottlerRunsPlannedCopyOnToWaitingRequest(t *testing.T) {
 	session := copySessionWithOutput(t, slices.Repeat([]float64{10}, 40), true)
-	for n := 31; n < 40; n++ {
-		delete(session.copyGroups.assembled, n)
-	}
+	clear(session.copyGroups.assembled[31:])
 	writer := &recordingWriteCloser{}
 	throttler := NewTranscodeThrottler(session, writer, 300, 2)
 
