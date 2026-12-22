@@ -500,7 +500,11 @@ type TranscodeSession struct {
 	// encoded session reads both to tell a player's parallel prefetch from a
 	// seek (see segment_prefetch.go). Guarded by mu.
 	requestFrontier int
-	segmentWaiters  map[int]int
+	// unplacedSegment is the last copied segment requested before FFmpeg's
+	// playlist could place it, and unplacedSegmentAt when. mu guards both.
+	unplacedSegment   int
+	unplacedSegmentAt time.Time
+	segmentWaiters    map[int]int
 }
 
 // learnedStreamEnd is the last segment of an encoded transcode's media.

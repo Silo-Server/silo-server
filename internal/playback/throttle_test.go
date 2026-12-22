@@ -1,6 +1,8 @@
 package playback
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -42,6 +44,55 @@ func TestTranscodeThrottlerCountsCopiedSegmentDurations(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// A copy rebuilt after its node was lost starts over from its first segment
+// while the player asks for one further on, which can't be placed in the source
+// until FFmpeg lists it. FFmpeg must run on to it, but only while the player
+// keeps asking.
+func TestTranscodeThrottlerRunsRebuiltCopyOnToRequestedSegment(t *testing.T) {
+	session := copySessionWithOutput(t, slices.Repeat([]float64{10}, 31), false)
+	writer := &recordingWriteCloser{}
+	throttler := NewTranscodeThrottler(session, writer, 300, 2)
+	throttler.CheckOnce()
+
+	_, err := OpenSegmentWithRecovery(t.Context(), session, segmentFilename(40, session.opts), SegmentRecoveryOptions{
+		Restart: func(ctx context.Context, segNum int, _ time.Time) (SegmentRecoveryTarget, bool, error) {
+			return session.ResolveSegmentRecoveryTarget(ctx, segNum)
+		},
+	})
+	if !errors.Is(err, ErrSegmentNotFound) {
+		t.Fatalf("open segment 40: %v, want ErrSegmentNotFound", err)
+	}
+	throttler.CheckOnce()
+	if writer.writes != "pu" {
+		t.Fatalf("commands after the request = %q, want %q", writer.writes, "pu")
+	}
+
+	session.unplacedSegmentAt = time.Now().Add(-unplacedSegmentHold)
+	throttler.CheckOnce()
+	if writer.writes != "pup" {
+		t.Fatalf("commands once the player stopped asking = %q, want %q", writer.writes, "pup")
+	}
+}
+
+// A request that joins a restart another request started waits for the new run
+// without moving the player's position.
+func TestTranscodeThrottlerRunsPlannedCopyOnToWaitingRequest(t *testing.T) {
+	session := copySessionWithOutput(t, slices.Repeat([]float64{10}, 31), true)
+	writer := &recordingWriteCloser{}
+	throttler := NewTranscodeThrottler(session, writer, 300, 2)
+
+	stopAwaiting := session.awaitSegment(35)
+	throttler.CheckOnce()
+	if writer.writes != "" {
+		t.Fatalf("commands while a request waits = %q, want none", writer.writes)
+	}
+	stopAwaiting()
+	throttler.CheckOnce()
+	if writer.writes != "p" {
+		t.Fatalf("commands once it ended = %q, want %q", writer.writes, "p")
 	}
 }
 

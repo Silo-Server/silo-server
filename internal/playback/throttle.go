@@ -24,6 +24,12 @@ const (
 	// with little to play. At half the minimum threshold, FFmpeg is also never
 	// held with fewer than two segments left for the client to download.
 	maxCountedSegmentSeconds = minThresholdSeconds / 2
+
+	// unplacedSegmentHold is how long a request for a copied segment that
+	// FFmpeg's playlist can't place yet keeps FFmpeg running on toward it. The
+	// player asks again well within it, and a request nobody repeats stops
+	// counting.
+	unplacedSegmentHold = 30 * time.Second
 )
 
 // Server settings that control transcode throttling, and the values that apply
@@ -212,9 +218,10 @@ func (t *TranscodeThrottler) CheckOnce() {
 // secondsAhead returns how many seconds of media FFmpeg has produced past the
 // client's position. Encoded segments all have the requested length. Copied
 // ones are cut at the source's keyframes, so they count for the duration the
-// playlist gives them, up to maxCountedSegmentSeconds.
+// playlist gives them, up to maxCountedSegmentSeconds. A copy is never ahead of
+// a segment a request is waiting for.
 func (s *TranscodeSession) secondsAhead(progress SegmentProgress) float64 {
-	first, head := progress.LastRequestedSegment+1, progress.ProducedHead
+	first, head := max(progress.LastRequestedSegment, s.awaitedCopySegment(time.Now()))+1, progress.ProducedHead
 	nominal := float64(progress.SegmentDuration)
 	ahead := 0.0
 	count := func(duration float64) {
@@ -240,6 +247,33 @@ func (s *TranscodeSession) secondsAhead(progress SegmentProgress) float64 {
 		ahead = float64(head-progress.LastRequestedSegment) * nominal
 	}
 	return ahead
+}
+
+// awaitedCopySegment returns the highest segment the player of a copy is
+// waiting for, or -1: one with a request open now, or one that
+// noteUnplacedSegment recorded within unplacedSegmentHold.
+func (s *TranscodeSession) awaitedCopySegment(now time.Time) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	awaited := -1
+	if now.Sub(s.unplacedSegmentAt) < unplacedSegmentHold {
+		awaited = s.unplacedSegment
+	}
+	for segNum := range s.segmentWaiters {
+		awaited = max(awaited, segNum)
+	}
+	return awaited
+}
+
+// noteUnplacedSegment records a request for a copied segment that FFmpeg's
+// playlist can't place in the source yet, so FFmpeg can't restart there. A
+// copy without a keyframe plan, rebuilt after its node was lost, starts over
+// from its first segment, and holding FFmpeg a full buffer past that would
+// leave the player asking forever.
+func (s *TranscodeSession) noteUnplacedSegment(segNum int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.unplacedSegment, s.unplacedSegmentAt = segNum, time.Now()
 }
 
 // progressPredatesGeneration reports whether the produced head was read from a
