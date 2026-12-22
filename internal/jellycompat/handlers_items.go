@@ -2614,8 +2614,9 @@ func (h *ItemsHandler) writeEpisodeModelsPage(w http.ResponseWriter, r *http.Req
 			upstream := itemDetailToUpstream(detail)
 			if entry := progress[contentID]; entry != nil {
 				saved := fromUpstreamProgress(*entry)
-				if data := seasonUserDataFromProgress(&saved); resumedPart(upstream.Versions, data) >= 0 {
-					openResumedPart(upstream.Versions, data)
+				data := seasonUserDataFromProgress(&saved)
+				openResumedPart(upstream.Versions, data)
+				if resumedPart(upstream.Versions, data) >= 0 {
 					upstream.UserData = data
 				}
 			}

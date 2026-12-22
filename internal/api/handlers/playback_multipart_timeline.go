@@ -2,8 +2,10 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -100,34 +102,55 @@ func (h *PlaybackHandler) applyStartResumeV3(r *http.Request, req playback.Start
 			return start, nil
 		}
 	}
+	filter := requestAccessFilter(r)
+	mayOpen := func(file *models.MediaFile) bool {
+		// A pinned file pins its version for a client that lets the server place
+		// the parts. For any other client it pins the one file.
+		inPin := req.AllowsAlternateVersions() || saves && parttimeline.ContinuesVersion(file, requested)
+		return inPin && catalog.FileAllowedByAccess(file, filter)
+	}
 	var target *models.MediaFile
 	if err == nil {
-		filter := requestAccessFilter(r)
-		target, err = parttimeline.Copy(files, requested, saved, point, func(file *models.MediaFile) bool {
-			// A pinned file pins its version for a client that lets the server
-			// place the parts. For any other client it pins the one file.
-			mayOpen := req.AllowsAlternateVersions() || saves && parttimeline.ContinuesVersion(file, requested)
-			return mayOpen && catalog.FileAllowedByAccess(file, filter)
-		})
+		target, err = h.openablePartV3(r.Context(), files, requested, saved, point, mayOpen)
 	}
-	if err != nil {
-		slog.DebugContext(r.Context(), "protocol v3 multipart resume starts the part over", "component", "api", "file_id", requested.ID, "error", err)
-		start.position = new(0.0)
-		if implicit && saves {
-			start.holdUntil = saved.PositionSeconds
-		}
+	switch {
+	case err == nil && target.ID == requested.ID:
+		start.position = &point.Local
 		return start, nil
-	}
-	start.position = &point.Local
-	if target.ID == requested.ID {
+	case err == nil:
+		start.position = &point.Local
+		start.file = h.ensurePlaybackProbe(r.Context(), target)
+		start.audioIndex = remapAudioIndexV3(requested, start.file, audioIndex)
 		return start, nil
+	case !parttimeline.IsError(err):
+		return start, err
 	}
-	start.file = h.ensurePlaybackProbe(r.Context(), target)
-	start.audioIndex = remapAudioIndexV3(requested, start.file, audioIndex)
-	if err := preflightPlaybackFile(r.Context(), start.file, h.MissingMarker, h.EventsHub); err != nil {
-		return start, playbackPreflightOperationError(err)
+	slog.DebugContext(r.Context(), "protocol v3 multipart resume starts the part over", "component", "api", "file_id", requested.ID, "error", err)
+	start.position = new(0.0)
+	if implicit && saves {
+		start.holdUntil = parttimeline.HoldFor(files, requested, *saved)
 	}
 	return start, nil
+}
+
+// openablePartV3 picks the file that plays point (parttimeline.Copy), passing
+// over copies deleted since the last scan. requested passed its check already.
+func (h *PlaybackHandler) openablePartV3(ctx context.Context, files []*models.MediaFile, requested *models.MediaFile, saved *userstore.WatchProgress, point parttimeline.Point, mayOpen func(*models.MediaFile) bool) (*models.MediaFile, error) {
+	for {
+		target, err := parttimeline.Copy(files, requested, saved, point, mayOpen)
+		if err != nil || target.ID == requested.ID {
+			return target, err
+		}
+		err = preflightPlaybackFile(ctx, target, h.MissingMarker, h.EventsHub)
+		if err == nil {
+			return target, nil
+		}
+		var preflight *playbackFilePreflightError
+		if !errors.As(err, &preflight) || !preflight.notFound {
+			return nil, playbackPreflightOperationError(err)
+		}
+		files = slices.DeleteFunc(slices.Clone(files), func(file *models.MediaFile) bool { return file == target })
+	}
 }
 
 // holdUntilV3 is the saved position an attempt must pass before it saves.
@@ -136,6 +159,20 @@ func holdUntilV3(record *playback.AttemptRecordV3) float64 {
 		return 0
 	}
 	return record.NormalizedRequest.MultipartStart.HoldUntilSeconds
+}
+
+// releaseMultipartHold remembers that an attempt passed the point it protected,
+// so it can rewind below it even after another session has saved.
+func (h *PlaybackHandler) releaseMultipartHold(ctx context.Context, sessionID string) {
+	store, ok := h.PlanStoreV3.(interface {
+		ReleaseMultipartHold(ctx context.Context, sessionID string) error
+	})
+	if !ok {
+		return
+	}
+	if err := store.ReleaseMultipartHold(ctx, sessionID); err != nil {
+		slog.WarnContext(ctx, "failed to release a multipart resume hold", "component", "api", "session", sessionID, "error", err)
+	}
 }
 
 // progressFrame is what a session's progress is saved as: the position on the

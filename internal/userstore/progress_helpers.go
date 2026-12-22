@@ -59,11 +59,13 @@ type PlaybackReport struct {
 	// Hints name the file and the position inside it for a part of a multipart
 	// item. Nil keeps the stored file.
 	Hints *VersionHints
-	// Session names the play. On a stop, its AcceptedAt is when the play last
-	// moved, which orders the stop as PlaybackStopWrite.Stop does. Zero when
-	// this server does not know, and the stop then applies as it arrives.
+	// Session names the play, and its AcceptedAt is when the play started.
 	Session PlaybackSample
-	Stop    bool
+	// GivesWay marks a stop or a paused report. It applies while the row still
+	// holds this play's position, or no other session has saved since the play
+	// started. Reports carry no time of last play, but a play that moved more
+	// recently than the other session has saved since, so it owns the row.
+	GivesWay bool
 }
 
 // PlaybackReportWriter saves a report. A stop that gives way to another session

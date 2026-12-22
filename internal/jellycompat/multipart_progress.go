@@ -90,10 +90,10 @@ func placePart(files []*models.MediaFile, fileID int, local float64) (parttimeli
 	return saved, &hints, nil
 }
 
-// resumedPart is the index of the part a saved point opens, or -1 when the item
-// has no such point.
+// resumedPart is the index of the part a resolved point is in, or -1 when the
+// item has none (see openResumedPart).
 func resumedPart(versions []catalog.FileVersion, data *catalog.SeasonUserData) int {
-	if data == nil || data.PositionSeconds <= 0 || data.FilePositionSeconds == nil || data.LastFileID == nil {
+	if data == nil || data.FilePositionSeconds == nil || data.LastFileID == nil {
 		return -1
 	}
 	return slices.IndexFunc(versions, func(version catalog.FileVersion) bool {
@@ -101,27 +101,49 @@ func resumedPart(versions []catalog.FileVersion, data *catalog.SeasonUserData) i
 	})
 }
 
-// openResumedPart lists the part a saved point is in first. A point at the end
-// of a part opens the next one from its start.
+// openResumedPart resolves the saved point to a part and lists that part first.
+// Rows that hold only a whole-item position, such as imports, resolve too. A
+// point at the end of a part opens the next one from its start.
 func openResumedPart(versions []catalog.FileVersion, data *catalog.SeasonUserData) {
-	i := resumedPart(versions, data)
-	if i < 0 {
+	if data == nil || data.PositionSeconds <= 0 {
 		return
 	}
-	if part := versions[i]; part.Duration > 0 && *data.FilePositionSeconds >= float64(part.Duration) {
-		next := slices.IndexFunc(versions, func(version catalog.FileVersion) bool {
-			return isVideoPartVersion(version) && version.EditionKey == part.EditionKey &&
-				version.PresentationGroupKey == part.PresentationGroupKey && version.PresentationPartIndex == part.PresentationPartIndex+1
-		})
-		if next >= 0 {
-			i = next
-			data.LastFileID, data.FilePositionSeconds = &versions[next].FileID, new(0.0)
+	var files []*models.MediaFile
+	var anchor *models.MediaFile
+	for _, version := range versions {
+		if !isVideoPartVersion(version) {
+			if data.LastFileID != nil && version.FileID == *data.LastFileID {
+				return // last played as a single file
+			}
+			continue
+		}
+		file := &models.MediaFile{ID: version.FileID, Duration: version.Duration, EditionKey: version.EditionKey, PresentationKind: version.PresentationKind,
+			PresentationGroupKey: version.PresentationGroupKey, PresentationPartIndex: version.PresentationPartIndex, PresentationPartTotal: version.PresentationPartTotal}
+		files = append(files, file)
+		if data.LastFileID != nil && file.ID == *data.LastFileID {
+			anchor = file
 		}
 	}
+	if len(files) == 0 {
+		return
+	}
+	if anchor == nil {
+		anchor = slices.MinFunc(files, func(a, b *models.MediaFile) int { return a.PresentationPartIndex - b.PresentationPartIndex })
+	}
+	row := userstore.WatchProgress{PositionSeconds: data.PositionSeconds, DurationSeconds: data.DurationSeconds, LastFileID: data.LastFileID, FilePositionSeconds: data.FilePositionSeconds}
+	point, err := parttimeline.SavedPoint(files, anchor, row)
+	if err != nil {
+		return
+	}
+	part, err := parttimeline.Copy(files, anchor, &row, point, func(*models.MediaFile) bool { return true })
+	if err != nil {
+		return
+	}
+	data.LastFileID, data.FilePositionSeconds = &part.ID, &point.Local
+	i := resumedPart(versions, data)
 	opened := versions[i]
 	copy(versions[1:i+1], versions[:i])
 	versions[0] = opened
-	data.LastFileID = new(opened.FileID)
 }
 
 // playbackVersions is the versions PlaybackInfo offers a client that names none.

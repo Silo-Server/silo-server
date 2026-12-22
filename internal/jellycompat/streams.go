@@ -2712,8 +2712,6 @@ func (h *PlaybackHandler) handlePlaybackReport(w http.ResponseWriter, r *http.Re
 	if !stop || !unidentified {
 		h.rememberCompatTracks(r.Context(), session, playSession, remembered, stop)
 	}
-	// Read before this report moves the session.
-	lastPlayed, repeatsPause := h.lastCompatPlay(playSession, positionSeconds, req.IsPaused)
 	if positionReported && h.sessionMgr != nil {
 		err := h.applyCompatReport(
 			r.Context(), playSession, findMediaSource(playSession, req.MediaSourceID),
@@ -2764,10 +2762,10 @@ func (h *PlaybackHandler) handlePlaybackReport(w http.ResponseWriter, r *http.Re
 	// the native session records no history there to refresh the profile.
 	refreshTasteProfile := stop
 	// Ignore early zero reports while a client is still seeking to its resume
-	// point, matching the native playback persistence rule. A paused client that
-	// repeats its position has not played since the report that saved it, and
-	// must not take the resume point from a device that has.
-	if positionSeconds > 0 && !repeatsPause && h.saveReportedPosition(r.Context(), session, playSession, req.MediaSourceID, positionSeconds, lastPlayed, stop) {
+	// point, matching the native playback persistence rule. A paused client keeps
+	// repeating its position, which must not take the resume point from a device
+	// that has played since.
+	if positionSeconds > 0 && h.saveReportedPosition(r.Context(), session, playSession, req.MediaSourceID, positionSeconds, stop || req.IsPaused) {
 		refreshTasteProfile = true
 	}
 	if refreshTasteProfile && playSession.ItemID != "" {
@@ -2798,8 +2796,9 @@ func (h *PlaybackHandler) handlePlaybackReport(w http.ResponseWriter, r *http.Re
 }
 
 // saveReportedPosition saves a report's position as the item's resume point and
-// reports whether it marked the item watched. lastPlayed orders a stop.
-func (h *PlaybackHandler) saveReportedPosition(ctx context.Context, session *Session, playSession *PlaybackSession, mediaSourceID string, position float64, lastPlayed time.Time, stop bool) bool {
+// reports whether it marked the item watched. givesWay marks a stop or a paused
+// report (see userstore.PlaybackReport).
+func (h *PlaybackHandler) saveReportedPosition(ctx context.Context, session *Session, playSession *PlaybackSession, mediaSourceID string, position float64, givesWay bool) bool {
 	if h.storeProvider == nil || playSession.ItemID == "" {
 		return false
 	}
@@ -2815,7 +2814,9 @@ func (h *PlaybackHandler) saveReportedPosition(ctx context.Context, session *Ses
 	completed, err := userstore.SavePlaybackReport(ctx, store, userstore.PlaybackReport{
 		ProfileID: session.ProfileID, MediaItemID: playSession.ItemID,
 		Position: progress.position, Duration: progress.duration, Thresholds: progress.thresholds, Hints: progress.hints,
-		Session: userstore.PlaybackSample{SessionID: playSession.UpstreamSessionID, AcceptedAt: lastPlayed}, Stop: stop,
+		// Every server shares the play's ID and start, and a revived upstream
+		// session keeps them.
+		Session: userstore.PlaybackSample{SessionID: playSession.ID, AcceptedAt: playSession.CreatedAt}, GivesWay: givesWay,
 	})
 	if err != nil || !completed {
 		return false
@@ -2826,19 +2827,6 @@ func (h *PlaybackHandler) saveReportedPosition(ctx context.Context, session *Ses
 		h.completionObserver.HandleWatchedCompleted(ctx, session.StreamAppUserID, session.ProfileID, []string{playSession.ItemID})
 	}
 	return true
-}
-
-// lastCompatPlay is when the play last reported to this server, or zero when it
-// holds no copy of it, and whether a report only repeats a paused position.
-func (h *PlaybackHandler) lastCompatPlay(playSession *PlaybackSession, position float64, paused bool) (at time.Time, repeatsPause bool) {
-	if h.sessionMgr == nil {
-		return time.Time{}, false
-	}
-	current, err := h.sessionMgr.GetSession(playSession.UpstreamSessionID)
-	if err != nil || current == nil {
-		return time.Time{}, false
-	}
-	return current.PositionAt, paused && current.IsPaused && current.Position == position
 }
 
 // upstreamRecipeCard returns the reconstruction recipe for a compat upstream

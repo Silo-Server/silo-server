@@ -1136,9 +1136,12 @@ func (h *PlaybackHandler) persistProgress(ctx context.Context, session *playback
 		return // a part whose place on the item's timeline is unknown
 	}
 	accepted := userstore.PlaybackSample{SessionID: session.ID, Sequence: sample.Sequence, AcceptedAt: acceptedAt, HoldUntil: holdUntil}
-	_, completed, err := userstore.WritePlaybackProgress(ctx, store, accepted, session.ProfileID, targetID, frame.position, frame.duration, frame.thresholds, frame.hints)
+	written, completed, err := userstore.WritePlaybackProgress(ctx, store, accepted, session.ProfileID, targetID, frame.position, frame.duration, frame.thresholds, frame.hints)
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to persist progress", "component", "api", "session", session.ID, "error", err)
+	}
+	if written && holdUntil > 0 && !accepted.Holds(frame.position) {
+		h.releaseMultipartHold(ctx, session.ID)
 	}
 	if completed {
 		// A heartbeat that only moves the position leaves the taste profile
@@ -1176,6 +1179,12 @@ func withNativeStop(ctx context.Context, record *playback.AttemptRecordV3, sessi
 	if endReasonForStop(sessionID, receipt.StopID) == PlaybackEndExpired {
 		stop.expiry = sample
 	} else {
+		sample.AcceptedAt = receipt.PlayedAt
+		if sample.AcceptedAt.IsZero() && record != nil {
+			// An older server sealed this stop and didn't say when it last
+			// played. Its start gives way to any session that saved since.
+			sample.AcceptedAt = record.CreatedAt
+		}
 		stop.stop = sample
 	}
 	return context.WithValue(ctx, nativeStopKey{}, stop)

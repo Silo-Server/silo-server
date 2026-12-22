@@ -3,6 +3,9 @@ package jellycompat
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -69,25 +72,54 @@ func TestJellyfinReportSavesAPartOnTheWholeItem(t *testing.T) {
 	}
 }
 
-// A paused app repeats its position. That must not take the resume point back
-// from the device that is playing.
-func TestJellyfinPausedReportKeepsANewerPoint(t *testing.T) {
-	files, versions := twoPartMovie()
-	handler, _, store := newVersionedReportHandler(t, true, versions, 42)
-	handler.itemFiles = files
-	postProgressReport(handler, partReport(handler, 42, 50, false))
-	postProgressReport(handler, partReport(handler, 42, 50, true))
-	if err := store.SetProgress(t.Context(), "profile-1", "movie-1", 155, 240, userstore.ProgressThresholds{}); err != nil {
-		t.Fatal(err)
+// A paused app repeats its position, and its stop often leaves out that it was
+// paused. Neither may take the resume point back from the device that is
+// playing, on any server.
+func TestJellyfinPausedPlayKeepsANewerPoint(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		sameServer bool
+	}{{"on the server that holds the play", true}, {"on another server", false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			files, versions := twoPartMovie()
+			handler, mgr, store := newVersionedReportHandler(t, true, versions, 42)
+			handler.itemFiles = files
+			want := func(step string, position float64) {
+				t.Helper()
+				if got, err := store.GetProgress(t.Context(), "profile-1", "movie-1"); err != nil || got == nil || got.PositionSeconds != position {
+					t.Fatalf("%s: saved %+v, %v, want %v", step, got, err, position)
+				}
+			}
+			postProgressReport(handler, partReport(handler, 42, 50, false))
+			postProgressReport(handler, partReport(handler, 42, 50, true))
+			want("paused", 50)
+			bookmarkPartTwo(t, store)
+			if !tc.sameServer {
+				delete(mgr.sessions, "upstream-1")
+			}
+			postProgressReport(handler, partReport(handler, 42, 50, true))
+			want("repeating the pause", 155)
+			postStoppedReport(handler, partReport(handler, 42, 50, false))
+			want("stopping", 155)
+		})
 	}
-	postProgressReport(handler, partReport(handler, 42, 50, true))
-	if got, err := store.GetProgress(t.Context(), "profile-1", "movie-1"); err != nil || got == nil || got.PositionSeconds != 155 {
-		t.Fatalf("saved %+v, %v, want the other device's 155", got, err)
-	}
-	postProgressReport(handler, partReport(handler, 42, 55, false))
-	if got, err := store.GetProgress(t.Context(), "profile-1", "movie-1"); err != nil || got == nil || got.PositionSeconds != 55 {
-		t.Fatalf("saved %+v, %v, want 55 once it plays again", got, err)
-	}
+	t.Run("playing again", func(t *testing.T) {
+		files, versions := twoPartMovie()
+		handler, _, store := newVersionedReportHandler(t, true, versions, 42)
+		handler.itemFiles = files
+		bookmarkPartTwo(t, store)
+		postProgressReport(handler, partReport(handler, 42, 55, false))
+		postStoppedReport(handler, partReport(handler, 42, 58, false))
+		if got, err := store.GetProgress(t.Context(), "profile-1", "movie-1"); err != nil || got == nil || got.PositionSeconds != 58 {
+			t.Fatalf("saved %+v, %v, want 58", got, err)
+		}
+	})
+}
+
+func postStoppedReport(handler *PlaybackHandler, body string) {
+	req := httptest.NewRequest(http.MethodPost, "/Sessions/Playing/Stopped", strings.NewReader(body))
+	req = req.WithContext(context.WithValue(req.Context(), compatSessionKey, &Session{Token: "token-1", StreamAppUserID: 1, ProfileID: "profile-1"}))
+	handler.HandleSessionPlayingStopped(httptest.NewRecorder(), req)
 }
 
 // Jellyfin resumes from a position inside the first version it lists.
@@ -104,8 +136,10 @@ func TestJellyfinOpensTheResumedPart(t *testing.T) {
 			first: 43, position: 35, resuming: []int{43}, startingOver: []int{42, 43}},
 		{name: "the first part ended", row: userstore.WatchProgress{PositionSeconds: 120, DurationSeconds: 240, LastFileID: new(42), FilePositionSeconds: new(120.0)},
 			first: 43, position: 0, resuming: []int{43}, startingOver: []int{42, 43}},
-		{name: "saved inside one file", row: userstore.WatchProgress{PositionSeconds: 35, DurationSeconds: 120, LastFileID: new(43)},
-			first: 42, position: 35, resuming: []int{42, 43}, startingOver: []int{42, 43}},
+		{name: "a Jellyfin play from before the upgrade", row: userstore.WatchProgress{PositionSeconds: 35, DurationSeconds: 120, LastFileID: new(43)},
+			first: 43, position: 35, resuming: []int{43}, startingOver: []int{42, 43}},
+		{name: "imported for the whole item", row: userstore.WatchProgress{PositionSeconds: 155, DurationSeconds: 240},
+			first: 43, position: 35, resuming: []int{43}, startingOver: []int{42, 43}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, versions := twoPartMovie()

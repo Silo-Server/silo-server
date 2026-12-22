@@ -1341,13 +1341,13 @@ func compatTargetResolutionForBitrate(kbps int64, track models.VideoTrack) strin
 	}
 }
 
-// NewPlaybackHandler creates a playback handler.
 // itemFilesOf is the file repository's listing by item, when resolver has one.
 func itemFilesOf(resolver any) catalog.FileVersionFetcher {
 	fetcher, _ := resolver.(catalog.FileVersionFetcher)
 	return fetcher
 }
 
+// NewPlaybackHandler creates a playback handler.
 func NewPlaybackHandler(
 	cfg *config.Config,
 	content ContentService,

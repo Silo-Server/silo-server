@@ -101,11 +101,13 @@ type StopReceiptV3 struct {
 	// effects (see ProgressStoreV3.ClaimStopFinalization). Zero when nobody
 	// holds the claim.
 	FinalizingUntil time.Time `json:"finalizing_until,omitempty"`
-	// AcceptedSampleAt is when the session last played before it ended, which
-	// orders its position against other sessions and survives finalizer
-	// takeover. An explicit stop without an earlier sample has the attempt's
-	// start. An expiry without one, or whose sample predates stamping, has none.
+	// AcceptedSampleAt survives finalizer takeover. No timestamp is available
+	// for an attempt without a sample or one written before stamping began.
 	AcceptedSampleAt time.Time `json:"accepted_sample_at,omitzero"`
+	// PlayedAt is when an explicit stop's session last played before the stop,
+	// or its start. It orders the stop's position against other sessions, on
+	// whichever server finishes it. A stop an older server sealed has none.
+	PlayedAt time.Time `json:"played_at,omitzero"`
 }
 
 // ProgressStoreV3 is the durable per-attempt progress and stop sequencing.
@@ -841,6 +843,21 @@ func ResolveUnappliedProgressV3(lastSequence int64, last *ProgressSampleV3, samp
 	return ProgressReceiptV3{Outcome: ProgressStaleSampleV3, Accepted: accepted, AcceptedAt: acceptedAt}, nil
 }
 
+// ReleaseMultipartHold drops the attempt's hold (MultipartStartV3).
+func (s *MemoryPlanStoreV3) ReleaseMultipartHold(_ context.Context, sessionID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	attemptID, record := s.findAttemptLocked(sessionID)
+	if record == nil || record.NormalizedRequest.MultipartStart == nil {
+		return nil
+	}
+	released := *record.NormalizedRequest.MultipartStart
+	released.HoldUntilSeconds = 0
+	record.NormalizedRequest.MultipartStart = &released
+	s.attempts[attemptID] = *record
+	return nil
+}
+
 func (s *MemoryPlanStoreV3) StopAttempt(_ context.Context, sessionID, stopID string, final *ProgressSampleV3) (StopReceiptV3, bool, error) {
 	if _, err := uuid.Parse(stopID); err != nil {
 		return StopReceiptV3{}, false, ErrInvalidStopIDV3
@@ -859,13 +876,14 @@ func (s *MemoryPlanStoreV3) StopAttempt(_ context.Context, sessionID, stopID str
 		return receipt, false, nil
 	}
 	now := time.Now()
-	receipt := StopReceiptV3{StopID: stopID, Unplayed: record.PartyPreparationRevision != 0, AcceptedSampleAt: record.acceptedSampleAt}
-	if receipt.AcceptedSampleAt.IsZero() {
-		receipt.AcceptedSampleAt = record.CreatedAt
+	receipt := StopReceiptV3{StopID: stopID, Unplayed: record.PartyPreparationRevision != 0, AcceptedSampleAt: record.acceptedSampleAt, PlayedAt: record.acceptedSampleAt}
+	if receipt.PlayedAt.IsZero() {
+		receipt.PlayedAt = record.CreatedAt
 	}
 	if record.PartyPreparationRevision == 0 && final != nil && final.Sequence > record.LastSequence {
 		applied := *final
 		record.LastSequence, record.LastSample = final.Sequence, &applied
+		receipt.AcceptedSampleAt = now
 	}
 	record.StoppedAt = &now
 	record.StopID = stopID

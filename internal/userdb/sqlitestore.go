@@ -179,7 +179,7 @@ func (s *SQLiteUserStore) WritePlaybackReport(ctx context.Context, report userst
 		return nil
 	}
 	sample := report.Session
-	order := playbackOrder{sample: &sample, stop: report.Stop && !sample.AcceptedAt.IsZero()}
+	order := playbackOrder{sample: &sample, stop: report.GivesWay && !sample.AcceptedAt.IsZero()}
 	if !order.stop {
 		order.always, sample.AcceptedAt = true, time.Time{}
 	}

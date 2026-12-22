@@ -467,7 +467,10 @@ func (s *Postgres) CompleteReplan(ctx context.Context, sessionID, requestID, lea
 		UPDATE playback_v3_attempts SET
 			effective_media_file_id = $2, current_plan_id = $3,
 			current_replan_request_id = $4, current_plan = $5, frozen_recipe = $6,
-			normalized_request = $7, start_response = $8, expires_at = $9, desired_tracks = $11,
+			-- A hold released while this replan ran stays released.
+			normalized_request = CASE WHEN normalized_request ? 'multipart_start'
+				AND NOT normalized_request->'multipart_start' ? 'hold_until_seconds'
+				THEN $7::jsonb #- '{multipart_start,hold_until_seconds}' ELSE $7::jsonb END, start_response = $8, expires_at = $9, desired_tracks = $11,
 			plan_attribution = $12, updated_at = NOW()
 		WHERE session_id = $1::uuid AND current_replan_request_id = $10 AND stopped_at IS NULL`,
 		sessionID, record.EffectiveMediaFileID, record.CurrentPlanID, record.CurrentReplanRequestID, planJSON, recipeJSON, requestJSON, startResponseJSON, record.ExpiresAt, baseReplanRequestID, desiredJSON, attributionJSON)
@@ -555,7 +558,7 @@ func (s *Postgres) ApplyProgress(ctx context.Context, sessionID string, sample p
 	// and the lifecycle statement reads after it, so the announced state is
 	// always the latest accepted sample's. The stored sample carries its
 	// accept time (accepted_at), which a replan's updated_at does not move;
-	// a stop receipt copies it as accepted_sample_at. It orders this session's
+	// a stop receipt copies it. It orders this session's
 	// position against other sessions, so a paused client that only repeats
 	// its position keeps the time it last played.
 	// A sample that applies locks the row first
@@ -636,6 +639,14 @@ func (s *Postgres) ApplyProgress(ctx context.Context, sessionID string, sample p
 	return playback.ResolveUnappliedProgressV3(lastSequence, last, sample, acceptedAt.Time)
 }
 
+// ReleaseMultipartHold drops the attempt's hold (playback.MultipartStartV3).
+func (s *Postgres) ReleaseMultipartHold(ctx context.Context, sessionID string) error {
+	_, err := s.db.Exec(ctx, `
+		UPDATE playback_v3_attempts SET normalized_request = normalized_request #- '{multipart_start,hold_until_seconds}'
+		WHERE session_id = $1::uuid AND normalized_request #> '{multipart_start,hold_until_seconds}' IS NOT NULL`, sessionID)
+	return err
+}
+
 func (s *Postgres) StopAttempt(ctx context.Context, sessionID, stopID string, final *playback.ProgressSampleV3) (playback.StopReceiptV3, bool, error) {
 	if _, err := uuid.Parse(stopID); err != nil {
 		return playback.StopReceiptV3{}, false, playback.ErrInvalidStopIDV3
@@ -651,9 +662,8 @@ func (s *Postgres) StopAttempt(ctx context.Context, sessionID, stopID string, fi
 	}
 	// SET expressions all read the pre-update row, so the "final sample is
 	// newer" test repeats verbatim for the sequence, the sample and the
-	// receipt's accepted sample. accepted_sample_at stays the time before the
-	// stop: a stop that arrives late must not outrank a session that has
-	// played since.
+	// receipt's accepted sample. played_at is the time before the stop: a stop
+	// that arrives late must not outrank a session that has played since.
 	var receiptJSON []byte
 	err := s.db.QueryRow(ctx, `
 		UPDATE playback_v3_attempts
@@ -664,7 +674,8 @@ func (s *Postgres) StopAttempt(ctx context.Context, sessionID, stopID string, fi
 		    stop_receipt = jsonb_strip_nulls(jsonb_build_object(
 		        'stop_id', $2::uuid::text, 'unplayed', party_preparation_revision IS NOT NULL,
 		        'accepted', CASE WHEN party_preparation_revision IS NULL AND $3::bigint > last_sequence THEN $4::jsonb ELSE last_sample END,
-		        'accepted_sample_at', COALESCE(last_sample->'accepted_at', to_jsonb(created_at)))),
+		        'accepted_sample_at', CASE WHEN party_preparation_revision IS NULL AND $3::bigint > last_sequence THEN to_jsonb(clock_timestamp()) ELSE last_sample->'accepted_at' END,
+		        'played_at', COALESCE(last_sample->'accepted_at', to_jsonb(created_at)))),
 		    updated_at = NOW()
 		WHERE session_id = $1::uuid AND expires_at > NOW() AND stopped_at IS NULL
 		RETURNING stop_receipt`, sessionID, stopID, finalSequence, finalJSON).Scan(&receiptJSON)

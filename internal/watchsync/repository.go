@@ -1337,10 +1337,25 @@ func (r *PostgresRepository) GetMediaTitles(ctx context.Context, mediaItemIDs []
 	return result, nil
 }
 
+// mediaDurationQuery is how long an item plays: its longest file, or for a
+// multipart movie the sum of its parts, each as long as its longest copy.
 const mediaDurationQuery = `
+		WITH part AS (
+			SELECT media_folder_id, edition_key, presentation_group_key, multipart, part_index, MAX(duration) AS duration
+			FROM (
+				SELECT *, presentation_kind IN ('multipart_movie', 'split_episode') AND presentation_part_total > 1 AS multipart,
+				       CASE WHEN presentation_kind IN ('multipart_movie', 'split_episode') THEN presentation_part_index END AS part_index
+				FROM media_files
+				WHERE content_id = $1 AND missing_since IS NULL
+			) file
+			GROUP BY 1, 2, 3, 4, 5
+		)
 		SELECT COALESCE(MAX(duration), 0)
-		FROM media_files
-		WHERE content_id = $1 AND missing_since IS NULL
+		FROM (
+			SELECT SUM(duration) AS duration FROM part WHERE multipart GROUP BY media_folder_id, edition_key, presentation_group_key
+			UNION ALL
+			SELECT duration FROM part WHERE NOT multipart
+		) presentation
 	`
 
 func (r *PostgresRepository) UpsertHistoryExports(ctx context.Context, exports []HistoryExport) error {

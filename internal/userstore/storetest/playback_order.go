@@ -178,12 +178,12 @@ func RunPlaybackReports(t *testing.T, store userstore.UserStore) {
 		t.Fatal(err)
 	}
 	earlier := time.Now().UTC().Add(-10 * time.Minute)
-	report := func(t *testing.T, item, session string, position float64, stop bool, lastPlayed time.Time) bool {
+	report := func(t *testing.T, item, session string, position float64, givesWay bool, started time.Time) bool {
 		t.Helper()
 		completed, err := userstore.SavePlaybackReport(ctx, store, userstore.PlaybackReport{
-			ProfileID: "p1", MediaItemID: item, Position: position, Duration: 1000, Stop: stop,
+			ProfileID: "p1", MediaItemID: item, Position: position, Duration: 1000, GivesWay: givesWay,
 			Hints:   &userstore.VersionHints{FileID: 2, FilePositionSeconds: &position},
-			Session: userstore.PlaybackSample{SessionID: session, AcceptedAt: lastPlayed},
+			Session: userstore.PlaybackSample{SessionID: session, AcceptedAt: started},
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -214,10 +214,14 @@ func RunPlaybackReports(t *testing.T, store userstore.UserStore) {
 	want(t, "late native stop", item, 400, false)
 	report(t, item, "older app", 200, true, earlier)
 	want(t, "late stop from another app", item, 400, false)
+	report(t, item, "app", 420, true, earlier)
+	want(t, "stop of the play that saved last", item, 420, false)
+	report(t, item, "older app", 200, true, earlier)
+	want(t, "late stop after that stop", item, 420, false)
 	if !report(t, item, "older app", 990, true, earlier) {
 		t.Error("a late stop that finished the item did not report it watched")
 	}
-	want(t, "late stop that finishes", item, 400, true)
+	want(t, "late stop that finishes", item, 420, true)
 	report(t, item, "older app", 250, true, time.Time{})
-	want(t, "stop of a play this server never saw", item, 250, true)
+	want(t, "stop of a play without a start time", item, 250, true)
 }

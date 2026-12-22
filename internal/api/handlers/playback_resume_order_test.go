@@ -2,10 +2,12 @@ package handlers
 
 import (
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -115,5 +117,36 @@ func TestStopAppliesAfterAPersonsChange(t *testing.T) {
 	tv.stop(310)
 	if got, err := store.GetProgress(t.Context(), "profile-1", "movie"); err != nil || got == nil || got.PositionSeconds != 310 {
 		t.Fatalf("resume point = %+v, %v, want the stop's 310", got, err)
+	}
+}
+
+// During an upgrade an older server can accept a stop that a newer one finishes.
+// Its receipt doesn't say when the session last played.
+func TestStopSealedByAnOlderServerKeepsTheNewerPoint(t *testing.T) {
+	store := newPlaybackTestStore(t)
+	device := func() *resumeOrderDevice {
+		f := newPlaybackServiceFixture(t)
+		f.handler.fileResolver = testPlaybackFileResolver{file: &models.MediaFile{ID: 100, ContentID: "movie", Duration: 3600}}
+		f.handler.StoreProvider = testUserStoreProvider{store: store}
+		return &resumeOrderDevice{playbackServiceFixture: f, t: t}
+	}
+	tv, phone := device(), device()
+	tv.report(300, false)
+	phone.report(600, false)
+	attempts := tv.handler.PlanStoreV3.(playback.ProgressStoreV3)
+	receipt, _, err := attempts.StopAttempt(t.Context(), tv.session.ID, uuid.NewString(), &playback.ProgressSampleV3{Sequence: 2, Position: 310})
+	if err != nil {
+		t.Fatal(err)
+	}
+	receipt.PlayedAt = time.Time{}
+	record, err := tv.handler.PlanStoreV3.GetAttempt(t.Context(), tv.session.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if final := tv.handler.finalizeStopV2(tv.ctx, attempts, record, tv.session.ID, receipt); final.HistoryID == "" {
+		t.Fatalf("stop recorded no history: %+v", final)
+	}
+	if got, err := store.GetProgress(t.Context(), "profile-1", "movie"); err != nil || got == nil || got.PositionSeconds != 600 {
+		t.Fatalf("resume point = %+v, %v, want the phone's 600", got, err)
 	}
 }

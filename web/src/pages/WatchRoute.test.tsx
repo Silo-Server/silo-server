@@ -92,7 +92,7 @@ describe("buildWatchRouteRequest", () => {
 describe("buildWatchPageProps", () => {
   /** CD1 (file 11) and CD2 (file 21), and the same movie as one file (31). */
   function splitDetail(lastFileId?: number) {
-    const version = (file_id: number) => ({ file_id }) as FileVersion;
+    const version = (file_id: number) => ({ file_id, resolution: "1080p" }) as FileVersion;
     return makeWatchDetail({
       versions: [11, 21, 31].map(version),
       playback_variants: [
@@ -133,6 +133,22 @@ describe("buildWatchPageProps", () => {
       currentProfile: profile,
     });
     expect(props).toMatchObject({ initialPosition, forceInitialPosition });
+  });
+
+  it.each([
+    ["restarting without a file", "restart=1", 155, 11],
+    ["with nothing saved", "", 0, 11],
+    ["resuming without a file", "", 155, undefined],
+    ["restarting a file the viewer named", "restart=1&fileId=21", 155, 21],
+  ] as const)("opens the first part when %s", (_name, query, saved, fileId) => {
+    const item = splitDetail(21);
+    item.user_data!.position_seconds = saved;
+    const props = buildWatchPageProps({
+      request: makeRequest(query),
+      item,
+      currentProfile: profile,
+    });
+    expect(props.fileId).toBe(fileId);
   });
 
   it("starts the next part at zero on handoff and resumes it after reload", () => {

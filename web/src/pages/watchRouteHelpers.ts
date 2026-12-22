@@ -14,6 +14,7 @@ import { resolveVersionAudioLanguage } from "@/player/utils/effectiveAudioLangua
 import { mayPlayAPart } from "@/player/utils/multipartTimeline";
 import { subtitleNeedsBurnIn } from "@/player/utils/subtitleCodecs";
 import { resolveSubtitleAutoSelect, UNTAGGED_SUBTITLE_LANGUAGE } from "@/player/utils/subtitleSort";
+import { selectedStartVersion } from "./ItemDetail/components/versionRankingUtils";
 
 export interface WatchRouteRequest {
   contentId: string;
@@ -415,8 +416,17 @@ export function buildWatchPageProps({
     item.playback_variants,
     request.fileId ?? item.user_data?.last_file_id,
   );
-  const initialPosition =
-    startAtZero || serverPlacesResume ? 0 : (item.user_data?.position_seconds ?? 0);
+  const savedPosition = item.user_data?.position_seconds ?? 0;
+  const initialPosition = startAtZero || serverPlacesResume ? 0 : savedPosition;
+  // A start that names no file plays the last one, which can be a later part.
+  // Playing from the beginning opens the first part of that version.
+  const lastVersion = item.versions.find((v) => v.file_id === item.user_data?.last_file_id);
+  const fileId =
+    request.fileId ??
+    (request.restart || savedPosition <= 0
+      ? selectedStartVersion(lastVersion ?? null, item.playback_variants, qualityPreference)
+          ?.file_id
+      : undefined);
 
   const resumeHints: ResumeHints | undefined =
     item.user_data?.last_file_id != null ||
@@ -450,7 +460,7 @@ export function buildWatchPageProps({
     title: item.title,
     year: item.year,
     backdrop: { url: item.backdrop_url, thumbhash: item.backdrop_thumbhash },
-    fileId: request.fileId,
+    fileId,
     versionPicked: request.versionPicked,
     libraryId: request.libraryId,
     versions: item.versions,

@@ -2,6 +2,7 @@ package planstore
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"testing"
 	"time"
@@ -460,8 +461,8 @@ func TestStopReceiptKeepsTheLastPlayedTimeDB(t *testing.T) {
 	if err != nil || !first || receipt.Accepted == nil || receipt.Accepted.Position != 210 {
 		t.Fatalf("stop = %+v first=%v err=%v", receipt, first, err)
 	}
-	if !receipt.AcceptedSampleAt.Equal(moved) {
-		t.Fatalf("stop is ordered at %v, want the last play at %v", receipt.AcceptedSampleAt, moved)
+	if !receipt.PlayedAt.Equal(moved) {
+		t.Fatalf("stop is ordered at %v, want the last play at %v", receipt.PlayedAt, moved)
 	}
 
 	ctx, _, store, session = newLifecycleAttemptDB(t)
@@ -470,7 +471,44 @@ func TestStopReceiptKeepsTheLastPlayedTimeDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	receipt, _, err = store.StopAttempt(ctx, session, uuid.NewString(), &playback.ProgressSampleV3{Sequence: 1, Position: 20})
-	if err != nil || !receipt.AcceptedSampleAt.Equal(attempt.CreatedAt) {
-		t.Fatalf("stop without a heartbeat is ordered at %v (%v), want the start at %v", receipt.AcceptedSampleAt, err, attempt.CreatedAt)
+	if err != nil || !receipt.PlayedAt.Equal(attempt.CreatedAt) {
+		t.Fatalf("stop without a heartbeat is ordered at %v (%v), want the start at %v", receipt.PlayedAt, err, attempt.CreatedAt)
+	}
+}
+
+// An attempt that passed the point it protected stays free of it, including
+// when a replan that began before then writes its older copy of the request.
+func TestReleasedMultipartHoldSurvivesAReplanDB(t *testing.T) {
+	ctx, pool, store, session := newLifecycleAttemptDB(t)
+	if _, err := pool.Exec(ctx, `UPDATE playback_v3_attempts
+		SET normalized_request = jsonb_set(normalized_request, '{multipart_start}', '{"part_index": 2, "hold_until_seconds": 155}')
+		WHERE session_id = $1::uuid`, session); err != nil {
+		t.Fatal(err)
+	}
+	record, err := store.GetAttempt(ctx, session)
+	if err != nil || record.NormalizedRequest.MultipartStart == nil || record.NormalizedRequest.MultipartStart.HoldUntilSeconds != 155 {
+		t.Fatalf("attempt = %+v, %v, want a hold at 155", record, err)
+	}
+	lease, err := store.BeginReplan(ctx, session, "replan-hold", "digest", "", time.Now().Add(time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ReleaseMultipartHold(ctx, session); err != nil {
+		t.Fatal(err)
+	}
+	replanned := *record
+	replanned.CurrentPlanID, replanned.CurrentReplanRequestID = "plan-2", "replan-hold"
+	replanned.CurrentPlan.PlanID = "plan-2"
+	response, err := json.Marshal(replanned.StartResponse)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.CompleteReplan(ctx, session, "replan-hold", lease.LeaseToken, "", response, replanned); err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.GetAttempt(ctx, session)
+	if err != nil || got.CurrentPlanID != "plan-2" || got.NormalizedRequest.MultipartStart == nil ||
+		*got.NormalizedRequest.MultipartStart != (playback.MultipartStartV3{PartIndex: 2}) {
+		t.Fatalf("after the replan = %+v, %v, want part 2 without a hold", got.NormalizedRequest.MultipartStart, err)
 	}
 }

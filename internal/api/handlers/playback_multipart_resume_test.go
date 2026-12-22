@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http/httptest"
+	"os"
 	"testing"
 	"time"
 
@@ -213,6 +214,68 @@ func TestMultipartStartThatCannotResumeKeepsTheBookmark(t *testing.T) {
 		s.report(started.SessionID, 3, 20)
 		s.wantSaved("rewinding after it", 140, false)
 	})
+}
+
+// Passing the point is remembered, even after another device saves.
+func TestMultipartHoldStaysReleased(t *testing.T) {
+	one := moviePart(t, 41, 1, 120)
+	s := newPartServer(t, one, moviePart(t, 42, 2, 120), moviePart(t, 43, 2, 120))
+	s.bookmarkPartTwo(43)
+	delete(s.files, 43)
+	s.reloadCatalog()
+	one.MissingSince = new(time.Now())
+	tv := s.start(42).SessionID
+	one.MissingSince = nil
+	s.report(tv, 1, 40)
+	s.wantSaved("past the point", 160, false)
+	phone := s.start(42, at(0)).SessionID
+	s.report(phone, 1, 90)
+	s.wantSaved("on the phone", 210, false)
+	s.report(tv, 2, 20)
+	s.wantSaved("rewinding on the TV, which plays now", 140, false)
+}
+
+// A Jellyfin play from before the upgrade saved the position inside its file.
+// Protecting that point has to compare the same clock.
+func TestMultipartHoldPlacesAnOldJellyfinBookmark(t *testing.T) {
+	one := moviePart(t, 41, 1, 120)
+	one.Resolution = "1440p"
+	s := newPartServer(t, one, moviePart(t, 42, 2, 120))
+	if err := s.store.SetProgress(t.Context(), "profile-1", "movie-1", 35, 120, userstore.ProgressThresholds{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.store.UpdateProgressHints(t.Context(), "profile-1", "movie-1", userstore.VersionHints{FileID: 42}); err != nil {
+		t.Fatal(err)
+	}
+	started := s.start(41, pinned)
+	wantStart(t, started, 41, 0)
+	s.report(started.SessionID, 1, 90)
+	s.wantSaved("35 seconds into part two", 35, false)
+}
+
+// A part can be deleted before the next scan notices.
+func TestMultipartResumeWithADeletedCopy(t *testing.T) {
+	for _, otherCopy := range []bool{true, false} {
+		t.Run(fmt.Sprintf("otherCopy=%t", otherCopy), func(t *testing.T) {
+			files := []*models.MediaFile{moviePart(t, 41, 1, 120), moviePart(t, 42, 2, 120)}
+			if otherCopy {
+				files = append(files, moviePart(t, 43, 2, 120))
+			}
+			s := newPartServer(t, files...)
+			s.bookmarkPartTwo(42)
+			if err := os.Remove(files[1].FilePath); err != nil {
+				t.Fatal(err)
+			}
+			started := s.start(41)
+			if otherCopy {
+				wantStart(t, started, 43, 35)
+				return
+			}
+			wantStart(t, started, 41, 0)
+			s.report(started.SessionID, 1, 50)
+			s.wantSaved("while part one plays", 155, false)
+		})
+	}
 }
 
 // A client without the feature sends the saved whole-item position back as a

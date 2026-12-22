@@ -127,7 +127,7 @@ func (s *PostgresUserStore) WritePlaybackReport(ctx context.Context, report user
 		return nil
 	}
 	sample := report.Session
-	ordered := report.Stop && !sample.AcceptedAt.IsZero()
+	ordered := report.GivesWay && !sample.AcceptedAt.IsZero()
 	if !ordered {
 		sample.AcceptedAt = time.Time{}
 	}

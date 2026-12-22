@@ -1341,6 +1341,7 @@
 
 # Watch-provider events carry catalog titles to plugins.
 ./internal/watchsync TestGetMediaTitlesDB
+./internal/watchsync TestGetMediaDurationCountsEveryPartDB
 
 # A provider watch of a title the library lacks imports once the title is
 # added, though the provider never returns it again; one kept for a previous
@@ -1697,6 +1698,7 @@
 ./internal/playback/planstore TestProgressCommitsLifecycleStateDB
 ./internal/playback/planstore TestProgressAcceptTimeFollowsTheLockHolderDB
 ./internal/playback/planstore TestStopReceiptKeepsTheLastPlayedTimeDB
+./internal/playback/planstore TestReleasedMultipartHoldSurvivesAReplanDB
 ./internal/playback/planstore TestMarkWatchedOrdersAfterBlockedBatchDB
 ./internal/playback/planstore TestReplayedProgressDoesNotWaitOnTheAttemptLockDB
 ./internal/playback/planstore TestWatchPartyPreparationDB
