@@ -714,7 +714,7 @@ func TestSeriesRootUnlinkableRepairBacksOffDB(t *testing.T) {
 			WHERE media_folder_id = $1`)
 		f.scan(false)
 		f.attempt()
-		f.checkBackedOff("parked", 60)
+		f.checkBackedOff("parked", time.Minute)
 		var kept bool
 		if err := f.pool.QueryRow(t.Context(), `SELECT last_error = 'different series' AND failure_kind = 'candidate_rejected' AND parked_at IS NOT NULL
 			FROM series_root_match_queue WHERE media_folder_id = $1`, f.folder).Scan(&kept); err != nil || !kept {
@@ -725,7 +725,7 @@ func TestSeriesRootUnlinkableRepairBacksOffDB(t *testing.T) {
 		f.exec(`UPDATE series_root_match_queue SET available_at = NOW() WHERE media_folder_id = $1`)
 		f.scan(false)
 		f.attempt()
-		f.checkBackedOff("parked", 120)
+		f.checkBackedOff("parked", 2*time.Minute)
 
 		f.addFile("Show.Two.S01E03.mkv", 1, 3)
 		f.scan(false)
@@ -745,19 +745,21 @@ func TestSeriesRootUnlinkableRepairBacksOffDB(t *testing.T) {
 		f.addFile("Behind the Scenes.mkv", 0, 5)
 		f.scan(false)
 		f.attempt()
-		f.checkBackedOff("pending", 60)
+		f.checkBackedOff("pending", time.Minute)
 
 		// The file loses its series, so it needs a match.
 		f.exec(`UPDATE media_files SET content_id = NULL WHERE media_folder_id = $1`)
 		f.scan(true)
-		f.checkRow("pending", seriesRootQueueQuietWindow.Seconds())
+		f.checkRow("pending", seriesRootQueueQuietWindow)
 		f.exec(`UPDATE media_files SET content_id = $2 WHERE media_folder_id = $1`, f.series)
 
-		f.exec(`UPDATE series_root_match_queue SET available_at = NOW() + INTERVAL '1 day' WHERE media_folder_id = $1`)
+		f.pinDeadline()
 		f.addFile("Orchard.S01E02.mkv", 1, 2)
 		f.exec(`UPDATE media_files SET content_id = NULL WHERE media_folder_id = $1 AND season_number = 1`)
 		f.scan(true)
+		f.checkRow("pending", seriesRootQueueQuietWindow)
 		// The finished scan matches its new file now, not on the worker's next round.
+		f.pinDeadline()
 		f.flush(1)
 		f.exec(`UPDATE media_files SET content_id = $2 WHERE media_folder_id = $1`, f.series)
 		jobs := f.claim()
@@ -770,8 +772,9 @@ func TestSeriesRootUnlinkableRepairBacksOffDB(t *testing.T) {
 			if err := f.queue.DeferRepair(t.Context(), f.folder, f.root, token); err != nil {
 				t.Fatal(err)
 			}
-			f.checkRow("pending", 120)
+			f.checkRow("pending", 2*time.Minute)
 		}
+		f.pinDeadline()
 		f.flush(0)
 		f.exec(`UPDATE series_root_match_queue SET available_at = NOW() WHERE media_folder_id = $1`)
 		if jobs = f.claim(); len(jobs) != 1 || jobs[0].RerunRequested {
@@ -863,28 +866,49 @@ func (f unlinkableRepair) attempt() {
 	f.process(jobs[0])
 }
 
-// checkRow compares the released row's state and its remaining wait in seconds.
-func (f unlinkableRepair) checkRow(state string, want float64) {
+// pinDeadline moves the row's deadline far enough ahead that the test's own
+// running time cannot reach it.
+func (f unlinkableRepair) pinDeadline() (deadline time.Time) {
 	f.t.Helper()
-	var gotState, token string
-	var wait float64
-	if err := f.pool.QueryRow(f.t.Context(), `SELECT state, EXTRACT(EPOCH FROM available_at - NOW())::float8, lease_token
-		FROM series_root_match_queue WHERE media_folder_id = $1`, f.folder).Scan(&gotState, &wait, &token); err != nil {
-		f.t.Fatalf("reading the deferred row: %v", err)
+	if err := f.pool.QueryRow(f.t.Context(), `UPDATE series_root_match_queue SET available_at = NOW() + INTERVAL '1 day'
+		WHERE media_folder_id = $1 RETURNING available_at`, f.folder).Scan(&deadline); err != nil {
+		f.t.Fatal(err)
 	}
-	if gotState != state || wait > want || wait < want*0.6 || token != "" {
-		f.t.Fatalf("row is %s, due in %.1fs, lease %q; want %s in at most %.0fs", gotState, wait, token, state, want)
-	}
+	return deadline
 }
 
-func (f unlinkableRepair) checkBackedOff(state string, want float64) {
+func (f unlinkableRepair) checkReleased(state string) (deadline time.Time) {
 	f.t.Helper()
+	var gotState, token string
+	if err := f.pool.QueryRow(f.t.Context(), `SELECT state, lease_token, available_at
+		FROM series_root_match_queue WHERE media_folder_id = $1`, f.folder).Scan(&gotState, &token, &deadline); err != nil {
+		f.t.Fatalf("reading the deferred row: %v", err)
+	}
+	if gotState != state || token != "" {
+		f.t.Fatalf("row is %s, lease %q; want %s and no lease", gotState, token, state)
+	}
+	return deadline
+}
+
+// checkRow checks the released row's state and the wait its last write set.
+func (f unlinkableRepair) checkRow(state string, wait time.Duration) {
+	f.t.Helper()
+	f.checkReleased(state)
+	checkRootDelay(f.t, f.pool, f.folder, wait)
+}
+
+func (f unlinkableRepair) checkBackedOff(state string, wait time.Duration) {
+	f.t.Helper()
+	f.checkRow(state, wait)
+	deadline := f.pinDeadline()
 	for _, scoped := range []bool{false, true} {
 		f.scan(scoped)
 		if jobs := f.claim(); len(jobs) != 0 {
 			f.t.Fatal("an unchanged scan ran the failed repair again")
 		}
-		f.checkRow(state, want)
+		if got := f.checkReleased(state); !got.Equal(deadline) {
+			f.t.Fatalf("an unchanged scan moved the deadline from %s to %s", deadline, got)
+		}
 	}
 }
 
