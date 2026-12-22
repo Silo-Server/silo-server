@@ -125,11 +125,14 @@ func TestSaveFetchesOnlyTheListOfTheKeptEntry(t *testing.T) {
 func TestRunAfterWaitsAndStopsWithTheServer(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		start, ran := time.Now(), time.Duration(0)
-		go runAfter(t.Context(), time.Minute, func(context.Context) { ran = time.Since(start) })
-		time.Sleep(2 * time.Minute) //nolint:forbidigo // synctest fake clock: sleeping advances time; nothing waits on the real clock.
+		h := NewSectionHandler(nil, nil)
+		h.BaseContext = t.Context()
+		h.later(func(context.Context) { ran = time.Since(start) })
+		time.Sleep(time.Hour) //nolint:forbidigo // synctest fake clock: sleeping advances time; nothing waits on the real clock.
 		synctest.Wait()
-		if ran != time.Minute {
-			t.Errorf("ran after %v, want a minute", ran)
+		// A save may take as long as the HTTP server's write timeout.
+		if ran <= 2*time.Minute {
+			t.Errorf("ran after %v, want more than two minutes", ran)
 		}
 
 		ctx, stop := context.WithCancel(t.Context())

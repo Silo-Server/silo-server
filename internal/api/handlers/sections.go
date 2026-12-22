@@ -324,8 +324,9 @@ func validateSectionScope(scope string, libraryID *int) (string, bool) {
 
 // collectionCleanupDelay is how long after a row is deleted its collection is
 // checked and deleted. A profile that was freezing its pages or locking the row
-// at that moment read the row before it went and stores it within that time.
-const collectionCleanupDelay = time.Minute
+// at that moment read the row before it went and stores it within that time:
+// the wait is longer than the HTTP server's write timeout of two minutes.
+const collectionCleanupDelay = 3 * time.Minute
 
 const collectionCleanupTimeout = 2 * time.Minute
 
