@@ -520,6 +520,36 @@ func TestRetryDropsFailedTargetForUnwantedQuality(t *testing.T) {
 	}
 }
 
+// A plugin read that fails once while Retry picks the servers leaves out the
+// 4K server, which needs no API key. The read succeeding afterwards must not
+// make Retry take 4K for unwanted and drop its failure.
+func TestRetryKeepsWantedTargetWhenPluginReadFailsOnce(t *testing.T) {
+	store := newFakeStore()
+	hd, uhd := routerInst("radarr-hd"), routerInst("radarr-4k")
+	hd.PluginConfig = map[string]any{"service_kind": "radarr", "is_default": true}
+	uhd.PluginConfig = map[string]any{"service_kind": "radarr", "is_default_4k": true}
+	uhd.APIKeyRef = ""
+	store.integrations = []Integration{hd, uhd}
+	store.requests["r1"] = &Request{ID: "r1", MediaType: MediaTypeMovie, TMDBID: 550, Status: StatusQueued, Outcome: OutcomeFailed}
+	store.targets = map[string][]Target{"r1": {
+		{ID: 1, RequestID: "r1", IntegrationID: "radarr-hd", Quality: Quality1080p, Status: StatusCompleted},
+		{ID: 2, RequestID: "r1", Quality: Quality2160p, Status: StatusFailed, LastError: msgNoTargetForQuality},
+	}}
+	store.targetSeq = 2
+	svc, router := newRoutedService(store)
+	svc.SetEntitlementResolver(fixedCeiling{})
+	router.keyOptional = map[int]bool{1: true}
+	router.featuresErrOnce = errors.New("plugin restarting")
+
+	if _, err := svc.Retry(context.Background(), Viewer{UserID: 1, IsAdmin: true}, "r1"); err != nil {
+		t.Fatalf("Retry returned error: %v", err)
+	}
+	targets, _ := store.ListTargets(context.Background(), "r1")
+	if !slices.ContainsFunc(targets, func(t Target) bool { return t.Quality == Quality2160p }) {
+		t.Fatalf("targets = %+v, want the 2160p target kept or resent", targets)
+	}
+}
+
 // ceilingFunc is an entitlement resolver with no limit that runs itself on
 // each lookup, to change something while a pass is deciding.
 type ceilingFunc func()
@@ -541,11 +571,9 @@ func TestReconcileDropsFailedTargetForUnwantedQuality(t *testing.T) {
 		// leaves routing to the plugin, whose usable server is HD only.
 		uhd      RouteDestination
 		unrouted bool
-		// keyless adds a 4K server with no API key; flaky makes its plugin need
-		// none, but fails the first read that would say so. noFacts leaves out
-		// the routing facts another route needs, while TMDB does not answer.
+		// keyless adds a 4K server with no API key. noFacts leaves out the
+		// routing facts another route needs, while TMDB does not answer.
 		keyless bool
-		flaky   bool
 		noFacts bool
 		ceiling EntitlementResolver
 		// restored has an admin give 4K its destination back once the pass
@@ -561,7 +589,6 @@ func TestReconcileDropsFailedTargetForUnwantedQuality(t *testing.T) {
 		{name: "4K still wanted", uhd: RouteDestination{IntegrationID: "radarr-4k"}, ceiling: noLimit},
 		{name: "requester's limit unknown", uhd: RouteDestination{IntegrationID: "radarr-4k"}, ceiling: failingCeiling{}},
 		{name: "4K server has no API key, plugin routes", unrouted: true, keyless: true, ceiling: noLimit},
-		{name: "4K server's plugin unreadable at first, plugin routes", unrouted: true, keyless: true, flaky: true, ceiling: noLimit},
 		{name: "routing facts unreadable", noFacts: true, ceiling: noLimit},
 		{name: "4K restored during the pass", restored: true, ceiling: noLimit},
 	} {
@@ -599,10 +626,6 @@ func TestReconcileDropsFailedTargetForUnwantedQuality(t *testing.T) {
 					defer store.mu.Unlock()
 					store.routes[0].UHD = RouteDestination{IntegrationID: "radarr-4k"}
 				}))
-			}
-			if tc.flaky {
-				router.keyOptional = map[int]bool{1: true}
-				router.featuresErrOnce = errors.New("plugin restarting")
 			}
 			if tc.stalled {
 				store.targets["r1"][0].UpdatedAt = svc.now().Add(-2 * stalledTargetHorizon)
