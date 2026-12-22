@@ -397,6 +397,7 @@ func TestScopedScanAudiobookVanishedBookUnderOfflineRootDB(t *testing.T) {
 	}{
 		{name: "root still has other entries", wantMissing: true},
 		{name: "configured root is empty", rootIsEmpty: true},
+		{name: "configured root is gone", rootIsGone: true},
 		{name: "file scan, root still has other entries", fileScan: true, wantMissing: true},
 		{name: "file scan, configured root is empty", fileScan: true, rootIsEmpty: true},
 		{name: "file scan, configured root is gone", fileScan: true, rootIsGone: true},

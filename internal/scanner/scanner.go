@@ -3448,7 +3448,7 @@ const (
 // is then marked. If the row is written again before that mark too, the scan
 // fails rather than report success with the file still listed.
 //
-// Under a library root that is unreachable or suspect-empty the check says
+// Under a library root that is unreachable or empty the check says
 // nothing about the file, so a present row stays listed and the scan fails.
 // The next scan that finds the root back settles the file. A root emptied on
 // purpose looks the same: a library scan reports it, and an administrator
@@ -3512,13 +3512,14 @@ func (s *Scanner) markVanishedFile(ctx context.Context, folder *models.MediaFold
 }
 
 // offlineRootsOf returns the configured library roots holding filePath that
-// are unreachable or suspect-empty.
+// are unreachable or empty. It is for a file with a row in the catalog, so an
+// empty root is suspect without asking the catalog.
 func (s *Scanner) offlineRootsOf(ctx context.Context, folder *models.MediaFolder, filePath string) ([]string, error) {
 	configuredPaths, err := s.configuredFolderPaths(ctx, folder)
 	if err != nil {
 		return nil, err
 	}
-	var holding []string
+	var holding, offline []string
 	for _, root := range cleanScanRoots(configuredPaths) {
 		if pathWithinAnyRoot(filePath, []string{root}) {
 			holding = append(holding, root)
@@ -3527,15 +3528,16 @@ func (s *Scanner) offlineRootsOf(ctx context.Context, folder *models.MediaFolder
 	// Callers share a probe in progress, so the first can be one that began
 	// listing the root before its mount was lost. The second cannot.
 	for range 2 {
-		unreachable, suspect, err := s.probeScanRoots(ctx, folder.ID, holding)
-		if err != nil {
-			return nil, err
+		for i, probe := range rootcheck.ProbeRoots(ctx, holding) {
+			if !probe.Reachable || probe.Empty {
+				offline = append(offline, holding[i])
+			}
 		}
-		if offline := append(unreachable, suspect...); len(offline) > 0 {
-			return offline, nil
+		if len(offline) > 0 {
+			break
 		}
 	}
-	return nil, nil
+	return offline, nil
 }
 
 func (s *Scanner) syncVanishedVideoQueues(ctx context.Context, folderID int, filePath string) error {
