@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/audiobooks/abs"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
 
 // TestABSPlaybackProgressDB pins how Audiobookshelf playback saves progress:
@@ -20,8 +21,9 @@ import (
 // later sync moves it back as well as forward, the finish threshold and
 // un-finishing follow Audiobookshelf, a play that began before a reset cannot
 // bring the progress back, concurrent first syncs leave one row, the emitted
-// progress id resolves to its book for its profile only, and a late offline
-// upload does not overwrite newer progress. It also pins the session row a
+// progress id resolves to its book for its profile only, a late offline
+// upload does not overwrite newer progress, and a late native completion does
+// not finish a book marked not finished since. It also pins the session row a
 // play stores and the open state syncs and closes depend on.
 func TestABSPlaybackProgressDB(t *testing.T) {
 	f := newProgressFixture(t)
@@ -32,6 +34,7 @@ func TestABSPlaybackProgressDB(t *testing.T) {
 	t.Run("progress id resolves for its profile only", f.testProgressID)
 	t.Run("a late offline upload does not overwrite newer progress", f.testLateUpload)
 	t.Run("offline uploads compare with the time progress was written", f.testUploadWriteTimes)
+	t.Run("a late native completion does not undo un-finishing", f.testLateNativeCompletion)
 	t.Run("session row keeps its play details and open state", f.testSessionRow)
 }
 
@@ -251,6 +254,26 @@ func (f *progressFixture) testUploadWriteTimes(t *testing.T) {
 	}
 	if got := f.get(t, book); got == nil || got.CurrentSeconds != 200 || !got.UpdatedAt.Equal(later) {
 		t.Fatalf("progress = %+v; want 200 s as of %v", got, later)
+	}
+}
+
+// Un-finishing raises no history cutoff, so the native offline-sync latch has to
+// leave audiobooks alone.
+func (f *progressFixture) testLateNativeCompletion(t *testing.T) {
+	book := f.newBook(t)
+	finishedAt := time.Now().Add(-time.Hour)
+	yes, no := true, false
+	f.apply(t, book, abs.ProgressPatch{IsFinished: &yes})
+	f.apply(t, book, abs.ProgressPatch{IsFinished: &no})
+	native, err := pgstore.NewPostgresProvider(f.pool).ForUser(t.Context(), f.account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if latched, err := native.LatchCompletion(t.Context(), f.profile, book, finishedAt); err != nil || latched {
+		t.Fatalf("late completion = %v, %v; want it ignored", latched, err)
+	}
+	if got := f.get(t, book); got == nil || got.IsFinished {
+		t.Fatalf("after a late completion = %+v; want unfinished", got)
 	}
 }
 

@@ -2643,6 +2643,56 @@
       "value": "Bildirim güncellenemedi"
     }
   ],
+  "requests.permission.request.4k.description": [
+    {
+      "type": 0,
+      "value": "Bir içeriğin 4K sürümünü isteme."
+    }
+  ],
+  "requests.permission.request.4k.name": [
+    {
+      "type": 0,
+      "value": "4K olarak iste"
+    }
+  ],
+  "requests.permission.request.approve.description": [
+    {
+      "type": 0,
+      "value": "Diğer kişilerin isteklerini onaylama ve reddetme."
+    }
+  ],
+  "requests.permission.request.approve.name": [
+    {
+      "type": 0,
+      "value": "İstekleri onayla"
+    }
+  ],
+  "requests.plan.destinationNumber": [
+    {
+      "type": 0,
+      "value": "Hedef "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.folderNumber": [
+    {
+      "type": 0,
+      "value": "Klasör "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.libraryFolder": [
+    {
+      "type": 0,
+      "value": "Kitaplık klasörü"
+    }
+  ],
   "settings.appLanguage.matchDevice": [
     {
       "type": 0,
@@ -4338,7 +4388,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Sıradaki bölümü oynat"
+      "value": "Sıradakini oynat"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -18951,6 +19001,20 @@
       "value": "Yeniden seç"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "Bir hizmetin adresi değişti ve yedekte bu sunucunun o hizmet için kullanabileceği kimlik bilgileri yok. Geri yükleme sırasında temizlenen veya kapatılan: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": ". Hizmeti kullanmak için yeniden kurun."
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -19169,6 +19233,20 @@
     {
       "type": 0,
       "value": "Yeniden başlatmadan sonra uygulanır: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "Geri yüklendi: "
     },
     {
       "type": 1,
@@ -20235,6 +20313,24 @@
     {
       "type": 0,
       "value": "Yedekleri bir S3 bucket’ında sakla"
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgrade": [
+    {
+      "type": 0,
+      "value": "Yükseltmelerden önce yedekle"
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgradeDescription": [
+    {
+      "type": 0,
+      "value": "Yeni bir sürüm veritabanını değiştirmeden önce veritabanını kaydeder. Bu kopya olmadan, başarısız bir yükseltme yalnızca son gecelik veya manuel yedeğe geri dönebilir."
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgradeNightlyOff": [
+    {
+      "type": 0,
+      "value": "“Gecelik yedekler” kapalı olduğundan Silo yükseltmelerden önce de yedek almaz."
     }
   ],
   "web.admin.backups.schedule.enabled": [
@@ -63352,6 +63448,12 @@
       "value": "Reddet"
     }
   ],
+  "web.admin.requests.action.retryRequired": [
+    {
+      "type": 0,
+      "value": "Başarısız kopyaları yeniden dene"
+    }
+  ],
   "web.admin.requests.bulk.approve": [
     {
       "type": 6,
@@ -63758,6 +63860,60 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.requests.close.copy": [
+    {
+      "type": 0,
+      "value": "Kopyayı kapat"
+    }
+  ],
+  "web.admin.requests.close.copyDescription": [
+    {
+      "type": 0,
+      "value": "Silo yalnızca “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” içeriğinin bu kopyasını ("
+    },
+    {
+      "type": 1,
+      "value": "copy"
+    },
+    {
+      "type": 0,
+      "value": ") takip etmeyi bırakacak. Bu kopya tekrar istenebilir. Diğer kopyalar ve sunucudaki sipariş değişmeden kalacak."
+    }
+  ],
+  "web.admin.requests.close.copyTitle": [
+    {
+      "type": 0,
+      "value": "Bu kopya kapatılsın mı?"
+    }
+  ],
+  "web.admin.requests.close.description": [
+    {
+      "type": 0,
+      "value": "Silo, “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” içeriğinin bekleyen tüm kopyalarını takip etmeyi bırakacak. Bu kopyalar tekrar istenebilir. Mevcut kopyalar ve sunucudaki siparişler değişmeden kalacak."
+    }
+  ],
+  "web.admin.requests.close.title": [
+    {
+      "type": 0,
+      "value": "Bu istek kapatılsın mı?"
     }
   ],
   "web.admin.requests.detail.approved": [
@@ -64996,6 +65152,12 @@
       "value": "İptal edildi"
     }
   ],
+  "web.admin.requests.event.copyClosed": [
+    {
+      "type": 0,
+      "value": "Kopya kapatıldı"
+    }
+  ],
   "web.admin.requests.event.created": [
     {
       "type": 0,
@@ -65042,6 +65204,12 @@
     {
       "type": 0,
       "value": "Sunucuya gönderildi"
+    }
+  ],
+  "web.admin.requests.event.requestClosed": [
+    {
+      "type": 0,
+      "value": "İstek kapatıldı"
     }
   ],
   "web.admin.requests.event.retried": [
@@ -65340,6 +65508,136 @@
       "value": "Geçmiş yükleniyor…"
     }
   ],
+  "web.admin.requests.options.both": [
+    {
+      "type": 0,
+      "value": "Her ikisi"
+    }
+  ],
+  "web.admin.requests.options.default": [
+    {
+      "type": 0,
+      "value": "Varsayılan · "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "Bir istek için her ayarı kimin değiştirebileceğini seçin. Kilitli ayarlar sunucu ve yönlendirme kurallarına uyar."
+    }
+  ],
+  "web.admin.requests.options.locked": [
+    {
+      "type": 0,
+      "value": "Kilitli"
+    }
+  ],
+  "web.admin.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "Sunucu varsayılanı"
+    }
+  ],
+  "web.admin.requests.options.title": [
+    {
+      "type": 0,
+      "value": "İstek seçenekleri"
+    }
+  ],
+  "web.admin.requests.options.updated": [
+    {
+      "type": 0,
+      "value": "İstek seçenekleri güncellendi"
+    }
+  ],
+  "web.admin.requests.order.accepted": [
+    {
+      "type": 0,
+      "value": "Sağlayıcı bu siparişi kabul etti. Silo eşleşen bir kitaplık dosyasını bekliyor."
+    }
+  ],
+  "web.admin.requests.order.check": [
+    {
+      "type": 0,
+      "value": "Siparişi kontrol et"
+    }
+  ],
+  "web.admin.requests.order.checked": [
+    {
+      "type": 0,
+      "value": "Sipariş kontrol edildi"
+    }
+  ],
+  "web.admin.requests.order.confirm": [
+    {
+      "type": 0,
+      "value": "Sağlayıcıyı kontrol ettim ve bu siparişi kabul etmediğini doğruladım."
+    }
+  ],
+  "web.admin.requests.order.explain": [
+    {
+      "type": 0,
+      "value": "Bu işlem siparişi başarısız olarak işaretler. Yeni bir sipariş göndermez."
+    }
+  ],
+  "web.admin.requests.order.hint": [
+    {
+      "type": 0,
+      "value": "Yeni bir sipariş göndermeden sağlayıcıyı ve kitaplığı kontrol edin."
+    }
+  ],
+  "web.admin.requests.order.reject": [
+    {
+      "type": 0,
+      "value": "Reddedildi olarak işaretle"
+    }
+  ],
+  "web.admin.requests.order.rejection_confirmed": [
+    {
+      "type": 0,
+      "value": "Ret doğrulandı"
+    }
+  ],
+  "web.admin.requests.order.retired": [
+    {
+      "type": 0,
+      "value": "Sipariş kullanımdan kaldırıldı"
+    }
+  ],
+  "web.admin.requests.order.reused": [
+    {
+      "type": 0,
+      "value": "Mevcut kayıt yeniden kullanıldı"
+    }
+  ],
+  "web.admin.requests.order.sending": [
+    {
+      "type": 0,
+      "value": "Sipariş hâlâ gönderiliyor. Biraz sonra tekrar kontrol edin."
+    }
+  ],
+  "web.admin.requests.order.uncertain": [
+    {
+      "type": 0,
+      "value": "Bu siparişi reddedildi olarak işaretlemeden önce doğrudan sunucuyu kontrol edin."
+    }
+  ],
+  "web.admin.requests.order.unconfirmed": [
+    {
+      "type": 0,
+      "value": "İstek doğrulanamadı"
+    }
+  ],
+  "web.admin.requests.order.unconfirmedHint": [
+    {
+      "type": 0,
+      "value": "Silo, sunucunun bu isteği kabul edip etmediğini doğrulayamadı. Yeniden denemeden önce siparişi kontrol edin."
+    }
+  ],
   "web.admin.requests.page.overridesMoved.description": [
     {
       "type": 0,
@@ -65364,6 +65662,18 @@
       "value": "Medya isteklerini onaylayın, reddedin ve takip edin."
     }
   ],
+  "web.admin.requests.page.system.earlierDetail": [
+    {
+      "type": 0,
+      "value": "Bir eklentiye geçmeden önce yapıldı. Hâlâ açık olanlar burada tamamlanır."
+    }
+  ],
+  "web.admin.requests.page.system.earlierTitle": [
+    {
+      "type": 0,
+      "value": "Silo’nun yerleşik istekleri"
+    }
+  ],
   "web.admin.requests.page.title": [
     {
       "type": 0,
@@ -65382,10 +65692,132 @@
       "value": "İstek yönetimi kullanılamıyor"
     }
   ],
+  "web.admin.requests.profiles.all": [
+    {
+      "type": 0,
+      "value": "Tüm uyumlu profiller"
+    }
+  ],
+  "web.admin.requests.profiles.allowed": [
+    {
+      "type": 0,
+      "value": "Kullanılabilir"
+    }
+  ],
+  "web.admin.requests.profiles.alternate": [
+    {
+      "type": 0,
+      "value": "Kullanılabilir profilleri seçmek için sunucunun varsayılan hedefini kullanın."
+    }
+  ],
+  "web.admin.requests.profiles.choose": [
+    {
+      "type": 0,
+      "value": "Varsayılan bir profil seçin."
+    }
+  ],
+  "web.admin.requests.profiles.clear": [
+    {
+      "type": 0,
+      "value": "Kısıtlamayı kaldır"
+    }
+  ],
+  "web.admin.requests.profiles.default": [
+    {
+      "type": 0,
+      "value": "Varsayılan"
+    }
+  ],
+  "web.admin.requests.profiles.defaultLabel": [
+    {
+      "type": 0,
+      "value": "Varsayılan · "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    }
+  ],
+  "web.admin.requests.profiles.hint": [
+    {
+      "type": 0,
+      "value": "Kişilerin hangi profilleri kullanabileceğini ve varsayılan olarak hangisinin uygulanacağını seçin. Listeyi sınırladığınızda yeni profiller gizli kalır."
+    }
+  ],
+  "web.admin.requests.profiles.inherit": [
+    {
+      "type": 0,
+      "value": "Sunucudan devral"
+    }
+  ],
+  "web.admin.requests.profiles.offline": [
+    {
+      "type": 0,
+      "value": "Profiller kullanılamıyor: "
+    },
+    {
+      "type": 1,
+      "value": "destination"
+    }
+  ],
+  "web.admin.requests.profiles.paused": [
+    {
+      "type": 0,
+      "value": "Planlama duraklatıldı. Bu profilleri düzenlemek için planlamayı sürdürün."
+    }
+  ],
+  "web.admin.requests.profiles.selected": [
+    {
+      "type": 0,
+      "value": "Seçili profiller"
+    }
+  ],
+  "web.admin.requests.profiles.stale": [
+    {
+      "type": 0,
+      "value": "Sunucu veya profilleri değişti. Bu listeyi sıfırlayıp profilleri yeniden seçin."
+    }
+  ],
+  "web.admin.requests.profiles.title": [
+    {
+      "type": 0,
+      "value": "Kullanılabilir kalite profilleri"
+    }
+  ],
+  "web.admin.requests.profiles.unavailable": [
+    {
+      "type": 0,
+      "value": "Bu kuralın profilleri kullanılamıyor. Sunucu ayarlarını kontrol edin."
+    }
+  ],
+  "web.admin.requests.queue.adminViews": [
+    {
+      "type": 0,
+      "value": "Yönetici görünümleri"
+    }
+  ],
   "web.admin.requests.queue.allClear": [
     {
       "type": 0,
       "value": "Bekleyen bir şey yok"
+    }
+  ],
+  "web.admin.requests.queue.availableCount": [
+    {
+      "type": 1,
+      "value": "available"
+    },
+    {
+      "type": 0,
+      "value": "/"
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": " mevcut"
     }
   ],
   "web.admin.requests.queue.byRoute": [
@@ -65402,6 +65834,22 @@
     {
       "type": 0,
       "value": "Tüm hesapların isteklerini göster"
+    }
+  ],
+  "web.admin.requests.queue.collapse": [
+    {
+      "type": 0,
+      "value": "Daralt: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.collapseAll": [
+    {
+      "type": 0,
+      "value": "Tümünü daralt"
     }
   ],
   "web.admin.requests.queue.column.actions": [
@@ -65436,6 +65884,22 @@
     {
       "type": 1,
       "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expand": [
+    {
+      "type": 0,
+      "value": "Genişlet: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expandAll": [
+    {
+      "type": 0,
+      "value": "Tümünü genişlet"
     }
   ],
   "web.admin.requests.queue.filterByUser": [
@@ -65522,6 +65986,12 @@
       "value": "Bir sunucuya gönderilmedi"
     }
   ],
+  "web.admin.requests.queue.optional": [
+    {
+      "type": 0,
+      "value": "İsteğe bağlı"
+    }
+  ],
   "web.admin.requests.queue.refresh": [
     {
       "type": 0,
@@ -65536,6 +66006,18 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.admin.requests.queue.requestedVersion": [
+    {
+      "type": 0,
+      "value": "İstenen sürüm"
+    }
+  ],
+  "web.admin.requests.queue.routingRule": [
+    {
+      "type": 0,
+      "value": "Yönlendirme kuralı"
     }
   ],
   "web.admin.requests.queue.searchLabel": [
@@ -66076,6 +66558,12 @@
     {
       "type": 0,
       "value": "themoviedb.org sitesinden herkese açık bir liste yapıştırın. Silo listeyi yaklaşık 12 saatte bir yeniden okur."
+    }
+  ],
+  "web.admin.requests.target.closed": [
+    {
+      "type": 0,
+      "value": "Kapatıldı"
     }
   ],
   "web.admin.requests.target.failed": [
@@ -78096,6 +78584,12 @@
       "value": "Kural ekle"
     }
   ],
+  "web.admin.settings.requests.list.destination": [
+    {
+      "type": 0,
+      "value": "Hedef"
+    }
+  ],
   "web.admin.settings.requests.list.drag": [
     {
       "type": 1,
@@ -78220,6 +78714,16 @@
       "value": "Kural"
     }
   ],
+  "web.admin.settings.requests.list.editRule": [
+    {
+      "type": 0,
+      "value": "Düzenle: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.settings.requests.list.enabled": [
     {
       "type": 1,
@@ -78306,6 +78810,12 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.match": [
+    {
+      "type": 0,
+      "value": "Eşleşme"
     }
   ],
   "web.admin.settings.requests.list.more": [
@@ -78464,6 +78974,18 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedMovies": [
+    {
+      "type": 0,
+      "value": "Eşleşmeyen filmler"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedSeries": [
+    {
+      "type": 0,
+      "value": "Eşleşmeyen diziler"
     }
   ],
   "web.admin.settings.requests.model.accountFallback": [
@@ -79630,6 +80152,164 @@
       "value": "İstek ayarları bu sunucuda kullanılamıyor."
     }
   ],
+  "web.admin.settings.requests.permissions.accept": [
+    {
+      "type": 0,
+      "value": "Önerileri kullan"
+    }
+  ],
+  "web.admin.settings.requests.permissions.acceptFailed": [
+    {
+      "type": 0,
+      "value": "Öneriler kaydedilemedi. Tekrar deneyin."
+    }
+  ],
+  "web.admin.settings.requests.permissions.accepted": [
+    {
+      "type": 0,
+      "value": "Önerilen izinler kaydedildi"
+    }
+  ],
+  "web.admin.settings.requests.permissions.added": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Eklenti "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " izin ayarı ekledi. Siz açana kadar kapalı kalır."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Eklenti "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " izin ayarı ekledi. Siz açana kadar kapalı kalırlar."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.requests.permissions.administrator": [
+    {
+      "type": 0,
+      "value": "Yöneticiler: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.settings.requests.permissions.alwaysApproves": [
+    {
+      "type": 0,
+      "value": "Yöneticiler istekleri her zaman onaylayabilir."
+    }
+  ],
+  "web.admin.settings.requests.permissions.description": [
+    {
+      "type": 0,
+      "value": "Herkes için varsayılanlar. Erişim grupları ve hesaplar kendi ayarlarını belirleyebilir."
+    }
+  ],
+  "web.admin.settings.requests.permissions.label": [
+    {
+      "type": 0,
+      "value": "İzinler"
+    }
+  ],
+  "web.admin.settings.requests.permissions.levelWithLimit": [
+    {
+      "type": 1,
+      "value": "level"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
+  "web.admin.settings.requests.permissions.loadFailed": [
+    {
+      "type": 0,
+      "value": "İstek izinleri yüklenemedi."
+    }
+  ],
+  "web.admin.settings.requests.permissions.loading": [
+    {
+      "type": 0,
+      "value": "İstek izinleri yükleniyor…"
+    }
+  ],
+  "web.admin.settings.requests.permissions.saveFailed": [
+    {
+      "type": 0,
+      "value": "İstek izinleri kaydedilemedi. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestedBody": [
+    {
+      "type": 0,
+      "value": "Siz ayarlayana kadar bu izinler yöneticiler dışında herkes için kapalıdır."
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestedTitle": [
+    {
+      "type": 0,
+      "value": "Eklentinin önerileriyle başlansın mı?"
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestion": [
+    {
+      "type": 1,
+      "value": "permission"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "media"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "level"
+    }
+  ],
   "web.admin.settings.requests.presets.adding": [
     {
       "type": 0,
@@ -80232,6 +80912,12 @@
     {
       "type": 0,
       "value": "Filmler"
+    }
+  ],
+  "web.admin.settings.requests.routing.priorityHint": [
+    {
+      "type": 0,
+      "value": "Her sürümü ilk eşleşen kural işler. Değişiklikler otomatik olarak kaydedilir."
     }
   ],
   "web.admin.settings.requests.routing.series": [
@@ -80953,7 +81639,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "Sonarr, Radarr veya başka bir istek sunucusunu bağlamak için önce "
+      "value": "Bir istek sunucusu bağlamak için "
     },
     {
       "type": 8,
@@ -80967,7 +81653,7 @@
     },
     {
       "type": 0,
-      "value": " sayfasından bir eklenti yükleyin."
+      "value": " sayfasından bir istek eklentisi yükleyin."
     }
   ],
   "web.admin.settings.requests.servers.routeUsage": [
@@ -81128,6 +81814,170 @@
     {
       "type": 0,
       "value": "Kaydediliyor…"
+    }
+  ],
+  "web.admin.settings.requests.system.builtIn": [
+    {
+      "type": 0,
+      "value": "Silo (yerleşik)"
+    }
+  ],
+  "web.admin.settings.requests.system.choice": [
+    {
+      "type": 0,
+      "value": "İstekleri yürüten sistem"
+    }
+  ],
+  "web.admin.settings.requests.system.choiceDescription": [
+    {
+      "type": 0,
+      "value": "Kişilerin neler isteyebileceğine ve isteklerin nereye gideceğine bir eklenti karar verir. Sınırlar ve onay Silo’da kalır."
+    }
+  ],
+  "web.admin.settings.requests.system.confirm": [
+    {
+      "type": 0,
+      "value": "Geçiş yap"
+    }
+  ],
+  "web.admin.settings.requests.system.confirmNew": [
+    {
+      "type": 0,
+      "value": "Yeni istekleri "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " işleyecek."
+    }
+  ],
+  "web.admin.settings.requests.system.confirmStayBuiltIn": [
+    {
+      "type": 0,
+      "value": "Mevcut istekler Silo’nun yerleşik sisteminde kalır. Hâlâ açık olanlar orada tamamlanır."
+    }
+  ],
+  "web.admin.settings.requests.system.confirmStayPlugin": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ile yapılan istekler bu eklentide kalır. Geri geçene kadar gizlenir ve bekletilir."
+    }
+  ],
+  "web.admin.settings.requests.system.confirmTitle": [
+    {
+      "type": 0,
+      "value": "İstekler "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ile yürütülsün mü?"
+    }
+  ],
+  "web.admin.settings.requests.system.conflict": [
+    {
+      "type": 0,
+      "value": "Bunu başka biri değiştirdi. Ayarları kontrol edip tekrar deneyin."
+    }
+  ],
+  "web.admin.settings.requests.system.label": [
+    {
+      "type": 0,
+      "value": "İstek sistemi"
+    }
+  ],
+  "web.admin.settings.requests.system.missing": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " (yüklü değil veya kapalı)"
+    }
+  ],
+  "web.admin.settings.requests.system.notReady": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " henüz istek alamıyor. "
+    },
+    {
+      "type": 1,
+      "value": "problem"
+    }
+  ],
+  "web.admin.settings.requests.system.notReadyNoReason": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " henüz istek alamıyor."
+    }
+  ],
+  "web.admin.settings.requests.system.openSettings": [
+    {
+      "type": 0,
+      "value": "Eklenti ayarları"
+    }
+  ],
+  "web.admin.settings.requests.system.saveFailed": [
+    {
+      "type": 0,
+      "value": "İstek sistemi değiştirilemedi. Tekrar deneyin."
+    }
+  ],
+  "web.admin.settings.requests.system.saved": [
+    {
+      "type": 0,
+      "value": "İstek sistemi değiştirildi"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmail": [
+    {
+      "type": 0,
+      "value": "İstek gönderenlerin e-posta adreslerini paylaş"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailDescription": [
+    {
+      "type": 0,
+      "value": "Kişileri başka bir hizmetteki hesaplarla eşleştirmek için istek gönderen herkesin hesap e-posta adresini "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " eklentisine gönderir."
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailFailed": [
+    {
+      "type": 0,
+      "value": "E-posta paylaşımı değiştirilemedi. Tekrar deneyin."
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailSaved": [
+    {
+      "type": 0,
+      "value": "E-posta paylaşımı güncellendi"
     }
   ],
   "web.admin.settings.requests.warnings.animeOrder": [
@@ -82859,7 +83709,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "Onay, istek sınırları, Sonarr ve Radarr sunucuları ve istek yönlendirme."
+      "value": "Onay, istek sınırları, sunucular ve yönlendirme."
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -92346,6 +93196,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.users.detail.access.requests.permissions": [
+    {
+      "type": 0,
+      "value": "İstek izinleri"
     }
   ],
   "web.admin.users.detail.access.requests.reload": [
@@ -117911,6 +118767,12 @@
       "value": "Sorun bildir"
     }
   ],
+  "web.detail.actions.request": [
+    {
+      "type": 0,
+      "value": "İste"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -143051,6 +143913,160 @@
       "value": "Bu profilin gönderdiği istekler, sonraki adıma göre gruplandı."
     }
   ],
+  "web.requests.options.approver": [
+    {
+      "type": 0,
+      "value": "Onaylayan"
+    }
+  ],
+  "web.requests.options.changed": [
+    {
+      "type": 0,
+      "value": "Kullanılabilir ayarlar değişti. Devam etmeden önce yeniden seçin."
+    }
+  ],
+  "web.requests.options.choose": [
+    {
+      "type": 0,
+      "value": "Bir seçenek belirleyin"
+    }
+  ],
+  "web.requests.options.edit": [
+    {
+      "type": 0,
+      "value": "Seçenekleri düzenle"
+    }
+  ],
+  "web.requests.options.editFor": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " için seçenekleri düzenle"
+    }
+  ],
+  "web.requests.options.editTitle": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " için seçenekleri düzenle"
+    }
+  ],
+  "web.requests.options.failure": [
+    {
+      "type": 0,
+      "value": "İstek seçenekleri yüklenemedi. Tekrar deneyin."
+    }
+  ],
+  "web.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "Bu ayarlar yalnızca bu istek için geçerlidir."
+    }
+  ],
+  "web.requests.options.none": [
+    {
+      "type": 0,
+      "value": "Bu istek için değiştirebileceğiniz bir ayar yok."
+    }
+  ],
+  "web.requests.options.qualityProfile": [
+    {
+      "type": 0,
+      "value": "Kalite profili"
+    }
+  ],
+  "web.requests.options.removed": [
+    {
+      "type": 0,
+      "value": "Bu ayarlar artık kullanılamıyor. Bu iletişim kutusunu kapatıp isteği yeniden inceleyin."
+    }
+  ],
+  "web.requests.options.request": [
+    {
+      "type": 0,
+      "value": "İste: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.requester": [
+    {
+      "type": 0,
+      "value": "İsteyen"
+    }
+  ],
+  "web.requests.options.review": [
+    {
+      "type": 0,
+      "value": "İncele: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.reviewChanges": [
+    {
+      "type": 0,
+      "value": "Bu istek değişti. Onaylamadan önce en güncel ayarları inceleyin."
+    }
+  ],
+  "web.requests.options.reviewDefaults": [
+    {
+      "type": 0,
+      "value": "Kaydedilen bazı ayarlar artık kullanılamıyor. Onaylamadan önce mevcut seçenekleri inceleyin. Kilitli ayarlar yapılandırılmış varsayılanları kullanacak."
+    }
+  ],
+  "web.requests.options.reviewHint": [
+    {
+      "type": 0,
+      "value": "Onaylamadan önce istenen ayarları inceleyin."
+    }
+  ],
+  "web.requests.options.saveFailed": [
+    {
+      "type": 0,
+      "value": "Bu istek güncellenemedi."
+    }
+  ],
+  "web.requests.options.saved": [
+    {
+      "type": 0,
+      "value": "İstek seçenekleri kaydedildi."
+    }
+  ],
+  "web.requests.options.selectedByRequester": [
+    {
+      "type": 0,
+      "value": "İsteyen kişi tarafından seçildi"
+    }
+  ],
+  "web.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "Sunucu varsayılanı"
+    }
+  ],
+  "web.requests.options.setByAdmin": [
+    {
+      "type": 0,
+      "value": "Yöneticiniz tarafından ayarlandı"
+    }
+  ],
+  "web.requests.options.waiting": [
+    {
+      "type": 0,
+      "value": "Onaylayabilmeniz için isteyen kişinin İsteklerim ekranında yeni ayarlar seçmesi gerekiyor."
+    }
+  ],
   "web.requests.pageTitle": [
     {
       "type": 1,
@@ -143059,6 +144075,180 @@
     {
       "type": 0,
       "value": " - İstekler"
+    }
+  ],
+  "web.requests.permissions.access": [
+    {
+      "type": 0,
+      "value": "Erişim"
+    }
+  ],
+  "web.requests.permissions.customLimit": [
+    {
+      "type": 8,
+      "value": "window",
+      "children": []
+    },
+    {
+      "type": 8,
+      "value": "unit",
+      "children": [
+        {
+          "type": 0,
+          "value": "günde"
+        }
+      ]
+    },
+    {
+      "type": 8,
+      "value": "max",
+      "children": []
+    },
+    {
+      "type": 8,
+      "value": "unit",
+      "children": [
+        {
+          "type": 0,
+          "value": "istek"
+        }
+      ]
+    }
+  ],
+  "web.requests.permissions.days": [
+    {
+      "type": 0,
+      "value": "Sınır süresindeki gün sayısı"
+    }
+  ],
+  "web.requests.permissions.errorMaxRequests": [
+    {
+      "type": 0,
+      "value": "İstek sayısı için 0 veya daha büyük bir tam sayı girin."
+    }
+  ],
+  "web.requests.permissions.errorWindowDays": [
+    {
+      "type": 0,
+      "value": "1 ile "
+    },
+    {
+      "type": 1,
+      "value": "days"
+    },
+    {
+      "type": 0,
+      "value": " gün arasında bir değer girin."
+    }
+  ],
+  "web.requests.permissions.household.conflict": [
+    {
+      "type": 0,
+      "value": "Bu izinleri başka biri değiştirdi. En güncel hâlini görmek için yeniden yükleyin, ardından tekrar deneyin."
+    }
+  ],
+  "web.requests.permissions.household.heading": [
+    {
+      "type": 0,
+      "value": "İstek izinleri"
+    }
+  ],
+  "web.requests.permissions.household.inherit": [
+    {
+      "type": 0,
+      "value": "Hesabınızla aynı"
+    }
+  ],
+  "web.requests.permissions.household.intro": [
+    {
+      "type": 0,
+      "value": "Bu izinleri bu profil için daha kısıtlı hâle getirebilirsiniz. Profil hiçbir zaman hesabınızın izin verdiğinden fazlasını alamaz."
+    }
+  ],
+  "web.requests.permissions.household.loadFailed": [
+    {
+      "type": 0,
+      "value": "İstek izinleri yüklenemedi."
+    }
+  ],
+  "web.requests.permissions.household.loading": [
+    {
+      "type": 0,
+      "value": "İstek izinleri yükleniyor…"
+    }
+  ],
+  "web.requests.permissions.household.reload": [
+    {
+      "type": 0,
+      "value": "Yeniden yükle"
+    }
+  ],
+  "web.requests.permissions.household.saveFailed": [
+    {
+      "type": 0,
+      "value": "İstek izinleri kaydedilemedi. Tekrar deneyin."
+    }
+  ],
+  "web.requests.permissions.levelAllowed": [
+    {
+      "type": 0,
+      "value": "İzin verildi"
+    }
+  ],
+  "web.requests.permissions.levelApproval": [
+    {
+      "type": 0,
+      "value": "Onay gerekiyor"
+    }
+  ],
+  "web.requests.permissions.levelOff": [
+    {
+      "type": 0,
+      "value": "Kapalı"
+    }
+  ],
+  "web.requests.permissions.limit": [
+    {
+      "type": 0,
+      "value": "Sınır"
+    }
+  ],
+  "web.requests.permissions.limitCustom": [
+    {
+      "type": 0,
+      "value": "Özel sınır"
+    }
+  ],
+  "web.requests.permissions.limitNone": [
+    {
+      "type": 0,
+      "value": "Sınır yok"
+    }
+  ],
+  "web.requests.permissions.max": [
+    {
+      "type": 0,
+      "value": "İzin verilen istek sayısı"
+    }
+  ],
+  "web.requests.permissions.new": [
+    {
+      "type": 0,
+      "value": "Yeni"
+    }
+  ],
+  "web.requests.permissions.rowLabel": [
+    {
+      "type": 1,
+      "value": "permission"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "media"
     }
   ],
   "web.requests.remove.action": [
@@ -143285,6 +144475,30 @@
     {
       "type": 0,
       "value": "Yaklaşan sezonlar"
+    }
+  ],
+  "web.requests.selections.add": [
+    {
+      "type": 0,
+      "value": "Başka bir sürüm iste"
+    }
+  ],
+  "web.requests.selections.automatic": [
+    {
+      "type": 0,
+      "value": "Otomatik"
+    }
+  ],
+  "web.requests.selections.view": [
+    {
+      "type": 0,
+      "value": "İstekleri görüntüle"
+    }
+  ],
+  "web.requests.selections.yours": [
+    {
+      "type": 0,
+      "value": "İsteğiniz"
     }
   ],
   "web.requests.status.active": [
@@ -143519,6 +144733,322 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.requests.system.action.approve": [
+    {
+      "type": 0,
+      "value": "Onayla"
+    }
+  ],
+  "web.requests.system.action.decline": [
+    {
+      "type": 0,
+      "value": "Reddet"
+    }
+  ],
+  "web.requests.system.actionFailed": [
+    {
+      "type": 0,
+      "value": "İşlem gerçekleştirilemedi. Tekrar deneyin."
+    }
+  ],
+  "web.requests.system.actionFor": [
+    {
+      "type": 1,
+      "value": "action"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.system.allEmpty": [
+    {
+      "type": 0,
+      "value": "Henüz istek yok."
+    }
+  ],
+  "web.requests.system.allIntro": [
+    {
+      "type": 0,
+      "value": "Bu sunucudaki tüm istekler, en yeniden eskiye."
+    }
+  ],
+  "web.requests.system.another": [
+    {
+      "type": 0,
+      "value": "Başka bir istek gönder"
+    }
+  ],
+  "web.requests.system.cannotFinish": [
+    {
+      "type": 0,
+      "value": "Bu istek, Silo’nun bu sürümünün henüz desteklemediği bir seçenek gerektirdiğinden buradan gönderilemez."
+    }
+  ],
+  "web.requests.system.choose": [
+    {
+      "type": 0,
+      "value": "Seçin…"
+    }
+  ],
+  "web.requests.system.chooseError": [
+    {
+      "type": 0,
+      "value": "Bir seçenek belirleyin."
+    }
+  ],
+  "web.requests.system.earlier": [
+    {
+      "type": 0,
+      "value": "Önceki istekler"
+    }
+  ],
+  "web.requests.system.earlierFailed": [
+    {
+      "type": 0,
+      "value": "Önceki istekler kontrol edilemedi."
+    }
+  ],
+  "web.requests.system.earlierIntro": [
+    {
+      "type": 0,
+      "value": "Bu sunucu istekleri işleme biçimini değiştirmeden önce yapıldı. Hâlâ açık olanlar eskisi gibi tamamlanır."
+    }
+  ],
+  "web.requests.system.enterError": [
+    {
+      "type": 0,
+      "value": "Bu alanı doldurun."
+    }
+  ],
+  "web.requests.system.formOutdated": [
+    {
+      "type": 0,
+      "value": "Bu form güncellendi. Seçimlerinizi kontrol edip tekrar deneyin."
+    }
+  ],
+  "web.requests.system.loadMoreFailed": [
+    {
+      "type": 0,
+      "value": "Daha fazla istek yüklenemedi."
+    }
+  ],
+  "web.requests.system.loading": [
+    {
+      "type": 0,
+      "value": "İstekler yükleniyor…"
+    }
+  ],
+  "web.requests.system.noOptions": [
+    {
+      "type": 0,
+      "value": "Kullanabileceğiniz bir seçenek yok."
+    }
+  ],
+  "web.requests.system.notReady": [
+    {
+      "type": 0,
+      "value": "İstekler şu anda kullanılamıyor"
+    }
+  ],
+  "web.requests.system.offline": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " şu anda kullanılamıyor. İstekleri görüntüleyebilirsiniz ancak yeni istek gönderemez veya istekleri değiştiremezsiniz."
+    }
+  ],
+  "web.requests.system.offlineUnnamed": [
+    {
+      "type": 0,
+      "value": "İstek sistemi şu anda kullanılamıyor. İstekleri görüntüleyebilirsiniz ancak yeni istek gönderemez veya istekleri değiştiremezsiniz."
+    }
+  ],
+  "web.requests.system.phase.approval": [
+    {
+      "type": 0,
+      "value": "Onay bekliyor"
+    }
+  ],
+  "web.requests.system.phase.attention": [
+    {
+      "type": 0,
+      "value": "Müdahale gerekiyor"
+    }
+  ],
+  "web.requests.system.phase.done": [
+    {
+      "type": 0,
+      "value": "Kullanılabilir"
+    }
+  ],
+  "web.requests.system.phase.ended": [
+    {
+      "type": 0,
+      "value": "Sona erdi"
+    }
+  ],
+  "web.requests.system.phase.removed": [
+    {
+      "type": 0,
+      "value": "Kaldırıldı"
+    }
+  ],
+  "web.requests.system.phase.waiting": [
+    {
+      "type": 0,
+      "value": "Bekliyor"
+    }
+  ],
+  "web.requests.system.phase.working": [
+    {
+      "type": 0,
+      "value": "İşleniyor"
+    }
+  ],
+  "web.requests.system.queue": [
+    {
+      "type": 0,
+      "value": "Kuyruk"
+    }
+  ],
+  "web.requests.system.queueEmpty": [
+    {
+      "type": 0,
+      "value": "Onay bekleyen bir şey yok."
+    }
+  ],
+  "web.requests.system.queueFailed": [
+    {
+      "type": 0,
+      "value": "İstekler yüklenemedi."
+    }
+  ],
+  "web.requests.system.queueIntro": [
+    {
+      "type": 0,
+      "value": "Onayınızı bekleyen istekler, en yeniden eskiye."
+    }
+  ],
+  "web.requests.system.recordChanged": [
+    {
+      "type": 0,
+      "value": "Bu istek değişti. İnceleyip tekrar deneyin."
+    }
+  ],
+  "web.requests.system.requestedBy": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " tarafından istendi"
+    }
+  ],
+  "web.requests.system.required": [
+    {
+      "type": 0,
+      "value": "Zorunlu"
+    }
+  ],
+  "web.requests.system.show": [
+    {
+      "type": 0,
+      "value": "Gösterilecek istekler"
+    }
+  ],
+  "web.requests.system.unconfirmed": [
+    {
+      "type": 0,
+      "value": "İşlemin gerçekleştiği doğrulanamadı. Tekrar deneyin. İki kez gönderilmeyecek."
+    }
+  ],
+  "web.requests.system.updated": [
+    {
+      "type": 0,
+      "value": "İstek güncellendi"
+    }
+  ],
+  "web.requests.system.updatingForm": [
+    {
+      "type": 0,
+      "value": "Form güncelleniyor…"
+    }
+  ],
+  "web.requests.system.viewAll": [
+    {
+      "type": 0,
+      "value": "Tüm istekler"
+    }
+  ],
+  "web.requests.system.viewWaiting": [
+    {
+      "type": 0,
+      "value": "Onay bekleyenler"
+    }
+  ],
+  "web.requests.system.waitingCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " istek onay bekliyor"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " istek onay bekliyor"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.requests.system.yoursIntro": [
+    {
+      "type": 0,
+      "value": "Hesabınızdan yapılan istekler, en yeniden eskiye."
+    }
+  ],
+  "web.requests.system.yoursIntroProfile": [
+    {
+      "type": 0,
+      "value": "Bu profilden yapılan istekler, en yeniden eskiye."
+    }
+  ],
   "web.requests.title": [
     {
       "type": 0,
@@ -143673,6 +145203,202 @@
     {
       "type": 0,
       "value": "İstek önerileri"
+    }
+  ],
+  "web.requests.versions.access": [
+    {
+      "type": 0,
+      "value": "İsteklere izin ver"
+    }
+  ],
+  "web.requests.versions.allow": [
+    {
+      "type": 0,
+      "value": "İzin ver"
+    }
+  ],
+  "web.requests.versions.approval": [
+    {
+      "type": 0,
+      "value": "Bu istek yönetici onayı gerektiriyor."
+    }
+  ],
+  "web.requests.versions.approvalMode": [
+    {
+      "type": 0,
+      "value": "Onay"
+    }
+  ],
+  "web.requests.versions.approveBoth": [
+    {
+      "type": 0,
+      "value": "Her iki kopya da yönetici onayını bekleyecek."
+    }
+  ],
+  "web.requests.versions.auto": [
+    {
+      "type": 0,
+      "value": "Otomatik"
+    }
+  ],
+  "web.requests.versions.automatic": [
+    {
+      "type": 0,
+      "value": "Genellikle otomatik olarak onaylanır."
+    }
+  ],
+  "web.requests.versions.block": [
+    {
+      "type": 0,
+      "value": "Engelle"
+    }
+  ],
+  "web.requests.versions.both": [
+    {
+      "type": 0,
+      "value": "Standart + 4K"
+    }
+  ],
+  "web.requests.versions.changed": [
+    {
+      "type": 0,
+      "value": "Kullanılabilir sürümler veya ayarlar değişti. Devam etmek için yeniden seçin."
+    }
+  ],
+  "web.requests.versions.choose": [
+    {
+      "type": 0,
+      "value": "Bir sürüm seçin"
+    }
+  ],
+  "web.requests.versions.chooseSeasons": [
+    {
+      "type": 0,
+      "value": "Sezonları seç"
+    }
+  ],
+  "web.requests.versions.copies": [
+    {
+      "type": 0,
+      "value": "İki ayrı kopya"
+    }
+  ],
+  "web.requests.versions.included": [
+    {
+      "type": 0,
+      "value": "Sunucunuzun ayrıca eklediği sürümler · "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
+  "web.requests.versions.inherit": [
+    {
+      "type": 0,
+      "value": "Devral"
+    }
+  ],
+  "web.requests.versions.inheritHelp": [
+    {
+      "type": 0,
+      "value": "“Devral”, grup veya sunucu ayarını kullanır. Bir sürüm için açıkça “Otomatik” seçeneğini seçmediğiniz sürece buradaki manuel onay geçerli olmaya devam eder. Oynatma değişmez."
+    }
+  ],
+  "web.requests.versions.manual": [
+    {
+      "type": 0,
+      "value": "Gerekli"
+    }
+  ],
+  "web.requests.versions.off": [
+    {
+      "type": 0,
+      "value": "Varsayılan olarak kapalı"
+    }
+  ],
+  "web.requests.versions.onDemand": [
+    {
+      "type": 0,
+      "value": "Yalnızca seçildiğinde"
+    }
+  ],
+  "web.requests.versions.policyHelp": [
+    {
+      "type": 0,
+      "value": "Kitaplığınızda zaten bulunan içeriklerin eksik kopyaları da dahil olmak üzere her sürüm için erişimi ve onayı ayarlayın. Hangi sürümlerin görüneceğini yönlendirme belirler. Oynatma sınırları aynı kalır."
+    }
+  ],
+  "web.requests.versions.profile": [
+    {
+      "type": 0,
+      "value": "Sunucunun standart profilini kullan"
+    }
+  ],
+  "web.requests.versions.removed": [
+    {
+      "type": 0,
+      "value": "Sürüm seçimi artık kullanılamıyor. Bu iletişim kutusunu kapatıp isteği yeniden inceleyin."
+    }
+  ],
+  "web.requests.versions.requestBoth": [
+    {
+      "type": 0,
+      "value": "Her iki sürümü iste"
+    }
+  ],
+  "web.requests.versions.requestStandard": [
+    {
+      "type": 0,
+      "value": "Standart sürümü iste"
+    }
+  ],
+  "web.requests.versions.requestUHD": [
+    {
+      "type": 0,
+      "value": "4K sürümü iste"
+    }
+  ],
+  "web.requests.versions.requested": [
+    {
+      "type": 0,
+      "value": "İstenen sürüm"
+    }
+  ],
+  "web.requests.versions.standard": [
+    {
+      "type": 0,
+      "value": "Standart"
+    }
+  ],
+  "web.requests.versions.title": [
+    {
+      "type": 0,
+      "value": "İstek sürümleri"
+    }
+  ],
+  "web.requests.versions.uhd": [
+    {
+      "type": 0,
+      "value": "4K"
+    }
+  ],
+  "web.requests.versions.ultra": [
+    {
+      "type": 0,
+      "value": "Tek bir Ultra HD kopya"
+    }
+  ],
+  "web.requests.versions.unavailable": [
+    {
+      "type": 0,
+      "value": "Olağan istek kullanılamıyor. Devam etmek için bir sürüm seçin."
+    }
+  ],
+  "web.requests.versions.usual": [
+    {
+      "type": 0,
+      "value": "Olağan kurallar"
     }
   ],
   "web.search.boxSets": [

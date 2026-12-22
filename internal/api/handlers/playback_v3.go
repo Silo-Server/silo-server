@@ -1020,7 +1020,7 @@ func (h *PlaybackHandler) warmPlaybackCapabilitiesV3(ctx context.Context) {
 	// Keep ordinary SDR playback warm independently of the tone-map probe: its
 	// smoke graph has different filters and may already be satisfied by cache.
 	cfg := h.playbackConfig()
-	if err := playback.WarmHardwareEncoder(ctx, cfg.FFmpegPath, cfg.HWAccel, cfg.HWDevice); err != nil {
+	if err := playback.WarmHardwareEncoder(ctx, cfg.FFmpegPath, cfg.HWAccel, cfg.HWDevice, cfg.TranscodePreset); err != nil {
 		slog.DebugContext(ctx, "protocol v3 hardware encoder warmup failed", "component", "api", "error", err)
 	}
 	var targets []v3NodeCapabilityKey
@@ -2147,11 +2147,12 @@ func (h *PlaybackHandler) planStartPassV3(r *http.Request, keys keyPassV3, req p
 	}
 	pass.learnedLimit = learnedLimit
 	pass.planning = planningV3{plannerRequestedFile: requestedFile, settings: settings}
-	// When admission would refuse audio conversion, try the server's
-	// preference on each candidate before discarding it. Otherwise only
-	// the winning version needs its audio refined.
+	// When admission would refuse audio conversion, or the requested version
+	// is out of reach and was never refined, try the server's preference on
+	// each candidate before discarding it. Otherwise only the winning version
+	// needs its audio refined.
 	refineAudio := serverAudio && settingsErr == nil
-	if refineAudio && settings.ViewerAudioTranscodeDisabled {
+	if refineAudio && (settings.ViewerAudioTranscodeDisabled || sourceOutOfReachV3(r.Context(), effectiveFile)) {
 		pass.planning.preferredAudio = &preferredAudio
 	}
 	bufferedBase := effectiveFile
@@ -2192,12 +2193,17 @@ func (h *PlaybackHandler) alternateStartAudioV3(ctx context.Context, p planningV
 // reason another version can avoid and the request allows other versions, the
 // first authorized version of alternateBase that plans replaces it, with the
 // warnings that choice adds. A refusal that stands is planned once more as
-// though the item had no lower version.
+// though the item had no lower version. An effectiveFile that is out of reach
+// counts as refused and is never planned.
 func (h *PlaybackHandler) planStartV3(r *http.Request, p planningV3, req playback.StartRequestV3, alternateBase, effectiveFile *models.MediaFile, audioIndex int) (alternateCandidateV3, []playback.DegradationWarningV3) {
 	ctx := r.Context()
 	requestedFile := p.plannerRequestedFile
 	input := h.plannerInputV3(ctx, p, req, effectiveFile, audioIndex)
-	result, toneMapCapabilityErr := h.planPlaybackWithCapabilitiesV3(ctx, input)
+	outOfReach := sourceOutOfReachV3(ctx, effectiveFile)
+	result, toneMapCapabilityErr := outOfReachResultV3(), error(nil)
+	if !outOfReach {
+		result, toneMapCapabilityErr = h.planPlaybackWithCapabilitiesV3(ctx, input)
+	}
 	planned := alternateCandidateV3{file: effectiveFile, request: req, audioIndex: audioIndex, result: result, toneMapErr: toneMapCapabilityErr}
 	var warnings []playback.DegradationWarningV3
 	if req.AllowsAlternateVersions() && result.AnotherVersionMayPlay() {
@@ -2224,7 +2230,7 @@ func (h *PlaybackHandler) planStartV3(r *http.Request, p planningV3, req playbac
 			warnings = append(warnings, playback.SubtitleTrackUnavailableWarningV3())
 		}
 	}
-	if planned.result.Terminal != nil {
+	if planned.result.Terminal != nil && !outOfReach {
 		if fallback := h.planWithoutLowerVersionV3(ctx, input); fallback != nil {
 			return *fallback, nil
 		}
@@ -2378,7 +2384,7 @@ func (h *PlaybackHandler) planWithoutLowerVersionV3(ctx context.Context, input p
 // finds the proxy gone (see planUnderKeysV3), it runs the start once more under
 // no connection key.
 func (h *PlaybackHandler) startPlaybackWithRetryV3(r *http.Request, body []byte) (playback.DecisionResponseV3, error) {
-	ctx, retry := withKeyRetryV3(r.Context())
+	ctx, retry := withKeyRetryV3(withSourceReachV3(r.Context()))
 	response, err := h.startPlaybackApplicationV3(r.WithContext(ctx), body)
 	if !errors.Is(err, errPinnedRouteLostV3) {
 		return response, err
@@ -2531,14 +2537,14 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	}
 	timings.mark("audio_preference")
 	timings.mark("planner_settings")
-	if preflightErr != nil {
+	if preflightErr != nil && !h.canStartAnotherVersionV3(r, req, requestedFile, preflightErr) {
 		return playback.DecisionResponseV3{}, playbackPreflightOperationError(preflightErr)
 	}
 	timings.mark("file_preflight")
 	// preferredAudio is that choice before the refinement, which a later
 	// switch to another version refines again on that version.
 	preferredAudio := audioIndex
-	if serverAudio && settingsErr == nil {
+	if serverAudio && settingsErr == nil && preflightErr == nil {
 		audioIndex = h.playableStartAudioV3(r.Context(), req, requestedFile, requestedFile, audioIndex, settings)
 		timings.mark("audio_capabilities")
 	}
@@ -2588,6 +2594,10 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	warnings = append(warnings, pass.warnings...)
 	timings.mark("planning")
 	result := pass.result
+	if result.Terminal != nil && preflightErr != nil && sourceOutOfReachV3(r.Context(), effectiveFile) {
+		// No other version plays either.
+		return playback.DecisionResponseV3{}, playbackPreflightOperationError(preflightErr)
+	}
 	refusalSubject := startRefusalSubjectV3{client: clientInfo, mediaItemID: playbackProgressTarget(effectiveFile), settingsDependent: result.SettingsDependentRefusal}
 	if result.Terminal != nil {
 		slog.InfoContext(r.Context(), "playback plan decided", append([]any{
@@ -4754,10 +4764,14 @@ func (h *PlaybackHandler) softwareToneMapRetryOptsV3(ctx context.Context, opts p
 }
 
 type localTransportStartupFailureV3 struct {
-	cause         error
-	failedToStart bool
-	wasRunning    bool
-	failedDevice  string
+	// A second GPU must not re-enable a compositor which just failed.
+	cpuSubtitleRetry *playback.TranscodeOpts
+	decodeRetry      *playback.AutoTranscodePipeline
+	deadline         time.Time
+	cause            error
+	failedToStart    bool
+	wasRunning       bool
+	failedDevice     string
 }
 
 // startReadyLocalPlaybackTransportV3 returns only after the first manifest is
@@ -4781,7 +4795,8 @@ func (h *PlaybackHandler) startReadyLocalPlaybackTransportV3(ctx context.Context
 		)
 		return nil, &localTransportStartupFailureV3{cause: err, failedToStart: true}
 	}
-	if _, err := ts.WaitForManifestContext(ctx, playback.ManifestStartupTimeout); err != nil {
+	manifestDeadline := spawnFinishedAt.Add(playback.ManifestStartupTimeout)
+	if _, err := ts.WaitForGenerationManifestContext(ctx, time.Until(manifestDeadline)); err != nil {
 		slog.InfoContext(ctx, "playback transport startup timing",
 			logComponentKey, playbackLogValueV3,
 			requestIDLogKeyV3, chimw.GetReqID(ctx),
@@ -4794,12 +4809,31 @@ func (h *PlaybackHandler) startReadyLocalPlaybackTransportV3(ctx context.Context
 			"outcome", "readiness_failed",
 		)
 		failure := &localTransportStartupFailureV3{
+			decodeRetry:  ts.DecodeRetryPipeline(opts, err),
+			deadline:     manifestDeadline,
 			cause:        err,
 			wasRunning:   ts.IsRunning(),
 			failedDevice: ts.Opts().HWDevice,
 		}
 		_ = ts.Close()
-		return nil, failure
+		// Retry only the failed subtitle stage before replacing the HDR
+		// executor. This applies on the original device and on a second GPU.
+		if failure.wasRunning || ctx.Err() != nil || opts.ToneMapMode != tonemap.ModeHardware ||
+			!errors.Is(err, playback.ErrGPUCompositeFailed) {
+			return nil, failure
+		}
+		retry := failure.decodeRetry
+		deadline, ok := retry.ResumeHardwareStage(manifestDeadline, failure.failedDevice)
+		if !ok {
+			return nil, failure
+		}
+		ready, failed := h.startReadyAutoLocalPlaybackTransportV3(ctx, retry, deadline)
+		if failed != nil {
+			next := retry.Current()
+			next.HWDevice = opts.HWDevice
+			failed.cpuSubtitleRetry = &next
+		}
+		return ready, failed
 	}
 	slog.InfoContext(ctx, "playback transport startup timing",
 		logComponentKey, playbackLogValueV3,
@@ -4817,21 +4851,26 @@ func (h *PlaybackHandler) startReadyLocalPlaybackTransportV3(ctx context.Context
 
 // newAutoTranscodePipelineV3 prepares the hw_accel=auto fallback order for a
 // local start. The pipeline is disabled for every other request.
-func (h *PlaybackHandler) newAutoTranscodePipelineV3(ctx context.Context, opts playback.TranscodeOpts) *playback.AutoTranscodePipeline {
+func (h *PlaybackHandler) newAutoTranscodePipelineV3(ctx context.Context, opts playback.TranscodeOpts, freshSource bool) *playback.AutoTranscodePipeline {
 	if h.autoTranscodePipelineV3 != nil {
 		return h.autoTranscodePipelineV3(ctx, opts)
+	}
+	if freshSource {
+		return playback.NewCatalogAutoTranscodePipeline(ctx, opts)
 	}
 	return playback.NewAutoTranscodePipeline(ctx, opts)
 }
 
-// startReadyAutoLocalPlaybackTransportV3 walks an enabled hw_accel=auto
-// pipeline until one path produces its first manifest. Failed attempts are
+// startReadyAutoLocalPlaybackTransportV3 runs the startup pipeline until
+// one path produces its first manifest. A frozen hardware tone map can
+// only retry its renderer on the selected GPU. Failed attempts are
 // closed by the pipeline loop, so the failure carries the same cleanup
 // guarantee as startReadyLocalPlaybackTransportV3.
-func (h *PlaybackHandler) startReadyAutoLocalPlaybackTransportV3(ctx context.Context, pipeline *playback.AutoTranscodePipeline) (*playback.TranscodeSession, *localTransportStartupFailureV3) {
+func (h *PlaybackHandler) startReadyAutoLocalPlaybackTransportV3(ctx context.Context, pipeline *playback.AutoTranscodePipeline, stageDeadline time.Time) (*playback.TranscodeSession, *localTransportStartupFailureV3) {
 	startedAt := time.Now()
 	attempts := 0
 	ts, err := playback.StartReadyTranscode(ctx, pipeline, playback.TranscodeStartup{
+		StageDeadline: stageDeadline,
 		Start: func(ctx context.Context, opts playback.TranscodeOpts) (*playback.TranscodeSession, error) {
 			attempts++
 			return h.startLocalPlaybackTransport(ctx, opts)
@@ -4845,7 +4884,7 @@ func (h *PlaybackHandler) startReadyAutoLocalPlaybackTransportV3(ctx context.Con
 	case errors.As(err, &startupErr):
 		outcome = "readiness_failed"
 		failure = &localTransportStartupFailureV3{
-			cause:        startupErr.Err,
+			cause:        startupErr,
 			wasRunning:   startupErr.WasRunning,
 			failedDevice: startupErr.FailedDevice,
 		}
@@ -4913,20 +4952,29 @@ func (h *PlaybackHandler) prepareLocalTransportV3(r *http.Request, session *play
 	usedToneMapFallback := false
 	var ts *playback.TranscodeSession
 	var startupFailure *localTransportStartupFailureV3
-	if autoPipeline := h.newAutoTranscodePipelineV3(r.Context(), opts); autoPipeline.Enabled() {
+	// Check the requested offset as well as the aligned FFmpeg seek.
+	// A resume within the first segment can align back to zero.
+	freshSource := result.FrozenSourceMetadata == nil && result.Plan.Timeline.SourceStartSeconds == 0
+	autoPipeline := h.newAutoTranscodePipelineV3(r.Context(), opts, freshSource)
+	if autoPipeline.Enabled() {
 		// hw_accel=auto walks GPU decode and encode, CPU decode with GPU
 		// encode, then software, so the legacy retry below never applies. An
 		// enabled pipeline never carries a tone-map recipe.
-		ts, startupFailure = h.startReadyAutoLocalPlaybackTransportV3(r.Context(), autoPipeline)
-		if startupFailure != nil {
-			unlock()
-			if startupFailure.failedToStart {
-				return preparedTransportV3{}, toneMapExecutionTransportErrorV3(startupFailure.cause, "Failed to start the playback transport.")
-			}
-			return preparedTransportV3{}, manifestStartupTransportErrorV3(startupFailure.wasRunning, startupFailure.cause)
-		}
+		ts, startupFailure = h.startReadyAutoLocalPlaybackTransportV3(r.Context(), autoPipeline, time.Time{})
 	} else {
-		ts, startupFailure = h.startReadyLocalPlaybackTransportV3(r.Context(), opts)
+		// A seek can align to segment zero but must keep the frozen path.
+		if result.FrozenSourceMetadata == nil && result.Plan.Timeline.SourceStartSeconds == 0 && opts.VulkanQueueCandidate() {
+			ts, startupFailure = h.startReadyAutoLocalPlaybackTransportV3(r.Context(), autoPipeline, time.Time{})
+		} else {
+			ts, startupFailure = h.startReadyLocalPlaybackTransportV3(r.Context(), opts)
+		}
+	}
+	if autoPipeline.Enabled() && startupFailure != nil {
+		unlock()
+		if startupFailure.failedToStart {
+			return preparedTransportV3{}, toneMapExecutionTransportErrorV3(startupFailure.cause, "Failed to start the playback transport.")
+		}
+		return preparedTransportV3{}, manifestStartupTransportErrorV3(startupFailure.wasRunning, startupFailure.cause)
 	}
 	if startupFailure != nil && !startupFailure.failedToStart && r.Context().Err() != nil {
 		// The client left while FFmpeg worked toward its first manifest. A
@@ -4936,6 +4984,10 @@ func (h *PlaybackHandler) prepareLocalTransportV3(r *http.Request, session *play
 		return preparedTransportV3{}, manifestStartupTransportErrorV3(startupFailure.wasRunning, startupFailure.cause)
 	}
 	if startupFailure != nil && startupFailure.failedToStart {
+		if opts.VulkanQueueCandidate() && r.Context().Err() != nil {
+			unlock()
+			return preparedTransportV3{}, toneMapExecutionTransportErrorV3(startupFailure.cause, "Failed to start the playback transport.")
+		}
 		if softwareOpts, eligible := h.softwareToneMapRetryOptsV3(r.Context(), opts, result.FrozenSourceMetadata != nil); eligible {
 			slog.WarnContext(r.Context(), "hardware tone-map failed to start; retrying once in software",
 				logComponentKey, playbackLogValueV3, "playback_session_id", session.ID, "error", startupFailure.cause)
@@ -4950,7 +5002,8 @@ func (h *PlaybackHandler) prepareLocalTransportV3(r *http.Request, session *play
 	}
 	if startupFailure != nil {
 		transportErr := manifestStartupTransportErrorV3(startupFailure.wasRunning, startupFailure.cause)
-		if usedToneMapFallback {
+		stage, _ := errors.AsType[*playback.TranscodeStartupError](startupFailure.cause)
+		if usedToneMapFallback || stage != nil && stage.RetryUnsafe {
 			unlock()
 			return preparedTransportV3{}, transportErr
 		}
@@ -4971,20 +5024,23 @@ func (h *PlaybackHandler) prepareLocalTransportV3(r *http.Request, session *play
 				unlock()
 				return preparedTransportV3{}, manifestStartupTransportErrorV3(startupFailure.wasRunning, startupFailure.cause)
 			}
-		} else if startupFailure.wasRunning {
+		} else if startupFailure.wasRunning || (startupFailure.cpuSubtitleRetry != nil && !playback.ParseHWDeviceSet(opts.HWDevice).Multi()) {
 			unlock()
 			return preparedTransportV3{}, transportErr
-		} else if decodeRetry := playback.NewSoftwareDecodeRetryPipeline(opts, startupFailure.cause); decodeRetry.Enabled() {
-			// The GPU's decoder cannot take this source (NVDEC without HEVC
-			// on a Maxwell card, for example), so repeating the command fails
-			// again. Decode on the CPU and keep the hardware encoder, then
-			// fall back to software, as hw_accel=auto would.
-			slog.WarnContext(r.Context(), "hardware decoder rejected the source during startup; retrying with CPU decoding",
+		} else if decodeRetry := startupFailure.decodeRetry; decodeRetry.Enabled() {
+			// A subtitle filter retry continues the original hardware stage.
+			// A decoder rejection starts a fresh CPU decode stage.
+			deadline, retry := decodeRetry.ResumeHardwareStage(startupFailure.deadline, startupFailure.failedDevice)
+			if !retry {
+				unlock()
+				return preparedTransportV3{}, transportErr
+			}
+			slog.WarnContext(r.Context(), "hardware transcode failed during startup; trying a safer path",
 				logComponentKey, playbackLogValueV3,
 				"playback_session_id", session.ID,
 				"failed_device", startupFailure.failedDevice,
 				"error", startupFailure.cause)
-			ts, startupFailure = h.startReadyAutoLocalPlaybackTransportV3(r.Context(), decodeRetry)
+			ts, startupFailure = h.startReadyAutoLocalPlaybackTransportV3(r.Context(), decodeRetry, deadline)
 			if startupFailure != nil {
 				unlock()
 				if startupFailure.failedToStart {
@@ -4993,11 +5049,19 @@ func (h *PlaybackHandler) prepareLocalTransportV3(r *http.Request, session *play
 				return preparedTransportV3{}, manifestStartupTransportErrorV3(startupFailure.wasRunning, startupFailure.cause)
 			}
 		} else {
+			// The Vulkan startup loop already used the hardware retry.
+			if stage != nil && stage.HardwareRetryUsed {
+				unlock()
+				return preparedTransportV3{}, transportErr
+			}
 			// FFmpeg and GPU drivers can fail before producing their first segment
 			// even though the recipe is valid. Retry one clean generation, preferring
 			// another configured render device so a transient device failure does not
 			// become an immediate client-visible transport error.
 			retryOpts := opts
+			if startupFailure.cpuSubtitleRetry != nil {
+				retryOpts = *startupFailure.cpuSubtitleRetry
+			}
 			retryOpts.AvoidHWDevice = startupFailure.failedDevice
 			retryOpts.HWAccel = playback.StartupRetryHWAccel(opts)
 			slog.WarnContext(r.Context(), "local transcode crashed during startup; retrying once",
@@ -6506,7 +6570,7 @@ func planMayHaveRunOnDirectPathV3(record *playback.AttemptRecordV3) bool {
 // route. When the commit of the pinned plan finds the proxy gone (see
 // planUnderKeysV3), it plans the replacement once more under no connection key.
 func (h *PlaybackHandler) executeReplanWithRetryV3(r *http.Request, record *playback.AttemptRecordV3, req playback.ReplanRequestV3) (playback.DecisionResponseV3, playback.AttemptRecordV3, *preparedTransportV3, *transportErrorV3) {
-	ctx, retry := withKeyRetryV3(r.Context())
+	ctx, retry := withKeyRetryV3(withSourceReachV3(r.Context()))
 	response, updated, transport, replanErr := h.executeReplanV3(r.WithContext(ctx), record, req)
 	if !retry.lost(replanErr) {
 		return response, updated, transport, replanErr
@@ -8688,6 +8752,8 @@ func (h *PlaybackHandler) recordStartRefusalV3(ctx context.Context, userID int, 
 		MediaFileID:       fileID,
 		Reason:            reason,
 		ClientName:        subject.client.Name,
+		ClientVersion:     subject.client.Version,
+		ClientBuild:       subject.client.Build,
 		DevicePlatform:    subject.client.DevicePlatform,
 		DeviceModel:       req.ClientPlaybackContext.Device.Model,
 	})

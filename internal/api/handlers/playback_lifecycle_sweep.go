@@ -73,6 +73,7 @@ func (h *PlaybackHandler) StartLifecycleSweep(ctx context.Context, pool *pgxpool
 	if h == nil || pool == nil || ctx == nil {
 		return
 	}
+	h.startStopMarkerSweep(ctx, pool)
 	go func() {
 		// Servers start together after a deploy; spread their sweeps.
 		jitter := time.Duration(time.Now().UnixNano() % int64(lifecycleSweepInterval))

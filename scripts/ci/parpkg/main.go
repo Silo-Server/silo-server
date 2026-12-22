@@ -178,9 +178,12 @@ func runPackage(ctx context.Context, pkg string, workers int, timeout time.Durat
 
 func inspectPackage(ctx context.Context, pkg string) (string, string, error) {
 	cmd := exec.CommandContext(ctx, "go", "list", "-f", "{{.ImportPath}}\n{{.Dir}}", pkg) //nolint:gosec // fixed go binary, package argument from CI target
-	out, err := cmd.CombinedOutput()
+	// Kept apart from the answer: go lists the modules it downloads there.
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
 	if err != nil {
-		return "", "", fmt.Errorf("go list %s: %w\n%s", pkg, err, out)
+		return "", "", fmt.Errorf("go list %s: %w\n%s", pkg, err, stderr.String())
 	}
 	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
 	if len(lines) != 2 {

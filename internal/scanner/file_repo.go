@@ -1,6 +1,7 @@
 package scanner
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -815,7 +816,7 @@ func (r *FileRepository) UpdateIdentity(ctx context.Context, previous *scanState
 }
 
 // UpdateIdentityAndExternalSubtitles applies sidecar and identity changes
-// without replacing probe-derived columns after a failed repair attempt.
+// without replacing the media file's stored probe or hash.
 func (r *FileRepository) UpdateIdentityAndExternalSubtitles(ctx context.Context, previous *scanStateFile, mf models.MediaFile) (int, error) {
 	externalSubtitlesJSON, err := serializeJSONB(mf.ExternalSubtitles)
 	if err != nil {
@@ -824,31 +825,44 @@ func (r *FileRepository) UpdateIdentityAndExternalSubtitles(ctx context.Context,
 	return r.updateIdentity(ctx, previous, mf, externalSubtitlesJSON)
 }
 
+// A concurrent scan changed the presence or revision of the same row.
+// Another conflict on retry leaves the file for a later scan.
+type scanRevisionChangedError struct{ current *scanStateFile }
+
+func (*scanRevisionChangedError) Error() string { return "media file changed during metadata update" }
+func (*scanRevisionChangedError) Unwrap() error { return errScanIdentityChanged }
+
 func (r *FileRepository) updateIdentity(ctx context.Context, previous *scanStateFile, mf models.MediaFile, externalSubtitlesJSON []byte) (int, error) {
 	query := `UPDATE media_files SET ` + identityAssignments + `,
 		match_suppressed_at = NULL,
 		updated_at = NOW()
 	WHERE file_path = $1 AND id = $25 AND group_key_version = $26
 		AND content_group_key = $27 AND identity_json = $28::jsonb
-		AND media_folder_id = $29
+		AND media_folder_id = $29 AND missing_since IS NULL AND ` + fileRevisionMatches(30, 31) + `
 	RETURNING id`
 
 	// Another scan may have changed groups and left a repair we never saw.
 	// Only a deleted row can fall through to a fresh import.
 	args := append(identityArgs(mf.FilePath, mf, externalSubtitlesJSON),
-		previous.ID, previous.GroupKeyVersion, previous.ContentGroupKey, previous.IdentityJSON, previous.ownerFolderID(mf.MediaFolderID))
+		previous.ID, previous.GroupKeyVersion, previous.ContentGroupKey, previous.IdentityJSON, previous.ownerFolderID(mf.MediaFolderID),
+		previous.FileSize, previous.FileModifiedAt)
 	var id int
 	err := r.pool.QueryRow(ctx, query, args...).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		err = r.pool.QueryRow(ctx, "SELECT id FROM media_files WHERE file_path = $1", mf.FilePath).Scan(&id)
-		if err == nil {
+		current, readErr := r.GetByPath(ctx, mf.FilePath)
+		if readErr != nil {
+			return 0, readErr
+		}
+		if current.ID != previous.ID || current.MediaFolderID != previous.ownerFolderID(mf.MediaFolderID) ||
+			current.GroupKeyVersion != previous.GroupKeyVersion || current.ContentGroupKey != previous.ContentGroupKey ||
+			!bytes.Equal(current.IdentityJSON, previous.IdentityJSON) {
 			return 0, errScanIdentityChanged
 		}
+		state := scanStateFromMediaFile(current)
+		state.transferFrom = previous.transferFrom
+		return 0, &scanRevisionChangedError{state}
 	}
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return 0, ErrFileNotFound
-		}
 		return 0, fmt.Errorf("updating media file identity: %w", err)
 	}
 	return id, nil
@@ -3294,54 +3308,63 @@ func (r *FileRepository) deleteEmptyRootFiles(ctx context.Context, ids []int, in
 	return deleted, missing, contentIDs, err
 }
 
-// ListIDsOutsideRoots returns file row ids for a folder whose paths are no
-// longer covered by any configured root.
-func (r *FileRepository) ListIDsOutsideRoots(ctx context.Context, folderID int, roots []string) ([]int, error) {
+// outsideRootsFilter matches the folder's files that no configured root covers,
+// while loadedPaths are still the library's paths (loadedPathsCurrentSQL). roots
+// is never empty: an empty list would put every file outside it.
+func outsideRootsFilter(folderID int, roots, loadedPaths []string) (string, []any, error) {
 	if len(roots) == 0 {
-		rows, err := r.pool.Query(ctx, `SELECT id FROM media_files WHERE media_folder_id = $1`, folderID)
-		if err != nil {
-			return nil, fmt.Errorf("querying file ids outside roots: %w", err)
-		}
-		defer rows.Close()
-
-		ids := make([]int, 0)
-		for rows.Next() {
-			var id int
-			if err := rows.Scan(&id); err != nil {
-				return nil, fmt.Errorf("scanning file id outside roots: %w", err)
-			}
-			ids = append(ids, id)
-		}
-		if err := rows.Err(); err != nil {
-			return nil, fmt.Errorf("iterating file ids outside roots: %w", err)
-		}
-		return ids, nil
+		return "", nil, errors.New("no configured roots")
 	}
+	clauses, rootArgs := rootCoverageClauses(roots, 3)
+	args := append([]any{folderID, loadedPathsArg(loadedPaths)}, rootArgs...)
+	return "media_folder_id = $1 AND " + loadedPathsCurrentSQL + " AND NOT (" + strings.Join(clauses, " OR ") + ")", args, nil
+}
 
-	args := make([]any, 0, 1+len(roots)*2)
-	args = append(args, folderID)
-	coveredClauses, coveredArgs := rootCoverageClauses(roots, 2)
-	args = append(args, coveredArgs...)
-
-	query := `SELECT id FROM media_files WHERE media_folder_id = $1 AND NOT (` + strings.Join(coveredClauses, " OR ") + `)`
-	rows, err := r.pool.Query(ctx, query, args...)
+// listIDsOutsideRoots returns file row ids for a folder whose paths are no
+// longer covered by any configured root, or none once an edit has replaced
+// loadedPaths, the library paths the scan loaded.
+func (r *FileRepository) listIDsOutsideRoots(ctx context.Context, folderID int, roots, loadedPaths []string) ([]int, error) {
+	filter, args, err := outsideRootsFilter(folderID, roots, loadedPaths)
+	if err != nil {
+		return nil, fmt.Errorf("listing file ids outside roots: %w", err)
+	}
+	rows, err := r.pool.Query(ctx, `SELECT id FROM media_files WHERE `+filter, args...)
 	if err != nil {
 		return nil, fmt.Errorf("querying file ids outside roots: %w", err)
 	}
-	defer rows.Close()
-
-	ids := make([]int, 0)
-	for rows.Next() {
-		var id int
-		if err := rows.Scan(&id); err != nil {
-			return nil, fmt.Errorf("scanning file id outside roots: %w", err)
-		}
-		ids = append(ids, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterating file ids outside roots: %w", err)
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[int])
+	if err != nil {
+		return nil, fmt.Errorf("collecting file ids outside roots: %w", err)
 	}
 	return ids, nil
+}
+
+// deleteOutsideRoots deletes the rows listIDsOutsideRoots returned, like
+// DeleteByIDs. It repeats the listing's conditions, because by now an edit may
+// have added the path that holds a row, or a scan may have moved the row to a
+// file inside roots.
+func (r *FileRepository) deleteOutsideRoots(ctx context.Context, folderID int, ids []int, roots, loadedPaths []string) (int, error) {
+	if len(ids) == 0 {
+		return 0, nil
+	}
+	filter, args, err := outsideRootsFilter(folderID, roots, loadedPaths)
+	if err != nil {
+		return 0, fmt.Errorf("deleting files outside roots: %w", err)
+	}
+	args = append(args, ids)
+	var deleted int
+	err = r.pool.QueryRow(ctx, `WITH deleted AS (
+		DELETE FROM media_files WHERE id = ANY($`+strconv.Itoa(len(args))+`) AND `+filter+`
+		  AND NOT (identity_json ? 'pending_departure')
+		RETURNING id, extra_id
+	)`+catalog.ClearEmptiedExtraStillsCTE+`
+	SELECT count(*) FROM deleted`,
+		args...,
+	).Scan(&deleted)
+	if err != nil {
+		return 0, fmt.Errorf("deleting files outside roots: %w", err)
+	}
+	return deleted, nil
 }
 
 // GetByFolder returns all media files belonging to the specified folder.

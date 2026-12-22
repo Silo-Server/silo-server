@@ -310,9 +310,9 @@ func TestPlayableTargetResolverProfileStateAvailabilityAndAccess(t *testing.T) {
 		})
 	}
 
-	// Recently-added TV renders one card per scan-run event, so the same series
-	// can appear twice with different anchors in a single page. Each card must
-	// keep its own target instead of both collapsing onto the first one.
+	// Home resolves its rows in one batch, so the same series can appear twice
+	// with different hints. Each card must keep its own target instead of both
+	// collapsing onto the first one.
 	t.Run("repeated cards for one series keep separate hints", func(t *testing.T) {
 		first := PlayableTargetInput{ContentID: series, Type: "series", PreferredContentID: episode1}
 		second := PlayableTargetInput{ContentID: series, Type: "series", PreferredContentID: episode2}

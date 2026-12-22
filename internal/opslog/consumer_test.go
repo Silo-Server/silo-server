@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus"
 
+	"github.com/Silo-Server/silo-server/internal/logfilter"
 	"github.com/Silo-Server/silo-server/internal/logstream"
 )
 
@@ -79,13 +80,14 @@ func TestHandlerLeavesPipelineRecordsToTheInnerHandler(t *testing.T) {
 // database that refuses connections with the operational handler installed as
 // the slog default, the way main wires it. The channel is closed, so the
 // consumer is stopping and makes one attempt. The failed batch is counted and
-// reported on the console, and nothing is written back into the pipeline.
+// reported even when opslog is muted, without writing back into the pipeline.
 func TestConsumerFailureDoesNotFeedThePipeline(t *testing.T) {
 	prev := slog.Default()
 	t.Cleanup(func() { slog.SetDefault(prev) })
 	inner := &countingHandler{}
 	writer := &recordingWriter{}
-	slog.SetDefault(slog.New(NewHandler(inner, writer, slog.LevelInfo, "node-a")))
+	filter := logfilter.New(inner, "opslog")
+	slog.SetDefault(slog.New(NewHandler(filter, writer, slog.LevelInfo, "node-a")))
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
