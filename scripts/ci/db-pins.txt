@@ -29,6 +29,9 @@
 # Media image sweeps resume bounded listings without losing partial prefixes.
 ./internal/blobgc TestCollectorDeletesSingleImagesS3DB
 ./internal/blobgc TestCollectorRetriesSingleObjectAfterPartialDeleteDB
+./internal/blobgc TestCollectorReleasesReferencedRowsBeyondItsLimitDB
+./internal/blobgc TestCollectorPagesPastUnreferencedRowsDB
+./internal/blobgc TestCollectorDeletesWhenReleasingFailsDB
 ./internal/blobgc TestCollectorUsesOneConnectionDB
 ./internal/blobgc TestSweeperUsesOneConnectionDB
 ./internal/blobgc TestSweeperResumesAfterBoundedRunDB
@@ -356,6 +359,7 @@
 # Log partitions: migration 028 and partman cut the same UTC periods on a
 # server whose TimeZone is not UTC, so no write falls into the default.
 ./internal/database TestLogPartitionsMatchPartmanOnNonUTCServer
+./internal/database TestMediaIndexTrimRestoresAndReplacesPostgres
 
 # Search normalization: the number-token function keeps its output and stays
 # inlinable.
@@ -402,6 +406,10 @@
 # Server collection counts for a restricted viewer: one statement for stored
 # members and at most four for smart collections, however many are listed.
 ./internal/catalog TestViewerCollectionCountsStatementBudgetDB
+# A collections listing counts the members of the collections it shows in one
+# pass, and reads no other library's, hidden or smart collection's members.
+./internal/catalog TestLibraryCollectionListCountsMembersOnceDB
+./internal/catalog TestLibraryCollectionListReadsOnlyShownMembersDB
 
 # Person lookups resolve their metadata providers with one statement and reuse
 # them: later lookups in the window issue none, and a plugin change drops them.
@@ -439,3 +447,11 @@
 # setup writes do not leak into a measured interval.
 ./internal/metadata TestScanCostCounterSeesNestedWritesDB
 ./internal/historyimport TestMappingTargetsInOneRead
+./internal/historyimport TestMatchAllEpisodeReadBudget
+
+# Custom card overlays: hot-path card badge lookup uses a composite index on custom_overlay_items.
+./internal/overlays TestCustomOverlayBadgeLookupUsesCompositeIndexDB
+
+# Playback progress: every player reports every few seconds, so one report has a
+# fixed number of statements and re-reads the attempt only when it raced.
+./internal/api/handlers TestPlaybackProgressStatementBudgetDB

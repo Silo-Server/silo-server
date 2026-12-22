@@ -9,10 +9,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import Home from "./Home";
 import type { HomeSectionItemsResponse } from "@/api/types";
+import {
+  CATALOG_INVALIDATION_WINDOW_MS,
+  createCatalogInvalidationScheduler,
+} from "@/components/realtimeCatalogInvalidation";
 import { completeHomeRow } from "@/hooks/queries/homeRowLimit";
 import { sectionKeys } from "@/hooks/queries/keys";
 import { removeItemFromHomeSectionCaches } from "@/hooks/queries/mediaSurfaceRefresh";
-import { bumpHomeRefreshSignal } from "./homeSurfaceRefresh";
+import { bumpHomeRefreshSignal, CATALOG_SECTION_REFRESH_GAP_MS } from "./homeSurfaceRefresh";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -62,7 +66,7 @@ vi.mock("@/components/SectionRow", () => ({
   ),
 }));
 
-describe("Home duplicate filtering", () => {
+describe("Home rows", () => {
   let container: HTMLDivElement;
   let root: Root;
 
@@ -228,6 +232,56 @@ describe("Home duplicate filtering", () => {
     });
 
     await waitForRenderedFirstItems({ "top-picks": "Shared" });
+  });
+
+  it("finishes loading during a stream of catalog events, then reads its rows once more", async () => {
+    vi.useFakeTimers();
+    // One row more than Home reads at a time.
+    showLayout(Array.from({ length: 6 }, (_, index) => homeLayout(`row-${index}`)));
+    const requests = deferSectionRequests();
+    const queryClient = new QueryClient();
+    const events = createCatalogInvalidationScheduler(queryClient);
+    const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    const catalogEvent = async () => {
+      events.schedule({ libraryId: 1, allowDashboardRefetch: false });
+      await advance(CATALOG_INVALIDATION_WINDOW_MS);
+    };
+    const answer = async (label: string, from: number, to: number) => {
+      requests.slice(from, to).forEach((request) => request.resolve(label));
+      // The answers, the refresh they release and its requests each take a turn.
+      for (let turn = 0; turn < 3; turn += 1) await advance(10);
+    };
+
+    await renderHome(queryClient);
+    for (let event = 0; event < 3; event += 1) await catalogEvent();
+    expect(requests).toHaveLength(5);
+    expect(requests.some(({ signal }) => signal.aborted)).toBe(false);
+
+    await answer("before", 0, 5);
+    expect(requests.map(({ sectionId }) => sectionId).slice(5)).toEqual(["row-5"]);
+
+    // The events share one refresh. It rereads the rows whose first read
+    // began before them.
+    await answer("before", 5, 6);
+    expect(requests).toHaveLength(11);
+    await answer("after", 6, 11);
+    await answer("after", 11, 12);
+    await advance(CATALOG_SECTION_REFRESH_GAP_MS);
+    expect(requests).toHaveLength(12);
+    expect(new Set(Object.values(renderedFirstItems()))).toEqual(
+      new Set(Array.from({ length: 6 }, (_, index) => `row-${index} after`)),
+    );
+
+    // With Home idle, a lone event refreshes it at once and the next one
+    // waits out the gap.
+    await catalogEvent();
+    expect(requests).toHaveLength(17);
+    await answer("later", 12, 17);
+    await answer("later", 17, 18);
+    await catalogEvent();
+    expect(requests).toHaveLength(18);
+    await advance(CATALOG_SECTION_REFRESH_GAP_MS);
+    expect(requests).toHaveLength(23);
   });
 
   async function renderHome(queryClient: QueryClient) {

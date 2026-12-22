@@ -213,6 +213,7 @@ func TestNativePushRefusesAnotherAppDB(t *testing.T) {
 		{http.MethodDelete, "/notifications/push/devices/phone-1", ""},
 		{http.MethodPost, "/devices/push/apple", `{"device_id":"phone-1","apns_token":"` + token + `","apns_environment":"production","apns_topic":"org.siloserver.silo"}`},
 		{http.MethodPost, "/devices/push/apple/reset", `{"device_id":"phone-1"}`},
+		{http.MethodPost, "/notifications/push/devices/phone-1/reset", ""},
 	}
 	headers := func(token string) map[string]string {
 		return with(with(with(bearer(token), "X-Profile-Id", "p-owner"), "X-Push-Installation-Key", key), "X-Push-Generation", "1")

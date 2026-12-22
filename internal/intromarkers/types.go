@@ -260,13 +260,14 @@ type Candidate struct {
 	CodecAudio string
 	// VideoBitDepth is the probed bit depth of the first video stream, zero
 	// when unknown. Hardware decoding on VideoToolbox needs it.
-	VideoBitDepth          int
-	EditionKey             string
-	AudioLanguage          string
-	Chapters               []models.MediaChapter
-	ChaptersHash           string
-	SubtitleTracks         []models.SubtitleTrack
-	ExternalSubtitles      []models.ExternalSubtitle
+	VideoBitDepth int
+	EditionKey    string
+	AudioLanguage string
+	Chapters      []models.MediaChapter
+	ChaptersHash  string
+	// SubtitleInventory lists the file's subtitles for InputSignature
+	// (subtitleInventory).
+	SubtitleInventory      string
 	IntroStart             *float64
 	IntroEnd               *float64
 	IntroMarkersSource     *string
@@ -331,7 +332,7 @@ func (c Candidate) AnalysisGroupKey() string {
 	if audio == "" {
 		audio = "und"
 	}
-	return strings.Join([]string{"default", edition, audio}, "|")
+	return "default|" + edition + "|" + audio
 }
 
 type Segment struct {
@@ -419,6 +420,12 @@ func (s SeasonState) settled(now time.Time) bool {
 	default:
 		return false
 	}
+}
+
+// standsFor reports whether s, which may be nil, is an analysis that still
+// stands at now for a group whose inputs have signature.
+func (s *SeasonState) standsFor(signature string, now time.Time) bool {
+	return s != nil && s.InputSignature == signature && s.settled(now)
 }
 
 const (

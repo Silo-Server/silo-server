@@ -110,6 +110,29 @@ func (f *fakeRatings) DeleteRating(_ context.Context, userID int, profileID, ite
 	return nil
 }
 
+func (f *fakeRatings) PatchRatings(ctx context.Context, userID int, profileID string, access catalogpkg.AccessFilter, set []catalogpkg.RatingBatchEntry, removeIDs []string) error {
+	f.access = append(f.access, access)
+	if f.err != nil {
+		return f.err
+	}
+	for _, entry := range set {
+		if f.hidden[entry.MediaItemID] {
+			return &handlers.APIError{Status: http.StatusNotFound, Code: "not_found", Message: "Item not found"}
+		}
+	}
+	for _, entry := range set {
+		if err := f.SetRating(ctx, userID, profileID, entry.MediaItemID, access, entry.Score); err != nil {
+			return err
+		}
+	}
+	for _, id := range removeIDs {
+		if err := f.DeleteRating(ctx, userID, profileID, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func ratingsDeps(ratings *fakeRatings) Dependencies {
 	deps := pilotDeps(nil, nil)
 	deps.Ratings = ratings

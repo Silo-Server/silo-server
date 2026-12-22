@@ -14,6 +14,7 @@ import (
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 
 	"github.com/Silo-Server/silo-server/internal/taskmanager"
+	"github.com/Silo-Server/silo-server/internal/taskmanager/triggers"
 )
 
 // scheduledTaskCapability stores a capability the way an install does, so the
@@ -87,6 +88,18 @@ type fakeTaskBindingStore struct {
 
 func (s *fakeTaskBindingStore) ListTaskBindings(context.Context) ([]*TaskBinding, error) {
 	return s.bindings, s.err
+}
+
+func (s *fakeTaskBindingStore) GetTaskBinding(_ context.Context, installationID int, capabilityID string) (*TaskBinding, error) {
+	if s.err != nil {
+		return nil, s.err
+	}
+	for _, binding := range s.bindings {
+		if binding.InstallationID == installationID && binding.CapabilityID == capabilityID {
+			return binding, nil
+		}
+	}
+	return nil, ErrTaskBindingNotFound
 }
 
 // memoryTriggerStore is task_schedules in memory; GetTriggers is nil for a
@@ -275,7 +288,136 @@ func TestTaskRegistryRetriesTaskWhoseScheduleFailedToLoad(t *testing.T) {
 	}
 }
 
+type registrationStore struct {
+	noExecutions
+	memoryTriggerStore
+	historyErr      error
+	firstSeen       time.Time
+	registrationErr error
+}
+
+func (s *registrationStore) RecordDefaultFirstSeen(_ context.Context, _ string, elapsed time.Duration) (time.Time, error) {
+	if s.firstSeen.IsZero() && s.registrationErr == nil {
+		s.firstSeen = time.Now().Add(-elapsed)
+	}
+	return s.firstSeen, s.registrationErr
+}
+
+func (s *registrationStore) GetLatest(context.Context, string) (*taskmanager.ExecutionResult, error) {
+	return nil, s.historyErr
+}
+
+func TestTaskRegistryCalendarDefaultsDuringOutage(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		registered := time.Now()
+		ctx := t.Context()
+		const key = "plugin:1:sync"
+		daily := &pluginv1.ScheduledTaskTrigger{Type: "daily", TimeOfDay: registered.Add(2 * time.Hour).Format("15:04")}
+		installations := &fakeInstallationStore{
+			installations: []*Installation{{ID: 1, PluginID: "example"}},
+			capabilities:  map[int][]*Capability{1: {scheduledTaskCapability(t, "sync", "Sync", daily)}},
+		}
+		store := &registrationStore{registrationErr: errors.New("registration unavailable")}
+		manager := taskmanager.New(store, store, triggers.New, slog.New(slog.DiscardHandler))
+		defer manager.Stop()
+		registry := NewTaskRegistry(installations, &fakeTaskBindingStore{}, nil, manager)
+		if err := registry.Sync(ctx); err != nil {
+			t.Fatal(err)
+		}
+		manager.Start(ctx)
+		if got := manager.GetTaskInfo(key).NextRunAt; got == nil {
+			t.Error("daily default was not scheduled during registration outage")
+		}
+		weekly := &pluginv1.ScheduledTaskTrigger{Type: "weekly", TimeOfDay: registered.Add(3 * time.Hour).Format("15:04")}
+		installations.capabilities[1] = []*Capability{scheduledTaskCapability(t, "sync", "Sync", weekly)}
+		store.historyErr = errors.New("history unavailable")
+		if err := registry.Sync(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if got := manager.GetTaskInfo(key); got.NextRunAt == nil || got.Triggers[0].Type != taskmanager.TriggerTypeWeekly {
+			t.Fatalf("weekly default was not scheduled during history outage: %+v", got)
+		}
+		store.historyErr, store.registrationErr = nil, nil
+		time.Sleep(30 * time.Minute) //nolint:forbidigo // Advance the fake clock before the unchanged sync.
+		if err := registry.Sync(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if !store.firstSeen.Equal(registered) {
+			t.Errorf("unchanged weekly schedule recorded registration at %v, want %v", store.firstSeen, registered)
+		}
+		time.Sleep(15 * time.Minute) //nolint:forbidigo // Advance the fake clock before changing defaults.
+		hourly := &pluginv1.ScheduledTaskTrigger{Type: "interval", IntervalMs: 3600000}
+		installations.capabilities[1] = []*Capability{scheduledTaskCapability(t, "sync", "Sync", hourly)}
+		if err := registry.Sync(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if got := manager.GetTaskInfo(key).NextRunAt; got == nil || !got.Equal(registered.Add(time.Hour)) {
+			t.Fatalf("first interval due at %v, want %v", got, registered.Add(time.Hour))
+		}
+	})
+}
+
+func TestTaskRegistryRetriesFirstInterval(t *testing.T) {
+	unavailable := errors.New("database unavailable")
+	for _, tc := range []struct {
+		name                        string
+		registrationErr, historyErr error
+	}{
+		{"registration", unavailable, nil},
+		{"history", nil, unavailable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			const key = "plugin:1:sync"
+			interval := &pluginv1.ScheduledTaskTrigger{Type: "interval", IntervalMs: 3_600_000}
+			installations := &fakeInstallationStore{
+				installations: []*Installation{{ID: 1, PluginID: "example"}},
+				capabilities:  map[int][]*Capability{1: {scheduledTaskCapability(t, "sync", "Sync", interval)}},
+			}
+			store := &registrationStore{firstSeen: time.Now().Add(-30 * time.Minute), registrationErr: tc.registrationErr, historyErr: tc.historyErr}
+			manager := taskmanager.New(store, store, triggers.New, slog.New(slog.DiscardHandler))
+			defer manager.Stop()
+			registry := NewTaskRegistry(installations, &fakeTaskBindingStore{}, nil, manager)
+			if err := registry.Sync(ctx); err != nil {
+				t.Fatal(err)
+			}
+			manager.Start(ctx)
+			if got := manager.GetTaskInfo(key).NextRunAt; got != nil {
+				t.Errorf("armed interval without registration time: %v", got)
+			}
+			if err := registry.Sync(ctx); !errors.Is(err, unavailable) {
+				t.Errorf("sync during outage: %v", err)
+			}
+			store.registrationErr, store.historyErr = nil, nil
+			if err := registry.Sync(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if got, want := manager.GetTaskInfo(key).NextRunAt, store.firstSeen.Add(time.Hour); got == nil || !got.Equal(want) {
+				t.Fatalf("retried first interval due at %v, want %v", got, want)
+			}
+			// A changed default also needs the history read to distinguish a first interval from a later one.
+			interval.IntervalMs = 7_200_000
+			installations.capabilities[1] = []*Capability{scheduledTaskCapability(t, "sync", "Sync", interval)}
+			store.registrationErr, store.historyErr = tc.registrationErr, tc.historyErr
+			if err := registry.Sync(ctx); !errors.Is(err, unavailable) {
+				t.Errorf("reload during outage: %v", err)
+			}
+			if got := manager.GetTaskInfo(key).NextRunAt; got == nil || !got.Equal(store.firstSeen.Add(time.Hour)) {
+				t.Errorf("failed reload replaced previous interval: %v", got)
+			}
+			store.registrationErr, store.historyErr = nil, nil
+			if err := registry.Sync(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if got, want := manager.GetTaskInfo(key).NextRunAt, store.firstSeen.Add(2*time.Hour); got == nil || !got.Equal(want) {
+				t.Fatalf("retried changed interval due at %v, want %v", got, want)
+			}
+		})
+	}
+}
+
 type countingBindingStore struct {
+	fakeTaskBindingStore
 	calls atomic.Int32
 	err   error
 }
@@ -319,4 +461,61 @@ func TestTaskRegistryRetriesFailedSyncNowAfterTheWait(t *testing.T) {
 			t.Fatalf("syncs after the retry wait = %d, want 2", got)
 		}
 	})
+}
+
+type observedTaskClaims struct {
+	due []time.Time
+}
+
+func (c *observedTaskClaims) ClaimFiring(_ context.Context, _ string, _ time.Time, _ time.Duration, due time.Time, _ taskmanager.FiringRequirements) (bool, error) {
+	c.due = append(c.due, due)
+	return false, nil
+}
+
+func TestTaskRegistrySkipsStaleFirstIntervalBeforeClaim(t *testing.T) {
+	for _, source := range []string{"binding", "manifest"} {
+		t.Run(source, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx := t.Context()
+				interval := &pluginv1.ScheduledTaskTrigger{Type: "interval", IntervalMs: 3_600_000}
+				installations := &fakeInstallationStore{
+					installations: []*Installation{{ID: 1, PluginID: "example"}},
+					capabilities:  map[int][]*Capability{1: {scheduledTaskCapability(t, "sync", "Sync", interval)}},
+				}
+				bindings := &fakeTaskBindingStore{}
+				store := &registrationStore{firstSeen: time.Now().Add(-30 * time.Minute)}
+				claims := &observedTaskClaims{}
+				manager := taskmanager.New(store, store, triggers.New, slog.New(slog.DiscardHandler))
+				defer manager.Stop()
+				manager.SetFiringClaims(claims)
+				registry := NewTaskRegistry(installations, bindings, nil, manager)
+				if err := registry.Sync(ctx); err != nil {
+					t.Fatal(err)
+				}
+
+				// Another replica lengthens the interval after the registry scan
+				// but before this server starts its timers.
+				if source == "binding" {
+					bindings.bindings = []*TaskBinding{{InstallationID: 1, CapabilityID: "sync", Enabled: true, Trigger: map[string]any{"type": "interval", "interval_ms": 7_200_000}}}
+				} else {
+					interval.IntervalMs = 7_200_000
+					installations.capabilities[1] = []*Capability{scheduledTaskCapability(t, "sync", "Sync", interval)}
+				}
+				manager.Start(ctx)
+				time.Sleep(30 * time.Minute) //nolint:forbidigo // synctest advances the fake clock
+				synctest.Wait()
+				if len(claims.due) != 0 {
+					t.Fatalf("stale timer claimed %v", claims.due)
+				}
+				if err := registry.Sync(ctx); err != nil {
+					t.Fatal(err)
+				}
+				time.Sleep(time.Hour) //nolint:forbidigo // synctest advances the fake clock
+				synctest.Wait()
+				if len(claims.due) != 1 || !claims.due[0].Equal(store.firstSeen.Add(2*time.Hour)) {
+					t.Fatalf("expected only the new two-hour firing, got %v", claims.due)
+				}
+			})
+		})
+	}
 }

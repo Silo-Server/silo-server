@@ -260,8 +260,8 @@ func (b *batchLookup) readSeriesEpisodes(ctx context.Context) error {
 			rows, err := b.q.Query(ctx, `
 				SELECT e.content_id, COALESCE(e.title, ''), COALESCE(series.year, 0), u.value, u.season, u.episode
 				FROM unnest($1::text[], $2::int[], $3::int[]) AS u(value, season, episode)
-				JOIN media_items series ON series.type = 'series' AND series.status = 'matched' AND series.`+column+` = u.value
-				JOIN episodes e ON e.series_id = series.content_id AND `+catalog.EpisodeProviderNumberSQL("e", "u.season", "u.episode")+`
+				JOIN media_items series ON series.type = 'series' AND series.status = 'matched' AND series.`+column+` <> '' AND series.`+column+` = u.value
+				CROSS JOIN LATERAL `+catalog.EpisodesByProviderNumberSQL("series.content_id", "u.season", "u.episode")+` e
 				ORDER BY e.content_id ASC`, values, seasons, numbers)
 			if err != nil {
 				return fmt.Errorf("matching episodes by series %s: %w", column, err)
@@ -300,7 +300,7 @@ func (b *batchLookup) readBySeries(ctx context.Context) error {
 		rows, err := b.q.Query(ctx, `
 			SELECT e.content_id, COALESCE(e.title, ''), COALESCE(series.year, 0), u.series, u.season, u.episode
 			FROM unnest($1::text[], $2::int[], $3::int[]) AS u(series, season, episode)
-			JOIN episodes e ON e.series_id = u.series AND `+catalog.EpisodeProviderNumberSQL("e", "u.season", "u.episode")+`
+			CROSS JOIN LATERAL `+catalog.EpisodesByProviderNumberSQL("u.series", "u.season", "u.episode")+` e
 			LEFT JOIN media_items series ON series.content_id = e.series_id
 			ORDER BY e.content_id ASC`, series, seasons, numbers)
 		if err != nil {

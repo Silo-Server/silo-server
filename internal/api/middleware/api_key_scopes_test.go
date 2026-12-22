@@ -141,6 +141,27 @@ func TestAPIKeyScopesAllow(t *testing.T) {
 
 		{"combined scopes union", both, http.MethodGet, "/api/v2/admin/access-groups", true},
 		{"combined scopes still deny elsewhere", both, http.MethodPut, "/api/v2/admin/settings", false},
+
+		{"overlays scope capabilities", []string{auth.ScopeAdminOverlays}, http.MethodGet, "/api/v2/admin/overlays/capabilities", true},
+		{"overlays scope list", []string{auth.ScopeAdminOverlays}, http.MethodGet, "/api/v2/admin/overlays?managed_by=kometa", true},
+		{"overlays scope create", []string{auth.ScopeAdminOverlays}, http.MethodPost, "/api/v2/admin/overlays", true},
+		{"overlays scope get", []string{auth.ScopeAdminOverlays}, http.MethodGet, "/api/v2/admin/overlays/imdb-top-250", true},
+		{"overlays scope upsert", []string{auth.ScopeAdminOverlays}, http.MethodPut, "/api/v2/admin/overlays/imdb-top-250", true},
+		{"overlays scope patch", []string{auth.ScopeAdminOverlays}, http.MethodPatch, "/api/v2/admin/overlays/imdb-top-250", true},
+		{"overlays scope delete", []string{auth.ScopeAdminOverlays}, http.MethodDelete, "/api/v2/admin/overlays/imdb-top-250", true},
+		{"overlays scope items list", []string{auth.ScopeAdminOverlays}, http.MethodGet, "/api/v2/admin/overlays/imdb-top-250/items", true},
+		{"overlays scope items replace", []string{auth.ScopeAdminOverlays}, http.MethodPut, "/api/v2/admin/overlays/imdb-top-250/items", true},
+		{"overlays scope items patch", []string{auth.ScopeAdminOverlays}, http.MethodPatch, "/api/v2/admin/overlays/imdb-top-250/items", true},
+		{"overlays scope image list", []string{auth.ScopeAdminOverlays}, http.MethodGet, "/api/v2/admin/overlay-images", true},
+		{"overlays scope image upload", []string{auth.ScopeAdminOverlays}, http.MethodPost, "/api/v2/admin/overlay-images", true},
+		{"overlays scope image delete", []string{auth.ScopeAdminOverlays}, http.MethodDelete, "/api/v2/admin/overlay-images/" + strings.Repeat("a", 64) + ".webp", true},
+		{"overlays scope denies wrong method on list", []string{auth.ScopeAdminOverlays}, http.MethodDelete, "/api/v2/admin/overlays", false},
+		{"overlays scope denies near-prefix path", []string{auth.ScopeAdminOverlays}, http.MethodGet, "/api/v2/admin/overlays-extra", false},
+		{"overlays scope denies admin settings", []string{auth.ScopeAdminOverlays}, http.MethodGet, "/api/v2/admin/settings", false},
+		{"overlays scope denies admin users", []string{auth.ScopeAdminOverlays}, http.MethodGet, "/api/v2/admin/users", false},
+		{"overlays scope denies api keys", []string{auth.ScopeAdminOverlays}, http.MethodGet, "/api/v2/admin/api-keys", false},
+		{"overlays scope denies v1 routes", []string{auth.ScopeAdminOverlays}, http.MethodGet, "/api/v1/admin/settings", false},
+		{"overlays scope denies bad image ref", []string{auth.ScopeAdminOverlays}, http.MethodDelete, "/api/v2/admin/overlay-images/not-a-ref", false},
 	}
 
 	for _, tt := range tests {
@@ -153,13 +174,18 @@ func TestAPIKeyScopesAllow(t *testing.T) {
 	}
 }
 
-// A monitoring key is read-only. The one write this test admits is minting an
-// events socket ticket (POST /api/v2/events/ws-ticket), which only opens a
-// read-only stream; that row lands with key-minted socket tickets.
+// A monitoring key is read-only. The only POST routes this test admits are
+// minting an events socket ticket (POST /api/v2/events/ws-ticket), which only
+// opens a read-only stream, and the read-only batch catalog lookup
+// (POST /api/v2/admin/catalog/items/lookup), which uses POST only to send up
+// to 200 lookup references in the request body.
 func TestAPIKeyMonitorScopeOnlyReads(t *testing.T) {
-	const ticketRoute = `^/api/v2/events/ws-ticket$`
+	allowedReadOnlyPOST := map[string]bool{
+		`^/api/v2/events/ws-ticket$`:           true,
+		`^/api/v2/admin/catalog/items/lookup$`: true,
+	}
 	for _, route := range apiKeyScopeRoutes[auth.ScopeAdminMonitorRead] {
-		if route.method != http.MethodGet && (route.method != http.MethodPost || route.pattern.String() != ticketRoute) {
+		if route.method != http.MethodGet && (route.method != http.MethodPost || !allowedReadOnlyPOST[route.pattern.String()]) {
 			t.Errorf("%s %s admits a write", route.method, route.pattern)
 		}
 	}

@@ -4,8 +4,10 @@
 package userdb
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
+	"time"
 )
 
 // Schema is the full SQLite schema for per-user databases.
@@ -21,6 +23,7 @@ CREATE TABLE IF NOT EXISTS profiles (
     max_advisory_age INTEGER CHECK (max_advisory_age BETWEEN 1 AND 21),
     require_advisory_age BOOLEAN NOT NULL DEFAULT false,
     requests_blocked BOOLEAN NOT NULL DEFAULT false,
+    excluded_tags TEXT NOT NULL DEFAULT '[]',
     quality_preference TEXT DEFAULT '1080p',
     language TEXT DEFAULT 'en',
     subtitle_language TEXT,
@@ -52,6 +55,8 @@ CREATE TABLE IF NOT EXISTS watch_progress (
     updated_at TEXT NOT NULL,
     event_at TEXT,
     synced_seq INTEGER,
+    resume_at_ns INTEGER,
+    resume_session_id TEXT,
     last_file_id INTEGER,
     last_resolution TEXT,
     last_hdr BOOLEAN,
@@ -257,6 +262,8 @@ CREATE TABLE IF NOT EXISTS user_devices (
     device_platform TEXT NOT NULL DEFAULT '',
     last_seen_at TEXT NOT NULL,
     custom_name TEXT,
+    client_version TEXT NOT NULL DEFAULT '',
+    client_build TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (profile_id, device_id)
 );
 
@@ -776,8 +783,42 @@ BEGIN
         END
     WHERE rowid = NEW.rowid;
 END;
+-- Writers that replace progress without supplying a sample invalidate its
+-- ordering information. Hints and watched latch updates leave updated_at alone.
+CREATE TRIGGER IF NOT EXISTS clear_replaced_resume_sample AFTER UPDATE OF updated_at ON watch_progress
+WHEN OLD.resume_at_ns IS NOT NULL AND NEW.resume_at_ns = OLD.resume_at_ns
+     AND NEW.resume_session_id IS OLD.resume_session_id
+BEGIN
+    UPDATE watch_progress SET resume_at_ns = NULL, resume_session_id = NULL WHERE rowid = NEW.rowid;
+END;
 CREATE INDEX IF NOT EXISTS watch_progress_synced_idx ON watch_progress (profile_id, synced_seq);
 `
+
+// addWatchProgressColumn adds one watch_progress column. Adding resume_at_ns
+// also orders rows dated ahead of the clock at the upgrade, in the same
+// transaction, so a failed backfill is retried with the column on next open.
+func addWatchProgressColumn(db *sql.DB, name, definition string) error {
+	ctx := context.Background()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, fmt.Sprintf("ALTER TABLE watch_progress ADD COLUMN %s %s", name, definition)); err != nil {
+		return fmt.Errorf("adding watch_progress.%s column: %w", name, err)
+	}
+	if name == "resume_at_ns" {
+		// A row without a sample time is ordered by updated_at. A date ahead of
+		// the clock would refuse every new sample until the clock passed it, so
+		// order those rows at the upgrade, as the Postgres migration does.
+		now := time.Now().UTC()
+		if _, err := tx.ExecContext(ctx, `UPDATE watch_progress SET resume_at_ns = ? WHERE julianday(updated_at) > julianday(?)`,
+			now.UnixNano(), now.Format(time.RFC3339Nano)); err != nil {
+			return fmt.Errorf("ordering future-dated watch_progress rows: %w", err)
+		}
+	}
+	return tx.Commit()
+}
 
 // ensureWatchProgressSyncColumns adds the event_at (LWW key) and synced_seq
 // (server cursor) columns, backfills them, and installs the stamping triggers.
@@ -786,6 +827,8 @@ func ensureWatchProgressSyncColumns(db *sql.DB) error {
 	columns := []struct{ name, definition string }{
 		{name: "event_at", definition: "TEXT"},
 		{name: "synced_seq", definition: "INTEGER"},
+		{name: "resume_at_ns", definition: "INTEGER"},
+		{name: "resume_session_id", definition: "TEXT"},
 	}
 	for _, column := range columns {
 		var count int
@@ -798,10 +841,8 @@ func ensureWatchProgressSyncColumns(db *sql.DB) error {
 		if count > 0 {
 			continue
 		}
-		if _, err := db.Exec(
-			fmt.Sprintf("ALTER TABLE watch_progress ADD COLUMN %s %s", column.name, column.definition),
-		); err != nil {
-			return fmt.Errorf("adding watch_progress.%s column: %w", column.name, err)
+		if err := addWatchProgressColumn(db, column.name, column.definition); err != nil {
+			return err
 		}
 	}
 

@@ -78,7 +78,7 @@ func TestPartNamedEpisodeJoinsItsSeasonGroupPostgres(t *testing.T) {
 		t.Fatalf("eligible files = %v, want %v", got, want)
 	}
 
-	groups := groupCandidates(candidates, kindIntro, 2)
+	groups := groupCandidates(seasonGroupFiles(candidates), kindIntro, 2)
 	if len(groups) != 1 {
 		keys := make([]string, 0, len(groups))
 		for _, g := range groups {

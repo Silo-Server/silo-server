@@ -43,6 +43,9 @@ interface SharedItemGridProps {
   gridRef?: Ref<ItemGridHandle>;
   /** The first and last item index of the top row the viewer can see. */
   onTopRowChange?: (firstIndex: number, lastIndex: number) => void;
+  /** Changes when a sticky element above the grid appears or goes after
+   * mount, such as a pinned notice, so the top row allows for it. */
+  stickyInsetKey?: boolean;
   /**
    * The poster shape the grid's items use. Rows are sized for it, so a grid of
    * square audiobook covers doesn't reserve 2:3 poster height under each row.
@@ -155,6 +158,7 @@ export default function ItemGrid(props: ItemGridProps) {
     emptyState,
     gridRef,
     onTopRowChange,
+    stickyInsetKey,
     posterAspect = "portrait",
   } = props;
   const { prefs: overlayPrefs, quickActionMode } = useOverlayPrefs();
@@ -431,7 +435,8 @@ export default function ItemGrid(props: ItemGridProps) {
   );
 
   // Sticky headers only change height at layout breakpoints, so measure them
-  // on resize rather than on every scroll frame.
+  // on resize rather than on every scroll frame, and again when the caller
+  // pins or unpins one (stickyInsetKey).
   const headerInsetRef = useRef(0);
   useEffect(() => {
     if (!onTopRowChange) return;
@@ -441,7 +446,7 @@ export default function ItemGrid(props: ItemGridProps) {
     measure();
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
-  }, [onTopRowChange]);
+  }, [onTopRowChange, stickyInsetKey]);
 
   const scrollOffset = virtualizer.scrollOffset ?? 0;
   useEffect(() => {
@@ -454,7 +459,15 @@ export default function ItemGrid(props: ItemGridProps) {
       windowStart +
       Math.max(0, Math.round((scrollOffset + headerInsetRef.current - scrollMargin) / rowHeight));
     onTopRowChange(row * columnCount, (row + 1) * columnCount - 1);
-  }, [onTopRowChange, scrollOffset, scrollMargin, rowHeight, columnCount, windowStart]);
+  }, [
+    onTopRowChange,
+    scrollOffset,
+    scrollMargin,
+    rowHeight,
+    columnCount,
+    windowStart,
+    stickyInsetKey,
+  ]);
 
   // Note the viewer's top item after every scroll and window move, for the
   // window to keep them on when it changes under them.
