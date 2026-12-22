@@ -3,10 +3,12 @@ package userstore
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -581,7 +583,7 @@ type SectionPage struct {
 	Overrides []SectionOverride
 	// Freeze is the profile's freeze record as stored, empty while the profile
 	// gets the server's updates. It covers every page, not only this one; see
-	// sections.FrozenPage.
+	// sections.ParseFreeze.
 	Freeze string
 }
 
@@ -592,7 +594,7 @@ const SectionFreezeVersion = 1
 const MaxSectionFreezeBytes = 4 << 20
 
 // SectionFreeze is a freeze record: the server's pages as they were when the
-// profile turned off updates. Pages is keyed "home" and "library:<id>".
+// profile turned off updates. Pages is keyed by SectionFreezePageKey.
 type SectionFreeze struct {
 	Version  int                        `json:"version"`
 	FrozenAt time.Time                  `json:"frozen_at"`
@@ -604,6 +606,42 @@ type FrozenSection struct {
 	ID       string `json:"id"`
 	Position int    `json:"position"`
 	SectionDefinition
+}
+
+const (
+	sectionFreezeHomeKey       = "home"
+	sectionFreezeLibraryPrefix = "library:"
+)
+
+// SectionFreezePageKey names a page in a freeze record, Home for no library.
+func SectionFreezePageKey(libraryID *int) string {
+	if libraryID == nil {
+		return sectionFreezeHomeKey
+	}
+	return sectionFreezeLibraryPrefix + strconv.Itoa(*libraryID)
+}
+
+// ParseSectionFreezePageKey returns the library whose page a freeze record's
+// key names, nil for Home. ok is false for any other key.
+func ParseSectionFreezePageKey(key string) (libraryID *int, ok bool) {
+	if key == sectionFreezeHomeKey {
+		return nil, true
+	}
+	library, ok := strings.CutPrefix(key, sectionFreezeLibraryPrefix)
+	id, err := strconv.Atoi(library)
+	return &id, ok && err == nil
+}
+
+// CheckSectionFreeze refuses a freeze record of another format, or without
+// Home. pages may still be undecoded.
+func CheckSectionFreeze[P any](version int, pages map[string]P) error {
+	if version != SectionFreezeVersion {
+		return fmt.Errorf("a section freeze has unknown version %d", version)
+	}
+	if _, ok := pages[sectionFreezeHomeKey]; !ok {
+		return errors.New("a section freeze has no home page")
+	}
+	return nil
 }
 
 // SectionFreezePrefix starts the private account settings that hold freeze

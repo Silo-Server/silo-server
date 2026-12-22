@@ -222,9 +222,13 @@ func TestCompareRowsSaysWhatChanged(t *testing.T) {
 }
 
 // An unreadable freeze must not read as "not frozen".
-func TestFrozenPageFailsClosed(t *testing.T) {
+func TestFreezeFailsClosed(t *testing.T) {
 	for _, record := range []string{`{`, `{"version":9,"pages":{"home":[]}}`, `{"version":1,"pages":{"library:1":[]}}`, `{"version":1,"pages":{"home":{}}}`} {
-		if _, _, err := FrozenPage(record, scopeHome, nil); err == nil {
+		freeze, err := ParseFreeze(record)
+		if err == nil {
+			_, _, err = freeze.Page(scopeHome, nil)
+		}
+		if err == nil {
 			t.Errorf("record %s read as a page", record)
 		}
 	}

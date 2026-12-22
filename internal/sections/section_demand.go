@@ -3,7 +3,6 @@ package sections
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
@@ -98,6 +97,16 @@ func (l *SectionDemandLister) ListConfigs(ctx context.Context, sectionType Secti
 // savedPage is one page of one profile. scope and libraryID are as stored.
 type savedPage struct{ profileID, scope, libraryID string }
 
+// library is the page's library, nil for Home. ok is false for a page no
+// reader ever asks for.
+func (p savedPage) library() (id *int, ok bool) {
+	if p.scope != scopeLibrary {
+		return nil, true
+	}
+	library, err := strconv.Atoi(p.libraryID)
+	return &library, err == nil
+}
+
 // savedSections reads an account's overrides, by page, and its freeze records,
 // by profile.
 func savedSections(ctx context.Context, stores userstore.UserStoreProvider, userID int) (map[savedPage][]userstore.SectionOverride, map[string]string, error) {
@@ -105,11 +114,7 @@ func savedSections(ctx context.Context, stores userstore.UserStoreProvider, user
 	if err != nil {
 		return nil, nil, err
 	}
-	enumerator, ok := store.(userstore.SectionOverrideEnumerator)
-	if !ok {
-		return nil, nil, errors.New("section override enumeration is not supported")
-	}
-	all, err := enumerator.ListAllSectionOverrides(ctx)
+	all, err := store.ListAllSectionOverrides(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -118,7 +123,7 @@ func savedSections(ctx context.Context, stores userstore.UserStoreProvider, user
 		page := savedPage{o.ProfileID, o.Scope, o.LibraryID}
 		overrides[page] = append(overrides[page], o)
 	}
-	freezes, err := enumerator.ListSectionFreezes(ctx)
+	freezes, err := store.ListSectionFreezes(ctx)
 	return overrides, freezes, err
 }
 
@@ -127,15 +132,9 @@ func savedSections(ctx context.Context, stores userstore.UserStoreProvider, user
 func (l *SectionDemandLister) savedPages(ctx context.Context, live *ServerPages, overrides map[savedPage][]userstore.SectionOverride, freezes map[string]string) map[savedPage][]*PageSection {
 	out := map[savedPage][]*PageSection{}
 	for page := range overrides {
-		var libraryID *int
-		if page.scope == scopeLibrary {
-			id, err := strconv.Atoi(page.libraryID)
-			if err != nil {
-				continue // no reader ever asks for this page
-			}
-			libraryID = &id
+		if libraryID, ok := page.library(); ok {
+			out[page] = live.Page(page.scope, libraryID).Rows
 		}
-		out[page] = live.Page(page.scope, libraryID).Rows
 	}
 	for profileID, record := range freezes {
 		frozen, err := allFrozenPages(profileID, record)
@@ -146,6 +145,31 @@ func (l *SectionDemandLister) savedPages(ctx context.Context, live *ServerPages,
 		maps.Copy(out, frozen)
 	}
 	return out
+}
+
+// allFrozenPages returns the rows of every page of a profile's freeze record.
+func allFrozenPages(profileID, record string) (map[savedPage][]*PageSection, error) {
+	freeze, err := ParseFreeze(record)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[savedPage][]*PageSection, len(freeze.pages))
+	for key := range freeze.pages {
+		libraryID, ok := userstore.ParseSectionFreezePageKey(key)
+		if !ok {
+			return nil, fmt.Errorf("section freeze names page %q", key)
+		}
+		page := savedPage{profileID: profileID, scope: scopeHome}
+		if libraryID != nil {
+			page.scope, page.libraryID = scopeLibrary, strconv.Itoa(*libraryID)
+		}
+		frozen, _, err := freeze.Page(page.scope, libraryID)
+		if err != nil {
+			return nil, err
+		}
+		out[page] = frozen.Rows
+	}
+	return out, nil
 }
 
 // ProfilesKeepCollection reports whether a freeze or a locked row of any

@@ -287,6 +287,10 @@ type UserStore interface {
 
 	// Section Overrides
 	ListSectionOverrides(ctx context.Context, profileID, scope, libraryID string) ([]SectionOverride, error)
+	// ListAllSectionOverrides returns every profile's overrides for every page.
+	ListAllSectionOverrides(ctx context.Context) ([]SectionOverride, error)
+	// ListSectionFreezes returns every freeze record of the account by profile.
+	ListSectionFreezes(ctx context.Context) (map[string]string, error)
 	// ReadSectionPage returns the profile's overrides for one page and its
 	// freeze record.
 	ReadSectionPage(ctx context.Context, profileID, scope, libraryID string) (SectionPage, error)

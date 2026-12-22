@@ -162,9 +162,9 @@ type sectionPage struct {
 // freezeKey names the page in a freeze record.
 func (p sectionPage) freezeKey() string {
 	if p.library > 0 {
-		return scopeLibrary + ":" + strconv.Itoa(p.library)
+		return userstore.SectionFreezePageKey(&p.library)
 	}
-	return scopeHome
+	return userstore.SectionFreezePageKey(nil)
 }
 
 func (p sectionPage) key() string {

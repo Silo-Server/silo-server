@@ -9,7 +9,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/sections"
-	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 type sectionScopeLister interface {
@@ -76,21 +75,14 @@ func (h *SectionHandler) fallbackAdminSectionsIfEmpty(ctx context.Context, scope
 // livePage returns the administrator's current page: the enabled sections, or
 // the default ones when none is enabled, and the stored disabled ones.
 func (h *SectionHandler) livePage(ctx context.Context, scope string, libraryID *int) (sections.SelectedPage, error) {
-	var page sections.SelectedPage
 	if h.sectionLister == nil && h.repo == nil {
-		return page, nil
+		return sections.SelectedPage{}, nil
 	}
 	stored, err := h.lister().ListByScopeAll(ctx, scope, libraryID)
 	if err != nil {
-		return page, apiError(http.StatusInternalServerError, "internal_error", "Failed to load sections")
+		return sections.SelectedPage{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to load sections")
 	}
-	for _, s := range stored {
-		if s.Enabled {
-			page.Rows = append(page.Rows, s)
-		} else {
-			page.Disabled = append(page.Disabled, s)
-		}
-	}
+	page := sections.PageOf(stored)
 	page.Rows, err = h.fallbackAdminSectionsIfEmpty(ctx, scope, libraryID, page.Rows)
 	return page, err
 }
@@ -98,21 +90,12 @@ func (h *SectionHandler) livePage(ctx context.Context, scope string, libraryID *
 // baselinePage returns the server page the profile's layout builds on, with
 // the live page's disabled rows. A frozen page has none.
 func (h *SectionHandler) baselinePage(ctx context.Context, userID int, profileID, scope string, libraryID *int) (sections.SelectedPage, error) {
-	if h.StoreProvider != nil && profileID != "" {
-		store, err := h.StoreProvider.ForUser(ctx, userID)
-		var saved userstore.SectionPage
-		if err == nil {
-			saved, err = store.ReadSectionPage(ctx, profileID, scope, libraryKey(libraryID))
-		}
-		if err != nil {
-			slog.ErrorContext(ctx, "loading section freeze for baseline", "component", "api", "scope", scope, "error", err)
-			return sections.SelectedPage{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to load sections")
-		}
-		if page, frozen, err := frozenServerPage(ctx, saved.Freeze, scope, libraryID); err != nil || frozen {
-			return page, err
-		}
+	saved, err := h.readSavedPage(ctx, userID, profileID, scope, libraryID)
+	if err != nil {
+		slog.ErrorContext(ctx, "loading section freeze for baseline", "component", "api", "scope", scope, "error", err)
+		return sections.SelectedPage{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to load sections")
 	}
-	return h.livePage(ctx, scope, libraryID)
+	return selectServerPage(ctx, saved.Freeze, scope, libraryID, func() (sections.SelectedPage, error) { return h.livePage(ctx, scope, libraryID) })
 }
 
 // GetProfileSectionBaseline returns a page's pre-override server section

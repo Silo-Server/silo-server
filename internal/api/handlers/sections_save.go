@@ -109,12 +109,9 @@ func (s *sectionSave) validateWrites(isAdmin bool) error {
 // the profile gets, or why the save is refused. It runs inside the store's
 // transaction and reads nothing.
 func (s *sectionSave) apply(ctx context.Context, saved userstore.SectionPage) ([]userstore.SectionOverride, error) {
-	page, frozen, err := frozenServerPage(ctx, saved.Freeze, s.q.Scope, s.libraryID)
+	page, err := selectServerPage(ctx, saved.Freeze, s.q.Scope, s.libraryID, func() (sections.SelectedPage, error) { return s.live, nil })
 	if err != nil {
 		return nil, err
-	}
-	if !frozen {
-		page = s.live
 	}
 	if s.listed != nil {
 		if err := refuseListedIDCollision(page, s.pageFilter, s.listed, saved.Overrides, s.writes); err != nil {

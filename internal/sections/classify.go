@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strconv"
 
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -13,7 +12,9 @@ import (
 // ClassifySavedOverrides compares the overrides that every account saved
 // before rows could lock with the server's current pages, once: a field equal
 // to the server's value stops pinning it, and any other change locks its row.
-// Entries already compared are left alone, so later runs find nothing to do. An
+// Entries already compared are left alone. An override of a row its page lacks
+// has nothing to be compared with: each run looks at it again, and writes only
+// once the row is back. An
 // account that cannot be read is logged and skipped; its overrides are compared
 // on the next start or when the profile next saves the page.
 func ClassifySavedOverrides(ctx context.Context, repo *Repository, users userstore.UserLister, stores userstore.UserStoreProvider) error {
@@ -44,48 +45,51 @@ func ClassifyAccountOverrides(ctx context.Context, repo *Repository, store users
 	return err
 }
 
+// errNothingToCompare leaves a page's saved overrides as they are.
+var errNothingToCompare = errors.New("no section override to compare")
+
 // classifyAccount reads the server's pages only when the account needs them
 // and pages is nil, and returns them for the next account.
 func classifyAccount(ctx context.Context, repo *Repository, store userstore.UserStore, pages *ServerPages) (*ServerPages, error) {
-	enumerator, ok := store.(userstore.SectionOverrideEnumerator)
-	if !ok {
-		return pages, errors.New("section override enumeration is not supported")
-	}
-	overrides, err := enumerator.ListAllSectionOverrides(ctx)
+	overrides, err := store.ListAllSectionOverrides(ctx)
 	if err != nil {
 		return pages, err
 	}
 	done := map[savedPage]bool{}
+	freezes := map[string]Freeze{} // by record
 	for _, o := range overrides {
 		page := savedPage{o.ProfileID, o.Scope, o.LibraryID}
 		if o.SectionID == "" || o.Lock != nil || done[page] {
 			continue
 		}
 		done[page] = true
-		var libraryID *int
-		if o.Scope == scopeLibrary {
-			id, err := strconv.Atoi(o.LibraryID)
-			if err != nil {
-				continue // no reader ever asks for this page
-			}
-			libraryID = &id
+		libraryID, ok := page.library()
+		if !ok {
+			continue
 		}
 		if pages == nil {
 			if pages, err = repo.ReadServerPages(ctx); err != nil {
 				return nil, err
 			}
 		}
-		live := pages.Page(o.Scope, libraryID)
 		err := store.UpdateSectionOverrides(ctx, page.profileID, page.scope, page.libraryID, func(saved userstore.SectionPage) ([]userstore.SectionOverride, error) {
-			selected := live
-			if rows, frozen, err := FrozenPage(saved.Freeze, o.Scope, libraryID); err != nil {
+			freeze, ok := freezes[saved.Freeze]
+			if !ok {
+				if freeze, err = ParseFreeze(saved.Freeze); err != nil {
+					return nil, err
+				}
+				freezes[saved.Freeze] = freeze
+			}
+			selected, err := freeze.Select(page.scope, libraryID, func() (SelectedPage, error) { return pages.Page(page.scope, libraryID), nil })
+			if err != nil {
 				return nil, err
-			} else if frozen {
-				selected = SelectedPage{Rows: rows}
+			}
+			if !NeedsNormalizing(selected, saved.Overrides) {
+				return nil, errNothingToCompare
 			}
 			return NormalizeOverrides(selected, saved.Overrides, saved.Overrides, len(saved.Overrides)), nil
 		})
-		if err != nil {
+		if err != nil && !errors.Is(err, errNothingToCompare) {
 			return pages, err
 		}
 	}

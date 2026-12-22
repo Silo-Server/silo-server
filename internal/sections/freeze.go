@@ -7,8 +7,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -28,94 +26,60 @@ import (
 // userstore.MaxSectionFreezeBytes.
 var ErrFreezeTooLarge = errors.New("the server's pages are too large to freeze")
 
-// frozenPages is userstore.SectionFreeze with each page left undecoded: a page read needs
-// one of them.
-type frozenPages struct {
-	Version  int                        `json:"version"`
-	FrozenAt time.Time                  `json:"frozen_at"`
-	Pages    map[string]json.RawMessage `json:"pages"`
+// Freeze is a profile's freeze record as read. The zero value is a profile that
+// gets the server's updates.
+type Freeze struct {
+	// At is when the record was made.
+	At time.Time
+	// pages holds each page undecoded: a page read needs one of them.
+	pages map[string]json.RawMessage
 }
 
-// freezePageKey names a page in a freeze record.
-func freezePageKey(scope string, libraryID *int) string {
-	if scope == scopeLibrary && libraryID != nil {
-		return scopeLibrary + ":" + strconv.Itoa(*libraryID)
+// ParseFreeze reads a profile's freeze record, empty for none. An unreadable
+// record is an error, never a live page.
+func ParseFreeze(record string) (Freeze, error) {
+	if record == "" {
+		return Freeze{}, nil
 	}
-	return scopeHome
-}
-
-func parseFreeze(record string) (frozenPages, error) {
-	var f frozenPages
+	var f struct {
+		Version  int                        `json:"version"`
+		FrozenAt time.Time                  `json:"frozen_at"`
+		Pages    map[string]json.RawMessage `json:"pages"`
+	}
 	if err := json.Unmarshal([]byte(record), &f); err != nil {
-		return f, fmt.Errorf("decoding section freeze: %w", err)
+		return Freeze{}, fmt.Errorf("decoding section freeze: %w", err)
 	}
-	if f.Version != userstore.SectionFreezeVersion {
-		return f, fmt.Errorf("section freeze has unknown version %d", f.Version)
+	if err := userstore.CheckSectionFreeze(f.Version, f.Pages); err != nil {
+		return Freeze{}, err
 	}
-	if _, ok := f.Pages[scopeHome]; !ok {
-		return f, errors.New("section freeze has no Home page")
-	}
-	return f, nil
+	return Freeze{At: f.FrozenAt, pages: f.Pages}, nil
 }
 
-func (f frozenPages) page(scope string, libraryID *int) (rows []*PageSection, frozen bool, err error) {
-	raw, ok := f.Pages[freezePageKey(scope, libraryID)]
+// Page returns the page as the profile froze it. frozen is false when the page
+// is live: nothing is frozen, or the library is newer than the freeze.
+func (f Freeze) Page(scope string, libraryID *int) (page SelectedPage, frozen bool, err error) {
+	raw, ok := f.pages[userstore.SectionFreezePageKey(libraryID)]
 	if !ok {
-		return nil, false, nil
+		return page, false, nil
 	}
 	var stored []userstore.FrozenSection
 	if err := json.Unmarshal(raw, &stored); err != nil {
-		return nil, false, fmt.Errorf("decoding frozen page: %w", err)
+		return page, false, fmt.Errorf("decoding frozen page: %w", err)
 	}
-	rows = make([]*PageSection, len(stored))
+	page.Rows = make([]*PageSection, len(stored))
 	for i, r := range stored {
-		rows[i] = withDefinition(&PageSection{ID: r.ID, Scope: scope, LibraryID: libraryID, Position: r.Position, Enabled: true}, &r.SectionDefinition)
+		page.Rows[i] = withDefinition(&PageSection{ID: r.ID, Scope: scope, LibraryID: libraryID, Position: r.Position, Enabled: true}, &r.SectionDefinition)
 	}
-	return rows, true, nil
+	return page, true, nil
 }
 
-// FrozenPage returns a page's rows from a profile's freeze record. frozen is
-// false when the page is live: the record is empty, or the library is newer
-// than it. An unreadable record is an error, never a live page.
-func FrozenPage(record, scope string, libraryID *int) (rows []*PageSection, frozen bool, err error) {
-	if record == "" {
-		return nil, false, nil
+// Select returns the page the profile's rows are resolved from: the frozen
+// one, else what live returns.
+func (f Freeze) Select(scope string, libraryID *int, live func() (SelectedPage, error)) (SelectedPage, error) {
+	if page, frozen, err := f.Page(scope, libraryID); err != nil || frozen {
+		return page, err
 	}
-	f, err := parseFreeze(record)
-	if err != nil {
-		return nil, false, err
-	}
-	return f.page(scope, libraryID)
-}
-
-// allFrozenPages returns the rows of every page of a freeze record.
-func allFrozenPages(profileID, record string) (map[savedPage][]*PageSection, error) {
-	f, err := parseFreeze(record)
-	if err != nil {
-		return nil, err
-	}
-	out := make(map[savedPage][]*PageSection, len(f.Pages))
-	for key := range f.Pages {
-		page := savedPage{profileID: profileID, scope: scopeHome}
-		var libraryID *int
-		if library, ok := strings.CutPrefix(key, scopeLibrary+":"); ok {
-			id, err := strconv.Atoi(library)
-			if err != nil {
-				return nil, fmt.Errorf("section freeze names page %q", key)
-			}
-			page.scope, page.libraryID, libraryID = scopeLibrary, library, &id
-		}
-		if out[page], _, err = f.page(page.scope, libraryID); err != nil {
-			return nil, err
-		}
-	}
-	return out, nil
-}
-
-// FrozenAt is when a freeze record was made.
-func FrozenAt(record string) (time.Time, error) {
-	f, err := parseFreeze(record)
-	return f.FrozenAt, err
+	return live()
 }
 
 // ServerPages is every page the server defines, read at one moment.
@@ -156,7 +120,7 @@ func (r *Repository) ReadServerPages(ctx context.Context) (*ServerPages, error) 
 		return nil, err
 	}
 	for _, s := range all {
-		key := freezePageKey(s.Scope, s.LibraryID)
+		key := userstore.SectionFreezePageKey(s.LibraryID)
 		pages.stored[key] = append(pages.stored[key], s)
 	}
 	return pages, nil
@@ -165,14 +129,7 @@ func (r *Repository) ReadServerPages(ctx context.Context) (*ServerPages, error) 
 // Page returns the live page, with the default rows when none of its own is
 // enabled, as the page's readers show it.
 func (p *ServerPages) Page(scope string, libraryID *int) SelectedPage {
-	var page SelectedPage
-	for _, s := range p.stored[freezePageKey(scope, libraryID)] {
-		if s.Enabled {
-			page.Rows = append(page.Rows, s)
-		} else {
-			page.Disabled = append(page.Disabled, s)
-		}
-	}
+	page := PageOf(p.stored[userstore.SectionFreezePageKey(libraryID)])
 	if len(page.Rows) > 0 {
 		return page
 	}
@@ -196,7 +153,7 @@ func (p *ServerPages) Freeze(at time.Time) (string, error) {
 		for _, s := range p.Page(scope, libraryID).Rows {
 			rows = append(rows, userstore.FrozenSection{ID: s.ID, Position: s.Position, SectionDefinition: *definitionOf(s)})
 		}
-		record.Pages[freezePageKey(scope, libraryID)] = rows
+		record.Pages[userstore.SectionFreezePageKey(libraryID)] = rows
 	}
 	add(scopeHome, nil)
 	for _, library := range p.Libraries {

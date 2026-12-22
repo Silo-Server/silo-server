@@ -16,12 +16,26 @@ import (
 // ApplyLocks puts the bases in place when a page is read.
 
 // SelectedPage is the server page one profile's rows are resolved from: the
-// administrator's current page, or the one the profile froze (FrozenPage).
+// administrator's current page, or the one the profile froze (Freeze.Page).
 type SelectedPage struct {
 	// Rows are the rows the page shows, in display order.
 	Rows []*PageSection
 	// Disabled are the page's stored rows that it does not show.
 	Disabled []*PageSection
+}
+
+// PageOf returns a page of the stored rows, without the default rows a page
+// with none enabled falls back to.
+func PageOf(stored []*PageSection) SelectedPage {
+	var page SelectedPage
+	for _, s := range stored {
+		if s.Enabled {
+			page.Rows = append(page.Rows, s)
+		} else {
+			page.Disabled = append(page.Disabled, s)
+		}
+	}
+	return page
 }
 
 // Row returns the page's row with that id, shown or not, or nil.
@@ -149,6 +163,15 @@ func NormalizeOverrides(page SelectedPage, saved, next []userstore.SectionOverri
 	return result
 }
 
+// NeedsNormalizing reports whether a saved override of a row on the page was
+// never compared with it. One of a row the page lacks has nothing to be
+// compared with until the row is back.
+func NeedsNormalizing(page SelectedPage, saved []userstore.SectionOverride) bool {
+	return slices.ContainsFunc(saved, func(o userstore.SectionOverride) bool {
+		return o.SectionID != "" && o.Lock == nil && page.Row(o.SectionID) != nil
+	})
+}
+
 // changesRow reports whether an override changes anything but the position.
 func changesRow(o userstore.SectionOverride) bool {
 	return o.Hidden || o.Removed || o.Title != "" || o.ItemLimit != nil || o.Config != "" || o.Featured != nil
@@ -210,7 +233,7 @@ func picksHero(page SelectedPage, o userstore.SectionOverride) bool {
 		return false
 	}
 	if o.SectionID == "" {
-		return CanBeHero(resolveUserAdded(OverrideOf(o)).SectionType)
+		return CanBeHero(resolveUserAdded(overrideOf(o)).SectionType)
 	}
 	onPage := slices.ContainsFunc(page.Rows, func(s *PageSection) bool { return s.ID == o.SectionID })
 	return onPage && CanBeHero(page.OverrideBase(o).SectionType)
@@ -241,9 +264,8 @@ func comparableConfig(config json.RawMessage) any {
 	if doc == nil {
 		doc = map[string]any{}
 	}
-	includeKeys := []string{"filter_library_id", "filter_library_ids", "library_ids"}
 	if choice, _ := catalog.ParseLibraryChoice(config); choice != nil {
-		for _, key := range includeKeys {
+		for _, key := range catalog.LibraryIncludeKeys {
 			delete(doc, key)
 		}
 		delete(doc, catalog.LibraryChoiceKey)
@@ -254,7 +276,7 @@ func comparableConfig(config json.RawMessage) any {
 		}
 		return doc
 	}
-	for _, key := range includeKeys {
+	for _, key := range catalog.LibraryIncludeKeys {
 		if ids, ok := doc[key].([]any); ok {
 			slices.SortFunc(ids, func(x, y any) int {
 				a, _ := x.(float64)
@@ -270,13 +292,13 @@ func comparableConfig(config json.RawMessage) any {
 func OverridesOf(stored []userstore.SectionOverride) []ProfileSectionOverride {
 	result := make([]ProfileSectionOverride, len(stored))
 	for i, o := range stored {
-		result[i] = OverrideOf(o)
+		result[i] = overrideOf(o)
 	}
 	return result
 }
 
-// OverrideOf converts one stored override for the resolver.
-func OverrideOf(o userstore.SectionOverride) ProfileSectionOverride {
+// overrideOf converts one stored override for the resolver.
+func overrideOf(o userstore.SectionOverride) ProfileSectionOverride {
 	var config, userConfig json.RawMessage
 	if o.Config != "" {
 		config = json.RawMessage(o.Config)

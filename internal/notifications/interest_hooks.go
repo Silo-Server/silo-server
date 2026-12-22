@@ -55,25 +55,6 @@ type interestTrackingProvider struct {
 	system *System
 }
 
-// ListAllSectionOverrides preserves the optional account-wide enumeration
-// capability of the wrapped store.
-func (s *interestTrackingStore) ListAllSectionOverrides(ctx context.Context) ([]userstore.SectionOverride, error) {
-	enumerator, ok := s.UserStore.(userstore.SectionOverrideEnumerator)
-	if !ok {
-		return nil, errors.New("section override enumeration is not supported")
-	}
-	return enumerator.ListAllSectionOverrides(ctx)
-}
-
-// ListSectionFreezes preserves the rest of that capability.
-func (s *interestTrackingStore) ListSectionFreezes(ctx context.Context) (map[string]string, error) {
-	enumerator, ok := s.UserStore.(userstore.SectionOverrideEnumerator)
-	if !ok {
-		return nil, errors.New("section override enumeration is not supported")
-	}
-	return enumerator.ListSectionFreezes(ctx)
-}
-
 // ManualCollectionsHolding preserves Add to collection's membership read;
 // both backing stores implement it.
 func (s *interestTrackingStore) ManualCollectionsHolding(ctx context.Context, creatorProfileID, mediaItemID string) ([]string, error) {

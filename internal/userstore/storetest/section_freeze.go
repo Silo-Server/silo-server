@@ -112,11 +112,7 @@ func RunSectionPage(t *testing.T, newStore func(*testing.T) userstore.UserStore)
 // own reads show.
 func checkSectionFreezes(t *testing.T, store userstore.UserStore, want map[string]string) {
 	t.Helper()
-	enumerator, ok := store.(userstore.SectionOverrideEnumerator)
-	if !ok {
-		t.Fatal("the store does not list its account's section state")
-	}
-	if freezes, err := enumerator.ListSectionFreezes(t.Context()); err != nil || !reflect.DeepEqual(freezes, want) {
+	if freezes, err := store.ListSectionFreezes(t.Context()); err != nil || !reflect.DeepEqual(freezes, want) {
 		t.Errorf("freezes = %v, %v; want %v", freezes, err, want)
 	}
 	settings, err := store.ListSettings(t.Context())

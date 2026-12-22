@@ -29,7 +29,7 @@ type profilePage struct {
 func newProfilePage(server sections.SelectedPage, saved []userstore.SectionOverride) profilePage {
 	// Overrides saved before rows could lock are compared here, on every read,
 	// until ClassifySavedOverrides or a save stores the result.
-	if slices.ContainsFunc(saved, func(o userstore.SectionOverride) bool { return o.SectionID != "" && o.Lock == nil }) {
+	if sections.NeedsNormalizing(server, saved) {
 		saved = sections.NormalizeOverrides(server, saved, saved, len(saved))
 	}
 	return profilePage{server: server, rows: sections.ApplyLocks(server.Rows, saved), overrides: sections.OverridesOf(saved)}
@@ -81,42 +81,53 @@ func (p profilePage) addServerVersions(rows []sections.ResolvedSection, filter c
 // restore a hidden row, replace the profile's choices with the server's, or
 // show the live page in place of a frozen one.
 func (h *SectionHandler) loadProfilePage(ctx context.Context, userID int, profileID, scope string, libraryID *int) (profilePage, error) {
-	var saved userstore.SectionPage
-	if h.StoreProvider != nil && profileID != "" {
-		store, err := h.StoreProvider.ForUser(ctx, userID)
-		if err == nil {
-			saved, err = store.ReadSectionPage(ctx, profileID, scope, libraryKey(libraryID))
-		}
-		if err != nil {
-			slog.ErrorContext(ctx, "loading profile section overrides", "component", "api", "scope", scope, "error", err)
-			return profilePage{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to load overrides").WithCause(err)
-		}
+	saved, err := h.readSavedPage(ctx, userID, profileID, scope, libraryID)
+	if err != nil {
+		slog.ErrorContext(ctx, "loading profile section overrides", "component", "api", "scope", scope, "error", err)
+		return profilePage{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to load overrides").WithCause(err)
 	}
-	server, err := h.selectServerPage(ctx, saved.Freeze, scope, libraryID)
+	// The live page's disabled rows are left out.
+	server, err := selectServerPage(ctx, saved.Freeze, scope, libraryID, func() (sections.SelectedPage, error) {
+		rows, err := h.activeAdminSections(ctx, scope, libraryID)
+		return sections.SelectedPage{Rows: rows}, err
+	})
 	if err != nil {
 		return profilePage{}, err
 	}
 	return newProfilePage(server, saved.Overrides), nil
 }
 
-// selectServerPage returns the page of a profile with that freeze record: the
-// frozen one, else the live one. The live page's disabled rows are left out.
-func (h *SectionHandler) selectServerPage(ctx context.Context, freeze, scope string, libraryID *int) (sections.SelectedPage, error) {
-	page, frozen, err := frozenServerPage(ctx, freeze, scope, libraryID)
-	if err != nil || frozen {
-		return page, err
+// readSavedPage reads what the profile saved about a page, nothing for no
+// profile.
+func (h *SectionHandler) readSavedPage(ctx context.Context, userID int, profileID, scope string, libraryID *int) (userstore.SectionPage, error) {
+	if h.StoreProvider == nil || profileID == "" {
+		return userstore.SectionPage{}, nil
 	}
-	rows, err := h.activeAdminSections(ctx, scope, libraryID)
-	return sections.SelectedPage{Rows: rows}, err
+	store, err := h.StoreProvider.ForUser(ctx, userID)
+	if err != nil {
+		return userstore.SectionPage{}, err
+	}
+	return store.ReadSectionPage(ctx, profileID, scope, libraryKey(libraryID))
 }
 
-func frozenServerPage(ctx context.Context, freeze, scope string, libraryID *int) (sections.SelectedPage, bool, error) {
-	rows, frozen, err := sections.FrozenPage(freeze, scope, libraryID)
-	if err != nil {
-		slog.ErrorContext(ctx, "reading section freeze", "component", "api", "scope", scope, "error", err)
-		return sections.SelectedPage{}, false, apiError(http.StatusInternalServerError, "internal_error", "Failed to load sections")
+// selectServerPage returns the page of a profile with that freeze record: the
+// frozen one, else what live returns.
+func selectServerPage(ctx context.Context, record, scope string, libraryID *int, live func() (sections.SelectedPage, error)) (sections.SelectedPage, error) {
+	freeze, err := sections.ParseFreeze(record)
+	var page sections.SelectedPage
+	if err == nil {
+		page, err = freeze.Select(scope, libraryID, live)
 	}
-	return sections.SelectedPage{Rows: rows}, frozen, nil
+	var answered *APIError // from live
+	if err != nil && !errors.As(err, &answered) {
+		return page, freezeError(ctx, scope, err)
+	}
+	return page, err
+}
+
+func freezeError(ctx context.Context, scope string, err error) error {
+	slog.ErrorContext(ctx, "reading section freeze", "component", "api", "scope", scope, "error", err)
+	return apiError(http.StatusInternalServerError, "internal_error", "Failed to load sections")
 }
 
 // libraryKey is the store's name for a page's library, empty for Home.
@@ -161,15 +172,11 @@ func (h *SectionHandler) GetSectionUpdates(ctx context.Context, userID int, prof
 	if saved.Freeze == "" {
 		return SectionUpdates{Enabled: true}, nil
 	}
-	frozenAt, err := sections.FrozenAt(saved.Freeze)
+	freeze, err := sections.ParseFreeze(saved.Freeze)
 	if err != nil {
 		return SectionUpdates{}, sectionUpdatesError(ctx, err)
 	}
-	enumerator, ok := store.(userstore.SectionOverrideEnumerator)
-	if !ok {
-		return SectionUpdates{}, sectionUpdatesError(ctx, errors.New("section override enumeration is not supported"))
-	}
-	all, err := enumerator.ListAllSectionOverrides(ctx)
+	all, err := store.ListAllSectionOverrides(ctx)
 	if err != nil {
 		return SectionUpdates{}, sectionUpdatesError(ctx, err)
 	}
@@ -178,20 +185,25 @@ func (h *SectionHandler) GetSectionUpdates(ctx context.Context, userID int, prof
 		return SectionUpdates{}, sectionUpdatesError(ctx, err)
 	}
 
-	updates := SectionUpdates{FrozenAt: frozenAt}
+	type pageKey struct{ scope, library string }
+	overrides := map[pageKey][]userstore.SectionOverride{}
+	for _, o := range all {
+		if o.ProfileID == profileID {
+			key := pageKey{o.Scope, o.LibraryID}
+			overrides[key] = append(overrides[key], o)
+		}
+	}
+	updates := SectionUpdates{FrozenAt: freeze.At}
 	compare := func(page PendingSectionPage) error {
-		frozen, ok, err := frozenServerPage(ctx, saved.Freeze, page.Scope, page.LibraryID)
-		if err != nil || !ok {
-			return err
+		frozen, ok, err := freeze.Page(page.Scope, page.LibraryID)
+		if err != nil {
+			return freezeError(ctx, page.Scope, err)
 		}
-		var overrides []userstore.SectionOverride
-		for _, o := range all {
-			if o.ProfileID == profileID && o.Scope == page.Scope && o.LibraryID == libraryKey(page.LibraryID) {
-				overrides = append(overrides, o)
-			}
+		if !ok {
+			return nil
 		}
-		now := live.Page(page.Scope, page.LibraryID)
-		page.RowChanges = sections.CompareRows(newProfilePage(frozen, overrides).settingsRows(filter), newProfilePage(now, overrides).settingsRows(filter))
+		now, mine := live.Page(page.Scope, page.LibraryID), overrides[pageKey{page.Scope, libraryKey(page.LibraryID)}]
+		page.RowChanges = sections.CompareRows(newProfilePage(frozen, mine).settingsRows(filter), newProfilePage(now, mine).settingsRows(filter))
 		if !page.Empty() {
 			updates.Pending = append(updates.Pending, page)
 		}

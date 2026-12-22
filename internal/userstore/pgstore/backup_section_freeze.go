@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
-	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -52,14 +50,11 @@ func validateSectionFreeze(freeze *userstore.SectionFreeze) error {
 	if freeze == nil {
 		return nil
 	}
-	if freeze.Version != userstore.SectionFreezeVersion {
-		return fmt.Errorf("a section freeze has unknown version %d", freeze.Version)
-	}
-	if _, ok := freeze.Pages[scopeHome]; !ok {
-		return errors.New("a section freeze has no home page")
+	if err := userstore.CheckSectionFreeze(freeze.Version, freeze.Pages); err != nil {
+		return err
 	}
 	for key, rows := range freeze.Pages {
-		if _, ok := frozenPage(key); !ok {
+		if library, ok := userstore.ParseSectionFreezePageKey(key); !ok || (library != nil && *library <= 0) {
 			return errors.New("a section freeze names no valid page")
 		}
 		for _, row := range rows {
@@ -77,16 +72,6 @@ func validSectionDefinition(d userstore.SectionDefinition) bool {
 		d.ItemLimit >= 0 && userdata.ValidText(string(d.Config), 64<<10) && (len(d.Config) == 0 || json.Valid(d.Config))
 }
 
-// frozenPage is the page a freeze record's key names.
-func frozenPage(key string) (sectionPage, bool) {
-	if key == scopeHome {
-		return sectionPage{scope: scopeHome}, true
-	}
-	library, ok := strings.CutPrefix(key, scopeLibrary+":")
-	id, err := strconv.Atoi(library)
-	return sectionPage{scope: scopeLibrary, library: id}, ok && err == nil && id > 0
-}
-
 // mapSectionFreeze maps a freeze record's libraries and the libraries and
 // collections its rows name to the ones here. leftOut counts the pages and rows
 // with no counterpart. A row keeps its id: it may be one the server no longer
@@ -97,14 +82,13 @@ func mapSectionFreeze(ctx context.Context, target userdata.Target, freeze *users
 	}
 	mapped = &userstore.SectionFreeze{Version: freeze.Version, FrozenAt: freeze.FrozenAt, Pages: map[string][]userstore.FrozenSection{}}
 	for key, rows := range freeze.Pages {
-		page, _ := frozenPage(key)
-		if page.library > 0 {
-			local, ok := target.MapLibrary(page.library)
+		if library, _ := userstore.ParseSectionFreezePageKey(key); library != nil {
+			local, ok := target.MapLibrary(*library)
 			if !ok {
 				leftOut++
 				continue
 			}
-			key = sectionPage{scopeLibrary, local}.freezeKey()
+			key = userstore.SectionFreezePageKey(&local)
 		}
 		kept := make([]userstore.FrozenSection, 0, len(rows))
 		for _, row := range rows {
