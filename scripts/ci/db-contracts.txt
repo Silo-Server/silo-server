@@ -2721,3 +2721,6 @@
 # external ID resolution, live collection badges, and viewer access scoping.
 ./internal/overlays TestCustomOverlayCRUDAndItemsSyncDB
 ./internal/overlays TestCustomOverlayCollectionSourceDB
+
+# Replacing the activity log indexes keeps every lookup they served indexed.
+./internal/activitylog TestReplaceIndexesKeepsLookupsIndexedDB
