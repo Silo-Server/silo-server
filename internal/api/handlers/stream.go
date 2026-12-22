@@ -815,13 +815,19 @@ func (h *StreamHandler) abortPlaybackSession(ctx context.Context, session *playb
 	if h == nil || session == nil || session.ID == "" {
 		return
 	}
-	// session is from the start of the request. A replan since then may have
-	// moved the play to another transcode, which is the one to tear down.
-	running := session
+	// The play ends even if its client hangs up: a teardown without a recorded
+	// end would leave other servers an attempt whose transcode is gone.
+	ctx = context.WithoutCancel(ctx)
+	// session is from the start of the request. A replan holds the lifecycle
+	// lock until it has moved the play to its new transcode, so wait for one
+	// and reload: that transcode is the one to tear down.
+	unlock := h.TM.LockSessionLifecycle(session.ID)
 	if live, err := h.sessionMgr.GetSession(session.ID); err == nil {
-		running = live
+		session = live
 	}
-	if err := h.sessionMgr.StopSession(session.ID); err != nil {
+	err := h.sessionMgr.StopSession(session.ID)
+	unlock()
+	if err != nil {
 		return
 	}
 	claim := claimNativeEnd(ctx, h.PlanStoreV3, h.StreamDeny, session.ID, abortStopID(session.ID))
@@ -829,7 +835,7 @@ func (h *StreamHandler) abortPlaybackSession(ctx context.Context, session *playb
 	// later stop or expiry would close it from. This runs after the end is
 	// recorded, because stopping a node can take seconds.
 	if h.TeardownSession != nil {
-		defer h.TeardownSession(ctx, running)
+		defer h.TeardownSession(ctx, session)
 	}
 	h.finalizeSessionAbort(ctx, session, true, "stream_abort")
 	// An earlier stop that won the row and never finished is finished as

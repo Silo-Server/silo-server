@@ -265,6 +265,81 @@ func TestStreamAbortStopsTheTranscode(t *testing.T) {
 	}
 }
 
+// replanDuringStopManager lets a replan, which commits under the lifecycle
+// lock, try to move the play while the abort removes its session.
+type replanDuringStopManager struct {
+	*playback.SessionManager
+	replan func()
+}
+
+func (m *replanDuringStopManager) StopSession(id string) error {
+	committed := make(chan struct{})
+	go func() {
+		defer close(committed)
+		m.replan()
+	}()
+	// The replan commits here only if the abort does not hold the lock.
+	select {
+	case <-committed:
+	case <-time.After(100 * time.Millisecond):
+	}
+	return m.SessionManager.StopSession(id)
+}
+
+// TestStreamAbortWaitsForAReplan: a replan that commits between the abort's
+// read of the session and its removal would start a transcode nothing stops.
+func TestStreamAbortWaitsForAReplan(t *testing.T) {
+	manager := playback.NewSessionManager(0, 0)
+	manager.RegisterReconstructed(&playback.Session{ID: "moving", UserID: 1, MediaFileID: 42, TranscodeTransportID: "plan1"})
+	playbackHandler := newKeyedPlaybackHandler(manager)
+	replanned := make(chan error, 1)
+	stream := NewStreamHandler(&replanDuringStopManager{SessionManager: manager, replan: func() {
+		defer playbackHandler.TranscodeManager().LockSessionLifecycle("moving")()
+		replanned <- manager.SetTranscodeRoute("moving", playback.TranscodeRoute{TransportID: "plan2"})
+	}}, testPlaybackFileResolver{})
+	stream.TM = playbackHandler.TranscodeManager()
+
+	stream.abortPlaybackSession(context.Background(), &playback.Session{ID: "moving"})
+
+	if err := <-replanned; !errors.Is(err, playback.ErrSessionNotFound) {
+		t.Fatalf("a replan moved the play while it was being ended: %v", err)
+	}
+}
+
+// contextPlanStore refuses a canceled request, as PostgreSQL does.
+type contextPlanStore struct{ *playback.MemoryPlanStoreV3 }
+
+func (s contextPlanStore) GetAttempt(ctx context.Context, id string) (*playback.AttemptRecordV3, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return s.MemoryPlanStoreV3.GetAttempt(ctx, id)
+}
+
+// TestStreamAbortEndsTheAttemptAfterItsClientLeft: the abort tears the
+// transcode down, so the attempt other servers read must end with it.
+func TestStreamAbortEndsTheAttemptAfterItsClientLeft(t *testing.T) {
+	f := newPlaybackServiceFixture(t)
+	memory, ok := f.handler.PlanStoreV3.(*playback.MemoryPlanStoreV3)
+	if !ok {
+		t.Fatalf("plan store = %T", f.handler.PlanStoreV3)
+	}
+	stream := NewStreamHandler(f.manager, f.handler.fileResolver)
+	stream.PlanStoreV3 = contextPlanStore{memory}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	stream.abortPlaybackSession(ctx, f.session)
+
+	record, err := memory.GetAttempt(context.Background(), f.session.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if record.StopID != abortStopID(f.session.ID) {
+		t.Fatalf("stop ID = %q, want the abort's", record.StopID)
+	}
+}
+
 func TestHandleStream_KeepsSessionWhenLookupFailsForNonMissingReason(t *testing.T) {
 	baseMgr := playback.NewSessionManager(0, 0)
 	session, err := baseMgr.StartSession(1, "profile-1", 42, playback.PlayDirect, false)
