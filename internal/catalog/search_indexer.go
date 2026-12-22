@@ -724,13 +724,7 @@ func (i *CatalogSearchIndexer) rebuildLocked(
 	if err != nil {
 		return stats, err
 	}
-	// The events this rebuild covers: those pending before it scans. Event IDs
-	// come from a sequence, so a transaction can hold an ID below the high-water
-	// mark and commit after the scan read its title. Marking every event up to
-	// the mark would mark that one processed without indexing it; marking only
-	// the IDs read here leaves it, and any event committed later, pending for the
-	// next sync.
-	coveredEventIDs, err := i.events.PendingEventIDs(ctx, SearchProviderMeilisearch)
+	coveredEventIDs, rebuildEventHighWater, err := i.rebuildCoverage(ctx, rebuildEventHighWater)
 	if err != nil {
 		return stats, err
 	}
@@ -854,6 +848,25 @@ func (i *CatalogSearchIndexer) rebuildLocked(
 	setSearchIndexTaskResult(progress, stats)
 	reportSearchIndexProgress(progress, 100, fmt.Sprintf("Rebuilt catalog search index with %d documents", docCount))
 	return stats, nil
+}
+
+// rebuildCoverage returns the events a rebuild covers, those pending before it
+// scans, and highWater raised to the last of them. Event IDs come from a
+// sequence, so a transaction can hold an ID below the high-water mark and commit
+// after the scan read its title. Marking every event up to the mark would mark
+// that one processed without indexing it; marking only the IDs read here leaves
+// it, and any event committed later, pending for the next sync. An event that
+// commits between the caller's high-water read and this one is covered too, and
+// PruneProcessed never prunes above the published mark, so the mark follows it.
+func (i *CatalogSearchIndexer) rebuildCoverage(ctx context.Context, highWater int64) ([]int64, int64, error) {
+	ids, err := i.events.PendingEventIDs(ctx, SearchProviderMeilisearch)
+	if err != nil {
+		return nil, 0, err
+	}
+	if len(ids) > 0 {
+		highWater = max(highWater, ids[len(ids)-1])
+	}
+	return ids, highWater, nil
 }
 
 // rebuildMarkChunkSize is how many events one statement marks processed after a

@@ -282,6 +282,7 @@
 ./internal/catalog TestSearchSyncKeepsATitlePinnedWhenTheNewerWritesSettleFailsDB
 ./internal/catalog TestSearchSyncKeepsATitlePinnedWhenTheAcknowledgmentHasNoTaskDB
 ./internal/catalog TestSearchRebuildLeavesAnEventCommittedAfterTheScanPendingDB
+./internal/catalog TestSearchRebuildWatermarkCoversEveryEventItMarksDB
 ./internal/catalog TestSearchProducersQueueEventsOnlyForWhatTheDocumentReadsDB
 
 # Sorting by latest episode added works when episodes can appear: mixed search
