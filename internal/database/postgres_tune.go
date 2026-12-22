@@ -35,13 +35,19 @@ const (
 	// catalog's hot set (indexes and recently read rows) is usually far
 	// smaller than a large host's quarter, and pages in shared_buffers stay
 	// pinned in non-reclaimable shared memory while the operating system's
-	// page cache still holds whatever falls outside it reclaimably. The
-	// ceiling is fixed, not sized from the database: shared_buffers changes
+	// page cache still holds whatever falls outside it reclaimably. Half of
+	// the 512MB it once was costs a little: on a catalog of 100,000 episodes,
+	// p95 was up to 9ms and p99 9 to 27ms higher at 40 requests per second
+	// (docs/architecture/omnibus-image.md). The ceiling is fixed, not sized from the database: shared_buffers changes
 	// only at a restart, and the omnibus image writes it before the database
 	// has any content. A database that outgrows it (e.g. a very large catalog
 	// or large intro fingerprint store) is given more with
 	// POSTGRES_TUNE_MEMORY, which is not bounded.
-	postgresTuneSharedBuffersMaxBytes = 512 * sizeMB
+	postgresTuneSharedBuffersMaxBytes = 256 * sizeMB
+
+	// postgresTuneLargeWALSharedBuffersBytes is the shared_buffers above which
+	// an explicit memory budget also gets the larger WAL tier.
+	postgresTuneLargeWALSharedBuffersBytes = 512 * sizeMB
 
 	// maxPostgresTuneDetectedCPUs bounds a detected CPU count. A container
 	// without a CPU limit sees every core of its host, and spawning dozens of
@@ -109,8 +115,8 @@ type PostgresTuneOptions struct {
 	// explicit budget is the operator's, so the detected ceilings on
 	// shared_buffers, work_mem, maintenance_work_mem, and WAL sizing do not
 	// bound it (maintenance_work_mem keeps its 8GB cap, and WAL grows to
-	// 2GB-8GB only when the explicit budget exceeds the detected shared_buffers
-	// ceiling).
+	// 2GB-8GB only when the budget's shared_buffers exceed
+	// postgresTuneLargeWALSharedBuffersBytes).
 	MemoryExplicit bool
 	CPUs           int
 	// DetectedCPUs is the machine's CPU count before it was bounded, or zero
@@ -310,7 +316,7 @@ func RecommendPostgresOLTPSettings(opts PostgresTuneOptions, postgresMajorVersio
 	})
 
 	minWALSize, maxWALSize := "256MB", "2GB"
-	if opts.MemoryExplicit && sharedBuffers > postgresTuneSharedBuffersMaxBytes/sizeKB {
+	if opts.MemoryExplicit && sharedBuffers > postgresTuneLargeWALSharedBuffersBytes/sizeKB {
 		minWALSize, maxWALSize = "2GB", "8GB"
 	}
 	settings = append(settings,

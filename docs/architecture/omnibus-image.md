@@ -248,7 +248,7 @@ Silo's later `ALTER SYSTEM` writes the same values, so no restart is pending.
 An existing cluster whose `postgresql.auto.conf` holds an older value runs
 with that value until the restart after Silo rewrites it. Of the settings in
 this file, `shared_buffers` is a quarter of the memory budget, up to a fixed
-512MB when the budget is detected, and `max_worker_processes` follows a
+256MB when the budget is detected, and `max_worker_processes` follows a
 detected CPU count of at most 8. The tuner caps `autovacuum_work_mem` at 64MB,
 and under a detected budget also caps `work_mem` at 16MB,
 `maintenance_work_mem` at 256MB, and WAL size at 256MB–2GB.
@@ -258,7 +258,14 @@ budgets above 2GB also use the 2GB–8GB WAL tier), so an explicit
 `postgresql.auto.conf` loads after `conf.d`, so a local file cannot raise it.
 The ceiling is fixed, not sized from the database, because this file is
 written before the database has content and a value that grew with it would
-need a restart each time.
+need a restart each time. PostgreSQL never gives `shared_buffers` back while it
+runs, and the operating system caches the same files in memory it can reclaim.
+On a mock catalog of 100,000 episodes (1.8GB) at 40 requests per second, 256MB
+answered with a p95 up to 9ms and a p99 9 to 27ms higher than 512MB. The p99 was
+higher in all four rounds, though by less than the rounds differed from each
+other. 64MB and 128MB did about as well as 256MB on that NVMe drive; 256MB leaves
+a margin for slower storage. A cluster tuned by an earlier version keeps 512MB
+until the second start after the upgrade, as above.
 `max_connections` and `io_method` stay out: the first is sized from
 `database.max_connections`, which lives in the database, and an `io_method`
 PostgreSQL rejects would drop the whole file (below). Both apply at the next

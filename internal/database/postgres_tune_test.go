@@ -27,11 +27,11 @@ var recommendPostgresOLTPCases = []struct {
 		cpus:         8,
 		want: map[string]string{
 			"max_connections":                  "100",
-			"shared_buffers":                   "512MB",
+			"shared_buffers":                   "256MB",
 			"effective_cache_size":             "12GB",
 			"maintenance_work_mem":             "256MB",
 			"autovacuum_work_mem":              "64MB",
-			"wal_buffers":                      "16MB",
+			"wal_buffers":                      "7864kB",
 			"min_wal_size":                     "256MB",
 			"max_wal_size":                     "2GB",
 			"random_page_cost":                 "1.1",
@@ -67,7 +67,7 @@ var recommendPostgresOLTPCases = []struct {
 		memoryBudget: 48 * sizeGB,
 		cpus:         64,
 		want: map[string]string{
-			"shared_buffers":         "512MB",
+			"shared_buffers":         "256MB",
 			"effective_cache_size":   "36GB",
 			"maintenance_work_mem":   "256MB",
 			"autovacuum_work_mem":    "64MB",
@@ -108,6 +108,19 @@ var recommendPostgresOLTPCases = []struct {
 			"maintenance_work_mem": "64MB",
 			"min_wal_size":         "256MB",
 			"max_wal_size":         "2GB",
+		},
+	},
+	{
+		// Between the detected ceiling on shared_buffers and the 512MB above
+		// which WAL grows.
+		name:           "explicit memory budget above the detected ceiling keeps compact WAL sizing",
+		memoryBudget:   1536 * sizeMB,
+		memoryExplicit: true,
+		cpus:           4,
+		want: map[string]string{
+			"shared_buffers": "384MB",
+			"min_wal_size":   "256MB",
+			"max_wal_size":   "2GB",
 		},
 	},
 	{
