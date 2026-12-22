@@ -12,6 +12,7 @@ import { useRowFocus } from "@/components/homeRows/useRowFocus";
 import { useRowDialog, useRowLinks } from "@/components/homeRows/useRowLinks";
 import { HomeLayoutImportDialog } from "@/components/sections/HomeLayoutTransfer";
 import { Button } from "@/components/ui/button";
+import { useChangeHomeLibraries } from "@/hooks/queries/homeRows/useChangeHomeLibraries";
 import { useHomeLayoutExport } from "@/hooks/queries/homeRows/useHomeLayoutExport";
 import {
   toHomeRow,
@@ -19,7 +20,11 @@ import {
 } from "@/hooks/queries/homeRows/useProfileHomeRowsAdapter";
 import { useUserLibraries } from "@/hooks/queries/libraries";
 import { useProfileSectionSettings } from "@/hooks/queries/sections";
-import { libraryIdChanges, libraryNames, withLibraryIdChanges } from "@/lib/homeRows/libraryChoice";
+import {
+  libraryIdChanges,
+  libraryNames,
+  type LibraryIdChanges,
+} from "@/lib/homeRows/libraryChoice";
 import {
   useEffectiveSettings,
   useSetSettingValue,
@@ -110,6 +115,7 @@ export default function HomeScreenSettings() {
 
   const homePreferences = useEffectiveSettings({ keys: HOME_PREFERENCE_KEYS });
   const saveHomePreference = useSetSettingValue();
+  const changeHomeLibraries = useChangeHomeLibraries();
   const hideWatchedItems =
     homePreferences.data?.[SETTING_KEYS.HOME_HIDE_WATCHED_ITEMS]?.value === true;
   const newReleasesFirst =
@@ -309,54 +315,42 @@ export default function HomeScreenSettings() {
   }
 
   const { homeLibraries } = adapter;
-  // Undo runs from a toast that outlasts this render.
-  const homeExcluded = useRef<readonly number[]>([]);
-  useEffect(() => {
-    homeExcluded.current = homeLibraries?.homeExcluded ?? [];
-  }, [homeLibraries]);
-  function saveHomeLibraries(excludedIds: number[], undo?: number[], onFailed?: () => void) {
+  function saveHomeLibraries(changes: LibraryIdChanges, isUndo = false, onFailed?: () => void) {
     // The toast can outlast this profile; its Undo must not write to another.
     const savedAs = captureProfileRequestContext();
-    const undoSave = (previous: number[]) => {
-      // Takes back this save alone, not what another tab changed since.
-      const changes = libraryIdChanges(excludedIds, previous);
-      if (savedAs && isCapturedProfileAuthorityActive(savedAs))
-        saveHomeLibraries(withLibraryIdChanges(homeExcluded.current, changes));
+    const undoSave = (undo: LibraryIdChanges) => {
+      if (savedAs && isCapturedProfileAuthorityActive(savedAs)) saveHomeLibraries(undo, true);
       else toast.error(t("web.settings.homeScreen.saveFailed"));
     };
-    saveHomePreference.mutate(
-      {
-        key: SETTING_KEYS.UI_HOME_LIBRARIES,
-        value: { exclude_library_ids: excludedIds },
-        identity: PROFILE_SCOPE,
-      },
-      {
-        onSuccess: () => {
-          setHomeLibrariesOpen(false);
-          const leftOut = (homeLibraries?.libraries ?? []).filter((library) =>
-            excludedIds.includes(library.id),
-          );
-          toast.success(
-            leftOut.length > 0
-              ? t("web.home.preferences.librariesSaved", {
-                  libraries: libraryNames(leftOut),
-                  amount: exactAmount(leftOut.length),
-                })
-              : t("web.home.preferences.librariesSavedAll"),
-            undo && {
-              action: {
-                label: t("web.home.preferences.librariesUndo"),
-                onClick: () => undoSave(undo),
+    changeHomeLibraries.mutate(changes, {
+      onSuccess: ({ before, after }) => {
+        setHomeLibrariesOpen(false);
+        const leftOut = (homeLibraries?.libraries ?? []).filter((library) =>
+          after.includes(library.id),
+        );
+        toast.success(
+          leftOut.length > 0
+            ? t("web.home.preferences.librariesSaved", {
+                libraries: libraryNames(leftOut),
+                amount: exactAmount(leftOut.length),
+              })
+            : t("web.home.preferences.librariesSavedAll"),
+          isUndo
+            ? undefined
+            : {
+                action: {
+                  label: t("web.home.preferences.librariesUndo"),
+                  // Takes back this save alone, not what another tab changed.
+                  onClick: () => undoSave(libraryIdChanges(after, before)),
+                },
               },
-            },
-          );
-        },
-        onError: () => {
-          onFailed?.();
-          toast.error(t("web.settings.homeScreen.saveFailed"));
-        },
+        );
       },
-    );
+      onError: () => {
+        onFailed?.();
+        toast.error(t("web.settings.homeScreen.saveFailed"));
+      },
+    });
   }
 
   let notice = null;
@@ -414,6 +408,7 @@ export default function HomeScreenSettings() {
           // Without the effective values a save cannot tell which row it overrides.
           homePreferences.isError ||
           saveHomePreference.isPending ||
+          changeHomeLibraries.isPending ||
           nextUpWriter.isSaving
         }
       />
@@ -423,8 +418,8 @@ export default function HomeScreenSettings() {
           libraries={homeLibraries.libraries}
           excludedIds={homeLibraries.homeExcluded}
           rows={homePageRows}
-          busy={saveHomePreference.isPending}
-          onSave={(ids, onFailed) => saveHomeLibraries(ids, homeLibraries.homeExcluded, onFailed)}
+          busy={changeHomeLibraries.isPending}
+          onSave={(changes, onFailed) => saveHomeLibraries(changes, false, onFailed)}
           onClose={() => setHomeLibrariesOpen(false)}
         />
       ) : null}

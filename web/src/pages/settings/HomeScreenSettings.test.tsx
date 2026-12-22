@@ -93,32 +93,46 @@ it("undoes Libraries on Home only for the profile that saved it", async () => {
   expect(saved()).toEqual([{ exclude_library_ids: [2] }, { exclude_library_ids: [] }]);
 });
 
-it("takes back only its own change when another tab saved since", async () => {
+// The change event can reach this tab late, or not at all.
+it("saves and undoes over another tab's change it hasn't heard of", async () => {
   const user = userEvent.setup();
   let excluded: number[] = [];
+  let release: (() => void) | undefined;
+  let holdNextRead = false;
   const answer = mocks.request.getMockImplementation()!;
   mocks.request.mockImplementation(async (operation: string, args: unknown) => {
     if (operation === "PUT /api/v2/settings/values/{key}")
       excluded = (args as { body: { value: { exclude_library_ids: number[] } } }).body.value
         .exclude_library_ids;
     if (operation !== "GET /api/v2/settings/values/effective") return answer(operation, args);
+    if (holdNextRead) {
+      holdNextRead = false;
+      await new Promise<void>((resolve) => (release = resolve));
+    }
     const value = { exclude_library_ids: excluded };
     return { items: [{ key: SETTING_KEYS.UI_HOME_LIBRARIES, value, source: "profile" }] };
   });
   const client = renderPage();
   await user.click(await screen.findByRole("button", { name: /libraries on home/i }));
+
+  // Another tab left Movies out, and this tab's read of that is still under way.
+  excluded = [1];
+  holdNextRead = true;
+  act(() => void client.invalidateQueries({ queryKey: settingsKeys.all }));
+  await waitFor(() => expect(release).toBeDefined());
+  expect(screen.getByRole("checkbox", { name: "Movies" })).not.toBeChecked();
   await user.click(screen.getByRole("checkbox", { name: "Anime" }));
   await user.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(saved()).toEqual([{ exclude_library_ids: [1, 2] }]));
+  await act(async () => release!());
   await waitFor(() => expect(mocks.success).toHaveBeenCalledOnce());
 
-  // Another tab leaves Movies out too, and the change event refreshes this one.
-  excluded = [2, 1];
-  await act(() => client.invalidateQueries({ queryKey: settingsKeys.all }));
-  await screen.findByText(/Movies/);
+  // It then puts Movies back and leaves library 9 out, which this tab hears nothing of.
+  excluded = [2, 9];
   const undo = (mocks.success.mock.calls[0]![1] as { action: { onClick: () => void } }).action
     .onClick;
   await act(async () => undo());
-  expect(saved()).toEqual([{ exclude_library_ids: [2] }, { exclude_library_ids: [1] }]);
+  await waitFor(() => expect(saved().at(-1)).toEqual({ exclude_library_ids: [9] }));
 });
 
 it("lets Libraries on Home be saved again after a save made offline", async () => {

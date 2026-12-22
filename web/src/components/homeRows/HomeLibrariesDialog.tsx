@@ -38,8 +38,11 @@ export function HomeLibrariesDialog({
   /** Home's rows, whichever page the settings screen is on. */
   rows: readonly HomeRow[];
   busy: boolean;
-  /** Calls `onFailed` when the save fails, so it can be tried again. */
-  onSave: (excludedIds: number[], onFailed: () => void) => void;
+  /**
+   * Gets only what was ticked or unticked here. Calls `onFailed` when the save
+   * fails, so it can be tried again.
+   */
+  onSave: (changes: LibraryIdChanges, onFailed: () => void) => void;
   onClose: () => void;
 }) {
   const t = useT();
@@ -57,7 +60,7 @@ export function HomeLibrariesDialog({
   function save() {
     if (saving.current) return;
     saving.current = true;
-    onSave(ids, () => {
+    onSave(changes, () => {
       saving.current = false;
     });
   }

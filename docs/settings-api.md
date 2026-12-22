@@ -836,7 +836,9 @@ Manifest revision 39 adds `ui.home_libraries`, a `profile` setting naming the li
 leaves out of Home: `{"exclude_library_ids":[3,7]}`, with at most 512 unique positive ids. The default
 is an empty list. It narrows Home rows only and changes no access; see
 [Libraries a Home row shows](catalog-api.md#libraries-a-home-row-shows). It is `server_local`. Offer
-it only when `getHomeCapabilities` reports `library_choice`.
+it only when `getHomeCapabilities` reports `library_choice`. A write replaces the whole list and has
+no version check, so read the setting just before writing and change only the ids the viewer changed.
+Of two clients writing at the same moment, the later one wins.
 
 ### Explicit values
 

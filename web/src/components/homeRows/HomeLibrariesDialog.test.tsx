@@ -47,7 +47,13 @@ it("names the shown rows that would have nothing left, and never saves an empty 
 
   await user.click(screen.getByRole("checkbox", { name: "Movies" }));
   await user.click(save);
-  expect(onSave).toHaveBeenCalledWith([9, 2], expect.any(Function));
+  expect(onSave).toHaveBeenCalledWith(
+    new Map([
+      [2, true],
+      [1, false],
+    ]),
+    expect.any(Function),
+  );
 });
 
 it("keeps what another tab saved while it was open", async () => {
@@ -73,7 +79,13 @@ it("keeps what another tab saved while it was open", async () => {
   rerender(dialog([3, 2]));
   expect(screen.getByRole("checkbox", { name: "Anime" })).toBeChecked();
   await user.click(screen.getByRole("button", { name: "Save" }));
-  expect(onSave).toHaveBeenCalledWith([2, 1], expect.any(Function));
+  expect(onSave).toHaveBeenCalledWith(
+    new Map([
+      [1, true],
+      [3, false],
+    ]),
+    expect.any(Function),
+  );
 });
 
 it("sends one save for a double click, and lets a failed one be tried again", async () => {
