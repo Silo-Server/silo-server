@@ -149,6 +149,24 @@ func (p *TranscodePool) MarkUnreachable(url string) bool {
 	return marked
 }
 
+// pendingUnreachableNodes returns the current identities at an endpoint that
+// still need a check sent after its last unreachable mark.
+func (p *TranscodePool) pendingUnreachableNodes(url string) []*Node {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	mark := p.unreachable[normalizeNodeURL(url)]
+	if mark == nil {
+		return nil
+	}
+	var pending []*Node
+	for _, n := range p.nodes {
+		if n != nil && mark.members[unreachableIdentity{id: n.ID, url: n.URL}] {
+			pending = append(pending, n)
+		}
+	}
+	return pending
+}
+
 // unreachableAnnouncement is the payload of an unreachable-node event. Origin
 // identifies the announcing process, so it can ignore the event bus's echo of
 // its own announcement and still act on a later report from a peer.
@@ -221,10 +239,9 @@ func (hc *HealthChecker) markUnreachable(nodeURL string, local bool) bool {
 	return true
 }
 
-// recheckUnreachable probes a node marked unreachable until it answers, up to
-// unreachableRecheckAttempts times. It stops early once something else has
-// published the node healthy again or the node has left the pool; after the
-// last attempt the regular sweep takes over.
+// recheckUnreachable probes an endpoint with pending unreachable identities,
+// up to unreachableRecheckAttempts times. It stops when none remain or the
+// last attempt fails, leaving recovery to the regular sweep.
 func (hc *HealthChecker) recheckUnreachable(ctx context.Context, nodeURL string) {
 	if _, running := hc.recheckInFlight.LoadOrStore(nodeURL, struct{}{}); running {
 		return
@@ -249,17 +266,18 @@ func (hc *HealthChecker) recheckUnreachable(ctx context.Context, nodeURL string)
 				case <-time.After(hc.recheckInterval):
 				}
 			}
-			n := hc.transcodePool.FindByURL(nodeURL)
-			if n == nil || n.Healthy {
+			pending := hc.transcodePool.pendingUnreachableNodes(nodeURL)
+			if len(pending) == 0 {
 				// A mark that landed after that read found the slot still
 				// held and started nothing, so look once more after letting
 				// the slot go.
 				release()
-				if latest := hc.transcodePool.FindByURL(nodeURL); latest != nil && !latest.Healthy {
+				if len(hc.transcodePool.pendingUnreachableNodes(nodeURL)) > 0 {
 					hc.recheckUnreachable(ctx, nodeURL)
 				}
 				return
 			}
+			n := pending[0]
 			answered, restored := hc.recheckOne(ctx, n, release)
 			if !answered {
 				continue
@@ -270,10 +288,9 @@ func (hc *HealthChecker) recheckUnreachable(ctx context.Context, nodeURL string)
 				hc.recheckUnreachable(ctx, nodeURL)
 				return
 			}
-			// Every entry for the endpoint was marked, so every one comes back;
-			// two rows can name it with and without a trailing slash.
-			for _, entry := range hc.transcodePool.Nodes() {
-				if entry != nil && entry.ID != n.ID && sameNodeURL(entry.URL, nodeURL) {
+			// Two rows can name this endpoint. Check any identity still pending.
+			for _, entry := range hc.transcodePool.pendingUnreachableNodes(nodeURL) {
+				if entry.ID != n.ID {
 					hc.checkOne(ctx, entry, hc.transcodePool.ApplyHealthReport, hc.transcodePool.ApplyCapabilities)
 				}
 			}

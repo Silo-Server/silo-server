@@ -202,6 +202,34 @@ func TestHealthyRecheckRejectedByANewerMarkIsRetried(t *testing.T) {
 	}
 }
 
+func TestUnreachableRecheckRestoresPendingSiblingAfterFirstRecovers(t *testing.T) {
+	nodeURL, calls := flakyHealthNode(t, 0)
+	f := newUnreachableFixture(t, nodeURL)
+	f.pool.SetNodes([]*Node{
+		{ID: 1, URL: nodeURL, Type: NodeTypeTranscode, Enabled: true, Healthy: true},
+		{ID: 2, URL: nodeURL + "/", Type: NodeTypeTranscode, Enabled: true, Healthy: true},
+	})
+	if !f.pool.MarkUnreachable(nodeURL) {
+		t.Fatal("mark did not remove the nodes from selection")
+	}
+
+	// The first identity recovered through another check before the queued
+	// endpoint recheck could start. The second still needs fresh evidence.
+	f.pool.ApplyHealthReport(1, nodeURL, HealthReport{Healthy: true}, time.Now())
+	if nodes := f.pool.Nodes(); !nodes[0].Healthy || nodes[1].Healthy {
+		t.Fatal("expected only the first identity to have recovered")
+	}
+
+	f.checker.recheckUnreachable(context.Background(), nodeURL)
+	f.checker.rechecks.Wait()
+	if nodes := f.pool.Nodes(); !nodes[1].Healthy {
+		t.Fatal("pending sibling did not recover from its recheck")
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("health requests = %d, want one for the pending identity", got)
+	}
+}
+
 func TestUnreachableNodeStaysOutUntilAHealthCheckSucceeds(t *testing.T) {
 	nodeURL, calls := flakyHealthNode(t, unreachableRecheckAttempts)
 	f := newUnreachableFixture(t, nodeURL)
