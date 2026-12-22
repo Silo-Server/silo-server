@@ -196,8 +196,9 @@ session that played most recently keeps the point, whichever report arrives last
   when it never reported. If another session has saved since, that session keeps
   the point. The stop still adds its history entry, and a stop that finishes the
   item still marks it watched.
-- Marking an item watched or unwatched, setting a position, and sync uploads apply
-  when they arrive. They don't hold a later stop back.
+- Marking an item watched or unwatched and setting a position apply when they
+  arrive. A sync upload with `updated_at` applies when it is newer than the stored
+  progress ([offline sync](downloads-api.md)). None of them holds a later stop back.
 
 This covers single files, multipart items and Jellyfin apps.
 
@@ -246,6 +247,10 @@ part that position falls in. So does a position past the end of the named file. 
 point is in another part.
 
 Nothing is saved while any part is missing or has no known duration.
+
+`syncProgress` doesn't name a file, so it can't say which part an offline play was in.
+The newest event applies as it is: finishing any part offline marks the whole item
+watched. A finish that arrives after newer progress in a part changes nothing.
 
 Jellyfin apps list each part as a version and report the position inside it. The server
 converts both ways. It saves the whole item, returns the position inside the part, and

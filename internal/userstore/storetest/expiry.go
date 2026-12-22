@@ -85,6 +85,7 @@ func RunExpiryOrder(t *testing.T, store userstore.UserStore) {
 	checkEpisodeSpanExpiry(t, store, now, older, newer)
 	checkOfflineClockSkew(t, store)
 	checkOfflineCompletionLatch(t, store)
+	checkOfflinePartCompletion(t, store)
 	checkLegacyExpiry(t, store)
 
 	// Marking an item watched may lift its visible date past a restored
@@ -242,6 +243,31 @@ func checkOfflineCompletionLatch(t *testing.T, store userstore.UserStore) {
 		if latched, err := store.LatchCompletion(ctx, "p1", item, finishedAt); err != nil || latched {
 			t.Fatalf("repeated latch, unmarked=%t: %v, %v", unmarked, latched, err)
 		}
+	}
+}
+
+// An offline event names the item and not the file. For a movie split into parts,
+// a finish that arrives after newer progress in one part can be the end of
+// another. It neither marks the movie watched nor moves the bookmark.
+func checkOfflinePartCompletion(t *testing.T, store userstore.UserStore) {
+	t.Helper()
+	ctx := t.Context()
+	item, inPart := uuid.NewString(), 35.0
+	if _, err := userstore.SavePlaybackReport(ctx, store, userstore.PlaybackReport{ProfileID: "p1", MediaItemID: item, Position: 155, Duration: 240,
+		Hints: &userstore.VersionHints{FileID: 2, FilePositionSeconds: &inPart}, Session: userstore.PlaybackSample{SessionID: "phone"}}); err != nil {
+		t.Fatal(err)
+	}
+	finishedAt := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
+	if applied, err := store.SetProgressIfNewer(ctx, "p1", item, 0, 120, true, finishedAt); err != nil || applied {
+		t.Fatalf("older completion = %v, %v; want it to lose to the newer progress", applied, err)
+	}
+	if latched, err := store.LatchCompletion(ctx, "p1", item, finishedAt); err != nil || latched {
+		t.Errorf("late finish of a part: latched=%v, %v, want the movie unwatched", latched, err)
+	}
+	got, err := store.GetProgress(ctx, "p1", item)
+	if err != nil || got == nil || got.PositionSeconds != 155 || got.DurationSeconds != 240 || got.Completed ||
+		got.LastFileID == nil || *got.LastFileID != 2 || got.FilePositionSeconds == nil || *got.FilePositionSeconds != 35 {
+		t.Errorf("after the late finish: %+v, %v, want 35 seconds into file 2", got, err)
 	}
 }
 

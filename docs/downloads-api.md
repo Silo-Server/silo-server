@@ -1207,10 +1207,11 @@ Server behavior:
 - Completed is a one-way latch; a lower later position does not unwatch an item.
   A completion older than the stored progress still marks the item watched and
   leaves the newer resume position in place, unless the item was marked unwatched
-  or removed from history after it. With the PostgreSQL user store, an older
-  completion is ignored for an audiobook, whose completion Audiobookshelf clients
-  can undo, and for a movie or episode split into parts, where it may be the end
-  of an earlier part.
+  or removed from history after it. An older completion is ignored when the stored
+  progress is inside a part of a movie or episode split into parts, because it may
+  be the end of another part. With the PostgreSQL user store, it is ignored for
+  every split movie or episode, and for an audiobook, whose completion
+  Audiobookshelf clients can undo.
 
 ### 7.2 Read server progress
 

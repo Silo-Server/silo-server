@@ -461,13 +461,15 @@ func (s *PostgresUserStore) SetProgressIfNewer(ctx context.Context, profileID, m
 //
 // So are movies and episodes split into parts: a sync event carries a position
 // inside one file without naming it, so an older completion can be the end of
-// part one while the newer progress is in part two.
+// part one while the newer progress is in part two. A position inside a part
+// says so by itself, also once a scan has left only one part.
 func (s *PostgresUserStore) LatchCompletion(ctx context.Context, profileID, mediaItemID string, completedAt time.Time) (bool, error) {
 	tag, err := s.pool.Exec(ctx, `
 		UPDATE user_watch_progress
 		SET completed = TRUE
 		WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3
 		  AND NOT completed
+		  AND last_file_position_seconds IS NULL
 		  AND NOT EXISTS (
 			SELECT 1
 			FROM user_history_hidden_items hhi

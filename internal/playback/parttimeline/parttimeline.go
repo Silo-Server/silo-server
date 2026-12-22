@@ -190,10 +190,10 @@ func (t Timeline) At(position float64) Point {
 // insideFile returns the file row's position counts inside, and the position
 // there. ok is false when it counts on the whole item. A row that saved the
 // position inside its file says so. Any other saved a single clock, and its
-// duration tells which: Jellyfin plays from before that field saved the duration
-// of the file they played. Everything else that saves a row (imports, watch
-// providers, sync uploads) means the whole title, whose length can differ from
-// Silo's.
+// duration tells which. Jellyfin plays from before that field and sync uploads of
+// a part played offline saved the duration of the file they played. Everything
+// else that saves a row (imports, watch providers) means the whole title, whose
+// length can differ from Silo's.
 func insideFile(files []*models.MediaFile, anchor *models.MediaFile, row userstore.WatchProgress) (file *models.MediaFile, local float64, ok bool) {
 	if row.LastFileID != nil {
 		if i := slices.IndexFunc(files, func(file *models.MediaFile) bool { return file != nil && file.ID == *row.LastFileID }); i >= 0 {

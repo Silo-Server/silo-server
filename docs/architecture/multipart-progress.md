@@ -19,9 +19,14 @@ is that file's own length, and on the whole item otherwise. Rows from before the
 backfill: native clients saved nothing for a part, and Jellyfin apps saved the position inside
 the file with the file's length.
 
-Imports, watch providers and sync uploads save the whole item, and their length can differ from
-Silo's total. A new importer must save the length of the whole item, so `GetMediaDuration` adds
-up the parts of a movie.
+Imports and watch providers save the whole item, and their length can differ from Silo's total. A
+new importer must save the length of the whole item, so `GetMediaDuration` adds up the parts of a
+movie.
+
+A sync upload names the item and not the file. An app that played a part offline sends the
+position inside that part with its length, which reads as a position in the part last played when
+the lengths match. One that is newest applies as it is, so finishing any part offline marks the
+whole item watched. `LatchCompletion` ignores a finish that arrives after newer progress in a part.
 
 Two kinds of older rows can't be told apart and resume in the wrong part until the item plays
 again. Before the column `GetMediaDuration` returned the longest part's length, so a multipart
