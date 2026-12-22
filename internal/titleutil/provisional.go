@@ -64,11 +64,18 @@ func IsNumberedSeasonTitle(title string, number int) bool {
 	title = strings.ToLower(strings.TrimSpace(strings.Map(dropBidiMark, title)))
 	n := strconv.Itoa(number)
 	switch title {
-	case "第 " + n + " 季", "第" + n + "季", "シーズン" + n, "시즌 " + n, n + ". évad", n + ". sezon":
+	case "第 " + n + " 季", "第" + n + "季", "シーズン" + n, "시즌 " + n:
 		return true
 	}
 	fields := strings.Fields(title)
-	return len(fields) == 2 && numberedSeasonWords[fields[0]] && sameNumber(fields[1], number)
+	if len(fields) != 2 {
+		return false
+	}
+	if numberedSeasonWords[fields[0]] && sameNumber(fields[1], number) {
+		return true
+	}
+	// Some of these languages put the number first: "2. évad", "2. sezona".
+	return numberedSeasonWords[fields[1]] && strings.HasSuffix(fields[0], ".") && sameNumber(strings.TrimSuffix(fields[0], "."), number)
 }
 
 func sameNumber(text string, number int) bool {

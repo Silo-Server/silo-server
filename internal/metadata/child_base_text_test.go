@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -36,32 +37,34 @@ func TestNewSeasonAndEpisodeBaseTextLanguage(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		libraries []string
+		lookupErr error
 		fallback  string
 		passes    []pass
 		want      base
 	}{
-		{"canonical first", []string{"en", "fr"}, "", []pass{english, french}, inEnglish},
-		{"other language first leaves a stand-in", []string{"en", "fr"}, "", []pass{french}, placeholder},
-		{"canonical text later replaces the stand-in", []string{"en", "fr"}, "", []pass{french, english}, inEnglish},
-		{"lent text follows its own language", []string{"fr"}, "", []pass{french, frenchLater},
+		{"canonical first", []string{"en", "fr"}, nil, "", []pass{english, french}, inEnglish},
+		{"other language first leaves a stand-in", []string{"en", "fr"}, nil, "", []pass{french}, placeholder},
+		{"unknown library languages leave a stand-in", []string{"fr"}, errors.New("connection refused"), "", []pass{french}, placeholder},
+		{"canonical text later replaces the stand-in", []string{"en", "fr"}, nil, "", []pass{french, english}, inEnglish},
+		{"lent text follows its own language", []string{"fr"}, nil, "", []pass{french, frenchLater},
 			base{"Le retour", "La grande tempête", "Le port rouvre.", "fr", "tvdb://fr.jpg"}},
-		{"canonical text later replaces lent text", []string{"fr"}, "", []pass{french, english}, inEnglish},
-		{"a canonical stand-in keeps lent text", []string{"fr"}, "", []pass{french, numbered},
+		{"canonical text later replaces lent text", []string{"fr"}, nil, "", []pass{french, english}, inEnglish},
+		{"a canonical stand-in keeps lent text", []string{"fr"}, nil, "", []pass{french, numbered},
 			inFrench},
-		{"canonical text arriving in parts leaves no other language", []string{"fr"}, "", []pass{french, titleOnly},
+		{"canonical text arriving in parts leaves no other language", []string{"fr"}, nil, "", []pass{french, titleOnly},
 			base{"The Return", "The Storm", "", "en", "tvdb://en.jpg"}},
-		{"canonical text arriving in parts is completed", []string{"fr"}, "", []pass{french, titleOnly, english}, inEnglish},
-		{"an unannounced canonical title keeps lent text", []string{"fr"}, "", []pass{french, unannounced},
+		{"canonical text arriving in parts is completed", []string{"fr"}, nil, "", []pass{french, titleOnly, english}, inEnglish},
+		{"an unannounced canonical title keeps lent text", []string{"fr"}, nil, "", []pass{french, unannounced},
 			inFrench},
-		{"a canonical stand-in replaces another language's", []string{"fr"}, "", []pass{frenchNumbers, numbered},
+		{"a canonical stand-in replaces another language's", []string{"fr"}, nil, "", []pass{frenchNumbers, numbered},
 			base{"Season 2", "Episode 3", "", "en", "tvdb://en.jpg"}},
-		{"a stand-in is lent text once no library is canonical", []string{"fr"}, "", []pass{numbered, french}, inFrench},
-		{"the fallback language lends its text", []string{"en", "fr"}, "fr", []pass{french}, inFrench},
+		{"a stand-in is lent text once no library is canonical", []string{"fr"}, nil, "", []pass{numbered, french}, inFrench},
+		{"the fallback language lends its text", []string{"en", "fr"}, nil, "fr", []pass{french}, inFrench},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			service, itemRepo, seasonRepo, episodeRepo := newSeasonEpisodeServiceForTest(seriesID)
 			libraries := newFakeLibraryRepo()
-			libraries.setMetadataLanguages(seriesID, tc.libraries, nil)
+			libraries.setMetadataLanguages(seriesID, tc.libraries, tc.lookupErr)
 			service.libraryRepo = libraries
 			service.SetFallbackLanguage(tc.fallback)
 			seasonLocalizations, episodeLocalizations := newFakeSeasonLocalizationRepo(), newFakeEpisodeLocalizationRepo()
@@ -147,24 +150,82 @@ func TestBaseTextChangingLanguageKeepsTheOldText(t *testing.T) {
 			"La tempête", "Le port ferme.", "en", "The Storm", "The harbor closes."},
 		{"the localization row is behind", []pass{{"en", "fr", "Épisode 3", ""}, {"en", "fr", "La tempête", ""}, {"en", "en", "", "The harbor closes."}},
 			"Episode 3", "The harbor closes.", "fr", "La tempête", ""},
+		// A stand-in is no text to keep: it would hide the English title from
+		// French viewers and block the French one.
+		{"the old title is a stand-in", []pass{{"en", "fr", "", "Le port ferme."}, {"en", "en", "The Storm", ""}},
+			"The Storm", "", "fr", "", "Le port ferme."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			service, itemRepo, _, episodeRepo := newSeasonEpisodeServiceForTest(seriesID)
-			localizations := newFakeEpisodeLocalizationRepo()
-			service.episodeLocalizationRepo = localizations
+			service, itemRepo, seasonRepo, episodeRepo := newSeasonEpisodeServiceForTest(seriesID)
+			seasonLocalizations, localizations := newFakeSeasonLocalizationRepo(), newFakeEpisodeLocalizationRepo()
+			service.seasonLocalizationRepo, service.episodeLocalizationRepo = seasonLocalizations, localizations
 			for _, p := range tc.passes {
 				if _, err := service.persistSeasonsAndEpisodes(t.Context(), itemRepo.items[seriesID], nil, p.canonical, p.language,
-					[]SeasonResult{{SeasonNumber: 1, Title: "Harbor"}},
-					[]EpisodeResult{{SeasonNumber: 1, EpisodeNumber: 3, Title: p.title, Overview: p.overview}}, MergeFillEmpty); err != nil {
+					[]SeasonResult{{SeasonNumber: 3, Title: strings.ReplaceAll(p.title, "Épisode", "Saison"), Overview: p.overview}},
+					[]EpisodeResult{{SeasonNumber: 3, EpisodeNumber: 3, Title: p.title, Overview: p.overview}}, MergeFillEmpty); err != nil {
 					t.Fatal(err)
 				}
 			}
-			episode := episodeRepo.episodes[episodeKey(seriesID, 1, 3)]
+			episode := episodeRepo.episodes[episodeKey(seriesID, 3, 3)]
 			if episode.Title != tc.title || episode.Overview != tc.overview {
 				t.Errorf("base row = %q, %q, want %q, %q", episode.Title, episode.Overview, tc.title, tc.overview)
 			}
 			if old, _ := localizations.Get(t.Context(), episode.ContentID, tc.oldLanguage); old == nil || old.Title != tc.old || old.Overview != tc.oldAbout {
 				t.Errorf("%s row = %+v, want %q, %q", tc.oldLanguage, old, tc.old, tc.oldAbout)
+			}
+			season := seasonRepo.seasons[seasonKey(seriesID, 3)]
+			if old, _ := seasonLocalizations.Get(t.Context(), season.ContentID, tc.oldLanguage); old == nil || old.Title != tc.old || old.Overview != tc.oldAbout {
+				t.Errorf("season's %s row = %+v, want %q, %q", tc.oldLanguage, old, tc.old, tc.oldAbout)
+			}
+		})
+	}
+}
+
+// Text for a locked field is not written, so it doesn't take the row over: an
+// answer that has nothing else leaves the row's text and language alone. An
+// admin's edit of a stand-in keeps the row from being lent text, and local art
+// outlives a refresh in the row's own language.
+func TestLockedAndLocalValuesHoldTheBaseRow(t *testing.T) {
+	const seriesID = "series-base-locked"
+	type row struct{ title, overview, language, still string }
+	french := EpisodeResult{Title: "La tempête", Overview: "Le port ferme.", StillPath: "tvdb://fr.jpg"}
+	for _, tc := range []struct {
+		name     string
+		stored   row
+		locks    []int
+		language string
+		provider EpisodeResult
+		want     row
+	}{
+		{"title locked, only a title arrives", row{"Ma tempête", "Le port ferme.", "fr", ""}, []int{int(FieldName)}, "en",
+			EpisodeResult{Title: "The Storm"}, row{"Ma tempête", "Le port ferme.", "fr", ""}},
+		{"both locked", row{"Ma tempête", "Mon résumé.", "fr", ""}, []int{int(FieldName), int(FieldOverview)}, "en",
+			EpisodeResult{Title: "The Storm", Overview: "The harbor closes."}, row{"Ma tempête", "Mon résumé.", "fr", ""}},
+		{"locked stand-in", row{"Episode 3", "", "en", ""}, []int{int(FieldName)}, "fr", french, row{"Episode 3", "", "en", ""}},
+		{"local still", row{"La tempête", "Le port ferme.", "fr", "file:///media/e3.jpg"}, nil, "fr", french,
+			row{"La tempête", "Le port ferme.", "fr", "file:///media/e3.jpg"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			service, itemRepo, _, episodeRepo := newSeasonEpisodeServiceForTest(seriesID)
+			libraries := newFakeLibraryRepo()
+			libraries.setMetadataLanguages(seriesID, []string{"fr"}, nil)
+			service.libraryRepo = libraries
+			persist := func(language string, episode EpisodeResult) *models.Episode {
+				t.Helper()
+				episode.SeasonNumber, episode.EpisodeNumber = 1, 3
+				if _, err := service.persistSeasonsAndEpisodes(t.Context(), itemRepo.items[seriesID], nil, "en", language,
+					[]SeasonResult{{SeasonNumber: 1, Title: "Harbor"}}, []EpisodeResult{episode}, MergeReplaceUnlocked); err != nil {
+					t.Fatal(err)
+				}
+				return episodeRepo.episodes[episodeKey(seriesID, 1, 3)]
+			}
+			stored := persist("en", EpisodeResult{Title: "Episode 3"})
+			stored.Title, stored.Overview, stored.DefaultMetadataLanguage = tc.stored.title, tc.stored.overview, tc.stored.language
+			stored.StillSourcePath, stored.LockedFields = tc.stored.still, tc.locks
+
+			got := persist(tc.language, tc.provider)
+			if (row{got.Title, got.Overview, got.DefaultMetadataLanguage, got.StillSourcePath}) != tc.want {
+				t.Errorf("episode = %q, %q in %q with %q, want %+v", got.Title, got.Overview, got.DefaultMetadataLanguage, got.StillSourcePath, tc.want)
 			}
 		})
 	}

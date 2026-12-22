@@ -133,13 +133,21 @@ func keepsLentArtwork(canonicalLanguage, baseLanguage, storedPath, storedSource,
 // language, so text that is only standing in gives way under a fill-empty merge
 // too. It returns the language the merged text is in. keep saves stored text the
 // provider has no answer for to the stored language's localization row, and
-// reports whether that worked. Until it does, the row stays as it is.
-func yieldBaseText(stored, provider childBaseText, storedLanguage, language string, keep func(title, overview string) bool) string {
+// reports whether that worked. Until it does, the row stays as it is. A field in
+// locks isn't written, so text for it is no answer and it keeps its value.
+func yieldBaseText(stored, provider childBaseText, storedLanguage, language string, locks []int, keep func(title, overview string) bool) string {
 	if !inOtherLanguage(storedLanguage, language) {
 		if provider.hasTitle() && !stored.hasTitle() {
 			*stored.title = ""
 		}
 		return language
+	}
+	titleLocked, overviewLocked := slices.Contains(locks, int(FieldName)), slices.Contains(locks, int(FieldOverview))
+	if titleLocked {
+		*provider.title = ""
+	}
+	if overviewLocked {
+		*provider.overview = ""
 	}
 	if original := baseMetadataLanguage(provider.originalLanguage); original != "" && original == baseMetadataLanguage(storedLanguage) {
 		// The row's own language has news while language has nothing yet.
@@ -152,13 +160,24 @@ func yieldBaseText(stored, provider childBaseText, storedLanguage, language stri
 		// The provider may have nothing in language yet, or only a part.
 		unanswered := (stored.hasTitle() && !provider.hasTitle()) ||
 			(strings.TrimSpace(*stored.overview) != "" && strings.TrimSpace(*provider.overview) == "")
-		if !provider.hasText() || provider.originalLanguage != "" || (unanswered && !keep(*stored.title, *stored.overview)) {
+		title := *stored.title
+		if !stored.hasTitle() {
+			// Saved, a stand-in would hide the new title from the old
+			// language's viewers and block that language's own.
+			title = ""
+		}
+		if !provider.hasText() || provider.originalLanguage != "" || (unanswered && !keep(title, *stored.overview)) {
 			*provider.title, *provider.overview = "", ""
 			return storedLanguage
 		}
 	}
 	// The row holds one language, so later text finds nothing foreign to keep.
-	*stored.title, *stored.overview = "", ""
+	if !titleLocked {
+		*stored.title = ""
+	}
+	if !overviewLocked {
+		*stored.overview = ""
+	}
 	return language
 }
 

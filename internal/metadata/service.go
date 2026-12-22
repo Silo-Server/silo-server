@@ -7151,7 +7151,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 				existingSeason.DefaultMetadataLanguage, language, existingSeason.LockedFields, lendsBase)
 		}
 		if existingSeason != nil && writesBase {
-			baseLanguage = yieldBaseText(storedSeasonBaseText(&mergedSeason), seasonBaseText(&providerSeason), existingSeason.DefaultMetadataLanguage, language,
+			baseLanguage = yieldBaseText(storedSeasonBaseText(&mergedSeason), seasonBaseText(&providerSeason), existingSeason.DefaultMetadataLanguage, language, existingSeason.LockedFields,
 				func(title, overview string) bool {
 					return s.keepSeasonText(ctx, existingSeason.ContentID, existingSeason.DefaultMetadataLanguage, title, overview)
 				})
@@ -7750,7 +7750,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 					existingEpisode.DefaultMetadataLanguage, language, existingEpisode.LockedFields, lendsBase)
 			}
 			if existingEpisode != nil && writesBase {
-				baseLanguage = yieldBaseText(episodeBaseText(&mergedEpisode), episodeBaseText(&providerEpisode), existingEpisode.DefaultMetadataLanguage, language,
+				baseLanguage = yieldBaseText(episodeBaseText(&mergedEpisode), episodeBaseText(&providerEpisode), existingEpisode.DefaultMetadataLanguage, language, existingEpisode.LockedFields,
 					func(title, overview string) bool {
 						return s.keepEpisodeText(ctx, existingEpisode.ContentID, existingEpisode.DefaultMetadataLanguage, title, overview)
 					})
