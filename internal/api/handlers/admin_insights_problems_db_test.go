@@ -61,7 +61,7 @@ func (f *problemsFixture) seed(t *testing.T, s problemsSession) string {
 		SessionID: session, UserID: f.user, ProfileID: "p-viewer", ProfileName: "Viewer",
 		MediaItemID: "movie-1", MediaFileID: 1, PlayMethod: string(playback.PlayDirect),
 		StartedAt: start.Format(time.RFC3339Nano), EndedAt: start.Add(10 * time.Minute).Format(time.RFC3339Nano),
-		ClientIP: "192.0.2.10", DevicePlatform: "test", ClientName: s.client, ClientVersion: "1.0",
+		ClientIP: "192.0.2.10", DevicePlatform: "test", ClientName: s.client, ClientVersion: "1.0", ClientBuild: "7",
 		VideoDecision: "direct", AudioDecision: "direct", EndReason: s.endReason,
 	}
 	if s.played > 0 {
@@ -93,8 +93,13 @@ func (f *problemsFixture) fold(t *testing.T, events ...playback.RouteEventRecord
 
 func (f *problemsFixture) refuse(t *testing.T, client, reason string) {
 	t.Helper()
+	f.refuseFrom(t, client, "", reason)
+}
+
+func (f *problemsFixture) refuseFrom(t *testing.T, client, build, reason string) {
+	t.Helper()
 	if err := f.store.RecordStartRefusal(t.Context(), playback.StartRefusalV3{
-		UserID: f.user, ProfileID: "p-viewer", MediaItemID: "movie-1", MediaFileID: 1, Reason: reason, ClientName: client,
+		UserID: f.user, ProfileID: "p-viewer", MediaItemID: "movie-1", MediaFileID: 1, Reason: reason, ClientName: client, ClientVersion: "1.3.0", ClientBuild: build,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -336,6 +341,7 @@ func TestAdminInsightsProblemsClassifierDB(t *testing.T) {
 	t.Run("refused starts", problemsRefusals)
 	t.Run("problem list cut", problemsListCut)
 	t.Run("group cap", problemsGroupCap)
+	t.Run("renamed profile", problemsRenamedProfile)
 }
 
 // problemsGroupCap covers the group cap: one client more than the cap lists the
@@ -523,6 +529,28 @@ func problemsGroupByMethod(t *testing.T, f *problemsFixture) {
 	}
 }
 
+// problemsRenamedProfile: the session list and the refused starts name a
+// renamed profile as it is now, not as its rows recorded it (#3450).
+func problemsRenamedProfile(t *testing.T) {
+	f := newProblemsFixture(t)
+	f.seed(t, problemsSession{client: "renamed", endReason: PlaybackEndAborted, events: func(a, s string) []playback.RouteEventRecordV3 {
+		return []playback.RouteEventRecordV3{f.event(a, s, "plan", playback.RouteEventPlanSummaryV3, "Silo Android", summaryOf(0, 0, 0, false))}
+	}})
+	f.refuse(t, "renamed", "source_unreadable")
+	if _, err := f.pool.Exec(t.Context(), `INSERT INTO user_profiles (id, user_id, name) VALUES ('p-viewer', $1, 'Renamed')`, f.user); err != nil {
+		t.Fatal(err)
+	}
+	out := f.read(t, AdminInsightsProblemsQuery{})
+	if len(out.Problems) != 1 || out.Problems[0].ProfileName != "Renamed" {
+		t.Errorf("problem sessions = %+v, want one under the current name", out.Problems)
+	} else if got := out.Problems[0]; got.ClientVersion != "1.0" || got.ClientBuild != "7" {
+		t.Errorf("problem session names app %q build %q, want 1.0 build 7", got.ClientVersion, got.ClientBuild)
+	}
+	if len(out.Refusals) != 1 || out.Refusals[0].ProfileName != "Renamed" {
+		t.Errorf("refused starts = %+v, want one under the current name", out.Refusals)
+	}
+}
+
 // problemsRefusals covers the refused-start side of the read: a policy or
 // not-supported refusal stays out of the headline, a fault is in it and in its
 // client's group row, and not-supported reasons name the clients they hit.
@@ -547,8 +575,8 @@ func problemsRefusals(t *testing.T) {
 		t.Errorf("old cutoff reopened expired records: %v since %v", past.Refusals, past.Coverage.RefusalsSince)
 	}
 	f.refuse(t, "policy-client", "stream_limit_reached")
-	f.refuse(t, "unsupported-client", "client_hls_unsupported")
-	f.refuse(t, "unsupported-client", "client_hls_unsupported")
+	f.refuseFrom(t, "unsupported-client", "30", "client_hls_unsupported")
+	f.refuseFrom(t, "unsupported-client", "31", "client_hls_unsupported")
 	f.refuse(t, "other-client", "hdr_transcode_unsupported")
 	f.refuse(t, "fault-client", "source_unreadable")
 	f.refuse(t, "fault-client", "a_reason_nobody_listed")
@@ -594,6 +622,8 @@ func problemsRefusals(t *testing.T) {
 	page := f.read(t, AdminInsightsProblemsQuery{RefusalKind: InsightsRefusalKindNotSupported, RefusalsLimit: 1, RefusalsAfter: &InsightsRefusalPosition{LastAt: top.LastAt, ID: top.ID}})
 	if page.RefusalsBefore != 1 || page.RefusalsTotal != 2 || len(page.Refusals) != 1 || page.Refusals[0].Count != 2 || page.RefusalsTruncated || page.Totals != out.Totals {
 		t.Errorf("unsupported page = %+v, total %d, want the repeated refusal and unchanged summary", page.Refusals, page.RefusalsTotal)
+	} else if got := page.Refusals[0]; got.ClientVersion != "1.3.0" || got.ClientBuild != "31" {
+		t.Errorf("repeated refusal names app %q build %q, want the latest attempt's 1.3.0 build 31", got.ClientVersion, got.ClientBuild)
 	}
 	if repeated != 2 {
 		t.Errorf("a repeated refusal counts %d, want one row with count 2", repeated)

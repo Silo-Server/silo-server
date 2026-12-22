@@ -931,6 +931,23 @@ func (r *ItemRepository) GetStatusByIDs(ctx context.Context, ids []string) (map[
 	return out, rows.Err()
 }
 
+// ListSeriesIDs returns which of the given content IDs are series, without
+// loading the items. Unknown IDs and items of any other type are left out.
+func (r *ItemRepository) ListSeriesIDs(ctx context.Context, contentIDs []string) ([]string, error) {
+	if len(contentIDs) == 0 {
+		return []string{}, nil
+	}
+	rows, err := r.pool.Query(ctx, `SELECT content_id FROM media_items WHERE content_id = ANY($1) AND type = 'series'`, contentIDs)
+	if err != nil {
+		return nil, fmt.Errorf("listing series ids: %w", err)
+	}
+	seriesIDs, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("scanning series ids: %w", err)
+	}
+	return seriesIDs, nil
+}
+
 // GetByIDsWithAccess fetches multiple media items by content_id, filtered by
 // the access policy in a single query. Returns only items the viewer is
 // allowed to see — replaces a per-item EnsureAccessible loop alongside the

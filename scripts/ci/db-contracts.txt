@@ -300,9 +300,9 @@
 # or under the root, never a sibling that only shares a string prefix.
 ./internal/scanner TestListRootsWithCatalogedFilesDB
 
-# A subtree scan of a deleted book folder reconciles its files, except under a
-# configured root that is now an empty directory (a lost mount).
-./internal/scanner TestScanSubtreeAudiobookVanishedBookUnderEmptyRootDB
+# A subtree or single-file scan of a deleted book reconciles its files, except
+# under a configured root that is now an empty directory (a lost mount) or gone.
+./internal/scanner TestScopedScanAudiobookVanishedBookUnderOfflineRootDB
 
 # A full audiobook or ebook scan keeps the books under a configured root that is
 # now an empty directory until the operator confirms the cleanup.
@@ -867,6 +867,11 @@
 ./internal/metadata TestReplacedLocalSidecarRequeuesSucceededJobDB
 ./internal/metadata TestLinkSkipsCurrentStillJobsDB
 
+# Undoing an admin's artwork pick copies the provider image again, and a cache
+# job whose slot shows another image by then is not recorded as done.
+./internal/metadata TestUndoneArtworkPickCopiesTheProviderImageAgainDB
+./internal/metadata TestSupersededArtworkJobIsNotRecordedAsDoneDB
+
 # Local sidecar change detection lists scanned items and stores fingerprints.
 ./internal/metadata TestLocalSidecarRepositoryDB
 ./internal/metadata TestApplyEpisodeRenumberDB
@@ -1086,6 +1091,7 @@
 ./internal/requests TestDeleteFailedRequestDatabase
 ./internal/requests TestClaimedTargetWritesNeedTheClaimDatabase
 ./internal/requests TestDeleteTargetWaitsForAConcurrentReclaimDatabase
+./internal/requests TestDeleteUnwantedTargetsDatabase
 ./internal/requests TestMarkAvailableLeavesARetryResendingATierDatabase
 ./internal/requests TestListDownloadingRequestsOrderDatabase
 ./internal/requests TestRecordSubmissionReplacesFailedTargetDatabase
@@ -1180,6 +1186,8 @@
 # Identity changes that clear markers send local detection back to the file.
 ./internal/intromarkers TestMarkerInvalidationTimeTracksIdentityChangesPostgres
 ./internal/intromarkers TestMovieWithInvalidatedMarkersIsAnalyzedAgainPostgres
+# Stored marker payloads are packed, and both repository reads unpack them.
+./internal/intromarkers TestRepositoryPacksStoredPayloadsPostgres
 ./migrations TestTrackMarkerInvalidationBackfillPostgres
 
 # Login sessions record the device that signed in.
@@ -1377,6 +1385,17 @@
 # A watchlist title's sync row keeps every ID the title has held across
 # writes that know fewer of them.
 ./internal/watchsync TestListItemTitleIDsAddUpDB
+
+# Syncing the same history again leaves finished exports untouched, resets only
+# the ones still open, and takes a play listed twice. It waits for a status
+# write in progress, so the pending list read next has its result, and for a
+# disconnect, before it locks a play. Plays marked together go out in the order
+# they were marked, and a title merge moves its waiting plays.
+./internal/watchsync TestUpsertHistoryExportsDB
+./internal/watchsync TestUpsertHistoryExportsWaitsForSettlingWriterDB
+./internal/watchsync TestUpsertHistoryExportsWaitsForDisconnectDB
+./internal/watchsync TestListPendingHistoryExportsByHistoryIDsKeepsCallerOrderDB
+./internal/metadata TestCanonicalizeMediaItemReferencesMovesHistoryExportsPostgres
 
 # A sync flow saves only its own bookkeeping: tokens refreshed meanwhile stay,
 # its cursors merge with the stored ones, only a deferral that has ended is
@@ -1648,6 +1667,9 @@
 ./internal/userstore/pgstore TestImportedWritesAfterSameSecondRemovalDB
 ./internal/webhooksync TestProcessWebhookPlayedInSameSecondAsUnplayedDB
 
+# A late finish of one part does not mark a multipart film or episode watched.
+./internal/userstore/pgstore TestLatchCompletionLeavesMultipartVideosDB
+
 # A webhook delivery whose text carries a NUL byte or invalid UTF-8 still gets
 # its delivery-log row, and the connection's last error still updates.
 ./internal/webhooksync TestWebhookSyncStoresTextPostgresRefusesDB
@@ -1896,6 +1918,10 @@
 
 # An audiobook enrichment match keeps the fields an admin locked.
 ./internal/audiobooks TestPersistKeepsAdminLockedFieldsDB
+# Ebook and manga enrichment keep an edit an admin saved and locked while the
+# providers were answering.
+./internal/ebooks TestEbookEnrichmentKeepsFieldsLockedDuringProviderCallsDB
+./internal/manga TestMangaEnrichmentKeepsFieldsLockedDuringProviderCallsDB
 
 # Audiobook enrichment failures back off, honor retry-after, and stop at a
 # terminal failed outcome; failures do not reset the no-match count.
@@ -2698,3 +2724,6 @@
 # external ID resolution, live collection badges, and viewer access scoping.
 ./internal/overlays TestCustomOverlayCRUDAndItemsSyncDB
 ./internal/overlays TestCustomOverlayCollectionSourceDB
+
+# Replacing the activity log indexes keeps every lookup they served indexed.
+./internal/activitylog TestReplaceIndexesKeepsLookupsIndexedDB

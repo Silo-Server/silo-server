@@ -67,6 +67,8 @@ type StartRefusalV3 struct {
 	Reason            string
 	SettingsDependent bool
 	ClientName        string
+	ClientVersion     string
+	ClientBuild       string
 	DevicePlatform    string
 	DeviceModel       string
 }

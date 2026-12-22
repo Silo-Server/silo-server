@@ -72,6 +72,12 @@ type ImageCacheJobClaimer interface {
 	DeleteSucceededBefore(ctx context.Context, before time.Time, limit int) (int, error)
 }
 
+// imageCacheJobDiscarder is optional so processor fakes need not implement it.
+// A store without it records a superseded job as succeeded.
+type imageCacheJobDiscarder interface {
+	DiscardClaimed(ctx context.Context, id int64, lockedBy string) error
+}
+
 // imageCacheDiscoveryCursor is deliberately scoped to one explicit backfill
 // run. Queue rows and cached target paths are the durable resume markers; a
 // persisted catalog cursor would add state that can drift away from them.
@@ -1276,6 +1282,22 @@ func (p *ImageCacheProcessor) markSucceeded(parent context.Context, job *models.
 	}
 }
 
+// discardSuperseded ends a job whose target shows another source by now. The
+// job leaves no succeeded row behind, so its source is copied if the target
+// takes it again (see ImageCacheJobRepository.DiscardClaimed).
+func (p *ImageCacheProcessor) discardSuperseded(parent context.Context, job *models.MetadataImageCacheJob) {
+	discarder, ok := p.jobs.(imageCacheJobDiscarder)
+	if !ok {
+		p.markSucceeded(parent, job)
+		return
+	}
+	writeCtx, cancel := terminalJobContext(parent)
+	defer cancel()
+	if err := discarder.DiscardClaimed(writeCtx, job.ID, job.LockedBy); err != nil {
+		p.logger.WarnContext(parent, "metadata image cache: failed to discard superseded job", "job_id", job.ID, "error", err)
+	}
+}
+
 // imageCacheOutcomeSkipped is the outcome of a job finished without caching
 // anything: its target had moved on, or already pointed elsewhere.
 const imageCacheOutcomeSkipped = "skipped"
@@ -1337,7 +1359,7 @@ func (p *ImageCacheProcessor) fetchSource(ctx context.Context, job *models.Metad
 		return ended("failed")
 	}
 	if current != job.SourcePath {
-		p.markSucceeded(ctx, job)
+		p.discardSuperseded(ctx, job)
 		return ended(imageCacheOutcomeSkipped)
 	}
 
@@ -1432,7 +1454,7 @@ func (p *ImageCacheProcessor) finishCachedSource(ctx context.Context, job *model
 }
 
 // finishJobWithTargetUpdate persists the cached path/thumbhash to the job's
-// target row and marks the job terminal, setting processResult.outcome.
+// target row and ends the job, setting processResult.outcome.
 func (p *ImageCacheProcessor) finishJobWithTargetUpdate(ctx context.Context, job *models.MetadataImageCacheJob, cachedPath, thumbhash string, processResult *imageCacheProcessResult) {
 	updated, err := p.updateTargetArtwork(ctx, job, cachedPath, thumbhash)
 	if err != nil {
@@ -1440,12 +1462,13 @@ func (p *ImageCacheProcessor) finishJobWithTargetUpdate(ctx context.Context, job
 		processResult.outcome = "failed"
 		return
 	}
-	p.markSucceeded(ctx, job)
-	if updated {
-		processResult.outcome = "succeeded"
-	} else {
+	if !updated {
+		p.discardSuperseded(ctx, job)
 		processResult.outcome = imageCacheOutcomeSkipped
+		return
 	}
+	p.markSucceeded(ctx, job)
+	processResult.outcome = "succeeded"
 }
 
 func (p *ImageCacheProcessor) updateTargetArtwork(ctx context.Context, job *models.MetadataImageCacheJob, cachedPath, thumbhash string) (bool, error) {

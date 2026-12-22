@@ -2,8 +2,11 @@ package main
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -80,5 +83,27 @@ func TestVerifyOutcomesDetectsMissingFailAndWorkerError(t *testing.T) {
 	want := []string{"worker 1 exited with error: exit status 1", "FAIL TestB", "MISSING TestC"}
 	if !reflect.DeepEqual(problems, want) {
 		t.Fatalf("problems = %v, want %v", problems, want)
+	}
+}
+
+// A pull request that updates a module is the first to need it, so go reports
+// the download while it answers.
+func TestInspectPackageWhileModulesDownload(t *testing.T) {
+	bin := t.TempDir()
+	t.Setenv("PATH", bin)
+	fakeGo := func(script string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(bin, "go"), []byte("#!/bin/sh\n"+script), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fakeGo("echo 'go: downloading example.com/new v1.2.3' >&2\necho example.com/app/pkg\necho /src/pkg\n")
+	importPath, dir, err := inspectPackage(t.Context(), "./pkg")
+	if err != nil || importPath != "example.com/app/pkg" || dir != "/src/pkg" {
+		t.Fatalf("inspectPackage = %q, %q, %v", importPath, dir, err)
+	}
+	fakeGo("echo 'no such package' >&2\nexit 1\n")
+	if _, _, err := inspectPackage(t.Context(), "./pkg"); err == nil || !strings.Contains(err.Error(), "no such package") {
+		t.Fatalf("the reason is missing from %v", err)
 	}
 }
