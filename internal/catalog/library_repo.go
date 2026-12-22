@@ -694,14 +694,18 @@ func deleteStaleFolderMemberships(ctx context.Context, tx pgx.Tx, folderID int, 
 		if !scope.Full {
 			eligible, eligibleArgs := scope.EligibleFilesSQL(len(args) + 1)
 			args = append(args, eligibleArgs...)
+			// An item with no file row in any library has nothing outside the
+			// scope to protect. An interrupted relink leaves one behind.
 			itemPredicate += `
-			  AND EXISTS (
+			  AND (EXISTS (
 				SELECT 1
 				FROM media_files mf
 				WHERE mf.media_folder_id = mil.media_folder_id
 				  AND mf.content_id = mil.content_id
 				  AND mf.missing_since IS NOT NULL` + eligible + `
-			  )`
+			  ) OR NOT EXISTS (
+				SELECT 1 FROM media_files mf WHERE mf.content_id = mil.content_id
+			  ))`
 		}
 		if keep, keepArgs := scope.keepFilesSQL(len(args) + 1); keep != "" {
 			keepFile += " OR " + keep
