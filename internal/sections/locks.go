@@ -186,7 +186,7 @@ func stripUnchanged(base *PageSection, o *userstore.SectionOverride) {
 	if o.ItemLimit != nil && ClampItemLimit(*o.ItemLimit) == ClampItemLimit(base.ItemLimit) {
 		o.ItemLimit = nil
 	}
-	if o.Config != "" && sameConfig(config, pageConfig(base.Scope, base.Config)) {
+	if o.Config != "" && sameConfig(base.SectionType, config, pageConfig(base.Scope, base.Config)) {
 		o.Config = ""
 	}
 	if o.Featured != nil && (!CanBeHero(base.SectionType) || (!*o.Featured && !base.Featured)) {
@@ -249,14 +249,14 @@ func pageHero(page SelectedPage, overrides []userstore.SectionOverride) string {
 	return ""
 }
 
-// sameConfig reports whether two row configs mean the same: key order, the
-// order and spelling of a library set, and include keys that a library choice
-// makes every reader ignore do not count.
-func sameConfig(a, b json.RawMessage) bool {
-	return reflect.DeepEqual(comparableConfig(a), comparableConfig(b))
+// sameConfig reports whether two configs of a row of the type mean the same:
+// key order, the order and spelling of a library set, and include keys that a
+// library choice makes every reader ignore do not count.
+func sameConfig(t SectionType, a, b json.RawMessage) bool {
+	return reflect.DeepEqual(comparableConfig(t, a), comparableConfig(t, b))
 }
 
-func comparableConfig(config json.RawMessage) any {
+func comparableConfig(t SectionType, config json.RawMessage) any {
 	var doc map[string]any
 	if len(config) > 0 && json.Unmarshal(config, &doc) != nil {
 		return string(config)
@@ -264,28 +264,76 @@ func comparableConfig(config json.RawMessage) any {
 	if doc == nil {
 		doc = map[string]any{}
 	}
-	if choice, _ := catalog.ParseLibraryChoice(config); choice != nil {
+	choice, _ := catalog.ParseLibraryChoice(config)
+	if choice == nil {
+		choice = olderLibraryChoice(t, doc, config)
+	}
+	if choice == nil {
 		for _, key := range catalog.LibraryIncludeKeys {
-			delete(doc, key)
-		}
-		delete(doc, catalog.LibraryChoiceKey)
-		// Every library is what a row without any library filter shows.
-		if choice.Mode != catalog.LibraryChoiceAll {
-			slices.Sort(choice.LibraryIDs)
-			doc[catalog.LibraryChoiceKey] = *choice
+			if ids, ok := doc[key].([]any); ok {
+				slices.SortFunc(ids, func(x, y any) int {
+					a, _ := x.(float64)
+					b, _ := y.(float64)
+					return int(a - b)
+				})
+			}
 		}
 		return doc
 	}
 	for _, key := range catalog.LibraryIncludeKeys {
-		if ids, ok := doc[key].([]any); ok {
-			slices.SortFunc(ids, func(x, y any) int {
-				a, _ := x.(float64)
-				b, _ := y.(float64)
-				return int(a - b)
-			})
-		}
+		delete(doc, key)
 	}
-	return doc
+	delete(doc, catalog.LibraryChoiceKey)
+	// The include keys also say which format the config is in and which library
+	// a generated row belongs to, so what is read from them is compared.
+	def, err := ParseQueryDefinition(config)
+	def.LibraryIDs = nil
+	owner, _ := ParseGeneratedHomeLibraryRecentConfig(config)
+	read := comparedConfig{doc: doc, mediaScope: catalog.ParseSectionConfigScope(config).MediaScope, query: def, valid: err == nil, owner: owner}
+	// Every library is what a row without any library filter shows.
+	if choice.Mode != catalog.LibraryChoiceAll {
+		slices.Sort(choice.LibraryIDs)
+		read.libraries = *choice
+	}
+	return read
+}
+
+// comparedConfig is a config whose libraries read as a library choice.
+type comparedConfig struct {
+	doc        map[string]any
+	mediaScope string
+	query      catalog.QueryDefinition
+	valid      bool
+	owner      int
+	libraries  catalog.LibraryChoice
+}
+
+// olderLibraryChoice returns the library choice that shows the same as the
+// include keys of a config without one, or nil when no choice does.
+func olderLibraryChoice(t SectionType, doc map[string]any, config json.RawMessage) *catalog.LibraryChoice {
+	named := slices.ContainsFunc(catalog.LibraryIncludeKeys, func(key string) bool {
+		ids, isList := doc[key].([]any)
+		return doc[key] != nil && (!isList || len(ids) > 0)
+	})
+	if !named {
+		return &catalog.LibraryChoice{Mode: catalog.LibraryChoiceAll}
+	}
+	// Other types' fetchers ignore the include keys, and Next Up follows only
+	// the choice of a Continue Watching row.
+	if !ReadsQueryDefinition(t) || t == SectionNextUp || t == SectionNextInSeries ||
+		(t == SectionContinueWatching && ContinueTypeFromConfig(config) == ContinueTypeWatching) {
+		return nil
+	}
+	// The row and its query read an unusable id differently.
+	ids := slices.Sorted(slices.Values(ParseConfigFilters(config).LibraryIDs()))
+	def, err := ParseQueryDefinition(config)
+	if err != nil || !slices.Equal(ids, def.LibraryIDs) {
+		return nil
+	}
+	if len(ids) == 0 {
+		return &catalog.LibraryChoice{Mode: catalog.LibraryChoiceAll}
+	}
+	return &catalog.LibraryChoice{Mode: catalog.LibraryChoiceOnly, LibraryIDs: ids}
 }
 
 // OverridesOf converts stored overrides for the resolver.

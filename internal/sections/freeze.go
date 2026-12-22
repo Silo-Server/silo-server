@@ -252,7 +252,7 @@ func rowChanges(a, b ResolvedSection, moved bool) (kinds []RowChange) {
 	}
 	add(RowChangeTitle, a.Title != b.Title || a.TitleKey != b.TitleKey || !maps.Equal(a.TitleArgs, b.TitleArgs))
 	add(RowChangeItemLimit, a.ItemLimit != b.ItemLimit)
-	add(RowChangeOptions, a.SectionType != b.SectionType || a.WebOnly != b.WebOnly || !sameConfig(a.Config, b.Config))
+	add(RowChangeOptions, a.SectionType != b.SectionType || a.WebOnly != b.WebOnly || !sameConfig(a.SectionType, a.Config, b.Config))
 	add(RowChangeHero, a.Featured != b.Featured)
 	add(RowChangePosition, moved)
 	return kinds

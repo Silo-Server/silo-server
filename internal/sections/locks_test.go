@@ -75,6 +75,54 @@ func TestNormalizeOverridesLocksOnlyRealChanges(t *testing.T) {
 	}
 }
 
+// Going back to the libraries of the server's row unlocks it, although editors
+// save a library choice where the server's row has an older include key. It
+// stays locked where the two show different titles.
+func TestNormalizeOverridesUnlocksOnTheServersLibraries(t *testing.T) {
+	const onlyThree = `{"library_choice":{"mode":"only","library_ids":[3]}}`
+	for name, tc := range map[string]struct {
+		rowType       SectionType
+		server, write string
+		locked        bool
+	}{
+		"list":              {SectionRecentlyAdded, `{"filter_library_ids":[3]}`, onlyThree, false},
+		"single id":         {SectionRecentlyReleased, `{"filter_library_id":3}`, onlyThree, false},
+		"query definition":  {SectionGenre, `{"library_ids":[3],"media_scope":"movie"}`, onlyThree, false},
+		"any order":         {SectionWatchlist, `{"filter_library_ids":[4],"filter_library_id":3}`, `{"library_choice":{"mode":"only","library_ids":[3,4]}}`, false},
+		"empty list":        {SectionRecentlyAdded, `{"filter_library_ids":[]}`, `{"library_choice":{"mode":"all"}}`, false},
+		"no type limit":     {SectionTrendingDiscover, `{}`, `{"library_choice":{"mode":"all"}}`, false},
+		"listening":         {SectionContinueWatching, `{"continue_type":"listening","filter_library_ids":[3]}`, onlyThree, false},
+		"other library":     {SectionRecentlyAdded, `{"filter_library_ids":[4]}`, onlyThree, true},
+		"every library":     {SectionRecentlyAdded, `{"filter_library_ids":[3]}`, `{"library_choice":{"mode":"all"}}`, true},
+		"all but it":        {SectionRecentlyAdded, `{"filter_library_ids":[3]}`, `{"library_choice":{"mode":"except","library_ids":[3]}}`, true},
+		"next up follows":   {SectionContinueWatching, `{"filter_library_ids":[3]}`, onlyThree, true},
+		"key never read":    {SectionTrendingDiscover, `{"filter_library_ids":[3]}`, onlyThree, true},
+		"unusable id":       {SectionGenre, `{"filter_library_ids":[0,3]}`, onlyThree, true},
+		"other type filter": {SectionRecentlyAdded, `{"filter_library_ids":[3],"media_scope":"movie"}`, `{"media_scope":"movie","library_choice":{"mode":"only","library_ids":[3]}}`, true},
+		"generated row":     {SectionRecentlyAdded, `{"filter_library_id":3,"generated_source":"home_library_recent"}`, `{"generated_source":"home_library_recent","library_choice":{"mode":"only","library_ids":[3]}}`, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			page := lockPage()
+			page.Rows[0].SectionType, page.Rows[0].Config = tc.rowType, json.RawMessage(tc.server)
+			saved := saveRows(page, nil, userstore.SectionOverride{SectionID: "a", Position: new(0), Config: `{"library_choice":{"mode":"only","library_ids":[9]}}`})
+			if !isLocked(overrideFor(t, saved, "a")) {
+				t.Fatal("another library did not lock the row")
+			}
+			got := overrideFor(t, saveRows(page, saved, userstore.SectionOverride{SectionID: "a", Position: new(0), Config: tc.write}), "a")
+			if isLocked(got) != tc.locked {
+				t.Errorf("stored %+v, want locked %v", got, tc.locked)
+			}
+		})
+	}
+
+	// A library page ignores a library choice, so one there locks nothing.
+	page := lockPage()
+	page.Rows[0].Scope, page.Rows[0].Config = scopeLibrary, json.RawMessage(`{"filter_library_ids":[4]}`)
+	if got := overrideFor(t, saveRows(page, nil, userstore.SectionOverride{SectionID: "a", Position: new(0), Config: onlyThree}), "a"); isLocked(got) {
+		t.Errorf("a choice on a library page is stored as %+v", got)
+	}
+}
+
 // A saved row is compared with the version it was locked at. Going back to that
 // version unlocks it even when the administrator changed the same field, and a
 // client that knows nothing of locks and resends what it saw keeps the lock.
