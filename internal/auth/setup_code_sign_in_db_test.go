@@ -28,6 +28,7 @@ func newSetupCodeEnv(t *testing.T, label string) *keyEnv {
 	t.Helper()
 	env := newKeyEnv(t, label)
 	env.signIn = NewAppKeySignIn(env.pool, env.svc, ExistingAppKeysOnly)
+	env.signIn.SetSetupCodeIssuance(true)
 	env.signIn.now = func() time.Time { return env.now }
 	env.setSettingRestored(t, config.AuthAppKeySignInSettingKey, "false")
 	return env
@@ -706,6 +707,21 @@ func TestSetupCodeSessionApprovalsAreUndoneDB(t *testing.T) {
 	}
 	if _, err := devices.Preapprove(WithClaims(ctx, phone), DevicePreapprovalInput{DeviceName: "setupapprove-ahead", Binding: strings.Repeat("A", 43)}, env.user.ID); !errors.Is(err, ErrSetupCodeSessionNotAllowed) {
 		t.Errorf("approving in advance from the phone: %v, want ErrSetupCodeSessionNotAllowed", err)
+	}
+	// The TV the phone let in, and the device that TV let in, keep the
+	// phone's limits: no Quick Connect, and ending another session is
+	// refused as a setup code's session's is.
+	for name, device := range map[string]*Claims{"the TV": tv, "the next TV": nextTV} {
+		quick, err := handoffs.StartQuickConnect(ctx, QuickConnectStartInput{DeviceName: "setupapprove-quick-" + strings.ReplaceAll(name, " ", "-") + env.suffix, AppName: "Jellyfin Web"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := handoffs.ApproveForProfile(WithClaims(ctx, device), DeviceLoginLookupInput{UserCode: quick.Code, AccountID: env.user.ID}, env.user.ID, profileID); !errors.Is(err, ErrSetupCodeSessionNotAllowed) {
+			t.Errorf("Quick Connect from %s: %v, want ErrSetupCodeSessionNotAllowed", name, err)
+		}
+		if err := env.svc.RevokeSessionChecked(ctx, device.SessionID, issuing.SessionID, env.user.ID, nil); !errors.Is(err, ErrSetupCodeSessionOutOfReach) {
+			t.Errorf("%s ending another session: %v, want ErrSetupCodeSessionOutOfReach", name, err)
+		}
 	}
 	// Another session's TV is not the phone's to undo.
 	other := approveAndCollect("other", issuing)

@@ -122,12 +122,14 @@ const (
 // spends their challenges, enrolls keys and opens key sessions.
 type AppKeySignIn struct {
 	enrollment AppKeyEnrollment
-	pool       *pgxpool.Pool
-	keys       *AppKeyRepository
-	challenges *KeyChallenges
-	service    *Service
-	joins      JoinClaimer
-	now        func() time.Time
+	// issueSetupCodes: see SetSetupCodeIssuance.
+	issueSetupCodes bool
+	pool            *pgxpool.Pool
+	keys            *AppKeyRepository
+	challenges      *KeyChallenges
+	service         *Service
+	joins           JoinClaimer
+	now             func() time.Time
 	// withdrawer withdraws the direct-connection entries of the sessions a
 	// key revocation ended, after it commits; nil until
 	// SetSessionWithdrawer.

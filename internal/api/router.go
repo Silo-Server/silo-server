@@ -565,6 +565,14 @@ func (deps Dependencies) streamDeny() *playback.StreamDeny {
 // generator checks this shape: NewRouter must return sealedHandler wrapping the
 // unexported constructor, and nothing else may call newChiRouter. A test that
 // needs to walk the tree calls newChiRouter directly.
+// setupCodeIssuance is whether this release issues setup codes. The first
+// release with setup codes accepts them but issues none, so every server of
+// a rolling upgrade to the release that issues them already understands them
+// (docs/architecture/app-keys.md, "Setup codes in two releases"). Only the
+// release after it turns this on; TestSetupCodesNotIssuedInThisReleaseDB
+// holds it off here.
+const setupCodeIssuance = false
+
 func NewRouter(deps Dependencies) http.Handler {
 	return sealedHandler{h: newChiRouter(deps)}
 }
@@ -779,11 +787,6 @@ func newChiRouter(deps Dependencies) chi.Router {
 		// gives up its direct-connection entries, as on sign-out.
 		if deps.DirectRevoker != nil {
 			authService.SetSessionWithdrawer(deps.DirectRevoker)
-		}
-		// A phone a setup code signed in that a server of the release before
-		// ended keeps its TVs signed in there; this server ends them.
-		if deps.AppContext != nil {
-			authService.StartSetupCodeTieRepair(deps.AppContext, deps.OnLoginSessionEnded)
 		}
 		for _, registration := range deps.AuthProviders {
 			authService.RegisterProvider(registration.Info, registration.Provider)
@@ -3086,6 +3089,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			enrollment = auth.AllowAppKeyEnrollment
 		}
 		appKeySignIn := auth.NewAppKeySignIn(deps.DB, authService, enrollment)
+		appKeySignIn.SetSetupCodeIssuance(setupCodeIssuance)
 		if invitationService != nil {
 			appKeySignIn.SetJoinClaimer(invitationService)
 		}

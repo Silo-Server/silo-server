@@ -38,7 +38,7 @@ type AppCodeStatusInput struct {
 // AppCodeStatus is a session code as its issuing session reads it.
 type AppCodeStatus struct {
 	State     string          `json:"state" enum:"pending,used,expired" doc:"pending: not redeemed and still good. used: redeemed. expired: its ten minutes passed unredeemed" example:"used"`
-	ExpiresAt Instant         `json:"expires_at" doc:"When the code stops working"`
+	ExpiresAt Instant         `json:"expires_at" doc:"For a pending or expired code, when it stops working. For a used code, when its status and undo end: an hour after its use, until the hourly cleanup after that deletes it"`
 	UsedAt    *Instant        `json:"used_at,omitempty" doc:"When the code was redeemed"`
 	Device    *AppCodeDevice  `json:"device,omitempty" doc:"The device the redeem enrolled, while its key exists; revoke it with revokeAppDeviceKey"`
 	Session   *AppCodeSession `json:"session,omitempty" doc:"The login session signInWithAppCode opened with the code, while it is live; end it with undoAppCodeSetup or deleteSession"`
@@ -264,6 +264,11 @@ func (reg *Registry) createAppCode(ctx context.Context, in *SessionAppCodeInput)
 	}
 	if !setup && !svc.AppKeyEnrollmentEnabled() {
 		return nil, CapabilityProblem(StateDisabled, "app key enrollment")
+	}
+	// A server of the first release with setup codes accepts them but makes
+	// none (setup_codes in getAppKeyCapability).
+	if setup && !svc.SetupCodesIssued() {
+		return nil, CapabilityProblem(StateDisabled, setupCodeDomain)
 	}
 	issued, err := svc.IssueSessionAppCode(ctx, claimsFrom(ctx), acting, in.Body.Purpose)
 	if err != nil {

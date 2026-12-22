@@ -1231,8 +1231,8 @@ type sessionProviderChain struct {
 	// on a setup code's session can end what that session let in.
 	sessionID string
 	// setupLimited is set by approvingProviderChain: a setup code opened the
-	// approving session or let it in, so its approval is a setup approval
-	// (device_login_setup.go).
+	// approving session or let it in, so the device keeps its limits and it
+	// may not approve Quick Connect.
 	setupLimited bool
 }
 

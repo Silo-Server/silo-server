@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -209,4 +210,26 @@ func TestSetupCodeTiedEndIsAtomicDB(t *testing.T) {
 		t.Fatalf("retry: %v", err)
 	}
 	requireLive(t, env, false, "after the retry", phone.SessionID, tv.SessionID, handoff)
+}
+
+// Preview and sign-in count the provider's absolute age from the same place,
+// the issuing session's provider sign-in, so a preview never offers an
+// account the sign-in then refuses. Here the issuing session's sign-in is
+// past the age while the identity signed in again elsewhere since.
+func TestSetupCodePreviewAndSignInAgreeOnTheProviderAgeDB(t *testing.T) {
+	env := newSetupCodeEnv(t, "setupage")
+	ctx := t.Context()
+	issuing := env.loginSession(t, env.user, models.SessionOpenedProvider, &env.identityID)
+	issued := env.issueSetupCode(t, issuing)
+	env.checker.respond = answer(pluginv1.CheckAccountStatus_CHECK_ACCOUNT_STATUS_UNSUPPORTED, "")
+	env.makeDue(t)
+	env.exec(t, `UPDATE auth_sessions SET provider_since = NOW() - make_interval(secs => $2), created_at = NOW() - make_interval(secs => $2)
+		WHERE id = $1`, issuing.SessionID, (recheckRefreshExpiry + time.Hour).Seconds())
+	env.exec(t, `UPDATE plugin_auth_identities SET last_authenticated_at = NOW() WHERE id = $1`, env.identityID)
+
+	_, previewErr := env.signIn.PreviewAppCode(ctx, issued.Code, AppCodePreviewFor{Session: true})
+	_, signInErr := env.signInWithCode(t, issued.Code)
+	if !errors.Is(previewErr, ErrAppCodeInvalid) || !errors.Is(signInErr, ErrAppCodeInvalid) {
+		t.Fatalf("past the provider's age: preview %v, sign-in %v; want both refused", previewErr, signInErr)
+	}
 }

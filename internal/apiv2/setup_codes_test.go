@@ -139,3 +139,23 @@ func TestSetupLinksOmitOversizedReferrer(t *testing.T) {
 		t.Fatalf("links = %+v", links)
 	}
 }
+
+// A server of the first release with setup codes accepts them but makes none:
+// the capability says setup_code_sign_in but not setup_codes, and asking for
+// a setup code is 409 capability_disabled, with nothing issued.
+func TestSetupCodesAcceptedButNotIssued(t *testing.T) {
+	keys := &fakeAppKeys{existingOnly: true, setupCodesNotIssued: true}
+	handler := NewHandler(appKeyDeps(keys))
+	rec := do(t, handler, http.MethodGet, Prefix+"/auth/keys/capability", "", nil)
+	var caps AppKeyCapability
+	if err := json.Unmarshal(rec.Body.Bytes(), &caps); err != nil || caps.SetupCodes || !caps.SetupCodeSignIn {
+		t.Fatalf("capability: %s; want setup_code_sign_in without setup_codes", rec.Body)
+	}
+	rec = do(t, handler, http.MethodPost, Prefix+"/auth/app-codes", `{"purpose":"setup"}`, mainProfile(memberToken))
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "capability_disabled") {
+		t.Fatalf("createAppCode for a setup code: %d %s; want 409 capability_disabled", rec.Code, rec.Body)
+	}
+	if keys.calls != 0 {
+		t.Errorf("issued %d codes; want none", keys.calls)
+	}
+}

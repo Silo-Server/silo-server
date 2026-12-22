@@ -16,6 +16,9 @@ import (
 // keys (docs/architecture/app-keys.md). *handlers.AuthHandler implements it.
 type AppKeyService interface {
 	AppKeyEnrollmentEnabled() bool
+	// SetupCodesIssued reports whether createAppCode makes setup codes; a
+	// server of the first release accepts them but makes none.
+	SetupCodesIssued() bool
 	// AppKeySignInEnabled reads the auth.app_key_sign_in server setting.
 	AppKeySignInEnabled(context.Context) (bool, error)
 	// IssueKeyChallenge stores a challenge and answers it with the
@@ -159,8 +162,8 @@ type AppKeyCapability struct {
 	Enroll            bool     `json:"enroll" doc:"Whether a signed-in account can enroll a person key and a device key" example:"true"`
 	AppCodes          bool     `json:"app_codes" doc:"Whether this server enrolls app keys with one-time app codes: redeemAppCode, the app-key redeem, and Open in Silo codes (createAppCode with no purpose) are available. Setup codes and signInWithAppCode don't depend on it; setup_codes and setup_code_sign_in report them" example:"false"`
 	Grants            bool     `json:"grants" doc:"Whether another app can enroll its own key with a grant signed by the person key" example:"false"`
-	SetupCodes        bool     `json:"setup_codes,omitempty" doc:"Present and true when createAppCode takes purpose setup, answers id, link_allowed and setup for it, and getAppCodeStatus, undoAppCodeSetup and previewAppCode are served: the Set up a phone or tablet panel and its setup links. It doesn't depend on app key enrollment or the auth.app_key_sign_in switch; it is false in demo mode. Absent means false, as on a server from before setup codes" example:"true"`
-	SetupCodeSignIn   bool     `json:"setup_code_sign_in,omitempty" doc:"Present and true when signInWithAppCode trades a setup code for a login session, so an app can offer \"Continue as <name>\". It doesn't depend on app key enrollment or the auth.app_key_sign_in switch; it is false in demo mode. Every app trades a setup code here, also one that holds app keys: redeemAppCode refuses setup codes. Without it an app opens normal sign-in with the server filled in. Absent means false, as on a server from before it" example:"true"`
+	SetupCodes        bool     `json:"setup_codes,omitempty" doc:"Present and true when this server issues setup codes: createAppCode takes purpose setup and answers id, link_allowed and setup for it, and the web shows the Set up a phone or tablet panel. It doesn't depend on app key enrollment or the auth.app_key_sign_in switch; it is false in demo mode. A server can accept setup codes without issuing them (setup_code_sign_in true, setup_codes false): the first release with setup codes does, so offer nothing that sends the person to a setup panel unless both are true. Absent means false, as on a server from before setup codes" example:"true"`
+	SetupCodeSignIn   bool     `json:"setup_code_sign_in,omitempty" doc:"Present and true when this server accepts setup codes: signInWithAppCode trades one for a login session, so an app can offer \"Continue as <name>\", and previewAppCode, getAppCodeStatus and undoAppCodeSetup serve them. With setup_codes false it accepts a setup code but doesn't make one. It doesn't depend on app key enrollment or the auth.app_key_sign_in switch; it is false in demo mode. Every app trades a setup code here, also one that holds app keys: redeemAppCode refuses setup codes. Without it an app opens normal sign-in with the server filled in. Absent means false, as on a server from before it" example:"true"`
 	SignInLinks       bool     `json:"sign_in_links" doc:"Whether an administrator can make single-use sign-in links on this server (createAdminUserSignInLink, redeemSignInLink): the server has a public URL to build them on. Whether one can be made for a given account is that account's too: it must pass password sign-in's server-and-account-state rule (a break-glass account always; any other while the server-wide switch is on and no network sign-in provider refuses it), the admin account view's local_password_allowed; otherwise the refusal is 409 provider_sign_in_required (the switch off) or 403 not_permitted (a network provider's refusal)" example:"true"`
 	ProfileSet        bool     `json:"profile_set" doc:"Whether the account's profile set is available. Check profile_set_v2 before writing" example:"false"`
 	ProfileSetV2      bool     `json:"profile_set_v2" doc:"Supports explicit profile selection, consent, detachment and deletion" example:"true"`
@@ -217,6 +220,8 @@ func (reg *Registry) getAppKeyCapability(ctx context.Context, _ *CapabilityInput
 		return nil, serviceProblem(err)
 	}
 	setupCodes := reg.deps.AppKeys != nil && !demo
+	// A server of the first release accepts setup codes but makes none.
+	issued := setupCodes && reg.deps.AppKeys.SetupCodesIssued()
 	profiles := reg.deps.ProfileSet != nil && reg.deps.ProfileSet.ProfileSetSupported()
 	return &AppKeyCapabilityOutput{
 		Body: AppKeyCapability{
@@ -227,7 +232,7 @@ func (reg *Registry) getAppKeyCapability(ctx context.Context, _ *CapabilityInput
 			SignIn:            true,
 			Enroll:            enroll,
 			AppCodes:          enroll,
-			SetupCodes:        setupCodes,
+			SetupCodes:        issued,
 			SetupCodeSignIn:   setupCodes,
 			Grants:            enroll,
 			SignInLinks:       signInLinks,

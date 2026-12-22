@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -69,6 +70,10 @@ func (a *AppKeySignIn) PreviewAppCode(ctx context.Context, code string, previewF
 	// it. A sign-in link's code is unbound, so that is the local password
 	// policy.
 	binding := KeyBinding{}
+	// A setup code's session continues the issuing session's provider
+	// sign-in (SignInWithSetupCode), so its preview counts the provider's
+	// limits from there too.
+	var since *time.Time
 	if kind != appCodeKindSignInLink {
 		binding = KeyBinding{IdentityID: identityID, ProviderBound: providerBound}
 		issuing, err := sessionProviderChainOf(ctx, a.pool, derefString(sessionID), userID)
@@ -78,10 +83,13 @@ func (a *AppKeySignIn) PreviewAppCode(ctx context.Context, code string, previewF
 		if err != nil {
 			return AppCodePreview{}, err
 		}
+		if setup && providerBound {
+			since = issuing.providerSince
+		}
 	}
 	// The session redeem's policy doesn't read the app key switch, as the
 	// session sign-in's doesn't.
-	if err := a.previewSignInPolicy(ctx, userID, binding, previewFor.Session); err != nil {
+	if err := a.previewSignInPolicy(ctx, userID, binding, previewFor.Session, since); err != nil {
 		return AppCodePreview{}, err
 	}
 	return out, nil
@@ -94,9 +102,10 @@ func (a *AppKeySignIn) PreviewAppCode(ctx context.Context, code string, previewF
 // the app, which then opens normal sign-in; a failure to check (a provider
 // outage, a store error) is returned as it is (codeRefusal). session is the
 // session redeem's policy, lockSignInChain, which doesn't read the app key
-// switch; the app-key redeem's is lockChain.
-func (a *AppKeySignIn) previewSignInPolicy(ctx context.Context, userID int, binding KeyBinding, session bool) error {
-	if _, err := a.service.keyProviderExpiry(ctx, userID, binding); err != nil {
+// switch; the app-key redeem's is lockChain. since is the provider sign-in
+// the session would continue (nil: the identity's latest).
+func (a *AppKeySignIn) previewSignInPolicy(ctx context.Context, userID int, binding KeyBinding, session bool, since *time.Time) error {
+	if _, err := a.service.keyProviderExpiryFrom(ctx, userID, binding, since); err != nil {
 		return codeRefusal(sessionIdentityGone(err))
 	}
 	tx, err := a.pool.Begin(ctx)

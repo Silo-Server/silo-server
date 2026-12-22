@@ -315,6 +315,9 @@ func (a *AppKeySignIn) IssueSessionAppCode(ctx context.Context, claims *Claims, 
 	if purpose != "" && purpose != AppCodePurposeSetup {
 		return IssuedAppCode{}, fmt.Errorf("unknown app code purpose %q", purpose)
 	}
+	if purpose == AppCodePurposeSetup && !a.issueSetupCodes {
+		return IssuedAppCode{}, ErrSetupCodesNotIssued
+	}
 	enroll := a.AppKeyEnrollmentEnabled()
 	if purpose != AppCodePurposeSetup && !enroll {
 		return IssuedAppCode{}, ErrAppKeySignInDisabled

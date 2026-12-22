@@ -29,6 +29,9 @@ func (h *AuthHandler) AppKeySignInConfigured() bool { return h != nil && h.appKe
 // AppKeyEnrollmentEnabled reports whether this server offers new setup.
 func (h *AuthHandler) AppKeyEnrollmentEnabled() bool { return h.appKeys.AppKeyEnrollmentEnabled() }
 
+// SetupCodesIssued reports whether this server issues setup codes.
+func (h *AuthHandler) SetupCodesIssued() bool { return h.appKeys.SetupCodesIssued() }
+
 // AppKeySignInEnabled reads the auth.app_key_sign_in switch.
 func (h *AuthHandler) AppKeySignInEnabled(ctx context.Context) (bool, error) {
 	return h.appKeys.AppKeySignInEnabled(ctx)

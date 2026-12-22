@@ -488,6 +488,9 @@ func appKeyProblem(err error) error {
 // appKeyProblemAt is appKeyProblem with the location of the route's signed
 // payload, for a payload field it refuses.
 func appKeyProblemAt(err error, payloadLocation string) error {
+	if errors.Is(err, auth.ErrSetupCodesNotIssued) {
+		return CapabilityProblem(StateDisabled, setupCodeDomain)
+	}
 	if errors.Is(err, auth.ErrAppKeySignInDisabled) {
 		// The switch went off between the route's read and the service's
 		// read under the settings lock: the answer the route gives then.

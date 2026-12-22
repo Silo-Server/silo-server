@@ -29,9 +29,12 @@ import (
 // answers grantErr first when set.
 type fakeAppKeys struct {
 	existingOnly bool
-	enabled      bool
-	err          error
-	grantErr     error
+	// setupCodesNotIssued answers SetupCodesIssued false, as a server of the
+	// first release does.
+	setupCodesNotIssued bool
+	enabled             bool
+	err                 error
+	grantErr            error
 	// credentialErr answers SessionMayIssueCredential.
 	credentialErr error
 	answer        *handlers.AppKeyAnswer
@@ -105,6 +108,7 @@ func (f *fakeAppKeys) DenyPendingAppKey(context.Context, *auth.Claims, string) e
 }
 
 func (f *fakeAppKeys) AppKeyEnrollmentEnabled() bool { return !f.existingOnly }
+func (f *fakeAppKeys) SetupCodesIssued() bool        { return !f.setupCodesNotIssued }
 
 func (f *fakeAppKeys) AppKeySignInEnabled(context.Context) (bool, error) { return f.enabled, nil }
 

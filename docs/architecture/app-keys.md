@@ -1086,7 +1086,7 @@ app section of Settings → Account; the planned Welcome page after signup will
 use it too) asks for one with `{"purpose": "setup"}`. A setup code is its own
 kind (`auth_app_codes.kind = 'setup'`), so a server of the release before it,
 whose redeem refuses a kind it doesn't know, never enrolls app keys with one
-([Setup codes during a rolling upgrade](#setup-codes-during-a-rolling-upgrade)).
+([Setup codes in two releases](#setup-codes-in-two-releases)).
 Otherwise it is the same code as Open in Silo's session code: one use, ten
 minutes, bound to the issuing session, and it signs the app in to the
 existing account without creating one. Four things are different.
@@ -1354,59 +1354,38 @@ fail-closed session origin change (#6475), which makes every server refuse a
 session whose `opened_via` it doesn't know. The previous release a rolling
 deploy runs beside then already refuses `setup_code` sessions. Rolling the
 migration back revokes every `setup_code` session as well, so a build from
-before #6475 never meets one; the app signs in again. This stays a
-requirement although what is stored now makes an older server refuse setup
-codes and leave their approvals alone (below): an owner who puts the older
-program back without rolling the migration back keeps live `setup_code`
-sessions, and only a build with #6475 refuses them.
+before #6475 never meets one; the app signs in again. #6475 ships in the
+first of the two releases below, so no setup code session can exist before
+every server refuses them on an older build.
 
-### Setup codes during a rolling upgrade
+### Setup codes in two releases
 
-A server of the release before setup codes may run beside this one during a
-rolling upgrade, or again after its program is put back. What is stored makes
-it refuse setup codes and leave their approvals alone, whenever it runs, with
-no check of which servers are live:
+Setup codes ship in two releases, so every server of a rolling upgrade
+understands every setup code, session and approval it meets:
 
-- **Its redeem refuses a setup code.** It switches on the code's kind and
-  refuses one it doesn't know (`setup`) with `app_code_invalid`, without
-  spending it, so it never enrolls app keys with a setup code. Its preview
-  doesn't read setup codes either.
-- **Its cleanup keeps a spent code.** It deletes codes by expiry alone; the
-  redeem moved a spent setup or session code's expiry to the end of its status
-  and undo ([Retention](#app-codes)), so the row stays for Remove.
-- **Its poll leaves a setup approval waiting.** A device sign-in approved by a
-  `setup_code` session, or one it let in, keeps status `pending` and records the
-  approval in `device_login_requests.setup_approved_at`. The older poll answers
-  a pending request as still waiting, with the request's own expiry, so only a
-  server of this release collects it, tying the TV to the phone and recording
-  its limits. A new status would have been answered with an error there. The
-  phone's own lookup shows the request approved, and ending the phone withdraws
-  it. If someone approves the same code on the older server meanwhile, that
-  approval sets status `approved` and every approval column but the tie and the
-  mark; it replaces the setup approval, and the TV collects it with the later
-  approver's account, identity binding and key flag, untied and unlimited.
-  Leaving the tie off is safe because the older server, with #6475, refuses a
-  `setup_code` session, so the later approval came from a session it may
-  trust.
-- **A repair ends what its sign-out leaves.** The older server ends a phone's
-  session without ending what is tied to it. Every server of this release runs
-  `RepairSetupCodeTies` every two minutes: it finds a session a setup code
-  opened or let in that ended in the last week while a session it approved
-  within 24 hours before it ended (or a handoff), or an approval no device
-  collected, lives on, and ends those in one transaction per session, judging
-  the 24 hours by when the phone ended. A partial index
-  (`idx_auth_sessions_setup_ended`) keeps the look to those rows.
+- **The first release (with #6475) accepts setup codes but issues none.**
+  `getAppKeyCapability` answers `setup_code_sign_in: true` and `setup_codes:
+  false`: this server accepts a setup code but doesn't make one, and the web
+  doesn't show the Set up a phone or tablet panel. `createAppCode` with
+  `{"purpose":"setup"}` is 409 `capability_disabled`
+  (`auth.ErrSetupCodesNotIssued`, `AppKeySignIn.SetSetupCodeIssuance`, off in
+  the router's wiring). Everything else works: signing in with a setup code,
+  its preview, the panel's status and undo, the limited session, a TV it
+  approves tied to it on collection, and ending it with what it let in.
+- **The next release turns issuing on** (the PR that adds setup links). Every
+  server of a rolling upgrade to it already handles setup codes fully, so a
+  code it makes works on a server of the first release too, and a TV approved
+  on one is collected tied on the other. Rolling the program back to the first
+  release leaves every live code and session working there.
 
-Accepted: a phone whose sign-in reaches an older server is told the code
-doesn't work (404 `app_code_invalid`) and falls back to normal sign-in; the
-code stays good, so a retry may reach a new server. The panel's status read
-and undo may also answer `app_code_invalid` from an older server.
-
-Tested against the older code itself: main's redeem, poll and cleanup at
-`d953ad32f`, and #6475's approve, run against rows this release wrote into its
-schema. Main's approve and sign-out statements are quoted in
-`internal/auth/setup_code_mixed_db_test.go` for the replacement and repair
-tests.
+A multi-server upgrade must not skip the first release, and rolling the
+program back must not go below it: the migration's Down is the way back past
+it, and it ends every setup code session and what it let in first. Two
+stored details still help a server from before setup codes that meets them
+anyway (a skipped release, an owner putting an old program back): a setup
+code is its own kind, which that server's redeem refuses without spending,
+and the redeem moves a used code's expiry to the end of its status and undo,
+so that server's cleanup, which deletes by expiry alone, keeps the row.
 
 ### Accounts with no password
 

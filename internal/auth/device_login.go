@@ -105,14 +105,14 @@ func withdrawDeviceSignInApprovalsInTransaction(ctx context.Context, tx sessionE
 	// other's. Callers end the account's sessions first: session rows
 	// before request rows.
 	if _, err := tx.Exec(ctx, `SELECT id FROM device_login_requests
-		WHERE approved_by_user_id = ANY($1::int[]) AND `+uncollectedApprovalSQL+` ORDER BY id FOR UPDATE`,
-		userIDs); err != nil {
+		WHERE approved_by_user_id = ANY($1::int[]) AND status = $2 ORDER BY id FOR UPDATE`,
+		userIDs, DeviceLoginStatusApproved); err != nil {
 		return 0, fmt.Errorf("locking device sign-in approvals: %w", err)
 	}
 	tag, err := tx.Exec(ctx, `
 		UPDATE device_login_requests SET status = $2, updated_at = NOW()
-		WHERE approved_by_user_id = ANY($1::int[]) AND `+uncollectedApprovalSQL,
-		userIDs, DeviceLoginStatusDenied)
+		WHERE approved_by_user_id = ANY($1::int[]) AND status = $3`,
+		userIDs, DeviceLoginStatusDenied, DeviceLoginStatusApproved)
 	if err != nil {
 		return 0, fmt.Errorf("withdrawing device sign-in approvals: %w", err)
 	}
@@ -273,10 +273,6 @@ type deviceLoginRecord struct {
 	// request: the device collects a demo session, no more trusted than the
 	// one that let it in.
 	ApprovedByDemoSession bool
-	// SetupApprovedAt marks a setup approval (device_login_setup.go): a
-	// setup code's session, or one it let in, approved the request, which
-	// stays pending so an older server doesn't collect it.
-	SetupApprovedAt *time.Time
 }
 
 type DeviceLoginService struct {
@@ -308,7 +304,7 @@ const deviceLoginSelectColumns = `
 		client_purpose, temporary, expires_at, approved_at,
 		denied_at, consumed_at, opened_at, canceled_at, created_at, updated_at,
 		approved_identity_id, approved_provider_since, binding_hash, preapproved_at,
-		approved_by_demo_session, setup_approved_at
+		approved_by_demo_session
 	FROM device_login_requests
 `
 
@@ -541,10 +537,10 @@ func (s *DeviceLoginService) Lookup(ctx context.Context, input DeviceLoginLookup
 		return nil, err
 	}
 
-	status := record.collectedStatus()
+	status := record.Status
 	if isDeviceLoginExpired(record) {
 		status = DeviceLoginStatusExpired
-	} else if input.MarkOpened && status == DeviceLoginStatusPending {
+	} else if input.MarkOpened && record.Status == DeviceLoginStatusPending {
 		if err := s.markOpened(ctx, record); err != nil {
 			return nil, err
 		}
@@ -584,10 +580,10 @@ func (s *DeviceLoginService) Approve(ctx context.Context, input DeviceLoginLooku
 		return err
 	}
 
-	if record.approved() && record.ApprovedByUserID != nil && *record.ApprovedByUserID == approverUserID {
+	if record.Status == DeviceLoginStatusApproved && record.ApprovedByUserID != nil && *record.ApprovedByUserID == approverUserID {
 		return nil
 	}
-	if record.approved() {
+	if record.Status == DeviceLoginStatusApproved {
 		return ErrDeviceLoginConflict
 	}
 
@@ -608,18 +604,16 @@ func (s *DeviceLoginService) Approve(ctx context.Context, input DeviceLoginLooku
 				approved_by_demo_session = $9,
 				approver_manages_keys = $10,
 				approved_by_session_id = $11,
-				setup_approved_at = CASE WHEN $12::boolean THEN $4::timestamptz END,
 				denied_at = NULL,
 				updated_at = $4
 			WHERE id = $1
 				AND status = $5
-				AND setup_approved_at IS NULL
 				AND client_purpose = $6
 				AND temporary = FALSE
 				AND expires_at > NOW()
 		`,
 			record.ID,
-			approvalStatus(chain.setupLimited),
+			DeviceLoginStatusApproved,
 			approverUserID,
 			now,
 			DeviceLoginStatusPending,
@@ -629,7 +623,6 @@ func (s *DeviceLoginService) Approve(ctx context.Context, input DeviceLoginLooku
 			chain.openedVia == models.SessionOpenedDemo,
 			chain.managesKeys,
 			nullableText(chain.sessionID),
-			chain.setupLimited,
 		)
 		if err != nil {
 			return fmt.Errorf("approve device login: %w", err)
@@ -699,7 +692,7 @@ func (s *DeviceLoginService) approveForProfile(
 		return err
 	}
 
-	if record.approved() {
+	if record.Status == DeviceLoginStatusApproved {
 		if sameApprovedIdentity(record, approverUserID, profileID) {
 			return nil
 		}
@@ -711,9 +704,9 @@ func (s *DeviceLoginService) approveForProfile(
 		if err != nil {
 			return err
 		}
-		// A setup code's session may hand playback to a TV, but not let a
-		// Jellyfin client in by Quick Connect.
-		if chain.openedVia == models.SessionOpenedSetupCode && record.ClientPurpose == DeviceLoginPurposeQuickConnect {
+		// A setup code's session, and every session it let in, may hand
+		// playback to a TV, but not let a Jellyfin client in by Quick Connect.
+		if chain.setupLimited && record.ClientPurpose == DeviceLoginPurposeQuickConnect {
 			return ErrSetupCodeSessionNotAllowed
 		}
 
@@ -729,18 +722,16 @@ func (s *DeviceLoginService) approveForProfile(
 				approved_by_demo_session = $11,
 				approver_manages_keys = $12,
 				approved_by_session_id = $13,
-				setup_approved_at = CASE WHEN $14::boolean THEN $5::timestamptz END,
 				denied_at = NULL,
 				updated_at = $5
 			WHERE id = $1
 				AND status = $6
-				AND setup_approved_at IS NULL
 				AND client_purpose = $7
 				AND temporary = $10
 				AND expires_at > NOW()
 		`,
 			record.ID,
-			approvalStatus(chain.setupLimited),
+			DeviceLoginStatusApproved,
 			approverUserID,
 			profileID,
 			now,
@@ -752,7 +743,6 @@ func (s *DeviceLoginService) approveForProfile(
 			chain.openedVia == models.SessionOpenedDemo,
 			chain.managesKeys,
 			nullableText(chain.sessionID),
-			chain.setupLimited,
 		)
 		if err != nil {
 			return fmt.Errorf("approve %s login: %w", record.ClientPurpose, err)
@@ -918,7 +908,7 @@ func (s *DeviceLoginService) Deny(ctx context.Context, input DeviceLoginLookupIn
 	if record.Status == DeviceLoginStatusDenied {
 		return nil
 	}
-	if record.approved() && record.ApprovedByUserID != nil && *record.ApprovedByUserID != denierUserID {
+	if record.Status == DeviceLoginStatusApproved && record.ApprovedByUserID != nil && *record.ApprovedByUserID != denierUserID {
 		return ErrDeviceLoginConflict
 	}
 
@@ -934,8 +924,7 @@ func (s *DeviceLoginService) Deny(ctx context.Context, input DeviceLoginLookupIn
 			denied_at = $3,
 			updated_at = $3
 		WHERE id = $1
-			AND ((status = $4 AND setup_approved_at IS NULL)
-				OR ((status = $5 OR `+setupApprovalSQL+`) AND (approved_by_user_id IS NULL OR approved_by_user_id = $6)))
+			AND (status = $4 OR (status = $5 AND (approved_by_user_id IS NULL OR approved_by_user_id = $6)))
 			AND expires_at > NOW()
 	`,
 		record.ID,
@@ -1103,9 +1092,6 @@ func deviceLoginPollState(record *deviceLoginRecord) (*DeviceLoginPollResult, er
 	if isDeviceLoginExpired(record) {
 		return &DeviceLoginPollResult{Status: DeviceLoginStatusExpired, PollAfter: int(deviceLoginPollInterval.Seconds())}, nil
 	}
-	if record.setupApproval() {
-		return nil, nil
-	}
 	switch record.Status {
 	case DeviceLoginStatusApproved:
 		return nil, nil
@@ -1211,7 +1197,11 @@ func (s *DeviceLoginService) poll(ctx context.Context, deviceCode, bindingSecret
 	// The session keeps whether its approver may manage the account's keys;
 	// the request that records it can be deleted while the session lives.
 	if _, err := tx.Exec(ctx, `UPDATE auth_sessions s SET device_approver_manages_keys = r.approver_manages_keys,
-		verified_login_binding = r.binding_hash, `+collectionTieSQL+`
+		verified_login_binding = r.binding_hash, approved_by_session_id = r.approved_by_session_id,
+		-- A session a setup code's session let in keeps its limits, recorded
+		-- so they hold after the approving session's row is deleted.
+		setup_code_limited = EXISTS (SELECT 1 FROM auth_sessions a WHERE a.id = r.approved_by_session_id
+			AND (a.opened_via = 'setup_code' OR a.setup_code_limited))
 		FROM device_login_requests r WHERE r.id = $1 AND s.id = $2`, record.ID, sessionID); err != nil {
 		return nil, fmt.Errorf("record the device sign-in's approver: %w", err)
 	}
@@ -1410,7 +1400,7 @@ func (s *DeviceLoginService) reloadApprovalState(
 	if isDeviceLoginExpired(record) {
 		return ErrDeviceLoginExpired
 	}
-	switch record.collectedStatus() {
+	switch record.Status {
 	case DeviceLoginStatusConsumed:
 		return ErrDeviceLoginConsumed
 	case DeviceLoginStatusDenied:
@@ -1566,7 +1556,6 @@ func scanDeviceLogin(row pgx.Row) (*deviceLoginRecord, error) {
 		&record.BindingHash,
 		&record.PreapprovedAt,
 		&record.ApprovedByDemoSession,
-		&record.SetupApprovedAt,
 	); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrDeviceLoginNotFound

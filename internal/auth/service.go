@@ -1825,11 +1825,14 @@ func (s *Service) RevokeSessionCheckedTied(ctx context.Context, callerSessionID,
 }
 
 // outOfReach is the refusal a session limited to itself gets for another
-// session: ErrSetupCodeSessionOutOfReach when a setup code opened it, so its
-// answer is that session's own problem, ErrSessionOutOfReach otherwise.
+// session: ErrSetupCodeSessionOutOfReach when a setup code opened it or let
+// it in, so its answer is that session's own problem, ErrSessionOutOfReach
+// otherwise.
 func (s *Service) outOfReach(ctx context.Context, callerSessionID string) error {
-	caller, err := s.sessions.GetByID(ctx, callerSessionID)
-	if err == nil && caller.OpenedVia == models.SessionOpenedSetupCode {
+	var fromSetupCode bool
+	err := s.sessions.pool.QueryRow(ctx, `SELECT opened_via IS NOT DISTINCT FROM 'setup_code' OR setup_code_limited
+		FROM auth_sessions WHERE id = $1`, callerSessionID).Scan(&fromSetupCode)
+	if err == nil && fromSetupCode {
 		return ErrSetupCodeSessionOutOfReach
 	}
 	return ErrSessionOutOfReach

@@ -30996,7 +30996,7 @@ export interface components {
       device?: components["schemas"]["AppCodeDevice"];
       /**
        * Format: date-time
-       * @description When the code stops working
+       * @description For a pending or expired code, when it stops working. For a used code, when its status and undo end: an hour after its use, until the hourly cleanup after that deletes it
        */
       expires_at: string;
       /** @description The login session signInWithAppCode opened with the code, while it is live; end it with undoAppCodeSetup or deleteSession */
@@ -31135,12 +31135,12 @@ export interface components {
        */
       server_id: string;
       /**
-       * @description Present and true when signInWithAppCode trades a setup code for a login session, so an app can offer "Continue as <name>". It doesn't depend on app key enrollment or the auth.app_key_sign_in switch; it is false in demo mode. Every app trades a setup code here, also one that holds app keys: redeemAppCode refuses setup codes. Without it an app opens normal sign-in with the server filled in. Absent means false, as on a server from before it
+       * @description Present and true when this server accepts setup codes: signInWithAppCode trades one for a login session, so an app can offer "Continue as <name>", and previewAppCode, getAppCodeStatus and undoAppCodeSetup serve them. With setup_codes false it accepts a setup code but doesn't make one. It doesn't depend on app key enrollment or the auth.app_key_sign_in switch; it is false in demo mode. Every app trades a setup code here, also one that holds app keys: redeemAppCode refuses setup codes. Without it an app opens normal sign-in with the server filled in. Absent means false, as on a server from before it
        * @example true
        */
       setup_code_sign_in?: boolean;
       /**
-       * @description Present and true when createAppCode takes purpose setup, answers id, link_allowed and setup for it, and getAppCodeStatus, undoAppCodeSetup and previewAppCode are served: the Set up a phone or tablet panel and its setup links. It doesn't depend on app key enrollment or the auth.app_key_sign_in switch; it is false in demo mode. Absent means false, as on a server from before setup codes
+       * @description Present and true when this server issues setup codes: createAppCode takes purpose setup and answers id, link_allowed and setup for it, and the web shows the Set up a phone or tablet panel. It doesn't depend on app key enrollment or the auth.app_key_sign_in switch; it is false in demo mode. A server can accept setup codes without issuing them (setup_code_sign_in true, setup_codes false): the first release with setup codes does, so offer nothing that sends the person to a setup panel unless both are true. Absent means false, as on a server from before setup codes
        * @example true
        */
       setup_codes?: boolean;
