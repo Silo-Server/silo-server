@@ -57,6 +57,17 @@ type preferencesDocument struct {
 	CollectionSort  []collectionSort     `json:"collection_sort"`
 	// SectionOverrides are the profile's home and library page layout.
 	SectionOverrides []sectionOverrideEntry `json:"section_overrides"`
+	// SectionFreeze are the server pages the profile kept when it turned off
+	// updates; nil while it gets them (restore set version 10 and later).
+	SectionFreeze *userstore.SectionFreeze `json:"section_freeze,omitempty"`
+}
+
+// frozen counts the document's freeze record.
+func (doc preferencesDocument) frozen() int {
+	if doc.SectionFreeze == nil {
+		return 0
+	}
+	return 1
 }
 
 // profilePreferences are the preference columns of user_profiles; access
@@ -182,11 +193,16 @@ func (PreferencesBackupData) Export(ctx context.Context, tx pgx.Tx, owner userda
 	if err := exportTrackPreferences(ctx, tx, owner, keep, &doc, &items); err != nil {
 		return userdata.Export{}, err
 	}
-	if doc.SectionOverrides, err = exportSectionOverrides(ctx, tx, owner); err != nil {
+	if doc.SectionOverrides, err = exportSectionOverrides(ctx, tx, owner, !keep.OwnExport); err != nil {
 		return userdata.Export{}, err
 	}
+	if !keep.OwnExport {
+		if doc.SectionFreeze, err = exportSectionFreeze(ctx, tx, owner); err != nil {
+			return userdata.Export{}, err
+		}
+	}
 	count := 1 + len(doc.Settings) + len(doc.Audio) + len(doc.Subtitles) + len(doc.LibraryPlayback) + len(doc.SeriesPlayback) + len(doc.CollectionSort) +
-		len(doc.SectionOverrides)
+		len(doc.SectionOverrides) + doc.frozen()
 	return exportDocument(doc, count, items)
 }
 
@@ -345,7 +361,7 @@ func (d PreferencesBackupData) decode(data json.RawMessage) (preferencesDocument
 		return doc, sum, err
 	}
 	sum.Count = len(doc.Settings) + len(doc.Audio) + len(doc.Subtitles) + len(doc.LibraryPlayback) + len(doc.SeriesPlayback) + len(doc.CollectionSort) +
-		len(doc.SectionOverrides)
+		len(doc.SectionOverrides) + doc.frozen()
 	if err := userdata.CheckEntries("preferences", sum.Count); err != nil {
 		return doc, sum, err
 	}
@@ -361,6 +377,9 @@ func (d PreferencesBackupData) decode(data json.RawMessage) (preferencesDocument
 		return doc, sum, err
 	}
 	if err := validateSectionOverrides(doc.SectionOverrides); err != nil {
+		return doc, sum, err
+	}
+	if err := validateSectionFreeze(doc.SectionFreeze); err != nil {
 		return doc, sum, err
 	}
 	err := doc.validateTracks(&sum, d.NormalizeSort)
@@ -577,7 +596,7 @@ func (d PreferencesBackupData) Import(ctx context.Context, tx pgx.Tx, target use
 	if err := importTrackPreferences(ctx, tx, target, doc, &res); err != nil {
 		return res, err
 	}
-	if err := importSectionOverrides(ctx, tx, target, doc.SectionOverrides, &res); err != nil {
+	if err := importSections(ctx, tx, target, doc, &res); err != nil {
 		return res, err
 	}
 	return res, nil

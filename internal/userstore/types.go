@@ -585,6 +585,27 @@ type SectionPage struct {
 	Freeze string
 }
 
+// SectionFreezeVersion is the format of the freeze records written now.
+const SectionFreezeVersion = 1
+
+// MaxSectionFreezeBytes bounds one encoded freeze record.
+const MaxSectionFreezeBytes = 4 << 20
+
+// SectionFreeze is a freeze record: the server's pages as they were when the
+// profile turned off updates. Pages is keyed "home" and "library:<id>".
+type SectionFreeze struct {
+	Version  int                        `json:"version"`
+	FrozenAt time.Time                  `json:"frozen_at"`
+	Pages    map[string][]FrozenSection `json:"pages" bound:"100000"`
+}
+
+// FrozenSection is one row of a frozen page.
+type FrozenSection struct {
+	ID       string `json:"id"`
+	Position int    `json:"position"`
+	SectionDefinition
+}
+
 // SectionFreezePrefix starts the private account settings that hold freeze
 // records. Generic settings reads leave these keys out.
 const SectionFreezePrefix = "section_freeze:"

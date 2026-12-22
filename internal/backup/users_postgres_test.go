@@ -23,6 +23,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/backup/userdata"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/historyimport"
+	"github.com/Silo-Server/silo-server/internal/sections"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 	"github.com/Silo-Server/silo-server/internal/watchlist"
@@ -999,6 +1000,15 @@ func TestUserRestoreSameServerDB(t *testing.T) {
 			dbExec(t, f.pool, `INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, updated_at) VALUES ($1, $2, $3, 30, 300, now())`, account, p, m)
 		}
 	}
+	// The child profile kept a page when it turned off updates, and pins that
+	// page's own title from before rows could lock.
+	row := "bkss-row-" + sfx
+	dbExec(t, f.pool, `INSERT INTO page_sections (id, scope, section_type, title) VALUES ($1, 'home', 'recently_added', 'Edited')`, row)
+	t.Cleanup(func() { _ = sections.NewRepository(f.pool).Delete(context.Background(), row) })
+	freeze := `{"version":1,"frozen_at":"2026-01-02T03:04:05Z","pages":{"home":[{"id":"` + row + `","position":0,"section_type":"recently_added","title":"Kept","item_limit":20}]}}`
+	pinned, _ := json.Marshal([]userstore.SectionOverride{{ID: "o1", ProfileID: gone, Scope: "home", SectionID: row, Title: "Kept", Position: new(3)}})
+	dbExec(t, f.pool, `INSERT INTO user_settings (user_id, key, value) VALUES ($1, $2, $3), ($1, 'section_overrides:home:', $4)`,
+		account, userstore.SectionFreezeKey(gone), freeze, string(pinned))
 	source, err := backupUnderLock(t, f.svc, KindManual)
 	if err != nil {
 		t.Fatal(err)
@@ -1016,7 +1026,7 @@ func TestUserRestoreSameServerDB(t *testing.T) {
 	}
 	selection := []UserSelection{{Account: strconv.Itoa(account), Target: strconv.Itoa(account), Profiles: []ProfileSelection{
 		{Profile: keep, Target: keep, DataTypes: []string{userdata.WatchHistory}},
-		{Profile: gone, Target: TargetNew, DataTypes: []string{userdata.WatchHistory}},
+		{Profile: gone, Target: TargetNew, DataTypes: []string{userdata.WatchHistory, userdata.Preferences}},
 	}}}
 	report := f.restoreUsers(t, source.ID, preview.Digest, selection)
 	restored := reportItem(t, report, SectionUsers, strconv.Itoa(account))
@@ -1031,6 +1041,20 @@ func TestUserRestoreSameServerDB(t *testing.T) {
 	}
 	if !slices.Contains(restored.Account.Hidden, "Mature "+sfx+" (2001)") {
 		t.Fatalf("hidden = %v, want the R-rated movie", restored.Account.Hidden)
+	}
+	page := func() userstore.SectionPage {
+		store, err := pgstore.NewPostgresProvider(f.pool).ForUser(ctx, account)
+		if err != nil {
+			t.Fatal(err)
+		}
+		page, err := store.ReadSectionPage(ctx, newGone, "home", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return page
+	}
+	if got := page(); got.Freeze == "" || len(got.Overrides) != 1 || got.Overrides[0].Title != "" || got.Overrides[0].Lock == nil || got.Overrides[0].Lock.Base != nil {
+		t.Fatalf("restored layout = %+v, want the kept page and a move compared with it", got)
 	}
 	checkChangesNothing(t, f.restoreUsers(t, source.ID, preview.Digest, selection))
 	if n := countRows(t, f.pool, `SELECT count(*) FROM user_profiles WHERE user_id = $1`, account); n != 2 {

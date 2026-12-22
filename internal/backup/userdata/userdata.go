@@ -291,6 +291,10 @@ type Keep struct {
 	// MaxContentRating is the profile's rating ceiling for watchlisted
 	// titles outside the library; "" keeps every title (HasTitle).
 	MaxContentRating string
+	// OwnExport is set for the file a profile's owner gets. It leaves out what
+	// only the server keeps about the profile: its frozen pages and the server
+	// rows behind its locks, which may be rows the profile cannot see.
+	OwnExport bool
 }
 
 // Has reports whether rows about item are kept.

@@ -32,12 +32,13 @@ import (
 // in place of its whole stars; version 8 a library's episode_order_provider,
 // and an episode's season and episode numbers in the provider's default
 // order rather than the ones a series shown in another order shows; version
-// 9 a library's trickplay_generate. A reader refuses an
+// 9 a library's trickplay_generate; version 10 a profile's section_freeze and
+// the lock of its section overrides. A reader refuses an
 // unknown section and an unknown field, so any of those is a new version,
 // and an older set never holds them.
 const (
 	restoreSetFormat  = "silo-restore-set"
-	restoreSetVersion = 9
+	restoreSetVersion = 10
 	// restoreSetSmartRulesOwnLibraries is the first version whose smart
 	// collection rules keep their own libraries.
 	restoreSetSmartRulesOwnLibraries = 5

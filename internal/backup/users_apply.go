@@ -5,12 +5,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"path"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/image/webp"
 
 	"github.com/Silo-Server/silo-server/internal/access"
@@ -19,6 +21,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/backup/userdata"
 	"github.com/Silo-Server/silo-server/internal/imageutil"
 	"github.com/Silo-Server/silo-server/internal/profileedits"
+	"github.com/Silo-Server/silo-server/internal/sections"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
 
@@ -233,7 +236,7 @@ func (a *applier) applyAccount(ctx context.Context, tx pgx.Tx, sel UserSelection
 	if len(report.Unmatched) > 0 {
 		item.Notes = append(item.Notes, fmt.Sprintf("%d items are not in this server's catalog and were left out.", len(r.items.unmatched)))
 	}
-	return applied{item: accountOutcome(item, report, r.changed), after: r.itemsChanged()}, nil
+	return applied{item: accountOutcome(item, report, r.changed), after: r.afterCommit()}, nil
 }
 
 // isPrimaryIn reports whether the document's profile id is its primary.
@@ -276,6 +279,32 @@ func missingPrimary(ctx context.Context, q queryer, doc *UserDocument, plan acco
 		}
 	}
 	return fmt.Sprintf("Restore its primary profile, %q, with it: the account has none here, and only a primary profile manages the household.", primary.Name), nil
+}
+
+// afterCommit is what follows the item's commit: the restored layouts are
+// compared with the server's pages, and the server hears which items changed.
+func (r *accountRestore) afterCommit() func(context.Context) {
+	notify, pool, userID := r.itemsChanged(), r.a.s.opts.Pool, r.plan.localID
+	return func(ctx context.Context) {
+		compareRestoredLayouts(ctx, pool, userID)
+		if notify != nil {
+			notify(ctx)
+		}
+	}
+}
+
+// compareRestoredLayouts compares the overrides an import wrote without locks,
+// from an older backup or a profile's own export, with the server's pages now,
+// before an administrator edits them (sections.ClassifyAccountOverrides). After
+// a failure the next start or the profile's next save compares them.
+func compareRestoredLayouts(ctx context.Context, pool *pgxpool.Pool, userID int) {
+	store, err := pgstore.NewPostgresProvider(pool).ForUser(ctx, userID)
+	if err == nil {
+		err = sections.ClassifyAccountOverrides(ctx, sections.NewRepository(pool), store)
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "comparing restored section overrides failed", "component", "backup", "user_id", userID, "error", err)
+	}
 }
 
 // itemsChanged tells the server, after the item commits, which items each

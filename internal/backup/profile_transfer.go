@@ -266,9 +266,9 @@ func (t *ProfileTransfer) Export(ctx context.Context, scope ProfileImportScope) 
 // first pass only records the items each type asks about and keeps no row,
 // so the data is held in memory once.
 func exportVisibility(ctx context.Context, tx pgx.Tx, owner userdata.Owner, scope ProfileImportScope) (userdata.Keep, error) {
-	keep := userdata.Keep{MaxContentRating: scope.Maturity.MaxContentRating}
+	keep := userdata.Keep{OwnExport: true, MaxContentRating: scope.Maturity.MaxContentRating}
 	var ids []string
-	record := userdata.Keep{Item: func(id string) bool { ids = append(ids, id); return false }}
+	record := userdata.Keep{OwnExport: true, Item: func(id string) bool { ids = append(ids, id); return false }}
 	for _, dt := range userDataTypes {
 		if _, err := dt.Export(ctx, tx, owner, record); err != nil {
 			return keep, fmt.Errorf("exporting %s: %w", dt.ID(), err)
@@ -525,6 +525,7 @@ func (t *ProfileTransfer) Import(ctx context.Context, scope ProfileImportScope, 
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
+	compareRestoredLayouts(ctx, t.pool, scope.UserID)
 	if t.itemsChanged != nil {
 		t.itemsChanged(scope.UserID, scope.ProfileID, recorded.Resolved())
 	}

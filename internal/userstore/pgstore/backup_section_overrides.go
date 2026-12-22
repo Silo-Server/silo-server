@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 
@@ -50,6 +51,10 @@ type sectionOverrideEntry struct {
 	UserSectionType string      `json:"user_section_type"`
 	UserConfig      string      `json:"user_config" bound:"65536"`
 	UserTitle       string      `json:"user_title"`
+	// Lock is what comparing the override with the server's row recorded; see
+	// userstore.SectionLock. Nil in a backup written before rows could lock and
+	// in a profile's own export.
+	Lock *userstore.SectionLock `json:"lock,omitempty"`
 }
 
 type sectionRef struct {
@@ -58,7 +63,7 @@ type sectionRef struct {
 	Title string `json:"title"`
 }
 
-func exportSectionOverrides(ctx context.Context, tx pgx.Tx, owner userdata.Owner) ([]sectionOverrideEntry, error) {
+func exportSectionOverrides(ctx context.Context, tx pgx.Tx, owner userdata.Owner, locks bool) ([]sectionOverrideEntry, error) {
 	rows, err := tx.Query(ctx, `SELECT value FROM user_settings WHERE user_id = $1 AND starts_with(key, 'section_overrides:') ORDER BY key`, owner.UserID)
 	if err != nil {
 		return nil, fmt.Errorf("reading section overrides: %w", err)
@@ -87,7 +92,7 @@ func exportSectionOverrides(ctx context.Context, tx pgx.Tx, owner userdata.Owner
 	}
 	out := []sectionOverrideEntry{}
 	for _, o := range mine {
-		e, ok, err := overrideEntry(ctx, tx, o)
+		e, ok, err := overrideEntry(ctx, tx, o, locks)
 		if err != nil {
 			return nil, err
 		}
@@ -102,9 +107,11 @@ func exportSectionOverrides(ctx context.Context, tx pgx.Tx, owner userdata.Owner
 // overrides per request, under the API's request body cap, so a page's
 // stored value is never larger; a page has a few dozen sections.
 const (
-	maxOverridesPerPage   = 200
-	maxOverrides          = 5000
-	maxPageOverridesBytes = 1 << 20
+	maxOverridesPerPage = 200
+	maxOverrides        = 5000
+	// Twice what the editor saves: a locked row's copy of the server's row is
+	// stored with it.
+	maxPageOverridesBytes = 2 << 20
 	// maxOverrideItemLimit is maxOverrideItemLimit, the most rows the
 	// editor lets a section show; pgstore cannot import sections, whose
 	// tests import this package.
@@ -139,6 +146,9 @@ func validateSectionOverrides(entries []sectionOverrideEntry) error {
 		if s := e.Section; s != nil && (s.ID == "" || !userdata.ValidText(s.ID, 128) || !userdata.ValidText(s.Type, 128) || !userdata.ValidText(s.Title, 512)) {
 			return errors.New("a section override names an invalid section")
 		}
+		if l := e.Lock; l != nil && (l.Version != userstore.SectionLockVersion || (l.Base != nil && !validSectionDefinition(*l.Base))) {
+			return errors.New("a section override carries an invalid lock")
+		}
 	}
 	return nil
 }
@@ -147,6 +157,14 @@ func validateSectionOverrides(entries []sectionOverrideEntry) error {
 type sectionPage struct {
 	scope   string
 	library int
+}
+
+// freezeKey names the page in a freeze record.
+func (p sectionPage) freezeKey() string {
+	if p.library > 0 {
+		return scopeLibrary + ":" + strconv.Itoa(p.library)
+	}
+	return scopeHome
 }
 
 func (p sectionPage) key() string {
@@ -161,17 +179,30 @@ func (p sectionPage) key() string {
 // one it leaves out: an override of a section that is gone customizes
 // nothing, one naming a collection that is gone shows nothing, and one the
 // reader would refuse (the values are JSON no schema constrains) would make
-// the whole document unreadable.
-func overrideEntry(ctx context.Context, tx pgx.Tx, o userstore.SectionOverride) (sectionOverrideEntry, bool, error) {
+// the whole document unreadable. With locks, the entry carries the override's
+// lock, and an override that has one is kept without its section: the section
+// may be a frozen or a generated one, which page_sections does not hold.
+func overrideEntry(ctx context.Context, tx pgx.Tx, o userstore.SectionOverride, locks bool) (sectionOverrideEntry, bool, error) {
 	library, _ := strconv.Atoi(o.LibraryID)
 	e := sectionOverrideEntry{Scope: o.Scope, Library: library, Position: o.Position, Hidden: o.Hidden, Removed: o.Removed,
 		SectionType: o.SectionType, Title: o.Title, Featured: o.Featured, ItemLimit: o.ItemLimit, Config: o.Config,
 		IsUserAdded: o.IsUserAdded, UserSectionType: o.UserSectionType, UserConfig: o.UserConfig, UserTitle: o.UserTitle}
 	if o.SectionID != "" {
 		ref := sectionRef{ID: o.SectionID}
+		if locks && o.Lock != nil {
+			lock := *o.Lock
+			if lock.Base != nil {
+				base := *lock.Base
+				lock.Base, ref.Type, ref.Title = &base, base.SectionType, base.Title
+			}
+			e.Lock = &lock
+		}
 		err := tx.QueryRow(ctx, `SELECT section_type, title FROM page_sections WHERE id = $1`, o.SectionID).Scan(&ref.Type, &ref.Title)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return e, false, nil
+			if e.Lock == nil {
+				return e, false, nil
+			}
+			err = nil
 		}
 		if err != nil {
 			return e, false, fmt.Errorf("reading page sections: %w", err)
@@ -183,6 +214,14 @@ func overrideEntry(ctx context.Context, tx pgx.Tx, o userstore.SectionOverride) 
 		if err != nil || !here {
 			return e, false, err
 		}
+	}
+	if e.Lock != nil && e.Lock.Base != nil {
+		config := string(e.Lock.Base.Config)
+		here, err := collectionsHere(ctx, tx, &config)
+		if err != nil || !here {
+			return e, false, err
+		}
+		e.Lock.Base.Config = json.RawMessage(config)
 	}
 	return e, validateSectionOverrides([]sectionOverrideEntry{e}) == nil, nil
 }
@@ -281,33 +320,45 @@ func remapCollections(ctx context.Context, target userdata.Target, config string
 
 // carried keeps the overrides an export carries, so a page compares equal
 // to the backup's when only overrides the backup could not carry differ.
-func carried(ctx context.Context, tx pgx.Tx, list []userstore.SectionOverride) ([]userstore.SectionOverride, error) {
+func carried(ctx context.Context, tx pgx.Tx, target userdata.Target, list []userstore.SectionOverride) ([]userstore.SectionOverride, error) {
 	out := make([]userstore.SectionOverride, 0, len(list))
 	for _, o := range list {
-		e, ok, err := overrideEntry(ctx, tx, o)
+		e, ok, err := overrideEntry(ctx, tx, o, keepsServerCopies(target))
 		if err != nil {
 			return nil, err
 		}
 		if ok {
 			// As carried: without the collections a row lost.
 			o.Config, o.UserConfig = e.Config, e.UserConfig
+			if e.Lock != nil {
+				o.Lock = e.Lock
+			}
 			out = append(out, o)
 		}
 	}
 	return out, nil
 }
 
-// importSectionOverrides replaces the profile's overrides of each page the
-// document has with the mapped ones, under the section-override lock;
-// pages it does not carry stay as they are.
-func importSectionOverrides(ctx context.Context, tx pgx.Tx, target userdata.Target, entries []sectionOverrideEntry, res *userdata.Result) error {
-	if len(entries) == 0 {
+// importSections replaces the profile's freeze record with the document's, and
+// its overrides of each page the document has with the mapped ones, under the
+// section-override lock. What the document does not carry stays as it is.
+func importSections(ctx context.Context, tx pgx.Tx, target userdata.Target, doc preferencesDocument, res *userdata.Result) error {
+	if len(doc.SectionOverrides) == 0 && doc.SectionFreeze == nil {
 		return nil
 	}
 	if err := lockSectionOverrides(ctx, tx, target.UserID); err != nil {
 		return err
 	}
-	pages, order, err := mapSectionPages(ctx, tx, target, entries, res)
+	freeze, err := planSectionFreeze(ctx, tx, target, doc.SectionFreeze, res)
+	if err != nil {
+		return err
+	}
+	if freeze != "" {
+		if err := writeSectionSetting(ctx, tx, target.UserID, userstore.SectionFreezeKey(target.ProfileID), freeze); err != nil {
+			return err
+		}
+	}
+	pages, order, err := mapSectionPages(ctx, tx, target, doc, res)
 	if err != nil {
 		return err
 	}
@@ -319,13 +370,13 @@ func importSectionOverrides(ctx context.Context, tx pgx.Tx, target userdata.Targ
 	return nil
 }
 
-// pendingSectionOverrides counts what importSectionOverrides would do,
-// writing nothing: a page whose overrides here differ from the mapped ones.
-func pendingSectionOverrides(ctx context.Context, tx pgx.Tx, target userdata.Target, entries []sectionOverrideEntry, res *userdata.Result) error {
-	if len(entries) == 0 {
-		return nil
+// pendingSections counts what importSections would do, writing nothing: a
+// freeze record or a page whose overrides here differ from the mapped ones.
+func pendingSections(ctx context.Context, tx pgx.Tx, target userdata.Target, doc preferencesDocument, res *userdata.Result) error {
+	if _, err := planSectionFreeze(ctx, tx, target, doc.SectionFreeze, res); err != nil {
+		return err
 	}
-	pages, order, err := mapSectionPages(ctx, tx, target, entries, res)
+	pages, order, err := mapSectionPages(ctx, tx, target, doc, res)
 	if err != nil {
 		return err
 	}
@@ -334,10 +385,11 @@ func pendingSectionOverrides(ctx context.Context, tx pgx.Tx, target userdata.Tar
 		if err != nil {
 			return err
 		}
-		live, err := carried(ctx, tx, mine)
+		live, err := carried(ctx, tx, target, mine)
 		if err != nil {
 			return err
 		}
+		keepSameLocks(live, pages[page])
 		switch {
 		case sameOverrides(live, pages[page]):
 			res.Unchanged++
@@ -352,12 +404,12 @@ func pendingSectionOverrides(ctx context.Context, tx pgx.Tx, target userdata.Tar
 
 // mapSectionPages maps each override, grouped by the page it belongs to
 // here; one with no counterpart counts as left out.
-func mapSectionPages(ctx context.Context, tx pgx.Tx, target userdata.Target, entries []sectionOverrideEntry, res *userdata.Result) (map[sectionPage][]userstore.SectionOverride, []sectionPage, error) {
+func mapSectionPages(ctx context.Context, tx pgx.Tx, target userdata.Target, doc preferencesDocument, res *userdata.Result) (map[sectionPage][]userstore.SectionOverride, []sectionPage, error) {
 	pages := map[sectionPage][]userstore.SectionOverride{}
 	var order []sectionPage
 	unmapped := 0
-	for _, e := range entries {
-		o, page, ok, err := mapSectionOverride(ctx, tx, target, e)
+	for _, e := range doc.SectionOverrides {
+		o, page, ok, err := mapSectionOverride(ctx, tx, target, e, doc.SectionFreeze)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -379,7 +431,7 @@ func mapSectionPages(ctx context.Context, tx pgx.Tx, target userdata.Target, ent
 
 // mapSectionOverride maps one override's library and section, and the
 // library ids its configuration names; false when any has no counterpart.
-func mapSectionOverride(ctx context.Context, tx pgx.Tx, target userdata.Target, e sectionOverrideEntry) (userstore.SectionOverride, sectionPage, bool, error) {
+func mapSectionOverride(ctx context.Context, tx pgx.Tx, target userdata.Target, e sectionOverrideEntry, freeze *userstore.SectionFreeze) (userstore.SectionOverride, sectionPage, bool, error) {
 	page := sectionPage{scope: e.Scope}
 	if e.Library > 0 {
 		local, ok := target.MapLibrary(e.Library)
@@ -402,12 +454,38 @@ func mapSectionOverride(ctx context.Context, tx pgx.Tx, target userdata.Target, 
 	if page.library > 0 {
 		o.LibraryID = strconv.Itoa(page.library)
 	}
-	if e.Section != nil {
-		id, err := localSection(ctx, tx, target, page, *e.Section)
-		if err != nil || id == "" {
-			return userstore.SectionOverride{}, page, false, err
+	if e.Section == nil {
+		return o, page, true, nil
+	}
+	if keepsServerCopies(target) && e.Lock != nil {
+		lock := *e.Lock
+		if lock.Base != nil {
+			base := *lock.Base
+			config, ok, err := remapConfig(ctx, string(base.Config), target)
+			if err != nil || !ok {
+				return userstore.SectionOverride{}, page, false, err
+			}
+			base.Config = json.RawMessage(config)
+			lock.Base = &base
 		}
-		o.SectionID = id
+		o.Lock = &lock
+		// A frozen row keeps its id (mapSectionFreeze), also when the server
+		// has a new row like it.
+		if freeze != nil && slices.ContainsFunc(freeze.Pages[sectionPage{e.Scope, e.Library}.freezeKey()], func(row userstore.FrozenSection) bool { return row.ID == e.Section.ID }) {
+			o.SectionID = e.Section.ID
+			return o, page, true, nil
+		}
+	}
+	id, err := localSection(ctx, tx, target, page, *e.Section)
+	if err != nil {
+		return userstore.SectionOverride{}, page, false, err
+	}
+	if id == "" && o.Lock != nil {
+		id = e.Section.ID // a generated row, or one that is gone
+	}
+	o.SectionID = id
+	if id == "" {
+		return userstore.SectionOverride{}, page, false, nil
 	}
 	return o, page, true, nil
 }
@@ -464,10 +542,11 @@ func replacePageOverrides(ctx context.Context, tx pgx.Tx, target userdata.Target
 	if err != nil {
 		return err
 	}
-	live, err := carried(ctx, tx, mine)
+	live, err := carried(ctx, tx, target, mine)
 	if err != nil {
 		return err
 	}
+	keepSameLocks(live, next)
 	if sameOverrides(live, next) {
 		res.Unchanged++
 		return nil
@@ -541,6 +620,11 @@ func sameOverrides(a, b []userstore.SectionOverride) bool {
 			// A configuration a restore remapped is re-encoded: compare
 			// it by value, not by its bytes.
 			o.Config, o.UserConfig = canonicalJSON(o.Config), canonicalJSON(o.UserConfig)
+			if o.Lock != nil && o.Lock.Base != nil {
+				base := *o.Lock.Base
+				base.Config = json.RawMessage(canonicalJSON(string(base.Config)))
+				o.Lock = &userstore.SectionLock{Version: o.Lock.Version, Base: &base}
+			}
 			out[i] = o
 		}
 		sort.Slice(out, func(i, j int) bool {
