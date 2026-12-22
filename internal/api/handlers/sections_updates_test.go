@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"testing"
 	"testing/synctest"
@@ -92,6 +93,30 @@ func TestServerVersionHeroCountsOtherRowsAsLocked(t *testing.T) {
 		}
 		if row.ID != "c" && (row.ServerVersion == nil || !row.ServerVersion.Featured) {
 			t.Errorf("unlocking %s gives %+v, want the hero", row.ID, row.ServerVersion)
+		}
+	}
+}
+
+// Of several entries for one row a save keeps the last, so only that one's list
+// is fetched.
+func TestSaveFetchesOnlyTheListOfTheKeptEntry(t *testing.T) {
+	row := &sections.PageSection{ID: "row", Scope: "home", SectionType: sections.SectionTrendingDiscover, Title: "Trending",
+		ItemLimit: 20, Enabled: true, Config: json.RawMessage(`{"source":"tmdb","window":"day"}`)}
+	week := SectionOverrideWrite{SectionID: "row", Config: json.RawMessage(`{"source":"tmdb","window":"week"}`)}
+	hidden := SectionOverrideWrite{SectionID: "row", Hidden: true}
+	for name, tc := range map[string]struct {
+		writes []SectionOverrideWrite
+		want   int
+	}{
+		"hidden last": {[]SectionOverrideWrite{week, hidden}, 0},
+		"shown last":  {[]SectionOverrideWrite{hidden, week}, 1},
+	} {
+		save := &sectionSave{q: SectionOverridesQuery{Scope: "home"}, writes: tc.writes, live: sections.SelectedPage{Rows: []*sections.PageSection{row}}}
+		if _, err := save.apply(t.Context(), userstore.SectionPage{}); err != nil {
+			t.Fatal(err)
+		}
+		if len(save.trendingConfigs) != tc.want {
+			t.Errorf("%s: fetches %v, want %d lists", name, save.trendingConfigs, tc.want)
 		}
 	}
 }

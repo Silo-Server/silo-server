@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"slices"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/sections"
@@ -182,22 +181,38 @@ func (s *sectionSave) storedWrites() []userstore.SectionOverride {
 	return overrides
 }
 
-// collectRefreshes notes the trending and seasonal lists the written rows
-// show, so they are fetched now and not on the next scheduled refresh. A
-// trending list the same saved row already showed is left out. result is the
-// page's overrides after the save: a row that is no longer locked shows the
-// server's version, also when the save left its override out.
+// collectRefreshes notes the trending and seasonal lists the saved rows show,
+// so they are fetched now and not on the next scheduled refresh. A trending
+// list the same saved row already showed is left out. result is the page's
+// overrides after the save. A server row is judged by its entry there, not by
+// what the client sent: the save drops fields that change nothing, and a row
+// left without an entry shows the server's version.
 func (s *sectionSave) collectRefreshes(page sections.SelectedPage, existingByID, savedByRow map[string]userstore.SectionOverride, written, result []userstore.SectionOverride) {
 	s.trendingConfigs, s.seasonalConfigs = map[string]json.RawMessage{}, nil
 	resultByRow := make(map[string]userstore.SectionOverride, len(result))
 	for _, o := range result {
 		resultByRow[o.SectionID] = o
 	}
-	rows := slices.Clone(written)
+	var rows []userstore.SectionOverride
+	serverRows := map[string]struct{}{}
+	for _, o := range written {
+		if o.SectionID == "" {
+			rows = append(rows, o)
+		} else {
+			serverRows[o.SectionID] = struct{}{}
+		}
+	}
 	for id, o := range savedByRow {
 		if _, stays := resultByRow[id]; id != "" && !stays && o.Lock != nil && o.Lock.Base != nil {
-			rows = append(rows, userstore.SectionOverride{ID: o.ID, SectionID: id, Scope: o.Scope})
+			serverRows[id] = struct{}{}
 		}
+	}
+	for id := range serverRows {
+		o, stays := resultByRow[id]
+		if !stays {
+			o = userstore.SectionOverride{ID: savedByRow[id].ID, SectionID: id, Scope: s.q.Scope}
+		}
+		rows = append(rows, o)
 	}
 	shown := func(o userstore.SectionOverride, byRow map[string]userstore.SectionOverride) (sections.SectionType, json.RawMessage) {
 		if o.Hidden || o.Removed {

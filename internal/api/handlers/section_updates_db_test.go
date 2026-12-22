@@ -539,6 +539,10 @@ func TestUnlockRefreshesTheServersListDB(t *testing.T) {
 			return []SectionOverrideWrite{{SectionID: id, Position: new(1)}}
 		},
 		"left out": func(string) []SectionOverrideWrite { return nil },
+		// The config equals the lock's copy, so the save drops it.
+		"sends the old config back": func(id string) []SectionOverrideWrite {
+			return []SectionOverrideWrite{{SectionID: id, Position: new(1), Config: json.RawMessage(`{"source":"tmdb","window":"day"}`)}}
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			row := f.admin(t, "Trending", 1, 0)
