@@ -16,6 +16,21 @@ import (
 // that tries to end another session of its account.
 var ErrSessionOutOfReach = errors.New("a session opened by device sign-in, by another app or by demo sign-in can end only itself")
 
+// ErrSetupCodeSessionOutOfReach is ErrSessionOutOfReach for a session a
+// setup code opened; it is also ErrSetupCodeSessionNotAllowed, so its
+// refusal carries that session's own problem. errors.Is matches all three.
+var ErrSetupCodeSessionOutOfReach = setupCodeOutOfReachError{}
+
+type setupCodeOutOfReachError struct{}
+
+func (setupCodeOutOfReachError) Error() string {
+	return "a session a setup code opened can end only itself"
+}
+
+func (setupCodeOutOfReachError) Is(target error) bool {
+	return target == ErrSessionOutOfReach || target == ErrSetupCodeSessionNotAllowed || target == ErrSessionNotAllowed
+}
+
 // tvDevicePlatforms are the X-Silo-Device-Platform and device sign-in
 // device_platform values the TV apps send, lower-cased: Apple TV, Android TV
 // and Roku.
@@ -48,7 +63,10 @@ type SessionDeviceKey struct {
 //
 // Otherwise openedVia, the stored auth_sessions.opened_via, the record of
 // how the session was opened, decides whenever it is recorded: limited when
-// it is models.SessionOpenedDeviceLogin or models.SessionOpenedDemo. A demo
+// it is models.SessionOpenedDeviceLogin, models.SessionOpenedSetupCode or
+// models.SessionOpenedDemo. A setup code's session is limited because its
+// code may have traveled in a link: whoever redeemed it must not see or end
+// the person's other sessions. A demo
 // session is limited because a visitor holds it, as demo mode limits a demo
 // visitor: whether demo mode is on or off, and also when a device collected
 // it after a demo session approved the device (its via_device_sign_in is
@@ -78,7 +96,7 @@ func LimitedToItself(openedVia string, viaDeviceSignIn *bool, devicePlatform str
 	case models.SessionOpenedDemo:
 		return true
 	default:
-		return openedVia == models.SessionOpenedDeviceLogin
+		return openedVia == models.SessionOpenedDeviceLogin || openedVia == models.SessionOpenedSetupCode
 	}
 	if viaDeviceSignIn != nil {
 		return *viaDeviceSignIn

@@ -4318,7 +4318,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Επόμενο επεισόδιο"
+      "value": "Αναπαραγωγή επόμενου"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -156307,6 +156307,168 @@
     {
       "type": 0,
       "value": "Περίοδοι σύνδεσης"
+    }
+  ],
+  "web.settings.setupDevice.action": [
+    {
+      "type": 0,
+      "value": "Εμφάνιση κωδικού ρύθμισης"
+    }
+  ],
+  "web.settings.setupDevice.adminSignIn": [
+    {
+      "type": 0,
+      "value": "Οι κωδικοί ρύθμισης δεν μπορούν να συνδέσουν λογαριασμό διαχειριστή. Αντί για αυτό, συνδεθείτε στην εφαρμογή Silo από το τηλέφωνο ή το tablet σας."
+    }
+  ],
+  "web.settings.setupDevice.another": [
+    {
+      "type": 0,
+      "value": "Ρύθμιση άλλης συσκευής"
+    }
+  ],
+  "web.settings.setupDevice.checkAgain": [
+    {
+      "type": 0,
+      "value": "Τον σαρώσατε ήδη; Νέος έλεγχος"
+    }
+  ],
+  "web.settings.setupDevice.codeInstructions": [
+    {
+      "type": 0,
+      "value": "Σαρώστε αυτόν τον κωδικό με την εφαρμογή Silo στο τηλέφωνο ή το tablet σας. Σαρώστε τον μόνο με δική σας συσκευή."
+    }
+  ],
+  "web.settings.setupDevice.codeTitle": [
+    {
+      "type": 0,
+      "value": "Σαρώστε τον κωδικό με το τηλέφωνο ή το tablet σας"
+    }
+  ],
+  "web.settings.setupDevice.description": [
+    {
+      "type": 0,
+      "value": "Εμφανίστε έναν κωδικό και σαρώστε τον με την εφαρμογή Silo στο τηλέφωνο ή το tablet σας. Η σύνδεση γίνεται στον δικό σας λογαριασμό, χωρίς κωδικό πρόσβασης."
+    }
+  ],
+  "web.settings.setupDevice.keyReplaced": [
+    {
+      "type": 0,
+      "value": "Το κλειδί του λογαριασμού σας άλλαξε αφού συνδέθηκε αυτή η συσκευή. Αφαιρέστε παρακάτω όσες συσκευές δεν αναγνωρίζετε και ζητήστε από τον διαχειριστή του διακομιστή σας να επαναφέρει το κλειδί του λογαριασμού σας."
+    }
+  ],
+  "web.settings.setupDevice.notYou": [
+    {
+      "type": 0,
+      "value": "Δεν είστε εσείς; Αφαίρεση"
+    }
+  ],
+  "web.settings.setupDevice.removeFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η αφαίρεση. Δοκιμάστε ξανά."
+    }
+  ],
+  "web.settings.setupDevice.removed": [
+    {
+      "type": 0,
+      "value": "Η συσκευή "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " αφαιρέθηκε και αποσυνδέθηκε."
+    }
+  ],
+  "web.settings.setupDevice.removedLeftover": [
+    {
+      "type": 0,
+      "value": "Ό,τι ρύθμισε η συσκευή "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " όσο ήταν συνδεδεμένη, όπως άλλες συσκευές ή κλειδιά API, δεν αφαιρέθηκε. Ελέγξτε τις ενότητες «"
+    },
+    {
+      "type": 8,
+      "value": "devices",
+      "children": [
+        {
+          "type": 0,
+          "value": "Οι συσκευές σας"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "» και «"
+    },
+    {
+      "type": 8,
+      "value": "sessions",
+      "children": [
+        {
+          "type": 0,
+          "value": "Ενεργές περίοδοι σύνδεσης"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "»."
+    }
+  ],
+  "web.settings.setupDevice.title": [
+    {
+      "type": 0,
+      "value": "Ρύθμιση τηλεφώνου ή tablet"
+    }
+  ],
+  "web.settings.setupDevice.undoUnavailable": [
+    {
+      "type": 0,
+      "value": "Αυτή η ρύθμιση δεν μπορεί πλέον να αναιρεθεί από εδώ. Αφαιρέστε τη συσκευή από τη λίστα συσκευών σας παρακάτω. Αν δεν την αναγνωρίζετε, ελέγξτε τις άλλες συσκευές σας και ζητήστε από τον διαχειριστή του διακομιστή σας να ελέγξει το κλειδί του λογαριασμού σας."
+    }
+  ],
+  "web.settings.setupDevice.unknownDevice": [
+    {
+      "type": 0,
+      "value": "Το τηλέφωνο ή το tablet σας"
+    }
+  ],
+  "web.settings.setupDevice.usedBy": [
+    {
+      "type": 0,
+      "value": "Χρησιμοποιήθηκε από τη συσκευή "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.usedTitle": [
+    {
+      "type": 0,
+      "value": "Η συσκευή "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " ρυθμίστηκε"
     }
   ],
   "web.settings.sidebar.backToApp": [

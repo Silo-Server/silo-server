@@ -4351,7 +4351,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Ver próximo episódio"
+      "value": "Reproduzir o próximo"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -168147,6 +168147,160 @@
     {
       "type": 0,
       "value": "Sessões conectadas"
+    }
+  ],
+  "web.settings.setupDevice.action": [
+    {
+      "type": 0,
+      "value": "Mostrar um código de configuração"
+    }
+  ],
+  "web.settings.setupDevice.adminSignIn": [
+    {
+      "type": 0,
+      "value": "Códigos de configuração não podem entrar na conta de um administrador. Em vez disso, entre no app Silo no seu celular ou tablet."
+    }
+  ],
+  "web.settings.setupDevice.another": [
+    {
+      "type": 0,
+      "value": "Configurar outro dispositivo"
+    }
+  ],
+  "web.settings.setupDevice.checkAgain": [
+    {
+      "type": 0,
+      "value": "Já escaneou? Verificar novamente"
+    }
+  ],
+  "web.settings.setupDevice.codeInstructions": [
+    {
+      "type": 0,
+      "value": "Escaneie este código com o app Silo no seu celular ou tablet. Escaneie somente com seu próprio dispositivo."
+    }
+  ],
+  "web.settings.setupDevice.codeTitle": [
+    {
+      "type": 0,
+      "value": "Escaneie isto com seu celular ou tablet"
+    }
+  ],
+  "web.settings.setupDevice.description": [
+    {
+      "type": 0,
+      "value": "Mostre um código e escaneie com o app Silo no seu celular ou tablet. Ele entra na sua conta, sem senha."
+    }
+  ],
+  "web.settings.setupDevice.keyReplaced": [
+    {
+      "type": 0,
+      "value": "A chave da sua conta mudou depois que esse dispositivo entrou. Remova abaixo os dispositivos que você não reconhece e peça ao administrador do seu servidor para redefinir a chave da sua conta."
+    }
+  ],
+  "web.settings.setupDevice.notYou": [
+    {
+      "type": 0,
+      "value": "Não foi você? Remover"
+    }
+  ],
+  "web.settings.setupDevice.removeFailed": [
+    {
+      "type": 0,
+      "value": "Não foi possível remover. Tente novamente."
+    }
+  ],
+  "web.settings.setupDevice.removed": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " foi removido e desconectado."
+    }
+  ],
+  "web.settings.setupDevice.removedLeftover": [
+    {
+      "type": 0,
+      "value": "Nada do que "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " configurou enquanto estava conectado, como outros dispositivos ou chaves de API, foi removido. Confira "
+    },
+    {
+      "type": 8,
+      "value": "devices",
+      "children": [
+        {
+          "type": 0,
+          "value": "Seus dispositivos"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " e "
+    },
+    {
+      "type": 8,
+      "value": "sessions",
+      "children": [
+        {
+          "type": 0,
+          "value": "Sessões conectadas"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.title": [
+    {
+      "type": 0,
+      "value": "Configurar um celular ou tablet"
+    }
+  ],
+  "web.settings.setupDevice.undoUnavailable": [
+    {
+      "type": 0,
+      "value": "Esta configuração não pode mais ser desfeita aqui. Remova o dispositivo da sua lista de dispositivos abaixo. Se você não o reconhecer, confira seus outros dispositivos e peça ao administrador do seu servidor para verificar a chave da sua conta."
+    }
+  ],
+  "web.settings.setupDevice.unknownDevice": [
+    {
+      "type": 0,
+      "value": "Seu celular ou tablet"
+    }
+  ],
+  "web.settings.setupDevice.usedBy": [
+    {
+      "type": 0,
+      "value": "Usado por "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.usedTitle": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " está configurado"
     }
   ],
   "web.settings.sidebar.backToApp": [

@@ -4322,7 +4322,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Toista seuraavat jaksot"
+      "value": "Toista seuraava"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -155881,6 +155881,168 @@
     {
       "type": 0,
       "value": "Kirjautuneet istunnot"
+    }
+  ],
+  "web.settings.setupDevice.action": [
+    {
+      "type": 0,
+      "value": "Näytä käyttöönottokoodi"
+    }
+  ],
+  "web.settings.setupDevice.adminSignIn": [
+    {
+      "type": 0,
+      "value": "Käyttöönottokoodilla ei voi kirjautua sisään järjestelmänvalvojan tilille. Kirjaudu sen sijaan sisään puhelimen tai tabletin Silo-sovellukseen."
+    }
+  ],
+  "web.settings.setupDevice.another": [
+    {
+      "type": 0,
+      "value": "Ota käyttöön toinen laite"
+    }
+  ],
+  "web.settings.setupDevice.checkAgain": [
+    {
+      "type": 0,
+      "value": "Skannasitko jo? Tarkista uudelleen"
+    }
+  ],
+  "web.settings.setupDevice.codeInstructions": [
+    {
+      "type": 0,
+      "value": "Skannaa tämä koodi puhelimen tai tabletin Silo-sovelluksella. Skannaa se vain omalla laitteellasi."
+    }
+  ],
+  "web.settings.setupDevice.codeTitle": [
+    {
+      "type": 0,
+      "value": "Skannaa tämä puhelimella tai tabletilla"
+    }
+  ],
+  "web.settings.setupDevice.description": [
+    {
+      "type": 0,
+      "value": "Näytä koodi ja skannaa se sitten puhelimen tai tabletin Silo-sovelluksella. Sovellus kirjautuu sisään sinuna ilman salasanaa."
+    }
+  ],
+  "web.settings.setupDevice.keyReplaced": [
+    {
+      "type": 0,
+      "value": "Tilisi avain vaihtui sen jälkeen, kun laite kirjautui sisään. Poista alta kaikki laitteet, joita et tunnista, ja pyydä palvelimesi järjestelmänvalvojaa nollaamaan tiliavaimesi."
+    }
+  ],
+  "web.settings.setupDevice.notYou": [
+    {
+      "type": 0,
+      "value": "Etkö se ollut sinä? Poista laite"
+    }
+  ],
+  "web.settings.setupDevice.removeFailed": [
+    {
+      "type": 0,
+      "value": "Poistaminen epäonnistui. Yritä uudelleen."
+    }
+  ],
+  "web.settings.setupDevice.removed": [
+    {
+      "type": 0,
+      "value": "Laite "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " poistettiin ja kirjattiin ulos."
+    }
+  ],
+  "web.settings.setupDevice.removedLeftover": [
+    {
+      "type": 0,
+      "value": "Laitteen "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " kirjautuneena ollessaan käyttöön ottamia asioita, kuten muita laitteita tai API-avaimia, ei poistettu. Tarkista "
+    },
+    {
+      "type": 8,
+      "value": "devices",
+      "children": [
+        {
+          "type": 0,
+          "value": "Laitteesi"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " ja "
+    },
+    {
+      "type": 8,
+      "value": "sessions",
+      "children": [
+        {
+          "type": 0,
+          "value": "Kirjautuneet istunnot"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.title": [
+    {
+      "type": 0,
+      "value": "Ota käyttöön puhelin tai tabletti"
+    }
+  ],
+  "web.settings.setupDevice.undoUnavailable": [
+    {
+      "type": 0,
+      "value": "Tätä käyttöönottoa ei voi enää kumota täällä. Poista laite alla olevasta laiteluettelosta. Jos et tunnista laitetta, tarkista muut laitteesi ja pyydä palvelimesi järjestelmänvalvojaa tarkistamaan tiliavaimesi."
+    }
+  ],
+  "web.settings.setupDevice.unknownDevice": [
+    {
+      "type": 0,
+      "value": "Puhelimesi tai tablettisi"
+    }
+  ],
+  "web.settings.setupDevice.usedBy": [
+    {
+      "type": 0,
+      "value": "Koodia käytti laite "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.usedTitle": [
+    {
+      "type": 0,
+      "value": "Laite "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " on otettu käyttöön"
     }
   ],
   "web.settings.sidebar.backToApp": [

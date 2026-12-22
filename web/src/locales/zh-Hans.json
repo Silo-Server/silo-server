@@ -143868,6 +143868,156 @@
       "value": "已登录的会话"
     }
   ],
+  "web.settings.setupDevice.action": [
+    {
+      "type": 0,
+      "value": "显示设置码"
+    }
+  ],
+  "web.settings.setupDevice.adminSignIn": [
+    {
+      "type": 0,
+      "value": "设置码无法登录管理员账户。请改为在你的手机或平板电脑上的Silo应用中登录。"
+    }
+  ],
+  "web.settings.setupDevice.another": [
+    {
+      "type": 0,
+      "value": "设置另一台设备"
+    }
+  ],
+  "web.settings.setupDevice.checkAgain": [
+    {
+      "type": 0,
+      "value": "已经扫描过了？再次检查"
+    }
+  ],
+  "web.settings.setupDevice.codeInstructions": [
+    {
+      "type": 0,
+      "value": "请用手机或平板电脑上的Silo应用扫描此码。只能用你自己的设备扫描。"
+    }
+  ],
+  "web.settings.setupDevice.codeTitle": [
+    {
+      "type": 0,
+      "value": "用你的手机或平板电脑扫描此码"
+    }
+  ],
+  "web.settings.setupDevice.description": [
+    {
+      "type": 0,
+      "value": "显示一个码，然后用手机或平板电脑上的Silo应用扫描。它会以你的身份登录，无需密码。"
+    }
+  ],
+  "web.settings.setupDevice.keyReplaced": [
+    {
+      "type": 0,
+      "value": "该设备登录后，你的账户密钥已更改。请在下方移除你不认识的设备，并请服务器管理员重置你的账户密钥。"
+    }
+  ],
+  "web.settings.setupDevice.notYou": [
+    {
+      "type": 0,
+      "value": "不是你？移除它"
+    }
+  ],
+  "web.settings.setupDevice.removeFailed": [
+    {
+      "type": 0,
+      "value": "无法移除。请重试。"
+    }
+  ],
+  "web.settings.setupDevice.removed": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "已被移除并退出登录。"
+    }
+  ],
+  "web.settings.setupDevice.removedLeftover": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "登录期间设置的任何内容（例如其他设备或API密钥）都未被移除。请检查"
+    },
+    {
+      "type": 8,
+      "value": "devices",
+      "children": [
+        {
+          "type": 0,
+          "value": "你的设备"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "和"
+    },
+    {
+      "type": 8,
+      "value": "sessions",
+      "children": [
+        {
+          "type": 0,
+          "value": "已登录的会话"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "web.settings.setupDevice.title": [
+    {
+      "type": 0,
+      "value": "设置手机或平板电脑"
+    }
+  ],
+  "web.settings.setupDevice.undoUnavailable": [
+    {
+      "type": 0,
+      "value": "此设置已无法在这里撤销。请从下方的设备列表中移除该设备。如果你不认识它，请检查你的其他设备，并请服务器管理员检查你的账户密钥。"
+    }
+  ],
+  "web.settings.setupDevice.unknownDevice": [
+    {
+      "type": 0,
+      "value": "你的手机或平板电脑"
+    }
+  ],
+  "web.settings.setupDevice.usedBy": [
+    {
+      "type": 0,
+      "value": "已被"
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "使用。"
+    }
+  ],
+  "web.settings.setupDevice.usedTitle": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "已设置完成"
+    }
+  ],
   "web.settings.sidebar.backToApp": [
     {
       "type": 0,

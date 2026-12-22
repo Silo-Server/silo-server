@@ -55,7 +55,11 @@ export function SessionCodeStep({
   renewing,
   expiresAt,
   expiredNote,
-}: StepProps<SessionAppCode>) {
+  setup = false,
+}: StepProps<SessionAppCode> & {
+  /** The Set up a phone or tablet panel's wording: scan it with the Silo app. */
+  setup?: boolean;
+}) {
   const t = useT();
   return (
     <AppCodeStep
@@ -65,9 +69,9 @@ export function SessionCodeStep({
       renewing={renewing}
       expiresAt={expiresAt}
       expiredNote={expiredNote}
-      title={t("web.settings.openInSilo.codeTitle")}
+      title={t(setup ? "web.settings.setupDevice.codeTitle" : "web.settings.openInSilo.codeTitle")}
     >
-      <CodeToType appCode={appCode} />
+      <CodeToType appCode={appCode} setup={setup} />
     </AppCodeStep>
   );
 }
@@ -82,7 +86,15 @@ export function SessionCodeStep({
  * the box stays centered and reaches into the card's padding rather than
  * shrinking.
  */
-function CodeToType({ appCode, join = false }: { appCode: AppCode; join?: boolean }) {
+function CodeToType({
+  appCode,
+  join = false,
+  setup = false,
+}: {
+  appCode: AppCode;
+  join?: boolean;
+  setup?: boolean;
+}) {
   const t = useT();
   const scanCode = scanCodeFor(appCode.code, appCode.server_address);
   const manual = <ManualCode appCode={appCode} />;
@@ -92,7 +104,9 @@ function CodeToType({ appCode, join = false }: { appCode: AppCode; join?: boolea
         {scanCode.text !== null
           ? join
             ? t("web.auth.appCode.scanJoin")
-            : t("web.auth.appCode.scanSession")
+            : setup
+              ? t("web.settings.setupDevice.codeInstructions")
+              : t("web.auth.appCode.scanSession")
           : join
             ? t("web.auth.appCode.typeInstructions")
             : t("web.settings.openInSilo.codeInstructions")}

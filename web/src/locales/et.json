@@ -4318,7 +4318,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Esita järgmine osa"
+      "value": "Esita järgmine"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -156599,6 +156599,168 @@
     {
       "type": 0,
       "value": "Sisselogitud seansid"
+    }
+  ],
+  "web.settings.setupDevice.action": [
+    {
+      "type": 0,
+      "value": "Näita seadistuskoodi"
+    }
+  ],
+  "web.settings.setupDevice.adminSignIn": [
+    {
+      "type": 0,
+      "value": "Seadistuskoodidega ei saa administraatori kontole sisse logida. Selle asemel logige sisse Silo rakendusse oma telefonis või tahvelarvutis."
+    }
+  ],
+  "web.settings.setupDevice.another": [
+    {
+      "type": 0,
+      "value": "Seadista veel üks seade"
+    }
+  ],
+  "web.settings.setupDevice.checkAgain": [
+    {
+      "type": 0,
+      "value": "Kas juba skannisite? Kontrolli uuesti"
+    }
+  ],
+  "web.settings.setupDevice.codeInstructions": [
+    {
+      "type": 0,
+      "value": "Skannige see kood oma telefoni või tahvelarvuti Silo rakendusega. Skannige seda ainult oma seadmega."
+    }
+  ],
+  "web.settings.setupDevice.codeTitle": [
+    {
+      "type": 0,
+      "value": "Skannige see oma telefoni või tahvelarvutiga"
+    }
+  ],
+  "web.settings.setupDevice.description": [
+    {
+      "type": 0,
+      "value": "Kuvage kood ja skannige see seejärel oma telefoni või tahvelarvuti Silo rakendusega. See logib sisse teie nimel, ilma paroolita."
+    }
+  ],
+  "web.settings.setupDevice.keyReplaced": [
+    {
+      "type": 0,
+      "value": "Teie kontovõti muutus pärast selle seadme sisselogimist. Eemaldage allpool kõik seadmed, mida te ei tunne, ja paluge oma serveri administraatoril kontovõti lähtestada."
+    }
+  ],
+  "web.settings.setupDevice.notYou": [
+    {
+      "type": 0,
+      "value": "Ei ole teie? Eemalda see"
+    }
+  ],
+  "web.settings.setupDevice.removeFailed": [
+    {
+      "type": 0,
+      "value": "Eemaldamine ebaõnnestus. Proovige uuesti."
+    }
+  ],
+  "web.settings.setupDevice.removed": [
+    {
+      "type": 0,
+      "value": "Seade "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " eemaldati ja logiti välja."
+    }
+  ],
+  "web.settings.setupDevice.removedLeftover": [
+    {
+      "type": 0,
+      "value": "Seda, mida seade "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " sisselogituna seadistas, näiteks teisi seadmeid või API-võtmeid, ei eemaldatud. Kontrollige jaotisi „"
+    },
+    {
+      "type": 8,
+      "value": "devices",
+      "children": [
+        {
+          "type": 0,
+          "value": "Teie seadmed"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "“ ja „"
+    },
+    {
+      "type": 8,
+      "value": "sessions",
+      "children": [
+        {
+          "type": 0,
+          "value": "Sisselogitud seansid"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "“."
+    }
+  ],
+  "web.settings.setupDevice.title": [
+    {
+      "type": 0,
+      "value": "Telefoni või tahvelarvuti seadistamine"
+    }
+  ],
+  "web.settings.setupDevice.undoUnavailable": [
+    {
+      "type": 0,
+      "value": "Seda seadistamist ei saa siin enam tagasi võtta. Eemaldage seade allpool olevast seadmeloendist. Kui te seda ei tunne, kontrollige oma teisi seadmeid ja paluge oma serveri administraatoril kontovõti üle kontrollida."
+    }
+  ],
+  "web.settings.setupDevice.unknownDevice": [
+    {
+      "type": 0,
+      "value": "Teie telefon või tahvelarvuti"
+    }
+  ],
+  "web.settings.setupDevice.usedBy": [
+    {
+      "type": 0,
+      "value": "Koodi kasutas seade "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.usedTitle": [
+    {
+      "type": 0,
+      "value": "Seade "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " on seadistatud"
     }
   ],
   "web.settings.sidebar.backToApp": [

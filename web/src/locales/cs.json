@@ -4384,7 +4384,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Přehrát další díl"
+      "value": "Přehrát další"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -181933,6 +181933,168 @@
     {
       "type": 0,
       "value": "Přihlášené relace"
+    }
+  ],
+  "web.settings.setupDevice.action": [
+    {
+      "type": 0,
+      "value": "Zobrazit kód pro nastavení"
+    }
+  ],
+  "web.settings.setupDevice.adminSignIn": [
+    {
+      "type": 0,
+      "value": "Kódem pro nastavení se nelze přihlásit k účtu správce. Místo toho se přihlaste v aplikaci Silo na svém telefonu nebo tabletu."
+    }
+  ],
+  "web.settings.setupDevice.another": [
+    {
+      "type": 0,
+      "value": "Nastavit další zařízení"
+    }
+  ],
+  "web.settings.setupDevice.checkAgain": [
+    {
+      "type": 0,
+      "value": "Kód už je naskenovaný? Zkontrolovat znovu"
+    }
+  ],
+  "web.settings.setupDevice.codeInstructions": [
+    {
+      "type": 0,
+      "value": "Naskenujte tento kód v aplikaci Silo na svém telefonu nebo tabletu. Skenujte ho jen vlastním zařízením."
+    }
+  ],
+  "web.settings.setupDevice.codeTitle": [
+    {
+      "type": 0,
+      "value": "Naskenujte kód telefonem nebo tabletem"
+    }
+  ],
+  "web.settings.setupDevice.description": [
+    {
+      "type": 0,
+      "value": "Zobrazte kód a pak ho naskenujte v aplikaci Silo na svém telefonu nebo tabletu. Aplikace se přihlásí k vašemu účtu bez hesla."
+    }
+  ],
+  "web.settings.setupDevice.keyReplaced": [
+    {
+      "type": 0,
+      "value": "Klíč vašeho účtu se změnil poté, co se toto zařízení přihlásilo. Níže odeberte všechna zařízení, která nepoznáváte, a požádejte správce serveru o resetování klíče účtu."
+    }
+  ],
+  "web.settings.setupDevice.notYou": [
+    {
+      "type": 0,
+      "value": "Nejste to vy? Odebrat zařízení"
+    }
+  ],
+  "web.settings.setupDevice.removeFailed": [
+    {
+      "type": 0,
+      "value": "Zařízení se nepodařilo odebrat. Zkuste to znovu."
+    }
+  ],
+  "web.settings.setupDevice.removed": [
+    {
+      "type": 0,
+      "value": "Zařízení "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " bylo odebráno a odhlášeno."
+    }
+  ],
+  "web.settings.setupDevice.removedLeftover": [
+    {
+      "type": 0,
+      "value": "Nic z toho, co zařízení "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " během přihlášení nastavilo, například další zařízení nebo klíče API, nebylo odebráno. Zkontrolujte "
+    },
+    {
+      "type": 8,
+      "value": "devices",
+      "children": [
+        {
+          "type": 0,
+          "value": "Vaše zařízení"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " a "
+    },
+    {
+      "type": 8,
+      "value": "sessions",
+      "children": [
+        {
+          "type": 0,
+          "value": "Přihlášené relace"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.title": [
+    {
+      "type": 0,
+      "value": "Nastavit telefon nebo tablet"
+    }
+  ],
+  "web.settings.setupDevice.undoUnavailable": [
+    {
+      "type": 0,
+      "value": "Toto nastavení už zde nelze vrátit zpět. Odeberte zařízení ze seznamu zařízení níže. Pokud ho nepoznáváte, zkontrolujte svá další zařízení a požádejte správce serveru o kontrolu klíče vašeho účtu."
+    }
+  ],
+  "web.settings.setupDevice.unknownDevice": [
+    {
+      "type": 0,
+      "value": "Váš telefon nebo tablet"
+    }
+  ],
+  "web.settings.setupDevice.usedBy": [
+    {
+      "type": 0,
+      "value": "Použito zařízením "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.usedTitle": [
+    {
+      "type": 0,
+      "value": "Zařízení "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " je nastaveno"
     }
   ],
   "web.settings.sidebar.backToApp": [

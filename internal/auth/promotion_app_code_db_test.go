@@ -37,7 +37,7 @@ func TestPromotionEndsSessionAppCodesDB(t *testing.T) {
 		t.Helper()
 		env.setSetting(t, config.AuthAppKeySignInSettingKey, "true")
 		user := env.localAccount(t, label, models.RoleUser)
-		issued, err := env.signIn.IssueSessionAppCode(ctx, env.loginSession(t, user, models.SessionOpenedPassword, nil), ActingProfile{})
+		issued, err := env.signIn.IssueSessionAppCode(ctx, env.loginSession(t, user, models.SessionOpenedPassword, nil), ActingProfile{}, "")
 		if err != nil {
 			t.Fatal(err)
 		}

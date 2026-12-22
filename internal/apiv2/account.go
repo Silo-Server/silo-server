@@ -105,6 +105,7 @@ func registerAccount(reg *Registry) {
 	}, reg.getAccountPasswordCapability)
 	change := humaOp(http.MethodPost, Prefix+"/account/password", "changePassword", "account",
 		"Replace the account password.")
+	change.Description = setupCodeSessionNote[1:]
 	// A secondary profile, an API key or an impersonated session is 403
 	// permission_denied; an account without local password sign-in is 409
 	// conflict; a wrong current password or a rejected new one is 422 at the
@@ -126,7 +127,7 @@ func registerAccount(reg *Registry) {
 	}, reg.changePassword)
 	add := humaOp(http.MethodPost, Prefix+"/account/password/add", "addAccountPassword", "account",
 		"Give an account with no password its first one.")
-	add.Description = addAccountPasswordDescription
+	add.Description = addAccountPasswordDescription + setupCodeSessionNote
 	add.DefaultStatus = http.StatusNoContent
 	add.Errors = []int{http.StatusForbidden, http.StatusConflict}
 	Register(reg, withOrigins(mainProfileOnly(Operation{

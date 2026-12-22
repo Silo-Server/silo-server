@@ -8,8 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
@@ -22,11 +24,41 @@ import (
 // outlives its invitation.
 const AppCodeLifetime = 10 * time.Minute
 
+// AppCodeStatusRetention is how long a redeemed session code's row stays
+// after its redeem, even past its expiry, so the issuing session's status
+// read and undo still work for a code used near the end of its ten minutes.
+const AppCodeStatusRetention = time.Hour
+
 // App code kinds (auth_app_codes.kind).
 const (
 	appCodeKindJoin       = "join"
 	appCodeKindSession    = "session"
 	appCodeKindSignInLink = "sign_in_link"
+	// appCodeKindSetup is a setup code: issued from a login session like a
+	// session code, but only ever traded for the limited session
+	// (SignInWithSetupCode). Its own kind, rather than a session code with a
+	// mark, so a server that predates setup codes refuses it at redeem: that
+	// redeem switches on the kind and refuses one it doesn't know, unspent.
+	appCodeKindSetup = "setup"
+)
+
+// panelCodeKinds are the codes the issuing session's panel follows by handle
+// (status and "Not you? Remove it"): Open in Silo and setup codes.
+var panelCodeKinds = []string{appCodeKindSession, appCodeKindSetup}
+
+// AppCodePurposeSetup asks IssueSessionAppCode for a setup code
+// (appCodeKindSetup), for the Set up a phone or tablet panel. It may travel
+// in a setup link that a verified Silo app receives, so it is never issued
+// with LinkAllowed for an administrator's account and is refused at redeem
+// when the account has become an administrator's since, as a sign-in link's
+// code is.
+const AppCodePurposeSetup = "setup"
+
+// The states ReadSessionAppCode reports.
+const (
+	AppCodeStatePending = "pending"
+	AppCodeStateUsed    = "used"
+	AppCodeStateExpired = "expired"
 )
 
 // What redeeming an app code did with the request's person key: enrolled
@@ -96,6 +128,42 @@ type IssuedAppCode struct {
 	// so every other code (a session code, a join code for an administrator's
 	// invitation) moves only by the person's own hands.
 	LinkAllowed bool
+	// Handle names a session code for its issuing session's status read
+	// (ReadSessionAppCode). It is not the code and redeems nothing.
+	Handle string
+}
+
+// AppCodeStatus is a session code as its issuing session reads it.
+type AppCodeStatus struct {
+	State     string
+	ExpiresAt time.Time
+	UsedAt    *time.Time
+	// Device is the device key the redeem enrolled, while it exists.
+	Device *AppCodeDevice
+	// Session is the login session a setup code was traded for
+	// (SignInWithSetupCode), while it is live.
+	Session *AppCodeSession
+}
+
+// AppCodeSession names the login session a setup code opened.
+type AppCodeSession struct {
+	ID         string
+	DeviceName string
+	Platform   string
+}
+
+// AppCodeDevice names the device a redeemed code enrolled.
+type AppCodeDevice struct {
+	ID       string
+	Name     string
+	Platform string
+}
+
+// AppCodePreview is what an app shows before it redeems a code ("Continue
+// as Alex").
+type AppCodePreview struct {
+	AccountName string
+	ExpiresAt   time.Time
 }
 
 // ExpiresIn is the code's remaining life in whole seconds, at least one.
@@ -232,14 +300,26 @@ func reservedByAnotherCode(ctx context.Context, tx pgx.Tx, name string) (bool, e
 }
 
 // IssueSessionAppCode issues an app code for the claims' own account, so the
-// Silo app on another device can enroll its keys ("Open in Silo"). Only a
-// session that may manage keys issues one (ActionManageKeys), acting as the
-// household's main profile; acting is checked again under the account lock.
-// The code records the session and its provider binding: the keys it
-// enrolls take that binding, and a code whose session has ended by the time
-// it is redeemed no longer works.
-func (a *AppKeySignIn) IssueSessionAppCode(ctx context.Context, claims *Claims, acting ActingProfile) (IssuedAppCode, error) {
-	if !a.AppKeyEnrollmentEnabled() {
+// Silo app on another device can enroll its keys ("Open in Silo") or, for
+// purpose setup, sign in (SignInWithSetupCode). Only a session that may
+// manage keys issues one (ActionManageKeys), acting as the household's main
+// profile; acting is checked again under the account lock. The code records
+// the session and its provider binding: the keys it enrolls and the session
+// it opens take that binding, and a code whose session has ended by the time
+// it is redeemed no longer works. An Open in Silo code needs app key
+// enrollment and the auth.app_key_sign_in switch; a setup code needs
+// neither, since it can always be traded for a session. An administrator's
+// account asking for a setup code gets an Open in Silo code instead while
+// this server enrolls app keys, and ErrSetupCodeAdministrator otherwise.
+func (a *AppKeySignIn) IssueSessionAppCode(ctx context.Context, claims *Claims, acting ActingProfile, purpose string) (IssuedAppCode, error) {
+	if purpose != "" && purpose != AppCodePurposeSetup {
+		return IssuedAppCode{}, fmt.Errorf("unknown app code purpose %q", purpose)
+	}
+	if purpose == AppCodePurposeSetup && !a.issueSetupCodes {
+		return IssuedAppCode{}, ErrSetupCodesNotIssued
+	}
+	enroll := a.AppKeyEnrollmentEnabled()
+	if purpose != AppCodePurposeSetup && !enroll {
 		return IssuedAppCode{}, ErrAppKeySignInDisabled
 	}
 	if err := SessionAllows(ctx, a.pool, claims, ActionManageKeys); err != nil {
@@ -260,22 +340,43 @@ func (a *AppKeySignIn) IssueSessionAppCode(ctx context.Context, claims *Claims, 
 		if err := recheckActingProfile(ctx, tx, user.ID, acting); err != nil {
 			return err
 		}
+		// A setup code may go in a link a verified Silo app receives; an
+		// administrator's account gets an ordinary session code instead,
+		// shown only as the scan code and the code to type, and redeemable
+		// with app keys. Without enrollment there is no such code to give.
+		if purpose == AppCodePurposeSetup && user.Role == models.RoleAdmin {
+			if !enroll {
+				return ErrSetupCodeAdministrator
+			}
+			purpose = ""
+		}
 		// A password session can survive a policy change. Apply the same
-		// provider and local sign-in rules here as at redemption.
-		if _, err := lockChain(ctx, tx, user, binding); err != nil {
+		// provider and local sign-in rules here as at redemption; only an
+		// Open in Silo code reads the app key switch.
+		lock := lockChain
+		if purpose == AppCodePurposeSetup {
+			lock = lockSignInChain
+		}
+		if _, err := lock(ctx, tx, user, binding); err != nil {
 			return sessionIdentityGone(err)
 		}
 		code, hash, err := newAppCode()
 		if err != nil {
 			return err
 		}
-		if err := tx.QueryRow(ctx, `INSERT INTO auth_app_codes (code_hash, kind, user_id, session_id, identity_id, provider_bound, expires_at)
-			VALUES ($1, $2, $3, $4, $5, $6, clock_timestamp() + make_interval(secs => $7)) RETURNING expires_at`,
-			hash, appCodeKindSession, user.ID, claims.SessionID, binding.IdentityID, binding.ProviderBound,
-			AppCodeLifetime.Seconds()).Scan(&out.ExpiresAt); err != nil {
+		handle := uuid.NewString()
+		kind := appCodeKindSession
+		if purpose == AppCodePurposeSetup {
+			kind = appCodeKindSetup
+		}
+		if err := tx.QueryRow(ctx, `INSERT INTO auth_app_codes (code_hash, kind, user_id, session_id, identity_id, provider_bound, expires_at, handle)
+			VALUES ($1, $2, $3, $4, $5, $6, clock_timestamp() + make_interval(secs => $7), $8) RETURNING expires_at`,
+			hash, kind, user.ID, claims.SessionID, binding.IdentityID, binding.ProviderBound,
+			AppCodeLifetime.Seconds(), handle).Scan(&out.ExpiresAt); err != nil {
 			return fmt.Errorf("storing app code: %w", err)
 		}
-		out.Code = code
+		out.Code, out.Handle = code, handle
+		out.LinkAllowed = purpose == AppCodePurposeSetup
 		// The session row last; one that ended or moved under another
 		// identity meanwhile rolls the code back.
 		chain, err := sessionProviderChainOf(ctx, tx, claims.SessionID, user.ID)
@@ -286,9 +387,8 @@ func (a *AppKeySignIn) IssueSessionAppCode(ctx context.Context, claims *Claims, 
 			return ErrSessionRevoked
 		}
 		// The code's kind and expiry only: never the code or its hash.
-		audit, err = recordKeyAdded(ctx, tx, auditmutation.ActionAppCodeIssued, user.ID, http.StatusOK, keyAdded{
-			auditFieldAppCodeKind: appCodeKindSession, auditFieldExpiresAt: auditInstant(out.ExpiresAt),
-		})
+		fields := keyAdded{auditFieldAppCodeKind: kind, auditFieldExpiresAt: auditInstant(out.ExpiresAt)}
+		audit, err = recordKeyAdded(ctx, tx, auditmutation.ActionAppCodeIssued, user.ID, http.StatusOK, fields)
 		return err
 	})
 	if err != nil {
@@ -363,10 +463,16 @@ func readAppCode(ctx context.Context, db rowQuerier, hash []byte) (appCodeRow, e
 }
 
 // spendAppCode marks the code redeemed. Of two redemptions of one code, on
-// any API processes, the second finds no unspent row.
+// any API processes, the second finds no unspent row. A session or setup
+// code's row then expires when its status and undo end
+// (AppCodeStatusRetention after the redeem), so every cleanup, also an older
+// server's that deletes by expiry alone, keeps it until then. Nothing reads
+// a redeemed row as redeemable: every redeem and preview wants redeemed_at
+// null.
 func spendAppCode(ctx context.Context, tx pgx.Tx, hash []byte) error {
-	tag, err := tx.Exec(ctx, `UPDATE auth_app_codes SET redeemed_at = clock_timestamp()
-		WHERE code_hash = $1 AND redeemed_at IS NULL AND expires_at > clock_timestamp()`, hash)
+	tag, err := tx.Exec(ctx, `UPDATE auth_app_codes SET redeemed_at = clock_timestamp(),
+			expires_at = CASE WHEN kind = ANY($2) THEN clock_timestamp() + make_interval(secs => $3) ELSE expires_at END
+		WHERE code_hash = $1 AND redeemed_at IS NULL AND expires_at > clock_timestamp()`, hash, panelCodeKinds, AppCodeStatusRetention.Seconds())
 	if err != nil {
 		return fmt.Errorf("spending app code: %w", err)
 	}
@@ -416,6 +522,12 @@ func (a *AppKeySignIn) RedeemAppCode(ctx context.Context, req KeyRedeemRequest) 
 	switch {
 	case code.kind == appCodeKindJoin && code.invitationID != nil:
 		audit, err = a.redeemJoin(ctx, req, payload, hash, code, out)
+	case code.kind == appCodeKindSetup:
+		// A setup code only ever opens the limited session
+		// (SignInWithSetupCode), also in an app with Silo Sync: it may have
+		// traveled in a link, and "Not you? Remove it" must be able to take
+		// back everything it let in. Refused before it is spent.
+		err = ErrAppCodeInvalid
 	case code.kind == appCodeKindSession && code.userID != nil:
 		audit, err = a.redeemSession(ctx, req, payload, hash, code, out)
 	case code.kind == appCodeKindSignInLink && code.userID != nil:
@@ -512,6 +624,13 @@ func (a *AppKeySignIn) redeemSession(ctx context.Context, req KeyRedeemRequest, 
 		if err != nil {
 			return err
 		}
+		// The issuing session's status read names the device it set up, and
+		// its undo also revokes the person key this redeem enrolled.
+		if _, err := tx.Exec(ctx, `UPDATE auth_app_codes SET redeemed_device_key_id = $2, redeemed_person_key_id = $3,
+				redeemed_person_key_created = $4 WHERE code_hash = $1`,
+			hash, key.ID, person.ID, personCreated); err != nil {
+			return fmt.Errorf("recording the redeemed device: %w", err)
+		}
 		// The issuing session's row last: a code whose session ended, or
 		// moved under another identity, since it was issued no longer works.
 		issuing, err := sessionProviderChainOf(ctx, tx, code.sessionID, user.ID)
@@ -582,4 +701,244 @@ func (a *AppKeySignIn) enrollRedeemedDevice(ctx context.Context, tx pgx.Tx, user
 // account's app keys (ReadSessionKeyAccess).
 func (a *AppKeySignIn) SessionKeyAccess(ctx context.Context, claims *Claims) (SessionKeyAccess, error) {
 	return ReadSessionKeyAccess(ctx, a.pool, claims)
+}
+
+// ReadSessionAppCode reports the state of a session code the claims' own
+// login session issued, by its handle: pending, used (with the device the
+// redeem enrolled, while that key exists, or the login session a setup code
+// was traded for, while it is live) or expired. Another session's
+// code, an unknown handle and a row the retention step has deleted are all
+// ErrAppCodeInvalid, so a handle tells nobody else anything.
+func (a *AppKeySignIn) ReadSessionAppCode(ctx context.Context, claims *Claims, handle string) (AppCodeStatus, error) {
+	id, err := uuid.Parse(handle)
+	if err != nil {
+		return AppCodeStatus{}, ErrAppCodeInvalid
+	}
+	var out AppCodeStatus
+	var expired bool
+	var deviceID, deviceName, devicePlatform, sessionID, sessionName, sessionPlatform *string
+	err = a.pool.QueryRow(ctx, `SELECT c.expires_at, c.redeemed_at, c.expires_at <= clock_timestamp(),
+			d.id::text, d.name, d.platform, s.id, s.device_name, s.device_platform
+		FROM auth_app_codes c
+		LEFT JOIN auth_device_keys d ON d.id = c.redeemed_device_key_id AND d.user_id = c.user_id
+		LEFT JOIN auth_sessions s ON s.id = c.redeemed_session_id AND s.user_id = c.user_id
+			AND s.revoked_at IS NULL AND s.expires_at > clock_timestamp()
+		WHERE c.handle = $1 AND c.kind = ANY($2) AND c.user_id = $3 AND c.session_id = $4`,
+		id, panelCodeKinds, claims.UserID, claims.SessionID).Scan(
+		&out.ExpiresAt, &out.UsedAt, &expired, &deviceID, &deviceName, &devicePlatform, &sessionID, &sessionName, &sessionPlatform)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return AppCodeStatus{}, ErrAppCodeInvalid
+	}
+	if err != nil {
+		return AppCodeStatus{}, fmt.Errorf("reading app code status: %w", err)
+	}
+	switch {
+	case out.UsedAt != nil:
+		out.State = AppCodeStateUsed
+		if deviceID != nil {
+			out.Device = &AppCodeDevice{ID: *deviceID, Name: derefString(deviceName), Platform: derefString(devicePlatform)}
+		}
+		if sessionID != nil {
+			out.Session = &AppCodeSession{ID: *sessionID, DeviceName: derefString(sessionName), Platform: derefString(sessionPlatform)}
+		}
+	case expired:
+		out.State = AppCodeStateExpired
+	default:
+		out.State = AppCodeStatePending
+	}
+	return out, nil
+}
+
+// UndoSetupAppCode is "Not you? Remove it" on the panel that showed a
+// session code: from the login session that issued it, it ends the login
+// session a setup code was traded for (SignInWithSetupCode), or revokes the
+// device key an app-key redeem enrolled and ends its sessions. When that redeem
+// enrolled the account's person key (the account had none), it also revokes
+// that person key and every device key it vouched for, so whoever scanned
+// the code keeps no way to add devices. A person key the account held
+// before the redeem is never touched. replaced reports that the person key
+// the redeem enrolled was itself replaced since (replacePersonKey from a
+// session): the undo can't tell whether the account's owner or whoever
+// scanned the code made the new key, so it leaves that key alone and the
+// panel tells the person to review their devices and ask an administrator to
+// reset the account key. It answers the login sessions it ended, so the
+// caller can announce each end after the commit. An unknown handle, another
+// session's code and an unredeemed code are ErrAppCodeInvalid.
+func (a *AppKeySignIn) UndoSetupAppCode(ctx context.Context, claims *Claims, handle string) (replaced bool, ended []string, err error) {
+	if !claims.IsOwnLoginSession() {
+		return false, nil, NotOwnSessionError(claims)
+	}
+	if _, err := allowedSessionOrigin(ctx, a.pool, claims, ActionManageKeys); err != nil {
+		return false, nil, err
+	}
+	id, err := uuid.Parse(handle)
+	if err != nil {
+		return false, nil, ErrAppCodeInvalid
+	}
+	var audit *auditmutation.Entry
+	err = a.inTx(ctx, func(tx pgx.Tx) error {
+		if _, err := lockUser(ctx, tx, claims.UserID); err != nil {
+			return err
+		}
+		var deviceID, personID, sessionID *string
+		var created bool
+		var undoneAt *time.Time
+		err := tx.QueryRow(ctx, `SELECT redeemed_device_key_id::text, redeemed_person_key_id::text, redeemed_person_key_created, undone_at,
+				redeemed_session_id
+			FROM auth_app_codes
+			WHERE handle = $1 AND kind = ANY($2) AND user_id = $3 AND session_id = $4 AND redeemed_at IS NOT NULL FOR UPDATE`,
+			id, panelCodeKinds, claims.UserID, claims.SessionID).Scan(&deviceID, &personID, &created, &undoneAt, &sessionID)
+		if errors.Is(err, pgx.ErrNoRows) || (err == nil && deviceID == nil && sessionID == nil) {
+			return ErrAppCodeInvalid
+		}
+		if err != nil {
+			return fmt.Errorf("reading the redeemed code: %w", err)
+		}
+		if sessionID != nil {
+			ended, audit, err = undoSetupCodeSessionTx(ctx, tx, claims.UserID, id, *sessionID)
+			return err
+		}
+		// Only keys still live are revoked and recorded: a retried undo
+		// records no revocation it didn't make.
+		devices, err := liveSetupDevices(ctx, tx, claims.UserID, *deviceID, personID, created)
+		if err != nil {
+			return err
+		}
+		// The key rows first, then every session they opened with one
+		// ender in id order (lockSessionsInOrder's rule), so the undo can't
+		// deadlock with another path that ends several sessions.
+		revoked, err := revokeSetupDeviceRowsTx(ctx, tx, claims.UserID, devices)
+		if err != nil {
+			return err
+		}
+		if len(revoked) > 0 {
+			gone, err := endDeviceKeySessions(ctx, tx, claims.UserID, revoked)
+			if err != nil {
+				return err
+			}
+			ended = append(ended, gone...)
+		}
+		var personRevoked bool
+		if created && personID != nil {
+			if err := tx.QueryRow(ctx, `UPDATE auth_person_keys SET revoked_at = NOW()
+					WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL RETURNING true`,
+				*personID, claims.UserID).Scan(&personRevoked); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return fmt.Errorf("revoking person key: %w", err)
+			}
+		}
+		// Replaced: the account's live person key is no longer the one the
+		// device enrolled under, whoever replaced it, once or several times,
+		// and whether the redeem made that key or the account held it. A key
+		// enrolled after an earlier undo (a retried undo whose first answer
+		// was lost) is the owner's fresh start, not a replacement.
+		if personID != nil {
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM auth_person_keys
+					WHERE user_id = $1 AND revoked_at IS NULL AND id <> $2 AND ($3::timestamptz IS NULL OR created_at <= $3))`,
+				claims.UserID, *personID, undoneAt).Scan(&replaced); err != nil {
+				return fmt.Errorf("checking the account's person key: %w", err)
+			}
+		}
+		// clock_timestamp(), read after the account lock: a key that
+		// replaced the person key while this undo waited for the lock
+		// started its transaction after this one did, so now() would stamp
+		// the undo before it and a retry would stop reporting it.
+		if _, err := tx.Exec(ctx, `UPDATE auth_app_codes SET undone_at = COALESCE(undone_at, clock_timestamp())
+			WHERE handle = $1`, id); err != nil {
+			return fmt.Errorf("recording the undo: %w", err)
+		}
+		// What ended is the before side; whether the account's key had been
+		// replaced is the after side. Key IDs only, never key material.
+		if len(revoked) == 0 && !personRevoked {
+			return nil
+		}
+		before := map[string]any{auditFieldRevokedDeviceKeys: revoked}
+		if personRevoked {
+			before[auditFieldRevokedPersonKey] = *personID
+		}
+		audit, err = auditmutation.RecordMutation(ctx, tx, auditmutation.ActionAppCodeSetupUndone, auditmutation.TargetUser,
+			strconv.Itoa(claims.UserID), http.StatusOK,
+			auditmutation.Changes(before, map[string]any{auditFieldPersonKeyReplaced: replaced}))
+		return err
+	})
+	if err != nil {
+		return false, nil, err
+	}
+	auditmutation.CommitMutation(ctx, audit)
+	withdrawEndedSessions(ctx, a.withdrawer, claims.UserID, ended)
+	return replaced, ended, nil
+}
+
+// undoSetupCodeSessionTx undoes a setup code traded for a session
+// (SignInWithSetupCode), which enrolled no key: it ends that session, as
+// signing it out from the session list would, with every session it let in
+// (endSetupCodeSessionTx), marks the code undone, and records the undo only
+// when it ended something.
+func undoSetupCodeSessionTx(ctx context.Context, tx pgx.Tx, userID int, handle uuid.UUID, sessionID string) ([]string, *auditmutation.Entry, error) {
+	ended, err := endSetupCodeSessionTx(ctx, tx, userID, sessionID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE auth_app_codes SET undone_at = COALESCE(undone_at, clock_timestamp())
+		WHERE handle = $1`, handle); err != nil {
+		return nil, nil, fmt.Errorf("recording the undo: %w", err)
+	}
+	if len(ended) == 0 {
+		return nil, nil, nil
+	}
+	before := map[string]any{}
+	var approved []string
+	for _, id := range ended {
+		if id == sessionID {
+			before[auditFieldEndedLoginSession] = id
+		} else {
+			approved = append(approved, id)
+		}
+	}
+	if len(approved) > 0 {
+		before[auditFieldEndedApprovedSessions] = approved
+	}
+	audit, err := auditmutation.RecordMutation(ctx, tx, auditmutation.ActionAppCodeSetupUndone, auditmutation.TargetUser,
+		strconv.Itoa(userID), http.StatusOK, auditmutation.Changes(before, nil))
+	return ended, audit, err
+}
+
+// revokeSetupDeviceRowsTx revokes the device key rows an undo names, in id
+// order, and answers the ones it revoked; a key gone since is skipped. tx
+// holds the account row lock. Their sessions are ended afterwards with one
+// endDeviceKeySessions call.
+func revokeSetupDeviceRowsTx(ctx context.Context, tx pgx.Tx, userID int, devices []string) ([]string, error) {
+	var revoked []string
+	for _, device := range devices {
+		if _, err := lockDeviceKey(ctx, tx, userID, device); errors.Is(err, ErrAppKeyNotFound) {
+			continue
+		} else if err != nil {
+			return nil, err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE auth_device_keys SET revoked_at = COALESCE(revoked_at, NOW()) WHERE id = $1`, device); err != nil {
+			return nil, fmt.Errorf("revoking device key: %w", err)
+		}
+		revoked = append(revoked, device)
+	}
+	return revoked, nil
+}
+
+// liveSetupDevices lists the still-live device keys an undo revokes: the
+// device the redeem enrolled and, when the redeem made the person key, every
+// device that key vouched for.
+func liveSetupDevices(ctx context.Context, tx pgx.Tx, userID int, deviceID string, personID *string, created bool) ([]string, error) {
+	var vouchedBy *string
+	if created {
+		vouchedBy = personID
+	}
+	rows, err := tx.Query(ctx, `SELECT id::text FROM auth_device_keys
+		WHERE user_id = $1 AND revoked_at IS NULL AND (id = $2 OR ($3::uuid IS NOT NULL AND person_key_id = $3))
+		ORDER BY id`, userID, deviceID, vouchedBy)
+	if err != nil {
+		return nil, fmt.Errorf("listing the setup's devices: %w", err)
+	}
+	devices, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("listing the setup's devices: %w", err)
+	}
+	return devices, nil
 }

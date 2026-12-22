@@ -92,12 +92,14 @@ var everySessionOpenedVia = []string{
 	models.SessionOpenedAppKey,
 	models.SessionOpenedImpersonation,
 	models.SessionOpenedDemo,
+	models.SessionOpenedSetupCode,
 }
 
 // TestSessionOriginAllows is the table of which session may do what, by how
 // it was opened, and which sessions see and end only themselves. A demo
 // session may approve a device sign-in waiting now and nothing that creates
-// lasting access; a session older than the record keeps what it kept before
+// lasting access; a setup code's session, whose code may have traveled in a
+// link, may do none of it; a session older than the record keeps what it kept before
 // demo sessions were recorded; another app's key may do none of it. A kind
 // added to everySessionOpenedVia without a row here fails. Regression: demo
 // sign-in recorded no origin, so its session kept issuing credentials.
@@ -112,6 +114,7 @@ func TestSessionOriginAllows(t *testing.T) {
 		models.SessionOpenedDeviceLogin:   {approve: true, issue: true, limited: true},
 		models.SessionOpenedImpersonation: {approve: true, issue: true},
 		models.SessionOpenedDemo:          {approve: true, limited: true},
+		models.SessionOpenedSetupCode:     {approve: true, limited: true},
 	}
 	for _, via := range everySessionOpenedVia {
 		w, ok := want[via]

@@ -51,6 +51,7 @@ func newKeyEnv(t *testing.T, label string) *keyEnv {
 	t.Helper()
 	env := &keyEnv{recheckEnv: newRecheckEnv(t, label, ""), now: time.Now().Truncate(time.Second)}
 	env.signIn = NewAppKeySignIn(env.pool, env.svc, AllowAppKeyEnrollment)
+	env.signIn.SetSetupCodeIssuance(true)
 	env.signIn.now = func() time.Time { return env.now }
 	return env
 }

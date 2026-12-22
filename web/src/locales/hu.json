@@ -4318,7 +4318,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Következő epizód"
+      "value": "Következő lejátszása"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -155093,6 +155093,164 @@
     {
       "type": 0,
       "value": "Bejelentkezett munkamenetek"
+    }
+  ],
+  "web.settings.setupDevice.action": [
+    {
+      "type": 0,
+      "value": "Beállítókód megjelenítése"
+    }
+  ],
+  "web.settings.setupDevice.adminSignIn": [
+    {
+      "type": 0,
+      "value": "Beállítókóddal nem lehet bejelentkezni rendszergazdai fiókba. Ehelyett jelentkezzen be a Silo alkalmazásba a telefonján vagy táblagépén."
+    }
+  ],
+  "web.settings.setupDevice.another": [
+    {
+      "type": 0,
+      "value": "Másik eszköz beállítása"
+    }
+  ],
+  "web.settings.setupDevice.checkAgain": [
+    {
+      "type": 0,
+      "value": "Már beolvasta? Újraellenőrzés"
+    }
+  ],
+  "web.settings.setupDevice.codeInstructions": [
+    {
+      "type": 0,
+      "value": "Olvassa be ezt a kódot a telefonján vagy táblagépén lévő Silo alkalmazással. Csak a saját eszközével olvassa be."
+    }
+  ],
+  "web.settings.setupDevice.codeTitle": [
+    {
+      "type": 0,
+      "value": "Olvassa be a telefonjával vagy táblagépével"
+    }
+  ],
+  "web.settings.setupDevice.description": [
+    {
+      "type": 0,
+      "value": "Jelenítsen meg egy kódot, majd olvassa be a telefonján vagy táblagépén lévő Silo alkalmazással. Az alkalmazás az Ön fiókjával jelentkezik be, jelszó nélkül."
+    }
+  ],
+  "web.settings.setupDevice.keyReplaced": [
+    {
+      "type": 0,
+      "value": "A fiókkulcs megváltozott, miután az az eszköz bejelentkezett. Távolítsa el alább azokat az eszközöket, amelyeket nem ismer fel, és kérje meg a szerver rendszergazdáját, hogy állítsa vissza a fiókkulcsot."
+    }
+  ],
+  "web.settings.setupDevice.notYou": [
+    {
+      "type": 0,
+      "value": "Nem Ön volt? Eltávolítás"
+    }
+  ],
+  "web.settings.setupDevice.removeFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült eltávolítani. Próbálja újra."
+    }
+  ],
+  "web.settings.setupDevice.removed": [
+    {
+      "type": 0,
+      "value": "Eltávolítva és kijelentkeztetve: "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.removedLeftover": [
+    {
+      "type": 0,
+      "value": "Amit a(z) "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " eszköz a bejelentkezése alatt beállított, például más eszközöket vagy API-kulcsokat, azt a rendszer nem távolította el. Ellenőrizze a "
+    },
+    {
+      "type": 8,
+      "value": "devices",
+      "children": [
+        {
+          "type": 0,
+          "value": "Saját eszközök"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " és a "
+    },
+    {
+      "type": 8,
+      "value": "sessions",
+      "children": [
+        {
+          "type": 0,
+          "value": "Bejelentkezett munkamenetek"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " listát."
+    }
+  ],
+  "web.settings.setupDevice.title": [
+    {
+      "type": 0,
+      "value": "Telefon vagy táblagép beállítása"
+    }
+  ],
+  "web.settings.setupDevice.undoUnavailable": [
+    {
+      "type": 0,
+      "value": "Ez a beállítás itt már nem vonható vissza. Távolítsa el az eszközt az alábbi eszközlistából. Ha nem ismeri fel, ellenőrizze a többi eszközét, és kérje meg a szerver rendszergazdáját, hogy ellenőrizze a fiókkulcsot."
+    }
+  ],
+  "web.settings.setupDevice.unknownDevice": [
+    {
+      "type": 0,
+      "value": "Az Ön telefonja vagy táblagépe"
+    }
+  ],
+  "web.settings.setupDevice.usedBy": [
+    {
+      "type": 0,
+      "value": "Használta: "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.usedTitle": [
+    {
+      "type": 0,
+      "value": "Beállítva: "
+    },
+    {
+      "type": 1,
+      "value": "device"
     }
   ],
   "web.settings.sidebar.backToApp": [

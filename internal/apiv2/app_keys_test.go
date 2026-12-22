@@ -29,9 +29,12 @@ import (
 // answers grantErr first when set.
 type fakeAppKeys struct {
 	existingOnly bool
-	enabled      bool
-	err          error
-	grantErr     error
+	// setupCodesNotIssued answers SetupCodesIssued false, as a server of the
+	// first release does.
+	setupCodesNotIssued bool
+	enabled             bool
+	err                 error
+	grantErr            error
 	// credentialErr answers SessionMayIssueCredential.
 	credentialErr error
 	answer        *handlers.AppKeyAnswer
@@ -50,7 +53,25 @@ type fakeAppKeys struct {
 	appCodeErr    error
 	// manageErr answers SessionMayManageKeys.
 	manageErr error
+	// purpose is the last createAppCode's purpose; adminAccount makes a
+	// setup code's link_allowed false, as the service decides.
+	purpose      string
+	adminAccount bool
+	// appCodeStatus and appCodePreview answer getAppCodeStatus and
+	// previewAppCode.
+	appCodeStatus  auth.AppCodeStatus
+	appCodePreview auth.AppCodePreview
+	// previewFor is the last previewAppCode's redeem; setupSignIn is the
+	// last signInWithAppCode's input, answered with setupSignInView.
+	previewFor      auth.AppCodePreviewFor
+	setupSignIn     auth.SetupCodeSignIn
+	setupSignInView handlers.TokenPairView
+	// setupSignInDevice is the device the last signInWithAppCode's context
+	// carried from its X-Silo-Device-* headers.
+	setupSignInDevice auth.ClientDevice
 }
+
+const testAppCodeHandle = "6f1c2b9e-3d4a-4f5b-8c7d-9e0f1a2b3c4d"
 
 // ActsAsVerifiedMainProfile runs the production rule against the fake
 // households, so the route tests exercise it, not a stand-in.
@@ -87,6 +108,7 @@ func (f *fakeAppKeys) DenyPendingAppKey(context.Context, *auth.Claims, string) e
 }
 
 func (f *fakeAppKeys) AppKeyEnrollmentEnabled() bool { return !f.existingOnly }
+func (f *fakeAppKeys) SetupCodesIssued() bool        { return !f.setupCodesNotIssued }
 
 func (f *fakeAppKeys) AppKeySignInEnabled(context.Context) (bool, error) { return f.enabled, nil }
 
@@ -140,13 +162,49 @@ func (f *fakeAppKeys) ReplacePersonKey(_ context.Context, _ *auth.Claims, _ appk
 	return f.err
 }
 
-func (f *fakeAppKeys) IssueSessionAppCode(_ context.Context, _ *auth.Claims, acting auth.ActingProfile) (auth.IssuedAppCode, error) {
+func (f *fakeAppKeys) IssueSessionAppCode(_ context.Context, _ *auth.Claims, acting auth.ActingProfile, purpose string) (auth.IssuedAppCode, error) {
 	f.acting = acting
+	f.purpose = purpose
 	f.calls++
 	if f.appCodeErr != nil {
 		return auth.IssuedAppCode{}, f.appCodeErr
 	}
-	return testIssuedAppCode(), nil
+	issued := testIssuedAppCode()
+	issued.Handle = testAppCodeHandle
+	issued.LinkAllowed = purpose == auth.AppCodePurposeSetup && !f.adminAccount
+	return issued, nil
+}
+
+func (f *fakeAppKeys) ReadSessionAppCode(context.Context, *auth.Claims, string) (auth.AppCodeStatus, error) {
+	f.calls++
+	if f.appCodeErr != nil {
+		return auth.AppCodeStatus{}, f.appCodeErr
+	}
+	return f.appCodeStatus, nil
+}
+
+func (f *fakeAppKeys) UndoSetupAppCode(context.Context, *auth.Claims, string) (bool, error) {
+	f.calls++
+	return false, f.appCodeErr
+}
+
+func (f *fakeAppKeys) PreviewAppCode(_ context.Context, _ string, previewFor auth.AppCodePreviewFor) (auth.AppCodePreview, error) {
+	f.calls++
+	f.previewFor = previewFor
+	if f.appCodeErr != nil {
+		return auth.AppCodePreview{}, f.appCodeErr
+	}
+	return f.appCodePreview, nil
+}
+
+func (f *fakeAppKeys) SignInWithSetupCode(ctx context.Context, in auth.SetupCodeSignIn) (handlers.TokenPairView, error) {
+	f.calls++
+	f.setupSignIn = in
+	f.setupSignInDevice = auth.ClientDeviceFromContext(ctx)
+	if f.appCodeErr != nil {
+		return handlers.TokenPairView{}, f.appCodeErr
+	}
+	return f.setupSignInView, nil
 }
 
 func (f *fakeAppKeys) RedeemAppCode(context.Context, auth.KeyRedeemRequest) (*handlers.AppKeyAnswer, error) {

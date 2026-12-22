@@ -4420,7 +4420,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Пуск: наступні епізоди"
+      "value": "Відтворити наступне"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -181472,6 +181472,168 @@
     {
       "type": 0,
       "value": "Сеанси з виконаним входом"
+    }
+  ],
+  "web.settings.setupDevice.action": [
+    {
+      "type": 0,
+      "value": "Показати код налаштування"
+    }
+  ],
+  "web.settings.setupDevice.adminSignIn": [
+    {
+      "type": 0,
+      "value": "За допомогою коду налаштування не можна ввійти в обліковий запис адміністратора. Натомість увійдіть у застосунок Silo на телефоні чи планшеті."
+    }
+  ],
+  "web.settings.setupDevice.another": [
+    {
+      "type": 0,
+      "value": "Налаштувати інший пристрій"
+    }
+  ],
+  "web.settings.setupDevice.checkAgain": [
+    {
+      "type": 0,
+      "value": "Уже відсканували? Перевірити ще раз"
+    }
+  ],
+  "web.settings.setupDevice.codeInstructions": [
+    {
+      "type": 0,
+      "value": "Відскануйте цей код у застосунку Silo на телефоні чи планшеті. Скануйте його лише власним пристроєм."
+    }
+  ],
+  "web.settings.setupDevice.codeTitle": [
+    {
+      "type": 0,
+      "value": "Відскануйте цей код телефоном або планшетом"
+    }
+  ],
+  "web.settings.setupDevice.description": [
+    {
+      "type": 0,
+      "value": "Покажіть код, а потім відскануйте його в застосунку Silo на телефоні чи планшеті. Вхід буде виконано від вашого імені без пароля."
+    }
+  ],
+  "web.settings.setupDevice.keyReplaced": [
+    {
+      "type": 0,
+      "value": "Ключ вашого облікового запису змінився після того, як на цьому пристрої було виконано вхід. Вилучіть нижче всі пристрої, яких ви не впізнаєте, і попросіть адміністратора вашого сервера скинути ключ облікового запису."
+    }
+  ],
+  "web.settings.setupDevice.notYou": [
+    {
+      "type": 0,
+      "value": "Не ви? Вилучити"
+    }
+  ],
+  "web.settings.setupDevice.removeFailed": [
+    {
+      "type": 0,
+      "value": "Не вдалося вилучити. Спробуйте ще раз."
+    }
+  ],
+  "web.settings.setupDevice.removed": [
+    {
+      "type": 0,
+      "value": "Пристрій "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " вилучено, і на ньому виконано вихід."
+    }
+  ],
+  "web.settings.setupDevice.removedLeftover": [
+    {
+      "type": 0,
+      "value": "Усе, що пристрій "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " налаштував, поки на ньому було виконано вхід, як-от інші пристрої чи ключі API, не вилучено. Перевірте "
+    },
+    {
+      "type": 8,
+      "value": "devices",
+      "children": [
+        {
+          "type": 0,
+          "value": "Ваші пристрої"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " і "
+    },
+    {
+      "type": 8,
+      "value": "sessions",
+      "children": [
+        {
+          "type": 0,
+          "value": "Сеанси входу"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.title": [
+    {
+      "type": 0,
+      "value": "Налаштувати телефон або планшет"
+    }
+  ],
+  "web.settings.setupDevice.undoUnavailable": [
+    {
+      "type": 0,
+      "value": "Це налаштування вже не можна скасувати тут. Вилучіть пристрій зі списку пристроїв нижче. Якщо ви його не впізнаєте, перевірте інші свої пристрої й попросіть адміністратора вашого сервера перевірити ключ облікового запису."
+    }
+  ],
+  "web.settings.setupDevice.unknownDevice": [
+    {
+      "type": 0,
+      "value": "Ваш телефон або планшет"
+    }
+  ],
+  "web.settings.setupDevice.usedBy": [
+    {
+      "type": 0,
+      "value": "Використано на пристрої "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.usedTitle": [
+    {
+      "type": 0,
+      "value": "Пристрій "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " налаштовано"
     }
   ],
   "web.settings.sidebar.backToApp": [

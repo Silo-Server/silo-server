@@ -24,6 +24,23 @@ var ErrSessionNotAllowed = errors.New("this sign-in cannot make that change")
 // is not open to the administrator.
 var ErrActingAsAccount = fmt.Errorf("%w: an administrator acting as the account", ErrSessionNotAllowed)
 
+// ErrSetupCodeSessionNotAllowed is ErrSessionNotAllowed for a session a
+// setup code opened (models.SessionOpenedSetupCode): it may do nothing that
+// outlives it (SessionOrigin.Allows). errors.Is matches both; a caller that
+// tells the person what to do next checks this one first, since the answer
+// is to sign the app in another way, not to sign in again here.
+var ErrSetupCodeSessionNotAllowed = fmt.Errorf("%w: a session a setup code opened", ErrSessionNotAllowed)
+
+// originRefusal is the refusal for a session whose origin may not take an
+// action: ErrSetupCodeSessionNotAllowed for a setup code's session or one it let in,
+// ErrSessionNotAllowed for every other.
+func originRefusal(origin SessionOrigin) error {
+	if origin.OpenedVia == models.SessionOpenedSetupCode || origin.FromSetupCode {
+		return ErrSetupCodeSessionNotAllowed
+	}
+	return ErrSessionNotAllowed
+}
+
 // NotOwnSessionError is the refusal for claims that are not the account's
 // own login session (Claims.IsOwnLoginSession): ErrActingAsAccount for an
 // administrator acting as the account, ErrSessionNotAllowed otherwise.
@@ -71,6 +88,13 @@ type SessionOrigin struct {
 	// belongs to another app the person allowed. A session naming a key whose
 	// row is not stored counts too, failing closed.
 	GrantKey bool
+	// FromSetupCode reports that a setup code's session let this session in,
+	// directly or through others: it approved the device sign-in or handoff
+	// that opened it. The session records it when the device collects the
+	// approval (auth_sessions.setup_code_limited), so it holds after the
+	// approving session's row is deleted. Such a session keeps the setup
+	// code's limits, so nothing it does outlives "Not you? Remove it" either.
+	FromSetupCode bool
 }
 
 // ReadSessionOrigin reads how the claims' login session was opened.
@@ -96,7 +120,8 @@ func ReadSessionOrigin(ctx context.Context, db rowQuerier, claims *Claims) (Sess
 	var origin SessionOrigin
 	var openedVia, keyID, enrolledVia *string
 	var demoAccount *bool
-	err := db.QueryRow(ctx, `SELECT s.opened_via, s.device_key_id::text, k.enrolled_via,
+	var fromSetupCode bool
+	err := db.QueryRow(ctx, `SELECT s.opened_via, s.device_key_id::text, k.enrolled_via, s.setup_code_limited,
 		CASE WHEN s.opened_via IS NULL THEN EXISTS (
 			SELECT 1 FROM (
 				SELECT btrim(value, U&'\0009\000A\000B\000C\000D\0020\0085\00A0\1680\2000\2001\2002\2003\2004\2005\2006\2007\2008\2009\200A\2028\2029\202F\205F\3000') AS username
@@ -105,7 +130,7 @@ func ReadSessionOrigin(ctx context.Context, db rowQuerier, claims *Claims) (Sess
 			WHERE d.username <> '' AND u.id = s.user_id
 		) END
 		FROM auth_sessions s LEFT JOIN auth_device_keys k ON k.id = s.device_key_id
-		WHERE s.id = $1 AND s.user_id = $2`, claims.SessionID, claims.UserID).Scan(&openedVia, &keyID, &enrolledVia, &demoAccount)
+		WHERE s.id = $1 AND s.user_id = $2`, claims.SessionID, claims.UserID).Scan(&openedVia, &keyID, &enrolledVia, &fromSetupCode, &demoAccount)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return SessionOrigin{}, ErrSessionRevoked
 	}
@@ -124,6 +149,7 @@ func ReadSessionOrigin(ctx context.Context, db rowQuerier, claims *Claims) (Sess
 	// A key row that is not stored counts as another app's, as in
 	// LimitedToItself: nothing stored says the key was the person's own.
 	origin.GrantKey = keyID != nil && (enrolledVia == nil || *enrolledVia == models.AppKeyEnrolledGrant)
+	origin.FromSetupCode = fromSetupCode
 	return origin, nil
 }
 
@@ -137,6 +163,13 @@ func ReadSessionOrigin(ctx context.Context, db rowQuerier, claims *Claims) (Sess
 // demo session too (DeviceLoginService.Approve). The refusal follows from the
 // recorded kind alone, never from the demo setting, so it holds while demo
 // mode is on, after it is turned off, and when the setting cannot be read.
+// A session a setup code opened (models.SessionOpenedSetupCode) may only
+// approve a device sign-in or a playback handoff for its own account, so the
+// first TV can be set up from the phone: whoever held the code from a link
+// could otherwise keep access after the person ends the session from the
+// panel that showed it, and "Not you? Remove it" ends what it approved too
+// (the sessions record approved_by_session_id). Approving in advance needs
+// ActionManageKeys, and Quick Connect is refused by DeviceLoginService.
 // ActionManageKeys and ActionReadKeys also refuse a session opened by device
 // sign-in (a TV or shared device holds it, not the person's own app), and
 // one with no record of how it was opened: only a session the person opened
@@ -148,6 +181,14 @@ func (o SessionOrigin) Allows(action SessionAction) bool {
 		return false
 	}
 	if o.OpenedVia == models.SessionOpenedDemo {
+		return action == ActionApproveDeviceSignIn
+	}
+	if o.OpenedVia == models.SessionOpenedSetupCode || o.FromSetupCode {
+		// Its code may have traveled in a link: everything that leaves
+		// access behind once "Not you? Remove it" ends the session is
+		// refused, for it and for every session it let in. A device it
+		// approves is traced back to it and ended with it, so that
+		// approval is allowed.
 		return action == ActionApproveDeviceSignIn
 	}
 	if action == ActionApproveDeviceSignIn || action == ActionIssueCredential {
@@ -185,7 +226,7 @@ func refuseGrantSession(ctx context.Context, db rowQuerier, claims *Claims, acti
 		return err
 	}
 	if !origin.Allows(action) {
-		return ErrSessionNotAllowed
+		return originRefusal(origin)
 	}
 	return nil
 }
@@ -210,7 +251,7 @@ func allowedSessionOrigin(ctx context.Context, db rowQuerier, claims *Claims, ac
 		return SessionOrigin{}, err
 	}
 	if !origin.Allows(action) {
-		return SessionOrigin{}, ErrSessionNotAllowed
+		return SessionOrigin{}, originRefusal(origin)
 	}
 	return origin, nil
 }
@@ -223,7 +264,7 @@ type SessionKeyAccess struct {
 	// Manage: ActionManageKeys.
 	Manage bool
 	// SignInAgain: the session is refused for how it was opened (a device
-	// sign-in, or no record of how), and a fresh sign-in in the same
+	// sign-in, a setup code, or no record of how), and a fresh sign-in in the same
 	// browser would pass: the account has a local password the server
 	// accepts, or a usable sign-in provider account. A person with neither only
 	// ever gets a browser session by device sign-in, so offering it would be
@@ -253,7 +294,8 @@ func ReadSessionKeyAccess(ctx context.Context, db plugins.SignInQuerier, claims 
 		// Another app, which knows no way in that a fresh sign-in would
 		// accept, or a demo visitor, who presented no credential.
 		return out, nil
-	case origin.OpenedVia != "" && origin.OpenedVia != models.SessionOpenedDeviceLogin:
+	case origin.OpenedVia != "" && origin.OpenedVia != models.SessionOpenedDeviceLogin &&
+		origin.OpenedVia != models.SessionOpenedSetupCode:
 		return out, nil
 	}
 	out.SignInAgain, err = accountHasOtherSignIn(ctx, db, claims.UserID)

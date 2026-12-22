@@ -74,6 +74,13 @@ func identityAnchor(ctx context.Context, db rowQuerier, userID int, identityID i
 // errKeyIdentityGone: a key sign-in carries on to its transaction, which
 // revokes the key under the account lock.
 func (s *Service) keyProviderExpiry(ctx context.Context, userID int, binding KeyBinding) (time.Time, error) {
+	return s.keyProviderExpiryFrom(ctx, userID, binding, nil)
+}
+
+// keyProviderExpiryFrom is keyProviderExpiry with the provider's limits
+// counted from since (the provider sign-in a session continues) instead of
+// the identity's latest one, when since is set.
+func (s *Service) keyProviderExpiryFrom(ctx context.Context, userID int, binding KeyBinding, since *time.Time) (time.Time, error) {
 	now := time.Now()
 	if !binding.ProviderBound {
 		return now.Add(s.jwt.RefreshExpiry()), nil
@@ -81,9 +88,14 @@ func (s *Service) keyProviderExpiry(ctx context.Context, userID int, binding Key
 	if binding.IdentityID == nil {
 		return time.Time{}, ErrProviderSignInRequired
 	}
-	anchor, err := identityAnchor(ctx, s.sessions.pool, userID, *binding.IdentityID)
-	if err != nil {
-		return time.Time{}, err
+	var anchor time.Time
+	if since != nil {
+		anchor = *since
+	} else {
+		var err error
+		if anchor, err = identityAnchor(ctx, s.sessions.pool, userID, *binding.IdentityID); err != nil {
+			return time.Time{}, err
+		}
 	}
 	expiry, _, err := s.providerExpiry(ctx, &models.AuthSession{
 		UserID: userID, IdentityID: binding.IdentityID, ProviderSince: &anchor, CreatedAt: now,

@@ -340,6 +340,7 @@ const (
 	ActionDeviceKeyDenied          = "user.device_key_denied"
 	ActionDeviceKeyRevoked         = "user.device_key_revoked"
 	ActionPersonKeyRevoked         = "user.person_key_revoked"
+	ActionAppCodeSetupUndone       = "user.app_code_setup_undone"
 	// The ways a key or an approval in advance comes to exist on an account.
 	ActionAppKeysEnrolled          = "user.app_keys_enrolled"
 	ActionPersonKeyReplaced        = "user.person_key_replaced"
@@ -398,7 +399,7 @@ func Actions() []string {
 		ActionImpersonationStarted, ActionImpersonationEnded, ActionOwnershipTransferred,
 		ActionPasswordResetLinkCreated, ActionPasswordResetCompleted, ActionPasswordChanged, ActionPasswordAdded,
 		ActionLoginSessionRevoked, ActionLoginSessionsRevoked, ActionDeviceKeyApproved, ActionDeviceKeyDenied,
-		ActionDeviceKeyRevoked, ActionPersonKeyRevoked, ActionApprovalBindingChanged,
+		ActionDeviceKeyRevoked, ActionPersonKeyRevoked, ActionAppCodeSetupUndone, ActionApprovalBindingChanged,
 		ActionAppKeysEnrolled, ActionPersonKeyReplaced, ActionAppCodeIssued, ActionDeviceSignInPreapproved,
 		ActionDeviceKeyIntroduced, ActionAppCodeRedeemed, ActionAppGrantRedeemed,
 		ActionSignInLinkCreated, ActionSignInLinkRedeemed, ActionSignInLinkPasswordSet,

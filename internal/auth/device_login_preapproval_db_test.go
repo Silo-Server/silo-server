@@ -268,8 +268,9 @@ func TestDevicePreapprovalWithdrawnWithSessionDB(t *testing.T) {
 		end         func(session string) error
 	}{
 		"ended from the session list": {end: func(session string) error {
-			return svc.sessions.revokeChecked(t.Context(), session, func(*models.AuthSession) error { return nil },
+			_, err := svc.sessions.revokeChecked(t.Context(), session, func(*models.AuthSession) error { return nil },
 				func(pgx.Tx, *models.AuthSession) (*auditmutation.Entry, error) { return nil, nil })
+			return err
 		}},
 		"logged out": {end: func(session string) error { return svc.sessions.Revoke(t.Context(), session) }},
 		"ended by an administrator": {end: func(session string) error {

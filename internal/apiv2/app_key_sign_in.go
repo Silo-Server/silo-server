@@ -193,7 +193,7 @@ func registerAppKeySignIn(reg *Registry) {
 
 	enroll := humaOp(http.MethodPost, Prefix+"/auth/keys/enroll", "enrollAppKeys", "app-keys",
 		"Enroll a person key and a device key on the signed-in account and open a session bound to the device key.")
-	enroll.Description = "Returns 409 capability_disabled if new enrollment is off. Only the account's own login session enrolls: an API key, an administrator acting as the account, and a session opened by device sign-in or by another app's key are 403 permission_denied. A session opened before this server recorded how sessions open is refused the same way; signing in again clears that. message is an enroll envelope signed with the private half of person_key (its kid must be person_key's ID), with device_sig. When the account has no person key, person_key is registered and takes the provider identity of the session that enrolls it. When person_key is the account's person key already, it is reused as it is, binding unchanged. A different person key on the account is 409 conflict, and so is a device key already enrolled on this server. The new device key takes the session's provider identity. The client drops the session it called with. Keys enrolled here start active, also on an administrator's account, so enroll never answers approval_required. A malformed payload field is 422 at body.message.payload." + mainProfileRule + appKeySignedBodyNote + enrollSealedReply + providerAnswersDescription
+	enroll.Description = "Returns 409 capability_disabled if new enrollment is off. Only the account's own login session enrolls: an API key, an administrator acting as the account, and a session opened by device sign-in or by another app's key are 403 permission_denied. A session opened before this server recorded how sessions open is refused the same way; signing in again clears that. message is an enroll envelope signed with the private half of person_key (its kid must be person_key's ID), with device_sig. When the account has no person key, person_key is registered and takes the provider identity of the session that enrolls it. When person_key is the account's person key already, it is reused as it is, binding unchanged. A different person key on the account is 409 conflict, and so is a device key already enrolled on this server. The new device key takes the session's provider identity. The client drops the session it called with. Keys enrolled here start active, also on an administrator's account, so enroll never answers approval_required. A malformed payload field is 422 at body.message.payload." + mainProfileRule + appKeySignedBodyNote + enrollSealedReply + providerAnswersDescription + setupCodeSessionNote
 	enroll.Errors = []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusConflict, http.StatusUnprocessableEntity, http.StatusTooManyRequests}
 	enrollOp := mainProfileOnly(Operation{Operation: enroll, RetrySafety: RetrySafetyNonRetryable,
 		ServiceBacked: true, Audited: true, RateLimitBucket: bucketKeySignIn, MaxBodyBytes: 32 << 10})
@@ -488,6 +488,9 @@ func appKeyProblem(err error) error {
 // appKeyProblemAt is appKeyProblem with the location of the route's signed
 // payload, for a payload field it refuses.
 func appKeyProblemAt(err error, payloadLocation string) error {
+	if errors.Is(err, auth.ErrSetupCodesNotIssued) {
+		return CapabilityProblem(StateDisabled, setupCodeDomain)
+	}
 	if errors.Is(err, auth.ErrAppKeySignInDisabled) {
 		// The switch went off between the route's read and the service's
 		// read under the settings lock: the answer the route gives then.
@@ -566,7 +569,9 @@ var appKeyProblems = []struct {
 	// The administrator's row and the key's own come first: errors.Is
 	// matches each to ErrSessionNotAllowed too.
 	{auth.ErrActingAsAccount, TypePermissionDenied, handlers.ActingAsAccountDetail},
+	{auth.ErrSetupCodeAdministrator, TypePermissionDenied, "A setup code never signs in an administrator's account; sign in on the device instead."},
 	{auth.ErrKeyDecidesItself, TypePermissionDenied, "A key can't approve or refuse itself; use another signed-in device."},
+	{auth.ErrSetupCodeSessionNotAllowed, TypeSetupCodeSessionNotAllowed, handlers.SetupCodeSessionNotAllowedDetail},
 	{auth.ErrSessionNotAllowed, TypePermissionDenied, handlers.SessionNotAllowedDetail},
 	{auth.ErrSessionRevoked, TypeSessionExpired, "The login session is no longer valid."},
 	{auth.ErrUserDisabled, TypePermissionDenied, "The account is disabled."},

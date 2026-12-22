@@ -13,7 +13,7 @@ import (
 // login-session operations use.
 type adminLoginSessionStore interface {
 	ListByUserPage(ctx context.Context, userID int, after *auth.SessionKey, limit int) ([]*models.AuthSession, error)
-	RevokeAsAdmin(ctx context.Context, actorID, userID int, sessionID *string) (int, error)
+	RevokeAsAdminTied(ctx context.Context, actorID, userID int, sessionID *string) (int, []string, error)
 }
 
 func (h *AdminHandler) AdminLoginSessionsAvailable() bool {
@@ -45,7 +45,7 @@ func (h *AdminHandler) RevokeAdminLoginSessions(ctx context.Context, userID int,
 	if claims == nil || claims.Role != models.RoleAdmin {
 		return 0, apiError(http.StatusForbidden, "forbidden", "Admin access required")
 	}
-	n, err := h.loginSessions.RevokeAsAdmin(ctx, claims.UserID, userID, sessionID)
+	n, tied, err := h.loginSessions.RevokeAsAdminTied(ctx, claims.UserID, userID, sessionID)
 	if auth.IsSessionNotFound(err) {
 		return 0, apiError(http.StatusNotFound, "not_found", "Session not found")
 	}
@@ -60,8 +60,13 @@ func (h *AdminHandler) RevokeAdminLoginSessions(ctx context.Context, userID int,
 	// Ending one session withdraws the direct-connection entries that session
 	// issued; signing out every session withdraws the account's entries through
 	// OnUserSessionsRevoked.
+	// A phone a setup code signed in takes the sessions tied to it along, so
+	// their entries go too.
 	if sessionID != nil && h.DirectRevoker != nil {
 		h.DirectRevoker.RevokeSession(ctx, userID, *sessionID)
+		for _, id := range tied {
+			h.DirectRevoker.RevokeSession(ctx, userID, id)
+		}
 	}
 	if sessionID != nil {
 		auth.RunSessionCleanup(ctx, userID, h.OnLoginSessionEnded)

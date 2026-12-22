@@ -4318,7 +4318,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Afspil næste afsnit"
+      "value": "Afspil næste"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -155417,6 +155417,160 @@
     {
       "type": 0,
       "value": "Loginsessioner"
+    }
+  ],
+  "web.settings.setupDevice.action": [
+    {
+      "type": 0,
+      "value": "Vis en opsætningskode"
+    }
+  ],
+  "web.settings.setupDevice.adminSignIn": [
+    {
+      "type": 0,
+      "value": "Opsætningskoder kan ikke logge en administrators konto ind. Log i stedet ind i Silo-appen på din telefon eller tablet."
+    }
+  ],
+  "web.settings.setupDevice.another": [
+    {
+      "type": 0,
+      "value": "Konfigurer endnu en enhed"
+    }
+  ],
+  "web.settings.setupDevice.checkAgain": [
+    {
+      "type": 0,
+      "value": "Har du allerede scannet den? Tjek igen"
+    }
+  ],
+  "web.settings.setupDevice.codeInstructions": [
+    {
+      "type": 0,
+      "value": "Scan denne kode med Silo-appen på din telefon eller tablet. Scan den kun med din egen enhed."
+    }
+  ],
+  "web.settings.setupDevice.codeTitle": [
+    {
+      "type": 0,
+      "value": "Scan denne med din telefon eller tablet"
+    }
+  ],
+  "web.settings.setupDevice.description": [
+    {
+      "type": 0,
+      "value": "Vis en kode, og scan den derefter med Silo-appen på din telefon eller tablet. Den logger ind som dig uden adgangskode."
+    }
+  ],
+  "web.settings.setupDevice.keyReplaced": [
+    {
+      "type": 0,
+      "value": "Din kontonøgle blev ændret, efter at enheden loggede ind. Fjern alle enheder nedenfor, som du ikke genkender, og bed administratoren af din server om at nulstille din kontonøgle."
+    }
+  ],
+  "web.settings.setupDevice.notYou": [
+    {
+      "type": 0,
+      "value": "Ikke dig? Fjern den"
+    }
+  ],
+  "web.settings.setupDevice.removeFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke fjerne den. Prøv igen."
+    }
+  ],
+  "web.settings.setupDevice.removed": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " blev fjernet og logget ud."
+    }
+  ],
+  "web.settings.setupDevice.removedLeftover": [
+    {
+      "type": 0,
+      "value": "Alt, hvad "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " konfigurerede, mens den var logget ind, f.eks. andre enheder eller API-nøgler, blev ikke fjernet. Tjek "
+    },
+    {
+      "type": 8,
+      "value": "devices",
+      "children": [
+        {
+          "type": 0,
+          "value": "Dine enheder"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " og "
+    },
+    {
+      "type": 8,
+      "value": "sessions",
+      "children": [
+        {
+          "type": 0,
+          "value": "Indloggede sessioner"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.title": [
+    {
+      "type": 0,
+      "value": "Konfigurer en telefon eller tablet"
+    }
+  ],
+  "web.settings.setupDevice.undoUnavailable": [
+    {
+      "type": 0,
+      "value": "Denne opsætning kan ikke længere fortrydes her. Fjern enheden fra din enhedsliste nedenfor. Hvis du ikke genkender den, så tjek dine andre enheder, og bed administratoren af din server om at tjekke din kontonøgle."
+    }
+  ],
+  "web.settings.setupDevice.unknownDevice": [
+    {
+      "type": 0,
+      "value": "Din telefon eller tablet"
+    }
+  ],
+  "web.settings.setupDevice.usedBy": [
+    {
+      "type": 0,
+      "value": "Brugt af "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.usedTitle": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " er konfigureret"
     }
   ],
   "web.settings.sidebar.backToApp": [

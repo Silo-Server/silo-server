@@ -7515,7 +7515,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"bedd1c750eadda1d1233225ceafc40c9e8082f0eff0a0e8b60dc53d022d80cc6\""
+        "ETag": "W/\"d9e5e6302ad8475c809ee97e896eb6cf70c2e69f4506cff69831d09c334dba7e\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AppKeyCapability",

@@ -4338,7 +4338,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "अगला एपिसोड चलाएँ"
+      "value": "अगला टाइटल चलाएँ"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -154683,6 +154683,168 @@
     {
       "type": 0,
       "value": "साइन-इन सेशन"
+    }
+  ],
+  "web.settings.setupDevice.action": [
+    {
+      "type": 0,
+      "value": "सेटअप कोड दिखाएँ"
+    }
+  ],
+  "web.settings.setupDevice.adminSignIn": [
+    {
+      "type": 0,
+      "value": "सेटअप कोड से एडमिनिस्ट्रेटर के खाते में साइन इन नहीं किया जा सकता। इसके बजाय अपने फ़ोन या टैबलेट पर Silo ऐप में साइन इन करें।"
+    }
+  ],
+  "web.settings.setupDevice.another": [
+    {
+      "type": 0,
+      "value": "दूसरा डिवाइस सेट अप करें"
+    }
+  ],
+  "web.settings.setupDevice.checkAgain": [
+    {
+      "type": 0,
+      "value": "पहले ही स्कैन कर लिया है? फिर से जाँचें"
+    }
+  ],
+  "web.settings.setupDevice.codeInstructions": [
+    {
+      "type": 0,
+      "value": "अपने फ़ोन या टैबलेट पर Silo ऐप से यह कोड स्कैन करें। इसे सिर्फ़ अपने डिवाइस से ही स्कैन करें।"
+    }
+  ],
+  "web.settings.setupDevice.codeTitle": [
+    {
+      "type": 0,
+      "value": "इसे अपने फ़ोन या टैबलेट से स्कैन करें"
+    }
+  ],
+  "web.settings.setupDevice.description": [
+    {
+      "type": 0,
+      "value": "कोई कोड दिखाएँ, फिर उसे अपने फ़ोन या टैबलेट पर Silo ऐप से स्कैन करें। इससे बिना पासवर्ड के आपके खाते से साइन इन हो जाता है।"
+    }
+  ],
+  "web.settings.setupDevice.keyReplaced": [
+    {
+      "type": 0,
+      "value": "उस डिवाइस के साइन इन करने के बाद आपकी खाता कुंजी बदल गई। नीचे से ऐसे सभी डिवाइस हटाएँ जो पहचान में नहीं आ रहे हैं, और अपने सर्वर के एडमिनिस्ट्रेटर से अपनी खाता कुंजी रीसेट करने का अनुरोध करें।"
+    }
+  ],
+  "web.settings.setupDevice.notYou": [
+    {
+      "type": 0,
+      "value": "यह आप नहीं हैं? इसे हटाएँ"
+    }
+  ],
+  "web.settings.setupDevice.removeFailed": [
+    {
+      "type": 0,
+      "value": "इसे हटाया नहीं जा सका। फिर से कोशिश करें।"
+    }
+  ],
+  "web.settings.setupDevice.removed": [
+    {
+      "type": 0,
+      "value": "डिवाइस "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " को हटा दिया गया और साइन आउट कर दिया गया।"
+    }
+  ],
+  "web.settings.setupDevice.removedLeftover": [
+    {
+      "type": 0,
+      "value": "साइन इन रहते समय डिवाइस "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " ने जो कुछ भी सेट अप किया, जैसे दूसरे डिवाइस या API कुंजियाँ, उसे हटाया नहीं गया है। "
+    },
+    {
+      "type": 8,
+      "value": "devices",
+      "children": [
+        {
+          "type": 0,
+          "value": "आपके डिवाइस"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " और "
+    },
+    {
+      "type": 8,
+      "value": "sessions",
+      "children": [
+        {
+          "type": 0,
+          "value": "साइन इन किए गए सेशन"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " देखें।"
+    }
+  ],
+  "web.settings.setupDevice.title": [
+    {
+      "type": 0,
+      "value": "फ़ोन या टैबलेट सेट अप करें"
+    }
+  ],
+  "web.settings.setupDevice.undoUnavailable": [
+    {
+      "type": 0,
+      "value": "इस सेटअप को अब यहाँ से पहले जैसा नहीं किया जा सकता। नीचे दी गई अपनी डिवाइस सूची से इस डिवाइस को हटाएँ। अगर यह पहचान में नहीं आ रहा है, तो अपने दूसरे डिवाइस जाँचें और अपने सर्वर के एडमिनिस्ट्रेटर से अपनी खाता कुंजी जाँचने का अनुरोध करें।"
+    }
+  ],
+  "web.settings.setupDevice.unknownDevice": [
+    {
+      "type": 0,
+      "value": "आपका फ़ोन या टैबलेट"
+    }
+  ],
+  "web.settings.setupDevice.usedBy": [
+    {
+      "type": 0,
+      "value": "इसे डिवाइस "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " ने इस्तेमाल किया।"
+    }
+  ],
+  "web.settings.setupDevice.usedTitle": [
+    {
+      "type": 0,
+      "value": "डिवाइस "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " सेट अप हो गया"
     }
   ],
   "web.settings.sidebar.backToApp": [

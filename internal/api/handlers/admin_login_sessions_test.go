@@ -19,23 +19,29 @@ type fakeAdminLoginSessionStore struct {
 	session   *models.AuthSession
 	revokeErr error
 	revokes   *int
+	// tied are the sessions a revocation of session reports it also ended,
+	// as for a phone a setup code signed in.
+	tied []string
 }
 
 func (fakeAdminLoginSessionStore) ListByUserPage(context.Context, int, *auth.SessionKey, int) ([]*models.AuthSession, error) {
 	return nil, nil
 }
 
-func (f fakeAdminLoginSessionStore) RevokeAsAdmin(_ context.Context, _, userID int, sessionID *string) (int, error) {
+func (f fakeAdminLoginSessionStore) RevokeAsAdminTied(_ context.Context, _, userID int, sessionID *string) (int, []string, error) {
 	if f.revokes != nil {
 		*f.revokes++
 	}
 	if f.revokeErr != nil {
-		return 0, f.revokeErr
+		return 0, nil, f.revokeErr
 	}
 	if sessionID != nil && (f.session == nil || f.session.ID != *sessionID || f.session.UserID != userID) {
-		return 0, auth.ErrSessionNotFound
+		return 0, nil, auth.ErrSessionNotFound
 	}
-	return 1, nil
+	if sessionID == nil {
+		return 1, nil, nil
+	}
+	return 1 + len(f.tied), f.tied, nil
 }
 
 type recordedDirectRevocation struct {
@@ -97,6 +103,7 @@ func TestRevokeAdminLoginSessionWithdrawsEntriesTheSessionIssued(t *testing.T) {
 		session   models.AuthSession
 		sessionID *string
 		revokeErr error
+		tied      []string
 		want      []recordedDirectRevocation
 		wantErr   bool
 	}{
@@ -106,12 +113,16 @@ func TestRevokeAdminLoginSessionWithdrawsEntriesTheSessionIssued(t *testing.T) {
 		{name: "unknown session", session: models.AuthSession{ID: sessionID, UserID: 42}, sessionID: new("00000000-0000-0000-0000-000000000002"), wantErr: true},
 		{name: "revocation fails", session: models.AuthSession{ID: sessionID, UserID: 42}, sessionID: new(sessionID), revokeErr: errors.New("connection reset"), wantErr: true},
 		{name: "every session of the account", session: models.AuthSession{ID: sessionID, UserID: 42}},
+		// A phone a setup code signed in ends with the TV it approved; the
+		// TV's entries go too.
+		{name: "a phone and its TV", session: models.AuthSession{ID: sessionID, UserID: 42}, sessionID: new(sessionID), tied: []string{"tv"},
+			want: []recordedDirectRevocation{{42, sessionID}, {42, "tv"}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			h, _ := newScopedKeyAdminHandler(models.RoleUser)
 			var revokes int
-			h.loginSessions = fakeAdminLoginSessionStore{session: &tt.session, revokeErr: tt.revokeErr, revokes: &revokes}
+			h.loginSessions = fakeAdminLoginSessionStore{session: &tt.session, revokeErr: tt.revokeErr, revokes: &revokes, tied: tt.tied}
 			revoker := &recordingDirectRevoker{}
 			h.DirectRevoker = revoker
 			var announced []int

@@ -4285,7 +4285,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "เล่นตอนถัดไป"
+      "value": "เล่นรายการถัดไป"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -144482,6 +144482,164 @@
     {
       "type": 0,
       "value": "เซสชันที่ลงชื่อเข้าใช้"
+    }
+  ],
+  "web.settings.setupDevice.action": [
+    {
+      "type": 0,
+      "value": "แสดงรหัสตั้งค่า"
+    }
+  ],
+  "web.settings.setupDevice.adminSignIn": [
+    {
+      "type": 0,
+      "value": "ใช้รหัสตั้งค่าลงชื่อเข้าใช้บัญชีของผู้ดูแลระบบไม่ได้ โปรดลงชื่อเข้าใช้แอป Silo ในโทรศัพท์หรือแท็บเล็ตแทน"
+    }
+  ],
+  "web.settings.setupDevice.another": [
+    {
+      "type": 0,
+      "value": "ตั้งค่าอุปกรณ์อื่น"
+    }
+  ],
+  "web.settings.setupDevice.checkAgain": [
+    {
+      "type": 0,
+      "value": "สแกนแล้วใช่ไหม ตรวจสอบอีกครั้ง"
+    }
+  ],
+  "web.settings.setupDevice.codeInstructions": [
+    {
+      "type": 0,
+      "value": "สแกนรหัสนี้ด้วยแอป Silo ในโทรศัพท์หรือแท็บเล็ตของคุณ สแกนด้วยอุปกรณ์ของคุณเองเท่านั้น"
+    }
+  ],
+  "web.settings.setupDevice.codeTitle": [
+    {
+      "type": 0,
+      "value": "สแกนรหัสนี้ด้วยโทรศัพท์หรือแท็บเล็ต"
+    }
+  ],
+  "web.settings.setupDevice.description": [
+    {
+      "type": 0,
+      "value": "แสดงรหัส แล้วสแกนด้วยแอป Silo ในโทรศัพท์หรือแท็บเล็ตของคุณ แอปจะลงชื่อเข้าใช้เป็นคุณโดยไม่ต้องใช้รหัสผ่าน"
+    }
+  ],
+  "web.settings.setupDevice.keyReplaced": [
+    {
+      "type": 0,
+      "value": "คีย์บัญชีเปลี่ยนไปหลังจากอุปกรณ์นั้นลงชื่อเข้าใช้ โปรดนำอุปกรณ์ที่คุณไม่รู้จักออกจากรายการด้านล่าง และขอให้ผู้ดูแลระบบของเซิร์ฟเวอร์รีเซ็ตคีย์บัญชีของคุณ"
+    }
+  ],
+  "web.settings.setupDevice.notYou": [
+    {
+      "type": 0,
+      "value": "ไม่ใช่คุณใช่ไหม นำอุปกรณ์ออก"
+    }
+  ],
+  "web.settings.setupDevice.removeFailed": [
+    {
+      "type": 0,
+      "value": "นำออกไม่ได้ โปรดลองอีกครั้ง"
+    }
+  ],
+  "web.settings.setupDevice.removed": [
+    {
+      "type": 0,
+      "value": "นำอุปกรณ์ "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " ออกและลงชื่อออกแล้ว"
+    }
+  ],
+  "web.settings.setupDevice.removedLeftover": [
+    {
+      "type": 0,
+      "value": "สิ่งที่อุปกรณ์ "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " ตั้งค่าไว้ขณะลงชื่อเข้าใช้ เช่น อุปกรณ์อื่นหรือคีย์ API ยังไม่ได้นำออก โปรดตรวจสอบ"
+    },
+    {
+      "type": 8,
+      "value": "devices",
+      "children": [
+        {
+          "type": 0,
+          "value": "อุปกรณ์"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " และ"
+    },
+    {
+      "type": 8,
+      "value": "sessions",
+      "children": [
+        {
+          "type": 0,
+          "value": "เซสชันที่ลงชื่อเข้าใช้"
+        }
+      ]
+    }
+  ],
+  "web.settings.setupDevice.title": [
+    {
+      "type": 0,
+      "value": "ตั้งค่าโทรศัพท์หรือแท็บเล็ต"
+    }
+  ],
+  "web.settings.setupDevice.undoUnavailable": [
+    {
+      "type": 0,
+      "value": "เลิกทำการตั้งค่านี้จากที่นี่ไม่ได้แล้ว โปรดนำอุปกรณ์ออกจากรายการอุปกรณ์ด้านล่าง หากคุณไม่รู้จักอุปกรณ์นี้ โปรดตรวจสอบอุปกรณ์อื่นของคุณ และขอให้ผู้ดูแลระบบของเซิร์ฟเวอร์ตรวจสอบคีย์บัญชีของคุณ"
+    }
+  ],
+  "web.settings.setupDevice.unknownDevice": [
+    {
+      "type": 0,
+      "value": "โทรศัพท์หรือแท็บเล็ตของคุณ"
+    }
+  ],
+  "web.settings.setupDevice.usedBy": [
+    {
+      "type": 0,
+      "value": "อุปกรณ์ "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " ใช้รหัสนี้แล้ว"
+    }
+  ],
+  "web.settings.setupDevice.usedTitle": [
+    {
+      "type": 0,
+      "value": "ตั้งค่าอุปกรณ์ "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " แล้ว"
     }
   ],
   "web.settings.sidebar.backToApp": [

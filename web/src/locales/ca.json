@@ -168773,6 +168773,168 @@
       "value": "Sessions iniciades"
     }
   ],
+  "web.settings.setupDevice.action": [
+    {
+      "type": 0,
+      "value": "Mostra un codi de configuració"
+    }
+  ],
+  "web.settings.setupDevice.adminSignIn": [
+    {
+      "type": 0,
+      "value": "Els codis de configuració no poden iniciar la sessió en un compte d’administrador. Inicia la sessió a l’aplicació Silo del telèfon o la tauleta."
+    }
+  ],
+  "web.settings.setupDevice.another": [
+    {
+      "type": 0,
+      "value": "Configura un altre dispositiu"
+    }
+  ],
+  "web.settings.setupDevice.checkAgain": [
+    {
+      "type": 0,
+      "value": "Ja l’has escanejat? Torna-ho a comprovar"
+    }
+  ],
+  "web.settings.setupDevice.codeInstructions": [
+    {
+      "type": 0,
+      "value": "Escaneja aquest codi amb l’aplicació Silo del telèfon o la tauleta. Escaneja’l només amb el teu propi dispositiu."
+    }
+  ],
+  "web.settings.setupDevice.codeTitle": [
+    {
+      "type": 0,
+      "value": "Escaneja’l amb el telèfon o la tauleta"
+    }
+  ],
+  "web.settings.setupDevice.description": [
+    {
+      "type": 0,
+      "value": "Mostra un codi i, després, escaneja’l amb l’aplicació Silo del telèfon o la tauleta. El codi hi inicia la sessió amb el teu compte, sense contrasenya."
+    }
+  ],
+  "web.settings.setupDevice.keyReplaced": [
+    {
+      "type": 0,
+      "value": "La clau del teu compte ha canviat després que aquell dispositiu hagués iniciat la sessió. Elimina més avall els dispositius que no reconeguis i demana a l’administrador del servidor que restableixi la clau del teu compte."
+    }
+  ],
+  "web.settings.setupDevice.notYou": [
+    {
+      "type": 0,
+      "value": "No has estat tu? Elimina’l"
+    }
+  ],
+  "web.settings.setupDevice.removeFailed": [
+    {
+      "type": 0,
+      "value": "No s’ha pogut eliminar. Torna-ho a provar."
+    }
+  ],
+  "web.settings.setupDevice.removed": [
+    {
+      "type": 0,
+      "value": "S’ha eliminat el dispositiu "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " i se n’ha tancat la sessió."
+    }
+  ],
+  "web.settings.setupDevice.removedLeftover": [
+    {
+      "type": 0,
+      "value": "No s’ha eliminat res del que el dispositiu "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " va configurar mentre tenia la sessió iniciada, com ara altres dispositius o claus d’API. Comprova "
+    },
+    {
+      "type": 8,
+      "value": "devices",
+      "children": [
+        {
+          "type": 0,
+          "value": "Els teus dispositius"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " i "
+    },
+    {
+      "type": 8,
+      "value": "sessions",
+      "children": [
+        {
+          "type": 0,
+          "value": "Sessions iniciades"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.title": [
+    {
+      "type": 0,
+      "value": "Configura un telèfon o una tauleta"
+    }
+  ],
+  "web.settings.setupDevice.undoUnavailable": [
+    {
+      "type": 0,
+      "value": "Aquesta configuració ja no es pot desfer aquí. Elimina el dispositiu de la llista de dispositius de més avall. Si no el reconeixes, revisa els altres dispositius i demana a l’administrador del servidor que revisi la clau del teu compte."
+    }
+  ],
+  "web.settings.setupDevice.unknownDevice": [
+    {
+      "type": 0,
+      "value": "El teu telèfon o tauleta"
+    }
+  ],
+  "web.settings.setupDevice.usedBy": [
+    {
+      "type": 0,
+      "value": "L’ha utilitzat el dispositiu "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.usedTitle": [
+    {
+      "type": 0,
+      "value": "El dispositiu "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " està configurat"
+    }
+  ],
   "web.settings.sidebar.backToApp": [
     {
       "type": 0,

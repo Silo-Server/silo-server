@@ -4318,7 +4318,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Пускане: следващ епизод"
+      "value": "Пускане на следващото"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -156149,6 +156149,168 @@
     {
       "type": 0,
       "value": "Сесии с вход"
+    }
+  ],
+  "web.settings.setupDevice.action": [
+    {
+      "type": 0,
+      "value": "Показване на код за настройка"
+    }
+  ],
+  "web.settings.setupDevice.adminSignIn": [
+    {
+      "type": 0,
+      "value": "С код за настройка не може да се влиза в акаунт на администратор. Вместо това влезте в приложението Silo на телефона или таблета си."
+    }
+  ],
+  "web.settings.setupDevice.another": [
+    {
+      "type": 0,
+      "value": "Настройване на друго устройство"
+    }
+  ],
+  "web.settings.setupDevice.checkAgain": [
+    {
+      "type": 0,
+      "value": "Вече го сканирахте? Нова проверка"
+    }
+  ],
+  "web.settings.setupDevice.codeInstructions": [
+    {
+      "type": 0,
+      "value": "Сканирайте този код с приложението Silo на телефона или таблета си. Сканирайте го само със собственото си устройство."
+    }
+  ],
+  "web.settings.setupDevice.codeTitle": [
+    {
+      "type": 0,
+      "value": "Сканирайте кода с телефона или таблета си"
+    }
+  ],
+  "web.settings.setupDevice.description": [
+    {
+      "type": 0,
+      "value": "Покажете код, след което го сканирайте с приложението Silo на телефона или таблета си. Устройството влиза във вашия акаунт без парола."
+    }
+  ],
+  "web.settings.setupDevice.keyReplaced": [
+    {
+      "type": 0,
+      "value": "Ключът на акаунта ви е променен, след като това устройство е влязло. Премахнете по-долу всички устройства, които не разпознавате, и помолете администратора на сървъра да нулира ключа на акаунта ви."
+    }
+  ],
+  "web.settings.setupDevice.notYou": [
+    {
+      "type": 0,
+      "value": "Не сте вие? Премахване"
+    }
+  ],
+  "web.settings.setupDevice.removeFailed": [
+    {
+      "type": 0,
+      "value": "Не можа да се премахне. Опитайте отново."
+    }
+  ],
+  "web.settings.setupDevice.removed": [
+    {
+      "type": 0,
+      "value": "Устройството "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " е премахнато и е излязло от акаунта."
+    }
+  ],
+  "web.settings.setupDevice.removedLeftover": [
+    {
+      "type": 0,
+      "value": "Всичко, което устройството "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " е настроило, докато е било влязло, например други устройства или API ключове, не е премахнато. Проверете "
+    },
+    {
+      "type": 8,
+      "value": "devices",
+      "children": [
+        {
+          "type": 0,
+          "value": "Вашите устройства"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " и "
+    },
+    {
+      "type": 8,
+      "value": "sessions",
+      "children": [
+        {
+          "type": 0,
+          "value": "Активни сесии"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.title": [
+    {
+      "type": 0,
+      "value": "Настройване на телефон или таблет"
+    }
+  ],
+  "web.settings.setupDevice.undoUnavailable": [
+    {
+      "type": 0,
+      "value": "Тази настройка вече не може да бъде отменена оттук. Премахнете устройството от списъка с устройства по-долу. Ако не го разпознавате, проверете другите си устройства и помолете администратора на сървъра да провери ключа на акаунта ви."
+    }
+  ],
+  "web.settings.setupDevice.unknownDevice": [
+    {
+      "type": 0,
+      "value": "Вашият телефон или таблет"
+    }
+  ],
+  "web.settings.setupDevice.usedBy": [
+    {
+      "type": 0,
+      "value": "Кодът е използван от устройството "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.usedTitle": [
+    {
+      "type": 0,
+      "value": "Устройството "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " е настроено"
     }
   ],
   "web.settings.sidebar.backToApp": [

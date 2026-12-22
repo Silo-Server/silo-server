@@ -4318,7 +4318,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Spill av neste episode"
+      "value": "Spill av neste"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -155575,6 +155575,160 @@
     {
       "type": 0,
       "value": "Påloggede økter"
+    }
+  ],
+  "web.settings.setupDevice.action": [
+    {
+      "type": 0,
+      "value": "Vis en oppsettskode"
+    }
+  ],
+  "web.settings.setupDevice.adminSignIn": [
+    {
+      "type": 0,
+      "value": "Oppsettskoder kan ikke logge på en administratorkonto. Logg på i Silo-appen på telefonen eller nettbrettet ditt i stedet."
+    }
+  ],
+  "web.settings.setupDevice.another": [
+    {
+      "type": 0,
+      "value": "Sett opp en enhet til"
+    }
+  ],
+  "web.settings.setupDevice.checkAgain": [
+    {
+      "type": 0,
+      "value": "Allerede skannet? Sjekk igjen"
+    }
+  ],
+  "web.settings.setupDevice.codeInstructions": [
+    {
+      "type": 0,
+      "value": "Skann denne koden med Silo-appen på telefonen eller nettbrettet ditt. Skann den bare med din egen enhet."
+    }
+  ],
+  "web.settings.setupDevice.codeTitle": [
+    {
+      "type": 0,
+      "value": "Skann denne med telefonen eller nettbrettet ditt"
+    }
+  ],
+  "web.settings.setupDevice.description": [
+    {
+      "type": 0,
+      "value": "Vis en kode, og skann den deretter med Silo-appen på telefonen eller nettbrettet ditt. Den logger på som deg, uten passord."
+    }
+  ],
+  "web.settings.setupDevice.keyReplaced": [
+    {
+      "type": 0,
+      "value": "Kontonøkkelen din ble endret etter at den enheten logget på. Fjern eventuelle enheter du ikke kjenner igjen nedenfor, og be administratoren av serveren om å tilbakestille kontonøkkelen din."
+    }
+  ],
+  "web.settings.setupDevice.notYou": [
+    {
+      "type": 0,
+      "value": "Ikke deg? Fjern den"
+    }
+  ],
+  "web.settings.setupDevice.removeFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke fjerne den. Prøv igjen."
+    }
+  ],
+  "web.settings.setupDevice.removed": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " ble fjernet og logget ut."
+    }
+  ],
+  "web.settings.setupDevice.removedLeftover": [
+    {
+      "type": 0,
+      "value": "Alt som "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " satte opp mens den var pålogget, for eksempel andre enheter eller API-nøkler, ble ikke fjernet. Sjekk "
+    },
+    {
+      "type": 8,
+      "value": "devices",
+      "children": [
+        {
+          "type": 0,
+          "value": "Dine enheter"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " og "
+    },
+    {
+      "type": 8,
+      "value": "sessions",
+      "children": [
+        {
+          "type": 0,
+          "value": "Påloggede økter"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.title": [
+    {
+      "type": 0,
+      "value": "Sett opp en telefon eller et nettbrett"
+    }
+  ],
+  "web.settings.setupDevice.undoUnavailable": [
+    {
+      "type": 0,
+      "value": "Dette oppsettet kan ikke lenger angres her. Fjern enheten fra enhetslisten nedenfor. Hvis du ikke kjenner den igjen, sjekk de andre enhetene dine og be administratoren av serveren om å kontrollere kontonøkkelen din."
+    }
+  ],
+  "web.settings.setupDevice.unknownDevice": [
+    {
+      "type": 0,
+      "value": "Din telefon eller ditt nettbrett"
+    }
+  ],
+  "web.settings.setupDevice.usedBy": [
+    {
+      "type": 0,
+      "value": "Brukt av "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.usedTitle": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " er satt opp"
     }
   ],
   "web.settings.sidebar.backToApp": [

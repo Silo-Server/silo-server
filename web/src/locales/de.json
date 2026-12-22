@@ -4330,7 +4330,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Nächste Folge abspielen"
+      "value": "Nächstes abspielen"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -155038,6 +155038,160 @@
     {
       "type": 0,
       "value": "Angemeldete Sitzungen"
+    }
+  ],
+  "web.settings.setupDevice.action": [
+    {
+      "type": 0,
+      "value": "Einrichtungscode anzeigen"
+    }
+  ],
+  "web.settings.setupDevice.adminSignIn": [
+    {
+      "type": 0,
+      "value": "Mit Einrichtungscodes kann kein Administratorkonto angemeldet werden. Melde dich stattdessen in der Silo-App auf deinem Smartphone oder Tablet an."
+    }
+  ],
+  "web.settings.setupDevice.another": [
+    {
+      "type": 0,
+      "value": "Weiteres Gerät einrichten"
+    }
+  ],
+  "web.settings.setupDevice.checkAgain": [
+    {
+      "type": 0,
+      "value": "Schon gescannt? Erneut prüfen"
+    }
+  ],
+  "web.settings.setupDevice.codeInstructions": [
+    {
+      "type": 0,
+      "value": "Scanne diesen Code mit der Silo-App auf deinem Smartphone oder Tablet. Scanne ihn nur mit deinem eigenen Gerät."
+    }
+  ],
+  "web.settings.setupDevice.codeTitle": [
+    {
+      "type": 0,
+      "value": "Scanne das mit deinem Smartphone oder Tablet"
+    }
+  ],
+  "web.settings.setupDevice.description": [
+    {
+      "type": 0,
+      "value": "Zeige einen Code an und scanne ihn dann mit der Silo-App auf deinem Smartphone oder Tablet. Die App wird ohne Passwort mit deinem Konto angemeldet."
+    }
+  ],
+  "web.settings.setupDevice.keyReplaced": [
+    {
+      "type": 0,
+      "value": "Dein Kontoschlüssel wurde geändert, nachdem sich dieses Gerät angemeldet hat. Entferne unten alle Geräte, die du nicht kennst, und bitte die Administration deines Servers, deinen Kontoschlüssel zurückzusetzen."
+    }
+  ],
+  "web.settings.setupDevice.notYou": [
+    {
+      "type": 0,
+      "value": "Nicht du? Entfernen"
+    }
+  ],
+  "web.settings.setupDevice.removeFailed": [
+    {
+      "type": 0,
+      "value": "Konnte nicht entfernt werden. Versuche es erneut."
+    }
+  ],
+  "web.settings.setupDevice.removed": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " wurde entfernt und abgemeldet."
+    }
+  ],
+  "web.settings.setupDevice.removedLeftover": [
+    {
+      "type": 0,
+      "value": "Alles, was "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " im angemeldeten Zustand eingerichtet hat, etwa andere Geräte oder API-Schlüssel, wurde nicht entfernt. Prüfe "
+    },
+    {
+      "type": 8,
+      "value": "devices",
+      "children": [
+        {
+          "type": 0,
+          "value": "Deine Geräte"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " und "
+    },
+    {
+      "type": 8,
+      "value": "sessions",
+      "children": [
+        {
+          "type": 0,
+          "value": "Angemeldete Sitzungen"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.title": [
+    {
+      "type": 0,
+      "value": "Smartphone oder Tablet einrichten"
+    }
+  ],
+  "web.settings.setupDevice.undoUnavailable": [
+    {
+      "type": 0,
+      "value": "Diese Einrichtung kann hier nicht mehr rückgängig gemacht werden. Entferne das Gerät unten aus deiner Geräteliste. Wenn du es nicht kennst, prüfe deine anderen Geräte und bitte die Administration deines Servers, deinen Kontoschlüssel zu prüfen."
+    }
+  ],
+  "web.settings.setupDevice.unknownDevice": [
+    {
+      "type": 0,
+      "value": "Dein Smartphone oder Tablet"
+    }
+  ],
+  "web.settings.setupDevice.usedBy": [
+    {
+      "type": 0,
+      "value": "Verwendet von "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.usedTitle": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " ist eingerichtet"
     }
   ],
   "web.settings.sidebar.backToApp": [

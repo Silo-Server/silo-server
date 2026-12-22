@@ -4338,7 +4338,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Sıradaki bölümü oynat"
+      "value": "Sıradakini oynat"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -153845,6 +153845,156 @@
     {
       "type": 0,
       "value": "Açık oturumlar"
+    }
+  ],
+  "web.settings.setupDevice.action": [
+    {
+      "type": 0,
+      "value": "Kurulum kodu göster"
+    }
+  ],
+  "web.settings.setupDevice.adminSignIn": [
+    {
+      "type": 0,
+      "value": "Kurulum kodlarıyla bir yönetici hesabında oturum açılamaz. Bunun yerine telefonunuzdaki veya tabletinizdeki Silo uygulamasında oturum açın."
+    }
+  ],
+  "web.settings.setupDevice.another": [
+    {
+      "type": 0,
+      "value": "Başka bir cihaz kur"
+    }
+  ],
+  "web.settings.setupDevice.checkAgain": [
+    {
+      "type": 0,
+      "value": "Zaten taradınız mı? Tekrar kontrol et"
+    }
+  ],
+  "web.settings.setupDevice.codeInstructions": [
+    {
+      "type": 0,
+      "value": "Bu kodu telefonunuzdaki veya tabletinizdeki Silo uygulamasıyla tarayın. Kodu yalnızca kendi cihazınızla tarayın."
+    }
+  ],
+  "web.settings.setupDevice.codeTitle": [
+    {
+      "type": 0,
+      "value": "Bunu telefonunuz veya tabletinizle tarayın"
+    }
+  ],
+  "web.settings.setupDevice.description": [
+    {
+      "type": 0,
+      "value": "Bir kod gösterin, ardından kodu telefonunuzdaki veya tabletinizdeki Silo uygulamasıyla tarayın. Uygulama, parola gerekmeden sizin hesabınızla oturum açar."
+    }
+  ],
+  "web.settings.setupDevice.keyReplaced": [
+    {
+      "type": 0,
+      "value": "Hesap anahtarınız, o cihaz oturum açtıktan sonra değişti. Tanımadığınız cihazları aşağıdan kaldırın ve sunucunuzun yöneticisinden hesap anahtarınızı sıfırlamasını isteyin."
+    }
+  ],
+  "web.settings.setupDevice.notYou": [
+    {
+      "type": 0,
+      "value": "Siz değil misiniz? Kaldır"
+    }
+  ],
+  "web.settings.setupDevice.removeFailed": [
+    {
+      "type": 0,
+      "value": "Kaldırılamadı. Tekrar deneyin."
+    }
+  ],
+  "web.settings.setupDevice.removed": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " kaldırıldı ve oturumu kapatıldı."
+    }
+  ],
+  "web.settings.setupDevice.removedLeftover": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " cihazının oturum açıkken kurduğu diğer cihazlar veya API anahtarları gibi şeyler kaldırılmadı. "
+    },
+    {
+      "type": 8,
+      "value": "devices",
+      "children": [
+        {
+          "type": 0,
+          "value": "Cihazlarınız"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " ve "
+    },
+    {
+      "type": 8,
+      "value": "sessions",
+      "children": [
+        {
+          "type": 0,
+          "value": "Açık oturumlar"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " listelerini kontrol edin."
+    }
+  ],
+  "web.settings.setupDevice.title": [
+    {
+      "type": 0,
+      "value": "Telefon veya tablet kur"
+    }
+  ],
+  "web.settings.setupDevice.undoUnavailable": [
+    {
+      "type": 0,
+      "value": "Bu kurulum artık buradan geri alınamaz. Cihazı aşağıdaki cihaz listenizden kaldırın. Cihazı tanımıyorsanız diğer cihazlarınızı kontrol edin ve sunucunuzun yöneticisinden hesap anahtarınızı kontrol etmesini isteyin."
+    }
+  ],
+  "web.settings.setupDevice.unknownDevice": [
+    {
+      "type": 0,
+      "value": "Telefonunuz veya tabletiniz"
+    }
+  ],
+  "web.settings.setupDevice.usedBy": [
+    {
+      "type": 0,
+      "value": "Kullanan cihaz: "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.usedTitle": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " kuruldu"
     }
   ],
   "web.settings.sidebar.backToApp": [

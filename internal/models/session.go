@@ -25,6 +25,12 @@ const (
 	// approved it. It may never create lasting access to the account
 	// (auth.SessionOrigin.Allows), with demo mode on or off.
 	SessionOpenedDemo = "demo"
+	// SessionOpenedSetupCode is a session a Silo app opened by trading a
+	// setup code (an app code issued with purpose setup) without app keys.
+	// The code may have traveled in a link, so the session may never create
+	// access that outlives it (auth.SessionOrigin.Allows), and "Not you?
+	// Remove it" on the panel that showed the code ends it.
+	SessionOpenedSetupCode = "setup_code"
 )
 
 // AuthSession represents a row in the auth_sessions table.

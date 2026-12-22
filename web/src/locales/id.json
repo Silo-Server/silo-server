@@ -4285,7 +4285,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Putar episode berikutnya"
+      "value": "Putar berikutnya"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -142894,6 +142894,160 @@
     {
       "type": 0,
       "value": "Sesi masuk"
+    }
+  ],
+  "web.settings.setupDevice.action": [
+    {
+      "type": 0,
+      "value": "Tampilkan kode penyiapan"
+    }
+  ],
+  "web.settings.setupDevice.adminSignIn": [
+    {
+      "type": 0,
+      "value": "Kode penyiapan tidak dapat digunakan untuk masuk ke akun administrator. Sebagai gantinya, masuk ke aplikasi Silo di ponsel atau tablet Anda."
+    }
+  ],
+  "web.settings.setupDevice.another": [
+    {
+      "type": 0,
+      "value": "Siapkan perangkat lain"
+    }
+  ],
+  "web.settings.setupDevice.checkAgain": [
+    {
+      "type": 0,
+      "value": "Sudah memindainya? Periksa lagi"
+    }
+  ],
+  "web.settings.setupDevice.codeInstructions": [
+    {
+      "type": 0,
+      "value": "Pindai kode ini dengan aplikasi Silo di ponsel atau tablet Anda. Pindai hanya dengan perangkat Anda sendiri."
+    }
+  ],
+  "web.settings.setupDevice.codeTitle": [
+    {
+      "type": 0,
+      "value": "Pindai ini dengan ponsel atau tablet Anda"
+    }
+  ],
+  "web.settings.setupDevice.description": [
+    {
+      "type": 0,
+      "value": "Tampilkan kode, lalu pindai dengan aplikasi Silo di ponsel atau tablet Anda. Aplikasi akan masuk sebagai Anda, tanpa kata sandi."
+    }
+  ],
+  "web.settings.setupDevice.keyReplaced": [
+    {
+      "type": 0,
+      "value": "Kunci akun Anda berubah setelah perangkat itu masuk. Hapus perangkat yang tidak Anda kenali di bawah, dan minta administrator server Anda untuk mengatur ulang kunci akun Anda."
+    }
+  ],
+  "web.settings.setupDevice.notYou": [
+    {
+      "type": 0,
+      "value": "Bukan Anda? Hapus"
+    }
+  ],
+  "web.settings.setupDevice.removeFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat menghapusnya. Coba lagi."
+    }
+  ],
+  "web.settings.setupDevice.removed": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " dihapus dan telah dikeluarkan dari akun."
+    }
+  ],
+  "web.settings.setupDevice.removedLeftover": [
+    {
+      "type": 0,
+      "value": "Apa pun yang disiapkan oleh "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " selama masih masuk, seperti perangkat lain atau kunci API, tidak dihapus. Periksa "
+    },
+    {
+      "type": 8,
+      "value": "devices",
+      "children": [
+        {
+          "type": 0,
+          "value": "Perangkat Anda"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " dan "
+    },
+    {
+      "type": 8,
+      "value": "sessions",
+      "children": [
+        {
+          "type": 0,
+          "value": "Sesi masuk"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.title": [
+    {
+      "type": 0,
+      "value": "Siapkan ponsel atau tablet"
+    }
+  ],
+  "web.settings.setupDevice.undoUnavailable": [
+    {
+      "type": 0,
+      "value": "Penyiapan ini tidak dapat dibatalkan lagi di sini. Hapus perangkat itu dari daftar perangkat Anda di bawah. Jika Anda tidak mengenalinya, periksa perangkat Anda yang lain dan minta administrator server Anda untuk memeriksa kunci akun Anda."
+    }
+  ],
+  "web.settings.setupDevice.unknownDevice": [
+    {
+      "type": 0,
+      "value": "Ponsel atau tablet Anda"
+    }
+  ],
+  "web.settings.setupDevice.usedBy": [
+    {
+      "type": 0,
+      "value": "Digunakan oleh "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.usedTitle": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " sudah disiapkan"
     }
   ],
   "web.settings.sidebar.backToApp": [

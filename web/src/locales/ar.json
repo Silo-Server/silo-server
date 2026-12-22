@@ -4432,7 +4432,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "تشغيل الحلقة التالية"
+      "value": "تشغيل التالي"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -203170,6 +203170,164 @@
     {
       "type": 0,
       "value": "الجلسات المسجّلة الدخول"
+    }
+  ],
+  "web.settings.setupDevice.action": [
+    {
+      "type": 0,
+      "value": "عرض رمز إعداد"
+    }
+  ],
+  "web.settings.setupDevice.adminSignIn": [
+    {
+      "type": 0,
+      "value": "لا يمكن استخدام رموز الإعداد لتسجيل الدخول إلى حساب مسؤول. سجّل الدخول إلى تطبيق Silo على هاتفك أو جهازك اللوحي بدلًا من ذلك."
+    }
+  ],
+  "web.settings.setupDevice.another": [
+    {
+      "type": 0,
+      "value": "إعداد جهاز آخر"
+    }
+  ],
+  "web.settings.setupDevice.checkAgain": [
+    {
+      "type": 0,
+      "value": "هل مسحته ضوئيًا بالفعل؟ التحقق مرة أخرى"
+    }
+  ],
+  "web.settings.setupDevice.codeInstructions": [
+    {
+      "type": 0,
+      "value": "امسح هذا الرمز ضوئيًا باستخدام تطبيق Silo على هاتفك أو جهازك اللوحي. لا تمسحه إلا بجهازك أنت."
+    }
+  ],
+  "web.settings.setupDevice.codeTitle": [
+    {
+      "type": 0,
+      "value": "امسح هذا الرمز بهاتفك أو جهازك اللوحي"
+    }
+  ],
+  "web.settings.setupDevice.description": [
+    {
+      "type": 0,
+      "value": "اعرض رمزًا، ثم امسحه ضوئيًا باستخدام تطبيق Silo على هاتفك أو جهازك اللوحي. سيتم تسجيل الدخول باسمك دون كلمة مرور."
+    }
+  ],
+  "web.settings.setupDevice.keyReplaced": [
+    {
+      "type": 0,
+      "value": "تغيّر مفتاح حسابك بعد تسجيل الدخول على ذلك الجهاز. أزِل أدناه أي أجهزة لا تتعرّف عليها، واطلب من مسؤول الخادم إعادة تعيين مفتاح حسابك."
+    }
+  ],
+  "web.settings.setupDevice.notYou": [
+    {
+      "type": 0,
+      "value": "لست أنت؟ إزالة الجهاز"
+    }
+  ],
+  "web.settings.setupDevice.removeFailed": [
+    {
+      "type": 0,
+      "value": "تعذّرت الإزالة. حاول مرة أخرى."
+    }
+  ],
+  "web.settings.setupDevice.removed": [
+    {
+      "type": 0,
+      "value": "تمت إزالة "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " وتسجيل خروجه."
+    }
+  ],
+  "web.settings.setupDevice.removedLeftover": [
+    {
+      "type": 0,
+      "value": "لم تتم إزالة أي شيء أعدّه "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " أثناء تسجيل الدخول عليه، مثل الأجهزة الأخرى أو مفاتيح API. تحقّق من "
+    },
+    {
+      "type": 8,
+      "value": "devices",
+      "children": [
+        {
+          "type": 0,
+          "value": "أجهزتك"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " و"
+    },
+    {
+      "type": 8,
+      "value": "sessions",
+      "children": [
+        {
+          "type": 0,
+          "value": "جلسات تسجيل الدخول"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.title": [
+    {
+      "type": 0,
+      "value": "إعداد هاتف أو جهاز لوحي"
+    }
+  ],
+  "web.settings.setupDevice.undoUnavailable": [
+    {
+      "type": 0,
+      "value": "لم يعد من الممكن التراجع عن هذا الإعداد من هنا. أزِل الجهاز من قائمة أجهزتك أدناه. إذا لم تتعرّف عليه، فتحقّق من أجهزتك الأخرى واطلب من مسؤول الخادم التحقق من مفتاح حسابك."
+    }
+  ],
+  "web.settings.setupDevice.unknownDevice": [
+    {
+      "type": 0,
+      "value": "هاتفك أو جهازك اللوحي"
+    }
+  ],
+  "web.settings.setupDevice.usedBy": [
+    {
+      "type": 0,
+      "value": "استخدمه "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.usedTitle": [
+    {
+      "type": 0,
+      "value": "تم إعداد "
+    },
+    {
+      "type": 1,
+      "value": "device"
     }
   ],
   "web.settings.sidebar.backToApp": [

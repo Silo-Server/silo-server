@@ -144358,6 +144358,156 @@
       "value": "登入中的工作階段"
     }
   ],
+  "web.settings.setupDevice.action": [
+    {
+      "type": 0,
+      "value": "顯示設定碼"
+    }
+  ],
+  "web.settings.setupDevice.adminSignIn": [
+    {
+      "type": 0,
+      "value": "設定碼無法登入管理員帳號。請改為在手機或平板電腦上的 Silo App 中登入。"
+    }
+  ],
+  "web.settings.setupDevice.another": [
+    {
+      "type": 0,
+      "value": "設定另一部裝置"
+    }
+  ],
+  "web.settings.setupDevice.checkAgain": [
+    {
+      "type": 0,
+      "value": "已經掃描了嗎？再檢查一次"
+    }
+  ],
+  "web.settings.setupDevice.codeInstructions": [
+    {
+      "type": 0,
+      "value": "請使用手機或平板電腦上的 Silo App 掃描此設定碼。只能用你自己的裝置掃描。"
+    }
+  ],
+  "web.settings.setupDevice.codeTitle": [
+    {
+      "type": 0,
+      "value": "使用你的手機或平板電腦掃描此設定碼"
+    }
+  ],
+  "web.settings.setupDevice.description": [
+    {
+      "type": 0,
+      "value": "顯示設定碼，然後使用手機或平板電腦上的 Silo App 掃描。該裝置會以你的身分登入，不需要密碼。"
+    }
+  ],
+  "web.settings.setupDevice.keyReplaced": [
+    {
+      "type": 0,
+      "value": "該裝置登入後，你的帳號金鑰已變更。請在下方移除任何你不認得的裝置，並請伺服器管理員重設你的帳號金鑰。"
+    }
+  ],
+  "web.settings.setupDevice.notYou": [
+    {
+      "type": 0,
+      "value": "不是你嗎？移除裝置"
+    }
+  ],
+  "web.settings.setupDevice.removeFailed": [
+    {
+      "type": 0,
+      "value": "無法移除。請再試一次。"
+    }
+  ],
+  "web.settings.setupDevice.removed": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " 已移除並登出。"
+    }
+  ],
+  "web.settings.setupDevice.removedLeftover": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " 在登入期間設定的任何項目（例如其他裝置或 API 金鑰）都未被移除。請檢查"
+    },
+    {
+      "type": 8,
+      "value": "devices",
+      "children": [
+        {
+          "type": 0,
+          "value": "你的裝置"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "和"
+    },
+    {
+      "type": 8,
+      "value": "sessions",
+      "children": [
+        {
+          "type": 0,
+          "value": "已登入的工作階段"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "web.settings.setupDevice.title": [
+    {
+      "type": 0,
+      "value": "設定手機或平板電腦"
+    }
+  ],
+  "web.settings.setupDevice.undoUnavailable": [
+    {
+      "type": 0,
+      "value": "這項設定已無法在此復原。請從下方的裝置清單中移除該裝置。如果你不認得該裝置，請檢查你的其他裝置，並請伺服器管理員檢查你的帳號金鑰。"
+    }
+  ],
+  "web.settings.setupDevice.unknownDevice": [
+    {
+      "type": 0,
+      "value": "你的手機或平板電腦"
+    }
+  ],
+  "web.settings.setupDevice.usedBy": [
+    {
+      "type": 0,
+      "value": "已由 "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " 使用。"
+    }
+  ],
+  "web.settings.setupDevice.usedTitle": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " 已設定完成"
+    }
+  ],
   "web.settings.sidebar.backToApp": [
     {
       "type": 0,

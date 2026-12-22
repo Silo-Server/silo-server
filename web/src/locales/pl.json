@@ -4384,7 +4384,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Odtwórz następne odcinki"
+      "value": "Odtwórz następną pozycję"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -182191,6 +182191,164 @@
     {
       "type": 0,
       "value": "Zalogowane sesje"
+    }
+  ],
+  "web.settings.setupDevice.action": [
+    {
+      "type": 0,
+      "value": "Pokaż kod konfiguracji"
+    }
+  ],
+  "web.settings.setupDevice.adminSignIn": [
+    {
+      "type": 0,
+      "value": "Kody konfiguracji nie mogą logować na konto administratora. Zamiast tego zaloguj się w aplikacji Silo na telefonie lub tablecie."
+    }
+  ],
+  "web.settings.setupDevice.another": [
+    {
+      "type": 0,
+      "value": "Skonfiguruj kolejne urządzenie"
+    }
+  ],
+  "web.settings.setupDevice.checkAgain": [
+    {
+      "type": 0,
+      "value": "Kod już zeskanowany? Sprawdź ponownie"
+    }
+  ],
+  "web.settings.setupDevice.codeInstructions": [
+    {
+      "type": 0,
+      "value": "Zeskanuj ten kod w aplikacji Silo na telefonie lub tablecie. Skanuj go tylko własnym urządzeniem."
+    }
+  ],
+  "web.settings.setupDevice.codeTitle": [
+    {
+      "type": 0,
+      "value": "Zeskanuj to telefonem lub tabletem"
+    }
+  ],
+  "web.settings.setupDevice.description": [
+    {
+      "type": 0,
+      "value": "Pokaż kod, a potem zeskanuj go w aplikacji Silo na telefonie lub tablecie. Aplikacja zaloguje się na twoje konto bez hasła."
+    }
+  ],
+  "web.settings.setupDevice.keyReplaced": [
+    {
+      "type": 0,
+      "value": "Klucz twojego konta zmienił się po zalogowaniu tego urządzenia. Usuń poniżej urządzenia, których nie rozpoznajesz, i poproś administratora serwera o zresetowanie klucza twojego konta."
+    }
+  ],
+  "web.settings.setupDevice.notYou": [
+    {
+      "type": 0,
+      "value": "To nie ty? Usuń je"
+    }
+  ],
+  "web.settings.setupDevice.removeFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się usunąć urządzenia. Spróbuj ponownie."
+    }
+  ],
+  "web.settings.setupDevice.removed": [
+    {
+      "type": 0,
+      "value": "Usunięto i wylogowano urządzenie "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.removedLeftover": [
+    {
+      "type": 0,
+      "value": "Wszystko, co urządzenie "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " skonfigurowało po zalogowaniu, np. inne urządzenia lub klucze API, nie zostało usunięte. Sprawdź sekcje "
+    },
+    {
+      "type": 8,
+      "value": "devices",
+      "children": [
+        {
+          "type": 0,
+          "value": "Twoje urządzenia"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " i "
+    },
+    {
+      "type": 8,
+      "value": "sessions",
+      "children": [
+        {
+          "type": 0,
+          "value": "Zalogowane sesje"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.title": [
+    {
+      "type": 0,
+      "value": "Skonfiguruj telefon lub tablet"
+    }
+  ],
+  "web.settings.setupDevice.undoUnavailable": [
+    {
+      "type": 0,
+      "value": "Tej konfiguracji nie można już tutaj cofnąć. Usuń urządzenie z listy urządzeń poniżej. Jeśli go nie rozpoznajesz, sprawdź pozostałe urządzenia i poproś administratora serwera o sprawdzenie klucza twojego konta."
+    }
+  ],
+  "web.settings.setupDevice.unknownDevice": [
+    {
+      "type": 0,
+      "value": "Twój telefon lub tablet"
+    }
+  ],
+  "web.settings.setupDevice.usedBy": [
+    {
+      "type": 0,
+      "value": "Użyto na urządzeniu "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.usedTitle": [
+    {
+      "type": 0,
+      "value": "Skonfigurowano urządzenie "
+    },
+    {
+      "type": 1,
+      "value": "device"
     }
   ],
   "web.settings.sidebar.backToApp": [

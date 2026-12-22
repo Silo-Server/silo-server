@@ -4384,7 +4384,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Prehrať ďalšiu epizódu"
+      "value": "Prehrať ďalšie"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -182267,6 +182267,168 @@
     {
       "type": 0,
       "value": "Prihlásené relácie"
+    }
+  ],
+  "web.settings.setupDevice.action": [
+    {
+      "type": 0,
+      "value": "Zobraziť kód nastavenia"
+    }
+  ],
+  "web.settings.setupDevice.adminSignIn": [
+    {
+      "type": 0,
+      "value": "Kódom nastavenia sa nedá prihlásiť do účtu správcu. Namiesto toho sa prihláste v aplikácii Silo na telefóne alebo tablete."
+    }
+  ],
+  "web.settings.setupDevice.another": [
+    {
+      "type": 0,
+      "value": "Nastaviť ďalšie zariadenie"
+    }
+  ],
+  "web.settings.setupDevice.checkAgain": [
+    {
+      "type": 0,
+      "value": "Už ste ho naskenovali? Skontrolovať znova"
+    }
+  ],
+  "web.settings.setupDevice.codeInstructions": [
+    {
+      "type": 0,
+      "value": "Naskenujte tento kód aplikáciou Silo na telefóne alebo tablete. Skenujte ho iba vlastným zariadením."
+    }
+  ],
+  "web.settings.setupDevice.codeTitle": [
+    {
+      "type": 0,
+      "value": "Naskenujte tento kód telefónom alebo tabletom"
+    }
+  ],
+  "web.settings.setupDevice.description": [
+    {
+      "type": 0,
+      "value": "Zobrazte kód a potom ho naskenujte aplikáciou Silo na telefóne alebo tablete. Zariadenie sa prihlási do vášho účtu bez hesla."
+    }
+  ],
+  "web.settings.setupDevice.keyReplaced": [
+    {
+      "type": 0,
+      "value": "Kľúč vášho účtu sa zmenil po tom, ako sa toto zariadenie prihlásilo. Nižšie odstráňte všetky zariadenia, ktoré nepoznáte, a požiadajte správcu servera o resetovanie kľúča vášho účtu."
+    }
+  ],
+  "web.settings.setupDevice.notYou": [
+    {
+      "type": 0,
+      "value": "Nie ste to vy? Odstrániť"
+    }
+  ],
+  "web.settings.setupDevice.removeFailed": [
+    {
+      "type": 0,
+      "value": "Zariadenie sa nepodarilo odstrániť. Skúste to znova."
+    }
+  ],
+  "web.settings.setupDevice.removed": [
+    {
+      "type": 0,
+      "value": "Zariadenie "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " bolo odstránené a odhlásené."
+    }
+  ],
+  "web.settings.setupDevice.removedLeftover": [
+    {
+      "type": 0,
+      "value": "Čokoľvek, čo zariadenie "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " nastavilo počas prihlásenia, napríklad iné zariadenia alebo kľúče API, sa neodstránilo. Skontrolujte "
+    },
+    {
+      "type": 8,
+      "value": "devices",
+      "children": [
+        {
+          "type": 0,
+          "value": "Vaše zariadenia"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " a "
+    },
+    {
+      "type": 8,
+      "value": "sessions",
+      "children": [
+        {
+          "type": 0,
+          "value": "Prihlásené relácie"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.title": [
+    {
+      "type": 0,
+      "value": "Nastavenie telefónu alebo tabletu"
+    }
+  ],
+  "web.settings.setupDevice.undoUnavailable": [
+    {
+      "type": 0,
+      "value": "Toto nastavenie sa tu už nedá vrátiť späť. Odstráňte zariadenie zo zoznamu zariadení nižšie. Ak ho nepoznáte, skontrolujte svoje ďalšie zariadenia a požiadajte správcu servera, aby skontroloval kľúč vášho účtu."
+    }
+  ],
+  "web.settings.setupDevice.unknownDevice": [
+    {
+      "type": 0,
+      "value": "Váš telefón alebo tablet"
+    }
+  ],
+  "web.settings.setupDevice.usedBy": [
+    {
+      "type": 0,
+      "value": "Kód použilo zariadenie "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.usedTitle": [
+    {
+      "type": 0,
+      "value": "Zariadenie "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " je nastavené"
     }
   ],
   "web.settings.sidebar.backToApp": [

@@ -747,9 +747,9 @@ const oauthIssuerParameter = "iss"
 // overlay networks such as Tailscale use.
 var cgnatRange = &net.IPNet{IP: net.IPv4(100, 64, 0, 0).To4(), Mask: net.CIDRMask(10, 32)}
 
-// localNameSuffixes are DNS suffixes reserved or conventionally used for
+// LocalNameSuffixes are DNS suffixes reserved or conventionally used for
 // names that resolve only inside a local network.
-var localNameSuffixes = []string{".local", ".lan", ".localdomain", ".home.arpa", ".internal"}
+var LocalNameSuffixes = []string{".local", ".lan", ".localdomain", ".home.arpa", ".internal"}
 
 // knownStartOrigin reports whether a native start that arrived on origin, an
 // origin other than the public URL, may record it as its start origin. The
@@ -783,7 +783,7 @@ func (h *OAuthHandler) knownStartOrigin(origin string) bool {
 	if !strings.Contains(host, ".") {
 		return true
 	}
-	for _, suffix := range localNameSuffixes {
+	for _, suffix := range LocalNameSuffixes {
 		if strings.HasSuffix(host, suffix) {
 			return true
 		}

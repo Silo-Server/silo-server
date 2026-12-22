@@ -603,6 +603,7 @@ func (s *DeviceLoginService) Approve(ctx context.Context, input DeviceLoginLooku
 				approved_provider_since = $8,
 				approved_by_demo_session = $9,
 				approver_manages_keys = $10,
+				approved_by_session_id = $11,
 				denied_at = NULL,
 				updated_at = $4
 			WHERE id = $1
@@ -621,6 +622,7 @@ func (s *DeviceLoginService) Approve(ctx context.Context, input DeviceLoginLooku
 			chain.providerSince,
 			chain.openedVia == models.SessionOpenedDemo,
 			chain.managesKeys,
+			nullableText(chain.sessionID),
 		)
 		if err != nil {
 			return fmt.Errorf("approve device login: %w", err)
@@ -702,6 +704,11 @@ func (s *DeviceLoginService) approveForProfile(
 		if err != nil {
 			return err
 		}
+		// A setup code's session, and every session it let in, may hand
+		// playback to a TV, but not let a Jellyfin client in by Quick Connect.
+		if chain.setupLimited && record.ClientPurpose == DeviceLoginPurposeQuickConnect {
+			return ErrSetupCodeSessionNotAllowed
+		}
 
 		now := time.Now().UTC()
 		tag, err := tx.Exec(ctx, `
@@ -714,6 +721,7 @@ func (s *DeviceLoginService) approveForProfile(
 				approved_provider_since = $9,
 				approved_by_demo_session = $11,
 				approver_manages_keys = $12,
+				approved_by_session_id = $13,
 				denied_at = NULL,
 				updated_at = $5
 			WHERE id = $1
@@ -734,6 +742,7 @@ func (s *DeviceLoginService) approveForProfile(
 			record.Temporary,
 			chain.openedVia == models.SessionOpenedDemo,
 			chain.managesKeys,
+			nullableText(chain.sessionID),
 		)
 		if err != nil {
 			return fmt.Errorf("approve %s login: %w", record.ClientPurpose, err)
@@ -790,6 +799,8 @@ func (s *DeviceLoginService) approvingProviderChain(ctx context.Context, tx pgx.
 	// person's own app, a password or a provider session let it in, rather
 	// than another device sign-in (addAccountPassword reads it).
 	chain.managesKeys = origin.Allows(ActionManageKeys)
+	chain.sessionID = claims.SessionID
+	chain.setupLimited = origin.OpenedVia == models.SessionOpenedSetupCode || origin.FromSetupCode
 	return chain, nil
 }
 
@@ -1186,7 +1197,11 @@ func (s *DeviceLoginService) poll(ctx context.Context, deviceCode, bindingSecret
 	// The session keeps whether its approver may manage the account's keys;
 	// the request that records it can be deleted while the session lives.
 	if _, err := tx.Exec(ctx, `UPDATE auth_sessions s SET device_approver_manages_keys = r.approver_manages_keys,
-		verified_login_binding = r.binding_hash
+		verified_login_binding = r.binding_hash, approved_by_session_id = r.approved_by_session_id,
+		-- A session a setup code's session let in keeps its limits, recorded
+		-- so they hold after the approving session's row is deleted.
+		setup_code_limited = EXISTS (SELECT 1 FROM auth_sessions a WHERE a.id = r.approved_by_session_id
+			AND (a.opened_via = 'setup_code' OR a.setup_code_limited))
 		FROM device_login_requests r WHERE r.id = $1 AND s.id = $2`, record.ID, sessionID); err != nil {
 		return nil, fmt.Errorf("record the device sign-in's approver: %w", err)
 	}
@@ -1741,4 +1756,12 @@ func (r *DeviceLoginRetention) DeleteExpired(ctx context.Context) (int, error) {
 		return 0, fmt.Errorf("deleting expired device sign-in requests: %w", err)
 	}
 	return int(tag.RowsAffected()), nil
+}
+
+// nullableText stores "" as NULL.
+func nullableText(value string) *string {
+	if value == "" {
+		return nil
+	}
+	return &value
 }

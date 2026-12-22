@@ -4404,7 +4404,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Leisti kitą epizodą"
+      "value": "Leisti kitą"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -183552,6 +183552,168 @@
     {
       "type": 0,
       "value": "Prisijungimo seansai"
+    }
+  ],
+  "web.settings.setupDevice.action": [
+    {
+      "type": 0,
+      "value": "Rodyti sąrankos kodą"
+    }
+  ],
+  "web.settings.setupDevice.adminSignIn": [
+    {
+      "type": 0,
+      "value": "Sąrankos kodais negalima prisijungti prie administratoriaus paskyros. Vietoj to prisijunkite „Silo“ programėlėje savo telefone arba planšetėje."
+    }
+  ],
+  "web.settings.setupDevice.another": [
+    {
+      "type": 0,
+      "value": "Nustatyti kitą įrenginį"
+    }
+  ],
+  "web.settings.setupDevice.checkAgain": [
+    {
+      "type": 0,
+      "value": "Jau nuskaitėte? Patikrinti dar kartą"
+    }
+  ],
+  "web.settings.setupDevice.codeInstructions": [
+    {
+      "type": 0,
+      "value": "Nuskaitykite šį kodą „Silo“ programėle savo telefone arba planšetėje. Nuskaitykite jį tik savo įrenginiu."
+    }
+  ],
+  "web.settings.setupDevice.codeTitle": [
+    {
+      "type": 0,
+      "value": "Nuskaitykite šį kodą savo telefonu arba planšete"
+    }
+  ],
+  "web.settings.setupDevice.description": [
+    {
+      "type": 0,
+      "value": "Parodykite kodą, tada nuskaitykite jį „Silo“ programėle savo telefone arba planšetėje. Programėlė prisijungs jūsų vardu be slaptažodžio."
+    }
+  ],
+  "web.settings.setupDevice.keyReplaced": [
+    {
+      "type": 0,
+      "value": "Jūsų paskyros raktas pasikeitė po to, kai tas įrenginys prisijungė. Toliau pašalinkite visus neatpažįstamus įrenginius ir paprašykite serverio administratoriaus iš naujo nustatyti jūsų paskyros raktą."
+    }
+  ],
+  "web.settings.setupDevice.notYou": [
+    {
+      "type": 0,
+      "value": "Ne jūs? Pašalinti"
+    }
+  ],
+  "web.settings.setupDevice.removeFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko pašalinti. Bandykite dar kartą."
+    }
+  ],
+  "web.settings.setupDevice.removed": [
+    {
+      "type": 0,
+      "value": "Įrenginys „"
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "“ pašalintas ir atjungtas."
+    }
+  ],
+  "web.settings.setupDevice.removedLeftover": [
+    {
+      "type": 0,
+      "value": "Viskas, ką įrenginys „"
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "“ nustatė, kol buvo prisijungęs, pvz., kiti įrenginiai ar API raktai, nebuvo pašalinta. Patikrinkite skiltis „"
+    },
+    {
+      "type": 8,
+      "value": "devices",
+      "children": [
+        {
+          "type": 0,
+          "value": "Jūsų įrenginiai"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "“ ir „"
+    },
+    {
+      "type": 8,
+      "value": "sessions",
+      "children": [
+        {
+          "type": 0,
+          "value": "Prisijungimo seansai"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "“."
+    }
+  ],
+  "web.settings.setupDevice.title": [
+    {
+      "type": 0,
+      "value": "Telefono arba planšetės sąranka"
+    }
+  ],
+  "web.settings.setupDevice.undoUnavailable": [
+    {
+      "type": 0,
+      "value": "Šios sąrankos čia nebegalima anuliuoti. Pašalinkite įrenginį iš toliau esančio įrenginių sąrašo. Jei jo neatpažįstate, patikrinkite kitus savo įrenginius ir paprašykite serverio administratoriaus patikrinti jūsų paskyros raktą."
+    }
+  ],
+  "web.settings.setupDevice.unknownDevice": [
+    {
+      "type": 0,
+      "value": "Jūsų telefonas arba planšetė"
+    }
+  ],
+  "web.settings.setupDevice.usedBy": [
+    {
+      "type": 0,
+      "value": "Kodą panaudojo įrenginys „"
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "“."
+    }
+  ],
+  "web.settings.setupDevice.usedTitle": [
+    {
+      "type": 0,
+      "value": "Įrenginys „"
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "“ nustatytas"
     }
   ],
   "web.settings.sidebar.backToApp": [

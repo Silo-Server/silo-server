@@ -326,3 +326,35 @@ it("links to the device list from Account without issuing a code", () => {
   );
   expect(state.createSessionAppCode).not.toHaveBeenCalled();
 });
+
+// Setup codes work without Silo Sync enrollment: the panel shows while
+// app_codes is false, and asks for a setup code.
+it("offers setup codes on a server that doesn't enroll app keys", async () => {
+  state.capability = {
+    data: { state: "disabled", app_codes: false, setup_codes: true, setup_code_sign_in: true },
+    refetch: vi.fn(),
+  };
+  state.createSessionAppCode.mockResolvedValue({ ...code, link_allowed: true });
+  mount();
+  fireEvent.click(screen.getByRole("button", { name: "Show a setup code" }));
+  await waitFor(() =>
+    expect(state.createSessionAppCode).toHaveBeenCalledWith(expect.anything(), "setup"),
+  );
+});
+
+// Without enrollment a setup code is the only code, and it never signs in an
+// administrator: the panel says to sign in on the device instead of offering one.
+it("tells an administrator to sign in on the device when only setup codes exist", () => {
+  state.user = { id: 7, username: "sam", role: "admin" } as typeof state.user;
+  state.capability = {
+    data: { state: "available", app_codes: false, setup_codes: true, setup_code_sign_in: true },
+    refetch: vi.fn(),
+  };
+  mount();
+  expect(
+    screen.getByText(
+      "Setup codes can’t sign in an administrator’s account. Sign in to the Silo app on your phone or tablet instead.",
+    ),
+  ).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Show a setup code" })).toBeNull();
+});
