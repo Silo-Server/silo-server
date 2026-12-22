@@ -89,9 +89,11 @@ func pageConfig(scope string, config json.RawMessage) json.RawMessage {
 // ContinueWatchingChoiceConfig is the config the injected Next Up row takes:
 // the library choice of the page's first Continue Watching row, or nil when it
 // has none. The profile's hidden and removed rows count, so hiding Continue
-// Watching does not change what Next Up shows. A row whose own choice leaves
-// the viewer no library is passed over: Home never shows it, so nobody could
-// tell why Next Up is gone. viewer and allLibraries are as in ScopeHomeRows.
+// Watching does not change what Next Up shows. A row that shows only libraries
+// the viewer has none of is passed over: Home never shows it, so nobody could
+// tell why Next Up is gone. A row that leaves libraries out always counts, as
+// passing it over would bring those back. viewer and allLibraries are as in
+// ScopeHomeRows.
 func ContinueWatchingChoiceConfig(admin []*PageSection, overrides []ProfileSectionOverride, viewer catalog.AccessFilter, allLibraries func() (map[int]catalog.FolderKind, error)) json.RawMessage {
 	shown := slices.Clone(overrides)
 	for i := range shown {
@@ -106,8 +108,10 @@ func ContinueWatchingChoiceConfig(admin []*PageSection, overrides []ProfileSecti
 			return nil
 		}
 		// A failed read keeps the choice; scoping Next Up by it then fails the page.
-		if left, err := ScopeHomeRows([]ResolvedSection{row}, nil, viewer, allLibraries); err == nil && len(left) == 0 {
-			continue
+		if choice.Mode == catalog.LibraryChoiceOnly {
+			if left, err := ScopeHomeRows([]ResolvedSection{row}, nil, viewer, allLibraries); err == nil && len(left) == 0 {
+				continue
+			}
 		}
 		config, err := json.Marshal(map[string]any{catalog.LibraryChoiceKey: choice})
 		if err != nil {

@@ -369,6 +369,7 @@ func TestHomeLibraryChoiceEpisodesDB(t *testing.T) {
 		{name: "home-wide wins over only", mode: "separate", override: userstore.SectionOverride{Config: choiceConfig("only", f.a, f.b)}, homeExcluded: []int{f.b},
 			watching: []string{started[f.a]}, nextUp: []string{next[f.a]}},
 		{name: "Continue Watching chose a library out of reach", mode: "separate", override: userstore.SectionOverride{Config: choiceConfig("only", f.b)}, allowed: []int{f.a}, nextUp: []string{next[f.a]}},
+		{name: "Continue Watching left out every library in reach", mode: "separate", override: userstore.SectionOverride{Config: exceptA}, allowed: []int{f.a}},
 		{name: "the next Continue Watching row's choice", mode: "separate", override: userstore.SectionOverride{Config: choiceConfig("only", 1<<31-1)}, second: exceptA, nextUp: []string{next[f.b]}},
 		{name: "home-wide", mode: "separate", homeExcluded: []int{f.b}, watching: []string{started[f.a]}, nextUp: []string{next[f.a]}},
 		{name: "only a movie library left", mode: "separate", allowed: []int{f.a, f.b}, aType: "movies", homeExcluded: []int{f.b}, watching: []string{started[f.a]}},
