@@ -613,7 +613,11 @@ func (h *Handler) revokeLogoutPrincipal(r *http.Request) {
 	if raw == "" || h.deps.TokenStore == nil || h.deps.Config == nil {
 		return
 	}
-	secret, err := h.deps.Config.JWTSecret(r.Context())
+	// A revocation can wait for a refresh in progress, so it outlives a
+	// client that hangs up after sending its logout.
+	revokeCtx, cancelRevoke := context.WithTimeout(context.WithoutCancel(r.Context()), 10*time.Second)
+	defer cancelRevoke()
+	secret, err := h.deps.Config.JWTSecret(revokeCtx)
 	if err != nil {
 		slog.DebugContext(r.Context(), "abs logout: jwt secret fetch failed", "component", "audiobooks", "err", err)
 		return
@@ -623,10 +627,6 @@ func (h *Handler) revokeLogoutPrincipal(r *http.Request) {
 		slog.DebugContext(r.Context(), "abs logout: parse failed", "component", "audiobooks", "err", err)
 		return
 	}
-	// A revocation can wait for a refresh in progress, so it outlives a
-	// client that hangs up after sending its logout.
-	revokeCtx, cancelRevoke := context.WithTimeout(context.WithoutCancel(r.Context()), 10*time.Second)
-	defer cancelRevoke()
 	if restricted, err := h.demoRestricted(revokeCtx, claims.UserID); err != nil || restricted {
 		h.revokeOwnSignIn(revokeCtx, claims, presentedRefreshJTI(r, secret, claims))
 		return
