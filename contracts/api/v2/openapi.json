@@ -26790,7 +26790,7 @@
             "description": "Cursor state; absent for bounded unpaginated collections"
           },
           "updates_off": {
-            "description": "Whether the profile turned off the server's updates (setProfileSectionUpdates). Its pages then stay as the server defined them at that moment, and a reset goes back to that version; only the page of a library added later is live",
+            "description": "Whether the profile turned off the server's updates (setProfileSectionUpdates). Servers that predate it omit this. Its pages then stay as the server defined them at that moment, and a reset goes back to that version; only the page of a library added later is live",
             "examples": [
               false
             ],
@@ -26798,7 +26798,6 @@
           }
         },
         "required": [
-          "updates_off",
           "items"
         ],
         "type": "object"

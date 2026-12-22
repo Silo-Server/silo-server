@@ -27632,10 +27632,10 @@ export interface components {
       /** @description Cursor state; absent for bounded unpaginated collections */
       page?: components["schemas"]["PageInfo"];
       /**
-       * @description Whether the profile turned off the server's updates (setProfileSectionUpdates). Its pages then stay as the server defined them at that moment, and a reset goes back to that version; only the page of a library added later is live
+       * @description Whether the profile turned off the server's updates (setProfileSectionUpdates). Servers that predate it omit this. Its pages then stay as the server defined them at that moment, and a reset goes back to that version; only the page of a library added later is live
        * @example false
        */
-      updates_off: boolean;
+      updates_off?: boolean;
     };
     AdminProfileSetCleared: {
       /**
