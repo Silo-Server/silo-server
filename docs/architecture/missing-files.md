@@ -46,9 +46,25 @@ same file returning, within the grace restores the title as it was:
   A monitored rename of an audiobook folder can scan the old path first; the
   hold keeps the book until the new path's scan matches it by its author,
   narrator, year, duration, and title tags. An untagged book gets a new item.
-  An ebook comes back as the same item only at its old path; under a new path
-  the ebook scan makes a new item, and the held one is deleted after the
-  grace with its reader state.
+  An ebook can also return at a new path in the same library. The scan reuses
+  its original file row and item when exactly one old file matches its
+  format, size, and identity (ISBN or normalized title and authors) and its
+  path is gone from a reachable, nonempty library root. Copies still on disk
+  are ineligible. An unreadable directory or unresolved symlink makes the
+  check inconclusive. Below the library root, an empty directory proves
+  absence only when its modification time is later than the file row's
+  creation time. Moving the file row preserves reader progress,
+  settings, annotations, and the added date in either scan order.
+
+  If several old files could have moved, or there are too many matches to
+  probe, the scanner creates a separate item and skips grouping the new file
+  with any existing format. The file keeps its group key for later imports.
+  A different format normally follows ordinary ebook grouping and gets a new
+  file row, so progress stays on the original file. A rename that changes a
+  filename-derived title or folder-derived author changes the title-and-author
+  identity. A case-only rename on case-insensitive storage leaves the old
+  spelling readable. In either case the scanner makes a new file row and the
+  reader state attached to the old file does not move.
 - **Added date.** Deleting a membership holds its `first_seen_at` (and an
   episode's `first_seen_scan_run_id`) on the title's missing file rows in that
   library (`media_files.held_*`). Inserting the membership again, or moving

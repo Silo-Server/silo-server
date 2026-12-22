@@ -253,6 +253,8 @@
 ./internal/sections TestOverlaySummariesOnlyDecodeWinner
 ./internal/sections TestOverlaySummariesRankingMatchesGo
 ./internal/sections TestNextUpModeStatementBudgetPostgres
+# Returning Shows is planned for each profile's history.
+./internal/sections TestReturningShowsPlansEachProfileDB
 
 # Home sections: one statement for a content ID lookup of any length.
 ./internal/sections TestContentIDLookupsKeepOneStatementPostgres
@@ -338,6 +340,9 @@
 # A profile refresh reads its candidates' details with the candidate scans,
 # not in a read per candidate pool.
 ./internal/recommendations TestProfileRefreshStatementBudgetPostgres
+
+# Home: the recommendation rows of one render share their reads.
+./internal/recommendations TestHomeRecommendationRowsShareTheirReadsPostgres
 
 # Seek preview workers stop after a library or file becomes ineligible.
 ./internal/trickplay TestLibraryTypeChangeFencesWorkerProgressDB
@@ -463,3 +468,9 @@
 # Playback progress: every player reports every few seconds, so one report has a
 # fixed number of statements and re-reads the attempt only when it raced.
 ./internal/api/handlers TestPlaybackProgressStatementBudgetDB
+
+# A watched import skips the history a provider returned before: a few
+# statements whatever its length, no kept watch written again, and the check
+# it skips by agrees with the writes it saves.
+./internal/watchsync TestImportWatchedAgainReadBudgetDB
+./internal/userstore/pgstore TestPostgresCheckImportedWatchesAgreesWithTheWritesDB

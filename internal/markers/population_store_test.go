@@ -233,3 +233,79 @@ func (r requestRecorder) FetchMarkers(ctx context.Context, req Request) (Result,
 	*r.request = req
 	return r.populationProvider.FetchMarkers(ctx, req)
 }
+
+// TestPopulationStoreSettledAgreesWithClaimDB: a viewer's read skips the
+// lookup pass when Settled says so, so Settled must hold exactly when Claim
+// would refuse the provider, and never while another pass holds the file.
+func TestPopulationStoreSettledAgreesWithClaimDB(t *testing.T) {
+	fixture := newContributionStoreFixture(t)
+	store := NewPopulationStore(fixture.pool)
+	ctx := t.Context()
+	fileID, provider := fixture.fileIDs[0], fixture.provider
+	soon, past := time.Now().Add(time.Hour), time.Now().Add(-time.Second)
+	hit := &Result{ProviderID: provider}
+	for _, tc := range []struct {
+		name               string
+		identity, revision string
+		completion         *FetchCompletion
+		cooldown           bool
+		settled, cached    bool
+	}{
+		{name: "never asked", identity: "id", revision: "rev"},
+		{name: "fresh answer", identity: "id", revision: "rev", completion: &FetchCompletion{Outcome: "hit", RetryAt: soon, Result: hit}, settled: true, cached: true},
+		{name: "answer due", identity: "id", revision: "rev", completion: &FetchCompletion{Outcome: "hit", RetryAt: past, Result: hit}},
+		{name: "backing off", identity: "id", revision: "rev", completion: &FetchCompletion{Outcome: "error", RetryAt: soon}, settled: true},
+		{name: "on-demand answer", identity: "id", revision: "rev", completion: &FetchCompletion{Outcome: "on_demand", RetryAt: soon}},
+		{name: "other identity", identity: "new", revision: "rev", completion: &FetchCompletion{Outcome: "hit", RetryAt: soon, Result: hit}},
+		{name: "other revision", identity: "id", revision: "new", completion: &FetchCompletion{Outcome: "hit", RetryAt: soon, Result: hit}},
+		{name: "cooling down", identity: "id", revision: "limited", cooldown: true, settled: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := fixture.pool.Exec(ctx, `DELETE FROM marker_fetch_state WHERE media_file_id=$1`, fileID); err != nil {
+				t.Fatal(err)
+			}
+			if tc.completion != nil {
+				claim, claimed, err := store.Claim(ctx, fileID, provider, "id", "rev", false)
+				if err != nil || !claimed {
+					t.Fatalf("seed claim: %v %v", claimed, err)
+				}
+				if err := store.Complete(ctx, claim, *tc.completion); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.cooldown {
+				if err := store.Cooldown(ctx, provider, tc.revision, soon); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() {
+					_, _ = fixture.pool.Exec(context.Background(), `DELETE FROM marker_provider_cooldowns WHERE provider=$1`, provider)
+				})
+			}
+			read := func() (map[string]Result, bool) {
+				t.Helper()
+				cached, settled, err := store.Settled(ctx, fileID, tc.identity, map[string]string{provider: tc.revision})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return cached, settled
+			}
+			cached, settled := read()
+			if _, ok := cached[provider]; settled != tc.settled || ok != tc.cached {
+				t.Fatalf("settled=%v cached=%v, want %v and %v", settled, cached, tc.settled, tc.cached)
+			}
+			pass, claimed, err := store.Claim(ctx, fileID, populationLease, "file", "", true)
+			if err != nil || !claimed {
+				t.Fatalf("file lease: %v %v", claimed, err)
+			}
+			if _, settled := read(); settled {
+				t.Fatal("settled while another pass holds the file")
+			}
+			if err := store.Release(ctx, pass); err != nil {
+				t.Fatal(err)
+			}
+			if _, claimed, err := store.Claim(ctx, fileID, provider, tc.identity, tc.revision, false); err != nil || claimed == tc.settled {
+				t.Fatalf("claim after settled=%v: claimed=%v, %v", tc.settled, claimed, err)
+			}
+		})
+	}
+}

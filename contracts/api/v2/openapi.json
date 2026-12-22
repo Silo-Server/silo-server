@@ -9598,9 +9598,132 @@
         ],
         "type": "object"
       },
+      "AdminDeviceAccount": {
+        "additionalProperties": false,
+        "properties": {
+          "device_count": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "email": {
+            "type": "string"
+          },
+          "flagged_count": {
+            "description": "The account's devices that summary.flagged_devices counts",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "override_count": {
+            "description": "Saved per-device settings across the account's devices",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "profile_count": {
+            "description": "Profiles on each device, added up across the account's devices",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "user_id": {
+            "description": "Opaque identifier",
+            "examples": [
+              "1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "username",
+          "email",
+          "device_count",
+          "profile_count",
+          "override_count",
+          "flagged_count"
+        ],
+        "type": "object"
+      },
+      "AdminDeviceAccountPage": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "The page's items; empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/AdminDeviceAccount"
+            },
+            "type": "array"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo",
+            "description": "Cursor state; absent for bounded unpaginated collections"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/AdminDevicesSummary",
+            "description": "Present when the request set summary"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "AdminDeviceActivity": {
+        "additionalProperties": false,
+        "properties": {
+          "day": {
+            "description": "Less than a day",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "month": {
+            "description": "From 7 to 30 days",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "older": {
+            "description": "More than 30 days",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unknown": {
+            "description": "No known activity",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "week": {
+            "description": "A day or more, less than 7 days",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day",
+          "week",
+          "month",
+          "older",
+          "unknown"
+        ],
+        "type": "object"
+      },
       "AdminDeviceCapabilitiesOutputBody": {
         "additionalProperties": false,
         "properties": {
+          "accounts": {
+            "description": "listAdminDeviceAccounts lists the accounts that have devices, with totals",
+            "type": "boolean"
+          },
           "allowed": {
             "description": "Whether the current principal may use the capability",
             "type": "boolean"
@@ -9934,6 +10057,59 @@
         ],
         "type": "object"
       },
+      "AdminDeviceOverrideCount": {
+        "additionalProperties": false,
+        "properties": {
+          "devices": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "overrides": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "overrides",
+          "devices"
+        ],
+        "type": "object"
+      },
+      "AdminDevicePlatformKind": {
+        "additionalProperties": false,
+        "properties": {
+          "devices": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "kind": {
+            "description": "Device family, from device_platform; unknown when it names none",
+            "enum": [
+              "tv",
+              "mobile",
+              "tablet",
+              "desktop",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "median_overrides": {
+            "description": "Upper median of the family's override counts",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "devices",
+          "median_overrides"
+        ],
+        "type": "object"
+      },
       "AdminDeviceProfile": {
         "additionalProperties": false,
         "properties": {
@@ -9968,6 +10144,69 @@
           "profile_name",
           "override_count",
           "last_updated"
+        ],
+        "type": "object"
+      },
+      "AdminDevicesSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "accounts": {
+            "description": "Accounts with a device",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "activity": {
+            "$ref": "#/components/schemas/AdminDeviceActivity",
+            "description": "Devices by the age of last_updated"
+          },
+          "devices": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "flagged_devices": {
+            "description": "Devices with overrides and no activity for more than 30 days, with 6 or more overrides, or with 4 or more that are at least twice their family's median",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "hdr_capable": {
+            "description": "Devices whose platform or name suggests a TV",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "override_counts": {
+            "description": "How many devices have each number of overrides, most overrides first",
+            "items": {
+              "$ref": "#/components/schemas/AdminDeviceOverrideCount"
+            },
+            "type": "array"
+          },
+          "platform_kinds": {
+            "description": "Device families that have a device",
+            "items": {
+              "$ref": "#/components/schemas/AdminDevicePlatformKind"
+            },
+            "type": "array"
+          },
+          "profiles": {
+            "description": "Profiles on each device, added up",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "accounts",
+          "devices",
+          "profiles",
+          "flagged_devices",
+          "hdr_capable",
+          "override_counts",
+          "platform_kinds",
+          "activity"
         ],
         "type": "object"
       },
@@ -98280,6 +98519,184 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CollectionAdminDeviceMetadata"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Read device registration and settings metadata across account stores.",
+        "tags": [
+          "admin"
+        ],
+        "x-silo-class": "acting_admin",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/admin/devices/accounts": {
+      "get": {
+        "operationId": "listAdminDeviceAccounts",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size; default 50, maximum 200",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "description": "Page size; default 50, maximum 200",
+              "examples": [
+                50
+              ],
+              "format": "int64",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "maxLength": 8192,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Include summary, which counts every device. A client that pages asks for it with the first page.",
+            "explode": false,
+            "in": "query",
+            "name": "summary",
+            "schema": {
+              "description": "Include summary, which counts every device. A client that pages asks for it with the first page.",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminDeviceAccountPage"
                 }
               }
             },
