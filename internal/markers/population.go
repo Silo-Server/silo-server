@@ -123,20 +123,35 @@ func ParseOnlineStorage(raw string) (OnlineStorage, error) {
 	return OnlineStorage(normalized), err
 }
 
+// Reasons a sync run is skipped, reported in its summary.
+const (
+	SyncSkipUnavailable     = "unavailable"
+	SyncSkipDisabled        = "disabled"
+	SyncSkipSetupIncomplete = "setup_incomplete"
+	SyncSkipNotStored       = "not_stored"
+	SyncSkipNoProviders     = "no_providers"
+)
+
 func (s *PopulationService) enabled(ctx context.Context) (bool, error) {
+	reason, err := s.disabledReason(ctx)
+	return reason == "" && err == nil, err
+}
+
+// disabledReason is why online lookups are off, or "" when they are on.
+func (s *PopulationService) disabledReason(ctx context.Context) (string, error) {
 	if s == nil || s.opts.Registry == nil || s.opts.Resolver == nil || s.opts.Store == nil || s.opts.Settings == nil {
-		return false, nil
+		return SyncSkipUnavailable, nil
 	}
 	raw, err := s.opts.Settings.Get(ctx, SettingMode)
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	if mode := NormalizeMode(raw); mode != ModeOnline && mode != ModeBoth {
-		return false, nil
+		return SyncSkipDisabled, nil
 	}
 	complete, err := s.opts.Settings.Get(ctx, "setup.completed")
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	if strings.TrimSpace(complete) != settingEnabled {
 		// Online lookups wait for the setup wizard, which lets the admin turn
@@ -148,9 +163,42 @@ func (s *PopulationService) enabled(ctx context.Context) (bool, error) {
 				"online markers: lookups are paused until the setup wizard is finished",
 				"setting", "setup.completed", "value", complete)
 		}
-		return false, nil
+		return SyncSkipSetupIncomplete, nil
 	}
-	return true, nil
+	return "", nil
+}
+
+// syncSkipReason is why a sync run would do nothing, or "" when it can run.
+func (s *PopulationService) syncSkipReason(ctx context.Context) (string, error) {
+	reason, err := s.disabledReason(ctx)
+	if err != nil || reason != "" {
+		return reason, err
+	}
+	storage, err := s.OnlineStorage(ctx)
+	if err != nil {
+		return "", err
+	}
+	if storage != OnlineStorageStored {
+		return SyncSkipNotStored, nil
+	}
+	if s.opts.LoadFile == nil {
+		return SyncSkipUnavailable, nil
+	}
+	return "", nil
+}
+
+func syncSkipMessage(reason string) string {
+	if reason == SyncSkipSetupIncomplete {
+		return "Online marker lookups are paused until the setup wizard is finished"
+	}
+	return "Online marker sync is disabled"
+}
+
+// SyncCanRun reports whether a sync run would look anything up, so the
+// scheduler can leave out runs that would only record a skip.
+func (s *PopulationService) SyncCanRun(ctx context.Context) (bool, error) {
+	reason, err := s.syncSkipReason(ctx)
+	return reason == "" && err == nil, err
 }
 
 // Populate returns an effective file even when one provider fails. Stored mode
@@ -702,6 +750,9 @@ type SyncSummary struct {
 	Updated    int  `json:"updated"`
 	Failed     int  `json:"failed"`
 	Skipped    bool `json:"skipped,omitempty"`
+	// SkipReason says why a skipped run did nothing: one of the SyncSkip
+	// constants.
+	SkipReason string `json:"skip_reason,omitempty"`
 }
 
 // waitForProviders reports whether a sync run should continue after a rate
@@ -739,18 +790,14 @@ func (s *PopulationService) syncFile(ctx context.Context, id int) (bool, error) 
 
 func (s *PopulationService) Sync(ctx context.Context, progress func(float64, string)) (SyncSummary, error) {
 	summary := SyncSummary{}
-	enabled, err := s.enabled(ctx)
+	reason, err := s.syncSkipReason(ctx)
 	if err != nil {
 		return summary, err
 	}
-	storage, err := s.OnlineStorage(ctx)
-	if err != nil {
-		return summary, err
-	}
-	if !enabled || storage != OnlineStorageStored || s.opts.LoadFile == nil {
-		summary.Skipped = true
+	if reason != "" {
+		summary.Skipped, summary.SkipReason = true, reason
 		if progress != nil {
-			progress(100, "Online marker sync is disabled")
+			progress(100, syncSkipMessage(reason))
 		}
 		return summary, nil
 	}
@@ -765,7 +812,7 @@ func (s *PopulationService) Sync(ctx context.Context, progress func(float64, str
 		providers[entry.provider.ID()] = providerRevision(entry.provider)
 	}
 	if len(providers) == 0 {
-		summary.Skipped = true
+		summary.Skipped, summary.SkipReason = true, SyncSkipNoProviders
 		if progress != nil {
 			progress(100, "No online marker providers are enabled")
 		}

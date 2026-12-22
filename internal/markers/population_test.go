@@ -175,6 +175,37 @@ func TestPopulationRequiresCompletedSetup(t *testing.T) {
 	}
 }
 
+// A sync run before the setup wizard is finished says it was paused for that,
+// not that it found nothing to do, and the scheduler leaves such runs out
+// (#5479).
+func TestPopulationSyncReportsPauseForSetup(t *testing.T) {
+	provider := &populationProvider{id: "provider", fetch: func() (Result, error) { t.Fatal("request before setup completion"); return Result{}, nil }}
+	service, _ := populationFixture(t, OnlineStorageStored, provider)
+	service.opts.LoadFile = func(context.Context, int) (*models.MediaFile, error) { return &models.MediaFile{ID: 1}, nil }
+	settings := service.opts.Settings.(populationSettings)
+	settings["setup.completed"] = ""
+	var message string
+	summary, err := service.Sync(t.Context(), func(_ float64, m string) { message = m })
+	if err != nil || !summary.Skipped || summary.SkipReason != SyncSkipSetupIncomplete {
+		t.Fatalf("summary=%+v err=%v, want skipped for setup", summary, err)
+	}
+	if !strings.Contains(message, "paused until the setup wizard is finished") {
+		t.Fatalf("progress = %q, want the setup pause", message)
+	}
+	if ok, err := service.SyncCanRun(t.Context()); ok || err != nil {
+		t.Fatalf("SyncCanRun before setup = %v, %v; want false", ok, err)
+	}
+	settings[SettingMode] = "local"
+	if summary, _ := service.Sync(t.Context(), nil); summary.SkipReason != SyncSkipDisabled {
+		t.Fatalf("local mode reason = %q, want %q", summary.SkipReason, SyncSkipDisabled)
+	}
+	settings[SettingMode] = "online"
+	settings["setup.completed"] = "true"
+	if ok, err := service.SyncCanRun(t.Context()); !ok || err != nil {
+		t.Fatalf("SyncCanRun after setup = %v, %v; want true", ok, err)
+	}
+}
+
 func TestPopulationRejectsFileReplacementDuringLookup(t *testing.T) {
 	for _, storage := range []OnlineStorage{OnlineStorageStored, OnlineStorageOnDemand} {
 		t.Run(string(storage), func(t *testing.T) {
