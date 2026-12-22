@@ -48,11 +48,16 @@ const (
 type CJK struct {
 	path string
 
-	mu     sync.Mutex
-	size   int64
-	mod    time.Time
-	faces  map[string][offsetSize]byte
-	loaded bool
+	mu    sync.Mutex
+	index *index
+}
+
+// index describes one version of the file. It never changes once built, so a
+// request keeps the one that matches the file it opened.
+type index struct {
+	size  int64
+	mod   time.Time
+	faces map[string][offsetSize]byte
 }
 
 // NewCJK reads the collection at path when it is first asked for.
@@ -72,64 +77,67 @@ func (f *File) Close() error { return f.file.Close() }
 // Available reports the regions the installed collection has and its size.
 // It is empty when there is no readable collection.
 func (c *CJK) Available() (regions []string, size int64) {
-	file, err := c.open()
+	file, current, err := c.open()
 	if err != nil {
 		return nil, 0
 	}
 	defer func() { _ = file.Close() }()
-	c.mu.Lock()
-	defer c.mu.Unlock()
 	for _, region := range Regions {
-		if _, ok := c.faces[region]; ok {
+		if _, ok := current.faces[region]; ok {
 			regions = append(regions, region)
 		}
 	}
-	return regions, c.size
+	return regions, current.size
 }
 
 // Open returns the collection with region's face first, for renderers that
 // only draw a collection's first face. Only the header's face order differs
 // from the installed file, so the length is the same for every region.
 func (c *CJK) Open(region string) (*File, error) {
-	file, err := c.open()
+	file, current, err := c.open()
 	if err != nil {
 		return nil, err
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	face, ok := c.faces[region]
+	face, ok := current.faces[region]
 	if !ok {
 		_ = file.Close()
 		return nil, ErrUnavailable
 	}
 	reader := &firstFace{file: file, face: face}
-	return &File{ReadSeeker: io.NewSectionReader(reader, 0, c.size), Size: c.size, ModTime: c.mod, file: file}, nil
+	return &File{ReadSeeker: io.NewSectionReader(reader, 0, current.size), Size: current.size, ModTime: current.mod, file: file}, nil
 }
 
-// open opens the collection and indexes its faces unless the file is the one
-// already indexed.
-func (c *CJK) open() (*os.File, error) {
+// open opens the collection with the index of that very file, building one
+// unless the last one built still matches.
+func (c *CJK) open() (*os.File, *index, error) {
 	file, err := os.Open(c.path)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
+		return nil, nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
 	}
-	info, err := file.Stat()
+	current, err := c.indexOf(file)
 	if err != nil {
 		_ = file.Close()
-		return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
+		return nil, nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
+	}
+	return file, current, nil
+}
+
+func (c *CJK) indexOf(file *os.File) (*index, error) {
+	info, err := file.Stat()
+	if err != nil {
+		return nil, err
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.loaded && c.size == info.Size() && c.mod.Equal(info.ModTime()) {
-		return file, nil
+	if c.index != nil && c.index.size == info.Size() && c.index.mod.Equal(info.ModTime()) {
+		return c.index, nil
 	}
 	faces, err := indexFaces(file)
 	if err != nil {
-		_ = file.Close()
-		return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
+		return nil, err
 	}
-	c.faces, c.size, c.mod, c.loaded = faces, info.Size(), info.ModTime(), true
-	return file, nil
+	c.index = &index{size: info.Size(), mod: info.ModTime(), faces: faces}
+	return c.index, nil
 }
 
 // indexFaces maps each region to its face's offset, as the header writes it.
