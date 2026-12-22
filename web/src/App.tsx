@@ -507,6 +507,18 @@ function AppChrome() {
   const t = useT();
   const { user, isImpersonating, endImpersonation } = useAuth();
   const navigate = useNavigate();
+  const [returnTo, setReturnTo] = useState<string | null>(null);
+
+  // Runs once the administrator's session is on screen. The page left sends
+  // them to the picker in that same commit; going right after it makes the
+  // picker lead back to where they started.
+  useEffect(() => {
+    if (returnTo === null) return;
+    queueMicrotask(() => {
+      setReturnTo(null);
+      void navigate(returnTo, { replace: true });
+    });
+  }, [returnTo, navigate]);
 
   if (!user?.impersonation || !isImpersonating) {
     return null;
@@ -516,7 +528,7 @@ function AppChrome() {
     const returnPath = loadStoredImpersonationAdminSession()?.returnPath ?? "/admin/users";
 
     try {
-      if (await endImpersonation()) navigate(returnPath, { replace: true });
+      if (await endImpersonation()) setReturnTo(returnPath);
     } catch (error) {
       toast.error(
         error instanceof Error ? error.message : t("web.common.shell.endImpersonationFailed"),

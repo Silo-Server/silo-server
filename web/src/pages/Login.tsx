@@ -25,12 +25,15 @@ import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useServerBranding } from "@/hooks/useServerBranding";
 import { AuthBackground } from "@/components/auth/AuthBackground";
 import { AuthLanguagePicker } from "@/components/auth/AuthLanguagePicker";
-import { sanitizeAuthRedirect } from "@/lib/authRedirect";
+import {
+  dropRedirectFromAddress,
+  dropRedirectOnClick,
+  sanitizeAuthRedirect,
+} from "@/lib/authRedirect";
 import { personId, returnPage } from "@/lib/pageOwner";
 import { formatDeviceCode, spokenDeviceCode } from "@/lib/deviceCode";
 import {
   clearSignedOut,
-  dropRedirectFromAddress,
   leaveForProvider,
   networkIdentityName,
   networkSignInRefusalText,
@@ -253,8 +256,8 @@ export default function Login() {
       return;
     }
     autoRedirected.current = true;
-    dropRedirectFromAddress();
-    leaveForProvider(autoRedirectHref);
+    if (dropRedirectFromAddress()) leaveForProvider(autoRedirectHref);
+    else leaveForProvider(autoRedirectHref, { replace: true });
   }, [autoRedirectHref, readyToRedirect]);
 
   // Going Back can restore this page as it was left, still remembering the
@@ -620,9 +623,9 @@ export default function Login() {
                 <Button key={entry.id} asChild variant="outline" className="w-full gap-3">
                   <a
                     href={startHref(entry.installation_id ?? "")}
-                    onClick={() => {
+                    onClick={(event) => {
                       clearSignedOut();
-                      dropRedirectFromAddress();
+                      dropRedirectOnClick(event);
                     }}
                   >
                     {entry.icon_url && <img src={entry.icon_url} alt="" className="h-5 w-5" />}
@@ -786,7 +789,11 @@ export default function Login() {
             <p className="text-muted-foreground text-center text-sm">
               {t("web.auth.login.noAccount", {
                 link: (chunks) => (
-                  <Link to={signupHref} className="text-foreground underline hover:no-underline">
+                  <Link
+                    to={signupHref}
+                    onClick={dropRedirectOnClick}
+                    className="text-foreground underline hover:no-underline"
+                  >
                     {chunks}
                   </Link>
                 ),

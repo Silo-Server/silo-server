@@ -15,7 +15,7 @@ import listProfilesOk from "../../../contracts/api/v2/fixtures/list_profiles_ok.
 import type { components } from "@/api/v2/schema";
 import type { useAuth as UseAuth } from "@/hooks/useAuth";
 import { storage } from "@/utils/storage";
-import { createFakeServer, settle, type FakeServer } from "./requestBudget";
+import { advanceClock, createFakeServer, settle, type FakeServer } from "./requestBudget";
 
 const SEARCH = "/catalog?source=query&q=surprise+party";
 
@@ -56,6 +56,7 @@ vi.mock("@/components/Layout", () => ({ default: Shell }));
 vi.mock("@/pages/Home", () => ({ default: () => <Page name="Home" /> }));
 vi.mock("@/pages/Catalog", () => ({ default: () => <Page name="Search" /> }));
 vi.mock("@/pages/Calendar", () => ({ default: () => <Page name="Calendar" /> }));
+vi.mock("@/components/AdminLayout", () => ({ default: () => <Page name="Admin" /> }));
 vi.mock("@/lib/routeChunkPrefetch", () => ({
   prefetchRouteChunks: () => () => {},
   scheduleWhenIdle: () => () => {},
@@ -86,28 +87,41 @@ const profileOf = (id: string, name: string, isPrimary: boolean): ProfileFixture
 const ACCOUNTS = {
   laura: { id: 1, profiles: [profileOf("p-ana", "Ana", true), profileOf("p-ben", "Ben", false)] },
   sam: { id: 2, profiles: [profileOf("p-sam", "Sam", true), profileOf("p-kim", "Kim", false)] },
+  admin: { id: 3, profiles: [profileOf("p-ada", "Ada", true), profileOf("p-leo", "Leo", false)] },
 };
 type AccountName = keyof typeof ACCOUNTS;
 
 let server: FakeServer;
 let signedInAs: AccountName;
+/** An administrator is viewing as the account. */
+let viewedByAdmin = false;
 
 const account = () => ({
   ...getCurrentUserOk,
   id: String(ACCOUNTS[signedInAs].id),
   username: signedInAs,
+  role: signedInAs === "admin" ? "admin" : "user",
+  impersonation: viewedByAdmin
+    ? { active: true, impersonator_user_id: "3", impersonator_username: "admin" }
+    : null,
 });
 
 function serverRoutes() {
   return {
     "GET /api/v2/system/setup": { body: { needs_setup: false, wizard_completed: true } },
     "GET /api/v2/auth/providers": { body: { items: [] } },
-    "GET /api/v2/auth/signup": { body: { enabled: false } },
+    "GET /api/v2/auth/signup": { body: { enabled: true } },
     "GET /api/v2/capabilities/password-reset": { body: { revision: "r", state: "disabled" } },
     "GET /api/v2/theme/branding": { body: {} },
     "GET /api/v2/account/me": () => ({ body: account() }),
     "POST /api/v2/auth/login": () => ({ body: { ...server.issueTokens(), user: account() } }),
+    "POST /api/v2/auth/signup": () => ({ body: { ...server.issueTokens(), user: account() } }),
     "POST /api/v2/auth/logout": { status: 204 },
+    "POST /api/v2/auth/impersonation/end": () => {
+      signedInAs = "admin";
+      viewedByAdmin = false;
+      return { status: 204 };
+    },
     "GET /api/v2/profiles": () => ({
       body: { ...listProfilesOk, items: ACCOUNTS[signedInAs].profiles },
     }),
@@ -129,7 +143,7 @@ async function quiet() {
 }
 
 async function press(name: string) {
-  fireEvent.click(screen.getByText(name, { selector: "button, button *" }));
+  fireEvent.click(screen.getByText(name, { selector: "button, button *, a" }));
   await quiet();
 }
 
@@ -140,6 +154,7 @@ function importApp() {
     import("@/hooks/useAuth"),
     import("@/pages/Login"),
     import("@/pages/Profiles"),
+    import("@/pages/Signup"),
   ]);
 }
 
@@ -157,16 +172,34 @@ async function load(address?: string) {
   await quiet();
 }
 
+function fill(fields: Record<string, string>) {
+  for (const [label, value] of Object.entries(fields)) {
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  }
+}
+
 async function signIn(account: AccountName) {
   signedInAs = account;
-  fireEvent.change(screen.getByLabelText("Username"), { target: { value: account } });
-  fireEvent.change(screen.getByLabelText("Password"), { target: { value: "example" } });
+  fill({ Username: account, Password: "example" });
   await press("Sign in");
 }
 
+async function createAccount(account: AccountName) {
+  signedInAs = account;
+  fill({
+    Username: account,
+    Email: `${account}@example.test`,
+    Password: "example-password",
+    "Confirm password": "example-password",
+    "Invite code": "example",
+  });
+  await press("Create account");
+}
+
 async function back() {
-  // jsdom moves on a zero timer, which settling runs.
   window.history.back();
+  // jsdom moves on timers of its own, which settling alone does not run.
+  await advanceClock(10);
   await quiet();
 }
 
@@ -201,6 +234,7 @@ describe("the page left behind when someone else takes over", () => {
   });
 
   afterEach(() => {
+    viewedByAdmin = false;
     cleanup();
     vi.unstubAllGlobals();
     vi.useRealTimers();
@@ -239,11 +273,13 @@ describe("the page left behind when someone else takes over", () => {
     await press("Calendar");
     await press("Switch profile");
     await press("Ben");
-    for (let step = 0; step < 3 && !address().startsWith("/catalog"); step += 1) {
+    await back();
+    expect(address()).toBe("/profiles");
+    // Ana's calendar, then her search.
+    for (let step = 0; step < 2; step += 1) {
       await back();
-      if (screen.queryByTestId("page")) expect(page()).toBe("Home for Ben: /");
+      expect(page()).toBe("Home for Ben: /");
     }
-    expect(address()).toBe("/");
   });
 
   it("opens Home when a reload finds another profile chosen meanwhile", async () => {
@@ -293,7 +329,58 @@ describe("the page left behind when someone else takes over", () => {
     await press("Switch profile");
     await press("Sam");
     await back();
+    expect(address()).toBe("/profiles");
     await back();
-    expect(address()).not.toContain("calendar");
+    expect(page()).toBe("Home for Sam: /");
+  });
+
+  it.each([
+    ["creating an account", createAccount],
+    [
+      "turning back from sign-up to sign in",
+      async (account: AccountName) => {
+        await press("Sign in");
+        await signIn(account);
+      },
+    ],
+  ])("leaves no opened link behind after %s", async (_way, enter) => {
+    const link = "/calendar?week=2026-12-21";
+    await press("Log out");
+    await load(link);
+    await press("Sign up");
+    expect(address()).toBe(`/signup?redirect=${encodeURIComponent(link)}`);
+    expect(screen.getByLabelText("Invite code")).toBeInTheDocument();
+    await enter("sam");
+    await press("Kim");
+    expect(page()).toBe(`Calendar for Kim: ${link}`);
+
+    await press("Switch profile");
+    await press("Sam");
+    await back();
+    expect(address()).toBe("/profiles");
+    // Kim's page, then the sign-up and sign-in pages that led to it.
+    for (let step = 0; step < 4; step += 1) {
+      await back();
+      expect(address()).not.toContain("calendar");
+    }
+  });
+
+  it("returns an administrator who ends View as user to where they started it", async () => {
+    await press("Log out");
+    const { access_token: accessToken, refresh_token: refreshToken } = server.issueTokens();
+    localStorage.setItem(
+      "impersonation_admin_session",
+      JSON.stringify({ accessToken, refreshToken, returnPath: "/admin/users/2" }),
+    );
+    storage.set(storage.KEYS.REFRESH_TOKEN, server.issueTokens().refresh_token);
+    signedInAs = "sam";
+    viewedByAdmin = true;
+    await load("/calendar");
+    await press("Kim");
+    expect(page()).toBe("Calendar for Kim: /calendar");
+
+    await press("End session");
+    await press("Ada");
+    expect(page()).toBe("Admin for Ada: /admin/users/2");
   });
 });
