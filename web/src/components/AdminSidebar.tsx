@@ -1,6 +1,7 @@
 import { Link, useLocation } from "react-router";
 import { ArrowLeft, Search } from "lucide-react";
 import type { ReactNode } from "react";
+import { Direction } from "radix-ui";
 import {
   SideNavAttentionDot,
   SideNavItem,
@@ -8,6 +9,8 @@ import {
   SideNavSubItem,
   SideNavTopic,
 } from "@/components/SideNav";
+import { getSidebarContentSide } from "@/components/AppSidebar.logic";
+import ServerActivity from "@/components/ServerActivity";
 import { SiloBrand } from "@/components/SiloBrand";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
 import {
@@ -86,6 +89,7 @@ export default function AdminSidebar({
   onSearch,
 }: AdminSidebarProps) {
   const t = useT();
+  const dir = Direction.useDirection();
   const location = useLocation();
   const prefetchSettings = usePrefetchAdminServerSettings();
   const sessionCount = useSessionCount();
@@ -305,20 +309,30 @@ export default function AdminSidebar({
 
       {/* Footer */}
       <div className="space-y-3 px-3 pb-4">
-        <div className="border-sidebar-border/70 bg-sidebar-accent/40 rounded-xl border px-3 py-2">
-          <div className="text-muted-foreground text-[0.625rem] font-semibold tracking-[0.18em] uppercase">
-            {t("web.admin.shell.sidebar.build.heading")}
+        <div className="flex items-center gap-2">
+          <div className="border-sidebar-border/70 bg-sidebar-accent/40 min-w-0 flex-1 rounded-xl border px-3 py-2">
+            <div className="text-muted-foreground text-[0.625rem] font-semibold tracking-[0.18em] uppercase">
+              {t("web.admin.shell.sidebar.build.heading")}
+            </div>
+            <div
+              className="text-sidebar-foreground mt-1 font-mono text-[0.75rem] leading-5"
+              title={
+                buildInfo.data?.built_at
+                  ? t("web.admin.shell.sidebar.build.builtAt", {
+                      built_at: buildInfo.data.built_at,
+                    })
+                  : undefined
+              }
+            >
+              {buildDisplay}
+            </div>
           </div>
-          <div
-            className="text-sidebar-foreground mt-1 font-mono text-[0.75rem] leading-5"
-            title={
-              buildInfo.data?.built_at
-                ? t("web.admin.shell.sidebar.build.builtAt", { built_at: buildInfo.data.built_at })
-                : undefined
-            }
-          >
-            {buildDisplay}
-          </div>
+          {/* Desktop only: the phone header has its own. Always shown here, so
+              the Build card keeps one width. The button ends 12px inside the
+              240px sidebar; the panel opens 8px past its edge. */}
+          {!embedded && (
+            <ServerActivity side={getSidebarContentSide(dir)} align="end" sideOffset={20} />
+          )}
         </div>
         {/* Back to app — admin was almost always entered from the app, so this
             plays the motion backwards rather than as a descent. */}

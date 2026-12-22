@@ -16,6 +16,7 @@ import (
 )
 
 func TestReadinessBoundsDatabaseOutageAndRecovers(t *testing.T) {
+	t.Parallel()
 	var available atomic.Bool
 	h := NewReadyHandler(pingerFunc(func(ctx context.Context) error {
 		if available.Load() {
@@ -67,8 +68,10 @@ func (f readyS3ProbeFunc) HeadBucket(ctx context.Context, _ string) error { retu
 func (f readyS3ProbeFunc) Bucket() string                                 { return "test" }
 
 func TestReadinessBoundsCombinedDependencyStalls(t *testing.T) {
+	t.Parallel()
 	for _, databaseDown := range []bool{false, true} {
 		t.Run(map[bool]string{false: "storage", true: "database_and_storage"}[databaseDown], func(t *testing.T) {
+			t.Parallel()
 			stall := func(ctx context.Context) error {
 				<-ctx.Done()
 				return ctx.Err()
@@ -107,6 +110,7 @@ func TestReadinessBoundsCombinedDependencyStalls(t *testing.T) {
 }
 
 func TestReadinessDoesNotQueueBehindArtworkProbe(t *testing.T) {
+	t.Parallel()
 	release := make(chan struct{})
 	var calls atomic.Int32
 	h := NewReadyHandler(pingerFunc(func(context.Context) error { return nil }), nil, artworkProbeFunc(func(context.Context) error {
@@ -147,6 +151,7 @@ func TestReadinessDoesNotQueueBehindArtworkProbe(t *testing.T) {
 }
 
 func TestReadinessHonorsRequestCancellation(t *testing.T) {
+	t.Parallel()
 	started := make(chan struct{})
 	release := make(chan struct{})
 	defer close(release)
@@ -176,6 +181,7 @@ func TestReadinessHonorsRequestCancellation(t *testing.T) {
 }
 
 func TestReadinessBoundsUnresponsivePostgresConnection(t *testing.T) {
+	t.Parallel()
 	cfg, err := pgxpool.ParseConfig("postgres://test:test@localhost/test?sslmode=disable&connect_timeout=30")
 	if err != nil {
 		t.Fatal(err)

@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/database/pgurl"
 )
 
 // Pool connections run with JIT off unless something configured jit: here the
@@ -49,9 +50,9 @@ func TestNewPoolDisablesJITUnlessConfiguredPostgres(t *testing.T) {
 	} {
 		u := *base
 		if tt.param != "" {
-			q := u.Query()
+			q := pgurl.Query(&u)
 			q.Set(tt.param, tt.value)
-			u.RawQuery = q.Encode()
+			u.RawQuery = pgurl.Encode(q)
 		}
 		if got := showJIT(t, u); got != tt.want {
 			t.Errorf("jit = %s, want %s (%s=%q)", got, tt.want, tt.param, tt.value)

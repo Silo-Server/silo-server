@@ -9,7 +9,7 @@ import { useFinePointer } from "@/hooks/useFinePointer";
 import { useMotionSafeSortable } from "@/hooks/useSortableList";
 import { useT } from "@/i18n";
 import { formatEpisodeCode } from "@/lib/episodeCardLabels";
-import { seasonDisplayName } from "@/pages/ItemDetail/itemDetailLayout";
+import { seasonDisplayName } from "@/lib/seasonLabels";
 import { cn } from "@/lib/utils";
 
 import { SPECIALS, type ArrangedSeason } from "@/lib/arrangeSeasons";

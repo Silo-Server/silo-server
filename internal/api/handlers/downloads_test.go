@@ -345,7 +345,7 @@ func TestHandleDirectDownloadViaProxyRedirectsToProxy(t *testing.T) {
 		directTarget:        &downloads.FileTarget{Path: "/media/movie.mkv", MediaFileID: 42, ProxyEligible: true},
 	}
 	proxies := nodepool.NewProxyPool()
-	proxies.SetNodes([]*nodepool.Node{{URL: proxy.URL + "/", Enabled: true, Healthy: true, MaxJobs: &maxJobs}})
+	proxies.SetNodes([]*nodepool.Node{{ID: 5, URL: proxy.URL + "/", Enabled: true, Healthy: true, MaxJobs: &maxJobs}})
 	planner := nodepool.NewPlanner(proxies, nodepooltest.NewTranscodePool())
 	h := NewDownloadHandler(svc)
 	h.SetProxyDelivery(planner, func() string { return secret })
@@ -360,7 +360,8 @@ func TestHandleDirectDownloadViaProxyRedirectsToProxy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if claims.MediaPath != "/media/movie.mkv" || claims.MediaFileID != 42 {
+	// The token is bound to the proxy it redirects to, so no other proxy serves it.
+	if claims.MediaPath != "/media/movie.mkv" || claims.MediaFileID != 42 || claims.ProxyNodeID != 5 {
 		t.Fatalf("claims = %+v", claims)
 	}
 	if svc.gotDirectFileID != 0 {
@@ -372,6 +373,22 @@ func TestHandleDirectDownloadViaProxyRedirectsToProxy(t *testing.T) {
 		t.Fatal("HEAD request retained the proxy's only job slot")
 	}
 	planner.ReleaseSession("after-head")
+
+	// A connected app must still present a live session for each transfer,
+	// even when a healthy proxy is eligible to serve the very same file.
+	req := downloadTestRequest(http.MethodGet, "/direct-download-proxy?file_id=42", nil, 7, "profile", "silo-app-key")
+	login := apimw.GetClaims(req.Context())
+	login.SessionID, login.SessionKind = "app-login", auth.SessionKindGrantedApp
+	rec = httptest.NewRecorder()
+	h.HandleDirectDownloadViaProxy(rec, req)
+	if rec.Code != http.StatusOK || rec.Header().Get("Location") != "" || svc.gotDirectFileID != 42 {
+		t.Fatalf("grant direct delivery: %d, file %d", rec.Code, svc.gotDirectFileID)
+	}
+	svc.managedTarget = svc.directTarget
+	rec = httptest.NewRecorder()
+	if err := h.ServeDownloadFile(rec, req, "download", true); err != nil || rec.Code != http.StatusOK || rec.Header().Get("Location") != "" || svc.gotServe.downloadID != "download" {
+		t.Fatalf("grant managed delivery: %d, download %q, err %v", rec.Code, svc.gotServe.downloadID, err)
+	}
 }
 
 func TestHandleDirectDownloadFallsBackWithoutHealthyProxy(t *testing.T) {
@@ -591,6 +608,65 @@ func TestDirectDownloadRefusesOriginalAboveOverrideCeiling(t *testing.T) {
 	}
 }
 
+// The token is bound to a proxy's row, so a preflight verdict for one row says
+// nothing about another row at the same backend URL. Two rows that differ only
+// by a trailing slash once shared a cached "can serve", and the second row's
+// client was sent a token that proxy refuses, with no fallback.
+func TestProxyPreflightVerdictIsPerProxyRow(t *testing.T) {
+	const secret = "download-proxy-secret"
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		claims, err := streamtoken.Verify(strings.TrimPrefix(r.URL.Path, "/downloads/file/"), secret)
+		if err != nil || claims.ProxyNodeID != 1 {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer proxy.Close()
+	svc := &proxyDownloadService{
+		fakeDownloadService: &fakeDownloadService{},
+		directTarget:        &downloads.FileTarget{Path: "/media/movie.mkv", MediaFileID: 42, ProxyEligible: true},
+	}
+	proxies := nodepool.NewProxyPool()
+	h := NewDownloadHandler(svc)
+	h.SetProxyDelivery(nodepool.NewPlanner(proxies, nodepooltest.NewTranscodePool()), func() string { return secret })
+
+	proxies.SetNodes([]*nodepool.Node{{ID: 1, URL: proxy.URL, Enabled: true, Healthy: true}})
+	rec := httptest.NewRecorder()
+	h.HandleDirectDownloadViaProxy(rec, downloadTestRequest(http.MethodHead, "/direct-download-proxy?file_id=42", nil, 7, "", ""))
+	if rec.Code != http.StatusTemporaryRedirect {
+		t.Fatalf("row 1: status = %d, want 307", rec.Code)
+	}
+
+	proxies.SetNodes([]*nodepool.Node{{ID: 2, URL: proxy.URL + "/", Enabled: true, Healthy: true}})
+	rec = httptest.NewRecorder()
+	h.HandleDirectDownloadViaProxy(rec, downloadTestRequest(http.MethodHead, "/direct-download-proxy?file_id=42", nil, 7, "", ""))
+	if rec.Code == http.StatusTemporaryRedirect || svc.gotDirectFileID != 42 {
+		t.Fatalf("row 2: status = %d Location = %q, local file %d; want the API to serve it", rec.Code, rec.Header().Get("Location"), svc.gotDirectFileID)
+	}
+}
+
+// A proxy with no row id cannot be bound, so it is never redirected to.
+func TestProxyDownloadSkipsProxyWithoutRowID(t *testing.T) {
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer proxy.Close()
+	svc := &proxyDownloadService{
+		fakeDownloadService: &fakeDownloadService{},
+		directTarget:        &downloads.FileTarget{Path: "/media/movie.mkv", MediaFileID: 42, ProxyEligible: true},
+	}
+	proxies := nodepool.NewProxyPool()
+	proxies.SetNodes([]*nodepool.Node{{URL: proxy.URL, Enabled: true, Healthy: true}})
+	h := NewDownloadHandler(svc)
+	h.SetProxyDelivery(nodepool.NewPlanner(proxies, nodepooltest.NewTranscodePool()), func() string { return "download-proxy-secret" })
+	rec := httptest.NewRecorder()
+	h.HandleDirectDownloadViaProxy(rec, downloadTestRequest(http.MethodHead, "/direct-download-proxy?file_id=42", nil, 7, "", ""))
+	if rec.Code == http.StatusTemporaryRedirect || svc.gotDirectFileID != 42 {
+		t.Fatalf("status = %d Location = %q, local file %d; want the API to serve it", rec.Code, rec.Header().Get("Location"), svc.gotDirectFileID)
+	}
+}
+
 func TestProxyPreflightCachesReachabilityByNodeAndPath(t *testing.T) {
 	requests := 0
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -704,7 +780,7 @@ func TestServeDownloadFileRedirectsManagedArtifactsThroughProxies(t *testing.T) 
 				}))
 				t.Cleanup(proxy.Close)
 				urls[i] = proxy.URL
-				nodes[i] = &nodepool.Node{URL: proxy.URL, Enabled: true, Healthy: true}
+				nodes[i] = &nodepool.Node{ID: 21 + i, URL: proxy.URL, Enabled: true, Healthy: true}
 				if tc.groups[i] != "" {
 					nodes[i].Group = &tc.groups[i]
 				}
@@ -739,7 +815,9 @@ func TestServeDownloadFileRedirectsManagedArtifactsThroughProxies(t *testing.T) 
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !tc.wantClaims(*claims) {
+			// Bound to the proxy it redirects to, on the plain and the
+			// attested (download_tonemap_v1) paths alike.
+			if !tc.wantClaims(*claims) || claims.ProxyNodeID != 21+tc.wantProxy {
 				t.Fatalf("claims = %+v", claims)
 			}
 			if svc.gotServe != (identityCall{}) {

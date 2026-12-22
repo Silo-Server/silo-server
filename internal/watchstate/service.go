@@ -180,13 +180,14 @@ func (s *Service) RecordPlaybackStop(
 }
 
 // RecordFinalPlaybackStop persists the watch state for an arbitrated native
-// stop. The stop identity survives lease takeover and reply loss.
+// stop. The stop identity and expiry sample survive lease takeover and reply loss.
 func (s *Service) RecordFinalPlaybackStop(
 	ctx context.Context,
 	userID int,
 	profileID, targetID string,
 	duration, position float64,
 	watchedAt, replayUntil time.Time,
+	expiry *userstore.PlaybackSample,
 	hints userstore.VersionHints,
 	thresholds userstore.ProgressThresholds,
 	historyID string,
@@ -202,6 +203,12 @@ func (s *Service) RecordFinalPlaybackStop(
 	if err != nil {
 		return result, err
 	}
+	// A starting offset alone is not evidence that the viewer finished.
+	historyOnly := expiry != nil && expiry.Sequence == 0
+	if historyOnly {
+		completed = false
+		spannedTargets = nil
+	}
 	entry := userstore.WatchHistoryEntry{
 		ID: historyID, ProfileID: profileID, MediaItemID: targetID,
 		WatchedAt: formatWatchedAt(watchedAt), DurationSeconds: duration,
@@ -215,13 +222,14 @@ func (s *Service) RecordFinalPlaybackStop(
 	targets, entries := s.markWatchedBatchEntries(ctx, profileID, spannedIDs, watchedAt, userstore.WatchHistorySourcePlayback, false)
 	spanned, alreadyRecorded, err := userstore.CommitPlaybackStop(ctx, store, userstore.PlaybackStopWrite{
 		Entry: entry, ReplayUntil: replayUntil, PositionSeconds: position, Thresholds: thresholds, Hints: hints, SpannedTargets: targets, SpannedHistory: entries,
+		Expiry: expiry,
 	})
 	if err != nil {
 		return result, err
 	}
 	result.Completed = completed
 	result.AlreadyRecorded = alreadyRecorded
-	result.ProgressWritten = true
+	result.ProgressWritten = !historyOnly
 	result.HistoryID = historyID
 	if completed && !alreadyRecorded {
 		ids := []string{targetID}

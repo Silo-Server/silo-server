@@ -198,13 +198,19 @@ func readStagedSubtitlePackets(ctx context.Context, path string, idx *embeddedsu
 	}
 }
 
-// writeAttachedSubtitleFonts writes the source's attached fonts into dir,
-// named by their stream index, in one FFmpeg run that reads only the
-// container's header. Each font goes straight to its file, at a path staging
-// chooses rather than the attachment's own file name.
+// writeAttachedSubtitleFonts stages a Matroska source's fonts using their
+// stream indexes as file names. Try to read the attachments without first
+// analyzing media packets, then retry with stream analysis if needed.
 func writeAttachedSubtitleFonts(ctx context.Context, inputPath, ffmpegPath, dir string) error {
 	ffmpegPath = ResolveFFmpegPath(ffmpegPath)
-	streams, videoStream, err := probeFontAttachmentStreams(ctx, inputPath, ffprobePathFromFFmpeg(ffmpegPath))
+	ffprobePath := ffprobePathFromFFmpeg(ffmpegPath)
+	streams, videoStream, err := probeFontAttachmentStreams(ctx, inputPath, ffprobePath, true)
+	headerOnly := err == nil && videoStream >= 0
+	if !headerOnly && ctx.Err() == nil {
+		// Some custom probes reject -nofind_stream_info. A missing video
+		// stream also needs the normal probe before mapping the output.
+		streams, videoStream, err = probeFontAttachmentStreams(ctx, inputPath, ffprobePath, false)
+	}
 	if err != nil {
 		return err
 	}
@@ -230,7 +236,17 @@ func writeAttachedSubtitleFonts(ctx context.Context, inputPath, ffmpegPath, dir 
 		args = append(args, fmt.Sprintf("-dump_attachment:%d", stream.Index), paths[i])
 	}
 	args = append(append(args, "-i", inputPath), attachmentDumpOutputArgs(videoStream)...)
-	if out, err := fspath.CommandContext(ctx, ffmpegPath, args...).CombinedOutput(); err != nil {
+	dumpArgs := args
+	if headerOnly {
+		dumpArgs = append([]string{"-nofind_stream_info"}, args...)
+	}
+	out, err := fspath.CommandContext(ctx, ffmpegPath, dumpArgs...).CombinedOutput()
+	if err != nil && headerOnly && ctx.Err() == nil {
+		// Missing video dimensions can prevent even a zero frame output
+		// from opening. Retry with stream analysis and overwrite any files.
+		out, err = fspath.CommandContext(ctx, ffmpegPath, args...).CombinedOutput()
+	}
+	if err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}

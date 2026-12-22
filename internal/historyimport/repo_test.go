@@ -274,3 +274,28 @@ func TestSourceAdminTokenEncryptionUsesSourceAAD(t *testing.T) {
 		t.Fatalf("decrypt with different source AAD succeeded, want authentication failure")
 	}
 }
+
+func TestMappingTargetsInOneRead(t *testing.T) {
+	repo := queueRunnerRepository(t)
+	ctx := t.Context()
+	if _, err := repo.pool.Exec(ctx, `
+		ALTER TABLE history_import_user_mappings ADD created_at timestamptz NOT NULL DEFAULT now();
+		ALTER TABLE users ADD username text NOT NULL DEFAULT 'household';
+		ALTER TABLE user_profiles ADD name text NOT NULL DEFAULT 'Sam';
+		INSERT INTO users VALUES (2, 'other');
+		INSERT INTO user_profiles VALUES (2, 'p', 'Other Sam'), (1, 'q', 'Lee');
+		UPDATE history_import_user_mappings SET silo_profile_id = 'q' WHERE id = 2`); err != nil {
+		t.Fatal(err)
+	}
+	before := repo.pool.Stat().AcquireCount()
+	rows, err := repo.ListMappings(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 2 || rows[0].SiloUsername != "household" || rows[0].SiloProfileName != "Sam" || rows[1].SiloProfileName != "Lee" {
+		t.Fatalf("wrong destinations: %+v", rows)
+	}
+	if got := repo.pool.Stat().AcquireCount() - before; got != 1 {
+		t.Errorf("listing two mappings used %d pool acquisitions, want one", got)
+	}
+}

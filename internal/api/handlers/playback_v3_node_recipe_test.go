@@ -17,6 +17,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/noderouting"
 	"github.com/Silo-Server/silo-server/internal/playback"
+	"github.com/Silo-Server/silo-server/internal/tonemap"
 	"github.com/Silo-Server/silo-server/internal/transcodenode"
 )
 
@@ -111,6 +112,71 @@ func TestPrepareRemoteTransportV3VersionsOnlyExactAACStereoDownmix(t *testing.T)
 				t.Fatalf("remote audio recipe = source %d, target %d, version %q; want %d, %d, %q", got.SourceAudioChannels, got.TargetAudioChannels, got.AudioRecipeVersion, test.wantSource, test.wantTarget, test.wantRecipe)
 			}
 		})
+	}
+}
+
+// Once planning starts a Vulkan retry, the selected software route must
+// still start while the worker holds the capability response open.
+func TestPrepareTransportV3UsesSoftwareDuringVulkanRetry(t *testing.T) {
+	release := make(chan struct{})
+	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/hw-capabilities":
+			<-release
+			w.WriteHeader(http.StatusServiceUnavailable)
+		case "/transcode/start":
+			var req transcodenode.TranscodeStartRequest
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+				t.Errorf("decode remote start: %v", err)
+			}
+			writeJSON(w, http.StatusAccepted, transcodenode.TranscodeStartResponse{
+				SessionID: req.SessionID, Status: "started", ToneMapMode: req.ToneMapMode, AudioRecipeVersion: req.AudioRecipeVersion,
+			})
+		default:
+			w.WriteHeader(http.StatusNoContent)
+		}
+	}))
+	defer node.Close()
+	defer close(release)
+
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
+	h.JWTSecret = "test-secret"
+	h.NodePlanner = &recordingNodePlannerV3{plan: nodepool.Plan{TranscodeNode: &nodepool.Node{URL: node.URL}}}
+	file := stableToneMapTransportFileV3(t)
+	result := remoteHLSResultV3()
+	result.ToneMapMode, result.ToneMapSourceKind = tonemap.ModeSoftware, tonemap.SourcePQ
+	result.ToneMapPolicy = tonemap.NewPolicy(true, true)
+	result.ToneMapRecipeVersion = playback.TransformationHDRToSDRToneMapRecipeVersionV3
+	result.ToneMapSourceRevision = tonemap.RevisionForFile(file)
+	result.Plan.Transformations = append(result.Plan.Transformations, playback.TransformationV3{
+		Name: playback.TransformationHDRToSDRToneMapV3, Executor: playback.ExecutorServerV3, RecipeVersion: result.ToneMapRecipeVersion,
+	})
+	caps := tonemap.ProbeResult{Capabilities: tonemap.Capabilities{{
+		Mode: tonemap.ModeSoftware, Backend: tonemap.BackendSoftware, Filter: tonemap.SoftwareFilterBT2390,
+		SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ},
+	}}}
+	caps.MarkVulkanTimeout(tonemap.SourcePQ)
+	h.v3NodeCapabilities = map[v3NodeCapabilityKey]v3NodeCapabilityCache{
+		transcodeCapabilityKey(node.URL): {
+			transformations: result.Plan.Transformations, toneMapCapabilities: caps,
+			expiresAt: time.Now().Add(time.Minute), toneMapRetryAt: time.Now(),
+		},
+	}
+
+	policy := config.DefaultPlaybackRoutingPolicy()
+	policy.VideoTranscodeExecution = config.PlaybackExecutionWorkerOnly
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	transport, err := h.prepareTransportWithPolicyV3(
+		httptest.NewRequestWithContext(ctx, http.MethodPost, "/", nil),
+		&playback.Session{ID: "session-vulkan-retry", UserID: 7, ProfileID: "profile-1"},
+		file, result, mediaAuthModeV3{}, policy)
+	if err != nil {
+		t.Fatalf("software PQ start during Vulkan retry: %v", err)
+	}
+	defer transport.rollback()
+	if transport.toneMapMode != tonemap.ModeSoftware {
+		t.Fatalf("started tone map mode = %q, want software", transport.toneMapMode)
 	}
 }
 

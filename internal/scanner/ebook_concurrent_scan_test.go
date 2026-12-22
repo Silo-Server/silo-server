@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -155,6 +157,10 @@ func TestScanFileReconcilesVanishedBookDB(t *testing.T) {
 					UNION SELECT content_id FROM media_item_libraries WHERE media_folder_id = $1)`, folderID)
 			})
 			root := t.TempDir()
+			// Without another entry the root would read as a lost mount.
+			if err := os.Mkdir(filepath.Join(root, "Other Author"), 0o755); err != nil {
+				t.Fatal(err)
+			}
 			folder := &models.MediaFolder{ID: folderID, Type: "ebooks", Paths: []string{root}}
 			book := filepath.Join(root, "Book.epub")
 			data, err := os.ReadFile(writeTestEPUB(t, []string{"urn:uuid:vanishing"}))
@@ -326,4 +332,284 @@ func TestScanFileEbookKeepsBookPublishedDuringSiblingScanDB(t *testing.T) {
 	if !item || !membership {
 		t.Fatalf("book after both scans: item exists %v, library membership %v; want both", item, membership)
 	}
+}
+
+// TestEbookWithMissingFileIsHeldForRemovalGraceDB covers an ebook whose only
+// file goes missing. The removal grace holds the item with the reader's
+// progress, settings and annotations, and keeps it out of listings. The file
+// returning at its path within the grace brings back the same item with that
+// state, and a sweep after the grace deletes the item. A rename (the
+// vanished-file scan of the old path, then scans of the new one) keeps the
+// held item and its state for the grace.
+func TestEbookWithMissingFileIsHeldForRemovalGraceDB(t *testing.T) {
+	pool := newScannerTestPool(t)
+
+	t.Run("held, returns at its path, then deleted after the grace", func(t *testing.T) {
+		c := newHeldEbookCase(t, pool, filepath.Join("Held Book", "book.epub"))
+		contentID, fileID := c.seedReaderState(t)
+		if _, err := pool.Exec(t.Context(), `INSERT INTO user_favorites (user_id, profile_id, media_item_id) VALUES ($1, 'p1', $2)`, c.userID, contentID); err != nil {
+			t.Fatal(err)
+		}
+		c.requireSeenBy(t, contentID, heldEbookViewerSurfaces)
+
+		if err := os.Remove(c.book); err != nil {
+			t.Fatal(err)
+		}
+		c.scan(t)
+		c.requireHeld(t, contentID, fileID)
+		c.requireSeenBy(t, contentID, nil)
+
+		if err := writeBookFile(c.book, c.data); err != nil {
+			t.Fatal(err)
+		}
+		c.scan(t)
+		if got := c.contentIDAt(t, c.book); got != contentID {
+			t.Fatalf("returned book content id = %q, want %q", got, contentID)
+		}
+		if n := c.count(t, `SELECT count(*) FROM media_item_libraries WHERE content_id = $1`, contentID); n != 1 {
+			t.Fatalf("returned book memberships = %d, want 1", n)
+		}
+		if n := c.readerStateRows(t, contentID, fileID); n != 3 {
+			t.Fatalf("returned book reader state rows = %d, want 3", n)
+		}
+		if n := c.listed(t, contentID); n != 1 {
+			t.Fatalf("returned book listed %d times, want 1", n)
+		}
+		c.requireSeenBy(t, contentID, heldEbookViewerSurfaces)
+
+		if err := os.Remove(c.book); err != nil {
+			t.Fatal(err)
+		}
+		c.scan(t)
+		c.requireHeld(t, contentID, fileID)
+		if _, err := pool.Exec(t.Context(), `UPDATE media_files SET missing_since = now() - interval '2 hours' WHERE file_path = $1`, c.book); err != nil {
+			t.Fatal(err)
+		}
+		c.scan(t)
+		if n := c.count(t, `SELECT count(*) FROM media_items WHERE content_id = $1`, contentID); n != 0 {
+			t.Fatal("book still exists after the grace")
+		}
+		if n := c.readerStateRows(t, contentID, fileID); n != 0 {
+			t.Fatalf("reader state rows after the grace = %d, want 0", n)
+		}
+	})
+
+	t.Run("renamed folder keeps the held book", func(t *testing.T) {
+		c := newHeldEbookCase(t, pool, filepath.Join("Hal Writer", "Held Book", "book.epub"))
+		contentID, fileID := c.seedReaderState(t)
+		oldDir := filepath.Dir(c.book)
+		newDir := oldDir + " (2019)"
+		if err := os.Rename(oldDir, newDir); err != nil {
+			t.Fatal(err)
+		}
+		renamed := filepath.Join(newDir, "book.epub")
+		// The watcher reports the delete first, then the create.
+		if err := c.scanner.ScanFile(t.Context(), c.book, c.folder); err != nil {
+			t.Fatalf("old path scan: %v", err)
+		}
+		c.requireHeld(t, contentID, fileID)
+		if err := c.scanner.ScanFile(t.Context(), renamed, c.folder); err != nil {
+			t.Fatalf("new path scan: %v", err)
+		}
+		c.scan(t)
+		if n := c.count(t, `SELECT count(*) FROM media_items WHERE content_id = $1`, contentID); n != 1 {
+			t.Fatal("held book deleted by the new path's scans")
+		}
+		if n := c.readerStateRows(t, contentID, fileID); n != 3 {
+			t.Fatalf("held book reader state rows = %d, want 3", n)
+		}
+		t.Logf("renamed path indexed as %q; held book %q", c.contentIDAt(t, renamed), contentID)
+	})
+}
+
+// heldEbookCase is an ebook library holding one other book and the book a
+// removal-grace test removes.
+type heldEbookCase struct {
+	pool    *pgxpool.Pool
+	folder  *models.MediaFolder
+	scanner *Scanner
+	userID  int
+	book    string
+	data    []byte
+}
+
+func newHeldEbookCase(t *testing.T, pool *pgxpool.Pool, bookRel string) heldEbookCase {
+	t.Helper()
+	name := fmt.Sprintf("held-ebook-%d", time.Now().UnixNano())
+	folderID := seedDeadRootTestFolder(t, pool, "ebooks", name)
+	var userID int
+	if err := pool.QueryRow(t.Context(), `INSERT INTO users (username, role) VALUES ($1, 'user') RETURNING id`, name).Scan(&userID); err != nil {
+		t.Fatalf("seed user: %v", err)
+	}
+	t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = pool.Exec(bg, `DELETE FROM media_items WHERE content_id IN (
+			SELECT content_id FROM media_files WHERE media_folder_id = $1
+			UNION SELECT content_id FROM media_item_libraries WHERE media_folder_id = $1)`, folderID)
+		_, _ = pool.Exec(bg, `DELETE FROM users WHERE id = $1`, userID)
+	})
+	root := t.TempDir()
+	c := heldEbookCase{
+		pool:    pool,
+		folder:  &models.MediaFolder{ID: folderID, Type: "ebooks", Paths: []string{root}},
+		scanner: NewScanner(NewFileRepository(pool), "ffprobe", nil, 2, false, time.Hour),
+		userID:  userID,
+		book:    filepath.Join(root, bookRel),
+		data:    testEbookBytes(t, "Held Book", "Hal Writer"),
+	}
+	// Another book keeps the root from looking like a lost mount once the
+	// held book is gone.
+	if err := writeBookFile(filepath.Join(root, "Other Book.epub"), testEbookBytes(t, "Other Book", "Olga Other")); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeBookFile(c.book, c.data); err != nil {
+		t.Fatal(err)
+	}
+	c.scan(t)
+	return c
+}
+
+func (c heldEbookCase) scan(t *testing.T) {
+	t.Helper()
+	if _, err := c.scanner.ScanEbookFolder(t.Context(), c.folder); err != nil {
+		t.Fatalf("library scan: %v", err)
+	}
+}
+
+func (c heldEbookCase) count(t *testing.T, query string, args ...any) int {
+	t.Helper()
+	var n int
+	if err := c.pool.QueryRow(t.Context(), query, args...).Scan(&n); err != nil {
+		t.Fatalf("count: %v", err)
+	}
+	return n
+}
+
+func (c heldEbookCase) contentIDAt(t *testing.T, path string) string {
+	t.Helper()
+	var contentID string
+	if err := c.pool.QueryRow(t.Context(), `SELECT COALESCE(content_id, '') FROM media_files WHERE file_path = $1`, path).Scan(&contentID); err != nil {
+		t.Fatalf("read file row %s: %v", path, err)
+	}
+	return contentID
+}
+
+// seedReaderState gives the book reading progress, reader settings and a
+// highlight, and returns its content and file IDs.
+func (c heldEbookCase) seedReaderState(t *testing.T) (string, int) {
+	t.Helper()
+	var contentID string
+	var fileID int
+	if err := c.pool.QueryRow(t.Context(), `SELECT content_id, id FROM media_files WHERE file_path = $1`, c.book).Scan(&contentID, &fileID); err != nil {
+		t.Fatalf("read indexed book: %v", err)
+	}
+	for _, stmt := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO ebook_reader_progress (user_id, profile_id, content_id, file_id, location, progress) VALUES ($1, 'p1', $2, $3, 'epubcfi(/6/4)', 0.4)`, []any{c.userID, contentID, fileID}},
+		{`INSERT INTO ebook_reader_config (user_id, profile_id, content_id, config) VALUES ($1, 'p1', $2, '{"font_size":18}')`, []any{c.userID, contentID}},
+		{`INSERT INTO ebook_reader_annotations (id, user_id, profile_id, content_id, kind, cfi_range) VALUES ($2 || '-note', $1, 'p1', $2, 'highlight', 'epubcfi(/6/4!/4/2,/1:0,/1:5)')`, []any{c.userID, contentID}},
+	} {
+		if _, err := c.pool.Exec(t.Context(), stmt.sql, stmt.args...); err != nil {
+			t.Fatalf("seed reader state: %v", err)
+		}
+	}
+	return contentID, fileID
+}
+
+// readerStateRows counts the book's progress (still on fileID), settings and
+// annotation rows.
+func (c heldEbookCase) readerStateRows(t *testing.T, contentID string, fileID int) int {
+	t.Helper()
+	return c.count(t, `SELECT
+		(SELECT count(*) FROM ebook_reader_progress WHERE content_id = $1 AND file_id = $2) +
+		(SELECT count(*) FROM ebook_reader_config WHERE content_id = $1) +
+		(SELECT count(*) FROM ebook_reader_annotations WHERE content_id = $1)`, contentID, fileID)
+}
+
+// listed counts the book in a listing that names no library, for an
+// unrestricted viewer.
+func (c heldEbookCase) listed(t *testing.T, contentID string) int {
+	t.Helper()
+	items, err := catalog.NewItemRepository(c.pool).GetListedByIDsWithAccess(t.Context(), []string{contentID}, catalog.AccessFilter{})
+	if err != nil {
+		t.Fatalf("list book: %v", err)
+	}
+	return len(items)
+}
+
+// heldEbookViewerSurfaces are the places requireSeenBy looks for a book.
+var heldEbookViewerSurfaces = []string{"search", "search hits", "favorites"}
+
+// requireSeenBy checks the places an unrestricted viewer meets the book, as
+// the profile p1 of the case's user: PostgreSQL search, the read that loads
+// Meilisearch hits, and the favorites page. The book must appear in exactly
+// want.
+func (c heldEbookCase) requireSeenBy(t *testing.T, contentID string, want []string) {
+	t.Helper()
+	ctx := t.Context()
+	viewer := catalog.AccessFilter{UserID: c.userID, ProfileID: "p1"}
+	var got []string
+	items, _, _, _, err := catalog.NewItemRepository(c.pool).SearchPage(ctx, "Held Book", []string{"ebook"}, 100, 0, viewer, false)
+	if err != nil {
+		t.Fatalf("search: %v", err)
+	}
+	if slices.ContainsFunc(items, func(item *models.MediaItem) bool { return item.ContentID == contentID }) {
+		got = append(got, "search")
+	}
+	hits, err := catalog.NewItemRepository(c.pool).GetSearchItemsByIDsWithAccess(ctx, []string{contentID}, viewer)
+	if err != nil {
+		t.Fatalf("load search hits: %v", err)
+	}
+	if len(hits) > 0 {
+		got = append(got, "search hits")
+	}
+	rows, err := catalog.NewItemRepository(c.pool).ListVisiblePersonalPage(ctx, catalog.PersonalListFavorites, c.userID, "p1", viewer, nil, 10)
+	if err != nil {
+		t.Fatalf("favorites page: %v", err)
+	}
+	if slices.ContainsFunc(rows, func(row catalog.PersonalListRow) bool { return row.MediaItemID == contentID }) {
+		got = append(got, "favorites")
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("book seen by %v, want %v", got, want)
+	}
+}
+
+// requireHeld checks that the book exists in no library with its file row
+// missing and its reader state intact, and that listings leave it out.
+func (c heldEbookCase) requireHeld(t *testing.T, contentID string, fileID int) {
+	t.Helper()
+	if n := c.count(t, `SELECT count(*) FROM media_items WHERE content_id = $1`, contentID); n != 1 {
+		t.Fatal("book deleted, want it held for the removal grace")
+	}
+	if n := c.count(t, `SELECT count(*) FROM media_item_libraries WHERE content_id = $1`, contentID); n != 0 {
+		t.Fatalf("held book memberships = %d, want 0", n)
+	}
+	if n := c.count(t, `SELECT count(*) FROM media_files WHERE id = $1 AND missing_since IS NOT NULL`, fileID); n != 1 {
+		t.Fatal("held book's file row is not marked missing")
+	}
+	if n := c.readerStateRows(t, contentID, fileID); n != 3 {
+		t.Fatalf("held book reader state rows = %d, want 3", n)
+	}
+	if n := c.listed(t, contentID); n != 0 {
+		t.Fatalf("held book listed %d times, want 0", n)
+	}
+}
+
+// testEbookBytes returns an EPUB with the given title and author.
+func testEbookBytes(t *testing.T, title, author string) []byte {
+	t.Helper()
+	data, err := os.ReadFile(writeTestEPUBWithOPFBytes(t, []byte(`<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:opf="http://www.idpf.org/2007/opf">
+  <metadata>
+    <dc:title>`+title+`</dc:title>
+    <dc:creator>`+author+`</dc:creator>
+  </metadata>
+</package>`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
 }

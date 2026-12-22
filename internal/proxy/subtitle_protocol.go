@@ -51,7 +51,7 @@ func ProtocolSubtitles(schemas huma.Registry) []workerprotocol.Operation {
 	}
 	subtitle.Responses["416"] = &huma.Response{Description: "Cached full SUP range not satisfiable", Content: map[string]*huma.MediaType{plain: text}}
 	for _, name := range []string{"windowed", "position", "duration"} {
-		subtitle.Parameters = append(subtitle.Parameters, &huma.Param{Name: name, In: "query", Schema: &huma.Schema{Type: huma.TypeString}, Description: "Existing PGS window option; interpreted only for SUP."})
+		subtitle.Parameters = append(subtitle.Parameters, &huma.Param{Name: name, In: "query", Schema: &huma.Schema{Type: huma.TypeString}, Description: "Existing PGS window option; interpreted only for SUP. The window can begin with display sets from before position, so that a decoder can draw the screen at position."})
 	}
 	for _, name := range []string{rangeHeader, ifRange, ifMatch, ifNoneMatch, ifModifiedSince, ifUnmodifiedSince} {
 		subtitle.Parameters = append(subtitle.Parameters, &huma.Param{Name: name, In: "header", Schema: &huma.Schema{Type: huma.TypeString}, Description: "Conditional/range semantics apply only to cached full SUP."})

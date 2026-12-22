@@ -98,6 +98,7 @@ func writePlaybackArgsRecordingFFmpegV3(t *testing.T, argsPath string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "fake-ffmpeg.sh")
 	script := "#!/bin/sh\n" +
+		"case \" $* \" in *\" -filters \"*) exit 0 ;; esac\n" +
 		"printf '%s\\n' \"$@\" > \"" + argsPath + "\"\n" +
 		"last=\"\"\n" +
 		"for arg in \"$@\"; do last=\"$arg\"; done\n" +
@@ -124,14 +125,14 @@ func TestLocalToneMapCapabilitiesV3DoesNotSerializeCallers(t *testing.T) {
 	started := make(chan struct{})
 	release := make(chan struct{})
 	var calls atomic.Int32
-	handler.v3ToneMapProbe = func(ctx context.Context, _, _, _ string) (tonemap.Capabilities, error) {
+	handler.v3ToneMapProbe = func(ctx context.Context, _, _, _ string) (tonemap.ProbeResult, error) {
 		if calls.Add(1) == 1 {
 			close(started)
 			<-release
-			return nil, nil
+			return tonemap.ProbeResult{}, nil
 		}
 		<-ctx.Done()
-		return nil, ctx.Err()
+		return tonemap.ProbeResult{}, ctx.Err()
 	}
 
 	firstDone := make(chan struct{})
@@ -324,11 +325,11 @@ func TestNVENCSDRBaseInitialAndThawedRecipeUseIdenticalFFmpegArgs(t *testing.T) 
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{
 		config.PlaybackTranscodeHardwareToneMapSettingKey: "true",
 	}}
-	handler.v3ToneMapProbe = func(context.Context, string, string, string) (tonemap.Capabilities, error) {
-		return tonemap.Capabilities{{
+	handler.v3ToneMapProbe = func(context.Context, string, string, string) (tonemap.ProbeResult, error) {
+		return tonemap.ProbeResult{Capabilities: tonemap.Capabilities{{
 			Mode: tonemap.ModeHardware, Backend: tonemap.BackendNVENC, Filter: tonemap.HardwareFilterCUDA,
 			SourceKinds: []tonemap.SourceKind{tonemap.SourceSDRBT709},
-		}}, nil
+		}}}, nil
 	}
 	presetLocalRegistryV3(handler, playback.NewTransformationRegistryV3([]playback.TransformationSpecV3{
 		{Name: playback.TransformationVideoToH264V3, RecipeVersion: playback.TransformationVideoToH264RecipeVersionV3, Available: true},
@@ -558,9 +559,9 @@ func TestPlanPlaybackWithCapabilitiesV3SkipsToneMapProbeForSDR(t *testing.T) {
 		config.PlaybackTranscodeSoftwareToneMapSettingKey: "true",
 	}}
 	toneMapProbeCalls := 0
-	handler.v3ToneMapProbe = func(context.Context, string, string, string) (tonemap.Capabilities, error) {
+	handler.v3ToneMapProbe = func(context.Context, string, string, string) (tonemap.ProbeResult, error) {
 		toneMapProbeCalls++
-		return nil, nil
+		return tonemap.ProbeResult{}, nil
 	}
 	localReg := playback.NewTransformationRegistryV3([]playback.TransformationSpecV3{
 		{Name: playback.TransformationVideoToH264V3, RecipeVersion: playback.TransformationVideoToH264RecipeVersionV3, Available: true},
@@ -624,5 +625,58 @@ func TestPlanPlaybackWithCapabilitiesV3SkipsToneMapProbeForSDR(t *testing.T) {
 	}
 	if toneMapProbeCalls != 0 {
 		t.Fatalf("SDR transcode invoked v3ToneMapProbe %d times, want 0", toneMapProbeCalls)
+	}
+}
+
+// A failed subtitle transfer should not downgrade HDR conversion to software.
+func TestPrepareLocalTransportV3KeepsQSVAfterSubtitleFailure(t *testing.T) {
+	file := stableToneMapTransportFileV3(t)
+	dir := t.TempDir()
+	ffmpeg := filepath.Join(dir, "ffmpeg")
+	writePlaybackToneMapFFprobe(t, ffmpeg, file.VideoTracks[0])
+	const script = `#!/bin/sh
+case " $* " in
+  *" -filters "*) echo ' ... silo_subtitles_opencl V->V'; exit 0;;
+  *" -f lavfi "*) printf 'lavfi.signalstats.YAVG=18\nlavfi.signalstats.YMAX=235\n'; exit 0;;
+  *"silo_subtitles_opencl="*)
+    touch "$(dirname "$0")/rejected"
+    echo '[hwmap@silo_subtitle_output @ 0x1] could not map surface' >&2
+    exit 1;;
+  *"silo_tonemap_opencl="*"hwdownload,format=nv12,subtitles="*)
+    echo init > init.mp4
+    echo segment > seg_00000.m4s
+    printf '#EXTM3U\n#EXT-X-MAP:URI="init.mp4"\n#EXTINF:2,\nseg_00000.m4s\n' > stream.m3u8
+    exec sleep 30;;
+  *" -f hls "*) exit 1;;
+esac
+`
+	if err := os.WriteFile(ffmpeg, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
+	h.PlaybackConfig = func() config.PlaybackConfig {
+		return config.PlaybackConfig{FFmpegPath: ffmpeg, TranscodeDir: dir, HWAccel: "qsv", HWDevice: filepath.Join(dir, "gpu"), TranscodeEnabled: true}
+	}
+	h.v3ToneMapProbe = func(context.Context, string, string, string) (tonemap.ProbeResult, error) {
+		return tonemap.ProbeResult{Capabilities: tonemap.Capabilities{
+			{Mode: tonemap.ModeHardware, Backend: tonemap.BackendQSV, Filter: tonemap.HardwareFilterSiloOpenCL, SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ}},
+			{Mode: tonemap.ModeSoftware, Backend: tonemap.BackendSoftware, Filter: tonemap.SoftwareFilterBT2390, SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ}},
+		}}, nil
+	}
+	result := playback.PlannerResultV3{
+		Plan:       &playback.PlanV3{PlanID: "plan:test", Delivery: playback.DeliveryTranscodeHLSV3},
+		PlayMethod: playback.PlayTranscode, TargetVideoCodec: "hevc", TargetAudioCodec: "aac", TargetResolution: "2160p", TargetBitrateKbps: 20_000,
+		SubtitleBurnIn: true, SubtitleCodec: "ass", ToneMapPolicy: tonemap.PolicyHardwareThenSoftware,
+		ToneMapMode: tonemap.ModeHardware, ToneMapSourceKind: tonemap.SourcePQ,
+		ToneMapRecipeVersion: playback.TransformationHDRToSDRToneMapRecipeVersionV3, ToneMapSourceRevision: tonemap.RevisionForFile(file),
+	}
+	session := &playback.Session{ID: "test", UserID: 7, ProfileID: "profile-1"}
+	transport, err := h.prepareLocalTransportV3(httptest.NewRequest(http.MethodPost, "/", nil), session, file, result, preparedTimelineV3{}, mediaAuthModeV3{headerAuth: true})
+	if err != nil {
+		t.Fatal(err.cause)
+	}
+	defer transport.rollback()
+	if _, err := os.Stat(filepath.Join(dir, "rejected")); err != nil || transport.hwAccel != tonemap.BackendQSV || transport.toneMapMode != tonemap.ModeHardware {
+		t.Fatalf("expected QSV retry after subtitle failure, got %s with %s (first attempt: %v)", transport.hwAccel, transport.toneMapMode, err)
 	}
 }

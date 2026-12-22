@@ -72,6 +72,18 @@ func TestPlaybackBandwidthProbe(t *testing.T) {
 		}
 	})
 
+	t.Run("negotiates grouped downloads and bounds each share", func(t *testing.T) {
+		headers := bearer(memberToken)
+		const group = "69f30349-92c7-4d52-ae5d-b117f38cd603"
+		headers["Silo-Probe-Group"] = group
+		response := do(t, handler, http.MethodGet, path+"?size=100", "", headers)
+		if response.Code != 200 || response.Body.Len() != 100 || response.Header().Get("Silo-Probe-Group") != group {
+			t.Fatalf("group response: %d %q", response.Code, response.Header().Get("Silo-Probe-Group"))
+		}
+		headers["Silo-Probe-Group"] = "not-a-group"
+		requireProblem(t, do(t, handler, http.MethodGet, path+"?size=100", "", headers), TypeValidationFailed)
+	})
+
 	t.Run("defaults the size", func(t *testing.T) {
 		response := do(t, handler, http.MethodGet, path, "", bearer(memberToken))
 		if response.Code != http.StatusOK || response.Body.Len() != bandwidthProbeDefaultSize {

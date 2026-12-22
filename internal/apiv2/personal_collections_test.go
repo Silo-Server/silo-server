@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
+	catalogpkg "github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/mdblist"
 	"github.com/Silo-Server/silo-server/internal/usercollections"
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -108,6 +109,10 @@ func (f *fakePersonalCollections) DeleteCollectionGroup(context.Context, int, st
 
 func (f *fakePersonalCollections) ReorderCollectionGroups(context.Context, int, []string) error {
 	return errGroupsUnsupported
+}
+
+func (f *fakePersonalCollections) PatchPersonalCollectionItemsWithAccess(context.Context, int, string, string, []string, []string, catalogpkg.AccessFilter) error {
+	return f.err
 }
 
 // fakeCollectionImports answers one imported collection and one search.

@@ -52,6 +52,9 @@ const (
 	relayAppleSendPath     = "/v1/apple/send"
 	relayFcmSendPath       = "/v1/fcm/send"
 	relayModePrivateAlert  = "private_alert"
+	// relayModeBackgroundWake shows nothing: the relay sends a background
+	// APNs push or a normal-priority FCM data message.
+	relayModeBackgroundWake = "background_wake"
 
 	// relayCodeIdempotencyKeyReuse is the relay's 422 code for a retry whose
 	// payload differs from the one recorded under its idempotency key.
@@ -194,9 +197,10 @@ type pushSender struct {
 	// serverID reads the deployment identity getServerIdentity reports.
 	serverID func(context.Context) (string, error)
 
-	// renewMu serializes credential renewal and replacement in this process;
-	// lastRelayReplacement is guarded by it.
-	renewMu              sync.Mutex
+	// renewLock serializes credential renewal and replacement in this
+	// process. Each send can stop waiting before its claim expires.
+	// The lock also guards lastRelayReplacement.
+	renewLock            chan struct{}
 	lastRelayReplacement time.Time
 
 	// targetMu guards relayWithoutTarget: per relay base URL, the time until
@@ -218,8 +222,23 @@ func newPushSender(devices *PushDeviceRepository, deliveries *DeliveryRepository
 		developmentRelayURL: os.Getenv("SILO_PUSH_RELAY_DEVELOPMENT_URL"),
 		now:                 time.Now,
 		relayWithoutTarget:  map[string]time.Time{},
+		renewLock:           make(chan struct{}, 1),
 	}
 }
+
+// lockRenew takes renewLock, or gives up with wait's error when wait ends
+// first.
+func (s *pushSender) lockRenew(wait context.Context) error {
+	select {
+	case s.renewLock <- struct{}{}:
+		return nil
+	case <-wait.Done():
+		return wait.Err()
+	}
+}
+
+// unlockRenew releases renewLock.
+func (s *pushSender) unlockRenew() { <-s.renewLock }
 
 func (s *pushSender) processAttempt(ctx context.Context, attempt PushDeliveryAttempt) *PushDeliveryAttempt {
 	// An old claim without an owner or outside the replay window cannot be
@@ -308,6 +327,9 @@ func (s *pushSender) processAttempt(ctx context.Context, attempt PushDeliveryAtt
 		return s.finalize(ctx, attempt, PushOutcomeDelivered, result, nil)
 	}
 	retry := planPushRetry(attempt.AttemptNumber+1, result)
+	if attempt.TriggerType == PushTriggerProfileSet {
+		retry = nil
+	}
 	// Schedule from the current refusal. Only a proven stop before dispatch
 	// lets us carry a previous provider answer through this claim.
 	if result.evidence == relayAdmissionLimited || result.evidence == relayNotDispatched {
@@ -474,8 +496,10 @@ func (s *pushSender) relaySnapshot(ctx context.Context) (PushRelayCredential, er
 }
 
 func (s *pushSender) prepareRelayCredential(ctx context.Context) (PushRelayCredential, error) {
-	s.renewMu.Lock()
-	defer s.renewMu.Unlock()
+	if err := s.lockRenew(ctx); err != nil {
+		return PushRelayCredential{}, err
+	}
+	defer s.unlockRenew()
 	current, err := s.relaySnapshot(ctx)
 	if err != nil {
 		return PushRelayCredential{}, err
@@ -550,8 +574,10 @@ func (s *pushSender) registerRelayCredential(ctx context.Context, relayURL strin
 // sent: an expired capability is renewed, and any other rejection is healed
 // by registering a fresh deployment.
 func (s *pushSender) recoverRelayCredential(ctx context.Context, failed PushRelayCredential, code string) (PushRelayCredential, error) {
-	s.renewMu.Lock()
-	defer s.renewMu.Unlock()
+	if err := s.lockRenew(ctx); err != nil {
+		return PushRelayCredential{}, err
+	}
+	defer s.unlockRenew()
 
 	current, err := s.relaySnapshot(ctx)
 	if err != nil {
@@ -586,7 +612,7 @@ func (s *pushSender) recoverRelayCredential(ctx context.Context, failed PushRela
 }
 
 // handleRelayRejectionLocked parks a deployment the relay disabled and
-// replaces any other rejected capability. Callers hold renewMu.
+// replaces any other rejected capability. Callers hold renewLock.
 func (s *pushSender) handleRelayRejectionLocked(ctx context.Context, current PushRelayCredential, code string) (PushRelayCredential, error) {
 	if code == relayCodeDeploymentDisabled {
 		stored, parked, err := parkRelayCredential(ctx, s.settings, current)
@@ -620,7 +646,7 @@ func (s *pushSender) adoptStoredRelayCredential(stored PushRelayCredential) (Pus
 
 // replaceRejectedRelayCredentialLocked registers a new deployment in place of
 // a rejected capability, at most once per cooldown per process so a relay
-// that rejects fresh credentials too is not hammered. Callers hold renewMu.
+// that rejects fresh credentials too is not hammered. Callers hold renewLock.
 func (s *pushSender) replaceRejectedRelayCredentialLocked(ctx context.Context, current PushRelayCredential, code string) (PushRelayCredential, error) {
 	now := s.now()
 	if !s.lastRelayReplacement.IsZero() && now.Sub(s.lastRelayReplacement) < relayReplacementCooldown {
@@ -740,13 +766,16 @@ func (s *pushSender) postRelay(ctx context.Context, attempt PushDeliveryAttempt,
 	if attempt.NotificationDeliveryID != nil {
 		deliveryID = *attempt.NotificationDeliveryID
 	}
-	collapseID := deliveryID
+	mode, collapseID := relayModePrivateAlert, deliveryID
+	if attempt.TriggerType == PushTriggerProfileSet {
+		mode, collapseID = relayModeBackgroundWake, profileSetCollapseID
+	}
 	sendPath := relayAppleSendPath
 	var payload any = pushRelayAppleRequest{
 		Token:           token,
 		Environment:     device.APNsEnvironment,
 		Topic:           device.APNsTopic,
-		Mode:            relayModePrivateAlert,
+		Mode:            mode,
 		ServerDeviceID:  device.ServerDeviceID,
 		DeliveryID:      deliveryID,
 		CollapseID:      &collapseID,
@@ -756,7 +785,7 @@ func (s *pushSender) postRelay(ctx context.Context, attempt PushDeliveryAttempt,
 		sendPath = relayFcmSendPath
 		payload = pushRelayFcmRequest{
 			Token:           token,
-			Mode:            relayModePrivateAlert,
+			Mode:            mode,
 			ServerDeviceID:  device.ServerDeviceID,
 			DeliveryID:      deliveryID,
 			CollapseID:      &collapseID,

@@ -88,7 +88,47 @@ func TestStartV3TranscodingOffPlaysAnotherVersion(t *testing.T) {
 			if refused.Terminal == nil || refused.Terminal.Reason != playback.TerminalTranscodingDisabledV3 {
 				t.Fatalf("start without another version = %+v; want terminal %s", refused, playback.TerminalTranscodingDisabledV3)
 			}
+			// An unprobed alternate's retryable failure must not mask the
+			// requested version's non-retryable refusal.
+			alternate.CodecVideo = ""
+			alternate.VideoTracks = nil
+			refused = start(source, alternate)
+			if refused.Terminal == nil || refused.Terminal.Reason != playback.TerminalTranscodingDisabledV3 || refused.Terminal.Retryable {
+				t.Fatalf("start with an unprobed alternate = %+v; want non-retryable %s", refused.Terminal, playback.TerminalTranscodingDisabledV3)
+			}
 		})
+	}
+}
+
+// After the lower copy fails, report why the requested file cannot serve 720p.
+func TestStartV3LowerVersionCannotServeQuality(t *testing.T) {
+	source := uhdSourceFileV3(t)
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: source})
+	// Missing metadata on the lower copy must not hide a missing converter.
+	alternate := lowerAlternateFileV3(source)
+	alternate.CodecVideo = ""
+	alternate.VideoTracks = nil
+	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{
+		source.ContentID: {source, alternate},
+	}}
+	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{
+		"allow_4k_transcode": "true", config.PlaybackPreferLowerVersionTranscodeSettingKey: "true",
+	}}
+	handler.PlaybackConfig = playbackTestConfig("", "")
+	presetLocalRegistryV3(handler, playback.NewTransformationRegistryV3(nil))
+	handler.ItemAccess = allowAllPlaybackItemAccess{}
+	request := v3HandlerStartRequest()
+	request.QualityPreference = "720p"
+	request.ClientPlaybackContext.Deliveries[playback.DeliveryClassHLSV3] = playback.DeliveryCapabilityV3{
+		Enabled: true, SupportedOnDevice: true, Containers: []string{"hls"},
+		VideoCodecs: []string{"h264"}, AudioDecodeCodecs: []string{"aac"},
+	}
+	response, err := handler.startPlaybackV2ForTest(t, request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if response.Terminal == nil || response.Terminal.Reason != "conversion_tool_unavailable" || !response.Terminal.Retryable {
+		t.Fatalf("terminal = %+v, want retryable conversion_tool_unavailable", response.Terminal)
 	}
 }
 
@@ -463,4 +503,35 @@ func TestStartV3WorkerRemuxFallsBackWhenAudioConversionIsDisabled(t *testing.T) 
 	if err != nil || played.PlaybackPlan == nil || played.PlaybackPlan.EffectiveMediaFileID != plain.ID {
 		t.Fatalf("start error %v, terminal %+v, want AAC alternate", err, played.Terminal)
 	}
+}
+
+// A playable dub does not authorize changing the language. The viewer can
+// select it explicitly after an automatic start refuses the original.
+func TestStartV3OriginalAudioNeedsPermissionToConvert(t *testing.T) {
+	file := languageVersionV3(t, 42, 8000, "en", "aac")
+	file.AudioTracks[0].Default = true
+	file.AudioTracks = append(file.AudioTracks, models.AudioTrack{
+		Language: "ja", Codec: "truehd", Channels: 6, Layout: "5.1(side)",
+	})
+	limits := playback.SessionLimits{TranscodingDisabled: true, AudioTranscodingDisabled: true}
+	handler := audioLimitsHandlerV3(limits, file, file)
+	handler.StoreProvider = testUserStoreProvider{store: newPlaybackTestStore(t)}
+	handler.OriginalLangLookup = staticOriginalLanguage("ja")
+	caller := PlaybackCaller{UserID: 1, ProfileID: "profile-1", InstallationID: serviceInstallation}
+	req := v3HandlerStartRequest()
+	req.FileID = file.ID
+	req.ClientPlaybackContext.Deliveries[playback.DeliveryClassProgressiveV3] = playback.DeliveryCapabilityV3{Enabled: true, SupportedOnDevice: true}
+	refused, err := handler.StartPlaybackV2(newAuthorizedPlaybackContext(), caller, req)
+	if err != nil || refused.Terminal == nil || refused.Terminal.Reason != playback.AdmissionReasonAudioTranscodingDisabled {
+		t.Fatalf("expected audio conversion refusal, got terminal %+v, err %v", refused.Terminal, err)
+	}
+
+	req.PlaybackAttemptID = "attempt-explicit-dub"
+	req.AudioTrackIndex = new(0)
+	played, err := handler.StartPlaybackV2(newAuthorizedPlaybackContext(), caller, req)
+	plan := played.PlaybackPlan
+	if err != nil || plan == nil || plan.SelectedTracks.Audio == nil || plan.SelectedTracks.Audio.ID != playback.TrackIDV3(file.ID, "audio", 0) {
+		t.Fatalf("expected the selected English dub, got terminal %+v, err %v", played.Terminal, err)
+	}
+	handler.waitForPlaybackStartSideEffectsV3(t.Context(), plan.SessionID)
 }

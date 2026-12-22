@@ -9,9 +9,11 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -234,7 +236,9 @@ func (failingSessionManager) UpdateStreamState(string, playback.SessionStreamSta
 
 func (failingSessionManager) MarkPlanCommitted(string) error { return nil }
 
-func (failingSessionManager) TouchActivity(string) error { return nil }
+func (failingSessionManager) TouchActivity(string) error                    { return nil }
+func (failingSessionManager) TouchPlayback(string, int)                     {}
+func (failingSessionManager) TouchPosition(string, playback.PositionReport) {}
 
 func (failingSessionManager) BeginTransport(string) error { return nil }
 
@@ -386,12 +390,10 @@ func TestHeaderAuthenticatedMediaEnforcesHLSOwnerOnEveryRequest(t *testing.T) {
 	}
 }
 
-// A segment request whose context ends while it waits for FFmpeg stops waiting
-// at once, instead of holding the request until the wait times out. It still
-// answers 404: net/http also ends the context of a client that only
-// half-closed, and writing nothing would reach it as an empty 200.
-func TestGetTranscodeSegment_StopsWaitingWhenRequestEnds(t *testing.T) {
-	const sessionID = "departed-segment"
+// A client that closes only the write side of its socket cancels the request
+// but can still read the response. Return the usual status for unavailable media.
+func TestTranscodeRequestsStopWaitingWhenRequestEnds(t *testing.T) {
+	const sessionID = "departed-reader"
 	transcodeSession, err := playback.StartTranscode(context.Background(), playback.TranscodeOpts{
 		SessionID:          sessionID,
 		InputPath:          "/media/slow.mkv",
@@ -414,23 +416,37 @@ func TestGetTranscodeSegment_StopsWaitingWhenRequestEnds(t *testing.T) {
 	handler := newKeyedPlaybackHandler(sessions)
 	handler.TranscodeManager().RegisterTranscodeSession(sessionID, transcodeSession)
 
-	// No playlist yet, so the first segment would wait for FFmpeg's startup.
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v2/playback/transcode/"+sessionID+"/segment/seg_00000.ts", nil)
-	routeCtx := chi.NewRouteContext()
-	routeCtx.URLParams.Add("session_id", sessionID)
-	routeCtx.URLParams.Add("name", "seg_00000.ts")
-	req = req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, routeCtx))
-	rr := httptest.NewRecorder()
-
-	started := time.Now()
-	handler.HandleGetTranscodeSegment(rr, req)
-	if elapsed := time.Since(started); elapsed > 5*time.Second {
-		t.Fatalf("segment request waited %v after it ended", elapsed)
-	}
-	if rr.Code != http.StatusNotFound {
-		t.Fatalf("status = %d %q, want 404", rr.Code, rr.Body.String())
+	// The unknown duration requires a real playlist. Neither that playlist
+	// nor its first segment exists yet.
+	for _, test := range []struct {
+		path   string
+		handle http.HandlerFunc
+		want   int
+	}{
+		{"master.m3u8", handler.HandleGetTranscodeManifest, http.StatusServiceUnavailable},
+		{"segment/seg_00000.ts", handler.HandleGetTranscodeSegment, http.StatusNotFound},
+	} {
+		t.Run(test.path, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				req := playbackTestRequest(http.MethodGet, "/api/v2/playback/transcode/"+sessionID+"/"+test.path, nil,
+					map[string]string{"session_id": sessionID, "name": "seg_00000.ts"})
+				ctx, cancel := context.WithCancel(req.Context())
+				defer cancel()
+				go func() {
+					synctest.Wait() // The request is waiting for output.
+					cancel()
+				}()
+				rr := httptest.NewRecorder()
+				started := time.Now()
+				test.handle(rr, req.WithContext(ctx))
+				if elapsed := time.Since(started); ctx.Err() == nil || elapsed != 0 {
+					t.Fatalf("request returned after %v with context error %v, want immediate return on cancellation", elapsed, ctx.Err())
+				}
+				if rr.Code != test.want {
+					t.Fatalf("status = %d %q, want %d", rr.Code, rr.Body.String(), test.want)
+				}
+			})
+		})
 	}
 }
 
@@ -468,7 +484,8 @@ func writePlaybackToneMapFFprobe(t *testing.T, ffmpegPath string, track models.V
 		t.Fatal(err)
 	}
 	path := mediaprobe.FFprobePathFromFFmpeg(ffmpegPath)
-	script := "#!/bin/sh\nprintf '%s' '" + strings.ReplaceAll(string(output), "'", "'\\''") + "'\n"
+	script := "#!/bin/sh\ncase \"$*\" in *format=format_name*) echo matroska,webm; exit 0;; esac\n" +
+		"printf '%s' '" + strings.ReplaceAll(string(output), "'", "'\\''") + "'\n"
 	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -580,7 +597,12 @@ func writePlaybackTestMediaFile(t *testing.T, name string) string {
 }
 
 type recordingMissingMarker struct {
-	ids []int
+	roots []string
+	ids   []int
+}
+
+func (m *recordingMissingMarker) LibraryRoots(context.Context, int) ([]string, error) {
+	return m.roots, nil
 }
 
 func (m *recordingMissingMarker) MarkMissing(_ context.Context, id int, _ string, _ time.Time) error {
@@ -1112,6 +1134,8 @@ func TestStartPlaybackV2AudioLanguageResolvesCanonically(t *testing.T) { //nolin
 		}
 	}
 
+	// The item's original language from its metadata; empty means unknown.
+	itemOriginalLanguage := ""
 	startPlayback := func(
 		t *testing.T,
 		store userstore.UserStore,
@@ -1125,6 +1149,7 @@ func TestStartPlaybackV2AudioLanguageResolvesCanonically(t *testing.T) { //nolin
 		handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{}}
 		handler.StoreProvider = testUserStoreProvider{store: store}
 		handler.ItemAccess = allowAllPlaybackItemAccess{}
+		handler.OriginalLangLookup = staticOriginalLanguage(itemOriginalLanguage)
 		if file.EpisodeID != "" {
 			handler.EpisodeLookup = testEpisodeLookup{episode: &models.Episode{ContentID: file.EpisodeID, SeriesID: "series-1"}}
 		}
@@ -1225,6 +1250,56 @@ func TestStartPlaybackV2AudioLanguageResolvesCanonically(t *testing.T) { //nolin
 		}
 	})
 
+	t.Run("unset plays the original language over the default-flagged track", func(t *testing.T) {
+		itemOriginalLanguage = "fr"
+		t.Cleanup(func() { itemOriginalLanguage = "" })
+		store := newPlaybackTestStore(t)
+		// The legacy column is a migration source only; it must not count as a
+		// preference.
+		setLegacyLanguage(t, store, "eng")
+
+		if index := startPlayback(t, store, newFile(t), "", nil); index != 3 {
+			t.Fatalf("AudioTrackIndex = %d, want 3 (original \"fr\" track)", index)
+		}
+		if err := store.DeleteAudioPreference(context.Background(), "profile-1", "movie-1"); err != nil {
+			t.Fatalf("DeleteAudioPreference: %v", err)
+		}
+		// A specific language that matches no track keeps the file's default,
+		// not the original language.
+		setCanonicalLanguage(t, store, userstore.SettingIdentity{Scope: settingscontract.ScopeProfile}, "de")
+		if index := startPlayback(t, store, newFile(t), "", nil); index != 0 {
+			t.Fatalf("AudioTrackIndex = %d, want 0 (default track for an unmatched \"de\")", index)
+		}
+	})
+
+	t.Run("a saved untagged track does not pin commentary on the next episode", func(t *testing.T) {
+		itemOriginalLanguage = "en"
+		t.Cleanup(func() { itemOriginalLanguage = "" })
+		store := newPlaybackTestStore(t)
+		if err := store.SetAudioPreference(t.Context(), userstore.AudioPreference{
+			ProfileID: "profile-1", SeriesID: "series-1", AudioTrackIndex: 1,
+			TrackSignature: &userstore.AudioTrackSignature{Codec: "aac"},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		file := newFile(t)
+		file.ContentID, file.EpisodeID = "", "episode-2"
+		file.AudioTracks[1].Language, file.AudioTracks[1].Title = "eng", "Commentary"
+		if index := startPlayback(t, store, file, "", nil); index != 0 {
+			t.Fatalf("started track %d, want main mix at 0", index)
+		}
+	})
+
+	t.Run("unset with an unknown original language plays the default-flagged track", func(t *testing.T) {
+		store := newPlaybackTestStore(t)
+		file := newFile(t)
+		file.AudioTracks[0].Default = false
+		file.AudioTracks[2].Default = true
+		if index := startPlayback(t, store, file, "", nil); index != 2 {
+			t.Fatalf("AudioTrackIndex = %d, want 2 (default-flagged track)", index)
+		}
+	})
+
 	t.Run("explicit track selection outranks saved settings", func(t *testing.T) {
 		store := newPlaybackTestStore(t)
 		setCanonicalLanguage(t, store, userstore.SettingIdentity{
@@ -1305,31 +1380,76 @@ func TestStartPlaybackV2ResumePolicyAppliesOnlyToAnOmittedStartPosition(t *testi
 }
 
 // A missing backing file is not something a client can be handed a plan for,
-// and it must not leave a session behind that nothing will ever stop.
+// and it must not leave a session behind that nothing will ever stop. The file
+// is marked missing only when its library root shows it was deleted: under a
+// root that is gone or empty, as a lost mount leaves it, the title stays listed.
 func TestStartPlaybackV2MarksMissingFileAndSkipsSessionCreation(t *testing.T) {
-	sessionMgr := playback.NewSessionManager(0, 0)
-	marker := &recordingMissingMarker{}
-	file := v3HandlerFixtureFile(t)
-	file.FilePath = filepath.Join(t.TempDir(), "missing.mkv")
-
-	handler := newKeyedPlaybackHandler(sessionMgr, testPlaybackFileResolver{file: file})
-	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{}}
-	handler.ItemAccess = allowAllPlaybackItemAccess{}
-	handler.MissingMarker = marker
-
-	req := httptest.NewRequest(http.MethodPost, "/api/v2/playback/start",
-		strings.NewReader(marshalV3StartRequest(t, v3HandlerStartRequest()))).WithContext(newAuthorizedPlaybackContext())
-	rr := httptest.NewRecorder()
-	serveStartPlaybackV2(t, handler, rr, req)
-
-	if rr.Code != http.StatusNotFound {
-		t.Fatalf("status = %d, body = %s", rr.Code, rr.Body.String())
+	healthyRoot, emptyRoot := t.TempDir(), t.TempDir()
+	if err := os.Mkdir(filepath.Join(healthyRoot, "Other Movie"), 0o755); err != nil {
+		t.Fatal(err)
 	}
-	if got := len(sessionMgr.AllSessions()); got != 0 {
-		t.Fatalf("session count = %d, want 0", got)
+	for _, tc := range []struct {
+		name       string
+		root       string
+		wantMarked []int
+	}{
+		{"root still has other entries", healthyRoot, []int{42}},
+		{"root is empty", emptyRoot, nil},
+		{"root is gone", filepath.Join(emptyRoot, "unmounted"), nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sessionMgr := playback.NewSessionManager(0, 0)
+			// Another library root being offline says nothing about this file.
+			marker := &recordingMissingMarker{roots: []string{"/nonexistent/other-root", tc.root}}
+			file := v3HandlerFixtureFile(t)
+			file.FilePath = filepath.Join(tc.root, "Movie", "missing.mkv")
+
+			handler := newKeyedPlaybackHandler(sessionMgr, testPlaybackFileResolver{file: file})
+			handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{}}
+			handler.ItemAccess = allowAllPlaybackItemAccess{}
+			handler.MissingMarker = marker
+
+			req := httptest.NewRequest(http.MethodPost, "/api/v2/playback/start",
+				strings.NewReader(marshalV3StartRequest(t, v3HandlerStartRequest()))).WithContext(newAuthorizedPlaybackContext())
+			rr := httptest.NewRecorder()
+			serveStartPlaybackV2(t, handler, rr, req)
+
+			if rr.Code != http.StatusNotFound {
+				t.Fatalf("status = %d, body = %s", rr.Code, rr.Body.String())
+			}
+			if got := len(sessionMgr.AllSessions()); got != 0 {
+				t.Fatalf("session count = %d, want 0", got)
+			}
+			if !slices.Equal(marker.ids, tc.wantMarked) {
+				t.Fatalf("marked ids = %v, want %v", marker.ids, tc.wantMarked)
+			}
+		})
 	}
-	if len(marker.ids) != 1 || marker.ids[0] != 42 {
-		t.Fatalf("marked ids = %v, want [42]", marker.ids)
+}
+
+// returningFileMarker is a library whose mount comes back, with the file on it,
+// while the preflight is checking the library's roots.
+type returningFileMarker struct {
+	recordingMissingMarker
+	filePath string
+}
+
+func (m *returningFileMarker) LibraryRoots(ctx context.Context, folderID int) ([]string, error) {
+	if err := os.WriteFile(m.filePath, []byte("video"), 0o644); err != nil {
+		return nil, err
+	}
+	return m.recordingMissingMarker.LibraryRoots(ctx, folderID)
+}
+
+func TestPreflightPlaybackFileKeepsFileThatReturnsDuringRootCheck(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "movie.mkv")
+	marker := &returningFileMarker{recordingMissingMarker: recordingMissingMarker{roots: []string{root}}, filePath: path}
+	if err := preflightPlaybackFile(t.Context(), &models.MediaFile{ID: 42, FilePath: path}, marker, nil); err != nil {
+		t.Fatalf("preflight error = %v, want the returned file to play", err)
+	}
+	if len(marker.ids) != 0 {
+		t.Fatalf("marked ids = %v, want none", marker.ids)
 	}
 }
 
@@ -1449,4 +1569,11 @@ func TestTranscodeServeRefusesSupersededTransport(t *testing.T) {
 			}
 		})
 	}
+}
+
+// staticOriginalLanguage answers every item's original language with itself.
+type staticOriginalLanguage string
+
+func (s staticOriginalLanguage) GetOriginalLanguage(context.Context, string) (string, error) {
+	return string(s), nil
 }

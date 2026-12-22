@@ -119,6 +119,12 @@ func TestWebhookMappingsRejectDuplicateUsersBeforeWrite(t *testing.T) {
 // carries each receiver secret, and mappings write into any profile, so every
 // operation, reads included, answers only the household manager.
 func TestWebhookSyncV2HouseholdAdmission(t *testing.T) {
+	f := new(fakeWebhookManagement)
+	stores := &householdStores{}
+	deps := pilotDeps(nil, nil)
+	deps.WebhookSync = f
+	deps.WebhookSyncManagement = handlers.NewWebhookSyncHandler(nil, stores)
+	h := newTestHandler(t, deps)
 	unrestricted := []userstore.Profile{{ID: "p-primary", IsPrimary: true}, {ID: "p-owner"}}
 	restricted := []userstore.Profile{{ID: "p-primary", IsPrimary: true}, {ID: "p-owner", MaxContentRating: "PG"}}
 	locked := []userstore.Profile{{ID: "p-primary-locked", IsPrimary: true, PINHash: "synthetic-hash"}, {ID: "p-owner"}}
@@ -138,11 +144,7 @@ func TestWebhookSyncV2HouseholdAdmission(t *testing.T) {
 		{"key skipped PIN", locked, with(bearer(apiKeyToken), "X-Profile-Id", "p-primary-locked"), TypeProfileVerificationRequired},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			f := new(fakeWebhookManagement)
-			deps := pilotDeps(nil, nil)
-			deps.WebhookSync = f
-			deps.WebhookSyncManagement = webhookManagement(tc.profiles)
-			h := newTestHandler(t, deps)
+			stores.profiles = tc.profiles
 			for _, op := range []struct {
 				method, path, body string
 				status             int

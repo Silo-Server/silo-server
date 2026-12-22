@@ -188,7 +188,8 @@ func (inv *Inventory) Sort(listenerOrder []string) {
 	})
 }
 
-// Validate rejects duplicate rows and empty required fields.
+// Validate rejects duplicate rows, empty required fields, and a node_signed
+// route that does not say which kind of node it admits (nodeKindProblem).
 func (inv *Inventory) Validate() error {
 	seen := make(map[string]struct{}, len(inv.Routes))
 	for _, route := range inv.Routes {
@@ -200,6 +201,9 @@ func (inv *Inventory) Validate() error {
 			return fmt.Errorf("duplicate inventory row: %s %s on %s", route.Method, route.Path, route.Listener)
 		}
 		seen[key] = struct{}{}
+		if problem := nodeKindProblem(route); problem != "" {
+			return fmt.Errorf("%s %s on %s %s", route.Method, route.Path, route.Listener, problem)
+		}
 	}
 	return nil
 }

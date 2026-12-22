@@ -24,9 +24,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/go-chi/cors"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
-	"github.com/redis/go-redis/v9"
 
 	"github.com/Silo-Server/silo-server/internal/bandwidthprobe"
 	"github.com/Silo-Server/silo-server/internal/clientip"
@@ -34,9 +32,9 @@ import (
 	"github.com/Silo-Server/silo-server/internal/downloads"
 	"github.com/Silo-Server/silo-server/internal/httpstream"
 	"github.com/Silo-Server/silo-server/internal/logredact"
+	"github.com/Silo-Server/silo-server/internal/logthrottle"
 	"github.com/Silo-Server/silo-server/internal/netaccess"
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
-	"github.com/Silo-Server/silo-server/internal/nodeconfig"
 	"github.com/Silo-Server/silo-server/internal/nodemetrics"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/noderouting"
@@ -53,39 +51,53 @@ const proxyRangeHeader = "Range"
 // Server is the HTTP handler for proxy mode.
 type Server struct {
 	probeLimiter *bandwidthprobe.Limiter
-	watcher      *nodeconfig.Watcher
-	tracker      *nodesessions.Tracker
+	// watcher is the proxy's live configuration, whichever source it has
+	// (see RuntimeConfig), and tracker counts its sessions. A nil tracker
+	// counts none.
+	watcher RuntimeConfig
+	tracker SessionTracker
 	// nodeRowID resolves this proxy's stable stream_nodes identity. Production
 	// uses the config watcher; tests replace it to model sibling proxies.
 	nodeRowID  func() (int, bool)
 	httpClient *http.Client
-	// nodeKeys signs this proxy's relays to transcode nodes with each node's
-	// own key. Nil refuses every relay rather than fall back to the shared
-	// secret.
-	nodeKeys             nodeauth.Keyring
-	artifactMissReporter remoteArtifactMissReporter
-	// grants and loginSessions back the credential-free /stream/v3 routes: the
-	// grant says what to serve, the login-session validator says whether the
-	// caller may still have it. Both nil in a deployment that predates the
-	// mode, which is why those routes answer 503 rather than assuming either.
-	grants        proxyGrantLookup
-	loginSessions loginSessionValidator
-	// streamDeny revokes a session's still-valid stream tokens once central
-	// stopped, expired, or terminated it. Nil disables the check, which is the
-	// pre-marker behavior for a proxy without Redis.
-	streamDeny *playback.StreamDeny
-	egress     *egressMeter
-	clientIP   *clientip.Resolver
-	telemetry  *streamtelemetry.Registry
-	// moves follows a store-backed transcode that central moved off a node
-	// this proxy could not reach. Nil leaves such relays failing.
-	moves *transcodeMoveFollower
+	// tokens verifies the stream tokens in media URLs; nil verifies none.
+	// receipts signs probe receipts; nil signs none. See backend.go.
+	tokens   streamtoken.Verifier
+	receipts ReceiptSigner
+	// relays is the authority of every relay to a transcode node; nil
+	// refuses them.
+	relays RelayAuthority
+	// ownNodeKey is this proxy's own node key, the only credential its admin
+	// routes accept (see adminAuth). Empty refuses every admin request.
+	ownNodeKey string
+	// keyRejected reports that the core refuses this proxy's key; health
+	// carries it. Nil reports nothing.
+	keyRejected func() bool
+	// coreStatus reports the proxy's dealings with the core for /status;
+	// see SetCoreStatus. Nil reports nothing.
+	coreStatus func() CoreStatus
+	// artifactMiss reports a download artifact its origin node no longer
+	// has, from the client's download token. Nil reports none.
+	artifactMiss func(ctx context.Context, downloadToken string) error
+	// grantAuthorizer decides the credential-free /stream/v3 routes: what to
+	// serve and whether the caller may still have it. Nil answers them 503.
+	grantAuthorizer GrantAuthorizer
+	// openStreams are the media responses this proxy is still writing. A deny
+	// or a revoked login session ends them mid-write; nil ends none.
+	openStreams *playback.OpenStreams
+	// admission is the check a token route makes before it serves a
+	// session: whether the core stopped, expired, or terminated it. Nil
+	// denies none.
+	admission PlaybackAdmission
+	egress    *egressMeter
+	clientIP  *clientip.Resolver
+	telemetry *streamtelemetry.Registry
 	// subCache stores complete embedded subtitle extracts under the transcode dir
 	// so repeat selections skip the whole-file ffmpeg demux.
 	subCache *playback.SubtitleCache
-	// Download byte budgets are shared with API instances when Redis is
-	// configured. Without it the manager keeps node-local limiters, which
-	// follow hot-reloaded settings through Reload.
+	// Download byte budgets are leased from the core
+	// (SetDownloadBandwidthManager). Without a manager the server keeps
+	// node-local limiters, which follow reloaded settings through Reload.
 	downloadBandwidthMu sync.Mutex
 	downloadBandwidth   *downloads.BandwidthManager
 	downloadServerBPS   int64
@@ -115,46 +127,12 @@ type Server struct {
 	// countProbesInFlight overrides the detached-probe count the re-probe route
 	// refuses on. Tests set it; production leaves it nil.
 	countProbesInFlight func() int
-
-	// networkAccess reports the network access provider plugins running beside
-	// this proxy, for the API's health pull. Nil until a plugin host is wired
-	// (SetNetworkAccessStatus), which leaves the health field absent — the same
-	// as a build that predates it.
-	networkAccess NetworkAccessStatusSource
-	// networkAccessHost drives the provider instances for the signed
-	// network-access routes; nil answers 503 there. See network_access.go.
-	networkAccessHost NetworkAccessProviderHost
-	// ingressTokens validates the X-Silo-Ingress-Token a provider plugin
-	// stamps on requests it proxies to this listener, so the access path is
-	// known here too. Nil accepts no tokens (the header is still stripped).
-	ingressTokens *netaccess.Registry
 }
 
-// SetIngressTokens wires the ingress-token registry the listener validates
-// provider-stamped requests against. Call it during construction.
-func (s *Server) SetIngressTokens(registry *netaccess.Registry) {
-	s.ingressTokens = registry
-}
-
-// NetworkAccessStatusSource answers what a proxy reports about its network
-// access providers. *netaccess.StatusCache satisfies it.
-type NetworkAccessStatusSource interface {
-	NodeNetworkAccess() netaccess.NodeNetworkAccess
-}
-
-// SetNetworkAccessStatus wires the provider status source /health reports
-// from. Call it during construction; nil leaves the field absent.
-func (s *Server) SetNetworkAccessStatus(source NetworkAccessStatusSource) {
-	s.networkAccess = source
-}
-
-type remoteArtifactMissReporter interface {
-	ReportRemoteArtifactMissing(ctx context.Context, artifactID, originNodeURL, originArtifactID string) error
-}
-
-// NewServer creates a new proxy server backed by a config watcher and session
-// tracker.
-func NewServer(watcher *nodeconfig.Watcher, tracker *nodesessions.Tracker) *Server {
+// NewServer creates a new proxy server over its configuration and session
+// tracker. What else it serves from is installed with the setters of
+// backend.go. A nil tracker counts no sessions.
+func NewServer(watcher RuntimeConfig, tracker SessionTracker) *Server {
 	server := &Server{
 		watcher:    watcher,
 		tracker:    tracker,
@@ -171,24 +149,6 @@ func NewServer(watcher *nodeconfig.Watcher, tracker *nodesessions.Tracker) *Serv
 	return server
 }
 
-// SetMediaGrantAuthority wires the two dependencies the credential-free
-// /stream/v3 routes need: the store central writes a session's recipe to, and
-// the live login-session validator this proxy re-checks every request against.
-// It must be called during construction, before the server begins handling
-// requests. Either argument may be nil, which leaves those routes unavailable
-// (503) while the token routes keep working unchanged.
-func (s *Server) SetMediaGrantAuthority(grants proxyGrantLookup, sessions loginSessionValidator) {
-	s.grants = grants
-	s.loginSessions = sessions
-}
-
-// SetRemoteArtifactMissReporter wires the authoritative database transition
-// used when an origin returns 404 after the API's proxy preflight. It must be
-// called during construction, before the server begins handling requests.
-func (s *Server) SetRemoteArtifactMissReporter(reporter remoteArtifactMissReporter) {
-	s.artifactMissReporter = reporter
-}
-
 // SetClientIPResolver wires trusted-proxy client IP resolution. It must be
 // called during construction, before the server begins handling requests.
 func (s *Server) SetClientIPResolver(resolver *clientip.Resolver) {
@@ -201,34 +161,34 @@ func (s *Server) SetStreamTelemetry(registry *streamtelemetry.Registry) {
 	s.telemetry = registry
 }
 
-// SetNodeKeys installs the keyring that signs relays to transcode nodes. It
-// must be called during construction, before the server handles requests.
-func (s *Server) SetNodeKeys(keys nodeauth.Keyring) {
-	s.nodeKeys = keys
+// SetOpenStreams installs the registry of media responses in flight, which
+// the revocation sync cuts: by playback session, and by the login session of
+// a /stream/v3 response. It must be called during construction, before the server begins
+// handling requests. A nil registry ends no response early.
+func (s *Server) SetOpenStreams(streams *playback.OpenStreams) {
+	s.openStreams = streams
 }
 
-// SetStreamDeny installs the session-deny marker store this proxy consults
-// before serving media for a session. It must be called during construction,
-// before the server begins handling requests. A nil store disables the check.
-func (s *Server) SetStreamDeny(deny *playback.StreamDeny) {
-	s.streamDeny = deny
+// watchOpenStream registers the response to r, which serves claims, and
+// returns the channel that closes when it is revoked and the release to run
+// when it ends. The ids are the two a deny marker can name; a grant route adds
+// the login session that authorized the request.
+func (s *Server) watchOpenStream(r *http.Request, claims *streamtoken.Claims) (<-chan struct{}, func()) {
+	stream := playback.OpenStream{SessionID: claims.SessionID, TransportID: transcodeTransportIDFromClaims(claims)}
+	if login, ok := grantLoginFrom(r.Context()); ok {
+		stream.UserID, stream.LoginSessionID = login.userID, login.sessionID
+	}
+	return s.openStreams.Watch(stream)
 }
 
-// sessionDenied reports whether the deny marker revokes the session a request
-// serves. Stream tokens are self-contained and live for MaxTokenTTL, so a
-// session central stopped, expired, or terminated would otherwise keep serving
-// from here until its tokens expire. Both identities are checked: the playback
+// sessionDenied reports whether the session a request serves is revoked.
+// Stream tokens are self-contained and live for MaxTokenTTL, so a session
+// central stopped, expired, or terminated would otherwise keep serving from
+// here until its tokens expire. Both identities are checked: the playback
 // session is what central denies, and the transcode transport can carry a
 // different id on a compat session.
-func (s *Server) sessionDenied(ctx context.Context, claims *streamtoken.Claims) bool {
-	if s.streamDeny == nil || claims == nil {
-		return false
-	}
-	if claims.SessionID != "" && s.streamDeny.Denied(ctx, claims.SessionID) {
-		return true
-	}
-	transport := transcodeTransportIDFromClaims(claims)
-	return transport != "" && transport != claims.SessionID && s.streamDeny.Denied(ctx, transport)
+func (s *Server) sessionDenied(claims *streamtoken.Claims) bool {
+	return s.admission != nil && claims != nil && s.admission.Denied(claims.SessionID, transcodeTransportIDFromClaims(claims))
 }
 
 // writeStreamDenied answers a denied session: 410 with no media bytes. The
@@ -268,9 +228,10 @@ func (s *Server) router() chi.Router {
 	if s.clientIP != nil {
 		r.Use(clientip.Middleware(s.clientIP))
 	}
-	if s.ingressTokens != nil {
-		r.Use(netaccess.Middleware(s.ingressTokens))
-	}
+	// No network access provider plugin runs beside a proxy, so no ingress
+	// token is ever valid: the empty registry strips the ingress headers and
+	// refuses a request that forges one.
+	r.Use(netaccess.Middleware(netaccess.NewRegistry()))
 	// hls.js uses XHR for manifest/segment fetches which are subject to
 	// CORS when the proxy runs on a different origin than the web app.
 	r.Use(cors.Handler(cors.Options{
@@ -341,12 +302,6 @@ func (s *Server) router() chi.Router {
 		r.Post("/admin/reload-config", s.handleReloadConfig)
 		r.Post("/admin/reprobe-capabilities", s.handleReprobeCapabilities)
 		r.Get("/status", s.handleStatus)
-		// Network access providers running beside this proxy; the API fans its
-		// admin status/connect/disconnect out to these with signed requests.
-		r.Get("/network-access/status", s.handleNetworkAccessStatus)
-		r.Get("/network-access/{provider}/status", s.handleNetworkAccessProviderStatus)
-		r.Post("/network-access/{provider}/connect", s.handleNetworkAccessConnect)
-		r.Post("/network-access/{provider}/disconnect", s.handleNetworkAccessDisconnect)
 	})
 	return r
 }
@@ -494,11 +449,13 @@ func (s *Server) buildCapabilitySnapshotLocked(ctx context.Context) (playback.HW
 		return playback.HWAccelInfo{}, err
 	}
 	info.Transformations = registry.Advertised()
-	info.TransportFeatures = []string{playback.TransportFeatureProgressiveRemuxRelayV1, playback.TransportFeatureThemeAudioEgressV1, playback.TransportFeatureBandwidthProbeV1, playback.TransportFeatureRemuxRangeRefusalV1}
-	// A probe receipt names this node, so a proxy that has not learned its node
-	// ID sends none and must not advertise them.
+	info.TransportFeatures = []string{playback.TransportFeatureProgressiveRemuxRelayV1, playback.TransportFeatureThemeAudioEgressV1, playback.TransportFeatureRemuxRangeRefusalV1}
+	// A probe token is bound to this node and a probe receipt names it, so a
+	// proxy that has not learned its node ID would refuse the one and send none
+	// of the other: it advertises neither, and the API measures through a
+	// sibling instead.
 	if id, known := s.currentNodeRowID(); known && id > 0 {
-		info.TransportFeatures = append(info.TransportFeatures, playback.TransportFeatureConnectionReceiptV1)
+		info.TransportFeatures = append(info.TransportFeatures, playback.TransportFeatureBandwidthProbeV1, playback.TransportFeatureConnectionReceiptV1)
 	}
 	// Advertised before the hash is taken, because it is part of what the hash
 	// covers: a build that needs longer reaches the sweep rather than sitting
@@ -628,12 +585,19 @@ type healthResponse struct {
 	SampledAt   time.Time                        `json:"sampled_at,omitzero"`
 	// Build identifies the binary this proxy runs; see transcodenode.HealthResponse.
 	Build buildinfo.Info `json:"build"`
-	// NetworkAccess is the last status of each network access provider plugin
-	// running beside this proxy, keyed by provider slug. The API stores it on
-	// the node row and hands overlay clients the matching origin. Absent when no
-	// provider runs here; carries no auth URL or error text, since this route
-	// takes no credential.
-	NetworkAccess netaccess.NodeNetworkAccess `json:"network_access,omitempty"`
+	// NodeKeyAuth says this proxy verifies admin requests with its own node
+	// key and nothing else. A proxy from before proxy keys, which verified
+	// with the shared secret, omits it, and the core does not route to one.
+	NodeKeyAuth bool `json:"node_key_auth,omitempty"`
+	// KeyRejected says the core refused this proxy's key on the proxy's own
+	// signed calls; see transcodenode.HealthResponse.
+	//
+	// There is deliberately no node_control_version here, although a proxy
+	// speaks the node control protocol: that field is how the macOS
+	// installer and the health sweep tell a transcode node from anything
+	// else that answers on a port (nodeinstall.waitNodeReady,
+	// nodepool health), so a proxy that carried it would pass for one.
+	KeyRejected bool `json:"key_rejected,omitempty"`
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
@@ -642,10 +606,6 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 		activeJobs = s.tracker.ActiveCount()
 	}
 	snapshot := s.metrics.Snapshot().RedactPaths()
-	var networkAccess netaccess.NodeNetworkAccess
-	if s.networkAccess != nil {
-		networkAccess = s.networkAccess.NodeNetworkAccess()
-	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(healthResponse{
 		Status:           "ok",
@@ -657,7 +617,8 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 		Attribution:      snapshot.Attribution,
 		SampledAt:        snapshot.SampledAt,
 		Build:            buildinfo.Current(),
-		NetworkAccess:    networkAccess,
+		NodeKeyAuth:      s.ownNodeKey != "",
+		KeyRejected:      s.keyRejected != nil && s.keyRejected(),
 	})
 }
 
@@ -693,13 +654,13 @@ func (s *Server) StartMetricsSampler(ctx context.Context) {
 }
 
 // requireBearer admits only API servers to the admin endpoints: it checks the
-// request's node signature (see nodeauth). The name predates signing and is
-// kept because the route inventory classifies by it.
+// request's node signature against this proxy's own key (see nodeauth and
+// SetOwnNodeKey). The name predates signing and is kept because the route
+// inventory classifies by it.
 func (s *Server) requireBearer(next http.Handler) http.Handler {
 	next = telemetry.TrustedHTTPHandler("worker", next)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		cfg := s.watcher.Config()
-		if nodeauth.Verify(r, cfg.Auth.JWTSecret) != nil {
+		if s.verifyAdmin(r) != nil {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -709,9 +670,11 @@ func (s *Server) requireBearer(next http.Handler) http.Handler {
 
 // verifyToken extracts and validates the stream token from the URL.
 func (s *Server) verifyToken(w http.ResponseWriter, r *http.Request) *streamtoken.Claims {
-	cfg := s.watcher.Config()
-	tokenStr := chi.URLParam(r, "token")
-	claims, err := streamtoken.Verify(tokenStr, cfg.Auth.JWTSecret)
+	if s.tokens == nil {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return nil
+	}
+	claims, err := s.tokens.Verify(chi.URLParam(r, "token"))
 	if err != nil {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return nil
@@ -732,7 +695,7 @@ func (s *Server) verifyPlaybackToken(w http.ResponseWriter, r *http.Request) *st
 		writeProxyRouteStatusV3(w, status)
 		return nil
 	}
-	if s.sessionDenied(r.Context(), claims) {
+	if s.sessionDenied(claims) {
 		writeStreamDenied(w)
 		return nil
 	}
@@ -767,6 +730,50 @@ func proxyEgressStatusV3(
 		return http.StatusServiceUnavailable
 	}
 	return 0
+}
+
+// verifyProxyBoundToken verifies a download or bandwidth-probe token and the
+// proxy it is bound to. A token bound to another proxy is refused with 403,
+// and a bound token reaching a proxy that cannot name itself with 503, as
+// routed playback refuses an egress it cannot confirm. A token with no binding
+// comes from a server that predates it and is accepted until it expires.
+func (s *Server) verifyProxyBoundToken(w http.ResponseWriter, r *http.Request) *streamtoken.Claims {
+	claims := s.verifyToken(w, r)
+	if claims == nil || claims.ProxyNodeID == 0 {
+		return claims
+	}
+	nodeID, known := s.currentNodeRowID()
+	if !known || nodeID <= 0 {
+		warnBoundTokenRefused(r, http.StatusServiceUnavailable, claims.ProxyNodeID, 0)
+		http.Error(w, "proxy identity unavailable", http.StatusServiceUnavailable)
+		return nil
+	}
+	if claims.ProxyNodeID != nodeID {
+		warnBoundTokenRefused(r, http.StatusForbidden, claims.ProxyNodeID, nodeID)
+		http.Error(w, "token issued for another proxy", http.StatusForbidden)
+		return nil
+	}
+	return claims
+}
+
+// boundTokenRefusalLog spaces the warnings about refused bound tokens. The API
+// stops redirecting to a proxy that refuses its preflight, so a refusal that
+// repeats means a misconfigured proxy is pushing its traffic onto the API.
+var boundTokenRefusalLog = logthrottle.New[[3]int](time.Minute)
+
+// warnBoundTokenRefused logs a download or probe token refused for naming
+// another proxy (403) or reaching a proxy that cannot name itself (503).
+func warnBoundTokenRefused(r *http.Request, status, boundNodeID, nodeID int) {
+	if !boundTokenRefusalLog.Allow([3]int{status, boundNodeID, nodeID}) {
+		return
+	}
+	if status == http.StatusServiceUnavailable {
+		slog.WarnContext(r.Context(), "refused a token bound to a proxy: this proxy has not learned its node ID",
+			"component", "proxy", "status", status, "token_node_id", boundNodeID)
+		return
+	}
+	slog.WarnContext(r.Context(), "refused a token issued for another proxy",
+		"component", "proxy", "status", status, "token_node_id", boundNodeID, "node_id", nodeID)
 }
 
 func (s *Server) currentNodeRowID() (int, bool) {
@@ -887,7 +894,7 @@ func (s *Server) serveDirectPlayClaims(w http.ResponseWriter, r *http.Request, c
 	// Attach here rather than at the call sites so both the token routes and the
 	// grant routes attribute their bytes to the viewer.
 	attachStream(r.Context(), claims)
-	noteDelivery(r, claims)
+	noteDelivery(r, claims, httpstream.WholeStream)
 	info := sessionInfo(s.tracker, claims, "direct_play")
 	// Lets the web player, on another origin, read which protocol this
 	// connection speaks, so it does not send parallel ranges over HTTP/2 or
@@ -905,11 +912,16 @@ func (s *Server) serveDirectPlayClaims(w http.ResponseWriter, r *http.Request, c
 	// ServeDirectPlay sets before ServeContent (ServeFile sets none, so
 	// If-Range never validates and a resumed range silently restarts at 200),
 	// and it carries the rolling write deadline and stream metrics with it.
-	_ = playback.ServeDirectPlay(w, r, claims.MediaPath)
+	//
+	// One request can ask for the rest of the file, and the entry check above
+	// never sees it again, so a revocation reaches the response itself.
+	revoked, releaseRevoked := s.watchOpenStream(r, claims)
+	defer releaseRevoked()
+	_ = playback.ServeDirectPlayWithOptions(w, r, claims.MediaPath, playback.DirectPlayOptions{Abort: revoked})
 }
 
 func (s *Server) handleDownloadFile(w http.ResponseWriter, r *http.Request) {
-	claims := s.verifyToken(w, r)
+	claims := s.verifyProxyBoundToken(w, r)
 	if claims == nil {
 		return
 	}
@@ -934,7 +946,7 @@ func (s *Server) handleDownloadFile(w http.ResponseWriter, r *http.Request) {
 		defer release(context.WithoutCancel(r.Context()))
 	}
 	if remoteArtifact {
-		s.relayDownloadArtifact(w, r, claims)
+		s.relayDownloadArtifact(w, r, claims, chi.URLParam(r, "token"))
 		return
 	}
 
@@ -966,13 +978,23 @@ func (s *Server) handleDownloadFile(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, stat.Name(), stat.ModTime(), reader)
 }
 
-func (s *Server) relayDownloadArtifact(w http.ResponseWriter, r *http.Request, claims *streamtoken.Claims) {
+// relayDownloadArtifact serves a prepared download from the transcode node
+// that holds it. downloadToken is the client's token, as presented: the
+// authority a relay or an artifact-miss report is made under.
+func (s *Server) relayDownloadArtifact(w http.ResponseWriter, r *http.Request, claims *streamtoken.Claims, downloadToken string) {
 	if !downloadprepare.ValidArtifactID(claims.DownloadArtifactID) {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
 	attachTransfer(r.Context(), claims)
-	if s.nodeKeys == nil {
+	relay, err := s.prepareRelay(r.Context(), RelayTarget{
+		ArtifactID: claims.DownloadArtifactID, StreamToken: downloadToken, TokenNode: claims.TranscodeNode,
+	})
+	if err != nil {
+		writeRelayPrepareError(w, r, err, "download unavailable")
+		return
+	}
+	if relay.Keys == nil {
 		http.Error(w, "download unavailable", http.StatusServiceUnavailable)
 		return
 	}
@@ -980,28 +1002,21 @@ func (s *Server) relayDownloadArtifact(w http.ResponseWriter, r *http.Request, c
 	// wait, as the API relay does. s.httpClient waits on headers without a
 	// deadline for transcode rebuilds, which an artifact read never needs.
 	client := downloadprepare.HTTPPreparer{}
-	resp, err := client.Open(r.Context(), claims.TranscodeNode, s.nodeKeys, claims.DownloadArtifactID, r.Method, r.Header)
+	resp, err := client.Open(r.Context(), relay.NodeURL, relay.Keys, claims.DownloadArtifactID, r.Method, r.Header)
 	if err != nil {
-		slog.WarnContext(r.Context(), "download artifact relay failed", "component", "proxy", "artifact_id", claims.DownloadArtifactID, "node", claims.TranscodeNode, "error", err)
+		slog.WarnContext(r.Context(), "download artifact relay failed", "component", "proxy", "artifact_id", claims.DownloadArtifactID, "node", relay.NodeURL, "error", err)
 		http.Error(w, "download unavailable", http.StatusBadGateway)
 		return
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if transcodeproxy.NodeRefusedRelay(resp.StatusCode) {
-		transcodeproxy.WarnNodeRefusedRelay(r.Context(), "proxy", claims.TranscodeNode, resp.StatusCode, s.nodeKeys)
+		transcodeproxy.WarnNodeRefusedRelay(r.Context(), "proxy", relay.NodeURL, resp.StatusCode, relay.Keys)
 		http.Error(w, "download unavailable", http.StatusBadGateway)
 		return
 	}
 	if resp.StatusCode == http.StatusNotFound {
-		if s.artifactMissReporter != nil && strings.TrimSpace(claims.DownloadArtifactRowID) != "" {
-			reportCtx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
-			err := s.artifactMissReporter.ReportRemoteArtifactMissing(
-				reportCtx, claims.DownloadArtifactRowID, claims.TranscodeNode, claims.DownloadArtifactID,
-			)
-			cancel()
-			if err != nil {
-				slog.WarnContext(r.Context(), "report missing remote download artifact", "component", "proxy", "artifact_id", claims.DownloadArtifactRowID, "error", err)
-			}
+		if err := s.reportArtifactMiss(r, downloadToken, claims); err != nil {
+			slog.WarnContext(r.Context(), "report missing remote download artifact", "component", "proxy", "artifact_id", claims.DownloadArtifactRowID, "error", err)
 		}
 		http.NotFound(w, r)
 		return
@@ -1013,11 +1028,7 @@ func (s *Server) relayDownloadArtifact(w http.ResponseWriter, r *http.Request, c
 	if claims.PlayMethod == streamtoken.PlayMethodToneMapDownload {
 		attestation, attestationErr := downloadprepare.ResultFromHeaders(resp.Header)
 		if attestationErr != nil || attestation.ExecutionFingerprint != claims.DownloadExecutionFingerprint || attestation.FileSize != claims.DownloadArtifactSize {
-			if s.artifactMissReporter != nil && strings.TrimSpace(claims.DownloadArtifactRowID) != "" {
-				reportCtx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
-				_ = s.artifactMissReporter.ReportRemoteArtifactMissing(reportCtx, claims.DownloadArtifactRowID, claims.TranscodeNode, claims.DownloadArtifactID)
-				cancel()
-			}
+			_ = s.reportArtifactMiss(r, downloadToken, claims)
 			http.Error(w, "download unavailable", http.StatusBadGateway)
 			return
 		}
@@ -1041,17 +1052,17 @@ func (s *Server) relayDownloadArtifact(w http.ResponseWriter, r *http.Request, c
 	}
 }
 
-// SetDownloadBandwidth wires the shared cluster budget before serving requests.
-func (s *Server) SetDownloadBandwidth(pool *pgxpool.Pool, client *redis.Client) {
-	var serverBPS, userBPS int64
-	if cfg := s.watcher.Config(); cfg != nil {
-		serverBPS, userBPS = cfg.Download.ServerBandwidthBPS, cfg.Download.UserBandwidthBPS
+// reportArtifactMiss reports that the origin node of a download token no
+// longer has the artifact the token names, or has another one. Only a token
+// that names the artifact's row can be reported. The report outlives the
+// request, with a deadline of its own.
+func (s *Server) reportArtifactMiss(r *http.Request, downloadToken string, claims *streamtoken.Claims) error {
+	if s.artifactMiss == nil || strings.TrimSpace(claims.DownloadArtifactRowID) == "" {
+		return nil
 	}
-	s.downloadBandwidthMu.Lock()
-	defer s.downloadBandwidthMu.Unlock()
-	s.downloadBandwidth = downloads.NewBandwidthManager(serverBPS, userBPS)
-	s.downloadServerBPS, s.downloadUserBPS = serverBPS, userBPS
-	s.downloadBandwidth.SetSharedBudget(client, downloads.BandwidthRates(pool))
+	reportCtx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
+	defer cancel()
+	return s.artifactMiss(reportCtx, downloadToken)
 }
 
 // downloadBandwidthManager applies hot-reloaded limits to the manager. A
@@ -1135,7 +1146,7 @@ func (s *Server) relayProgressiveRemux(w http.ResponseWriter, r *http.Request, c
 		return
 	}
 	attachStream(r.Context(), claims)
-	noteDelivery(r, claims)
+	noteDelivery(r, claims, httpstream.WholeStream)
 	info := sessionInfo(s.tracker, claims, "remux")
 	release := s.tracker.Hold(r.Context(), info)
 	defer release(context.WithoutCancel(r.Context()))
@@ -1161,7 +1172,7 @@ func (s *Server) serveRemuxClaims(w http.ResponseWriter, r *http.Request, claims
 	}
 	// See serveDirectPlayClaims: shared by the token and grant routes.
 	attachStream(r.Context(), claims)
-	noteDelivery(r, claims)
+	noteDelivery(r, claims, httpstream.WholeStream)
 	// A HEAD probe returns before the remux starts, so it is not an active
 	// stream and must not count against this proxy's capacity.
 	if r.Method != http.MethodHead {
@@ -1175,6 +1186,10 @@ func (s *Server) serveRemuxClaims(w http.ResponseWriter, r *http.Request, claims
 			seekSeconds = v
 		}
 	}
+	// The remux is one response for the rest of the title, and this node
+	// holds no session a stop could remove: only a revocation ends it.
+	revoked, releaseRevoked := s.watchOpenStream(r, claims)
+	defer releaseRevoked()
 	// Honor the Dolby Vision mode frozen in the token (empty decodes as the
 	// legacy auto behavior for old tokens), mirroring how the integrated
 	// server's stream handler serves the same claims.
@@ -1189,6 +1204,7 @@ func (s *Server) serveRemuxClaims(w http.ResponseWriter, r *http.Request, claims
 		TargetAudioChannels:       claims.TargetAudioChannels,
 		TargetAudioBitrateKbps:    claims.TargetAudioBitrateKbps,
 		CopyAudioCodec:            claims.CopyAudioCodec,
+		Abort:                     revoked,
 	})
 }
 
@@ -1198,7 +1214,7 @@ func (s *Server) handleTranscodeManifest(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	attachStream(r.Context(), claims)
-	noteDelivery(r, claims)
+	noteDelivery(r, claims, httpstream.NotMedia)
 	s.touchTranscodeSession(r, claims)
 	s.proxyToTranscodeNode(w, r, claims, "/transcode/"+transcodeTransportIDFromClaims(claims)+"/master.m3u8", chi.URLParam(r, "token"))
 }
@@ -1209,9 +1225,9 @@ func (s *Server) handleTranscodeSegment(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	attachStream(r.Context(), claims)
-	noteDelivery(r, claims)
-	s.touchTranscodeSession(r, claims)
 	name := chi.URLParam(r, "name")
+	noteDelivery(r, claims, deliveredSegment(name))
+	s.touchTranscodeSession(r, claims)
 	s.proxyToTranscodeNode(w, r, claims, "/transcode/"+transcodeTransportIDFromClaims(claims)+"/segment/"+name, chi.URLParam(r, "token"))
 }
 
@@ -1235,7 +1251,7 @@ func (s *Server) touchTranscodeSession(r *http.Request, claims *streamtoken.Clai
 
 // sessionInfo builds the node-session tracker record for a verified token,
 // copying the numeric ownership keys the node-session tracker needs.
-func sessionInfo(tr *nodesessions.Tracker, claims *streamtoken.Claims, kind string) nodesessions.SessionInfo {
+func sessionInfo(tr SessionTracker, claims *streamtoken.Claims, kind string) nodesessions.SessionInfo {
 	startedAt, source := claims.StartedAt()
 	if source == streamtoken.StartedAtSourceNone {
 		startedAt = time.Now().UTC()
@@ -1353,16 +1369,61 @@ func (s *Server) proxyToTranscodeNode(w http.ResponseWriter, r *http.Request, cl
 	if method == http.MethodHead && strings.HasSuffix(path, "/master.m3u8") {
 		method = http.MethodGet
 	}
-	relay := func(nodeURL string) (*http.Response, string, error) {
+	// An HLS transcode rebuilt from the shared recipe store follows its record
+	// when central moved it off the token's node.
+	target := RelayTarget{
+		TransportID: transcodeTransportIDFromClaims(claims), PlaybackSessionID: claims.SessionID,
+		StreamToken: forwardToken, TokenNode: claims.TranscodeNode,
+		StoreBacked: strings.HasPrefix(path, "/transcode/") && transcodeRecipeInStore(claims),
+	}
+	if login, ok := grantLoginFrom(r.Context()); ok {
+		target.RelayProof = login.relayProof
+	}
+	prepared, err := s.prepareRelay(r.Context(), target)
+	if err != nil {
+		writeRelayPrepareError(w, r, err, "transcode node unavailable")
+		return
+	}
+	// A revocation ends the call to the node by canceling it, never by
+	// closing its body under the copy that reads it (see below).
+	relayCtx, cancelRelay := context.WithCancel(r.Context())
+	defer cancelRelay()
+	// The response is registered before the node is asked, not once the
+	// node has answered: a node can take seconds to send its headers (a
+	// segment still being encoded), and a relay waiting for them is a
+	// response in flight like any other. Registered, its ids and its login
+	// are among those a revocation looks for, and the cut ends it here,
+	// before a byte of media, instead of finding nothing to cut. Until the
+	// client's headers are written the cut only cancels the call; after, it
+	// also breaks the write the copy is blocked in.
+	revoked, releaseRevoked := s.watchOpenStream(r, claims)
+	defer releaseRevoked()
+	var body atomic.Pointer[httpstream.RollingDeadlineWriter]
+	stopRevoked := playback.OnAbort(revoked, func() {
+		if sw := body.Load(); sw != nil {
+			_ = sw.Abort()
+		}
+		cancelRelay()
+	})
+	// Deferred for the returns before the copy, and for the panic that ends
+	// a relay that broke off.
+	defer stopRevoked()
+	wasRevoked := func() bool {
+		select {
+		case <-revoked:
+			return true
+		default:
+			return false
+		}
+	}
+	relay := func(prepared PreparedRelay) (*http.Response, string, error) {
+		nodeURL := prepared.NodeURL
 		targetURL := nodeURL + path
 		if rawQuery := r.URL.RawQuery; rawQuery != "" {
 			targetURL = fmt.Sprintf("%s?%s", targetURL, rawQuery)
 		}
-		req, err := http.NewRequestWithContext(r.Context(), method, targetURL, nil)
+		req, err := http.NewRequestWithContext(relayCtx, method, targetURL, nil)
 		if err != nil {
-			return nil, targetURL, fmt.Errorf("%w: %w", errBuildNodeRequest, err)
-		}
-		if err := nodeauth.SignTranscode(req, nodeURL, s.nodeKeys); err != nil {
 			return nil, targetURL, fmt.Errorf("%w: %w", errBuildNodeRequest, err)
 		}
 		if isSegmentRoute {
@@ -1374,35 +1435,41 @@ func (s *Server) proxyToTranscodeNode(w http.ResponseWriter, r *http.Request, cl
 		// a lost session after its OWN restart: the token carries the full byte-affecting
 		// recipe, so the node can re-spawn ffmpeg seeked to the requested segment instead
 		// of 404ing (the integrated server already does this from the same token). The
-		// node re-verifies the token independently before trusting it.
-		if forwardToken != "" {
-			req.Header.Set("X-Silo-Stream-Token", forwardToken)
+		// node re-verifies the token independently before trusting it. A relay
+		// authority that names a token of its own replaces it.
+		nodeToken := forwardToken
+		if prepared.ForwardToken != "" {
+			nodeToken = prepared.ForwardToken
+		}
+		if nodeToken != "" {
+			req.Header.Set("X-Silo-Stream-Token", nodeToken)
+		}
+		// Signed last, once every header is set: a signer other than the
+		// node key's can cover the forwarded token.
+		if err := nodeauth.SignTranscode(req, nodeURL, prepared.Keys); err != nil {
+			return nil, targetURL, fmt.Errorf("%w: %w", errBuildNodeRequest, err)
 		}
 		resp, err := transcodeproxy.DoNode(s.httpClient, req, nodeURL, "stream")
 		return resp, targetURL, err
 	}
 
-	// An HLS transcode rebuilt from the shared recipe store follows its record
-	// when central moved it off the token's node.
-	transportID := transcodeTransportIDFromClaims(claims)
-	followMoves := s.moves != nil && strings.HasPrefix(path, "/transcode/") && transcodeRecipeInStore(claims)
-	nodeURL := claims.TranscodeNode
-	if followMoves {
-		nodeURL = s.moves.current(r.Context(), transportID, claims.TranscodeNode)
-	}
 	var resp *http.Response
-	var failedNodes []string
 	for hop := 0; ; hop++ {
+		nodeURL := prepared.NodeURL
 		var targetURL string
-		var err error
-		resp, targetURL, err = relay(nodeURL)
+		resp, targetURL, err = relay(prepared)
 		if err == nil {
 			break
 		}
+		if wasRevoked() {
+			// The cut canceled the call: the session, or the login that
+			// authorized the request, is over.
+			writeStreamDenied(w)
+			return
+		}
 		if transcodeproxy.NodeUnsignable(err) {
-			// No key for the node, or no node at the URL any more: the node is
-			// unavailable to this proxy. No move is requested: a registry that
-			// is empty or stale here could sign for no node at all.
+			// The relay's credential does not sign for this node: the node is
+			// unavailable to this proxy, and no move is requested.
 			transcodeproxy.WarnNodeUnsignable(r.Context(), "proxy", nodeURL, err)
 			http.Error(w, "transcode node unavailable", http.StatusBadGateway)
 			return
@@ -1411,12 +1478,12 @@ func (s *Server) proxyToTranscodeNode(w http.ResponseWriter, r *http.Request, cl
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
 		}
-		if followMoves && hop < maxTranscodeMoveHops && r.Context().Err() == nil && nodepool.IsConnectFailure(err) {
+		if target.StoreBacked && hop < maxTranscodeMoveHops && r.Context().Err() == nil && nodepool.IsConnectFailure(err) {
 			slog.WarnContext(r.Context(), "transcode node unreachable; following the transport to its new node", "component", "proxy",
 				"node", logredact.SanitizeURL(nodeURL), "error", logredact.SanitizeText(err.Error()), "playback_session_id", claims.SessionID)
-			if next, ok := s.moves.follow(r.Context(), transportID, claims.TranscodeNode, nodeURL, failedNodes); ok {
-				failedNodes = append(failedNodes, nodeURL)
-				nodeURL = next
+			if next, ok := s.relays.Moved(r.Context(), target, nodeURL); ok {
+				target.FailedNodes = append(target.FailedNodes, nodeURL)
+				prepared = next
 				continue
 			}
 		}
@@ -1426,10 +1493,15 @@ func (s *Server) proxyToTranscodeNode(w http.ResponseWriter, r *http.Request, cl
 		return
 	}
 	defer func() { _ = resp.Body.Close() }()
+	if wasRevoked() {
+		writeStreamDenied(w)
+		return
+	}
+	nodeURL := prepared.NodeURL
 	if transcodeproxy.NodeRefusedRelay(resp.StatusCode) {
 		// The client's token or grant was verified here; the node refused
 		// this proxy's signature or the token it forwarded.
-		transcodeproxy.WarnNodeRefusedRelay(r.Context(), "proxy", nodeURL, resp.StatusCode, s.nodeKeys)
+		transcodeproxy.WarnNodeRefusedRelay(r.Context(), "proxy", nodeURL, resp.StatusCode, prepared.Keys)
 		http.Error(w, "transcode node unavailable", http.StatusBadGateway)
 		return
 	}
@@ -1438,6 +1510,10 @@ func (s *Server) proxyToTranscodeNode(w http.ResponseWriter, r *http.Request, cl
 		// A node answer the client refuses is encoded again, for a HEAD
 		// asked as GET too, so its headers state the length a GET gets.
 		playlist, recode, err := playback.RecodeRelayedManifest(r, resp)
+		if err != nil && wasRevoked() {
+			writeStreamDenied(w)
+			return
+		}
 		if err != nil {
 			slog.Log(r.Context(), ctxerr.LogLevel(r.Context(), err, slog.LevelError), "read transcode node manifest", "component", "proxy", "error", err, "node", logredact.SanitizeURL(nodeURL), "playback_session_id", claims.SessionID)
 			http.Error(w, "transcode node unavailable", http.StatusBadGateway)
@@ -1451,6 +1527,11 @@ func (s *Server) proxyToTranscodeNode(w http.ResponseWriter, r *http.Request, cl
 	}
 
 	generation := resp.Header.Get(transcodeproxy.GenerationHeader)
+	if wasRevoked() {
+		// Nothing has been written: the client is refused, not cut short.
+		writeStreamDenied(w)
+		return
+	}
 	transcodeproxy.CopyResponseHeaders(w.Header(), resp.Header)
 	sw := httpstream.NewRollingDeadlineWriter(w)
 	sw.WriteHeader(resp.StatusCode)
@@ -1459,7 +1540,21 @@ func (s *Server) proxyToTranscodeNode(w http.ResponseWriter, r *http.Request, cl
 		// GET, and its body would only be dropped, so neither read nor meter it.
 		return
 	}
-	if _, copyErr := io.Copy(sw, resp.Body); copyErr != nil {
+	// A relayed progressive remux is one response for the rest of the title.
+	// A revocation breaks both ends of the copy, which then fails like any
+	// other relay that ended short. The node's side is canceled rather than
+	// closed: the body belongs to the goroutine reading it, and closing it
+	// from the cut's goroutine raced its liveness watch. From here the cut
+	// breaks the client's write as well; one that ran while the headers
+	// were being written found no writer and only canceled the call, so
+	// the write is broken for it now.
+	body.Store(sw)
+	if wasRevoked() {
+		_ = sw.Abort()
+	}
+	_, copyErr := io.Copy(sw, resp.Body)
+	stopRevoked()
+	if copyErr != nil {
 		if r.Context().Err() == nil && errors.Is(copyErr, nodepool.ErrNodeNotAnswering) {
 			slog.WarnContext(r.Context(), "transcode node stopped answering during relay body read", "component", "proxy", "error", logredact.SanitizeText(copyErr.Error()), "node", logredact.SanitizeURL(nodeURL), "playback_session_id", claims.SessionID)
 		}
@@ -1472,7 +1567,7 @@ func (s *Server) proxyToTranscodeNode(w http.ResponseWriter, r *http.Request, cl
 	if isMediaSegment && generation != "" && r.Method == http.MethodGet &&
 		sw.CompletedFullResponse(transcodeproxy.FullRepresentationSize(resp)) {
 		_ = http.NewResponseController(w).Flush()
-		transcodeproxy.AcknowledgeAsync(r.Context(), s.httpClient, nodeURL, path, s.nodeKeys, generation, func(ackErr error) {
+		transcodeproxy.AcknowledgeAsync(r.Context(), s.httpClient, nodeURL, path, prepared.Keys, generation, func(ackErr error) {
 			slog.WarnContext(context.WithoutCancel(r.Context()), "acknowledge transcode segment completion", "component", "proxy", "error", ackErr, "playback_session_id", claims.SessionID)
 		})
 	}
@@ -1501,6 +1596,9 @@ type statusResponse struct {
 	GPU            []nodemetrics.GPUStats           `json:"gpu,omitempty"`
 	Attribution    *nodemetrics.ResourceAttribution `json:"attribution,omitempty"`
 	SampledAt      time.Time                        `json:"sampled_at,omitzero"`
+	// Core is the state of the proxy's dealings with the core; see
+	// SetCoreStatus.
+	Core *CoreStatus `json:"core,omitempty"`
 }
 
 func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
@@ -1511,6 +1609,11 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		activeSessions = s.tracker.ActiveCount()
 	}
 	snapshot := s.metrics.Snapshot()
+	var core *CoreStatus
+	if s.coreStatus != nil {
+		status := s.coreStatus()
+		core = &status
+	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(statusResponse{
 		ActiveSessions: activeSessions,
@@ -1518,5 +1621,6 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		GPU:            snapshot.GPU,
 		Attribution:    snapshot.Attribution,
 		SampledAt:      snapshot.SampledAt,
+		Core:           core,
 	})
 }

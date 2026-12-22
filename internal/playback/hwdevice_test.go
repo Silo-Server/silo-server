@@ -1,27 +1,18 @@
 package playback
 
 import (
+	"net"
 	"os"
+	"slices"
 	"sync"
 	"testing"
 )
 
-// fakeDeviceStat installs a stat function that reports only the given paths as
-// present, restoring the real one on cleanup.
-func fakeDeviceStat(t *testing.T, present ...string) {
+func fakeOpenableDevices(t *testing.T, devices ...string) {
 	t.Helper()
-	set := make(map[string]bool, len(present))
-	for _, p := range present {
-		set[p] = true
-	}
-	orig := hwDeviceStat
-	hwDeviceStat = func(path string) error {
-		if set[path] {
-			return nil
-		}
-		return os.ErrNotExist
-	}
-	t.Cleanup(func() { hwDeviceStat = orig })
+	orig := hwDeviceOpenable
+	hwDeviceOpenable = func(path string) bool { return slices.Contains(devices, path) }
+	t.Cleanup(func() { hwDeviceOpenable = orig })
 }
 
 func resetDeviceLoad(t *testing.T) {
@@ -31,12 +22,29 @@ func resetDeviceLoad(t *testing.T) {
 	hwDeviceLoad.mu.Unlock()
 }
 
+func TestAcquireHWDeviceSkipsUnopenableNode(t *testing.T) {
+	// A socket exists but cannot be opened as a file, even when tests run as root.
+	t.Chdir(t.TempDir())
+	listener, err := net.Listen("unix", "renderD129")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = listener.Close() }()
+	for _, backend := range []string{"vaapi", "qsv"} {
+		device, release := AcquireHWDevice("renderD129,"+os.DevNull, backend)
+		release()
+		if device != os.DevNull {
+			t.Errorf("%s selected %q, want %q", backend, device, os.DevNull)
+		}
+	}
+}
+
 // NVENC is counted but never balanced: a multi-entry list still resolves to its
 // first entry, because CUDA indexes are not render-node paths and the balancer
 // has no way to compare them.
 func TestAcquireHWDeviceNVENCMultiListUsesFirstWithoutBalancing(t *testing.T) {
 	resetDeviceLoad(t)
-	fakeDeviceStat(t) // NVENC entries are CUDA indexes/UUIDs, never present as paths
+	fakeOpenableDevices(t) // NVENC entries are CUDA indexes/UUIDs, never present as paths
 	first, releaseFirst := AcquireHWDevice("0,1", "nvenc")
 	defer releaseFirst()
 	second, releaseSecond := AcquireHWDevice("0,1", "nvenc")
@@ -54,7 +62,7 @@ func TestAcquireHWDeviceNVENCMultiListUsesFirstWithoutBalancing(t *testing.T) {
 
 func TestAcquireHWDeviceReleaseIsIdempotent(t *testing.T) {
 	resetDeviceLoad(t)
-	fakeDeviceStat(t, "/dev/dri/renderD128", "/dev/dri/renderD129")
+	fakeOpenableDevices(t, "/dev/dri/renderD128", "/dev/dri/renderD129")
 	configured := "/dev/dri/renderD128,/dev/dri/renderD129"
 
 	_, release1 := AcquireHWDevice(configured, "qsv")
@@ -77,7 +85,7 @@ func TestAcquireHWDeviceReleaseIsIdempotent(t *testing.T) {
 
 func TestAcquireHWDeviceConcurrentStartsBalanceExactly(t *testing.T) {
 	resetDeviceLoad(t)
-	fakeDeviceStat(t, "/dev/dri/renderD128", "/dev/dri/renderD129")
+	fakeOpenableDevices(t, "/dev/dri/renderD128", "/dev/dri/renderD129")
 	configured := "/dev/dri/renderD128,/dev/dri/renderD129"
 
 	const workloads = 8

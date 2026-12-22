@@ -914,10 +914,21 @@ html[data-navigation-direction]::view-transition-new(main-content) {
      --primary (a brand accent may differ). Underline it instead, behind the
      pointer gate the `hover` variant uses at the top of this file. The line
      takes the foreground colour: in the link's own colour, a dark accent
-     would hide it under a title that keeps its own colour. */
-  html[data-high-contrast="true"]:where([data-fine-pointer="true"]) .hover\:text-primary:hover {
+     would hide it under a title that keeps its own colour. A muted link's
+     `hover:text-foreground` is held the same way, so it gets the underline
+     too, unless it already shows a hover background (sidebar items, season
+     pills). */
+  html[data-high-contrast="true"]:where([data-fine-pointer="true"]) .hover\:text-primary:hover,
+  html[data-high-contrast="true"]:where([data-fine-pointer="true"])
+    a.text-muted-foreground.hover\:text-foreground:not([class*="hover:bg-"]):hover {
     text-decoration-line: underline;
     text-decoration-color: var(--foreground);
+  }
+  /* Muted destructive buttons are mostly icon-only removes, where an
+     underline has nothing to draw under, so they fill instead. */
+  html[data-high-contrast="true"]:where([data-fine-pointer="true"])
+    button.text-muted-foreground.hover\:text-destructive:enabled:hover {
+    background-color: var(--surface-hover);
   }
   /* Out of forced colors for the same reason as muted text: it would
      override the selected controls' Highlight border. */
@@ -1606,8 +1617,34 @@ html[data-navigation-direction]::view-transition-new(main-content) {
   .media-card {
     transition: transform var(--duration-normal) var(--ease-gentle);
   }
-  .media-card:hover {
+  /* Moving into the menu ends card hover. Keep its anchor still so the
+     menu can't flip sides and put the pointer back over the card. */
+  .media-card:is(:hover, :has(.media-card-action-trigger[data-state="open"])) {
     transform: translateY(-4px);
+  }
+
+  /* Carousel card widths by poster size, for heights that derive from them
+     (sectionRowHeight). Keep in step with carouselCardWidthClasses(). */
+  :root {
+    --carousel-card-w-compact: 120px;
+    --carousel-card-w-standard: 140px;
+    --carousel-card-w-large: 170px;
+    --carousel-card-w-wide: 260px;
+  }
+  @media (width >= 40rem) {
+    :root {
+      --carousel-card-w-compact: 140px;
+      --carousel-card-w-standard: 160px;
+      --carousel-card-w-large: 195px;
+      --carousel-card-w-wide: 315px;
+    }
+  }
+  @media (width >= 64rem) {
+    :root {
+      --carousel-card-w-compact: 160px;
+      --carousel-card-w-standard: 185px;
+      --carousel-card-w-large: 220px;
+    }
   }
 
   /* Home/library pages can contain hundreds of cards across off-screen rows.
@@ -1974,7 +2011,8 @@ html[data-navigation-direction]::view-transition-new(main-content) {
        center it. sm+ overrides back to space-between once the eyebrow shows. */
     justify-content: center;
     gap: 1.5rem;
-    padding: 0.9rem 1rem;
+    --marquee-pad-x: 1rem;
+    padding: 0.9rem var(--marquee-pad-x);
     border-bottom: 1px solid transparent;
     background: color-mix(in srgb, var(--background) 82%, transparent);
     -webkit-backdrop-filter: blur(18px) saturate(1.15);
@@ -2007,18 +2045,27 @@ html[data-navigation-direction]::view-transition-new(main-content) {
   @media (min-width: 640px) {
     .library-marquee-header {
       justify-content: space-between;
-      padding: 1rem 1.5rem;
+      --marquee-pad-x: 1.5rem;
+      padding: 1rem var(--marquee-pad-x);
     }
   }
   @media (min-width: 1024px) {
     .library-marquee-header {
-      padding: 1.1rem 2.5rem;
+      --marquee-pad-x: 2.5rem;
+      padding: 1.1rem var(--marquee-pad-x);
     }
   }
   @media (min-width: 1280px) {
     .library-marquee-header {
-      padding: 1.1rem 3rem;
+      --marquee-pad-x: 3rem;
+      padding: 1.1rem var(--marquee-pad-x);
     }
+  }
+  /* The two-column A–Z rail (LetterBar) starts high enough to reach the tab
+     strip, so the header keeps the rail's width free at its end, the same
+     3.5rem the library grid reserves beside it. */
+  .library-marquee-header:has(~ * [data-letter-bar-columns="2"]) {
+    padding-inline-end: calc(var(--marquee-pad-x) + 3.5rem);
   }
 
   /* Small-caps tracked eyebrow label used above hero content

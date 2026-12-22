@@ -5,7 +5,22 @@ import type { components } from "@/api/v2/schema";
 import { v2, v2ErrorText, type V2Body, type V2Result } from "@/api/v2/request";
 import { profileKeys } from "./keys";
 import { toast } from "sonner";
-import { t } from "@/i18n";
+import { t, useAppLanguage } from "@/i18n";
+import { avatarCategories, legacyAvatarCategories } from "@/lib/profile-avatars";
+
+export function useAvatarCategories(enabled: boolean) {
+  const locale = useAppLanguage();
+  const { data } = useQuery({
+    queryKey: profileKeys.avatarCatalog(locale),
+    queryFn: ({ signal }) =>
+      v2("GET /api/v2/profiles/avatar-catalog", { query: { locale }, signal }),
+    enabled,
+    retry: false,
+    staleTime: 5 * 60_000,
+    select: avatarCategories,
+  });
+  return data ?? legacyAvatarCategories;
+}
 
 function replaceProfileInList(profiles: Profile[] | undefined, updatedProfile: Profile) {
   if (!profiles || profiles.length === 0) {
@@ -52,6 +67,8 @@ export interface ProfileList {
   farm_avatars_supported: boolean;
   /** Whether the server accepts and enforces `requests_allowed`. */
   requests_allowed_supported: boolean;
+  /** Whether the server accepts and enforces `excluded_tags`. */
+  excluded_tags_supported: boolean;
   /**
    * The household profile limit createProfile enforces, or null when the
    * server did not report one (an older server, or a limit it could not
@@ -67,6 +84,7 @@ export interface ProfileList {
 export function profileFromV2(profile: components["schemas"]["Profile"]): Profile {
   return {
     id: profile.id,
+    sync_id: profile.sync_id,
     name: profile.name,
     avatar: profile.avatar,
     avatar_url: profile.avatar_url,
@@ -78,6 +96,7 @@ export function profileFromV2(profile: components["schemas"]["Profile"]): Profil
     max_advisory_age: profile.max_advisory_age ?? null,
     require_advisory_age: profile.require_advisory_age ?? false,
     requests_allowed: profile.requests_allowed ?? true,
+    excluded_tags: profile.excluded_tags ?? [],
     quality_preference: profile.quality_preference,
     language: profile.language,
     preferred_metadata_language: profile.preferred_metadata_language,
@@ -133,6 +152,7 @@ export async function listProfiles(): Promise<ProfileList> {
     farm_avatars_supported: list.farm_avatars_supported === true,
     // Absent on a server that predates the per-profile requests switch.
     requests_allowed_supported: list.requests_allowed_supported === true,
+    excluded_tags_supported: list.excluded_tags_supported === true,
     // Absent on a server that predates reporting the profile limit.
     max_profiles: list.max_profiles ?? null,
   };
@@ -199,6 +219,7 @@ export function useProfiles(options?: { enabled?: boolean; refetchOnWindowFocus?
     requireAdvisoryAgeSupported: query.data?.require_advisory_age_supported ?? false,
     farmAvatarsSupported: query.data?.farm_avatars_supported ?? false,
     requestsAllowedSupported: query.data?.requests_allowed_supported ?? false,
+    excludedTagsSupported: query.data?.excluded_tags_supported ?? false,
     maxProfiles: query.data?.max_profiles ?? null,
   };
 }
@@ -240,6 +261,7 @@ export function useUpdateProfile() {
           require_advisory_age_supported: current?.require_advisory_age_supported ?? false,
           farm_avatars_supported: current?.farm_avatars_supported ?? false,
           requests_allowed_supported: current?.requests_allowed_supported ?? false,
+          excluded_tags_supported: current?.excluded_tags_supported ?? false,
           max_profiles: current?.max_profiles ?? null,
         };
       });
@@ -266,6 +288,7 @@ export function useUploadProfileAvatar(profileContext?: ProfileRequestContextSna
         require_advisory_age_supported: current?.require_advisory_age_supported ?? false,
         farm_avatars_supported: current?.farm_avatars_supported ?? false,
         requests_allowed_supported: current?.requests_allowed_supported ?? false,
+        excluded_tags_supported: current?.excluded_tags_supported ?? false,
         max_profiles: current?.max_profiles ?? null,
       }));
       toast.success(t("web.common.toast.profiles.avatarUpdated"));

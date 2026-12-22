@@ -143,6 +143,15 @@ func (f *fakeNotificationInbox) MarkNotificationRead(context.Context, int, strin
 	f.writes++
 	return nil
 }
+func (f *fakeNotificationInbox) MarkNotificationsReadBatch(_ context.Context, _ int, _ string, ids []string) (int, error) {
+	for _, id := range ids {
+		if id == "missing" {
+			return 0, &handlers.APIError{Status: 404, Code: "not_found", Message: "Notification not found"}
+		}
+	}
+	f.writes++
+	return len(ids), nil
+}
 func (f *fakeNotificationInbox) MarkNotificationInboxThrough(_ context.Context, _ int, _ string, through notifications.Cursor) error {
 	f.cutoff = through
 	f.writes++

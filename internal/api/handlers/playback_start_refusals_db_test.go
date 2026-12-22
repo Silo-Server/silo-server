@@ -19,8 +19,8 @@ import (
 
 // refusalRow is a stored refusal as the Problems view will read it.
 type refusalRow struct {
-	Reason, MediaItemID, ClientName, DevicePlatform, DeviceModel string
-	MediaFileID                                                  int
+	Reason, MediaItemID, ClientName, ClientBuild, DevicePlatform, DeviceModel string
+	MediaFileID                                                               int
 }
 
 // refusalStart is a start of a real file on a Postgres plan store that the
@@ -82,7 +82,7 @@ func newRefusalStart(t *testing.T, wrap func(playback.PlanStoreV3) playback.Plan
 		pool: pool, handler: handler, request: request, user: user, file: file,
 		caller: PlaybackCaller{
 			UserID: user, ProfileID: "profile-1", InstallationID: serviceInstallation, ConnectionDeviceID: "tv-1",
-			ClientName: "Silo Android", DeclaredDevice: DeviceMetadata{DeviceID: "device-1", DevicePlatform: "android"},
+			ClientName: "Silo Android", ClientVersion: "1.3.0", ClientBuild: "31", DeclaredDevice: DeviceMetadata{DeviceID: "device-1", DevicePlatform: "android"},
 		},
 	}
 }
@@ -104,7 +104,7 @@ func (f *refusalStart) start(t *testing.T) playback.DecisionResponseV3 {
 func (f *refusalStart) rows(t *testing.T) []refusalRow {
 	t.Helper()
 	rows, err := f.pool.Query(t.Context(), `
-		SELECT reason, media_item_id, COALESCE(client_name, '-'), COALESCE(device_platform, '-'), COALESCE(device_model, '-'), media_file_id
+		SELECT reason, media_item_id, COALESCE(client_name, '-'), COALESCE(client_build, '-'), COALESCE(device_platform, '-'), COALESCE(device_model, '-'), media_file_id
 		FROM playback_start_refusals WHERE user_id = $1 ORDER BY id`, f.user)
 	if err != nil {
 		t.Fatal(err)
@@ -113,7 +113,7 @@ func (f *refusalStart) rows(t *testing.T) []refusalRow {
 	var out []refusalRow
 	for rows.Next() {
 		var r refusalRow
-		if err := rows.Scan(&r.Reason, &r.MediaItemID, &r.ClientName, &r.DevicePlatform, &r.DeviceModel, &r.MediaFileID); err != nil {
+		if err := rows.Scan(&r.Reason, &r.MediaItemID, &r.ClientName, &r.ClientBuild, &r.DevicePlatform, &r.DeviceModel, &r.MediaFileID); err != nil {
 			t.Fatal(err)
 		}
 		out = append(out, r)
@@ -161,7 +161,7 @@ func testRefusedStartStoresOneRow(t *testing.T) {
 	response := f.start(t)
 
 	want := refusalRow{
-		Reason: response.Terminal.Reason, MediaItemID: "movie-1", ClientName: "Silo Android",
+		Reason: response.Terminal.Reason, MediaItemID: "movie-1", ClientName: "Silo Android", ClientBuild: "31",
 		DevicePlatform: "android", DeviceModel: "Pixel Test", MediaFileID: f.file,
 	}
 	if want.Reason != "routing_policy_unsatisfied" {
@@ -187,7 +187,7 @@ func testPostSaveFailureStoresItsReason(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	subject := startRefusalSubjectV3{client: playback.ClientInfo{Name: "Silo Android", DevicePlatform: "android"}, mediaItemID: "movie-1"}
+	subject := startRefusalSubjectV3{client: playback.ClientInfo{Name: "Silo Android", Build: "31", DevicePlatform: "android"}, mediaItemID: "movie-1"}
 
 	_, err := f.handler.refuseStartV3(f.ctx(), f.user, "profile-1", f.request, digests, f.file, f.file, subject,
 		&transportErrorV3{reason: "internal_error", message: "Failed to commit the live playback session.", attemptPersisted: true})
@@ -196,7 +196,7 @@ func testPostSaveFailureStoresItsReason(t *testing.T) {
 	}
 
 	f.expectRows(t, refusalRow{
-		Reason: "internal_error", MediaItemID: "movie-1", ClientName: "Silo Android",
+		Reason: "internal_error", MediaItemID: "movie-1", ClientName: "Silo Android", ClientBuild: "31",
 		DevicePlatform: "android", DeviceModel: "Pixel Test", MediaFileID: f.file,
 	})
 }
