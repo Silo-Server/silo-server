@@ -298,6 +298,7 @@ var householdGateExemptOperations = map[string]string{
 	"listWebhookEvents":                    exemptAccount,
 	"loginEmbyConnect":                     exemptAccount,
 	"preapproveDeviceLogin":                exemptAccount,
+	"putPasskeyApproval":                   exemptAccount,
 	"replacePersonKey":                     exemptAccount,
 	"rotateWebhookConnection":              exemptAccount,
 	"unlinkNotificationDiscord":            exemptAccount,

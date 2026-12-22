@@ -25,6 +25,80 @@ func enableSiloSubtitlesForTest(t *testing.T) {
 	})
 }
 
+// A short or stale first segment must not bypass the CPU startup buffer.
+// Use a fixed clock so a slow filesystem cannot make the admission expire.
+func TestFastSoftwareStartRequiresACompleteSegmentAndSpareCapacity(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		dir := t.TempDir()
+		const first = "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:0\n#EXTINF:2.002,\nseg_00000.ts\n"
+		writeManifestFixture(t, dir, first, "seg_00000.ts")
+		opts := TranscodeOpts{
+			InputPath: "/movie.mkv", HWAccel: HWAccelNone, FastStart: true,
+			SourceVideoCodec: "hevc", SourceVideoProfile: "Main 10", SourceVideoBitDepth: 10,
+			SourceVideoWidth: 1920, SourceVideoHeight: 1080, SourceVideoProgressive: true, SourceFrameRate: 24,
+			TargetCodecVideo: "h264", TargetCodecAudio: "aac", TargetResolution: "720p", TargetBitrateKbps: 2000,
+			SegmentDuration: 2, TotalDuration: 60,
+			sdrCaps: sdrCapabilityState{siloScale: sdrCapYes},
+		}
+		run := func() *TranscodeSession {
+			return &TranscodeSession{opts: opts, running: true, outputDir: dir, generationStartedAt: time.Now()}
+		}
+		release := trackEncoder(opts, func() {})
+		defer release()
+		// An opening of black frames and stereo AAC can be faster to
+		// encode than the first scene that follows it.
+		setSize := func(n int64) {
+			if err := os.Truncate(filepath.Join(dir, "seg_00000.ts"), n); err != nil {
+				t.Fatal(err)
+			}
+		}
+		setSize(61_000)
+		if run().fastSoftwareSegment([]byte(first), 8) {
+			t.Error("a nearly empty opening bypassed the startup buffer")
+		}
+		// At a very low ceiling, the audio and TS overhead alone can
+		// clear the byte threshold without any video motion.
+		limited := run()
+		limited.opts.TargetBitrateKbps = 164
+		limited.opts.TargetAudioBitrateKbps = 64
+		setSize(27_260)
+		if limited.fastSoftwareSegment([]byte(first), 8) {
+			t.Fatal("a constrained stream lost its second segment of headroom")
+		}
+		setSize(520_000)
+		for _, input := range []string{
+			strings.Replace(first, "2.002", "0.25", 1),
+			strings.Replace(first, "2.002", "NaN", 1),
+			strings.Replace(first, "SEQUENCE:0", "SEQUENCE:1", 1),
+			strings.Replace(first, "seg_", "elsewhere/seg_", 1),
+			strings.Replace(first, "seg_", "#EXT-X-GAP\nseg_", 1),
+		} {
+			if run().fastSoftwareSegment([]byte(input), 8) {
+				t.Fatalf("started on an incomplete or stale segment: %s", input)
+			}
+		}
+		s := run()
+		if s.fastSoftwareSegment([]byte(first), 7) {
+			t.Fatal("skipped the buffer on a small CPU")
+		}
+		// An empty backend still encodes with libx264.
+		releaseOther := trackEncoder(TranscodeOpts{TargetCodecVideo: "h264"}, func() {})
+		busy := s.fastSoftwareSegment([]byte(first), 8)
+		releaseOther()
+		if busy || !s.fastSoftwareSegment([]byte(first), 8) {
+			t.Fatal("expected early playback only after the competing encoder stopped")
+		}
+		s.generationStartedAt = time.Now().Add(-time.Minute)
+		if !s.fastSoftwareSegment([]byte(first), 8) {
+			t.Fatal("the advertised segment became unavailable after its admission window")
+		}
+		s.restarting = &restartFlight{}
+		if s.fastSoftwareSegment([]byte(first), 8) {
+			t.Fatal("the old generation was ready during a restart")
+		}
+	})
+}
+
 func TestDiscoverAndResolveFFmpegPathPrefersSiloFFmpeg(t *testing.T) {
 	hasBoth := func(p string) (string, error) {
 		if p == siloFFmpegPath || p == jellyfinFFmpegPath || p == homebrewFFmpegFullAppleSilicon {
@@ -196,6 +270,88 @@ func TestSiloFFmpegNVENCGraphs(t *testing.T) {
 			t.Fatalf("expected CPU bwdif + subtitles fallback: %s", fallbackArgs)
 		}
 	})
+}
+
+func TestSDRTextSubtitleScaleAndComposite(t *testing.T) {
+	withSDRCapabilitySeams(t, func() {
+		siloScaleCUDASupported = func(context.Context, string) bool { return true }
+	})
+	enableSiloSubtitlesForTest(t)
+	opts := nvencSDRBaseOpts()
+	opts.SourceVideoCodec, opts.SourceVideoProfile, opts.SourceVideoBitDepth = transcodeCodecHEVC, "Main 10", 10
+	opts.SourceVideoWidth, opts.SourceVideoHeight = 3842, 2160
+	opts.SubtitleBurnIn, opts.SubtitleCodec = true, "ass"
+	opts.HWDevice = "1"
+
+	// The older Silo filters round w=-2 up to 1282 for this input. The
+	// compositor must see the planned 1280 pixels before the final pin.
+	const cuda = "silo_scale_cuda=w=1280:h=720:algo=lanczos:format=nv12,"
+	assertTokens(t, strings.Join(buildFFmpegArgs(opts), " "),
+		[]string{cuda + "silo_subtitles_cuda="}, []string{"hwdownload"})
+
+	// Keep the stock scaler for profiles which can expose 4:2:2 or 4:4:4
+	// decode surfaces, and when the profile is unknown.
+	for _, profile := range []string{"Rext", "Main 4:2:2 10", "Main 4:4:4", ""} {
+		other := opts
+		other.SourceVideoProfile = profile
+		assertTokens(t, strings.Join(buildFFmpegArgs(other), " "),
+			[]string{"scale_cuda=w=-2:h=720:format=nv12,silo_subtitles_cuda="}, []string{"silo_scale_cuda="})
+	}
+
+	// The CPU compositor downloads only the scaled frame, then uploads
+	// it to the same device used by the decoder.
+	opts.gpuCompositeFailed = true
+	assertTokens(t, strings.Join(buildFFmpegArgs(opts), " "),
+		[]string{"-init_hw_device cuda=cu:1", "-filter_hw_device cu", "-hwaccel_device cu", cuda + "hwdownload,format=nv12,subtitles=", "format=nv12,hwupload"},
+		[]string{"silo_subtitles_cuda=", "hwupload_cuda"})
+
+	opts.SourceVideoWidth = 1921
+	assertTokens(t, strings.Join(buildFFmpegArgs(opts), " "),
+		[]string{"hwdownload,format=p010le,", "scale=-2:720,subtitles="}, []string{"silo_scale_cuda="})
+}
+
+func TestSubtitleScalerFailureRetriesOnlyTheScaler(t *testing.T) {
+	for _, tc := range []struct {
+		hw, stderr, want, forbid string
+	}{
+		{transcodeHWNVENC, "[Parsed_silo_scale_cuda_0 @ 0x1] unsupported input sw format yuv444p", "scale_cuda=w=-2:h=720:format=nv12,silo_subtitles_cuda=", "silo_scale_cuda="},
+		{transcodeHWNVENC, "[Parsed_hwdownload_1 @ 0x1] Failed to download frame: -5.", "hwdownload,format=p010le,", "silo_scale_cuda="},
+		{transcodeHWQSV, "[Parsed_scale_vaapi_0 @ 0x1] Failed to configure output pad on Parsed_scale_vaapi_0", "hwdownload,format=p010le,", "opencl"},
+		{transcodeHWQSV, "silo_scale_opencl: alloc horiz_y_img failed: -61", "hwdownload,format=p010le,", "opencl"},
+		{transcodeHWQSV, "Failed to set value 'opencl=ocl@va' for option 'init_hw_device'", "hwdownload,format=p010le,", "opencl"},
+		{transcodeHWQSV, "[Parsed_hwmap_1 @ 0x1] Failed to map frame: -5.", "hwdownload,format=p010le,", "opencl"},
+		{transcodeHWQSV, "[Parsed_hwdownload_3 @ 0x1] Failed to download frame: -5.", "hwdownload,format=p010le,", "opencl"},
+	} {
+		t.Run(tc.hw, func(t *testing.T) {
+			opts := nvencSDRBaseOpts()
+			opts.HWAccel = tc.hw
+			opts.SourceVideoCodec, opts.SourceVideoProfile, opts.SourceVideoBitDepth = transcodeCodecHEVC, "Main 10", 10
+			opts.SourceVideoWidth, opts.SourceVideoHeight = 3840, 2160
+			opts.SubtitleBurnIn, opts.SubtitleCodec = true, "ass"
+			opts.gpuTextSubtitleState = gpuTextSubtitleEnabled
+			if tc.hw == transcodeHWNVENC && strings.Contains(tc.stderr, "hwdownload") {
+				opts.gpuTextSubtitleState = gpuTextSubtitleDisabled
+			}
+			opts.sdrCaps = sdrCapabilityState{siloScaleCUDA: sdrCapYes, qsvSubtitleScale: sdrCapYes, qsvVME: sdrCapNo}
+			cause := classifyGenerationFailure(errors.New("exit status 1"), opts, tc.stderr)
+			stock := opts
+			stock.sdrCaps = sdrCapabilityState{}
+			if gpuSubtitleScaleFailure(stock, tc.stderr) {
+				t.Fatal("an inactive scaler must not trigger a retry")
+			}
+			explicit := NewSoftwareDecodeRetryPipeline(opts, cause)
+			auto := NewResolvedAutoTranscodePipelineForTest(opts)
+			if !explicit.Enabled() || !auto.RetryOnCPUComposite(cause) || auto.RetryOnCPUComposite(cause) {
+				t.Fatal("both pipelines must retry a failed scaler once")
+			}
+			for _, retry := range []TranscodeOpts{explicit.Current(), auto.Current()} {
+				if retry.SoftwareVideoDecode || retry.HWAccel != tc.hw || retry.gpuCompositeFailed {
+					t.Fatalf("retry changed decoder, encoder or compositor: %+v", retry)
+				}
+				assertTokens(t, strings.Join(buildFFmpegArgs(retry), " "), []string{tc.want}, []string{tc.forbid})
+			}
+		})
+	}
 }
 
 func TestSiloFFmpegVideoToolboxGraphs(t *testing.T) {
@@ -456,14 +612,65 @@ func TestMonitorLocalTranscodeExitRestartsFailedVTGPUCompositeOnCPU(t *testing.T
 	})
 }
 
+// A caption that never reaches the picture, or a graph the build rejects, must
+// keep CPU captions without repeating the check on every start, yet recover
+// without a restart. A timeout may only have met a busy GPU and is tried sooner.
+func TestSiloSubtitlesOpenCLProbeChecksThePicture(t *testing.T) {
+	const device = "/dev/dri/renderD130"
+	frame := func(avg, brightest string) string {
+		return "printf 'lavfi.signalstats.YAVG=" + avg + "\\nlavfi.signalstats.YMAX=" + brightest + "\\n'"
+	}
+	for _, tc := range []struct {
+		name, result string
+		want         bool
+		probes       int
+	}{
+		{"caption drawn", frame("29.7", "235"), true, 1},
+		{"caption lost", frame("16", "16"), false, 2},
+		{"corrupt picture", frame("180", "235"), false, 2},
+		{"graph rejected", "echo 'Function not implemented' >&2; exit 218", false, 2},
+		{"no statistics", "exit 0", false, 3},
+		{"killed", "kill -9 $$", false, 3},
+		{"timed out", "exec sleep 5", false, 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setupHWAccelTest(t)
+			dir := t.TempDir()
+			ffmpeg, calls := filepath.Join(dir, "ffmpeg"), filepath.Join(dir, "calls")
+			script := "#!/bin/sh\ncase \"$*\" in\n" +
+				"  *-filters*) printf ' .S. silo_subtitles_opencl V->V\\n' ;;\n" +
+				"  *silo_subtitles_opencl*hwdownload*signalstats*file=-*) echo x >> '" + calls + "'; " + tc.result + " ;;\nesac\n"
+			if err := os.WriteFile(ffmpeg, []byte(script), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			// Now, a minute later, and after the longer delay.
+			for _, wait := range []time.Duration{time.Minute, 10 * time.Minute, 0} {
+				if got := supportsSiloSubtitlesOpenCL(t.Context(), ffmpeg, device); got != tc.want {
+					t.Fatalf("GPU captions available = %v, want %v", got, tc.want)
+				}
+				later := hwProbeNow().Add(wait)
+				hwProbeNow = func() time.Time { return later }
+			}
+			log, err := os.ReadFile(calls)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.Count(string(log), "x"); got != tc.probes {
+				t.Errorf("checked the GPU %d times, want %d", got, tc.probes)
+			}
+		})
+	}
+}
+
 func TestSiloSubtitlesProbeChecksExactListingAndSmoke(t *testing.T) {
 	setupHWAccelTest(t)
 	dir := t.TempDir()
 	ffmpeg := filepath.Join(dir, "ffmpeg")
 	script := "#!/bin/sh\n" +
 		"case \"$*\" in\n" +
-		"  *-filters*) printf ' .S. silo_subtitles_cuda V->V\\n .S. silo_subtitles_vt V->V\\n .S. scale_vt V->V\\n' ;;\n" +
+		"  *-filters*) printf ' .S. silo_subtitles_cuda V->V\\n .S. silo_subtitles_opencl V->V\\n .S. silo_subtitles_vt V->V\\n .S. scale_vt V->V\\n' ;;\n" +
 		"  *silo_subtitles_cuda*) exit 0 ;;\n" +
+		"  *-abort_on\\ partial_hls*silo_subtitles_opencl*) printf 'lavfi.signalstats.YAVG=29.7\\nlavfi.signalstats.YMAX=235\\n' ;;\n" +
 		"  *silo_subtitles_vt*) exit 0 ;;\n" +
 		"  *) exit 1 ;;\n" +
 		"esac\n"
@@ -475,6 +682,45 @@ func TestSiloSubtitlesProbeChecksExactListingAndSmoke(t *testing.T) {
 	}
 	if !supportsSiloSubtitlesVT(t.Context(), ffmpeg) {
 		t.Fatal("supportsSiloSubtitlesVT() = false, want true")
+	}
+
+	const device = "/dev/dri/renderD130"
+	if !supportsSiloSubtitlesOpenCL(t.Context(), ffmpeg, device) {
+		t.Fatal("the working OpenCL compositor was unavailable")
+	}
+	// A cropped film may arrive as a taller VAAPI surface with a top
+	// offset. The caption path and its CPU fallback need the same frame.
+	film := TranscodeOpts{
+		InputPath: "/video.mkv", OutputDir: dir, FFmpegPath: ffmpeg, HWAccel: transcodeHWQSV, HWDevice: device,
+		SourceVideoCodec: transcodeCodecHEVC, SourceVideoProfile: "Main 10", SourceVideoBitDepth: 10, SourceVideoProgressive: true, SourceVideoWidth: 3840, SourceVideoHeight: 1600,
+		TargetCodecVideo: transcodeCodecHEVC, TargetResolution: "1600p", TargetBitrateKbps: 20000,
+		ToneMapMode: tonemap.ModeHardware, ToneMapSourceKind: tonemap.SourcePQ, ToneMapFilter: tonemap.HardwareFilterSiloOpenCL,
+		SubtitleBurnIn: true, SubtitleCodec: "ass",
+	}
+	previous := isArcA310
+	t.Cleanup(func() { isArcA310 = previous })
+	graph := func(arc bool) string {
+		isArcA310 = func(string) bool { return arc }
+		opts, err := resolveGPUTextSubtitleContext(t.Context(), film)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(buildFFmpegArgs(opts), " ")
+	}
+	const frame = "scale_vaapi=w=3840:h=1600"
+	assertTokens(t, graph(true), []string{frame, "-noautoscale", "-abort_on partial_hls", "silo_subtitles_opencl="}, []string{"hwdownload"})
+	assertTokens(t, graph(false), []string{frame, "-noautoscale", "hwdownload,format=nv12,subtitles="}, []string{"silo_subtitles_opencl="})
+	film.TargetResolution = "800p"
+	assertTokens(t, graph(true), []string{"setdar=sar*3840/1600:max=100000," + frame, "w=-2:h=800", "hwdownload,format=nv12,subtitles=", "-async_depth 1"}, []string{"silo_subtitles_opencl=", "-abort_on partial_hls"})
+	film.TargetResolution = "2160p"
+	assertTokens(t, graph(true), []string{"hwdownload,format=nv12,subtitles="}, []string{frame, "-noautoscale", "silo_subtitles_opencl="})
+
+	// The first reservation is this request. A second request cannot
+	// reuse this cached success while a peer owns the same GPU.
+	t.Cleanup(countHWDeviceWorkload(device))
+	t.Cleanup(countHWDeviceWorkload(device))
+	if supportsSiloSubtitlesOpenCL(t.Context(), ffmpeg, device) {
+		t.Fatal("selected concurrent OpenCL subtitle transfers")
 	}
 
 	jellyfin := filepath.Join(dir, "jellyfin-ffmpeg")
@@ -538,4 +784,59 @@ func TestSiloFFmpegFusedDolbyVisionGraphs(t *testing.T) {
 		strings.Contains(qsvDVSubArgs, "scale_opencl=") {
 		t.Fatalf("unexpected QSV DV subtitle silo_tonemap_opencl args: %s", qsvDVSubArgs)
 	}
+}
+
+// A device can reject the writable surface only at the requested output size.
+// Retry that generation with the same GPU tone map and encoder but CPU text.
+func TestQSVOpenCLSubtitleRetry(t *testing.T) {
+	opts := TranscodeOpts{
+		InputPath: "/video.mkv", OutputDir: t.TempDir(), HWAccel: transcodeHWQSV, HWDevice: "/dev/dri/renderD130",
+		SourceVideoCodec: transcodeCodecHEVC, SourceVideoProfile: "Main 10", SourceVideoBitDepth: 10,
+		SourceVideoWidth: 3840, SourceVideoHeight: 2160, SourceVideoProgressive: true,
+		TargetCodecVideo: transcodeCodecHEVC, TargetResolution: "2160p", TargetBitrateKbps: 20000,
+		ToneMapMode: tonemap.ModeHardware, ToneMapSourceKind: tonemap.SourcePQ, ToneMapFilter: tonemap.HardwareFilterSiloOpenCL,
+		SubtitleBurnIn: true, SubtitleCodec: "ass", gpuTextSubtitleState: gpuTextSubtitleEnabled,
+	}
+	graph := func(o TranscodeOpts) string { return strings.Join(buildFFmpegArgs(o), " ") }
+	assertTokens(t, graph(opts), []string{"-abort_on partial_hls", "silo_subtitles_opencl=", "hwmap@silo_subtitle_output=derive_device=vaapi:mode=read+write:reverse=1"}, []string{"hwdownload"})
+	// The input map also runs without subtitles. Only the compositor and
+	// its writable return map can be fixed by changing subtitle rendering.
+	for diagnostic, want := range map[string]bool{
+		"[Parsed_hwmap_2 @ 0x1] Failed to map frame":             false,
+		"[hwmap@silo_subtitle_output @ 0x1] Failed to map frame": true,
+	} {
+		if got := errors.Is(classifyGenerationFailure(errors.New("exit"), opts, diagnostic), ErrGPUCompositeFailed); got != want {
+			t.Errorf("compositor failure for %q = %t, want %t", diagnostic, got, want)
+		}
+	}
+	diagnostic := "[Parsed_silo_subtitles_opencl_4 @ 0x1] Cannot composite OpenCL subtitles\n" + ffmpegFilterSetupFailure
+	session := &TranscodeSession{opts: opts, waitErr: errors.New("exit"), stderr: newBoundedTailBuffer(stderrTailMaxBytes)}
+	_, _ = session.stderr.Write([]byte(diagnostic))
+	if !session.gpuCompositeFailedLocked() || session.gpuDecodeFailedFilterSetupLocked() {
+		t.Error("a late cue failure would also disable hardware decoding")
+	}
+	err := classifyGenerationFailure(session.waitErr, opts, diagnostic)
+	configured := opts
+	configured.HWDevice = "/dev/dri/renderD129," + opts.HWDevice
+	retry := session.DecodeRetryPipeline(configured, err)
+	if retry.Current().HWDevice != opts.HWDevice {
+		t.Error("the CPU subtitle retry left the device that decoded the input")
+	}
+	node, rebuilt := opts, opts
+	node.ExecutionMode = "transcode_node"
+	rebuilt.Reconstructed = true
+	if qsvGPUTextSubtitleActive(node) || qsvGPUTextSubtitleActive(rebuilt) {
+		t.Error("a start without local exit monitoring used GPU text")
+	}
+	if !retry.Enabled() || retry.RetryOnCPUComposite(err) {
+		t.Fatal("expected exactly one CPU subtitle retry")
+	}
+	assertTokens(t, graph(retry.Current()),
+		[]string{"silo_tonemap_opencl=", "hwdownload,format=nv12,subtitles=", "hevc_qsv"},
+		[]string{"silo_subtitles_opencl=", "-abort_on partial_hls"})
+	downscale := opts
+	downscale.TargetResolution = "720p"
+	assertTokens(t, graph(downscale), []string{"hwdownload,format=nv12,subtitles="}, []string{"silo_subtitles_opencl="})
+	opts.ToneMapSourceKind = tonemap.SourceSDRBT709
+	assertTokens(t, graph(opts), []string{"hwdownload,format=nv12,subtitles="}, []string{"silo_subtitles_opencl="})
 }

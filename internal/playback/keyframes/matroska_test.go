@@ -7,6 +7,8 @@ import (
 	"errors"
 	"io"
 	"math"
+	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"testing"
@@ -356,9 +358,9 @@ func TestReadMatroskaCuesCostBoundedMemory(t *testing.T) {
 
 // manyClusters builds a file with ten clusters, each holding two video
 // keyframes, and Cues for all of them except dropTicks, plus extraCue in its
-// cluster if set. The sampled check reads clusters 0, 3, 6 and 9 and the
-// ones after them, and the tail check cluster 9; nothing reads cluster 2.
-func manyClusters(dropTicks uint64, extraCue uint64) []byte {
+// cluster if set. Sampled reads check clusters 0, 3, 6 and 9 and the ones
+// after them. Cluster 2 sits between two samples.
+func manyClusters(dropTicks uint64, extraCue uint64, padding int) []byte {
 	head := slices.Concat(info, tracks)
 	var clusters [][]byte
 	for c := range 10 {
@@ -391,6 +393,9 @@ func manyClusters(dropTicks uint64, extraCue uint64) []byte {
 		positions[c] = pos
 		pos += uint64(len(cl))
 	}
+	if padding > 0 {
+		clusters = append(clusters, el(idVoid, make([]byte, padding)))
+	}
 	body := slices.Concat(head, cuesFor(positions), slices.Concat(clusters...))
 	return slices.Concat(ebmlHeader, el(idSegment, body))
 }
@@ -399,7 +404,7 @@ func manyClusters(dropTicks uint64, extraCue uint64) []byte {
 // reading every cluster (#2453): ReadMatroska accepts the file, and a playback
 // that finds FFmpeg cutting elsewhere rejects it (keyframes.Reject).
 func TestReadMatroskaChecksTheSamplesAndTheTail(t *testing.T) {
-	idx, err := read(manyClusters(1<<62, 0))
+	idx, err := read(manyClusters(1<<62, 0, 0))
 	if err != nil || len(idx.Keyframes) != 20 {
 		t.Fatalf("complete cues: %d keyframes, %v; want 20 and no error", len(idx.Keyframes), err)
 	}
@@ -408,16 +413,34 @@ func TestReadMatroskaChecksTheSamplesAndTheTail(t *testing.T) {
 		t.Fatalf("VideoEnd = %v, want 39.96", idx.VideoEnd)
 	}
 
-	if _, err := read(manyClusters(2*4000+2000, 0)); err != nil {
+	// A short clip can exceed the relay's byte budget. A local file
+	// still needs its missing cue detected before playback starts.
+	large := manyClusters(2*4000+2000, 0, compactCueBytes)
+	if _, err := read(large); err != nil {
 		t.Fatalf("a cue missing from cluster 2: %v, want it unread", err)
 	}
+	path := filepath.Join(t.TempDir(), "short.mkv")
+	if err := os.WriteFile(path, large, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(t.Context(), path); !errors.Is(err, ErrIncompleteIndex) {
+		t.Fatalf("missing cue in a short local clip: %v", err)
+	}
+	// A compact clip can finish while the first segment is published.
+	// Verify a bad cue between samples before committing to that timing.
+	if _, err := read(manyClusters(2*4000+2000, 2*4000+2400, 0)); !errors.Is(err, ErrIncompleteIndex) {
+		t.Fatalf("misplaced cue in a short clip: %v", err)
+	}
+	if _, err := read(manyClusters(1<<62, 2*4000+2400, 0)); !errors.Is(err, ErrIncompleteIndex) {
+		t.Fatalf("extra cue in a short clip: %v", err)
+	}
 	// After the last cue, every keyframe needs one.
-	if _, err := read(manyClusters(9*4000+2000, 0)); !errors.Is(err, ErrIncompleteIndex) {
+	if _, err := read(manyClusters(9*4000+2000, 0, 0)); !errors.Is(err, ErrIncompleteIndex) {
 		t.Fatalf("the last keyframe uncued: err = %v, want ErrIncompleteIndex", err)
 	}
 	// A last cue on a frame that isn't a keyframe would plan a boundary
 	// FFmpeg can't cut at.
-	if _, err := read(manyClusters(1<<62, 9*4000+2040)); !errors.Is(err, ErrIncompleteIndex) {
+	if _, err := read(manyClusters(1<<62, 9*4000+2040, 0)); !errors.Is(err, ErrIncompleteIndex) {
 		t.Fatalf("a last cue on no keyframe: err = %v, want ErrIncompleteIndex", err)
 	}
 }
@@ -925,5 +948,26 @@ func TestClusterKeyframesCountsABlockThatRunsPastTheCluster(t *testing.T) {
 	}
 	if !slices.Equal(keys, []uint64{0}) || next != int64(len(c)) {
 		t.Fatalf("straddling header: keys = %v, next = %d; want [0], %d", keys, next, len(c))
+	}
+}
+
+// An uncued keyframe two clusters past the previous cue escapes the
+// adjacent cluster check. Clusters with only non-keyframes need no cue.
+func TestReadMatroskaChecksUnindexedClustersInShortClips(t *testing.T) {
+	// The limit after the last cue still leaves room for earlier clusters.
+	var gap []byte
+	for k := range maxTailElements {
+		gap = append(gap, cluster(3000+uint64(k), block(videoTrack, 0, false))...)
+	}
+	posA := uint64(len(info) + len(tracks) + len(cuesFor(layout{}, 0, 0)))
+	clip := func(key bool) []byte {
+		middle := cluster(4000, block(videoTrack, 0, key))
+		posB := posA + uint64(len(clusterA)+len(gap)+len(middle))
+		return slices.Concat(ebmlHeader, el(idSegment, info, tracks, cuesFor(layout{}, posA, posB), clusterA, gap, middle, clusterB))
+	}
+	idx, err := read(clip(false))
+	wantIndex(t, idx, err)
+	if _, err := read(clip(true)); !errors.Is(err, ErrIncompleteIndex) {
+		t.Fatalf("uncued keyframe after a gap: %v", err)
 	}
 }
