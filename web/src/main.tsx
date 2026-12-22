@@ -4,6 +4,7 @@ import { installPreloadErrorReload } from "./lib/reloadOnPreloadError";
 import { initPointerCapability } from "./lib/pointerCapability";
 import { installLinkTokenHandling } from "./lib/linkToken";
 import { installSpatialNavigation } from "./lib/spatialNavigation";
+import { installGamepadInput } from "./lib/gamepadInput";
 import "./fonts.css";
 import "./app.css";
 
@@ -14,6 +15,7 @@ installPreloadErrorReload();
 initPointerCapability();
 // Remotes and D-pads move focus with the arrow keys.
 installSpatialNavigation();
+installGamepadInput();
 
 const root = document.getElementById("root");
 if (root === null) throw new Error("Root element #root not found");

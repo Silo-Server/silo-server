@@ -1,6 +1,6 @@
 import { useMediaSkipHandlers } from "@/player/hooks/useMediaSkipHandlers";
 import { useContext, useEffect } from "react";
-import { isClickedFocus } from "@/lib/spatialNavigation";
+import { isMouseInUse } from "@/lib/spatialNavigation";
 import { WatchPlaybackControllerContext } from "@/playback/watchPlaybackContext";
 import type { AudiobookPlayback } from "./useAudiobookPlayback";
 import { AUDIOBOOK_RATE_STEP, type AudiobookPrefs } from "./useAudiobookPrefs";
@@ -12,10 +12,6 @@ interface AudiobookKeyboardShortcutsOptions {
   expanded: boolean;
   onToggleExpanded: () => void;
   onCollapse: () => void;
-}
-
-function isField(el: HTMLElement): boolean {
-  return ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName) || el.isContentEditable;
 }
 
 /**
@@ -69,7 +65,17 @@ export function useAudiobookKeyboardShortcuts({
       // handled the key wins; so does anything the user is typing into.
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement;
-      if (isField(target)) return;
+      if (
+        target.tagName === "INPUT" ||
+        target.tagName === "TEXTAREA" ||
+        target.tagName === "SELECT" ||
+        target.isContentEditable
+      ) {
+        return;
+      }
+      // From a keyboard or remote the arrows move focus. A loaded audiobook
+      // would otherwise keep a remote from moving around the app.
+      if (e.key.startsWith("Arrow") && !isMouseInUse()) return;
       // Space activates a focused button/link; never steal it.
       if (e.key === " " && target.closest("button, a, [role='button'], [role='slider']")) {
         return;
@@ -81,6 +87,23 @@ export function useAudiobookKeyboardShortcuts({
         case "K":
           e.preventDefault();
           togglePlay();
+          break;
+        case "ArrowLeft":
+          e.preventDefault();
+          skip(-skipBack);
+          break;
+        case "ArrowRight":
+          e.preventDefault();
+          skip(skipForward);
+          break;
+        case "ArrowUp":
+          e.preventDefault();
+          setVolume(Math.min(1, volume + 0.05));
+          if (muted) setMuted(false);
+          break;
+        case "ArrowDown":
+          e.preventDefault();
+          setVolume(Math.max(0, volume - 0.05));
           break;
         case "m":
         case "M":
@@ -125,40 +148,8 @@ export function useAudiobookKeyboardShortcuts({
       }
     }
 
-    // The arrows come last, on window after spatial navigation, and only while
-    // nothing holds keyboard focus. Otherwise a loaded audiobook would keep a
-    // remote from moving around the app.
-    function handleArrow(e: KeyboardEvent) {
-      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (isField(e.target as HTMLElement)) return;
-      const active = document.activeElement;
-      if (active && active !== document.body && !isClickedFocus()) return;
-      switch (e.key) {
-        case "ArrowLeft":
-          skip(-skipBack);
-          break;
-        case "ArrowRight":
-          skip(skipForward);
-          break;
-        case "ArrowUp":
-          setVolume(Math.min(1, volume + 0.05));
-          if (muted) setMuted(false);
-          break;
-        case "ArrowDown":
-          setVolume(Math.max(0, volume - 0.05));
-          break;
-        default:
-          return;
-      }
-      e.preventDefault();
-    }
-
     document.addEventListener("keydown", handleKeyDown);
-    window.addEventListener("keydown", handleArrow);
-    return () => {
-      document.removeEventListener("keydown", handleKeyDown);
-      window.removeEventListener("keydown", handleArrow);
-    };
+    return () => document.removeEventListener("keydown", handleKeyDown);
   }, [
     expanded,
     hasFile,

@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 
 import { REMOTE_BACK_KEYS } from "@/hooks/useRemoteBackKey";
-import { isClickedFocus } from "@/lib/spatialNavigation";
+import { isMouseInUse } from "@/lib/spatialNavigation";
 
 /** What a TV remote needs from the player beyond the desktop shortcuts. */
 export interface RemoteControls {
@@ -82,7 +82,7 @@ export function useKeyboardShortcuts(
         }
         if (e.key.startsWith("Arrow")) {
           // A control that was only clicked leaves the arrows to the player.
-          if (onControl && !isClickedFocus()) return;
+          if (onControl && !isMouseInUse()) return;
           if (e.key === "ArrowUp" || e.key === "ArrowDown") {
             e.preventDefault();
             remote.focusTransport();

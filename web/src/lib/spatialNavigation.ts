@@ -446,20 +446,46 @@ let pointerLast = false;
 let focusedByPress = false;
 
 /**
- * Whether the focused control has focus only because it was clicked. The arrows
- * are then not for moving focus, and stay with the page or the player.
+ * Whether the viewer is using the mouse: it was used last, and nothing holds
+ * focus except by being clicked. The player's own arrow shortcuts apply then.
  */
-export function isClickedFocus(): boolean {
-  return pointerLast && focusedByPress;
+export function isMouseInUse(): boolean {
+  const active = document.activeElement;
+  return pointerLast && (focusedByPress || !active || active === document.body);
+}
+
+/** Moves on from the mouse, for input that sends no key of its own. */
+export function leaveMouse() {
+  pointerLast = false;
+}
+
+/** Whether the arrow would scroll the page or a scroll area around `el`. */
+function canScroll(el: Element | null, direction: NavDirection): boolean {
+  const vertical = direction === "up" || direction === "down";
+  const root = document.documentElement;
+  for (let box = el ?? root; ; box = box.parentElement ?? root) {
+    const overflow = getComputedStyle(box)[vertical ? "overflowY" : "overflowX"];
+    if (box === root || overflow === "auto" || overflow === "scroll") {
+      const at = vertical ? box.scrollTop : box.scrollLeft;
+      const room = vertical
+        ? box.scrollHeight - box.clientHeight
+        : box.scrollWidth - box.clientWidth;
+      // scrollLeft runs from 0 down to -room in a right-to-left box.
+      const [min, max] = at < 0 ? [-room, 0] : [0, room];
+      const back = direction === "up" || direction === "left";
+      if (room > 1 && (back ? at > min + 1 : at < max - 1)) return true;
+    }
+    if (box === root) return false;
+  }
 }
 
 /**
  * Installs arrow-key navigation on `window` and returns its uninstaller.
  *
- * Arrows with nothing focused move focus into the page, unless a mouse or
- * wheel was the last thing used: then the page scrolls as it always has, and
- * a desktop reader is never pulled onto a link they did not ask for. The same
- * goes for a control that has focus only because it was clicked.
+ * Arrows with nothing focused move focus into the page. After a click or the
+ * wheel, an arrow that can scroll still does, so a desktop reader keeps Up and
+ * Down. Left and Right have nothing to scroll on most pages and move focus,
+ * which also hands Up and Down back to navigation.
  */
 export function installSpatialNavigation(): () => void {
   // With the history entry it was focused on. The sidebar outlives the page, and
@@ -501,7 +527,7 @@ export function installSpatialNavigation(): () => void {
     const active = document.activeElement;
     const focused = active instanceof HTMLElement && active !== document.body ? active : null;
     if (focused && ownsArrow(focused, direction)) return;
-    if (pointerLast && (!focused || focusedByPress)) return;
+    if (isMouseInUse() && canScroll(focused, direction)) return;
 
     const scope = activeScope(focused);
     const candidates = collectCandidates(scope);
@@ -551,7 +577,8 @@ export function installSpatialNavigation(): () => void {
 
     event.preventDefault();
     pointerLast = false;
-    next.focus();
+    // Asked for, as the browser hides the ring after a click.
+    next.focus({ focusVisible: true });
     next.dispatchEvent(new CustomEvent(NAV_FOCUS_EVENT, { bubbles: true }));
     keepClearOfEdges(next);
   };
