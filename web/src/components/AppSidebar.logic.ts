@@ -1,13 +1,19 @@
 import type { CSSProperties } from "react";
 
-export function isSidebarExpanded(collapsed: boolean, hovered: boolean, profileMenuOpen: boolean) {
-  return !collapsed || hovered || profileMenuOpen;
+/** `menuOpen`: a menu or panel opened from the sidebar holds it open. */
+export function isSidebarExpanded(collapsed: boolean, hovered: boolean, menuOpen: boolean) {
+  return !collapsed || hovered || menuOpen;
 }
 
-/** Beside the collapsed rail, toward the content (Radix sides are physical). */
+/** The side of a sidebar facing the content (Radix sides are physical). */
+export function getSidebarContentSide(dir: "ltr" | "rtl") {
+  return dir === "rtl" ? "left" : "right";
+}
+
+/** Beside the collapsed rail, toward the content. */
 export function getProfileMenuSide(collapsed: boolean, dir: "ltr" | "rtl") {
   if (!collapsed) return "top";
-  return dir === "rtl" ? "left" : "right";
+  return getSidebarContentSide(dir);
 }
 
 /** Visible width of the collapsed rail, in px. */
