@@ -519,6 +519,11 @@ type TranscodeSession struct {
 	// seek (see segment_prefetch.go). Guarded by mu.
 	requestFrontier int
 	segmentWaiters  map[int]int
+	// unplacedSegment is a copied segment requested before FFmpeg's playlist
+	// could place it, and unplacedSegmentAt when. The throttler reads both, and
+	// segmentWaiters, for a copy (awaitedCopySegment). Guarded by mu.
+	unplacedSegment   int
+	unplacedSegmentAt time.Time
 }
 
 // learnedStreamEnd is the last segment of an encoded transcode's media.
@@ -587,6 +592,10 @@ type SegmentProgress struct {
 	// Failed is a stopped FFmpeg that exited with an error, read with the
 	// rest so a restart cannot clear it between reads.
 	Failed bool
+	// copySegments is FFmpeg's playlist for a copy without a keyframe plan,
+	// the one ProducedHead was read from: a copied segment lasts as long as
+	// the source's keyframes make it. It is shared, so callers only read it.
+	copySegments []manifestSegmentEntry
 }
 
 // SegmentRecoveryDecision tells the segment handler whether to briefly wait
@@ -5399,6 +5408,9 @@ func (s *TranscodeSession) SegmentProgress(time.Time) SegmentProgress {
 	if err != nil {
 		return progress
 	}
+	if strings.EqualFold(opts.TargetCodecVideo, "copy") {
+		progress.copySegments = timeline.entries
+	}
 
 	// FFmpeg numbers segments in order, renames each finished segment into
 	// place (-hls_flags temp_file) before rewriting the playlist to list it,
@@ -6424,6 +6436,7 @@ func (s *TranscodeSession) restart(
 	preStartRangePrunable := opts.SegmentRetentionSeconds > 0 && s.lastPruneFloor < startSegment
 	s.lastRequestedSegment = startSegment
 	s.lastCompletedSegment = startSegment - 1
+	s.unplacedSegmentAt = time.Time{}
 	// The new run's first requests are the ones waiting at and just above
 	// its start, including those about to join it.
 	s.requestFrontier = s.waitingRunEndLocked(startSegment-1, 1)

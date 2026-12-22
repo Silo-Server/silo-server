@@ -1709,6 +1709,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			streamHandler.OpenStreams = deps.OpenStreams
 			streamHandler.PlanStoreV3 = playbackHandler.PlanStoreV3
 			streamHandler.FinishOtherEnd = playbackHandler.FinishOtherEnd
+			streamHandler.TeardownSession = playbackHandler.TeardownSession
 			if deps.Config != nil {
 				streamHandler.JWTSecret = deps.Config.Auth.JWTSecret
 			}
