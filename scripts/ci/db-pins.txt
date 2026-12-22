@@ -250,6 +250,8 @@
 ./internal/sections TestOverlaySummariesOnlyDecodeWinner
 ./internal/sections TestOverlaySummariesRankingMatchesGo
 ./internal/sections TestNextUpModeStatementBudgetPostgres
+# Returning Shows is planned for each profile's history.
+./internal/sections TestReturningShowsPlansEachProfileDB
 
 # Home sections: one statement for a content ID lookup of any length.
 ./internal/sections TestContentIDLookupsKeepOneStatementPostgres
