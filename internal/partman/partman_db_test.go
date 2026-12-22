@@ -180,14 +180,17 @@ func partitionRaceDB(ctx context.Context, t *testing.T) (*pgxpool.Pool, string, 
 	return pool, table, tomorrow
 }
 
-// waitForBlocked waits until n of the pool's sessions wait for a table lock or
-// poll for the partition lock.
-func waitForBlocked(ctx context.Context, t *testing.T, pool *pgxpool.Pool, table string, n int) {
+const (
+	blocked          = `wait_event_type = 'Lock'`
+	blockedOrPolling = `(wait_event_type = 'Lock' OR query LIKE '%pg_try_advisory_xact_lock%')`
+)
+
+// waitForSessions waits until n of the pool's sessions are in the given state.
+func waitForSessions(ctx context.Context, t *testing.T, pool *pgxpool.Pool, table, state string, n int) {
 	t.Helper()
-	for blocked := 0; blocked < n; {
+	for found := 0; found < n; {
 		time.Sleep(10 * time.Millisecond) //nolint:forbidigo // the poll interval; the wait is on pg_stat_activity, an observable lock wait
-		if err := pool.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE application_name = $1 AND pid <> pg_backend_pid()
- AND (wait_event_type = 'Lock' OR query LIKE '%pg_try_advisory_xact_lock%')`, table).Scan(&blocked); err != nil {
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE application_name = $1 AND pid <> pg_backend_pid() AND `+state, table).Scan(&found); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -224,7 +227,7 @@ func TestEnsureFuturePartitionsOnTwoServersDB(t *testing.T) {
 	for range servers {
 		go func() { results <- manager.EnsureFuturePartitions(ctx) }()
 	}
-	waitForBlocked(ctx, t, pool, table, servers)
+	waitForSessions(ctx, t, pool, table, blockedOrPolling, servers)
 	if err := reader.Rollback(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -259,12 +262,12 @@ func TestHealDefaultConflictKeepsConcurrentWritesDB(t *testing.T) {
 	}
 	healed, written := make(chan error, 1), make(chan error, 1)
 	go func() { healed <- heal() }()
-	waitForBlocked(ctx, t, pool, table, 1)
+	waitForSessions(ctx, t, pool, table, blocked, 1)
 	go func() {
 		_, err := pool.Exec(ctx, "INSERT INTO public."+quoteIdent(table)+" VALUES ($1)", tomorrow)
 		written <- err
 	}()
-	waitForBlocked(ctx, t, pool, table, 2)
+	waitForSessions(ctx, t, pool, table, blocked, 2)
 	if err := holder.Rollback(ctx); err != nil {
 		t.Fatal(err)
 	}
