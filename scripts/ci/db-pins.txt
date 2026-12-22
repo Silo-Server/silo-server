@@ -405,6 +405,10 @@
 # Server collection counts for a restricted viewer: one statement for stored
 # members and at most four for smart collections, however many are listed.
 ./internal/catalog TestViewerCollectionCountsStatementBudgetDB
+# A collections listing counts the members of the collections it shows in one
+# pass, and reads no other library's, hidden or smart collection's members.
+./internal/catalog TestLibraryCollectionListCountsMembersOnceDB
+./internal/catalog TestLibraryCollectionListReadsOnlyShownMembersDB
 
 # Person lookups resolve their metadata providers with one statement and reuse
 # them: later lookups in the window issue none, and a plugin change drops them.
