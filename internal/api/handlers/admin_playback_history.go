@@ -276,11 +276,12 @@ func buildAdminPlaybackHistoryWhere(filter AdminPlaybackHistoryFilter, after *Ad
 			OR COALESCE(sm.title, '') ILIKE $%d ESCAPE '\'
 			OR COALESCE(u.username, '') ILIKE $%d ESCAPE '\'
 			OR `+adminHistoryProfileNameSQL+` ILIKE $%d ESCAPE '\'
+			OR h.profile_name ILIKE $%d ESCAPE '\'
 			OR COALESCE(h.client_name, '') ILIKE $%d ESCAPE '\'
 			OR COALESCE(h.device_platform, '') ILIKE $%d ESCAPE '\'
 			OR COALESCE(host(h.client_ip), '') ILIKE $%d ESCAPE '\'
 			OR h.session_id ILIKE $%d ESCAPE '\'
-		)`, p, p, p, p, p, p, p, p))
+		)`, p, p, p, p, p, p, p, p, p))
 	}
 	if filter.SessionID != "" {
 		add("h.session_id = ", filter.SessionID)

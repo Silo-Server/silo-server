@@ -305,6 +305,16 @@ func assertPeopleRenameSearchDB(t *testing.T, pool *pgxpool.Pool) {
 	}
 	assertHousehold("junior")
 	assertHousehold(" KiD ")
+	// History finds the plays under the recorded name too, and lists them under the current one.
+	page, err := h.ListAdminPlaybackHistoryPage(ctx, AdminPlaybackHistoryFilter{Search: " KiD "}, nil, 50)
+	if err != nil || len(page.Items) == 0 {
+		t.Errorf("history search for the recorded name found %d plays, err=%v", len(page.Items), err)
+	}
+	for _, item := range page.Items {
+		if item.ProfileID != "p-kids" || item.ProfileName != "Junior" {
+			t.Errorf("history search for the recorded name listed %s as %q", item.ProfileID, item.ProfileName)
+		}
+	}
 	if got := search("p-kids"); got.TotalAccounts != 0 || len(got.Accounts) != 0 {
 		t.Errorf("profile ID matched despite recorded name Kids: %+v", got.Accounts)
 	}

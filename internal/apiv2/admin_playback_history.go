@@ -33,7 +33,7 @@ type AdminPlaybackHistoryListInput struct {
 	EndedBefore      string `query:"ended_before" format:"date-time" doc:"Only attempts that ended strictly before this instant (exclusive), so windows that share a bound never list an attempt twice"`
 	StartedAfter     string `query:"started_after" format:"date-time" doc:"Only attempts that started at or after this instant (inclusive)"`
 	StartedBefore    string `query:"started_before" format:"date-time" doc:"Only attempts that started strictly before this instant (exclusive)"`
-	Search           string `query:"search" maxLength:"256" doc:"Case-insensitive search across media title, series title, account, profile, client, platform, client IP, or session ID"`
+	Search           string `query:"search" maxLength:"256" doc:"Case-insensitive search across media title, series title, account, profile (its current name or the name recorded at playback), client, platform, client IP, or session ID"`
 	PlayMethod       string `query:"play_method" enum:"all,direct,remux,transcode" default:"all" doc:"Filter by finalized play method"`
 	DevicePlatform   string `query:"device_platform" maxLength:"128" doc:"Filter by reported device platform (case-insensitive; 'unknown' matches rows without a platform)"`
 	ClientName       string `query:"client_name" maxLength:"256" doc:"Filter by reported client name (case-insensitive; 'unknown' matches rows without a client name)"`
@@ -62,7 +62,7 @@ type AdminPlaybackHistoryEntry struct {
 	UserID             ID       `json:"user_id"`
 	Username           string   `json:"username" doc:"Empty when the account no longer exists"`
 	ProfileID          string   `json:"profile_id"`
-	ProfileName        string   `json:"profile_name" doc:"Current display name of the profile; the name recorded at playback when the current name is unavailable (the profile no longer exists, or userdb.backend=sqlite keeps profiles outside Postgres), or the profile id when neither is known"`
+	ProfileName        string   `json:"profile_name" doc:"Current display name of the profile, which a later rename changes; the name recorded at playback when the current name is unavailable (the profile no longer exists, or userdb.backend=sqlite keeps profiles outside Postgres), or the profile id when neither is known"`
 	MediaItemID        string   `json:"media_item_id" doc:"Catalog content id; empty when the attempt was not attributed to an item"`
 	MediaFileID        ID       `json:"media_file_id"`
 	MediaTitle         string   `json:"media_title" doc:"Episode or item title; empty when the item is no longer in the catalog"`

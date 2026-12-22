@@ -26097,7 +26097,7 @@ export interface components {
        */
       played_seconds: number | null;
       profile_id: string;
-      /** @description Current display name of the profile; the name recorded at playback when the current name is unavailable (the profile no longer exists, or userdb.backend=sqlite keeps profiles outside Postgres), or the profile id when neither is known */
+      /** @description Current display name of the profile, which a later rename changes; the name recorded at playback when the current name is unavailable (the profile no longer exists, or userdb.backend=sqlite keeps profiles outside Postgres), or the profile id when neither is known */
       profile_name: string;
       /** @description API node identity that finalized or synced the session; null on pre-upgrade rows */
       reporting_node: string | null;
@@ -88562,7 +88562,7 @@ export interface operations {
         play_method?: "all" | "direct" | "remux" | "transcode";
         /** @description Only attempts by this household profile */
         profile_id?: string;
-        /** @description Case-insensitive search across media title, series title, account, profile, client, platform, client IP, or session ID */
+        /** @description Case-insensitive search across media title, series title, account, profile (its current name or the name recorded at playback), client, platform, client IP, or session ID */
         search?: string;
         /** @description Only attempts of episodes of this series */
         series_id?: string;
