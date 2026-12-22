@@ -52,7 +52,11 @@ func (s *PostgresUserStore) ListJellycompatPlayedByDate(ctx context.Context, pro
 	if ascending {
 		direction = "ASC"
 	}
-	filter, args := buildProgressCatalogFilter(types, libraryID, []any{s.userID, profileID})
+	var libraryIDs []int
+	if libraryID != nil {
+		libraryIDs = []int{*libraryID}
+	}
+	filter, args := buildProgressCatalogFilter(types, libraryIDs, []any{s.userID, profileID})
 	args = append(args, limit, offset)
 	query := progressListSelect + progressStatusPredicate("completed") + filter + fmt.Sprintf(`
 		ORDER BY event_at %[1]s, media_item_id %[1]s

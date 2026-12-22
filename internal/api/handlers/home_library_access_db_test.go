@@ -116,3 +116,39 @@ func TestHomeRowLibrariesStayWithinAccessDB(t *testing.T) {
 		}
 	})
 }
+
+// A row reads a capped number of in-progress titles. The ones in libraries it
+// leaves out don't count, so an older title it can show is still found.
+func TestLeftOutTitlesDontFillTheProgressScanDB(t *testing.T) {
+	f := newHomeLibraryFixture(t)
+	prefix := f.ids[0] + "-scan"
+	f.removeTitles(t, prefix)
+	f.exec(t, `UPDATE media_folders SET type='mixed' WHERE id=ANY($1)`, []int{f.a, f.b})
+	const older = 60 * 24
+	want := map[string][]string{
+		"watching":  {f.startedTitle(t, prefix+"-a-movie", "movie", f.a, older), f.startedTitle(t, prefix+"-a-episode", "episode", f.a, older)},
+		"listening": {f.startedTitle(t, prefix+"-a-audiobook", "audiobook", f.a, older)},
+		"reading":   {f.startedTitle(t, prefix+"-a-ebook", "ebook", f.a, older)},
+	}
+	for _, itemType := range []string{"movie", "ebook"} {
+		f.exec(t, `INSERT INTO media_items (content_id,type,title) SELECT $1||n,$2,$1||n FROM generate_series(1,1001) n`, prefix+"-b-"+itemType, itemType)
+		f.exec(t, `INSERT INTO media_item_libraries (content_id,media_folder_id) SELECT $1||n,$2 FROM generate_series(1,1001) n`, prefix+"-b-"+itemType, f.b)
+	}
+	f.exec(t, `INSERT INTO user_watch_progress (user_id,profile_id,media_item_id,position_seconds,duration_seconds,completed)
+		SELECT $1,$2,$3||n,400,1000,false FROM generate_series(1,1001) n`, f.account, f.profile, prefix+"-b-movie")
+	f.exec(t, `WITH files AS (INSERT INTO media_files (content_id,media_folder_id,file_path) SELECT $3||n,$4,'/'||$3||n FROM generate_series(1,1001) n RETURNING id,content_id)
+		INSERT INTO ebook_reader_progress (user_id,profile_id,content_id,file_id,location,progress) SELECT $1,$2,content_id,id,'x',0.4 FROM files`,
+		f.account, f.profile, prefix+"-b-ebook", f.b)
+
+	const rowID = "home-library-scan"
+	for continueType, titles := range want {
+		t.Run(continueType, func(t *testing.T) {
+			f.saveRows(t, "home", "", userstore.SectionOverride{ID: rowID, IsUserAdded: true, UserSectionType: "continue_watching", UserTitle: "Row",
+				UserConfig: fmt.Sprintf(`{"continue_type":%q,"library_choice":{"mode":"except","library_ids":[%d]}}`, continueType, f.b)})
+			slices.Sort(titles)
+			if got, _ := f.titles(t, rowID); !slices.Equal(got, titles) {
+				t.Errorf("titles = %v, want %v", got, titles)
+			}
+		})
+	}
+}

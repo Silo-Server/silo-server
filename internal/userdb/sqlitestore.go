@@ -318,7 +318,7 @@ func (s *SQLiteUserStore) ListProgressPage(_ context.Context, profileID, status 
 // media_item_libraries live in the shared Postgres schema). It therefore
 // returns the status page unfiltered — a valid coarse superset — and relies on
 // the caller's in-memory type check and library-scoped hydration to narrow it.
-func (s *SQLiteUserStore) ListProgressFiltered(_ context.Context, profileID, status string, _ []string, _ *int, limit, offset int) ([]userstore.WatchProgress, error) {
+func (s *SQLiteUserStore) ListProgressFiltered(_ context.Context, profileID, status string, _ []string, _ []int, limit, offset int) ([]userstore.WatchProgress, error) {
 	return ListProgress(s.db, profileID, status, limit, offset)
 }
 

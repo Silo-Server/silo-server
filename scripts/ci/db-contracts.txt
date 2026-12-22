@@ -2652,6 +2652,7 @@
 ./internal/api/handlers TestHomeLibraryChoiceDB
 ./internal/api/handlers TestHomeLibraryChoiceEpisodesDB
 ./internal/api/handlers TestHomeRowLibrariesStayWithinAccessDB
+./internal/api/handlers TestLeftOutTitlesDontFillTheProgressScanDB
 ./internal/catalog TestLookupAdminCatalogItemsDB
 ./internal/catalog TestPatchCustomTagsBatchDB
 ./internal/catalog TestDetailServiceGetItemCardsByIDsDB

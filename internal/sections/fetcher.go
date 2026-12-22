@@ -566,6 +566,13 @@ func (f *Fetcher) fetchContinueWatchingSection(ctx context.Context, resolved Res
 		}
 	}
 
+	// Libraries the row leaves out must not use up the capped progress scan,
+	// so a row that leaves any out lists only its own libraries' entries.
+	var scanLibraryIDs []int
+	if resolved.LibraryScope != nil && effectiveLibID == nil {
+		scanLibraryIDs = effectiveLibraryIDs
+	}
+
 	dismissals := f.listContinueWatchingDismissals(ctx, store, profileID)
 	orderedItems := make([]*models.MediaItem, 0, limit)
 	itemMeta := make(map[string]SectionItemMeta)
@@ -583,7 +590,7 @@ func (f *Fetcher) fetchContinueWatchingSection(ctx context.Context, resolved Res
 	if continueType == ContinueTypeReading {
 		orderedItems, err = f.collectContinueProgressItems(ctx, store, profileID, dismissals, catalog.DroppedSeriesSet{}, continueType, effectiveLibID, effectiveLibraryIDs, filter, limit, true, orderedItems, itemMeta, completedCache,
 			func(pageLimit, offset int) ([]userstore.WatchProgress, error) {
-				entries, err := f.listEbookContinueWatchingProgress(ctx, userID, profileID, pageLimit, offset)
+				entries, err := f.listEbookContinueWatchingProgress(ctx, userID, profileID, scanLibraryIDs, pageLimit, offset)
 				if err != nil {
 					return nil, fmt.Errorf("listing ebook reader progress: %w", err)
 				}
@@ -614,7 +621,13 @@ func (f *Fetcher) fetchContinueWatchingSection(ctx context.Context, resolved Res
 	}
 	orderedItems, err = f.collectContinueProgressItems(ctx, store, profileID, dismissals, dropped, continueType, effectiveLibID, effectiveLibraryIDs, filter, limit, collapseSeries, orderedItems, itemMeta, completedCache,
 		func(pageLimit, offset int) ([]userstore.WatchProgress, error) {
-			entries, err := store.ListProgress(ctx, profileID, "in_progress", pageLimit, offset)
+			var entries []userstore.WatchProgress
+			var err error
+			if len(scanLibraryIDs) > 0 {
+				entries, err = store.ListProgressFiltered(ctx, profileID, "in_progress", nil, scanLibraryIDs, pageLimit, offset)
+			} else {
+				entries, err = store.ListProgress(ctx, profileID, "in_progress", pageLimit, offset)
+			}
 			if err != nil {
 				return nil, fmt.Errorf("listing progress: %w", err)
 			}
@@ -786,11 +799,12 @@ func continueNextUpCutoff(items []*models.MediaItem, meta map[string]SectionItem
 	return &oldest
 }
 
-// ebookContinueWatchingProgressQuery lists in-progress ebook resume points for
+// ebookContinueWatchingProgressSQL lists in-progress ebook resume points for
 // Continue Reading. Like the video path (pgstore ListProgress "in_progress"),
 // rows the user hid via user_history_hidden_items are excluded while reading
-// activity after hidden_before counts again.
-var ebookContinueWatchingProgressQuery = fmt.Sprintf(`
+// activity after hidden_before counts again. scope is extra SQL to AND in.
+func ebookContinueWatchingProgressSQL(scope string) string {
+	return fmt.Sprintf(`
 	SELECT content_id, progress::double precision, updated_at
 	FROM ebook_reader_progress
 	WHERE user_id = $1
@@ -804,17 +818,31 @@ var ebookContinueWatchingProgressQuery = fmt.Sprintf(`
 				AND hhi.profile_id = ebook_reader_progress.profile_id
 				AND hhi.media_item_id = ebook_reader_progress.content_id
 				AND ebook_reader_progress.updated_at <= hhi.hidden_before
-		)
+		)%s
 	ORDER BY updated_at DESC, content_id ASC
 	LIMIT $3 OFFSET $4
-`, catalog.EbookFinishedProgressThresholdSQL)
+`, catalog.EbookFinishedProgressThresholdSQL, scope)
+}
 
-func (f *Fetcher) listEbookContinueWatchingProgress(ctx context.Context, userID int, profileID string, limit, offset int) ([]userstore.WatchProgress, error) {
+// ebookProgressLibraryScopeSQL keeps ebooks with a copy in the libraries in $5.
+const ebookProgressLibraryScopeSQL = `
+		AND EXISTS (
+			SELECT 1
+			FROM media_item_libraries mil
+			WHERE mil.content_id = ebook_reader_progress.content_id
+				AND mil.media_folder_id = ANY($5::int[])
+		)`
+
+func (f *Fetcher) listEbookContinueWatchingProgress(ctx context.Context, userID int, profileID string, libraryIDs []int, limit, offset int) ([]userstore.WatchProgress, error) {
 	if f.pool == nil || userID <= 0 || profileID == "" || limit <= 0 {
 		return nil, nil
 	}
 
-	rows, err := f.pool.Query(ctx, ebookContinueWatchingProgressQuery, userID, profileID, limit, offset)
+	scope, args := "", []any{userID, profileID, limit, offset}
+	if len(libraryIDs) > 0 {
+		scope, args = ebookProgressLibraryScopeSQL, append(args, libraryIDs)
+	}
+	rows, err := f.pool.Query(ctx, ebookContinueWatchingProgressSQL(scope), args...)
 	if err != nil {
 		return nil, err
 	}
