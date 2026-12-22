@@ -249,6 +249,7 @@ func TestFavoritesAndIdsWithEpisodeAndOtherTypesIncludeEpisodes(t *testing.T) {
 		// series' episodes too, as the recursive Episode listing does (#5651).
 		{"IncludeItemTypes=Episode&Recursive=true", []string{"ep-1", "ep-3"}, "collection-series", []string{"ep-1", "ep-3"}},
 		{"IncludeItemTypes=Movie,Episode&Recursive=true", []string{"movie-2", "ep-1"}, "collection-series", []string{"ep-1"}},
+		{"IncludeItemTypes=Episode&Recursive=true&IsFavorite=false", []string{"ep-1", "ep-3"}, "collection-series", []string{"ep-3"}},
 		// ep-2 has no live file, so the listing leaves it out and so does Ids.
 		{"IncludeItemTypes=Episode&Recursive=true", []string{"ep-1", "ep-2"}, "collection-series", []string{"ep-1"}},
 		{"IncludeItemTypes=Episode", []string{"ep-1"}, "collection-series", nil},
@@ -329,6 +330,11 @@ func TestIsFavoriteFalseKeepsOtherEpisodes(t *testing.T) {
 		{"", "Filters=IsResumable&Recursive=true", []string{"movie-2", "ep-2", "ep-3"}, 3},
 		{"", "Filters=IsPlayed&Recursive=true", []string{"movie-2", "ep-2", "ep-3"}, 3},
 		{"", "Recursive=true", []string{"movie-2"}, 1},
+		// These list no episodes without IsFavorite=false either.
+		{"", "SearchTerm=two&IsPlayed=false&Recursive=true", []string{"movie-2"}, 1},
+		{"", "SearchTerm=two&SortBy=SortName&Recursive=true", []string{"movie-2"}, 1},
+		{"library", "SearchTerm=two", []string{"movie-2", "ep-2", "ep-3"}, 3},
+		{"library", "", []string{"movie-2"}, 1},
 		{"collection-smart", "", []string{"ep-2"}, 1},
 		{"collection-smart", "IncludeItemTypes=Episode", []string{"ep-2"}, 1},
 		{"collection-smart", "IncludeItemTypes=Episode&Limit=0", nil, 1},
@@ -356,7 +362,11 @@ func TestIsFavoriteFalseKeepsOtherEpisodes(t *testing.T) {
 			}
 			h.queryExecutor = &fixedSmartMembers{ids: []string{"ep-1", "ep-2"}}
 			path := "/Items?IsFavorite=False&" + tc.params
-			if tc.parent != "" {
+			switch tc.parent {
+			case "":
+			case "library":
+				path += "&ParentId=" + h.codec.EncodeIntID(EncodedIDLibrary, 1)
+			default:
 				path += "&ParentId=" + h.codec.EncodeStringID(EncodedIDCollection, tc.parent)
 			}
 
@@ -366,6 +376,26 @@ func TestIsFavoriteFalseKeepsOtherEpisodes(t *testing.T) {
 				t.Fatalf("items = %v total = %d, want %v total %d", gotIDs, result.TotalRecordCount, tc.wantIDs, tc.wantTotal)
 			}
 		})
+	}
+}
+
+// The SQLite user store binds one variable per ID, so a collection with more
+// members than SQLite allows in a statement is looked up in batches.
+func TestDropFavoritesFromMoreMembersThanSQLiteBinds(t *testing.T) {
+	store := newJellycompatUserStore(t)
+	members := make([]string, 33_000)
+	for i := range members {
+		members[i] = fmt.Sprintf("ep-%05d", i)
+	}
+	for _, id := range []string{members[0], members[len(members)-1]} {
+		if _, err := store.AddFavorite(t.Context(), "p1", id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := &ItemsHandler{userData: &directUserDataService{storeProvider: compatTestUserStoreProvider{store: store}}}
+	got, err := h.dropFavorites(t.Context(), &Session{StreamAppUserID: 1, ProfileID: "p1"}, itemsQuery{isFavorite: new(false)}, members)
+	if err != nil || !slices.Equal(got, members[1:len(members)-1]) {
+		t.Fatalf("kept %d members, err=%v, want all but the first and last", len(got), err)
 	}
 }
 

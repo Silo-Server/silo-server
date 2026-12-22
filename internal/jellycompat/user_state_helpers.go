@@ -74,8 +74,19 @@ func resolveUserStateForContentIDs(ctx context.Context, session *Session, userDa
 	return favorites, progress, nil
 }
 
+// excludesFavorites reports whether the request sends IsFavorite=false.
+func (q itemsQuery) excludesFavorites() bool {
+	return q.isFavorite != nil && !*q.isFavorite
+}
+
 // dropsFavoritesFromEpisodeList reports whether IsFavorite=false narrows a
 // search, resume or played list, which holds episodes without a type filter.
+// With a filter that sends the request to the media_items browse anyway, there
+// are no episodes to keep.
 func (q itemsQuery) dropsFavoritesFromEpisodeList() bool {
-	return q.isFavorite != nil && !*q.isFavorite && (q.searchTerm != "" || q.isResumable || q.isPlayed != nil && *q.isPlayed)
+	if !q.excludesFavorites() {
+		return false
+	}
+	q.isFavorite = nil
+	return !q.hasIntersectingFilters() && (q.searchTerm != "" || q.isResumable || q.isPlayed != nil && *q.isPlayed)
 }

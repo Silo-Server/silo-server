@@ -301,11 +301,12 @@ profile's favorites, `false` keeps everything else, and leaving it out, or
 sending a value that is not a boolean, applies no filter. `Filters=IsFavorite`
 wins over `IsFavorite=false`. Collections are never favorites, so `false` keeps
 them. Silo has no favorite people, so `false` on `/Persons` lists everyone.
-`false` only takes items out of a list: a recursive browse without a type filter
-still lists no episodes, while a search, resume or played list still does.
-Endpoints that have no such parameter in Jellyfin, such as
-`/Items/Latest`, `/Shows/{id}/Seasons` and `/Shows/{id}/Episodes`, ignore
-`IsFavorite=false`.
+Without a type filter, `false` keeps the episodes that are not favorites in a
+search, resume or played list, and a plain recursive browse still lists none.
+Like the other state filters, it searches titles in the catalog rather than
+through the search provider, and lists a collection in the browse sort.
+Endpoints that have no such parameter in Jellyfin, such as `/Items/Latest`,
+`/Shows/{id}/Seasons` and `/Shows/{id}/Episodes`, ignore `IsFavorite=false`.
 
 A recursive `/Items` browse that lists `Episode` beside other types (such as
 `IncludeItemTypes=Episode,Movie&Recursive=true`) returns the other types first,
@@ -334,7 +335,8 @@ keeps it to the direct members, as it does the listing. Without
 a favorites request at the user root or a recursive one under a library
 `ParentId`, and an `Ids` lookup that also filters or sorts, ask for every type,
 as in Jellyfin, so they return favorite or named episodes the same way. A
-browse without a type filter, favorites or `Ids` still lists no episodes.
+browse without a type filter, favorites or `Ids` still lists no episodes, except
+a search, resume or played list with `IsFavorite=false`.
 
 `/Shows/{id}/Episodes` accepts numeric `Season`, `SeasonId`, `StartItemId`,
 `StartIndex`, and `Limit`. As in Jellyfin 12.1, an explicit `SeasonId` selects
@@ -368,8 +370,9 @@ except that a smart collection whose own sort is by a hidden rating still lists
 as described above. The Play all listing below follows the same order. Members
 get the same detail fields, such as `MediaSources` and
 `Path`, as they do when listed from their library. Episode-scoped smart
-collections honor `SortBy` over their own members; catalog and user-state
-filters on them are not supported yet and return no episodes.
+collections honor `SortBy` and `IsFavorite=false` over their own members; other
+catalog and user-state filters on them are not supported yet and return no
+episodes.
 
 A BoxSet with an uploaded or template poster shows it to everyone. Otherwise
 its `Primary` image is a collage of the first members the viewer can access, so

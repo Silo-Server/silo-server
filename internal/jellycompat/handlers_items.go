@@ -2519,11 +2519,11 @@ func (h *ItemsHandler) dropFolderMembers(ctx context.Context, session *Session, 
 // under a library ParentId search recursively even without Recursive. A
 // non-recursive library browse whose Episode comes only from an
 // ExcludeItemTypes filter, or from no type filter, lists the library's direct
-// children, which are never episodes.
+// children, which are never episodes, unless it is one of those lists.
 func (h *ItemsHandler) mixedEpisodeBrowser(query itemsQuery) (episodeBrowser, bool) {
 	listsEpisode := (len(query.itemTypes) >= 2 && slices.Contains(query.itemTypes, compatEpisodeType)) ||
 		(!query.hasItemTypeFilter && (query.onlyFavorites() || query.dropsFavoritesFromEpisodeList() || len(query.specificIDs) > 0))
-	if (!query.recursive && query.parentLibraryID > 0 && !query.includesEpisode) || !listsEpisode || !query.allowsVideo() {
+	if (!query.recursive && query.parentLibraryID > 0 && !query.includesEpisode && !query.dropsFavoritesFromEpisodeList()) || !listsEpisode || !query.allowsVideo() {
 		return nil, false
 	}
 	repo, ok := h.episodeRepo.(episodeBrowser)

@@ -611,7 +611,7 @@ func (h *ItemsHandler) handleBoxSetChildren(w http.ResponseWriter, r *http.Reque
 	// unless the client shuffles or leaves out favorites it pages in SQL like a
 	// plain listing.
 	if query.wantsCollectionLeaves() {
-		if !membersAreLeaves || query.isFavorite != nil || (query.sortExplicit && query.sort == compatBrowseRandomSort) {
+		if !membersAreLeaves || query.excludesFavorites() || (query.sortExplicit && query.sort == compatBrowseRandomSort) {
 			h.handleBoxSetLeaves(w, r, session, query, collection, leafType, order)
 			return
 		}
@@ -835,12 +835,13 @@ type collectionOrder struct {
 // resolveCollectionOrder resolves the order the native API lists collection in
 // for the session's viewer: their saved sort, then the collection's default,
 // never a sort by a rating the administrator hides. It returns nil when the
-// request orders or filters the members itself, when the handler has no
+// request orders or filters the members itself (a play-all request without
+// favorites still plays in the resolved order), when the handler has no
 // resolver, or when the collection keeps its own order (stored order, or a
 // smart query's own sort), which the paths in handleBoxSetChildren already
 // serve.
 func (h *ItemsHandler) resolveCollectionOrder(ctx context.Context, session *Session, collection *models.LibraryCollection, query itemsQuery) *collectionOrder {
-	if h.resolver == nil || query.sortExplicit || query.hasMemberFilters() {
+	if h.resolver == nil || query.sortExplicit || (query.hasMemberFilters() && !query.wantsCollectionLeaves()) {
 		return nil
 	}
 	access := h.collectionViewerAccess(ctx, session)
@@ -1084,23 +1085,35 @@ func (q itemsQuery) wantsCollectionLeaves() bool {
 // hasFiltersBeyondNotFavorite reports whether the request narrows results by
 // anything other than IsFavorite=false.
 func (q itemsQuery) hasFiltersBeyondNotFavorite() bool {
-	if !q.onlyFavorites() {
+	if q.excludesFavorites() {
 		q.isFavorite = nil
 	}
 	return q.hasMemberFilters()
 }
 
+// favoriteLookupBatch bounds one favorites lookup over a collection's members:
+// the SQLite user store binds a variable per ID, and SQLite limits those.
+const favoriteLookupBatch = 1000
+
 // dropFavorites returns contentIDs without the profile's favorites when the
 // request sends IsFavorite=false, and unchanged otherwise.
 func (h *ItemsHandler) dropFavorites(ctx context.Context, session *Session, query itemsQuery, contentIDs []string) ([]string, error) {
-	if query.isFavorite == nil || *query.isFavorite {
+	if !query.excludesFavorites() {
 		return contentIDs, nil
 	}
-	favorites, err := resolveFavoritesForContentIDs(ctx, session, h.userData, contentIDs)
-	if err != nil {
-		return nil, err
+	kept := make([]string, 0, len(contentIDs))
+	for batch := range slices.Chunk(contentIDs, favoriteLookupBatch) {
+		favorites, err := resolveFavoritesForContentIDs(ctx, session, h.userData, batch)
+		if err != nil {
+			return nil, err
+		}
+		for _, id := range batch {
+			if !favorites[id] {
+				kept = append(kept, id)
+			}
+		}
 	}
-	return slices.DeleteFunc(slices.Clone(contentIDs), func(id string) bool { return favorites[id] }), nil
+	return kept, nil
 }
 
 // handleBoxSetLeaves serves a collection's playable leaves: member movies and

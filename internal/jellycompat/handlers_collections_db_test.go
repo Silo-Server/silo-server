@@ -497,6 +497,11 @@ func TestBoxSetChildrenResolvedOrderDB(t *testing.T) {
 		expect(t, f.smart, "&Recursive=true&IncludeItemTypes=Movie,Episode", releaseOrder, 4)
 	})
 
+	t.Run("Play all without favorites follows the resolved order", func(t *testing.T) {
+		expect(t, f.small, "&Recursive=true&Filters=IsNotFolder&IsFavorite=false", releaseOrder, 4)
+		expect(t, f.smart, "&Recursive=true&IncludeItemTypes=Movie,Episode&IsFavorite=false", releaseOrder, 4)
+	})
+
 	t.Run("direct Play all keeps the query order when the saved sort cannot run", func(t *testing.T) {
 		f.saveSort(t, f.smartID, "progress", "desc")
 		t.Cleanup(func() { f.clearSort(t, f.smartID) })
