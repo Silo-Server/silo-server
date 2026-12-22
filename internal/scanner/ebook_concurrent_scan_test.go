@@ -155,6 +155,10 @@ func TestScanFileReconcilesVanishedBookDB(t *testing.T) {
 					UNION SELECT content_id FROM media_item_libraries WHERE media_folder_id = $1)`, folderID)
 			})
 			root := t.TempDir()
+			// Without another entry the root would read as a lost mount.
+			if err := os.Mkdir(filepath.Join(root, "Other Author"), 0o755); err != nil {
+				t.Fatal(err)
+			}
 			folder := &models.MediaFolder{ID: folderID, Type: "ebooks", Paths: []string{root}}
 			book := filepath.Join(root, "Book.epub")
 			data, err := os.ReadFile(writeTestEPUB(t, []string{"urn:uuid:vanishing"}))

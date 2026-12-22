@@ -18,6 +18,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/bookid"
@@ -457,19 +458,21 @@ func (e *Enricher) enrichWithProviders(ctx context.Context, item enrichmentItemR
 // has neither), the item is stamped so it is not re-claimed every sweep;
 // provider errors engage the failure cap without stamping, like the full path.
 func (e *Enricher) enrichSecondaryOnly(ctx context.Context, item enrichmentItemRow, result *metadata.MetadataResult, providerErrs []error) error {
-	upd := &catalog.MetadataUpdate{}
-	if result != nil && result.BackdropPath != "" && !item.HasBackdrop {
-		upd.BackdropPath = &result.BackdropPath
-		if isRemoteHTTPImage(result.BackdropPath) {
-			upd.BackdropSourcePath = &result.BackdropPath
+	secondaryUpdate := func(result *metadata.MetadataResult) *catalog.MetadataUpdate {
+		upd := &catalog.MetadataUpdate{}
+		if result.BackdropPath != "" && !item.HasBackdrop {
+			upd.BackdropPath = &result.BackdropPath
+			if isRemoteHTTPImage(result.BackdropPath) {
+				upd.BackdropSourcePath = &result.BackdropPath
+			}
 		}
-	}
-	if result != nil {
 		if status := normalizeMangaStatus(result.ShowStatus); status != "" {
 			upd.ShowStatus = &status
 		}
+		return upd
 	}
 
+	upd := secondaryUpdate(result)
 	if upd.BackdropPath == nil && upd.ShowStatus == nil {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -488,10 +491,13 @@ func (e *Enricher) enrichSecondaryOnly(ctx context.Context, item enrichmentItemR
 		return errEnrichmentNoMatch
 	}
 
-	if err := e.updateMetadataAndTimestamps(ctx, item.ContentID, upd); err != nil {
+	// The write clears a locked backdrop from result, so work out afterwards
+	// what it stored.
+	if err := e.updateMetadataAndTimestamps(ctx, item.ContentID, result, secondaryUpdate); err != nil {
 		return fmt.Errorf("persisting secondary metadata for %s: %w", item.ContentID, err)
 	}
-	if result != nil && result.BackdropPath != "" && !item.HasBackdrop {
+	upd = secondaryUpdate(result)
+	if upd.BackdropPath != nil {
 		e.enqueueRemoteImage(ctx, item.ContentID, result.BackdropPath, metadata.ImageBackdrop)
 	}
 
@@ -763,7 +769,8 @@ func isNilImageCacher(cacher metadata.ImageCacher) bool {
 	}
 }
 
-func (e *Enricher) persist(ctx context.Context, contentID string, providerIDs map[string]string, result *metadata.MetadataResult) error {
+// mangaMetadataUpdate builds the update for the fields the provider returned.
+func mangaMetadataUpdate(result *metadata.MetadataResult) *catalog.MetadataUpdate {
 	upd := &catalog.MetadataUpdate{}
 
 	if result.PosterPath != "" {
@@ -819,7 +826,13 @@ func (e *Enricher) persist(ctx context.Context, contentID string, providerIDs ma
 	if status := normalizeMangaStatus(result.ShowStatus); status != "" {
 		upd.ShowStatus = &status
 	}
+	return upd
+}
 
+// persist writes the enriched metadata. It first clears from result what an
+// admin has locked by now, so the artwork queued from result afterwards skips
+// locked images too.
+func (e *Enricher) persist(ctx context.Context, contentID string, providerIDs map[string]string, result *metadata.MetadataResult) error {
 	providerIDs = filterMangaProviderIDs(providerIDs)
 	if e.providerIDs != nil && len(providerIDs) > 0 {
 		if err := e.providerIDs.ReplaceByContentID(ctx, contentID, providerIDs); err != nil {
@@ -827,7 +840,7 @@ func (e *Enricher) persist(ctx context.Context, contentID string, providerIDs ma
 		}
 	}
 
-	if err := e.updateMetadataAndTimestamps(ctx, contentID, upd); err != nil {
+	if err := e.updateMetadataAndTimestamps(ctx, contentID, result, mangaMetadataUpdate); err != nil {
 		return err
 	}
 
@@ -882,11 +895,23 @@ func isRemoteHTTPImage(path string) bool {
 	return strings.HasPrefix(path, "http://") || strings.HasPrefix(path, "https://")
 }
 
-func (e *Enricher) updateMetadataAndTimestamps(ctx context.Context, contentID string, upd *catalog.MetadataUpdate) error {
+// updateMetadataAndTimestamps clears the locked fields from result, stores the
+// update build makes from the rest, and stamps the item. The locks are read
+// under the item's row lock, after the provider calls: an edit an admin saves
+// and locks while the providers answer must still win.
+func (e *Enricher) updateMetadataAndTimestamps(
+	ctx context.Context,
+	contentID string,
+	result *metadata.MetadataResult,
+	build func(*metadata.MetadataResult) *catalog.MetadataUpdate,
+) error {
 	if e.itemRepo == nil {
 		return nil
 	}
-	if err := e.itemRepo.UpdateMetadata(ctx, contentID, upd); err != nil {
+	if err := e.itemRepo.WithFieldLocks(ctx, contentID, func(tx pgx.Tx, locks catalog.ItemFieldLocks) error {
+		metadata.DropLockedBookFields(result, locks)
+		return e.itemRepo.UpdateMetadataTx(ctx, tx, contentID, build(result))
+	}); err != nil {
 		return fmt.Errorf("UpdateMetadata: %w", err)
 	}
 	return e.stampLastRefreshed(ctx, contentID)
@@ -1009,7 +1034,13 @@ func (e *Enricher) persistPeople(ctx context.Context, contentID string, people [
 	if err != nil {
 		return fmt.Errorf("get existing people: %w", err)
 	}
-	return e.itemRepo.ReplacePeople(ctx, contentID, mergeMangaAuthorCredits(existing, linked))
+	merged := mergeMangaAuthorCredits(existing, linked)
+	return e.itemRepo.WithFieldLocks(ctx, contentID, func(tx pgx.Tx, locks catalog.ItemFieldLocks) error {
+		if metadata.BookAuthorsLocked(locks) {
+			return nil
+		}
+		return e.itemRepo.ReplacePeopleTx(ctx, tx, contentID, merged)
+	})
 }
 
 // mergeMangaAuthorCredits mirrors the scanner's mergeEbookPeople semantics:
