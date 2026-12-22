@@ -1939,8 +1939,8 @@ func appendHWAccelArgs(args []string, opts TranscodeOpts) []string {
 			args = append(args, "-hwaccel", "vaapi", "-hwaccel_output_format", "vaapi")
 			// Each extra host decode thread retains a 4K surface. Leave
 			// room for concurrent subtitle jobs on the A310.
-			if opts.sdrCaps.qsvOneThread &&
-				!opts.gpuSubtitleScaleFailed && opts.ToneMapMode == "" {
+			if oneThreadToneMapDecode(opts) ||
+				opts.sdrCaps.qsvOneThread && !opts.gpuSubtitleScaleFailed && opts.ToneMapMode == "" {
 				args = append(args, "-threads:v:0", "1")
 			}
 		}
@@ -1965,7 +1965,7 @@ func appendHWAccelArgs(args []string, opts TranscodeOpts) []string {
 			// delayed the first HLS segment on Radeon, so retain auto threading.
 			if opts.sdrCaps.amdTextThreads {
 				args = append(args, "-threads:v", "1", "-filter_threads", "4")
-			} else if opts.sdrCaps.amdVAAPI == sdrCapYes && opts.SourceVideoProgressive &&
+			} else if oneThreadToneMapDecode(opts) || opts.sdrCaps.amdVAAPI == sdrCapYes && opts.SourceVideoProgressive &&
 				opts.SourceFrameRate > 0 && opts.SourceFrameRate <= 30 &&
 				!opts.SubtitleBurnIn && isAVCOrHEVCSource(opts.SourceVideoCodec) {
 				args = append(args, "-threads:v", "1")
@@ -2034,6 +2034,16 @@ func appendHWAccelArgs(args []string, opts TranscodeOpts) []string {
 		}
 	}
 	return args
+}
+
+// oneThreadToneMapDecode reports whether a VAAPI-decoded tone map should decode
+// on one host thread. FFmpeg otherwise starts a thread per CPU, and each one
+// keeps another 4K P010 surface of GPU memory without decoding any faster.
+// Image-based subtitles keep the extra threads: their canvas is drawn and
+// uploaded by the CPU, and one decoder thread makes FFmpeg redraw it for far
+// more frames. NVENC keeps them too, since NVDEC decodes slower with one.
+func oneThreadToneMapDecode(opts TranscodeOpts) bool {
+	return opts.ToneMapMode == tonemap.ModeHardware && !bitmapBurnInActive(opts)
 }
 
 // inputProbeBudget returns the -analyzeduration and -probesize for an FFmpeg

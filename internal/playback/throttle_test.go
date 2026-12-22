@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -20,7 +21,8 @@ func TestTranscodeThrottlerCountsCopiedSegmentDurations(t *testing.T) {
 	tests := []struct {
 		name      string
 		durations []float64
-		// want is the commands sent while the client has segment 0, then 1.
+		// want is the commands sent while the client has segment 0, then 1,
+		// then 4: a held FFmpeg waits for the lead to fall a tenth short.
 		want string
 	}{
 		{name: "long segments pause at the threshold", durations: slices.Repeat([]float64{10}, 31), want: "pu"},
@@ -38,13 +40,44 @@ func TestTranscodeThrottlerCountsCopiedSegmentDurations(t *testing.T) {
 				throttler.CheckOnce()
 				session.lastRequestedSegment = 1
 				throttler.CheckOnce()
-
+				if held := tt.want[:min(len(tt.want), 1)]; writer.writes != held {
+					t.Fatalf("commands after one segment = %q, want %q", writer.writes, held)
+				}
+				session.lastRequestedSegment = 4
+				throttler.CheckOnce()
 				if writer.writes != tt.want {
 					t.Fatalf("commands = %q, want %q", writer.writes, tt.want)
 				}
 			})
 		}
 	}
+}
+
+// A GPU encode covers minutes of media in five seconds and a copy far more, so
+// the throttle has to look much sooner than that. A held FFmpeg is checked
+// less often, but still soon after the lead has closed.
+func TestTranscodeThrottlerHoldsFFmpegWithinASecond(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		session := copySessionWithOutput(t, slices.Repeat([]float64{10}, 31), true)
+		writer := &recordingWriteCloser{}
+		throttler := NewTranscodeThrottler(session, writer, 300, 2)
+		throttler.Start()
+		defer throttler.Stop()
+		commandsAfter := func(d time.Duration) string {
+			time.Sleep(d) //nolint:forbidigo // synctest advances its fake clock; nothing waits in real time.
+			synctest.Wait()
+			return writer.writes
+		}
+		if got := commandsAfter(time.Second); got != "p" {
+			t.Fatalf("commands a second after reaching the threshold = %q, want %q", got, "p")
+		}
+		session.mu.Lock()
+		session.lastRequestedSegment = 4
+		session.mu.Unlock()
+		if got := commandsAfter(pausedCheckInterval); got != "pu" {
+			t.Fatalf("commands once the lead closed = %q, want %q", got, "pu")
+		}
+	})
 }
 
 // A copy rebuilt after its node was lost starts over from its first segment

@@ -23,6 +23,20 @@ type SequencedPlaybackProgressWriter interface {
 		position, duration float64, thresholds ProgressThresholds, hints VersionHints) (written, completed bool, err error)
 }
 
+// PlaybackSampleOrderer is a store whose WriteSequencedPlaybackProgress writes
+// a sample only while it is still its attempt's latest, whichever replica
+// accepted the newer one.
+type PlaybackSampleOrderer interface {
+	OrdersPlaybackSamples() bool
+}
+
+// OrdersPlaybackSamples reports whether a write that store reported written
+// left the resume point at its attempt's latest sample.
+func OrdersPlaybackSamples(store UserStore) bool {
+	orderer, ok := store.(PlaybackSampleOrderer)
+	return ok && orderer.OrdersPlaybackSamples()
+}
+
 func WritePlaybackProgress(ctx context.Context, store UserStore, sample PlaybackSample, profileID, mediaItemID string,
 	position, duration float64, thresholds ProgressThresholds, hints VersionHints) (written, completed bool, err error) {
 	if writer, ok := store.(SequencedPlaybackProgressWriter); ok {

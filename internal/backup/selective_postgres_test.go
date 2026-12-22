@@ -385,7 +385,7 @@ func (f *selectiveFixture) checkRestored(t *testing.T, seed selectiveSeed, repor
 	}
 	// The restored artwork's objects are registered with the revision
 	// collector under their exact manifest.
-	if n := countRows(t, f.pool, `SELECT count(*) FROM artwork_revision_gc_candidates WHERE original_path = $1 AND $1 = ANY(object_keys)`, seed.artwork); n != 1 {
+	if n := countRows(t, f.pool, `SELECT count(*) FROM artwork_revision_gc_candidates WHERE original_path = $1 AND $1 = ANY(published_keys)`, seed.artwork); n != 1 {
 		t.Fatalf("restored artwork has %d revision registrations with its manifest, want 1", n)
 	}
 	// Each library membership is back in its own group, through its mapped
