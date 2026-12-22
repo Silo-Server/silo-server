@@ -560,7 +560,7 @@
 ./internal/auth TestSetupCodeSignInAuditDB
 ./internal/api/handlers TestUndoSetupCodeAnnouncesEndedSessionDB
 ./internal/api/handlers TestSetupCodePhoneSignOutEndsItsTVDB
-./migrations TestSetupCodeSessionSignInMigrationPostgres
+./migrations TestSetupCodesMigrationPostgres
 ./internal/auth TestPreviewAppCodeProviderOutageDB
 ./internal/auth TestAppCodeStatusRetentionDB
 ./internal/auth TestRedeemSignInLinkDB
