@@ -2579,7 +2579,8 @@
 # library path, except those of an offline root and those a media file inside the
 # library paths backs, missing or not. A scan that loaded the library
 # paths before an edit deletes nothing for the removed path, so it cannot take
-# the snapshots the scan of the edit wrote under the new one. A full scan writes
+# the files or snapshots the scan of the edit wrote under the new one, even when
+# the edit commits after the scan listed the files to delete. A full scan writes
 # the root and group snapshots it inferred above its library folder, a subtree
 # scan leaves the root and group snapshots above its scope alone, and one
 # Reconcile stamps all its rows with one time.
