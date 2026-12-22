@@ -89,6 +89,30 @@ func choiceConfig(mode string, ids ...int) string {
 	return string(raw)
 }
 
+// smartRowConfig is a Smart row's config: its rules, with a library choice
+// and a media scope when given.
+func smartRowConfig(rules, choice, scope string) string {
+	config := `{` + rules + `}`
+	if choice != "" {
+		config = choice[:len(choice)-1] + `,` + rules + `}`
+	}
+	if scope != "" {
+		config = config[:len(config)-1] + `,"media_scope":"` + scope + `"}`
+	}
+	return config
+}
+
+// otherLibrary adds an enabled movie library beside the fixture's own.
+func (f *homeLibraryFixture) otherLibrary(t *testing.T) int {
+	t.Helper()
+	var id int
+	if err := f.pool.QueryRow(t.Context(), `INSERT INTO media_folders(type,name,enabled) VALUES('movies',$1,true) RETURNING id`, f.profile+"-other").Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = f.pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id=$1`, id) })
+	return id
+}
+
 func (f *homeLibraryFixture) context(t *testing.T) (context.Context, SectionViewer) {
 	ctx := apimw.SetClaims(t.Context(), &auth.Claims{UserID: f.account})
 	ctx = apimw.SetProfileID(ctx, f.profile)
@@ -165,11 +189,7 @@ func TestHomeLibraryChoiceDB(t *testing.T) {
 
 	// Other tests' libraries may be on the server, so a case that needs no
 	// library to be left limits the viewer to a and b.
-	var other int
-	if err := f.pool.QueryRow(t.Context(), `INSERT INTO media_folders(type,name,enabled) VALUES('movies',$1,true) RETURNING id`, f.profile+"-other").Scan(&other); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _, _ = f.pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id=$1`, other) })
+	other := f.otherLibrary(t)
 
 	const rowID = "home-library-choice"
 	// The title rule keeps other tests' titles out of the row.
@@ -199,13 +219,7 @@ func TestHomeLibraryChoiceDB(t *testing.T) {
 		{name: "only does not widen access", choice: choiceConfig("only", f.a, f.b), allowed: []int{f.a}, want: inA},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			config := `{` + rules + `}`
-			if tc.choice != "" {
-				config = tc.choice[:len(tc.choice)-1] + `,` + rules + `}`
-			}
-			if tc.scope != "" {
-				config = config[:len(config)-1] + `,"media_scope":"` + tc.scope + `"}`
-			}
+			config := smartRowConfig(rules, tc.choice, tc.scope)
 			if tc.bType != "" {
 				f.exec(t, `UPDATE media_folders SET type=$1 WHERE id=$2`, tc.bType, f.b)
 				defer f.exec(t, `UPDATE media_folders SET type='movies' WHERE id=$1`, f.b)
