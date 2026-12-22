@@ -174,8 +174,7 @@ type CatalogSeasonInput struct {
 
 // CatalogBrowseCollection is one page of the catalog browse.
 type CatalogBrowseCollection struct {
-	SectionPaging string `json:"section_paging,omitempty" doc:"Opaque section paging version. Only reuse cached page positions across refreshes when this value matches, including absence."`
-	WindowCursor  string `json:"window_cursor" doc:"Opaque seed for subsequent explicit window jumps; carries query scope and the initial insertion fence"`
+	WindowCursor string `json:"window_cursor" doc:"Opaque seed for subsequent explicit window jumps; carries query scope and the initial insertion fence"`
 	Collection[CatalogItem]
 	Total             int                       `json:"total" doc:"Items in the whole result; an estimate unless total_exact" example:"1240"`
 	TotalExact        bool                      `json:"total_exact" example:"true"`
@@ -1060,12 +1059,6 @@ func (reg *Registry) browseCatalog(ctx context.Context, cursors *Cursors, svc Ca
 	}
 	values.Del("include_total")
 	values.Set("limit", strconv.Itoa(in.Limit))
-	// Section IDs are opaque until Browse resolves them. Version section
-	// cursors here so upgrades and rollbacks can't mix TV arrival positions
-	// with unique card positions, even on a window jump.
-	if req.Source == catalogpkg.CatalogSourceSection {
-		values.Set("section_paging", "2")
-	}
 	scope := CursorScope{
 		OperationID: operationID,
 		Security:    security,
@@ -1119,7 +1112,6 @@ func (reg *Registry) browseCatalog(ctx context.Context, cursors *Cursors, svc Ca
 		return nil, NewProblem(TypeInternalError, "An unexpected error occurred.")
 	}
 	out := CatalogBrowseCollection{WindowCursor: window, Collection: Paginated(items, next), Total: view.Total, TotalExact: view.TotalExact}
-	out.SectionPaging = values.Get("section_paging")
 	if d := view.SearchDiagnostics; d != nil {
 		out.SearchDiagnostics = &CatalogSearchDiagnostics{Provider: d.Provider, Mode: d.Mode, SemanticUsed: d.SemanticUsed, FallbackReason: d.FallbackReason, IndexPendingUpdates: d.IndexPendingUpdates}
 		out.SearchDiagnostics.ResultWindowLimit = d.ResultWindowLimit

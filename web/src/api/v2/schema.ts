@@ -31801,8 +31801,6 @@ export interface components {
       page?: components["schemas"]["PageInfo"];
       /** @description Present when a relevance-sorted search ran through a search provider */
       search_diagnostics?: components["schemas"]["CatalogSearchDiagnostics"];
-      /** @description Opaque section paging version. Only reuse cached page positions across refreshes when this value matches, including absence. */
-      section_paging?: string;
       /**
        * Format: int64
        * @description Items in the whole result; an estimate unless total_exact
