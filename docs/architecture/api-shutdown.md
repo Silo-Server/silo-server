@@ -47,9 +47,10 @@ in front of them keeps routing to them until their listeners close.
   liveness probe at `GET /api/v1/health`. Kubernetes already removes a
   terminating pod from Service endpoints; the delay covers the time that
   takes to reach kube-proxy and ingress controllers. Set
-  `terminationGracePeriodSeconds` to at least `SILO_SHUTDOWN_DELAY` plus 110
-  seconds: the steps after the delay can take about 100 seconds when each one
-  runs to its deadline. A load balancer that only polls readiness needs a delay of at least
+  `terminationGracePeriodSeconds` to at least `SILO_SHUTDOWN_DELAY` plus 130
+  seconds: the steps after the delay can take about 120 seconds when each one
+  runs to its deadline, 20 of them for the deny markers of stops made while
+  Redis stalled. A load balancer that only polls readiness needs a delay of at least
   its probe interval times its failure threshold.
 - A single server behind no load balancer gains nothing from the delay; set
   `SILO_SHUTDOWN_DELAY=0` to stop at once.

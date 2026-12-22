@@ -3271,7 +3271,9 @@ writes the Redis key `silo:streamauth:<session_id>` so no replica serves or
 reconstructs the session from a stream token that is still inside its TTL
 ([restart-resilient playback](architecture/restart-resilient-playback.md)). Only
 then is the dismissal dispatched on the session's realtime control lane, without
-waiting for an acknowledgement. Terminates for one session are serialized, so a
+waiting for an acknowledgement. The server waits at most two seconds for that
+write; while Redis stalls it finishes in the background, and other replicas can
+serve the session until it lands. Terminates for one session are serialized, so a
 repeat observes the first outcome instead of racing it. With several API
 replicas, the terminate runs on the replica that holds the session's lane, which
 ends its live session and notifies the player. When no replica holds a lane, or

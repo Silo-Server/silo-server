@@ -77,18 +77,22 @@ func TestStreamRevocationReachesAnotherServer(t *testing.T) {
 	}
 }
 
-// A Redis that keeps its connections open and stops answering delays a segment
-// request by the deny lookup's own limit, not by the URL's read timeout.
+// A Redis that keeps its connections open and stops answering delays a read of
+// the deny markers by the read's own limit, not by the URL's read timeout. It
+// goes through Lookup, which waits on the socket; Denied stops waiting sooner.
 func TestStreamRevocationLookupEndsBeforeTheSocketTimeout(t *testing.T) {
 	deny, _, closeRedis := newStreamRevocation(t.Context(), config.RedisConfig{URL: "redis://" + silentRedisAddr(t) + "/0?read_timeout=1m"})
 	t.Cleanup(closeRedis)
 
-	done := make(chan bool, 1)
-	go func() { done <- deny.Denied(t.Context(), "play-1") }()
+	done := make(chan error, 1)
+	go func() {
+		_, err := deny.Lookup(t.Context(), "play-1")
+		done <- err
+	}()
 	select {
-	case denied := <-done:
-		if denied {
-			t.Fatal("a lookup Redis never answered denied the session")
+	case err := <-done:
+		if err == nil {
+			t.Fatal("a lookup Redis never answered reported an answer")
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("a lookup past its time limit still waits on the socket")

@@ -388,15 +388,16 @@ most segment requests read Redis; a GET is sub-millisecond.
 **Fail-open on absence.** The normal case is *no* marker, which serves; a Redis
 error or a lookup past the one-second wait also serves, with a warning logged
 at most once a minute; only a present deny withholds bytes. The read itself runs
-for up to five seconds, so a marker that arrives after the wait refuses the next
-request. Reads no request waits on, the recheck of open responses and a proxy's
-revocation sync, use the five seconds too. This is a deliberate
+for up to 20 seconds, so a marker that arrives after the wait refuses the next
+request, and one read per session is in flight at a time. The recheck of open
+responses has the same 20 seconds. A proxy's revocation sync and relay permits,
+and a transcode move, need the answer and wait up to five. This is a deliberate
 reliability-first choice: availability over revocation latency. A deployment
 without Redis keeps the token TTL as its only bound.
 
 **A stop while Redis stalls.** The server that ends a session refuses it at
-once. The stop waits up to two seconds for the marker and the write carries on
-for up to 20, through a graceful shutdown too. Until it lands, the other servers
+once. The stop waits up to two seconds for the marker, and the write is retried for
+up to 20, through a graceful shutdown too. Until it lands, the other servers
 can serve the session. If it fails, they can until its tokens expire.
 
 **Why this shape.** It keeps token-carried reconstruction's single-box and
@@ -452,7 +453,7 @@ package.
 - `playback.StreamDeny` (`internal/playback/streamdeny.go`): a deny-only Redis
   store — `Deny(sessionID)` writes `silo:streamauth:<session_id>` with a TTL of
   `MaxTokenTTL`, and `Denied(sessionID)` is a fail-open reader with a ~2s
-  in-process cache and a one-second lookup timeout. No poller, no allow-leases,
+  in-process cache of "not denied" answers and a one-second wait. No poller, no allow-leases,
   no access re-resolver. A nil `*StreamDeny` (no Redis configured) is a no-op.
 - The write happens on every session-ending event: user stop
   (`stopPlaybackSessionWithResult`, `finishStopV2`), session expiry
@@ -848,7 +849,7 @@ flowchart TD
 Invariants:
 - No steady-state writes: the marker is set only when a session ends, never on a
   timer. The normal serve path finds *no* key and serves.
-- Fail-open: absent key, Redis error, or a lookup past its one-second timeout →
+- Fail-open: absent key, Redis error, or a lookup past its one-second wait →
   serve. The only hard stop is a present deny.
 - The integrated box tears the session down with the producer-kill + session
   removal; the marker is what additionally stops a still-valid token from
@@ -1261,7 +1262,9 @@ API egress) and cannot reach the session's node, it moves the transcode itself:
   writes also read the session's stream deny marker, uncached, before and
   after writing. That stop sets the marker before it deletes the card: a write
   that finds the marker skips, and one that finds it only afterwards deletes
-  the card itself, because the stop's delete already ran. A marker that cannot
+  the card itself, because the stop's delete already ran. While Redis stalls,
+  the stop can delete the card before its marker lands; a card written then
+  serves nothing once it does. A marker that cannot
   be read skips a write but never undoes one. The move also reads the session's
   and the transport's deny markers just before it commits and again before it
   serves from the new executor: a stop that lands while the new node starts

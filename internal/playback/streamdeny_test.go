@@ -254,6 +254,8 @@ func TestStreamDenySlowRedisStillRefusesAStoppedSession(t *testing.T) {
 		client.keys[StreamDenyKey("sid-1")] = fakeStreamDenyKey{value: streamDenyValue}
 		client.keys[StreamDenyKey("sid-2")] = fakeStreamDenyKey{value: streamDenyValue}
 
+		streams := newOpenStreams(clock.Now)
+		deny.SetOpenStreams(streams)
 		start := time.Now()
 		if deny.Denied(t.Context(), "sid-1") {
 			t.Fatal("the first lookup did not fail open; the test would prove nothing")
@@ -261,20 +263,29 @@ func TestStreamDenySlowRedisStillRefusesAStoppedSession(t *testing.T) {
 		if waited := time.Since(start); waited != time.Second {
 			t.Fatalf("a slow lookup held its request for %s, want 1s", waited)
 		}
+		admitted, releaseAdmitted := streams.Watch(OpenStream{SessionID: "sid-1"})
+		defer releaseAdmitted()
 		<-time.After(client.readStall)
 		synctest.Wait()
 		if !deny.Denied(t.Context(), "sid-1") {
 			t.Fatal("the marker arrived late and was dropped")
+		}
+		if !streamWasCut(admitted) {
+			t.Fatal("the response let through before the marker arrived is still open")
 		}
 		client.setErr(errors.New("redis down"))
 		clock.Advance(time.Hour)
 		if !deny.Denied(t.Context(), "sid-1") {
 			t.Fatal("a session known to be stopped was served again when Redis failed")
 		}
+		if denied, err := deny.Lookup(t.Context(), "sid-1"); err != nil || !denied {
+			t.Fatalf("Lookup of a known stop = %v, %v", denied, err)
+		}
+		if denied, err := deny.LookupMany(t.Context(), []string{"sid-1"}); err != nil || len(denied) != 1 {
+			t.Fatalf("LookupMany of a known stop = %v, %v", denied, err)
+		}
 		client.setErr(nil)
 
-		streams := newOpenStreams(clock.Now)
-		deny.SetOpenStreams(streams)
 		open, release := streams.Watch(OpenStream{SessionID: "sid-2"})
 		defer release()
 		deny.recheckOpen(t.Context())
@@ -317,47 +328,64 @@ func TestStreamDenyCachesLookupsPerSession(t *testing.T) {
 }
 
 func TestStreamDenyFailsOpenAndRateLimitsWarnings(t *testing.T) {
-	deny, client, clock, handler := newTestStreamDeny(t)
-	client.setErr(errors.New("redis down"))
+	synctest.Test(t, func(t *testing.T) {
+		deny, client, clock, handler := newTestStreamDeny(t)
+		client.setErr(errors.New("redis down"))
 
-	if deny.Denied(t.Context(), "sid-1") {
-		t.Fatal("Redis error must fail open")
-	}
-	if deny.Denied(t.Context(), "sid-2") {
-		t.Fatal("Redis error must fail open")
-	}
-	if handler.warnings() != 1 {
-		t.Fatalf("warnings = %d, want one per minute", handler.warnings())
-	}
-	// The failed lookup is cached for the window so a broken Redis is not
-	// hit on every request.
-	deny.Denied(t.Context(), "sid-1")
-	if gets, _ := client.counts(); gets != 2 {
-		t.Fatalf("gets = %d, want failed lookups cached per session", gets)
-	}
+		if deny.Denied(t.Context(), "sid-1") {
+			t.Fatal("Redis error must fail open")
+		}
+		if deny.Denied(t.Context(), "sid-2") {
+			t.Fatal("Redis error must fail open")
+		}
+		if handler.warnings() != 1 {
+			t.Fatalf("warnings = %d, want one per minute", handler.warnings())
+		}
+		// The failed lookup is cached for the window so a broken Redis is not
+		// hit on every request.
+		deny.Denied(t.Context(), "sid-1")
+		if gets, _ := client.counts(); gets != 2 {
+			t.Fatalf("gets = %d, want failed lookups cached per session", gets)
+		}
 
-	clock.Advance(streamDenyWarnEvery)
-	deny.Denied(t.Context(), "sid-1")
-	if handler.warnings() != 2 {
-		t.Fatalf("warnings = %d, want a second warning after a minute", handler.warnings())
-	}
+		clock.Advance(streamDenyWarnEvery)
+		deny.Denied(t.Context(), "sid-1")
+		if handler.warnings() != 2 {
+			t.Fatalf("warnings = %d, want a second warning after a minute", handler.warnings())
+		}
 
-	// A failed write still denies locally, and shares the warning budget.
-	deny.Deny(t.Context(), "sid-3")
-	if !deny.Denied(t.Context(), "sid-3") {
-		t.Fatal("local deny lost when the Redis write failed")
-	}
-	if handler.warnings() != 2 {
-		t.Fatalf("warnings = %d, want the write failure rate limited with lookups", handler.warnings())
-	}
+		// A failed write still denies locally, and shares the warning budget.
+		deny.Deny(t.Context(), "sid-3")
+		if !deny.Denied(t.Context(), "sid-3") {
+			t.Fatal("local deny lost when the Redis write failed")
+		}
+		if handler.warnings() != 2 {
+			t.Fatalf("warnings = %d, want the write failure rate limited with lookups", handler.warnings())
+		}
 
-	// Redis recovers: after the cache window, lookups resume and see the truth.
-	client.setErr(nil)
-	client.keys[StreamDenyKey("sid-1")] = fakeStreamDenyKey{value: "deny", ttl: MaxTokenTTL}
-	clock.Advance(streamDenyCacheTTL)
-	if !deny.Denied(t.Context(), "sid-1") {
-		t.Fatal("marker not seen after Redis recovered")
-	}
+		// Redis recovers while the write is still being retried, so its marker
+		// lands. A stop that denies the session again shares that write, and
+		// waits no longer than the first call did.
+		start := time.Now()
+		deny.Deny(t.Context(), "sid-3")
+		if waited := time.Since(start); waited != 0 {
+			t.Fatalf("a second Deny of one stop waited another %s", waited)
+		}
+		client.setErr(nil)
+		deny.WaitWrites()
+		if _, ok := client.keys[StreamDenyKey("sid-3")]; !ok {
+			t.Fatal("the marker was given up while Redis was still coming back")
+		}
+
+		// After the cache window, lookups resume and see the truth.
+		client.mu.Lock()
+		client.keys[StreamDenyKey("sid-1")] = fakeStreamDenyKey{value: "deny", ttl: MaxTokenTTL}
+		client.mu.Unlock()
+		clock.Advance(streamDenyCacheTTL)
+		if !deny.Denied(t.Context(), "sid-1") {
+			t.Fatal("marker not seen after Redis recovered")
+		}
+	})
 }
 
 func TestStreamDenyLeavesAbandonedLookupsUncached(t *testing.T) {
