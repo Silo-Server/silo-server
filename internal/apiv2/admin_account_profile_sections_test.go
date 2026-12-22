@@ -75,14 +75,14 @@ func (f *fakeAdminProfileSections) ResetAccountProfileOverrides(_ context.Contex
 	return nil
 }
 
-func (f *fakeAdminProfileSections) ResolveAccountProfileSectionSettings(_ context.Context, q handlers.SectionOverridesQuery, _ *int) ([]sections.ResolvedSection, error) {
+func (f *fakeAdminProfileSections) ResolveAccountProfileSectionSettings(_ context.Context, q handlers.SectionOverridesQuery, _ *int) ([]sections.ResolvedSection, bool, error) {
 	if err := f.target(q); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	return []sections.ResolvedSection{
 		{ID: "s-continue", SectionType: "continue_watching", Title: "Continue Watching", DefaultTitle: "Continue Watching", ItemLimit: 20, Position: 0, Customized: true, Hidden: true},
 		{ID: "u-gems", SectionType: "hidden_gems", Title: "Hidden gems", ItemLimit: 12, Position: 1, IsCustom: true, Config: json.RawMessage(`{"library_ids":[3]}`)},
-	}, nil
+	}, true, nil
 }
 
 func (f *fakeAdminProfileSections) GetAccountProfileSectionBaseline(_ context.Context, q handlers.SectionOverridesQuery, _ *int, viewer access.Scope) (handlers.ProfileSectionBaseline, error) {

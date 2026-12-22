@@ -7970,7 +7970,7 @@ export interface paths {
     };
     /**
      * Get a page's sections as a profile's layout orders them.
-     * @description One page's sections with the profile's overrides applied, the rows getProfileSectionSettings answers. Unlike that read, no library-access filter applies: every section the layout orders is listed, and visible_to_profile says whether the profile's library access reaches each one. 404 not_found when the profile does not belong to the account.
+     * @description One page's sections with the profile's overrides applied, the rows getProfileSectionSettings answers. Unlike that read, no library-access filter applies: every section the layout orders is listed, and visible_to_profile says whether the profile's library access reaches each one. updates_off says whether the profile turned off the server's updates, so later edits by an administrator do not show. 404 not_found when the profile does not belong to the account.
      */
     get: operations["getAdminUserProfileSectionSettings"];
     put?: never;
@@ -27631,6 +27631,11 @@ export interface components {
       items: components["schemas"]["AdminProfileSectionSetting"][];
       /** @description Cursor state; absent for bounded unpaginated collections */
       page?: components["schemas"]["PageInfo"];
+      /**
+       * @description Whether the profile turned off the server's updates (setProfileSectionUpdates). Its pages then stay as the server defined them at that moment, and a reset goes back to that version; only the page of a library added later is live
+       * @example false
+       */
+      updates_off: boolean;
     };
     AdminProfileSetCleared: {
       /**

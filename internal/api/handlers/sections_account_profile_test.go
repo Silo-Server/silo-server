@@ -147,7 +147,7 @@ func TestAccountProfileOverridesRefuseAProfileOfAnotherAccount(t *testing.T) {
 
 	_, err := h.ListAccountProfileOverrides(ctx, q)
 	requireAPIStatus(t, err, http.StatusNotFound)
-	_, err = h.ResolveAccountProfileSectionSettings(ctx, q, nil)
+	_, _, err = h.ResolveAccountProfileSectionSettings(ctx, q, nil)
 	requireAPIStatus(t, err, http.StatusNotFound)
 	requireAPIStatus(t, h.SaveAccountProfileOverrides(ctx, q, access.Scope{}, nil, nil), http.StatusNotFound)
 	requireAPIStatus(t, h.ResetAccountProfileOverrides(ctx, q), http.StatusNotFound)

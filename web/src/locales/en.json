@@ -96360,6 +96360,32 @@
       "value": " added are removed. Other profiles keep theirs."
     }
   ],
+  "web.admin.users.detail.preferences.home.resetDescriptionOff": [
+    {
+      "type": 1,
+      "value": "profile"
+    },
+    {
+      "type": 0,
+      "value": "'s Home goes back to the server's rows from when "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    },
+    {
+      "type": 0,
+      "value": " turned updates off, and rows "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    },
+    {
+      "type": 0,
+      "value": " added are removed. Other profiles keep theirs."
+    }
+  ],
   "web.admin.users.detail.preferences.home.resetDone": [
     {
       "type": 1,
@@ -96414,6 +96440,16 @@
     {
       "type": 1,
       "value": "profile"
+    }
+  ],
+  "web.admin.users.detail.preferences.home.updatesOff": [
+    {
+      "type": 1,
+      "value": "profile"
+    },
+    {
+      "type": 0,
+      "value": " turned off updates from the server. Home stays as it was then, so your later changes to the server's rows don't show here."
     }
   ],
   "web.admin.users.detail.preferences.json.description": [

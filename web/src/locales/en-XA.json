@@ -104548,6 +104548,36 @@
       "value": " åđđéđ åŕé ŕéɱöṽéđ. Öţĥéŕ þŕöƒîļéš ķééþ ţĥéîŕš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.admin.users.detail.preferences.home.resetDescriptionOff": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    },
+    {
+      "type": 0,
+      "value": "'š Ĥöɱé ĝöéš ƀåçķ ţö ţĥé šéŕṽéŕ'š ŕöŵš ƒŕöɱ ŵĥéñ "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    },
+    {
+      "type": 0,
+      "value": " ţûŕñéđ ûþđåţéš öƒƒ, åñđ ŕöŵš "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    },
+    {
+      "type": 0,
+      "value": " åđđéđ åŕé ŕéɱöṽéđ. Öţĥéŕ þŕöƒîļéš ķééþ ţĥéîŕš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.users.detail.preferences.home.resetDone": [
     {
       "type": 0,
@@ -104614,6 +104644,20 @@
     {
       "type": 0,
       "value": "~~~~~~~⟧"
+    }
+  ],
+  "web.admin.users.detail.preferences.home.updatesOff": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    },
+    {
+      "type": 0,
+      "value": " ţûŕñéđ öƒƒ ûþđåţéš ƒŕöɱ ţĥé šéŕṽéŕ. Ĥöɱé šţåýš åš îţ ŵåš ţĥéñ, šö ýöûŕ ļåţéŕ çĥåñĝéš ţö ţĥé šéŕṽéŕ'š ŕöŵš đöñ'ţ šĥöŵ ĥéŕé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.users.detail.preferences.json.description": [

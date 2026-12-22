@@ -80,10 +80,11 @@ export function ProfileHomeSections({
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the editable list resets when the saved sections load or change
-    if (settings.data) setSections(settings.data);
+    if (settings.data) setSections(settings.data.sections);
   }, [settings.data]);
 
   const ready = canMutateSectionSettings(settings, overrides);
+  const updatesOff = settings.data?.updatesOff ?? false;
   const busy = !ready || save.isPending || reset.isPending;
 
   function persist(next: SettingsSectionEntry[]) {
@@ -91,13 +92,13 @@ export function ProfileHomeSections({
     setSections(next);
     // The rows the editor showed. The server keeps the saved override of every
     // other row, such as an admin row that is off.
-    const listedIds = (settings.data ?? []).map((s) => s.id);
+    const listedIds = (settings.data?.sections ?? []).map((s) => s.id);
     const body = buildSectionOverrides(next, hydrateRemovedSystemSections(overrides.data), {
       savedOverrides: overrides.data,
       newId: newOverrideId.current,
       // Store only what changed, as the profile's own Home screen settings
       // do, so rows left alone keep following the server's layout.
-      baseline: settings.data,
+      baseline: settings.data?.sections,
       listed: new Set(listedIds),
     });
     save.mutate(
@@ -105,7 +106,7 @@ export function ProfileHomeSections({
       {
         onError: (error) => {
           toast.error(saveErrorMessage(t, error));
-          if (settings.data) setSections(settings.data);
+          if (settings.data) setSections(settings.data.sections);
         },
       },
     );
@@ -128,7 +129,15 @@ export function ProfileHomeSections({
     );
   } else {
     body = (
-      <div className="px-4 py-3 sm:px-5">
+      <div className="space-y-3 px-4 py-3 sm:px-5">
+        {updatesOff ? (
+          <p
+            role="note"
+            className="border-border/60 bg-muted/30 rounded-lg border px-3 py-2 text-[0.8125rem] leading-relaxed"
+          >
+            {t("web.admin.users.detail.preferences.home.updatesOff", { profile: profileName })}
+          </p>
+        ) : null}
         <SectionOrderList
           sections={sections}
           catalog={catalog}
@@ -163,9 +172,12 @@ export function ProfileHomeSections({
         title={t("web.admin.users.detail.preferences.home.resetTitle", {
           profile: profileName,
         })}
-        description={t("web.admin.users.detail.preferences.home.resetDescription", {
-          profile: profileName,
-        })}
+        description={t(
+          updatesOff
+            ? "web.admin.users.detail.preferences.home.resetDescriptionOff"
+            : "web.admin.users.detail.preferences.home.resetDescription",
+          { profile: profileName },
+        )}
         confirmLabel={t("web.admin.users.detail.preferences.home.resetConfirm")}
         className={TOUCH_TARGETS}
         onConfirm={() => {

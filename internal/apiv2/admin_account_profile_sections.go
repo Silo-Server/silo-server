@@ -26,7 +26,7 @@ type AdminProfileSectionService interface {
 	ListAccountProfileOverrides(ctx context.Context, q handlers.SectionOverridesQuery) ([]userstore.SectionOverride, error)
 	SaveAccountProfileOverrides(ctx context.Context, q handlers.SectionOverridesQuery, viewer access.Scope, listed []string, writes []handlers.SectionOverrideWrite) error
 	ResetAccountProfileOverrides(ctx context.Context, q handlers.SectionOverridesQuery) error
-	ResolveAccountProfileSectionSettings(ctx context.Context, q handlers.SectionOverridesQuery, libraryID *int) ([]sections.ResolvedSection, error)
+	ResolveAccountProfileSectionSettings(ctx context.Context, q handlers.SectionOverridesQuery, libraryID *int) (rows []sections.ResolvedSection, updatesOff bool, err error)
 	GetAccountProfileSectionBaseline(ctx context.Context, q handlers.SectionOverridesQuery, libraryID *int, viewer access.Scope) (handlers.ProfileSectionBaseline, error)
 	PreviewAccountProfileSection(ctx context.Context, q handlers.SectionOverridesQuery, viewer access.Scope, req handlers.AdminSectionPreviewRequest) (handlers.AdminSectionPreviewResult, error)
 }
@@ -69,6 +69,7 @@ type AdminProfileSectionSetting struct {
 // AdminProfileSectionSettingCollection is the getAdminUserProfileSectionSettings envelope.
 type AdminProfileSectionSettingCollection struct {
 	Collection[AdminProfileSectionSetting]
+	UpdatesOff bool `json:"updates_off" doc:"Whether the profile turned off the server's updates (setProfileSectionUpdates). Its pages then stay as the server defined them at that moment, and a reset goes back to that version; only the page of a library added later is live" example:"false"`
 }
 
 // AdminProfileSectionSettingCollectionOutput is the getAdminUserProfileSectionSettings response.
@@ -130,17 +131,17 @@ func registerAdminProfileSections(reg *Registry) {
 
 	Register(reg, adminProfileSectionsOperation(http.MethodGet, "/settings", "getAdminUserProfileSectionSettings",
 		"Get a page's sections as a profile's layout orders them.",
-		"One page's sections with the profile's overrides applied, the rows getProfileSectionSettings answers. Unlike that read, no library-access filter applies: every section the layout orders is listed, and visible_to_profile says whether the profile's library access reaches each one. 404 not_found when the profile does not belong to the account."),
+		"One page's sections with the profile's overrides applied, the rows getProfileSectionSettings answers. Unlike that read, no library-access filter applies: every section the layout orders is listed, and visible_to_profile says whether the profile's library access reaches each one. updates_off says whether the profile turned off the server's updates, so later edits by an administrator do not show. 404 not_found when the profile does not belong to the account."),
 		func(ctx context.Context, in *AdminProfileSectionsInput) (*AdminProfileSectionSettingCollectionOutput, error) {
 			page, p := reg.adminProfileSectionsPage(ctx, in.ID, in.ProfileID, in.SectionOverridesScopeInput, adminProfileSectionsScope, false)
 			if p != nil {
 				return nil, p
 			}
-			resolved, err := page.svc.ResolveAccountProfileSectionSettings(ctx, page.q, page.libraryID)
+			resolved, updatesOff, err := page.svc.ResolveAccountProfileSectionSettings(ctx, page.q, page.libraryID)
 			if err != nil {
 				return nil, serviceProblem(err)
 			}
-			return adminProfileSectionSettingsOf(resolved, page)
+			return adminProfileSectionSettingsOf(resolved, updatesOff, page)
 		})
 
 	Register(reg, adminProfileSectionsOperation(http.MethodGet, "/baseline", "getAdminUserProfileSectionBaseline",
@@ -233,7 +234,7 @@ func (reg *Registry) adminProfileSectionsPage(ctx context.Context, rawID ID, pro
 
 // adminProfileSectionSettingsOf annotates each settings row with whether the
 // profile's library access, less the libraries it hid, reaches it.
-func adminProfileSectionSettingsOf(resolved []sections.ResolvedSection, page adminProfileSectionsPage) (*AdminProfileSectionSettingCollectionOutput, error) {
+func adminProfileSectionSettingsOf(resolved []sections.ResolvedSection, updatesOff bool, page adminProfileSectionsPage) (*AdminProfileSectionSettingCollectionOutput, error) {
 	rows, err := profileSectionSettingsOf(resolved)
 	if err != nil {
 		return nil, err
@@ -251,7 +252,7 @@ func adminProfileSectionSettingsOf(resolved []sections.ResolvedSection, page adm
 			VisibleToProfile:      pageVisible && handlers.SectionVisibleUnder(resolved[i], filter),
 		})
 	}
-	return &AdminProfileSectionSettingCollectionOutput{Body: AdminProfileSectionSettingCollection{Collection: NewCollection(items)}}, nil
+	return &AdminProfileSectionSettingCollectionOutput{Body: AdminProfileSectionSettingCollection{Collection: NewCollection(items), UpdatesOff: updatesOff}}, nil
 }
 
 // previewAdminUserProfileSection runs previewAdminSection's preview as the

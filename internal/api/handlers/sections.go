@@ -939,19 +939,21 @@ func (h *SectionHandler) ResolveProfileSectionSettings(ctx context.Context, user
 			return nil, err
 		}
 	}
-	return h.resolveProfileSectionSettings(ctx, userID, profileID, scope, libraryID, filter)
+	rows, _, err := h.resolveProfileSectionSettings(ctx, userID, profileID, scope, libraryID, filter)
+	return rows, err
 }
 
 // resolveProfileSectionSettings is ResolveProfileSectionSettings after the
-// library check.
-func (h *SectionHandler) resolveProfileSectionSettings(ctx context.Context, userID int, profileID, scope string, libraryID *int, filter catalog.AccessFilter) ([]sections.ResolvedSection, error) {
+// library check. updatesOff reports whether the profile turned off the server's
+// updates.
+func (h *SectionHandler) resolveProfileSectionSettings(ctx context.Context, userID int, profileID, scope string, libraryID *int, filter catalog.AccessFilter) (rows []sections.ResolvedSection, updatesOff bool, err error) {
 	page, err := h.loadProfilePage(ctx, userID, profileID, scope, libraryID)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	rows := page.settingsRows(filter)
+	rows = page.settingsRows(filter)
 	page.addServerVersions(rows, filter)
-	return rows, nil
+	return rows, page.updatesOff, nil
 }
 
 // settingsRowsByAccess is filterResolvedSectionsByAccess for the page a profile

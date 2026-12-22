@@ -74,9 +74,10 @@ func (h *SectionHandler) ListAccountProfileOverrides(ctx context.Context, q Sect
 // profile of any account. It applies no viewer filter: the administrator sees
 // every section the profile's layout orders, including ones the account's
 // library access currently hides, so the admin editor can list and save them.
-func (h *SectionHandler) ResolveAccountProfileSectionSettings(ctx context.Context, q SectionOverridesQuery, libraryID *int) ([]sections.ResolvedSection, error) {
+// updatesOff reports whether the profile turned off the server's updates.
+func (h *SectionHandler) ResolveAccountProfileSectionSettings(ctx context.Context, q SectionOverridesQuery, libraryID *int) (rows []sections.ResolvedSection, updatesOff bool, err error) {
 	if err := h.requireAccountPage(ctx, q); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	return h.resolveProfileSectionSettings(ctx, q.UserID, q.ProfileID, q.Scope, libraryID, catalog.AccessFilter{UserID: q.UserID, ProfileID: q.ProfileID})
 }

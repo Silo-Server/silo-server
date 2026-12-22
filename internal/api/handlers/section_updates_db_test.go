@@ -288,9 +288,12 @@ func (f *sectionUpdatesFixture) checkOtherReaders(t *testing.T, onPage map[strin
 		t.Fatal(err)
 	}
 	wantRows(t, "baseline", titles(baseline.VisibleSections), baselineTitles...)
-	asAdmin, err := f.handler.ResolveAccountProfileSectionSettings(ctx, f.query(0), nil)
+	asAdmin, updatesOff, err := f.handler.ResolveAccountProfileSectionSettings(ctx, f.query(0), nil)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if updatesOff == f.updates(t).Enabled {
+		t.Errorf("an administrator's editor says updates are off: %v", updatesOff)
 	}
 	wantRows(t, "an administrator's editor", titles(asAdmin), adminTitles...)
 }

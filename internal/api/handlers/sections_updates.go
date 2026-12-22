@@ -24,6 +24,9 @@ type profilePage struct {
 	// rows are server.Rows with each locked row's own copy in place.
 	rows      []*sections.PageSection
 	overrides []sections.ProfileSectionOverride
+	// updatesOff is true for a profile that turned off the server's updates,
+	// also on the live page of a library newer than its freeze.
+	updatesOff bool
 }
 
 func newProfilePage(server sections.SelectedPage, saved []userstore.SectionOverride) profilePage {
@@ -94,7 +97,9 @@ func (h *SectionHandler) loadProfilePage(ctx context.Context, userID int, profil
 	if err != nil {
 		return profilePage{}, err
 	}
-	return newProfilePage(server, saved.Overrides), nil
+	page := newProfilePage(server, saved.Overrides)
+	page.updatesOff = saved.Freeze != ""
+	return page, nil
 }
 
 // readSavedPage reads what the profile saved about a page, nothing for no
