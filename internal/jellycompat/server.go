@@ -17,6 +17,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/database/workpoll"
 	"github.com/Silo-Server/silo-server/internal/netaccess"
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
@@ -307,12 +308,19 @@ func (s *Server) SessionStore() *SessionStore {
 // The returned channel closes after the initial terminal recovery scan so
 // callers can order broader stale-session sweeps behind authoritative compat
 // recovery without delaying HTTP startup.
-func (s *Server) StartBackgroundTasks(ctx context.Context) <-chan struct{} {
+func (s *Server) StartBackgroundTasks(ctx context.Context, queues *workpoll.Poller) <-chan struct{} {
 	if s.deps.DB != nil {
 		repo := NewSessionRepository(s.deps.DB, s.deps.SecretCipher)
 		StartSessionCleanupWithPlaybackStore(ctx, repo, s.deps.PlaybackStore, s.deps.DeviceProfiles, 1*time.Hour)
 	}
-	return StartTerminalScrobbleRecovery(ctx, s.deps.PlaybackStore, s.deps.WatchScrobbler, 30*time.Second)
+	if durable, ok := s.deps.PlaybackStore.(*DurableCompatPlaybackStore); !ok || durable.pool == nil {
+		queues = nil // The pending stops are in memory, not in the database.
+	}
+	return StartTerminalScrobbleRecovery(ctx, s.deps.PlaybackStore, s.deps.WatchScrobbler, queues.Watch(workpoll.Queue{
+		Name:    "jellycompat_pending_terminals",
+		HasWork: `EXISTS (SELECT 1 FROM jellycompat_playback_sessions WHERE expires_at > now() AND ` + pendingTerminalSQL + `)`,
+		Every:   30 * time.Second,
+	}))
 }
 
 // NewDependencies fills in sensible defaults for optional compat dependencies.
