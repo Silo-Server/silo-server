@@ -477,6 +477,50 @@ func TestManagedCollectionOutlivesItsFrozenRowDB(t *testing.T) {
 	})
 }
 
+// A row the administrator limited to a library leaves the profile with that
+// library, also when the profile pointed the row at one it still has: the row
+// carries the administrator's title. It returns, as customized, with access.
+func TestWidenedRowFollowsItsServerLibraryDB(t *testing.T) {
+	eachSectionStore(t, func(t *testing.T, f *sectionUpdatesFixture) {
+		row := f.admin(t, "Secret", 1, 0)
+		f.edit(t, row, func(r *sections.PageSection) { r.Config = json.RawMessage(fmt.Sprintf(`{"filter_library_ids":[%d]}`, f.b)) })
+		f.save(t, 0, []string{row.ID}, SectionOverrideWrite{SectionID: row.ID, Config: json.RawMessage(fmt.Sprintf(`{"filter_library_ids":[%d]}`, f.a))})
+		for _, frozen := range []bool{false, true} {
+			f.toggle(t, !frozen)
+			f.allowed = nil
+			if got := f.settings(t, 0)[row.ID]; got.Title != "Secret" || !got.Locked {
+				t.Fatalf("frozen %v, with access: %+v", frozen, got)
+			}
+			f.allowed = []int{f.a}
+			if got, ok := f.settings(t, 0)[row.ID]; ok {
+				t.Errorf("frozen %v, without access the editor lists %+v", frozen, got)
+			}
+			wantRows(t, fmt.Sprintf("Home without access, frozen %v", frozen), f.shown(t, 0))
+		}
+	})
+}
+
+// Restoring a page's defaults with every profile's changes reset clears locks
+// too, and leaves a profile that turned off updates on the page it kept, now
+// without its changes.
+func TestProfileResetKeepsFrozenPagesDB(t *testing.T) {
+	f := &sectionUpdatesFixture{homeLibraryFixture: newHomeLibraryFixture(t), rows: map[string]string{}}
+	f.repo = f.handler.repo
+	row := f.admin(t, "Kept", 1, f.a)
+	f.save(t, f.a, []string{row.ID}, SectionOverrideWrite{SectionID: row.ID, Title: "Mine"})
+	f.toggle(t, false)
+	if _, err := f.handler.RestoreAdminSections(t.Context(), AdminSectionRestore{Scope: "library", LibraryID: &f.a, ResetProfiles: true}); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.settings(t, f.a); len(got) != 1 || got[row.ID].Title != "Kept" || got[row.ID].Customized || f.updates(t).Enabled {
+		t.Errorf("after the reset: %+v, want the frozen row as the server had it", got)
+	}
+	f.toggle(t, true)
+	if _, ok := f.settings(t, f.a)[row.ID]; ok {
+		t.Error("with updates back on, the replaced row is still listed")
+	}
+}
+
 // An unreadable freeze stops the page instead of showing the live one, and
 // turning updates on gets out of it.
 func TestUnreadableFreezeFailsClosedDB(t *testing.T) {

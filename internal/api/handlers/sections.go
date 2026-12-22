@@ -523,7 +523,7 @@ func (h *SectionHandler) loadResolvedHomeSections(ctx context.Context, nextUpTim
 		}
 	}
 
-	resolved = filterResolvedSectionsByAccess(resolved, accessFilter)
+	resolved = filterResolvedSectionsByAccess(rowsWithinReach(resolved, page.rows, accessFilter), accessFilter)
 	nextUpStart := time.Now()
 	// Next Up's choice and the rows' scopes share one read.
 	allLibraries := sync.OnceValues(func() (map[int]catalog.FolderKind, error) { return h.listLibraryKinds(ctx) })
@@ -886,31 +886,38 @@ func (h *SectionHandler) resolveProfileSectionSettings(ctx context.Context, user
 // settingsRowsByAccess is filterResolvedSectionsByAccess for the page a profile
 // customizes. It also keeps a row that only the profile's own library choice
 // puts out of its reach, so the profile can change that choice; such a row is
-// not on the page, so it is never the hero. A row the administrator limited to
-// libraries the viewer cannot open stays out, and its title with it.
-// admin holds the page's rows with locks applied, so a locked row is judged by
-// the definition the profile sees.
+// not on the page, so it is never the hero.
 func settingsRowsByAccess(resolved []sections.ResolvedSection, admin []*sections.PageSection, filter catalog.AccessFilter) []sections.ResolvedSection {
+	resolved = rowsWithinReach(resolved, admin, filter)
 	visible := filterResolvedSectionsByAccess(slices.Clone(resolved), filter)
 	if len(visible) == len(resolved) {
 		return visible
+	}
+	for i := range resolved {
+		if len(visible) > 0 && visible[0].ID == resolved[i].ID {
+			resolved[i] = visible[0]
+			visible = visible[1:]
+		} else {
+			resolved[i].Featured = false
+		}
+	}
+	return resolved
+}
+
+// rowsWithinReach leaves out the rows the administrator limited to libraries
+// the viewer cannot open, whatever libraries the profile's own changes point
+// them at: such a row still carries the administrator's title. admin holds the
+// page's rows with locks applied, so a locked row is judged by the definition
+// the profile sees. The caller picks the hero again.
+func rowsWithinReach(resolved []sections.ResolvedSection, admin []*sections.PageSection, filter catalog.AccessFilter) []sections.ResolvedSection {
+	if filter.AllowedLibraryIDs == nil && len(filter.DisabledLibraryIDs) == 0 {
+		return resolved
 	}
 	reachable := make(map[string]bool, len(admin))
 	for _, section := range allowedPageSections(admin, filter) {
 		reachable[section.ID] = true
 	}
-	out := make([]sections.ResolvedSection, 0, len(resolved))
-	for _, section := range resolved {
-		switch {
-		case len(visible) > 0 && visible[0].ID == section.ID:
-			out = append(out, visible[0])
-			visible = visible[1:]
-		case section.IsCustom || reachable[section.ID]:
-			section.Featured = false
-			out = append(out, section)
-		}
-	}
-	return out
+	return slices.DeleteFunc(resolved, func(s sections.ResolvedSection) bool { return !s.IsCustom && !reachable[s.ID] })
 }
 
 func filterResolvedSectionsByAccess(resolved []sections.ResolvedSection, filter catalog.AccessFilter) []sections.ResolvedSection {
