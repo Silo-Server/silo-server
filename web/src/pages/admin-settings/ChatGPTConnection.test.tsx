@@ -678,6 +678,7 @@ describe("ChatGPTConnection", () => {
       "active@example.test",
     );
     expect(screen.getByRole("combobox", { name: "Model" })).toHaveTextContent("GPT-6.1 Sol");
+    expect(screen.getByText("Account managed above, under Providers.")).toBeInTheDocument();
     expect(screen.getByText("Using ChatGPT plan · active@example.test")).toBeInTheDocument();
     expect(mocks.success).toHaveBeenCalledWith("ChatGPT disconnected.");
   });
@@ -751,6 +752,8 @@ describe("ChatGPTConnection", () => {
       "paused@example.test · 1 (sign-in required)",
     );
     expect(screen.queryByRole("combobox", { name: "Model" })).not.toBeInTheDocument();
+    // The Text model tile's note points to an account that can serve text.
+    expect(screen.queryByText("Account managed above, under Providers.")).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Reconnect paused@example.test" }));
     expect(mocks.start).toHaveBeenCalledExactlyOnceWith("paused-app");
     act(() => {

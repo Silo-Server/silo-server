@@ -375,15 +375,10 @@ function TextModelTile({
         ]}
       />
       {chatGPT ? (
-        <>
-          <ChatGPTModelField
-            model={chatModel}
-            onModelChange={(next) => onChange("ai.chat_model", next)}
-          />
-          <p className="text-muted-foreground py-3 text-xs">
-            {t("web.admin.settings.ai.text.chatgptAccount")}
-          </p>
-        </>
+        <ChatGPTModelField
+          model={chatModel}
+          onModelChange={(next) => onChange("ai.chat_model", next)}
+        />
       ) : (
         <ModelField
           label={t("web.admin.settings.ai.model.label")}

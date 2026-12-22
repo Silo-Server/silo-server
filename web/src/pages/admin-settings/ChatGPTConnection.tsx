@@ -545,6 +545,9 @@ export function ChatGPTModelField({
           {t("web.admin.settings.ai.chatgptConnection.noModels")}
         </SettingFieldStatus>
       ) : null}
+      <p className="text-muted-foreground text-xs">
+        {t("web.admin.settings.ai.text.chatgptAccount")}
+      </p>
     </div>
   );
 }

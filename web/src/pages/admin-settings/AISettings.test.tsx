@@ -84,7 +84,7 @@ vi.mock("./AIProviders", () => ({
 }));
 vi.mock("./ChatGPTConnection", () => ({
   ChatGPTConnection: () => <div data-testid="chatgpt-account" />,
-  ChatGPTModelField: () => null,
+  ChatGPTModelField: () => <div data-testid="chatgpt-model-field" />,
 }));
 
 const page = (
@@ -250,7 +250,7 @@ describe("The ChatGPT plan in the provider list", () => {
     // One panel is open at a time: opening the Text model tile closes the row,
     // and the tile itself holds no account controls.
     await userEvent.click(screen.getAllByRole("button", { name: "Set up" })[0]!);
-    expect(screen.getByText("Account managed above, under Providers.")).toBeInTheDocument();
+    expect(screen.getByTestId("chatgpt-model-field")).toBeInTheDocument();
     expect(screen.queryByTestId("chatgpt-account")).not.toBeInTheDocument();
   });
 });
