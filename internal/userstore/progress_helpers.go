@@ -192,6 +192,41 @@ func MarkWatchedBatch(ctx context.Context, store UserStore, profileID string, ta
 	return written, nil
 }
 
+// ImportedWatch is a completed watch a provider reported.
+type ImportedWatch struct {
+	MediaItemID string
+	WatchedAt   time.Time
+}
+
+// ImportedWatchState reports which writes of an ImportedWatch would change
+// nothing.
+type ImportedWatchState struct {
+	// ProgressSettled means SetProgressIfNewer would not write: the item's
+	// progress is as new or newer, or its removal hides the watch.
+	ProgressSettled bool
+	// HistorySettled means AddHistoryIfMissing would not write: the play is
+	// recorded, or its removal hides it.
+	HistorySettled bool
+}
+
+// ImportedWatchChecker is an optional store capability: compare many imported
+// watches with the stored state in one read. A provider returns the same
+// history on every sync, and writing each watch again to learn that it is
+// already stored costs several statements per watch.
+type ImportedWatchChecker interface {
+	CheckImportedWatches(ctx context.Context, profileID string, watches []ImportedWatch) ([]ImportedWatchState, error)
+}
+
+// CheckImportedWatches returns each watch's state, by index. A store without
+// the capability settles none, so the caller writes every watch.
+func CheckImportedWatches(ctx context.Context, store UserStore, profileID string, watches []ImportedWatch) ([]ImportedWatchState, error) {
+	checker, ok := store.(ImportedWatchChecker)
+	if !ok || len(watches) == 0 {
+		return make([]ImportedWatchState, len(watches)), nil
+	}
+	return checker.CheckImportedWatches(ctx, profileID, watches)
+}
+
 func VisibleHistoryTimestamps(ctx context.Context, store UserStore, profileID string, mediaItemIDs []string, at time.Time) (map[string]string, error) {
 	mediaItemIDs = compactHistoryMediaItemIDs(mediaItemIDs)
 	result := make(map[string]string, len(mediaItemIDs))

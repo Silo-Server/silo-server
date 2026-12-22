@@ -1404,7 +1404,9 @@
 ./internal/watchsync TestSavePendingWatchesWaitsForARebindDB
 
 # A connection keeps a bounded number of pending watches; past it the oldest go.
+# A watch the provider corrected replaces the kept one.
 ./internal/watchsync TestSavePendingWatchesKeepsTheNewestDB
+./internal/watchsync TestSavePendingWatchesReplacesACorrectedWatchDB
 
 # At the cap, a sync that imports a kept watch and keeps a new one drops no
 # older kept watch.
