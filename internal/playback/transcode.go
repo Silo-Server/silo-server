@@ -6234,7 +6234,13 @@ func (s *TranscodeSession) restart(
 	}
 	s.cmd = cmd
 	s.cancel = cancel
+	// An audio switch sets its options, then waits to restart FFmpeg behind
+	// this restart, which began with the old ones: keep the switch's.
+	latest := s.opts
 	s.opts = opts
+	s.opts.AudioTrackIndex = latest.AudioTrackIndex
+	s.opts.RequireAudioTrack = latest.RequireAudioTrack
+	s.opts.SourceAudioChannels = latest.SourceAudioChannels
 	s.running = true
 	s.restarting = nil
 	s.stdinPipe = stdinPipe
