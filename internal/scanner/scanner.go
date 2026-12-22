@@ -3524,11 +3524,18 @@ func (s *Scanner) offlineRootsOf(ctx context.Context, folder *models.MediaFolder
 			holding = append(holding, root)
 		}
 	}
-	unreachable, suspect, err := s.probeScanRoots(ctx, folder.ID, holding)
-	if err != nil {
-		return nil, err
+	// Callers share a probe in progress, so the first can be one that began
+	// listing the root before its mount was lost. The second cannot.
+	for range 2 {
+		unreachable, suspect, err := s.probeScanRoots(ctx, folder.ID, holding)
+		if err != nil {
+			return nil, err
+		}
+		if offline := append(unreachable, suspect...); len(offline) > 0 {
+			return offline, nil
+		}
 	}
-	return append(unreachable, suspect...), nil
+	return nil, nil
 }
 
 func (s *Scanner) syncVanishedVideoQueues(ctx context.Context, folderID int, filePath string) error {
