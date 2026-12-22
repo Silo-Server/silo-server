@@ -20689,6 +20689,8 @@ export interface components {
       /** @description Whether the current principal may use the capability */
       allowed: boolean;
       available: boolean;
+      /** @description Devices here and in listAdminUserDevices carry client_version and client_build */
+      client_version?: boolean;
       /** @description The device list accepts q, platform_kind, active_within_days, inactive_for_days, min_overrides, sort and summary */
       filters?: boolean;
       /** @description Opaque revision of this document */
@@ -20750,6 +20752,10 @@ export interface components {
       } | null;
     };
     AdminDeviceDetail: {
+      /** @description Build of that version the device last reported, an opaque identifier; absent when unknown */
+      client_build?: string;
+      /** @description App version the device last reported; absent when it reported none */
+      client_version?: string;
       connections?: components["schemas"]["AdminDeviceConnection"][];
       device_id: string;
       device_name: string;
@@ -20780,6 +20786,10 @@ export interface components {
       username: string;
     };
     AdminDeviceMetadata: {
+      /** @description Build of that version the device last reported, an opaque identifier; absent when unknown */
+      client_build?: string;
+      /** @description App version the device last reported; absent when it reported none */
+      client_version?: string;
       device_id: string;
       device_name: string;
       device_platform: string;
@@ -22940,6 +22950,8 @@ export interface components {
       available: boolean;
       /** @description Activity carries per-bucket active accounts and profiles and end_reasons; Titles carries least_finished; Devices carries client_versions, protocol_buckets, subtitles and audio; People carries top_profiles */
       breakdowns: boolean;
+      /** @description Devices' client_versions and the Problems reads' sessions and refusals carry client_build, and the latter two client_version */
+      client_build?: boolean;
       /** @description The Library read (getAdminInsightsLibrary) is served */
       library: boolean;
       /** @description Long-term per-node daily egress archive survives past the 31-day minute-sample window */
@@ -22990,6 +23002,8 @@ export interface components {
       transcode_sessions: number;
     };
     AdminInsightsClientVersionRow: {
+      /** @description Build of that version the client reported, an opaque identifier; each build is its own row. Absent when unknown, which includes sessions recorded before builds were kept */
+      client_build?: string;
       client_name: string;
       client_version: string;
       device_platform: string;
@@ -23047,7 +23061,7 @@ export interface components {
        * @enum {string}
        */
       bucket_unit: "day" | "week" | "month";
-      /** @description Up to 50 reported client versions with the most sessions; sessions without a version are left out */
+      /** @description Up to 100 reported client versions, one row per build, with the most sessions; sessions without a version are left out */
       client_versions: components["schemas"]["AdminInsightsClientVersionRow"][];
       codecs: string[];
       coverage: components["schemas"]["AdminInsightsCoverage"];
@@ -23433,7 +23447,11 @@ export interface components {
       watch_seconds: number;
     };
     AdminInsightsProblemRefusal: {
+      /** @description Build of that version, an opaque identifier; absent when unknown */
+      client_build?: string;
       client_name: string;
+      /** @description App version the client reported on the latest of these refusals; absent when unknown */
+      client_version?: string;
       /**
        * Format: int64
        * @description Refused starts with the same viewer, profile, title, reason and client
@@ -23557,7 +23575,11 @@ export interface components {
     AdminInsightsProblemSession: {
       /** @description Why that plan's route adapts; empty when none or not recorded */
       adaptation_reasons: string[];
+      /** @description Build of that version the client reported, an opaque identifier; absent when unknown */
+      client_build?: string;
       client_name: string;
+      /** @description App version the client reported; absent when unknown */
+      client_version?: string;
       device_model: string;
       device_platform: string;
       end_reason: string;
@@ -24340,6 +24362,8 @@ export interface components {
       audio_decision?: string;
       /** Format: int64 */
       audio_track_index?: number;
+      /** @description Build of that version the client reported, an opaque identifier */
+      client_build?: string;
       client_name?: string;
       client_version?: string;
       device_platform?: string;
@@ -26049,6 +26073,8 @@ export interface components {
       /** @description Whether the current principal may use the capability */
       allowed: boolean;
       available: boolean;
+      /** @description Entries carry client_build */
+      client_build?: boolean;
       /** @description Entries carry client_name and client_version */
       client_identity: boolean;
       /** @description Entries carry client_ip */
@@ -26097,6 +26123,8 @@ export interface components {
        * @enum {string|null}
        */
       audio_decision: "direct" | "remux" | "transcode" | null;
+      /** @description Build of that app version the client reported (Android versionCode or build number, Apple CFBundleVersion), an opaque identifier. Absent when unknown and on rows recorded before it was kept */
+      client_build?: string;
       /** @description Viewer's last address on the playback session; null when none was recorded. Rows recorded by older servers may hold the address of the request that ended the attempt */
       client_ip: string | null;
       /** @description App name the client reported; null when unknown */
@@ -30414,6 +30442,10 @@ export interface components {
       page?: components["schemas"]["PageInfo"];
     };
     AdminUserDevice: {
+      /** @description Build of that version the device last reported, an opaque identifier; absent when unknown */
+      client_build?: string;
+      /** @description App version the device last reported; absent when it reported none */
+      client_version?: string;
       device_id: string;
       device_name: string;
       device_platform: string;
@@ -63970,7 +64002,7 @@ export interface operations {
         min_overrides?: number;
         /** @description Only devices of these families, one platform_kind parameter per family */
         platform_kind?: ("tv" | "mobile" | "tablet" | "desktop" | "unknown")[];
-        /** @description Words that must each appear, in any case, in the device's name, ID or platform, its account's username or email, or a profile's name or ID */
+        /** @description Words that must each appear, in any case, in the device's name, ID, platform or app version, its account's username or email, or a profile's name or ID */
         q?: string;
         /** @description One field, descending with a leading '-'. Names order without regard to case; a device with an unknown last_updated counts as the oldest. Ties order by most recent activity. */
         sort?:

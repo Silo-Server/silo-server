@@ -215,6 +215,8 @@ func (h *AdminHandler) ReadAdminDevice(ctx context.Context, userIDRawInput, devi
 		DeviceID:       summary.DeviceID,
 		DeviceName:     summary.DeviceName,
 		DevicePlatform: summary.DevicePlatform,
+		ClientVersion:  summary.ClientVersion,
+		ClientBuild:    summary.ClientBuild,
 		OverrideCount:  summary.OverrideCount,
 		ProfileCount:   summary.ProfileCount,
 		Profiles:       summary.Profiles,

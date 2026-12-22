@@ -135,7 +135,7 @@ func TestAdminPeerNamesQueryCountDB(t *testing.T) {
 	// Alice has one registered device and one known only from saved settings;
 	// Bob has one registered device; Carol has no profile and no device.
 	seed(alice, "profile-alice", " Alice ",
-		[]userstore.DeviceEntry{{DeviceID: "living-room", DeviceName: "Living Room TV", DevicePlatform: "tvOS"}},
+		[]userstore.DeviceEntry{{DeviceID: "living-room", DeviceName: "Living Room TV", DevicePlatform: "tvOS", ClientVersion: "1.3.0", ClientBuild: "31"}},
 		userstore.DeviceSettingEntry{DeviceID: "pixel", DeviceName: "Pixel", DevicePlatform: "android", Key: "playback.quality", Value: "high"})
 	seed(bob, "profile-bob", "Bob",
 		[]userstore.DeviceEntry{{DeviceID: "tablet", DeviceName: "Tablet", DevicePlatform: "android"}})

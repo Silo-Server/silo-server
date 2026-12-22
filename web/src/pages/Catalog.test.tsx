@@ -182,6 +182,7 @@ vi.mock("@/pages/WatchRoute", () => stubPage("Watch"));
 
 import App from "../App";
 import { PERSONAL_SCOPE, SERVER_SCOPE } from "@/lib/collections/scope";
+import { resetPageOwner } from "@/lib/pageOwner";
 import { queryClient as appQueryClient } from "@/lib/query-client";
 import { v2Recorder } from "@/test/v2Recorder";
 import getAdminCollectionOk from "../../../contracts/api/v2/fixtures/get_admin_collection_ok.json";
@@ -371,6 +372,7 @@ describe("Catalog collection page actions", () => {
     resetCatalogMocks();
     // App keeps one query client for the page's life; start each test empty.
     appQueryClient.clear();
+    resetPageOwner();
     mockUseCatalogWindow.mockReturnValue({
       data: { title: "Rainy days", totalItems: 0, pages: new Map() },
       isLoading: false,

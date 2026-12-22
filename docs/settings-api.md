@@ -566,14 +566,17 @@ changes. Jellyfin's separate library projection is unchanged.
 Both require acting-administrator authority. Account IDs are strings; device IDs
 remain opaque and are scoped to their account. Profile identities and counts stay
 separate from the login account. Timestamps use UTC milliseconds, with absent or
-unparseable historical metadata represented as null.
+unparseable historical metadata represented as null. `client_version` and
+`client_build` are the app version and build the device last reported in
+`X-Silo-Client-Version` and `X-Silo-Client-Build` when it registered (a settings
+read or write, or a playback start). They are absent when it reported none.
 
 The list accepts these filters, which apply to every device rather than to one
 page, and combine:
 
 | Parameter | Selects |
 |---|---|
-| `q` | Devices where each word appears, in any case, in the device's name, ID or platform, its account's username or email, or a profile's name or ID |
+| `q` | Devices where each word appears, in any case, in the device's name, ID, platform or app version, its account's username or email, or a profile's name or ID |
 | `platform_kind` | Devices of a family: `tv`, `mobile`, `tablet`, `desktop` or `unknown`. Repeat it for several |
 | `active_within_days` | Devices whose `last_updated` is within that many days |
 | `inactive_for_days` | Devices whose `last_updated` is older than that many days, or unknown |
@@ -607,9 +610,10 @@ responses. No playback-session control, login revocation, push registration or
 settings mutation is added by these reads.
 
 `GET /api/v2/admin/devices/capabilities` returns `available` for the same
-administrator authority, and `filters: true` on a server whose list accepts the
-parameters above. `platform_kind` on a device is its family, which the server
-derives from `device_platform`. Missing account/store dependencies produce
+administrator authority, `client_version` when devices carry the two app fields,
+and `filters: true` on a server whose list accepts the parameters above.
+`platform_kind` on a device is its family, which the server derives from
+`device_platform`. Missing account/store dependencies produce
 `dependency_unavailable` from the metadata reads. No Apple, Android or Jellyfin
 administrator-device metadata consumer was found.
 

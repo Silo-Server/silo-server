@@ -13,6 +13,7 @@ import { useAdminDevices } from "@/hooks/queries/admin/users";
 import { useDateTimeFormat } from "@/hooks/useDateTimeFormat";
 import { useT, type Translate } from "@/i18n";
 import { joinList } from "@/lib/appLocale";
+import { formatAppVersion } from "@/lib/appVersion";
 import { formatDecimal } from "@/lib/numberFormat";
 import { TOUCH_TARGETS } from "@/lib/touchTargets";
 import { cn } from "@/lib/utils";
@@ -257,6 +258,7 @@ const DeviceRow = memo(function DeviceRow({ device }: { device: AdminDeviceSumma
   const t = useT();
   const { search } = useLocation();
   const overrides = device.override_count;
+  const appVersion = formatAppVersion(device.client_version, device.client_build);
   return (
     <div
       role="row"
@@ -281,6 +283,12 @@ const DeviceRow = memo(function DeviceRow({ device }: { device: AdminDeviceSumma
               {SEPARATOR}
             </span>
             {platformLabel(device.device_platform)}
+            {appVersion ? (
+              <>
+                {SEPARATOR}
+                <bdi className="tabular-nums">{appVersion}</bdi>
+              </>
+            ) : null}
           </p>
         </div>
       </div>

@@ -81,7 +81,7 @@ func (a *AccountDevices) ReadInventories(ctx context.Context, userIDs []int) (ma
 		userIDs,
 	)
 	batch.Queue(
-		`SELECT user_id, profile_id, device_id, device_name, device_platform, last_seen_at
+		`SELECT user_id, profile_id, device_id, device_name, device_platform, client_version, client_build, last_seen_at
 		 FROM user_devices
 		 WHERE user_id = ANY($1::bigint[])
 		 ORDER BY user_id, last_seen_at DESC, profile_id ASC, device_name ASC, device_id ASC`,
@@ -126,7 +126,7 @@ func (a *AccountDevices) ReadInventories(ctx context.Context, userIDs []int) (ma
 		var entry userstore.DeviceEntry
 		// LastSeenAt is RFC3339 across every store; see ListDevices.
 		var lastSeen time.Time
-		if err := rows.Scan(&userID, &entry.ProfileID, &entry.DeviceID, &entry.DeviceName, &entry.DevicePlatform, &lastSeen); err != nil {
+		if err := rows.Scan(&userID, &entry.ProfileID, &entry.DeviceID, &entry.DeviceName, &entry.DevicePlatform, &entry.ClientVersion, &entry.ClientBuild, &lastSeen); err != nil {
 			return fmt.Errorf("scanning device: %w", err)
 		}
 		entry.LastSeenAt = lastSeen.UTC().Format(time.RFC3339Nano)

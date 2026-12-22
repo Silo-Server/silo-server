@@ -1449,6 +1449,7 @@ func (h *PlaybackHandler) buildAdminHistoryEntry(
 		DevicePlatform:         session.DevicePlatform,
 		ClientName:             session.ClientName,
 		ClientVersion:          session.ClientVersion,
+		ClientBuild:            session.ClientBuild,
 		Subtitle:               session.Subtitle,
 		TargetVideoCodec:       session.TargetVideoCodec,
 		TargetResolution:       session.TargetResolution,

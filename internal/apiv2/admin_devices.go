@@ -30,6 +30,8 @@ type AdminDeviceMetadata struct {
 	DeviceName     string               `json:"device_name"`
 	DevicePlatform string               `json:"device_platform"`
 	PlatformKind   string               `json:"platform_kind,omitempty" enum:"tv,mobile,tablet,desktop,unknown" doc:"Device family, from device_platform; unknown when it names none. Absent from a server without filters in the device capabilities."`
+	ClientVersion  string               `json:"client_version,omitempty" doc:"App version the device last reported; absent when it reported none"`
+	ClientBuild    string               `json:"client_build,omitempty" doc:"Build of that version the device last reported, an opaque identifier; absent when unknown"`
 	OverrideCount  int                  `json:"override_count"`
 	ProfileCount   int                  `json:"profile_count"`
 	Profiles       []AdminDeviceProfile `json:"profiles"`
@@ -54,7 +56,7 @@ type AdminDeviceDetail struct {
 type AdminDevicesInput struct {
 	LimitParam
 	Cursor           string   `query:"cursor" maxLength:"8192"`
-	Query            string   `query:"q" maxLength:"200" doc:"Words that must each appear, in any case, in the device's name, ID or platform, its account's username or email, or a profile's name or ID" example:"living room"`
+	Query            string   `query:"q" maxLength:"200" doc:"Words that must each appear, in any case, in the device's name, ID, platform or app version, its account's username or email, or a profile's name or ID" example:"living room"`
 	PlatformKinds    []string `query:"platform_kind,explode" enum:"tv,mobile,tablet,desktop,unknown" maxItems:"5" doc:"Only devices of these families, one platform_kind parameter per family" example:"[\"tv\"]"`
 	ActiveWithinDays int      `query:"active_within_days" minimum:"0" maximum:"3650" doc:"Only devices whose last_updated is within this many days; 0 for any"`
 	InactiveForDays  int      `query:"inactive_for_days" minimum:"0" maximum:"3650" doc:"Only devices whose last_updated is older than this many days, or unknown; 0 for any"`
@@ -102,8 +104,9 @@ type AdminDeviceCapabilitiesOutput struct {
 
 type AdminDeviceCapabilitiesOutputBody struct {
 	Capability
-	Available bool `json:"available"`
-	Filters   bool `json:"filters,omitempty" doc:"The device list accepts q, platform_kind, active_within_days, inactive_for_days, min_overrides, sort and summary"`
+	Available     bool `json:"available"`
+	ClientVersion bool `json:"client_version,omitempty" doc:"Devices here and in listAdminUserDevices carry client_version and client_build"`
+	Filters       bool `json:"filters,omitempty" doc:"The device list accepts q, platform_kind, active_within_days, inactive_for_days, min_overrides, sort and summary"`
 }
 
 // postgresTimestampLayouts covers what `timestamptz::text` and `timestamp::text`
@@ -128,7 +131,7 @@ func deviceMetadataInstant(raw string) NullableInstant {
 	return NullableInstant{}
 }
 func adminDeviceMetadataOf(v handlers.AdminDeviceSummaryView) AdminDeviceMetadata {
-	out := AdminDeviceMetadata{UserID: IDFromInt(int64(v.UserID)), Username: v.Username, Email: v.Email, DeviceID: v.DeviceID, DeviceName: v.DeviceName, DevicePlatform: v.DevicePlatform, PlatformKind: devicePlatformKind(v.DevicePlatform), OverrideCount: v.OverrideCount, ProfileCount: v.ProfileCount, LastUpdated: deviceMetadataInstant(v.LastUpdated), Profiles: make([]AdminDeviceProfile, 0, len(v.Profiles))}
+	out := AdminDeviceMetadata{UserID: IDFromInt(int64(v.UserID)), Username: v.Username, Email: v.Email, DeviceID: v.DeviceID, DeviceName: v.DeviceName, DevicePlatform: v.DevicePlatform, PlatformKind: devicePlatformKind(v.DevicePlatform), ClientVersion: v.ClientVersion, ClientBuild: v.ClientBuild, OverrideCount: v.OverrideCount, ProfileCount: v.ProfileCount, LastUpdated: deviceMetadataInstant(v.LastUpdated), Profiles: make([]AdminDeviceProfile, 0, len(v.Profiles))}
 	for _, p := range v.Profiles {
 		out.Profiles = append(out.Profiles, AdminDeviceProfile{ProfileID: ID(p.ProfileID), ProfileName: p.ProfileName, OverrideCount: p.OverrideCount, LastUpdated: deviceMetadataInstant(p.LastUpdated)})
 	}
@@ -144,6 +147,7 @@ func registerAdminDevices(reg *Registry) {
 	Register(reg, op("/capabilities", "getAdminDeviceCapabilities"), func(_ context.Context, _ *CapabilityInput) (*AdminDeviceCapabilitiesOutput, error) {
 		out := new(AdminDeviceCapabilitiesOutput)
 		out.Body.Available = reg.deps.AdminDevices != nil && reg.deps.AdminDevices.AdminDevicesAvailable()
+		out.Body.ClientVersion = out.Body.Available
 		out.Body.Filters = true
 		return out, nil
 	})
@@ -203,7 +207,7 @@ func registerAdminDevices(reg *Registry) {
 		if v == nil {
 			return nil, NewProblem(TypeNotFound, "Device not found")
 		}
-		out := AdminDeviceDetail{AdminDeviceMetadata: adminDeviceMetadataOf(handlers.AdminDeviceSummaryView{UserID: v.UserID, Username: v.Username, Email: v.Email, DeviceID: v.DeviceID, DeviceName: v.DeviceName, DevicePlatform: v.DevicePlatform, OverrideCount: v.OverrideCount, ProfileCount: v.ProfileCount, Profiles: v.Profiles, LastUpdated: v.LastUpdated}), Settings: make([]AdminLegacyDeviceSetting, 0, len(v.Settings))}
+		out := AdminDeviceDetail{AdminDeviceMetadata: adminDeviceMetadataOf(handlers.AdminDeviceSummaryView{UserID: v.UserID, Username: v.Username, Email: v.Email, DeviceID: v.DeviceID, DeviceName: v.DeviceName, DevicePlatform: v.DevicePlatform, ClientVersion: v.ClientVersion, ClientBuild: v.ClientBuild, OverrideCount: v.OverrideCount, ProfileCount: v.ProfileCount, Profiles: v.Profiles, LastUpdated: v.LastUpdated}), Settings: make([]AdminLegacyDeviceSetting, 0, len(v.Settings))}
 		for _, s := range v.Settings {
 			out.Settings = append(out.Settings, AdminLegacyDeviceSetting{UserID: IDFromInt(int64(s.UserID)), ProfileID: ID(s.ProfileID), ProfileName: s.ProfileName, DeviceID: s.DeviceID, DeviceName: s.DeviceName, DevicePlatform: s.DevicePlatform, Key: s.Key, Value: s.Value, UpdatedAt: deviceMetadataInstant(s.UpdatedAt)})
 		}

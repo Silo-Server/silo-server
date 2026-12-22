@@ -33,6 +33,7 @@ import { deviceInheritedValue } from "@/lib/inheritedSettingValue";
 import { AdminSubtitleAppearanceDialog } from "@/components/admin/AdminSubtitleAppearanceDialog";
 import { AdminSubtitleBrightnessDialog } from "@/components/admin/AdminSubtitleBrightnessDialog";
 import { useT } from "@/i18n";
+import { formatAppVersion } from "@/lib/appVersion";
 import { formatDateTime } from "@/lib/datetime";
 import { useDateTimeFormat } from "@/hooks/useDateTimeFormat";
 import { SeparatedRow, SettingsScopeControl } from "./detailParts";
@@ -54,6 +55,7 @@ export function DeviceDetailPanel({
   // values API, because the detail endpoint's `settings` array still reports
   // the legacy device-settings table that nothing writes to any more.
   const { data, isLoading } = useAdminDeviceDetail(userId, deviceId);
+  const appVersion = formatAppVersion(data?.client_version, data?.client_build);
   const { data: overrides } = useAdminDeviceOverrides(userId, deviceId);
   // Both hooks read the same cached list. Wait for it even when the initial
   // request is paused, so an inherited edit never starts from app defaults.
@@ -335,6 +337,7 @@ export function DeviceDetailPanel({
             >
               <bdi className="text-foreground/85 font-medium">{data.username}</bdi>
               <span>{platformLabel(data.device_platform)}</span>
+              {appVersion ? <bdi className="tabular-nums">{appVersion}</bdi> : null}
               <span title={data.last_updated ? formatDateTime(data.last_updated) : undefined}>
                 {t("web.admin.devices.detail.lastActive", {
                   time: formatRelative(data.last_updated),

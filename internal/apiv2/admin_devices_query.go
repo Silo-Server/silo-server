@@ -90,12 +90,16 @@ func compareDevicePosition(sort string, a, b adminDevicePosition) int {
 }
 
 // deviceMatchesSearch reports whether every word of the search is part of the
-// device's name, ID or platform, its account, or one of its profiles.
+// device's name, ID, platform or app version, its account, or one of its
+// profiles. The version reads as the admin pages show it: "1.3.0 (31)".
 func deviceMatchesSearch(v handlers.AdminDeviceSummaryView, words []string) bool {
 	if len(words) == 0 {
 		return true
 	}
 	fields := []string{v.DeviceName, v.DeviceID, v.DevicePlatform, v.Username, v.Email}
+	if v.ClientVersion != "" {
+		fields = append(fields, fmt.Sprintf("%s (%s)", v.ClientVersion, v.ClientBuild))
+	}
 	for _, profile := range v.Profiles {
 		fields = append(fields, profile.ProfileName, profile.ProfileID)
 	}

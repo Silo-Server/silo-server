@@ -471,7 +471,7 @@ func TestAdminInsightsValidationAndMonitorScope(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &caps); err != nil {
 		t.Fatal(err)
 	}
-	if !caps.Available || !caps.NodeEgressDaily || !caps.Problems || !caps.ProblemsPage {
+	if !caps.Available || !caps.NodeEgressDaily || !caps.Problems || !caps.ProblemsPage || !caps.ClientBuild {
 		t.Fatalf("unexpected capabilities: %+v", caps)
 	}
 

@@ -50,7 +50,7 @@ func adminDeviceRows(now time.Time) []handlers.AdminDeviceSummaryView {
 	rows := []handlers.AdminDeviceSummaryView{
 		{UserID: 1, Username: "Bailey", DeviceID: "shared", DeviceName: "Living Room", DevicePlatform: "tvOS", OverrideCount: 7, LastUpdated: ago(2)},
 		{UserID: 2, Username: "alex", DeviceID: "shared", DeviceName: "Living Room", DevicePlatform: "tvOS", LastUpdated: ago(2)},
-		{UserID: 2, Username: "alex", DeviceID: "phone", DeviceName: "Pixel", DevicePlatform: "android", OverrideCount: 1, LastUpdated: ago(40)},
+		{UserID: 2, Username: "alex", DeviceID: "phone", DeviceName: "Pixel", DevicePlatform: "android", ClientVersion: "1.3.0", ClientBuild: "31", OverrideCount: 1, LastUpdated: ago(40)},
 		{UserID: 3, Username: "casey", DeviceID: "browser", DeviceName: "chrome on Linux", DevicePlatform: "web", OverrideCount: 1, LastUpdated: ago(0)},
 		{UserID: 3, Username: "casey", DeviceID: "never", DeviceName: "Old box", DevicePlatform: "homebrew"},
 	}
@@ -131,7 +131,8 @@ func TestAdminDevicesFilterSortAndPageTheWholeList(t *testing.T) {
 			"sort=-override_count", []string{"1/shared", "3/browser", "2/phone", "2/shared", "3/never"}, 5,
 			AdminDevicePlatformKinds{TV: 2, Mobile: 1, Desktop: 1, Unknown: 1},
 		},
-		"every search word, in any field": {"q=ALEX+kids", []string{"2/shared"}, 1, AdminDevicePlatformKinds{TV: 1}},
+		"every search word, in any field":      {"q=ALEX+kids", []string{"2/shared"}, 1, AdminDevicePlatformKinds{TV: 1}},
+		"the app version as the page shows it": {"q=1.3.0+%2831%29", []string{"2/phone"}, 1, AdminDevicePlatformKinds{Mobile: 1}},
 		"kind counts ignore the kind filter": {
 			"platform_kind=mobile&platform_kind=desktop&min_overrides=1", []string{"3/browser", "2/phone"}, 2,
 			AdminDevicePlatformKinds{TV: 1, Mobile: 1, Desktop: 1},
