@@ -2597,6 +2597,27 @@ func (r *ItemRepository) EnsureAccessible(ctx context.Context, contentID string,
 	return nil
 }
 
+// appendItemAccessConditions adds what a viewer's access demands of item mi. It
+// adds nothing for a viewer who may see every item.
+func appendItemAccessConditions(filter AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
+	appendLibraryAccessConditions("mi.content_id", filter, conditions, args, argIdx)
+	applyAccessFilter("mi", AccessFilter{MaturityLimits: filter.MaturityLimits, ExcludedMediaTypes: filter.ExcludedMediaTypes}, conditions, args, argIdx)
+}
+
+// EnsureLoadedAccessible is EnsureAccessible for an item the caller has just
+// read, whose existence needs no second read: a viewer who may see every item
+// costs no query.
+func (r *ItemRepository) EnsureLoadedAccessible(ctx context.Context, contentID string, filter AccessFilter) error {
+	var conditions []string
+	var args []any
+	argIdx := 1
+	appendItemAccessConditions(filter, &conditions, &args, &argIdx)
+	if len(conditions) == 0 && filter.AllowedLibraryIDs == nil {
+		return nil
+	}
+	return r.EnsureAccessible(ctx, contentID, filter)
+}
+
 func buildEnsureAccessibleSQL(contentID string, filter AccessFilter) (string, []any) {
 	var conditions []string
 	var args []any
@@ -2606,8 +2627,7 @@ func buildEnsureAccessibleSQL(contentID string, filter AccessFilter) (string, []
 	args = append(args, contentID)
 	argIdx++
 
-	appendLibraryAccessConditions("mi.content_id", filter, &conditions, &args, &argIdx)
-	applyAccessFilter("mi", AccessFilter{MaturityLimits: filter.MaturityLimits, ExcludedMediaTypes: filter.ExcludedMediaTypes}, &conditions, &args, &argIdx)
+	appendItemAccessConditions(filter, &conditions, &args, &argIdx)
 
 	return fmt.Sprintf("SELECT 1 FROM media_items mi WHERE %s LIMIT 1", strings.Join(conditions, " AND ")), args
 }

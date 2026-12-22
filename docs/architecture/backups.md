@@ -208,7 +208,8 @@ path (every Silo that writes manifests signs them):
    watch-provider, and history-import sign-in flows, Watch Together rooms),
    `backup_status` (its row describes the backup being taken),
    `backup_uploads`, `backup_upload_parts`, and `backup_upload_attempts`
-   (their parts are not in the backup), and, unless
+   (their parts are not in the backup), `marker_season_checks` (its rows name
+   row versions of this database), and, unless
    `backup.include_intro_fingerprints`, `media_intro_fingerprints`. The schema
    is always dumped. Leaving sign-in state out means a restore never brings
    back a session or token revoked after the backup: after a full restore
