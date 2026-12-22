@@ -1393,7 +1393,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     defaultValue: true,
     label: "Request titles I add to my watchlist",
     description:
-      "When you add a title that is not in the library to your watchlist, also request it. A title that is there only above your playback quality is requested when you add it from Discover or search.",
+      "When you add a title that is not in the library to your watchlist, also request it. A title that is there only above your playback quality is requested when you add it from Discover.",
     category: "requests",
     control: "switch",
   },
