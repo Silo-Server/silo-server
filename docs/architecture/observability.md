@@ -47,13 +47,13 @@ flush timeout so buffered spans/logs drain on exit.
 ### Log handler chain
 
 Logs are bridged, not rerouted. The OTel `otelslog` handler is added to the existing
-`slog` handler chain via **fan-out**, so every record still reaches stderr and the
-`opslog` DB/admin-stream pipeline unchanged:
+`slog` handler chain via **fan-out**, so OTLP receives what stderr does and the `opslog`
+DB/admin-stream pipeline is unchanged:
 
 ```
 slog.<Level>Context(ctx, …)
   → opslog.Handler            (DB capture + admin stream, when level ≥ capture)
-    → logfilter.Handler       (drops quieted subsystem prefixes)
+    → logfilter.Handler       (when level ≥ server log level; drops muted prefixes)
       → slog.MultiHandler
         ├── stderr (json/text)
         └── otelslog → OTLP    (level-gated + best-effort)
@@ -124,10 +124,13 @@ writers never block and never log. Neither Redis nor Postgres is on that path.
   `publish_failed`). The hub logs when publishing starts failing and when it recovers,
   not for each row.
 - The opslog consumer reports its own failures to stderr and OTLP only, so a failing
-  batch cannot queue records about itself. Both writers bypass prefix muting for
-  the final error when they discard a batch. Retry warnings still respect muting.
+  batch cannot queue records about itself. Both consumers bypass prefix muting
+  for the final error when they discard a batch. Retry warnings still respect muting.
   If a retry succeeds after the buffer fills, the counter records the overflow
   but there is no final error to explain the outage.
+- A startup failure in `cmd/silo` exits through `fatalf`, which logs at ERROR and bypasses
+  prefix muting. `log.Fatalf` becomes an INFO record once the handler is installed, so a
+  higher server log level would hide it, and the exit loses the Admin copy.
 - Consumers run past the application context and stop after the HTTP servers drain,
   and the hub then sends its queue before the event bus closes, so graceful-shutdown
   logging is persisted and reaches other nodes. A node that dies loses the entries
