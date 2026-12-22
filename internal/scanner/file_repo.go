@@ -1118,11 +1118,15 @@ func (r *FileRepository) MarkProbeFailed(ctx context.Context, fileID int, probed
 }
 
 // SaveProbeRepair locks the media_files row for fileID, passes the latest
-// committed row to build, and persists the returned probe fields in the same
-// transaction when build reports that a write is still needed. Locking the row
-// serializes the read-reconcile-write against concurrent HDR10+ backfill
-// updates and other row writers so neither discards the other's committed
-// metadata, and updates only probe-owned columns.
+// committed row to build, and writes the probe fields of the row build returns
+// in the same transaction, unless build reports that no write is needed.
+//
+// Only probe columns are written, so what a scan, match, or library move wrote
+// while the file was probed stays. Unlike Upsert it leaves missing_since,
+// match_suppressed_at and stand_in_for_file_id alone. Of the probe columns,
+// only what build carries over from the locked row survives: chapter
+// thumbnails and a duration lowered by ShortenDuration are replaced by the
+// probe's values.
 func (r *FileRepository) SaveProbeRepair(
 	ctx context.Context,
 	fileID int,
