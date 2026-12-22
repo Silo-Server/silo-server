@@ -517,6 +517,11 @@ type PluginConfigInput struct {
 type PluginConnectionCheckResult struct {
 	Success bool
 	Message string
+	// Options are the choices the plugin offers for the entry's
+	// dynamic_options fields, and FieldErrors what to change in it. Both are
+	// keyed by field.
+	Options     map[string][]plugins.ConfigOption
+	FieldErrors map[string]string
 }
 
 // PluginAuthBindingInput is the whole-row auth binding assignment.
@@ -554,6 +559,7 @@ func (h *PluginHandler) pluginMutationTarget(ctx context.Context, id int) error 
 // SetAdminPluginConfig validates and persists one global configuration
 // entry, then stops the running plugin so it rebinds on next use. Both
 // listeners call this seam. Errors: *plugins.ConfigValidationError,
+// *plugins.ConnectionTestError when the plugin refuses the entry,
 // plugins.ErrInstallationNotFound, ErrPluginBuiltinInstallation.
 func (h *PluginHandler) SetAdminPluginConfig(ctx context.Context, id int, in PluginConfigInput) error {
 	if h == nil || h.service == nil {
@@ -582,13 +588,13 @@ func (h *PluginHandler) TestAdminPluginConfig(ctx context.Context, id int, in Pl
 	if err := h.pluginMutationTarget(ctx, id); err != nil {
 		return PluginConnectionCheckResult{}, err
 	}
-	err := h.service.TestGlobalConfigWithClears(ctx, id, in.Key, in.Value, in.ClearSecrets)
+	options, err := h.service.TestGlobalConfigWithClears(ctx, id, in.Key, in.Value, in.ClearSecrets)
 	var connectionErr *plugins.ConnectionTestError
 	switch {
 	case err == nil:
-		return PluginConnectionCheckResult{Success: true, Message: "Connection successful."}, nil
+		return PluginConnectionCheckResult{Success: true, Message: "Connection successful.", Options: options}, nil
 	case errors.As(err, &connectionErr):
-		return PluginConnectionCheckResult{Success: false, Message: connectionErr.Error()}, nil
+		return PluginConnectionCheckResult{Success: false, Message: connectionErr.Error(), Options: connectionErr.Options, FieldErrors: connectionErr.Fields}, nil
 	default:
 		return PluginConnectionCheckResult{}, err
 	}

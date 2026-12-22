@@ -38808,10 +38808,58 @@
       "value": "\u202Ed\u202C"
     }
   ],
+  "web.admin.devices.column.account": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAccount\u202C"
+    }
+  ],
+  "web.admin.devices.column.device": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDevice\u202C"
+    }
+  ],
+  "web.admin.devices.column.devices": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDevices\u202C"
+    }
+  ],
+  "web.admin.devices.column.lastActive": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELast active\u202C"
+    }
+  ],
+  "web.admin.devices.column.overrides": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOverrides\u202C"
+    }
+  ],
+  "web.admin.devices.column.user": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUser\u202C"
+    }
+  ],
+  "web.admin.devices.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFind any device that has used this server and change its playback settings for each profile.\u202C"
+    }
+  ],
   "web.admin.devices.detail.anomalyBadge": [
     {
       "type": 0,
       "value": "\u200F\u202Eanomaly\u202C"
+    }
+  ],
+  "web.admin.devices.detail.back": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDevices\u202C"
     }
   ],
   "web.admin.devices.detail.emptyBody": [
@@ -38824,6 +38872,16 @@
     {
       "type": 0,
       "value": "\u200F\u202ESelect a device\u202C"
+    }
+  ],
+  "web.admin.devices.detail.lastActive": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELast active \u202C"
+    },
+    {
+      "type": 1,
+      "value": "time"
     }
   ],
   "web.admin.devices.detail.loadErrorBody": [
@@ -38868,6 +38926,12 @@
       "value": "\u200F\u202EOpen user\u202C"
     }
   ],
+  "web.admin.devices.detail.settingsTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDevice settings\u202C"
+    }
+  ],
   "web.admin.devices.detail.updated": [
     {
       "type": 0,
@@ -38908,6 +38972,66 @@
       "value": "\u200F\u202ENo devices match your filters\u202C"
     }
   ],
+  "web.admin.devices.filters.activityAny": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAny time\u202C"
+    }
+  ],
+  "web.admin.devices.filters.activityDay": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPast 24 hours\u202C"
+    }
+  ],
+  "web.admin.devices.filters.activityDays": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EPast \u202C"
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E day\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EPast \u202C"
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E days\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.filters.allKinds": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAll types\u202C"
+    }
+  ],
   "web.admin.devices.filters.anomalies": [
     {
       "type": 0,
@@ -38938,6 +39062,54 @@
       "value": "\u200F\u202EHeavy customizers\u202C"
     }
   ],
+  "web.admin.devices.filters.inactiveDays": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EOver \u202C"
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E day ago\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EOver \u202C"
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E days ago\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.filters.kindLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDevice type\u202C"
+    }
+  ],
   "web.admin.devices.filters.lastSeen": [
     {
       "type": 0,
@@ -38954,6 +39126,26 @@
     {
       "type": 0,
       "value": "\u200F\u202Enone\u202C"
+    }
+  ],
+  "web.admin.devices.filters.overridesAny": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAny\u202C"
+    }
+  ],
+  "web.admin.devices.filters.overridesAtLeast": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "\u202E or more\u202C"
     }
   ],
   "web.admin.devices.filters.platform": [
@@ -39114,6 +39306,48 @@
       "value": "\u200F\u202EJSON\u202C"
     }
   ],
+  "web.admin.devices.list.accounts": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E account\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E accounts\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.devices.list.clearAll": [
     {
       "type": 0,
@@ -39224,6 +39458,72 @@
             {
               "type": 0,
               "value": "\u202E devices\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.list.loadFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t load devices\u202C"
+    }
+  ],
+  "web.admin.devices.list.moreFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t load more devices\u202C"
+    }
+  ],
+  "web.admin.devices.list.moreUsersFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t load more users\u202C"
+    }
+  ],
+  "web.admin.devices.list.userDevicesFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t load this user’s devices\u202C"
+    }
+  ],
+  "web.admin.devices.list.users": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E user\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E users\u202C"
             }
           ]
         }
@@ -39398,6 +39698,70 @@
     {
       "type": 0,
       "value": "\u200F\u202EAnomaly: override pattern diverges from platform peers, or device is dormant\u202C"
+    }
+  ],
+  "web.admin.devices.row.moreProfiles": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": "\u202E + \u202C"
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "\u202E more\u202C"
+    }
+  ],
+  "web.admin.devices.row.overrides": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E override\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E overrides\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.devices.scope.allDevices": [
@@ -39626,6 +39990,24 @@
     {
       "type": 0,
       "value": "\u200F\u202EUnnamed device\u202C"
+    }
+  ],
+  "web.admin.devices.view.devices": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAll devices\u202C"
+    }
+  ],
+  "web.admin.devices.view.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EView\u202C"
+    }
+  ],
+  "web.admin.devices.view.users": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBy user\u202C"
     }
   ],
   "web.admin.diagnostics.banner.disabled": [
@@ -64257,6 +64639,38 @@
     {
       "type": 0,
       "value": "\u200F\u202EKeep saved secret\u202C"
+    }
+  ],
+  "web.admin.plugins.configForm.notSetUp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENot set up\u202C"
+    }
+  ],
+  "web.admin.plugins.configForm.remove": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERemove\u202C"
+    }
+  ],
+  "web.admin.plugins.configForm.removeDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe plugin stops using these settings until you enter them again.\u202C"
+    }
+  ],
+  "web.admin.plugins.configForm.removeTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERemove \u202C"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E?\u202C"
     }
   ],
   "web.admin.plugins.configForm.save": [

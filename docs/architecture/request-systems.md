@@ -84,6 +84,10 @@ A plugin can leave the label empty for a standard phase or action. Clients then 
 
 A title's `requestable` flag means Silo allows another request, not that any choice remains; only the plugin knows whether anything is left to ask for. When a title already has a request or is in the library, the client sends `create` with `preview` and offers another request only if the plugin returns a form.
 
+## Plugin settings
+
+The plugin declares its settings as `global_config_schema` entries. Silo renders them on **Settings > Requests** and on the plugin's page, loads live choices through the plugin's connection check, stores the secrets, and saves an entry only after the plugin checks it. A request plugin does not need its own page.
+
 ## Multiple servers
 
 Each Silo server runs its own copy of the plugin. Administrator settings are stored once in the database, and every server pushes updated settings to its local plugin copy when they change. Because `Describe` reports readiness, Silo re-describes the plugin after delivering new settings.

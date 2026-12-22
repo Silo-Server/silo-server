@@ -21,7 +21,14 @@ function refValue(ref: RequestSystemRef | null): string {
  * What runs media requests: Silo's built-in system or a plugin. A choice is
  * asked about and saved on its own, apart from the page's staged settings.
  */
-export function RequestSystemGroup({ system }: { system: AdminRequestSystem }) {
+export function RequestSystemGroup({
+  system,
+  settingsShown,
+}: {
+  system: AdminRequestSystem;
+  /** The page shows the plugin's settings itself, so no link to them is needed. */
+  settingsShown: boolean;
+}) {
   const t = useT();
   const update = useUpdateAdminRequestSystem();
   // undefined while nothing is asked; null asks about the built-in system.
@@ -118,11 +125,13 @@ export function RequestSystemGroup({ system }: { system: AdminRequestSystem }) {
                       name: nameOf(active),
                     })}
               </SettingFieldStatus>
-              <Button asChild variant="link" size="sm" className="h-auto p-0">
-                <Link to={`/admin/plugins/${encodeURIComponent(active.plugin_id)}`}>
-                  {t("web.admin.settings.requests.system.openSettings")}
-                </Link>
-              </Button>
+              {settingsShown ? null : (
+                <Button asChild variant="link" size="sm" className="h-auto p-0">
+                  <Link to={`/admin/plugins/${encodeURIComponent(active.plugin_id)}`}>
+                    {t("web.admin.settings.requests.system.openSettings")}
+                  </Link>
+                </Button>
+              )}
             </span>
           ) : undefined
         }

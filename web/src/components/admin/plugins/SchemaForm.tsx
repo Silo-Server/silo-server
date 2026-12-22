@@ -363,7 +363,7 @@ export function SchemaForm({
     const err = ownValue(mergedErrors, field.key);
     // A field that only appears because its show_when passed reads as nested
     // under whatever toggle gates it (e.g. the anime overrides under anime_enabled).
-    const nested = Boolean(field.show_when);
+    const nested = Boolean(field.show_when?.length);
     return (
       <div
         key={field.key}

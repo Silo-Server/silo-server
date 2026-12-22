@@ -46,8 +46,8 @@ github.com/ProtonMail/go-crypto v1.5.2 h1:cucYnvqcY7UOXVD//mSyjeaPY0SSN3v5cDkYPx
 github.com/ProtonMail/go-crypto v1.5.2/go.mod h1:/RaSu30DaKO4RY+XdV/ACcCcZkGr7AhUIduq5sjzzCo=
 github.com/SherClockHolmes/webpush-go v1.4.0 h1:ocnzNKWN23T9nvHi6IfyrQjkIc0oJWv1B1pULsf9i3s=
 github.com/SherClockHolmes/webpush-go v1.4.0/go.mod h1:XSq8pKX11vNV8MJEMwjrlTkxhAj1zKfxmyhdV7Pd6UA=
-github.com/Silo-Server/silo-plugin-sdk v0.41.1-0.20261222040130-0f1376410a1e h1:7kMxEFNWnZMD0pNxkDTHzR8/DjfYnRDK2ZSOzrwR8P4=
-github.com/Silo-Server/silo-plugin-sdk v0.41.1-0.20261222040130-0f1376410a1e/go.mod h1:mHdiRP2nojkpd8bIa4gK1uJ1WwyxMXmlqng5LL5Xhzw=
+github.com/Silo-Server/silo-plugin-sdk v0.41.1-0.20261222182904-bd20dd93bb9d h1:CphFpNiYdoId/gD0j3ulPDa3JQTWD2qLbVQ1GJzUm50=
+github.com/Silo-Server/silo-plugin-sdk v0.41.1-0.20261222182904-bd20dd93bb9d/go.mod h1:mHdiRP2nojkpd8bIa4gK1uJ1WwyxMXmlqng5LL5Xhzw=
 github.com/TwiN/go-color v1.4.1 h1:mqG0P/KBgHKVqmtL5ye7K0/Gr4l6hTksPgTgMk3mUzc=
 github.com/TwiN/go-color v1.4.1/go.mod h1:WcPf/jtiW95WBIsEeY1Lc/b8aaWoiqQpu5cf8WFxu+s=
 github.com/abadojack/whatlanggo v1.0.1 h1:19N6YogDnf71CTHm3Mp2qhYfkRdyvbgwWdd2EPxJRG4=

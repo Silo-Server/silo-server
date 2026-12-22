@@ -25,6 +25,7 @@ import { SaveBar } from "@/components/SaveBar";
 
 import { FieldGroup } from "./FieldGroup";
 import { RequestPermissionsGroup } from "./RequestPermissionsGroup";
+import { RequestPluginSettingsGroup } from "./RequestPluginSettingsGroup";
 import { RequestRoutingGroup } from "./RequestRouting";
 import { RequestServersGroup } from "./RequestServers";
 import { requestRouterInstallations } from "./requestServerModel";
@@ -100,7 +101,8 @@ function PageSkeleton() {
 /**
  * Settings → Requests: whether and how people request titles, the servers
  * requests go to, and the rules that pick a server for each title. While a
- * plugin runs requests, its permissions take the place of servers and rules.
+ * plugin runs requests, its settings and permissions take the place of servers
+ * and rules.
  */
 export default function RequestsSettings() {
   const t = useT();
@@ -136,6 +138,14 @@ function RequestsSettingsContent({ routing }: { routing: boolean }) {
     () => requestRouterInstallations(installationsQuery.data ?? []),
     [installationsQuery.data],
   );
+
+  const pluginInstallation = plugin
+    ? installationsQuery.data?.find(
+        (installation) =>
+          installation.plugin_id === plugin.plugin_id &&
+          installation.global_config_schema.length > 0,
+      )
+    : undefined;
 
   const general = useStagedDraft(settingsQuery.data, generalDraft, generalChanges);
   const [generalConflict, setGeneralConflict] = useState(false);
@@ -266,7 +276,13 @@ function RequestsSettingsContent({ routing }: { routing: boolean }) {
       <div className="flex-1 space-y-5">
         {/* Without a plugin to choose there is nothing to decide. */}
         {system.active || system.available.length > 0 ? (
-          <RequestSystemGroup system={system} />
+          <RequestSystemGroup system={system} settingsShown={pluginInstallation !== undefined} />
+        ) : null}
+        {pluginInstallation ? (
+          <RequestPluginSettingsGroup
+            key={pluginInstallation.id}
+            installation={pluginInstallation}
+          />
         ) : null}
         {/* Locked while the save bar is saving: a save adopts what the server
             returned, which would drop an edit made in the meantime. */}

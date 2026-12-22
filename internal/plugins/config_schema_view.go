@@ -9,12 +9,14 @@ import (
 // ConfigSchemaView is the transport-safe representation of a manifest config
 // schema used by non-admin setup surfaces.
 type ConfigSchemaView struct {
-	Key         string         `json:"key"`
-	Title       string         `json:"title"`
-	Description string         `json:"description"`
-	JSONSchema  string         `json:"json_schema"`
-	Required    bool           `json:"required"`
-	AdminForm   *AdminFormView `json:"admin_form,omitempty"`
+	Key               string         `json:"key"`
+	Title             string         `json:"title"`
+	Description       string         `json:"description"`
+	JSONSchema        string         `json:"json_schema"`
+	Required          bool           `json:"required"`
+	AdminForm         *AdminFormView `json:"admin_form,omitempty"`
+	CheckBeforeSave   bool           `json:"check_before_save,omitempty"`
+	DestinationFields []string       `json:"destination_fields,omitempty"`
 }
 
 type AdminFormView struct {
@@ -79,12 +81,14 @@ func ConfigSchemaViews(schemas []*pluginv1.ConfigSchema) []ConfigSchemaView {
 			continue
 		}
 		views = append(views, ConfigSchemaView{
-			Key:         schema.GetKey(),
-			Title:       schema.GetTitle(),
-			Description: schema.GetDescription(),
-			JSONSchema:  schema.GetJsonSchema(),
-			Required:    schema.GetRequired(),
-			AdminForm:   AdminFormViewFromProto(schema.GetAdminForm()),
+			Key:               schema.GetKey(),
+			Title:             schema.GetTitle(),
+			Description:       schema.GetDescription(),
+			JSONSchema:        schema.GetJsonSchema(),
+			Required:          schema.GetRequired(),
+			AdminForm:         AdminFormViewFromProto(schema.GetAdminForm()),
+			CheckBeforeSave:   schema.GetCheckBeforeSave(),
+			DestinationFields: schema.GetDestinationFields(),
 		})
 	}
 	return views

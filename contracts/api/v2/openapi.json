@@ -24751,8 +24751,19 @@
           "admin_form": {
             "$ref": "#/components/schemas/AdminPluginForm"
           },
+          "check_before_save": {
+            "description": "On a global configuration entry: saving runs the plugin's check first and stores nothing when it fails.",
+            "type": "boolean"
+          },
           "description": {
             "type": "string"
+          },
+          "destination_fields": {
+            "description": "On a global configuration entry: the fields that decide where its secrets are sent. A stored secret has to be entered again when one changes.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "json_schema": {
             "type": "string"
@@ -24836,8 +24847,25 @@
       "AdminPluginConnectionCheck": {
         "additionalProperties": false,
         "properties": {
+          "field_errors": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "What to change in the entry, by field key.",
+            "type": "object"
+          },
           "message": {
             "type": "string"
+          },
+          "options": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/AdminFormOption"
+              },
+              "type": "array"
+            },
+            "description": "The plugin's choices for the entry's dynamic_options fields, by field key. A failed check may carry them too.",
+            "type": "object"
           },
           "success": {
             "type": "boolean"
@@ -139869,7 +139897,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Replace one global configuration entry after validating it against the plugin manifest, then stop the running plugin so it rebinds. Omitted fields keep their stored values. A declared non-secret top-level field sent as null or a blank string is removed from the stored entry, so the plugin default applies; undeclared fields are kept. Blank secret fields keep stored secrets; only clear_secrets removes them. Repeating the same request converges on one stored entry.",
+        "summary": "Replace one global configuration entry after validating it against the plugin manifest, then stop the running plugin so it rebinds. Omitted fields keep their stored values. A declared non-secret top-level field sent as null or a blank string is removed from the stored entry, so the plugin default applies; undeclared fields are kept. Blank secret fields keep stored secrets; clear_secrets removes them, and so does changing one of the entry's destination_fields without sending the secret again. An entry with check_before_save is first checked by a temporary plugin instance, which contacts the plugin's provider; when the plugin refuses it, the result is 422 with an error for each field to change and nothing is stored. Repeating the same request converges on one stored entry.",
         "tags": [
           "admin-plugins"
         ],

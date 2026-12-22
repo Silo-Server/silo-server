@@ -4326,6 +4326,15 @@ not protect concurrent edits to public fields by two administrators, and the las
 The entry is administrator-only and the web client never replays a submission
 automatically.
 
+In an entry's schema, `destination_fields` names the settings that determine where its secrets are
+sent. The stored secret remains in use when testing or saving any other setting. Changing one of
+those fields drops the stored secret from the test and the saved entry, so the administrator must
+enter it again. An entry with `check_before_save` is checked before saving: the server starts a
+temporary plugin instance with the merged entry and runs the plugin's check. If the plugin rejects
+it, the response is 422 with an error at `body.value.<field>` for each field to change, and
+nothing is stored. The test returns the same `field_errors` and includes `options`: the plugin's
+choices for the entry's `dynamic_options` fields, which a failed check may also return.
+
 `POST /api/v2/admin/plugins/installations/{id}/config/test` probes one prospective entry:
 the server starts a temporary plugin instance with the merged configuration, runs the
 plugin's connection check under a 20 s timeout, and stops the instance. Nothing is stored.

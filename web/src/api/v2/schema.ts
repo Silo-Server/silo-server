@@ -4656,7 +4656,7 @@ export interface paths {
       cookie?: never;
     };
     get?: never;
-    /** Replace one global configuration entry after validating it against the plugin manifest, then stop the running plugin so it rebinds. Omitted fields keep their stored values. A declared non-secret top-level field sent as null or a blank string is removed from the stored entry, so the plugin default applies; undeclared fields are kept. Blank secret fields keep stored secrets; only clear_secrets removes them. Repeating the same request converges on one stored entry. */
+    /** Replace one global configuration entry after validating it against the plugin manifest, then stop the running plugin so it rebinds. Omitted fields keep their stored values. A declared non-secret top-level field sent as null or a blank string is removed from the stored entry, so the plugin default applies; undeclared fields are kept. Blank secret fields keep stored secrets; clear_secrets removes them, and so does changing one of the entry's destination_fields without sending the secret again. An entry with check_before_save is first checked by a temporary plugin instance, which contacts the plugin's provider; when the plugin refuses it, the result is 422 with an error for each field to change and nothing is stored. Repeating the same request converges on one stored entry. */
     put: operations["updateAdminPluginInstallationConfig"];
     post?: never;
     delete?: never;
@@ -27099,7 +27099,11 @@ export interface components {
     };
     AdminPluginConfigSchema: {
       admin_form?: components["schemas"]["AdminPluginForm"];
+      /** @description On a global configuration entry: saving runs the plugin's check first and stores nothing when it fails. */
+      check_before_save?: boolean;
       description: string;
+      /** @description On a global configuration entry: the fields that decide where its secrets are sent. A stored secret has to be entered again when one changes. */
+      destination_fields?: string[];
       json_schema: string;
       key: string;
       required: boolean;
@@ -27125,7 +27129,15 @@ export interface components {
       };
     };
     AdminPluginConnectionCheck: {
+      /** @description What to change in the entry, by field key. */
+      field_errors?: {
+        [key: string]: string;
+      };
       message: string;
+      /** @description The plugin's choices for the entry's dynamic_options fields, by field key. A failed check may carry them too. */
+      options?: {
+        [key: string]: components["schemas"]["AdminFormOption"][];
+      };
       success: boolean;
     };
     AdminPluginForm: {

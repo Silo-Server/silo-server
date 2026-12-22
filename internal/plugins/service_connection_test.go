@@ -808,7 +808,7 @@ func TestServiceTestGlobalConfigUsesMergedDraftAndStopsTemporaryInstance(t *test
 		t.Fatalf("audiobook-only metadata provider calls = %d, want 0", calls)
 	}
 
-	err = service.TestGlobalConfigWithClears(
+	_, err = service.TestGlobalConfigWithClears(
 		context.Background(),
 		42,
 		"connection",
