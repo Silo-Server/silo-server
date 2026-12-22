@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { hashKey, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { serverText, t } from "@/i18n";
 import {
@@ -48,8 +48,8 @@ type QueueEntry = { page: PageRef; profile: ProfileRequestContextSnapshot } & (
       /** The page as read when the draft was started, which the save compares it to. */
       baseline: SettingsSectionEntry[];
       changedIds: Set<string>;
-      /** Rows this save unlocks. Edits wait for it, so no later change merges into it. */
-      unlocked: Set<string>;
+      /** The row this save unlocks. Edits wait for it, so no later change merges into it. */
+      unlocked?: string;
     }
   | { kind: "reset" }
 );
@@ -72,7 +72,6 @@ interface SaveQueue {
 
 /** A server row changed since the queue was last idle, to tell whether that locked or unlocked it. */
 interface TouchedRow {
-  wasLocked: boolean;
   /** The row before the first of these changes. */
   before: SettingsSectionEntry;
   /** The hero it replaced, if any. */
@@ -108,6 +107,19 @@ function unlockedRow(row: SettingsSectionEntry): SettingsSectionEntry {
     hidden: false,
     locked: false,
   };
+}
+
+/**
+ * Reads the pages again after a save, but not what waits while updates are off:
+ * a save doesn't change the switch, the server compares every page for that
+ * answer, and turning updates on asks for it anew.
+ */
+function refreshRows(queryClient: QueryClient) {
+  const updates = hashKey(sectionKeys.profileUpdates());
+  return queryClient.invalidateQueries({
+    queryKey: sectionKeys.all,
+    predicate: ({ queryKey }) => hashKey(queryKey) !== updates,
+  });
 }
 
 const lockToastId = (rowId: string) => `row-lock:${rowId}`;
@@ -279,11 +291,13 @@ export function useProfileHomeRows(): ProfileHomeRows {
   const sendUpdates = useCallback(
     async ({ enabled, profile, done }: UpdatesChange) => {
       if (!isCapturedProfileAuthorityActive(profile)) return;
+      let landed = false;
       try {
         const saved = await saveProfileSectionUpdates(enabled, profile);
         if (!isCapturedProfileAuthorityActive(profile)) return;
         await queryClient.cancelQueries({ queryKey: sectionKeys.profileUpdates() });
         queryClient.setQueryData<ProfileSectionUpdates>(sectionKeys.profileUpdates(), saved);
+        landed = true;
         toast.success(done);
       } catch (error) {
         if (isCapturedProfileAuthorityActive(profile)) {
@@ -298,7 +312,9 @@ export function useProfileHomeRows(): ProfileHomeRows {
       // It covers Home and every library page. A failed one may still have landed.
       void invalidateHomeRowCatalogQueries(queryClient);
       void queryClient.invalidateQueries({ queryKey: ["home-row-peek"] });
-      await queryClient.invalidateQueries({ queryKey: sectionKeys.all });
+      await (landed
+        ? refreshRows(queryClient)
+        : queryClient.invalidateQueries({ queryKey: sectionKeys.all }));
     },
     [queryClient],
   );
@@ -327,7 +343,7 @@ export function useProfileHomeRows(): ProfileHomeRows {
     const updates = queryClient.getQueryData<ProfileSectionUpdates>(sectionKeys.profileUpdates());
     for (const [id, was] of changes) {
       const now = landed?.find((s) => s.id === id);
-      if (!now || Boolean(now.locked) === was.wasLocked) continue;
+      if (!now || Boolean(now.locked) === Boolean(was.before.locked)) continue;
       const row = serverText(now.title_key, now.title_args, now.title);
       if (!now.locked) {
         toast.success(
@@ -370,10 +386,12 @@ export function useProfileHomeRows(): ProfileHomeRows {
       q.next = null;
       // The cached overrides it builds on now belong to the other profile.
       if (!isCapturedProfileAuthorityActive(entry.profile)) continue;
+      let failed = false;
       try {
         await send(entry);
         if (entry.kind === "reset") toast.success(t("web.common.toast.homeRows.reset"));
       } catch (error) {
+        failed = true;
         if (entry.kind === "reset") {
           toast.error(t("web.common.toast.homeRows.resetFailed"));
         } else {
@@ -389,7 +407,9 @@ export function useProfileHomeRows(): ProfileHomeRows {
       }
       // A failed save may still have landed, so refetch after every attempt.
       if (entry.page.kind === "home") void invalidateHomeRowCatalogQueries(queryClient);
-      await queryClient.invalidateQueries({ queryKey: sectionKeys.all });
+      await (failed
+        ? queryClient.invalidateQueries({ queryKey: sectionKeys.all })
+        : refreshRows(queryClient));
       // A newer change by the same profile carries the user's latest state,
       // this save's edits included, so it names this save's rows too: the
       // overrides it builds on may not hold them yet if the save failed or
@@ -447,7 +467,7 @@ export function useProfileHomeRows(): ProfileHomeRows {
       if (before && !before.is_custom && next.sections.some((s) => s.id === changedId)) {
         const earlier = touched.current.get(before.id);
         touched.current.set(before.id, {
-          ...(earlier ?? { wasLocked: Boolean(before.locked), before }),
+          before: earlier?.before ?? before,
           replacedHero: earlier?.replacedHero ?? others[0],
           unlocked: unlocks === "unlock",
         });
@@ -463,7 +483,7 @@ export function useProfileHomeRows(): ProfileHomeRows {
           : [];
       const changedIds = new Set(queued);
       for (const id of idList(ids)) changedIds.add(id);
-      const unlocked = new Set(unlocks && changedId ? [changedId] : []);
+      const unlocked = unlocks && changedId;
       q.next = { kind: "save", page, profile, state: next, baseline, changedIds, unlocked };
       // A change on top of an unlock would be compared with the row as it was locked.
       if (unlocks) setEditsHeld(true);

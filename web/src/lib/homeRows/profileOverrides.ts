@@ -39,8 +39,8 @@ export interface SectionOverrideIds {
    * the page holds is sent.
    */
   listed?: ReadonlySet<string>;
-  /** Locked rows this save unlocks: each stores nothing but its place. */
-  unlocked?: ReadonlySet<string>;
+  /** The locked row this save unlocks: it stores nothing but its place. */
+  unlocked?: string;
 }
 
 type ServerRowFields = Pick<SectionOverride, "title" | "featured" | "item_limit" | "config">;
@@ -250,7 +250,7 @@ export function buildSectionOverrides(
       });
       continue;
     }
-    if (unlocked?.has(s.id)) {
+    if (unlocked === s.id) {
       // Leaving the override out would give up the row's place too.
       if (ordered) overrides.push({ section_id: s.id, id, position: listPosition });
       continue;

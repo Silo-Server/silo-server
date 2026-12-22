@@ -15,7 +15,7 @@ import {
   LIST_ORDERS,
   listOrderValue,
   MEDIA_TYPES,
-  NUMBER_DEFAULTS,
+  NUMBER_PARAMS,
   spotlightRotates,
 } from "./paramFields";
 import { stableJson } from "./stableJson";
@@ -43,18 +43,6 @@ const QUERY_KEYS = [
   "limit",
   "library_ids",
 ];
-
-const NUMBER_LABELS: Record<keyof typeof NUMBER_DEFAULTS, MessageKey> = {
-  lookback_days: "web.home.addRow.params.lookBack",
-  max_minutes: "web.home.addRow.params.maxMinutes",
-  milestone_years: "web.home.addRow.params.milestone",
-};
-
-const NUMBER_KEYS: Partial<Record<string, keyof typeof NUMBER_DEFAULTS>> = {
-  returning_shows: "lookback_days",
-  short_watches: "max_minutes",
-  anniversaries: "milestone_years",
-};
 
 /** The values of a config's keys, with ones that say nothing left out. */
 function valuesOf(config: Config, keep: (key: string) => boolean): string {
@@ -120,14 +108,14 @@ function optionLines(sectionType: string): OptionLine[] {
       },
     });
   }
-  const numberKey = NUMBER_KEYS[sectionType];
-  if (numberKey) {
+  const number = NUMBER_PARAMS[sectionType];
+  if (number) {
     lines.push({
-      label: t(NUMBER_LABELS[numberKey]),
-      keys: [numberKey],
+      label: t(number.label),
+      keys: [number.key],
       read: (config) => {
-        const value = config[numberKey];
-        return numberText(typeof value === "number" ? value : NUMBER_DEFAULTS[numberKey]);
+        const value = config[number.key];
+        return numberText(typeof value === "number" ? value : number.fallback);
       },
     });
   }
@@ -196,7 +184,8 @@ function configDifferences(
     return before !== after;
   };
 
-  for (const option of optionLines(row.sectionType)) {
+  const options = optionLines(row.sectionType);
+  for (const option of options) {
     const before = option.read(row.config);
     const shown = add(option.keys[0]!, option.label, before, option.read(server.config));
     const custom = before === t("web.home.rowLock.diff.custom");
@@ -217,6 +206,7 @@ function configDifferences(
   }
   for (const key of ["library_choice", ...OLDER_INCLUDE_KEYS]) seen.add(key);
 
+  const rest = (config: Config) => valuesOf(config, (key) => !seen.has(key));
   const sentence = (of: HomeRow) =>
     describeRow({ ...of, renamedFrom: undefined }, context)
       .map((part) =>
@@ -251,16 +241,14 @@ function configDifferences(
     )
       unexplained = true;
     for (const key of QUERY_KEYS) seen.add(key);
-  } else if (optionLines(row.sectionType).length === 0) {
-    const other = (config: Config) => valuesOf(config, (key) => !seen.has(key));
+  } else if (options.length === 0) {
     if (
-      other(row.config) !== other(server.config) &&
+      rest(row.config) !== rest(server.config) &&
       add("shows", t("web.home.rowLock.diff.shows"), sentence(row), sentence(server))
     )
       return lines;
   }
 
-  const rest = (config: Config) => valuesOf(config, (key) => !seen.has(key));
   if (unexplained || rest(row.config) !== rest(server.config)) {
     lines.push({
       key: "other",

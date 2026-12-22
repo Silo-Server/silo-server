@@ -73,8 +73,35 @@ export const CADENCES: ReadonlyArray<{ value: string; label: MessageKey }> = [
   { value: "monthly", label: "web.home.addRow.params.everyMonth" },
 ];
 
-/** What the server uses for a whole-number setting left empty. */
-export const NUMBER_DEFAULTS = { lookback_days: 30, max_minutes: 95, milestone_years: 5 } as const;
+export interface NumberParam {
+  key: string;
+  label: MessageKey;
+  hint: MessageKey;
+  /** What the server uses while the setting is empty. */
+  fallback: number;
+}
+
+/** The whole-number setting of the kinds that have one. */
+export const NUMBER_PARAMS: Partial<Record<string, NumberParam>> = {
+  returning_shows: {
+    key: "lookback_days",
+    label: "web.home.addRow.params.lookBack",
+    hint: "web.home.addRow.params.lookBackHint",
+    fallback: 30,
+  },
+  short_watches: {
+    key: "max_minutes",
+    label: "web.home.addRow.params.maxMinutes",
+    hint: "web.home.addRow.params.maxMinutesHint",
+    fallback: 95,
+  },
+  anniversaries: {
+    key: "milestone_years",
+    label: "web.home.addRow.params.milestone",
+    hint: "web.home.addRow.params.milestoneHint",
+    fallback: 5,
+  },
+};
 
 /**
  * A spotlight with a pinned subject and no auto_rotate is pinned, as the

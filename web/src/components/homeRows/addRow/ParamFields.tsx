@@ -16,10 +16,11 @@ import {
   CADENCES,
   LIST_ORDERS,
   MEDIA_TYPES,
-  NUMBER_DEFAULTS,
+  NUMBER_PARAMS,
   listOrderValue,
   spotlightRotates,
   hasParamFields,
+  type NumberParam,
 } from "@/lib/homeRows/paramFields";
 import { variantOf } from "@/lib/homeRows/variants";
 import { Segmented } from "@/components/collections/fields/Segmented";
@@ -147,18 +148,12 @@ function PersonalListFields({
 }
 
 /** One optional whole-number setting; clearing it lets the server default apply. */
-function NumberField({
-  config,
-  onChange,
-  paramKey,
-  label,
-  placeholder,
-  hint,
-}: FieldProps & { paramKey: string; label: string; placeholder: number; hint: string }) {
+function NumberField({ config, onChange, param }: FieldProps & { param: NumberParam }) {
+  const t = useT();
   const id = useId();
-  const raw = config[paramKey];
+  const raw = config[param.key];
   return (
-    <Field label={label} htmlFor={id} hint={hint}>
+    <Field label={t(param.label)} htmlFor={id} hint={t(param.hint)}>
       <Input
         id={id}
         type="number"
@@ -166,14 +161,14 @@ function NumberField({
         step={1}
         inputMode="numeric"
         className="w-32"
-        placeholder={String(placeholder)}
+        placeholder={String(param.fallback)}
         value={typeof raw === "number" && Number.isFinite(raw) ? String(raw) : ""}
         onChange={(event) => {
           const parsed = Number(event.target.value);
           // The server reads these as whole numbers; a fraction would fail to save.
           onChange({
             ...config,
-            [paramKey]:
+            [param.key]:
               event.target.value && Number.isInteger(parsed) && parsed > 0 ? parsed : undefined,
           });
         }}
@@ -293,7 +288,6 @@ export function ParamFields({
   /** The form has its own Libraries control, so these fields leave theirs out. */
   librariesElsewhere?: boolean;
 }) {
-  const t = useT();
   if (!hasParamFields(sectionType, slot, config, onLibraryPage)) return null;
   const props = { config, onChange };
   if (slot === "primary") {
@@ -307,6 +301,8 @@ export function ParamFields({
     if (sectionType === "trending_discover") return <TrendingShowField {...props} />;
     return librariesElsewhere ? null : <LibraryFilterField {...props} libraries={libraries} />;
   }
+  const number = NUMBER_PARAMS[sectionType];
+  if (number) return <NumberField {...props} param={number} />;
   switch (sectionType) {
     case "watchlist":
     case "favorites":
@@ -315,36 +311,6 @@ export function ParamFields({
           {...props}
           libraries={libraries}
           librariesElsewhere={librariesElsewhere}
-        />
-      );
-    case "returning_shows":
-      return (
-        <NumberField
-          {...props}
-          paramKey="lookback_days"
-          label={t("web.home.addRow.params.lookBack")}
-          placeholder={NUMBER_DEFAULTS.lookback_days}
-          hint={t("web.home.addRow.params.lookBackHint")}
-        />
-      );
-    case "short_watches":
-      return (
-        <NumberField
-          {...props}
-          paramKey="max_minutes"
-          label={t("web.home.addRow.params.maxMinutes")}
-          placeholder={NUMBER_DEFAULTS.max_minutes}
-          hint={t("web.home.addRow.params.maxMinutesHint")}
-        />
-      );
-    case "anniversaries":
-      return (
-        <NumberField
-          {...props}
-          paramKey="milestone_years"
-          label={t("web.home.addRow.params.milestone")}
-          placeholder={NUMBER_DEFAULTS.milestone_years}
-          hint={t("web.home.addRow.params.milestoneHint")}
         />
       );
     case "taste_match":

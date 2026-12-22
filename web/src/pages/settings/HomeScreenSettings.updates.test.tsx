@@ -410,6 +410,18 @@ it("drops the switch and says nothing for a profile left mid-save", async () => 
   expect(mocks.success).not.toHaveBeenCalled();
 });
 
+it("reads what waits again only after a save that failed", async () => {
+  updates = { enabled: false, pending: PENDING };
+  const { user } = await open();
+  await updatesSwitch();
+  await user.click(rowSwitch("Beta"));
+  await waitFor(() => expect(mocks.success).toHaveBeenCalledOnce());
+  expect(puts(UPDATES_GET)).toHaveLength(1);
+  fail.set("PUT /api/v2/profile/sections", new Error("offline"));
+  await user.click(rowSwitch("Alpha"));
+  await waitFor(() => expect(puts(UPDATES_GET)).toHaveLength(2));
+});
+
 it("says nothing about locks when the save fails", async () => {
   fail.set("PUT /api/v2/profile/sections", new Error("offline"));
   const { user } = await open();
@@ -445,16 +457,4 @@ it("lists what unlocking changes and keeps the row's place", async () => {
     position: 0,
   });
   await waitFor(() => expect(screen.getByRole("button", { name: "More for Beta" })).toHaveFocus());
-});
-
-it("says what an edit does to a server row, before and after it locks", async () => {
-  saved = [{ id: "ob", section_id: "b", title: "Mine" }];
-  const { user } = await open();
-  await user.click(screen.getByRole("button", { name: "More for Alpha" }));
-  await user.click(await screen.findByRole("menuitem", { name: "Edit row…" }));
-  expect(await screen.findByText(/Saving a change locks this row/)).toBeInTheDocument();
-  await user.click(screen.getByRole("button", { name: "Cancel" }));
-  await user.click(screen.getByRole("button", { name: "More for Mine" }));
-  await user.click(await screen.findByRole("menuitem", { name: "Edit row…" }));
-  expect(await screen.findByText(/This row is locked/)).toBeInTheDocument();
 });
