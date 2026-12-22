@@ -1,5 +1,6 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
+import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import authenticationRequired from "../../../contracts/api/v2/fixtures/authentication_required.json";
@@ -279,7 +280,11 @@ describe("AuthProvider profile at launch", () => {
     launch();
     await restored();
 
+    // Its action was offered to the account this tab is about to leave.
+    toast("Removed", { action: { label: "Undo", onClick: () => {} } });
+    expect(toast.getToasts()).toHaveLength(1);
     changeSessionInAnotherTab(null, "signed-out");
+    expect(toast.getToasts()).toHaveLength(0);
     await waitFor(() => expect(screen.getByTestId("auth")).toHaveTextContent("restored:none:none"));
     // The login page must not send this tab back through single sign-on.
     expect(wasSignedOut()).toBe(true);

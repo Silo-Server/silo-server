@@ -3,6 +3,7 @@ import { endSessionWithProvider } from "@/api/v2/providerLogout";
 import { clearSignedOut, markSignedOut, markSessionEnded } from "@/lib/externalSignIn";
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { toast } from "sonner";
 import {
   ApiClientError,
   bootstrapAccessToken,
@@ -441,6 +442,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       markSignedOut();
     }
     queryClient.clear();
+    // An open notice's Undo or Try again would run as the session followed here.
+    toast.dismiss();
     setProfile(null);
     setUser(null);
     setSessionRestoreUnavailable(false);

@@ -433,7 +433,12 @@ export function lastRefreshFailureWasProviderOutage(): boolean {
 
 async function attemptRefresh(): Promise<RefreshOutcome> {
   const rt = getRefreshToken();
-  if (!rt) return "rejected";
+  if (!rt) {
+    if (accessToken === null) return "rejected";
+    // Another tab removed the stored session, and this one's token is refused.
+    sessionReplacedListener?.();
+    return "superseded";
+  }
   // The refresh token is shared across tabs. One that another tab stored for
   // another account must not give this tab, which still shows the old
   // account, the new one's authority.
@@ -667,8 +672,9 @@ export async function fetchWithSession(
   if (
     res.status === 401 &&
     retryAuthentication &&
-    getRefreshToken() &&
-    (sentAuthContextVersion === null || sentAuthContextVersion === authContextVersion) &&
+    (sentAuthContextVersion === null
+      ? getRefreshToken()
+      : sentAuthContextVersion === authContextVersion) &&
     (snapshot !== undefined || !explicitAuthorization)
   ) {
     if (snapshot && !isProfileRequestContextCurrent(snapshot)) {

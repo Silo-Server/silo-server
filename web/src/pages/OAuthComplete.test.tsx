@@ -103,7 +103,9 @@ it("reports a failure after the code was redeemed as a failed sign-in", async ()
   mount();
   await landedOn("/login?error=oauth_failed&reason=login_failed");
   expect(completeLogin).not.toHaveBeenCalled();
-  expect(tokens.refresh).toHaveBeenLastCalledWith(null);
+  expect(tokens.access).toHaveBeenLastCalledWith(null);
+  // A stored session is one another tab signed in to meanwhile.
+  expect(tokens.refresh).not.toHaveBeenCalled();
 });
 
 it("sends a visit without a code back to the login page", async () => {

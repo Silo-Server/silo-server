@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useNavigate } from "react-router";
-import { setAccessToken, setRefreshToken } from "@/api/client";
+import { setAccessToken } from "@/api/client";
 import { userFromAccount } from "@/api/v2/account";
 import { v2, V2ProblemError } from "@/api/v2/request";
 import { useAuth } from "@/hooks/useAuth";
@@ -68,8 +68,8 @@ export default function OAuthComplete() {
         navigate(next, { replace: true });
       } catch (err) {
         if (!unmounted.current) {
+          // Nothing of this sign-in is stored yet: a stored session is another tab's.
           setAccessToken(null);
-          setRefreshToken(null);
           const refused = !redeemed && err instanceof V2ProblemError;
           navigate(loginFailureHref(refused ? "session_expired" : "login_failed"), {
             replace: true,

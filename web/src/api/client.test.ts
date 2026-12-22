@@ -564,6 +564,20 @@ describe("session rejection", () => {
       expect(replaced).not.toHaveBeenCalled();
     });
 
+    it("follows once its own token is refused and no session is stored", async () => {
+      setAccessToken(lauraAccess);
+      storeFromAnotherTab(null);
+      replaced.mockImplementation(() => setAccessToken(null));
+      const fetchMock = vi.fn<typeof fetch>(async () =>
+        refreshProblem(401, "authentication_required"),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+
+      await expect(v2("GET /api/v2/profiles")).rejects.toMatchObject({ status: 401 });
+      expect(replaced).toHaveBeenCalledTimes(1);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
     it("never refreshes or replays a request as the other account", async () => {
       setAccessToken(lauraAccess);
       storeFromAnotherTab(samRefresh);
