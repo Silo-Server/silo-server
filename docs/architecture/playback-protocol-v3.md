@@ -1435,11 +1435,14 @@ the window is open-ended and seeks go through the server. A browser can't seek
 in such a response at all: it drops `player_start_seconds` and plays from the
 keyframe. A client like that sends `seek_from_seconds`, where playback was, with
 a forward `seek_reanchor` (`seek_from_v1`). When the target's keyframe is not
-past that position, the stream starts at the first keyframe that is, looked for
-up to 16 seconds past the target, and `source_start_seconds` names it instead of
-the target, with `player_start_seconds` 0. The target's own keyframe stands when
-there is no such keyframe, or when none was found within 5 seconds or before a
-probe failed. The response ends
+past that position, the server looks for the first keyframe that is, up to 16
+seconds past the target. The stream then starts there, and
+`source_start_seconds` names it instead of the target, with
+`player_start_seconds` 0. If the look-ahead fails or runs past 5 seconds, the
+nearest later keyframe found so far is used, or the target's own when there is
+none, so a client follows the start the plan names. A seek in a watch-together
+room leaves the field out: a later start would put that member ahead of the
+room. The response ends
 cleanly only when FFmpeg read the source to its end. If reading the source fails
 partway, or FFmpeg fails, the server aborts the response instead (no final chunk
 on HTTP/1.1, a stream reset on HTTP/2). A client must treat an incomplete
