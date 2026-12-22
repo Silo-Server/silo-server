@@ -18863,7 +18863,7 @@
             ]
           },
           "countries": {
-            "description": "Country codes, ISO 3166-1 alpha-2 by convention (US); stored as sent; null clears",
+            "description": "Country codes, stored as ISO 3166-1 alpha-2 (usa saves as US) without blanks or repeats; a value that isn't a country code is stored in uppercase. An empty array clears them; null leaves them unchanged",
             "items": {
               "type": "string"
             },
