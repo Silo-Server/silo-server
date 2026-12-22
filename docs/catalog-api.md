@@ -292,7 +292,8 @@ it is full, so it does not rate the rest of the filmography, though a page
 whose titles are mostly above the ceiling keeps rating until it fills or the
 filmography ends; ratings are cached for every profile. A title whose rating
 cannot be fetched is hidden like an unrated one, rather than failing the list.
-When TMDB cannot be reached, because the credits call fails, every lookup in a
+When TMDB cannot be reached, because the credits call fails, a lookup matching
+the credits to library titles without a TMDB ID fails, every lookup in a
 round of ratings fails before the page holds a title, or a page ends with no
 title after a rating lookup failed, the list answers `503`
 `dependency_unavailable` with `Retry-After`, so a client shows a retry instead

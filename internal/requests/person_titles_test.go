@@ -24,6 +24,7 @@ type creditsTMDBClient struct {
 	gotPerson int
 	// byTVDB answers FindTMDBID: TVDB ID -> TMDB ID.
 	byTVDB    map[string]int
+	findErr   error
 	findCalls int
 	// certFails fails the rating lookup of these TMDB IDs; certAsked records
 	// every ID a rating was asked for.
@@ -49,7 +50,7 @@ func (f *creditsTMDBClient) GetCertification(ctx context.Context, mediaType stri
 
 func (f *creditsTMDBClient) FindTMDBID(_ context.Context, _ string, _ string, tvdbID string) (int, error) {
 	f.findCalls++
-	return f.byTVDB[tvdbID], nil
+	return f.byTVDB[tvdbID], f.findErr
 }
 
 func (f *creditsTMDBClient) PersonCredits(_ context.Context, personID int) ([]tmdb.PersonCredit, error) {
@@ -588,5 +589,39 @@ func TestPersonMissingTitlesMatchesOnlyThePageItReads(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("pages = %v, want %v", got, want)
+	}
+}
+
+// A library title known only by TVDB ID cannot be told from a missing one
+// while TMDB does not answer the lookup that links them, from either side: the
+// list reports the outage instead of offering a held title for request. A
+// credit TMDB no longer has is an answer, not an outage.
+func TestPersonMissingTitlesReportsFailedLibraryMatching(t *testing.T) {
+	down := errors.New("tmdb: server error 502")
+	gone := fmt.Errorf("external ids: %w", tmdb.ErrNotFound)
+	few := []catalog.TitleWithoutTMDBID{{ContentID: "s-held", TVDBID: "555"}}
+	many := append(slices.Clone(few), catalog.TitleWithoutTMDBID{ContentID: "s-2", TVDBID: "556"})
+	for _, tc := range []struct {
+		name                 string
+		gaps                 []catalog.TitleWithoutTMDBID
+		findErr, externalErr error
+		want                 error
+	}{
+		{"library titles' TMDB IDs", few, down, nil, ErrTMDBUnavailable},
+		{"credits' external IDs", many, nil, down, ErrTMDBUnavailable},
+		{"credit gone from TMDB", many, nil, gone, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := &creditsTMDBClient{credits: []tmdb.PersonCredit{personCredit(20, "series", "Series", "Lead")}, findErr: tc.findErr}
+			client.externalIDsErr = tc.externalErr
+			store := newFakeStore()
+			store.settings.RequestsEnabled = true
+			service := newPersonTitlesService(store, client, nil)
+			service.presence = &CatalogPresence{items: tvdbOnlyCatalog{gaps: tc.gaps}}
+			titles, err := listMissing(service, parentViewer, 1, "")
+			if !errors.Is(err, tc.want) || (tc.want == nil && len(titles) != 1) {
+				t.Fatalf("titles = %+v, err = %v; want err %v", personTitleRows(titles), err, tc.want)
+			}
+		})
 	}
 }

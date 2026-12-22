@@ -4315,9 +4315,10 @@ func findTMDBIDs(ctx context.Context, client *tmdb.Client, itemType string, titl
 	g.SetLimit(tmdbExternalIDLookups)
 	for i, title := range titles {
 		g.Go(func() error {
-			id, err := client.FindTMDBID(gctx, itemType, title.IMDbID, title.TVDBID)
-			ids[i] = id
-			return err
+			if id, err := client.FindTMDBID(gctx, itemType, title.IMDbID, title.TVDBID); err == nil {
+				ids[i] = id
+			}
+			return gctx.Err()
 		})
 	}
 	if err := g.Wait(); err != nil {

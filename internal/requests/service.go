@@ -2021,17 +2021,17 @@ func createPresenceCandidate(input CreateRequestInput) PresenceCandidate {
 	return candidate
 }
 
-func (s *Service) hydratePresenceCandidate(ctx context.Context, mediaType MediaType, candidate PresenceCandidate) PresenceCandidate {
+func (s *Service) hydratePresenceCandidate(ctx context.Context, mediaType MediaType, candidate PresenceCandidate) (PresenceCandidate, error) {
 	if candidate.TMDBID <= 0 {
-		return candidate
+		return candidate, nil
 	}
 	client, ok := s.tmdb.(TMDBExternalIDClient)
 	if !ok {
-		return candidate
+		return candidate, nil
 	}
 	externalIDs, err := client.GetExternalIDs(ctx, tmdbMediaType(mediaType), candidate.TMDBID)
 	if err != nil || externalIDs == nil {
-		return candidate
+		return candidate, err
 	}
 	if candidate.IMDbID == "" {
 		candidate.IMDbID = strings.TrimSpace(externalIDs.IMDbID)
@@ -2040,9 +2040,11 @@ func (s *Service) hydratePresenceCandidate(ctx context.Context, mediaType MediaT
 		tvdbID := externalIDs.TVDBID
 		candidate.TVDBID = &tvdbID
 	}
-	return candidate
+	return candidate, nil
 }
 
+// hydratePresenceCandidates fills the candidates' IMDb and TVDB IDs from
+// TMDB. One whose lookup fails keeps the IDs it had.
 func (s *Service) hydratePresenceCandidates(ctx context.Context, mediaType MediaType, candidates []PresenceCandidate) []PresenceCandidate {
 	if len(candidates) == 0 || tmdbOnlyPresence(ctx) {
 		return candidates
@@ -2057,7 +2059,7 @@ func (s *Service) hydratePresenceCandidates(ctx context.Context, mediaType Media
 			if ctx.Err() != nil {
 				return hydrated
 			}
-			hydrated[i] = s.hydratePresenceCandidate(ctx, mediaType, hydrated[i])
+			hydrated[i], _ = s.hydratePresenceCandidate(ctx, mediaType, hydrated[i])
 		}
 		return hydrated
 	}
@@ -2073,7 +2075,7 @@ func (s *Service) hydratePresenceCandidates(ctx context.Context, mediaType Media
 			if err := groupCtx.Err(); err != nil {
 				return err
 			}
-			hydrated[i] = s.hydratePresenceCandidate(groupCtx, mediaType, hydrated[i])
+			hydrated[i], _ = s.hydratePresenceCandidate(groupCtx, mediaType, hydrated[i])
 			return nil
 		})
 	}

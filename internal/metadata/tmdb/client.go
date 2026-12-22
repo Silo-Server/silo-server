@@ -1,6 +1,7 @@
 package tmdb
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -1973,19 +1974,24 @@ func (c *Client) FindByExternalID(ctx context.Context, source, externalID string
 // FindTMDBID returns the TMDB ID of the movie or series (mediaType "movie" or
 // "series") known by imdbID or tvdbID, trying the ID that identifies
 // mediaType best first: TVDB for a series, IMDb for a movie. It answers 0 when
-// TMDB knows neither or the lookups fail; only cancellation is an error.
+// TMDB knows neither, and an error when a lookup failed and no other matched.
 // Lookups are cached as FindByExternalIDCached's are.
 func (c *Client) FindTMDBID(ctx context.Context, mediaType, imdbID, tvdbID string) (int, error) {
 	lookups := [][2]string{{ExternalSourceIMDb, imdbID}, {ExternalSourceTVDB, tvdbID}}
 	if mediaType == "series" {
 		lookups[0], lookups[1] = lookups[1], lookups[0]
 	}
+	var failed error
 	for _, lookup := range lookups {
-		if lookup[1] == "" {
+		if strings.TrimSpace(lookup[1]) == "" {
 			continue
 		}
 		results, err := c.FindByExternalIDCached(ctx, lookup[0], lookup[1])
 		if err != nil {
+			// A 404 is TMDB not knowing the ID, not a failure to answer.
+			if !errors.Is(err, ErrNotFound) {
+				failed = err
+			}
 			continue
 		}
 		for _, result := range results {
@@ -1994,7 +2000,7 @@ func (c *Client) FindTMDBID(ctx context.Context, mediaType, imdbID, tvdbID strin
 			}
 		}
 	}
-	return 0, ctx.Err()
+	return 0, cmp.Or(ctx.Err(), failed)
 }
 
 // FindByExternalIDCached is FindByExternalID for lookups that recur, such as

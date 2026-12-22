@@ -6,11 +6,13 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/metadata/tmdb"
 )
 
@@ -81,5 +83,35 @@ func TestTMDBEnrichExternalIDsStopsWhenCancelled(t *testing.T) {
 	}
 	if err := adapter.EnrichExternalIDs(ctx, entries); !errors.Is(err, context.Canceled) {
 		t.Fatalf("EnrichExternalIDs error = %v, want context.Canceled", err)
+	}
+}
+
+// A collection sync goes on when TMDB fails to answer for one catalog title:
+// that title stays unmatched and the others still get their TMDB IDs. The
+// person page's list reads the same lookup as an outage.
+func TestTMDBFindTMDBIDsSkipsATitleWhoseLookupFails(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/find/555":
+			_, _ = w.Write([]byte(`{"tv_results":[{"id":20,"name":"Held"}]}`))
+		case "/find/404":
+			http.NotFound(w, r)
+		default:
+			w.WriteHeader(http.StatusForbidden)
+		}
+	}))
+	defer server.Close()
+	client := tmdb.NewClient("test-key", 1000)
+	client.SetBaseURL(server.URL)
+
+	ids, err := (&tmdbListAdapter{client: client}).FindTMDBIDs(t.Context(), "series",
+		[]catalog.TitleWithoutTMDBID{{TVDBID: "403"}, {TVDBID: "555"}})
+	if err != nil || !slices.Equal(ids, []int{0, 20}) {
+		t.Fatalf("FindTMDBIDs = %v, %v; want [0 20]", ids, err)
+	}
+	for tvdbID, wantErr := range map[string]bool{"403": true, "404": false} {
+		if id, err := client.FindTMDBID(t.Context(), "series", "", tvdbID); id != 0 || (err != nil) != wantErr {
+			t.Fatalf("FindTMDBID(%s) = %d, %v; want an error: %v", tvdbID, id, err, wantErr)
+		}
 	}
 }

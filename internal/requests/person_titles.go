@@ -155,10 +155,7 @@ func (s *Service) PersonMissingTitles(ctx context.Context, viewer Viewer, query 
 		return PersonTitlesPage{Titles: []PersonTitle{}}, nil
 	}
 	if err != nil {
-		if ctx.Err() == nil {
-			err = fmt.Errorf("%w: %w", ErrTMDBUnavailable, err)
-		}
-		return PersonTitlesPage{}, err
+		return PersonTitlesPage{}, tmdbLookupError(ctx, err)
 	}
 	var unread []tmdb.MediaResult
 	roles := make(map[titleRef][]string, len(credits))
@@ -363,7 +360,8 @@ func ratedWithin(ctx context.Context, client TMDBCertificationClient, result Med
 // smaller, as catalog.MatchTMDBEntries does: when the library has few such
 // titles it asks TMDB for their TMDB IDs, otherwise it asks TMDB for the
 // unmatched results' IMDb and TVDB IDs. A library where every title has a
-// TMDB ID costs one query and no TMDB call.
+// TMDB ID costs one query and no TMDB call. A lookup TMDB fails to answer
+// fails the read: a title it might have matched must not list as missing.
 func (s *Service) heldWithoutTMDBID(ctx context.Context, results []MediaResult) (map[titleRef]bool, error) {
 	gaps, ok := s.presence.(presenceGaps)
 	if !ok {
@@ -422,7 +420,7 @@ func (s *Service) matchLibraryGaps(ctx context.Context, gaps presenceGaps, finde
 		})
 	}
 	if err := group.Wait(); err != nil {
-		return nil, err
+		return nil, tmdbLookupError(ctx, err)
 	}
 	candidates := make([]PresenceCandidate, 0, len(titles))
 	for i, title := range titles {
@@ -451,16 +449,40 @@ func (s *Service) matchLibraryGaps(ctx context.Context, gaps presenceGaps, finde
 // but has another TMDB ID: the TMDB ID already decided that title. It writes
 // no TMDB ID back to the catalog: this is a read.
 func (s *Service) matchByOtherIDs(ctx context.Context, gaps presenceGaps, mediaType MediaType, tmdbIDs []int) ([]int, error) {
-	candidates := make([]PresenceCandidate, 0, len(tmdbIDs))
-	for _, id := range tmdbIDs {
-		candidates = append(candidates, PresenceCandidate{TMDBID: id})
+	candidates := make([]PresenceCandidate, len(tmdbIDs))
+	group, groupCtx := errgroup.WithContext(ctx)
+	group.SetLimit(externalIDHydrationConcurrency)
+	for i, id := range tmdbIDs {
+		group.Go(func() error {
+			if err := groupCtx.Err(); err != nil {
+				return err
+			}
+			candidate, err := s.hydratePresenceCandidate(groupCtx, mediaType, PresenceCandidate{TMDBID: id})
+			candidates[i] = candidate
+			if errors.Is(err, tmdb.ErrNotFound) {
+				// TMDB no longer has the title, so it has no other IDs.
+				return nil
+			}
+			return err
+		})
 	}
-	ctx = withoutPresenceBackfill(withFullPresence(ctx))
-	matches, err := gaps.LookupWithoutTMDBID(ctx, mediaType, s.hydratePresenceCandidates(ctx, mediaType, candidates))
+	if err := group.Wait(); err != nil {
+		return nil, tmdbLookupError(ctx, err)
+	}
+	matches, err := gaps.LookupWithoutTMDBID(withoutPresenceBackfill(ctx), mediaType, candidates)
 	if err != nil {
 		return nil, err
 	}
 	return availableIDs(matches), nil
+}
+
+// tmdbLookupError reports a failed TMDB lookup as TMDB being unavailable,
+// unless the viewer has gone.
+func tmdbLookupError(ctx context.Context, err error) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return fmt.Errorf("%w: %w", ErrTMDBUnavailable, err)
 }
 
 func availableIDs(matches map[int]PresenceMatch) []int {
