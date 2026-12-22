@@ -24,7 +24,7 @@ import { planNextHomeSectionBatch } from "./homeSectionQueue";
 import { buildHomeSectionViewModel, type HomeSectionSlot } from "./homeSectionState";
 import { collectCachedHomeSections } from "./homeSectionCache";
 import { useDedupedSections } from "./sectionDedupe";
-import { useSectionRefreshSignal } from "./homeSurfaceRefresh";
+import { useHoldCatalogRefreshWhile, useSectionRefreshSignal } from "./homeSurfaceRefresh";
 import { useUICustomization } from "@/hooks/useUICustomization";
 import {
   carouselCardWidthClasses,
@@ -272,6 +272,7 @@ export default function Home() {
         });
     });
   }, [completedIds, inFlightIds, layout, queryClient]);
+  useHoldCatalogRefreshWhile(isLoading || layout.some(({ id }) => !completedIds.has(id)));
 
   // Background widgets in the shell wait for this (see startupPriority).
   const hasFirstContent =
