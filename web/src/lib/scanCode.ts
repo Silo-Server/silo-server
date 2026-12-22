@@ -177,6 +177,12 @@ export function scanCode(code: string, serverAddress: string): ScanCode {
 /** Text bytes a QR code holds in byte mode at level L, by version (1 to 12). */
 const BYTE_CAPACITY_L = [17, 32, 53, 78, 106, 134, 154, 192, 230, 271, 321, 367];
 
+/**
+ * The longest text the page draws as a QR code: version 12 at level L. Past
+ * it the modules would be too small for a phone camera (scanCodeLayout).
+ */
+export const MAX_QR_TEXT_BYTES = BYTE_CAPACITY_L[BYTE_CAPACITY_L.length - 1]!;
+
 /** The smallest a drawn QR code is, and the least width of one module, in CSS pixels. */
 export const MIN_QR_PIXELS = 176;
 export const MIN_MODULE_PIXELS = 3.5;

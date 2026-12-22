@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import vectors from "@/lib/setupLink.vectors.json";
@@ -71,4 +71,26 @@ it("says to tap again after a tap replaced a nearly expired code", async () => {
   expect(screen.getByRole("link", { name: "Continue in the Silo App" }).getAttribute("href")).toBe(
     renewedLink,
   );
+});
+
+// A renewal that fails leaves the old code, which mustn't claim the next tap
+// opens Silo.
+it("doesn't say to tap again when the renewal fails", async () => {
+  state.createSessionAppCode
+    .mockReset()
+    .mockResolvedValueOnce(setupCode("6f1c2b9e-3d4a-4f5b-8c7d-9e0f1a2b3c4d", first.link, 60))
+    .mockRejectedValueOnce(new Error("network"));
+  render(
+    <MemoryRouter>
+      <QueryClientProvider client={new QueryClient()}>
+        <OpenInSiloSection />
+      </QueryClientProvider>
+    </MemoryRouter>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Show a setup code" }));
+  const stale = await screen.findByRole("link", { name: "Continue in the Silo App" });
+  fireEvent.click(stale);
+  await waitFor(() => expect(state.createSessionAppCode).toHaveBeenCalledTimes(2));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(screen.queryByText("Tap again to open Silo")).toBeNull();
 });

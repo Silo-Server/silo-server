@@ -9,7 +9,7 @@ import { SetupLinkCode } from "@/components/appKeys/SetupLinkCode";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { isHandheldDevice } from "@/lib/handheld";
 import { parseSetupLink } from "@/lib/setupLink";
-import { scanCode as scanCodeFor, scanCodeLayout } from "@/lib/scanCode";
+import { MAX_QR_TEXT_BYTES, scanCode as scanCodeFor, scanCodeLayout } from "@/lib/scanCode";
 import { useT } from "@/i18n";
 
 type StepProps<Code extends AppCode> = {
@@ -98,9 +98,15 @@ function SessionCode({
   // anything else (an administrator's code, links turned off, an older
   // server) is the scan code to type or scan in the app.
   const link = setup ? appCode.setup?.universal_link : undefined;
-  const setupLink = link && parseSetupLink(link) ? link : undefined;
-  const [deadline] = useState(() => expiresAt ?? Date.now() + appCode.expires_in * 1000);
   const [handheld] = useState(isHandheldDevice);
+  // On a computer the QR code holds the link; one too long to draw (a very
+  // long server address) gives way to the address and the code to type. A
+  // phone or tablet draws no QR code: its button opens any link.
+  const setupLink =
+    link && parseSetupLink(link) && (handheld || link.length <= MAX_QR_TEXT_BYTES)
+      ? link
+      : undefined;
+  const [deadline] = useState(() => expiresAt ?? Date.now() + appCode.expires_in * 1000);
   const title = !setup
     ? "web.settings.openInSilo.codeTitle"
     : setupLink && handheld

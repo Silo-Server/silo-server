@@ -1413,7 +1413,9 @@ understands every setup code, session and approval it meets:
   the router's wiring). Everything else works: signing in with a setup code,
   its preview, the panel's status and undo, the limited session, a TV it
   approves tied to it on collection, and ending it with what it let in.
-- **The next release turns issuing on** (the PR that adds setup links). Every
+- **The next release turns issuing on** (the PR that adds setup links, which
+  must not ship in the same release as the first; `setupCodeIssuance` in
+  `internal/api/router.go`, held by `TestSetupCodesIssuedDB`). Every
   server of a rolling upgrade to it already handles setup codes fully, so a
   code it makes works on a server of the first release too, and a TV approved
   on one is collected tied on the other. Rolling the program back to the first
