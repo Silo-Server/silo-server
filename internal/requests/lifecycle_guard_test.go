@@ -881,13 +881,16 @@ func TestDeleteUnwantedTargetsDatabase(t *testing.T) {
 	}
 	deleted := make(chan error, 1)
 	go func() { deleted <- repo.DeleteUnwantedTargets(ctx, "settling", []Quality{Quality1080p}) }()
+	// Wait until the delete is blocked by settle itself: tests sharing the
+	// Postgres server can have lock waits of their own.
+	settlePID := settle.Conn().PgConn().PID()
 	for blocked := false; !blocked; {
 		select {
 		case err := <-deleted:
 			t.Fatalf("delete finished while the request was being settled (err = %v); want it to wait for the request lock", err)
 		default:
 		}
-		if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_locks WHERE NOT granted)`).Scan(&blocked); err != nil {
+		if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))`, settlePID).Scan(&blocked); err != nil {
 			t.Fatal(err)
 		}
 		runtime.Gosched()
