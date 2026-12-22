@@ -362,6 +362,35 @@ func TestResolveEffectiveTranscodeHWAccel(t *testing.T) {
 	}
 }
 
+func TestReconstructSkipsUnusedHardwareProbes(t *testing.T) {
+	env := setupHWAccelTest(t)
+	env.addRenderDevice(t, "renderD128", "0x8086")
+	for _, tc := range []struct{ source, target string }{{"h264", "copy"}, {"mpeg4", "h264"}} {
+		ffmpeg := writeFakeFFmpeg(t, successfulQSVProbe())
+		pipeline := NewAutoTranscodePipeline(t.Context(), TranscodeOpts{
+			FFmpegPath: ffmpeg.path, HWAccel: HWAccelAuto,
+			SourceVideoCodec: tc.source, TargetCodecVideo: tc.target,
+		})
+		session, err := StartReconstructTranscode(t.Context(), pipeline, TranscodeStartup{
+			LegacyRetry: TranscodeStartupRetryAccelChange,
+			Start: func(ctx context.Context, opts TranscodeOpts) (*TranscodeSession, error) {
+				return fakeStartupSession(t, normalizeTranscodeOptsContext(ctx, opts), t.TempDir(), true, false), nil
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := session.Opts().HWAccel; got != HWAccelNone {
+			t.Errorf("%s to %s selected %q, want no hardware", tc.source, tc.target, got)
+		}
+		if log, err := os.ReadFile(ffmpeg.logPath); err == nil {
+			t.Errorf("%s to %s ran hardware probes:\n%s", tc.source, tc.target, log)
+		} else if !errors.Is(err, os.ErrNotExist) {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestNormalizeTranscodeOptsVideoToolboxHonorsCallerDeadline(t *testing.T) {
 	setupHWAccelTest(t)
 	ffmpeg := writeFakeFFmpeg(t, fakeFFmpegProbe{hang: true})

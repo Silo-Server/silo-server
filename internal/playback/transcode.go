@@ -452,6 +452,8 @@ type TranscodeSession struct {
 	// playlist through a temp file and rename on every write, so a manifest that
 	// is still this same file was not written by the current process.
 	inheritedManifest os.FileInfo
+	// firstPlaylist can wake a fresh remux wait. The files still decide readiness.
+	firstPlaylist <-chan struct{}
 	// hwWorkloadDevice is the device this session's GPU workload is counted
 	// against, or empty when it holds none. Each replacement ffmpeg process
 	// reacquires this same device rather than re-running selection, so a restart
@@ -808,6 +810,9 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 	s.stdinPipe = stdinPipe
 	s.generationStartedAt = startedAt
 	s.inheritedManifest = inheritedManifest
+	if opts.FastStart && copyGroups == nil && !opts.AudioOnly && strings.EqualFold(opts.TargetCodecVideo, "copy") {
+		s.firstPlaylist = watchFirstPlaylist(opts.OutputDir)
+	}
 	s.startSubtitleSpanLocked(opts)
 	s.saveSubtitleSpans()
 	s.logFFmpegEvent(ctx, "ffmpeg process started", "")
@@ -833,7 +838,7 @@ func (s *TranscodeSession) monitorFFmpeg(ctx context.Context, cmd *exec.Cmd, don
 			defer close(assemblyFinished)
 			// A run that stops assembling would copy on for nothing, so stop
 			// FFmpeg. s.cancel is this run's until done closes.
-			assemblyErr = groups.watch(processExited, func() {
+			assemblyErr = groups.watch(ctx, run.InputPath, processExited, func() {
 				s.mu.Lock()
 				cancel := s.cancel
 				s.mu.Unlock()
@@ -844,10 +849,17 @@ func (s *TranscodeSession) monitorFFmpeg(ctx context.Context, cmd *exec.Cmd, don
 		}()
 	}
 	waitErr := cmd.Wait()
-	if s.copyGroups != nil && ctx.Err() != nil {
-		// Stopped to replace or close the session, not finished: nothing
-		// waits for the groups it copied ahead.
-		s.copyGroups.stopRun()
+	if groups := s.copyGroups; groups != nil {
+		// A short read can exit zero. A later seek that cancels this
+		// run must not make its incomplete last segment reusable.
+		if waitErr == nil && groups.processFailed.Load() {
+			waitErr = errors.New("keyframe playlist: FFmpeg stopped on a demux error")
+		} else if waitErr != nil && (ctx.Err() == nil || cmd.ProcessState == nil || cmd.ProcessState.Exited()) {
+			// A seek can cancel the monitor after the process has
+			// exited. Preserve its error even if the pipe closed
+			// before the last diagnostic reached the reader.
+			groups.processFailed.Store(true)
+		}
 	}
 	// The child no longer owns the device once Wait returns. Release before
 	// flushing/logging so slow diagnostics cannot make the allocator count a
@@ -864,6 +876,14 @@ func (s *TranscodeSession) monitorFFmpeg(ctx context.Context, cmd *exec.Cmd, don
 			// waiters get the transcode error rather than wait on.
 			waitErr = fmt.Errorf("keyframe playlist: %w", assemblyErr)
 		}
+	}
+	if groups := s.copyGroups; groups != nil {
+		if waitErr == nil && ctx.Err() == nil {
+			if err := groups.checkEnd(); err != nil {
+				waitErr = fmt.Errorf("keyframe playlist: %w", err)
+			}
+		}
+		groups.finishRun()
 	}
 	processmetrics.Record(processmetrics.Transcode, cmd.ProcessState, waitErr, ctx.Err())
 	demuxError := s.flushStderr(ctx)
@@ -1450,19 +1470,16 @@ func resolveEffectiveTranscodeHWAccel(opts TranscodeOpts) string {
 }
 
 func resolveEffectiveTranscodeHWAccelContext(ctx context.Context, opts TranscodeOpts) string {
+	if opts.HWAccel == "" {
+		return ""
+	}
+	if skipsVideoHardware(opts) {
+		return HWAccelNone
+	}
 	// The device goes with the backend: resolution probes it, so a host whose
 	// first render node belongs to another vendor is not verified on hardware
 	// the transcode will never open.
 	hwAccel := ResolveHWAccelWithFFmpegContext(ctx, opts.HWAccel, opts.FFmpegPath, opts.HWDevice)
-	if hwAccel == "" {
-		return ""
-	}
-	if strings.EqualFold(opts.TargetCodecVideo, "copy") {
-		return HWAccelNone
-	}
-	if IsMPEG4Part2VideoCodec(opts.SourceVideoCodec) {
-		return HWAccelNone
-	}
 	if hwAccel == transcodeHWVideoToolbox {
 		// A frozen HEVC tone-map recipe retains its GPU graph; the target
 		// validation after allocation can encode its converted frames on CPU.
@@ -4395,7 +4412,13 @@ func (s *TranscodeSession) WaitForGenerationManifestContext(ctx context.Context,
 
 func (s *TranscodeSession) waitForManifest(ctx context.Context, timeout time.Duration, currentGeneration bool) ([]byte, error) {
 	deadline := time.After(timeout)
-	for {
+	ready := s.firstPlaylist
+	if s.copyGroups != nil {
+		ready = s.copyGroups.firstSegmentReady()
+	}
+	copyOnly := s.copyGroups == nil && s.IsCopyVideo()
+	var nextPoll <-chan time.Time
+	for poll := 0; ; {
 		manifest, err := s.getManifest(currentGeneration)
 		if err == nil {
 			return manifest, nil
@@ -4404,12 +4427,26 @@ func (s *TranscodeSession) waitForManifest(ctx context.Context, timeout time.Dur
 			return nil, err
 		}
 
+		// An ordinary remux can publish between early checks. Split only
+		// the second and third intervals, then resume the regular cadence.
+		// A wakeup must not postpone a check if the media is still missing.
+		if nextPoll == nil {
+			delay := outputPollInterval
+			if copyOnly && poll >= 1 && poll <= 4 {
+				delay /= 2
+			}
+			nextPoll = time.After(delay)
+			poll++
+		}
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		case <-deadline:
 			return nil, s.manifestTimeoutError(timeout)
-		case <-time.After(outputPollInterval):
+		case <-ready:
+			ready = nil
+		case <-nextPoll:
+			nextPoll = nil
 		}
 	}
 }
@@ -4448,6 +4485,9 @@ func (s *TranscodeSession) buildPlaybackManifest(segPrefix, rawQuery string) ([]
 func (s *TranscodeSession) buildVideoPlaylist(segPrefix, rawQuery string) ([]byte, error) {
 	opts := s.Opts()
 	if s.copyPlan != nil {
+		if s.copyGroups != nil && s.copyGroups.refused() {
+			return nil, ErrTranscodeFailed
+		}
 		return s.copyPlan.manifest(opts, segPrefix, rawQuery), nil
 	}
 	if strings.EqualFold(opts.TargetCodecVideo, "copy") ||
@@ -6011,23 +6051,23 @@ func (s *TranscodeSession) restart(
 	if compositeOnCPU {
 		opts.gpuCompositeFailed = true
 	}
-	// A tone-map recipe is valid only for the frozen source revision. Recheck it
-	// while the current process is still serving so replacement bytes can never
-	// displace a valid generation or inherit its cached preflight verdict. The
-	// recheck is bounded by a restart-specific budget shorter than the caller's
-	// segment wait and detached from request cancellation so a client disconnect
-	// cannot abort a restart mid-flight.
+	// Validate before stopping a working generation. A planned remux
+	// can retain segments from that generation across seeks, so it must
+	// never fill a gap with bytes from a replacement file.
 	validationCtx, cancelValidation := context.WithTimeout(context.WithoutCancel(ctx), restartToneMapValidationTimeout)
-	if err := validateToneMapSource(validationCtx, opts); err != nil {
-		cancelValidation()
+	if s.copyPlan != nil {
+		flight.err = s.copyPlan.checkSource(validationCtx, opts.InputPath)
+	} else if err := validateToneMapSource(validationCtx, opts); err != nil {
 		flight.err = fmt.Errorf("validate tone-map source before restart: %w", err)
+	}
+	cancelValidation()
+	if flight.err != nil {
 		s.mu.Lock()
 		s.restarting = nil
 		s.mu.Unlock()
 		close(flight.done)
 		return flight.err
 	}
-	cancelValidation()
 	previousThrottleSeconds := s.StopThrottler()
 	if s.copyGroups != nil && done != nil {
 		// Let the run being replaced set the session's timeline first.
@@ -6876,7 +6916,6 @@ type ffmpegStderrWriter struct {
 }
 
 func (w *ffmpegStderrWriter) line(line string) {
-	w.demuxError = w.demuxError || strings.Contains(line, ffmpegDemuxErrorLine)
 	w.session.logFFmpegLine(w.ctx, line)
 }
 
@@ -6884,7 +6923,16 @@ func (w *ffmpegStderrWriter) Write(p []byte) (int, error) {
 	if len(p) == 0 {
 		return 0, nil
 	}
+	// The sink can block while the copy assembler serves a playlist.
+	// Check the new bytes first, including a marker split across writes.
+	start := max(0, len(w.partial)-len(ffmpegDemuxErrorLine)+1)
 	w.partial = append(w.partial, p...)
+	if !w.demuxError && bytes.Contains(w.partial[start:], []byte(ffmpegDemuxErrorLine)) {
+		w.demuxError = true
+		if w.session != nil && w.session.copyGroups != nil {
+			w.session.copyGroups.processFailed.Store(true)
+		}
+	}
 	for {
 		idx := bytes.IndexByte(w.partial, '\n')
 		if idx < 0 {
