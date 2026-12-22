@@ -1,7 +1,7 @@
 import { buildLibraryCollectionCatalogHref } from "./catalogSearchParams";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSectionTitle } from "@/lib/sectionTitle";
-import { useQueryClient } from "@tanstack/react-query";
+import { isCancelledError, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { LayoutDashboard } from "lucide-react";
 import type { HomeSectionItemsResponse, ResolvedSection } from "@/api/types";
@@ -159,8 +159,8 @@ export default function LibraryRecommended({
             return next;
           });
         })
-        .catch(() => {
-          if (loadGenerationRef.current !== generation) return;
+        .catch((error: unknown) => {
+          if (loadGenerationRef.current !== generation || isCancelledError(error)) return;
 
           setFailedIds((prev) => {
             const next = new Set(prev);
