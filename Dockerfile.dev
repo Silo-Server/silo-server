@@ -8,9 +8,10 @@ FROM node:24-slim AS jellyfin_web_node
 
 # Stage 1: Build frontend
 FROM node:24-slim AS frontend
-RUN corepack enable && corepack prepare pnpm@10.32.1 --activate
+RUN corepack enable && corepack prepare pnpm@10.34.10 --activate
 WORKDIR /app/web
 COPY web/package.json web/pnpm-lock.yaml ./
+COPY web/patches/ ./patches/
 COPY web/vendor/foliate-js ./vendor/foliate-js
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
     pnpm install --frozen-lockfile
@@ -22,13 +23,15 @@ COPY contracts/api/v2/fixtures/ /app/contracts/api/v2/fixtures/
 COPY docs/design/schemas/ /app/docs/design/schemas/
 RUN pnpm run build
 
-# Stage 2: Prepare Go build workspace
-FROM golang:1.27 AS build-base
+# Match the runtime distribution and keep the native build cached across Go changes.
+FROM golang:1.27-trixie AS libvips
+RUN --mount=type=bind,source=scripts/build-libvips.sh,target=/tmp/build-libvips.sh sh /tmp/build-libvips.sh
+
+FROM libvips AS build-base
 ENV CGO_ENABLED=1
 ENV GOPROXY=https://proxy.golang.org,direct
 ENV GOPRIVATE=github.com/Silo-Server/*
 ENV GONOSUMDB=github.com/Silo-Server/*
-RUN apt-get update && apt-get install -y --no-install-recommends libvips-dev && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY go.mod go.sum ./
 # Apply the local SDK replacement before downloading modules. Copy its module
@@ -65,25 +68,32 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
 # Stage 4: Runtime
 FROM debian:trixie-slim
 ARG TARGETARCH
-ARG INTEL_GMMLIB_VERSION=22.10.0
-ARG INTEL_IGC_VERSION=2.34.4
-ARG INTEL_IGC_BUILD=21428
-ARG INTEL_NEO_VERSION=26.18.38308.1
+# Debian trixie's Intel media driver cannot encode H.264, HEVC or AV1 on Panther
+# Lake. These newer Debian builds install on trixie. The build fetches them from
+# deb.debian.org while Debian still carries them, then from snapshot.debian.org,
+# which keeps them after Debian moves on. Debian updates do not reach pinned
+# packages, so bump these by hand.
+ARG DEBIAN_SNAPSHOT=20261021T083704Z
+ARG INTEL_LIBVA_VERSION=2.24.1-2
+ARG INTEL_GMMLIB_VERSION=22.10.2+ds1-1
+ARG INTEL_MEDIA_DRIVER_VERSION=26.3.5+ds1-1
+ARG INTEL_VPL_GPU_VERSION=26.3.3-1
+ARG INTEL_IGC_VERSION=2.43.9
+ARG INTEL_IGC_BUILD=23453
+ARG INTEL_NEO_VERSION=26.44.40734.8
 # Intel's current OpenCL runtime only drives Gen12 and newer graphics. Gen8 to
 # Gen11 (UHD 630, Jasper Lake and similar) need the legacy1 runtime and its
 # IGC 1.x compiler, which install alongside the current ones.
 ARG INTEL_IGC_LEGACY_VERSION=1.0.17537.24
 ARG INTEL_NEO_LEGACY_VERSION=24.35.30872.36
-ARG SILO_FFMPEG_VERSION=8.1.3-silo6
-ARG SILO_FFMPEG_SHA256_AMD64=d53bd4509e40645ec18675d5f7eeed8400848e82ebcb9d10e9fdee6d20303d83
-ARG SILO_FFMPEG_SHA256_ARM64=e7f73e4cff7d20f23e18bbb55bf52786fcac82a1637ff8d7b885a32dcd05f746
+ARG SILO_FFMPEG_VERSION=8.1.3-silo8
+ARG SILO_FFMPEG_SHA256_AMD64=94006c913565b6f87836387e0344d86fafdd1eac85d9cf74a84d057ff0121ea1
+ARG SILO_FFMPEG_SHA256_ARM64=bb49450970dbd0fb478d955cf240e0c568033694ee16c1cb502b4bc1e1f60149
 # SHA-256 of the PGDG signing key file (primary key B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8).
 # The key comes from the same host as the packages, so pin it here.
 ARG PGDG_KEY_SHA256=0144068502a1eddd2a0280ede10ef607d1ec592ce819940991203941564e8e76
-# See Dockerfile: the PostgreSQL client is for backups, and Debian non-free
-# supplies intel-media-va-driver-non-free on amd64 for Intel VAAPI/QSV HuC.
-RUN sed -i 's/^Components: main$/Components: main non-free/' /etc/apt/sources.list.d/debian.sources && \
-    apt-get update && \
+# See Dockerfile: the PostgreSQL client is for backups.
+RUN apt-get update && \
     apt-get install -y --no-install-recommends ca-certificates curl && \
     install -d /etc/apt/keyrings && \
     curl -fsSL --retry 5 --retry-all-errors -o /etc/apt/keyrings/pgdg.asc https://apt.postgresql.org/pub/repos/apt/ACCC4CF8.asc && \
@@ -92,16 +102,18 @@ RUN sed -i 's/^Components: main$/Components: main non-free/' /etc/apt/sources.li
       > /etc/apt/sources.list.d/pgdg.list && \
     apt-get update && \
     apt-get install -y --no-install-recommends \
-      git libvips42 fonts-noto-core fonts-noto-cjk postgresql-client-18 \
+      git fonts-noto-core fonts-noto-cjk postgresql-client-18 \
+      libcgif0 libexif12 libexpat1 libglib2.0-0t64 libheif1 libhwy1t64 \
+      libimagequant0 libjpeg62-turbo liblcms2-2 libpng16-16t64 librsvg2-2 libtiff6 libwebpdemux2 \
       libass9 libbluray2 libchromaprint1 libdav1d7 libdrm2 \
       libfontconfig1 libfreetype6 libfribidi0 libgmp10 \
       libgnutls30t64 libharfbuzz0b libmp3lame0 libopenmpt0t64 \
       libopus0 libshaderc1 libsvtav1enc2 libtheora0 libva2 libva-drm2 \
       libvorbis0a libvorbisenc2 libvpx9 libvulkan1 libwebp7 libwebpmux3 \
       libx264-164 libx265-215 libxml2 libzimg2 libzvbi0t64 \
-      ocl-icd-libopencl1 mesa-va-drivers && \
+      ocl-icd-libopencl1 mesa-va-drivers mesa-vulkan-drivers && \
     if [ "${TARGETARCH}" = "amd64" ]; then \
-      apt-get install -y --no-install-recommends libvpl2 libmfx-gen1.2 intel-media-va-driver-non-free; \
+      apt-get install -y --no-install-recommends libvpl2; \
     fi && \
     case "${TARGETARCH}" in \
       amd64) SILO_FFMPEG_SHA256="${SILO_FFMPEG_SHA256_AMD64}" ;; \
@@ -123,19 +135,50 @@ RUN sed -i 's/^Components: main$/Components: main non-free/' /etc/apt/sources.li
     ! ldd /opt/silo-ffmpeg/bin/ffmpeg | grep -q "not found" && \
     ! ldd /opt/silo-ffmpeg/bin/ffprobe | grep -q "not found" && \
     rm -rf /var/lib/apt/lists/*
+# Keep the development image's Intel media driver identical to the release image.
+ARG INTEL_MEDIA_CHECKSUMS=scripts/intel-media.sha256
+COPY ${INTEL_MEDIA_CHECKSUMS} /tmp/intel-media.sha256
+RUN if [ "${TARGETARCH}" = "amd64" ]; then \
+      media_dir="$(mktemp -d)" && \
+      cd "${media_dir}" && \
+      fetch_deb() { \
+        curl -fsSLO --retry 3 --connect-timeout 20 --speed-limit 1024 --speed-time 60 "https://deb.debian.org/debian/pool/$1" || \
+        curl -fsSLO --retry 8 --retry-all-errors --retry-max-time 600 --connect-timeout 20 --speed-limit 1024 --speed-time 60 "https://snapshot.debian.org/archive/debian/${DEBIAN_SNAPSHOT}/pool/$1"; \
+      } && \
+      fetch_deb "main/libv/libva/libva2_${INTEL_LIBVA_VERSION}_amd64.deb" && \
+      fetch_deb "main/libv/libva/libva-drm2_${INTEL_LIBVA_VERSION}_amd64.deb" && \
+      fetch_deb "main/i/intel-gmmlib/libigdgmm12_${INTEL_GMMLIB_VERSION}_amd64.deb" && \
+      fetch_deb "main/o/onevpl-intel-gpu/libmfx-gen1.2_${INTEL_VPL_GPU_VERSION}_amd64.deb" && \
+      fetch_deb "non-free/i/intel-media-driver-non-free/intel-media-va-driver-non-free_${INTEL_MEDIA_DRIVER_VERSION}_amd64.deb" && \
+      sha256sum -- *.deb > downloaded.sha256 && \
+      LC_ALL=C sort /tmp/intel-media.sha256 > expected.sha256 && \
+      LC_ALL=C sort downloaded.sha256 | diff -u expected.sha256 - && \
+      apt-get update && \
+      apt-get install -y --no-install-recommends ./*.deb && \
+      cd / && \
+      rm -rf "${media_dir}" /var/lib/apt/lists/*; \
+    fi
 # Keep the development image's tone-map runtime identical to the release image.
+# Supply the matching manifest when overriding any OpenCL or compiler version above.
+# Intel's compiler packages install to /usr/local/lib without running ldconfig,
+# and the OpenCL runtime aborts when it cannot find them.
+ARG INTEL_OPENCL_CHECKSUMS=scripts/intel-opencl.sha256
+COPY ${INTEL_OPENCL_CHECKSUMS} /tmp/intel-opencl.sha256
 RUN if [ "${TARGETARCH}" = "amd64" ]; then \
       runtime_dir="$(mktemp -d)" && \
       cd "${runtime_dir}" && \
-      curl -fsSLO --retry 5 --retry-all-errors "https://github.com/intel/compute-runtime/releases/download/${INTEL_NEO_VERSION}/libigdgmm12_${INTEL_GMMLIB_VERSION}_amd64.deb" && \
       curl -fsSLO --retry 5 --retry-all-errors "https://github.com/intel/intel-graphics-compiler/releases/download/v${INTEL_IGC_VERSION}/intel-igc-core-2_${INTEL_IGC_VERSION}+${INTEL_IGC_BUILD}_amd64.deb" && \
       curl -fsSLO --retry 5 --retry-all-errors "https://github.com/intel/intel-graphics-compiler/releases/download/v${INTEL_IGC_VERSION}/intel-igc-opencl-2_${INTEL_IGC_VERSION}+${INTEL_IGC_BUILD}_amd64.deb" && \
       curl -fsSLO --retry 5 --retry-all-errors "https://github.com/intel/compute-runtime/releases/download/${INTEL_NEO_VERSION}/intel-opencl-icd_${INTEL_NEO_VERSION}-0_amd64.deb" && \
       curl -fsSLO --retry 5 --retry-all-errors "https://github.com/intel/intel-graphics-compiler/releases/download/igc-${INTEL_IGC_LEGACY_VERSION}/intel-igc-core_${INTEL_IGC_LEGACY_VERSION}_amd64.deb" && \
       curl -fsSLO --retry 5 --retry-all-errors "https://github.com/intel/intel-graphics-compiler/releases/download/igc-${INTEL_IGC_LEGACY_VERSION}/intel-igc-opencl_${INTEL_IGC_LEGACY_VERSION}_amd64.deb" && \
       curl -fsSLO --retry 5 --retry-all-errors "https://github.com/intel/compute-runtime/releases/download/${INTEL_NEO_LEGACY_VERSION}/intel-opencl-icd-legacy1_${INTEL_NEO_LEGACY_VERSION}_amd64.deb" && \
+      sha256sum -- *.deb > downloaded.sha256 && \
+      LC_ALL=C sort /tmp/intel-opencl.sha256 > expected.sha256 && \
+      LC_ALL=C sort downloaded.sha256 | diff -u expected.sha256 - && \
       apt-get update && \
       apt-get install -y --no-install-recommends ./*.deb && \
+      ldconfig && \
       cd / && \
       rm -rf "${runtime_dir}" /var/lib/apt/lists/*; \
     fi
@@ -144,6 +187,10 @@ COPY --from=jellyfin_web_node /usr/local/bin/node /usr/local/bin/node
 COPY --from=jellyfin_web_node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
 RUN ln -sf ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && \
     ln -sf ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
+COPY --from=libvips /usr/local/lib/libvips.so.42.* /usr/local/lib/
+COPY --from=libvips /usr/local/share/doc/libvips/ /usr/local/share/doc/libvips/
+RUN ldconfig && ldd /usr/local/lib/libvips.so.42 > /tmp/vips-deps && \
+    ! grep -q 'not found' /tmp/vips-deps && rm /tmp/vips-deps
 COPY --from=build /silo /usr/local/bin/silo
 EXPOSE 8080 8096 13378
 # See Dockerfile: the start period covers the default migration budget.

@@ -16,6 +16,10 @@ type TriggerRepository interface {
 	SetTriggers(ctx context.Context, taskKey string, triggers []TriggerConfig) error
 }
 
+type defaultRegistrationStore interface {
+	RecordDefaultFirstSeen(context.Context, string, time.Duration) (time.Time, error)
+}
+
 // Schedule is the persisted configuration, independent of live worker state.
 // Revision zero means the task has never had a persisted schedule.
 type Schedule struct {
@@ -34,4 +38,63 @@ func (*ScheduleConflict) Error() string { return "task schedule changed" }
 type GuardedTriggerRepository interface {
 	GetSchedule(context.Context, string) (Schedule, error)
 	ReplaceSchedule(context.Context, string, int64, []TriggerConfig) (Schedule, error)
+}
+
+// A task's first interval counts from its schedule edit or, for unsaved
+// defaults, from first registration. Neither moves on restart.
+func (m *TaskManager) firstRunBase(ctx context.Context, w *taskWorker, unsaved bool, configs []TriggerConfig) (*ExecutionResult, error) {
+	key := w.task.Key()
+	var base time.Time
+	var err error
+	if unsaved {
+		base, err = m.recordRegistration(ctx, w)
+	} else if repo, ok := m.triggerRepo.(GuardedTriggerRepository); ok {
+		var schedule Schedule
+		schedule, err = repo.GetSchedule(ctx, key)
+		base = schedule.SavedAt
+	}
+	if err != nil {
+		if unsaved && hasInterval(configs) {
+			return nil, err
+		}
+		m.logger.WarnContext(ctx, "failed to determine first interval start", "task", key, "error", err)
+		return nil, nil
+	}
+	if base.IsZero() {
+		return nil, nil
+	}
+	return &ExecutionResult{TaskKey: key, CompletedAt: base}, nil
+}
+
+// Caller holds scheduleMu. Subtract the time spent waiting for a retry
+// from the database clock so replica clock differences don't move the base.
+func (m *TaskManager) recordRegistration(ctx context.Context, w *taskWorker) (time.Time, error) {
+	repo, ok := m.triggerRepo.(defaultRegistrationStore)
+	if !ok {
+		return time.Time{}, nil
+	}
+	if w.pendingRegistration.IsZero() {
+		w.pendingRegistration = time.Now()
+	}
+	seen, err := repo.RecordDefaultFirstSeen(ctx, w.task.Key(), time.Since(w.pendingRegistration))
+	if err == nil {
+		w.pendingRegistration = time.Time{}
+	}
+	return seen, err
+}
+
+// Read a plugin interval and its timestamp from the same revision. A second
+// read can fail or see a later edit after the triggers have already loaded.
+func (m *TaskManager) scheduleForReload(ctx context.Context, w *taskWorker) (Schedule, bool, error) {
+	repo, ok := m.triggerRepo.(GuardedTriggerRepository)
+	if !ok || !followsDefaultTriggers(w.task) || isManualOnly(w.task) {
+		configs, unsaved, err := m.savedSchedule(ctx, w)
+		return Schedule{Triggers: configs}, unsaved, err
+	}
+	schedule, err := repo.GetSchedule(ctx, w.task.Key())
+	if err != nil || schedule.Revision != 0 {
+		return schedule, false, err
+	}
+	schedule.Triggers = w.task.DefaultTriggers()
+	return schedule, true, nil
 }

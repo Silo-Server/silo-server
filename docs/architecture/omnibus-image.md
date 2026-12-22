@@ -7,10 +7,9 @@ optional Redis and Meilisearch, in one container supervised by
 installs that want one container instead of the Compose stack: a main server
 with its own PostgreSQL, and proxy and transcode nodes that use it (see
 [Nodes](#nodes)). Its source is `omnibus/`; `docker-compose.yml` runs a
-main server, a transcode node when `.env` sets `MODE`, `SILO_CORE_URL` and
-`SILO_NODE_KEY`, or a proxy node when it sets `MODE`, `DATABASE_URL`,
-`REDIS_URL`, and `SILO_NODE_URL` (or `NODE_URL`). Hardware transcoding and node access are commented
-out in it.
+main server, or a proxy or transcode node when `.env` sets `MODE`,
+`SILO_CORE_URL` and `SILO_NODE_KEY`. Hardware transcoding and node access are
+commented out in it.
 `docker-compose.advanced.yml` is the earlier multi-container file, kept for
 installs that stay on that layout; it runs the same image, whose bundled
 services stay off because `DATABASE_URL` and `REDIS_URL` name its own.
@@ -89,8 +88,7 @@ order:
    the init has chosen its services. With the bundled
    PostgreSQL it defaults `POSTGRES_TUNE` to `auto` with a 25% memory budget;
    a deployment's own database keeps Silo's default, tuning off. A proxy or
-   transcode `MODE` turns them all off; a proxy `MODE` also requires both
-   URLs, directly or as `_FILE` variants.
+   transcode `MODE` turns them all off and requires neither URL.
 4. `init-postgres` creates the cluster on first start and writes the image's
    settings and `pg_hba.conf` on every start; `svc-postgres` runs it;
    `init-postgres-db` creates the `silo` database and rebuilds
@@ -121,6 +119,39 @@ same `/config` refuses to start PostgreSQL. Bundled Redis keeps an append-only
 file (`appendfsync everysec`), forced on the command line even with a
 `redis.conf`: a snapshot alone can restore a playback session older than its
 revocation. A host crash can still lose about a second of writes.
+
+After a power loss, Redis can reject an incremental file padded with zeros,
+as [@enrico1203 reported in #6494](https://github.com/Silo-Server/silo-server/issues/6494).
+With the default configuration, `svc-redis` runs the offline checker as
+`redis` on a copy of the last incremental segment. It accepts a repair
+only if the removed bytes are zeros, optionally preceded by one command or
+transaction that stops early, and the full manifest passes validation. Redis
+never applies an unfinished transaction. Any other file goes to Redis
+unchanged, because an earlier error could otherwise discard later revocations.
+If Redis refuses it too, recovery is manual. Removing only the zeros is not
+enough: after a cut inside a queued command, Redis would append new writes to
+the open transaction, then drop them at the next start.
+
+After s6 starts the readiness monitor, the daemon locks `/config/.redis.lock`
+for recovery and the lifetime of Redis, including with a custom configuration.
+The monitor never inherits the lock. The foreground server holds the private
+lock on its unused standard input so an internal Redis restart preserves it.
+
+With default settings the helper clears stale staging files and syncs the
+repaired copy. It keeps one backup in `appendonlydir/.before-repair`, using
+a hard link where supported and a copy otherwise. It syncs the directory
+with the backup and an empty `.aof-repair-pending` directory before renaming
+the replacement. If the pre-rename sync fails, the helper removes only a
+marker it created and leaves the live file for Redis to handle. After the
+rename, the launcher runs the helper again as `redis` to sync the directory
+and remove the marker. A failed post-rename sync blocks startup until the
+next successful confirmation.
+A retained backup alone never blocks a later start.
+
+Older images ignore the lock and pending marker. Stop the previous writer
+and let the repairing image confirm the rename before rolling back or
+switching to a custom configuration on the same data. Custom `redis.conf`
+deployments manage their own recovery and skip the default layout entirely.
 
 ## Starting without root
 
@@ -295,52 +326,40 @@ The same image runs a proxy or transcode node. With either `MODE`,
 `ENABLE_MEILISEARCH`, and `ENABLE_NODE_ACCESS` with a warning. `/config` holds
 the node's own state.
 
-With `MODE=transcode`, Silo branches before it loads the bootstrap: the node
-needs only `SILO_CORE_URL`, the main server's URL, and `SILO_NODE_KEY`, the key
-an administrator issued it or the main server's `SILO_TRANSCODE_NODES` declares
-for it ([declared nodes](transcode-nodes.md#declared-nodes)), and Silo refuses
-to start without a well-formed
-key. It opens no database or Redis and holds no `SECRET_KEY`: it reads its
-configuration from the main server and ignores `DATABASE_URL`, `REDIS_URL`,
-`SECRET_KEY`, `NODE_URL` and `NODE_NAME` with one warning, so a `.env` copied
-from the main server keeps working. `init-config` requires nothing of it.
-[Transcode nodes](transcode-nodes.md) describes what the node takes from the
-main server and what it needs from the network.
+With `MODE=transcode` or `MODE=proxy`, Silo branches before it loads the
+bootstrap: the node needs only `SILO_CORE_URL`, the main server's URL, and
+`SILO_NODE_KEY`, the key an administrator issued it (or, for a transcode
+node, the one the main server's `SILO_TRANSCODE_NODES` declares for it;
+[declared nodes](transcode-nodes.md#declared-nodes)), and Silo refuses to
+start without a well-formed key. It opens no database or Redis and holds no
+`SECRET_KEY`: it reads its configuration from the main server and ignores
+`DATABASE_URL`, `REDIS_URL`, `SECRET_KEY`, `NODE_URL` and `NODE_NAME` with one
+warning, so a `.env` copied from the main server keeps working. `init-config`
+requires nothing of it. [Transcode nodes](transcode-nodes.md) and
+[proxy nodes](proxy-nodes.md#running-a-proxy) describe what each takes from
+the main server and what it needs from the network.
 
-With `MODE=proxy`, `init-config` requires `DATABASE_URL` and `REDIS_URL`. Silo
-already keeps migrations and `POSTGRES_TUNE` to the primary modes
-(`integrated`, `api`), so a proxy never changes the shared database's schema or
-settings. Silo itself refuses to start a proxy without `SILO_NODE_URL` (or
-`NODE_URL`), its identity. With `SILO_NODE_REGISTER=true`, a proxy that
-matches no row on the main server registers itself at that URL; an
-administrator can instead register it at another URL, which the main server checks its health at and which can differ
-from `SILO_NODE_URL` (see
-[Proxy origins by access path](../admin-api.md#proxy-origins-by-access-path)).
-
-A main server shares its bundled services with proxies when `.env` sets
-`ENABLE_NODE_ACCESS=true` and the two commented port lines in
-`docker-compose.yml` are uncommented to publish 5432 and 6379 on
-`NODE_ACCESS_HOST`:
+A main server can share its bundled PostgreSQL and Redis with a Silo server
+on another host that reads them when `.env` sets `ENABLE_NODE_ACCESS=true`
+and the two commented port lines in `docker-compose.yml` are uncommented to
+publish 5432 and 6379 on `NODE_ACCESS_HOST`. Proxy and transcode nodes need
+neither port:
 
 - PostgreSQL also listens on every interface (`conf.d/01-node-access.conf`),
   and `pg_hba.conf` gains `host silo silo all scram-sha-256`.
   `init-postgres-db` sets the `silo` role's password to `POSTGRES_PASSWORD` on
   every start, passing it to `psql` through the environment.
-- Redis starts even without `ENABLE_REDIS`, since proxies need the Redis the
-  main server uses. It binds every interface and requires `REDIS_PASSWORD`, which
-  `init-config` writes to a file only the `redis` account and root read; the
-  readiness check signs in from it. The password is limited to characters that
-  need no escaping in a URL, because Silo's own `REDIS_URL` carries it.
+- Redis starts even without `ENABLE_REDIS`. It binds every interface and
+  requires `REDIS_PASSWORD`, which `init-config` writes to a file only the
+  `redis` account and root read; the readiness check signs in from it. The
+  password is limited to characters that need no escaping in a URL, because
+  Silo's own `REDIS_URL` carries it.
 - Silo on the main server still uses the socket and loopback.
 
 Turning node access off removes the listener and the network rule, clears the
-role's password, and puts Redis back on loopback. Proxies sign in as `silo`,
-the cluster's superuser, as they did with the multi-container stack, and
-neither connection is encrypted, so the ports belong on a trusted network only.
-Reusing `POSTGRES_PASSWORD` means a main server moved from that stack keeps the
-`DATABASE_URL` its proxies already have, as long as that stack ran with the
-default `POSTGRES_USER=silo`; proxies that sign in as another user are refused
-until their `DATABASE_URL` names `silo`. Their `REDIS_URL` gains the password.
+role's password, and puts Redis back on loopback. A remote server signs in as
+`silo`, the cluster's superuser, and neither connection is encrypted, so the
+ports belong on a trusted network only.
 
 ## Moving from the multi-container stack
 
@@ -446,8 +465,6 @@ here. It refuses, before anything is moved into place, when:
   its largest collation-dependent index twice over (the index and its WAL) plus
   1 GiB, or for copying a Silo directory that cannot be hard-linked while
   keeping that room for the database's first start.
-- The copy has enabled proxy nodes and node access is off: they reached the
-  old services on published ports.
 
 How it stays safe to repeat and to roll back:
 

@@ -677,6 +677,12 @@
       "value": "Prea multe cereri. Așteptați puțin și încercați din nou."
     }
   ],
+  "error.recent_sign_in_required": [
+    {
+      "type": 0,
+      "value": "Conectați-vă din nou, apoi încercați din nou imediat."
+    }
+  ],
   "error.request_timeout": [
     {
       "type": 0,
@@ -2099,10 +2105,22 @@
       "value": "Omiteți rezumatul"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Acest fișier video pare să fie deteriorat. Încercați altă versiune sau raportați problema administratorului serverului."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Înapoi"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "S-a sărit peste o secțiune deteriorată a videoclipului."
     }
   ],
   "player.scrubber.endsAt": [
@@ -2230,6 +2248,12 @@
       "value": "Vacă"
     }
   ],
+  "profiles.farm.crop_duster": [
+    {
+      "type": 0,
+      "value": "Avion agricol"
+    }
+  ],
   "profiles.farm.dev": [
     {
       "type": 0,
@@ -2242,10 +2266,28 @@
       "value": "Măgar"
     }
   ],
+  "profiles.farm.doubtful_farmer": [
+    {
+      "type": 0,
+      "value": "Fermier nehotărât"
+    }
+  ],
   "profiles.farm.duck": [
     {
       "type": 0,
       "value": "Rață"
+    }
+  ],
+  "profiles.farm.excited_puppy": [
+    {
+      "type": 0,
+      "value": "Cățeluș entuziasmat"
+    }
+  ],
+  "profiles.farm.farm_quad": [
+    {
+      "type": 0,
+      "value": "ATV agricol"
     }
   ],
   "profiles.farm.farmers": [
@@ -2266,10 +2308,34 @@
       "value": "Capră"
     }
   ],
+  "profiles.farm.greenhouse": [
+    {
+      "type": 0,
+      "value": "Seră"
+    }
+  ],
+  "profiles.farm.grinning_farmer": [
+    {
+      "type": 0,
+      "value": "Fermier cu zâmbet larg"
+    }
+  ],
+  "profiles.farm.grumpy_llama": [
+    {
+      "type": 0,
+      "value": "Lamă morocănoasă"
+    }
+  ],
   "profiles.farm.hana": [
     {
       "type": 0,
       "value": "Hana cu cozoroc galben"
+    }
+  ],
+  "profiles.farm.happy_frog": [
+    {
+      "type": 0,
+      "value": "Broască veselă"
     }
   ],
   "profiles.farm.harvest": [
@@ -2290,6 +2356,18 @@
       "value": "Găină"
     }
   ],
+  "profiles.farm.highland_calf": [
+    {
+      "type": 0,
+      "value": "Vițel din rasa Highland"
+    }
+  ],
+  "profiles.farm.honking_goose": [
+    {
+      "type": 0,
+      "value": "Gâscă ce gâgâie"
+    }
+  ],
   "profiles.farm.horse": [
     {
       "type": 0,
@@ -2306,6 +2384,24 @@
     {
       "type": 0,
       "value": "Kit cu căciulă turcoaz"
+    }
+  ],
+  "profiles.farm.laughing_cow": [
+    {
+      "type": 0,
+      "value": "Vacă ce râde"
+    }
+  ],
+  "profiles.farm.laughing_farmer": [
+    {
+      "type": 0,
+      "value": "Fermier care râde"
+    }
+  ],
+  "profiles.farm.laughing_horse": [
+    {
+      "type": 0,
+      "value": "Cal care râde"
     }
   ],
   "profiles.farm.loader": [
@@ -2350,6 +2446,18 @@
       "value": "Mei cu părul argintiu"
     }
   ],
+  "profiles.farm.milk_tanker": [
+    {
+      "type": 0,
+      "value": "Cisternă pentru lapte"
+    }
+  ],
+  "profiles.farm.nervous_raccoon": [
+    {
+      "type": 0,
+      "value": "Raton neliniștit"
+    }
+  ],
   "profiles.farm.otis": [
     {
       "type": 0,
@@ -2368,6 +2476,18 @@
       "value": "Porc"
     }
   ],
+  "profiles.farm.produce_stand": [
+    {
+      "type": 0,
+      "value": "Tarabă cu fructe și legume"
+    }
+  ],
+  "profiles.farm.proud_turkey": [
+    {
+      "type": 0,
+      "value": "Curcan mândru"
+    }
+  ],
   "profiles.farm.pumpkin": [
     {
       "type": 0,
@@ -2378,6 +2498,12 @@
     {
       "type": 0,
       "value": "Iepure"
+    }
+  ],
+  "profiles.farm.red_tractor": [
+    {
+      "type": 0,
+      "value": "Tractor roșu"
     }
   ],
   "profiles.farm.rosa": [
@@ -2410,6 +2536,60 @@
       "value": "Siloz de cereale"
     }
   ],
+  "profiles.farm.skeptical_farmer": [
+    {
+      "type": 0,
+      "value": "Fermier sceptic"
+    }
+  ],
+  "profiles.farm.skeptical_owl": [
+    {
+      "type": 0,
+      "value": "Bufniță sceptică"
+    }
+  ],
+  "profiles.farm.sleeping_sheep": [
+    {
+      "type": 0,
+      "value": "Oaie care doarme"
+    }
+  ],
+  "profiles.farm.sleepy_duckling": [
+    {
+      "type": 0,
+      "value": "Boboc de rață somnoros"
+    }
+  ],
+  "profiles.farm.smiling_farmer": [
+    {
+      "type": 0,
+      "value": "Fermier zâmbitor"
+    }
+  ],
+  "profiles.farm.smirking_fox": [
+    {
+      "type": 0,
+      "value": "Vulpe cu zâmbet șiret"
+    }
+  ],
+  "profiles.farm.startled_hen": [
+    {
+      "type": 0,
+      "value": "Găină speriată"
+    }
+  ],
+  "profiles.farm.startled_rabbit": [
+    {
+      "type": 0,
+      "value": "Iepure speriat"
+    }
+  ],
+  "profiles.farm.surprised_farmer": [
+    {
+      "type": 0,
+      "value": "Fermier surprins"
+    }
+  ],
   "profiles.farm.tala": [
     {
       "type": 0,
@@ -2422,10 +2602,40 @@
       "value": "Tractor"
     }
   ],
+  "profiles.farm.water_tower": [
+    {
+      "type": 0,
+      "value": "Turn de apă"
+    }
+  ],
+  "profiles.farm.watermill": [
+    {
+      "type": 0,
+      "value": "Moară de apă"
+    }
+  ],
+  "profiles.farm.whistling_farmer": [
+    {
+      "type": 0,
+      "value": "Fermier care fluieră"
+    }
+  ],
   "profiles.farm.windmill": [
     {
       "type": 0,
       "value": "Moară de vânt"
+    }
+  ],
+  "profiles.farm.winking_farmer": [
+    {
+      "type": 0,
+      "value": "Fermier care face cu ochiul"
+    }
+  ],
+  "profiles.farm.winking_pig": [
+    {
+      "type": 0,
+      "value": "Porc care face cu ochiul"
     }
   ],
   "requests.error.create": [
@@ -2438,6 +2648,56 @@
     {
       "type": 0,
       "value": "Nu s-a putut actualiza notificarea"
+    }
+  ],
+  "requests.permission.request.4k.description": [
+    {
+      "type": 0,
+      "value": "Solicitarea versiunii 4K a unui titlu."
+    }
+  ],
+  "requests.permission.request.4k.name": [
+    {
+      "type": 0,
+      "value": "Solicitare în 4K"
+    }
+  ],
+  "requests.permission.request.approve.description": [
+    {
+      "type": 0,
+      "value": "Aprobarea și respingerea cererilor altor persoane."
+    }
+  ],
+  "requests.permission.request.approve.name": [
+    {
+      "type": 0,
+      "value": "Aprobarea cererilor"
+    }
+  ],
+  "requests.plan.destinationNumber": [
+    {
+      "type": 0,
+      "value": "Destinația "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.folderNumber": [
+    {
+      "type": 0,
+      "value": "Dosarul "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.libraryFolder": [
+    {
+      "type": 0,
+      "value": "Dosarul bibliotecii"
     }
   ],
   "settings.appLanguage.matchDevice": [
@@ -2565,7 +2825,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "Miniatura unui episod este estompată până când începeți să-l vizionați, ca imaginea să nu dezvăluie povestea."
+      "value": "Miniatura unui episod este estompată până când începeți să-l vizionați."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2589,7 +2849,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "Limba de rezervă preferată de Silo pentru titluri, descrieri și imagini."
+      "value": "Limba preferată pentru titluri, descrieri și imagini, atunci când sunt disponibile."
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2619,7 +2879,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "Afișează în pagina de detalii a elementului o vârstă minimă recomandată pentru spectatori, de la un serviciu de recomandări precum Common Sense Media."
+      "value": "Afișează vârstele recomandate pentru spectatori în paginile titlurilor. Nu restricționează redarea."
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -2739,7 +2999,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "Afișează secțiunea Cărți audio în navigare."
+      "value": "Afișează bibliotecile de cărți audio în navigare."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -2751,7 +3011,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "Alegeți limba vorbită pe care Silo o preferă în primul rând."
+      "value": "Alegeți limba vorbită pe care Silo o redă în primul rând. Opțiunea Limba originală alege limba în care a fost realizat fiecare titlu."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2763,7 +3023,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "Nicio preferință"
+      "value": "Limba originală"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [
@@ -3720,6 +3980,30 @@
       "value": "Acțiuni rapide pe carduri activate"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "Afișează pe afișul unui serial sau al unui sezon câte episoade are, înainte să începeți să-l vizionați."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "Numărul de episoade pentru serialele neîncepute"
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "Setări pentru fiecare profil care înlocuiesc insignele personalizate de pe postere definite de server."
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "Insigne personalizate pentru postere"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -4117,7 +4401,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Redați episodul următor"
+      "value": "Redați următorul titlu"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -4142,6 +4426,80 @@
       "value": "Opriți redarea aleatorie"
     }
   ],
+  "watchParty.activity.joined": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " s-a alăturat Watch Party-ului"
+    }
+  ],
+  "watchParty.activity.left": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " a părăsit Watch Party-ul"
+    }
+  ],
+  "watchParty.activity.pause": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " a întrerupt redarea"
+    }
+  ],
+  "watchParty.activity.play": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " a reluat redarea"
+    }
+  ],
+  "watchParty.activity.seek": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " a sărit la "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.activity.skipIntro": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " a sărit peste introducere"
+    }
+  ],
+  "watchParty.activity.skipRecap": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " a sărit peste rezumat"
+    }
+  ],
   "watchParty.button.imReady": [
     {
       "type": 0,
@@ -4164,6 +4522,168 @@
     {
       "type": 0,
       "value": "Încheiați Watch Party-ul"
+    }
+  ],
+  "watchParty.next.after": [
+    {
+      "type": 0,
+      "value": "După un episod"
+    }
+  ],
+  "watchParty.next.auto": [
+    {
+      "type": 0,
+      "value": "Redarea automată a episodului următor"
+    }
+  ],
+  "watchParty.next.cancel": [
+    {
+      "type": 0,
+      "value": "Anulați"
+    }
+  ],
+  "watchParty.next.controls": [
+    {
+      "type": 0,
+      "value": "Comenzi de redare"
+    }
+  ],
+  "watchParty.next.countdown": [
+    {
+      "type": 0,
+      "value": "Se redă în "
+    },
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": " s"
+    }
+  ],
+  "watchParty.next.everyone": [
+    {
+      "type": 0,
+      "value": "Toți"
+    }
+  ],
+  "watchParty.next.hidden": [
+    {
+      "type": 0,
+      "value": "Nu mai apare în alegerile dvs. pentru Watch Party"
+    }
+  ],
+  "watchParty.next.hide": [
+    {
+      "type": 0,
+      "value": "Ascundeți pentru mine"
+    }
+  ],
+  "watchParty.next.hostOnly": [
+    {
+      "type": 0,
+      "value": "Doar gazda"
+    }
+  ],
+  "watchParty.next.legacy": [
+    {
+      "type": 0,
+      "value": "Invitații pot reda și întrerupe"
+    }
+  ],
+  "watchParty.next.limited": [
+    {
+      "type": 0,
+      "value": "Doar gazda poate derula"
+    }
+  ],
+  "watchParty.next.personal": [
+    {
+      "type": 0,
+      "value": "Continuați vizionarea"
+    }
+  ],
+  "watchParty.next.playNow": [
+    {
+      "type": 0,
+      "value": "Redați acum"
+    }
+  ],
+  "watchParty.next.preparing": [
+    {
+      "type": 0,
+      "value": "Se pregătește episodul următor…"
+    }
+  ],
+  "watchParty.next.ready": [
+    {
+      "type": 1,
+      "value": "ready"
+    },
+    {
+      "type": 0,
+      "value": " din "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": " sunt gata"
+    }
+  ],
+  "watchParty.next.restart": [
+    {
+      "type": 0,
+      "value": "Porniți de la început"
+    }
+  ],
+  "watchParty.next.resume": [
+    {
+      "type": 0,
+      "value": "Reluați de la "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.next.sharedControls": [
+    {
+      "type": 0,
+      "value": "Toți pot reda, întrerupe, derula și sări peste introduceri"
+    }
+  ],
+  "watchParty.next.starting": [
+    {
+      "type": 0,
+      "value": "Se pornește…"
+    }
+  ],
+  "watchParty.next.title": [
+    {
+      "type": 0,
+      "value": "Urmează pentru toți"
+    }
+  ],
+  "watchParty.next.together": [
+    {
+      "type": 0,
+      "value": "Continuați împreună"
+    }
+  ],
+  "watchParty.next.undo": [
+    {
+      "type": 0,
+      "value": "Anulați"
+    }
+  ],
+  "watchParty.next.wait": [
+    {
+      "type": 0,
+      "value": "Așteptați gazda"
     }
   ],
   "watchParty.options.everyoneVotes": [
@@ -20172,6 +20692,20 @@
       "value": "Alegeți din nou"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "Adresa unui serviciu s-a schimbat, iar backupul nu conține date de autentificare pe care acest server le poate folosi pentru serviciul respectiv. Restaurarea a șters sau a dezactivat: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": ". Configurați din nou serviciul pentru a-l folosi."
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -20394,6 +20928,20 @@
     {
       "type": 0,
       "value": "Se aplică după o repornire: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "Setări restaurate: "
     },
     {
       "type": 1,
@@ -21590,6 +22138,24 @@
     {
       "type": 0,
       "value": "Păstrați backupurile într-un bucket S3"
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgrade": [
+    {
+      "type": 0,
+      "value": "Backup înainte de actualizări"
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgradeDescription": [
+    {
+      "type": 0,
+      "value": "Salvează baza de date înainte ca o versiune nouă să o modifice. Fără această copie, după o actualizare eșuată puteți reveni doar la ultimul backup nocturn sau manual."
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgradeNightlyOff": [
+    {
+      "type": 0,
+      "value": "Opțiunea Backupuri nocturne este dezactivată, așa că Silo nu face backup nici înainte de actualizări."
     }
   ],
   "web.admin.backups.schedule.enabled": [
@@ -70206,6 +70772,12 @@
       "value": "Respingeți"
     }
   ],
+  "web.admin.requests.action.retryRequired": [
+    {
+      "type": 0,
+      "value": "Reîncercați copiile eșuate"
+    }
+  ],
   "web.admin.requests.bulk.approve": [
     {
       "type": 6,
@@ -70792,6 +71364,60 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.requests.close.copy": [
+    {
+      "type": 0,
+      "value": "Închideți copia"
+    }
+  ],
+  "web.admin.requests.close.copyDescription": [
+    {
+      "type": 0,
+      "value": "Silo va înceta să urmărească doar această copie a titlului „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” ("
+    },
+    {
+      "type": 1,
+      "value": "copy"
+    },
+    {
+      "type": 0,
+      "value": "). Aceasta poate fi solicitată din nou. Celelalte copii și comanda de pe server vor rămâne neschimbate."
+    }
+  ],
+  "web.admin.requests.close.copyTitle": [
+    {
+      "type": 0,
+      "value": "Închideți această copie?"
+    }
+  ],
+  "web.admin.requests.close.description": [
+    {
+      "type": 0,
+      "value": "Silo va înceta să urmărească toate copiile nefinalizate ale titlului „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”. Acestea pot fi solicitate din nou. Copiile disponibile și comenzile de pe server vor rămâne neschimbate."
+    }
+  ],
+  "web.admin.requests.close.title": [
+    {
+      "type": 0,
+      "value": "Închideți această cerere?"
     }
   ],
   "web.admin.requests.detail.approved": [
@@ -72196,6 +72822,12 @@
       "value": "Anulată"
     }
   ],
+  "web.admin.requests.event.copyClosed": [
+    {
+      "type": 0,
+      "value": "Copie închisă"
+    }
+  ],
   "web.admin.requests.event.created": [
     {
       "type": 0,
@@ -72242,6 +72874,12 @@
     {
       "type": 0,
       "value": "Trimisă la server"
+    }
+  ],
+  "web.admin.requests.event.requestClosed": [
+    {
+      "type": 0,
+      "value": "Cerere închisă"
     }
   ],
   "web.admin.requests.event.retried": [
@@ -72540,6 +73178,136 @@
       "value": "Se încarcă istoricul…"
     }
   ],
+  "web.admin.requests.options.both": [
+    {
+      "type": 0,
+      "value": "Ambele roluri"
+    }
+  ],
+  "web.admin.requests.options.default": [
+    {
+      "type": 0,
+      "value": "Implicit · "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "Alegeți cine poate modifica fiecare setare a unei cereri. Setările blocate respectă regulile serverului și de rutare."
+    }
+  ],
+  "web.admin.requests.options.locked": [
+    {
+      "type": 0,
+      "value": "Blocată"
+    }
+  ],
+  "web.admin.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "Valoarea implicită a serverului"
+    }
+  ],
+  "web.admin.requests.options.title": [
+    {
+      "type": 0,
+      "value": "Opțiuni de cerere"
+    }
+  ],
+  "web.admin.requests.options.updated": [
+    {
+      "type": 0,
+      "value": "Opțiunile cererii au fost actualizate"
+    }
+  ],
+  "web.admin.requests.order.accepted": [
+    {
+      "type": 0,
+      "value": "Furnizorul a acceptat această comandă. Silo așteaptă un fișier corespunzător în bibliotecă."
+    }
+  ],
+  "web.admin.requests.order.check": [
+    {
+      "type": 0,
+      "value": "Verificați comanda"
+    }
+  ],
+  "web.admin.requests.order.checked": [
+    {
+      "type": 0,
+      "value": "Comandă verificată"
+    }
+  ],
+  "web.admin.requests.order.confirm": [
+    {
+      "type": 0,
+      "value": "Am verificat furnizorul și am confirmat că nu a acceptat această comandă."
+    }
+  ],
+  "web.admin.requests.order.explain": [
+    {
+      "type": 0,
+      "value": "Comanda va fi marcată ca eșuată. Nu se trimite o altă comandă."
+    }
+  ],
+  "web.admin.requests.order.hint": [
+    {
+      "type": 0,
+      "value": "Verificați furnizorul și biblioteca fără a trimite o altă comandă."
+    }
+  ],
+  "web.admin.requests.order.reject": [
+    {
+      "type": 0,
+      "value": "Marcați ca respinsă"
+    }
+  ],
+  "web.admin.requests.order.rejection_confirmed": [
+    {
+      "type": 0,
+      "value": "Respingere confirmată"
+    }
+  ],
+  "web.admin.requests.order.retired": [
+    {
+      "type": 0,
+      "value": "Comandă retrasă"
+    }
+  ],
+  "web.admin.requests.order.reused": [
+    {
+      "type": 0,
+      "value": "S-a refolosit intrarea existentă"
+    }
+  ],
+  "web.admin.requests.order.sending": [
+    {
+      "type": 0,
+      "value": "Comanda încă se trimite. Verificați din nou peste câteva momente."
+    }
+  ],
+  "web.admin.requests.order.uncertain": [
+    {
+      "type": 0,
+      "value": "Verificați direct serverul înainte de a marca această comandă ca respinsă."
+    }
+  ],
+  "web.admin.requests.order.unconfirmed": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut confirma cererea"
+    }
+  ],
+  "web.admin.requests.order.unconfirmedHint": [
+    {
+      "type": 0,
+      "value": "Silo nu a putut confirma dacă serverul a acceptat această cerere. Verificați comanda înainte de a reîncerca."
+    }
+  ],
   "web.admin.requests.page.overridesMoved.description": [
     {
       "type": 0,
@@ -72564,6 +73332,18 @@
       "value": "Aprobați, respingeți și urmăriți cererile de conținut."
     }
   ],
+  "web.admin.requests.page.system.earlierDetail": [
+    {
+      "type": 0,
+      "value": "Create înainte de trecerea la un plugin. Cele încă deschise se finalizează aici."
+    }
+  ],
+  "web.admin.requests.page.system.earlierTitle": [
+    {
+      "type": 0,
+      "value": "Cererile sistemului integrat Silo"
+    }
+  ],
   "web.admin.requests.page.title": [
     {
       "type": 0,
@@ -72582,10 +73362,132 @@
       "value": "Administrarea cererilor nu este disponibilă"
     }
   ],
+  "web.admin.requests.profiles.all": [
+    {
+      "type": 0,
+      "value": "Toate profilurile compatibile"
+    }
+  ],
+  "web.admin.requests.profiles.allowed": [
+    {
+      "type": 0,
+      "value": "Disponibile"
+    }
+  ],
+  "web.admin.requests.profiles.alternate": [
+    {
+      "type": 0,
+      "value": "Folosiți destinația implicită a serverului pentru a alege profilurile disponibile."
+    }
+  ],
+  "web.admin.requests.profiles.choose": [
+    {
+      "type": 0,
+      "value": "Alegeți un profil implicit."
+    }
+  ],
+  "web.admin.requests.profiles.clear": [
+    {
+      "type": 0,
+      "value": "Eliminați restricția"
+    }
+  ],
+  "web.admin.requests.profiles.default": [
+    {
+      "type": 0,
+      "value": "Implicit"
+    }
+  ],
+  "web.admin.requests.profiles.defaultLabel": [
+    {
+      "type": 0,
+      "value": "Implicit · "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    }
+  ],
+  "web.admin.requests.profiles.hint": [
+    {
+      "type": 0,
+      "value": "Alegeți ce profiluri pot folosi utilizatorii și care se aplică implicit. Profilurile noi rămân ascunse când limitați lista."
+    }
+  ],
+  "web.admin.requests.profiles.inherit": [
+    {
+      "type": 0,
+      "value": "Moșteniți de la server"
+    }
+  ],
+  "web.admin.requests.profiles.offline": [
+    {
+      "type": 0,
+      "value": "Profiluri indisponibile pentru "
+    },
+    {
+      "type": 1,
+      "value": "destination"
+    }
+  ],
+  "web.admin.requests.profiles.paused": [
+    {
+      "type": 0,
+      "value": "Planificarea este întreruptă. Reluați-o pentru a edita aceste profiluri."
+    }
+  ],
+  "web.admin.requests.profiles.selected": [
+    {
+      "type": 0,
+      "value": "Profiluri selectate"
+    }
+  ],
+  "web.admin.requests.profiles.stale": [
+    {
+      "type": 0,
+      "value": "Serverul sau profilurile sale s-au modificat. Resetați această listă și alegeți din nou profilurile."
+    }
+  ],
+  "web.admin.requests.profiles.title": [
+    {
+      "type": 0,
+      "value": "Profiluri de calitate disponibile"
+    }
+  ],
+  "web.admin.requests.profiles.unavailable": [
+    {
+      "type": 0,
+      "value": "Profilurile pentru această regulă nu sunt disponibile. Verificați setările serverului."
+    }
+  ],
+  "web.admin.requests.queue.adminViews": [
+    {
+      "type": 0,
+      "value": "Vizualizări de administrator"
+    }
+  ],
   "web.admin.requests.queue.allClear": [
     {
       "type": 0,
       "value": "Nicio cerere în așteptare"
+    }
+  ],
+  "web.admin.requests.queue.availableCount": [
+    {
+      "type": 0,
+      "value": "Disponibile: "
+    },
+    {
+      "type": 1,
+      "value": "available"
+    },
+    {
+      "type": 0,
+      "value": " din "
+    },
+    {
+      "type": 1,
+      "value": "total"
     }
   ],
   "web.admin.requests.queue.byRoute": [
@@ -72602,6 +73504,22 @@
     {
       "type": 0,
       "value": "Afișați cererile de la toate conturile"
+    }
+  ],
+  "web.admin.requests.queue.collapse": [
+    {
+      "type": 0,
+      "value": "Restrângeți titlul "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.collapseAll": [
+    {
+      "type": 0,
+      "value": "Restrângeți tot"
     }
   ],
   "web.admin.requests.queue.column.actions": [
@@ -72636,6 +73554,22 @@
     {
       "type": 1,
       "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expand": [
+    {
+      "type": 0,
+      "value": "Extindeți titlul "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expandAll": [
+    {
+      "type": 0,
+      "value": "Extindeți tot"
     }
   ],
   "web.admin.requests.queue.filterByUser": [
@@ -72722,6 +73656,12 @@
       "value": "Nu a fost trimisă la niciun server"
     }
   ],
+  "web.admin.requests.queue.optional": [
+    {
+      "type": 0,
+      "value": "Opțională"
+    }
+  ],
   "web.admin.requests.queue.refresh": [
     {
       "type": 0,
@@ -72736,6 +73676,18 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.admin.requests.queue.requestedVersion": [
+    {
+      "type": 0,
+      "value": "Versiune solicitată"
+    }
+  ],
+  "web.admin.requests.queue.routingRule": [
+    {
+      "type": 0,
+      "value": "Regulă de rutare"
     }
   ],
   "web.admin.requests.queue.searchLabel": [
@@ -73343,6 +74295,12 @@
     {
       "type": 0,
       "value": "Lipiți o listă publică de pe themoviedb.org. Silo o citește din nou aproximativ la fiecare 12 ore."
+    }
+  ],
+  "web.admin.requests.target.closed": [
+    {
+      "type": 0,
+      "value": "Închisă"
     }
   ],
   "web.admin.requests.target.failed": [
@@ -76104,6 +77062,163 @@
     {
       "type": 0,
       "value": "Culori"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "Ștergeți"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "Această acțiune elimină suprapunerea personalizată și insignele atribuite acesteia de pe toate cardurile. Imaginile încărcate rămân în biblioteca de imagini."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "Ștergeți „"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”?"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 0,
+      "value": "Ștergeți suprapunerea "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 0,
+      "value": "Gestionați insignele personalizate pentru postere definite prin API v2 cu o cheie API "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "admin:overlays"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", bazate pe liste explicite de titluri sau pe colecții și adesea sincronizate de instrumente externe precum Kometa."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "Nu există încă suprapuneri personalizate. Definiți-le prin API v2 sau conectați un instrument terț pentru suprapuneri cu o cheie API admin:overlays."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut șterge suprapunerea personalizată."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut actualiza suprapunerea personalizată."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "Suprapuneri personalizate"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "Se încarcă suprapunerile personalizate…"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "API · Elemente explicite"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "API · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "Colecție"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "Colecția asociată a fost ștearsă."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " titlu"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " titluri"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de titluri"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.appearance.loading": [
@@ -83526,6 +84641,18 @@
       "value": "Salvați în bibliotecă"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Alegeți cum arată subtitrările și când apar. Profilurile existente își păstrează setările."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Subtitrări pentru profilurile noi"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -84130,6 +85257,52 @@
     {
       "type": 0,
       "value": "Progresul sub acest prag este ignorat."
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "Unitate"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minut de redare"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minute de redare"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "de minute de redare"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% din durată"
     }
   ],
   "web.admin.settings.providers.clear": [
@@ -85589,6 +86762,12 @@
       "value": "Adăugați o regulă"
     }
   ],
+  "web.admin.settings.requests.list.destination": [
+    {
+      "type": 0,
+      "value": "Destinație"
+    }
+  ],
   "web.admin.settings.requests.list.drag": [
     {
       "type": 0,
@@ -85729,6 +86908,16 @@
       "value": "Regula"
     }
   ],
+  "web.admin.settings.requests.list.editRule": [
+    {
+      "type": 0,
+      "value": "Editați regula "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.settings.requests.list.enabled": [
     {
       "type": 0,
@@ -85819,6 +87008,12 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.match": [
+    {
+      "type": 0,
+      "value": "Potrivire"
     }
   ],
   "web.admin.settings.requests.list.more": [
@@ -85977,6 +87172,18 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedMovies": [
+    {
+      "type": 0,
+      "value": "Filme fără potrivire"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedSeries": [
+    {
+      "type": 0,
+      "value": "Seriale fără potrivire"
     }
   ],
   "web.admin.settings.requests.model.accountFallback": [
@@ -87115,6 +88322,180 @@
       "value": "Setările pentru cereri nu sunt disponibile pe acest server."
     }
   ],
+  "web.admin.settings.requests.permissions.accept": [
+    {
+      "type": 0,
+      "value": "Folosiți sugestiile"
+    }
+  ],
+  "web.admin.settings.requests.permissions.acceptFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-au putut salva sugestiile. Încercați din nou."
+    }
+  ],
+  "web.admin.settings.requests.permissions.accepted": [
+    {
+      "type": 0,
+      "value": "Permisiunile sugerate au fost salvate"
+    }
+  ],
+  "web.admin.settings.requests.permissions.added": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pluginul a adăugat "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " setare de permisiune. Este dezactivată până când o activați."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pluginul a adăugat "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " setări de permisiuni. Sunt dezactivate până când le activați."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pluginul a adăugat "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " de setări de permisiuni. Sunt dezactivate până când le activați."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.requests.permissions.administrator": [
+    {
+      "type": 0,
+      "value": "Administratori: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.settings.requests.permissions.alwaysApproves": [
+    {
+      "type": 0,
+      "value": "Administratorii pot aproba întotdeauna cererile."
+    }
+  ],
+  "web.admin.settings.requests.permissions.description": [
+    {
+      "type": 0,
+      "value": "Valori implicite pentru toată lumea. Grupurile de acces și conturile își pot seta propriile valori."
+    }
+  ],
+  "web.admin.settings.requests.permissions.label": [
+    {
+      "type": 0,
+      "value": "Permisiuni"
+    }
+  ],
+  "web.admin.settings.requests.permissions.levelWithLimit": [
+    {
+      "type": 1,
+      "value": "level"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
+  "web.admin.settings.requests.permissions.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-au putut încărca permisiunile pentru cereri."
+    }
+  ],
+  "web.admin.settings.requests.permissions.loading": [
+    {
+      "type": 0,
+      "value": "Se încarcă permisiunile pentru cereri…"
+    }
+  ],
+  "web.admin.settings.requests.permissions.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-au putut salva permisiunile pentru cereri. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestedBody": [
+    {
+      "type": 0,
+      "value": "Până când le setați, aceste permisiuni sunt dezactivate pentru toți, cu excepția administratorilor."
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestedTitle": [
+    {
+      "type": 0,
+      "value": "Începeți cu sugestiile pluginului?"
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestion": [
+    {
+      "type": 1,
+      "value": "permission"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "media"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "level"
+    }
+  ],
   "web.admin.settings.requests.presets.adding": [
     {
       "type": 0,
@@ -87717,6 +89098,12 @@
     {
       "type": 0,
       "value": "Filme"
+    }
+  ],
+  "web.admin.settings.requests.routing.priorityHint": [
+    {
+      "type": 0,
+      "value": "Prima regulă care se potrivește gestionează fiecare versiune. Modificările se salvează automat."
     }
   ],
   "web.admin.settings.requests.routing.series": [
@@ -88482,7 +89869,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "Instalați mai întâi un plugin din "
+      "value": "Pentru a conecta un server de cereri, instalați un plugin de cereri din "
     },
     {
       "type": 8,
@@ -88496,7 +89883,7 @@
     },
     {
       "type": 0,
-      "value": " pentru a conecta Sonarr, Radarr sau un alt server de cereri."
+      "value": "."
     }
   ],
   "web.admin.settings.requests.servers.routeUsage": [
@@ -88657,6 +90044,182 @@
     {
       "type": 0,
       "value": "Se salvează…"
+    }
+  ],
+  "web.admin.settings.requests.system.builtIn": [
+    {
+      "type": 0,
+      "value": "Silo (integrat)"
+    }
+  ],
+  "web.admin.settings.requests.system.choice": [
+    {
+      "type": 0,
+      "value": "Gestionarea cererilor cu"
+    }
+  ],
+  "web.admin.settings.requests.system.choiceDescription": [
+    {
+      "type": 0,
+      "value": "Un plugin decide ce pot solicita persoanele și unde ajung cererile. Limitele și aprobarea rămân în Silo."
+    }
+  ],
+  "web.admin.settings.requests.system.confirm": [
+    {
+      "type": 0,
+      "value": "Comutați"
+    }
+  ],
+  "web.admin.settings.requests.system.confirmNew": [
+    {
+      "type": 0,
+      "value": "Cererile noi vor ajunge la "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.settings.requests.system.confirmStayBuiltIn": [
+    {
+      "type": 0,
+      "value": "Cererile existente rămân în sistemul integrat Silo. Cele încă deschise se finalizează acolo."
+    }
+  ],
+  "web.admin.settings.requests.system.confirmStayPlugin": [
+    {
+      "type": 0,
+      "value": "Cererile făcute cu pluginul "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " rămân la acesta. Sunt ascunse și în așteptare până când reveniți la el."
+    }
+  ],
+  "web.admin.settings.requests.system.confirmTitle": [
+    {
+      "type": 0,
+      "value": "Gestionați cererile cu "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.admin.settings.requests.system.conflict": [
+    {
+      "type": 0,
+      "value": "Altcineva a modificat această setare. Verificați setările și încercați din nou."
+    }
+  ],
+  "web.admin.settings.requests.system.label": [
+    {
+      "type": 0,
+      "value": "Sistemul de cereri"
+    }
+  ],
+  "web.admin.settings.requests.system.missing": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " (neinstalat sau dezactivat)"
+    }
+  ],
+  "web.admin.settings.requests.system.notReady": [
+    {
+      "type": 0,
+      "value": "Pluginul "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " nu poate primi încă cereri. "
+    },
+    {
+      "type": 1,
+      "value": "problem"
+    }
+  ],
+  "web.admin.settings.requests.system.notReadyNoReason": [
+    {
+      "type": 0,
+      "value": "Pluginul "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " nu poate primi încă cereri."
+    }
+  ],
+  "web.admin.settings.requests.system.openSettings": [
+    {
+      "type": 0,
+      "value": "Setările pluginului"
+    }
+  ],
+  "web.admin.settings.requests.system.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut schimba sistemul de cereri. Încercați din nou."
+    }
+  ],
+  "web.admin.settings.requests.system.saved": [
+    {
+      "type": 0,
+      "value": "Sistemul de cereri a fost schimbat"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmail": [
+    {
+      "type": 0,
+      "value": "Partajarea adreselor de e-mail ale solicitanților"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailDescription": [
+    {
+      "type": 0,
+      "value": "Trimiteți adresa de e-mail a contului fiecărui solicitant către pluginul "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " pentru a potrivi persoanele cu conturile de pe alt serviciu."
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut modifica partajarea adreselor de e-mail. Încercați din nou."
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailSaved": [
+    {
+      "type": 0,
+      "value": "Partajarea adreselor de e-mail a fost actualizată"
     }
   ],
   "web.admin.settings.requests.warnings.animeOrder": [
@@ -90192,7 +91755,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "Afișare în Continuați vizionarea după (%)"
+      "value": "Afișare în Continuați vizionarea după"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [
@@ -90404,7 +91967,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "Aprobare, limite de cereri, servere Sonarr și Radarr și direcționarea cererilor."
+      "value": "Aprobare, limite de cereri, servere și direcționare."
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -91461,6 +93024,18 @@
       "value": "Cereri pentru postere"
     }
   ],
+  "web.admin.settings.security.endpoint.keyChallenge": [
+    {
+      "type": 0,
+      "value": "Conectare cu aplicația Silo: provocare"
+    }
+  ],
+  "web.admin.settings.security.endpoint.keySignIn": [
+    {
+      "type": 0,
+      "value": "Conectare cu aplicația Silo: conectare și adăugare de dispozitive"
+    }
+  ],
   "web.admin.settings.security.endpoint.login": [
     {
       "type": 0,
@@ -91477,6 +93052,12 @@
     {
       "type": 0,
       "value": "Schimbarea parolei"
+    }
+  ],
+  "web.admin.settings.security.endpoint.profileSet": [
+    {
+      "type": 0,
+      "value": "Aplicația Silo: modificări ale profilurilor"
     }
   ],
   "web.admin.settings.security.endpoint.setup": [
@@ -91669,6 +93250,411 @@
     {
       "type": 0,
       "value": "Securitate"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.createLinkFor": [
+    {
+      "type": 0,
+      "value": "Creați un link de conectare pentru utilizatorul "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.description": [
+    {
+      "type": 0,
+      "value": "Utilizatorii se conectează cu aplicația Silo pe dispozitivele pe care le-au adăugat, fără parolă, iar o modificare de aici se aplică imediat ce o confirmați."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.group": [
+    {
+      "type": 0,
+      "value": "Aplicația Silo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.label": [
+    {
+      "type": 0,
+      "value": "Conectare cu aplicația Silo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkNeedsPublicUrl": [
+    {
+      "type": 0,
+      "value": "Setați o adresă URL publică a serverului înainte de a crea un link de conectare."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkReady": [
+    {
+      "type": 0,
+      "value": "Link de conectare disponibil până la "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkRestricted": [
+    {
+      "type": 0,
+      "value": "Nu puteți crea un link de conectare pentru acest cont. Verificați setările de conectare ale acestuia."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkUnavailable": [
+    {
+      "type": 0,
+      "value": "Conectarea cu parolă este dezactivată, deci acest cont nu poate folosi un link de conectare. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Asociați-i un cont de la un furnizor de conectare"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " sau reactivați conectarea cu parolă și setați-i o parolă."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut verifica cine mai are nevoie de o modalitate de conectare."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listLoading": [
+    {
+      "type": 0,
+      "value": "Se verifică cine mai are nevoie de o modalitate de conectare…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnother": [
+    {
+      "type": 0,
+      "value": "Creați alt link"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnotherFor": [
+    {
+      "type": 0,
+      "value": "Creați alt link de conectare pentru utilizatorul "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noLiveLink": [
+    {
+      "type": 0,
+      "value": "Niciun link de conectare activ"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noOtherWay": [
+    {
+      "type": 0,
+      "value": "Fără parolă sau cont de la un furnizor de conectare"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.afterNote": [
+    {
+      "type": 0,
+      "value": "Un link funcționează o singură dată, timp de 24 de ore. Cine nu setează o parolă înainte de expirarea acestuia are nevoie de alt link de la dvs."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.changed": [
+    {
+      "type": 0,
+      "value": "Între timp s-a modificat modul de conectare al cuiva: un link a fost folosit sau a expirat ori cineva nou se conectează acum doar cu aplicația Silo. Lista este din nou actualizată: creați un link acolo unde lipsește."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Dezactivați"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.effect": [
+    {
+      "type": 0,
+      "value": "Dacă dezactivați această opțiune, toate dispozitivele conectate cu aplicația Silo vor fi deconectate."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissing": [
+    {
+      "type": 0,
+      "value": "„Dezactivați” devine disponibil după ce fiecare cont de mai sus are un link de conectare."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissingPasswordsOff": [
+    {
+      "type": 0,
+      "value": "„Dezactivați” devine disponibil după ce fiecare cont de mai sus are un link de conectare sau un cont de la un furnizor de conectare."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut verifica ce conturi se conectează doar cu aplicația Silo, deci opțiunea nu poate fi dezactivată încă."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loading": [
+    {
+      "type": 0,
+      "value": "Se verifică ce conturi se conectează doar cu aplicația Silo…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.nobody": [
+    {
+      "type": 0,
+      "value": "Fiecare cont are altă modalitate de conectare."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.notEnded": [
+    {
+      "type": 0,
+      "value": "Dispozitivele aprobate de aceste persoane de pe un dispozitiv cu aplicația Silo își păstrează propriile sesiuni: un televizor, o aplicație Jellyfin asociată prin Quick Connect sau un transfer de redare la distanță. Pentru a le deconecta, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "încheiați sesiunile contului respectiv"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " în Utilizatori."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownSession": [
+    {
+      "type": 0,
+      "value": "V-ați conectat aici cu aplicația Silo, deci dezactivarea opțiunii vă deconectează și de pe această pagină. Pentru a vă conecta din nou, veți avea nevoie de o parolă sau de furnizorul de conectare."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownerProtected": [
+    {
+      "type": 0,
+      "value": "Proprietarul serverului are acum o sesiune deschisă cu aplicația Silo. Dezactivarea opțiunii ar deconecta proprietarul, așa că doar proprietarul o poate dezactiva cât timp sesiunea respectivă este activă."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.some": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " cont se conectează doar cu aplicația Silo."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " conturi se conectează doar cu aplicația Silo."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de conturi se conectează doar cu aplicația Silo."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Creați un link de conectare pentru fiecare, ca persoanele respective să poată seta o parolă."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.somePasswordsOff": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " cont se conectează doar cu aplicația Silo."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " conturi se conectează doar cu aplicația Silo."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de conturi se conectează doar cu aplicația Silo."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Conectarea cu parolă este dezactivată, deci doar un administrator de urgență poate folosi un link de conectare. Toți ceilalți au nevoie de un cont de la un furnizor de conectare."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.title": [
+    {
+      "type": 0,
+      "value": "Dezactivați conectarea cu aplicația Silo?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.working": [
+    {
+      "type": 0,
+      "value": "Se dezactivează…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Activați"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.description": [
+    {
+      "type": 0,
+      "value": "Dispozitivele cu o cheie de aplicație Silo se reconectează singure. Nimeni nu trebuie să facă nimic."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.title": [
+    {
+      "type": 0,
+      "value": "Activați conectarea cu aplicația Silo?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.working": [
+    {
+      "type": 0,
+      "value": "Se activează…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut modifica această setare. Încercați din nou."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.settingsChanged": [
+    {
+      "type": 0,
+      "value": "Setările au fost modificate în altă parte după încărcarea acestei pagini. Pagina afișează acum cele mai recente setări. Dacă aveți modificări nesalvate pe această pagină, renunțați mai întâi la ele, apoi încercați din nou."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplain": [
+    {
+      "type": 0,
+      "value": "Aceste conturi se conectau doar cu aplicația Silo. Fiecare are nevoie de o parolă, pe care persoana o poate seta printr-un link de conectare, sau de un cont de la un furnizor de conectare."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplainPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Aceste conturi se conectau doar cu aplicația Silo. Conectarea cu parolă este dezactivată, deci fiecare are nevoie de un cont de la un furnizor de conectare; doar un administrator de urgență poate folosi un link de conectare pentru a seta o parolă."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " persoană nu s-a reconectat încă"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " persoane nu s-au reconectat încă"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de persoane nu s-au reconectat încă"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOff": [
+    {
+      "type": 0,
+      "value": "Conectarea cu aplicația Silo este dezactivată. Dispozitivele care o foloseau au fost deconectate."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOn": [
+    {
+      "type": 0,
+      "value": "Conectarea cu aplicația Silo este activată."
     }
   ],
   "web.admin.settings.signIn.configField.clear": [
@@ -92896,6 +94882,63 @@
       "value": "Permiteți utilizatorilor să creeze chei API"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.blockedExplain": [
+    {
+      "type": 0,
+      "value": "Conectarea cu parolă nu poate fi dezactivată cât timp aceste conturi sunt listate. Asociați fiecare cont cu un cont "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " din pagina acestuia din Utilizatori sau setați o parolă pentru un administrator de urgență."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.blockedHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " cont ar rămâne doar cu chei de aplicație Silo sau fără nicio modalitate de conectare"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " conturi ar rămâne doar cu chei de aplicație Silo sau fără nicio modalitate de conectare"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de conturi ar rămâne doar cu chei de aplicație Silo sau fără nicio modalitate de conectare"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.confirm": [
     {
       "type": 0,
@@ -92914,6 +94957,20 @@
     {
       "type": 0,
       "value": "."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.keysOnlyExplain": [
+    {
+      "type": 0,
+      "value": "Cât timp conectarea cu parolă este dezactivată, doar administratorii de urgență se pot conecta cu o parolă. Puteți seta în continuare o parolă pentru alte conturi, dar acestea o vor putea folosi doar după ce reactivați conectarea cu parolă. Asociați fiecare cont cu un cont "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " înainte de a continua. Revocarea cheilor de aplicație ale unui cont l-ar lăsa fără nicio modalitate de conectare."
     }
   ],
   "web.admin.settings.signIn.passwordsOff.linkAutoCreate": [
@@ -92985,6 +95042,22 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProvider": [
+    {
+      "type": 0,
+      "value": "Asociați un cont de furnizor"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProviderFor": [
+    {
+      "type": 0,
+      "value": "Asociați un cont de furnizor pentru utilizatorul "
+    },
+    {
+      "type": 1,
+      "value": "username"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.loadFailed": [
@@ -93123,6 +95196,40 @@
       "value": "Toate conturile se vor putea conecta în continuare după această modificare."
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.passwordWontHelp": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Dacă această persoană nu este administrator de urgență, nu se va putea conecta cu o parolă cât timp conectarea cu parolă este dezactivată."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Doar administratorii de urgență se vor putea conecta cu o parolă cât timp conectarea cu parolă este dezactivată."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Doar administratorii de urgență se vor putea conecta cu o parolă cât timp conectarea cu parolă este dezactivată."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.administrator": [
     {
       "type": 0,
@@ -93135,10 +95242,22 @@
       "value": "Asocierea prin e-mail este dezactivată"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.reason.keysOnly": [
+    {
+      "type": 0,
+      "value": "Contul s-ar putea conecta doar cu chei de aplicație"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.noEmail": [
     {
       "type": 0,
       "value": "Fără e-mail"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.reason.noWayIn": [
+    {
+      "type": 0,
+      "value": "Nu s-ar mai putea conecta deloc"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.sessions": [
@@ -95968,6 +98087,150 @@
     {
       "type": 0,
       "value": "ID utilizator"
+    }
+  ],
+  "web.admin.subtitleJobs.auto": [
+    {
+      "type": 0,
+      "value": "Automată"
+    }
+  ],
+  "web.admin.subtitleJobs.both": [
+    {
+      "type": 0,
+      "value": "Transcriere și traducere"
+    }
+  ],
+  "web.admin.subtitleJobs.cancel": [
+    {
+      "type": 0,
+      "value": "Anulați jobul de subtitrare pentru titlul "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.subtitleJobs.cancelError": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut anula jobul de subtitrare."
+    }
+  ],
+  "web.admin.subtitleJobs.completed": [
+    {
+      "type": 0,
+      "value": "Finalizate"
+    }
+  ],
+  "web.admin.subtitleJobs.day": [
+    {
+      "type": 0,
+      "value": "Ultimele 24 de ore"
+    }
+  ],
+  "web.admin.subtitleJobs.empty": [
+    {
+      "type": 0,
+      "value": "Niciun job finalizat sau eșuat în această perioadă."
+    }
+  ],
+  "web.admin.subtitleJobs.failed": [
+    {
+      "type": 0,
+      "value": "Eșuate"
+    }
+  ],
+  "web.admin.subtitleJobs.file": [
+    {
+      "type": 0,
+      "value": "Fișierul "
+    },
+    {
+      "type": 1,
+      "value": "id"
+    }
+  ],
+  "web.admin.subtitleJobs.historyError": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut încărca istoricul joburilor de subtitrare."
+    }
+  ],
+  "web.admin.subtitleJobs.languages": [
+    {
+      "type": 0,
+      "value": "Limbile cele mai frecvente după joburile finalizate"
+    }
+  ],
+  "web.admin.subtitleJobs.loadError": [
+    {
+      "type": 0,
+      "value": "Nu s-au putut încărca joburile de subtitrare."
+    }
+  ],
+  "web.admin.subtitleJobs.month": [
+    {
+      "type": 0,
+      "value": "Ultimele 30 de zile"
+    }
+  ],
+  "web.admin.subtitleJobs.more": [
+    {
+      "type": 0,
+      "value": "Afișați mai multe joburi"
+    }
+  ],
+  "web.admin.subtitleJobs.period": [
+    {
+      "type": 0,
+      "value": "Perioadă de timp"
+    }
+  ],
+  "web.admin.subtitleJobs.recent": [
+    {
+      "type": 0,
+      "value": "Joburi recente"
+    }
+  ],
+  "web.admin.subtitleJobs.requester": [
+    {
+      "type": 0,
+      "value": "Solicitat de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.subtitleJobs.title": [
+    {
+      "type": 0,
+      "value": "Joburi de subtitrare AI"
+    }
+  ],
+  "web.admin.subtitleJobs.transcribe": [
+    {
+      "type": 0,
+      "value": "Transcriere"
+    }
+  ],
+  "web.admin.subtitleJobs.translate": [
+    {
+      "type": 0,
+      "value": "Traducere"
+    }
+  ],
+  "web.admin.subtitleJobs.unknownRequester": [
+    {
+      "type": 0,
+      "value": "Solicitant necunoscut"
+    }
+  ],
+  "web.admin.subtitleJobs.week": [
+    {
+      "type": 0,
+      "value": "Ultimele 7 zile"
     }
   ],
   "web.admin.subtitles.page.loadFailed": [
@@ -99844,6 +102107,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.users.detail.access.requests.permissions": [
+    {
+      "type": 0,
+      "value": "Permisiuni pentru cereri"
     }
   ],
   "web.admin.users.detail.access.requests.reload": [
@@ -105467,7 +107736,7 @@
     },
     {
       "type": 0,
-      "value": " poate reveni la următoarea sincronizare a aplicației utilizatorului, dacă profilurile aplicației îl includ încă. S-a trimis telefonului utilizatorului "
+      "value": " poate reveni la următoarea sincronizare a aplicației utilizatorului, dacă profilurile aplicației îl includ încă. S-a trimis dispozitivului utilizatorului "
     },
     {
       "type": 1,
@@ -105495,7 +107764,7 @@
   "web.admin.users.detail.profiles.setEdits.noticeWoken": [
     {
       "type": 0,
-      "value": "Modificarea a fost ștearsă. S-a trimis telefonului utilizatorului "
+      "value": "Modificarea a fost ștearsă. S-a trimis dispozitivului utilizatorului "
     },
     {
       "type": 1,
@@ -109116,6 +111385,38 @@
       "value": "Aprobați conectarea"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " pe serverul "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "Adresă copiată"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut copia adresa. Selectați-o și copiați-o manual."
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "Pe iPhone, iPad sau Mac, alegeți „Conectați-vă cu un cod” în Silo. Dacă folosiți același dispozitiv, lipiți adresa serverului și codul."
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -109126,6 +111427,12 @@
     {
       "type": 0,
       "value": "Codul a fost copiat"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "Copiați adresa"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -109158,6 +111465,24 @@
       "value": "Apăsați „Deschideți Silo” pentru a continua în aplicația Silo pe acest dispozitiv. Dacă aplicația nu este instalată, instalați-o, reveniți la această filă și apăsați din nou „Deschideți Silo”."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "Introduceți codul manual"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "Introduceți adresa serverului și codul în Silo pentru a vă crea contul. Oricine are acest cod se poate alătura în locul dvs. Păstrați-l secret."
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "Introduceți adresa serverului și codul în Silo pentru a vă conecta. Oricine are acest cod se poate conecta la acest cont. Păstrați-l secret."
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -109168,6 +111493,12 @@
     {
       "type": 0,
       "value": "Deschideți Silo"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "Scanați sau introduceți un cod în schimb"
     }
   ],
   "web.auth.appCode.renew": [
@@ -109192,6 +111523,18 @@
     {
       "type": 0,
       "value": "Scanați acest cod cu scanerul din aplicația Silo sau introduceți ori copiați adresa serverului și codul de mai jos."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Scanați cu aplicația Silo pentru a vă crea contul. Oricine are acest cod se poate alătura în locul dvs. Păstrați-l privat."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Scanați cu aplicația Silo pentru a vă conecta. Oricine are acest cod se poate conecta la acest cont. Păstrați-l privat."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -128544,6 +130887,12 @@
       "value": "Raportați o problemă"
     }
   ],
+  "web.detail.actions.request": [
+    {
+      "type": 0,
+      "value": "Solicitați"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -143241,6 +145590,12 @@
       "value": "Adăugați o țară…"
     }
   ],
+  "web.item.editMetadata.addCustomTag": [
+    {
+      "type": 0,
+      "value": "Adăugați o etichetă…"
+    }
+  ],
   "web.item.editMetadata.addGenre": [
     {
       "type": 0,
@@ -143287,6 +145642,18 @@
     {
       "type": 0,
       "value": "Țări"
+    }
+  ],
+  "web.item.editMetadata.customTags": [
+    {
+      "type": 0,
+      "value": "Etichete personalizate"
+    }
+  ],
+  "web.item.editMetadata.customTagsHint": [
+    {
+      "type": 0,
+      "value": "Etichetele dvs. O reîmprospătare a metadatelor nu le modifică niciodată, iar un profil poate ascunde titlurile care le poartă."
     }
   ],
   "web.item.editMetadata.episodeNumber": [
@@ -152327,6 +154694,12 @@
       "value": "Nu s-au putut permite titlurile colecției"
     }
   ],
+  "web.profiles.allowances.hiddenByTag": [
+    {
+      "type": 0,
+      "value": "Ascuns printr-o etichetă"
+    }
+  ],
   "web.profiles.allowances.noLibraryAccess": [
     {
       "type": 0,
@@ -153115,6 +155488,12 @@
       "value": "Se salvează…"
     }
   ],
+  "web.profiles.editor.sharedPinDescription": [
+    {
+      "type": 0,
+      "value": "Setați avatarul, numele și regulile de acces. Doar titularul contului poate modifica un cod PIN sincronizat."
+    }
+  ],
   "web.profiles.editor.titleEdit": [
     {
       "type": 0,
@@ -153137,6 +155516,24 @@
     {
       "type": 0,
       "value": "Configurați stocarea privată S3 pentru avatare pentru a activa avatarele de profil încărcate."
+    }
+  ],
+  "web.profiles.excludedTags.hint": [
+    {
+      "type": 0,
+      "value": "Acest profil nu poate vedea sau reda titlurile care poartă oricare dintre aceste etichete personalizate."
+    }
+  ],
+  "web.profiles.excludedTags.required": [
+    {
+      "type": 0,
+      "value": "Alegeți cel puțin o etichetă."
+    }
+  ],
+  "web.profiles.excludedTags.title": [
+    {
+      "type": 0,
+      "value": "Ascunderea titlurilor cu etichete"
     }
   ],
   "web.profiles.helpers.access.advisoryAgeMax": [
@@ -153173,6 +155570,64 @@
     {
       "type": 0,
       "value": "Orice calitate"
+    }
+  ],
+  "web.profiles.helpers.access.hiddenTags": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ascunde "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " etichetă"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ascunde "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " etichete"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ascunde "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " de etichete"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.helpers.access.libraries": [
@@ -155636,6 +158091,160 @@
       "value": "Cererile făcute de acest profil, grupate după ce urmează."
     }
   ],
+  "web.requests.options.approver": [
+    {
+      "type": 0,
+      "value": "Aprobator"
+    }
+  ],
+  "web.requests.options.changed": [
+    {
+      "type": 0,
+      "value": "Setările disponibile s-au modificat. Alegeți din nou înainte de a continua."
+    }
+  ],
+  "web.requests.options.choose": [
+    {
+      "type": 0,
+      "value": "Alegeți o opțiune"
+    }
+  ],
+  "web.requests.options.edit": [
+    {
+      "type": 0,
+      "value": "Editați opțiunile"
+    }
+  ],
+  "web.requests.options.editFor": [
+    {
+      "type": 0,
+      "value": "Editați opțiunile pentru titlul "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.editTitle": [
+    {
+      "type": 0,
+      "value": "Editați opțiunile pentru titlul "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.failure": [
+    {
+      "type": 0,
+      "value": "Nu s-au putut încărca opțiunile cererii. Încercați din nou."
+    }
+  ],
+  "web.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "Aceste setări se aplică doar acestei cereri."
+    }
+  ],
+  "web.requests.options.none": [
+    {
+      "type": 0,
+      "value": "Nu există setări pe care să le puteți modifica pentru această cerere."
+    }
+  ],
+  "web.requests.options.qualityProfile": [
+    {
+      "type": 0,
+      "value": "Profil de calitate"
+    }
+  ],
+  "web.requests.options.removed": [
+    {
+      "type": 0,
+      "value": "Aceste setări nu mai sunt disponibile. Închideți acest dialog și verificați din nou cererea."
+    }
+  ],
+  "web.requests.options.request": [
+    {
+      "type": 0,
+      "value": "Solicitați titlul "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.requester": [
+    {
+      "type": 0,
+      "value": "Solicitant"
+    }
+  ],
+  "web.requests.options.review": [
+    {
+      "type": 0,
+      "value": "Verificați cererea pentru titlul "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.reviewChanges": [
+    {
+      "type": 0,
+      "value": "Această cerere s-a modificat. Verificați cele mai recente setări înainte de a aproba."
+    }
+  ],
+  "web.requests.options.reviewDefaults": [
+    {
+      "type": 0,
+      "value": "Unele setări salvate nu mai sunt disponibile. Verificați opțiunile curente înainte de a aproba. Setările blocate vor folosi valorile implicite configurate."
+    }
+  ],
+  "web.requests.options.reviewHint": [
+    {
+      "type": 0,
+      "value": "Verificați setările solicitate înainte de a aproba."
+    }
+  ],
+  "web.requests.options.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut actualiza această cerere."
+    }
+  ],
+  "web.requests.options.saved": [
+    {
+      "type": 0,
+      "value": "Opțiunile cererii au fost salvate."
+    }
+  ],
+  "web.requests.options.selectedByRequester": [
+    {
+      "type": 0,
+      "value": "Ales de solicitant"
+    }
+  ],
+  "web.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "Valoarea implicită a serverului"
+    }
+  ],
+  "web.requests.options.setByAdmin": [
+    {
+      "type": 0,
+      "value": "Setat de administratorul dvs."
+    }
+  ],
+  "web.requests.options.waiting": [
+    {
+      "type": 0,
+      "value": "Solicitantul trebuie să aleagă setări noi pe pagina Cererile mele înainte să puteți aproba."
+    }
+  ],
   "web.requests.pageTitle": [
     {
       "type": 1,
@@ -155644,6 +158253,180 @@
     {
       "type": 0,
       "value": " - Cereri"
+    }
+  ],
+  "web.requests.permissions.access": [
+    {
+      "type": 0,
+      "value": "Acces"
+    }
+  ],
+  "web.requests.permissions.customLimit": [
+    {
+      "type": 8,
+      "value": "max",
+      "children": []
+    },
+    {
+      "type": 8,
+      "value": "unit",
+      "children": [
+        {
+          "type": 0,
+          "value": "cereri în"
+        }
+      ]
+    },
+    {
+      "type": 8,
+      "value": "window",
+      "children": []
+    },
+    {
+      "type": 8,
+      "value": "unit",
+      "children": [
+        {
+          "type": 0,
+          "value": "zile"
+        }
+      ]
+    }
+  ],
+  "web.requests.permissions.days": [
+    {
+      "type": 0,
+      "value": "Zile în intervalul limitei"
+    }
+  ],
+  "web.requests.permissions.errorMaxRequests": [
+    {
+      "type": 0,
+      "value": "Introduceți un număr întreg de cereri, 0 sau mai mare."
+    }
+  ],
+  "web.requests.permissions.errorWindowDays": [
+    {
+      "type": 0,
+      "value": "Folosiți un număr de zile între 1 și "
+    },
+    {
+      "type": 1,
+      "value": "days"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.requests.permissions.household.conflict": [
+    {
+      "type": 0,
+      "value": "Altcineva a modificat aceste permisiuni. Reîncărcați pentru a vedea cea mai recentă versiune, apoi încercați din nou."
+    }
+  ],
+  "web.requests.permissions.household.heading": [
+    {
+      "type": 0,
+      "value": "Permisiuni pentru cereri"
+    }
+  ],
+  "web.requests.permissions.household.inherit": [
+    {
+      "type": 0,
+      "value": "La fel ca în contul dvs."
+    }
+  ],
+  "web.requests.permissions.household.intro": [
+    {
+      "type": 0,
+      "value": "Puteți face aceste permisiuni mai stricte pentru acest profil. Profilul nu primește niciodată mai mult decât permite contul dvs."
+    }
+  ],
+  "web.requests.permissions.household.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-au putut încărca permisiunile pentru cereri."
+    }
+  ],
+  "web.requests.permissions.household.loading": [
+    {
+      "type": 0,
+      "value": "Se încarcă permisiunile pentru cereri…"
+    }
+  ],
+  "web.requests.permissions.household.reload": [
+    {
+      "type": 0,
+      "value": "Reîncărcați"
+    }
+  ],
+  "web.requests.permissions.household.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-au putut salva permisiunile pentru cereri. Încercați din nou."
+    }
+  ],
+  "web.requests.permissions.levelAllowed": [
+    {
+      "type": 0,
+      "value": "Permis"
+    }
+  ],
+  "web.requests.permissions.levelApproval": [
+    {
+      "type": 0,
+      "value": "Necesită aprobare"
+    }
+  ],
+  "web.requests.permissions.levelOff": [
+    {
+      "type": 0,
+      "value": "Dezactivat"
+    }
+  ],
+  "web.requests.permissions.limit": [
+    {
+      "type": 0,
+      "value": "Limită"
+    }
+  ],
+  "web.requests.permissions.limitCustom": [
+    {
+      "type": 0,
+      "value": "Limită personalizată"
+    }
+  ],
+  "web.requests.permissions.limitNone": [
+    {
+      "type": 0,
+      "value": "Fără limită"
+    }
+  ],
+  "web.requests.permissions.max": [
+    {
+      "type": 0,
+      "value": "Cereri permise"
+    }
+  ],
+  "web.requests.permissions.new": [
+    {
+      "type": 0,
+      "value": "Nouă"
+    }
+  ],
+  "web.requests.permissions.rowLabel": [
+    {
+      "type": 1,
+      "value": "permission"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "media"
     }
   ],
   "web.requests.remove.action": [
@@ -155874,6 +158657,30 @@
     {
       "type": 0,
       "value": "Sezoane viitoare"
+    }
+  ],
+  "web.requests.selections.add": [
+    {
+      "type": 0,
+      "value": "Solicitați altă versiune"
+    }
+  ],
+  "web.requests.selections.automatic": [
+    {
+      "type": 0,
+      "value": "Automată"
+    }
+  ],
+  "web.requests.selections.view": [
+    {
+      "type": 0,
+      "value": "Vedeți cererile"
+    }
+  ],
+  "web.requests.selections.yours": [
+    {
+      "type": 0,
+      "value": "Cererea dvs."
     }
   ],
   "web.requests.status.active": [
@@ -156152,6 +158959,342 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.requests.system.action.approve": [
+    {
+      "type": 0,
+      "value": "Aprobați"
+    }
+  ],
+  "web.requests.system.action.decline": [
+    {
+      "type": 0,
+      "value": "Respingeți"
+    }
+  ],
+  "web.requests.system.actionFailed": [
+    {
+      "type": 0,
+      "value": "Operațiunea nu a reușit. Încercați din nou."
+    }
+  ],
+  "web.requests.system.actionFor": [
+    {
+      "type": 1,
+      "value": "action"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.system.allEmpty": [
+    {
+      "type": 0,
+      "value": "Nu există încă cereri."
+    }
+  ],
+  "web.requests.system.allIntro": [
+    {
+      "type": 0,
+      "value": "Toate cererile de pe acest server, începând cu cele mai noi."
+    }
+  ],
+  "web.requests.system.another": [
+    {
+      "type": 0,
+      "value": "Faceți o altă cerere"
+    }
+  ],
+  "web.requests.system.cannotFinish": [
+    {
+      "type": 0,
+      "value": "Această cerere necesită o opțiune pe care această versiune de Silo nu o acceptă încă, deci nu poate fi trimisă aici."
+    }
+  ],
+  "web.requests.system.choose": [
+    {
+      "type": 0,
+      "value": "Alegeți…"
+    }
+  ],
+  "web.requests.system.chooseError": [
+    {
+      "type": 0,
+      "value": "Alegeți o opțiune."
+    }
+  ],
+  "web.requests.system.earlier": [
+    {
+      "type": 0,
+      "value": "Cereri anterioare"
+    }
+  ],
+  "web.requests.system.earlierFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut verifica dacă există cereri anterioare."
+    }
+  ],
+  "web.requests.system.earlierIntro": [
+    {
+      "type": 0,
+      "value": "Cereri făcute înainte ca acest server să schimbe modul în care gestionează cererile. Cele încă deschise se finalizează ca înainte."
+    }
+  ],
+  "web.requests.system.enterError": [
+    {
+      "type": 0,
+      "value": "Completați acest câmp."
+    }
+  ],
+  "web.requests.system.formOutdated": [
+    {
+      "type": 0,
+      "value": "Formularul a fost actualizat. Verificați opțiunile alese și încercați din nou."
+    }
+  ],
+  "web.requests.system.loadMoreFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-au putut încărca mai multe cereri."
+    }
+  ],
+  "web.requests.system.loading": [
+    {
+      "type": 0,
+      "value": "Se încarcă cererile…"
+    }
+  ],
+  "web.requests.system.noOptions": [
+    {
+      "type": 0,
+      "value": "Nu există opțiuni disponibile pentru dvs."
+    }
+  ],
+  "web.requests.system.notReady": [
+    {
+      "type": 0,
+      "value": "Cererile nu sunt disponibile momentan"
+    }
+  ],
+  "web.requests.system.offline": [
+    {
+      "type": 0,
+      "value": "Pluginul "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " nu este disponibil momentan. Puteți vizualiza cererile, dar nu puteți face sau modifica cereri."
+    }
+  ],
+  "web.requests.system.offlineUnnamed": [
+    {
+      "type": 0,
+      "value": "Sistemul de cereri nu este disponibil momentan. Puteți vizualiza cererile, dar nu puteți face sau modifica cereri."
+    }
+  ],
+  "web.requests.system.phase.approval": [
+    {
+      "type": 0,
+      "value": "În așteptarea aprobării"
+    }
+  ],
+  "web.requests.system.phase.attention": [
+    {
+      "type": 0,
+      "value": "Necesită atenție"
+    }
+  ],
+  "web.requests.system.phase.done": [
+    {
+      "type": 0,
+      "value": "Disponibilă"
+    }
+  ],
+  "web.requests.system.phase.ended": [
+    {
+      "type": 0,
+      "value": "Încheiată"
+    }
+  ],
+  "web.requests.system.phase.removed": [
+    {
+      "type": 0,
+      "value": "Eliminată"
+    }
+  ],
+  "web.requests.system.phase.waiting": [
+    {
+      "type": 0,
+      "value": "În așteptare"
+    }
+  ],
+  "web.requests.system.phase.working": [
+    {
+      "type": 0,
+      "value": "În curs"
+    }
+  ],
+  "web.requests.system.queue": [
+    {
+      "type": 0,
+      "value": "Coadă"
+    }
+  ],
+  "web.requests.system.queueEmpty": [
+    {
+      "type": 0,
+      "value": "Nicio cerere nu așteaptă aprobarea."
+    }
+  ],
+  "web.requests.system.queueFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-au putut încărca cererile."
+    }
+  ],
+  "web.requests.system.queueIntro": [
+    {
+      "type": 0,
+      "value": "Cereri care așteaptă aprobarea dvs., începând cu cele mai noi."
+    }
+  ],
+  "web.requests.system.recordChanged": [
+    {
+      "type": 0,
+      "value": "Această cerere s-a modificat. Verificați-o și încercați din nou."
+    }
+  ],
+  "web.requests.system.requestedBy": [
+    {
+      "type": 0,
+      "value": "Solicitată de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.requests.system.required": [
+    {
+      "type": 0,
+      "value": "Obligatoriu"
+    }
+  ],
+  "web.requests.system.show": [
+    {
+      "type": 0,
+      "value": "Cereri de afișat"
+    }
+  ],
+  "web.requests.system.unconfirmed": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut confirma reușita operațiunii. Încercați din nou. Nu se va trimite de două ori."
+    }
+  ],
+  "web.requests.system.updated": [
+    {
+      "type": 0,
+      "value": "Cererea a fost actualizată"
+    }
+  ],
+  "web.requests.system.updatingForm": [
+    {
+      "type": 0,
+      "value": "Se actualizează formularul…"
+    }
+  ],
+  "web.requests.system.viewAll": [
+    {
+      "type": 0,
+      "value": "Toate cererile"
+    }
+  ],
+  "web.requests.system.viewWaiting": [
+    {
+      "type": 0,
+      "value": "În așteptarea aprobării"
+    }
+  ],
+  "web.requests.system.waitingCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " cerere necesită aprobare"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " cereri necesită aprobare"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " de cereri necesită aprobare"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.requests.system.yoursIntro": [
+    {
+      "type": 0,
+      "value": "Cereri din contul dvs., începând cu cele mai noi."
+    }
+  ],
+  "web.requests.system.yoursIntroProfile": [
+    {
+      "type": 0,
+      "value": "Cereri din acest profil, începând cu cele mai noi."
+    }
+  ],
   "web.requests.title": [
     {
       "type": 0,
@@ -156302,6 +159445,202 @@
     {
       "type": 0,
       "value": "Sugestii de cereri"
+    }
+  ],
+  "web.requests.versions.access": [
+    {
+      "type": 0,
+      "value": "Permiterea cererilor"
+    }
+  ],
+  "web.requests.versions.allow": [
+    {
+      "type": 0,
+      "value": "Permiteți"
+    }
+  ],
+  "web.requests.versions.approval": [
+    {
+      "type": 0,
+      "value": "Această cerere necesită aprobarea unui administrator."
+    }
+  ],
+  "web.requests.versions.approvalMode": [
+    {
+      "type": 0,
+      "value": "Aprobare"
+    }
+  ],
+  "web.requests.versions.approveBoth": [
+    {
+      "type": 0,
+      "value": "Ambele copii vor aștepta aprobarea unui administrator."
+    }
+  ],
+  "web.requests.versions.auto": [
+    {
+      "type": 0,
+      "value": "Automată"
+    }
+  ],
+  "web.requests.versions.automatic": [
+    {
+      "type": 0,
+      "value": "De obicei, cererea se aprobă automat."
+    }
+  ],
+  "web.requests.versions.block": [
+    {
+      "type": 0,
+      "value": "Blocați"
+    }
+  ],
+  "web.requests.versions.both": [
+    {
+      "type": 0,
+      "value": "Standard + 4K"
+    }
+  ],
+  "web.requests.versions.changed": [
+    {
+      "type": 0,
+      "value": "Versiunile disponibile sau setările s-au schimbat. Alegeți din nou pentru a continua."
+    }
+  ],
+  "web.requests.versions.choose": [
+    {
+      "type": 0,
+      "value": "Alegeți o versiune"
+    }
+  ],
+  "web.requests.versions.chooseSeasons": [
+    {
+      "type": 0,
+      "value": "Alegeți sezoanele"
+    }
+  ],
+  "web.requests.versions.copies": [
+    {
+      "type": 0,
+      "value": "Două copii separate"
+    }
+  ],
+  "web.requests.versions.included": [
+    {
+      "type": 0,
+      "value": "Incluse și de serverul dvs. · "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
+  "web.requests.versions.inherit": [
+    {
+      "type": 0,
+      "value": "Moșteniți"
+    }
+  ],
+  "web.requests.versions.inheritHelp": [
+    {
+      "type": 0,
+      "value": "Opțiunea Moșteniți folosește setarea grupului sau a serverului. Aprobarea manuală stabilită aici se aplică în continuare, cu excepția cazului în care alegeți explicit Automată pentru o versiune. Redarea nu se schimbă."
+    }
+  ],
+  "web.requests.versions.manual": [
+    {
+      "type": 0,
+      "value": "Obligatorie"
+    }
+  ],
+  "web.requests.versions.off": [
+    {
+      "type": 0,
+      "value": "Dezactivat implicit"
+    }
+  ],
+  "web.requests.versions.onDemand": [
+    {
+      "type": 0,
+      "value": "Doar la selectare"
+    }
+  ],
+  "web.requests.versions.policyHelp": [
+    {
+      "type": 0,
+      "value": "Setați accesul și aprobarea pentru fiecare versiune, inclusiv pentru copiile lipsă ale titlurilor aflate deja în biblioteca dvs. Direcționarea stabilește ce versiuni apar. Limitele de redare rămân aceleași."
+    }
+  ],
+  "web.requests.versions.profile": [
+    {
+      "type": 0,
+      "value": "Folosiți profilul standard al serverului"
+    }
+  ],
+  "web.requests.versions.removed": [
+    {
+      "type": 0,
+      "value": "Selectarea versiunii nu mai este disponibilă. Închideți această fereastră și examinați din nou cererea."
+    }
+  ],
+  "web.requests.versions.requestBoth": [
+    {
+      "type": 0,
+      "value": "Solicitați ambele versiuni"
+    }
+  ],
+  "web.requests.versions.requestStandard": [
+    {
+      "type": 0,
+      "value": "Solicitați Standard"
+    }
+  ],
+  "web.requests.versions.requestUHD": [
+    {
+      "type": 0,
+      "value": "Solicitați 4K"
+    }
+  ],
+  "web.requests.versions.requested": [
+    {
+      "type": 0,
+      "value": "Versiune solicitată"
+    }
+  ],
+  "web.requests.versions.standard": [
+    {
+      "type": 0,
+      "value": "Standard"
+    }
+  ],
+  "web.requests.versions.title": [
+    {
+      "type": 0,
+      "value": "Versiuni pentru cereri"
+    }
+  ],
+  "web.requests.versions.uhd": [
+    {
+      "type": 0,
+      "value": "4K"
+    }
+  ],
+  "web.requests.versions.ultra": [
+    {
+      "type": 0,
+      "value": "O copie Ultra HD"
+    }
+  ],
+  "web.requests.versions.unavailable": [
+    {
+      "type": 0,
+      "value": "Cererea obișnuită nu este disponibilă. Alegeți o versiune pentru a continua."
+    }
+  ],
+  "web.requests.versions.usual": [
+    {
+      "type": 0,
+      "value": "Reguli obișnuite"
     }
   ],
   "web.search.boxSets": [
@@ -156985,6 +160324,30 @@
       "value": "Accesibilitate"
     }
   ],
+  "web.settings.account.password.add": [
+    {
+      "type": 0,
+      "value": "Setați parola"
+    }
+  ],
+  "web.settings.account.password.addDescription": [
+    {
+      "type": 0,
+      "value": "Acest cont nu are încă o parolă. Setați una pentru a vă conecta pe site-ul acestui server și în aplicațiile care solicită o parolă."
+    }
+  ],
+  "web.settings.account.password.added": [
+    {
+      "type": 0,
+      "value": "Parola a fost setată. Acum vă puteți conecta cu ea."
+    }
+  ],
+  "web.settings.account.password.adding": [
+    {
+      "type": 0,
+      "value": "Se setează…"
+    }
+  ],
   "web.settings.account.password.change": [
     {
       "type": 0,
@@ -157025,6 +160388,18 @@
     {
       "type": 0,
       "value": "Doar profilul principal poate schimba parola comună a contului. Este necesară parola actuală."
+    }
+  ],
+  "web.settings.account.password.error.addFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut seta parola."
+    }
+  ],
+  "web.settings.account.password.error.alreadySet": [
+    {
+      "type": 0,
+      "value": "Acest cont are deja o parolă. O puteți schimba pe această pagină."
     }
   ],
   "web.settings.account.password.error.failed": [
@@ -158205,6 +161580,20 @@
       "value": "Eliminați dispozitivul"
     }
   ],
+  "web.settings.appKeys.confirm.removeAppDescription": [
+    {
+      "type": 0,
+      "value": "Eliminarea aplicației "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " o deconectează și oprește descărcările viitoare. Fișierele deja salvate pot rămâne pe dispozitiv. Pentru a folosi din nou această aplicație, permiteți-o în Silo Sync."
+    }
+  ],
   "web.settings.appKeys.confirm.removeDescription": [
     {
       "type": 0,
@@ -158711,6 +162100,12 @@
       "value": "Nu s-au putut reseta comenzile rapide"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut salva această setare"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -158801,6 +162196,12 @@
     {
       "type": 0,
       "value": " este activată."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut încărca această setare. Reîmprospătați pagina pentru a încerca din nou."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [
@@ -163981,6 +167382,12 @@
       "value": "Introduceți codul PIN al profilului principal pentru a obține un cod pentru aplicația Silo."
     }
   ],
+  "web.settings.openInSilo.providerRequired": [
+    {
+      "type": 0,
+      "value": "Conectați-vă cu furnizorul dvs. pe acest site, apoi încercați din nou „Deschideți în Silo”."
+    }
+  ],
   "web.settings.openInSilo.title": [
     {
       "type": 0,
@@ -164455,6 +167862,12 @@
     {
       "type": 0,
       "value": "An"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "Personalizate"
     }
   ],
   "web.settings.overlays.category.metadata.description": [
@@ -167205,7 +170618,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "Conectați-vă din nou pentru a vă gestiona dispozitivele"
+      "value": "Pentru a continua vizionarea aici, gestionați dispozitivele în aplicația Silo sau conectați-vă la acest server într-o fereastră privată de browser."
     }
   ],
   "web.settings.signInAgain.useApp": [

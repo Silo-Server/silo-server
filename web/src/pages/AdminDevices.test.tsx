@@ -29,6 +29,14 @@ vi.mock("@/hooks/queries/settingValues", () => ({
   }),
 }));
 
+vi.mock("@/hooks/queries/admin/userActivity", () => ({
+  useAdminUserDevices: () => ({ data: [] }),
+}));
+
+vi.mock("@/hooks/queries/admin/deviceAccounts", () => ({
+  useAdminDeviceAccounts: () => ({ data: undefined, isError: true }),
+}));
+
 vi.mock("@/hooks/queries/admin/users", () => ({
   useAdminDevices: () => ({ data: [] }),
   useAdminDeviceDetail: () => ({

@@ -72,6 +72,7 @@ export function libraryFromV2(library: LibraryV2): Library {
  */
 export function libraryCreateToV2(body: CreateLibraryRequest): V2Body<"POST /api/v2/libraries"> {
   return {
+    ...(body.providers ? { providers: providerChainToV2(body.providers.levels) } : {}),
     paths: body.paths,
     type: body.type,
     name: body.name,

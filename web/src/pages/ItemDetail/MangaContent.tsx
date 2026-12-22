@@ -451,7 +451,7 @@ export default function MangaContent({
         onOpenChange={setRefreshOpen}
         onConfirm={(mode) => {
           setRefreshOpen(false);
-          refreshMetadataMutation.mutate({ item, mode });
+          refreshMetadataMutation.mutate({ item: { ...item, library_id: libraryId }, mode });
         }}
         isPending={refreshMetadataMutation.isPending}
       />

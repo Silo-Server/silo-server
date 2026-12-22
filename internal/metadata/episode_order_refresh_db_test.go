@@ -118,7 +118,7 @@ func TestLocalizationPassLeavesUnmovedRowsDB(t *testing.T) {
 	dvd := []EpisodeResult{{SeasonNumber: 1, EpisodeNumber: 2, Title: "Dritte", ProviderIDs: map[string]string{"tvdb": "a3"},
 		DefaultSeasonNumber: intRef(1), DefaultEpisodeNumber: intRef(3), FileSeasonNumber: 1, FileEpisodeNumber: 3, FileNumbered: true}}
 
-	if _, err := f.service.persistSeasonAndEpisodeRows(ctx, item, map[string]string{"tvdb": item.TvdbID}, "en", "de",
+	if _, _, err := f.service.persistSeasonAndEpisodeRows(ctx, item, map[string]string{"tvdb": item.TvdbID}, "en", "de",
 		[]SeasonResult{{SeasonNumber: 1}}, dvd, MergeReplaceUnlocked); err != nil {
 		t.Fatal(err)
 	}
@@ -391,7 +391,7 @@ func TestCreatedEpisodeTakesItsFileInOneRefreshDB(t *testing.T) {
 	}
 	ctx := withEpisodeStructure(t.Context(), episodeStructure{provider: "tvdb", fileNumbers: true})
 
-	if _, err := f.service.persistSeasonAndEpisodeRows(ctx, item, map[string]string{"tvdb": tvdbID}, "en", "en",
+	if _, _, err := f.service.persistSeasonAndEpisodeRows(ctx, item, map[string]string{"tvdb": tvdbID}, "en", "en",
 		[]SeasonResult{{SeasonNumber: 1}}, targets, MergeReplaceUnlocked); err != nil {
 		t.Fatal(err)
 	}
@@ -481,6 +481,208 @@ func seedDefaultOrderAnimeSeries(t *testing.T, pool *pgxpool.Pool, f *identifyLo
 	return fx
 }
 
+func refreshWithChildProvider(t *testing.T, f *identifyLockFixture, series, language string, first, tvdb Provider) {
+	t.Helper()
+	ctx := t.Context()
+	req, err := f.service.prepareProcessRequest(ctx, ProcessRequest{ContentID: series, Language: language, Mode: ModeScheduledRefresh})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.service.processInternal(ctx, req, func(kind string) ([]Provider, error) {
+		if kind == "season" || kind == "episode" {
+			return []Provider{first, tvdb}, nil
+		}
+		return []Provider{tvdb}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A translation can add an episode that no canonical refresh has listed.
+// A plugin without its own ID cannot confirm that number.
+func TestDefaultOrderTranslationWithoutPluginIDDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	f := newIdentifyLockFixture(pool)
+	fx := seedDefaultOrderAnimeSeries(t, pool, f)
+	ctx := t.Context()
+	art := &PluginProvider{capabilityID: "artwork"}
+	tvdb := &languageTextProvider{slug: "tvdb", types: []string{"series"},
+		items:    map[string]*MetadataResult{"fr": {Title: "Blue Box", ProviderIDs: map[string]string{"tvdb": fx.tvdbID}}},
+		seasons:  map[string][]SeasonResult{"fr": {{SeasonNumber: 1}}},
+		episodes: map[string][]EpisodeResult{"fr": {{SeasonNumber: 1, EpisodeNumber: 8, Title: "Episode 8 FR", ProviderIDs: map[string]string{"tvdb": "t8" + fx.tvdbID}}}},
+	}
+	refreshWithChildProvider(t, f, fx.series, "fr", art, tvdb)
+	var hidden bool
+	if err := pool.QueryRow(ctx, "SELECT unlisted FROM episodes WHERE series_id = $1 AND season_number = 1 AND episode_number = 8", fx.series).Scan(&hidden); err != nil {
+		t.Fatal(err)
+	}
+	if !hidden {
+		t.Error("translation published a new fileless episode")
+	}
+}
+
+func seedDefaultOrderFallback(t *testing.T, pool *pgxpool.Pool, f *identifyLockFixture) (defaultOrderAnimeFixture, *languageTextProvider) {
+	t.Helper()
+	fx := seedDefaultOrderAnimeSeries(t, pool, f)
+	tvdb := &languageTextProvider{slug: "tvdb", types: []string{"series"},
+		items:    map[string]*MetadataResult{"en": {Title: "Blue Box", ProviderIDs: map[string]string{"tvdb": fx.tvdbID}}},
+		seasons:  map[string][]SeasonResult{"en": {{SeasonNumber: 1}}},
+		episodes: map[string][]EpisodeResult{"en": {{SeasonNumber: 1, EpisodeNumber: 1, Title: "Ep 1", ProviderIDs: map[string]string{"tvdb": "t1" + fx.tvdbID}}}},
+	}
+	return fx, tvdb
+}
+
+// Identify can merge two series after the source library selected a
+// fallback. That listing has no authority over the survivor's other rows.
+func TestDefaultOrderFallbackDoesNotFollowMergeDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	ctx := t.Context()
+	f := newIdentifyLockFixture(pool)
+	target, tvdb := seedDefaultOrderFallback(t, pool, f)
+	source, wrongID, _ := insertRenumberTestSeries(t, pool, 610_000_000, "Duplicate")
+	if err := f.providerIDs.ReplaceByContentID(ctx, source, map[string]string{"tvdb": wrongID}); err != nil {
+		t.Fatal(err)
+	}
+	folder := insertTestFolder(t, pool, "series")
+	if _, err := pool.Exec(ctx, "INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)", source, folder); err != nil {
+		t.Fatal(err)
+	}
+	art := &languageTextProvider{slug: "artwork", types: []string{"series"}}
+	ids := map[string]string{"tvdb": target.tvdbID}
+	result, err := f.service.ProcessWithProviders(ctx, ProcessRequest{ContentID: source, ProviderIDs: ids, Language: "en", Mode: ModeIdentify}, []Provider{art, tvdb})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result == nil || result.ContentID != target.series {
+		t.Fatalf("identify result = %#v, want %s", result, target.series)
+	}
+	var hidden bool
+	if err := pool.QueryRow(ctx, "SELECT unlisted FROM episodes WHERE content_id = $1", target.epS1E2Ghost).Scan(&hidden); err != nil {
+		t.Fatal(err)
+	}
+	if hidden {
+		t.Error("source fallback hid the survivor's episode")
+	}
+}
+
+// AURA returns the seasons and episodes it has a poster or titlecard for, with
+// no text, dates or IDs. Those images don't number the series: TVDB's listing
+// decides, and a later season refresh must not hide the episodes without one.
+func TestDefaultOrderArtworkPluginDoesNotNumberDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	f := newIdentifyLockFixture(pool)
+	ctx := t.Context()
+	for _, tc := range []struct {
+		name     string
+		episodes []EpisodeResult
+	}{
+		{"season poster", nil},
+		{"season poster and one titlecard", []EpisodeResult{{SeasonNumber: 1, EpisodeNumber: 1, StillPath: "aura://still", ProviderIDs: map[string]string{}}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fx, tvdb := seedDefaultOrderFallback(t, pool, f)
+			tvdb.episodes["en"] = append(tvdb.episodes["en"], EpisodeResult{SeasonNumber: 1, EpisodeNumber: 9, Title: "Announced", AirDate: "2099-01-01"})
+			art := &languageTextProvider{slug: "artwork", types: []string{"series"},
+				seasons:  map[string][]SeasonResult{"en": {{SeasonNumber: 1, PosterPath: "aura://poster"}}},
+				episodes: map[string][]EpisodeResult{"en": tc.episodes},
+			}
+			check := func(after string) {
+				t.Helper()
+				var stale, announced bool
+				if err := pool.QueryRow(ctx, `SELECT
+					(SELECT unlisted FROM episodes WHERE content_id = $1),
+					(SELECT unlisted FROM episodes WHERE series_id = $2 AND season_number = 1 AND episode_number = 9)`,
+					fx.epS1E2Ghost, fx.series).Scan(&stale, &announced); err != nil {
+					t.Fatal(err)
+				}
+				if !stale || announced {
+					t.Errorf("after the %s refresh: dropped S1E2 unlisted = %v, want true; TVDB's S1E9 unlisted = %v, want false", after, stale, announced)
+				}
+			}
+			refreshSeriesWith(t, f, fx.series, art, tvdb)
+			check("full")
+			cacheSeriesChains(t, pool, f, fx.series, art, tvdb)
+			season, _ := contentid.ForSeason(fx.series, 1)
+			if err := f.service.RefreshScheduledTarget(ctx, RefreshTargetSeason, season); err != nil {
+				t.Fatal(err)
+			}
+			check("season")
+		})
+	}
+}
+
+// Only a plugin that answered every call can hand the listing to TVDB.
+func TestDefaultOrderFallbackRequiresCompleteRefreshDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	f := newIdentifyLockFixture(pool)
+	ctx := t.Context()
+	art := &languageTextProvider{slug: "artwork", types: []string{"series"}}
+	for _, tc := range []struct {
+		name     string
+		provider Provider
+	}{
+		{"missing plugin ID", &PluginProvider{capabilityID: "artwork"}},
+		{"episode 404", episodeFailingProvider{art, errors.New("artwork: HTTP 404: not found")}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fx, tvdb := seedDefaultOrderFallback(t, pool, f)
+			refreshWithChildProvider(t, f, fx.series, "en", tc.provider, tvdb)
+			var hidden bool
+			if err := pool.QueryRow(ctx, "SELECT unlisted FROM episodes WHERE content_id = $1", fx.epS1E2Ghost).Scan(&hidden); err != nil {
+				t.Fatal(err)
+			}
+			if hidden {
+				t.Error("unknown plugin response changed the listing")
+			}
+		})
+	}
+}
+
+// When the fallback provider's ID turns out to be another title's, the refresh
+// drops it, so that provider's episodes can't decide this series' listing.
+func TestDefaultOrderFallbackNeedsItsProviderIDDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	f := newIdentifyLockFixture(pool)
+	ctx := t.Context()
+	fx, tvdb := seedDefaultOrderFallback(t, pool, f)
+	owner, ownerTVDB, _ := insertRenumberTestSeries(t, pool, 630_000_000, "Another show")
+	disputed := "9" + ownerTVDB
+	if err := f.providerIDs.ReplaceByContentID(ctx, owner, map[string]string{"tvdb": ownerTVDB, "tmdb": disputed}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.providerIDs.ReplaceByContentID(ctx, fx.series, map[string]string{"tvdb": fx.tvdbID}); err != nil {
+		t.Fatal(err)
+	}
+	art := &languageTextProvider{slug: "artwork", types: []string{"series"}}
+	tvdb.items["en"].ProviderIDs["tmdb"] = disputed
+	tmdb := &languageTextProvider{slug: "tmdb", types: []string{"series"}, seasons: tvdb.seasons, episodes: map[string][]EpisodeResult{
+		"en": {{SeasonNumber: 1, EpisodeNumber: 1, Title: "Another show's pilot"}},
+	}}
+	req, err := f.service.prepareProcessRequest(ctx, ProcessRequest{ContentID: fx.series, Language: "en", Mode: ModeScheduledRefresh})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.service.processInternal(ctx, req, func(kind string) ([]Provider, error) {
+		if kind == "season" || kind == "episode" {
+			return []Provider{art, tmdb}, nil
+		}
+		return []Provider{tvdb}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var hidden, kept bool
+	if err := pool.QueryRow(ctx, `SELECT unlisted, EXISTS (SELECT 1 FROM media_item_provider_ids p WHERE p.content_id = series_id AND p.provider = 'tmdb')
+		FROM episodes WHERE content_id = $1`, fx.epS1E2Ghost).Scan(&hidden, &kept); err != nil {
+		t.Fatal(err)
+	}
+	if kept {
+		t.Fatal("the series kept the disputed TMDB ID")
+	}
+	if hidden {
+		t.Error("another show's episodes decided the listing")
+	}
+}
+
 // A default-order series whose providers number it differently (TMDB keeps
 // one long season, TVDB splits it) stores every provider's episodes, as
 // before, but lists only the numbering of the provider that numbers it
@@ -510,7 +712,7 @@ func TestDefaultOrderRefreshUnlistsStaleSecondaryEpisodesDB(t *testing.T) {
 				{SeasonNumber: 1, EpisodeNumber: 1, Title: "Ep 1", AirDate: "2024-10-03", ProviderIDs: map[string]string{"tvdb": "t1" + fx.tvdbID}},
 				{SeasonNumber: 2, EpisodeNumber: 1, Title: "TBA", AirDate: "2099-12-07", ProviderIDs: map[string]string{"tvdb": "t21" + fx.tvdbID}},
 			},
-			"fr": nil,
+			"fr": {{SeasonNumber: 1, EpisodeNumber: 8, Title: "Episode 8 FR", ProviderIDs: map[string]string{"tvdb": "t8" + fx.tvdbID}}},
 		},
 	}
 	tmdb := &languageTextProvider{
@@ -533,10 +735,12 @@ func TestDefaultOrderRefreshUnlistsStaleSecondaryEpisodesDB(t *testing.T) {
 		},
 	}
 
-	refreshSeriesWith(t, f, fx.series, tvdb, tmdb)
+	// An artwork plugin implements the episode RPCs but supplies no numbering.
+	art := &languageTextProvider{slug: "artwork", types: []string{"series"}}
+	refreshSeriesWith(t, f, fx.series, art, tvdb, tmdb)
 	if _, err := f.service.ProcessWithProviders(ctx, ProcessRequest{
 		ContentID: fx.series, Language: "fr", Mode: ModeScheduledRefresh,
-	}, []Provider{tvdb, tmdb}); err != nil {
+	}, []Provider{art, tvdb, tmdb}); err != nil {
 		t.Fatalf("fr localization refresh: %v", err)
 	}
 
@@ -557,6 +761,7 @@ func TestDefaultOrderRefreshUnlistsStaleSecondaryEpisodesDB(t *testing.T) {
 	checkUnlisted(1, 4, true, "fileless TMDB S1E4, stored by the merge")
 	checkUnlisted(1, 3, false, "TMDB S1E3 with a file")
 	checkUnlisted(1, 6, true, "TMDB S1E6 a French pass created")
+	checkUnlisted(1, 8, true, "TVDB S1E8 only returned during localization")
 	var stamped int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM episodes WHERE series_id = $1 AND provider_numbering IS NOT NULL`, fx.series).
 		Scan(&stamped); err != nil {

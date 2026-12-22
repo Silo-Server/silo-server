@@ -12,8 +12,10 @@ import { isNotFoundProblem, V2ProblemError } from "@/api/v2/request";
 import { AdminUserDeleteDialog } from "@/components/AdminUserDeleteDialog";
 import { AdminUserImpersonationDialog } from "@/components/AdminUserImpersonationDialog";
 import { AdminUserPasswordResetDialog } from "@/components/AdminUserPasswordResetDialog";
+import { AdminUserSignInLinkDialog } from "@/components/AdminUserSignInLinkDialog";
 import { AdminUserSignIn } from "@/components/admin/AdminUserSignIn";
 import { LoginSessionsPanel } from "@/components/sessions/LoginSessionsPanel";
+import { AdminAppKeysPanel } from "@/components/admin/AdminAppKeysPanel";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import PageUnavailable from "@/components/PageUnavailable";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
@@ -99,6 +101,7 @@ function AdminUserDetailPage() {
   const transferOwnership = useTransferOwnership();
   const [confirmImpersonateOpen, setConfirmImpersonateOpen] = useState(false);
   const [passwordDialog, setPasswordDialog] = useState<"set" | "reset" | null>(null);
+  const [signInLinkOpen, setSignInLinkOpen] = useState(false);
   const [transferOpen, setTransferOpen] = useState(false);
   const [disableOpen, setDisableOpen] = useState(false);
   const [deleteEditor, setDeleteEditor] = useState<AdminUserEditor | null>(null);
@@ -265,6 +268,9 @@ function AdminUserDetailPage() {
             selectTab("sign-in");
             setPasswordDialog("set");
           }}
+          onCreateSignInLink={
+            capabilities.data?.sign_in_links ? () => setSignInLinkOpen(true) : undefined
+          }
           onTransfer={() => setTransferOpen(true)}
           onDisable={() => setDisableOpen(true)}
           onEnable={() => void setEnabled(true)}
@@ -299,6 +305,9 @@ function AdminUserDetailPage() {
             />
             {capabilities.data?.login_sessions && (
               <LoginSessionsPanel adminUser={account} manageable={manageable} />
+            )}
+            {capabilities.data?.app_keys && (
+              <AdminAppKeysPanel user={account} manageable={manageable} />
             )}
           </TabsContent>
           <TabsContent value="activity" className="min-w-0">
@@ -349,6 +358,13 @@ function AdminUserDetailPage() {
             linkAvailable={capabilities.data?.password_reset_link === true}
             profileContext={authority}
             onClose={() => setPasswordDialog(null)}
+          />
+        )}
+        {signInLinkOpen && (
+          <AdminUserSignInLinkDialog
+            user={account}
+            emailAvailable={capabilities.data?.sign_in_link_email === true}
+            onClose={() => setSignInLinkOpen(false)}
           />
         )}
         {deleteEditor && (

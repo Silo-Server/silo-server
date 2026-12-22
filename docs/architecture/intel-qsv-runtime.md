@@ -1,12 +1,25 @@
 # Intel QSV runtime packaging
 
 The runtime image installs `silo-ffmpeg` under `/opt/silo-ffmpeg` alongside
-Debian Trixie's Intel graphics packages (`libvpl2`, `libmfx-gen1.2`, and
-`intel-media-va-driver-non-free`). On `amd64`, both Intel QSV runtimes are
-present: the legacy Media SDK runtime (`/opt/silo-ffmpeg/lib/libmfxhw64.so*`,
-registered via `/etc/ld.so.conf.d/silo-ffmpeg.conf`) and Debian's modern VPL
-GPU runtime (`/usr/lib/x86_64-linux-gnu/libmfx-gen.so*`). FFmpeg links only the
-`libvpl` dispatcher, which picks one of the two at run time.
+Debian's Intel graphics packages. `libvpl2` comes from Trixie. `libmfx-gen1.2`,
+`intel-media-va-driver-non-free`, and the `libva` and `libigdgmm12` versions the
+driver needs are newer Debian builds pinned by version and SHA-256, because
+Trixie's driver cannot encode H.264, HEVC, or AV1 on Panther Lake. Their exact
+`libva2` version means an image built on this one cannot install Trixie's
+`libva-x11-2` or `libva-wayland2`, which `vainfo` and Debian's `ffmpeg` need.
+
+On `amd64`, both Intel QSV runtimes are present: the legacy Media SDK runtime
+(`/opt/silo-ffmpeg/lib/libmfxhw64.so*`, registered via
+`/etc/ld.so.conf.d/silo-ffmpeg.conf`) and Debian's modern VPL GPU runtime
+(`/usr/lib/x86_64-linux-gnu/libmfx-gen.so*`). FFmpeg links only the `libvpl`
+dispatcher, which picks one of the two at run time.
+
+The build downloads each pinned package from `deb.debian.org` while Debian still
+carries that version, and otherwise from the pinned `snapshot.debian.org`
+timestamp. The checksum manifest applies to both sources. Debian updates do not
+reach the pinned packages. Bump their versions, the snapshot timestamp, and
+`scripts/intel-media.sha256` by hand in both Dockerfiles, and drop the pins once
+the base image's Debian release ships a new enough driver.
 
 The Dockerfile's `INTEL_QSV_RUNTIME` build argument chooses what the image keeps:
 
@@ -31,3 +44,16 @@ The default stays `auto` because Intel's
 lists platforms that only Media SDK supports. Every QSV command still initializes
 hardware through `tonemap.QSVInitDeviceArgs`; the build argument changes which
 runtime library is present, not how devices are opened or assigned.
+
+## Override the Intel packages
+
+Both Dockerfiles check every downloaded Intel package before installation:
+the media driver packages against `scripts/intel-media.sha256` and the OpenCL
+packages against `scripts/intel-opencl.sha256`. If you override a package
+version or compiler build, pass `--build-arg INTEL_MEDIA_CHECKSUMS=` or
+`--build-arg INTEL_OPENCL_CHECKSUMS=` with a replacement manifest as well.
+Use a file in the build context with a verified SHA-256 digest and the exact
+filename for each package in that group, in `sha256sum` format. If the pinned
+snapshot lacks a media package version you choose, also set `DEBIAN_SNAPSHOT`
+to a timestamp that has it. An omitted package or a different filename fails
+the build.

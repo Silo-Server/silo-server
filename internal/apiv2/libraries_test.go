@@ -297,6 +297,41 @@ func (f *fakeLibraryAdmin) SetUnmatchedItemIgnored(_ context.Context, contentID 
 	return &handlers.APIError{Status: http.StatusNotFound, Code: "not_found", Message: "Item not found"}
 }
 
+func (f *fakeLibraryAdmin) PatchUnmatchedItemsIgnored(_ context.Context, ignoreIDs, unignoreIDs []string) (handlers.UnmatchedIgnoreBatchResult, error) {
+	if f.err != nil {
+		return handlers.UnmatchedIgnoreBatchResult{}, f.err
+	}
+	byID := make(map[string]int, len(f.unmatched))
+	for i := range f.unmatched {
+		byID[f.unmatched[i].ContentID] = i
+	}
+	for _, id := range append(append([]string(nil), ignoreIDs...), unignoreIDs...) {
+		if _, ok := byID[id]; !ok {
+			return handlers.UnmatchedIgnoreBatchResult{}, &handlers.APIError{Status: http.StatusNotFound, Code: "not_found", Message: "Item not found"}
+		}
+	}
+	var res handlers.UnmatchedIgnoreBatchResult
+	for _, id := range ignoreIDs {
+		idx := byID[id]
+		if f.unmatched[idx].IgnoredAt != nil {
+			res.Unchanged++
+			continue
+		}
+		f.unmatched[idx].IgnoredAt = ptr(fixedTime())
+		res.Ignored++
+	}
+	for _, id := range unignoreIDs {
+		idx := byID[id]
+		if f.unmatched[idx].IgnoredAt == nil {
+			res.Unchanged++
+			continue
+		}
+		f.unmatched[idx].IgnoredAt = nil
+		res.Unignored++
+	}
+	return res, nil
+}
+
 func libraryDeps(t *testing.T) (Dependencies, *fakeLibraryAdmin) {
 	t.Helper()
 	return withLibraryAdmin(pilotDeps(nil, nil))
@@ -354,5 +389,25 @@ func unmatchedItemIgnoreFixtureCases() []fixtureCase {
 			scenario: "Clearing the mark of an item that is not ignored leaves it as is. Success answers 204 with no body.",
 			method:   http.MethodDelete, path: "/api/v2/libraries/unmatched-items/movie:b/ignore", headers: bearer(adminToken),
 			status: http.StatusNoContent, assertHeaders: []string{"Cache-Control"}},
+	}
+}
+
+func TestCreateLibraryWithProviders(t *testing.T) {
+	deps, svc := libraryDeps(t)
+	h := newTestHandler(t, deps)
+	body := `{"paths":["/media/sports"],"type":"series","name":"Sports","providers":{"levels":[{"content_level":"series","entries":[{"plugin_installation_id":"5","capability_id":"league","priority":0,"enabled":true}]}]}}`
+	rec := do(t, h, http.MethodPost, Prefix+"/libraries", body, bearer(adminToken))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create with initial providers: %d %s", rec.Code, rec.Body)
+	}
+	chain := svc.lastCreate.Providers["series"]
+	if len(chain) != 1 || chain[0].PluginInstallationID != 5 || !chain[0].Enabled {
+		t.Fatalf("initial chain %+v", chain)
+	}
+	bad := strings.Replace(body, `"5"`, `"bad"`, 1)
+	rec = do(t, h, http.MethodPost, Prefix+"/libraries", bad, bearer(adminToken))
+	p := requireProblem(t, rec, TypeValidationFailed)
+	if len(p.Errors) != 1 || p.Errors[0].Location != "body.providers.levels[0].entries[0].plugin_installation_id" {
+		t.Fatalf("provider validation %+v", p.Errors)
 	}
 }

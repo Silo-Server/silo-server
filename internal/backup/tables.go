@@ -44,7 +44,10 @@ var loggedTables = []string{"activity_log", "operational_logs", "policy_decision
 	tablePluginProvisionStatus, "plugin_provision_placement",
 	// Plugin builds for other platforms: a server fetches its own again
 	// from the catalog.
-	"plugin_platform_archives"}
+	"plugin_platform_archives",
+	// When each account was last sent a profile set wake: a one-minute
+	// limit, meaningless by the time a backup is restored.
+	"push_profile_set_wakes"}
 
 const tableIntroFingerprints = "media_intro_fingerprints"
 
@@ -52,7 +55,7 @@ const tableIntroFingerprints = "media_intro_fingerprints"
 // metadata, accounts and profiles with their data, and configuration.
 var restoredDataTables = strings.Fields(`
 	abs_bookmarks abs_ereader_devices abs_hidden_continue_series access_groups admin_dashboard_layouts admin_playback_history ai_usage_daily anime_ids
-	audiobook_chapter_overrides audiobook_series autoscan_settings autoscan_sources client_diagnostic_reports dashboard_metric_daily
+	audiobook_chapter_overrides audiobook_series autoscan_settings autoscan_sources client_diagnostic_reports custom_overlay_items custom_overlays dashboard_metric_daily
 	dashboard_node_egress_daily download_artifacts
 	download_subscriptions downloaded_subtitles downloads ebook_reader_annotations ebook_reader_config
 	ebook_reader_progress ebook_series embedded_subtitle_tracks episode_availability
@@ -71,7 +74,7 @@ var restoredDataTables = strings.Fields(`
 	overlay_images page_sections people playback_plan_outcomes playback_start_refusals
 	plugin_archives plugin_capabilities plugin_installations
 	 plugin_task_bindings podcast_feeds 
-	 profile_series_interest profile_series_notification_mutes request_group_limits
+	 profile_series_interest profile_series_notification_mutes profile_set_detached_overrides profile_set_edits request_group_limits
 	request_routes request_routing request_settings request_user_limits scanned_media_groups
 	scanned_media_roots season_localizations seasons series_custom_episode_slots
 	series_custom_season_uploads series_custom_seasons series_episode_orders server_settings skipped_media_roots
@@ -83,6 +86,7 @@ var restoredDataTables = strings.Fields(`
 	user_profile_allowed_libraries user_profile_onboarding profile_title_allowances profile_collection_allowances profile_server_collection_allowances user_ratings
 	user_series_playback_preferences user_setting_values user_settings user_subtitle_preferences
 	user_watch_history user_watch_progress user_watchlist user_watchlist_titles
+	watch_party_host_options watch_together_dismissals watch_together_history
 	watchlist_title_aliases watchlist_titles
 	plugin_auth_group_mappings plugin_auth_group_rules`)
 
@@ -111,7 +115,7 @@ var serverStateTables = strings.Fields(`
 	progress_bootstrap_snapshots push_delivery_attempts recommendation_cache release_events
 	request_discover_layout request_discover_list_snapshots scan_runs seasonal_list_snapshots
 	scanner_no_video_files series_match_queue storage_transition_checkpoints storage_transition_cursors
-	stream_node_pool_generation  subtitle_ai_jobs subtitle_sync_jobs task_executions task_firing_claims
+	stream_node_pool_generation  subtitle_ai_jobs subtitle_sync_jobs task_default_first_seen task_executions task_firing_claims
 	trending_discover_snapshots trickplay_tone_map_cursor user_aggregates user_collection_order_revisions
 	user_collection_revisions user_last_activity user_personal_collection_poster_variants
 	user_personal_collection_smart_collages user_progress_sync_state user_setting_migration_rejects

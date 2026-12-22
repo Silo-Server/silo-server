@@ -1,10 +1,14 @@
 package apiv2
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	catalogpkg "github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/ratingsources"
 	"github.com/Silo-Server/silo-server/internal/watchtogether"
 )
 
@@ -38,4 +42,30 @@ func (f *fakePicker) RoomPicker(_ context.Context, room string, user int, profil
 		}, {Item: nil}},
 		WatchlistUnion: []watchtogether.PickerViewEntry{{Item: &catalogpkg.ItemDetail{ContentID: "arrival", Type: "movie", Title: "Arrival"}, Members: []watchtogether.PickerMember{{UserID: 1, ProfileID: "p-owner", DisplayName: "Owner"}}}},
 	}, nil
+}
+
+// Shared progress is the caller's private bookmark. It must not recreate the
+// previous room's roster or use a member's solo progress as a fallback.
+func TestWatchTogetherHistoryHasExactEpisodeAndNoPriorRoster(t *testing.T) {
+	position := 72.5
+	rows := watchTogetherPickerEntriesOf([]watchtogether.PickerViewEntry{{
+		Item: &catalogpkg.ItemDetail{
+			ContentID: "episode-2", Type: "episode", SeriesID: "series-1", Title: "Second",
+			SeasonNumber: new(1), EpisodeNumber: new(2),
+		},
+		ResumePositionSeconds: &position,
+		DurationSeconds:       new(240.0),
+	}}, ratingsources.Selection{})
+	encoded, err := json.Marshal(WatchTogetherPicker{SharedHistory: &rows})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range []string{
+		`"shared_history":[{`, `"content_id":"episode-2"`, `"series_id":"series-1"`,
+		`"resume_position_seconds":72.5`, `"duration_seconds":240`, `"members":[]`,
+	} {
+		if !bytes.Contains(encoded, []byte(field)) {
+			t.Fatalf("missing %s in %s", field, encoded)
+		}
+	}
 }

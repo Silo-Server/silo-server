@@ -247,7 +247,7 @@ func TestApplyEpisodeRenumberShiftDB(t *testing.T) {
 		seasonLocalizationRepo:  catalog.NewSeasonLocalizationRepository(pool),
 		episodeLocalizationRepo: catalog.NewEpisodeLocalizationRepository(pool),
 	}
-	if _, err := svc.persistSeasonAndEpisodeRows(ctx, item, nil, "en", "en",
+	if _, _, err := svc.persistSeasonAndEpisodeRows(ctx, item, nil, "en", "en",
 		[]SeasonResult{{SeasonNumber: 1, Title: "Season 1"}},
 		[]EpisodeResult{
 			{SeasonNumber: 1, EpisodeNumber: 1, Title: "Prologue", ProviderIDs: map[string]string{"tvdb": "t0" + tvdb}},

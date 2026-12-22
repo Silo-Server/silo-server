@@ -10,6 +10,7 @@ import { createEmptyQueryDefinition, type Person } from "@/api/types";
 import type { CatalogSearchState } from "@/pages/catalogSearchParams";
 import EditPersonDialog from "@/components/EditPersonDialog";
 import ItemGrid from "@/components/ItemGrid";
+import RefreshFailedNotice, { CatalogPageNotice } from "@/components/RefreshFailedNotice";
 import PageBack from "@/components/PageBack";
 import PersonMissingTitles from "@/components/PersonMissingTitles";
 import { loadErrorDescription } from "@/components/loadErrorDescription";
@@ -60,6 +61,7 @@ export default function PersonDetail() {
   const {
     data: cachedPerson,
     isLoading: personLoading,
+    isPaused: personPaused,
     isFetching: personFetching,
     error: personError,
     refetch: refetchPerson,
@@ -150,7 +152,7 @@ export default function PersonDetail() {
   }
 
   if (!person) {
-    if (personError && !isNotFoundProblem(personError)) {
+    if ((personError || personPaused) && !personNotFound) {
       return (
         <PageUnavailable
           title={t("web.person.loadFailedTitle")}
@@ -334,15 +336,30 @@ export default function PersonDetail() {
             tmdbId={person?.tmdb_id ?? undefined}
             mediaType={typeFilter === "all" ? undefined : typeFilter}
           />
-        ) : (
-          <ItemGrid
-            totalItems={catalogQuery.data?.totalItems ?? 0}
-            knownItems={catalogQuery.data?.knownItems}
-            pages={catalogQuery.data?.pages ?? new Map()}
-            pageSize={limit}
-            loading={catalogQuery.isLoading}
-            onVisibleRangeChange={handleVisibleRangeChange}
+        ) : catalogQuery.isPaused ||
+          (catalogQuery.isError && !catalogQuery.data?.pages.get(0)?.length) ? (
+          <RefreshFailedNotice
+            message={t("web.catalog.page.catalogFailed")}
+            error={catalogQuery.error}
+            onRetry={() => void catalogQuery.refetch()}
           />
+        ) : (
+          <>
+            {catalogQuery.isPagePaused || catalogQuery.isError ? (
+              <CatalogPageNotice
+                error={catalogQuery.error}
+                onRetry={() => void catalogQuery.refetch()}
+              />
+            ) : null}
+            <ItemGrid
+              totalItems={catalogQuery.data?.totalItems ?? 0}
+              knownItems={catalogQuery.data?.knownItems}
+              pages={catalogQuery.data?.pages ?? new Map()}
+              pageSize={limit}
+              loading={catalogQuery.isLoading}
+              onVisibleRangeChange={handleVisibleRangeChange}
+            />
+          </>
         )}
       </div>
 

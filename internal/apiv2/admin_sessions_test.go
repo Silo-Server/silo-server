@@ -133,6 +133,11 @@ func TestAdminSessionsEgressCapability(t *testing.T) {
 }
 
 func TestAdminSessionsEgressOmittedWhenUnknown(t *testing.T) {
+	rows := new(fakeAdminPlaybackSessions)
+	telemetry := new(fakeAdminSessionEgress)
+	deps := pilotDeps(nil, nil)
+	deps.AdminPlaybackSessions, deps.AdminSessionEgress = rows, telemetry
+	h := NewHandler(deps)
 	sessions := func(f func(*streamtelemetry.EgressView, *streamtelemetry.ViewCacheStatus)) *fakeAdminSessionEgress {
 		out := fixtureSessionEgress()
 		f(&out.view, &out.status)
@@ -177,10 +182,9 @@ func TestAdminSessionsEgressOmittedWhenUnknown(t *testing.T) {
 			viewerEdge("api-1", egressFixtureAt, "a", 1000), viewerEdge("proxy-1", egressFixtureAt.Add(2*time.Minute), "a", 200)), wantReads: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			deps := pilotDeps(nil, nil)
-			deps.AdminPlaybackSessions = &fakeAdminPlaybackSessions{nodeServed: tc.nodeServed}
-			deps.AdminSessionEgress = tc.egress
-			rec := do(t, NewHandler(deps), "GET", Prefix+"/admin/sessions"+tc.query, "", bearer(adminToken))
+			*rows = fakeAdminPlaybackSessions{nodeServed: tc.nodeServed}
+			*telemetry = *tc.egress
+			rec := do(t, h, "GET", Prefix+"/admin/sessions"+tc.query, "", bearer(adminToken))
 			var body struct {
 				Items []struct {
 					SessionID string           `json:"session_id"`
@@ -190,8 +194,8 @@ func TestAdminSessionsEgressOmittedWhenUnknown(t *testing.T) {
 			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || rec.Code != 200 {
 				t.Fatal(rec.Code, rec.Body.String(), err)
 			}
-			if tc.egress.reads != tc.wantReads {
-				t.Fatalf("telemetry reads = %d, want %d", tc.egress.reads, tc.wantReads)
+			if telemetry.reads != tc.wantReads {
+				t.Fatalf("telemetry reads = %d, want %d", telemetry.reads, tc.wantReads)
 			}
 			for _, item := range body.Items {
 				var egress AdminPlaybackSessionEgress

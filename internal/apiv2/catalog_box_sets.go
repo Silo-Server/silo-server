@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
+	catalogpkg "github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/imagesize"
 )
 
@@ -101,12 +102,12 @@ type CatalogBoxSetOutput struct {
 }
 
 func registerCatalogBoxSets(reg *Registry) {
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/box-sets", opSearchBoxSets, "catalog",
-		"Search the box sets of libraries with box sets in search, for listing ahead of their movies.")), reg.searchCatalogBoxSets)
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/box-sets/{id}", opGetCatalogBoxSet, "catalog",
-		"One box set of a library with its movies the viewer can see there, in collection order. 404 when the library has box sets off or the viewer can see too few of its movies.")), reg.getCatalogBoxSet)
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/items/{id}/box-set", opGetItemBoxSet, "catalog",
-		"The box set a movie's page shows: the movie's box set with its movies the viewer can see, from library_id or the first of the movie's libraries with box sets on. box_set is absent when there is none; 404 when the ID is missing, hidden, or not a catalog title (an episode or season).")), reg.getCatalogItemBoxSet)
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/box-sets", opSearchBoxSets, "catalog",
+		"Search the box sets of libraries with box sets in search, for listing ahead of their movies.")), grantedCatalogRead), reg.searchCatalogBoxSets)
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/box-sets/{id}", opGetCatalogBoxSet, "catalog",
+		"One box set of a library with its movies the viewer can see there, in collection order. 404 when the library has box sets off or the viewer can see too few of its movies.")), grantedCatalogRead), reg.getCatalogBoxSet)
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/items/{id}/box-set", opGetItemBoxSet, "catalog",
+		"The box set a movie's page shows: the movie's box set with its movies the viewer can see, from library_id or the first of the movie's libraries with box sets on. box_set is absent when there is none; 404 when the ID is missing, hidden, or not a catalog title (an episode or season).")), grantedCatalogRead), reg.getCatalogItemBoxSet)
 }
 
 func (reg *Registry) boxSets() (BoxSetService, *Problem) {
@@ -167,7 +168,7 @@ func (reg *Registry) getCatalogBoxSet(ctx context.Context, in *CatalogBoxSetInpu
 	if err != nil {
 		return nil, serviceProblem(err)
 	}
-	return &CatalogBoxSetOutput{Body: reg.catalogBoxSetDetailOf(ctx, view)}, nil
+	return &CatalogBoxSetOutput{Body: reg.catalogBoxSetDetailOf(ctx, viewer.Access, view)}, nil
 }
 
 func (reg *Registry) getCatalogItemBoxSet(ctx context.Context, in *CatalogItemBoxSetInput) (*CatalogItemBoxSetOutput, error) {
@@ -192,15 +193,16 @@ func (reg *Registry) getCatalogItemBoxSet(ctx context.Context, in *CatalogItemBo
 	if view == nil {
 		return &CatalogItemBoxSetOutput{}, nil
 	}
-	return &CatalogItemBoxSetOutput{Body: CatalogItemBoxSet{BoxSet: new(reg.catalogBoxSetDetailOf(ctx, *view))}}, nil
+	return &CatalogItemBoxSetOutput{Body: CatalogItemBoxSet{BoxSet: new(reg.catalogBoxSetDetailOf(ctx, viewer.Access, *view))}}, nil
 }
 
-func (reg *Registry) catalogBoxSetDetailOf(ctx context.Context, view handlers.BoxSetDetailView) CatalogBoxSetDetail {
+func (reg *Registry) catalogBoxSetDetailOf(ctx context.Context, access catalogpkg.AccessFilter, view handlers.BoxSetDetailView) CatalogBoxSetDetail {
 	sel := reg.ratingSelection(ctx)
 	out := CatalogBoxSetDetail{CatalogBoxSet: catalogBoxSetOf(view.BoxSetView), Items: make([]CatalogItem, 0, len(view.Items))}
 	for _, item := range view.Items {
 		out.Items = append(out.Items, catalogItemOfListing(item, sel))
 	}
+	reg.attachCustomOverlays(ctx, access, catalogItemPtrs(out.Items)...)
 	return out
 }
 

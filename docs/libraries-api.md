@@ -3,6 +3,12 @@
 The native library administration operations are acting-admin operations. Their
 complete request and response schemas are generated in `contracts/api/v2/openapi.json`.
 
+`POST /api/v2/libraries` accepts an optional `providers` object with the
+same `levels` array as `PUT /api/v2/libraries/{id}/providers`. The server
+saves the folder and its providers together before it starts monitoring or
+queues the first scan. If a provider entry fails to save, creation fails and
+the path stays available. Omitting `providers` uses the library type's defaults.
+
 `GET /api/v2/libraries/roots`, `GET /api/v2/libraries/skipped-roots`,
 `GET /api/v2/libraries/stale-ids`, and `GET /api/v2/libraries/unmatched-items` return
 `{items, page, total}` collections, where `total`
@@ -87,6 +93,14 @@ provider identity directly.
 (`unignoreUnmatchedItem`) clears the mark and answers `204`; an item without the mark is
 left as it is, and an unknown one answers `404`. The item returns to the listing and its
 files are queued for matching again.
+
+`PATCH /api/v2/libraries/unmatched-items/ignore` (`patchUnmatchedItemsIgnore`)
+atomically applies `ignore` and/or `unignore` lists (up to 100 combined unique IDs) in
+one transaction and answers `200` with `{ "ignored", "unignored", "unchanged" }`. Missing
+items in either list fail atomically with `404`; matched items or books in `ignore` fail
+atomically with `409 conflict` before any write. Matcher queues are updated only for
+items whose state actually changed. `getLibraryCapabilities` reports
+`batch_ignore_unmatched` when supported.
 
 The mark lives on the item, and an unmatched item's `local-` ID comes from its file
 path, so a renamed or moved file comes back as a new unmatched item.

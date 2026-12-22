@@ -1215,6 +1215,64 @@ func (r *EpisodeRepository) PartitionIDsBySeason(ctx context.Context, seasonID s
 	return r.partitionIDs(ctx, "season_id", seasonID)
 }
 
+// ListAvailableByParentsLimited returns available episodes belonging to any of
+// seriesIDs or seasonIDs, bounded inside SQL to at most limit rows. When more
+// than limit episodes exist, truncated is true and no full materialization occurs.
+func (r *EpisodeRepository) ListAvailableByParentsLimited(ctx context.Context, seriesIDs, seasonIDs []string, limit int) ([]*models.Episode, bool, error) {
+	if (len(seriesIDs) == 0 && len(seasonIDs) == 0) || limit < 0 {
+		return nil, false, nil
+	}
+	query := `SELECT ` + episodeColumns + `
+		FROM episodes
+		WHERE (series_id = ANY($1::text[]) OR season_id = ANY($2::text[]))
+		  AND ` + episodeAvailabilityPredicate + `
+		ORDER BY series_id ASC, season_number ASC, episode_number ASC
+		LIMIT $3`
+	rows, err := r.pool.Query(ctx, query, seriesIDs, seasonIDs, limit+1)
+	if err != nil {
+		return nil, false, fmt.Errorf("listing available episodes by parents: %w", err)
+	}
+	defer rows.Close()
+	episodes, err := scanEpisodes(rows)
+	if err != nil {
+		return nil, false, err
+	}
+	if len(episodes) > limit {
+		return nil, true, nil
+	}
+	return episodes, false, nil
+}
+
+// PartitionIDsByParentsLimited classifies the union of the requested
+// parents in a single snapshot. The extra row detects overflow even if
+// none of the episodes have files or watch history.
+func (r *EpisodeRepository) PartitionIDsByParentsLimited(ctx context.Context, seriesIDs, seasonIDs []string, limit int) (withFile, fileless []string, truncated bool, err error) {
+	rows, err := r.pool.Query(ctx, `SELECT content_id, `+episodeAvailabilityPredicate+`
+		FROM episodes
+		WHERE series_id = ANY($1::text[]) OR season_id = ANY($2::text[])
+		LIMIT $3`, seriesIDs, seasonIDs, limit+1)
+	if err != nil {
+		return nil, nil, false, fmt.Errorf("listing episode candidates: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		if len(withFile)+len(fileless) >= limit {
+			return nil, nil, true, nil
+		}
+		var id string
+		var available bool
+		if err := rows.Scan(&id, &available); err != nil {
+			return nil, nil, false, fmt.Errorf("scanning episode availability: %w", err)
+		}
+		if available {
+			withFile = append(withFile, id)
+		} else {
+			fileless = append(fileless, id)
+		}
+	}
+	return withFile, fileless, false, rows.Err()
+}
+
 func (r *EpisodeRepository) partitionIDs(ctx context.Context, parentColumn, parentID string) (withFile, fileless []string, err error) {
 	// parentColumn comes only from the two fixed-column wrappers above.
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(`SELECT content_id, %s FROM episodes
@@ -1413,6 +1471,27 @@ func (r *EpisodeRepository) ListBySeasonID(ctx context.Context, seasonID string)
 	rows, err := r.pool.Query(ctx, query, seasonID)
 	if err != nil {
 		return nil, fmt.Errorf("listing episodes by season_id: %w", err)
+	}
+	defer rows.Close()
+
+	return scanEpisodes(rows)
+}
+
+// ListFilelessBySeasonID returns the season's listed episodes that have an
+// air date and that no library holds a file for, aired or not, in episode
+// order: the episodes still to come and the aired ones still missing.
+func (r *EpisodeRepository) ListFilelessBySeasonID(ctx context.Context, seasonID string) ([]*models.Episode, error) {
+	query := `SELECT ` + episodeColumns + `
+		FROM episodes
+		WHERE season_id = $1
+		  AND NOT unlisted
+		  AND air_date IS NOT NULL
+		  AND NOT ` + episodeAvailabilityPredicate + `
+		ORDER BY episode_number ASC`
+
+	rows, err := r.pool.Query(ctx, query, seasonID)
+	if err != nil {
+		return nil, fmt.Errorf("listing fileless episodes by season_id: %w", err)
 	}
 	defer rows.Close()
 

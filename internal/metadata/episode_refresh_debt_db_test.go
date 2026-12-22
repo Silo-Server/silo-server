@@ -37,7 +37,7 @@ func episodeRefreshDebtTestPool(t *testing.T) (*pgxpool.Pool, *seasonEpisodeQuer
 	// catalog and avoids requiring an entire migrated Silo deployment.
 	_, err = pool.Exec(ctx, `CREATE TEMP TABLE episodes (content_id TEXT PRIMARY KEY, series_id TEXT NOT NULL);
 	CREATE TEMP TABLE metadata_refresh_debt (
-		target_type TEXT NOT NULL, content_id TEXT NOT NULL,
+		target_type TEXT NOT NULL, content_id TEXT NOT NULL, match_folder_id INTEGER, match_request_id UUID,
 		priority INTEGER NOT NULL DEFAULT 0, reason_mask BIGINT NOT NULL DEFAULT 0,
 		next_refresh_at TIMESTAMPTZ NOT NULL, claimed_at TIMESTAMPTZ,
 		lease_expires_at TIMESTAMPTZ, last_attempt_at TIMESTAMPTZ, last_success_at TIMESTAMPTZ,

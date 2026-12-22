@@ -121,6 +121,13 @@ type ProcessRequest struct {
 	// fallback is the fallback-language text processInternal fetched for the
 	// gaps its providers left; mergeAndPersist applies it to a base-row write.
 	fallback *fallbackText
+	// sidecarMatch holds the local sidecar files an initial match is reading,
+	// stamped before and after its reads; nil records nothing. See
+	// local_sidecar_match.go.
+	sidecarMatch *matchSidecars
+	// movieFileID is the primary file a movie worker matched. A later scan
+	// can convert it to an extra while the providers are answering.
+	movieFileID int
 }
 
 // writesFieldsOnly reports whether the request merges provider fields into an
@@ -638,6 +645,9 @@ type SeasonResult struct {
 	// persisting writes the poster of the stored season it names, when two
 	// libraries share the season, and no other column but updated_at.
 	artworkOnly bool
+	// originalLanguage is set when the only text is in the show's original
+	// language, which takes no other language's place (markOriginalText).
+	originalLanguage string
 }
 
 // EpisodeResult carries episode data from a provider.
@@ -683,4 +693,6 @@ type EpisodeResult struct {
 	titleLocal bool
 	// artworkOnly is SeasonResult.artworkOnly for an episode's still.
 	artworkOnly bool
+	// originalLanguage is SeasonResult.originalLanguage.
+	originalLanguage string
 }
