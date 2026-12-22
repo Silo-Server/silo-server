@@ -29,13 +29,17 @@ func Transient(err error) bool {
 	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok {
 		return transientState(pgErr.Code)
 	}
-	// A pgconn.ConnectError alone proves nothing: it also wraps a certificate
-	// or configuration failure, which waiting does not fix. The network errors
-	// inside it match here, as does context.DeadlineExceeded.
+	// A pgconn.ConnectError alone proves nothing: it also wraps a server
+	// certificate or configuration this client refuses, which waiting does not
+	// fix. The network errors inside it match here, as does
+	// context.DeadlineExceeded.
 	if _, ok := errors.AsType[net.Error](err); ok {
 		return true
 	}
-	return errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, pgconn.ErrConnClosed)
+	return errors.Is(err, io.EOF) || // closed while TLS was being set up
+		errors.Is(err, io.ErrUnexpectedEOF) ||
+		errors.Is(err, pgconn.ErrConnClosed) ||
+		errors.Is(err, pgconn.ErrReadOnlyConnection) // only standbys reachable
 }
 
 func transientState(code string) bool {
