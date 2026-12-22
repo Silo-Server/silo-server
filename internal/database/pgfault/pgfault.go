@@ -44,7 +44,8 @@ func transientState(code string) bool {
 	switch code {
 	case "08P01": // protocol_violation: a driver or proxy bug
 		return false
-	case "40001", // serialization_failure
+	case "25006", // read_only_sql_transaction: a pooled connection to a demoted primary
+		"40001", // serialization_failure
 		"40P01", // deadlock_detected
 		"53300", // too_many_connections
 		"55P03", // lock_not_available (lock_timeout)

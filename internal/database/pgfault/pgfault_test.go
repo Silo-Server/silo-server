@@ -34,6 +34,7 @@ func TestTransient(t *testing.T) {
 		{"connection dropped mid-reply", io.ErrUnexpectedEOF, true},
 		{"connection already closed", fmt.Errorf("exec: %w", pgconn.ErrConnClosed), true},
 		{"server shutting down", fmt.Errorf("save: %w", &pgconn.PgError{Code: "57P01"}), true},
+		{"write reached a demoted primary", &pgconn.PgError{Code: "25006"}, true},
 		{"connection exception class", &pgconn.PgError{Code: "08006"}, true},
 
 		{"no error", nil, false},
