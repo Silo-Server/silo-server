@@ -107,4 +107,8 @@ it("reports and stops an audiobook as its own profile after another one is chose
       { request: "DELETE /api/v2/playback/session-1", ...own },
     ]),
   );
+  // The query client outlives the player, so it must not keep the credentials.
+  const kept = client.getMutationCache().getAll();
+  expect(kept).toHaveLength(1);
+  expect(JSON.stringify(kept.map((mutation) => mutation.state))).not.toMatch(/proof-a|account/);
 });

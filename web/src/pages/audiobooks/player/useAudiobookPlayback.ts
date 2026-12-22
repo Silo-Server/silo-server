@@ -262,7 +262,7 @@ export function useAudiobookPlayback({
   });
   const [sourceRevision, setSourceRevision] = useState(0);
 
-  const { mutate: reportProgress } = useReportMediaProgress();
+  const reportProgress = useReportMediaProgress();
   const activePart = activeFileIndex >= 0 ? parts[activeFileIndex] : undefined;
   const fileId = activePart?.file.id;
   const currentTimeRef = useRef(currentTime);
@@ -497,14 +497,16 @@ export function useAudiobookPlayback({
       // Unmounting for a profile switch reports after the next profile is
       // active, so name the profile the player belongs to.
       const profileId = config.getProfileId();
-      reportProgress({
-        contentId,
-        positionSeconds: Math.floor(safeNumber(posSeconds)),
-        durationSeconds: Math.floor(safeNumber(duration)),
-        profileContext: profileId
+      reportProgress(
+        {
+          contentId,
+          positionSeconds: Math.floor(safeNumber(posSeconds)),
+          durationSeconds: Math.floor(safeNumber(duration)),
+        },
+        profileId
           ? captureProfileRequestContextAs(profileId, config.getProfileToken?.() ?? null)
           : null,
-      });
+      );
       reportSessionRef.current(posSeconds, final || (audioRef.current?.paused ?? true), final);
     };
   }, [config, contentId, duration, reportProgress]);
