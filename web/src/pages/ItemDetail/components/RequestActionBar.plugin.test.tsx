@@ -1,6 +1,9 @@
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import type { RequestSystemActionResult } from "@/api/requestSystem";
 import {
+  field,
+  formResult,
   json,
   record,
   RequestTestApp,
@@ -66,4 +69,40 @@ it("keeps to the plugin's words when it finishes while the page is open", async 
   expect(screen.queryByText("Processing")).toBeNull();
   // The library may have it now, which only the details say.
   await waitFor(() => expect(server.sent("GET /requests/detail/movie/550")).toHaveLength(2));
+});
+
+it.each<{ left: string; answer: RequestSystemActionResult; offered: boolean }>([
+  { left: "another version", answer: formResult([field({ id: "version" })]), offered: true },
+  { left: "nothing", answer: { result: "refused", message: "Already requested" }, offered: false },
+])("offers another request only while the plugin does: $left is left", async (row) => {
+  const server = requestServer({
+    "GET /request-system/status": () => json(systemStatus()),
+    "GET /requests/detail/movie/550": () =>
+      json({
+        media_type: "movie",
+        tmdb_id: 550,
+        title: "A Movie",
+        availability: "missing",
+        recommendations: [],
+        request: { requestable: false, reason: "already_requested" },
+      }),
+    "POST /request-system/titles": titlesRoute({
+      550: { records: [record({ label: "", approval: "pending" })] },
+    }),
+    "POST /request-system/actions": () => json(row.answer),
+  });
+  render(
+    <RequestTestApp>
+      <TitlePage />
+    </RequestTestApp>,
+  );
+  // The plugin left the usual words to Silo.
+  expect(await screen.findByRole("button", { name: "Waiting for approval" })).toBeDisabled();
+  await waitFor(() => expect(server.actions()).toHaveLength(1));
+  expect(server.actions()[0]).toMatchObject({ kind: "create", preview: true });
+  if (row.offered) await screen.findByRole("button", { name: "Make another request" });
+  else {
+    await act(async () => {});
+    expect(screen.queryByRole("button", { name: "Make another request" })).toBeNull();
+  }
 });

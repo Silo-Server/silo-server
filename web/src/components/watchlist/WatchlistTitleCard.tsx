@@ -21,7 +21,7 @@ import {
   requestDownloadBarPercent,
   type CardOverlayPrefs,
 } from "@/lib/overlays";
-import { isOpenRecord } from "@/lib/requestSystem";
+import { isOpenRecord, recordText } from "@/lib/requestSystem";
 import { cn } from "@/lib/utils";
 import type { WatchlistTitleStatus } from "@/lib/watchlistTitles";
 
@@ -63,9 +63,9 @@ export default function WatchlistTitleCard({
       ? {
           ...titleStatus,
           ...(plugin.record && {
-            badge: plugin.record.label,
+            badge: recordText(t, plugin.record),
             badgeIcon: null,
-            caption: plugin.record.label,
+            caption: recordText(t, plugin.record),
           }),
           requestable:
             plugin.requestable && !(plugin.record !== undefined && isOpenRecord(plugin.record)),

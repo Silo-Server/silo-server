@@ -1,8 +1,9 @@
 import type { SeasonRequest } from "@/hooks/queries/useRequests";
 import { usePluginTitle, useRequestSystemStatus } from "@/hooks/queries/useRequestSystem";
 import type { RequestActionControls } from "@/hooks/useRequestAction";
+import { useT } from "@/i18n";
 import type { RequestActionTarget } from "@/lib/requestActions";
-import { coversSeason, isOpenRecord } from "@/lib/requestSystem";
+import { coversSeason, isOpenRecord, recordText } from "@/lib/requestSystem";
 
 /**
  * A season's request as its missing episode cards show it while a plugin runs
@@ -15,6 +16,7 @@ export function usePluginSeasonRequest(
   season: number | null | undefined,
   controls: Pick<RequestActionControls, "request" | "isPending"> | undefined,
 ): SeasonRequest {
+  const t = useT();
   const tmdbID = "tmdbID" in request ? (request.tmdbID ?? 0) : 0;
   const enabled = tmdbID > 0;
   // As for the season's own request: opening a page reads the status it has.
@@ -42,7 +44,7 @@ export function usePluginSeasonRequest(
   const record = title?.records.find(
     (one) => isOpenRecord(one) && (season == null || coversSeason(one, season)),
   );
-  if (record) return { kind: "requested", label: record.label };
+  if (record) return { kind: "requested", label: recordText(t, record) };
   // Whose request it is isn't known yet, and only the built-in system's can be followed.
   return title ? request : { kind: "requested" };
 }

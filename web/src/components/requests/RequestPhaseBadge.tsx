@@ -2,7 +2,7 @@ import type { ComponentProps } from "react";
 import type { RequestSystemRecord } from "@/api/requestSystem";
 import { Badge } from "@/components/ui/badge";
 import { useT } from "@/i18n";
-import { knownPhase, phaseText, type RequestPhase } from "@/lib/requestSystem";
+import { knownPhase, recordText, type RequestPhase } from "@/lib/requestSystem";
 import { cn } from "@/lib/utils";
 
 type BadgeProps = ComponentProps<typeof Badge>;
@@ -35,7 +35,7 @@ export function RequestPhaseBadge({
   className?: string;
 }) {
   const t = useT();
-  const label = record.label || phaseText(t, record);
+  const label = recordText(t, record);
   const known = knownPhase(record.phase);
   const style = known ? PHASE_STYLES[known] : UNKNOWN_PHASE;
   return (

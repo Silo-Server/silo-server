@@ -29,7 +29,11 @@ import {
   useRequestFeatureStatus,
   useToggleRequestFollow,
 } from "@/hooks/queries/useRequests";
-import { usePluginTitle, useRequestSystemStatus } from "@/hooks/queries/useRequestSystem";
+import {
+  useMoreToRequest,
+  usePluginTitle,
+  useRequestSystemStatus,
+} from "@/hooks/queries/useRequestSystem";
 import { useToggleWatchlistTitle } from "@/hooks/queries/watchlistTitles";
 import { useAuth } from "@/hooks/useAuth";
 import { useRequestAction } from "@/hooks/useRequestAction";
@@ -43,7 +47,7 @@ import {
   requestInputFromMediaResult,
   type RequestDisplayState,
 } from "@/lib/mediaRequests";
-import { isOpenRecord, knownPhase, type RequestPhase } from "@/lib/requestSystem";
+import { isOpenRecord, knownPhase, recordText, type RequestPhase } from "@/lib/requestSystem";
 import { watchlistTitlesAvailable } from "@/lib/watchlistTitles";
 import { useT } from "@/i18n";
 import ActionBar, {
@@ -119,6 +123,10 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
   const openRecord = plugin?.record && isOpenRecord(plugin.record) ? plugin.record : undefined;
   const requestable = plugin ? plugin.requestable : item.request.requestable;
   useReadAgainWhenOver(openRecord !== undefined);
+  const moreToRequest = useMoreToRequest(
+    item,
+    plugin !== undefined && requestable && (openRecord !== undefined || inLibrary),
+  );
   const target = {
     type: "create",
     mediaType: item.media_type,
@@ -141,7 +149,7 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
   let primaryAction: ActionBarPrimaryAction;
   if (openRecord) {
     primaryAction = {
-      label: openRecord.label,
+      label: recordText(t, openRecord),
       icon: PHASE_ICONS[knownPhase(openRecord.phase) ?? "waiting"],
       disabled: true,
     };
@@ -167,7 +175,7 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
     primaryAction = { label: t("web.requests.system.notReady"), icon: Ban, disabled: true };
   } else if (plugin?.record) {
     primaryAction = {
-      label: plugin.record.label,
+      label: recordText(t, plugin.record),
       icon: PHASE_ICONS[knownPhase(plugin.record.phase) ?? "ended"],
       disabled: true,
     };
@@ -215,9 +223,7 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
         }),
     });
   }
-  // A title with a request, or in the library, can still have more to ask for:
-  // the plugin's form says what.
-  if (plugin && requestable && (openRecord || inLibrary)) {
+  if (moreToRequest) {
     secondaryActions.push({
       id: "request-more",
       label: openRecord ? t("web.requests.system.another") : t("web.requests.request"),

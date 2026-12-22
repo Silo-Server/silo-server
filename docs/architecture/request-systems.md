@@ -82,6 +82,8 @@ Title badges and request lists are served from stored records. If the plugin goe
 
 A plugin can leave the label empty for a standard phase or action. Clients then show their own translated text, so common states and actions appear in the viewer's language.
 
+A title's `requestable` means Silo would accept another request. Only the plugin knows whether anything is left to ask for. For a title that has a request or is in the library, a client sends `create` with `preview` and offers another request only when the answer is a form.
+
 ## Multiple servers
 
 Each Silo server runs its own copy of the plugin. Administrator settings are stored once in the database, and every server pushes updated settings to its local plugin copy when they change. Because `Describe` reports readiness, Silo re-describes the plugin after delivering new settings.

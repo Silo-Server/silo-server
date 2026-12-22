@@ -64,7 +64,7 @@ export function RequestPermissionFields({ rows, ...rest }: RequestPermissionFiel
   const text = usePermissionText();
   const permissions = [...new Set(rows.map((row) => row.permission))];
   return (
-    <div className="divide-border/60 divide-y">
+    <div className="divide-border/60 @container divide-y">
       {permissions.map((permission) => {
         const { name, description } = text(permission);
         return (
@@ -129,16 +129,18 @@ function PermissionRowFields({
     <div
       role="group"
       aria-label={t("web.requests.permissions.rowLabel", { permission: name, media })}
-      className="grid gap-x-4 gap-y-2 sm:grid-cols-[7rem_minmax(0,1fr)_minmax(0,1fr)]"
+      className="grid gap-x-4 gap-y-2 @sm:grid-cols-2 @md:grid-cols-[7rem_minmax(0,1fr)_minmax(0,1fr)]"
     >
-      <p className="flex flex-wrap items-center gap-2 text-sm sm:min-h-9">
+      <p className="flex flex-wrap items-center gap-2 self-start text-sm @sm:col-span-2 @md:col-span-1 @md:min-h-9">
         {media}
         {added?.has(row.key) ? (
           <Badge variant="secondary">{t("web.requests.permissions.new")}</Badge>
         ) : null}
       </p>
       {fixedText !== undefined ? (
-        <p className="text-muted-foreground flex items-center text-sm sm:col-span-2">{fixedText}</p>
+        <p className="text-muted-foreground flex items-center text-sm @sm:col-span-2">
+          {fixedText}
+        </p>
       ) : (
         <>
           <Choice
@@ -215,7 +217,7 @@ function Choice({
       <Select value={value} onValueChange={onChange} disabled={disabled}>
         <SelectTrigger
           id={id}
-          className="h-auto min-h-9 w-full text-start whitespace-normal"
+          className="w-full py-1.5 text-start whitespace-normal data-[size=default]:h-auto data-[size=default]:min-h-9 *:data-[slot=select-value]:line-clamp-none"
           aria-describedby={hint ? `${id}-hint` : undefined}
         >
           <SelectValue />

@@ -40,6 +40,14 @@ export function phaseText(
   return known ? t(PHASE_TEXT[known]) : "";
 }
 
+/** Where a request stands: the plugin's words, or the usual ones for its phase. */
+export function recordText(
+  t: (key: MessageKey) => string,
+  record: Pick<RequestSystemRecord, "label" | "phase" | "approval">,
+): string {
+  return record.label || phaseText(t, record);
+}
+
 const ACTION_TEXT: Partial<Record<string, MessageKey>> = {
   approve: "web.requests.system.action.approve",
   decline: "web.requests.system.action.decline",

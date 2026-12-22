@@ -193,6 +193,8 @@ export const requestKeys = {
   systemStatus: () => ["requests", "system", "status"] as const,
   systemTitle: (mediaType: string, tmdbID: number) =>
     ["requests", "system", "title", mediaType, tmdbID] as const,
+  systemMore: (mediaType: string, tmdbID: number) =>
+    ["requests", "system", "more", mediaType, tmdbID] as const,
   systemRecords: (view: string) => ["requests", "system", "records", view] as const,
   profilePermissions: (profileID: string, system: string) =>
     ["requests", "system", "profile-permissions", profileID, system] as const,

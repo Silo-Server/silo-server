@@ -1,4 +1,8 @@
-import { usePluginTitle, useRequestSystemStatus } from "@/hooks/queries/useRequestSystem";
+import {
+  useMoreToRequest,
+  usePluginTitle,
+  useRequestSystemStatus,
+} from "@/hooks/queries/useRequestSystem";
 import { useRequestFeatureStatus } from "@/hooks/queries/useRequests";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import type { RequestMediaType } from "@/api/types";
@@ -28,8 +32,9 @@ export function useLibraryTitleRequest(
     { media_type: mediaType, tmdb_id: tmdbID, availability: "available" },
     { enabled, refetchStatus: false },
   );
-  return {
-    plugin: enabled && status.data?.active === true,
-    requestable: title?.requestable === true,
-  };
+  const requestable = useMoreToRequest(
+    { media_type: mediaType, tmdb_id: tmdbID },
+    title?.requestable === true,
+  );
+  return { plugin: enabled && status.data?.active === true, requestable };
 }

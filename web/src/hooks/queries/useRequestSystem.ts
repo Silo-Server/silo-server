@@ -3,6 +3,7 @@ import { useCallback, useMemo } from "react";
 import {
   getRequestSystemStatus,
   listRequestSystemRecords,
+  performRequestAction,
   type RequestSystemRecord,
   type RequestSystemView,
   type RequestTitleRef,
@@ -114,6 +115,28 @@ export function usePluginTitle(
     () => (active && data ? pluginTitleState(data, inLibrary) : undefined),
     [active, data, inLibrary],
   );
+}
+
+/**
+ * Whether there is more to ask for of a title that has a request or is in the
+ * library, such as another version. Silo can't tell what a plugin offers, so
+ * this asks for its form, which changes nothing. False until it answered.
+ */
+export function useMoreToRequest(title: PluginTitleInput, enabled: boolean): boolean {
+  const ref = titleRef(title);
+  const active = enabled && ref !== undefined;
+  const { media_type, tmdb_id } = ref ?? { media_type: "movie", tmdb_id: 0 };
+  const { data } = useQuery({
+    queryKey: requestKeys.systemMore(media_type, tmdb_id),
+    queryFn: ({ signal }) =>
+      performRequestAction(
+        { action_id: "create", kind: "create", media_type, tmdb_id, preview: true },
+        signal,
+      ),
+    enabled: active,
+    staleTime: REQUESTS_STALE_TIME,
+  });
+  return active && data?.result === "form";
 }
 
 /** One view of the plugin's requests, a page at a time, newest first. */

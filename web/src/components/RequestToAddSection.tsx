@@ -25,6 +25,7 @@ import { RequestPhaseBadge } from "./requests/RequestPhaseBadge";
 import { RequestStatusBadge } from "./RequestStatusBadge";
 import RequestResultsGrid, { RequestResultsPager } from "./RequestResultsGrid";
 import { numberText, useT, type Translate } from "@/i18n";
+import { recordText } from "@/lib/requestSystem";
 import { motionScrollBehavior } from "@/hooks/usePrefersReducedMotion";
 
 function cardKey(item: Pick<RequestMediaResult, "media_type" | "tmdb_id">): string {
@@ -258,7 +259,7 @@ function DialogRow({
           item.title,
           item.year ? numberText(item.year) : null,
           formatMediaType(item.media_type),
-          record ? record.label : state ? formatRequestDisplayState(state) : reasonLabel,
+          record ? recordText(t, record) : state ? formatRequestDisplayState(state) : reasonLabel,
         ].filter((part): part is string => Boolean(part)),
       )}
       data-selected={isSelected || undefined}
