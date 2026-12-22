@@ -2588,10 +2588,15 @@ sibling must:
 - fit the estimate and any bandwidth or server cap without a reduction;
 - deliver at least as many audio channels as the conversion;
 - keep the selected subtitle without burn-in, and the selected audio track's
-  whole language tag (`es-419` isn't `es-ES`) and role. A commentary or audio
-  description track must have the same title;
-- offer every audio and subtitle language the requested file offers, with
-  forced subtitles counted apart. An unlabeled track matches nothing.
+  language and role. A commentary or audio description track must have the same
+  title;
+- offer every audio language the requested file offers;
+- have a playable subtitle in the selected audio's language if the requested file
+  has one, and a forced one if it has a forced one. Subtitles in other languages
+  can be missing.
+
+A bare language tag matches a regional one (`en` and `en-US`), but two regions
+differ (`es-419` and `es-ES`). An unlabeled audio track matches nothing.
 
 When the server chose the audio track, the sibling's other main tracks in that
 language are tried too. Siblings are tried in the fallback order above. The

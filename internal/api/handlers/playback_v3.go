@@ -2398,8 +2398,9 @@ func (h *PlaybackHandler) directPlayInputV3(ctx context.Context, p planningV3, r
 }
 
 // keepsTracksV3 reports whether candidate plays the audio track planned
-// selected and offers every audio and subtitle language planned does, forced
-// subtitles counted apart. Tracks without a language prove nothing, and a
+// selected, offers its other audio languages, and has subtitles in the selected
+// audio's language where planned does. Forced ones count apart, since players
+// show them on their own. Tracks without a language prove nothing, and a
 // commentary or description track must carry the same title.
 func keepsTracksV3(planned, candidate alternateCandidateV3) bool {
 	from, to := planned.file.AudioTracks, candidate.file.AudioTracks
@@ -2407,29 +2408,33 @@ func keepsTracksV3(planned, candidate alternateCandidateV3) bool {
 		return false
 	}
 	want, got := from[planned.audioIndex], to[candidate.audioIndex]
-	if main := mediatrack.IsMainAudioTrack(want); !sameLanguageTagV3(want.Language, got.Language) || main != mediatrack.IsMainAudioTrack(got) ||
+	if main := mediatrack.IsMainAudioTrack(want); !languageTagsAgreeV3(want.Language, got.Language) || main != mediatrack.IsMainAudioTrack(got) ||
 		!main && !strings.EqualFold(displayedSubtitleTitleV3(want.Title, want.EmbeddedTitle), displayedSubtitleTitleV3(got.Title, got.EmbeddedTitle)) {
 		return false
 	}
 	for _, want := range from {
-		if !slices.ContainsFunc(to, func(got models.AudioTrack) bool { return sameLanguageTagV3(want.Language, got.Language) }) {
+		if !slices.ContainsFunc(to, func(got models.AudioTrack) bool { return languageTagsAgreeV3(want.Language, got.Language) }) {
 			return false
 		}
 	}
-	for _, want := range planned.result.Plan.Subtitle.Inventory {
-		if !slices.ContainsFunc(candidate.result.Plan.Subtitle.Inventory, func(got playback.SubtitleInventoryItemV3) bool {
-			return want.Forced == got.Forced && sameLanguageTagV3(want.Language, got.Language)
-		}) {
+	for _, forced := range []bool{false, true} {
+		offered := func(item playback.SubtitleInventoryItemV3) bool {
+			return item.Forced == forced && !item.Unplayable && languageTagsAgreeV3(want.Language, item.Language)
+		}
+		if slices.ContainsFunc(planned.result.Plan.Subtitle.Inventory, offered) && !slices.ContainsFunc(candidate.result.Plan.Subtitle.Inventory, offered) {
 			return false
 		}
 	}
 	return true
 }
 
-// sameLanguageTagV3 compares whole tags, so es-419 isn't es-ES. An unknown
-// language matches nothing.
-func sameLanguageTagV3(a, b string) bool {
-	return lang.PrimaryLanguage(a) != "" && lang.CompatibleTag(a) == lang.CompatibleTag(b)
+// languageTagsAgreeV3 matches a bare tag to any region of its language, but not
+// one region to another: en is en-US, es-419 isn't es-ES. An unknown language
+// matches nothing.
+func languageTagsAgreeV3(a, b string) bool {
+	a, b = lang.CompatibleTag(a), lang.CompatibleTag(b)
+	base := lang.PrimaryLanguage(a)
+	return base != "" && base == lang.PrimaryLanguage(b) && (a == b || a == base || b == base)
 }
 
 // alternateFallbackV3 is how a start or a replan looks for another version of

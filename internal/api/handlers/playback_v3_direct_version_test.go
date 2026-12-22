@@ -70,6 +70,9 @@ func TestPlanStartV3PrefersDirectPlayVersion(t *testing.T) {
 		{name: "another regional language", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versions) {
 			v.source.AudioTracks[0].Language, v.sibling.AudioTracks[0].Language = "es-419", "es-ES"
 		}},
+		{name: "regional language beside a bare one", change: func(_ *playback.StartRequestV3, v versions) {
+			v.source.AudioTracks[0].Language = "en-US"
+		}},
 		{name: "audio languages unknown", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versions) {
 			v.source.AudioTracks[0].Language, v.sibling.AudioTracks[0].Language = "", ""
 		}},
@@ -95,6 +98,15 @@ func TestPlanStartV3PrefersDirectPlayVersion(t *testing.T) {
 		{name: "subtitles off and only forced on the sibling", want: playback.PlayTranscode, change: func(req *playback.StartRequestV3, v versions) {
 			req.SubtitleTrackIndex = nil
 			v.sibling.ExternalSubtitles = []models.ExternalSubtitle{{Language: "eng", Format: "vtt", Forced: true}}
+		}},
+		{name: "unselected forced subtitle missing", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versions) {
+			v.source.ExternalSubtitles = append(v.source.ExternalSubtitles, models.ExternalSubtitle{Language: "eng", Format: "vtt", Forced: true})
+		}},
+		{name: "unplayable forced subtitle missing", change: func(_ *playback.StartRequestV3, v versions) {
+			v.source.SubtitleTracks = []models.SubtitleTrack{{Language: "eng", Codec: "arib_caption", Forced: true}}
+		}},
+		{name: "subtitles in other languages missing", change: func(_ *playback.StartRequestV3, v versions) {
+			v.source.SubtitleTracks = []models.SubtitleTrack{{Language: "fre", Codec: "subrip"}, {Language: "ger", Codec: "subrip", Forced: true}, {Codec: "subrip", Forced: true}}
 		}},
 		{name: "unselected audio language missing", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versions) {
 			v.source.AudioTracks = append(v.source.AudioTracks, models.AudioTrack{Language: "de", Codec: "aac", Channels: 2, Layout: "stereo"})
@@ -178,33 +190,44 @@ func TestPlanStartV3ChecksOnlyEligibleDirectVersionsOnDisk(t *testing.T) {
 	}
 }
 
-// A start that named no audio track tries a sibling's other track in the same
-// language before ruling the sibling out, and later replans remember the track
-// it found.
+// A start that named no audio track plays a sibling's other track in the same
+// language when only that one plays as it is, and later replans remember it,
+// whether compatibility or the bandwidth budget chose the sibling.
 func TestStartPlaybackV2RefinesAudioOnDirectVersion(t *testing.T) {
-	source, sibling := languageVersionV3(t, 42, 32_000, "en", "ac3"), languageVersionV3(t, 84, 8_000, "en", "aac")
-	sibling.AudioTracks = append(sibling.AudioTracks, models.AudioTrack{Language: "en", Codec: "ac3", Channels: 2, Layout: "stereo"})
-	_, request := videoConversionStartV3(t, source)
-	handler := audioLimitsHandlerV3(playback.SessionLimits{}, source, source, sibling)
-	presetLocalRegistryV3(handler, videoConversionRegistryV3())
-	played, err := handler.StartPlaybackV2(newAuthorizedPlaybackContext(), PlaybackCaller{UserID: 1, ProfileID: "profile-1", InstallationID: serviceInstallation}, request)
-	if err != nil {
-		t.Fatalf("start: %v", err)
-	}
-	plan := played.PlaybackPlan
-	if plan == nil {
-		t.Fatalf("expected a playable plan, got terminal %+v", played.Terminal)
-	}
-	if plan.EffectiveMediaFileID != sibling.ID || plan.SelectedTracks.Audio == nil ||
-		plan.SelectedTracks.Audio.ID != playback.TrackIDV3(sibling.ID, "audio", 0) {
-		t.Fatalf("played file %d with audio %+v, want the AAC track of file %d", plan.EffectiveMediaFileID, plan.SelectedTracks.Audio, sibling.ID)
-	}
-	record, err := handler.PlanStoreV3.GetAttemptByPlaybackAttemptID(t.Context(), request.PlaybackAttemptID)
-	if err != nil || record.DesiredTracks == nil {
-		t.Fatalf("attempt = %+v, err = %v, want its desired tracks", record, err)
-	}
-	if got := record.DesiredTracks.AlternateAudio; got == nil || got.FileID != sibling.ID || got.Index != 0 {
-		t.Fatalf("remembered audio = %+v, want track 0 of file %d", got, sibling.ID)
+	for _, tc := range []struct {
+		name         string
+		estimateKbps *int
+	}{
+		{name: "no estimate"},
+		{name: "bandwidth estimate", estimateKbps: new(12_000)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			source, sibling := languageVersionV3(t, 42, 32_000, "en", "ac3"), languageVersionV3(t, 84, 8_000, "en", "aac")
+			sibling.AudioTracks = append(sibling.AudioTracks, models.AudioTrack{Language: "en", Codec: "ac3", Channels: 2, Layout: "stereo"})
+			_, request := videoConversionStartV3(t, source)
+			request.BandwidthEstimateKbps = tc.estimateKbps
+			handler := audioLimitsHandlerV3(playback.SessionLimits{}, source, source, sibling)
+			presetLocalRegistryV3(handler, videoConversionRegistryV3())
+			played, err := handler.StartPlaybackV2(newAuthorizedPlaybackContext(), PlaybackCaller{UserID: 1, ProfileID: "profile-1", InstallationID: serviceInstallation}, request)
+			if err != nil {
+				t.Fatalf("start: %v", err)
+			}
+			plan := played.PlaybackPlan
+			if plan == nil {
+				t.Fatalf("expected a playable plan, got terminal %+v", played.Terminal)
+			}
+			if plan.EffectiveMediaFileID != sibling.ID || plan.SelectedTracks.Audio == nil ||
+				plan.SelectedTracks.Audio.ID != playback.TrackIDV3(sibling.ID, "audio", 0) {
+				t.Fatalf("played file %d with audio %+v, want the AAC track of file %d", plan.EffectiveMediaFileID, plan.SelectedTracks.Audio, sibling.ID)
+			}
+			record, err := handler.PlanStoreV3.GetAttemptByPlaybackAttemptID(t.Context(), request.PlaybackAttemptID)
+			if err != nil || record.DesiredTracks == nil {
+				t.Fatalf("attempt = %+v, err = %v, want its desired tracks", record, err)
+			}
+			if got := record.DesiredTracks.AlternateAudio; got == nil || got.FileID != sibling.ID || got.Index != 0 {
+				t.Fatalf("remembered audio = %+v, want track 0 of file %d", got, sibling.ID)
+			}
+		})
 	}
 }
 

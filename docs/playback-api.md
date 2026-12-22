@@ -747,8 +747,10 @@ authorized version of the same edition that plays directly. That version must
 be the same presentation part, have a known duration within five seconds, and
 have a resolution class, bitrate and audio channel count that can stand in for
 the conversion. It must fit the bandwidth budget, keep the selected audio track
-and subtitle, and offer every audio and subtitle language the requested version
-does. The response identifies the chosen version in `effective_media_file_id`.
+and subtitle, and offer every audio language the requested version does. It must
+also have subtitles in the selected audio's language, forced ones included, where
+the requested version does; subtitles in other languages can be missing. The
+response identifies the chosen version in `effective_media_file_id`.
 
 When an administrator sets a positive bitrate limit for the stream's location
 (local or remote), a new start allows the original file only when its probed
