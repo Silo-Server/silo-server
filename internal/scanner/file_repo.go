@@ -1,6 +1,7 @@
 package scanner
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -815,7 +816,7 @@ func (r *FileRepository) UpdateIdentity(ctx context.Context, previous *scanState
 }
 
 // UpdateIdentityAndExternalSubtitles applies sidecar and identity changes
-// without replacing probe-derived columns after a failed repair attempt.
+// without replacing the media file's stored probe or hash.
 func (r *FileRepository) UpdateIdentityAndExternalSubtitles(ctx context.Context, previous *scanStateFile, mf models.MediaFile) (int, error) {
 	externalSubtitlesJSON, err := serializeJSONB(mf.ExternalSubtitles)
 	if err != nil {
@@ -824,31 +825,44 @@ func (r *FileRepository) UpdateIdentityAndExternalSubtitles(ctx context.Context,
 	return r.updateIdentity(ctx, previous, mf, externalSubtitlesJSON)
 }
 
+// A concurrent scan changed the presence or revision of the same row.
+// Another conflict on retry leaves the file for a later scan.
+type scanRevisionChangedError struct{ current *scanStateFile }
+
+func (*scanRevisionChangedError) Error() string { return "media file changed during metadata update" }
+func (*scanRevisionChangedError) Unwrap() error { return errScanIdentityChanged }
+
 func (r *FileRepository) updateIdentity(ctx context.Context, previous *scanStateFile, mf models.MediaFile, externalSubtitlesJSON []byte) (int, error) {
 	query := `UPDATE media_files SET ` + identityAssignments + `,
 		match_suppressed_at = NULL,
 		updated_at = NOW()
 	WHERE file_path = $1 AND id = $25 AND group_key_version = $26
 		AND content_group_key = $27 AND identity_json = $28::jsonb
-		AND media_folder_id = $29
+		AND media_folder_id = $29 AND missing_since IS NULL AND ` + fileRevisionMatches(30, 31) + `
 	RETURNING id`
 
 	// Another scan may have changed groups and left a repair we never saw.
 	// Only a deleted row can fall through to a fresh import.
 	args := append(identityArgs(mf.FilePath, mf, externalSubtitlesJSON),
-		previous.ID, previous.GroupKeyVersion, previous.ContentGroupKey, previous.IdentityJSON, previous.ownerFolderID(mf.MediaFolderID))
+		previous.ID, previous.GroupKeyVersion, previous.ContentGroupKey, previous.IdentityJSON, previous.ownerFolderID(mf.MediaFolderID),
+		previous.FileSize, previous.FileModifiedAt)
 	var id int
 	err := r.pool.QueryRow(ctx, query, args...).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		err = r.pool.QueryRow(ctx, "SELECT id FROM media_files WHERE file_path = $1", mf.FilePath).Scan(&id)
-		if err == nil {
+		current, readErr := r.GetByPath(ctx, mf.FilePath)
+		if readErr != nil {
+			return 0, readErr
+		}
+		if current.ID != previous.ID || current.MediaFolderID != previous.ownerFolderID(mf.MediaFolderID) ||
+			current.GroupKeyVersion != previous.GroupKeyVersion || current.ContentGroupKey != previous.ContentGroupKey ||
+			!bytes.Equal(current.IdentityJSON, previous.IdentityJSON) {
 			return 0, errScanIdentityChanged
 		}
+		state := scanStateFromMediaFile(current)
+		state.transferFrom = previous.transferFrom
+		return 0, &scanRevisionChangedError{state}
 	}
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return 0, ErrFileNotFound
-		}
 		return 0, fmt.Errorf("updating media file identity: %w", err)
 	}
 	return id, nil
