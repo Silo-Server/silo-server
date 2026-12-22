@@ -1623,6 +1623,30 @@ html[data-navigation-direction]::view-transition-new(main-content) {
     transform: translateY(-4px);
   }
 
+  /* Carousel card widths by poster size, for heights that derive from them
+     (sectionRowHeight). Keep in step with carouselCardWidthClasses(). */
+  :root {
+    --carousel-card-w-compact: 120px;
+    --carousel-card-w-standard: 140px;
+    --carousel-card-w-large: 170px;
+    --carousel-card-w-wide: 260px;
+  }
+  @media (width >= 40rem) {
+    :root {
+      --carousel-card-w-compact: 140px;
+      --carousel-card-w-standard: 160px;
+      --carousel-card-w-large: 195px;
+      --carousel-card-w-wide: 315px;
+    }
+  }
+  @media (width >= 64rem) {
+    :root {
+      --carousel-card-w-compact: 160px;
+      --carousel-card-w-standard: 185px;
+      --carousel-card-w-large: 220px;
+    }
+  }
+
   /* Home/library pages can contain hundreds of cards across off-screen rows.
      Let supporting engines skip layout and paint for those rows until they
      approach the viewport. Browsers without content-visibility ignore this

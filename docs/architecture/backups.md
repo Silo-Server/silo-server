@@ -2175,7 +2175,9 @@ that holds a bearer secret or a public capability, each one way:
   back as the backup has them, so a key revoked after the backup works again
   there, and so does a person key replaced after it, as a password changed
   after the backup does: after such a restore people check their devices
-  list in their account. `appKeySettle` then keeps the rules the tables rely on,
+  list in their account. That list doesn't show passkey approvals, so a
+  person key only the backup has keeps none that are active
+  (`dropRestoredPasskeys`). `appKeySettle` then keeps the rules the tables rely on,
   revoking rather than deleting, so a revoked public key can never be
   enrolled again:
   - A public key is enrolled once. A restored row whose public key or key
