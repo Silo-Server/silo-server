@@ -510,6 +510,46 @@ describe("session rejection", () => {
       },
     );
 
+    it("boots with another tab's rotation when its own token expires meanwhile", async () => {
+      const fetchMock = holdRefreshes();
+      const restore = bootstrapAccessToken();
+      const rotation = token("refresh-other-tab", 1, "laura-session");
+      storeFromAnotherTab(rotation);
+      finishRefresh(refreshProblem(401, "invalid_token"));
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+      expect(JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body))).toEqual({
+        refresh_token: rotation,
+      });
+      finishRefresh(lauraAnswer());
+
+      await expect(restore).resolves.toBe(true);
+    });
+
+    it("does not replay a request as an account that signs in while it waits", async () => {
+      setAccessToken(lauraAccess);
+      let finishProblem!: () => void;
+      const refused = refreshProblem(401, "authentication_required");
+      // Hold the read of the 401's body, which the request waits for with the refresh.
+      const heldBody = new Response("{}");
+      vi.spyOn(heldBody, "json").mockReturnValueOnce(
+        new Promise((resolve) => (finishProblem = () => resolve({}))),
+      );
+      vi.spyOn(refused, "clone").mockReturnValueOnce(heldBody);
+      const fetchMock = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(refused)
+        .mockResolvedValue(lauraAnswer());
+      vi.stubGlobal("fetch", fetchMock);
+
+      const request = v2("GET /api/v2/profiles");
+      await vi.waitFor(() => expect(getAccessToken()).not.toBe(lauraAccess));
+      setAccessToken("sam-access");
+      finishProblem();
+
+      await expect(request).rejects.toMatchObject({ status: 401 });
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
     it("keeps both rotations when two tabs refresh the same session", async () => {
       setAccessToken(lauraAccess);
       holdRefreshes();

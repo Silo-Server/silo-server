@@ -498,6 +498,10 @@ async function attemptRefresh(): Promise<RefreshOutcome> {
       return storedToken === null ? "rejected" : attemptRefresh();
     }
     if (!data) {
+      // This tab's token can expire during the exchange while the rotation is good.
+      if (!hadAccessToken && rotatedByAnotherTab && !noVerdict && !sessionRejected) {
+        return attemptRefresh();
+      }
       // Only a mid-session refusal ends the session here. The boot restore
       // (no access token yet) clears its own tokens, and a server error or
       // outage may pass, so neither signs the user out.
@@ -680,7 +684,10 @@ export async function fetchWithSession(
       Promise.all([unauthorizedProblemId(res), outcome]),
       options.signal,
     );
-    const refreshed = refreshOutcome === "refreshed";
+    // Checked again: a sign-in during the wait replaced this request's account.
+    const refreshed =
+      refreshOutcome === "refreshed" &&
+      (sentAuthContextVersion === null || sentAuthContextVersion === authContextVersion);
     const roleChanged = problem === "token_refresh_required";
     if (snapshot && !isProfileRequestContextCurrent(snapshot)) {
       throw new StaleApiRequestContextError();

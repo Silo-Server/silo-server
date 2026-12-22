@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import authenticationRequired from "../../../contracts/api/v2/fixtures/authentication_required.json";
 
 import { getAccessToken, refreshAuthentication, setAccessToken } from "@/api/client";
+import { wasSignedOut } from "@/lib/externalSignIn";
 import {
   clearStoredImpersonationAdminSession,
   loadStoredImpersonationAdminSession,
@@ -346,6 +347,21 @@ describe("AuthProvider session restore", () => {
     });
     await waitFor(() => expect(screen.getByTestId("auth")).toHaveTextContent("restored:none"));
     expect(storage.get(storage.KEYS.REFRESH_TOKEN)).toBeNull();
+    expect(wasSignedOut()).toBe(false);
+  });
+
+  it("records a sign-out made in another tab during the boot refresh", async () => {
+    render(<Harness oauthPage={false} />);
+    const refresh = await server.held("POST /api/v2/auth/refresh");
+    localStorage.removeItem(storage.KEYS.REFRESH_TOKEN);
+    await server.answer(refresh, 200, {
+      access_token: "access-laura",
+      refresh_token: "refresh-laura-2",
+      expires_in: 3600,
+    });
+    await waitFor(() => expect(screen.getByTestId("auth")).toHaveTextContent("restored:none"));
+    // The login page must not go straight to the only provider and sign in again.
+    expect(wasSignedOut()).toBe(true);
   });
 });
 

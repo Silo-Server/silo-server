@@ -757,6 +757,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             if (superseded()) {
               return;
             }
+            // Another tab signed out during the restore. As in
+            // followBrowserSession, the login page must not undo that.
+            if (!storage.get(storage.KEYS.REFRESH_TOKEN)) markSignedOut();
             setAccessToken(null);
             setRefreshToken(null);
           },
