@@ -104,10 +104,13 @@ func (h *PlaybackHandler) applyStartResumeV3(r *http.Request, req playback.Start
 	if err == nil {
 		filter := requestAccessFilter(r)
 		target, err = parttimeline.Copy(files, requested, saved, point, func(file *models.MediaFile) bool {
-			return catalog.FileAllowedByAccess(file, filter)
+			// A pinned file pins its version for a client that lets the server
+			// place the parts. For any other client it pins the one file.
+			mayOpen := req.AllowsAlternateVersions() || saves && parttimeline.ContinuesVersion(file, requested)
+			return mayOpen && catalog.FileAllowedByAccess(file, filter)
 		})
 	}
-	if err != nil || target.ID != requested.ID && !req.AllowsAlternateVersions() {
+	if err != nil {
 		slog.DebugContext(r.Context(), "protocol v3 multipart resume starts the part over", "component", "api", "file_id", requested.ID, "error", err)
 		start.position = new(0.0)
 		if implicit && saves {

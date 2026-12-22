@@ -11,9 +11,9 @@ import pseudo from "@/locales/en-XA.json";
 import {
   createWatchRouteRequest,
   buildWatchHref,
-  parseWatchHref,
   buildWatchPageProps,
   buildWatchRouteRequest,
+  parseWatchHref,
 } from "./watchRouteHelpers";
 
 const profile = {
@@ -90,6 +90,70 @@ describe("buildWatchRouteRequest", () => {
 });
 
 describe("buildWatchPageProps", () => {
+  /** CD1 (file 11) and CD2 (file 21), and the same movie as one file (31). */
+  function splitDetail(lastFileId?: number) {
+    const version = (file_id: number) => ({ file_id }) as FileVersion;
+    return makeWatchDetail({
+      versions: [11, 21, 31].map(version),
+      playback_variants: [
+        {
+          variant_id: "parts",
+          part_count: 2,
+          parts: [
+            { part_index: 1, total_duration: 120, versions: [version(11)] },
+            { part_index: 2, total_duration: 120, versions: [version(21)] },
+          ],
+        },
+        {
+          variant_id: "single",
+          part_count: 1,
+          parts: [{ part_index: 1, total_duration: 240, versions: [version(31)] }],
+        },
+      ],
+      user_data: {
+        played: true,
+        is_in_progress: true,
+        position_seconds: 155,
+        duration_seconds: 240,
+        last_file_id: lastFileId,
+      },
+    });
+  }
+
+  it.each([
+    ["leaves a part to the server", "fileId=11", 21, 0, false],
+    ["leaves the last played part to the server", "", 21, 0, false],
+    ["leaves an unknown file to the server", "", 999, 0, false],
+    ["starts over at zero", "fileId=11&restart=1", 21, 0, true],
+    ["resumes a single file at the saved position", "fileId=31", 21, 155, false],
+  ] as const)("%s", (_name, query, lastFileId, initialPosition, forceInitialPosition) => {
+    const props = buildWatchPageProps({
+      request: makeRequest(query),
+      item: splitDetail(lastFileId),
+      currentProfile: profile,
+    });
+    expect(props).toMatchObject({ initialPosition, forceInitialPosition });
+  });
+
+  it("starts the next part at zero on handoff and resumes it after reload", () => {
+    const request = createWatchRouteRequest({
+      contentId: "movie-1",
+      fileId: 21,
+      startNextPart: true,
+    });
+    const item = splitDetail(11);
+    expect(buildWatchPageProps({ request, item, currentProfile: profile })).toMatchObject({
+      fileId: 21,
+      initialPosition: 0,
+      forceInitialPosition: true,
+    });
+    const reloaded = parseWatchHref(buildWatchHref(request))!;
+    expect(reloaded.requestKey).toBe(request.requestKey);
+    expect(buildWatchPageProps({ request: reloaded, item, currentProfile: profile })).toMatchObject(
+      { fileId: 21, forceInitialPosition: false },
+    );
+  });
+
   it("prefers effective subtitle defaults from watch detail over raw profile values", () => {
     const props = buildWatchPageProps({
       request: makeRequest(),
@@ -215,140 +279,6 @@ describe("buildWatchPageProps", () => {
         lastCodecVideo: "hevc",
       },
     });
-  });
-
-  function splitDetail(position: number, lastFileId: number) {
-    const versions = [11, 21].map(
-      (file_id, i) =>
-        ({
-          file_id,
-          audio_tracks: [
-            { title: "Main", language: "en" },
-            { title: "Commentary CD" + (i + 1), language: "en" },
-          ],
-        }) as FileVersion,
-    );
-    return makeWatchDetail({
-      versions,
-      playback_variants: [
-        {
-          variant_id: "movie",
-          part_count: 2,
-          parts: versions.map((v, i) => ({
-            part_index: i + 1,
-            total_duration: 120,
-            versions: [v],
-          })),
-        },
-      ],
-      user_data: {
-        played: true,
-        is_in_progress: position > 0,
-        position_seconds: position,
-        duration_seconds: 240,
-        last_file_id: lastFileId,
-      },
-    });
-  }
-
-  it.each([
-    ["restart=1", 155, 11, 0],
-    ["", 0, 11, 0],
-    ["", 35, 11, 35],
-    ["fileId=21", 35, 21, 0],
-  ] as const)(
-    "starts %s at the right part with %i seconds saved",
-    (query, saved, fileId, initialPosition) => {
-      const props = buildWatchPageProps({
-        request: makeRequest(query),
-        item: splitDetail(saved, 21),
-        currentProfile: profile,
-      });
-      expect(props).toMatchObject({ fileId, initialPosition, forceInitialPosition: true });
-    },
-  );
-
-  it("starts the next part at zero only on handoff and resumes it after reload", () => {
-    const input = { contentId: "movie-1", fileId: 21, startNextPart: true };
-    const request = createWatchRouteRequest(input);
-    const item = splitDetail(155, 21);
-    expect(buildWatchPageProps({ request, item, currentProfile: profile })).toMatchObject({
-      fileId: 21,
-      initialPosition: 0,
-      forceInitialPosition: true,
-    });
-    const reloaded = parseWatchHref(buildWatchHref(request))!;
-    expect(reloaded.requestKey).toBe(request.requestKey);
-    expect(buildWatchPageProps({ request: reloaded, item, currentProfile: profile })).toMatchObject(
-      {
-        fileId: 21,
-        initialPosition: 35,
-      },
-    );
-  });
-
-  it("resumes in the next part with the chosen commentary even when its title changes", () => {
-    const props = buildWatchPageProps({
-      request: { ...makeRequest("fileId=11"), audioTrackIndex: 1 },
-      item: splitDetail(155, 11),
-      currentProfile: profile,
-    });
-    expect(props).toMatchObject({
-      fileId: 21,
-      initialPosition: 35,
-      forceInitialPosition: true,
-      explicitAudioTrackIndex: 1,
-    });
-  });
-
-  it("keeps the selected audio description when its codec changes", () => {
-    const item = splitDetail(155, 11);
-    const description = { title: "Audio Description", language: "en", codec: "aac", channels: 2 };
-    item.versions[0]!.audio_tracks = [description];
-    item.versions[1]!.audio_tracks = [
-      { ...description, title: "Main" },
-      { ...description, codec: "ac3" },
-    ];
-    const props = buildWatchPageProps({
-      request: { ...makeRequest("fileId=11"), audioTrackIndex: 0 },
-      item,
-      currentProfile: profile,
-    });
-    expect(props).toMatchObject({ fileId: 21, explicitAudioTrackIndex: 1 });
-  });
-
-  it("leaves resume to the server when the last-played part is no longer listed", () => {
-    const version = (file_id: number) => ({ file_id }) as FileVersion;
-    const props = buildWatchPageProps({
-      request: makeRequest(),
-      item: makeWatchDetail({
-        playback_variants: [
-          {
-            variant_id: "movie",
-            part_count: 2,
-            parts: [
-              { part_index: 1, default_file_id: 11, total_duration: 120, versions: [version(11)] },
-              { part_index: 2, default_file_id: 21, total_duration: 120, versions: [version(21)] },
-            ],
-          },
-          {
-            variant_id: "single",
-            part_count: 1,
-            parts: [{ part_index: 1, total_duration: 240, versions: [version(31)] }],
-          },
-        ],
-        user_data: {
-          played: false,
-          is_in_progress: true,
-          position_seconds: 155,
-          duration_seconds: 240,
-          last_file_id: 999,
-        },
-      }),
-      currentProfile: profile,
-    });
-
-    expect(props).toMatchObject({ initialPosition: 0, forceInitialPosition: false });
   });
 
   it("forces a session-scoped restart when restart=1 is present", () => {

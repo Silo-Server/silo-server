@@ -148,10 +148,22 @@ func TestMultipartResumeSurvivesARescan(t *testing.T) {
 	wantStart(t, s.start(41), 42, 35)
 }
 
+// A viewer who picked a version keeps it when resume opens another part.
+func TestMultipartResumeKeepsThePickedVersion(t *testing.T) {
+	low1, low2 := moviePart(t, 51, 1, 120), moviePart(t, 52, 2, 120)
+	low1.Resolution, low2.Resolution = "720p", "720p"
+	s := newPartServer(t, moviePart(t, 41, 1, 120), moviePart(t, 42, 2, 120), low1, low2)
+	s.bookmarkPartTwo(42)
+	wantStart(t, s.start(51, pinned), 52, 35)
+	wantStart(t, s.start(51), 42, 35)
+}
+
 // A start that cannot open the saved point saves nothing until it passes it.
 func TestMultipartStartThatCannotResumeKeepsTheBookmark(t *testing.T) {
-	t.Run("pinned to another part", func(t *testing.T) {
-		s := newPartServer(t, moviePart(t, 41, 1, 120), moviePart(t, 42, 2, 120))
+	t.Run("pinned to a version without that part", func(t *testing.T) {
+		uhd := moviePart(t, 41, 1, 120)
+		uhd.Resolution = "1440p"
+		s := newPartServer(t, uhd, moviePart(t, 42, 2, 120))
 		s.bookmarkPartTwo(42)
 		started := s.start(41, pinned)
 		wantStart(t, started, 41, 0)

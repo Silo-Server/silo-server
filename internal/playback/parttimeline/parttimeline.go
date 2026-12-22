@@ -58,6 +58,13 @@ func SamePart(a, b *models.MediaFile) bool {
 	return SamePresentation(a, b) && a.PresentationPartIndex == b.PresentationPartIndex
 }
 
+// ContinuesVersion reports whether a is another part of the version b is a part
+// of: what a viewer who picked b expects to keep watching.
+func ContinuesVersion(a, b *models.MediaFile) bool {
+	return SamePresentation(a, b) && a.PresentationPartIndex != b.PresentationPartIndex && a.MediaFolderID == b.MediaFolderID &&
+		a.Resolution == b.Resolution && a.HDR == b.HDR && a.CodecVideo == b.CodecVideo
+}
+
 // Timeline is the ordered parts of one presentation in one library.
 type Timeline struct {
 	durations []float64

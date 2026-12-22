@@ -97,7 +97,7 @@ import {
 } from "@/pages/watchRouteHelpers";
 import { canEditMarkers as canEditMarkersForUser } from "@/lib/permissions";
 import { markPlaybackIntent } from "@/player/first-frame";
-import { isMultipartPart, multipartItemPosition } from "@/player/utils/multipartTimeline";
+import { mayPlayAPart, multipartItemPosition } from "@/player/utils/multipartTimeline";
 import { usePlaybackNetworkTier } from "@/hooks/queries/qualityPreference";
 import { isInNextUpPromptWindow, resolveNextUp } from "./nextUpPrompt";
 import { playbackQualitySettings } from "./playbackQualitySettings";
@@ -877,24 +877,17 @@ function WatchPlaybackHostContent() {
         return;
       }
 
-      // The catalog may omit versions or combine copies from other
-      // libraries. Only cache a part when we can check the saved total.
+      // The item keeps one position for all of its parts.
       const variants = activeItem?.playback_variants;
-      const savedDuration = activeItem?.user_data?.duration_seconds;
-      const itemPosition = savedDuration
-        ? multipartItemPosition(
-            variants,
-            exitState.lastFileId,
-            exitState.positionSeconds,
-            exitState.durationSeconds,
-            savedDuration,
-          )
-        : null;
-      if (!itemPosition && isMultipartPart(variants, exitState.lastFileId)) return;
+      const isPart = mayPlayAPart(variants, exitState.lastFileId);
+      const itemPosition = isPart
+        ? multipartItemPosition(variants, exitState.lastFileId, exitState.positionSeconds)
+        : { position: exitState.positionSeconds, duration: exitState.durationSeconds };
+      if (!itemPosition) return;
       applyPlaybackProgressToCache(queryClient, {
         contentId,
-        positionSeconds: itemPosition?.position ?? exitState.positionSeconds,
-        durationSeconds: itemPosition?.duration ?? exitState.durationSeconds,
+        positionSeconds: itemPosition.position,
+        durationSeconds: itemPosition.duration,
         lastFileId: exitState.lastFileId,
         lastResolution: exitState.lastResolution,
         lastHDR: exitState.lastHDR,
