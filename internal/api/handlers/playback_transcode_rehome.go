@@ -127,9 +127,16 @@ func isTerminalMoveError(err error) bool {
 // moveDeniedV3 reports whether the deny marker ended the playback session or
 // the transport a move rebuilds. The relay checked both before it found the
 // node dead, but a move can run for many seconds, and the relays, not the
-// nodes, are where the marker is enforced.
+// nodes, are where the marker is enforced. It waits for a slow answer, unlike a
+// segment's check: a move that commits past a stop leaves a job only the node's idle limit ends.
+// A read that fails still lets the move go on.
 func (h *PlaybackHandler) moveDeniedV3(ctx context.Context, sessionID, transportID string) bool {
-	return h.StreamDeny.Denied(ctx, sessionID) || (transportID != sessionID && h.StreamDeny.Denied(ctx, transportID))
+	denied, err := h.StreamDeny.LookupMany(ctx, []string{sessionID, transportID})
+	if err != nil {
+		slog.WarnContext(ctx, "could not read the playback stop marker for a transcode move",
+			"component", "api", "playback_session_id", sessionID, "error", logredact.SanitizeText(err.Error()))
+	}
+	return len(denied) > 0
 }
 
 // writeMoveDenied answers a move the deny marker stopped: as a denied session
