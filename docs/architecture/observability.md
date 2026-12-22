@@ -379,7 +379,11 @@ claiming coverage. No second waiter or reaper is installed.
 
 `internal/nodemetrics` samples CPU, memory, disk, network and GPU in every
 serving process every five seconds and keeps only the current sample; trends and
-alerts belong to Prometheus. The sample feeds the admin Nodes page, each node's
+alerts belong to Prometheus. After five minutes without a reader, the API
+process samples once a minute. The next read or scrape waits for a new sample,
+whose rates cover half a second, and concurrent readers share it. After two
+seconds they get the old sample with the time it was taken. Proxy and transcode
+nodes keep the five-second pace. The sample feeds the admin Nodes page, each node's
 `/api/v1/health` and `/status`, `GET /api/v2/admin/system/resources`, and
 `streamapp_node_*` gauges. Proxy and transcode nodes serve `/metrics` on their
 application listener; the API process serves it only on `SILO_METRICS_LISTEN`.
