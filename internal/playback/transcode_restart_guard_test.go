@@ -117,12 +117,13 @@ func TestNonForwardRestartKeepsPreservedRangePrunable(t *testing.T) {
 	}
 }
 
-// A Jellyfin audio switch restarts FFmpeg in the same directory. No segment of
-// the old track may stay on disk, on either side of the restart point. A seek on
-// the new track keeps that track's segments, and a failed switch leaves the
-// session on the track it had.
+// A Jellyfin audio switch changes the session's options, then restarts FFmpeg
+// in the same directory. No segment of the old track may stay on disk, on
+// either side of the restart point, nor may one a failed switch left behind
+// survive its rollback. A seek on the new track keeps that track's segments.
 func TestAudioSwitchRestartRemovesTheOldTracksSegments(t *testing.T) {
 	session, dir := restartRetentionSession(t, nil, time.Time{}, -1, -1)
+	ffmpeg := session.opts.FFmpegPath
 	files := []string{"stream.m3u8", segmentFilename(3, session.opts), segmentFilename(65, session.opts), segmentFilename(90, session.opts)}
 	write := func() {
 		t.Helper()
@@ -152,21 +153,50 @@ func TestAudioSwitchRestartRemovesTheOldTracksSegments(t *testing.T) {
 	restart("seek")
 	check("seek", true)
 
-	if err := session.SwitchAudio(context.Background(), AudioSelection{TrackIndex: 1, Required: true, SourceChannels: 6}, 260, 65); err != nil {
-		t.Fatalf("switch: %v", err)
-	}
+	session.SetAudioTrackIndex(1)
+	restart("switch")
 	check("switch", false)
 
 	write()
 	restart("seek after the switch")
 	check("seek after the switch", true)
 
-	session.opts.FFmpegPath = filepath.Join(dir, "missing-ffmpeg")
-	if err := session.SwitchAudio(context.Background(), AudioSelection{TrackIndex: 2}, 260, 65); err == nil {
+	setFFmpeg := func(path string) {
+		session.mu.Lock()
+		defer session.mu.Unlock()
+		session.opts.FFmpegPath = path
+	}
+	session.SetAudioTrackIndex(2)
+	setFFmpeg(filepath.Join(dir, "missing-ffmpeg"))
+	if err := session.Restart(context.Background(), 260, 65); err == nil {
 		t.Fatal("switch with a missing FFmpeg succeeded")
 	}
+	write()
+	session.SetAudioTrackIndex(1)
+	setFFmpeg(ffmpeg)
+	restart("rollback")
+	check("rollback", false)
+}
+
+// A segment recovery can be restarting FFmpeg when an audio switch sets its
+// options. The switch restarts FFmpeg next, with the options the session holds
+// then, so the recovery must not put the old track's back.
+func TestRestartKeepsAnAudioSwitchMadeWhileItRuns(t *testing.T) {
+	session, _ := restartRetentionSession(t, nil, time.Time{}, -1, -1)
+	done := make(chan struct{})
+	session.done = done
+	// The restart cancels the old FFmpeg after it has read the options.
+	session.cancel = func() {
+		session.SetAudioTrackIndex(1)
+		session.SetRequireAudioTrack(true)
+		session.SetSourceAudioChannels(6)
+		close(done)
+	}
+	if err := session.Restart(context.Background(), 260, 65); err != nil {
+		t.Fatalf("Restart: %v", err)
+	}
 	if opts := session.Opts(); opts.AudioTrackIndex != 1 || !opts.RequireAudioTrack || opts.SourceAudioChannels != 6 {
-		t.Fatalf("after a failed switch: track %d, required %t, %d channels; want the previous 1, true, 6",
+		t.Fatalf("audio track %d, required %t, %d channels; want the switch's 1, true, 6",
 			opts.AudioTrackIndex, opts.RequireAudioTrack, opts.SourceAudioChannels)
 	}
 }

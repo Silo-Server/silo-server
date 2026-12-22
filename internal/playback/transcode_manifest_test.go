@@ -1239,7 +1239,7 @@ func TestSegmentRecoveryAfterFFmpegExits(t *testing.T) {
 			s := fakeFFmpegSession(t, tt.codec, true, tt.stderr, tt.exitCode)
 			runFakeFFmpeg(t, s, 72)
 			if tt.switchAudio {
-				s.opts.AudioTrackIndex = 1
+				s.SetAudioTrackIndex(1)
 			}
 			if tt.restarting {
 				// A backward seek's restart is in flight for another request.

@@ -439,13 +439,10 @@ type TranscodeSession struct {
 	segmentGeneration    uint64
 	segmentIncarnation   string
 	// segmentAudioRecipe is the audioRecipeKey of the run that owns the
-	// segments on disk. It is separate from opts because a switch that fails to
-	// start FFmpeg leaves opts on the old track. StartTranscode sets it, then
-	// only the restart in flight reads or writes it.
+	// segments on disk. It is separate from opts because an audio switch
+	// changes opts before it restarts FFmpeg. StartTranscode sets it, then only
+	// the restart in flight reads or writes it.
 	segmentAudioRecipe string
-	// audioSwitchGeneration is the segmentGeneration of the last restart that
-	// removed another audio track's segments, or 0.
-	audioSwitchGeneration uint64
 	// dv81Converted maps each media segment a DV7ToDV81BitstreamFilter
 	// session has rewritten to the segmentGeneration it was rewritten in, so
 	// a repeat request does not re-read it. dv81Mu guards it and serializes
@@ -597,8 +594,6 @@ type SegmentProgress struct {
 	// LastCompletedSegment is the highest segment the client finished
 	// downloading in the current generation, read with the rest.
 	LastCompletedSegment int
-	// run is the run the rest describes.
-	run segmentRun
 	// Failed is a stopped FFmpeg that exited with an error, read with the
 	// rest so a restart cannot clear it between reads.
 	Failed bool
@@ -5395,7 +5390,6 @@ func (s *TranscodeSession) SegmentProgress(time.Time) SegmentProgress {
 		LastCompletedSegment: s.lastCompletedSegment,
 		Failed:               !s.running && s.waitErr != nil,
 		GenerationStartedAt:  s.generationStartedAt,
-		run:                  segmentRun{generation: s.segmentGeneration, restarting: s.restarting != nil},
 	}
 	s.mu.Unlock()
 
@@ -6059,6 +6053,31 @@ func (s *TranscodeSession) RecipeOpts() TranscodeOpts {
 	return opts
 }
 
+// SetAudioTrackIndex updates the audio track index in the session's opts.
+// Must be called before Restart() to take effect on the new ffmpeg process.
+func (s *TranscodeSession) SetAudioTrackIndex(index int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.opts.AudioTrackIndex = index
+}
+
+// SetRequireAudioTrack updates whether ffmpeg must fail rather than drop the
+// selected audio track. Must be called before Restart() to take effect.
+func (s *TranscodeSession) SetRequireAudioTrack(required bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.opts.RequireAudioTrack = required
+}
+
+// SetSourceAudioChannels updates the selected source track's channel count in
+// the session's opts. Must be called before Restart() so the rebuilt ffmpeg
+// command applies (or removes) the stereo-downmix loudness filter.
+func (s *TranscodeSession) SetSourceAudioChannels(channels int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.opts.SourceAudioChannels = channels
+}
+
 // cleanStaleSegments removes segment files at or after startSegment and the
 // old manifest so a restarted copy-mode FFmpeg process writes clean output.
 // The init.mp4 is preserved — its codec configuration is derived from the
@@ -6143,96 +6162,16 @@ func (s *TranscodeSession) cleanStaleOutputForRestart(previous, next TranscodeOp
 // can't always do that, since its recovery needs FFmpeg's playlist to list the
 // segment, so it keeps them (see cleanStaleOutputForRestart).
 //
-// The recipe is recorded before the replacement starts: from here on the
-// directory no longer holds the old track, even if the replacement never runs.
+// The recipe is recorded before the replacement starts, so a restart that rolls
+// a failed switch back also removes what the failed run wrote.
 func (s *TranscodeSession) cleanSegmentsForAudioSwitch(next TranscodeOpts) bool {
 	previous, current := s.segmentAudioRecipe, audioRecipeKey(next)
 	s.segmentAudioRecipe = current
 	if previous == "" || previous == current || strings.EqualFold(next.TargetCodecVideo, "copy") {
 		return false
 	}
-	s.mu.Lock()
-	s.audioSwitchGeneration = s.segmentGeneration
-	s.mu.Unlock()
 	s.cleanStaleSegments(0)
 	return true
-}
-
-// segmentRun names the FFmpeg run a segment request was decided against.
-type segmentRun struct {
-	generation uint64
-	// restarting means the decision fell while FFmpeg was being replaced.
-	restarting bool
-}
-
-// currentRun returns the run a decision made now is against.
-func (s *TranscodeSession) currentRun() segmentRun {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return segmentRun{generation: s.segmentGeneration, restarting: s.restarting != nil}
-}
-
-// audioSwitchedError ends a segment wait that an audio switch overtook. The
-// switch removed the segments and started FFmpeg elsewhere, so what the request
-// decided before it no longer holds: OpenSegmentWithRecovery decides again.
-type audioSwitchedError struct {
-	// generation is the segmentGeneration of the switch's run.
-	generation uint64
-}
-
-func (e *audioSwitchedError) Error() string { return "audio switch replaced the segments" }
-
-// overtakenByKey holds, in a request's context, the generation of the audio
-// switch that last overtook it.
-type overtakenByKey struct{}
-
-// withOvertakenBy marks a request's context with the audio switch that overtook
-// it. Generation 0 is none: a switch always starts a later run.
-func withOvertakenBy(ctx context.Context, generation uint64) context.Context {
-	if generation == 0 {
-		return ctx
-	}
-	return context.WithValue(ctx, overtakenByKey{}, generation)
-}
-
-// leftBehind reports whether a request that an audio switch overtook has since
-// been passed by another restart, such as the viewer's seek. The request is
-// older than that restart, so it must not move FFmpeg back. A player that still
-// wants the segment asks again. Callers hold the session lifecycle lock.
-func (s *TranscodeSession) leftBehind(ctx context.Context) bool {
-	overtakenBy, ok := ctx.Value(overtakenByKey{}).(uint64)
-	if !ok {
-		return false
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.audioSwitchGeneration == overtakenBy && s.segmentGeneration != overtakenBy
-}
-
-// AudioSelection is the source audio track a switch moves a session to.
-type AudioSelection struct {
-	TrackIndex int
-	// Required makes FFmpeg fail rather than drop the track.
-	Required bool
-	// SourceChannels is the track's channel count.
-	SourceChannels int
-}
-
-// SwitchAudio restarts FFmpeg on another audio track, starting startSegment at
-// seekSeconds. The session's options name the old track until the new FFmpeg
-// runs. If the switch fails, it restarts the old track there and returns the
-// switch's error, joined with the restart's if that fails too. A session that is
-// closing gets no restart. Callers hold the session lifecycle lock, so no other restart
-// can run between the two (see TranscodeManager.SwitchAudioLocked).
-func (s *TranscodeSession) SwitchAudio(ctx context.Context, audio AudioSelection, seekSeconds float64, startSegment int) error {
-	err := s.restart(ctx, seekSeconds, startSegment, 0, false, &audio)
-	if err == nil || errors.Is(err, ErrSessionSuperseded) {
-		return err
-	}
-	if rollbackErr := s.Restart(context.WithoutCancel(ctx), seekSeconds, startSegment); rollbackErr != nil {
-		return errors.Join(err, fmt.Errorf("restore previous audio recipe: %w", rollbackErr))
-	}
-	return err
 }
 
 // Restart kills the current ffmpeg process and starts a new one seeking to
@@ -6244,7 +6183,7 @@ func (s *TranscodeSession) SwitchAudio(ctx context.Context, audio AudioSelection
 // restart point (see cleanStaleOutputForRestart), and an encoded session's
 // audio switch cleans every segment (see cleanSegmentsForAudioSwitch).
 func (s *TranscodeSession) Restart(ctx context.Context, seekSeconds float64, startSegment int) error {
-	return s.restart(ctx, seekSeconds, startSegment, 0, false, nil)
+	return s.restart(ctx, seekSeconds, startSegment, 0, false)
 }
 
 // RestartWithCopySeekAnchor restarts a copy-video stream with the keyframe
@@ -6256,7 +6195,7 @@ func (s *TranscodeSession) RestartWithCopySeekAnchor(
 	startSegment int,
 	streamOriginSeconds float64,
 ) error {
-	return s.restart(ctx, seekSeconds, startSegment, streamOriginSeconds, true, nil)
+	return s.restart(ctx, seekSeconds, startSegment, streamOriginSeconds, true)
 }
 
 // RestartSegment resolves and applies one missing-segment recovery as a single
@@ -6296,9 +6235,6 @@ func (s *TranscodeSession) RestartSegmentSince(ctx context.Context, segNum int, 
 	if !s.IsCopyVideo() {
 		if !seenGeneration.IsZero() && s.encodedRunCoversSince(segNum, seenGeneration) {
 			return SegmentRecoveryTarget{StartSegmentNumber: segNum, Joined: true}, true, nil
-		}
-		if s.leftBehind(ctx) {
-			return SegmentRecoveryTarget{}, false, nil
 		}
 		restartAt = s.lowestWaitingSegment(segNum)
 	}
@@ -6415,15 +6351,12 @@ var restartToneMapValidationTimeout = 20 * time.Second
 // waits on it, as the throttler's settings read does when the database stalls.
 var restartHookTimeout = 5 * time.Second
 
-// restart replaces the running FFmpeg. A non-nil audio moves the session to
-// that track once the replacement runs.
 func (s *TranscodeSession) restart(
 	ctx context.Context,
 	seekSeconds float64,
 	startSegment int,
 	streamOriginSeconds float64,
 	copySeekAnchorResolved bool,
-	audio *AudioSelection,
 ) error {
 	s.mu.Lock()
 	// Single-flight: a second caller arriving while a restart is in
@@ -6449,11 +6382,6 @@ func (s *TranscodeSession) restart(
 	cancelCurrent := s.cancel
 	done := s.done
 	s.mu.Unlock()
-	if audio != nil {
-		opts.AudioTrackIndex = audio.TrackIndex
-		opts.RequireAudioTrack = audio.Required
-		opts.SourceAudioChannels = audio.SourceChannels
-	}
 	if scaleFailed {
 		opts.gpuSubtitleScaleFailed = true
 	}
@@ -6678,7 +6606,13 @@ func (s *TranscodeSession) restart(
 	}
 	s.cmd = cmd
 	s.cancel = cancel
+	// An audio switch sets its options, then waits to restart FFmpeg behind
+	// this restart, which began with the old ones: keep the switch's.
+	latest := s.opts
 	s.opts = opts
+	s.opts.AudioTrackIndex = latest.AudioTrackIndex
+	s.opts.RequireAudioTrack = latest.RequireAudioTrack
+	s.opts.SourceAudioChannels = latest.SourceAudioChannels
 	s.running = true
 	s.restarting = nil
 	s.stdinPipe = stdinPipe
@@ -6788,17 +6722,6 @@ func (s *TranscodeSession) WaitForOpenSegment(name string, timeout time.Duration
 // as soon as ctx ends, so a request the client abandoned stops polling. It
 // does not stop FFmpeg.
 func (s *TranscodeSession) WaitForOpenSegmentContext(ctx context.Context, name string, timeout time.Duration) (*SegmentLease, error) {
-	lease, err := s.waitForOpenSegment(ctx, name, timeout, s.currentRun())
-	if _, switched := errors.AsType[*audioSwitchedError](err); switched {
-		return nil, ErrSegmentNotFound
-	}
-	return lease, err
-}
-
-// waitForOpenSegment is WaitForOpenSegmentContext for a request decided against
-// the run since. It returns an audioSwitchedError as soon as an audio switch has
-// replaced the segments since then, unless the segment is already there.
-func (s *TranscodeSession) waitForOpenSegment(ctx context.Context, name string, timeout time.Duration, since segmentRun) (*SegmentLease, error) {
 	deadline := time.After(timeout)
 	for {
 		segment, err := s.OpenSegment(name)
@@ -6814,16 +6737,8 @@ func (s *TranscodeSession) waitForOpenSegment(ctx context.Context, name string, 
 		restarting := s.restarting != nil
 		waitErr := s.waitErr
 		closing := s.closing
-		// Only while the switch's own FFmpeg runs: after a later seek the
-		// request is a leftover, and restarting for it would undo the seek.
-		generation := s.segmentGeneration
-		switched := s.audioSwitchGeneration != 0 && s.audioSwitchGeneration == generation &&
-			!restarting && (since.restarting || since.generation != generation)
 		s.mu.Unlock()
 
-		if switched {
-			return nil, &audioSwitchedError{generation: generation}
-		}
 		if restarting {
 			select {
 			case <-ctx.Done():
@@ -7175,8 +7090,6 @@ type SegmentRecoveryTarget struct {
 	// Joined reports that FFmpeg was not restarted: a run another request
 	// started since covers the segment, and the request waits for it.
 	Joined bool
-	// run is the FFmpeg run the request waits on.
-	run segmentRun
 }
 
 // ResolveSegmentRecoveryTarget preserves the existing manifest's

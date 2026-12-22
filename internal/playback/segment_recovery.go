@@ -52,25 +52,6 @@ func OpenSegmentWithRecovery(
 	segmentName string,
 	opts SegmentRecoveryOptions,
 ) (*SegmentLease, error) {
-	var overtakenBy uint64
-	for {
-		lease, err := openSegmentWithRecovery(withOvertakenBy(ctx, overtakenBy), session, segmentName, opts)
-		switched, ok := errors.AsType[*audioSwitchedError](err)
-		if !ok {
-			return lease, err
-		}
-		overtakenBy = switched.generation
-	}
-}
-
-// openSegmentWithRecovery is one decision of OpenSegmentWithRecovery. It
-// returns an audioSwitchedError when an audio switch overtook it.
-func openSegmentWithRecovery(
-	ctx context.Context,
-	session *TranscodeSession,
-	segmentName string,
-	opts SegmentRecoveryOptions,
-) (*SegmentLease, error) {
 	parseName := opts.SegmentNumberName
 	if parseName == "" {
 		parseName = segmentName
@@ -121,7 +102,7 @@ func openSegmentWithRecovery(
 
 	if decision.Wait {
 		decisionLogger.InfoContext(ctx, "transcode segment wait")
-		lease, err = session.waitForOpenSegment(ctx, segmentName, decision.WaitTimeout, decision.Progress.run)
+		lease, err = session.WaitForOpenSegmentContext(ctx, segmentName, decision.WaitTimeout)
 		if !errors.Is(err, ErrSegmentNotFound) {
 			return lease, err
 		}
@@ -169,7 +150,7 @@ func openSegmentWithRecovery(
 	}
 
 	// Throttler + exit monitor re-arm via the session's restart hook.
-	lease, err = session.waitForOpenSegment(ctx, segmentName, postRestartSegmentWaitTimeout, target.run)
+	lease, err = session.WaitForOpenSegmentContext(ctx, segmentName, postRestartSegmentWaitTimeout)
 	if errors.Is(err, ErrSegmentNotFound) && session.pastEndOfStream(segNum) {
 		// The restart started past the media's end, read nothing and
 		// finished: a seek into the playlist's tail before any FFmpeg of the
@@ -177,24 +158,20 @@ func openSegmentWithRecovery(
 		return nil, pastEndOfStreamError(segNum)
 	}
 	if err == nil && opts.CopyLookaheadTimeout > 0 && session.IsCopyVideo() {
-		awaitCopyLookahead(ctx, session, segNum, segmentName, opts)
+		// Copy-mode seeks can resume as soon as the target segment exists, but
+		// that sometimes leaves the player one segment away from stalling while
+		// FFmpeg catches up. Briefly wait for a single lookahead fragment when
+		// available so the first resumed playback window is less brittle.
+		suffix := filepath.Ext(segmentName)
+		if opts.SegmentNumberName != "" && strings.HasPrefix(segmentName, opts.SegmentNumberName) {
+			suffix = strings.TrimPrefix(segmentName, opts.SegmentNumberName)
+		}
+		nextSegmentName := fmt.Sprintf("seg_%05d%s", segNum+1, suffix)
+		if nextSegment, nextErr := session.WaitForOpenSegmentContext(ctx, nextSegmentName, opts.CopyLookaheadTimeout); nextErr == nil {
+			_ = nextSegment.Close()
+		}
 	}
 	return lease, err
-}
-
-// awaitCopyLookahead briefly waits for the segment after segNum. Copy-mode seeks
-// can resume as soon as the target segment exists, but that sometimes leaves the
-// player one segment away from stalling while FFmpeg catches up. One lookahead
-// fragment makes the first resumed playback window less brittle.
-func awaitCopyLookahead(ctx context.Context, session *TranscodeSession, segNum int, segmentName string, opts SegmentRecoveryOptions) {
-	suffix := filepath.Ext(segmentName)
-	if opts.SegmentNumberName != "" && strings.HasPrefix(segmentName, opts.SegmentNumberName) {
-		suffix = strings.TrimPrefix(segmentName, opts.SegmentNumberName)
-	}
-	nextSegmentName := fmt.Sprintf("seg_%05d%s", segNum+1, suffix)
-	if nextSegment, nextErr := session.WaitForOpenSegmentContext(ctx, nextSegmentName, opts.CopyLookaheadTimeout); nextErr == nil {
-		_ = nextSegment.Close()
-	}
 }
 
 func segmentRecoveryBaseLogger(opts SegmentRecoveryOptions, segmentName string) *slog.Logger {

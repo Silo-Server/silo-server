@@ -476,14 +476,6 @@ func (m *TranscodeManager) RestartSessionLocked(ctx context.Context, sessionID s
 	})
 }
 
-// SwitchAudioLocked is TranscodeSession.SwitchAudio under the per-session
-// lifecycle lock, held through the rollback of a failed switch.
-func (m *TranscodeManager) SwitchAudioLocked(ctx context.Context, sessionID string, ts *TranscodeSession, audio AudioSelection, seekSeconds float64, startSegment int) error {
-	return m.restartSessionLocked(sessionID, ts, func() error {
-		return ts.SwitchAudio(ctx, audio, seekSeconds, startSegment)
-	})
-}
-
 // RestartSegmentLocked resolves and restarts one missing HLS segment under the
 // per-session lifecycle lock. Copy-video resolution reads the current manifest,
 // so keeping resolution and restart inside the same lock preserves the mapping
@@ -501,7 +493,6 @@ func (m *TranscodeManager) RestartSegmentLocked(
 	err := m.restartSessionLocked(sessionID, ts, func() error {
 		var restartErr error
 		target, ok, restartErr = ts.RestartSegmentSince(ctx, segNum, seenGeneration)
-		target.run = ts.currentRun()
 		return restartErr
 	})
 	return target, ok, err
