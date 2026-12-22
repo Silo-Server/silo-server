@@ -126,10 +126,11 @@ With the default configuration, `svc-redis` runs the offline checker as
 `redis` on a copy of the last incremental segment. It accepts a repair
 only if the removed bytes are zeros, optionally preceded by one command or
 transaction that stops early, and the full manifest passes validation. Redis
-never applies an unfinished transaction. Any other damage is left for manual
-recovery, because an earlier error could otherwise discard later revocations.
-Removing only the zeros is not enough: Redis would load the file but append
-new writes inside the open transaction, then drop them at the next start.
+never applies an unfinished transaction. Any other file goes to Redis
+unchanged, because an earlier error could otherwise discard later revocations.
+If Redis refuses it too, recovery is manual. Removing only the zeros is not
+enough: after a cut inside a queued command, Redis would append new writes to
+the open transaction, then drop them at the next start.
 
 After s6 starts the readiness monitor, the daemon locks `/config/.redis.lock`
 for recovery and the lifetime of Redis, including with a custom configuration.

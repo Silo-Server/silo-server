@@ -93,8 +93,8 @@ head -c "$keep" "$incr" | cmp -s - "$stage/$incr" || fail "checker changed the r
 # transaction that stops early. Exit 1 on a complete command outside MULTI, an
 # EXEC, or malformed data. A corrupt length can make later commands look like
 # one unfinished value, so also refuse a value that contains a command header.
-# Redis ignores the two bytes after a value. It loads and applies a final
-# command that lost only those, so leave that file alone.
+# Redis ignores the two bytes after a value, so it loads and applies a final
+# command when the zeros end exactly there. Leave that file alone.
 # shellcheck disable=SC2016 # Perl expands its own variables.
 interrupted_write='
   my $end = my $size = length;
