@@ -184,7 +184,7 @@ func (s *Service) change(ctx context.Context, a Actor, register bool, mutate mut
 			}
 			r.Revision++
 		}
-		d.Until = now + leaseMS
+		d.Until = max(d.Until, now+leaseMS)
 		if mutate != nil {
 			if err := mutate(tx, &r, self, now); err != nil {
 				return err
@@ -216,11 +216,16 @@ func (s *Service) change(ctx context.Context, a Actor, register bool, mutate mut
 
 func (r *room) expire(now int64) {
 	for _, op := range r.Operations {
-		if op.State.Status == statusPending && transport(op.Request.Action) {
-			r.expireControl(op, now)
+		if op.State.Status != statusPending {
 			continue
 		}
-		if op.State.Status != statusPending || !op.fansOut() {
+		switch {
+		case transport(op.Request.Action):
+			r.expireControl(op, now)
+		case op.Stage == commandStop:
+			r.expireStops(op, now)
+		}
+		if !op.fansOut() {
 			continue
 		}
 		waiting := len(op.Commands)
@@ -270,6 +275,21 @@ func (r *room) expire(now int64) {
 		r.Revision++
 	}
 	r.deliver(now)
+}
+
+// expireStops gives up on each screen by itself. One can have much longer to
+// answer than the others.
+func (r *room) expireStops(op *operation, now int64) {
+	pending := len(op.Commands)
+	maps.DeleteFunc(op.Commands, func(_ string, cmd RemoteCommand) bool { return cmd.ExpiresAtMS <= now })
+	if len(op.Commands) == pending {
+		return
+	}
+	op.State.Reason = reasonTimeout
+	r.Revision++
+	if len(op.Commands) == 0 {
+		op.finish(op.State.Reason, now)
+	}
 }
 
 // recoverMoves takes the next step of a move nobody can acknowledge anymore.
@@ -327,9 +347,7 @@ func (r *room) recoverYield(ctx context.Context, tx pgx.Tx, a Actor, op *operati
 	if err != nil {
 		return err
 	}
-	if position != nil {
-		op.Playback.Position = *position
-	}
+	op.leftAt(position, now)
 	cmd := op.Commands[src.ID]
 	r.detach(src, now)
 	op.Commands = nil
@@ -464,7 +482,7 @@ func (r *room) report(ctx context.Context, tx pgx.Tx, a Actor, d *device, req Sy
 	previous := d.at(sample)
 	replaced := previous.SessionID != p.SessionID
 	if replaced {
-		r.forget(d, now)
+		r.forget(d, p.SessionID, now)
 	}
 	if replaced || previous.FileID != p.FileID {
 		// A quality change can play another version of the same title under

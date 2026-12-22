@@ -40,15 +40,30 @@ func (r *room) resume(ctx context.Context, tx pgx.Tx, d *device, now int64) erro
 	if was == nil || was.Until <= now {
 		return nil
 	}
+	next := r.advancing(was.GroupID)
 	if was.ContentID == d.ContentID {
-		r.rejoin(d, *was, now)
+		if next == nil {
+			r.rejoin(d, *was, now)
+		} else if lead := r.playing(next); lead != nil && lead != d {
+			r.arrive(next, lead, d, now)
+		}
 		return nil
 	}
 	same, err := sameSeries(ctx, tx, was.ContentID, d.ContentID)
-	if err == nil && same {
+	if err != nil || !same {
+		return err
+	}
+	// The others may have been on this episode for a while.
+	if next != nil || !r.rejoin(d, *was, now) {
 		r.follow(d, *was, now)
 	}
-	return err
+	return nil
+}
+
+// belongs reports whether a screen is in a group, or was until just now and
+// has not joined another since.
+func (d *device) belongs(group string, now int64) bool {
+	return d.GroupID == group || d.GroupID == "" && d.Was != nil && d.Was.GroupID == group && d.Was.Until > now
 }
 
 // follow brings the rest of the group along to the episode d now plays.
@@ -79,9 +94,8 @@ func (r *room) follow(d *device, was membership, now int64) {
 	op.Deadline = max(op.Deadline, op.Hold)
 	op.Members = []string{d.ID}
 	for id, peer := range r.Devices {
-		member := peer.GroupID == was.GroupID || peer.Was != nil && peer.Was.GroupID == was.GroupID && peer.Was.Until > now
 		cmd, busy := op.Commands[id]
-		if id == d.ID || !member && !busy || peer.Until <= now || r.outstanding(id) == commandStop {
+		if id == d.ID || !busy && !peer.belongs(was.GroupID, now) || peer.Until <= now || r.outstanding(id) == commandStop {
 			continue
 		}
 		op.Members = append(op.Members, id)
@@ -128,33 +142,40 @@ func (r *room) advancing(group string) *operation {
 	return nil
 }
 
+// regroup puts a screen in a group led by lead, or by the member that already
+// leads on the same title.
 func (r *room) regroup(group string, lead, d *device, now int64) {
 	for _, other := range r.Devices {
-		if other.GroupID == group {
-			other.Leader = false
+		if other.GroupID != group || !other.Leader {
+			continue
 		}
+		if other != d && other.ContentID == lead.ContentID {
+			lead.GroupID, lead = group, other
+			break
+		}
+		other.Leader = false
 	}
 	lead.GroupID, lead.Leader = group, true
-	d.GroupID = group
+	d.GroupID, d.Leader = group, false
 	r.preferTV(group, now)
 }
 
 // rejoin returns a screen whose player restarted on the same title. It
 // follows the others, so its own position cannot move them.
-func (r *room) rejoin(d *device, was membership, now int64) {
+func (r *room) rejoin(d *device, was membership, now int64) bool {
 	var lead *device
 	for _, peer := range r.Devices {
 		if peer == d || peer.Until <= now || peer.SessionID == "" || peer.ContentID != d.ContentID {
 			continue
 		}
-		member := peer.GroupID == was.GroupID || peer.Was != nil && peer.Was.GroupID == was.GroupID && peer.Was.Until > now
-		if member && (lead == nil || peer.Leader || !lead.Leader && peer.ID < lead.ID) {
+		if peer.belongs(was.GroupID, now) && (lead == nil || peer.Leader || !lead.Leader && peer.ID < lead.ID) {
 			lead = peer
 		}
 	}
 	if lead != nil {
 		r.regroup(was.GroupID, lead, d, now)
 	}
+	return lead != nil
 }
 
 // release drops a shared control the screen has not answered. It addressed
@@ -164,24 +185,35 @@ func (r *room) release(id string, next *operation, now int64) {
 		if op == next || op.State.Status != statusPending || !transport(op.Request.Action) {
 			continue
 		}
+		if op.Commands[id].ID == "" && !slices.Contains(op.Waiting, id) {
+			continue
+		}
 		delete(op.Commands, id)
 		op.Waiting = slices.DeleteFunc(op.Waiting, func(other string) bool { return other == id })
+		op.Missed = append(op.Missed, id)
+		r.passLead(op, now)
 		if len(op.Commands)+len(op.Waiting) == 0 {
 			op.finish("", now)
 		}
 	}
 }
 
-// forget drops a stop that names a player the screen has replaced.
-func (r *room) forget(d *device, now int64) {
+// forget drops commands that do not fit the player a screen has now.
+func (r *room) forget(d *device, session string, now int64) {
 	for _, op := range r.Operations {
-		if cmd := op.Commands[d.ID]; cmd.Action != commandStop || cmd.SessionID != d.SessionID {
-			continue
-		}
-		delete(op.Commands, d.ID)
-		op.State.Reason = reasonSourceChanged
-		if len(op.Commands) == 0 {
-			op.finish(op.State.Reason, now)
+		switch cmd := op.Commands[d.ID]; {
+		case cmd.Action == commandStop && cmd.SessionID != session:
+			delete(op.Commands, d.ID)
+			op.State.Reason = reasonSourceChanged
+			if len(op.Commands) == 0 {
+				op.finish(op.State.Reason, now)
+			}
+		case cmd.Action != commandOffer && cmd.Action != commandYield:
+		case op.fansOut():
+			r.skip(op, d.ID, reasonSourceChanged)
+			op.settle(now)
+		default:
+			r.abort(op, reasonSourceChanged, now)
 		}
 	}
 }

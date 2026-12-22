@@ -21,7 +21,8 @@ func (r *room) groupMembers(src *device) []string {
 }
 
 func (r *room) detach(d *device, now int64) {
-	group, was := d.GroupID, r.commanded(d, now)
+	group, was := d.GroupID, r.wanted(d, now)
+	r.release(d.ID, nil, now)
 	d.RemotePlayback = RemotePlayback{}
 	d.Duration, d.Unconfirmed = 0, false
 	d.GroupID = ""
@@ -43,17 +44,21 @@ func (r *room) detach(d *device, now int64) {
 	if len(remaining) > 1 && !slices.ContainsFunc(remaining, func(m *device) bool { return m.Leader }) {
 		// One that had not caught up would take the others back.
 		next := slices.IndexFunc(remaining, func(m *device) bool { return inStep(r.commanded(m, now), was) })
+		if next < 0 { // The group is between two episodes.
+			next = slices.IndexFunc(remaining, func(m *device) bool { return r.commanded(m, now).Paused == was.Paused })
+		}
 		remaining[max(next, 0)].Leader = true
 	}
 	r.preferTV(group, now)
 	// Screens still joining follow one that keeps playing the same title.
-	next := slices.IndexFunc(remaining, func(m *device) bool { return m.ContentID == was.ContentID })
-	if next < 0 {
+	remaining = slices.DeleteFunc(remaining, func(m *device) bool { return m.ContentID != was.ContentID })
+	if len(remaining) == 0 {
 		return
 	}
+	next := remaining[max(slices.IndexFunc(remaining, func(m *device) bool { return m.Leader }), 0)]
 	for _, op := range r.Operations {
 		if id, _ := op.source(); op.State.Status == statusPending && op.Request.Action == actionAdd && id == d.ID {
-			op.From = &origin{remaining[next].ID, remaining[next].SessionID}
+			op.From = &origin{next.ID, next.SessionID}
 		}
 	}
 }
@@ -83,6 +88,11 @@ func (r *room) preferTV(group string, now int64) bool {
 	if lead == nil || lead.isTV() {
 		return false
 	}
+	if slices.ContainsFunc(r.Operations, func(op *operation) bool {
+		return op.State.Status == statusPending && slices.Contains(op.Missed, lead.ID)
+	}) {
+		return false // Whoever carries out that control leads.
+	}
 	at := r.commanded(lead, now)
 	for _, d := range r.Devices {
 		if d.GroupID == group && d.isTV() && !r.owes(d.ID) && inStep(r.commanded(d, now), at) && (tv == nil || d.ID < tv.ID) {
@@ -100,7 +110,7 @@ func (r *room) preferTV(group string, now int64) bool {
 // that frame and track it independently, without attaching the new title.
 func (r *room) join(op *operation, d *device, now int64) bool {
 	src := r.playing(op)
-	if src == nil || src.ContentID != d.ContentID {
+	if src == nil || src.ContentID != d.ContentID || r.outstanding(src.ID) == commandYield {
 		op.State.Reason = reasonSourceChanged
 		return false
 	}
@@ -110,7 +120,8 @@ func (r *room) join(op *operation, d *device, now int64) bool {
 			// A screen of its last group may still return to it.
 			group = was.GroupID
 		}
-		src.GroupID, src.Leader = group, true
+		r.regroup(group, src, d, now)
+		return true
 	}
 	d.GroupID = src.GroupID
 	d.Leader = false
@@ -119,17 +130,22 @@ func (r *room) join(op *operation, d *device, now int64) bool {
 }
 
 // passLead gives the lead to a screen that carried out a control its leader
-// missed. The others would follow the leader back.
-func (r *room) passLead(op *operation, id string, now int64) {
-	d := r.Devices[id]
-	if d == nil || !d.Leader {
-		return
-	}
+// missed. The others would follow the leader back. A leader with a newer
+// control on its way keeps the lead.
+func (r *room) passLead(op *operation, now int64) {
 	state := op.Playback
 	state.elapse(op.At, now)
-	for _, other := range r.groupMembers(d) {
-		m := r.Devices[other]
-		if m != d && !r.owes(other) && inStep(r.commanded(m, now), state) {
+	missed := slices.IndexFunc(op.Missed, func(id string) bool {
+		d := r.Devices[id]
+		return d != nil && d.Leader && !transport(r.outstanding(id)) && !r.waits(id) && !inStep(r.commanded(d, now), state)
+	})
+	if missed < 0 {
+		return
+	}
+	d := r.Devices[op.Missed[missed]]
+	for _, id := range r.groupMembers(d) {
+		m := r.Devices[id]
+		if m != d && !r.owes(id) && inStep(r.commanded(m, now), state) {
 			d.Leader, m.Leader = false, true
 			r.preferTV(d.GroupID, now)
 			return

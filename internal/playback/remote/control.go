@@ -2,6 +2,7 @@ package remote
 
 import (
 	"cmp"
+	"maps"
 	"math"
 	"reflect"
 	"slices"
@@ -115,6 +116,8 @@ type operation struct {
 	// Waiting screens still owe an answer to a seek before a Pause, or the
 	// other way around. Neither may be lost.
 	Waiting []string `json:",omitempty"`
+	// Missed names screens that did not carry out a shared control.
+	Missed []string `json:",omitempty"`
 	// From replaces the requested source once that screen left the group.
 	From *origin `json:",omitempty"`
 }
@@ -181,8 +184,7 @@ func (r *room) commanded(d *device, now int64) RemotePlayback {
 	p := d.at(now)
 	for _, op := range r.Operations {
 		if slices.Contains(op.Waiting, d.ID) {
-			p.Paused, p.Position = op.Playback.Paused, op.Playback.Position
-			p.elapse(op.At, now)
+			op.applyTo(&p, now)
 			continue
 		}
 		cmd, ok := op.Commands[d.ID]
@@ -193,6 +195,27 @@ func (r *room) commanded(d *device, now int64) RemotePlayback {
 		p.elapse(cmd.ExecuteAtMS, now)
 	}
 	return p
+}
+
+// wanted is where the viewer wants the group of a screen to be, also when
+// that screen itself missed the last control. Others take over from there.
+func (r *room) wanted(d *device, now int64) RemotePlayback {
+	p := r.commanded(d, now)
+	for _, op := range r.Operations {
+		if op.State.Status == statusPending && slices.Contains(op.Missed, d.ID) {
+			op.applyTo(&p, now)
+		}
+	}
+	return p
+}
+
+// applyTo changes a state the way a shared control does.
+func (op *operation) applyTo(p *RemotePlayback, now int64) {
+	p.Paused = op.Playback.Paused
+	if p.ContentID == op.Playback.ContentID {
+		p.Position = op.Playback.Position
+		p.elapse(op.At, now)
+	}
 }
 
 func transport(action string) bool {
@@ -255,8 +278,8 @@ func (r *room) operate(self string, req OperationRequest, now int64) error {
 		if seen[target] {
 			return ErrInvalid
 		}
-		d := r.Devices[target]
-		if d == nil || d.Until <= now {
+		// A saved group can name a screen that is asleep.
+		if d := r.Devices[target]; d == nil || d.Until <= now && req.Action != actionSaveGroup {
 			return ErrNotFound
 		}
 		seen[target] = true
@@ -348,10 +371,13 @@ func (r *room) begin(op *operation, now int64) error {
 
 // involves reports whether a pending operation concerns a screen.
 func (op *operation) involves(id string) bool {
+	if op.Commands[id].ID != "" {
+		return true
+	}
 	if op.Request.Action == actionAdd {
 		// The others may have left the group for something else.
 		source, _ := op.source()
-		return id == source || op.Commands[id].ID != ""
+		return id == source
 	}
 	return slices.Contains(op.Members, id) || slices.Contains(op.Request.TargetIDs, id)
 }
@@ -381,6 +407,10 @@ func (r *room) supersede(op *operation, now int64) error {
 		case transport(prev.Request.Action) && transport(op.Request.Action) &&
 			(prev.Request.Action == actionSeek) != (op.Request.Action == actionSeek):
 		case transport(prev.Request.Action), prev.Request.Action == actionNext && len(prev.Commands) == 0:
+			if !transport(op.Request.Action) {
+				prev.Missed, prev.Waiting = append(prev.Missed, prev.Waiting...), nil
+				r.miss(prev, now)
+			}
 			prev.finish("", now)
 		case joining && transport(op.Request.Action):
 		case joining && op.Request.Action == actionStopAll:
@@ -412,6 +442,8 @@ func (r *room) control(op *operation, src *device, now int64) error {
 			ready = append(ready, id)
 		case id == src.ID:
 			return ErrConflict
+		default:
+			op.Missed = append(op.Missed, id)
 		}
 	}
 	r.dispatch(op, op.Request.Action, ready, now)
@@ -437,7 +469,6 @@ func (op *operation) changesScreens() bool {
 func (r *room) invite(op *operation, targets []string, now int64) {
 	r.dispatch(op, commandOffer, nil, now)
 	for _, id := range targets {
-		r.release(id, op, now) // Meant for a player it has closed.
 		stage := commandOffer
 		if op.Request.Action == actionAdd && r.Devices[id].Direct && r.Devices[id].isTV() {
 			stage = commandStart
@@ -576,16 +607,20 @@ func (r *room) owes(id string) bool {
 	return transport(pending) || pending == commandStop || r.waits(id)
 }
 
+// miss takes back a control from the screens that have not answered.
+func (r *room) miss(op *operation, now int64) {
+	op.Missed = slices.AppendSeq(op.Missed, maps.Keys(op.Commands))
+	clear(op.Commands)
+	r.passLead(op, now)
+}
+
 // expireControl gives up on the screens that did not answer. A control that
 // still waits for an earlier one is sent once that is settled.
 func (r *room) expireControl(op *operation, now int64) {
 	if op.Deadline > now || len(op.Commands) == 0 && len(op.Waiting) > 0 {
 		return
 	}
-	for id := range op.Commands {
-		r.passLead(op, id, now)
-	}
-	clear(op.Commands)
+	r.miss(op, now)
 	op.State.Reason = reasonTimeout
 	if len(op.Waiting) == 0 {
 		op.settleControl(now)
@@ -641,6 +676,11 @@ func (r *room) issue(op *operation, stage, id string, now int64) {
 		if transport(stage) {
 			cmd.ExecuteAtMS = now + transportLeadMS
 			cmd.elapse(op.At, cmd.ExecuteAtMS)
+			if d.ContentID != op.Playback.ContentID {
+				// Between two episodes each screen keeps its own place.
+				cmd.RemotePlayback = d.at(cmd.ExecuteAtMS)
+				cmd.Paused = op.Playback.Paused
+			}
 		}
 		if d.Unconfirmed {
 			cmd.ExpiresAtMS = now + startupMS
@@ -721,7 +761,8 @@ func (r *room) respond(who string, resp ResponseRequest, session string, now int
 				delete(op.Commands, who)
 				op.State.Reason = resp.Result
 				if transport(cmd.Action) {
-					r.passLead(op, who, now)
+					op.Missed = append(op.Missed, who)
+					r.passLead(op, now)
 				}
 			} else {
 				r.abort(op, resp.Result, now)
@@ -766,9 +807,7 @@ func (r *room) apply(op *operation, cmd RemoteCommand, who string, resp Response
 			r.launch(op, commandRestore, who, now)
 			return nil
 		}
-		if resp.Position != nil {
-			op.Playback.Position = *resp.Position
-		}
+		op.leftAt(resp.Position, now)
 	case commandStart, commandRestore:
 		if resp.Result != resultStarted || session == "" || (d.SessionID != "" && d.SessionID != session) {
 			return ErrConflict
@@ -794,6 +833,11 @@ func (r *room) apply(op *operation, cmd RemoteCommand, who string, resp Response
 		}
 		op.Joined++
 		delete(op.Commands, who)
+		for _, earlier := range r.Operations {
+			// This control settles what the screen missed before it.
+			earlier.Missed = slices.DeleteFunc(earlier.Missed, func(id string) bool { return id == who })
+		}
+		r.passLead(op, now)
 		return nil
 	}
 	delete(op.Commands, who)
@@ -807,11 +851,28 @@ func (r *room) apply(op *operation, cmd RemoteCommand, who string, resp Response
 	return r.advance(op, cmd, now)
 }
 
+// leftAt sets where a move continues. Its source reports that, unless the
+// viewer asked for something else before the source could act on it.
+func (op *operation) leftAt(position *float64, now int64) {
+	if op.Request.Action == actionMove && op.At != 0 {
+		op.Playback.elapse(op.At, now)
+		op.At = now
+	} else if position != nil {
+		op.Playback.Position = *position
+	}
+}
+
 // matchTransport pauses or resumes a screen that started before it could
 // hear a control the rest of its group already carried out.
 func (r *room) matchTransport(joined *operation, d *device, now int64) {
 	src := r.playing(joined)
-	state := r.commanded(src, now+transportLeadMS)
+	for _, id := range r.groupMembers(d) {
+		// The source itself may be on its way out.
+		if m := r.Devices[id]; m.Leader && m.ContentID == d.ContentID && r.outstanding(id) != commandStop {
+			src = m
+		}
+	}
+	state := r.wanted(src, now+transportLeadMS)
 	if state.Paused == d.Paused {
 		return
 	}
@@ -840,7 +901,7 @@ func (r *room) launch(op *operation, stage, id string, now int64) {
 		op.settle(now)
 		return
 	}
-	op.Playback = src.at(now)
+	op.Playback = r.wanted(src, now)
 	r.issue(op, stage, id, now)
 }
 
@@ -868,7 +929,12 @@ func (r *room) advance(op *operation, cmd RemoteCommand, now int64) error {
 			op.finish("destination_changed", now)
 			return nil
 		}
-		op.Playback = src.at(now)
+		op.Playback, op.At = src.at(now), 0
+		if r.owes(src.ID) {
+			// The destination carries out what the source has yet to do.
+			op.Playback, op.At = r.commanded(src, now), now
+			r.release(src.ID, op, now)
+		}
 		r.dispatch(op, commandYield, []string{src.ID}, now)
 	case commandYield:
 		if !r.targetsIdle(op, now) {

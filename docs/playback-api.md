@@ -135,7 +135,7 @@ an ID was reused with different inputs. Refresh on 404 or 409.
 | `remove` | Name the participants to stop, including any still joining. One screen must keep playing. |
 | `only` | Name the one participant to keep. |
 | `stop_all` | Stop every participant and cancel screens still joining. Closing a controller does not stop playback. |
-| `save_group`, `delete_group` | Save a name with `target_ids`, update by `group_id`, or delete by `group_id`. These actions need no player. |
+| `save_group`, `delete_group` | Save a name with `target_ids`, update by `group_id`, or delete by `group_id`. A member can be asleep. These actions need no player. |
 
 A receiving device answers `respondRemotePlayback` with the exact
 `command_id` and result. Deduplicate commands through reconnects. Check
@@ -186,6 +186,10 @@ gets a 404. Sync and follow the snapshot.
 
 A screen that has not answered its `stop` does not hold up shared controls or
 Stop Everywhere for the others.
+
+A screen that misses a shared control loses the lead to one that carried it
+out. If a `move` is pending, its destination carries out the controls the
+source had not answered yet.
 
 Once a screen has a `yield` or `stop`, its reports for that session no longer
 change the snapshot, so a pause on the way out does not reach the others.
