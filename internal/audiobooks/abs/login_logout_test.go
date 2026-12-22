@@ -79,9 +79,10 @@ func TestHandleLogout_WrongSignature_200(t *testing.T) {
 }
 
 // hangUpStore disconnects the client as its logout reaches the token store,
-// then honours the context as a database call does.
+// then fails on a canceled context as a database call does.
 type hangUpStore struct {
 	*memTokenStore
+	SignInFamilyStore
 	hangUp context.CancelFunc
 }
 
@@ -93,20 +94,39 @@ func (s hangUpStore) RevokeTokensForPrincipal(ctx context.Context, userID, profi
 	return s.memTokenStore.RevokeTokensForPrincipal(ctx, userID, profileID)
 }
 
+func (s hangUpStore) RevokeTokenFamilyByJTI(ctx context.Context, _, _, jti string) (string, error) {
+	s.hangUp()
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	return "", s.RevokeTokenByJTI(ctx, jti)
+}
+
 // TestHandleLogout_RevokesAfterClientHangsUp: a client that disconnects while
 // its logout waits is still signed out.
 func TestHandleLogout_RevokesAfterClientHangsUp(t *testing.T) {
-	h, store, cfg := newRefreshTestHandler(t)
-	access := mintAndPersistAccess(t, store, cfg, "1", "hang-up-jti")
-	ctx, hangUp := context.WithCancel(t.Context())
-	defer hangUp()
-	h.deps.TokenStore = hangUpStore{store, hangUp}
+	for _, tc := range []struct {
+		name string
+		demo bool
+	}{{"profile logout", false}, {"demo logout", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, store, cfg := newRefreshTestHandler(t)
+			access := mintAndPersistAccess(t, store, cfg, "1", "hang-up-jti")
+			ctx, hangUp := context.WithCancel(t.Context())
+			defer hangUp()
+			h.deps.TokenStore = hangUpStore{memTokenStore: store, hangUp: hangUp}
+			h.deps.DemoSettings = demoSetting{on: tc.demo}
 
-	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/logout", nil)
-	req.Header.Set("Authorization", "Bearer "+access)
-	h.handleLogout(httptest.NewRecorder(), req)
+			req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/logout", nil)
+			req.Header.Set("Authorization", "Bearer "+access)
+			h.handleLogout(httptest.NewRecorder(), req)
 
-	if tok, err := store.GetTokenByJTI(t.Context(), "hang-up-jti"); err != nil || tok.RevokedAt == nil {
-		t.Fatalf("the token outlived a logout whose client disconnected (err=%v)", err)
+			if ctx.Err() == nil {
+				t.Fatal("the logout never reached the token store")
+			}
+			if tok, err := store.GetTokenByJTI(t.Context(), "hang-up-jti"); err != nil || tok.RevokedAt == nil {
+				t.Fatalf("the token outlived a logout whose client disconnected (err=%v)", err)
+			}
+		})
 	}
 }
