@@ -194,7 +194,9 @@ it at that moment: no edited, added, removed or reordered rows. Titles in the ro
 and library access is still checked on every read. The profile can keep customizing its rows, which
 lock as usual, and unlocking or resetting a page gives the kept version. A library added later gets
 its own page live from the server, but adds no row to Home. Turning updates off again changes nothing.
-Turning them on brings everything missed; locked rows and the profile's own rows stay.
+Turning them on brings everything missed; locked rows and the profile's own rows stay. When the kept
+pages cannot be read, Home and the other reads of the profile's pages fail, and
+`setProfileSectionUpdates` with `{"enabled": true}` clears them, too.
 
 While updates are off, `getProfileSectionUpdates` lists what would arrive in `pending`: the new,
 changed and removed rows of each page. It names nothing the profile may not see and leaves out edits
@@ -206,8 +208,9 @@ answers `409 conflict`.
 
 Overrides saved by an earlier version are compared with the server's rows once, when the server first
 starts with this feature: a field equal to the server's value is dropped, and any other locks its row.
-During a rolling upgrade a node on an earlier version shows live rows and drops the locks of a page it
-saves.
+During a rolling upgrade a node on an earlier version shows live rows. When a profile saves a page
+there, the locks of every profile on that account are dropped for that page. The profiles' changes stay,
+and their rows lock again when a server on this version next starts or the profile next saves the page.
 
 ## Section titles
 
