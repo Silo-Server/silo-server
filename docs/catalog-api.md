@@ -134,9 +134,9 @@ are ignored. Once a row has an `except` or `only` choice, or the profile leaves 
 library also has to be able to hold the row's media type to count: a row of movies has nothing left
 when only TV libraries remain. A mixed library can hold any type. A row left with no library is
 absent from the layout, the aggregate read and `getHomeSectionItems`, and browsing it as a catalog
-section answers not found; its Explore all page otherwise shows the same libraries as the row. Episode cards follow the episode's own files, not the
-series' libraries. A row that shows a collection the viewer may see still shows it, with the titles
-in the row's libraries.
+section answers not found; its Explore all page otherwise shows the same libraries as the row.
+Episode cards follow the episode's own files, not the series' libraries. A row that shows a
+collection the viewer may see still shows it, with the titles in the row's libraries.
 
 With `library_choice` present, the server ignores the config's older include keys
 (`filter_library_id`, `filter_library_ids` and `library_ids`). Without it they apply.
