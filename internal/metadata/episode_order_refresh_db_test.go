@@ -118,7 +118,7 @@ func TestLocalizationPassLeavesUnmovedRowsDB(t *testing.T) {
 	dvd := []EpisodeResult{{SeasonNumber: 1, EpisodeNumber: 2, Title: "Dritte", ProviderIDs: map[string]string{"tvdb": "a3"},
 		DefaultSeasonNumber: intRef(1), DefaultEpisodeNumber: intRef(3), FileSeasonNumber: 1, FileEpisodeNumber: 3, FileNumbered: true}}
 
-	if _, err := f.service.persistSeasonAndEpisodeRows(ctx, item, map[string]string{"tvdb": item.TvdbID}, "en", "de",
+	if _, _, err := f.service.persistSeasonAndEpisodeRows(ctx, item, map[string]string{"tvdb": item.TvdbID}, "en", "de",
 		[]SeasonResult{{SeasonNumber: 1}}, dvd, MergeReplaceUnlocked); err != nil {
 		t.Fatal(err)
 	}
@@ -391,7 +391,7 @@ func TestCreatedEpisodeTakesItsFileInOneRefreshDB(t *testing.T) {
 	}
 	ctx := withEpisodeStructure(t.Context(), episodeStructure{provider: "tvdb", fileNumbers: true})
 
-	if _, err := f.service.persistSeasonAndEpisodeRows(ctx, item, map[string]string{"tvdb": tvdbID}, "en", "en",
+	if _, _, err := f.service.persistSeasonAndEpisodeRows(ctx, item, map[string]string{"tvdb": tvdbID}, "en", "en",
 		[]SeasonResult{{SeasonNumber: 1}}, targets, MergeReplaceUnlocked); err != nil {
 		t.Fatal(err)
 	}

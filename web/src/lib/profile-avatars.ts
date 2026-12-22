@@ -1,5 +1,8 @@
+import type { components } from "@/api/v2/schema";
 import { t } from "@/i18n";
 
+// The original 40 presets are safe on servers that support farm avatars
+// but predate catalog discovery.
 const groups = {
   animals: [
     "cow",
@@ -48,11 +51,11 @@ function preset(icon: Icon) {
     get label() {
       return t(`profiles.farm.${icon}`);
     },
-    previewUrl: `/profile-avatars/${id}.png`,
+    url: `/profile-avatars/${id}.png`,
   };
 }
 
-export const avatarCategories = (Object.keys(groups) as Category[]).map((id) => ({
+export const legacyAvatarCategories = (Object.keys(groups) as Category[]).map((id) => ({
   id,
   get label() {
     return t(`profiles.farm.${id}`);
@@ -64,7 +67,45 @@ export function avatarPresetRef(id: string) {
   return `preset:${id}`;
 }
 
+const presetID = /^farm-[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
 export function parseProfileAvatarPresetRef(ref: string | undefined | null) {
   const id = ref?.replace(/^preset:/, "");
-  return id && avatarCategories.some((group) => group.presets.some((p) => p.id === id)) ? id : "";
+  return id && presetID.test(id) ? id : "";
+}
+
+function hasText(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+// Keep the fallback atomic. A malformed response must not send the browser
+// to a different origin or leave a half-working picker.
+export function avatarCategories(catalog: components["schemas"]["AvatarCatalog"]) {
+  const categories = catalog?.categories;
+  if (!Array.isArray(categories) || !categories.length) return legacyAvatarCategories;
+  const categoryIDs = new Set<string>();
+  const presetIDs = new Set<string>();
+  for (const category of categories) {
+    if (
+      !hasText(category?.id) ||
+      categoryIDs.has(category.id) ||
+      !hasText(category.label) ||
+      !Array.isArray(category.presets) ||
+      !category.presets.length
+    )
+      return legacyAvatarCategories;
+    categoryIDs.add(category.id);
+    for (const preset of category.presets) {
+      if (
+        !hasText(preset?.id) ||
+        !presetID.test(preset.id) ||
+        presetIDs.has(preset.id) ||
+        !hasText(preset.label) ||
+        preset.url !== `/profile-avatars/${preset.id}.png`
+      )
+        return legacyAvatarCategories;
+      presetIDs.add(preset.id);
+    }
+  }
+  return categories;
 }

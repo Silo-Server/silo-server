@@ -1,5 +1,6 @@
 {
   "id": "p-owner",
+  "sync_id": null,
   "name": "Laura",
   "avatar": "upload:avatars/1/p-owner/original",
   "avatar_url": "https://s3.example.test/avatars/1/p-owner/256.jpg",
@@ -11,6 +12,7 @@
   "max_advisory_age": null,
   "require_advisory_age": false,
   "requests_allowed": true,
+  "excluded_tags": [],
   "quality_preference": "auto",
   "language": "en",
   "preferred_metadata_language": "",

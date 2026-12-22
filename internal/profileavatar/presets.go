@@ -3,7 +3,6 @@ package profileavatar
 import (
 	"hash/crc32"
 	"regexp"
-	"slices"
 	"strings"
 )
 
@@ -51,15 +50,8 @@ func Reference(profileID, ref string) string {
 }
 
 func knownPreset(id string) bool {
-	switch id {
-	case "farm-bea", "farm-otis", "farm-june", "farm-kit", "farm-dev", "farm-rosa", "farm-max", "farm-malik",
-		"farm-hana", "farm-samir", "farm-lou", "farm-amina", "farm-tala", "farm-luis", "farm-mei", "farm-arun",
-		"farm-corn", "farm-pumpkin", "farm-apple", "farm-carrot",
-		"farm-barn", "farm-silo", "farm-windmill", "farm-farmhouse",
-		"farm-tractor", "farm-harvester", "farm-pickup", "farm-loader":
-		return true
-	}
-	return slices.Contains(replacements[:], id)
+	_, ok := presetIDs[id]
+	return ok
 }
 
 // PresetURL only serves bundled, allowlisted images.

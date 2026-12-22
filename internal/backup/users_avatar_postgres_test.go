@@ -343,20 +343,23 @@ func (l *eventLog) list() []string {
 	return slices.Clone(l.events)
 }
 
-// waitForLockWait polls, on conn, until a backend of this database waits on
-// a lock in a statement that matches one of like (ILIKE patterns). It returns
-// false when stop closes first.
-func waitForLockWait(t *testing.T, conn *pgxpool.Conn, like []string, stop <-chan struct{}) bool {
+// Restore and deletion both take the account's preference lock before
+// locking its row. Observe the waiter before releasing the first transaction.
+func waitForAccountLock(t *testing.T, conn *pgxpool.Conn, account int, stop <-chan struct{}) bool {
 	t.Helper()
 	deadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) {
-		var waiting int
+		var waiting bool
 		if err := conn.QueryRow(t.Context(), `
-			SELECT count(*) FROM pg_stat_activity
-			WHERE datname = current_database() AND wait_event_type = 'Lock' AND query ILIKE ANY($1)`, like).Scan(&waiting); err != nil {
+			SELECT EXISTS (
+				SELECT 1 FROM pg_locks
+				WHERE database = (SELECT oid FROM pg_database WHERE datname = current_database())
+				  AND locktype = 'advisory' AND NOT granted AND objsubid = 2
+				  AND classid = $1 AND objid = $2
+			)`, preferenceLockClass, account).Scan(&waiting); err != nil {
 			t.Fatal(err)
 		}
-		if waiting > 0 {
+		if waiting {
 			return true
 		}
 		select {
@@ -365,12 +368,12 @@ func waitForLockWait(t *testing.T, conn *pgxpool.Conn, like []string, stop <-cha
 		case <-time.After(20 * time.Millisecond):
 		}
 	}
-	t.Fatalf("no backend waited on a lock in a statement like %q within 30 s", like)
+	t.Fatalf("no backend waited for the preference lock for account %d within 30 s", account)
 	return false
 }
 
 // testAccountDeleteRace: a restore into an existing account and a delete of
-// that account order by the account row, both ways, with the observer on its
+// that account serialize on the preference lock, both ways, with the observer on its
 // own connection.
 //
 //nolint:funlen // The two orders share one setup and read as one walk through the race.
@@ -434,7 +437,7 @@ func testAccountDeleteRace(t *testing.T) {
 				return nil
 			})
 		}()
-		if !waitForLockWait(t, observer, []string{"%FOR UPDATE%"}, deleteDone) {
+		if !waitForAccountLock(t, observer, r.account, deleteDone) {
 			t.Fatalf("the account delete finished (error %v, events %q) while the restore held its first avatar write; it must wait for the restore to commit", <-deleteResult, events.list())
 		}
 		release()
@@ -496,9 +499,7 @@ func testAccountDeleteRace(t *testing.T) {
 			report, err := r.run(t.Context())
 			restoreResult <- restored{report, err}
 		}()
-		// The restore waits on the account row: at its KEY SHARE read, or,
-		// without one, at the profile insert's foreign-key check.
-		if !waitForLockWait(t, observer, []string{"%FOR KEY SHARE%", "%INSERT INTO user_profiles%"}, restoreDone) {
+		if !waitForAccountLock(t, observer, r.account, restoreDone) {
 			t.Fatalf("the restore finished (%+v) while the account delete held the account row; it must wait for it", <-restoreResult)
 		}
 		release()

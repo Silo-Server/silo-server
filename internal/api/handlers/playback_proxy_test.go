@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-chi/chi/v5"
+
 	"github.com/Silo-Server/silo-server/internal/httpstream"
 	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/playback"
@@ -97,12 +99,17 @@ func TestRelayToTranscodeNodeAcknowledgesOnlyFullDownstreamResponse(t *testing.T
 // signed token once instead of on every segment URI, already on the first
 // fetch of a still-growing EVENT playlist of unknown length, but only for a
 // token minted for a client that negotiated hls_variable_substitution_v1.
-// Either way the length is exact.
+// A request that carries the token in its path (the form plans publish) gets
+// the node's playlist with no token at all: its relative URIs resolve under
+// that path. Either way the length is exact and the node gets the token.
 func TestRelayToTranscodeNodeCarriesLongTitleTokenOnce(t *testing.T) {
 	const secret = "proxy-test-secret"
 	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Has(streamTokenParam) {
 			t.Error("stream token reached the node URL")
+		}
+		if r.Header.Get("X-Silo-Stream-Token") == "" {
+			t.Error("the node did not get the stream token it reconstructs from")
 		}
 		w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
 		_, _ = io.WriteString(w, "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:3\n#EXT-X-MEDIA-SEQUENCE:0\n"+
@@ -114,8 +121,14 @@ func TestRelayToTranscodeNodeCarriesLongTitleTokenOnce(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
 		substitute bool
+		inPath     bool
 		want       []string
 	}{
+		{name: "path reference", inPath: true, want: []string{
+			"#EXT-X-VERSION:7",
+			`#EXT-X-MAP:URI="segment/init.mp4"`,
+			"\nsegment/seg_00001.m4s\n",
+		}},
 		{name: "negotiated", substitute: true, want: []string{
 			"#EXT-X-VERSION:8",
 			`#EXT-X-DEFINE:NAME="silo_st",VALUE="`,
@@ -139,6 +152,14 @@ func TestRelayToTranscodeNodeCarriesLongTitleTokenOnce(t *testing.T) {
 				"session_id",
 				"public",
 			)
+			if tc.inPath {
+				req = withPlaybackRouteParam(
+					httptest.NewRequest(http.MethodGet, transcodeManifestURL("public", token, false), nil),
+					"session_id",
+					"public",
+				)
+				chi.RouteContext(req.Context()).URLParams.Add(streamTokenParam, token)
+			}
 			rr := httptest.NewRecorder()
 			if err := handler.relayToTranscodeNode(rr, req, node.URL, "/transcode/remote/master.m3u8"); err != nil {
 				t.Fatalf("relay error = %v", err)
@@ -148,6 +169,9 @@ func TestRelayToTranscodeNodeCarriesLongTitleTokenOnce(t *testing.T) {
 			copies := 3 // the init segment and both media segments
 			if tc.substitute {
 				copies = 1
+			}
+			if tc.inPath {
+				copies = 0
 			}
 			if rr.Code != http.StatusOK || strings.Count(body, token) != copies {
 				t.Fatalf("status = %d, token copies = %d, want 200 with %d:\n%s", rr.Code, strings.Count(body, token), copies, body)

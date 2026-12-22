@@ -5,6 +5,7 @@ const (
 	StepIDWelcome         = "welcome"
 	StepIDPlaybackQuality = "playback-quality"
 	StepIDWatchTogether   = "watch-together"
+	StepIDAudiobooks      = "audiobooks"
 	StepIDRequests        = "requests"
 	StepIDRecommendations = "recommendations"
 	StepIDApps            = "apps"
@@ -65,18 +66,26 @@ var tourSteps = []Step{
 		ID:           "favorites-watchlist",
 		Kind:         KindFeatureCard,
 		Title:        "Favorites teach, your Watchlist remembers",
-		Body:         "Favorites tell Silo what you love and shape your recommendations. Your Watchlist is the get-to-it-eventually pile — and Silo tells you when something on it arrives. Both live in the sidebar under Your Stuff.",
+		Body:         "Favorites shape your recommendations. Your Watchlist saves titles for later and lets you know when they arrive. Open a movie or show in your library to add it to either list.",
 		Illustration: "watchlist",
 	},
 	{
 		ID:           StepIDWatchTogether,
 		Kind:         KindFeatureCard,
 		Title:        "Watch Party: same movie, different couches",
-		Body:         "Start a Watch Party, send the link, and play, pause, and seek stay in sync for everyone — no browser extension, no screen share. You'll find it in the sidebar whenever you want a movie night.",
+		Body:         "Open a movie you can play, start a Watch Party from the More menu, and share the link. Playback stays in sync for everyone. You can turn Watch Party off anytime in Settings → General.",
 		Illustration: StepIDWatchTogether,
 		Route:        "/rooms",
 		ActionLabel:  "Open Watch Party",
 		gate:         gateWatchTogether,
+	},
+	{
+		ID:           StepIDAudiobooks,
+		Kind:         KindFeatureCard,
+		Title:        "Audiobooks: listen where you left off",
+		Body:         "Browse your server's audiobook libraries with chapters, bookmarks, and synced progress across devices. You can hide Audiobooks anytime in Settings → General.",
+		Illustration: StepIDAudiobooks,
+		gate:         gateAudiobooks,
 	},
 	{
 		ID:           StepIDRequests,

@@ -6,6 +6,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"go.opentelemetry.io/otel/trace"
 )
 
 // TestRecheckSocketAuthoritySkipsChecksTheLifetimeEnds: a socket's last
@@ -45,4 +47,31 @@ func TestRecheckSocketAuthoritySkipsChecksTheLifetimeEnds(t *testing.T) {
 			})
 		})
 	}
+}
+
+// TestRecheckSocketAuthorityChecksLeaveTheRequestTrace: a socket's re-checks
+// leave the upgrade request's trace, which otherwise gains a few database
+// spans every interval for as long as the socket stays open (#6123). The
+// check still ends with the socket.
+func TestRecheckSocketAuthorityChecksLeaveTheRequestTrace(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		request := trace.ContextWithSpanContext(t.Context(), trace.NewSpanContext(trace.SpanContextConfig{
+			TraceID:    trace.TraceID{1},
+			SpanID:     trace.SpanID{1},
+			TraceFlags: trace.FlagsSampled,
+		}))
+		ctx, cancel := context.WithCancelCause(request)
+		defer cancel(nil)
+		errClosed := errors.New("socket closed")
+		recheckSocketAuthority(ctx, cancel, time.Second, func(checkCtx context.Context) error {
+			if sc := trace.SpanContextFromContext(checkCtx); sc.IsValid() {
+				t.Errorf("check runs in the request's trace %s", sc.TraceID())
+			}
+			cancel(errClosed)
+			if !errors.Is(context.Cause(checkCtx), errClosed) {
+				t.Errorf("check context outlived the socket: cause %v", context.Cause(checkCtx))
+			}
+			return nil
+		})
+	})
 }

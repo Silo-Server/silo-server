@@ -49,7 +49,7 @@ func selectionSeasonLocalization(t *testing.T) {
 	}
 
 	// Library A's write in French: its own local poster and no remote one.
-	_, err = f.service.persistSeasonAndEpisodeRows(ctx, stored, nil, "en", "fr",
+	_, _, err = f.service.persistSeasonAndEpisodeRows(ctx, stored, nil, "en", "fr",
 		[]SeasonResult{{SeasonNumber: 1, Title: "Saison 1", PosterPath: "file://" + f.a.file("season01-poster.jpg")}},
 		nil, MergeReplaceUnlocked)
 	if err != nil {

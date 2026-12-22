@@ -2,11 +2,11 @@ package libraryingest
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -25,6 +25,7 @@ type Scanner interface {
 	ScanFolder(ctx context.Context, folder *models.MediaFolder) (*scanner.ScanResult, error)
 	ScanSubtree(ctx context.Context, folder *models.MediaFolder, subtreePath string) (*scanner.ScanResult, error)
 	ScanFile(ctx context.Context, filePath string, folder *models.MediaFolder) error
+	RetryDeferredExtras(ctx context.Context, folder *models.MediaFolder, result *scanner.ScanResult) error
 	FinalizeVariantsByPathPrefix(ctx context.Context, folder *models.MediaFolder, pathPrefix string) error
 	ObserveFileRoot(ctx context.Context, folderID int, filePath, libraryType string, libraryRoots ...string) (scanner.RootObservation, bool, error)
 }
@@ -350,6 +351,16 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 			return nil, drainerErr
 		default:
 		}
+		if sweep, ok := errors.AsType[*scanner.TrashError](err); ok && (sweep.MembershipsRemoved > 0 || sweep.ItemsDeleted > 0) {
+			scanResult := &scanner.ScanResult{MembershipsRemoved: sweep.MembershipsRemoved, ItemsDeleted: sweep.ItemsDeleted}
+			partial := &Result{ScanResult: scanResult, ScanDuration: time.Since(scanStarted)}
+			// scanCtx is canceled above. Invalidate the catalog without
+			// running any of the successful scan's completion work.
+			if publishErr := e.publishChanges(ctx, folder.ID, partial); publishErr != nil {
+				return partial, errors.Join(err, publishErr)
+			}
+			return partial, err
+		}
 		return nil, err
 	}
 	matchScopes = scanMatchScopes
@@ -464,6 +475,13 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 			}
 		}
 	}
+	if err := e.scanner.RetryDeferredExtras(scanCtx, folder, scanResult); err != nil {
+		slog.WarnContext(scanCtx, "library ingest: retrying deferred extras failed", "component", "libraryingest",
+			"folder_id", folder.ID, "error", err)
+	}
+	if err := scanCtx.Err(); err != nil {
+		return result, err
+	}
 	e.checkLocalSidecars(scanCtx, folder, matchScopes, scanResult, result)
 	e.checkTrickplaySidecars(scanCtx, folder, scanResult)
 
@@ -473,11 +491,8 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 		}
 	}
 
-	// Content availability runs after matching/reconcile so releases are tied
-	// to resolved items. It runs detached: the detector is best-effort with
-	// its own deadline (it detaches from scanCtx internally, surviving its
-	// cancellation), and a slow pass must not delay scan completion or the
-	// serialized scan queue.
+	// Check availability after matching so releases have resolved items.
+	// The detector detaches from scanCtx and uses its own deadline.
 	if e.availability != nil {
 		lk := librarykind.Of(folder.Type)
 		// Audiobook/ebook are dedicated library types, never part of "mixed"
@@ -493,26 +508,9 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 		}
 	}
 
-	if shouldPublish(result) && e.events != nil {
-		if err := e.events.Publish(scanCtx, cache.ChannelCatalog, cache.Event{
-			Type:    cache.EventScanComplete,
-			Payload: strconv.Itoa(folder.ID),
-		}); err != nil {
-			return result, fmt.Errorf("publish scan complete: %w", err)
-		}
-	}
-	if shouldPublish(result) && e.realtime != nil {
-		if err := e.realtime.PublishCatalogLibraryChanged(scanCtx, notifications.LibraryChangeEvent{
-			LibraryID:              folder.ID,
-			Reason:                 "scan",
-			New:                    scanResultCount(scanResult, func(value *scanner.ScanResult) int { return value.New }),
-			Updated:                scanResultCount(scanResult, func(value *scanner.ScanResult) int { return value.Updated }),
-			Missing:                scanResultCount(scanResult, func(value *scanner.ScanResult) int { return value.Missing }),
-			MatchedFiles:           result.MatchedFiles,
-			RetriedItems:           result.RetriedItems,
-			StillUnmatchedWarnings: result.StillUnmatchedWarnings,
-		}); err != nil {
-			return result, fmt.Errorf("publish realtime library change: %w", err)
+	if shouldPublish(result) {
+		if err := e.publishChanges(scanCtx, folder.ID, result); err != nil {
+			return result, err
 		}
 	}
 
@@ -596,8 +594,9 @@ const maxLocalMetadataItemEvents = 100
 
 // checkLocalSidecars re-applies changed local sidecar metadata in the scanned
 // scopes. It runs after matching, so an item matched by this scan is recorded
-// with the sidecars it was matched with. A failure is logged, not returned:
-// the next scan checks again.
+// with the sidecars it was matched with; a match the match worker finishes
+// outside a scan records them itself (metadata local_sidecar_match.go). A
+// failure is logged, not returned: the next scan checks again.
 func (e *Executor) checkLocalSidecars(ctx context.Context, folder *models.MediaFolder, scopes []string, scanResult *scanner.ScanResult, result *Result) {
 	if e.localSidecars == nil {
 		return
@@ -676,7 +675,7 @@ func (e *Executor) scan(ctx context.Context, folder *models.MediaFolder, mode sc
 		if err != nil {
 			return nil, nil, fmt.Errorf("scan folder: %w", err)
 		}
-		return cleanRoots(folder.Paths), result, nil
+		return onlineScopes(cleanRoots(folder.Paths), result), result, nil
 	case scopeModeSubtree:
 		result, err := e.scanner.ScanSubtree(ctx, folder, scopePath)
 		if err != nil {
@@ -973,22 +972,4 @@ func cleanRoots(paths []string) []string {
 		out = append(out, filepath.Clean(path))
 	}
 	return out
-}
-
-func shouldPublish(result *Result) bool {
-	if result == nil {
-		return false
-	}
-	if result.MatchedFiles > 0 || result.RetriedItems > 0 || result.StillUnmatchedWarnings > 0 || result.LocalMetadataReapplied > 0 {
-		return true
-	}
-	if result.ScanResult == nil {
-		return true
-	}
-	return result.ScanResult.New > 0 ||
-		result.ScanResult.Updated > 0 ||
-		result.ScanResult.Missing > 0 ||
-		result.ScanResult.FilesDeleted > 0 ||
-		result.ScanResult.MembershipsRemoved > 0 ||
-		result.ScanResult.ItemsDeleted > 0
 }

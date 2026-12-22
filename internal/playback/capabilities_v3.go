@@ -563,8 +563,46 @@ func clientManagesOriginalDynamicRangeV3(source SourceDescriptorV3, request Star
 		return false
 	}
 	delivery, ok := request.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3]
-	return ok && delivery.Enabled && delivery.SupportedOnDevice &&
-		containsFoldV3(delivery.ValidatedClaims, ClaimClientManagedDynamicRangeV3)
+	if !ok || !delivery.Enabled || !delivery.SupportedOnDevice ||
+		!claimsManagedRangeV3(delivery.ValidatedClaims, source.VideoCodec) {
+		return false
+	}
+	if source.DynamicRange != DynamicRangeDolbyVisionV3 || !webPlaybackV3(request) {
+		return true
+	}
+	// The browser engine removes HEVC RPUs and enhancement layers. It can
+	// present only a proven, standards-compatible base layer. Other clients
+	// can apply the RPU themselves, including for Profile 5.
+	if source.VideoCodec != transcodeCodecHEVC || !source.DVBaseLayerProven {
+		return false
+	}
+	switch source.DVProfile {
+	case 7:
+		return source.DVBLCompatID == 6
+	case 8:
+		_, compatible := dolbyVisionBaseLayerRangeV3(source.DVBLCompatID)
+		return source.DVEnhancementLayer == EnhancementNoneV3 && compatible
+	default:
+		return false
+	}
+}
+
+// Older clients claim every decoder they list. A browser can instead name
+// just the codecs whose ten-bit configurations its own decoder accepts.
+func claimsManagedRangeV3(claims []string, codec string) bool {
+	if containsFoldV3(claims, ClaimClientManagedDynamicRangeV3) {
+		return true
+	}
+	switch codec {
+	case transcodeCodecHEVC, codecVP9, codecAV1, transcodeCodecH264:
+		return containsFoldV3(claims, "client_managed_dynamic_range_"+codec+"_v1")
+	default:
+		return false
+	}
+}
+
+func webPlaybackV3(request StartRequestV3) bool {
+	return strings.EqualFold(strings.TrimSpace(request.ClientPlaybackContext.Device.Platform), "web")
 }
 
 // clientSelectsOriginalAudioTrackV3 is delivery-scoped because original HTTP

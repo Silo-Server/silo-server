@@ -1490,7 +1490,8 @@ func followKey(mediaType MediaType, tmdbID int, userID int, profileID, requestID
 	return fmt.Sprintf("%s/%d/%d/%s/%s", mediaType, tmdbID, userID, profileID, requestID)
 }
 
-func (f *fakeStore) FollowTitle(_ context.Context, mediaType MediaType, tmdbID int, viewer Viewer) error {
+func (f *fakeStore) FollowTitle(_ context.Context, target FollowTarget, viewer Viewer) error {
+	mediaType, tmdbID := target.MediaType, target.TMDBID
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if req := f.active[mediaType][tmdbID]; req == nil || req.Outcome != OutcomeActive || req.Status == StatusCompleted {
@@ -1536,7 +1537,8 @@ func (f *fakeStore) seedFollowForLocked(mediaType MediaType, tmdbID int, viewer 
 	f.followFor[key] = requestID
 }
 
-func (f *fakeStore) UnfollowTitle(_ context.Context, mediaType MediaType, tmdbID int, viewer Viewer) error {
+func (f *fakeStore) UnfollowTitle(_ context.Context, target FollowTarget, viewer Viewer) error {
+	mediaType, tmdbID := target.MediaType, target.TMDBID
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	prefix := fmt.Sprintf("%s/%d/%d/%s/", mediaType, tmdbID, viewer.UserID, viewer.ProfileID)
@@ -2007,6 +2009,9 @@ type fakeTMDBClient struct {
 	detail            *tmdb.MediaDetail
 	detailErr         error
 	detailCalls       int
+	seriesCast        []tmdb.MediaCastMember
+	seriesCastErr     error
+	seriesCastCalls   int
 	discoverPage      *tmdb.MediaPage
 	discoverErr       error
 	searchMediaType   string
@@ -2053,6 +2058,13 @@ func (f *fakeTMDBClient) GetMediaDetail(context.Context, string, int) (*tmdb.Med
 	f.detailCalls++
 	f.mu.Unlock()
 	return f.detail, f.detailErr
+}
+
+func (f *fakeTMDBClient) GetSeriesCast(context.Context, int) ([]tmdb.MediaCastMember, error) {
+	f.mu.Lock()
+	f.seriesCastCalls++
+	f.mu.Unlock()
+	return f.seriesCast, f.seriesCastErr
 }
 
 // certTMDBClient layers GetCertification onto fakeTMDBClient so a service
@@ -2404,5 +2416,71 @@ func TestSubmitApprovedDedupesDuplicateQualityTargets(t *testing.T) {
 	targets, _ := store.ListTargets(context.Background(), "r1")
 	if len(targets) != 1 {
 		t.Fatalf("targets = %d, want 1 (duplicate quality deduped)", len(targets))
+	}
+}
+
+// TMDB's plain credits list only a series' latest season, so the title
+// detail shows the whole-run cast when TMDB supplies one and keeps the plain
+// credits when that read fails. A movie never asks for it.
+func TestGetDetailCast(t *testing.T) {
+	latestSeason := []tmdb.MediaCastMember{{Name: "This Season's Lead", Character: "Kim"}}
+	wholeRun := []tmdb.MediaCastMember{{Name: "Long Runner", Character: "Sam"}, {Name: "Guest Star", Character: "Visitor", Order: 1}}
+	tests := []struct {
+		name          string
+		mediaType     MediaType
+		seriesCast    []tmdb.MediaCastMember
+		seriesCastErr error
+		want          []string
+		wantCalls     int
+	}{
+		{name: "series shows the whole run", mediaType: MediaTypeSeries, seriesCast: wholeRun, want: []string{"Long Runner", "Guest Star"}, wantCalls: 1},
+		{name: "series keeps the plain credits when the read fails", mediaType: MediaTypeSeries, seriesCastErr: errors.New("tmdb: HTTP 503"), want: []string{"This Season's Lead"}, wantCalls: 1},
+		// After a failed read, the TMDB client returns an empty cast for a minute.
+		{name: "series keeps the plain credits while a failed read backs off", mediaType: MediaTypeSeries, seriesCast: []tmdb.MediaCastMember{}, want: []string{"This Season's Lead"}, wantCalls: 1},
+		{name: "movie keeps its credits", mediaType: MediaTypeMovie, seriesCast: wholeRun, want: []string{"This Season's Lead"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			store := newFakeStore()
+			store.settings.RequestsEnabled = true
+			client := &fakeTMDBClient{
+				detail:     &tmdb.MediaDetail{MediaType: string(tt.mediaType), ID: 42, Title: "Long Runner", Cast: latestSeason},
+				seriesCast: tt.seriesCast, seriesCastErr: tt.seriesCastErr,
+			}
+			detail, err := newTestServiceWithTMDB(store, client).GetDetail(context.Background(), testViewer(1), tt.mediaType, 42)
+			if err != nil {
+				t.Fatalf("GetDetail: %v", err)
+			}
+			var got []string
+			for _, member := range detail.Cast {
+				got = append(got, member.Name)
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("cast = %v, want %v", got, tt.want)
+			}
+			if client.seriesCastCalls != tt.wantCalls {
+				t.Errorf("series cast reads = %d, want %d", client.seriesCastCalls, tt.wantCalls)
+			}
+		})
+	}
+}
+
+func TestGrantedAppCancelsOnlyItsOwnRequests(t *testing.T) {
+	for _, tc := range []struct {
+		account      int
+		profile, key string
+		want         error
+	}{
+		{7, "one", "first", nil}, {7, "one", "second", ErrForbidden}, {7, "one", "", ErrForbidden},
+		{7, "two", "first", ErrForbidden}, {8, "one", "first", ErrForbidden},
+	} {
+		store := newFakeStore()
+		store.requests["req"] = &Request{ID: "req", MediaType: MediaTypeMovie, TMDBID: 550, Status: StatusPending, Outcome: OutcomeActive,
+			RequestedByUserID: tc.account, RequestedByProfileID: tc.profile, GrantedAppKeyID: tc.key}
+		viewer := Viewer{UserID: 7, ProfileID: "one", GrantedAppKeyID: "first"}
+		_, err := newTestService(store).Cancel(t.Context(), viewer, "req", "")
+		if !errors.Is(err, tc.want) {
+			t.Errorf("owner %d/%s/%q: got %v, want %v", tc.account, tc.profile, tc.key, err, tc.want)
+		}
 	}
 }

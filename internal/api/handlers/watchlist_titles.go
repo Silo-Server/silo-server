@@ -153,28 +153,77 @@ func (h *PersonalDataHandler) AddWatchlistTitle(ctx context.Context, viewer Pers
 	return WatchlistTitleAdded{AddedAt: entry.AddedAt}, nil
 }
 
-// RemoveWatchlistTitle takes the title holding the TMDB ID, current or
-// former, off the viewer's watchlist: the entry for it, and the library
-// watchlist entry of the one library item the viewer may see that has it.
-// It returns the title (nil when no watchlist tracks the ID). Removing a
-// title that is not on the watchlist succeeds.
-//
-// The library entry goes first. Removing the last entry deletes the title and
-// its former IDs, and a library item may be known only by one of those, so
-// until the entry goes a retry still resolves the item by every ID. The
-// library entry is checked again after the entry goes, for a promotion that
-// moved the entry onto it in between.
-func (h *PersonalDataHandler) RemoveWatchlistTitle(ctx context.Context, viewer PersonalListViewer, mediaType string, tmdbID int) (*watchlist.Title, error) {
+// ObserveWatchlistTitle reads the title and the viewer's entry together.
+func (h *PersonalDataHandler) ObserveWatchlistTitle(ctx context.Context, viewer PersonalListViewer, mediaType string, tmdbID int) (*watchlist.Observation, error) {
 	titles, err := h.titlesOrError()
 	if err != nil {
 		return nil, err
 	}
-	known, err := titles.Find(ctx, mediaType, tmdbID)
+	entry, err := titles.Observe(ctx, viewer.watchlistViewer(), mediaType, tmdbID)
 	if err != nil {
 		return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to look up the watchlist title")
 	}
+	itemID, err := h.observedLibraryItem(ctx, viewer, titles, mediaType, tmdbID, entry)
+	if err != nil || itemID == "" {
+		return entry, err
+	}
+	store, err := h.storeProvider.ForUser(ctx, viewer.UserID)
+	if err != nil {
+		return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to access user store")
+	}
+	library, err := store.GetWatchlistEntry(ctx, viewer.ProfileID, itemID)
+	if err != nil {
+		return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to check watchlist")
+	}
+	if entry == nil {
+		if library == nil {
+			return nil, nil
+		}
+		// A promotion may already have removed the last shared title.
+		entry = &watchlist.Observation{Title: watchlist.Title{MediaType: mediaType, TMDBID: tmdbID}}
+	}
+	entry.LibraryItemID = itemID
+	if library != nil {
+		entry.LibraryVersion = library.Version
+	}
+	return entry, nil
+}
+
+// RemoveWatchlistTitle removes the observed library row before the title can
+// lose its aliases. Check for the observed title's promotion even when the
+// delete won the lock: an interrupted promotion may have left both rows.
+func (h *PersonalDataHandler) RemoveWatchlistTitle(ctx context.Context, viewer PersonalListViewer, mediaType string, tmdbID int, observed *watchlist.Observation) error {
+	if observed == nil {
+		return nil
+	}
+	if observed.LibraryVersion != "" {
+		if err := h.removeWatchlistEntry(ctx, viewer, observed.LibraryItemID, observed.LibraryVersion); err != nil {
+			return err
+		}
+	}
+	if observed.EntryVersion == "" {
+		return nil
+	}
+	titles, err := h.titlesOrError()
+	if err != nil {
+		return err
+	}
+	_, err = titles.RemoveObserved(ctx, viewer.watchlistViewer(), observed)
+	if err != nil {
+		return apiError(http.StatusInternalServerError, "internal_error", "Failed to remove from watchlist")
+	}
+	// The library may have acquired the title since observation.
+	itemID, err := h.observedLibraryItem(ctx, viewer, titles, mediaType, tmdbID, observed)
+	if err != nil || itemID == "" {
+		return err
+	}
+	return h.removeWatchlistEntry(ctx, viewer, itemID, observed.PromotionSource())
+}
+
+func (h *PersonalDataHandler) observedLibraryItem(ctx context.Context, viewer PersonalListViewer, titles *watchlist.Titles, mediaType string, tmdbID int, entry *watchlist.Observation) (string, error) {
 	tmdbIDs, imdbID, tvdbID := []int{tmdbID}, "", 0
-	if known != nil {
+	if entry != nil {
+		known := entry.Title
 		imdbID, tvdbID = known.IMDbID, known.TVDBID
 		for _, id := range append([]int{known.TMDBID}, known.FormerTMDBIDs...) {
 			if !slices.Contains(tmdbIDs, id) {
@@ -182,45 +231,28 @@ func (h *PersonalDataHandler) RemoveWatchlistTitle(ctx context.Context, viewer P
 			}
 		}
 	}
-	itemID, err := h.accessibleLibraryItem(ctx, viewer, titles, mediaType, tmdbIDs, imdbID, tvdbID)
-	if err != nil {
-		return nil, err
-	}
-	if err := h.removeLibraryWatchlistItem(ctx, viewer, itemID); err != nil {
-		return nil, err
-	}
-	title, _, err := titles.Remove(ctx, viewer.watchlistViewer(), mediaType, tmdbID)
-	if err != nil {
-		return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to remove from watchlist")
-	}
-	if err := h.removeLibraryWatchlistItem(ctx, viewer, itemID); err != nil {
-		return nil, err
-	}
-	if title == nil {
-		title = known
-	}
-	return title, nil
+	return h.accessibleLibraryItem(ctx, viewer, titles, mediaType, tmdbIDs, imdbID, tvdbID)
 }
 
-// removeLibraryWatchlistItem takes the item off the viewer's library
-// watchlist through the normal remove, when it is there. An absent item is
-// no removal, so nothing is exported to a provider.
-func (h *PersonalDataHandler) removeLibraryWatchlistItem(ctx context.Context, viewer PersonalListViewer, itemID string) error {
-	if itemID == "" {
-		return nil
-	}
+// A title deletion supplies the version observed before request withdrawal.
+func (h *PersonalDataHandler) removeWatchlistEntry(ctx context.Context, viewer PersonalListViewer, itemID, version string) error {
 	store, err := h.storeProvider.ForUser(ctx, viewer.UserID)
 	if err != nil {
 		return apiError(http.StatusInternalServerError, "internal_error", "Failed to access user store")
 	}
-	onList, err := store.GetWatchlistEntry(ctx, viewer.ProfileID, itemID)
+	var removed bool
+	if version == "" {
+		removed, err = store.RemoveFromWatchlist(ctx, viewer.ProfileID, itemID)
+	} else {
+		removed, err = store.RemoveObservedWatchlistEntry(ctx, viewer.ProfileID, itemID, version)
+	}
 	if err != nil {
-		return apiError(http.StatusInternalServerError, "internal_error", "Failed to check watchlist")
+		return apiError(http.StatusInternalServerError, "internal_error", "Failed to remove from watchlist")
 	}
-	if onList == nil {
-		return nil
+	if removed {
+		h.notifyListChange(ctx, watchsync.ListKindWatchlist, watchsync.ListChangeRemoved, viewer, itemID)
 	}
-	return h.RemoveFromWatchlist(ctx, viewer, itemID)
+	return nil
 }
 
 // accessibleLibraryItem returns the library item that has the title when

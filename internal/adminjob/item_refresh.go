@@ -21,6 +21,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/naming"
 	"github.com/Silo-Server/silo-server/internal/notifications"
+	"github.com/Silo-Server/silo-server/internal/scanbatch"
 	"github.com/Silo-Server/silo-server/internal/scanner"
 	"github.com/Silo-Server/silo-server/internal/sections"
 )
@@ -58,6 +59,8 @@ func (e *ScopeResolutionError) Error() string {
 }
 
 type ItemRefreshRequest struct {
+	// Set by the runner, including on requeue. Never accept it from the payload.
+	JobID                  string          `json:"-"`
 	RequestedContentID     string          `json:"requested_content_id"`
 	RequestedType          string          `json:"requested_type"`
 	RequestedSeriesID      string          `json:"requested_series_id,omitempty"`
@@ -114,6 +117,7 @@ type itemRefreshFileRepo interface {
 	GetByEpisodeID(ctx context.Context, episodeID string) ([]*models.MediaFile, error)
 	GetByFolderAndPathPrefix(ctx context.Context, folderID int, pathPrefix string) ([]*models.MediaFile, error)
 	ClearContentLinksByPathPrefix(ctx context.Context, folderID int, pathPrefix string) (int, error)
+	ClearSeriesForRefresh(ctx context.Context, folderID int, pathPrefix, root, seriesID, jobID string) error
 }
 
 type itemRefreshRootClaimRepo interface {
@@ -156,21 +160,24 @@ func NewItemRefreshResolver(
 }
 
 func (r *ItemRefreshResolver) Resolve(ctx context.Context, contentID string) (*ItemRefreshRequest, error) {
-	return r.resolve(ctx, contentID, 0, ItemRefreshModeQuick)
+	return r.ResolveScope(ctx, contentID, 0, ItemRefreshModeQuick)
 }
 
 func (r *ItemRefreshResolver) ResolveWithMode(ctx context.Context, contentID string, mode ItemRefreshMode) (*ItemRefreshRequest, error) {
-	return r.resolve(ctx, contentID, 0, normalizeItemRefreshMode(mode))
+	return r.ResolveScope(ctx, contentID, 0, mode)
 }
 
 func (r *ItemRefreshResolver) ResolveForLibrary(ctx context.Context, contentID string, libraryID int) (*ItemRefreshRequest, error) {
 	if libraryID <= 0 {
 		return nil, fmt.Errorf("library_id is required")
 	}
-	return r.resolve(ctx, contentID, libraryID, ItemRefreshModeQuick)
+	return r.ResolveScope(ctx, contentID, libraryID, ItemRefreshModeQuick)
 }
 
-func (r *ItemRefreshResolver) resolve(ctx context.Context, contentID string, libraryID int, mode ItemRefreshMode) (*ItemRefreshRequest, error) {
+// ResolveScope restricts every refresh mode to the requested library. Zero
+// keeps the catalog-wide choice when the caller has no library context.
+func (r *ItemRefreshResolver) ResolveScope(ctx context.Context, contentID string, libraryID int, mode ItemRefreshMode) (*ItemRefreshRequest, error) {
+	mode = normalizeItemRefreshMode(mode)
 	if item, err := r.itemRepo.GetByID(ctx, contentID); err == nil {
 		if item.Type == "series" {
 			return r.resolveSeries(ctx, item, libraryID, mode)
@@ -603,6 +610,9 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 	// Only a series root goes through the TV match queue whose quiet window
 	// the unlinked ingest waits out; a movie in a mixed library doesn't.
 	if req.Mode == ItemRefreshModeComplete && isSeriesTarget(req.RequestedType) {
+		if !librarykind.IsPodcast(folder.Type) {
+			scanCtx = scanbatch.WithRefreshJobID(scanCtx, req.JobID)
+		}
 		ingest = e.ingester.IngestUnlinkedSubtree
 	}
 	// A quick refresh reads the item's tags again in place when it is an
@@ -792,6 +802,13 @@ func bookRefreshMode(itemType string, mode ItemRefreshMode) ItemRefreshMode {
 }
 
 func (e *ItemRefreshExecutor) prepareCompleteRefresh(ctx context.Context, folder *models.MediaFolder, req ItemRefreshRequest) error {
+	if isSeriesTarget(req.RequestedType) && !librarykind.IsPodcast(folder.Type) {
+		seriesID := req.RequestedSeriesID
+		if req.RequestedType == "series" {
+			seriesID = req.RequestedContentID
+		}
+		return e.fileRepo.ClearSeriesForRefresh(ctx, req.ScanFolderID, req.ScanPath, req.CanonicalRootPath, seriesID, req.JobID)
+	}
 	if req.CanonicalRootPath != "" {
 		if err := e.rootClaimRepo.DeleteByFolderAndRoot(ctx, req.ScanFolderID, req.CanonicalRootPath); err != nil {
 			return fmt.Errorf("deleting root claim: %w", err)

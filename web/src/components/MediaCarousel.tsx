@@ -3,15 +3,19 @@ import {
   isValidElement,
   memo,
   startTransition,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import type { CSSProperties, ReactNode } from "react";
+import type { EmblaCarouselType } from "embla-carousel";
 import { Link } from "react-router";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useCarouselEmbla } from "@/hooks/useCarouselEmbla";
 import { useT } from "@/i18n";
 import { useUICustomization } from "@/hooks/useUICustomization";
@@ -26,9 +30,9 @@ import { readingArrowKey } from "@/lib/direction";
 /**
  * Mounts only the first `initialCount` slides in the first commit. The rest
  * render as empty slides sized by `placeholderClassName`, so Embla's snaps
- * and scroll width match the full row; they fill in idle batches, as they
- * scroll near the viewport, or all at once when focus enters the row. Once
- * filled, every card is in the DOM for browser Find and assistive technology.
+ * and scroll width match the full row. Desktop fills the row in idle batches.
+ * On mobile the mounted cards follow the viewport, except during keyboard
+ * navigation, when every card in the focused row must be reachable.
  */
 export interface MediaCarouselWindowing {
   initialCount: number;
@@ -80,6 +84,11 @@ interface MediaCarouselProps {
    * row that loads more of itself; it may fire again as the row scrolls.
    */
   onNearEnd?: () => void;
+  /**
+   * The CSS height the row will have. Browsers lay a row out at this height
+   * until they first render it, so a wrong one moves the rows below.
+   */
+  intrinsicHeight?: string;
 }
 
 /**
@@ -101,13 +110,39 @@ function collectSlides(children: ReactNode): CarouselSlide[] {
   return slides;
 }
 
+// Embla caches the visible indices until its observer reports a change.
+// After a resize the new snap is known before the observer's first delivery.
+function useVisibleSlides(api: EmblaCarouselType | undefined) {
+  const subscribe = useCallback(
+    (notify: () => void) => {
+      api?.on("slidesInView", notify).on("reInit", notify);
+      return () => {
+        api?.off("slidesInView", notify).off("reInit", notify);
+      };
+    },
+    [api],
+  );
+  return useSyncExternalStore(
+    subscribe,
+    () => {
+      if (!api) return undefined;
+      const visible = api.slidesInView();
+      if (visible.length) return visible;
+      return api.internalEngine().slideRegistry[api.selectedScrollSnap()];
+    },
+    () => undefined,
+  );
+}
+
 const CarouselSlideList = memo(function CarouselSlideList({
+  emblaApi,
   slides,
   className,
   windowInitialCount,
   windowPlaceholderClassName,
   onNearEnd,
 }: {
+  emblaApi: EmblaCarouselType | undefined;
   slides: CarouselSlide[];
   className: string;
   windowInitialCount?: number;
@@ -120,8 +155,10 @@ const CarouselSlideList = memo(function CarouselSlideList({
   );
   const listRef = useRef<HTMLUListElement>(null);
   const total = slides.length;
-  const limit = windowed ? mountedCount : total;
-  const filling = limit < total;
+  const mobile = useMediaQuery("(width < 64rem), (pointer: coarse)");
+  const [keyboardFocus, setKeyboardFocus] = useState(false);
+  const filling = windowed && !mobile && mountedCount < total;
+  const visible = useVisibleSlides(windowed && (mobile || filling) ? emblaApi : undefined);
 
   useEffect(() => {
     if (!filling) return;
@@ -131,44 +168,33 @@ const CarouselSlideList = memo(function CarouselSlideList({
   }, [filling, mountedCount]);
 
   useEffect(() => {
-    const list = listRef.current;
-    const viewport = list?.parentElement;
-    if (!filling || !list || !viewport) return;
+    const viewport = listRef.current?.parentElement;
+    if (!windowed || !viewport) return;
 
-    // Keyboard and TV users tab through every card, so a row they enter is
-    // filled before the next Tab can skip past an empty slide.
-    const mountAll = () => setMountedCount(Number.POSITIVE_INFINITY);
-    viewport.addEventListener("focusin", mountAll);
-
-    let observer: IntersectionObserver | null = null;
-    if (typeof IntersectionObserver !== "undefined") {
-      observer = new IntersectionObserver(
-        (entries) => {
-          let through = 0;
-          for (const entry of entries) {
-            if (!entry.isIntersecting) continue;
-            const index = Number((entry.target as HTMLElement).dataset.carouselSlideIndex);
-            if (Number.isFinite(index)) {
-              through = Math.max(through, index + 1 + CAROUSEL_WINDOW_BUFFER_SLIDES);
-            }
-          }
-          if (through > 0) setMountedCount((count) => Math.max(count, through));
-        },
-        // Half a row ahead, so a drag or arrow press meets real cards.
-        { root: viewport, rootMargin: "0px 50%" },
-      );
-      for (const slide of Array.from(list.children)) {
-        if (slide instanceof HTMLElement && slide.dataset.carouselSlideIndex !== undefined) {
-          observer.observe(slide);
-        }
+    // Touching a card can focus it too. Only expand the row for keyboard
+    // navigation and release the extra cards as soon as focus leaves.
+    const onFocus = (event: FocusEvent) => {
+      if (event.target instanceof Element && event.target.matches(":focus-visible")) {
+        setKeyboardFocus(true);
       }
-    }
-
-    return () => {
-      viewport.removeEventListener("focusin", mountAll);
-      observer?.disconnect();
     };
-  }, [filling, total]);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Tab") setKeyboardFocus(true);
+    };
+    const onBlur = (event: FocusEvent) => {
+      if (!(event.relatedTarget instanceof Node && viewport.contains(event.relatedTarget))) {
+        setKeyboardFocus(false);
+      }
+    };
+    viewport.addEventListener("focusin", onFocus);
+    viewport.addEventListener("keydown", onKeyDown);
+    viewport.addEventListener("focusout", onBlur);
+    return () => {
+      viewport.removeEventListener("focusin", onFocus);
+      viewport.removeEventListener("keydown", onKeyDown);
+      viewport.removeEventListener("focusout", onBlur);
+    };
+  }, [windowed]);
 
   useEffect(() => {
     const list = listRef.current;
@@ -188,20 +214,28 @@ const CarouselSlideList = memo(function CarouselSlideList({
     // completion) re-arms the observer, which reports again if still near.
   }, [onNearEnd, slides]);
 
+  // Keep one viewport ready on either side for a swipe or arrow press.
+  // A refreshed, shorter list can arrive before Embla measures its new slides.
+  let start = 0;
+  let limit = total;
+  if (windowed && !keyboardFocus) {
+    limit = mobile ? windowInitialCount : mountedCount;
+    if (visible?.length && Math.min(...visible) < total) {
+      const buffer = Math.max(visible.length, CAROUSEL_WINDOW_BUFFER_SLIDES);
+      if (mobile) start = Math.max(0, Math.min(...visible) - buffer);
+      limit = Math.max(limit, Math.max(...visible) + 1 + buffer);
+    }
+  }
+
   return (
     <ul ref={listRef} role="list" className={className}>
       {slides.map((slide, index) =>
-        index < limit ? (
+        index >= start && index < limit ? (
           <li key={slide.key} className="embla__slide shrink-0">
             {slide.node}
           </li>
         ) : (
-          <li
-            key={slide.key}
-            className="embla__slide shrink-0"
-            aria-hidden="true"
-            data-carousel-slide-index={index}
-          >
+          <li key={slide.key} className="embla__slide shrink-0" aria-hidden="true">
             <div className={windowPlaceholderClassName} />
           </li>
         ),
@@ -225,6 +259,7 @@ export default function MediaCarousel({
   compact = false,
   windowing,
   onNearEnd,
+  intrinsicHeight,
 }: MediaCarouselProps) {
   const t = useT();
   // "Explore all" keeps its one-line width beside a wrapping heading, up to half
@@ -287,7 +322,8 @@ export default function MediaCarousel({
       className="section-row media-carousel group/carousel relative isolate -mt-2 pt-2"
       style={
         {
-          "--carousel-intrinsic-h": carouselIntrinsicHeight(cardPresentation.poster_size),
+          "--carousel-intrinsic-h":
+            intrinsicHeight ?? carouselIntrinsicHeight(cardPresentation.poster_size),
         } as CSSProperties
       }
     >
@@ -378,6 +414,7 @@ export default function MediaCarousel({
           }}
         >
           <CarouselSlideList
+            emblaApi={emblaApi}
             slides={slides}
             className={listClassName}
             windowInitialCount={windowing?.initialCount}

@@ -110,8 +110,12 @@ func normalizeCompatPathMiddleware(next http.Handler) http.Handler {
 	})
 }
 
+func isNativeAPIV2Path(path string) bool {
+	return path == "/api/v2" || strings.HasPrefix(path, "/api/v2/")
+}
+
 func canonicalizeCompatPath(path string) string {
-	if strings.HasPrefix(path, "/api/v2/artwork/") {
+	if isNativeAPIV2Path(path) {
 		return path
 	}
 	if path == "" || path == "/" {
@@ -123,6 +127,9 @@ func canonicalizeCompatPath(path string) string {
 		switch strings.ToLower(parts[1]) {
 		case "emby", "jellyfin":
 			parts = append([]string{""}, parts[2:]...)
+			if joined := strings.Join(parts, "/"); isNativeAPIV2Path(joined) {
+				return joined
+			}
 		}
 	}
 	// Match these routes as whole paths: their words can also be opaque IDs

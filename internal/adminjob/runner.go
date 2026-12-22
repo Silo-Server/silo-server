@@ -1206,6 +1206,7 @@ func (r *Runner) executeItemRefresh(job *models.AdminJob) {
 	// fourth), so the failure and completion totals track what it published
 	// rather than a hard-coded 3 that would make progress jump backwards.
 	progressTotal := 3
+	req.JobID = job.ID
 	result, err := r.itemRefresh.Execute(ctx, req, func(current, total int, message string) {
 		if total > 0 {
 			progressTotal = total

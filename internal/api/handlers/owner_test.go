@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -167,13 +168,23 @@ func TestTransferAdminOwnership(t *testing.T) {
 		{"caller is not the owner", session(7), auth.ErrNotOwner, http.StatusForbidden},
 		{"target is not an enabled admin", session(testOwnerID), auth.ErrOwnershipTarget, http.StatusUnprocessableEntity},
 	} {
-		repo := &transferRepo{err: tc.repoErr}
-		err := (&AdminHandler{userRepo: repo}).TransferAdminOwnership(tc.ctx, testAdminID)
+		// The new Owner's app key had opened one session, which the transfer
+		// ends; its direct-connection entries are withdrawn only once the
+		// transfer succeeded.
+		repo := &transferRepo{err: tc.repoErr, ended: []string{"key-session"}}
+		direct := &recordingDirectRevoker{}
+		err := (&AdminHandler{userRepo: repo, DirectRevoker: direct}).TransferAdminOwnership(tc.ctx, testAdminID)
 		if tc.want == 0 {
 			if err != nil || repo.from != testOwnerID || repo.to != testAdminID {
 				t.Errorf("%s: err = %v, moved %d -> %d", tc.name, err, repo.from, repo.to)
 			}
+			if want := []recordedDirectRevocation{{testAdminID, "key-session"}}; !slices.Equal(direct.sessions, want) {
+				t.Errorf("%s: direct-connection withdrawals = %v, want %v", tc.name, direct.sessions, want)
+			}
 			continue
+		}
+		if len(direct.sessions) != 0 {
+			t.Errorf("%s: a refused transfer withdrew %v", tc.name, direct.sessions)
 		}
 		var apiErr *APIError
 		if !errors.As(err, &apiErr) || apiErr.Status != tc.want {
@@ -185,19 +196,21 @@ func TestTransferAdminOwnership(t *testing.T) {
 	}
 }
 
-// transferRepo records an ownership transfer.
+// transferRepo records an ownership transfer, which ends the sessions in
+// ended.
 type transferRepo struct {
 	UserRepository
 	err      error
 	from, to int
+	ended    []string
 }
 
-func (r *transferRepo) TransferOwnership(_ context.Context, fromID, toID int) error {
+func (r *transferRepo) TransferOwnership(_ context.Context, fromID, toID int) ([]string, error) {
 	if r.err != nil {
-		return r.err
+		return nil, r.err
 	}
 	r.from, r.to = fromID, toID
-	return nil
+	return r.ended, nil
 }
 
 func TestPasswordResetRefusesOwnerForOtherAdmins(t *testing.T) {

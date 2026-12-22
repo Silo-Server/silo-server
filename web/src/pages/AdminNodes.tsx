@@ -527,7 +527,7 @@ function NodeGroupFilter({
 }
 
 /**
- * A transcode node's key status, and the button that issues or rotates it.
+ * A node's key status, and the button that issues or rotates it.
  *
  * The missing-key status is worded as its consequence: the node is listed and
  * health-checked, but receives no work until it has a key. The button needs a
@@ -732,7 +732,7 @@ function NodeUnit({
               {t("web.admin.nodes.unit.publicUrl", { url: node.public_url })}
             </p>
           )}
-          {node.type === "transcode" && <NodeKeyLine node={node} onKey={onKey} />}
+          <NodeKeyLine node={node} onKey={onKey} />
           {node.type === "transcode" && <NodeUnreadableFoldersLines node={node} />}
         </div>
 
@@ -1101,7 +1101,7 @@ function NodeForm({
   defaultGroup: string;
   onClose: () => void;
   /** Called with the stored node after a create succeeds, once the form has closed. */
-  onCreated?: (created: { id: string; name: string }) => void;
+  onCreated?: (created: Pick<StreamNode, "id" | "name" | "type">) => void;
   /** Reports whether a save is in flight. */
   onSavingChange?: (saving: boolean) => void;
 }) {
@@ -1253,7 +1253,7 @@ function NodeForm({
       createMutation.mutate(body, {
         onSuccess: (saved) => {
           onClose();
-          if (saved) onCreated?.({ id: saved.id, name: saved.name });
+          if (saved) onCreated?.({ id: saved.id, name: saved.name, type: saved.type });
         },
       });
     }
@@ -1521,7 +1521,7 @@ function mono(chunks: ReactNode[]) {
 
 /** The node the key dialog acts on, and whether it has a key to replace. */
 interface NodeKeyTarget {
-  node: Pick<StreamNode, "id" | "name">;
+  node: Pick<StreamNode, "id" | "name" | "type">;
   rotate: boolean;
 }
 
@@ -1537,7 +1537,7 @@ function describeKeyFailure(t: Translate, error: unknown, name: string): string 
 }
 
 /**
- * Issues or rotates one transcode node's key and shows it once, with the two
+ * Issues or rotates one node's key and shows it once, with the two
  * settings the node starts with.
  *
  * The key lives in this component's state only: the issuing mutation keeps
@@ -1688,7 +1688,7 @@ function NodeKeyDialog({ target, onClose }: { target: NodeKeyTarget; onClose: ()
                 : t("web.admin.nodes.key.offer", { name })}
           </DialogDescription>
         </DialogHeader>
-        {target.rotate && !busy && (
+        {target.rotate && !busy && target.node.type === "transcode" && (
           <p className="text-sm">{t("web.admin.nodes.key.rotateDrainHint")}</p>
         )}
         <DialogFooter>
@@ -1798,7 +1798,10 @@ export default function AdminNodes() {
   const canIssueKeys = nodeCapabilities?.node_keys === true;
   const handleKey = canIssueKeys
     ? (node: StreamNode) =>
-        setKeyTarget({ node: { id: node.id, name: node.name }, rotate: node.key_issued === true })
+        setKeyTarget({
+          node: { id: node.id, name: node.name, type: node.type },
+          rotate: node.key_issued === true,
+        })
     : undefined;
 
   const groupOptions = describeNodeGroups(nodes);
@@ -1997,10 +2000,10 @@ export default function AdminNodes() {
               canSetSourceAccess={nodeCapabilities?.source_access === true}
               canSetPathMappings={nodeCapabilities?.path_mappings === true}
               onClose={() => handleDialogChange(false)}
-              // A new transcode node takes no work until it has a key, so offer
-              // one straight away.
+              // A new transcode or proxy node takes no work until it has a key,
+              // so offer one straight away.
               onCreated={
-                resolvedNodeType === "transcode" && canIssueKeys
+                (resolvedNodeType === "transcode" || resolvedNodeType === "proxy") && canIssueKeys
                   ? (created) => setKeyTarget({ node: created, rotate: false })
                   : undefined
               }

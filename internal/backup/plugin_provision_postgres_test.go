@@ -58,6 +58,7 @@ func TestRestorePluginProvisioningDB(t *testing.T) {
 		{name: "older separate restore", older: true, separate: true},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
+			t.Parallel()
 			ctx := t.Context()
 			source, sourceURL := backuptest.Database(t)
 			seedPluginProvisionRestore(t, source, "backup-plugin", "1.0.0")
@@ -186,6 +187,11 @@ func swapPluginProvisionRestore(t, suite *testing.T, src *Source, loader PGLoade
 			suite.Errorf("dropping the previous database %s: %v", previous, err)
 		}
 	})
+	live, err := databaseName(dstURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitForClosedClients(t, ctl, live)
 	if err := RestoreSwap(ctx, src, loader, ctl, opts); err != nil {
 		t.Fatal(err)
 	}
