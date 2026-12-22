@@ -27,8 +27,8 @@ type readdAfterRemoval struct {
 	afterObserve func()
 }
 
-func (h *readdAfterRemoval) ObserveWatchlistTitle(ctx context.Context, viewer handlers.PersonalListViewer, mediaType string, tmdbID int) (*watchlist.Observation, error) {
-	observed, err := h.PersonalDataHandler.ObserveWatchlistTitle(ctx, viewer, mediaType, tmdbID)
+func (h *readdAfterRemoval) ObserveWatchlistTitle(ctx context.Context, viewer handlers.PersonalListViewer, title watchlist.TitleIDs) (*watchlist.Observation, error) {
+	observed, err := h.PersonalDataHandler.ObserveWatchlistTitle(ctx, viewer, title)
 	if replace := h.afterObserve; replace != nil {
 		h.afterObserve = nil
 		replace()

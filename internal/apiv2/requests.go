@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
+	"github.com/Silo-Server/silo-server/internal/watchlist"
 	"github.com/Silo-Server/silo-server/internal/requests/discoverrows"
 )
 
@@ -63,6 +64,10 @@ type RequestMediaResult struct {
 	LibraryContentID string            `json:"library_content_id,omitempty" doc:"The catalog item when the media is available" example:"movie:heat-1995"`
 	Request          RequestMediaState `json:"request"`
 	InWatchlist      bool              `json:"in_watchlist" doc:"Whether the title is on the viewing profile's watchlist, as a watchlist title or through its catalog item" example:"false"`
+
+	// The external IDs in_watchlist is resolved by; not part of the response.
+	imdbID string
+	tvdbID int
 }
 
 // RequestMediaCastMember is one cast credit on a detail document.
@@ -645,7 +650,11 @@ func (reg *Registry) getRequestMediaDetail(ctx context.Context, in *RequestMedia
 		return nil, requestProblem(err)
 	}
 	out := requestMediaDetailOf(detail)
-	marks := append(watchlistMarksOf(out.Recommendations), watchlistMark{mediaType: out.MediaType, tmdbID: out.TMDBID, itemID: out.LibraryContentID, in: &out.InWatchlist})
+	title := watchlist.TitleIDs{TitleKey: watchlist.TitleKey{MediaType: out.MediaType, TMDBID: out.TMDBID}, IMDbID: out.IMDbID}
+	if out.TVDBID != nil {
+		title.TVDBID = *out.TVDBID
+	}
+	marks := append(watchlistMarksOf(out.Recommendations), watchlistMark{title: title, itemID: out.LibraryContentID, in: &out.InWatchlist})
 	reg.markInWatchlist(ctx, marks)
 	return &RequestMediaDetailOutput{Body: out}, nil
 }
@@ -1001,6 +1010,7 @@ func requestMediaResultsOf(results []mediarequests.MediaResult) []RequestMediaRe
 			PosterPath: r.PosterPath, BackdropPath: r.BackdropPath, ReleaseDate: calendarDate(r.ReleaseDate),
 			Popularity: r.Popularity, VoteAverage: r.VoteAverage, Availability: string(r.Availability),
 			LibraryContentID: r.LibraryContentID, Request: requestMediaStateOf(r.Request),
+			imdbID: r.IMDbID, tvdbID: r.TVDBID,
 		})
 	}
 	return out

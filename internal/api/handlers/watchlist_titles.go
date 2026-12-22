@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -154,17 +155,22 @@ func (h *PersonalDataHandler) AddWatchlistTitle(ctx context.Context, viewer Pers
 	return WatchlistTitleAdded{AddedAt: entry.AddedAt}, nil
 }
 
-// ObserveWatchlistTitle reads the title and the viewer's entry together.
-func (h *PersonalDataHandler) ObserveWatchlistTitle(ctx context.Context, viewer PersonalListViewer, mediaType string, tmdbID int) (*watchlist.Observation, error) {
+// ObserveWatchlistTitle reads the title and the viewer's entry together. The
+// title's own IDs matter only while no watchlist tracks it: a tracked title
+// keeps its own.
+func (h *PersonalDataHandler) ObserveWatchlistTitle(ctx context.Context, viewer PersonalListViewer, title watchlist.TitleIDs) (*watchlist.Observation, error) {
 	titles, err := h.titlesOrError()
 	if err != nil {
 		return nil, err
 	}
-	entry, err := titles.Observe(ctx, viewer.watchlistViewer(), mediaType, tmdbID)
+	entry, err := titles.Observe(ctx, viewer.watchlistViewer(), title.MediaType, title.TMDBID)
 	if err != nil {
 		return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to look up the watchlist title")
 	}
-	itemID, err := h.observedLibraryItem(ctx, viewer, titles, mediaType, tmdbID, entry)
+	untracked := &watchlist.Observation{Title: watchlist.Title{
+		MediaType: title.MediaType, TMDBID: title.TMDBID, IMDbID: title.IMDbID, TVDBID: title.TVDBID,
+	}}
+	itemID, err := h.observedLibraryItem(ctx, viewer, titles, title.MediaType, title.TMDBID, cmp.Or(entry, untracked))
 	if err != nil || itemID == "" {
 		return entry, err
 	}
@@ -181,7 +187,7 @@ func (h *PersonalDataHandler) ObserveWatchlistTitle(ctx context.Context, viewer 
 			return nil, nil
 		}
 		// A promotion may already have removed the last shared title.
-		entry = &watchlist.Observation{Title: watchlist.Title{MediaType: mediaType, TMDBID: tmdbID}}
+		entry = untracked
 	}
 	entry.Library = library
 	return entry, nil
@@ -250,17 +256,13 @@ func (h *PersonalDataHandler) RemoveWatchlistTitle(ctx context.Context, viewer P
 }
 
 func (h *PersonalDataHandler) observedLibraryItem(ctx context.Context, viewer PersonalListViewer, titles *watchlist.Titles, mediaType string, tmdbID int, entry *watchlist.Observation) (string, error) {
-	tmdbIDs, imdbID, tvdbID := []int{tmdbID}, "", 0
-	if entry != nil {
-		known := entry.Title
-		imdbID, tvdbID = known.IMDbID, known.TVDBID
-		for _, id := range append([]int{known.TMDBID}, known.FormerTMDBIDs...) {
-			if !slices.Contains(tmdbIDs, id) {
-				tmdbIDs = append(tmdbIDs, id)
-			}
+	tmdbIDs, known := []int{tmdbID}, entry.Title
+	for _, id := range append([]int{known.TMDBID}, known.FormerTMDBIDs...) {
+		if !slices.Contains(tmdbIDs, id) {
+			tmdbIDs = append(tmdbIDs, id)
 		}
 	}
-	return h.accessibleLibraryItem(ctx, viewer, titles, mediaType, tmdbIDs, imdbID, tvdbID)
+	return h.accessibleLibraryItem(ctx, viewer, titles, mediaType, tmdbIDs, known.IMDbID, known.TVDBID)
 }
 
 // removeWatchlistEntry removes the library entry a title deletion observed
@@ -322,15 +324,15 @@ func (h *PersonalDataHandler) accessibleLibraryItem(ctx context.Context, viewer 
 }
 
 // LibraryWatchlistTitles reports which titles have a library item the viewer
-// may open on their library watchlist, matched by TMDB ID. A request card for
+// may open on their library watchlist, matched as the add matches one. A request card for
 // a title held only above the viewer's playback quality limit carries no
 // library item, so it learns its membership this way.
-func (h *PersonalDataHandler) LibraryWatchlistTitles(ctx context.Context, viewer PersonalListViewer, keys []watchlist.TitleKey) (map[watchlist.TitleKey]bool, error) {
+func (h *PersonalDataHandler) LibraryWatchlistTitles(ctx context.Context, viewer PersonalListViewer, wanted []watchlist.TitleIDs) (map[watchlist.TitleKey]bool, error) {
 	titles, err := h.titlesOrError()
 	if err != nil {
 		return nil, err
 	}
-	on, err := titles.OnLibraryWatchlist(ctx, viewer.watchlistViewer(), keys)
+	on, err := titles.OnLibraryWatchlist(ctx, viewer.watchlistViewer(), wanted)
 	if err != nil {
 		return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to check watchlist")
 	}

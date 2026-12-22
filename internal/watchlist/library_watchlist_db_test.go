@@ -59,7 +59,7 @@ func TestOnLibraryWatchlistFindsTheTitlesLibraryItemDB(t *testing.T) {
 	viewer := Viewer{UserID: user, ProfileID: profile}
 	onKey := TitleKey{MediaType: mediaTypeMovie, TMDBID: inLibrary}
 	offKey := TitleKey{MediaType: mediaTypeMovie, TMDBID: notInLibrary}
-	keys := []TitleKey{onKey, offKey}
+	keys := []TitleIDs{{TitleKey: onKey}, {TitleKey: offKey}}
 
 	on, err := titles.OnLibraryWatchlist(ctx, viewer, keys)
 	if err != nil {

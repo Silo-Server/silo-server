@@ -2004,6 +2004,7 @@ func (s *Service) enrichPageWithCeiling(ctx context.Context, viewer Viewer, raw 
 	}
 
 	available := map[MediaType]map[int]PresenceMatch{}
+	external := map[MediaType]map[int]PresenceCandidate{}
 	active := map[MediaType]map[int]*Request{}
 	following := map[MediaType]map[int]bool{}
 	quality := s.viewerPresenceQuality(ctx, viewer)
@@ -2022,6 +2023,10 @@ func (s *Service) enrichPageWithCeiling(ctx context.Context, viewer Viewer, raw 
 			return nil, err
 		}
 		available[mediaType] = presence
+		external[mediaType] = make(map[int]PresenceCandidate, len(candidates))
+		for _, c := range candidates {
+			external[mediaType][c.TMDBID] = c
+		}
 		active[mediaType] = requests
 		if following[mediaType], err = s.followedTitles(ctx, viewer, mediaType, requests); err != nil {
 			return nil, err
@@ -2043,7 +2048,14 @@ func (s *Service) enrichPageWithCeiling(ctx context.Context, viewer Viewer, raw 
 		activeRequest := active[mediaType][item.ID]
 		state := requestStateFor(viewer, policy, match.Available, activeRequest)
 		state.Following = activeRequest != nil && following[mediaType][item.ID]
+		ids := external[mediaType][item.ID]
+		tvdbID := 0
+		if ids.TVDBID != nil {
+			tvdbID = *ids.TVDBID
+		}
 		out.Results = append(out.Results, MediaResult{
+			IMDbID:           ids.IMDbID,
+			TVDBID:           tvdbID,
 			MediaType:        mediaType,
 			TMDBID:           item.ID,
 			Title:            item.Title,
@@ -2149,6 +2161,23 @@ func createPresenceCandidate(input CreateRequestInput) PresenceCandidate {
 		candidate.TVDBID = &tvdbID
 	}
 	return candidate
+}
+
+// TitleExternalIDs returns the IMDb and TVDB IDs TMDB has for a title, empty
+// when it has none, does not know the title or is not configured.
+func (s *Service) TitleExternalIDs(ctx context.Context, mediaType MediaType, tmdbID int) (imdbID string, tvdbID int, err error) {
+	client, ok := s.tmdb.(TMDBExternalIDClient)
+	if !ok || tmdbID <= 0 {
+		return "", 0, nil
+	}
+	ids, err := client.GetExternalIDs(ctx, tmdbMediaType(mediaType), tmdbID)
+	if err != nil || ids == nil {
+		if errors.Is(err, tmdb.ErrNotFound) {
+			err = nil
+		}
+		return "", 0, err
+	}
+	return strings.TrimSpace(ids.IMDbID), max(ids.TVDBID, 0), nil
 }
 
 func (s *Service) hydratePresenceCandidate(ctx context.Context, mediaType MediaType, candidate PresenceCandidate) PresenceCandidate {

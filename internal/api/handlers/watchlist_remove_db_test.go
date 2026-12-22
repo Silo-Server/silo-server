@@ -106,7 +106,7 @@ func TestWatchlistTitleLibraryRemovalDB(t *testing.T) {
 							t.Fatal(err)
 						}
 					}
-					observed, err := h.ObserveWatchlistTitle(ctx, viewer, "movie", id)
+					observed, err := h.ObserveWatchlistTitle(ctx, viewer, watchlist.TitleIDs{TitleKey: watchlist.TitleKey{MediaType: "movie", TMDBID: id}})
 					if err != nil {
 						t.Fatal(err)
 					}

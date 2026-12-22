@@ -2201,6 +2201,9 @@
 # Library removal cancels matching unsent requests while preserving follows
 # and requests created after the final membership check on either user store.
 ./internal/apiv2 TestLibraryWatchlistWithdrawalDB
+# A library item with only an IMDb or TVDB ID is added, read as listed and
+# removed from a request card by the same identity rules.
+./internal/apiv2 TestLibraryWatchlistItemWithoutTMDBIDDB
 
 # After TMDB repointed a movie and promotion moved its entry onto the library
 # item with the new ID, sync still finds that item through the IDs its row

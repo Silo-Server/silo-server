@@ -41,13 +41,13 @@ type fakeWatchlistTitles struct {
 	library *fakePersonalLists
 }
 
-func (f *fakeWatchlistTitles) LibraryWatchlistTitles(_ context.Context, viewer handlers.PersonalListViewer, keys []watchlist.TitleKey) (map[watchlist.TitleKey]bool, error) {
+func (f *fakeWatchlistTitles) LibraryWatchlistTitles(_ context.Context, viewer handlers.PersonalListViewer, titles []watchlist.TitleIDs) (map[watchlist.TitleKey]bool, error) {
 	out := map[watchlist.TitleKey]bool{}
 	if f.library == nil {
 		return out, nil
 	}
 	for item, key := range f.itemTitles {
-		if !slices.Contains(keys, key) {
+		if !slices.ContainsFunc(titles, func(t watchlist.TitleIDs) bool { return t.TitleKey == key }) {
 			continue
 		}
 		for _, e := range f.library.watchlist {
@@ -108,8 +108,8 @@ func (f *fakeWatchlistTitles) AddWatchlistTitle(_ context.Context, viewer handle
 	return handlers.WatchlistTitleAdded{ItemID: f.itemID, AddedAt: fixedTime()}, nil
 }
 
-func (f *fakeWatchlistTitles) ObserveWatchlistTitle(_ context.Context, _ handlers.PersonalListViewer, mediaType string, tmdbID int) (*watchlist.Observation, error) {
-	known := f.known[watchlist.TitleKey{MediaType: mediaType, TMDBID: tmdbID}]
+func (f *fakeWatchlistTitles) ObserveWatchlistTitle(_ context.Context, _ handlers.PersonalListViewer, title watchlist.TitleIDs) (*watchlist.Observation, error) {
+	known := f.known[title.TitleKey]
 	if known == nil {
 		return nil, nil
 	}
@@ -163,6 +163,8 @@ type fakeWatchlistRequests struct {
 	disabled bool
 	ceiling  string
 	details  map[int]*tmdb.MediaDetail
+	// externalIDsErr fails the external ID read.
+	externalIDsErr error
 
 	// available holds the TMDB IDs the library has in a version the
 	// viewer may play.
@@ -194,6 +196,13 @@ func (f *fakeWatchlistRequests) WatchlistTitleDetail(_ context.Context, _ mediar
 		return d, nil
 	}
 	return nil, mediarequests.ErrNotFound
+}
+
+func (f *fakeWatchlistRequests) TitleExternalIDs(_ context.Context, _ mediarequests.MediaType, tmdbID int) (string, int, error) {
+	if d := f.details[tmdbID]; d != nil && f.externalIDsErr == nil {
+		return d.IMDbID, d.TVDBID, nil
+	}
+	return "", 0, f.externalIDsErr
 }
 
 func (f *fakeWatchlistRequests) RequestFromWatchlist(_ context.Context, _ mediarequests.Viewer, title mediarequests.WatchlistTitle) (mediarequests.RequestState, error) {

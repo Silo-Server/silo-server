@@ -41,7 +41,7 @@ type WatchlistTitleService interface {
 	// entry. A title already there keeps its added_at.
 	AddWatchlistTitle(ctx context.Context, viewer handlers.PersonalListViewer, snap watchlist.Snapshot) (handlers.WatchlistTitleAdded, error)
 	// ObserveWatchlistTitle reads the shared title and this viewer's entry.
-	ObserveWatchlistTitle(ctx context.Context, viewer handlers.PersonalListViewer, mediaType string, tmdbID int) (*watchlist.Observation, error)
+	ObserveWatchlistTitle(ctx context.Context, viewer handlers.PersonalListViewer, title watchlist.TitleIDs) (*watchlist.Observation, error)
 	// WatchlistTitleChanged answers whether an observed entry, in either form,
 	// has been removed or replaced since.
 	WatchlistTitleChanged(ctx context.Context, viewer handlers.PersonalListViewer, observed *watchlist.Observation) (bool, error)
@@ -57,8 +57,9 @@ type WatchlistTitleService interface {
 	// watchlist item.
 	WatchlistTitleOff(ctx context.Context, viewer handlers.PersonalListViewer, snap watchlist.Snapshot) (bool, error)
 	// LibraryWatchlistTitles answers which titles have a library item the
-	// viewer may open on their library watchlist, by TMDB ID.
-	LibraryWatchlistTitles(ctx context.Context, viewer handlers.PersonalListViewer, keys []watchlist.TitleKey) (map[watchlist.TitleKey]bool, error)
+	// viewer may open on their library watchlist, matched by every ID as the
+	// add matches one.
+	LibraryWatchlistTitles(ctx context.Context, viewer handlers.PersonalListViewer, titles []watchlist.TitleIDs) (map[watchlist.TitleKey]bool, error)
 	// WatchlistItemTitle answers a library movie or series' media type and
 	// every TMDB ID it has carried; nothing for any other item.
 	WatchlistItemTitle(ctx context.Context, itemID string) (string, []int, error)
@@ -70,6 +71,7 @@ type WatchlistTitleService interface {
 type WatchlistRequestService interface {
 	WatchlistCeiling(ctx context.Context, viewer mediarequests.Viewer) (string, error)
 	WatchlistTitleDetail(ctx context.Context, viewer mediarequests.Viewer, mediaType mediarequests.MediaType, tmdbID int) (*tmdb.MediaDetail, error)
+	TitleExternalIDs(ctx context.Context, mediaType mediarequests.MediaType, tmdbID int) (imdbID string, tvdbID int, err error)
 	RequestFromWatchlist(ctx context.Context, viewer mediarequests.Viewer, title mediarequests.WatchlistTitle) (mediarequests.RequestState, error)
 	WithdrawLibraryWatchlistRequests(ctx context.Context, viewer mediarequests.Viewer, itemID string, stillListed func() (bool, error)) error
 	WithdrawWatchlistRequests(ctx context.Context, viewer mediarequests.Viewer, mediaType mediarequests.MediaType, ids []int, stillListed func() (bool, error)) error
@@ -433,11 +435,27 @@ func (reg *Registry) deleteWatchlistTitle(ctx context.Context, in *WatchlistTitl
 	if p != nil {
 		return nil, p
 	}
-	observed, err := reg.deps.WatchlistTitles.ObserveWatchlistTitle(ctx, viewer, in.MediaType, in.TMDBID)
+	title := watchlist.TitleIDs{TitleKey: watchlist.TitleKey{MediaType: in.MediaType, TMDBID: in.TMDBID}}
+	tracked, err := reg.deps.WatchlistTitles.FindWatchlistTitle(ctx, in.MediaType, in.TMDBID)
 	if err != nil {
 		return nil, serviceProblem(err)
 	}
-	snap := watchlist.Snapshot{MediaType: in.MediaType, TMDBID: in.TMDBID}
+	// A title the add put straight onto the library watchlist left no entry
+	// with its IDs, and its library item may carry no TMDB ID.
+	var lookupErr error
+	if tracked == nil {
+		title.IMDbID, title.TVDBID, lookupErr = reg.deps.WatchlistRequests.TitleExternalIDs(ctx, mediarequests.MediaType(in.MediaType), in.TMDBID)
+	}
+	observed, err := reg.deps.WatchlistTitles.ObserveWatchlistTitle(ctx, viewer, title)
+	if err != nil {
+		return nil, serviceProblem(err)
+	}
+	if lookupErr != nil && !observed.Listed() {
+		slog.WarnContext(ctx, "reading a title's external ids for its watchlist removal failed", "component", "watchlist",
+			"media_type", in.MediaType, "tmdb_id", in.TMDBID, "error", lookupErr)
+		return nil, NewProblem(TypeDependencyUnavailable, "The title could not be matched to the library. Try again.")
+	}
+	snap := watchlist.Snapshot{MediaType: in.MediaType, TMDBID: in.TMDBID, IMDbID: title.IMDbID, TVDBID: title.TVDBID}
 	ids := []int{in.TMDBID}
 	if observed != nil {
 		known := observed.Title
@@ -500,17 +518,19 @@ func requestTitleOf(s watchlist.Snapshot) mediarequests.WatchlistTitle {
 // watchlistMark is one discovery result or detail whose in_watchlist a page
 // hydrates.
 type watchlistMark struct {
-	mediaType string
-	tmdbID    int
-	itemID    string
-	in        *bool
+	title  watchlist.TitleIDs
+	itemID string
+	in     *bool
 }
 
 func watchlistMarksOf(results []RequestMediaResult) []watchlistMark {
 	marks := make([]watchlistMark, 0, len(results))
 	for i := range results {
 		r := &results[i]
-		marks = append(marks, watchlistMark{mediaType: r.MediaType, tmdbID: r.TMDBID, itemID: r.LibraryContentID, in: &r.InWatchlist})
+		marks = append(marks, watchlistMark{
+			title:  watchlist.TitleIDs{TitleKey: watchlist.TitleKey{MediaType: r.MediaType, TMDBID: r.TMDBID}, IMDbID: r.imdbID, TVDBID: r.tvdbID},
+			itemID: r.LibraryContentID, in: &r.InWatchlist,
+		})
 	}
 	return marks
 }
@@ -539,8 +559,8 @@ func (reg *Registry) markInWatchlist(ctx context.Context, marks []watchlistMark)
 	keys := make([]watchlist.TitleKey, 0, len(marks))
 	itemIDs := make([]string, 0, len(marks))
 	for _, m := range marks {
-		if m.tmdbID > 0 {
-			keys = append(keys, watchlist.TitleKey{MediaType: m.mediaType, TMDBID: m.tmdbID})
+		if m.title.TMDBID > 0 {
+			keys = append(keys, m.title.TitleKey)
 		}
 		if m.itemID != "" {
 			itemIDs = append(itemIDs, m.itemID)
@@ -553,12 +573,11 @@ func (reg *Registry) markInWatchlist(ctx context.Context, marks []watchlistMark)
 	}
 	// A result held only above the viewer's playback quality limit carries no
 	// catalog item; its title's library item may still be on the watchlist.
-	var fallback []watchlist.TitleKey
+	var fallback []watchlist.TitleIDs
 	for _, m := range marks {
-		key := watchlist.TitleKey{MediaType: m.mediaType, TMDBID: m.tmdbID}
-		*m.in = onTitles[key] || (m.itemID != "" && onItems[m.itemID])
-		if !*m.in && m.itemID == "" && m.tmdbID > 0 {
-			fallback = append(fallback, key)
+		*m.in = onTitles[m.title.TitleKey] || (m.itemID != "" && onItems[m.itemID])
+		if !*m.in && m.itemID == "" && m.title.TMDBID > 0 {
+			fallback = append(fallback, m.title)
 		}
 	}
 	if len(fallback) == 0 || !playbackQualityLimited(ctx) {
@@ -570,7 +589,7 @@ func (reg *Registry) markInWatchlist(ctx context.Context, marks []watchlistMark)
 		return
 	}
 	for _, m := range marks {
-		if onLibrary[watchlist.TitleKey{MediaType: m.mediaType, TMDBID: m.tmdbID}] {
+		if onLibrary[m.title.TitleKey] {
 			*m.in = true
 		}
 	}

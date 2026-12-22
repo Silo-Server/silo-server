@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -108,6 +109,14 @@ type PageKey struct {
 type TitleKey struct {
 	MediaType string
 	TMDBID    int
+}
+
+// TitleIDs is a title with the external IDs TMDB has for it, which can match a
+// library item that carries no TMDB ID.
+type TitleIDs struct {
+	TitleKey
+	IMDbID string
+	TVDBID int
 }
 
 // Key returns the snapshot's TMDB identity.
@@ -413,32 +422,50 @@ func (s *Titles) LibraryMatches(ctx context.Context, mediaType string, tmdbIDs [
 // "imdb:tt0137523", "tvdb:121361"), any number of each.
 func (s *Titles) libraryMatchesIDs(ctx context.Context, mediaType string, ids []string) ([]string, error) {
 	aliases := make([]catalog.ProviderAlias, 0, len(ids))
-	var tmdbAliases []string
 	for _, id := range ids {
 		// ResolveProviderAliases skips empty IDs and other providers.
 		provider, providerID, _ := strings.Cut(id, ":")
-		if provider == contentid.ProviderTMDB && providerID != "" {
-			tmdbAliases = append(tmdbAliases, providerID)
-		}
 		aliases = append(aliases, catalog.ProviderAlias{MediaType: mediaType, Provider: provider, ProviderID: providerID})
 	}
-	if len(tmdbAliases) > 0 {
-		stored, err := s.repo.aliasesOfTMDBOwners(ctx, mediaType, tmdbAliases)
+	matches, err := s.resolveTitleAliases(ctx, aliases)
+	return matches[0], err
+}
+
+// resolveTitleAliases resolves titles' provider IDs to library items, by alias
+// key. The IDs kept by a stored title holding one of a key's TMDB IDs count
+// for that key too.
+func (s *Titles) resolveTitleAliases(ctx context.Context, aliases []catalog.ProviderAlias) (map[int64][]string, error) {
+	keysOf := map[string]map[string][]int64{} // media type, TMDB ID
+	for _, a := range aliases {
+		if a.Provider != contentid.ProviderTMDB || a.ProviderID == "" {
+			continue
+		}
+		if keysOf[a.MediaType] == nil {
+			keysOf[a.MediaType] = map[string][]int64{}
+		}
+		keysOf[a.MediaType][a.ProviderID] = append(keysOf[a.MediaType][a.ProviderID], a.Key)
+	}
+	for mediaType, byTMDB := range keysOf {
+		stored, err := s.repo.aliasesOfTMDBOwners(ctx, mediaType, slices.Collect(maps.Keys(byTMDB)))
 		if err != nil {
 			return nil, err
 		}
+		owners := map[int64][]int64{}
 		for _, a := range stored {
-			aliases = append(aliases, catalog.ProviderAlias{MediaType: a.MediaType, Provider: a.Provider, ProviderID: a.ProviderID})
+			if a.Provider == contentid.ProviderTMDB {
+				owners[a.TitleID] = append(owners[a.TitleID], byTMDB[a.ProviderID]...)
+			}
+		}
+		for _, a := range stored {
+			for _, key := range owners[a.TitleID] {
+				aliases = append(aliases, catalog.ProviderAlias{Key: key, MediaType: a.MediaType, Provider: a.Provider, ProviderID: a.ProviderID})
+			}
 		}
 	}
 	if len(aliases) == 0 {
 		return nil, nil
 	}
-	matches, err := s.catalog.ResolveProviderAliases(ctx, aliases)
-	if err != nil {
-		return nil, err
-	}
-	return matches[0], nil
+	return s.catalog.ResolveProviderAliases(ctx, aliases)
 }
 
 // PromoteProfile moves every entry of the viewer whose title the library now
@@ -464,21 +491,30 @@ func visibleMatches(ids []string, accessible map[string]bool) []string {
 	return visible
 }
 
-// OnLibraryWatchlist reports which titles have a library item, matched by
-// TMDB ID, on the viewer's library watchlist. A request card for a title held
-// only above the viewer's playback quality limit carries no library item, so
-// it learns its membership this way. Only items the viewer may open count. It
-// makes at most three reads whatever the number of keys.
-func (s *Titles) OnLibraryWatchlist(ctx context.Context, v Viewer, keys []TitleKey) (map[TitleKey]bool, error) {
+// OnLibraryWatchlist reports which titles have a library item on the viewer's
+// library watchlist, matched as the add matches one (LibraryMatches). A request
+// card for a title held only above the viewer's playback quality limit carries
+// no library item, so it learns its membership this way. Only items the viewer
+// may open count. It makes at most five reads whatever the number of titles.
+func (s *Titles) OnLibraryWatchlist(ctx context.Context, v Viewer, titles []TitleIDs) (map[TitleKey]bool, error) {
 	out := map[TitleKey]bool{}
-	if s.catalog == nil || s.storeFor == nil || len(keys) == 0 {
+	if s.catalog == nil || s.storeFor == nil || len(titles) == 0 {
 		return out, nil
 	}
-	aliases := make([]catalog.ProviderAlias, len(keys))
-	for i, k := range keys {
-		aliases[i] = catalog.ProviderAlias{Key: int64(i), MediaType: k.MediaType, Provider: contentid.ProviderTMDB, ProviderID: strconv.Itoa(k.TMDBID)}
+	aliases := make([]catalog.ProviderAlias, 0, len(titles))
+	for i, t := range titles {
+		add := func(provider, id string) {
+			aliases = append(aliases, catalog.ProviderAlias{Key: int64(i), MediaType: t.MediaType, Provider: provider, ProviderID: id})
+		}
+		add(contentid.ProviderTMDB, strconv.Itoa(t.TMDBID))
+		if t.IMDbID != "" {
+			add(contentid.ProviderIMDB, t.IMDbID)
+		}
+		if t.TVDBID > 0 {
+			add(contentid.ProviderTVDB, strconv.Itoa(t.TVDBID))
+		}
 	}
-	matches, err := s.catalog.ResolveProviderAliases(ctx, aliases)
+	matches, err := s.resolveTitleAliases(ctx, aliases)
 	if err != nil || len(matches) == 0 {
 		return out, err
 	}
@@ -502,10 +538,10 @@ func (s *Titles) OnLibraryWatchlist(ctx context.Context, v Viewer, keys []TitleK
 	if err != nil {
 		return nil, fmt.Errorf("checking access to watchlisted library items: %w", err)
 	}
-	for i, k := range keys {
+	for i, t := range titles {
 		visible := visibleMatches(matches[int64(i)], accessible)
 		if len(visible) == 1 && onItems[visible[0]] {
-			out[k] = true
+			out[t.TitleKey] = true
 		}
 	}
 	return out, nil

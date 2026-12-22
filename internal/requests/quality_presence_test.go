@@ -42,7 +42,7 @@ func qualityTestService(store *fakeStore, presence *fakePresence, client *fakeTM
 }
 
 func TestSearchShowsA4KOnlyTitleRequestableUnderAStandardCeiling(t *testing.T) {
-	client := &fakeTMDBClient{page: &tmdb.MediaPage{Page: 1, TotalPages: 1, TotalResults: 1,
+	client := &fakeTMDBClient{externalIDs: &tmdb.ExternalIDs{IMDbID: "tt0133093"}, page: &tmdb.MediaPage{Page: 1, TotalPages: 1, TotalResults: 1,
 		Results: []tmdb.MediaResult{{ID: 603, MediaType: "movie", Title: "The Matrix", Year: 1999}}}}
 	service := qualityTestService(newFakeStore(), uhdOnlyMovie(), client)
 
@@ -65,6 +65,10 @@ func TestSearchShowsA4KOnlyTitleRequestableUnderAStandardCeiling(t *testing.T) {
 			}
 			if tc.available != (got.LibraryContentID != "") {
 				t.Fatalf("library content id = %q, want set=%v", got.LibraryContentID, tc.available)
+			}
+			// Without the content ID, its watchlist mark is found by these.
+			if got.IMDbID != "tt0133093" {
+				t.Fatalf("imdb id = %q, want the one TMDB has", got.IMDbID)
 			}
 			if got.Request.Requestable == tc.available {
 				t.Fatalf("requestable = %v, want %v", got.Request.Requestable, !tc.available)
