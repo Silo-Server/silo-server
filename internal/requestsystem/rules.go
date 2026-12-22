@@ -138,11 +138,14 @@ func (c *commit) update(ctx context.Context, index int, old *stored, write *plug
 
 	out := &effect{index: index, old: old, next: next}
 	added := slices.DeleteFunc(slices.Clone(next.Permissions), func(key string) bool { return slices.Contains(old.Permissions, key) })
-	if err := c.start(ctx, out, added); err != nil {
+	arrived, err := c.arrived(ctx, old, next)
+	if err != nil {
 		return nil, err
 	}
-	if err := c.arrived(ctx, next); err != nil {
-		return nil, err
+	if !arrived {
+		if err := c.start(ctx, out, added); err != nil {
+			return nil, err
+		}
 	}
 	unapproved := next.Approval == approvalPending || next.Approval == approvalDeclined
 	if unapproved && delivered(next.Phase) || next.Approval == approvalDeclined && next.Phase != phaseEnded {
@@ -161,23 +164,29 @@ func (c *commit) update(ctx context.Context, index int, old *stored, write *plug
 	return out, nil
 }
 
-// arrived lifts the approval from a request that is done because the title got
-// into the library another way: there is nothing left to approve. Silo looks
-// itself, and a request that is done never works again, so a plugin gets
-// nothing ordered by it. A request that uses another permission may want a
-// version the library does not have, which this cannot tell.
-func (c *commit) arrived(ctx context.Context, next *stored) error {
-	if next.Phase != phaseDone || next.Approval != approvalPending || len(next.Permissions) > 1 || c.store.inLibrary == nil {
-		return nil
+// arrived reports a request that is done, before it was approved or started,
+// because the title got into the library another way. There is nothing left to
+// approve, and whether the requester may still ask for it no longer matters.
+// Silo looks itself, and a request that is done never works again, so a plugin
+// gets nothing ordered by it. A request that uses another permission may want
+// a version the library does not have, which this cannot tell.
+func (c *commit) arrived(ctx context.Context, old, next *stored) (bool, error) {
+	waited := isOpen(old.Phase) && (!old.started || old.Approval == approvalPending)
+	if !waited || next.Phase != phaseDone || len(next.Permissions) > 1 || c.store.inLibrary == nil {
+		return false, nil
 	}
 	has, err := c.store.inLibrary(ctx, c.tx, next.GetTitle(), next.GetSeasons())
 	if err != nil {
-		return fmt.Errorf("looking for a requested title in the library: %w", err)
+		return false, fmt.Errorf("looking for a requested title in the library: %w", err)
 	}
-	if has {
+	if !has {
+		return false, nil
+	}
+	next.started = true
+	if next.Approval == approvalPending {
 		next.Approval, next.approved = approvalNotNeeded, []string{}
 	}
-	return nil
+	return true, nil
 }
 
 // decide applies what only a person can: approving, declining, and opening an

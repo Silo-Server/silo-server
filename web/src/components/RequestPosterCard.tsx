@@ -113,12 +113,7 @@ function DiscoverCard({
       dim={!requestable}
       badge={
         record ? (
-          <RequestPhaseBadge
-            phase={record.phase}
-            label={record.label}
-            overlay
-            className={BADGE_CLASS}
-          />
+          <RequestPhaseBadge record={record} overlay className={BADGE_CLASS} />
         ) : state ? (
           <RequestStatusBadge state={state} overlay className={BADGE_CLASS} />
         ) : !requestable ? (

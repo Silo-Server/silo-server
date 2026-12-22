@@ -22,6 +22,7 @@ import {
   type RequestFormValues,
   type RequestInputField,
 } from "@/lib/requestForm";
+import { actionText } from "@/lib/requestSystem";
 import { REQUEST_FIELD_ATTRIBUTE, RequestFormFields } from "./RequestFormFields";
 
 export interface RequestActionDialogProps {
@@ -217,7 +218,8 @@ export function RequestActionDialog({
     onSettled(outcome);
   }
 
-  const heading = form.title || action?.label;
+  const actionLabel = action ? actionText(t, action) : t("web.requests.request");
+  const heading = form.title || actionLabel;
   const title = target.type === "create" ? target.title : target.record.title;
   // Most plugins name the title in the heading already.
   const description = action?.confirm_text || (heading?.includes(title) ? undefined : title);
@@ -278,7 +280,7 @@ export function RequestActionDialog({
                 <Loader2 className="size-4 animate-spin" aria-hidden="true" />
               ) : null}
               <span dir="auto" className="wrap-anywhere">
-                {form.submit_label || action?.label || t("web.requests.request")}
+                {form.submit_label || actionLabel}
               </span>
             </Button>
           </DialogFooter>

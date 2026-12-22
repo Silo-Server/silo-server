@@ -7,7 +7,7 @@ import { v2ErrorText } from "@/api/v2/request";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { useUpdateAdminRequestSystem } from "@/hooks/queries/admin/requestSystem";
-import { useT } from "@/i18n";
+import { useT, type MessageKey } from "@/i18n";
 import { FieldGroup } from "./FieldGroup";
 import { SettingField, SettingFieldStatus } from "./SettingField";
 
@@ -38,10 +38,10 @@ export function RequestSystemGroup({ system }: { system: AdminRequestSystem }) {
     ref ? (optionOf(ref)?.name ?? ref.plugin_id) : builtInName;
   const current = active ? optionOf(active) : undefined;
 
-  function failure(cause: unknown): string {
+  function failure(cause: unknown, otherwise: MessageKey): string {
     return isRequestEditorConflict(cause)
       ? t("web.admin.settings.requests.system.conflict")
-      : v2ErrorText(cause, t("web.admin.settings.requests.system.saveFailed"));
+      : v2ErrorText(cause, t(otherwise));
   }
 
   async function switchTo(next: RequestSystemRef | null) {
@@ -59,7 +59,7 @@ export function RequestSystemGroup({ system }: { system: AdminRequestSystem }) {
       setAsked(undefined);
       toast.success(t("web.admin.settings.requests.system.saved"));
     } catch (cause) {
-      setError(failure(cause));
+      setError(failure(cause, "web.admin.settings.requests.system.saveFailed"));
     } finally {
       switching.current = false;
     }
@@ -73,7 +73,7 @@ export function RequestSystemGroup({ system }: { system: AdminRequestSystem }) {
       });
       toast.success(t("web.admin.settings.requests.system.shareEmailSaved"));
     } catch (cause) {
-      toast.error(failure(cause));
+      toast.error(failure(cause, "web.admin.settings.requests.system.shareEmailFailed"));
     }
   }
 

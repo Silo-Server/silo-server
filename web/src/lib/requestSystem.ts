@@ -1,4 +1,9 @@
-import type { RequestSystemRecord, RequestSystemTitle } from "@/api/requestSystem";
+import type {
+  RequestSystemAction,
+  RequestSystemRecord,
+  RequestSystemTitle,
+} from "@/api/requestSystem";
+import type { MessageKey } from "@/i18n";
 
 /** The phases with a look of their own; any other one is drawn neutrally. */
 export const REQUEST_PHASES = [
@@ -13,6 +18,42 @@ export type RequestPhase = (typeof REQUEST_PHASES)[number];
 
 export function knownPhase(phase: string): RequestPhase | undefined {
   return REQUEST_PHASES.find((known) => known === phase);
+}
+
+const PHASE_TEXT: Record<RequestPhase, MessageKey> = {
+  waiting: "web.requests.system.phase.waiting",
+  working: "web.requests.system.phase.working",
+  done: "web.requests.system.phase.done",
+  attention: "web.requests.system.phase.attention",
+  ended: "web.requests.system.phase.ended",
+  removed: "web.requests.system.phase.removed",
+};
+
+/** The word for a phase when the plugin has none of its own. */
+export function phaseText(
+  t: (key: MessageKey) => string,
+  { phase, approval }: Pick<RequestSystemRecord, "phase" | "approval">,
+): string {
+  if (phase === "waiting" && approval === "pending") return t("web.requests.system.phase.approval");
+  if (phase === "ended" && approval === "declined") return t("web.requests.status.declined");
+  const known = knownPhase(phase);
+  return known ? t(PHASE_TEXT[known]) : "";
+}
+
+const ACTION_TEXT: Partial<Record<string, MessageKey>> = {
+  approve: "web.requests.system.action.approve",
+  decline: "web.requests.system.action.decline",
+  cancel: "web.requests.cancel.action",
+  retry: "common.tryAgain",
+};
+
+/** What an action's button says: the plugin's words, or the usual ones for its kind. */
+export function actionText(
+  t: (key: MessageKey) => string,
+  { label, kind }: Pick<RequestSystemAction, "label" | "kind">,
+): string {
+  const usual = ACTION_TEXT[kind];
+  return label || (usual ? t(usual) : "");
 }
 
 const CLOSED_PHASES: readonly string[] = ["done", "ended", "removed"];

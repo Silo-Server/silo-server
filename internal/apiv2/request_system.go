@@ -101,7 +101,7 @@ type RequestSystemPart struct {
 type RequestSystemAction struct {
 	ID          string `json:"id" example:"approve"`
 	Kind        string `json:"kind" doc:"approve, decline, cancel, retry or other. Render an unknown kind as other"`
-	Label       string `json:"label"`
+	Label       string `json:"label" doc:"Empty: use the client's own word for the kind. Never empty for other"`
 	Style       string `json:"style,omitempty" doc:"primary or danger; ignore an unknown one"`
 	ConfirmText string `json:"confirm_text,omitempty" doc:"Ask this before sending"`
 	NeedsInput  bool   `json:"needs_input,omitempty" doc:"Ask for the form first, with preview"`
@@ -116,7 +116,7 @@ type RequestSystemRecord struct {
 	Year       int                   `json:"year,omitempty"`
 	Seasons    []int                 `json:"seasons,omitempty" doc:"Absent for a movie or a whole series"`
 	Phase      string                `json:"phase" doc:"waiting, working, done, attention, ended or removed. Render an unknown one neutrally. removed was delivered earlier and has left the library since"`
-	Label      string                `json:"label" doc:"The state in the request system's own words" example:"Waiting for approval"`
+	Label      string                `json:"label" doc:"The state in the request system's own words. Empty: use the client's own words for phase and approval" example:"Waiting for approval"`
 	Detail     string                `json:"detail,omitempty"`
 	Reason     string                `json:"reason,omitempty" doc:"Why it was declined or failed"`
 	Approval   string                `json:"approval,omitempty" doc:"not_needed, pending, granted or declined"`

@@ -108,6 +108,40 @@ describe("Requests while a plugin runs them", () => {
     expect(other.sent("GET /request-system/requests")).toEqual([]);
   });
 
+  it("has words of its own for what the plugin leaves unnamed", async () => {
+    const unnamed = (id: string, fields: Parameters<typeof record>[0]) =>
+      record({ id, title: id, label: "", mine: false, ...fields });
+    requestServer({
+      "GET /request-system/status": () => json(systemStatus({ approves: ["movie"], waiting: 1 })),
+      "GET /request-system/requests": () =>
+        recordsPage([
+          unnamed("Asked", {
+            phase: "waiting",
+            approval: "pending",
+            actions: [
+              { id: "ok", kind: "approve", label: "" },
+              { id: "no", kind: "decline", label: "" },
+            ],
+          }),
+          unnamed("Refused", { phase: "ended", approval: "declined" }),
+          unnamed("Fetched", { phase: "done", approval: "granted" }),
+          unnamed("Stuck", {
+            phase: "attention",
+            approval: "granted",
+            actions: [{ id: "again", kind: "retry", label: "" }],
+          }),
+        ]),
+    });
+    open("queue");
+    const rows = await screen.findAllByRole("listitem");
+    expect(within(rows[0]!).getByText("Waiting for approval")).toBeInTheDocument();
+    expect(within(rows[1]!).getByText("Declined")).toBeInTheDocument();
+    expect(within(rows[2]!).getByText("Available")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Approve: Asked" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Decline: Asked" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again: Stuck" })).toBeInTheDocument();
+  });
+
   it("keeps the queue open to an approver whose own requests are blocked", async () => {
     profile.requests_allowed = false;
     requestServer({

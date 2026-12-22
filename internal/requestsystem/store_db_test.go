@@ -3,6 +3,7 @@ package requestsystem_test
 import (
 	"context"
 	"errors"
+	"maps"
 	"net"
 	"reflect"
 	"slices"
@@ -271,6 +272,43 @@ func TestDueClaimsDB(t *testing.T) {
 	}
 }
 
+// A record that stops the plugin takes the others down with it once. After
+// that, those come one by one, and new ones first.
+func TestUnfinishedRecordsComeAloneDB(t *testing.T) {
+	w := newWorld(t)
+	who := w.person(basic())
+	add := func(id string, ago time.Duration) string {
+		record := about(request(waiting), movie(id))
+		record.DueAt = timestamppb.New(time.Now().Add(-ago))
+		return w.new(who, record).GetId()
+	}
+	bad, good := add("1", 3*time.Hour), add("2", 2*time.Hour)
+	claim := func() (ids []string) {
+		t.Helper()
+		claimed, err := w.store.ClaimDue(t.Context(), w.owner, 10, lease)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, record := range claimed {
+			ids = append(ids, record.ID)
+		}
+		slices.Sort(ids)
+		return ids
+	}
+	both := []string{bad, good}
+	slices.Sort(both)
+	if got := claim(); !slices.Equal(got, both) {
+		t.Fatalf("claimed %v, want both", got)
+	}
+	w.exec(`UPDATE request_system_records SET claimed_until = now() WHERE id = ANY($1)`, both)
+	fresh := add("3", time.Hour)
+	for _, want := range [][]string{{fresh}, {bad}, {good}, nil} {
+		if got := claim(); !slices.Equal(got, want) {
+			t.Fatalf("claimed %v, want %v", got, want)
+		}
+	}
+}
+
 func TestDeletedPeopleTakeTheirRecordsDB(t *testing.T) {
 	w := newWorld(t)
 	parent := w.person(basic())
@@ -418,6 +456,19 @@ func TestListsAndTitlesDB(t *testing.T) {
 	kid := add(child, about(request(waiting), movie("3")))
 	stranger := add(other, request(waiting))
 	canceled = w.must("", updating(with(canceled, ended)))
+
+	late := w.must("", updating(with(w.new(other, request(waiting)), ended)))
+	found, err := w.store.FindRecords(t.Context(), w.owner, &pluginv1.FindRequestRecordsRequest{By: &pluginv1.FindRequestRecordsRequest_Title{Title: movie("1")}})
+	if want := []string{stranger.GetId(), late.GetId(), canceled.GetId()}; err != nil || !slices.Equal(ids(found), want) {
+		t.Fatalf("found %v, %v; want %v, what ended last", ids(found), err, want)
+	}
+	w.must(w.act(other, cancel, late), deleting(late))
+
+	// The plugin does not matter, and neither does what became of a request.
+	keys := []string{"movie:tmdb:1", "movie:tmdb:2", "movie:tmdb:3"}
+	if asked, err := w.store.AskedFor(t.Context(), parent, keys); err != nil || !maps.Equal(asked, map[string]bool{keys[0]: true, keys[1]: true}) {
+		t.Fatalf("the parent asked for %v, %v", asked, err)
+	}
 
 	list := func(filter requestsystem.ListFilter) []string {
 		t.Helper()

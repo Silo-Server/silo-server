@@ -182,7 +182,7 @@ function RecordRow({
                 {record.title}
               </span>
             )}
-            <RequestPhaseBadge phase={record.phase} label={record.label} />
+            <RequestPhaseBadge record={record} />
           </div>
           <p className="text-muted-foreground text-xs">{details.join(" · ")}</p>
           {showRequester && record.requester ? (

@@ -38,6 +38,40 @@ func TestCheckTitleRequestNamesTheTitle(t *testing.T) {
 	}
 }
 
+func TestWithinRatingLimits(t *testing.T) {
+	titles := []WatchlistKey{{MediaTypeMovie, 1}, {MediaTypeMovie, 2}, {MediaTypeMovie, 3}}
+	for name, tc := range map[string]struct {
+		limit string
+		fails error
+		want  int
+	}{
+		"no limit":            {fails: errors.New("not to be asked"), want: 3},
+		"PG":                  {limit: "PG", want: 1}, // R and no rating are not within it
+		"TMDB does not reply": {limit: "PG", fails: errors.New("down")},
+	} {
+		service := NewService(newFakeStore(), &certTMDBClient{certs: map[int]string{1: "G", 2: "R"}, certErr: tc.fails}, &fakePresence{})
+		service.SetEntitlementResolver(ratedCeiling{rating: tc.limit})
+		got, err := service.WithinRatingLimits(context.Background(), Viewer{UserID: 7, ProfileID: "kid"}, titles)
+		if err != nil || len(got) != tc.want || tc.want > 0 && !got[titles[0]] {
+			t.Errorf("%s: %v, %v; want %d", name, got, err, tc.want)
+		}
+	}
+}
+
+// A title counts as requested under an ID TMDB has replaced since, and
+// whatever became of the request.
+func TestRequestedBefore(t *testing.T) {
+	store := newFakeStore()
+	viewer := Viewer{UserID: 7, ProfileID: "main"}
+	store.requests["1"] = &Request{ID: "1", MediaType: MediaTypeMovie, TMDBID: 80, RequestedByUserID: 7, RequestedByProfileID: "main", Outcome: OutcomeDeclined}
+	service := NewService(store, &certTMDBClient{}, &fakePresence{})
+	titles := []WatchlistTitle{{MediaType: MediaTypeMovie, TMDBID: 8, FormerTMDBIDs: []int{80}}, {MediaType: MediaTypeMovie, TMDBID: 9}, {MediaType: MediaTypeSeries, TMDBID: 80}}
+	got, err := service.RequestedBefore(context.Background(), viewer, titles)
+	if want := map[WatchlistKey]bool{{MediaTypeMovie, 8}: true}; err != nil || !maps.Equal(got, want) {
+		t.Fatalf("requested before: %v, %v; want %v", got, err, want)
+	}
+}
+
 func TestCheckTitleRequestRefuses(t *testing.T) {
 	viewer := Viewer{UserID: 7, ProfileID: "main"}
 	for name, tc := range map[string]struct {

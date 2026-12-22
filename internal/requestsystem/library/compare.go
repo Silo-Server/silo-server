@@ -70,16 +70,25 @@ type knowledge struct {
 	missed   map[copyOf]time.Time // reported and not there
 }
 
+// inDisabledLibrary is the time in missed of a copy that is on record in a
+// disabled library. Its Grace starts when it is not there either.
+var inDisabledLibrary = time.Unix(0, 0)
+
 // compare brings the plugin's knowledge up to date with what is there now and
 // reports whether it has to be told. hidden are copies in disabled libraries.
 // since is when the unbroken series of comparisons began: a copy counts as
 // missed only from then on, so neither a server that was off nor a restored
 // backup turns an old timestamp into a deletion.
 //
-// A copy that arrives is told at once. One that is missed is told once it has
-// been gone for Grace, and never if it comes back or a replacement for it
-// arrives, whichever of the two the scanner saw first. On the first
-// comparison nobody saw anything arrive, so nothing counts as a replacement.
+// A copy that arrives is told at once. One that is missed may come back, or a
+// replacement for it arrive, whichever of the two the scanner saw first; after
+// Grace it is lost. On the first comparison nobody saw anything arrive, so
+// nothing counts as a replacement.
+//
+// A plugin that looks meanwhile reads that the title is settling and leaves
+// its delivered requests alone. So nothing is told as lost while another copy
+// of the title may still come back, and the plugin hears of it whenever a
+// title has settled, even if nothing was lost.
 func (k knowledge) compare(first bool, now, since time.Time, present, hidden copies) (knowledge, bool) {
 	next := knowledge{reported: maps.Clone(k.reported), arrived: map[copyOf]time.Time{}, missed: map[copyOf]time.Time{}}
 	tell := false
@@ -97,8 +106,13 @@ func (k knowledge) compare(first bool, now, since time.Time, present, hidden cop
 			tell = true
 		}
 	}
+	settled := true
 	for old := range k.reported {
-		if present[old] || hidden[old] {
+		if present[old] {
+			continue
+		}
+		if hidden[old] {
+			next.missed[old], settled = inDisabledLibrary, false
 			continue
 		}
 		if replaced(old, present, next.arrived) {
@@ -106,20 +120,25 @@ func (k knowledge) compare(first bool, now, since time.Time, present, hidden cop
 			continue
 		}
 		at, known := k.missed[old]
-		if !known {
+		if !known || at.Equal(inDisabledLibrary) {
 			at = now
 		}
 		if at.Before(since) {
 			at = since
 		}
-		if now.Sub(at) >= Grace {
-			delete(next.reported, old)
-			tell = true
-			continue
-		}
 		next.missed[old] = at
+		if now.Sub(at) < Grace {
+			settled = false
+		}
 	}
-	return next, tell
+	if !settled {
+		return next, tell
+	}
+	for lost := range next.missed {
+		delete(next.reported, lost)
+	}
+	clear(next.missed)
+	return next, tell || len(k.missed) > 0
 }
 
 func replaced(old copyOf, present copies, arrived map[copyOf]time.Time) bool {

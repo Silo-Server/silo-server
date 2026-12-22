@@ -72,7 +72,7 @@ it("only offers a profile stricter levels, and saves them with the profile", asy
   const server = open();
   fireEvent.keyDown(await screen.findByRole("combobox", { name: "Access" }), { key: "ArrowDown" });
   expect((await screen.findAllByRole("option")).map((one) => one.textContent)).toEqual([
-    "Same as the account",
+    "Same as your account",
     "Needs approval",
     "Off",
   ]);

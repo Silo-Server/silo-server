@@ -298,11 +298,7 @@ function DialogRow({
         </div>
       </div>
       {record ? (
-        <RequestPhaseBadge
-          phase={record.phase}
-          label={record.label}
-          className="max-w-[45%] shrink-0"
-        />
+        <RequestPhaseBadge record={record} className="max-w-[45%] shrink-0" />
       ) : state ? (
         <RequestStatusBadge state={state} className="shrink-0" />
       ) : reasonLabel ? (

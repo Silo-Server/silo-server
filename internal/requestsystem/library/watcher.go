@@ -202,7 +202,7 @@ func (w *Watcher) compare(ctx context.Context, owner requestsystem.Owner, titles
 	for i, t := range titles {
 		next, news := t.knowledge.compare(t.revision == 0, now, since, present[i].copies, hidden[i])
 		items := present[i].items
-		if len(items) == 0 || len(hidden[i]) > 0 || len(next.missed) > 0 {
+		if len(items) == 0 || len(next.missed) > 0 {
 			// Where to go on looking while a library is disabled.
 			items = slices.Compact(slices.Sorted(slices.Values(slices.Concat(items, t.items))))
 		}

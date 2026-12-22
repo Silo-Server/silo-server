@@ -19,6 +19,7 @@ import {
   submittedValues,
   type RequestFormValues,
 } from "@/lib/requestForm";
+import { actionText } from "@/lib/requestSystem";
 
 type CreateTarget = Extract<RequestActionTarget, { type: "create" }>;
 type RecordTarget = Extract<RequestActionTarget, { type: "record" }>;
@@ -225,9 +226,9 @@ export function useRequestAction(): RequestActionControls {
         <ConfirmDialog
           open={questionOpen}
           onOpenChange={setQuestionOpen}
-          title={question.action.label}
+          title={actionText(t, question.action)}
           description={question.action.confirm_text}
-          confirmLabel={question.action.label}
+          confirmLabel={actionText(t, question.action)}
           variant={question.action.style === "danger" ? "destructive" : "default"}
           onConfirm={() => {
             const from = opener.current;

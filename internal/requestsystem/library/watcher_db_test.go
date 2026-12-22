@@ -10,6 +10,7 @@ import (
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/requestsystem"
 	"github.com/Silo-Server/silo-server/internal/scanner"
 )
 
@@ -46,13 +47,27 @@ var lossCases = map[string]func(w *world, title *pluginv1.RequestTitle, library 
 		w.pass(2 * Grace)
 		w.quiet("the replaced file")
 	},
-	"replaced by its like": func(w *world, _ *pluginv1.RequestTitle, library int, item string, hd int) {
+	"replaced by its like": func(w *world, title *pluginv1.RequestTitle, library int, item string, hd int) {
 		w.gone(hd)
 		w.quiet("just deleted")
 		w.file(library, item, "1080p", "en")
-		w.quiet("the replacement")
+		w.news("it settled", title)
 		w.pass(2 * Grace)
 		w.quiet("the replaced file")
+	},
+	"while another library is disabled": func(w *world, title *pluginv1.RequestTitle, _ int, item string, hd int) {
+		other := w.library("movies")
+		w.exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, item, other)
+		w.file(other, item, "2160p", "en")
+		w.news("the 4K copy", title)
+		w.enable(other, false)
+		w.gone(hd)
+		w.quiet("just deleted")
+		w.pass(2 * Grace)
+		w.quiet("the 4K copy is still on record")
+		w.enable(other, true)
+		w.news("after the grace", title)
+		w.quiet("told once")
 	},
 	"only the 4K copy": func(w *world, title *pluginv1.RequestTitle, library int, item string, _ int) {
 		uhd := w.file(library, item, "2160p", "en")
@@ -80,7 +95,7 @@ var lossCases = map[string]func(w *world, title *pluginv1.RequestTitle, library 
 		w.quiet("still disabled")
 		w.quiet("still disabled")
 		w.enable(library, true)
-		w.quiet("enabled again")
+		w.news("enabled again", title)
 		w.enable(library, false)
 		w.quiet("disabled again")
 		w.exec(`DELETE FROM media_folders WHERE id = $1`, library)
@@ -130,6 +145,32 @@ func TestSweepTellsLossesAfterGraceDB(t *testing.T) {
 		w.pass(Grace)
 		w.news("after the grace", title)
 	})
+}
+
+// A loss is not told while another file of the title is being replaced: the
+// plugin would read a title that is settling and wait.
+func TestSweepTellsALossOnceTheTitleSettledDB(t *testing.T) {
+	w := newWorld(t)
+	title := newTitle(mediaSeries)
+	library := w.library("series")
+	series := w.item(library, title)
+	first, fifth := w.episode(library, series, 1, 1, -100, "1080p"), w.episode(library, series, 5, 1, -10, "1080p")
+	w.request(title, "done")
+	w.news("the first sweep", title)
+	w.gone(first...)
+	w.quiet("season 1 is gone for good")
+	w.pass(soon)
+	w.gone(fifth...)
+	w.quiet("season 5 is being replaced")
+	w.pass(soon)
+	w.quiet("season 5 is still being replaced")
+	w.back(fifth...)
+	w.news("season 5 is back", title)
+	facts := w.ask(requestsystem.Person{}, title).GetTitles()[0]
+	if facts.GetSettling() || len(facts.GetSeasons()) != 2 || len(facts.GetSeasons()[0].GetEpisodes()[0].GetFiles()) != 0 {
+		t.Fatalf("the plugin was told and reads %v", facts)
+	}
+	w.quiet("told once")
 }
 
 // Titles nobody waits for are not followed, and a request that was delivered

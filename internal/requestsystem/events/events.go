@@ -155,18 +155,23 @@ func (o *Outbox) KeepOnly(ctx context.Context, active *requestsystem.Owner) erro
 // how many it acknowledged. One server delivers for a plugin at a time; a call
 // that finds another at it does nothing. timeout bounds one call to the
 // plugin. After an error the plugin is left alone for a while, longer each
-// time.
+// time, and then gets the events one by one: one it cannot take is put off
+// and holds up no other.
 func (o *Outbox) Deliver(ctx context.Context, owner requestsystem.Owner, open Open, timeout time.Duration) (int, error) {
 	// The turn outlives the call: a plugin that ran out of time may still be
 	// at work on the events.
 	turn := timeout + timeout/4
-	claim, err := o.claim(ctx, owner, turn)
+	claim, failures, err := o.claim(ctx, owner, turn)
 	if err != nil || claim == "" {
 		return 0, err
 	}
+	batch := contract.MaxEvents
+	if failures > 0 {
+		batch = 1
+	}
 	// A server on its way out still gives the turn back.
 	settle := context.WithoutCancel(ctx)
-	delivered, callErr := o.deliver(ctx, owner, open, timeout, claim, turn)
+	delivered, callErr := o.deliver(ctx, owner, open, timeout, claim, turn, batch)
 	if ctx.Err() != nil {
 		callErr = nil // it is this server that stopped, not the plugin
 	}
@@ -181,28 +186,30 @@ func (o *Outbox) Deliver(ctx context.Context, owner requestsystem.Owner, open Op
 	return delivered, callErr
 }
 
-// claim takes the turn to deliver, or returns "" when nothing is due, the
-// plugin is being left alone, or another server has the turn.
-func (o *Outbox) claim(ctx context.Context, owner requestsystem.Owner, turn time.Duration) (string, error) {
-	claim := uuid.NewString()
-	tag, err := o.pool.Exec(ctx, `
+// claim takes the turn to deliver and says how often in a row the plugin
+// failed. It returns "" when nothing is due, the plugin is being left alone,
+// or another server has the turn.
+func (o *Outbox) claim(ctx context.Context, owner requestsystem.Owner, turn time.Duration) (string, int, error) {
+	claim, failures := uuid.NewString(), 0
+	err := o.pool.QueryRow(ctx, `
 		INSERT INTO request_system_turns AS t (plugin_id, capability_id, deliver_claim, deliver_until)
 		SELECT $1, $2, $3, now() + make_interval(secs => $4)
 		WHERE EXISTS (SELECT 1 FROM request_system_events WHERE plugin_id = $1 AND capability_id = $2 AND retry_at <= now())
 		ON CONFLICT (plugin_id, capability_id) DO UPDATE
 		SET deliver_claim = EXCLUDED.deliver_claim, deliver_until = EXCLUDED.deliver_until
-		WHERE (t.deliver_until IS NULL OR t.deliver_until <= now()) AND (t.retry_at IS NULL OR t.retry_at <= now())`,
-		owner.PluginID, owner.CapabilityID, claim, turn.Seconds())
+		WHERE (t.deliver_until IS NULL OR t.deliver_until <= now()) AND (t.retry_at IS NULL OR t.retry_at <= now())
+		RETURNING failures`,
+		owner.PluginID, owner.CapabilityID, claim, turn.Seconds()).Scan(&failures)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", 0, nil
+	}
 	if err != nil {
-		return "", fmt.Errorf("claiming event delivery: %w", err)
+		return "", 0, fmt.Errorf("claiming event delivery: %w", err)
 	}
-	if tag.RowsAffected() == 0 {
-		return "", nil
-	}
-	return claim, nil
+	return claim, failures, nil
 }
 
-func (o *Outbox) deliver(ctx context.Context, owner requestsystem.Owner, open Open, timeout time.Duration, claim string, turn time.Duration) (int, error) {
+func (o *Outbox) deliver(ctx context.Context, owner requestsystem.Owner, open Open, timeout time.Duration, claim string, turn time.Duration, batch int) (int, error) {
 	plugin, err := open(ctx)
 	if err != nil {
 		return 0, fmt.Errorf("starting the request plugin: %w", err)
@@ -210,7 +217,7 @@ func (o *Outbox) deliver(ctx context.Context, owner requestsystem.Owner, open Op
 	delivered := 0
 	// Each round removes or puts off every event it reads.
 	for {
-		events, err := o.due(ctx, owner)
+		events, err := o.due(ctx, owner, batch)
 		if err != nil || len(events) == 0 {
 			return delivered, err
 		}
@@ -218,7 +225,12 @@ func (o *Outbox) deliver(ctx context.Context, owner requestsystem.Owner, open Op
 		response, err := plugin.Handle(callCtx, events)
 		cancel()
 		if err != nil {
-			return delivered, fmt.Errorf("handing events to the request plugin: %w", err)
+			err = fmt.Errorf("handing events to the request plugin: %w", err)
+			if batch == 1 && ctx.Err() == nil {
+				_, putOff := o.settle(ctx, events, nil)
+				err = errors.Join(err, putOff)
+			}
+			return delivered, err
 		}
 		n, err := o.settle(ctx, events, response.GetHandledIds())
 		if err != nil {
@@ -238,13 +250,13 @@ func (o *Outbox) deliver(ctx context.Context, owner requestsystem.Owner, open Op
 	}
 }
 
-func (o *Outbox) due(ctx context.Context, owner requestsystem.Owner) ([]*pluginv1.RequestEvent, error) {
+func (o *Outbox) due(ctx context.Context, owner requestsystem.Owner, limit int) ([]*pluginv1.RequestEvent, error) {
 	rows, err := o.pool.Query(ctx, `
 		SELECT id, kind, COALESCE(user_id::text, ''), COALESCE(profile_id, ''), COALESCE(title, '{}')
 		FROM request_system_events
 		WHERE plugin_id = $1 AND capability_id = $2 AND retry_at <= now()
 		ORDER BY created_at, id
-		LIMIT $3`, owner.PluginID, owner.CapabilityID, contract.MaxEvents)
+		LIMIT $3`, owner.PluginID, owner.CapabilityID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("reading request events: %w", err)
 	}

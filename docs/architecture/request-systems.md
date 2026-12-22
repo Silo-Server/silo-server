@@ -1,182 +1,124 @@
 # Request systems
 
-A plugin can run media requests: what can be asked for, what each request says,
-and how it is carried out. Silo decides who may do what, stores the records the
-plugin writes, and draws them in every client. The plugin contract is
-`request_system.v1`, described in the SDK's `docs/request-system.md`.
+A plugin can run media requests end to end: deciding what users can ask for, describing each request's status, and carrying out orders. Silo enforces who can do what, stores the plugin's records, and renders them across clients. The plugin contract is `request_system.v1`, documented in `docs/request-system.md` in `silo-plugin-sdk`.
 
-One request system is active on a server. Until an administrator chooses a
-plugin, that is the built-in one ([media requests](media-requests.md)), so an
-upgrade changes nothing.
+One request system is active on a server at a time. The built-in system ([media requests](media-requests.md)) remains active by default until an administrator selects a plugin, so upgrading changes nothing.
 
 ## Who decides what
 
 | Silo | The active plugin |
 | --- | --- |
-| Who is asking: account, profile, groups | What can be asked for, and with which choices |
-| Permissions, limits, who needs approval, who may approve | When and where to order |
-| Blocked profiles and rating limits | What each request says: phase, label, progress |
-| Storing, backing up and listing requests | When a request is done, stuck or over |
-| What is in the library | What to tell people, and when |
+| Identity: account, profile, and access groups | What can be requested and which options appear |
+| Permissions, limits, approval requirements, and approvers | When and where to place orders |
+| Blocked profiles and content-rating limits | Request display: phase, label, and progress |
+| Record storage, backups, and listings | When a request finishes, needs attention, or ends |
+| Library contents | What to notify users about, and when |
 
-A plugin can be stricter than Silo and never looser. It is trusted code
-([plugin trust](plugin-trust.md)), so these checks guard against mistakes, not
-malice.
+A plugin can apply stricter rules than Silo, never looser ones. Because plugins run as trusted code ([plugin trust](plugin-trust.md)), these host checks guard against bugs rather than hostile plugins.
 
-## Parts
+## Packages
 
-| Package | Does |
+| Package | Responsibility |
 | --- | --- |
-| `internal/requestsystem` | Records, commits, actions, due work |
-| `internal/requestsystem/permissions` | Who holds which permission |
-| `internal/requestsystem/portal` | Checks a person before the plugin is called, answers reads, keeps which system is active, hands the plugin its work |
-| `internal/requestsystem/library` | Library facts, and noticing what changed |
-| `internal/requestsystem/events` | The outbox for what changed |
-| `internal/requestsystem/notices` | Notifications a plugin asks for |
-| `internal/requestsystem/bridge` | The `/requests` operations while a plugin is active |
-| `internal/requestsystem/assembly` | Puts the parts together at startup |
+| `internal/requestsystem` | Records, atomic commits, actions, and due work |
+| `internal/requestsystem/permissions` | Permission catalog and effective grant resolution |
+| `internal/requestsystem/portal` | Pre-call access checks, read APIs, active system state, and background runner |
+| `internal/requestsystem/library` | Library facts and change detection |
+| `internal/requestsystem/events` | Durable outbox for plugin events |
+| `internal/requestsystem/notices` | Notification dispatch for plugin records |
+| `internal/requestsystem/bridge` | Legacy `/requests` compatibility while a plugin is active |
+| `internal/requestsystem/assembly` | Startup wiring across plugin host, notifications, and API |
 
-## An action
+## How an action runs
 
-Sending an action again with the same `submission_id` gives its first result,
-for a day, before anything else is checked. Otherwise:
+After confirming the active plugin is ready, Silo checks whether the client's `submission_id` already has a saved result (retained for 24 hours) and returns it before running permission checks or calling the plugin. Otherwise:
 
-1. The portal checks that requests are on, that the account and profile may use
-   them, that the title is within the profile's rating limit, and that the
-   built-in system has no open request for it. It names the title itself; a
-   client sends only a TMDB ID.
-2. It resolves the person's permissions. An action or a choice whose permission
-   they lack is refused or left out of the form. Submitted values are held
-   against the form the plugin shows that person.
-3. It records the action with a random token and calls the plugin. Only the
-   token says who is acting. It ends with the call, and Silo keeps its hash.
-4. The plugin commits its records with the token. In one transaction Silo
-   counts limits, checks permissions and approval again, and holds the unique
-   keys of open requests.
-5. The result is kept by the client's `submission_id`. The call runs to its end
-   when the client goes away.
+1. For a new request, the portal verifies that requests are enabled, the account and profile have access, the title fits the profile's rating limit, and the built-in system has no open request for that title. Clients send only a TMDB ID; the portal resolves the title metadata itself. For actions on an existing record, it verifies the user can view the record and take that offered action, checking the rating limit again if the requester retries or triggers an `OTHER` action.
+2. The portal resolves the user's effective permissions, removes disallowed actions and form options, and validates submitted form values against the form shown to that user.
+3. Silo records the action with a random one-time token (storing only its SHA-256 hash) and invokes the plugin. Only that token identifies the actor, and it expires when the call ends.
+4. The plugin commits records using the token. Inside one database transaction, Silo checks permissions, counts limits, enforces approval rules, and claims unique keys for open records.
+5. Silo stores the result under the client's `submission_id`. Once started, the call runs to completion even if the client disconnects.
 
-A record that uses a permission needing approval starts as pending. Only an
-approve action by someone who may approve, on the version they were looking at,
-lets it start. The database refuses an unapproved record that is working, done
-or removed, whoever writes it.
+Any record using a permission that requires approval starts as pending. Only an `APPROVE` action from an eligible approver, against the record's latest decisive revision, can grant approval. A database check constraint also rejects any record in `working`, `done`, or `removed` while approval is pending or declined, regardless of which code writes it.
+
+A waiting request can also finish without approval. If the title reached the library another way, the plugin may mark a record that uses only `request` as done; Silo confirms the title is there and lifts the approval requirement, because nothing is left to order. A record that uses another permission still needs its approval, since Silo cannot tell whether the version in the library is the one requested.
 
 ## Permissions
 
-A plugin declares its permissions in `Describe`: a key, a name and the media
-types each one covers. Silo stores who has them and enforces them in every
-commit. A plugin can suggest levels and never grants one.
+Plugins declare their permissions in `Describe`, specifying a key, name, and covered media types. Silo stores assignments and enforces them on every commit. A plugin can suggest default levels, but declaring a permission never grants it.
 
-An administrator sets a level (off, needs approval, allowed) and optionally a
-limit over a number of days, separately for movies and series. The access
-group overrides the server, and the account overrides its group. Settings that
-inherit defer to the next one up. A permission nobody set is off.
+Administrators assign a level (off, needs approval, or allowed) and an optional count limit over a day window, separately for movies and series. Settings layer from server to access group to account, with `inherit` deferring upward. Unset permissions default to off.
 
-A household's main profile can narrow the permissions of its own profiles, with
-the same authority it needs to block one from requests. That never widens
-anything: the stricter level holds, and a profile's limit counts beside the
-account's.
+A household's main profile can narrow permissions for other profiles in the household under the same authority used to block a profile from requests. Narrowing never widens access: the stricter level wins, and a profile limit is enforced alongside the account limit.
 
-To let someone request 1080p only, leave `request.4k` off for them. A record
-that uses it is then refused, whichever action or form it came from.
+To restrict a user to 1080p requests, leave `request.4k` off for them. Silo then refuses any record naming `request.4k`, regardless of which form or action produced it.
 
-Some keys belong to Silo:
+Three keys are owned by Silo:
 
-| Key | Who has it |
+| Key | Behavior |
 | --- | --- |
-| `request` | Whoever may request: the [request settings and limits](media-requests.md#who-can-request) decide, for a plugin as for the built-in system. Automatic approval means allowed, otherwise each request needs approval. Its limit counts movies and series together. |
-| `request.approve` | Always exists, off or allowed. |
-| `request.4k` | Exists while the plugin declares it, with Silo's wording. Its settings belong to no plugin, so they stay when another plugin takes over. |
+| `request` | Controlled by the existing [request settings and limits](media-requests.md#who-can-request), shared with the built-in system. Auto-approval maps to allowed; otherwise requests need approval. Its limit counts movies and series together. |
+| `request.approve` | Always available, set to off or allowed. |
+| `request.4k` | Available whenever the active plugin declares it, using Silo's own label and description. Settings are stored without a plugin ID so they persist across plugin switches. |
 
-`request.approve` reaches an account's main profile only, or any profile of the
-household could approve its own requests. A second adult who shares an account
-therefore can't approve; they need an account of their own.
+`request.approve` applies only to an account's main profile so secondary household profiles cannot approve their own requests. A second adult who needs approval rights must use their own account.
 
-A server administrator, through the main profile, may approve and has every
-declared permission, unless a setting on that account says otherwise. Approving
-can't be taken from them. No account limit caps an administrator.
+Through their main profile, a server administrator can always approve requests and holds every declared permission unless explicitly restricted on that account. Approval rights cannot be removed from an administrator, and no account limit caps them.
 
-An account or profile blocked from requests holds nothing, and neither does
-anyone while requests are off. An administrator can still approve in both
-cases. A disabled account never can.
+Accounts or profiles blocked from requests hold no permissions, and nobody holds request permissions while requests are turned off globally. Administrators can still approve in both cases; disabled accounts never can.
 
-Permissions are read again in each commit, so a change also reaches requests
-that are waiting. Approving a request fails when its requester has lost a
-permission it uses. One that was allowed goes back to pending when a permission
-it uses now needs approval.
+Silo re-evaluates permissions on every commit, so policy changes affect waiting records too. Approving a request fails if the requester has since lost a required permission, and an allowed record moves back to pending if a permission it uses now requires approval.
 
-### When the plugin changes
+### When a plugin changes
 
-- A new permission is off. At first setup an administrator can accept the
-  plugin's suggestions as server settings, once. Later suggestions are shown
-  and never applied.
-- A permission or media type the plugin stops declaring can't be used. Its
-  settings stay and apply again when it comes back.
-- A renamed permission keeps its settings, which go by key.
-- Settings name the plugin, never the installation, so they survive an
-  uninstall.
+- Permissions added later start off. At initial setup, an administrator can apply the plugin's suggested levels to server settings once; later suggestions are displayed without being applied.
+- If a plugin stops declaring a permission or media type, it becomes unusable, while its stored settings stay intact in case it returns.
+- Renaming a permission preserves its settings because storage is keyed by permission key.
+- Settings are keyed by plugin ID rather than installation ID, so they survive uninstall and reinstall.
 
 ## Reads never wait for the plugin
 
-Badges and lists come from the stored records. With the plugin down, everything
-stays readable and new requests fail with an answer that says so.
+Title badges and request lists are served from stored records. If the plugin goes down, existing requests remain readable and new actions return an error saying the request system is unavailable.
 
-## Several servers
+A plugin can leave the label empty for a standard phase or a known action. Clients then show their own translated text, so common states appear in the viewer's language.
 
-Each server runs its own copy of the plugin. An administrator's settings are
-saved once, and every server hands them to its copy when they change. The
-plugin says in `Describe` whether it is set up, so a copy is described again
-after it has them.
+## Multiple servers
+
+Each Silo server runs its own copy of the plugin. Administrator settings are stored once in the database, and every server pushes updated settings to its local plugin copy when they change. Because `Describe` reports readiness, Silo re-describes the plugin after delivering new settings.
 
 ## Outside orders
 
-A plugin orders outside `Act`, when Silo hands a due record back. It saves its
-intent first and looks the order up before sending it again, so a crash on
-either side neither loses nor repeats it. A due record is claimed by one server
-at a time, and a dead server's claim runs out.
+Plugins place external orders outside `Act`, when Silo delivers a due record through `Handle`. The plugin commits its intent first and checks the external service before retrying, preventing lost or duplicate orders after a crash on either side. One server claims each due record at a time under a lease that expires if the server stops. A record that was claimed but never finished is handed out again alone, after the others, so a record that crashes the plugin does not hold up the rest.
+
+Events for the plugin (library changes, removed people, and watchlist removals) wait in an outbox until the plugin confirms them. After a failed call, Silo waits longer each time and then sends events one at a time, putting off any event the plugin cannot take.
 
 ## Deletions
 
-Every minute one server compares the requested titles with the library. An
-addition is told at once. A title, season or file has to be gone for an hour,
-because upgrades delete the old file before the new one arrives. An
-unreachable library is not a deletion.
+Once a minute, a single server sweeps requested titles against the library. Additions are queued for the plugin immediately. Missing titles, seasons, or files must stay absent for an hour before reporting a removal, avoiding false removals during upgrades that delete the old file before importing the new one. An unreachable library or disabled folder does not count as a deletion. While a copy is missing but not yet reported, library facts mark the title as settling, and the plugin leaves its delivered requests alone. Silo notifies the plugin once the title has settled, whether or not anything was lost.
 
-A delivered request whose title is deleted becomes `removed`. It stops blocking
-a new request, and nothing is asked for again without a person: a watchlist does
-not ask for a title its profile asked for before.
+When a delivered title is removed from the library, the plugin moves the record to `removed`. That releases its unique keys so users can request it again. Watchlist sync skips any title a profile has requested before, so deleted titles are never re-requested automatically.
 
-## Uninstall, reinstall and backup
+## Uninstall, reinstall, and backup
 
-Records name the plugin and capability, never the installation. They survive an
-uninstall, a reinstall finds them, and backups carry them. Private plugin data
-is encrypted with the server key. Restoring onto another key leaves it
-unreadable, and the plugin is told so rather than given an empty record: it
-could otherwise order everything again.
+Records are keyed by plugin ID and capability ID rather than installation ID, so uninstalling keeps them, reinstalling reconnects to them, and full backups include them. Private plugin `data` is encrypted with the server key. Restoring onto a server with a different key makes `data` unreadable; Silo returns an error rather than handing the plugin an empty blob, preventing duplicate re-orders.
 
 ## Older clients
 
-Clients that only know the `/requests` operations keep working. While a plugin
-is active, the bridge sends their requests to it with the plugin's default
-choices, and shows its records in the states they know:
+Clients that use only the `/requests` endpoints continue to work while a plugin is active. The bridge submits their requests using the plugin's defaults and maps plugin records onto the legacy states:
 
-| Record | Older clients see |
+| Record | State shown to older clients |
 | --- | --- |
 | Waiting, approval pending | Pending |
 | Waiting otherwise | Approved |
 | Working or attention | Processing |
 | Done | Available once the title is in the library |
 | Ended | Declined or canceled |
-| Removed | Nothing, and the title can be asked for again |
+| Removed | Hidden; the title can be requested again |
 
-Requests the built-in system has open stay with it until they finish, and a
-second one for the same title is refused. Clients that know request systems read
-that from `built_in_open`, and list the built-in system's requests with
-`GET /requests/mine?system=built_in`. Followers and admin queue operations
-remain those of the built-in system.
+Open requests in the built-in system remain there until they finish, and duplicate requests for those titles are refused. Clients that support request systems check `built_in_open` and read legacy requests through `GET /requests/mine?system=built_in`. Followers and admin queue operations remain tied to the built-in system.
 
 ## Not covered
 
-- Moving requests, settings and servers of the built-in system into a plugin.
-- Followers, and requests on behalf of someone else.
-- Media other than movies and series.
+- Migrating existing requests, settings, and servers from the built-in system into a plugin.
+- Following another user's request, or requesting on someone else's behalf.
+- Media types other than movies and series.

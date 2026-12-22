@@ -65548,6 +65548,7 @@
             "type": "string"
           },
           "label": {
+            "description": "Empty: use the client's own word for the kind. Never empty for other",
             "type": "string"
           },
           "needs_input": {
@@ -65856,7 +65857,7 @@
             "type": "string"
           },
           "label": {
-            "description": "The state in the request system's own words",
+            "description": "The state in the request system's own words. Empty: use the client's own words for phase and approval",
             "examples": [
               "Waiting for approval"
             ],

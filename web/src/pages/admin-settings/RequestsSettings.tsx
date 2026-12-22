@@ -188,10 +188,11 @@ function RequestsSettingsContent({ routing }: { routing: boolean }) {
     } catch (error) {
       // A conflict shows its own notice at the fields.
       if (isRequestEditorConflict(error)) return;
+      const reason = readableErrorText(error, "");
       toast.error(
-        t("web.admin.settings.requests.permissions.saveFailed", {
-          reason: readableErrorText(error, ""),
-        }),
+        reason
+          ? t("web.admin.settings.requests.permissions.saveFailed", { reason })
+          : t("web.requests.permissions.household.saveFailed"),
       );
     }
   }

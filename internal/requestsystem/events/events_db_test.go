@@ -230,6 +230,37 @@ func TestOneServerDeliversDB(t *testing.T) {
 	w.must(1)
 }
 
+// An event that stops the plugin holds up no other, now or when it comes back.
+func TestOneBadEventHoldsUpNoOtherDB(t *testing.T) {
+	w := newWorld(t)
+	w.changed("bad")
+	w.changed("1", "2")
+	w.plugin.handle = func(batch []*pluginv1.RequestEvent) ([]string, error) {
+		if slices.ContainsFunc(batch, func(event *pluginv1.RequestEvent) bool { return title(event) == "bad" }) {
+			return nil, errors.New("the plugin process ended")
+		}
+		return ids(batch), nil
+	}
+	pass := func(want int, fails bool) {
+		t.Helper()
+		w.exec(`UPDATE request_system_turns SET retry_at = NULL WHERE plugin_id = $1`, w.owner.PluginID)
+		if n, err := w.deliver(); n != want || (err != nil) != fails {
+			t.Fatalf("Deliver = %d, %v; want %d", n, err, want)
+		}
+	}
+	pass(0, true) // all three together
+	pass(0, true) // the bad one alone
+	pass(2, false)
+	w.exec(`UPDATE request_system_events SET retry_at = now() WHERE plugin_id = $1`, w.owner.PluginID)
+	w.changed("3")
+	pass(0, true)
+	pass(0, true)
+	pass(1, false)
+	if n := w.count(`SELECT attempts FROM request_system_events WHERE plugin_id = $1`, w.owner.PluginID); n != 2 {
+		t.Fatalf("the bad event counts %d attempts, want 2", n)
+	}
+}
+
 func TestPluginDownForDaysDB(t *testing.T) {
 	w := newWorld(t)
 	down := errors.New("down")
@@ -254,7 +285,9 @@ func TestPluginDownForDaysDB(t *testing.T) {
 		t.Fatalf("%d events wait for 2 titles", n)
 	}
 	w.plugin.handle = acknowledge
-	w.must(2)
+	w.must(1) // the other was tried last, and waits a little of its own
+	w.exec(`UPDATE request_system_events SET retry_at = now() WHERE plugin_id = $1`, w.owner.PluginID)
+	w.must(1)
 	w.changed("1")
 	w.must(1) // and it is not left alone any more
 

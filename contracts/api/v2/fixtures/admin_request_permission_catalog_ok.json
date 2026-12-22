@@ -10,7 +10,7 @@
       "key": "request.approve",
       "shared": true,
       "name": "Approve requests",
-      "description": "Approve and decline other people's requests.",
+      "description": "Approve and decline other people’s requests.",
       "media_types": [
         "movie",
         "series"

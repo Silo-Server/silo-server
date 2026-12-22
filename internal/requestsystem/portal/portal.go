@@ -78,6 +78,9 @@ type Access interface {
 	CheckTitleAccess(ctx context.Context, viewer mediarequests.Viewer, mediaType mediarequests.MediaType, tmdbID int) error
 	SeesHousehold(ctx context.Context, viewer mediarequests.Viewer) (bool, error)
 	CheckTitleRequest(ctx context.Context, viewer mediarequests.Viewer, mediaType mediarequests.MediaType, tmdbID int) (*mediarequests.RequestTitle, error)
+	// WithinRatingLimits returns which titles are within the viewer's rating
+	// limit.
+	WithinRatingLimits(ctx context.Context, viewer mediarequests.Viewer, titles []mediarequests.WatchlistKey) (map[mediarequests.WatchlistKey]bool, error)
 	// OpenTitles returns which titles the built-in system has an open request for.
 	OpenTitles(ctx context.Context, titles []mediarequests.WatchlistKey) (map[mediarequests.WatchlistKey]bool, error)
 }
@@ -334,6 +337,21 @@ func mayAct(own reach, grants held, record *pluginv1.RequestRecord, action *plug
 	return false
 }
 
+// HasRoom reports whether the viewer has a request left of their limits.
+func (s *Service) HasRoom(ctx context.Context, viewer Viewer, mediaType string) (bool, error) {
+	system, err := s.active(ctx)
+	if err != nil {
+		return false, err
+	}
+	grants, err := s.grants(ctx, system, viewer)
+	if err != nil {
+		return false, err
+	}
+	return !slices.ContainsFunc(grants[mediaType], func(grant *pluginv1.RequestGrant) bool {
+		return grant.GetKey() == requestsystem.PermissionRequest && grant.Remaining != nil && grant.GetRemaining() <= 0
+	}), nil
+}
+
 // View is a list of requests.
 type View string
 
@@ -458,7 +476,9 @@ func (s *Service) name(ctx context.Context, records []*Record) error {
 // Title is what a card or a title page shows about requests.
 type Title struct {
 	// Records are the title's requests, open ones first. One the viewer may
-	// not see in full keeps only its phase, label, seasons and parts.
+	// not see in full keeps only its phase, label, seasons and parts, and is
+	// left out for a title they may not ask for themselves: its name alone
+	// would tell them of it.
 	Records []*Record
 	// Requestable says the viewer may ask for the title, or for more of it.
 	// The form then says what is left to ask for.
@@ -502,17 +522,23 @@ func (s *Service) Titles(ctx context.Context, viewer Viewer, titles []*pluginv1.
 	if err != nil {
 		return nil, err
 	}
+	var suitable map[mediarequests.WatchlistKey]bool
+	if allowed {
+		if suitable, err = s.access.WithinRatingLimits(ctx, viewer.Viewer, keys); err != nil {
+			return nil, err
+		}
+	}
 	out := make([]Title, len(titles))
 	for i, title := range titles {
 		out[i].BuiltInOpen = builtIn[keys[i]]
-		out[i].Requestable = allowed && system.Ready && !out[i].BuiltInOpen && slices.Contains(system.MediaTypes, title.GetMediaType()) &&
+		out[i].Requestable = suitable[keys[i]] && system.Ready && !out[i].BuiltInOpen && slices.Contains(system.MediaTypes, title.GetMediaType()) &&
 			grants.has(title.GetMediaType(), requestsystem.PermissionRequest)
 		for _, record := range found[i] {
 			shown := s.show(own, grants, record)
 			if shown == nil {
 				// Someone else asked. What is on its way is no secret; who
 				// asked and why it was declined is.
-				if record.GetPhase() == pluginv1.RequestPhase_REQUEST_PHASE_ENDED {
+				if record.GetPhase() == pluginv1.RequestPhase_REQUEST_PHASE_ENDED || !suitable[keys[i]] {
 					continue
 				}
 				shown = &Record{RequestRecord: &pluginv1.RequestRecord{
@@ -603,8 +629,12 @@ func (s *Service) Act(ctx context.Context, viewer Viewer, action Action) (*plugi
 	}
 	may := func(permission string) bool { return permission == "" || grants.has(mediaType, permission) }
 	if len(action.Values.GetFields()) > 0 && !action.Preview {
-		refused, err := s.checkValues(ctx, system, plugin, req, may)
-		if err != nil || refused != nil {
+		if refused, err := s.checkValues(ctx, system, plugin, req, may); err != nil || refused != nil {
+			// The form no longer offers what the first attempt chose if that
+			// one went through meanwhile. Then its answer is the one to give.
+			if answer, answeredErr := s.records.Answered(ctx, system.Owner, req, source); answeredErr != nil || answer != nil {
+				return answer, answeredErr
+			}
 			return refused, err
 		}
 	}

@@ -135,14 +135,26 @@ type Front struct {
 func (a *Assembly) Front(builtIn *mediarequests.Service) Front {
 	a.ratings.Store(builtIn)
 	service := portal.New(a.manager, a.records, builtIn, grants{a.permissions}, portal.NewAccounts(a.pool), a.runner.Wake)
-	left := func(ctx context.Context, owner requestsystem.Owner, person requestsystem.Person, title *pluginv1.RequestTitle) error {
-		if err := events.WatchlistRemoved(ctx, a.pool, owner, person, title.GetMediaType(), title.GetExternalIds()); err != nil {
-			return err
-		}
-		a.runner.Wake()
-		return nil
+	return Front{Portal: service, Requests: bridge.New(builtIn, service, records{a})}
+}
+
+// records implements bridge.Records.
+type records struct{ *Assembly }
+
+func (r records) WatchlistRemoved(ctx context.Context, owner requestsystem.Owner, person requestsystem.Person, title *pluginv1.RequestTitle) error {
+	if err := events.WatchlistRemoved(ctx, r.pool, owner, person, title.GetMediaType(), title.GetExternalIds()); err != nil {
+		return err
 	}
-	return Front{Portal: service, Requests: bridge.New(builtIn, service, left, a.permissions.RequestsUsed)}
+	r.runner.Wake()
+	return nil
+}
+
+func (r records) RequestsUsed(ctx context.Context, owner requestsystem.Owner, accountID, days int) (int, error) {
+	return r.permissions.RequestsUsed(ctx, owner, accountID, days)
+}
+
+func (r records) AskedFor(ctx context.Context, person requestsystem.Person, keys []string) (map[string]bool, error) {
+	return r.records.AskedFor(ctx, person, keys)
 }
 
 // Settings returns the administrator's side.

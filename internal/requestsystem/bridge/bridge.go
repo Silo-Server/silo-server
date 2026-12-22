@@ -43,6 +43,7 @@ type System interface {
 	Get(ctx context.Context, viewer portal.Viewer, id string) (*portal.Record, error)
 	Act(ctx context.Context, viewer portal.Viewer, action portal.Action) (*pluginv1.RequestActionResponse, error)
 	Delivered(ctx context.Context, person *requestsystem.Person, limit int) ([]*pluginv1.RequestRecord, error)
+	HasRoom(ctx context.Context, viewer portal.Viewer, mediaType string) (bool, error)
 }
 
 // Browsing is where the built-in system shows titles to ask for.
@@ -77,14 +78,20 @@ type BuiltIn interface {
 	AttachLibrary(ctx context.Context, reqs ...*mediarequests.Request) error
 	RequestsEnabled(ctx context.Context) (bool, error)
 	EffectivePolicy(ctx context.Context, userID int) (mediarequests.EffectivePolicy, error)
+	RequestedBefore(ctx context.Context, viewer mediarequests.Viewer, titles []mediarequests.WatchlistTitle) (map[mediarequests.WatchlistKey]bool, error)
 }
 
-// WatchlistRemoved tells the active plugin that a title left a watchlist.
-type WatchlistRemoved func(ctx context.Context, owner requestsystem.Owner, person requestsystem.Person, title *pluginv1.RequestTitle) error
-
-// Used counts the requests an account made of the active plugin in the last
-// days, as its limit does.
-type Used func(ctx context.Context, owner requestsystem.Owner, accountID, days int) (int, error)
+// Records is what Silo keeps about the requests of plugins.
+type Records interface {
+	// WatchlistRemoved tells the plugin that a title left a watchlist.
+	WatchlistRemoved(ctx context.Context, owner requestsystem.Owner, person requestsystem.Person, title *pluginv1.RequestTitle) error
+	// RequestsUsed counts the requests an account made of the plugin in the
+	// last days, as its limit does.
+	RequestsUsed(ctx context.Context, owner requestsystem.Owner, accountID, days int) (int, error)
+	// AskedFor returns which of these title keys the person ever requested
+	// from any plugin.
+	AskedFor(ctx context.Context, person requestsystem.Person, keys []string) (map[string]bool, error)
+}
 
 // Service is the built-in request service with the active plugin's requests
 // in it. What it does not override goes to the built-in service.
@@ -92,17 +99,20 @@ type Service struct {
 	*mediarequests.Service
 	builtIn BuiltIn
 	system  System
-	removed WatchlistRemoved
-	used    Used
+	records Records
 }
 
 // New wraps the built-in service.
-func New(builtIn *mediarequests.Service, system System, removed WatchlistRemoved, used Used) *Service {
-	return &Service{Service: builtIn, builtIn: builtIn, system: system, removed: removed, used: used}
+func New(builtIn *mediarequests.Service, system System, records Records) *Service {
+	return &Service{Service: builtIn, builtIn: builtIn, system: system, records: records}
 }
 
 func viewerOf(viewer mediarequests.Viewer) portal.Viewer {
 	return portal.Viewer{Viewer: viewer, Vocabulary: 1}
+}
+
+func personOf(viewer mediarequests.Viewer) requestsystem.Person {
+	return requestsystem.Person{AccountID: viewer.UserID, ProfileID: viewer.ProfileID}
 }
 
 func titleRef(mediaType mediarequests.MediaType, tmdbID int) *pluginv1.RequestTitle {
@@ -176,7 +186,8 @@ func answer(err error) error {
 	switch {
 	case errors.Is(err, portal.ErrForbidden), errors.Is(err, requestsystem.ErrPersonNotFound):
 		return mediarequests.ErrForbidden
-	case errors.Is(err, portal.ErrNotFound), errors.Is(err, requestsystem.ErrRecordNotFound):
+	case errors.Is(err, portal.ErrNotFound), errors.Is(err, requestsystem.ErrRecordNotFound), errors.Is(err, portal.ErrInactive):
+		// A plugin's requests are out of reach while it is not active.
 		return mediarequests.ErrNotFound
 	case errors.Is(err, portal.ErrUnsupported):
 		return &mediarequests.InvalidStateError{Detail: "This kind of title can't be requested on this server."}
@@ -287,7 +298,7 @@ func (s *Service) RemoveFailed(ctx context.Context, viewer mediarequests.Viewer,
 }
 
 // listPages bounds how far ListMine reads past records its filter leaves out.
-const listPages = 5
+const listPages = 20
 
 // ListMine merges both systems' requests, newest first, unless the filter asks
 // for the built-in system's alone.
@@ -308,9 +319,13 @@ func (s *Service) ListMine(ctx context.Context, viewer mediarequests.Viewer, fil
 	if filter.Before != nil {
 		after = &requestsystem.Cursor{CreatedAt: filter.Before.CreatedAt, ID: filter.Before.ID}
 	}
+	page := limit
+	if filter.Status != "" || filter.Outcome != "" || filter.MediaType != "" && filter.MediaType != mediarequests.MediaTypeAll {
+		page = requestsystem.MaxPage // most of it may be left out
+	}
 	var made []*mediarequests.Request
 	for range listPages {
-		records, next, err := s.system.List(ctx, viewerOf(viewer), portal.ViewMine, after, limit)
+		records, next, err := s.system.List(ctx, viewerOf(viewer), portal.ViewMine, after, page)
 		if err != nil {
 			return nil, answer(err)
 		}
@@ -363,7 +378,7 @@ func (s *Service) EffectivePolicy(ctx context.Context, userID int) (mediarequest
 	if err != nil || active == nil {
 		return policy, err
 	}
-	policy.Used, err = s.used(ctx, active.Owner, userID, policy.WindowDays)
+	policy.Used, err = s.records.RequestsUsed(ctx, active.Owner, userID, policy.WindowDays)
 	policy.Remaining = max(0, policy.MaxRequests-policy.Used)
 	return policy, err
 }
@@ -591,19 +606,25 @@ func (s *Service) RequestFromWatchlist(ctx context.Context, viewer mediarequests
 }
 
 // RequestQueuedWatchlistTitles asks for titles a watch provider keeps on the
-// watchlist. A title the profile asked for before is never asked for again,
-// whatever became of it: a decline, a withdrawal or a deletion stays.
+// watchlist. A title the profile asked for before, of either system, is never
+// asked for again, whatever became of it: a decline, a withdrawal or a
+// deletion stays, also after another system took over. The queue stops when
+// the profile has no request left, so a later title never takes an earlier
+// one's place.
 func (s *Service) RequestQueuedWatchlistTitles(ctx context.Context, viewer mediarequests.Viewer, queued []mediarequests.WatchlistTitle) error {
+	enabled, err := s.builtIn.WatchlistRequestsEnabled(ctx, viewer)
+	if err != nil || !enabled {
+		return err
+	}
+	if queued, err = s.neverAsked(ctx, viewer, queued); err != nil {
+		return err
+	}
 	active, err := s.system.Active(ctx)
 	if err != nil {
 		return err
 	}
 	if active == nil {
 		return s.builtIn.RequestQueuedWatchlistTitles(ctx, viewer, queued)
-	}
-	enabled, err := s.builtIn.WatchlistRequestsEnabled(ctx, viewer)
-	if err != nil || !enabled {
-		return err
 	}
 	for page := range slices.Chunk(queued, requestsystem.MaxTitles) {
 		refs := make([]*pluginv1.RequestTitle, len(page))
@@ -615,12 +636,19 @@ func (s *Service) RequestQueuedWatchlistTitles(ctx context.Context, viewer media
 			return answer(err)
 		}
 		for i, t := range page {
-			// Someone else's old request does not stop this one; any of the
-			// profile's own does, and an open one of anybody.
+			// Someone else's old request does not stop this one, an open one
+			// does.
 			if !found[i].Requestable || slices.ContainsFunc(found[i].Records, func(record *portal.Record) bool {
-				return record.Mine || isOpen(record.RequestRecord)
+				return isOpen(record.RequestRecord)
 			}) {
 				continue
+			}
+			room, err := s.system.HasRoom(ctx, viewerOf(viewer), string(t.MediaType))
+			if err != nil {
+				return answer(err)
+			}
+			if !room {
+				return nil
 			}
 			if _, err := s.RequestFromWatchlist(ctx, viewer, t); err != nil {
 				return err
@@ -628,6 +656,36 @@ func (s *Service) RequestQueuedWatchlistTitles(ctx context.Context, viewer media
 		}
 	}
 	return nil
+}
+
+// neverAsked leaves out the titles the profile requested before.
+func (s *Service) neverAsked(ctx context.Context, viewer mediarequests.Viewer, queued []mediarequests.WatchlistTitle) ([]mediarequests.WatchlistTitle, error) {
+	builtIn, err := s.builtIn.RequestedBefore(ctx, viewer, queued)
+	if err != nil {
+		return nil, err
+	}
+	var all []string
+	for _, title := range queued {
+		all = append(all, keysOf(title)...)
+	}
+	ofPlugins, err := s.records.AskedFor(ctx, personOf(viewer), all)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(slices.Clone(queued), func(title mediarequests.WatchlistTitle) bool {
+		return builtIn[mediarequests.WatchlistKey{MediaType: title.MediaType, TMDBID: title.TMDBID}] ||
+			slices.ContainsFunc(keysOf(title), func(key string) bool { return ofPlugins[key] })
+	}), nil
+}
+
+// keysOf returns the keys a request for the title may have: TMDB can have
+// given the title another ID since.
+func keysOf(title mediarequests.WatchlistTitle) []string {
+	keys := requestsystem.TitleKeys(titleRef(title.MediaType, title.TMDBID))
+	for _, id := range title.FormerTMDBIDs {
+		keys = append(keys, requestsystem.TitleKeys(titleRef(title.MediaType, id))...)
+	}
+	return keys
 }
 
 // WithdrawWatchlistRequest tells both systems a title left the watchlist. The
@@ -641,7 +699,7 @@ func (s *Service) WithdrawWatchlistRequest(ctx context.Context, viewer mediarequ
 	if err != nil || active == nil {
 		return err
 	}
-	return s.removed(ctx, active.Owner, requestsystem.Person{AccountID: viewer.UserID, ProfileID: viewer.ProfileID}, titleRef(mediaType, tmdbID))
+	return s.records.WatchlistRemoved(ctx, active.Owner, personOf(viewer), titleRef(mediaType, tmdbID))
 }
 
 // deliveredWindow is how many delivered requests a Home row reads, as the

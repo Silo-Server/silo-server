@@ -329,17 +329,30 @@ func (c *commit) apply(ctx context.Context, changes []*effect) error {
 }
 
 // returnSlots gives back what ended requests took of a limit, except one the
-// requester withdrew.
+// requester withdrew, by an action on it or by taking the title off their
+// watchlist. The plugin hears of the latter through an event, which waits
+// until it has dealt with it.
 func (c *commit) returnSlots(ctx context.Context, changes []*effect, released []string) error {
 	if withdrawn := c.withdrawn(changes); withdrawn != "" {
 		if _, err := c.tx.Exec(ctx, `UPDATE request_system_usage SET withdrawn = true WHERE record_id = $1`, withdrawn); err != nil {
 			return fmt.Errorf("keeping a withdrawn request's limits: %w", err)
 		}
 	}
-	if len(released) > 0 {
-		if _, err := c.tx.Exec(ctx, `DELETE FROM request_system_usage WHERE record_id = ANY($1) AND NOT withdrawn`, released); err != nil {
-			return fmt.Errorf("returning request limits: %w", err)
+	if len(released) == 0 {
+		return nil
+	}
+	if c.action == nil {
+		if _, err := c.tx.Exec(ctx, `
+			UPDATE request_system_usage u SET withdrawn = true
+			FROM request_system_records r
+			JOIN request_system_events e ON e.plugin_id = r.plugin_id AND e.capability_id = r.capability_id AND e.kind = 'watchlist_removed'
+				AND e.subject = r.user_id || ':' || r.profile_id || ':' || md5(array_to_string(r.title_keys, E'\n'))
+			WHERE u.record_id = r.id AND r.id = ANY($1)`, released); err != nil {
+			return fmt.Errorf("keeping a withdrawn request's limits: %w", err)
 		}
+	}
+	if _, err := c.tx.Exec(ctx, `DELETE FROM request_system_usage WHERE record_id = ANY($1) AND NOT withdrawn`, released); err != nil {
+		return fmt.Errorf("returning request limits: %w", err)
 	}
 	return nil
 }

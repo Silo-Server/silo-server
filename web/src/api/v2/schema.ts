@@ -44094,6 +44094,7 @@ export interface components {
       id: string;
       /** @description approve, decline, cancel, retry or other. Render an unknown kind as other */
       kind: string;
+      /** @description Empty: use the client's own word for the kind. Never empty for other */
       label: string;
       /** @description Ask for the form first, with preview */
       needs_input?: boolean;
@@ -44217,7 +44218,7 @@ export interface components {
        */
       id?: string;
       /**
-       * @description The state in the request system's own words
+       * @description The state in the request system's own words. Empty: use the client's own words for phase and approval
        * @example Waiting for approval
        */
       label: string;

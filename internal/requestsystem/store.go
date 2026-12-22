@@ -180,7 +180,8 @@ func (s *Store) getRecords(ctx context.Context, db querier, owner Owner, ids []s
 }
 
 // FindRecords returns the owner's records for a title or a unique key with
-// their private data, newest first and at most MaxFound.
+// their private data, at most MaxFound: newest first, and those that ended
+// after all others, so a title asked for often never loses one that counts.
 func (s *Store) FindRecords(ctx context.Context, owner Owner, req *pluginv1.FindRequestRecordsRequest) ([]*pluginv1.RequestRecord, error) {
 	column, keys := "r.title_keys", TitleKeys(req.GetTitle())
 	if key := req.GetUniqueKey(); key != "" {
@@ -193,7 +194,7 @@ func (s *Store) FindRecords(ctx context.Context, owner Owner, req *pluginv1.Find
 		SELECT `+recordColumns+`, r.data
 		FROM request_system_records r
 		WHERE r.plugin_id = $1 AND r.capability_id = $2 AND `+column+` && $3 AND (NOT $4 OR `+openPhases+`)
-		ORDER BY r.created_at DESC, r.id DESC
+		ORDER BY r.phase = 'ended', r.created_at DESC, r.id DESC
 		LIMIT $5`, owner.PluginID, owner.CapabilityID, keys, req.GetOpenOnly(), MaxFound)
 }
 
@@ -275,6 +276,26 @@ func (s *Store) TitleRecords(ctx context.Context, owner Owner, titles []*pluginv
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("reading request records by title: %w", err)
+	}
+	return out, nil
+}
+
+// AskedFor returns which of these title keys the person ever had a request
+// for, whichever plugin keeps it and whatever became of it.
+func (s *Store) AskedFor(ctx context.Context, person Person, keys []string) (map[string]bool, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT DISTINCT key FROM request_system_records r, unnest(r.title_keys) AS key
+		WHERE r.user_id = $1 AND r.profile_id = $2 AND r.title_keys && $3 AND key = ANY($3)`, person.AccountID, person.ProfileID, keys)
+	if err != nil {
+		return nil, fmt.Errorf("reading what a person asked for: %w", err)
+	}
+	found, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("reading what a person asked for: %w", err)
+	}
+	out := make(map[string]bool, len(found))
+	for _, key := range found {
+		out[key] = true
 	}
 	return out, nil
 }

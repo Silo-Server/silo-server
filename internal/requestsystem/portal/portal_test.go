@@ -43,6 +43,8 @@ type desk struct {
 	// that only looked.
 	acted, asked []*pluginv1.RequestActionRequest
 	answered     *pluginv1.RequestActionResponse
+	late         bool                                // answered while the plugin was asked for the form
+	left         *int32                              // requests left of every permission
 	builtIn      map[mediarequests.WatchlistKey]bool // titles the built-in system has open
 }
 
@@ -53,6 +55,13 @@ func (d *desk) Plugin(context.Context, requestsystem.Owner) (requestsystem.Plugi
 func (d *desk) CheckRequestAccess(context.Context, mediarequests.Viewer) error { return d.refuse }
 func (d *desk) CheckTitleAccess(context.Context, mediarequests.Viewer, mediarequests.MediaType, int) error {
 	return errors.Join(d.refuse, d.above)
+}
+func (d *desk) WithinRatingLimits(_ context.Context, _ mediarequests.Viewer, titles []mediarequests.WatchlistKey) (map[mediarequests.WatchlistKey]bool, error) {
+	out := map[mediarequests.WatchlistKey]bool{}
+	for _, title := range titles {
+		out[title] = d.above == nil
+	}
+	return out, nil
 }
 func (d *desk) SeesHousehold(context.Context, mediarequests.Viewer) (bool, error) {
 	return !d.alone, nil
@@ -74,7 +83,7 @@ func (d *desk) CheckTitleRequest(_ context.Context, _ mediarequests.Viewer, medi
 func (d *desk) Grants(_ context.Context, _ requestsystem.Owner, person requestsystem.Person) (map[string][]*pluginv1.RequestGrant, error) {
 	var out []*pluginv1.RequestGrant
 	for _, key := range d.holds[person.AccountID] {
-		out = append(out, &pluginv1.RequestGrant{Key: key, Level: allowed})
+		out = append(out, &pluginv1.RequestGrant{Key: key, Level: allowed, Remaining: d.left})
 	}
 	return map[string][]*pluginv1.RequestGrant{"movie": out}, nil
 }
@@ -105,6 +114,9 @@ func (d *desk) OpenTitles(context.Context, []mediarequests.WatchlistKey) (map[me
 	return d.builtIn, nil
 }
 func (d *desk) Answered(context.Context, requestsystem.Owner, *pluginv1.RequestActionRequest, requestsystem.Source) (*pluginv1.RequestActionResponse, error) {
+	if d.late && len(d.asked) == 0 {
+		return nil, nil
+	}
 	return d.answered, nil
 }
 func (d *desk) Act(_ context.Context, _ requestsystem.Owner, _ requestsystem.Plugin, req *pluginv1.RequestActionRequest, _ requestsystem.Source) (*pluginv1.RequestActionResponse, error) {
@@ -362,6 +374,33 @@ func TestRepeatedSubmissionGetsItsAnswer(t *testing.T) {
 	}
 }
 
+// The first attempt can go through while the form is asked for to check the
+// second.
+func TestRepeatBesideTheFirstGetsItsAnswer(t *testing.T) {
+	d, s := newDesk()
+	d.answered = &pluginv1.RequestActionResponse{Result: &pluginv1.RequestActionResponse_Done{Done: &pluginv1.RequestDone{RecordIds: []string{"r9"}}}}
+	d.late, d.form.Fields[0].Options[0].DisabledReason = true, "Requested by you"
+	response, err := s.Act(t.Context(), viewer(requester, "one"), portal.Action{ID: "create", Kind: create, MediaType: "movie", TMDBID: 1, SubmissionID: "submission",
+		Values: &structpb.Struct{Fields: map[string]*structpb.Value{"version": structpb.NewStringValue("standard")}}})
+	if err != nil || !proto.Equal(response, d.answered) || len(d.asked) != 1 || len(d.acted) != 0 {
+		t.Fatalf("Act = %v, %v; want the first answer", response, err)
+	}
+}
+
+func TestHasRoom(t *testing.T) {
+	d, s := newDesk()
+	for left, want := range map[int32]bool{0: false, 1: true} {
+		d.left = &left
+		if got, err := s.HasRoom(t.Context(), viewer(requester, "one"), "movie"); err != nil || got != want {
+			t.Errorf("with %d left = %v, %v", left, got, err)
+		}
+	}
+	d.left = nil
+	if got, err := s.HasRoom(t.Context(), viewer(requester, "one"), "movie"); err != nil || !got {
+		t.Errorf("without a limit = %v, %v", got, err)
+	}
+}
+
 // Someone who may only have Standard is not shown 4K, is not left with 4K as
 // a hidden default, and cannot send it anyway.
 func TestOptionsNeedTheirPermission(t *testing.T) {
@@ -490,6 +529,17 @@ func TestTitlesHideWhoAsked(t *testing.T) {
 	shown := got[0].Records[0]
 	if shown.GetLabel() == "" || shown.GetId() != "" || shown.GetAccountId() != "" || shown.GetReason() != "" || len(shown.GetActions()) != 0 || shown.Mine {
 		t.Fatalf("a stranger is shown %v", shown)
+	}
+	// Not to someone who may not ask for it: they are kept from the title.
+	for name, keep := range map[string]*error{"above the rating limit": &d.above, "blocked from requests": &d.refuse} {
+		*keep = mediarequests.ErrForbidden
+		if got, err := s.Titles(t.Context(), viewer(stranger, "one"), titles); err != nil || len(got[0].Records) != 0 || got[0].Requestable {
+			t.Errorf("%s = %+v, %v; want nothing", name, got, err)
+		}
+		if got, err := s.Titles(t.Context(), viewer(requester, "one"), titles); err != nil || len(got[0].Records) != 1 {
+			t.Errorf("one's own request, %s = %+v, %v", name, got, err)
+		}
+		*keep = nil
 	}
 	d.records[0].Phase = pluginv1.RequestPhase_REQUEST_PHASE_ENDED
 	if got, err = s.Titles(t.Context(), viewer(stranger, "one"), titles); err != nil || len(got[0].Records) != 0 || !got[0].Requestable {

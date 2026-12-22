@@ -3,9 +3,14 @@ package requests
 import (
 	"context"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
+	"golang.org/x/sync/errgroup"
+
+	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/metadata/tmdb"
 )
 
@@ -96,6 +101,65 @@ func (s *Service) AttachLibrary(ctx context.Context, reqs ...*Request) error {
 		return nil
 	}
 	return s.attachLibraryContent(ctx, reqs...)
+}
+
+// WithinRatingLimits returns which of these titles are within the profile's
+// rating limit. One whose rating is not known, or cannot be read now, is
+// within no limit. Without a limit it looks nothing up.
+func (s *Service) WithinRatingLimits(ctx context.Context, viewer Viewer, titles []WatchlistKey) (map[WatchlistKey]bool, error) {
+	out := make(map[WatchlistKey]bool, len(titles))
+	ceiling, err := s.viewerContentCeiling(ctx, viewer)
+	if err != nil {
+		return nil, err
+	}
+	if ceiling == "" {
+		for _, title := range titles {
+			out[title] = true
+		}
+		return out, nil
+	}
+	client, ok := s.tmdb.(TMDBCertificationClient)
+	if !ok {
+		return nil, errors.New("requests: tmdb client cannot resolve certifications")
+	}
+	var mu sync.Mutex
+	var group errgroup.Group
+	group.SetLimit(certificationHydrationConcurrency)
+	for _, title := range titles {
+		group.Go(func() error {
+			rating, err := client.GetCertification(ctx, tmdbMediaType(title.MediaType), title.TMDBID)
+			if err == nil && access.RatingAllowed(rating, ceiling) {
+				mu.Lock()
+				defer mu.Unlock()
+				out[title] = true
+			}
+			return nil
+		})
+	}
+	return out, group.Wait()
+}
+
+// RequestedBefore returns which of these titles the viewer's profile ever
+// requested, whatever became of the request.
+func (s *Service) RequestedBefore(ctx context.Context, viewer Viewer, titles []WatchlistTitle) (map[WatchlistKey]bool, error) {
+	ids := map[MediaType][]int{}
+	for _, title := range titles {
+		ids[title.MediaType] = append(ids[title.MediaType], title.tmdbIDs()...)
+	}
+	requested := map[MediaType]map[int]bool{}
+	for mediaType, group := range ids {
+		var err error
+		if requested[mediaType], err = s.store.ListRequestedTMDB(ctx, viewer, mediaType, group); err != nil {
+			return nil, err
+		}
+	}
+	out := map[WatchlistKey]bool{}
+	for _, title := range titles {
+		if slices.ContainsFunc(title.tmdbIDs(), func(id int) bool { return requested[title.MediaType][id] }) {
+			out[WatchlistKey{MediaType: title.MediaType, TMDBID: title.TMDBID}] = true
+		}
+	}
+	return out, nil
 }
 
 // WithinRatingLimit reports whether a title is within the profile's rating

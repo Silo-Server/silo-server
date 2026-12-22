@@ -10,6 +10,7 @@ import (
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 
 	"github.com/Silo-Server/silo-server/internal/requestsystem"
+	"github.com/Silo-Server/silo-server/internal/requestsystem/events"
 )
 
 // Only the call being answered says who is acting. Nothing a person or a
@@ -81,6 +82,12 @@ func TestWithdrawingKeepsTheSlotDB(t *testing.T) {
 		"withdrawn and deleted": {func(who requestsystem.Person, record *pluginv1.RequestRecord) {
 			w.must(w.act(who, cancel, record), deleting(record))
 		}, true},
+		"taken off the watchlist": {func(who requestsystem.Person, record *pluginv1.RequestRecord) {
+			if err := events.WatchlistRemoved(t.Context(), w.pool, w.owner, who, "movie", record.GetTitle().GetExternalIds()); err != nil {
+				t.Fatal(err)
+			}
+			w.must("", updating(with(record, ended)))
+		}, true},
 		"declined": {func(_ requestsystem.Person, record *pluginv1.RequestRecord) {
 			w.must(w.act(other, decline, record), updating(with(record, ended)))
 		}, false},
@@ -123,4 +130,11 @@ func TestTitleArrivesBeforeApprovalDB(t *testing.T) {
 		t.Fatalf("approval = %v, want not needed", record.GetApproval())
 	}
 	w.invalid("", updating(with(record, working)))
+
+	// Whether they may still ask for it says nothing about what is there.
+	blocked := w.person(basic())
+	record = w.new(blocked, request(waiting))
+	w.perms.set(blocked, grants{})
+	w.refuse(permission, "", updating(with(record, working)))
+	w.must("", updating(with(record, done)))
 }
