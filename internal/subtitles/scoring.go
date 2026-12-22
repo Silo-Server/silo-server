@@ -126,7 +126,7 @@ func seasonMatches(subName string, season int) bool {
 		strings.ToLower(fmt.Sprintf("season %d", season)),
 	}
 	for _, p := range patterns {
-		if strings.Contains(subName, p) {
+		if containsWholeNumber(subName, p) {
 			return true
 		}
 	}
@@ -139,9 +139,24 @@ func episodeMatches(subName string, episode int) bool {
 		strings.ToLower(fmt.Sprintf("e%d", episode)),
 	}
 	for _, p := range patterns {
-		if strings.Contains(subName, p) {
+		if containsWholeNumber(subName, p) {
 			return true
 		}
 	}
 	return false
+}
+
+// containsWholeNumber reports whether s contains pattern, which ends in a
+// number, without more digits after it: "e1" is in "s1e1" but not in "s1e10".
+func containsWholeNumber(s, pattern string) bool {
+	for {
+		_, rest, found := strings.Cut(s, pattern)
+		if !found {
+			return false
+		}
+		if rest == "" || rest[0] < '0' || rest[0] > '9' {
+			return true
+		}
+		s = rest
+	}
 }
