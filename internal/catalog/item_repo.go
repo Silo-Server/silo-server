@@ -21,6 +21,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/artworkkey"
 	"github.com/Silo-Server/silo-server/internal/contentid"
 	"github.com/Silo-Server/silo-server/internal/idgen"
+	"github.com/Silo-Server/silo-server/internal/lang"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/pathscope"
 )
@@ -543,7 +544,8 @@ func scanItemsWithTotal(rows pgx.Rows) ([]*models.MediaItem, int, error) {
 }
 
 // Upsert inserts a new media item or updates all mutable fields if the
-// content_id already exists. The created_at timestamp is preserved on update.
+// content_id already exists, except the ones the stored row locks. The
+// created_at timestamp is preserved on update.
 func (r *ItemRepository) Upsert(ctx context.Context, item *models.MediaItem) error {
 	if r.searchIndexEvents.enqueueKnownDisabled(ctx) {
 		return r.upsert(ctx, r.pool, item)
@@ -697,7 +699,7 @@ var itemArtworkAssignments = func() string {
 }()
 
 // writeItem inserts item and, when update is set, overwrites every mutable
-// field of an existing row. It reports whether a row was written. An update
+// field an existing row doesn't lock. It reports whether a row was written. An update
 // that leaves the item matched also clears match_ignored_at, since an
 // admin's ignore only means something while the item is unmatched.
 func (r *ItemRepository) writeItem(ctx context.Context, execer itemExecer, item *models.MediaItem, update bool) (bool, error) {
@@ -750,23 +752,7 @@ func (r *ItemRepository) writeItem(ctx context.Context, execer itemExecer, item 
 		conflict = `
 		ON CONFLICT (content_id) DO UPDATE SET
 			type = EXCLUDED.type,
-			title = EXCLUDED.title,
-			sort_title = EXCLUDED.sort_title,
-			default_metadata_language = COALESCE(NULLIF(EXCLUDED.default_metadata_language, ''), media_items.default_metadata_language),
-			original_title = EXCLUDED.original_title,
-			year = EXCLUDED.year,
-			genres = EXCLUDED.genres,
-			content_rating = EXCLUDED.content_rating,
-			-- Audiobook runtime is maintained from active files. Preserve the
-			-- current value even when a metadata request read an older one.
-			runtime = CASE WHEN media_items.type = 'audiobook'
-				THEN media_items.runtime ELSE EXCLUDED.runtime END,
-			overview = EXCLUDED.overview,
-			tagline = EXCLUDED.tagline,
-			rating_imdb = EXCLUDED.rating_imdb,
-			rating_tmdb = EXCLUDED.rating_tmdb,
-			rating_rt_critic = EXCLUDED.rating_rt_critic,
-			rating_rt_audience = EXCLUDED.rating_rt_audience,
+			` + itemLockableAssignments + `,
 			imdb_id = EXCLUDED.imdb_id,
 			tmdb_id = EXCLUDED.tmdb_id,
 			tvdb_id = EXCLUDED.tvdb_id,
@@ -774,18 +760,7 @@ func (r *ItemRepository) writeItem(ctx context.Context, execer itemExecer, item 
 			metadata_s3_path = EXCLUDED.metadata_s3_path,
 			metadata_etag = EXCLUDED.metadata_etag,
 			season_count = EXCLUDED.season_count,
-			studios = EXCLUDED.studios,
-			networks = EXCLUDED.networks,
-			countries = EXCLUDED.countries,
-			keywords = EXCLUDED.keywords,
 			original_language = EXCLUDED.original_language,
-			release_date = EXCLUDED.release_date,
-			digital_release_date = EXCLUDED.digital_release_date,
-			physical_release_date = EXCLUDED.physical_release_date,
-			first_air_date = EXCLUDED.first_air_date,
-			last_air_date = EXCLUDED.last_air_date,
-			air_time = EXCLUDED.air_time,
-			air_timezone = EXCLUDED.air_timezone,
 			show_status = EXCLUDED.show_status,
 			episode_labels = EXCLUDED.episode_labels,
 			matched_at = EXCLUDED.matched_at,
@@ -795,7 +770,6 @@ func (r *ItemRepository) writeItem(ctx context.Context, execer itemExecer, item 
 			episode_metadata_last_checked_at = EXCLUDED.episode_metadata_last_checked_at,
 			status = EXCLUDED.status,
 			match_ignored_at = CASE WHEN lower(trim(EXCLUDED.status)) = 'matched' THEN NULL ELSE media_items.match_ignored_at END,
-			content_rating_age = EXCLUDED.content_rating_age,
 			advisory_age = EXCLUDED.advisory_age,
 			advisory_source = EXCLUDED.advisory_source,
 			updated_at = NOW()`
@@ -3060,7 +3034,11 @@ func (r *ItemRepository) UpdateMetadataTx(ctx context.Context, tx pgx.Tx, conten
 	addStringArray("genres", upd.Genres)
 	addStringArray("studios", upd.Studios)
 	addStringArray("networks", upd.Networks)
-	addStringArray("countries", upd.Countries)
+	if upd.Countries != nil {
+		// An edit locks the field, so no refresh canonicalizes it later.
+		countries := lang.CanonicalCountries(*upd.Countries)
+		addStringArray("countries", &countries)
+	}
 	addStringArray("custom_tags", upd.CustomTags)
 	addString("release_date", upd.ReleaseDate)
 	addString("first_air_date", upd.FirstAirDate)

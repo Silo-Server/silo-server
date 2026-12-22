@@ -12,7 +12,7 @@ import {
   sectionKeys,
 } from "@/hooks/queries/keys";
 import { invalidateMediaSurfaceQueries } from "@/hooks/queries/mediaSurfaceRefresh";
-import { bumpHomeRefreshSignal } from "@/pages/homeSurfaceRefresh";
+import { bumpHomeRefreshSignal, refreshSectionsForCatalogEvent } from "@/pages/homeSurfaceRefresh";
 
 export interface CatalogInvalidationOptions {
   itemId?: string;
@@ -23,6 +23,11 @@ export interface CatalogInvalidationOptions {
   includeLibraryLists?: boolean;
   /** Refresh catalog lists even while a list page is on its first read. */
   skipFirstReadHold?: boolean;
+  /**
+   * The change comes from the catalog event stream, so Home and the library
+   * pages may finish loading before they refresh (refreshSectionsForCatalogEvent).
+   */
+  fromEventStream?: boolean;
 }
 
 /**
@@ -54,13 +59,14 @@ export function invalidateCatalogState(
     allowDashboardRefetch,
     includeLibraryLists = true,
     skipFirstReadHold,
+    fromEventStream,
   } = options;
   // Library-scoped sweeps leave home section queries out (see
   // activeSectionQueryMatchesLibrary) so a scan cannot storm them — but the
   // refresh-signal bump below still reloads Home's rows through fetchQuery,
   // which would happily serve the fresh-but-outdated cache. Mark home data
-  // stale without refetching, so only the (already throttled) queue reset
-  // fetches, and it fetches real data.
+  // stale without refetching, so only the queue reset fetches, and it
+  // fetches real data.
   if (libraryId !== undefined) {
     void queryClient.invalidateQueries({ queryKey: sectionKeys.home(), refetchType: "none" });
   }
@@ -70,7 +76,8 @@ export function invalidateCatalogState(
     itemMayBeNew: true,
     skipFirstReadHold,
   }).then(() => {
-    bumpHomeRefreshSignal(queryClient);
+    if (fromEventStream) refreshSectionsForCatalogEvent(queryClient, libraryId);
+    else bumpHomeRefreshSignal(queryClient);
   });
   // A corrected match can give a series another TMDB ID, and a season edit
   // another number, which the request its season page offers names: read the
@@ -230,6 +237,7 @@ function resolveBatch(batch: PendingCatalogInvalidation): CatalogInvalidationOpt
     libraryId: !batch.hasUnscopedEvent && batch.libraryIds.size === 1 ? onlyLibraryId : undefined,
     allowDashboardRefetch: batch.allowDashboardRefetch,
     includeLibraryLists: batch.includeLibraryLists,
+    fromEventStream: true,
   };
 }
 
