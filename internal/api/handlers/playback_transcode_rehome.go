@@ -904,7 +904,9 @@ func (h *PlaybackHandler) releaseMovedTransportV3(ctx context.Context, transport
 // replica writes the shared deny marker before it deletes the recipe, so the
 // marker is read before the write and again after it: either that stop's
 // delete lands after the write, or the second read sees the marker and the
-// write is undone.
+// write is undone. While Redis stalls, a stop can delete the recipe before its
+// marker lands (streamDenyWriteWait). A recipe left that way serves nothing,
+// because the marker denies the session once it lands.
 // route.TransportID is the resolved transport id, the store key, never the
 // empty route field of a legacy session.
 func (h *PlaybackHandler) putNodeRecipeIfRouteV3(ctx context.Context, sessionID string, route playback.TranscodeRoute, card playback.RecipeCard) {

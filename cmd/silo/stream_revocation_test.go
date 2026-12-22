@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
-	"github.com/redis/go-redis/v9"
 
 	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/config"
@@ -25,11 +24,11 @@ type revocationTestNode struct {
 
 func newRevocationTestNode(t *testing.T, redisAddr string) revocationTestNode {
 	t.Helper()
-	client := redis.NewClient(&redis.Options{Addr: redisAddr})
-	t.Cleanup(func() { _ = client.Close() })
-	bus := cache.NewEventBus(config.RedisConfig{URL: "redis://" + redisAddr})
+	cfg := config.RedisConfig{URL: "redis://" + redisAddr}
+	bus := cache.NewEventBus(cfg)
 	t.Cleanup(func() { _ = bus.Close() })
-	deny, streams := newStreamRevocation(t.Context(), client)
+	deny, streams, closeRedis := newStreamRevocation(t.Context(), cfg)
+	t.Cleanup(closeRedis)
 	return revocationTestNode{bus: bus, deny: deny, streams: streams}
 }
 
@@ -73,6 +72,24 @@ func TestStreamRevocationReachesAnotherServer(t *testing.T) {
 	case <-kept:
 		t.Fatal("a response of a login session that stays signed in was ended")
 	default:
+	}
+}
+
+// A Redis that keeps its connections open and stops answering delays a segment
+// request by the deny lookup's own limit, not by the URL's read timeout.
+func TestStreamRevocationLookupEndsBeforeTheSocketTimeout(t *testing.T) {
+	deny, _, closeRedis := newStreamRevocation(t.Context(), config.RedisConfig{URL: "redis://" + silentRedisAddr(t) + "/0?read_timeout=1m"})
+	t.Cleanup(closeRedis)
+
+	done := make(chan bool, 1)
+	go func() { done <- deny.Denied(t.Context(), "play-1") }()
+	select {
+	case denied := <-done:
+		if denied {
+			t.Fatal("a lookup Redis never answered denied the session")
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("a lookup past its time limit still waits on the socket")
 	}
 }
 

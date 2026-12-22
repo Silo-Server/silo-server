@@ -17,9 +17,12 @@ import (
 // TTL each SET carried, an injectable error, and call counts so tests can see
 // when the cache short-circuits Redis.
 type fakeStreamDenyClient struct {
-	mu    sync.Mutex
-	keys  map[string]fakeStreamDenyKey
-	err   error
+	mu   sync.Mutex
+	keys map[string]fakeStreamDenyKey
+	err  error
+	// stall holds each Set for this long, or until its context ends, like a
+	// Redis that accepts a command and does not answer it.
+	stall time.Duration
 	gets  int
 	sets  int
 	mgets int
@@ -36,9 +39,19 @@ func newFakeStreamDenyClient() *fakeStreamDenyClient {
 
 func (f *fakeStreamDenyClient) Set(ctx context.Context, key string, value any, expiration time.Duration) *redis.StatusCmd {
 	cmd := redis.NewStatusCmd(ctx)
+	if f.stall > 0 {
+		select {
+		case <-ctx.Done():
+		case <-time.After(f.stall):
+		}
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.sets++
+	if err := ctx.Err(); err != nil {
+		cmd.SetErr(err)
+		return cmd
+	}
 	if f.err != nil {
 		cmd.SetErr(f.err)
 		return cmd
@@ -172,6 +185,38 @@ func TestStreamDenyWritesMarkerWithTokenLifetime(t *testing.T) {
 	if deny.Denied(t.Context(), "") {
 		t.Fatal("empty session id reported as denied")
 	}
+}
+
+// A caller that disconnected has still ended the session, so its marker is
+// written for the other servers. A stalled Redis holds a caller only briefly,
+// and the marker still lands once Redis answers.
+func TestStreamDenyWriteHasItsOwnTimeLimit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		deny, client, clock, _ := newTestStreamDeny(t)
+		gone, cancel := context.WithCancel(t.Context())
+		cancel()
+		deny.Deny(gone, "sid-1")
+		if _, ok := client.keys[StreamDenyKey("sid-1")]; !ok {
+			t.Fatal("no marker written for a caller that disconnected")
+		}
+
+		client.stall = 10 * time.Second
+		start := time.Now()
+		deny.Deny(t.Context(), "sid-2")
+		if waited := time.Since(start); waited != streamDenyWriteWait {
+			t.Fatalf("a stalled write held its caller for %s, want %s", waited, streamDenyWriteWait)
+		}
+		// Redis has no marker yet, so a late request must not revive the session.
+		clock.Advance(streamDenyCacheTTL)
+		if !deny.Denied(t.Context(), "sid-2") {
+			t.Fatal("the session is served again while its marker is still being written")
+		}
+		<-time.After(client.stall)
+		synctest.Wait()
+		if _, ok := client.keys[StreamDenyKey("sid-2")]; !ok {
+			t.Fatal("the marker was dropped when its caller stopped waiting")
+		}
+	})
 }
 
 func TestStreamDenyCachesLookupsPerSession(t *testing.T) {

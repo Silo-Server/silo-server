@@ -41,7 +41,14 @@ const (
 	// streamDenyLookupTimeout keeps a slow Redis from stalling a segment
 	// request; a lookup past it fails open like any other Redis error.
 	streamDenyLookupTimeout = time.Second
-	streamDenyWarnEvery     = time.Minute
+	// streamDenyWriteTimeout bounds the write of one marker. A lost marker
+	// leaves the session's tokens valid until they expire, so it leaves room
+	// for the client to retry past a stall or a dead connection.
+	streamDenyWriteTimeout = 20 * time.Second
+	// streamDenyWriteWait is how long a stop waits for that write. The write
+	// carries on after it.
+	streamDenyWriteWait = 2 * time.Second
+	streamDenyWarnEvery = time.Minute
 	// streamDenyCacheSweepAt is the cache size past which expired entries are
 	// swept on insert (at most once per cache window).
 	streamDenyCacheSweepAt = 1024
@@ -80,7 +87,9 @@ type streamDenyEntry struct {
 }
 
 // NewStreamDeny returns the marker store backed by client, or nil when there
-// is no Redis client.
+// is no Redis client. The store bounds its calls with context deadlines, which
+// end a stalled socket read only on a client that honors them there
+// (cache.NewDeadlineRedisClientForRole).
 func NewStreamDeny(client *redis.Client) *StreamDeny {
 	if client == nil {
 		return nil
@@ -113,17 +122,34 @@ func StreamDenyKey(sessionID string) string {
 // first so this replica refuses the session immediately even if the Redis
 // write fails; the write failure is logged and otherwise ignored, because the
 // session is already stopped and nothing useful can be done with the error.
+// The write has its own time limit, streamDenyWriteTimeout, and not ctx's: a
+// caller that disconnected or ran out of time has still ended the session. A
+// caller waits for it only for streamDenyWriteWait.
 // It also ends the responses this process is still writing for the session;
 // the other API servers end theirs at their next WatchOpen pass.
 func (d *StreamDeny) Deny(ctx context.Context, sessionID string) {
 	if d == nil || sessionID == "" {
 		return
 	}
-	d.remember(sessionID, true)
+	// Until the write settles a lookup can miss the marker, so this process
+	// answers from its own record for as long as the write may take.
+	d.rememberFor(sessionID, true, streamDenyWriteTimeout+streamDenyCacheTTL)
 	d.cutOpen(ctx, d.openStreams(), sessionID, streamDenySignalLocal)
-	if err := d.client.Set(ctx, StreamDenyKey(sessionID), streamDenyValue, MaxTokenTTL).Err(); err != nil && d.shouldWarn() {
-		d.logger().WarnContext(ctx, "stream deny marker write failed; session may keep serving until its tokens expire",
-			"component", "playback", "session", sessionID, "playback_session_id", sessionID, "error", err)
+	written := make(chan struct{})
+	go func() {
+		defer close(written)
+		writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), streamDenyWriteTimeout)
+		defer cancel()
+		if err := d.client.Set(writeCtx, StreamDenyKey(sessionID), streamDenyValue, MaxTokenTTL).Err(); err != nil && d.shouldWarn() {
+			d.logger().WarnContext(ctx, "stream deny marker write failed; session may keep serving until its tokens expire",
+				"component", "playback", "session", sessionID, "playback_session_id", sessionID, "error", err)
+		}
+	}()
+	wait := time.NewTimer(streamDenyWriteWait)
+	defer wait.Stop()
+	select {
+	case <-written:
+	case <-wait.C:
 	}
 }
 
@@ -232,6 +258,10 @@ func (d *StreamDeny) cached(sessionID string) (denied, ok bool) {
 }
 
 func (d *StreamDeny) remember(sessionID string, denied bool) {
+	d.rememberFor(sessionID, denied, streamDenyCacheTTL)
+}
+
+func (d *StreamDeny) rememberFor(sessionID string, denied bool, ttl time.Duration) {
 	now := d.now()
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -251,7 +281,7 @@ func (d *StreamDeny) remember(sessionID string, denied bool) {
 	if _, holds := d.cache[sessionID]; len(d.cache) >= streamDenyCacheMax && !denied && !holds {
 		return
 	}
-	d.cache[sessionID] = streamDenyEntry{denied: denied, expires: now.Add(streamDenyCacheTTL)}
+	d.cache[sessionID] = streamDenyEntry{denied: denied, expires: now.Add(ttl)}
 }
 
 // shouldWarn admits one warning per streamDenyWarnEvery across both paths.
