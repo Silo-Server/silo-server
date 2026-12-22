@@ -124,12 +124,15 @@ func TestVAAPIToneMapsHDROnVulkan(t *testing.T) {
 		if decoded := argsFor(kind, true, ""); !strings.Contains(decoded, "-vf format=p010le,"+tonemap.VAAPIDerivedUploadFilter+","+tonemap.VulkanFilter(kind, 1080)) {
 			t.Fatalf("%s software-decode graph does not upload to VAAPI: %s", kind, decoded)
 		}
-		download := tonemap.VulkanDownloadFilter(kind, 1080)
+		download := tonemap.VulkanDownloadFilter(kind, tonemap.VulkanSize{Height: 1080})
+		if strings.Contains(download, "hwdownload") || !strings.HasSuffix(download, ",format=nv12") {
+			t.Fatalf("%s subtitle graph should request NV12 directly from libplacebo: %s", kind, download)
+		}
 		if text := argsFor(kind, false, "subrip"); !strings.Contains(text, "-vf "+download+",subtitles=") || !strings.Contains(text, ",format=nv12,"+tonemap.VAAPIDerivedUploadFilter+","+metadata+" ") {
 			t.Fatalf("%s text burn-in graph does not render on the CPU and upload to VAAPI: %s", kind, text)
 		}
 		bitmap := argsFor(kind, false, "dvd_subtitle")
-		wantBitmap := "[0:v:0]" + tonemap.VulkanDownloadFilter(kind, 0) + "[vmain];[vmain][0:s:0]overlay=eof_action=pass,scale=-2:1080,format=nv12," +
+		wantBitmap := "[0:v:0]" + tonemap.VulkanDownloadFilter(kind, tonemap.VulkanSize{}) + "[vmain];[vmain][0:s:0]overlay=eof_action=pass,scale=-2:1080,format=nv12," +
 			tonemap.VAAPIDerivedUploadFilter + "," + metadata + "[vout]"
 		if !strings.Contains(bitmap, "-filter_complex "+wantBitmap+" ") {
 			t.Fatalf("%s bitmap burn-in graph:\n got %s\nwant %s", kind, bitmap, wantBitmap)
@@ -144,6 +147,46 @@ func TestVAAPIToneMapsHDROnVulkan(t *testing.T) {
 	sdr := argsFor(tonemap.SourceSDRBT2020, false, "")
 	if strings.Contains(sdr, "vulkan") || strings.Contains(sdr, tonemap.HardwareFilterLibplacebo) || !strings.Contains(sdr, "-filter_hw_device hw") {
 		t.Fatalf("SDR base layer graph reaches Vulkan: %s", sdr)
+	}
+}
+
+func TestVulkanPreservesVisibleUHDFrame(t *testing.T) {
+	opts := vulkanQueueStartupOpts(t)
+	opts.SourceVideoHeight, opts.TargetResolution = 1600, "1600p"
+	opts.SubtitleBurnIn, opts.SubtitleCodec, opts.SubtitleTrackIndex = true, "ass", 0
+	const frame = "scale_vaapi=w=3840:h=1600:format=p010,hwmap=derive_device=drm"
+	for _, graph := range []string{toneMapScaleFilter(opts), toneMappedTextSubtitleFilter(opts)} {
+		if !strings.Contains(graph, frame) {
+			t.Fatalf("native width depends on decoder padding: %s", graph)
+		}
+	}
+	for _, tc := range []struct{ label, size string }{
+		{"800p", "w=1920:h=800:"},
+		{"1080p", "w=2592:h=1080:"},
+	} {
+		opts.TargetResolution = tc.label
+		for _, graph := range []string{toneMapScaleFilter(opts), toneMappedTextSubtitleFilter(opts)} {
+			if !strings.Contains(graph, "scale_vaapi="+tc.size+"format=p010,") {
+				t.Fatalf("wrong visible film size for %s: %s", tc.label, graph)
+			}
+		}
+	}
+	opts.TargetResolution = "1600p"
+	opts.ToneMapSourceKind = tonemap.SourceDolbyVision
+	opts.ToneMapDVConfigPresent, opts.ToneMapDVBLCompatIDPresent = true, true
+	opts.ToneMapDVBLPresent, opts.ToneMapDVRPUPresent = true, true
+	if graph := toneMapScaleFilter(opts); !strings.Contains(graph, frame) || !strings.Contains(graph, ":apply_dolbyvision=1,") {
+		t.Fatalf("Dolby Vision did not receive the visible source frame: %s", graph)
+	}
+	opts.TargetResolution = "800p"
+	for _, graph := range []string{toneMapScaleFilter(opts), toneMappedTextSubtitleFilter(opts)} {
+		if !strings.Contains(graph, frame) || !strings.Contains(graph, "libplacebo=w=round(iw*800/ih/2)*2:h=800:") {
+			t.Fatalf("expected the visible source size until RPU processing: %s", graph)
+		}
+	}
+	opts.ToneMapPreflightRequired = true
+	if graph := toneMapScaleFilter(opts); !strings.Contains(graph, "scale_vaapi=format=p010,") {
+		t.Fatalf("changed the preflight route: %s", graph)
 	}
 }
 
@@ -240,7 +283,7 @@ func TestSDRBaseGraphsBypassLuminanceToneMapping(t *testing.T) {
 		{name: "software BT2020", mode: tonemap.ModeSoftware, hwAccel: "none", filter: tonemap.SoftwareFilterBT2390, sourceKind: tonemap.SourceSDRBT2020, want: []string{"color_primaries=bt2020", "zscale=p=bt709"}},
 		{name: "QSV", mode: tonemap.ModeHardware, hwAccel: "qsv", filter: tonemap.HardwareFilterOpenCL, sourceKind: tonemap.SourceSDRBT709, want: []string{"scale_vaapi=format=nv12", "hwmap=derive_device=qsv"}},
 		{name: "VAAPI", mode: tonemap.ModeHardware, hwAccel: "vaapi", filter: tonemap.HardwareFilterVAAPI, sourceKind: tonemap.SourceSDRBT2020, want: []string{"scale_vaapi=format=nv12", "h264_vaapi"}},
-		{name: "NVENC", mode: tonemap.ModeHardware, hwAccel: "nvenc", filter: tonemap.HardwareFilterCUDA, sourceKind: tonemap.SourceSDRBT2020, want: []string{"hwdownload,format=p010le", "zscale=p=bt709", "hwupload_cuda", "h264_nvenc"}},
+		{name: "NVENC", mode: tonemap.ModeHardware, hwAccel: "nvenc", filter: tonemap.HardwareFilterCUDA, sourceKind: tonemap.SourceSDRBT2020, want: []string{"hwdownload,format=p010le", "zscale=p=bt709", "-filter_hw_device cu", "-hwaccel_device cu", "format=nv12,hwupload ", "h264_nvenc"}},
 		{name: "VideoToolbox", mode: tonemap.ModeHardware, hwAccel: "videotoolbox", filter: tonemap.HardwareFilterVideoToolbox, sourceKind: tonemap.SourceSDRBT2020, want: []string{"scale_vt", "hwdownload,format=p010le,format=nv12", "h264_videotoolbox"}},
 	}
 	for _, tt := range tests {
@@ -290,8 +333,8 @@ func TestNVENCSDRBaseGraphsDownloadBeforeSubtitleComposition(t *testing.T) {
 			if codec == "hdmv_pgs_subtitle" {
 				compose = strings.Index(graph, "split[bsmain][bsref]")
 			}
-			upload := strings.LastIndex(graph, "hwupload_cuda")
-			if download < 0 || convert <= download || compose <= convert || upload <= compose {
+			upload := strings.LastIndex(graph, "format=nv12,hwupload")
+			if download < 0 || convert <= download || compose <= convert || upload <= compose || strings.Contains(graph, "hwupload_cuda") {
 				t.Fatalf("unsafe filter order: %s", graph)
 			}
 			if !strings.Contains(graph, "sidedata=mode=delete:type=DOVI_RPU_BUFFER") {
@@ -359,6 +402,35 @@ func TestResolveEffectiveTranscodeHWAccel(t *testing.T) {
 				t.Fatalf("resolveEffectiveTranscodeHWAccel() = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestReconstructSkipsUnusedHardwareProbes(t *testing.T) {
+	env := setupHWAccelTest(t)
+	env.addRenderDevice(t, "renderD128", "0x8086")
+	for _, tc := range []struct{ source, target string }{{"h264", "copy"}, {"mpeg4", "h264"}} {
+		ffmpeg := writeFakeFFmpeg(t, successfulQSVProbe())
+		pipeline := NewAutoTranscodePipeline(t.Context(), TranscodeOpts{
+			FFmpegPath: ffmpeg.path, HWAccel: HWAccelAuto,
+			SourceVideoCodec: tc.source, TargetCodecVideo: tc.target,
+		})
+		session, err := StartReconstructTranscode(t.Context(), pipeline, TranscodeStartup{
+			LegacyRetry: TranscodeStartupRetryAccelChange,
+			Start: func(ctx context.Context, opts TranscodeOpts) (*TranscodeSession, error) {
+				return fakeStartupSession(t, normalizeTranscodeOptsContext(ctx, opts), t.TempDir(), true, false), nil
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := session.Opts().HWAccel; got != HWAccelNone {
+			t.Errorf("%s to %s selected %q, want no hardware", tc.source, tc.target, got)
+		}
+		if log, err := os.ReadFile(ffmpeg.logPath); err == nil {
+			t.Errorf("%s to %s ran hardware probes:\n%s", tc.source, tc.target, log)
+		} else if !errors.Is(err, os.ErrNotExist) {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -1106,7 +1178,7 @@ var buildFFmpegArgsEmitsRecipeTokensCases = []ffmpegArgsTokenCase{
 			ToneMapRecipeVersion: TransformationHDRToSDRToneMapRecipeVersionV3,
 			SubtitleTrackIndex:   0, SubtitleBurnIn: true, SubtitleCodec: "subrip",
 		},
-		order:  []string{"tonemap_cuda=tonemap=bt2390:peak=100:format=nv12:p=bt709:t=bt709:m=bt709:r=tv:apply_dovi=0", "scale_cuda=w=-2:h=720:format=nv12", "hwdownload,format=nv12", "subtitles=", "format=nv12,hwupload_cuda", "sidedata=mode=delete"},
+		order:  []string{"tonemap_cuda=tonemap=bt2390:peak=100:format=nv12:p=bt709:t=bt709:m=bt709:r=tv:apply_dovi=0", "scale_cuda=w=-2:h=720:format=nv12", "hwdownload,format=nv12", "subtitles=", "format=nv12,hwupload", "sidedata=mode=delete"},
 		forbid: []string{"scale=-2:720"},
 	},
 	{
@@ -1121,7 +1193,7 @@ var buildFFmpegArgsEmitsRecipeTokensCases = []ffmpegArgsTokenCase{
 			ToneMapRecipeVersion: TransformationHDRToSDRToneMapRecipeVersionV3,
 			SubtitleTrackIndex:   0, SubtitleBurnIn: true, SubtitleCodec: "subrip",
 		},
-		order:  []string{"tonemap_cuda=tonemap=bt2390:peak=100:format=nv12:p=bt709:t=bt709:m=bt709:r=tv:apply_dovi=0,hwdownload,format=nv12,subtitles=", "format=nv12,hwupload_cuda", "sidedata=mode=delete"},
+		order:  []string{"tonemap_cuda=tonemap=bt2390:peak=100:format=nv12:p=bt709:t=bt709:m=bt709:r=tv:apply_dovi=0,hwdownload,format=nv12,subtitles=", "format=nv12,hwupload", "sidedata=mode=delete"},
 		forbid: []string{"scale_cuda"},
 	},
 	{
@@ -1446,11 +1518,11 @@ func TestNVENCBitmapBurnInFallsBackToCPUWhenOverlayCUDAUnavailable(t *testing.T)
 		SubtitleTrackIndex: 0, SubtitleBurnIn: true, SubtitleCodec: "hdmv_pgs_subtitle",
 	}
 	sdrJoined := strings.Join(buildFFmpegArgs(sdrOpts), " ")
-	wantSDR := "-filter_complex [0:v:0]hwdownload,format=p010le,format=yuv420p,bwdif=mode=send_frame:deint=interlaced,scale=-2:720[vmain];" + pgsComposite(0) + ",format=nv12,hwupload_cuda[vout]"
+	wantSDR := "-filter_complex [0:v:0]hwdownload,format=p010le,format=yuv420p,bwdif=mode=send_frame:deint=interlaced,scale=-2:720[vmain];" + pgsComposite(0) + ",format=nv12,hwupload[vout]"
 	if !strings.Contains(sdrJoined, wantSDR) {
 		t.Fatalf("NVENC SDR fallback missing CPU roundtrip %q:\n%s", wantSDR, sdrJoined)
 	}
-	for _, forbid := range []string{"overlay_cuda", "hwdownload,format=yuv420p", "-init_hw_device", "-filter_hw_device"} {
+	for _, forbid := range []string{"overlay_cuda", "hwdownload,format=yuv420p", "hwupload_cuda"} {
 		if strings.Contains(sdrJoined, forbid) {
 			t.Fatalf("NVENC SDR fallback contains forbidden %q:\n%s", forbid, sdrJoined)
 		}
@@ -1469,12 +1541,12 @@ func TestNVENCBitmapBurnInFallsBackToCPUWhenOverlayCUDAUnavailable(t *testing.T)
 	hdrJoined := strings.Join(buildFFmpegArgs(hdrOpts), " ")
 	wantHDR := "-filter_complex [0:v:0]" + tonemap.SourceParameters(tonemap.SourcePQ) + "," +
 		tonemap.CUDAFilter(tonemap.SourcePQ) + ",scale_cuda=w=-2:h=1080:format=nv12,hwdownload,format=nv12[vmain];" +
-		pgsComposite(0) + ",format=nv12,hwupload_cuda," + tonemap.HDRMetadataRemovalFilter() + "[vout]"
+		pgsComposite(0) + ",format=nv12,hwupload," + tonemap.HDRMetadataRemovalFilter() + "[vout]"
 	if !strings.Contains(hdrJoined, wantHDR) {
 		t.Fatalf("NVENC HDR fallback missing CPU roundtrip %q:\n%s", wantHDR, hdrJoined)
 	}
-	if strings.Contains(hdrJoined, "overlay_cuda") {
-		t.Fatalf("NVENC HDR fallback unexpectedly used overlay_cuda:\n%s", hdrJoined)
+	for _, args := range []string{sdrJoined, hdrJoined, strings.Join(buildPrepareFileArgs(hdrOpts, "/tmp/out.mp4"), " ")} {
+		assertTokens(t, args, []string{"-init_hw_device cuda=cu:1", "-filter_hw_device cu", "-hwaccel_device cu"}, []string{"hwupload_cuda", "overlay_cuda"})
 	}
 	if len(probedBins) == 0 || slices.ContainsFunc(probedBins, func(b string) bool { return b != "/opt/no-overlay/ffmpeg" }) {
 		t.Fatalf("probed ffmpeg paths = %q, want only /opt/no-overlay/ffmpeg", probedBins)
