@@ -305,10 +305,13 @@ Without a type filter, `false` keeps the episodes that are not favorites where
 the same request without it lists episodes: a plain search, resume or played
 list does, while a recursive browse or a search with `SortBy` does not. Like the
 other state filters, `false` searches titles in the catalog rather than through
-the search provider, and lists a collection's members in the browse sort, except
-for Play all and episode-scoped smart collections, which keep their order. A
-resume list filtered by `IsFavorite`, `true` or `false`, does not hide entries
-dismissed from Continue Watching or episodes of dropped series.
+the search provider, and lists a collection's members in the browse sort. Play
+all keeps the order it has without the filter, and an episode-scoped smart
+collection without `SortBy` lists in its query's own order, not the profile's
+saved sort or the collection's default. An `/Items` list that combines
+`Filters=IsResumable` with `IsFavorite`, `true` or `false`, does not hide entries
+dismissed from Continue Watching or episodes of dropped series; the Resume
+endpoints ignore `IsFavorite` and still hide them.
 Endpoints that have no such parameter in Jellyfin, such as `/Items/Latest`,
 `/Shows/{id}/Seasons` and `/Shows/{id}/Episodes`, ignore `IsFavorite=false`.
 
@@ -334,9 +337,8 @@ returns: movies and episodes, and, when it allows `Episode`, the episodes of
 member series in place of the series. It leaves out other members, such as
 series. An `Ids` lookup that neither filters nor sorts does not apply a
 collection `ParentId` yet (#5771). A catalog, search, or user-state filter
-other than `IsFavorite=false` keeps it to the direct members, as it does the listing. Without
-`IncludeItemTypes` or `ExcludeItemTypes`,
-a favorites request at the user root or a recursive one under a library
+other than `IsFavorite=false` keeps it to the direct members, as it does the
+listing. Without `IncludeItemTypes` or `ExcludeItemTypes`, a favorites request at the user root or a recursive one under a library
 `ParentId`, and an `Ids` lookup that also filters or sorts, ask for every type,
 as in Jellyfin, so they return favorite or named episodes the same way. A
 browse without a type filter, favorites or `Ids` still lists no episodes, except
