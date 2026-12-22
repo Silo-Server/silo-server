@@ -234,21 +234,10 @@ func editedPosition(files []*models.MediaFile, saved *upstreamProgress, edit use
 	}
 	local := edit.PositionSeconds
 	if percent != nil {
-		timeline, err := parttimeline.New(files, part)
-		if err != nil {
+		var err error
+		if part, local, err = partAtPercent(files, part, *percent); err != nil {
 			return edit, err
 		}
-		point := timeline.At(timeline.Total() * *percent / 100)
-		anyFile := func(*models.MediaFile) bool { return true }
-		target, err := parttimeline.Copy(files, part, nil, point, anyFile)
-		if err != nil {
-			// 100 percent is the end of the last part, which no copy plays past.
-			if target, err = parttimeline.Copy(files, part, nil, parttimeline.Point{Index: point.Index}, anyFile); err != nil {
-				return edit, err
-			}
-		}
-		part = target
-		local = point.Local
 	}
 	placed, _, err := placePart(files, part.ID, local)
 	if err != nil {
@@ -257,4 +246,21 @@ func editedPosition(files []*models.MediaFile, saved *upstreamProgress, edit use
 	edit.PositionSeconds, edit.DurationSeconds = placed.Position, placed.Duration
 	edit.FileID, edit.FilePositionSeconds = &part.ID, &placed.Local
 	return edit, nil
+}
+
+// partAtPercent is the copy that plays percent of the whole item part belongs
+// to, and the position inside it.
+func partAtPercent(files []*models.MediaFile, part *models.MediaFile, percent float64) (*models.MediaFile, float64, error) {
+	timeline, err := parttimeline.New(files, part)
+	if err != nil {
+		return nil, 0, err
+	}
+	point := timeline.At(timeline.Total() * percent / 100)
+	anyFile := func(*models.MediaFile) bool { return true }
+	target, err := parttimeline.Copy(files, part, nil, point, anyFile)
+	if err != nil {
+		// 100 percent is the end of the last part, which no copy plays past.
+		target, err = parttimeline.Copy(files, part, nil, parttimeline.Point{Index: point.Index}, anyFile)
+	}
+	return target, point.Local, err
 }
