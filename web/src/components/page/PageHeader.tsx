@@ -93,7 +93,7 @@ export function PageColumn({
         "@container w-full min-w-0",
         // The narrower column can end short of the activity button's corner.
         width === "settings"
-          ? "max-w-[70rem] [--activity-inset:max(var(--page-gutter),100vw_-_var(--shell-sidebar)_-_var(--page-gutter)_-_70rem)]"
+          ? "max-w-[70rem] [--activity-inset:max(var(--page-gutter),100vw_-_1rem_-_var(--shell-sidebar)_-_var(--page-gutter)_-_70rem)]"
           : "max-w-none",
         className,
       )}

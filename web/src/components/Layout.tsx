@@ -69,14 +69,16 @@ const DESKTOP_MEDIA_QUERY = "(min-width: 64rem)";
  * that fails to load leaves the indicator out instead of breaking the page.
  */
 function AdminActivityIndicator({
+  className,
   onVisibleChange,
 }: {
+  className?: string;
   onVisibleChange?: (visible: boolean) => void;
 }) {
   return (
     <LocalErrorBoundary>
       <Suspense fallback={null}>
-        <ServerActivity hideWhenEmpty onVisibleChange={onVisibleChange} />
+        <ServerActivity hideWhenEmpty className={className} onVisibleChange={onVisibleChange} />
       </Suspense>
     </LocalErrorBoundary>
   );
@@ -494,7 +496,7 @@ export default function Layout({ children }: LayoutProps) {
               >
                 <Search className="h-5 w-5" />
               </ViewTransitionLink>
-              {showAdminActivity && <AdminActivityIndicator />}
+              {showAdminActivity && <AdminActivityIndicator className="me-1" />}
               <Link
                 to="/settings"
                 aria-label={t("web.shell.layout.profileSettings", {

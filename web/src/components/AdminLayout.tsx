@@ -215,7 +215,7 @@ function AdminLayoutContent() {
       <main
         id="main-content"
         tabIndex={-1}
-        className="relative z-10 min-h-screen min-w-0 scroll-mt-24 px-(--page-gutter) pt-4 pb-[calc(1rem+var(--playback-bar-clearance,0px))] [--activity-inset:max(var(--page-gutter),(100vw_-_var(--shell-sidebar)_-_1560px)_/_2)] [--page-gutter:1rem] [--shell-sidebar:240px] sm:[--page-gutter:1.5rem] lg:ms-[240px] lg:scroll-mt-0 lg:pt-14 lg:pb-[calc(2rem+var(--playback-bar-clearance,0px))] lg:[--page-gutter:2rem] xl:[--page-gutter:2.5rem]"
+        className="relative z-10 min-h-screen min-w-0 scroll-mt-24 px-(--page-gutter) pt-4 pb-[calc(1rem+var(--playback-bar-clearance,0px))] [--activity-inset:max(var(--page-gutter),(100vw_-_1rem_-_var(--shell-sidebar)_-_1560px)_/_2)] [--page-gutter:1rem] [--shell-sidebar:240px] sm:[--page-gutter:1.5rem] lg:ms-[240px] lg:scroll-mt-0 lg:pt-14 lg:pb-[calc(2rem+var(--playback-bar-clearance,0px))] lg:[--page-gutter:2rem] xl:[--page-gutter:2.5rem]"
       >
         <PageFrame className="admin-shell">
           {/* Above the routed page and inside the content column, so every
