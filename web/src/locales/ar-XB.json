@@ -3774,7 +3774,7 @@
   "settingsManifest.requests.watchlist_auto_request.description": [
     {
       "type": 0,
-      "value": "\u200F\u202EWhen you add a title to your watchlist that is not in the library, or is there only above your playback quality, also request it.\u202C"
+      "value": "\u200F\u202EWhen you add a title that is not in the library, or is there only above your playback quality, to your watchlist, also request it.\u202C"
     }
   ],
   "settingsManifest.requests.watchlist_auto_request.label": [
@@ -82831,7 +82831,7 @@
   "web.admin.settings.requests.general.watchlistDescription": [
     {
       "type": 0,
-      "value": "\u200F\u202EAutomatically submit a request when someone adds a title to their watchlist that is missing, or is in the library only above their playback quality. Each profile can turn this off.\u202C"
+      "value": "\u200F\u202EAutomatically submit a request when someone adds a title that is missing, or is in the library only above their playback quality, to their watchlist. Each profile can turn this off.\u202C"
     }
   ],
   "web.admin.settings.requests.list.addRule": [
