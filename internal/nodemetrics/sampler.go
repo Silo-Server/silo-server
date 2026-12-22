@@ -325,9 +325,13 @@ func (s *Sampler) Start(ctx context.Context) {
 				if !s.Snapshot().resting {
 					continue // The sample asked for is already out.
 				}
+			}
+			rested := s.rest
+			s.rest = s.restUnread && time.Since(time.Unix(0, s.readAt.Load())) >= demandWindow
+			if rested && !s.rest {
+				// Also when the timer fired first, at the moment of the read.
 				s.rebaseline(ctx)
 			}
-			s.rest = s.restUnread && time.Since(time.Unix(0, s.readAt.Load())) >= demandWindow
 			s.sample(ctx)
 			if s.rest {
 				timer.Reset(max(s.interval, idleInterval))

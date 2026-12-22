@@ -3,6 +3,7 @@ package nodemetrics
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
@@ -134,6 +135,21 @@ func TestSamplingRestsUnreadAndAnswersFresh(t *testing.T) {
 		}
 		expect("three readers together", 0, 1)
 		expect("minute after a read", time.Minute, 12)
+
+		// Reads at the very moment an idle sample is due. Either may come first.
+		for i := range int64(20) {
+			time.Sleep(10*time.Minute + time.Second) //nolint:forbidigo // synctest's fake clock: unread again.
+			tree.write("stat", fmt.Sprintf("cpu  %d 0 0 %d 0 0 0 0\n", 50*(i+1), 60_000*(i+2)))
+			time.Sleep(time.Until(s.Snapshot().SampledAt.Add(idleInterval))) //nolint:forbidigo // synctest's fake clock, to the next sample.
+			var answer Snapshot
+			readers.Go(func() { answer = s.Fresh(ctx) })
+			time.Sleep(freshWindow / 2) //nolint:forbidigo // synctest's fake clock, inside the measured window.
+			tree.write("stat", fmt.Sprintf("cpu  %d 0 0 %d 0 0 0 0\n", 50*(i+2), 60_000*(i+2)))
+			readers.Wait()
+			if answer.System.CPUPct != 100 {
+				t.Fatalf("read %d at a sample tick: CPU = %d%%, want the 100%% of the last moment", i, answer.System.CPUPct)
+			}
+		}
 
 		time.Sleep(10*time.Minute + 30*time.Second) //nolint:forbidigo // synctest's fake clock: unread again, between two samples.
 		wedged.Store(true)
