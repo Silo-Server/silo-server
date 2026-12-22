@@ -313,9 +313,10 @@ func TestFFmpegFilesIndexState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cut := en.Cues[2].ClusterPosition + 8
+	cues := en.Cues.All()
+	cut := cues[2].ClusterPosition + 8
 	lost := 0
-	for _, c := range en.Cues {
+	for _, c := range cues {
 		if c.ClusterPosition >= cut-8 {
 			lost++
 		}
@@ -329,8 +330,8 @@ func TestFFmpegFilesIndexState(t *testing.T) {
 	}
 	res, err := embeddedsub.ReadPackets(ctx, front, idx, 3, embeddedsub.WholeFrom, embeddedsub.WholeTo, embeddedsub.ReadOptions{})
 	var damaged *embeddedsub.DamagedError
-	if !errors.As(err, &damaged) || damaged.Cues != lost || len(res.Packets) != len(en.Cues)-lost {
-		t.Fatalf("cut file: err = %v, %d packets; want %d of %d cues lost", err, len(res.Packets), lost, len(en.Cues))
+	if !errors.As(err, &damaged) || damaged.Cues != lost || len(res.Packets) != len(cues)-lost {
+		t.Fatalf("cut file: err = %v, %d packets; want %d of %d cues lost", err, len(res.Packets), lost, len(cues))
 	}
 }
 
