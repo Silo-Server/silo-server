@@ -2384,7 +2384,7 @@ func (h *PlaybackHandler) planWithoutLowerVersionV3(ctx context.Context, input p
 // finds the proxy gone (see planUnderKeysV3), it runs the start once more under
 // no connection key.
 func (h *PlaybackHandler) startPlaybackWithRetryV3(r *http.Request, body []byte) (playback.DecisionResponseV3, error) {
-	ctx, retry := withKeyRetryV3(r.Context())
+	ctx, retry := withKeyRetryV3(withSourceReachV3(r.Context()))
 	response, err := h.startPlaybackApplicationV3(r.WithContext(ctx), body)
 	if !errors.Is(err, errPinnedRouteLostV3) {
 		return response, err
@@ -2394,7 +2394,7 @@ func (h *PlaybackHandler) startPlaybackWithRetryV3(r *http.Request, body []byte)
 }
 
 func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byte) (playback.DecisionResponseV3, error) {
-	r = r.WithContext(withSourceReachV3(withDownloadedSubtitlesCacheV3(withPlaybackRoutingPolicySnapshotV3(r.Context(), h.playbackRoutingPolicyV3()))))
+	r = r.WithContext(withDownloadedSubtitlesCacheV3(withPlaybackRoutingPolicySnapshotV3(r.Context(), h.playbackRoutingPolicyV3())))
 	timings := newPlaybackStartTimingsV3()
 	var req playback.StartRequestV3
 	defer func() { timings.log(r.Context(), req.PlaybackAttemptID) }()
@@ -6570,7 +6570,7 @@ func planMayHaveRunOnDirectPathV3(record *playback.AttemptRecordV3) bool {
 // route. When the commit of the pinned plan finds the proxy gone (see
 // planUnderKeysV3), it plans the replacement once more under no connection key.
 func (h *PlaybackHandler) executeReplanWithRetryV3(r *http.Request, record *playback.AttemptRecordV3, req playback.ReplanRequestV3) (playback.DecisionResponseV3, playback.AttemptRecordV3, *preparedTransportV3, *transportErrorV3) {
-	ctx, retry := withKeyRetryV3(r.Context())
+	ctx, retry := withKeyRetryV3(withSourceReachV3(r.Context()))
 	response, updated, transport, replanErr := h.executeReplanV3(r.WithContext(ctx), record, req)
 	if !retry.lost(replanErr) {
 		return response, updated, transport, replanErr
@@ -6583,7 +6583,7 @@ func (h *PlaybackHandler) executeReplanWithRetryV3(r *http.Request, record *play
 func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.AttemptRecordV3, req playback.ReplanRequestV3) (playback.DecisionResponseV3, playback.AttemptRecordV3, *preparedTransportV3, *transportErrorV3) {
 	r = r.WithContext(withPlaybackRoutingPolicySnapshotV3(r.Context(), h.playbackRoutingPolicyV3()))
 	r = r.WithContext(withServerBitrateCapV3(r.Context(), record.ServerBitrateCapKbps))
-	r = r.WithContext(withSourceReachV3(withCueIndexReadsV3(r.Context())))
+	r = r.WithContext(withCueIndexReadsV3(r.Context()))
 	audioDegraded := false
 	subtitleDegraded := false
 	// subtitleNotShown marks a subtitle the effective file has but cannot
