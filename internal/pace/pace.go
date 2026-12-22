@@ -6,24 +6,57 @@ package pace
 
 import (
 	"math"
+	"sync"
 	"sync/atomic"
 	"time"
 )
 
 var loops atomic.Uint64
 
-// Offset returns a delay in [0, interval) for one more loop of this process.
-// Multiples of the golden ratio keep any number of them evenly apart.
+// Offset returns a delay in [0, interval) for the first run of one more loop of
+// this process. Multiples of the golden ratio keep any number of them evenly
+// apart. It never exceeds interval, because some loops are the fallback for a
+// missed event and promise to catch up within one.
 func Offset(interval time.Duration) time.Duration {
 	_, fraction := math.Modf(float64(loops.Add(1)) * math.Phi)
 	return time.Duration(fraction * float64(interval))
 }
 
-// NewTicker returns a ticker for a background loop whose timing nothing depends
-// on. Its first tick comes after interval plus an Offset, the others an
-// interval apart.
-func NewTicker(interval time.Duration) *time.Ticker {
-	ticker := time.NewTicker(2 * interval)
-	time.AfterFunc(Offset(interval), func() { ticker.Reset(interval) })
-	return ticker
+// Ticker ticks for a background loop. Its first tick comes after an Offset,
+// the others an interval apart. Like a time.Ticker it drops ticks for a slow
+// receiver.
+type Ticker struct {
+	C <-chan time.Time
+
+	mu      sync.Mutex
+	timer   *time.Timer
+	stopped bool
+}
+
+// NewTicker starts a Ticker.
+func NewTicker(interval time.Duration) *Ticker {
+	ticks := make(chan time.Time, 1)
+	t := &Ticker{C: ticks}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.timer = time.AfterFunc(Offset(interval), func() {
+		select {
+		case ticks <- time.Now():
+		default:
+		}
+		t.mu.Lock()
+		defer t.mu.Unlock()
+		if !t.stopped {
+			t.timer.Reset(interval)
+		}
+	})
+	return t
+}
+
+// Stop ends the ticks. It does not close C.
+func (t *Ticker) Stop() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.stopped = true
+	t.timer.Stop()
 }

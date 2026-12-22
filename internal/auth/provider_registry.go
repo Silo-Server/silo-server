@@ -104,7 +104,7 @@ func (r *PluginProviderRegistry) RunRebuilds(ctx context.Context, interval, retr
 	if r == nil {
 		return
 	}
-	timer := time.NewTimer(interval + pace.Offset(interval))
+	timer := time.NewTimer(pace.Offset(interval))
 	defer timer.Stop()
 	for {
 		select {

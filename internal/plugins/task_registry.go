@@ -196,7 +196,7 @@ func (r *TaskRegistry) SyncNow(ctx context.Context) {
 // a server that missed a change announcement, or whose sync failed, catches
 // up without a restart. A failed sync is retried after retryWait.
 func (r *TaskRegistry) RunSyncs(ctx context.Context, interval, retryWait time.Duration) {
-	first := interval + pace.Offset(interval)
+	first := pace.Offset(interval)
 	timer := time.NewTimer(first)
 	defer timer.Stop()
 	due := time.Now().Add(first)
