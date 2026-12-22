@@ -566,7 +566,10 @@ func routerConfiguredFor(fc *fulfillContext, mediaType MediaType) bool {
 
 // skippedRouterConnection reports whether resolveRouterConnections leaves out
 // a connection that would otherwise serve the media type, because it has no
-// API key and its plugin needs one.
+// API key and its plugin needs one, or the plugin's declaration cannot be read.
+// Ask before resolving: once this answers false, fc holds every declaration the
+// resolve needs, so it cannot leave one out. Asked afterwards, a declaration
+// that failed to read during the resolve can succeed here and hide the skip.
 func (s *Service) skippedRouterConnection(ctx context.Context, fc *fulfillContext, mediaType MediaType) bool {
 	for _, in := range fc.integrations {
 		if !eligibleRouterConnection(in, mediaType) {
@@ -2397,6 +2400,7 @@ func (s *Service) submitClaimed(ctx context.Context, req Request, actor Viewer, 
 	if routes := fc.routesFor(req.MediaType); len(routes) > 0 {
 		return s.submitRouted(ctx, req, actor, fc, routes, missingSeasons)
 	}
+	skipped := s.skippedRouterConnection(ctx, fc, req.MediaType)
 	conns, installationID, capabilityID, err := s.resolveRouterConnections(ctx, fc, req.MediaType)
 	if err != nil {
 		return nil, err
@@ -2420,8 +2424,8 @@ func (s *Service) submitClaimed(ctx context.Context, req Request, actor Viewer, 
 			return nil, errMissingSeasonsUnsupported("The request backend")
 		}
 	}
-	wanted, certain := s.unroutedQualities(ctx, req, fc, conns)
-	plan, done, err := s.planSubmission(ctx, req, actor, wanted, certain)
+	wanted, resolved := s.unroutedQualities(ctx, req, fc, conns)
+	plan, done, err := s.planSubmission(ctx, req, actor, wanted, resolved && !skipped)
 	if done != nil || err != nil {
 		return done, err
 	}
@@ -2440,15 +2444,15 @@ func (s *Service) submitClaimed(ctx context.Context, req Request, actor Viewer, 
 }
 
 // unroutedQualities returns the qualities a request should have when the
-// plugin picks the server among conns. certain is false when the set may be
-// smaller than it should be: the requester's entitlement could not be looked
-// up, or a connection was skipped for a missing key.
-func (s *Service) unroutedQualities(ctx context.Context, req Request, fc *fulfillContext, conns []ResolvedRouterConnection) (wanted []Quality, certain bool) {
-	wanted, resolved := s.allowedQualities(ctx, req, fc.settings)
+// plugin picks the server among conns. resolved is false when the requester's
+// entitlement could not be looked up. The set is also smaller than it should
+// be when conns lacks a connection (see skippedRouterConnection).
+func (s *Service) unroutedQualities(ctx context.Context, req Request, fc *fulfillContext, conns []ResolvedRouterConnection) (wanted []Quality, resolved bool) {
+	wanted, resolved = s.allowedQualities(ctx, req, fc.settings)
 	if !fc.settings.ForceDualQuality {
 		wanted = filterUnconfiguredOptionalQualities(wanted, conns)
 	}
-	return wanted, resolved && !s.skippedRouterConnection(ctx, fc, req.MediaType)
+	return wanted, resolved
 }
 
 // routedQualities returns the qualities a request should have when the routing
@@ -3159,8 +3163,9 @@ func (s *Service) dropUnwantedTargets(ctx context.Context, req Request, targets 
 }
 
 // wantedQualities returns the qualities a submission of the request would
-// want now. certain is false when no connection is usable, or as in
-// routedQualities and unroutedQualities.
+// want now. certain is false when the set may be smaller than it should be: the
+// requester's entitlement could not be looked up, or, when the plugin picks the
+// server, a connection was skipped or none is usable.
 func (s *Service) wantedQualities(ctx context.Context, req Request, fc *fulfillContext) (wanted []Quality, certain bool, err error) {
 	if routes := fc.routesFor(req.MediaType); len(routes) > 0 {
 		if err := s.ensureRoutingFacts(ctx, &req, routes); err != nil {
@@ -3169,12 +3174,13 @@ func (s *Service) wantedQualities(ctx context.Context, req Request, fc *fulfillC
 		wanted, _, certain = s.routedQualities(ctx, req, fc, routes)
 		return wanted, certain, nil
 	}
+	skipped := s.skippedRouterConnection(ctx, fc, req.MediaType)
 	conns, _, _, err := s.resolveRouterConnections(ctx, fc, req.MediaType)
 	if err != nil || len(conns) == 0 {
 		return nil, false, err
 	}
-	wanted, certain = s.unroutedQualities(ctx, req, fc, conns)
-	return wanted, certain, nil
+	wanted, resolved := s.unroutedQualities(ctx, req, fc, conns)
+	return wanted, resolved && !skipped, nil
 }
 
 // applyTargetStatuses writes the statuses a router reported for the given

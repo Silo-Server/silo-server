@@ -532,9 +532,11 @@ func TestReconcileDropsFailedTargetForUnwantedQuality(t *testing.T) {
 		// leaves routing to the plugin, whose usable server is HD only.
 		uhd      RouteDestination
 		unrouted bool
-		// keyless adds a 4K server with no API key; noFacts leaves out the
-		// routing facts another route needs, while TMDB does not answer.
+		// keyless adds a 4K server with no API key; flaky makes its plugin need
+		// none, but fails the first read that would say so. noFacts leaves out
+		// the routing facts another route needs, while TMDB does not answer.
 		keyless bool
+		flaky   bool
 		noFacts bool
 		ceiling EntitlementResolver
 		// stalled has the library complete the HD target, not the router.
@@ -547,6 +549,7 @@ func TestReconcileDropsFailedTargetForUnwantedQuality(t *testing.T) {
 		{name: "4K still wanted", uhd: RouteDestination{IntegrationID: "radarr-4k"}, ceiling: noLimit},
 		{name: "requester's limit unknown", uhd: RouteDestination{IntegrationID: "radarr-4k"}, ceiling: failingCeiling{}},
 		{name: "4K server has no API key, plugin routes", unrouted: true, keyless: true, ceiling: noLimit},
+		{name: "4K server's plugin unreadable at first, plugin routes", unrouted: true, keyless: true, flaky: true, ceiling: noLimit},
 		{name: "routing facts unreadable", noFacts: true, ceiling: noLimit},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -577,6 +580,10 @@ func TestReconcileDropsFailedTargetForUnwantedQuality(t *testing.T) {
 				{ID: 2, RequestID: "r1", Quality: Quality2160p, Status: StatusFailed, LastError: msgNoTargetForQuality},
 			}}
 			svc.SetEntitlementResolver(tc.ceiling)
+			if tc.flaky {
+				router.keyOptional = map[int]bool{1: true}
+				router.featuresErrOnce = errors.New("plugin restarting")
+			}
 			if tc.stalled {
 				store.targets["r1"][0].UpdatedAt = svc.now().Add(-2 * stalledTargetHorizon)
 				svc.presence = &fakePresence{available: map[MediaType]map[int]bool{MediaTypeMovie: {550: true}}}

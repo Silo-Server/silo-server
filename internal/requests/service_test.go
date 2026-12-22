@@ -2176,7 +2176,9 @@ type fakeRouterProvider struct {
 	// base_url_optional.
 	urlOptional map[int]bool
 	featuresErr error
-	gotTVDBID   *int
+	// featuresErrOnce fails only the first read of a router's features.
+	featuresErrOnce error
+	gotTVDBID       *int
 
 	// CheckStatus behavior.
 	statuses  []RouterTargetStatus
@@ -2216,6 +2218,10 @@ type fakeRouterProvider struct {
 func (f *fakeRouterProvider) RouterFeatures(_ context.Context, installationID int, _ string) (RouterFeatures, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if err := f.featuresErrOnce; err != nil {
+		f.featuresErrOnce = nil
+		return RouterFeatures{}, err
+	}
 	return RouterFeatures{
 		SupportsSeasons:         f.seasonCapable[installationID],
 		ReportsDownloadProgress: f.progressCapable[installationID],
