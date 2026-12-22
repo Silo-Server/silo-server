@@ -76,17 +76,24 @@ func (t *ArtworkRevisionTracker) TrackArtworkRevision(ctx context.Context, origi
 		return nil
 	}
 	notBefore := time.Now().Add(t.gracePeriod)
+	// The list is stored once, in published_keys. object_keys holds keys only
+	// for a row without an image type, which the table requires of it; the
+	// collector reads both.
+	untypedKeys := []string{}
+	if imageType == "" {
+		untypedKeys = keys
+	}
 	// deleted_at is cleared because this upsert precedes a re-upload of the
 	// exact manifest: the objects exist again once the cacher finishes.
 	// Exact keys arrive only after every upload succeeded.
 	_, err := t.pool.Exec(ctx, `
 		INSERT INTO artwork_revision_gc_candidates (
 			original_path, image_type, object_keys, published_keys, not_before, next_attempt_at
-		) VALUES ($1, $2, $3, $3, $4, $4)
+		) VALUES ($1, $2, $3, $4, $5, $5)
 		ON CONFLICT (original_path) DO UPDATE SET
 			object_keys = EXCLUDED.object_keys,
             published_keys = CASE
-                WHEN cardinality(EXCLUDED.object_keys) > 0 THEN EXCLUDED.object_keys
+                WHEN cardinality(EXCLUDED.published_keys) > 0 THEN EXCLUDED.published_keys
                 WHEN artwork_revision_gc_candidates.deleted_at IS NOT NULL THEN '{}'::text[]
                 ELSE coalesce(artwork_revision_gc_candidates.published_keys, '{}'::text[]) END,
 			image_type = CASE
@@ -106,7 +113,7 @@ func (t *ArtworkRevisionTracker) TrackArtworkRevision(ctx context.Context, origi
 			locked_at = NULL,
 			locked_by = '',
 			last_error = '',
-			updated_at = NOW()`, originalPath, imageType, keys, notBefore)
+			updated_at = NOW()`, originalPath, imageType, untypedKeys, keys, notBefore)
 	if err != nil {
 		return fmt.Errorf("catalog: track artwork revision: %w", err)
 	}

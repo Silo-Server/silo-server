@@ -115,55 +115,88 @@ func (s *SignalReader) HasSignals(ctx context.Context, userID int, profileID str
 	return len(progress) > 0, nil
 }
 
-// watchedSetMemoKey keys the context value WithWatchedSetMemo installs.
-type watchedSetMemoKey struct{}
+// signalMemoContextKey keys the context value WithSignalMemo installs.
+type signalMemoContextKey struct{}
 
-// watchedSetMemo holds the watched sets read under one context, by account
-// and profile.
-type watchedSetMemo struct {
-	mu   sync.Mutex
-	sets map[watchedSetMemoProfile]map[string]struct{}
+// signalMemo holds the signals read under one context, by account and profile.
+type signalMemo struct {
+	mu       sync.Mutex
+	profiles map[signalMemoProfile]*profileSignals
 }
 
-type watchedSetMemoProfile struct {
+type signalMemoProfile struct {
 	userID    int
 	profileID string
 }
 
-// WithWatchedSetMemo returns ctx carrying a memo for WatchedItemIDSet: under
-// it, a profile's watched set is read once however many SignalReaders ask,
-// so one request that filters rows and then blends airings reads it once.
-// A ctx that already carries a memo is returned as it is, so the rows of one
-// Home render share the memo it installed. A set read through the memo is
-// shared and must not be modified.
-func WithWatchedSetMemo(ctx context.Context) context.Context {
-	if _, ok := ctx.Value(watchedSetMemoKey{}).(*watchedSetMemo); ok {
+// profileSignals are the signals one profile's rows are filtered by.
+type profileSignals struct {
+	watched       signalRead[map[string]struct{}]
+	notInterested signalRead[[]NotInterestedMark]
+	excluded      signalRead[map[string]struct{}]
+	rated         signalRead[map[string]struct{}]
+}
+
+// signalRead is one signal's value once done. Its lock is held while the
+// signal is read, so callers that want it meanwhile wait for that read.
+type signalRead[T any] struct {
+	mu    sync.Mutex
+	done  bool
+	value T
+}
+
+// WithSignalMemo returns ctx carrying a memo for the signals recommendation
+// rows are filtered by: under it, a profile's watched set, Not interested
+// marks, exclusion set and rated titles are each read once however many
+// SignalReaders ask, so one request that filters rows and then blends airings
+// reads them once. A ctx that already carries a memo is returned as it is, so
+// the rows of one Home render share the memo it installed. A value read
+// through the memo is shared and must not be modified.
+func WithSignalMemo(ctx context.Context) context.Context {
+	if _, ok := ctx.Value(signalMemoContextKey{}).(*signalMemo); ok {
 		return ctx
 	}
-	return context.WithValue(ctx, watchedSetMemoKey{}, &watchedSetMemo{sets: map[watchedSetMemoProfile]map[string]struct{}{}})
+	return context.WithValue(ctx, signalMemoContextKey{}, &signalMemo{profiles: map[signalMemoProfile]*profileSignals{}})
+}
+
+// memoizedSignal returns the profile's signal from the memo ctx carries,
+// reading it on first use, or reads it when ctx carries none. A failed read is
+// not kept.
+func memoizedSignal[T any](ctx context.Context, userID int, profileID string, signal func(*profileSignals) *signalRead[T], read func() (T, error)) (T, error) {
+	memo, _ := ctx.Value(signalMemoContextKey{}).(*signalMemo)
+	if memo == nil {
+		return read()
+	}
+	key := signalMemoProfile{userID, profileID}
+	memo.mu.Lock()
+	signals := memo.profiles[key]
+	if signals == nil {
+		signals = &profileSignals{}
+		memo.profiles[key] = signals
+	}
+	memo.mu.Unlock()
+
+	kept := signal(signals)
+	kept.mu.Lock()
+	defer kept.mu.Unlock()
+	if !kept.done {
+		value, err := read()
+		if err != nil {
+			return value, err
+		}
+		kept.value, kept.done = value, true
+	}
+	return kept.value, nil
 }
 
 // WatchedItemIDSet returns the canonical IDs of the titles the profile has
 // watched: progress completed or at least half way, episodes counting for
-// their series, plus finished ebooks. Under WithWatchedSetMemo it reuses the
-// set read earlier for the profile.
+// their series, plus finished ebooks. Under WithSignalMemo it reuses the set
+// read earlier for the profile.
 func (s *SignalReader) WatchedItemIDSet(ctx context.Context, userID int, profileID string) (map[string]struct{}, error) {
-	memo, _ := ctx.Value(watchedSetMemoKey{}).(*watchedSetMemo)
-	if memo == nil {
+	return memoizedSignal(ctx, userID, profileID, func(p *profileSignals) *signalRead[map[string]struct{}] { return &p.watched }, func() (map[string]struct{}, error) {
 		return s.readWatchedItemIDSet(ctx, userID, profileID)
-	}
-	key := watchedSetMemoProfile{userID, profileID}
-	memo.mu.Lock()
-	defer memo.mu.Unlock()
-	if set, ok := memo.sets[key]; ok {
-		return set, nil
-	}
-	set, err := s.readWatchedItemIDSet(ctx, userID, profileID)
-	if err != nil {
-		return nil, err
-	}
-	memo.sets[key] = set
-	return set, nil
+	})
 }
 
 // readWatchedItemIDSet reads the watched set with one query when the store
@@ -251,8 +284,14 @@ type NotInterestedMark struct {
 }
 
 // NotInterestedMarks lists every title the profile marked Not interested,
-// newest first.
+// newest first. Under WithSignalMemo it reuses the list read earlier.
 func (s *SignalReader) NotInterestedMarks(ctx context.Context, userID int, profileID string) ([]NotInterestedMark, error) {
+	return memoizedSignal(ctx, userID, profileID, func(p *profileSignals) *signalRead[[]NotInterestedMark] { return &p.notInterested }, func() ([]NotInterestedMark, error) {
+		return s.readNotInterestedMarks(ctx, userID, profileID)
+	})
+}
+
+func (s *SignalReader) readNotInterestedMarks(ctx context.Context, userID int, profileID string) ([]NotInterestedMark, error) {
 	store, ok, err := s.storeForUser(ctx, userID)
 	if err != nil {
 		return nil, err

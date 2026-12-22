@@ -1829,6 +1829,7 @@ func fixtureCases() []fixtureCase {
 		status:  http.StatusForbidden, assertHeaders: []string{"Content-Type"}, schema: "#/components/schemas/Problem"})
 	cases = append(cases, adminRequestPermissionFixtureCases()...)
 	cases = append(cases, requestSystemFixtureCases()...)
+	cases = append(cases, adminDeviceAccountFixtureCases()...)
 	return cases
 }
 

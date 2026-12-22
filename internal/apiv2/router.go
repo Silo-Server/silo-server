@@ -116,6 +116,7 @@ type Dependencies struct {
 	AdminJellyfinCompatSettings     AdminJellyfinCompatSettingsService
 	OrderedAndroidPush              OrderedAndroidPushService
 	AndroidPushRetirement           AndroidPushRetirementService
+	AndroidPushReset                AndroidPushResetService
 	WatchTogetherSuggestionDelete   WatchTogetherSuggestionDeleteService
 	WatchTogetherClose              WatchTogetherCloseService
 	WatchTogetherRoomRead           WatchTogetherRoomReadService
@@ -648,6 +649,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 	r.MethodNotAllowed(reg.methodNotAllowed)
 	if deps.ObserveRoutes != nil {
 		deps.ObserveRoutes(routeSnapshot)
+	}
+	if fromSnapshot {
+		releaseDocs(api.OpenAPI())
 	}
 
 	return r

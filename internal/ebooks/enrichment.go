@@ -403,6 +403,14 @@ func (e *Enricher) runQueueBatch(
 					}
 					continue
 				}
+				if errors.Is(enrichErr, errEnrichmentItemNotInLibrary) {
+					transitionErr := e.releaseJob(queue, job)
+					recordTransitionError(item.ContentID, transitionErr)
+					if transitionErr == nil {
+						atomic.AddInt64(&deferred, 1)
+					}
+					continue
+				}
 				if enrichErr != nil {
 					errorClass, retryAfter := classifyEnrichmentError(enrichErr)
 					transitionErr := e.failJob(
@@ -630,11 +638,10 @@ func (e *Enricher) loadProviderIDs(
 
 func (e *Enricher) enrichClaimedItem(ctx context.Context, item enrichmentItemRow) (EnrichmentOutcome, error) {
 	if item.FolderID == 0 {
-		// The scanner inserts the library membership after the item upsert, so
-		// a freshly indexed ebook can be claimed inside that window. Skip it:
-		// stamping here would terminally mark the item refreshed before any
-		// provider ever saw it.
-		return EnrichmentOutcomeSkipped, nil
+		// In no library: the file removal grace holds it, or the scanner
+		// has not written its membership yet. The worker releases the job
+		// with its retry state as it was.
+		return "", errEnrichmentItemNotInLibrary
 	}
 	if ebookHasCompleteLocalMetadata(item) {
 		slog.DebugContext(ctx, "ebook enrichment: local metadata is complete",

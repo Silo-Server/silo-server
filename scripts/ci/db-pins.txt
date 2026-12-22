@@ -136,6 +136,9 @@
 # lookup of a long list is planned for its own IDs, never a generic plan.
 ./internal/catalog TestGetByExternalIDsPlansEachLookupDB
 
+# List totals: counting a type's titles reads the index, not the wide rows.
+./internal/catalog TestListTotalReadsOnlyTheIndexDB
+
 # Card play targets: leaf cards and a validated anchor hint resolve without a
 # watch-progress query, a page of cards reads the profile's resumable progress
 # once, a walked episode's completion is a primary-key lookup, and the
@@ -336,6 +339,9 @@
 # not in a read per candidate pool.
 ./internal/recommendations TestProfileRefreshStatementBudgetPostgres
 
+# Home: the recommendation rows of one render share their reads.
+./internal/recommendations TestHomeRecommendationRowsShareTheirReadsPostgres
+
 # Seek preview workers stop after a library or file becomes ineligible.
 ./internal/trickplay TestLibraryTypeChangeFencesWorkerProgressDB
 ./internal/trickplay TestLibraryTypeChangeRetiresFinishedAndExpiredWorkDB
@@ -353,12 +359,18 @@
 ./internal/userstore/pgstore TestPostgresProfileEditsStillBumpAccountRevision
 ./internal/userstore/pgstore TestPostgresRawPINWriteAdvancesPINRevision
 
+# Recomputing a series' notification interest reads only that series' rows of a
+# heavy viewer's progress, also after the connection has run the statements
+# often enough to keep their plans.
+./internal/notifications TestInterestReadsStaySmallForAHeavyViewerDB
+
 # Jellyfin password#PIN sign-ins share the per-profile PIN lockout.
 ./internal/jellycompat TestLoginPINAttemptsShareProfileLimitDB
 
 # Log partitions: migration 028 and partman cut the same UTC periods on a
 # server whose TimeZone is not UTC, so no write falls into the default.
 ./internal/database TestLogPartitionsMatchPartmanOnNonUTCServer
+./internal/database TestMediaIndexTrimRestoresAndReplacesPostgres
 
 # Search normalization: the number-token function keeps its output and stays
 # inlinable.
@@ -405,6 +417,10 @@
 # Server collection counts for a restricted viewer: one statement for stored
 # members and at most four for smart collections, however many are listed.
 ./internal/catalog TestViewerCollectionCountsStatementBudgetDB
+# A collections listing counts the members of the collections it shows in one
+# pass, and reads no other library's, hidden or smart collection's members.
+./internal/catalog TestLibraryCollectionListCountsMembersOnceDB
+./internal/catalog TestLibraryCollectionListReadsOnlyShownMembersDB
 
 # Person lookups resolve their metadata providers with one statement and reuse
 # them: later lookups in the window issue none, and a plugin change drops them.
@@ -446,3 +462,13 @@
 
 # Custom card overlays: hot-path card badge lookup uses a composite index on custom_overlay_items.
 ./internal/overlays TestCustomOverlayBadgeLookupUsesCompositeIndexDB
+
+# Playback progress: every player reports every few seconds, so one report has a
+# fixed number of statements and re-reads the attempt only when it raced.
+./internal/api/handlers TestPlaybackProgressStatementBudgetDB
+
+# A watched import skips the history a provider returned before: a few
+# statements whatever its length, no kept watch written again, and the check
+# it skips by agrees with the writes it saves.
+./internal/watchsync TestImportWatchedAgainReadBudgetDB
+./internal/userstore/pgstore TestPostgresCheckImportedWatchesAgreesWithTheWritesDB

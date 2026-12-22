@@ -1939,9 +1939,13 @@ func appendHWAccelArgs(args []string, opts TranscodeOpts) []string {
 			args = append(args, "-hwaccel", "vaapi", "-hwaccel_output_format", "vaapi")
 			// Each extra host decode thread retains a 4K surface. Leave
 			// room for concurrent subtitle jobs on the A310.
-			if opts.sdrCaps.qsvOneThread &&
-				!opts.gpuSubtitleScaleFailed && opts.ToneMapMode == "" {
+			fewCaptionThreads := limitCaptionThreads(opts)
+			if oneThreadToneMapDecode(opts) || fewCaptionThreads ||
+				opts.sdrCaps.qsvOneThread && !opts.gpuSubtitleScaleFailed && opts.ToneMapMode == "" {
 				args = append(args, "-threads:v:0", "1")
+			}
+			if fewCaptionThreads {
+				args = append(args, "-filter_threads", captionFilterThreads)
 			}
 		}
 		args = append(args, "-noautorotate")
@@ -1965,7 +1969,9 @@ func appendHWAccelArgs(args []string, opts TranscodeOpts) []string {
 			// delayed the first HLS segment on Radeon, so retain auto threading.
 			if opts.sdrCaps.amdTextThreads {
 				args = append(args, "-threads:v", "1", "-filter_threads", "4")
-			} else if opts.sdrCaps.amdVAAPI == sdrCapYes && opts.SourceVideoProgressive &&
+			} else if limitCaptionThreads(opts) {
+				args = append(args, "-threads:v", "1", "-filter_threads", captionFilterThreads)
+			} else if oneThreadToneMapDecode(opts) || opts.sdrCaps.amdVAAPI == sdrCapYes && opts.SourceVideoProgressive &&
 				opts.SourceFrameRate > 0 && opts.SourceFrameRate <= 30 &&
 				!opts.SubtitleBurnIn && isAVCOrHEVCSource(opts.SourceVideoCodec) {
 				args = append(args, "-threads:v", "1")
@@ -2034,6 +2040,29 @@ func appendHWAccelArgs(args []string, opts TranscodeOpts) []string {
 		}
 	}
 	return args
+}
+
+// oneThreadToneMapDecode reports whether a VAAPI-decoded tone map should decode
+// on one host thread. FFmpeg otherwise starts a thread per CPU, and each one
+// keeps another 4K P010 surface of GPU memory without decoding any faster.
+// Image-based subtitles keep the extra threads: their canvas is drawn and
+// uploaded by the CPU, and one decoder thread makes FFmpeg redraw it for far
+// more frames. NVENC keeps them too, since NVDEC decodes slower with one.
+func oneThreadToneMapDecode(opts TranscodeOpts) bool {
+	return opts.ToneMapMode == tonemap.ModeHardware && !bitmapBurnInActive(opts)
+}
+
+// captionFilterThreads is the filter thread count limitCaptionThreads selects.
+const captionFilterThreads = "2"
+
+// limitCaptionThreads reports whether text burned into a GPU-decoded picture up
+// to 1080p should run on few threads. FFmpeg downloads the picture, scales it
+// and draws the text on the CPU. With a filter thread per core, handing out a
+// picture this small costs about as much CPU time as scaling it. 4K keeps more
+// threads, which it needs to stay ahead of playback.
+func limitCaptionThreads(opts TranscodeOpts) bool {
+	return opts.ToneMapMode == "" && textSubtitleBurnInActive(opts) && opts.SourceVideoProgressive &&
+		opts.SourceVideoHeight > 0 && opts.SourceVideoHeight <= 1080
 }
 
 // inputProbeBudget returns the -analyzeduration and -probesize for an FFmpeg

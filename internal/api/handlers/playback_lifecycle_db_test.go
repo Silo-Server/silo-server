@@ -11,6 +11,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
+	"github.com/Silo-Server/silo-server/internal/auth"
 	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
@@ -1060,5 +1062,48 @@ func TestLifecycleSweepRecoversExpiryWithoutSampleDB(t *testing.T) {
 	var completed bool
 	if err := pool.QueryRow(ctx, `SELECT completed FROM admin_playback_history WHERE session_id=$1`, session).Scan(&completed); err != nil || completed {
 		t.Fatalf("recovered admin completion = %v, %v; want incomplete", completed, err)
+	}
+}
+
+// TestPlaybackProgressStatementBudgetDB pins what one progress report costs.
+// Every player sends one every few seconds, so it is the most frequent write
+// the server has: one read of the attempt, one locked write of the sample and
+// one of the resume point.
+func TestPlaybackProgressStatementBudgetDB(t *testing.T) {
+	_, pool, account := lifecycleTestDB(t)
+	_, traced, counter := newCountedPools(t)
+	fileID := lifecycleTestFile(t, t.Context(), pool)
+	ctx := apimw.SetProfileID(apimw.SetClaims(t.Context(), &auth.Claims{UserID: account}), "p-1")
+
+	manager := playback.NewSessionManager(0, 0)
+	session, err := manager.StartSession(account, "p-1", fileID, playback.PlayDirect, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := planstore.NewPostgres(pool).SaveAttempt(ctx, playback.AttemptRecordV3{
+		PlaybackAttemptID: uuid.NewString(), SessionID: session.ID, UserID: account, ProfileID: "p-1",
+		RequestedMediaFileID: fileID, EffectiveMediaFileID: fileID, ExpiresAt: time.Now().Add(time.Hour),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	h := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: &models.MediaFile{ID: fileID, ContentID: "movie-budget", Duration: 3600}})
+	h.InstallationID = serviceInstallation
+	h.PlanStoreV3 = planstore.NewPostgres(traced)
+	h.StoreProvider = pgstore.NewPostgresProvider(traced)
+	caller := PlaybackCaller{UserID: account, ProfileID: "p-1", InstallationID: serviceInstallation}
+
+	counter.reset()
+	for sequence := int64(1); sequence <= 2; sequence++ {
+		view, err := h.ApplyProgressV2(ctx, caller, session.ID, PlaybackProgressCommand{Sequence: sequence, Position: float64(600 * sequence)})
+		if err != nil || view.Outcome != PlaybackOutcomeApplied {
+			t.Fatalf("report %d = %+v, %v", sequence, view, err)
+		}
+		if statements := counter.reset(); statements > 5 {
+			t.Fatalf("report %d sent %d statements, want at most 5", sequence, statements)
+		}
+	}
+	var position float64
+	if err := pool.QueryRow(ctx, `SELECT position_seconds FROM user_watch_progress WHERE user_id = $1 AND media_item_id = 'movie-budget'`, account).Scan(&position); err != nil || position != 1200 {
+		t.Fatalf("resume point = %v, %v; want 1200", position, err)
 	}
 }

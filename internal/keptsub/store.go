@@ -677,7 +677,7 @@ func (s *Store) KeepDemuxed(ctx context.Context, path string, ref playback.Embed
 		return fmt.Errorf("%w: demuxed copy has %d tracks", embeddedsub.ErrMalformed, len(idx.Tracks))
 	}
 	track := &idx.Tracks[0]
-	packets := len(track.Cues)
+	packets := track.Cues.Len()
 	if idx.Container == embeddedsub.ContainerMP4 {
 		packets = int(track.FrameCount)
 	}
