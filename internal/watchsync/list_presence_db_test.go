@@ -540,3 +540,96 @@ func testExportErrorAfterRemovalDB(t *testing.T) {
 		t.Errorf("pending removals = %+v, want the removed movie", pending)
 	}
 }
+
+// The provider accepts the first movie of an export and rate-limits the second.
+// Silo must know it has the first, or removing that movie in Silo is taken for
+// one the provider never had, and the next import adds it back.
+func testRemovalAfterPartialExportDB(t *testing.T) {
+	r := newRemovalRace(t, false)
+	other := "movie:other-" + uuid.NewString()
+	r.seedMovie(t, other, "Rate Limited")
+	r.setTMDBID(t, other, "802")
+	r.addLocal(t, ListKindFavorites, other, time.Now().UTC().Add(time.Minute))
+
+	r.account.limitedAt = other
+	if err := r.svc.SyncConnection(t.Context(), r.conn, "scheduled"); err == nil {
+		t.Fatal("sync succeeded, want it rate limited")
+	}
+	if _, accepted := r.account.listed["801"]; !accepted || len(r.account.listed) != 1 {
+		t.Fatalf("provider lists %v, want only the first movie", r.account.listed)
+	}
+	if st := r.shadowState(t, r.conn.ID, ListKindFavorites, other); !st.LocalPresent || st.RemotePresent || st.LastError != "" {
+		t.Errorf("shadow of the rate-limited movie = %+v, want it still pending", st)
+	}
+	r.endDeferral(t)
+
+	r.remove(t)
+	r.account.limitedAt = ""
+	syncWithin(t, r.svc, r.conn)
+	if r.isLocal(t, ListKindFavorites, r.id) {
+		t.Error("the import added the removed movie back")
+	}
+	if _, listed := r.account.listed["801"]; listed {
+		t.Error("the provider still lists the removed movie")
+	}
+	r.wantExported(t, r.conn, ListKindFavorites, other)
+}
+
+// endDeferral checks that the connection waits out a rate limit, then ends the
+// wait.
+func (r *removalRace) endDeferral(t *testing.T) {
+	t.Helper()
+	tag, err := r.pool.Exec(t.Context(), `UPDATE watch_provider_connections SET rate_limited_until = NULL WHERE id = $1::uuid AND rate_limited_until IS NOT NULL`, r.conn.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tag.RowsAffected() != 1 {
+		t.Error("the connection was not deferred after the rate limit")
+	}
+}
+
+// The provider carries out the first removal of an event and rate-limits the
+// second. The first movie is then added back, and that export is rate limited
+// too. Silo must know the provider dropped the first, or the next import takes
+// its absence for a removal made there.
+func testReaddAfterPartialRemovalDB(t *testing.T) {
+	r := newRemovalRace(t, false)
+	other := "movie:other-" + uuid.NewString()
+	r.seedMovie(t, other, "Rate Limited")
+	r.setTMDBID(t, other, "802")
+	at := time.Now().UTC().Add(-time.Hour)
+	r.addLocal(t, ListKindFavorites, other, at)
+	for id, tmdbID := range map[string]string{r.id: "801", other: "802"} {
+		r.account.listed[tmdbID] = at
+		r.seedShadow(t, r.conn.ID, ListKindFavorites, id, "tmdb:"+tmdbID, at)
+	}
+
+	r.remove(t)
+	r.removeLocal(t, ListKindFavorites, other)
+	r.account.limitedAt = other
+	if err := r.svc.processLocalListEvent(t.Context(), LocalListEvent{
+		List: ListKindFavorites, Change: ListChangeRemoved, UserID: r.userID, ProfileID: r.profileID,
+		Items: []LocalFavorite{
+			{MediaItemID: r.id, ProviderItemKey: "tmdb:801", Kind: historyimport.KindMovie, TMDBID: "801"},
+			{MediaItemID: other, ProviderItemKey: "tmdb:802", Kind: historyimport.KindMovie, TMDBID: "802"},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, kept := r.account.listed["802"]; !kept || len(r.account.listed) != 1 {
+		t.Fatalf("provider lists %v, want only the second movie", r.account.listed)
+	}
+
+	addToList(t, r.list, r.profileID, ListKindFavorites, r.id)
+	r.account.limitedAt = r.id
+	r.event(t, ListChangeAdded)
+	r.account.limitedAt = ""
+
+	syncWithin(t, r.svc, r.conn)
+	if !r.isLocal(t, ListKindFavorites, r.id) {
+		t.Error("the import removed the re-added movie from the local list")
+	}
+	if _, listed := r.account.listed["801"]; !listed || len(r.account.listed) != 1 {
+		t.Errorf("provider lists %v, want only the re-added movie", r.account.listed)
+	}
+}

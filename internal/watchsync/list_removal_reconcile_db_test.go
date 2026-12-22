@@ -214,6 +214,8 @@ func TestMissedLocalListRemovalDB(t *testing.T) {
 	}
 	t.Run("sqlite removal event without a presence check", testRemovedEventPresenceFailsSQLiteDB)
 	t.Run("late export error leaves a removal pending", testExportErrorAfterRemovalDB)
+	t.Run("removal after a partly accepted export", testRemovalAfterPartialExportDB)
+	t.Run("readd after a partly accepted removal", testReaddAfterPartialRemovalDB)
 }
 
 func testMissedFavoriteRemovalDB(t *testing.T) {
@@ -592,6 +594,9 @@ type listAccountStub struct {
 	// removeErr fails every removal while it is set.
 	removeErr error
 	removed   []string
+	// limitedAt is the media item an export or removal is rate limited at,
+	// after the provider took the items before it.
+	limitedAt string
 	// incremental makes each favorites read return only changes.
 	incremental bool
 	changes     []RemoteFavorite
@@ -631,6 +636,9 @@ func (p *listAccountStub) ExportFavorites(_ context.Context, _ ServerConfig, _ C
 	}
 	var result ExportResult
 	for _, item := range items {
+		if item.MediaItemID == p.limitedAt {
+			return result, RateLimitedError{Provider: p.key, RetryAfter: time.Minute}
+		}
 		p.listed[item.TMDBID] = item.FavoritedAt
 		result.Sent = append(result.Sent, item.MediaItemID)
 	}
@@ -643,6 +651,9 @@ func (p *listAccountStub) RemoveFavorites(_ context.Context, _ ServerConfig, _ C
 	}
 	var result ExportResult
 	for _, item := range items {
+		if item.MediaItemID == p.limitedAt {
+			return result, RateLimitedError{Provider: p.key, RetryAfter: time.Minute}
+		}
 		delete(p.listed, strings.TrimPrefix(item.ProviderItemKey, "tmdb:"))
 		p.removed = append(p.removed, item.MediaItemID)
 		result.Sent = append(result.Sent, item.MediaItemID)

@@ -2,6 +2,7 @@ package watchsync
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -673,27 +674,24 @@ func (s *Service) exportList(ctx context.Context, conn Connection, cfg ServerCon
 		if !ok {
 			return result, fmt.Errorf("provider %q does not implement %s export", conn.Provider, b.kind)
 		}
+		unsent, recordErr := s.recordExportedListItems(ctx, conn, b, toSend, exportResult)
+		result.Sent += len(toSend) - len(unsent)
 		if err != nil {
 			// Rate-limited items are not failures: leave them pending so the
 			// next run (after the deferral) retries without churning state.
 			if _, limited := AsRateLimited(err); limited {
-				return result, err
+				return result, errors.Join(err, recordErr)
 			}
-			for _, item := range toSend {
+			for _, item := range unsent {
 				_ = s.repo.MarkListItemError(ctx, conn.ID, b.kind, item.MediaItemID, err.Error())
 			}
-			result.Failed += len(toSend)
-			return result, err
+			result.Failed += len(unsent)
+			return result, errors.Join(err, recordErr)
 		}
-		now := s.now()
-		for _, item := range toSend {
-			if sent, _ := exportItemOutcome(exportResult, item.MediaItemID, item.ProviderItemKey); sent {
-				if err := s.repo.MarkListItemExported(ctx, conn.ID, b.kind, item.MediaItemID, now); err != nil {
-					return result, err
-				}
-				result.Sent++
-				continue
-			}
+		if recordErr != nil {
+			return result, recordErr
+		}
+		for _, item := range unsent {
 			// Anything not confirmed sent (not_found, failed, or omitted from the
 			// provider response) is marked with an error so it leaves the pending
 			// set this run; the next run's UpsertListItemStates clears the error
@@ -751,23 +749,51 @@ func (s *Service) removePendingListItems(ctx context.Context, conn Connection, c
 		if !ok {
 			return removed, fmt.Errorf("provider %q does not implement %s removal", conn.Provider, b.kind)
 		}
-		if err != nil {
-			// Leave the rows pending so the next scheduled run retries them.
+		recorded, recordErr := s.recordRemovedListItems(ctx, conn, b, items, result, s.now())
+		removed += recorded
+		if err := errors.Join(err, recordErr); err != nil {
+			// The other rows stay pending, so the next scheduled run retries them.
 			return removed, err
 		}
-		now := s.now()
 		for _, item := range items {
 			attempted[item.MediaItemID] = true
-			// Sent (removed) and NotFound (already absent remotely) both reconcile
-			// the row; true failures stay pending for the next run.
-			if sent, notFound := exportItemOutcome(result, item.MediaItemID, item.ProviderItemKey); sent || notFound {
-				if err := s.repo.MarkListItemRemoteRemoved(ctx, conn.ID, b.kind, item.MediaItemID, now); err != nil {
-					return removed, err
-				}
-				removed++
-			}
 		}
 	}
+}
+
+// recordExportedListItems records the items the provider accepted and returns
+// the others. Call it even when the export failed: a provider that takes items
+// one by one returns the ones it accepted before the failure.
+func (s *Service) recordExportedListItems(ctx context.Context, conn Connection, b listBinding, items []LocalFavorite, result ExportResult) ([]LocalFavorite, error) {
+	now := s.now()
+	var unsent []LocalFavorite
+	for i, item := range items {
+		if sent, _ := exportItemOutcome(result, item.MediaItemID, item.ProviderItemKey); !sent {
+			unsent = append(unsent, item)
+			continue
+		}
+		if err := s.repo.MarkListItemExported(ctx, conn.ID, b.kind, item.MediaItemID, now); err != nil {
+			return append(unsent, items[i:]...), err
+		}
+	}
+	return unsent, nil
+}
+
+// recordRemovedListItems records the items the provider removed (Sent) or
+// didn't have (NotFound), and returns how many. Like recordExportedListItems,
+// it applies to a failed call too. The other rows stay pending removal.
+func (s *Service) recordRemovedListItems(ctx context.Context, conn Connection, b listBinding, items []LocalFavorite, result ExportResult, at time.Time) (int, error) {
+	recorded := 0
+	for _, item := range items {
+		if sent, notFound := exportItemOutcome(result, item.MediaItemID, item.ProviderItemKey); !sent && !notFound {
+			continue
+		}
+		if err := s.repo.MarkListItemRemoteRemoved(ctx, conn.ID, b.kind, item.MediaItemID, at); err != nil {
+			return recorded, err
+		}
+		recorded++
+	}
+	return recorded, nil
 }
 
 func (s *Service) localItemsFromRows(ctx context.Context, conn Connection, b listBinding, rows []listRow) ([]LocalFavorite, []ListItemState, []string, error) {

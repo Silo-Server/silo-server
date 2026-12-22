@@ -70,7 +70,7 @@ func (s *PostgresUserStore) removeFavorite(ctx context.Context, profileID, media
 		synced AS (
 			UPDATE watch_provider_list_items w
 			SET local_present = false,
-				last_removed_local_at = now(),
+				last_removed_local_at = GREATEST(now(), w.last_exported_at),
 				last_error = '',
 				updated_at = now()
 			FROM watch_provider_connections c, deleted d
@@ -295,7 +295,7 @@ func (s *PostgresUserStore) RemoveObservedWatchlistEntry(ctx context.Context, pr
 		synced AS (
 			UPDATE watch_provider_list_items w
 			SET local_present = false,
-				last_removed_local_at = now(),
+				last_removed_local_at = GREATEST(now(), w.last_exported_at),
 				last_error = '',
 				updated_at = now()
 			FROM watch_provider_connections c, deleted d
@@ -332,7 +332,7 @@ func (s *PostgresUserStore) removeFromWatchlist(ctx context.Context, profileID, 
 		synced AS (
 			UPDATE watch_provider_list_items w
 			SET local_present = false,
-				last_removed_local_at = now(),
+				last_removed_local_at = GREATEST(now(), w.last_exported_at),
 				last_error = '',
 				updated_at = now()
 			FROM watch_provider_connections c, deleted d

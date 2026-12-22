@@ -2,6 +2,7 @@ package watchsync
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -91,17 +92,14 @@ func (s *Service) processLocalListEvent(ctx context.Context, event LocalListEven
 			if !ok {
 				continue
 			}
+			_, recordErr := s.recordRemovedListItems(ctx, conn, b, toRemove, result, now)
 			if err != nil {
-				// Leave remote_present set so the scheduled reconcile retries.
+				// The other rows keep remote_present, so the scheduled
+				// reconcile retries them.
 				s.recordLocalWatchEventError(ctx, conn, err)
-				continue
 			}
-			for _, item := range toRemove {
-				if sent, notFound := exportItemOutcome(result, item.MediaItemID, item.ProviderItemKey); sent || notFound {
-					if err := s.repo.MarkListItemRemoteRemoved(ctx, conn.ID, b.kind, item.MediaItemID, now); err != nil {
-						return err
-					}
-				}
+			if recordErr != nil {
+				return recordErr
 			}
 		}
 	}
@@ -347,17 +345,11 @@ func (s *Service) exportLocalListItems(ctx context.Context, conn Connection, cfg
 	if !ok {
 		return nil
 	}
-	if err != nil {
+	_, recordErr := s.recordExportedListItems(ctx, conn, b, toSend, result)
+	if err := errors.Join(err, recordErr); err != nil {
 		return err
 	}
 	now := s.now()
-	for _, item := range toSend {
-		if sent, _ := exportItemOutcome(result, item.MediaItemID, item.ProviderItemKey); sent {
-			if err := s.repo.MarkListItemExported(ctx, conn.ID, b.kind, item.MediaItemID, now); err != nil {
-				return err
-			}
-		}
-	}
 	update := flowSucceeded(now)
 	b.setLastSync(&update, now)
 	return s.repo.UpdateConnectionSyncState(ctx, conn.ID, update)
