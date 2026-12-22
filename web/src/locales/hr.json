@@ -40358,6 +40358,12 @@
       "value": "Uređaj"
     }
   ],
+  "web.admin.devices.column.devices": [
+    {
+      "type": 0,
+      "value": "Uređaji"
+    }
+  ],
   "web.admin.devices.column.lastActive": [
     {
       "type": 0,
@@ -40368,6 +40374,12 @@
     {
       "type": 0,
       "value": "Nadjačavanja"
+    }
+  ],
+  "web.admin.devices.column.user": [
+    {
+      "type": 0,
+      "value": "Korisnik"
     }
   ],
   "web.admin.devices.description": [
@@ -41054,6 +41066,64 @@
       "value": "Nije moguće učitati još uređaja"
     }
   ],
+  "web.admin.devices.list.moreUsersFailed": [
+    {
+      "type": 0,
+      "value": "Nije moguće učitati još korisnika"
+    }
+  ],
+  "web.admin.devices.list.userDevicesFailed": [
+    {
+      "type": 0,
+      "value": "Nije moguće učitati uređaje ovog korisnika"
+    }
+  ],
+  "web.admin.devices.list.users": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " korisnik"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " korisnika"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " korisnika"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.devices.readout.acrossProfiles": [
     {
       "type": 6,
@@ -41556,6 +41626,24 @@
     {
       "type": 0,
       "value": "Neimenovani uređaj"
+    }
+  ],
+  "web.admin.devices.view.devices": [
+    {
+      "type": 0,
+      "value": "Svi uređaji"
+    }
+  ],
+  "web.admin.devices.view.label": [
+    {
+      "type": 0,
+      "value": "Prikaz"
+    }
+  ],
+  "web.admin.devices.view.users": [
+    {
+      "type": 0,
+      "value": "Po korisniku"
     }
   ],
   "web.admin.diagnostics.banner.disabled": [

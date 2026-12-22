@@ -36564,6 +36564,12 @@
       "value": "Gerät"
     }
   ],
+  "web.admin.devices.column.devices": [
+    {
+      "type": 0,
+      "value": "Geräte"
+    }
+  ],
   "web.admin.devices.column.lastActive": [
     {
       "type": 0,
@@ -36574,6 +36580,12 @@
     {
       "type": 0,
       "value": "Überschreibungen"
+    }
+  ],
+  "web.admin.devices.column.user": [
+    {
+      "type": 0,
+      "value": "Benutzer"
     }
   ],
   "web.admin.devices.description": [
@@ -37178,6 +37190,52 @@
       "value": "Weitere Geräte konnten nicht geladen werden"
     }
   ],
+  "web.admin.devices.list.moreUsersFailed": [
+    {
+      "type": 0,
+      "value": "Weitere Benutzer konnten nicht geladen werden"
+    }
+  ],
+  "web.admin.devices.list.userDevicesFailed": [
+    {
+      "type": 0,
+      "value": "Die Geräte dieses Benutzers konnten nicht geladen werden"
+    }
+  ],
+  "web.admin.devices.list.users": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " Benutzer"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " Benutzer"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.devices.readout.acrossProfiles": [
     {
       "type": 6,
@@ -37624,6 +37682,24 @@
     {
       "type": 0,
       "value": "Unbenanntes Gerät"
+    }
+  ],
+  "web.admin.devices.view.devices": [
+    {
+      "type": 0,
+      "value": "Alle Geräte"
+    }
+  ],
+  "web.admin.devices.view.label": [
+    {
+      "type": 0,
+      "value": "Ansicht"
+    }
+  ],
+  "web.admin.devices.view.users": [
+    {
+      "type": 0,
+      "value": "Nach Benutzer"
     }
   ],
   "web.admin.diagnostics.banner.disabled": [

@@ -44240,6 +44240,12 @@
       "value": "Zariadenie"
     }
   ],
+  "web.admin.devices.column.devices": [
+    {
+      "type": 0,
+      "value": "Zariadenia"
+    }
+  ],
   "web.admin.devices.column.lastActive": [
     {
       "type": 0,
@@ -44250,6 +44256,12 @@
     {
       "type": 0,
       "value": "Prepísania"
+    }
+  ],
+  "web.admin.devices.column.user": [
+    {
+      "type": 0,
+      "value": "Používateľ"
     }
   ],
   "web.admin.devices.description": [
@@ -45018,6 +45030,76 @@
       "value": "Nepodarilo sa načítať ďalšie zariadenia"
     }
   ],
+  "web.admin.devices.list.moreUsersFailed": [
+    {
+      "type": 0,
+      "value": "Nepodarilo sa načítať ďalších používateľov"
+    }
+  ],
+  "web.admin.devices.list.userDevicesFailed": [
+    {
+      "type": 0,
+      "value": "Nepodarilo sa načítať zariadenia tohto používateľa"
+    }
+  ],
+  "web.admin.devices.list.users": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " používateľ"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " používatelia"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " používateľa"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " používateľov"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.devices.readout.acrossProfiles": [
     {
       "type": 6,
@@ -45588,6 +45670,24 @@
     {
       "type": 0,
       "value": "Nepomenované zariadenie"
+    }
+  ],
+  "web.admin.devices.view.devices": [
+    {
+      "type": 0,
+      "value": "Všetky zariadenia"
+    }
+  ],
+  "web.admin.devices.view.label": [
+    {
+      "type": 0,
+      "value": "Zobrazenie"
+    }
+  ],
+  "web.admin.devices.view.users": [
+    {
+      "type": 0,
+      "value": "Podľa používateľa"
     }
   ],
   "web.admin.diagnostics.banner.disabled": [

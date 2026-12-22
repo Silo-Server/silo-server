@@ -40314,6 +40314,12 @@
       "value": "Dispozitiv"
     }
   ],
+  "web.admin.devices.column.devices": [
+    {
+      "type": 0,
+      "value": "Dispozitive"
+    }
+  ],
   "web.admin.devices.column.lastActive": [
     {
       "type": 0,
@@ -40324,6 +40330,12 @@
     {
       "type": 0,
       "value": "Suprascrieri"
+    }
+  ],
+  "web.admin.devices.column.user": [
+    {
+      "type": 0,
+      "value": "Utilizator"
     }
   ],
   "web.admin.devices.description": [
@@ -41010,6 +41022,64 @@
       "value": "Nu s-au putut încărca mai multe dispozitive"
     }
   ],
+  "web.admin.devices.list.moreUsersFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-au putut încărca mai mulți utilizatori"
+    }
+  ],
+  "web.admin.devices.list.userDevicesFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-au putut încărca dispozitivele acestui utilizator"
+    }
+  ],
+  "web.admin.devices.list.users": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " utilizator"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " utilizatori"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " de utilizatori"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.devices.readout.acrossProfiles": [
     {
       "type": 6,
@@ -41512,6 +41582,24 @@
     {
       "type": 0,
       "value": "Dispozitiv fără nume"
+    }
+  ],
+  "web.admin.devices.view.devices": [
+    {
+      "type": 0,
+      "value": "Toate dispozitivele"
+    }
+  ],
+  "web.admin.devices.view.label": [
+    {
+      "type": 0,
+      "value": "Vizualizare"
+    }
+  ],
+  "web.admin.devices.view.users": [
+    {
+      "type": 0,
+      "value": "După utilizator"
     }
   ],
   "web.admin.diagnostics.banner.disabled": [

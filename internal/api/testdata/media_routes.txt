@@ -206,6 +206,7 @@ DELETE /api/v2/admin/dashboard/layout	non-media
 GET /api/v2/admin/dashboard/layout	non-media
 PUT /api/v2/admin/dashboard/layout	non-media
 GET /api/v2/admin/devices	non-media
+GET /api/v2/admin/devices/accounts	non-media
 GET /api/v2/admin/devices/capabilities	non-media
 GET /api/v2/admin/devices/{user_id}/{device_id}	non-media
 DELETE /api/v2/admin/devices/{user_id}/{device_id}/connections/{connection_id}/learned-limit	non-media
@@ -1487,6 +1488,7 @@ DELETE /api/v2/admin/dashboard/layout	non-media
 GET /api/v2/admin/dashboard/layout	non-media
 PUT /api/v2/admin/dashboard/layout	non-media
 GET /api/v2/admin/devices	non-media
+GET /api/v2/admin/devices/accounts	non-media
 GET /api/v2/admin/devices/capabilities	non-media
 GET /api/v2/admin/devices/{user_id}/{device_id}	non-media
 DELETE /api/v2/admin/devices/{user_id}/{device_id}/connections/{connection_id}/learned-limit	non-media

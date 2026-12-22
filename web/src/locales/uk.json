@@ -44076,6 +44076,12 @@
       "value": "Пристрій"
     }
   ],
+  "web.admin.devices.column.devices": [
+    {
+      "type": 0,
+      "value": "Пристрої"
+    }
+  ],
   "web.admin.devices.column.lastActive": [
     {
       "type": 0,
@@ -44086,6 +44092,12 @@
     {
       "type": 0,
       "value": "Перевизначення"
+    }
+  ],
+  "web.admin.devices.column.user": [
+    {
+      "type": 0,
+      "value": "Користувач"
     }
   ],
   "web.admin.devices.description": [
@@ -44854,6 +44866,76 @@
       "value": "Не вдалося завантажити наступні пристрої"
     }
   ],
+  "web.admin.devices.list.moreUsersFailed": [
+    {
+      "type": 0,
+      "value": "Не вдалося завантажити наступних користувачів"
+    }
+  ],
+  "web.admin.devices.list.userDevicesFailed": [
+    {
+      "type": 0,
+      "value": "Не вдалося завантажити пристрої цього користувача"
+    }
+  ],
+  "web.admin.devices.list.users": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " користувач"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " користувачі"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " користувачів"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " користувача"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.devices.readout.acrossProfiles": [
     {
       "type": 6,
@@ -45424,6 +45506,24 @@
     {
       "type": 0,
       "value": "Пристрій без назви"
+    }
+  ],
+  "web.admin.devices.view.devices": [
+    {
+      "type": 0,
+      "value": "Усі пристрої"
+    }
+  ],
+  "web.admin.devices.view.label": [
+    {
+      "type": 0,
+      "value": "Подання"
+    }
+  ],
+  "web.admin.devices.view.users": [
+    {
+      "type": 0,
+      "value": "За користувачами"
     }
   ],
   "web.admin.diagnostics.banner.disabled": [

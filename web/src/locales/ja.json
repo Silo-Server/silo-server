@@ -33086,6 +33086,12 @@
       "value": "デバイス"
     }
   ],
+  "web.admin.devices.column.devices": [
+    {
+      "type": 0,
+      "value": "デバイス"
+    }
+  ],
   "web.admin.devices.column.lastActive": [
     {
       "type": 0,
@@ -33096,6 +33102,12 @@
     {
       "type": 0,
       "value": "オーバーライド"
+    }
+  ],
+  "web.admin.devices.column.user": [
+    {
+      "type": 0,
+      "value": "ユーザー"
     }
   ],
   "web.admin.devices.description": [
@@ -33614,6 +33626,40 @@
       "value": "これ以上デバイスを読み込めませんでした"
     }
   ],
+  "web.admin.devices.list.moreUsersFailed": [
+    {
+      "type": 0,
+      "value": "これ以上ユーザーを読み込めませんでした"
+    }
+  ],
+  "web.admin.devices.list.userDevicesFailed": [
+    {
+      "type": 0,
+      "value": "このユーザーのデバイスを読み込めませんでした"
+    }
+  ],
+  "web.admin.devices.list.users": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "人のユーザー"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.devices.readout.acrossProfiles": [
     {
       "type": 6,
@@ -33984,6 +34030,24 @@
     {
       "type": 0,
       "value": "名前のないデバイス"
+    }
+  ],
+  "web.admin.devices.view.devices": [
+    {
+      "type": 0,
+      "value": "すべてのデバイス"
+    }
+  ],
+  "web.admin.devices.view.label": [
+    {
+      "type": 0,
+      "value": "表示"
+    }
+  ],
+  "web.admin.devices.view.users": [
+    {
+      "type": 0,
+      "value": "ユーザー別"
     }
   ],
   "web.admin.diagnostics.banner.disabled": [

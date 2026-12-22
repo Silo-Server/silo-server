@@ -581,6 +581,7 @@ page, and combine:
 | `active_within_days` | Devices whose `last_updated` is within that many days |
 | `inactive_for_days` | Devices whose `last_updated` is older than that many days, or unknown |
 | `min_overrides` | Devices with at least that many overrides |
+| `user_id` | One account's devices |
 
 `sort` takes one of `last_updated`, `username`, `device_name` and
 `override_count`, descending with a leading `-`. The default is `-last_updated`.
@@ -591,12 +592,20 @@ from page to page. This is a live list: registration or settings changes can
 reorder entries between pages.
 
 `summary=true` adds `summary`, which counts the whole list: `devices` and
-`accounts` whatever the filters, `matching` for the filters, and
-`platform_kinds` for every filter except `platform_kind`, so a client can show
+`accounts` whatever the filters, `matching` and `matching_accounts` for the
+filters, and `platform_kinds` for every filter except `platform_kind`, so a client can show
 what choosing another family would give. The web asks for it with a first page of
 50 and reads pages of 200 as the administrator scrolls.
 
-Every page reads the device rows of every account. With the Postgres user store
+`GET /api/v2/admin/devices/accounts` lists the same devices by account. It takes
+the same filters, `cursor`, `limit` and `summary`, and each item totals the
+account's devices the filters select: `device_count`, `override_count`,
+`platform_kinds` and the latest `last_updated`. `sort` takes `last_updated`,
+`username`, `device_count` and `override_count`. The web opens on this list and
+reads one account's devices with `user_id` when its row is opened.
+
+A device list with `user_id` and without `summary` reads that account alone.
+Every other page of either list reads the device rows of every account. With the Postgres user store
 that is one statement over accounts and one batch of four over the shared
 tables, however many accounts there are. With per-account SQLite stores it opens
 each store, eight at a time.

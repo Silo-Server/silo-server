@@ -38820,6 +38820,12 @@
       "value": "\u200F\u202EDevice\u202C"
     }
   ],
+  "web.admin.devices.column.devices": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDevices\u202C"
+    }
+  ],
   "web.admin.devices.column.lastActive": [
     {
       "type": 0,
@@ -38830,6 +38836,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EOverrides\u202C"
+    }
+  ],
+  "web.admin.devices.column.user": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUser\u202C"
     }
   ],
   "web.admin.devices.description": [
@@ -39466,6 +39478,60 @@
       "value": "\u200F\u202ECouldn’t load more devices\u202C"
     }
   ],
+  "web.admin.devices.list.moreUsersFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t load more users\u202C"
+    }
+  ],
+  "web.admin.devices.list.userDevicesFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t load this user’s devices\u202C"
+    }
+  ],
+  "web.admin.devices.list.users": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E user\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E users\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.devices.readout.acrossProfiles": [
     {
       "type": 6,
@@ -39924,6 +39990,24 @@
     {
       "type": 0,
       "value": "\u200F\u202EUnnamed device\u202C"
+    }
+  ],
+  "web.admin.devices.view.devices": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAll devices\u202C"
+    }
+  ],
+  "web.admin.devices.view.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EView\u202C"
+    }
+  ],
+  "web.admin.devices.view.users": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBy user\u202C"
     }
   ],
   "web.admin.diagnostics.banner.disabled": [

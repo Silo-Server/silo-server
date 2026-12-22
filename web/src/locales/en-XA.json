@@ -40064,6 +40064,12 @@
       "value": "⟦Đéṽîçé~~~⟧"
     }
   ],
+  "web.admin.devices.column.devices": [
+    {
+      "type": 0,
+      "value": "⟦Đéṽîçéš~~~⟧"
+    }
+  ],
   "web.admin.devices.column.lastActive": [
     {
       "type": 0,
@@ -40074,6 +40080,12 @@
     {
       "type": 0,
       "value": "⟦Öṽéŕŕîđéš~~~~⟧"
+    }
+  ],
+  "web.admin.devices.column.user": [
+    {
+      "type": 0,
+      "value": "⟦Ûšéŕ~~⟧"
     }
   ],
   "web.admin.devices.description": [
@@ -40726,6 +40738,60 @@
       "value": "⟦Çöûļđñ’ţ ļöåđ ɱöŕé đéṽîçéš~~~~~~~~~~~⟧"
     }
   ],
+  "web.admin.devices.list.moreUsersFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ’ţ ļöåđ ɱöŕé ûšéŕš~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.devices.list.userDevicesFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ’ţ ļöåđ ţĥîš ûšéŕ’š đéṽîçéš~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.devices.list.users": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ûšéŕ~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ûšéŕš~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.devices.readout.acrossProfiles": [
     {
       "type": 6,
@@ -41184,6 +41250,24 @@
     {
       "type": 0,
       "value": "⟦Ûññåɱéđ đéṽîçé~~~~~~⟧"
+    }
+  ],
+  "web.admin.devices.view.devices": [
+    {
+      "type": 0,
+      "value": "⟦Åļļ đéṽîçéš~~~~~⟧"
+    }
+  ],
+  "web.admin.devices.view.label": [
+    {
+      "type": 0,
+      "value": "⟦Ṽîéŵ~~⟧"
+    }
+  ],
+  "web.admin.devices.view.users": [
+    {
+      "type": 0,
+      "value": "⟦Ɓý ûšéŕ~~~⟧"
     }
   ],
   "web.admin.diagnostics.banner.disabled": [

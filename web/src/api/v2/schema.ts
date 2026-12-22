@@ -1718,6 +1718,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/admin/devices/accounts": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read device registration and settings metadata across account stores. */
+    get: operations["listAdminDeviceAccounts"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/admin/devices/capabilities": {
     parameters: {
       query?: never;
@@ -20701,13 +20718,47 @@ export interface components {
       /** Format: int64 */
       sync_runs_24h: number;
     };
+    AdminDeviceAccount: {
+      /**
+       * Format: int64
+       * @description Its devices the filters select
+       */
+      device_count: number;
+      email: string;
+      /**
+       * Format: date-time
+       * @description The most recent last_updated of those devices
+       */
+      last_updated: string | null;
+      /**
+       * Format: int64
+       * @description Overrides on those devices
+       */
+      override_count: number;
+      /** @description Those devices by family */
+      platform_kinds: components["schemas"]["AdminDevicePlatformKinds"];
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      user_id: string;
+      username: string;
+    };
+    AdminDeviceAccountPage: {
+      /** @description The page's items; empty, never null */
+      items: components["schemas"]["AdminDeviceAccount"][];
+      /** @description Cursor state; absent for bounded unpaginated collections */
+      page?: components["schemas"]["PageInfo"];
+      /** @description Present when the request set summary */
+      summary?: components["schemas"]["AdminDevicesSummary"];
+    };
     AdminDeviceCapabilitiesOutputBody: {
       /** @description Whether the current principal may use the capability */
       allowed: boolean;
       available: boolean;
       /** @description Devices here and in listAdminUserDevices carry client_version and client_build */
       client_version?: boolean;
-      /** @description The device list accepts q, platform_kind, active_within_days, inactive_for_days, min_overrides, sort and summary */
+      /** @description The device list accepts q, platform_kind, active_within_days, inactive_for_days, min_overrides, user_id, sort and summary, and listAdminDeviceAccounts lists the same devices by account */
       filters?: boolean;
       /** @description Opaque revision of this document */
       revision: string;
@@ -20883,6 +20934,11 @@ export interface components {
        * @description Devices the request's filters select
        */
       matching: number;
+      /**
+       * Format: int64
+       * @description Accounts with a device the request's filters select
+       */
+      matching_accounts: number;
       /** @description Devices of each family that every filter except platform_kind selects */
       platform_kinds: components["schemas"]["AdminDevicePlatformKinds"];
     };
@@ -64032,6 +64088,8 @@ export interface operations {
           | "-override_count";
         /** @description Include summary, which counts the whole list. A client that pages asks for it with the first page. */
         summary?: boolean;
+        /** @description Only this account's devices. Without summary the server reads that account alone. */
+        user_id?: string;
       };
       header?: {
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
@@ -64271,6 +64329,140 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listAdminDeviceAccounts: {
+    parameters: {
+      query?: {
+        /** @description Only devices whose last_updated is within this many days; 0 for any */
+        active_within_days?: number;
+        cursor?: string;
+        /** @description Only devices whose last_updated is older than this many days, or unknown; 0 for any */
+        inactive_for_days?: number;
+        /** @description Page size; default 50, maximum 200 */
+        limit?: number;
+        /** @description Only devices with at least this many overrides */
+        min_overrides?: number;
+        /** @description Only devices of these families, one platform_kind parameter per family */
+        platform_kind?: ("tv" | "mobile" | "tablet" | "desktop" | "unknown")[];
+        /** @description Words that must each appear, in any case, in the device's name, ID, platform or app version, its account's username or email, or a profile's name or ID */
+        q?: string;
+        /** @description One field, descending with a leading '-'. Usernames order without regard to case; an account with an unknown last_updated counts as the oldest. Ties order by most recent activity. */
+        sort?:
+          | "last_updated"
+          | "-last_updated"
+          | "username"
+          | "-username"
+          | "device_count"
+          | "-device_count"
+          | "override_count"
+          | "-override_count";
+        /** @description Include summary, which counts the whole list. A client that pages asks for it with the first page. */
+        summary?: boolean;
+        /** @description Only this account's devices. Without summary the server reads that account alone. */
+        user_id?: string;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminDeviceAccountPage"];
+        };
       };
       /** @description Bad Request */
       400: {

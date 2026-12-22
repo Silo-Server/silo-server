@@ -33506,6 +33506,12 @@
       "value": "อุปกรณ์"
     }
   ],
+  "web.admin.devices.column.devices": [
+    {
+      "type": 0,
+      "value": "อุปกรณ์"
+    }
+  ],
   "web.admin.devices.column.lastActive": [
     {
       "type": 0,
@@ -33516,6 +33522,12 @@
     {
       "type": 0,
       "value": "ค่าแทนที่"
+    }
+  ],
+  "web.admin.devices.column.user": [
+    {
+      "type": 0,
+      "value": "ผู้ใช้"
     }
   ],
   "web.admin.devices.description": [
@@ -34042,6 +34054,44 @@
       "value": "โหลดอุปกรณ์เพิ่มเติมไม่ได้"
     }
   ],
+  "web.admin.devices.list.moreUsersFailed": [
+    {
+      "type": 0,
+      "value": "โหลดผู้ใช้เพิ่มเติมไม่ได้"
+    }
+  ],
+  "web.admin.devices.list.userDevicesFailed": [
+    {
+      "type": 0,
+      "value": "โหลดอุปกรณ์ของผู้ใช้นี้ไม่ได้"
+    }
+  ],
+  "web.admin.devices.list.users": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ผู้ใช้ "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " คน"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.devices.readout.acrossProfiles": [
     {
       "type": 6,
@@ -34420,6 +34470,24 @@
     {
       "type": 0,
       "value": "อุปกรณ์ไม่มีชื่อ"
+    }
+  ],
+  "web.admin.devices.view.devices": [
+    {
+      "type": 0,
+      "value": "อุปกรณ์ทั้งหมด"
+    }
+  ],
+  "web.admin.devices.view.label": [
+    {
+      "type": 0,
+      "value": "มุมมอง"
+    }
+  ],
+  "web.admin.devices.view.users": [
+    {
+      "type": 0,
+      "value": "ตามผู้ใช้"
     }
   ],
   "web.admin.diagnostics.banner.disabled": [

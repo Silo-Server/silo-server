@@ -5,6 +5,7 @@ import { v2, type V2Query, type V2Result } from "./request";
 
 type DevicePage = V2Result<"GET /api/v2/admin/devices">;
 type Device = DevicePage["items"][number];
+type Account = V2Result<"GET /api/v2/admin/devices/accounts">["items"][number];
 
 /** Filters and order of the device list; the server applies them to every device. */
 export type AdminDeviceListQuery = Omit<
@@ -12,6 +13,16 @@ export type AdminDeviceListQuery = Omit<
   "cursor" | "limit" | "summary"
 >;
 export type AdminDeviceListSummary = NonNullable<DevicePage["summary"]>;
+/** The same filters over the list of users, with that list's own order. */
+export type AdminDeviceUserListQuery = Omit<
+  V2Query<"GET /api/v2/admin/devices/accounts">,
+  "cursor" | "limit" | "summary"
+>;
+/** One user, with totals over the devices the filters select. */
+export type AdminDeviceUser = Omit<Account, "user_id" | "last_updated"> & {
+  user_id: number;
+  last_updated: string;
+};
 
 /** A first page that fills the screen, then larger ones: a refresh reads every loaded page. */
 const FIRST_PAGE_SIZE = 50;
@@ -31,7 +42,12 @@ function deviceOf(row: Device): AdminDeviceSummary {
     profiles: row.profiles.map((p) => ({ ...p, last_updated: p.last_updated ?? "" })),
   };
 }
-/** One page of the device list. The first page also counts the whole list. */
+/** What a page asks for. The first page also counts the whole list. */
+function pageQuery(cursor: string | undefined) {
+  return cursor ? { limit: NEXT_PAGE_SIZE, cursor } : { limit: FIRST_PAGE_SIZE, summary: true };
+}
+
+/** One page of the device list. */
 export async function listAdminDevices(
   context: ProfileRequestContextSnapshot,
   query: AdminDeviceListQuery,
@@ -41,18 +57,44 @@ export async function listAdminDevices(
   requireAdminUserAuthority(context);
   const result = await v2("GET /api/v2/admin/devices", {
     profileContext: context,
-    query: cursor
-      ? { ...query, limit: NEXT_PAGE_SIZE, cursor }
-      : { ...query, limit: FIRST_PAGE_SIZE, summary: true },
+    query: {
+      ...query,
+      ...pageQuery(cursor),
+      // One user's devices need no summary, which would read every account.
+      ...(query.user_id ? { summary: undefined } : {}),
+    },
+    signal,
+  });
+  requireAdminUserAuthority(context);
+  return { ...result, items: result.items.map(deviceOf) };
+}
+
+/** One page of the users who have devices. */
+export async function listAdminDeviceUsers(
+  context: ProfileRequestContextSnapshot,
+  query: AdminDeviceUserListQuery,
+  cursor: string | undefined,
+  signal?: AbortSignal,
+) {
+  requireAdminUserAuthority(context);
+  const result = await v2("GET /api/v2/admin/devices/accounts", {
+    profileContext: context,
+    query: { ...query, ...pageQuery(cursor) },
     signal,
   });
   requireAdminUserAuthority(context);
   return {
-    devices: result.items.map(deviceOf),
-    summary: result.summary,
-    nextCursor: result.page?.has_more ? result.page.next_cursor : undefined,
+    ...result,
+    items: result.items.map(
+      (row): AdminDeviceUser => ({
+        ...row,
+        user_id: userID(row.user_id),
+        last_updated: row.last_updated ?? "",
+      }),
+    ),
   };
 }
+
 export async function getAdminDevice(
   user: number,
   device: string,

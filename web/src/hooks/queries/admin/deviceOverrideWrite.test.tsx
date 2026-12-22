@@ -1,10 +1,10 @@
+import { useAdminDevices } from "@/hooks/queries/admin/deviceLists";
 import { createElement, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setAccessToken, setProfileId, setRefreshToken } from "@/api/client";
 import {
-  useAdminDevices,
   useAdminUserSettingCounts,
   useAdminUserSettings,
   useDeleteAdminUserDeviceSetting,
@@ -571,7 +571,7 @@ it.each([
     { wrapper },
   );
   await waitFor(() => {
-    expect(result.current.fleet.data?.devices[0]?.override_count).toBe(2);
+    expect(result.current.fleet.data?.rows[0]?.override_count).toBe(2);
     expect(result.current.account.data?.[0]?.override_count).toBe(2);
     expect(result.current.stored.isLoading).toBe(false);
   });
@@ -581,7 +581,7 @@ it.each([
   });
 
   await waitFor(() => {
-    expect(result.current.fleet.data?.devices[0]?.override_count).toBe(1);
+    expect(result.current.fleet.data?.rows[0]?.override_count).toBe(1);
     expect(result.current.account.data?.[0]?.override_count).toBe(1);
   });
 });
@@ -657,7 +657,7 @@ it.each([
     const account = useAdminUserDevices(1);
     const stored = useAdminUserSettingCounts(1);
     return {
-      devices: devices.data?.devices[0]?.override_count,
+      devices: devices.data?.rows[0]?.override_count,
       account: account.data?.[0]?.override_count,
       stored: stored.isLoading ? undefined : stored.device,
     };

@@ -9598,6 +9598,85 @@
         ],
         "type": "object"
       },
+      "AdminDeviceAccount": {
+        "additionalProperties": false,
+        "properties": {
+          "device_count": {
+            "description": "Its devices the filters select",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "email": {
+            "type": "string"
+          },
+          "last_updated": {
+            "description": "The most recent last_updated of those devices",
+            "format": "date-time",
+            "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
+            "patternDescription": "a non-zero RFC 3339 instant",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "override_count": {
+            "description": "Overrides on those devices",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "platform_kinds": {
+            "$ref": "#/components/schemas/AdminDevicePlatformKinds",
+            "description": "Those devices by family"
+          },
+          "user_id": {
+            "description": "Opaque identifier",
+            "examples": [
+              "1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "username",
+          "email",
+          "device_count",
+          "override_count",
+          "platform_kinds",
+          "last_updated"
+        ],
+        "type": "object"
+      },
+      "AdminDeviceAccountPage": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "The page's items; empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/AdminDeviceAccount"
+            },
+            "type": "array"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo",
+            "description": "Cursor state; absent for bounded unpaginated collections"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/AdminDevicesSummary",
+            "description": "Present when the request set summary"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "AdminDeviceCapabilitiesOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -9613,7 +9692,7 @@
             "type": "boolean"
           },
           "filters": {
-            "description": "The device list accepts q, platform_kind, active_within_days, inactive_for_days, min_overrides, sort and summary",
+            "description": "The device list accepts q, platform_kind, active_within_days, inactive_for_days, min_overrides, user_id, sort and summary, and listAdminDeviceAccounts lists the same devices by account",
             "type": "boolean"
           },
           "revision": {
@@ -10080,6 +10159,12 @@
             "minimum": 0,
             "type": "integer"
           },
+          "matching_accounts": {
+            "description": "Accounts with a device the request's filters select",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
           "platform_kinds": {
             "$ref": "#/components/schemas/AdminDevicePlatformKinds",
             "description": "Devices of each family that every filter except platform_kind selects"
@@ -10089,6 +10174,7 @@
           "devices",
           "accounts",
           "matching",
+          "matching_accounts",
           "platform_kinds"
         ],
         "type": "object"
@@ -98350,12 +98436,293 @@
             }
           },
           {
+            "description": "Words that must each appear, in any case, in the device's name, ID, platform or app version, its account's username or email, or a profile's name or ID",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Words that must each appear, in any case, in the device's name, ID, platform or app version, its account's username or email, or a profile's name or ID",
+              "examples": [
+                "living room"
+              ],
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only devices of these families, one platform_kind parameter per family",
+            "explode": true,
+            "in": "query",
+            "name": "platform_kind",
+            "schema": {
+              "description": "Only devices of these families, one platform_kind parameter per family",
+              "examples": [
+                [
+                  "tv"
+                ]
+              ],
+              "items": {
+                "enum": [
+                  "tv",
+                  "mobile",
+                  "tablet",
+                  "desktop",
+                  "unknown"
+                ],
+                "type": "string"
+              },
+              "maxItems": 5,
+              "type": "array"
+            }
+          },
+          {
+            "description": "Only devices whose last_updated is within this many days; 0 for any",
+            "explode": false,
+            "in": "query",
+            "name": "active_within_days",
+            "schema": {
+              "description": "Only devices whose last_updated is within this many days; 0 for any",
+              "format": "int64",
+              "maximum": 3650,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only devices whose last_updated is older than this many days, or unknown; 0 for any",
+            "explode": false,
+            "in": "query",
+            "name": "inactive_for_days",
+            "schema": {
+              "description": "Only devices whose last_updated is older than this many days, or unknown; 0 for any",
+              "format": "int64",
+              "maximum": 3650,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only devices with at least this many overrides",
+            "explode": false,
+            "in": "query",
+            "name": "min_overrides",
+            "schema": {
+              "description": "Only devices with at least this many overrides",
+              "format": "int64",
+              "maximum": 1000,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only this account's devices. Without summary the server reads that account alone.",
+            "explode": false,
+            "in": "query",
+            "name": "user_id",
+            "schema": {
+              "description": "Only this account's devices. Without summary the server reads that account alone.",
+              "maxLength": 10,
+              "pattern": "^([1-9][0-9]*)?$",
+              "type": "string"
+            }
+          },
+          {
             "explode": false,
             "in": "query",
             "name": "cursor",
             "schema": {
               "maxLength": 8192,
               "type": "string"
+            }
+          },
+          {
+            "description": "One field, descending with a leading '-'. Names order without regard to case; a device with an unknown last_updated counts as the oldest. Ties order by most recent activity.",
+            "explode": false,
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "default": "-last_updated",
+              "description": "One field, descending with a leading '-'. Names order without regard to case; a device with an unknown last_updated counts as the oldest. Ties order by most recent activity.",
+              "enum": [
+                "last_updated",
+                "-last_updated",
+                "username",
+                "-username",
+                "device_name",
+                "-device_name",
+                "override_count",
+                "-override_count"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Include summary, which counts the whole list. A client that pages asks for it with the first page.",
+            "explode": false,
+            "in": "query",
+            "name": "summary",
+            "schema": {
+              "description": "Include summary, which counts the whole list. A client that pages asks for it with the first page.",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminDevicePage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Read device registration and settings metadata across account stores.",
+        "tags": [
+          "admin"
+        ],
+        "x-silo-class": "acting_admin",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/admin/devices/accounts": {
+      "get": {
+        "operationId": "listAdminDeviceAccounts",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size; default 50, maximum 200",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "description": "Page size; default 50, maximum 200",
+              "examples": [
+                50
+              ],
+              "format": "int64",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
             }
           },
           {
@@ -98438,20 +98805,41 @@
             }
           },
           {
-            "description": "One field, descending with a leading '-'. Names order without regard to case; a device with an unknown last_updated counts as the oldest. Ties order by most recent activity.",
+            "description": "Only this account's devices. Without summary the server reads that account alone.",
+            "explode": false,
+            "in": "query",
+            "name": "user_id",
+            "schema": {
+              "description": "Only this account's devices. Without summary the server reads that account alone.",
+              "maxLength": 10,
+              "pattern": "^([1-9][0-9]*)?$",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "maxLength": 8192,
+              "type": "string"
+            }
+          },
+          {
+            "description": "One field, descending with a leading '-'. Usernames order without regard to case; an account with an unknown last_updated counts as the oldest. Ties order by most recent activity.",
             "explode": false,
             "in": "query",
             "name": "sort",
             "schema": {
               "default": "-last_updated",
-              "description": "One field, descending with a leading '-'. Names order without regard to case; a device with an unknown last_updated counts as the oldest. Ties order by most recent activity.",
+              "description": "One field, descending with a leading '-'. Usernames order without regard to case; an account with an unknown last_updated counts as the oldest. Ties order by most recent activity.",
               "enum": [
                 "last_updated",
                 "-last_updated",
                 "username",
                 "-username",
-                "device_name",
-                "-device_name",
+                "device_count",
+                "-device_count",
                 "override_count",
                 "-override_count"
               ],
@@ -98474,7 +98862,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AdminDevicePage"
+                  "$ref": "#/components/schemas/AdminDeviceAccountPage"
                 }
               }
             },

@@ -34,6 +34,7 @@
     "devices": 2,
     "accounts": 2,
     "matching": 2,
+    "matching_accounts": 2,
     "platform_kinds": {
       "tv": 0,
       "mobile": 0,

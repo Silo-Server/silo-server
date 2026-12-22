@@ -1323,6 +1323,26 @@
       "body_file": "admin_device.json"
     },
     {
+      "name": "admin_device_accounts",
+      "operation_id": "listAdminDeviceAccounts",
+      "scenario": "Two accounts share a username and a device ID and stay separate; each totals its own devices.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/devices/accounts?summary=true",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminDeviceAccountPage",
+      "body_file": "admin_device_accounts.json"
+    },
+    {
       "name": "admin_devices",
       "operation_id": "listAdminDevices",
       "scenario": "Account/device composite identity distinguishes a shared device ID; absent profile metadata is an empty array; summary counts the whole list.",

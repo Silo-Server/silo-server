@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Search, X } from "lucide-react";
 import type { AdminDeviceListSummary } from "@/api/v2/adminDevices";
+import { PlatformIcon } from "@/components/admin/deviceOverrides";
 import { platformKindLabel } from "@/components/admin/devicePlatformLabels";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -97,6 +98,7 @@ export function DeviceListToolbar({
           return (
             <KindButton
               key={kind}
+              icon={<PlatformIcon kind={kind} />}
               label={platformKindLabel(kind)}
               count={kindCounts?.[kind]}
               pressed={pressed}
@@ -161,11 +163,14 @@ function FilterSelect<T extends string>({
 }
 
 function KindButton({
+  icon,
   label,
   count,
   pressed,
   onClick,
 }: {
+  /** The icon a user's row counts this kind with. */
+  icon?: ReactNode;
   label: string;
   count: number | undefined;
   pressed: boolean;
@@ -184,6 +189,7 @@ function KindButton({
           : "text-muted-foreground",
       )}
     >
+      {icon}
       {label}
       {count === undefined ? null : (
         <span className="text-xs tabular-nums">{formatDecimal(count, 0)}</span>

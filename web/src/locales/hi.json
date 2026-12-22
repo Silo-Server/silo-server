@@ -36532,6 +36532,12 @@
       "value": "डिवाइस"
     }
   ],
+  "web.admin.devices.column.devices": [
+    {
+      "type": 0,
+      "value": "डिवाइस"
+    }
+  ],
   "web.admin.devices.column.lastActive": [
     {
       "type": 0,
@@ -36542,6 +36548,12 @@
     {
       "type": 0,
       "value": "ओवरराइड"
+    }
+  ],
+  "web.admin.devices.column.user": [
+    {
+      "type": 0,
+      "value": "उपयोगकर्ता"
     }
   ],
   "web.admin.devices.description": [
@@ -37138,6 +37150,52 @@
       "value": "और डिवाइस लोड नहीं हो सके"
     }
   ],
+  "web.admin.devices.list.moreUsersFailed": [
+    {
+      "type": 0,
+      "value": "और उपयोगकर्ता लोड नहीं हो सके"
+    }
+  ],
+  "web.admin.devices.list.userDevicesFailed": [
+    {
+      "type": 0,
+      "value": "इस उपयोगकर्ता के डिवाइस लोड नहीं हो सके"
+    }
+  ],
+  "web.admin.devices.list.users": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " उपयोगकर्ता"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " उपयोगकर्ता"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.devices.readout.acrossProfiles": [
     {
       "type": 6,
@@ -37568,6 +37626,24 @@
     {
       "type": 0,
       "value": "बिना नाम का डिवाइस"
+    }
+  ],
+  "web.admin.devices.view.devices": [
+    {
+      "type": 0,
+      "value": "सभी डिवाइस"
+    }
+  ],
+  "web.admin.devices.view.label": [
+    {
+      "type": 0,
+      "value": "व्यू"
+    }
+  ],
+  "web.admin.devices.view.users": [
+    {
+      "type": 0,
+      "value": "उपयोगकर्ता के हिसाब से"
     }
   ],
   "web.admin.diagnostics.banner.disabled": [

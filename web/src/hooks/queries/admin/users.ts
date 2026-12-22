@@ -3,14 +3,9 @@ import {
   captureAdminSettingAuthority,
 } from "@/api/v2/adminAccountSettings";
 import { requireAdminAuthority } from "@/api/v2/adminAuthority";
-import {
-  listAdminDevices,
-  getAdminDevice,
-  resetAdminDeviceLearnedLimit,
-  type AdminDeviceListQuery,
-} from "@/api/v2/adminDevices";
+import { getAdminDevice, resetAdminDeviceLearnedLimit } from "@/api/v2/adminDevices";
 import { readableErrorText, V2ProblemError } from "@/api/v2/request";
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { captureProfileRequestContext } from "@/api/client";
 import type { AdminUser, CreateUserRequest, UpdateUserRequest } from "@/api/types";
@@ -685,39 +680,6 @@ export function useDeleteAllAdminUserDeviceSettingsForDevice() {
   });
 }
 
-/**
- * Every account's devices, one page at a time. A device used while the list is
- * open can move and arrive again on a later page, so rows are listed once.
- */
-export function useAdminDevices(query: AdminDeviceListQuery) {
-  const context = captureProfileRequestContext();
-  const scope = adminUserScope(context);
-  return useInfiniteQuery({
-    queryKey: [...adminKeys.devices(), scope, "list", query],
-    initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam, signal }) =>
-      listAdminDevices(context ?? captureAdminUserAuthority(), query, pageParam, signal),
-    // A cursor the list already visited would loop; stop there.
-    getNextPageParam: (last, _pages, _lastParam, params) =>
-      last.nextCursor && !params.includes(last.nextCursor) ? last.nextCursor : undefined,
-    select: ({ pages }) => ({
-      devices: [
-        ...new Map(
-          pages.flatMap((page) =>
-            page.devices.map((device) => [`${device.user_id}:${device.device_id}`, device]),
-          ),
-        ).values(),
-      ],
-      summary: pages[0]?.summary,
-    }),
-    // A new filter keeps the rows on screen until its first page arrives, but
-    // never another administrator's rows.
-    placeholderData: (previous, previousQuery) =>
-      previousQuery?.queryKey.includes(scope) ? previous : undefined,
-    enabled: context !== null,
-    staleTime: ADMIN_STALE_TIME,
-  });
-}
 export function useAdminDeviceDetail(userId: number, deviceId: string, enabled = true) {
   const context = captureProfileRequestContext();
   return useQuery({
