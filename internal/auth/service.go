@@ -1780,9 +1780,16 @@ func (s *Service) RevokeSessionChecked(ctx context.Context, callerSessionID, ses
 	if err != nil {
 		return err
 	}
+	// The refusal is read now: inside the revocation, which holds a
+	// connection and the session's row lock, a second read from the pool
+	// could wait for a connection that never frees.
+	var refusal error
+	if limited {
+		refusal = s.outOfReach(ctx, callerSessionID)
+	}
 	return s.revokeSession(ctx, sessionID, userID, func(session *models.AuthSession) error {
 		if limited && session.ID != callerSessionID {
-			return s.outOfReach(ctx, callerSessionID)
+			return refusal
 		}
 		if check != nil {
 			return check(session)
