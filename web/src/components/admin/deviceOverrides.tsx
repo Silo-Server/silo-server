@@ -191,7 +191,7 @@ export function DeviceOverrideRow({
         "grid gap-3 py-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-center md:gap-6",
         // Anomalies get a destructive left edge so they read as "this is
         // probably the row you came here for" without dominating the UI.
-        anomaly && "border-destructive/40 -ms-3 border-s-2 ps-3",
+        anomaly && "border-s-destructive/40 -ms-3 border-s-2 ps-3",
       )}
     >
       <div className="min-w-0 space-y-0.5">

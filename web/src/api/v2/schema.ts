@@ -20689,6 +20689,8 @@ export interface components {
       /** @description Whether the current principal may use the capability */
       allowed: boolean;
       available: boolean;
+      /** @description The device list accepts q, platform_kind, active_within_days, inactive_for_days, min_overrides, sort and summary */
+      filters?: boolean;
       /** @description Opaque revision of this document */
       revision: string;
       /**
@@ -20760,6 +20762,11 @@ export interface components {
       last_updated: string | null;
       /** Format: int64 */
       override_count: number;
+      /**
+       * @description Device family, from device_platform; unknown when it names none. Absent from a server without filters in the device capabilities.
+       * @enum {string}
+       */
+      platform_kind?: "tv" | "mobile" | "tablet" | "desktop" | "unknown";
       /** Format: int64 */
       profile_count: number;
       profiles: components["schemas"]["AdminDeviceProfile"][];
@@ -20784,6 +20791,11 @@ export interface components {
       last_updated: string | null;
       /** Format: int64 */
       override_count: number;
+      /**
+       * @description Device family, from device_platform; unknown when it names none. Absent from a server without filters in the device capabilities.
+       * @enum {string}
+       */
+      platform_kind?: "tv" | "mobile" | "tablet" | "desktop" | "unknown";
       /** Format: int64 */
       profile_count: number;
       profiles: components["schemas"]["AdminDeviceProfile"][];
@@ -20793,6 +20805,26 @@ export interface components {
        */
       user_id: string;
       username: string;
+    };
+    AdminDevicePage: {
+      /** @description The page's items; empty, never null */
+      items: components["schemas"]["AdminDeviceMetadata"][];
+      /** @description Cursor state; absent for bounded unpaginated collections */
+      page?: components["schemas"]["PageInfo"];
+      /** @description Present when the request set summary */
+      summary?: components["schemas"]["AdminDevicesSummary"];
+    };
+    AdminDevicePlatformKinds: {
+      /** Format: int64 */
+      desktop: number;
+      /** Format: int64 */
+      mobile: number;
+      /** Format: int64 */
+      tablet: number;
+      /** Format: int64 */
+      tv: number;
+      /** Format: int64 */
+      unknown: number;
     };
     AdminDeviceProfile: {
       /**
@@ -20808,6 +20840,25 @@ export interface components {
        */
       profile_id: string;
       profile_name: string;
+    };
+    AdminDevicesSummary: {
+      /**
+       * Format: int64
+       * @description Accounts with a device, whatever the filters
+       */
+      accounts: number;
+      /**
+       * Format: int64
+       * @description Every device, whatever the filters
+       */
+      devices: number;
+      /**
+       * Format: int64
+       * @description Devices the request's filters select
+       */
+      matching: number;
+      /** @description Devices of each family that every filter except platform_kind selects */
+      platform_kinds: components["schemas"]["AdminDevicePlatformKinds"];
     };
     AdminDiagnosticDetail: {
       app_build: string;
@@ -33036,12 +33087,6 @@ export interface components {
     CollectionAdminCollectionSection: {
       /** @description The page's items; empty, never null */
       items: components["schemas"]["AdminCollectionSection"][];
-      /** @description Cursor state; absent for bounded unpaginated collections */
-      page?: components["schemas"]["PageInfo"];
-    };
-    CollectionAdminDeviceMetadata: {
-      /** @description The page's items; empty, never null */
-      items: components["schemas"]["AdminDeviceMetadata"][];
       /** @description Cursor state; absent for bounded unpaginated collections */
       page?: components["schemas"]["PageInfo"];
     };
@@ -63914,9 +63959,31 @@ export interface operations {
   listAdminDevices: {
     parameters: {
       query?: {
+        /** @description Only devices whose last_updated is within this many days; 0 for any */
+        active_within_days?: number;
         cursor?: string;
+        /** @description Only devices whose last_updated is older than this many days, or unknown; 0 for any */
+        inactive_for_days?: number;
         /** @description Page size; default 50, maximum 200 */
         limit?: number;
+        /** @description Only devices with at least this many overrides */
+        min_overrides?: number;
+        /** @description Only devices of these families, one platform_kind parameter per family */
+        platform_kind?: ("tv" | "mobile" | "tablet" | "desktop" | "unknown")[];
+        /** @description Words that must each appear, in any case, in the device's name, ID or platform, its account's username or email, or a profile's name or ID */
+        q?: string;
+        /** @description One field, descending with a leading '-'. Names order without regard to case; a device with an unknown last_updated counts as the oldest. Ties order by most recent activity. */
+        sort?:
+          | "last_updated"
+          | "-last_updated"
+          | "username"
+          | "-username"
+          | "device_name"
+          | "-device_name"
+          | "override_count"
+          | "-override_count";
+        /** @description Include summary, which counts the whole list. A client that pages asks for it with the first page. */
+        summary?: boolean;
       };
       header?: {
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
@@ -63935,7 +64002,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["CollectionAdminDeviceMetadata"];
+          "application/json": components["schemas"]["AdminDevicePage"];
         };
       };
       /** @description Bad Request */

@@ -1,10 +1,21 @@
 import type { ProfileRequestContextSnapshot } from "@/api/client";
 import type { AdminDeviceSummary, AdminDeviceDetail } from "@/api/types";
 import { requireAdminUserAuthority } from "./adminUsers";
-import { v2, type V2Result } from "./request";
-import { t } from "@/i18n";
+import { v2, type V2Query, type V2Result } from "./request";
 
-type Device = V2Result<"GET /api/v2/admin/devices">["items"][number];
+type DevicePage = V2Result<"GET /api/v2/admin/devices">;
+type Device = DevicePage["items"][number];
+
+/** Filters and order of the device list; the server applies them to every device. */
+export type AdminDeviceListQuery = Omit<
+  V2Query<"GET /api/v2/admin/devices">,
+  "cursor" | "limit" | "summary"
+>;
+export type AdminDeviceListSummary = NonNullable<DevicePage["summary"]>;
+
+/** Rows one page asks for. */
+const PAGE_SIZE = 50;
+
 function userID(raw: string) {
   const id = Number(raw);
   if (!Number.isSafeInteger(id) || id <= 0) throw new Error("Unsupported account identifier.");
@@ -13,34 +24,31 @@ function userID(raw: string) {
 function deviceOf(row: Device): AdminDeviceSummary {
   return {
     ...row,
+    platform_kind: row.platform_kind ?? "unknown",
     user_id: userID(row.user_id),
     last_updated: row.last_updated ?? "",
     profiles: row.profiles.map((p) => ({ ...p, last_updated: p.last_updated ?? "" })),
   };
 }
+/** One page of the device list. The first page also counts the whole list. */
 export async function listAdminDevices(
   context: ProfileRequestContextSnapshot,
-): Promise<AdminDeviceSummary[]> {
-  const items: AdminDeviceSummary[] = [];
-  const seen = new Set<string>();
-  let cursor: string | undefined;
-  for (let pageIndex = 0; pageIndex < 100; pageIndex++) {
-    requireAdminUserAuthority(context);
-    const result = await v2("GET /api/v2/admin/devices", {
-      profileContext: context,
-      query: { limit: 100, cursor },
-    });
-    requireAdminUserAuthority(context);
-    if (!result.page || typeof result.page.has_more !== "boolean")
-      throw new Error("Invalid device page.");
-    items.push(...result.items.map(deviceOf));
-    if (!result.page.has_more) return items;
-    const next = result.page.next_cursor;
-    if (!next || seen.has(next)) throw new Error("Invalid device continuation.");
-    seen.add(next);
-    cursor = next;
-  }
-  throw new Error(t("web.admin.errors.devicesTooMany"));
+  query: AdminDeviceListQuery,
+  cursor: string | undefined,
+  signal?: AbortSignal,
+) {
+  requireAdminUserAuthority(context);
+  const result = await v2("GET /api/v2/admin/devices", {
+    profileContext: context,
+    query: { ...query, limit: PAGE_SIZE, cursor, summary: cursor ? undefined : true },
+    signal,
+  });
+  requireAdminUserAuthority(context);
+  return {
+    devices: result.items.map(deviceOf),
+    summary: result.summary,
+    nextCursor: result.page?.has_more ? result.page.next_cursor : undefined,
+  };
 }
 export async function getAdminDevice(
   user: number,

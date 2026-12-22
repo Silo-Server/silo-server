@@ -7,9 +7,16 @@ import {
   listAdminDevices,
   getAdminDevice,
   resetAdminDeviceLearnedLimit,
+  type AdminDeviceListQuery,
 } from "@/api/v2/adminDevices";
 import { readableErrorText, V2ProblemError } from "@/api/v2/request";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useMemo } from "react";
 import { captureProfileRequestContext } from "@/api/client";
 import type { AdminUser, CreateUserRequest, UpdateUserRequest } from "@/api/types";
@@ -237,7 +244,7 @@ async function dropAdminSettingRows(
       return mirror ? [key, mirror] : [key];
     }),
   );
-  // useAdminUserDeviceSettings reports a missing id as "".
+  // useAdminDeviceOverrides reports a missing id as "".
   const same = (a: string | number | null | undefined, b: string | number | undefined) =>
     String(a ?? "") === String(b ?? "");
   const settingsKey = adminUserSettingValuesKey(authority, userId);
@@ -372,8 +379,7 @@ export function useDeleteUser() {
 
 /**
  * How many settings the account stores, split into account/profile scopes and
- * per-device overrides. Reads only this account's values, unlike
- * useAdminUserDeviceSettings, which also loads every device to name them.
+ * per-device overrides.
  */
 export function useAdminUserSettingCounts(userId: number) {
   const values = useAdminUserSettingValues(userId);
@@ -481,51 +487,6 @@ export function useDeleteAdminUserSetting() {
 }
 
 /**
- * The target user's device overrides, enriched with device and profile names
- * the way the removed /device-settings endpoint reported them: the canonical
- * rows carry only ids, so names come from the devices list and the profile
- * list and degrade to the raw id when a registration is gone.
- */
-export function useAdminUserDeviceSettings(userId: number) {
-  const values = useAdminUserSettingValues(userId);
-  const devices = useAdminDevices();
-  const profiles = useAdminUserProfiles(userId);
-
-  const data = useMemo<AdminDeviceSetting[]>(() => {
-    const deviceMeta = new Map<string, { name: string; platform: string }>();
-    for (const device of devices.data ?? []) {
-      if (device.user_id === userId) {
-        deviceMeta.set(device.device_id, {
-          name: device.device_name,
-          platform: device.device_platform,
-        });
-      }
-    }
-    const profileNames = new Map(
-      (profiles.data ?? []).map((profile) => [profile.id, profile.name]),
-    );
-    return (values.data ?? [])
-      .filter((row) => row.scope === "profile_device")
-      .map((row) => {
-        const meta = row.device_id ? deviceMeta.get(row.device_id) : undefined;
-        return {
-          user_id: userId,
-          profile_id: row.profile_id ?? "",
-          profile_name: row.profile_id ? profileNames.get(row.profile_id) : undefined,
-          device_id: row.device_id ?? "",
-          device_name: meta?.name ?? "",
-          device_platform: meta?.platform ?? "",
-          key: row.key,
-          value: settingValueToString(row.value),
-          updated_at: row.updated_at ?? "",
-        };
-      });
-  }, [values.data, devices.data, profiles.data, userId]);
-
-  return { data, isLoading: values.isLoading, isError: values.isError };
-}
-
-/**
  * One device's overrides, canonically.
  *
  * The device detail compatibility array (including its v2 projection) still
@@ -534,14 +495,35 @@ export function useAdminUserDeviceSettings(userId: number) {
  * nothing canonical writes to any more. Reading the values API instead means
  * the panel shows both storage generations — the migrated legacy rows and
  * everything written since — rather than a table that only ever shrinks.
+ *
+ * The canonical rows carry only ids. The device's name comes from its detail
+ * and profile names from the profile list; both degrade to the raw id.
  */
 export function useAdminDeviceOverrides(userId: number, deviceId: string) {
-  const settings = useAdminUserDeviceSettings(userId);
-  const data = useMemo(
-    () => settings.data.filter((setting) => setting.device_id === deviceId),
-    [settings.data, deviceId],
-  );
-  return { data, isLoading: settings.isLoading, isError: settings.isError };
+  const values = useAdminUserSettingValues(userId);
+  const device = useAdminDeviceDetail(userId, deviceId);
+  const profiles = useAdminUserProfiles(userId);
+
+  const data = useMemo<AdminDeviceSetting[]>(() => {
+    const profileNames = new Map(
+      (profiles.data ?? []).map((profile) => [profile.id, profile.name]),
+    );
+    return (values.data ?? [])
+      .filter((row) => row.scope === "profile_device" && (row.device_id ?? "") === deviceId)
+      .map((row) => ({
+        user_id: userId,
+        profile_id: row.profile_id ?? "",
+        profile_name: row.profile_id ? profileNames.get(row.profile_id) : undefined,
+        device_id: deviceId,
+        device_name: device.data?.device_name ?? "",
+        device_platform: device.data?.device_platform ?? "",
+        key: row.key,
+        value: settingValueToString(row.value),
+        updated_at: row.updated_at ?? "",
+      }));
+  }, [values.data, device.data, profiles.data, userId, deviceId]);
+
+  return { data, isLoading: values.isLoading, isError: values.isError };
 }
 
 export function useUpdateAdminUserDeviceSetting() {
@@ -709,11 +691,32 @@ export function useDeleteAllAdminUserDeviceSettingsForDevice() {
   });
 }
 
-export function useAdminDevices() {
+/**
+ * Every account's devices, one page at a time. A device used while the list is
+ * open can move and arrive again on a later page, so rows are listed once.
+ */
+export function useAdminDevices(query: AdminDeviceListQuery) {
   const context = captureProfileRequestContext();
-  return useQuery({
-    queryKey: [...adminKeys.devices(), adminUserScope(context)],
-    queryFn: () => listAdminDevices(context ?? captureAdminUserAuthority()),
+  return useInfiniteQuery({
+    queryKey: [...adminKeys.devices(), adminUserScope(context), "list", query],
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam, signal }) =>
+      listAdminDevices(context ?? captureAdminUserAuthority(), query, pageParam, signal),
+    // A cursor the list already visited would loop; stop there.
+    getNextPageParam: (last, _pages, _lastParam, params) =>
+      last.nextCursor && !params.includes(last.nextCursor) ? last.nextCursor : undefined,
+    select: ({ pages }) => ({
+      devices: [
+        ...new Map(
+          pages.flatMap((page) =>
+            page.devices.map((device) => [`${device.user_id}:${device.device_id}`, device]),
+          ),
+        ).values(),
+      ],
+      summary: pages[0]?.summary,
+    }),
+    // A new filter keeps the rows on screen until its first page arrives.
+    placeholderData: keepPreviousData,
     enabled: context !== null,
     staleTime: ADMIN_STALE_TIME,
   });

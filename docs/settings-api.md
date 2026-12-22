@@ -568,14 +568,34 @@ remain opaque and are scoped to their account. Profile identities and counts sta
 separate from the login account. Timestamps use UTC milliseconds, with absent or
 unparseable historical metadata represented as null.
 
-The list preserves descending activity order, followed by username, device name,
-and device ID; account ID resolves ties. Signed cursors bind this position to the
-actor, selected profile and page size. This is a live list: registration or
-settings changes can reorder entries between pages. Each page still enumerates
-all account stores using the existing concurrency limit of eight. Response paging
-does not imply a database-bounded query or a snapshot. The web collects up to
-100 pages of 100 records and rejects missing/repeated continuations or overflow
-without publishing a partial list.
+The list accepts these filters, which apply to every device rather than to one
+page, and combine:
+
+| Parameter | Selects |
+|---|---|
+| `q` | Devices where each word appears, in any case, in the device's name, ID or platform, its account's username or email, or a profile's name or ID |
+| `platform_kind` | Devices of a family: `tv`, `mobile`, `tablet`, `desktop` or `unknown`. Repeat it for several |
+| `active_within_days` | Devices whose `last_updated` is within that many days |
+| `inactive_for_days` | Devices whose `last_updated` is older than that many days, or unknown |
+| `min_overrides` | Devices with at least that many overrides |
+
+`sort` takes one of `last_updated`, `username`, `device_name` and
+`override_count`, descending with a leading `-`. The default is `-last_updated`.
+Names order without regard to case, and ties fall back to descending activity,
+username, device name, device ID and account ID. Signed cursors bind this
+position to the actor, selected profile, page size, filters and sort. This is a
+live list: registration or settings changes can reorder entries between pages.
+
+`summary=true` adds `summary`, which counts the whole list: `devices` and
+`accounts` whatever the filters, `matching` for the filters, and
+`platform_kinds` for every filter except `platform_kind`, so a client can show
+what choosing another family would give. The web asks for it with the first page
+and reads later pages as the administrator scrolls.
+
+Every page reads the device rows of every account. With the Postgres user store
+that is one statement over accounts and one batch of four over the shared
+tables, however many accounts there are. With per-account SQLite stores it opens
+each store, eight at a time.
 
 Device summaries merge registrations, legacy settings and canonical settings,
 deduplicating mirrored keys. Detail's `settings` array retains legacy compatibility
@@ -586,7 +606,9 @@ responses. No playback-session control, login revocation, push registration or
 settings mutation is added by these reads.
 
 `GET /api/v2/admin/devices/capabilities` returns `available` for the same
-administrator authority. Missing account/store dependencies produce
+administrator authority, and `filters: true` on a server whose list accepts the
+parameters above. `platform_kind` on a device is its family, which the server
+derives from `device_platform`. Missing account/store dependencies produce
 `dependency_unavailable` from the metadata reads. No Apple, Android or Jellyfin
 administrator-device metadata consumer was found.
 

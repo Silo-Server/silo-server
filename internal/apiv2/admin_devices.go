@@ -1,7 +1,6 @@
 package apiv2
 
 import (
-	"cmp"
 	"context"
 	"net/http"
 	"slices"
@@ -30,6 +29,7 @@ type AdminDeviceMetadata struct {
 	DeviceID       string               `json:"device_id"`
 	DeviceName     string               `json:"device_name"`
 	DevicePlatform string               `json:"device_platform"`
+	PlatformKind   string               `json:"platform_kind,omitempty" enum:"tv,mobile,tablet,desktop,unknown" doc:"Device family, from device_platform; unknown when it names none. Absent from a server without filters in the device capabilities."`
 	OverrideCount  int                  `json:"override_count"`
 	ProfileCount   int                  `json:"profile_count"`
 	Profiles       []AdminDeviceProfile `json:"profiles"`
@@ -53,14 +53,44 @@ type AdminDeviceDetail struct {
 }
 type AdminDevicesInput struct {
 	LimitParam
-	Cursor string `query:"cursor" maxLength:"8192"`
+	Cursor           string   `query:"cursor" maxLength:"8192"`
+	Query            string   `query:"q" maxLength:"200" doc:"Words that must each appear, in any case, in the device's name, ID or platform, its account's username or email, or a profile's name or ID" example:"living room"`
+	PlatformKinds    []string `query:"platform_kind,explode" enum:"tv,mobile,tablet,desktop,unknown" maxItems:"5" doc:"Only devices of these families, one platform_kind parameter per family" example:"[\"tv\"]"`
+	ActiveWithinDays int      `query:"active_within_days" minimum:"0" maximum:"3650" doc:"Only devices whose last_updated is within this many days; 0 for any"`
+	InactiveForDays  int      `query:"inactive_for_days" minimum:"0" maximum:"3650" doc:"Only devices whose last_updated is older than this many days, or unknown; 0 for any"`
+	MinOverrides     int      `query:"min_overrides" minimum:"0" maximum:"1000" doc:"Only devices with at least this many overrides"`
+	Sort             string   `query:"sort" default:"-last_updated" enum:"last_updated,-last_updated,username,-username,device_name,-device_name,override_count,-override_count" doc:"One field, descending with a leading '-'. Names order without regard to case; a device with an unknown last_updated counts as the oldest. Ties order by most recent activity."`
+	Summary          bool     `query:"summary" doc:"Include summary, which counts the whole list. A client that pages asks for it with the first page."`
 }
 type AdminDeviceInput struct {
 	UserID   ID     `path:"user_id"`
 	DeviceID string `path:"device_id" minLength:"1" maxLength:"256"`
 }
+
+// AdminDevicePage is one page of the device list.
+type AdminDevicePage struct {
+	Collection[AdminDeviceMetadata]
+	Summary *AdminDevicesSummary `json:"summary,omitempty" doc:"Present when the request set summary"`
+}
+
+// AdminDevicesSummary counts the whole device list, whatever the page.
+type AdminDevicesSummary struct {
+	Devices       int                      `json:"devices" minimum:"0" doc:"Every device, whatever the filters"`
+	Accounts      int                      `json:"accounts" minimum:"0" doc:"Accounts with a device, whatever the filters"`
+	Matching      int                      `json:"matching" minimum:"0" doc:"Devices the request's filters select"`
+	PlatformKinds AdminDevicePlatformKinds `json:"platform_kinds" doc:"Devices of each family that every filter except platform_kind selects"`
+}
+
+// AdminDevicePlatformKinds counts devices by family.
+type AdminDevicePlatformKinds struct {
+	TV      int `json:"tv" minimum:"0"`
+	Mobile  int `json:"mobile" minimum:"0"`
+	Tablet  int `json:"tablet" minimum:"0"`
+	Desktop int `json:"desktop" minimum:"0"`
+	Unknown int `json:"unknown" minimum:"0"`
+}
 type AdminDevicesOutput struct {
-	Body Collection[AdminDeviceMetadata]
+	Body AdminDevicePage
 }
 type AdminDeviceOutput struct{ Body AdminDeviceDetail }
 type AdminDeviceCapabilitiesOutput struct {
@@ -73,6 +103,7 @@ type AdminDeviceCapabilitiesOutput struct {
 type AdminDeviceCapabilitiesOutputBody struct {
 	Capability
 	Available bool `json:"available"`
+	Filters   bool `json:"filters,omitempty" doc:"The device list accepts q, platform_kind, active_within_days, inactive_for_days, min_overrides, sort and summary"`
 }
 
 // postgresTimestampLayouts covers what `timestamptz::text` and `timestamp::text`
@@ -97,24 +128,13 @@ func deviceMetadataInstant(raw string) NullableInstant {
 	return NullableInstant{}
 }
 func adminDeviceMetadataOf(v handlers.AdminDeviceSummaryView) AdminDeviceMetadata {
-	out := AdminDeviceMetadata{UserID: IDFromInt(int64(v.UserID)), Username: v.Username, Email: v.Email, DeviceID: v.DeviceID, DeviceName: v.DeviceName, DevicePlatform: v.DevicePlatform, OverrideCount: v.OverrideCount, ProfileCount: v.ProfileCount, LastUpdated: deviceMetadataInstant(v.LastUpdated), Profiles: make([]AdminDeviceProfile, 0, len(v.Profiles))}
+	out := AdminDeviceMetadata{UserID: IDFromInt(int64(v.UserID)), Username: v.Username, Email: v.Email, DeviceID: v.DeviceID, DeviceName: v.DeviceName, DevicePlatform: v.DevicePlatform, PlatformKind: devicePlatformKind(v.DevicePlatform), OverrideCount: v.OverrideCount, ProfileCount: v.ProfileCount, LastUpdated: deviceMetadataInstant(v.LastUpdated), Profiles: make([]AdminDeviceProfile, 0, len(v.Profiles))}
 	for _, p := range v.Profiles {
 		out.Profiles = append(out.Profiles, AdminDeviceProfile{ProfileID: ID(p.ProfileID), ProfileName: p.ProfileName, OverrideCount: p.OverrideCount, LastUpdated: deviceMetadataInstant(p.LastUpdated)})
 	}
 	return out
 }
 
-type adminDevicePosition struct {
-	Updated, Username, Name, Device string
-	User                            int
-}
-
-func devicePosition(v handlers.AdminDeviceSummaryView) adminDevicePosition {
-	return adminDevicePosition{v.LastUpdated, v.Username, v.DeviceName, v.DeviceID, v.UserID}
-}
-func compareDevicePosition(a, b adminDevicePosition) int {
-	return cmp.Or(cmp.Compare(b.Updated, a.Updated), cmp.Compare(a.Username, b.Username), cmp.Compare(a.Name, b.Name), cmp.Compare(a.Device, b.Device), cmp.Compare(a.User, b.User))
-}
 func registerAdminDevices(reg *Registry) {
 	registerAdminConnectionReset(reg)
 	cursors := NewCursors(reg.deps.CursorSecret)
@@ -124,13 +144,14 @@ func registerAdminDevices(reg *Registry) {
 	Register(reg, op("/capabilities", "getAdminDeviceCapabilities"), func(_ context.Context, _ *CapabilityInput) (*AdminDeviceCapabilitiesOutput, error) {
 		out := new(AdminDeviceCapabilitiesOutput)
 		out.Body.Available = reg.deps.AdminDevices != nil && reg.deps.AdminDevices.AdminDevicesAvailable()
+		out.Body.Filters = true
 		return out, nil
 	})
 	Register(reg, op("", "listAdminDevices"), func(ctx context.Context, in *AdminDevicesInput) (*AdminDevicesOutput, error) {
 		if reg.deps.AdminDevices == nil || !reg.deps.AdminDevices.AdminDevicesAvailable() {
 			return nil, unavailable("administrator devices")
 		}
-		scope := CursorScope{OperationID: "listAdminDevices", Security: strconv.Itoa(claimsFrom(ctx).UserID) + "/" + profileFrom(ctx), Filter: strconv.Itoa(in.Limit), Sort: "last_updated-desc,username,device_name,device_id", Tiebreaker: "user_id"}
+		scope := CursorScope{OperationID: "listAdminDevices", Security: strconv.Itoa(claimsFrom(ctx).UserID) + "/" + profileFrom(ctx), Filter: in.cursorFilter(), Sort: in.Sort, Tiebreaker: "last_updated-desc,username,device_name,device_id,user_id"}
 		var after adminDevicePosition
 		if in.Cursor != "" {
 			if p := cursors.Decode(scope, in.Cursor, &after); p != nil {
@@ -141,29 +162,32 @@ func registerAdminDevices(reg *Registry) {
 		if err != nil {
 			return nil, serviceProblem(err)
 		}
-		rows = slices.Clone(rows)
-		slices.SortFunc(rows, func(a, b handlers.AdminDeviceSummaryView) int {
-			return compareDevicePosition(devicePosition(a), devicePosition(b))
-		})
-		items := make([]AdminDeviceMetadata, 0, in.Limit)
-		next := ""
-		var last adminDevicePosition
-		for _, row := range rows {
-			pos := devicePosition(row)
-			if in.Cursor != "" && compareDevicePosition(pos, after) <= 0 {
-				continue
+		devices, summary := selectAdminDevices(rows, in, time.Now())
+		if in.Cursor != "" {
+			start, found := slices.BinarySearchFunc(devices, after, func(d listedAdminDevice, target adminDevicePosition) int {
+				return compareDevicePosition(in.Sort, d.pos, target)
+			})
+			if found {
+				start++
 			}
-			if len(items) == in.Limit {
-				next, err = cursors.Encode(scope, last)
-				if err != nil {
-					return nil, serviceProblem(err)
-				}
-				break
-			}
-			items = append(items, adminDeviceMetadataOf(row))
-			last = pos
+			devices = devices[start:]
 		}
-		return &AdminDevicesOutput{Body: Paginated(items, next)}, nil
+		next := ""
+		if len(devices) > in.Limit {
+			devices = devices[:in.Limit]
+			if next, err = cursors.Encode(scope, devices[in.Limit-1].pos); err != nil {
+				return nil, serviceProblem(err)
+			}
+		}
+		items := make([]AdminDeviceMetadata, 0, len(devices))
+		for _, device := range devices {
+			items = append(items, adminDeviceMetadataOf(device.view))
+		}
+		out := &AdminDevicesOutput{Body: AdminDevicePage{Collection: Paginated(items, next)}}
+		if in.Summary {
+			out.Body.Summary = &summary
+		}
+		return out, nil
 	})
 	Register(reg, op("/{user_id}/{device_id}", "getAdminDevice"), func(ctx context.Context, in *AdminDeviceInput) (*AdminDeviceOutput, error) {
 		if reg.deps.AdminDevices == nil || !reg.deps.AdminDevices.AdminDevicesAvailable() {

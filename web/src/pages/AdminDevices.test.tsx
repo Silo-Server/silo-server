@@ -30,7 +30,6 @@ vi.mock("@/hooks/queries/settingValues", () => ({
 }));
 
 vi.mock("@/hooks/queries/admin/users", () => ({
-  useAdminDevices: () => ({ data: [] }),
   useAdminDeviceDetail: () => ({
     data: {
       user_id: 7,
@@ -38,6 +37,7 @@ vi.mock("@/hooks/queries/admin/users", () => ({
       device_id: "living-room",
       device_name: "Living Room TV",
       device_platform: "tvOS",
+      platform_kind: "tv",
       last_updated: "2026-12-01T00:00:00Z",
       profiles: [{ profile_id: "profile-1", profile_name: "Taylor" }],
       connections: [

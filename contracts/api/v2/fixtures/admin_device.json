@@ -5,6 +5,7 @@
   "device_id": "screen/one",
   "device_name": "",
   "device_platform": "",
+  "platform_kind": "unknown",
   "override_count": 0,
   "profile_count": 0,
   "profiles": [

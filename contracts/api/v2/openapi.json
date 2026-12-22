@@ -9576,6 +9576,10 @@
           "available": {
             "type": "boolean"
           },
+          "filters": {
+            "description": "The device list accepts q, platform_kind, active_within_days, inactive_for_days, min_overrides, sort and summary",
+            "type": "boolean"
+          },
           "revision": {
             "description": "Opaque revision of this document",
             "type": "string"
@@ -9773,6 +9777,17 @@
             "format": "int64",
             "type": "integer"
           },
+          "platform_kind": {
+            "description": "Device family, from device_platform; unknown when it names none. Absent from a server without filters in the device capabilities.",
+            "enum": [
+              "tv",
+              "mobile",
+              "tablet",
+              "desktop",
+              "unknown"
+            ],
+            "type": "string"
+          },
           "profile_count": {
             "format": "int64",
             "type": "integer"
@@ -9846,6 +9861,17 @@
             "format": "int64",
             "type": "integer"
           },
+          "platform_kind": {
+            "description": "Device family, from device_platform; unknown when it names none. Absent from a server without filters in the device capabilities.",
+            "enum": [
+              "tv",
+              "mobile",
+              "tablet",
+              "desktop",
+              "unknown"
+            ],
+            "type": "string"
+          },
           "profile_count": {
             "format": "int64",
             "type": "integer"
@@ -9879,6 +9905,68 @@
           "profile_count",
           "profiles",
           "last_updated"
+        ],
+        "type": "object"
+      },
+      "AdminDevicePage": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "The page's items; empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/AdminDeviceMetadata"
+            },
+            "type": "array"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo",
+            "description": "Cursor state; absent for bounded unpaginated collections"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/AdminDevicesSummary",
+            "description": "Present when the request set summary"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "AdminDevicePlatformKinds": {
+        "additionalProperties": false,
+        "properties": {
+          "desktop": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "mobile": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tablet": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tv": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unknown": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "tv",
+          "mobile",
+          "tablet",
+          "desktop",
+          "unknown"
         ],
         "type": "object"
       },
@@ -9916,6 +10004,40 @@
           "profile_name",
           "override_count",
           "last_updated"
+        ],
+        "type": "object"
+      },
+      "AdminDevicesSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "accounts": {
+            "description": "Accounts with a device, whatever the filters",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "devices": {
+            "description": "Every device, whatever the filters",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "matching": {
+            "description": "Devices the request's filters select",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "platform_kinds": {
+            "$ref": "#/components/schemas/AdminDevicePlatformKinds",
+            "description": "Devices of each family that every filter except platform_kind selects"
+          }
+        },
+        "required": [
+          "devices",
+          "accounts",
+          "matching",
+          "platform_kinds"
         ],
         "type": "object"
       },
@@ -39792,26 +39914,6 @@
             "description": "The page's items; empty, never null",
             "items": {
               "$ref": "#/components/schemas/AdminCollectionSection"
-            },
-            "type": "array"
-          },
-          "page": {
-            "$ref": "#/components/schemas/PageInfo",
-            "description": "Cursor state; absent for bounded unpaginated collections"
-          }
-        },
-        "required": [
-          "items"
-        ],
-        "type": "object"
-      },
-      "CollectionAdminDeviceMetadata": {
-        "additionalProperties": false,
-        "properties": {
-          "items": {
-            "description": "The page's items; empty, never null",
-            "items": {
-              "$ref": "#/components/schemas/AdminDeviceMetadata"
             },
             "type": "array"
           },
@@ -98159,6 +98261,116 @@
               "maxLength": 8192,
               "type": "string"
             }
+          },
+          {
+            "description": "Words that must each appear, in any case, in the device's name, ID or platform, its account's username or email, or a profile's name or ID",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Words that must each appear, in any case, in the device's name, ID or platform, its account's username or email, or a profile's name or ID",
+              "examples": [
+                "living room"
+              ],
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only devices of these families, one platform_kind parameter per family",
+            "explode": true,
+            "in": "query",
+            "name": "platform_kind",
+            "schema": {
+              "description": "Only devices of these families, one platform_kind parameter per family",
+              "examples": [
+                [
+                  "tv"
+                ]
+              ],
+              "items": {
+                "enum": [
+                  "tv",
+                  "mobile",
+                  "tablet",
+                  "desktop",
+                  "unknown"
+                ],
+                "type": "string"
+              },
+              "maxItems": 5,
+              "type": "array"
+            }
+          },
+          {
+            "description": "Only devices whose last_updated is within this many days; 0 for any",
+            "explode": false,
+            "in": "query",
+            "name": "active_within_days",
+            "schema": {
+              "description": "Only devices whose last_updated is within this many days; 0 for any",
+              "format": "int64",
+              "maximum": 3650,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only devices whose last_updated is older than this many days, or unknown; 0 for any",
+            "explode": false,
+            "in": "query",
+            "name": "inactive_for_days",
+            "schema": {
+              "description": "Only devices whose last_updated is older than this many days, or unknown; 0 for any",
+              "format": "int64",
+              "maximum": 3650,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only devices with at least this many overrides",
+            "explode": false,
+            "in": "query",
+            "name": "min_overrides",
+            "schema": {
+              "description": "Only devices with at least this many overrides",
+              "format": "int64",
+              "maximum": 1000,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "One field, descending with a leading '-'. Names order without regard to case; a device with an unknown last_updated counts as the oldest. Ties order by most recent activity.",
+            "explode": false,
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "default": "-last_updated",
+              "description": "One field, descending with a leading '-'. Names order without regard to case; a device with an unknown last_updated counts as the oldest. Ties order by most recent activity.",
+              "enum": [
+                "last_updated",
+                "-last_updated",
+                "username",
+                "-username",
+                "device_name",
+                "-device_name",
+                "override_count",
+                "-override_count"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Include summary, which counts the whole list. A client that pages asks for it with the first page.",
+            "explode": false,
+            "in": "query",
+            "name": "summary",
+            "schema": {
+              "description": "Include summary, which counts the whole list. A client that pages asks for it with the first page.",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -98166,7 +98378,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CollectionAdminDeviceMetadata"
+                  "$ref": "#/components/schemas/AdminDevicePage"
                 }
               }
             },

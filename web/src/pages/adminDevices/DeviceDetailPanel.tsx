@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
-import { AlertTriangle, ArrowUpRight } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import { DeviceConnections } from "@/components/admin/DeviceConnections";
 import {
   type AdminDeviceSetting,
@@ -22,9 +22,7 @@ import {
   deviceSettingKeysForPlatform,
   PlatformTile,
   UNKNOWN_PROFILE_ID,
-  classifyPlatform,
   formatRelative,
-  platformKindLabel,
   platformLabel,
   type DeviceProfileTabEntry,
 } from "@/components/admin/deviceOverrides";
@@ -34,31 +32,21 @@ import { getSettingDefinition } from "@/lib/settingsDisplay";
 import { deviceInheritedValue } from "@/lib/inheritedSettingValue";
 import { AdminSubtitleAppearanceDialog } from "@/components/admin/AdminSubtitleAppearanceDialog";
 import { AdminSubtitleBrightnessDialog } from "@/components/admin/AdminSubtitleBrightnessDialog";
-import { cn } from "@/lib/utils";
-import { numberText, useT } from "@/i18n";
-import { formatDate } from "@/lib/datetime";
-import { joinList } from "@/lib/appLocale";
+import { useT } from "@/i18n";
 import { useDateTimeFormat } from "@/hooks/useDateTimeFormat";
-import { SeparatedRow, SettingsScopeControl } from "./DeviceFilters";
-import type { DeviceAnomalyReason } from "./fleet";
+import { SeparatedRow, SettingsScopeControl } from "./detailParts";
 
 export function DeviceDetailPanel({
   userId,
   deviceId,
   initialProfileId,
-  anomaly,
-  defaultShowAllSettings,
 }: {
   userId: number;
   deviceId: string;
   initialProfileId: string | null;
-  /** Reason this device was flagged, or null if no anomaly. */
-  anomaly: DeviceAnomalyReason | null;
-  defaultShowAllSettings: boolean;
 }) {
   const t = useT();
   useDateTimeFormat();
-  const isAnomaly = anomaly !== null;
   // The detail endpoint supplies registration metadata — device name, owner,
   // which profiles have ever used it — which is not a setting and has no
   // canonical equivalent. The overrides themselves come from the canonical
@@ -128,13 +116,7 @@ export function DeviceDetailPanel({
   // When on, the profile tabs render every device-scoped setting from the
   // manifest — not just the ones currently overridden — so the admin can
   // create overrides on settings that haven't been touched yet.
-  const [showAllSettings, setShowAllSettings] = useState(defaultShowAllSettings);
-  const [prevDefaultShowAllSettings, setPrevDefaultShowAllSettings] =
-    useState(defaultShowAllSettings);
-  if (prevDefaultShowAllSettings !== defaultShowAllSettings) {
-    setPrevDefaultShowAllSettings(defaultShowAllSettings);
-    setShowAllSettings(defaultShowAllSettings);
-  }
+  const [showAllSettings, setShowAllSettings] = useState(true);
 
   const profileTabs = useMemo<DeviceProfileTabEntry[]>(() => {
     if (!data || manifestRevision === undefined) return [];
@@ -199,21 +181,14 @@ export function DeviceDetailPanel({
       )
     : undefined;
 
-  const kind = classifyPlatform(data.device_platform);
   // Counted from the canonical rows rather than the endpoint's override_count,
   // which is computed over the legacy table and would disagree with the rows
   // rendered below.
   const totalOverrides = overrides.length;
   const forceAllSettings = totalOverrides === 0;
   const effectiveShowAllSettings = forceAllSettings || showAllSettings;
-  const lastUpdate = overrides
-    .map((setting) => setting.updated_at)
-    .filter(Boolean)
-    .sort()
-    .pop();
-
   return (
-    <div className="flex h-full flex-col">
+    <div className="space-y-5">
       <ConfirmDialog
         open={settingToReset !== null}
         onOpenChange={(open) => {
@@ -343,45 +318,47 @@ export function DeviceDetailPanel({
         </DialogContent>
       </Dialog>
 
-      <header className="border-border/60 flex flex-wrap items-start justify-between gap-4 border-b px-5 py-4 sm:px-6">
+      <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 items-start gap-3">
-          <PlatformTile kind={kind} size="lg" />
+          <PlatformTile kind={data.platform_kind} size="lg" />
           <div className="min-w-0 space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-foreground text-lg leading-tight font-semibold sm:text-xl">
-                {data.device_name || t("web.admin.devices.unnamedDevice")}
-              </h2>
-              {isAnomaly && (
-                <span className="text-destructive-label border-destructive/30 bg-destructive/10 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[0.65625rem] tracking-[0.04em] uppercase">
-                  <AlertTriangle className="h-3 w-3" />
-                  {t("web.admin.devices.detail.anomalyBadge")}
-                </span>
-              )}
-            </div>
+            <h1
+              dir="auto"
+              className="text-foreground text-xl leading-tight font-semibold wrap-anywhere sm:text-2xl"
+            >
+              {data.device_name || t("web.admin.devices.unnamedDevice")}
+            </h1>
             <SeparatedRow
               separatorClassName="text-muted-foreground/40"
-              className="text-muted-foreground text-[0.75rem]"
+              className="text-muted-foreground text-sm"
             >
-              <span className="text-foreground/80 font-mono">{data.device_id}</span>
+              <bdi className="text-foreground/85 font-medium">{data.username}</bdi>
               <span>{platformLabel(data.device_platform)}</span>
-              <Link
-                to={`/admin/users/${data.user_id}`}
-                className="text-foreground/85 hover:text-foreground inline-flex items-center gap-0.5 font-medium transition-colors"
-              >
-                {data.username}
-                <ArrowUpRight className="h-3 w-3" />
-              </Link>
               <span>
-                {t("web.admin.devices.detail.updated", {
+                {t("web.admin.devices.detail.lastActive", {
                   time: formatRelative(data.last_updated),
                 })}
               </span>
+              <span className="font-mono text-xs">{data.device_id}</span>
             </SeparatedRow>
           </div>
         </div>
+        <Button variant="outline" size="sm" asChild>
+          <Link to={`/admin/users/${data.user_id}`}>
+            {t("web.admin.devices.detail.openUser")}
+            <ArrowUpRight aria-hidden="true" className="h-3 w-3" />
+          </Link>
+        </Button>
+      </header>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {settingsReady && (
+      <DeviceConnections device={data} />
+
+      {settingsReady ? (
+        <section className="surface-panel overflow-hidden rounded-2xl border-0">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-4 pb-1">
+            <h2 className="text-foreground text-base font-semibold">
+              {t("web.admin.devices.detail.settingsTitle")}
+            </h2>
             <SettingsScopeControl
               showAllSettings={effectiveShowAllSettings}
               totalSettings={
@@ -396,120 +373,53 @@ export function DeviceDetailPanel({
               lockToAllSettings={forceAllSettings}
               onChange={setShowAllSettings}
             />
-          )}
-          <Button variant="outline" size="sm" asChild>
-            <Link to={`/admin/users/${data.user_id}`}>
-              {t("web.admin.devices.detail.openUser")}
-              <ArrowUpRight className="h-3 w-3" />
-            </Link>
-          </Button>
-        </div>
-      </header>
-
-      <DeviceConnections device={data} />
-
-      {settingsReady ? (
-        <>
-          {/* instrument readout */}
-          <div className="border-border/60 grid grid-cols-2 gap-x-6 gap-y-3 border-b px-5 py-4 sm:grid-cols-4 sm:px-6">
-            <ReadoutCell
-              label={t("web.admin.devices.readout.overrides")}
-              value={numberText(totalOverrides)}
-              sub={t("web.admin.devices.readout.acrossProfiles", {
-                count: profileTabs.length,
-                count_text: profileTabs.length,
-              })}
-              tone="primary"
-            />
-            <ReadoutCell
-              label={t("web.admin.devices.readout.profilesTouched")}
-              value={joinList(profileTabs.slice(0, 2).map((p) => p.profileName)) || "—"}
-              sub={
-                profileTabs.length > 2
-                  ? t("web.admin.devices.readout.moreProfiles", {
-                      count: profileTabs.length - 2,
-                    })
-                  : profileTabs.map((p) => numberText(p.settings.length)).join(" / ")
-              }
-            />
-            <ReadoutCell
-              label={t("web.admin.devices.readout.status")}
-              value={
-                isAnomaly
-                  ? t("web.admin.devices.readout.statusAnomaly")
-                  : t("web.admin.devices.readout.statusNormal")
-              }
-              sub={
-                anomaly
-                  ? anomaly.summary
-                  : t("web.admin.devices.readout.aligned", {
-                      platform: platformKindLabel(kind).toLowerCase(),
-                    })
-              }
-              subTitle={anomaly?.detail}
-              tone={isAnomaly ? "destructive" : undefined}
-            />
-            <ReadoutCell
-              label={t("web.admin.devices.readout.lastUpdate")}
-              value={formatRelative(lastUpdate || data.last_updated)}
-              sub={lastUpdate ? formatDate(lastUpdate) : "—"}
-            />
           </div>
-
-          {/*
-        flex-1 + min-h-0 lets the tabs component own its own scroll region.
-        DeviceProfileTabs pins the tab strip + profile metadata bar at the
-        top and scrolls only the override rows below — so the scrollbar
-        appears next to the rows, not next to the profiles strip.
-      */}
-          <div className="flex min-h-0 flex-1 flex-col">
-            {profileTabs.length === 0 ? (
-              <div className="px-5 py-5 sm:px-6">
-                <div className="border-border/60 rounded-md border border-dashed px-6 py-12 text-center">
-                  <p className="text-foreground text-sm font-medium">
-                    {t("web.admin.devices.detail.noProfilesTitle")}
-                  </p>
-                  <p className="text-muted-foreground mx-auto mt-1 max-w-sm text-xs leading-relaxed">
-                    {t("web.admin.devices.detail.noProfilesBody")}
-                  </p>
-                </div>
+          {profileTabs.length === 0 ? (
+            <div className="px-5 py-5 sm:px-6">
+              <div className="border-border/60 rounded-md border border-dashed px-6 py-12 text-center">
+                <p className="text-foreground text-sm font-medium">
+                  {t("web.admin.devices.detail.noProfilesTitle")}
+                </p>
+                <p className="text-muted-foreground mx-auto mt-1 max-w-sm text-xs leading-relaxed">
+                  {t("web.admin.devices.detail.noProfilesBody")}
+                </p>
               </div>
-            ) : (
-              <DeviceProfileTabs
-                key={initialProfileId ?? "default"}
-                profiles={profileTabs}
-                initialProfileId={initialProfileId}
-                showAllSettings={effectiveShowAllSettings}
-                manifestRevision={manifestRevision}
-                storedSettings={storedSettings}
-                device={{
-                  userId: data.user_id,
-                  deviceId: data.device_id,
-                  deviceName: data.device_name,
-                  devicePlatform: data.device_platform,
-                }}
-                deviceStaleDays={anomaly?.staleDays ?? null}
-                onResetProfile={(profileId, profileName) =>
-                  setProfileToReset({ id: profileId, name: profileName })
+            </div>
+          ) : (
+            <DeviceProfileTabs
+              key={initialProfileId ?? "default"}
+              profiles={profileTabs}
+              initialProfileId={initialProfileId}
+              showAllSettings={effectiveShowAllSettings}
+              manifestRevision={manifestRevision}
+              storedSettings={storedSettings}
+              device={{
+                userId: data.user_id,
+                deviceId: data.device_id,
+                deviceName: data.device_name,
+                devicePlatform: data.device_platform,
+              }}
+              deviceStaleDays={daysSince(data.last_updated)}
+              onResetProfile={(profileId, profileName) =>
+                setProfileToReset({ id: profileId, name: profileName })
+              }
+              onEditJson={(setting) => {
+                if (!supportsSetting(setting.key) || isEditPending(setting)) return;
+                setJsonEditor({ setting });
+                setJsonValue(setting.value);
+              }}
+              onResetSetting={(setting) => setSettingToReset(setting)}
+              onChangeSetting={(setting, value) => {
+                if (supportsSetting(setting.key)) {
+                  updateSetting.mutate({ ...settingTarget(setting), value });
                 }
-                onEditJson={(setting) => {
-                  if (!supportsSetting(setting.key) || isEditPending(setting)) return;
-                  setJsonEditor({ setting });
-                  setJsonValue(setting.value);
-                }}
-                onResetSetting={(setting) => setSettingToReset(setting)}
-                onChangeSetting={(setting, value) => {
-                  if (supportsSetting(setting.key)) {
-                    updateSetting.mutate({ ...settingTarget(setting), value });
-                  }
-                }}
-                updatePending={updateSetting.isPending}
-                resetPending={deleteProfileOverrides.isPending}
-                isEditPending={isEditPending}
-              />
-            )}
-          </div>
-        </>
+              }}
+              updatePending={updateSetting.isPending}
+              resetPending={deleteProfileOverrides.isPending}
+              isEditPending={isEditPending}
+            />
+          )}
+        </section>
       ) : storedSettingsError || capabilitiesError ? (
         <div
           role="alert"
@@ -545,53 +455,10 @@ export function DeviceDetailPanel({
   );
 }
 
-function ReadoutCell({
-  label,
-  value,
-  sub,
-  /**
-   * Optional override for the sub-line tooltip. When omitted, the sub text
-   * is used as the title — fine for short subs, but inadequate when the
-   * sub is a one-line summary that has a longer detail explanation behind
-   * it (e.g., the Status cell on an anomaly).
-   */
-  subTitle,
-  tone,
-}: {
-  label: string;
-  value: string;
-  sub?: string;
-  subTitle?: string;
-  tone?: "primary" | "destructive";
-}) {
-  return (
-    <div className="min-w-0">
-      <div className="text-muted-foreground text-[0.625rem] font-semibold tracking-[0.12em] uppercase">
-        {label}
-      </div>
-      <div
-        className={cn(
-          "mt-1 truncate font-mono text-[0.875rem]",
-          tone === "primary"
-            ? "text-foreground"
-            : tone === "destructive"
-              ? "text-destructive"
-              : "text-foreground/90",
-        )}
-        title={value}
-      >
-        {value}
-      </div>
-      {sub && (
-        <div
-          className="text-muted-foreground mt-0.5 truncate text-[0.6875rem]"
-          title={subTitle ?? sub}
-        >
-          {sub}
-        </div>
-      )}
-    </div>
-  );
+/** Whole days since an instant, or null when it is unknown. */
+function daysSince(iso: string): number | null {
+  const at = Date.parse(iso);
+  return Number.isNaN(at) ? null : Math.floor((Date.now() - at) / 86_400_000);
 }
 
 /** Resolve the editor's fallback from the current profile settings. */

@@ -7,6 +7,7 @@
       "device_id": "shared",
       "device_name": "Screen",
       "device_platform": "",
+      "platform_kind": "unknown",
       "override_count": 0,
       "profile_count": 0,
       "profiles": [],
@@ -19,6 +20,7 @@
       "device_id": "shared",
       "device_name": "Screen",
       "device_platform": "",
+      "platform_kind": "unknown",
       "override_count": 0,
       "profile_count": 0,
       "profiles": [],
@@ -27,5 +29,17 @@
   ],
   "page": {
     "has_more": false
+  },
+  "summary": {
+    "devices": 2,
+    "accounts": 2,
+    "matching": 2,
+    "platform_kinds": {
+      "tv": 0,
+      "mobile": 0,
+      "tablet": 0,
+      "desktop": 0,
+      "unknown": 2
+    }
   }
 }

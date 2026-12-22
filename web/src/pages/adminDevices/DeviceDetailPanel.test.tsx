@@ -9,7 +9,6 @@ import { DeviceDetailPanel } from "./DeviceDetailPanel";
 
 vi.mock("@/hooks/queries/admin/users", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/hooks/queries/admin/users")>()),
-  useAdminDevices: () => ({ data: [] }),
   useAdminDeviceDetail: (_userId: number, deviceId: string) => ({
     data: {
       user_id: 7,
@@ -17,6 +16,7 @@ vi.mock("@/hooks/queries/admin/users", async (importOriginal) => ({
       device_id: deviceId,
       device_name: "Living Room TV",
       device_platform: "tvOS",
+      platform_kind: "tv",
       last_updated: "2026-12-01T00:00:00Z",
       profiles: [
         { profile_id: "profile-1", profile_name: "Taylor" },
@@ -75,8 +75,6 @@ function setupPanel(
           userId={7}
           deviceId={deviceId}
           initialProfileId="profile-1"
-          anomaly={null}
-          defaultShowAllSettings
         />
       </MemoryRouter>
     </QueryClientProvider>

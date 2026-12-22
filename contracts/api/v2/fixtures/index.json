@@ -1325,10 +1325,10 @@
     {
       "name": "admin_devices",
       "operation_id": "listAdminDevices",
-      "scenario": "Account/device composite identity distinguishes a shared device ID; absent profile metadata is an empty array.",
+      "scenario": "Account/device composite identity distinguishes a shared device ID; absent profile metadata is an empty array; summary counts the whole list.",
       "request": {
         "method": "GET",
-        "path": "/api/v2/admin/devices",
+        "path": "/api/v2/admin/devices?summary=true",
         "headers": {
           "Authorization": "Bearer tok-admin"
         }
@@ -1339,7 +1339,7 @@
         "Content-Type": "application/json"
       },
       "response_media_type": "application/json",
-      "schema": "#/components/schemas/CollectionAdminDeviceMetadata",
+      "schema": "#/components/schemas/AdminDevicePage",
       "body_file": "admin_devices.json"
     },
     {

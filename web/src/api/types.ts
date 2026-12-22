@@ -3579,6 +3579,8 @@ export interface AdminDeviceSummary {
   device_id: string;
   device_name: string;
   device_platform: string;
+  /** The device family the server derives from `device_platform`. */
+  platform_kind: NonNullable<V2Components["schemas"]["AdminDeviceMetadata"]["platform_kind"]>;
   override_count: number;
   profile_count: number;
   profiles: AdminDeviceProfileSummary[];
@@ -3593,6 +3595,7 @@ export interface AdminDeviceDetail {
   device_id: string;
   device_name: string;
   device_platform: string;
+  platform_kind: AdminDeviceSummary["platform_kind"];
   override_count: number;
   profile_count: number;
   profiles: AdminDeviceProfileSummary[];

@@ -563,7 +563,7 @@ it.each([
     createElement(QueryClientProvider, { client }, children);
   const { result } = renderHook(
     () => ({
-      fleet: useAdminDevices(),
+      fleet: useAdminDevices({}),
       account: useAdminUserDevices(1),
       stored: useAdminUserSettings(1),
       write: useWrite(),
@@ -571,7 +571,7 @@ it.each([
     { wrapper },
   );
   await waitFor(() => {
-    expect(result.current.fleet.data?.[0]?.override_count).toBe(2);
+    expect(result.current.fleet.data?.devices[0]?.override_count).toBe(2);
     expect(result.current.account.data?.[0]?.override_count).toBe(2);
     expect(result.current.stored.isLoading).toBe(false);
   });
@@ -581,7 +581,7 @@ it.each([
   });
 
   await waitFor(() => {
-    expect(result.current.fleet.data?.[0]?.override_count).toBe(1);
+    expect(result.current.fleet.data?.devices[0]?.override_count).toBe(1);
     expect(result.current.account.data?.[0]?.override_count).toBe(1);
   });
 });
@@ -653,11 +653,11 @@ it.each([
   const wrapper = ({ children }: { children: ReactNode }) =>
     createElement(QueryClientProvider, { client }, children);
   const useCounts = () => {
-    const devices = useAdminDevices();
+    const devices = useAdminDevices({});
     const account = useAdminUserDevices(1);
     const stored = useAdminUserSettingCounts(1);
     return {
-      devices: devices.data?.[0]?.override_count,
+      devices: devices.data?.devices[0]?.override_count,
       account: account.data?.[0]?.override_count,
       stored: stored.isLoading ? undefined : stored.device,
     };
