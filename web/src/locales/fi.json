@@ -2639,6 +2639,56 @@
       "value": "Ilmoituksen päivittäminen epäonnistui"
     }
   ],
+  "requests.permission.request.4k.description": [
+    {
+      "type": 0,
+      "value": "Pyydä nimikkeen 4K-versiota."
+    }
+  ],
+  "requests.permission.request.4k.name": [
+    {
+      "type": 0,
+      "value": "Pyydä 4K-versio"
+    }
+  ],
+  "requests.permission.request.approve.description": [
+    {
+      "type": 0,
+      "value": "Hyväksy ja hylkää muiden pyynnöt."
+    }
+  ],
+  "requests.permission.request.approve.name": [
+    {
+      "type": 0,
+      "value": "Hyväksy pyyntöjä"
+    }
+  ],
+  "requests.plan.destinationNumber": [
+    {
+      "type": 0,
+      "value": "Kohde "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.folderNumber": [
+    {
+      "type": 0,
+      "value": "Kansio "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.libraryFolder": [
+    {
+      "type": 0,
+      "value": "Kirjastokansio"
+    }
+  ],
   "settings.appLanguage.matchDevice": [
     {
       "type": 0,
@@ -4322,7 +4372,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Toista seuraavat jaksot"
+      "value": "Toista seuraava"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -19055,6 +19105,20 @@
       "value": "Valitse uudelleen"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "Palvelun osoite muuttui, eikä varmuuskopiossa ole tunnistetietoja, joita tämä palvelin voisi käyttää sen kanssa. Palautus tyhjensi tai poisti käytöstä: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": ". Määritä palvelu uudelleen, jotta voit käyttää sitä."
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -19265,6 +19329,20 @@
     {
       "type": 0,
       "value": "Tulee voimaan uudelleenkäynnistyksen jälkeen: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "Palautettu: "
     },
     {
       "type": 1,
@@ -20343,6 +20421,24 @@
     {
       "type": 0,
       "value": "Säilytä varmuuskopiot S3-säilössä"
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgrade": [
+    {
+      "type": 0,
+      "value": "Varmuuskopiointi ennen päivityksiä"
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgradeDescription": [
+    {
+      "type": 0,
+      "value": "Tallentaa tietokannan ennen kuin uusi versio muuttaa sitä. Ilman tätä kopiota epäonnistuneesta päivityksestä voi palata vain viimeisimpään yölliseen tai manuaaliseen varmuuskopioon."
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgradeNightlyOff": [
+    {
+      "type": 0,
+      "value": "Asetus ”Yölliset varmuuskopiot” on pois päältä, joten Silo ei ota varmuuskopiota myöskään ennen päivityksiä."
     }
   ],
   "web.admin.backups.schedule.enabled": [
@@ -63944,6 +64040,12 @@
       "value": "Hylkää"
     }
   ],
+  "web.admin.requests.action.retryRequired": [
+    {
+      "type": 0,
+      "value": "Yritä epäonnistuneita kopioita uudelleen"
+    }
+  ],
   "web.admin.requests.bulk.approve": [
     {
       "type": 6,
@@ -64366,6 +64468,60 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.requests.close.copy": [
+    {
+      "type": 0,
+      "value": "Sulje kopio"
+    }
+  ],
+  "web.admin.requests.close.copyDescription": [
+    {
+      "type": 0,
+      "value": "Silo lopettaa vain tämän kohteen ”"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” kopion ("
+    },
+    {
+      "type": 1,
+      "value": "copy"
+    },
+    {
+      "type": 0,
+      "value": ") seurannan. Sen voi pyytää uudelleen. Muut kopiot ja palvelimen tilaus pysyvät ennallaan."
+    }
+  ],
+  "web.admin.requests.close.copyTitle": [
+    {
+      "type": 0,
+      "value": "Suljetaanko tämä kopio?"
+    }
+  ],
+  "web.admin.requests.close.description": [
+    {
+      "type": 0,
+      "value": "Silo lopettaa kaikkien kohteen ”"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” keskeneräisten kopioiden seurannan. Ne voi pyytää uudelleen. Saatavilla olevat kopiot ja tilaukset palvelimella pysyvät ennallaan."
+    }
+  ],
+  "web.admin.requests.close.title": [
+    {
+      "type": 0,
+      "value": "Suljetaanko tämä pyyntö?"
     }
   ],
   "web.admin.requests.detail.approved": [
@@ -65580,6 +65736,12 @@
       "value": "Peruttu"
     }
   ],
+  "web.admin.requests.event.copyClosed": [
+    {
+      "type": 0,
+      "value": "Kopio suljettu"
+    }
+  ],
   "web.admin.requests.event.created": [
     {
       "type": 0,
@@ -65626,6 +65788,12 @@
     {
       "type": 0,
       "value": "Lähetetty palvelimelle"
+    }
+  ],
+  "web.admin.requests.event.requestClosed": [
+    {
+      "type": 0,
+      "value": "Pyyntö suljettu"
     }
   ],
   "web.admin.requests.event.retried": [
@@ -65924,6 +66092,136 @@
       "value": "Ladataan historiaa…"
     }
   ],
+  "web.admin.requests.options.both": [
+    {
+      "type": 0,
+      "value": "Molemmat"
+    }
+  ],
+  "web.admin.requests.options.default": [
+    {
+      "type": 0,
+      "value": "Oletus · "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "Valitse, kuka voi muuttaa pyynnön kutakin asetusta. Lukitut asetukset määräytyvät palvelimen ja reitityssääntöjen mukaan."
+    }
+  ],
+  "web.admin.requests.options.locked": [
+    {
+      "type": 0,
+      "value": "Lukittu"
+    }
+  ],
+  "web.admin.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "Palvelimen oletus"
+    }
+  ],
+  "web.admin.requests.options.title": [
+    {
+      "type": 0,
+      "value": "Pyyntöasetukset"
+    }
+  ],
+  "web.admin.requests.options.updated": [
+    {
+      "type": 0,
+      "value": "Pyyntöasetukset päivitetty"
+    }
+  ],
+  "web.admin.requests.order.accepted": [
+    {
+      "type": 0,
+      "value": "Palvelu hyväksyi tämän tilauksen. Silo odottaa vastaavaa kirjastotiedostoa."
+    }
+  ],
+  "web.admin.requests.order.check": [
+    {
+      "type": 0,
+      "value": "Tarkista tilaus"
+    }
+  ],
+  "web.admin.requests.order.checked": [
+    {
+      "type": 0,
+      "value": "Tilaus tarkistettu"
+    }
+  ],
+  "web.admin.requests.order.confirm": [
+    {
+      "type": 0,
+      "value": "Tarkistin palvelun ja varmistin, ettei se hyväksynyt tätä tilausta."
+    }
+  ],
+  "web.admin.requests.order.explain": [
+    {
+      "type": 0,
+      "value": "Tämä merkitsee tilauksen epäonnistuneeksi. Uutta tilausta ei lähetetä."
+    }
+  ],
+  "web.admin.requests.order.hint": [
+    {
+      "type": 0,
+      "value": "Tarkista palvelu ja kirjasto lähettämättä uutta tilausta."
+    }
+  ],
+  "web.admin.requests.order.reject": [
+    {
+      "type": 0,
+      "value": "Merkitse hylätyksi"
+    }
+  ],
+  "web.admin.requests.order.rejection_confirmed": [
+    {
+      "type": 0,
+      "value": "Hylkäys vahvistettu"
+    }
+  ],
+  "web.admin.requests.order.retired": [
+    {
+      "type": 0,
+      "value": "Tilaus poistettu käytöstä"
+    }
+  ],
+  "web.admin.requests.order.reused": [
+    {
+      "type": 0,
+      "value": "Käytetty olemassa olevaa merkintää"
+    }
+  ],
+  "web.admin.requests.order.sending": [
+    {
+      "type": 0,
+      "value": "Tilausta lähetetään yhä. Tarkista uudelleen hetken kuluttua."
+    }
+  ],
+  "web.admin.requests.order.uncertain": [
+    {
+      "type": 0,
+      "value": "Tarkista tilanne suoraan palvelimelta ennen kuin merkitset tilauksen hylätyksi."
+    }
+  ],
+  "web.admin.requests.order.unconfirmed": [
+    {
+      "type": 0,
+      "value": "Pyyntöä ei voitu vahvistaa"
+    }
+  ],
+  "web.admin.requests.order.unconfirmedHint": [
+    {
+      "type": 0,
+      "value": "Silo ei voinut vahvistaa, hyväksyikö palvelin tämän pyynnön. Tarkista tilaus ennen kuin yrität uudelleen."
+    }
+  ],
   "web.admin.requests.page.overridesMoved.description": [
     {
       "type": 0,
@@ -65948,6 +66246,18 @@
       "value": "Hyväksy ja hylkää mediapyyntöjä ja seuraa niitä."
     }
   ],
+  "web.admin.requests.page.system.earlierDetail": [
+    {
+      "type": 0,
+      "value": "Tehty ennen laajennukseen vaihtamista. Vielä avoimet käsitellään loppuun täällä."
+    }
+  ],
+  "web.admin.requests.page.system.earlierTitle": [
+    {
+      "type": 0,
+      "value": "Silon sisäänrakennetut pyynnöt"
+    }
+  ],
   "web.admin.requests.page.title": [
     {
       "type": 0,
@@ -65966,10 +66276,136 @@
       "value": "Pyyntöjen hallinta ei ole käytettävissä"
     }
   ],
+  "web.admin.requests.profiles.all": [
+    {
+      "type": 0,
+      "value": "Kaikki yhteensopivat profiilit"
+    }
+  ],
+  "web.admin.requests.profiles.allowed": [
+    {
+      "type": 0,
+      "value": "Käytettävissä"
+    }
+  ],
+  "web.admin.requests.profiles.alternate": [
+    {
+      "type": 0,
+      "value": "Valitse käytettävissä olevat profiilit palvelimen oletuskohteen avulla."
+    }
+  ],
+  "web.admin.requests.profiles.choose": [
+    {
+      "type": 0,
+      "value": "Valitse oletusprofiili."
+    }
+  ],
+  "web.admin.requests.profiles.clear": [
+    {
+      "type": 0,
+      "value": "Poista rajoitus"
+    }
+  ],
+  "web.admin.requests.profiles.default": [
+    {
+      "type": 0,
+      "value": "Oletus"
+    }
+  ],
+  "web.admin.requests.profiles.defaultLabel": [
+    {
+      "type": 0,
+      "value": "Oletus · "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    }
+  ],
+  "web.admin.requests.profiles.hint": [
+    {
+      "type": 0,
+      "value": "Valitse, mitä profiileja käyttäjät voivat käyttää ja mikä niistä on oletus. Uudet profiilit pysyvät piilossa, kun rajaat luetteloa."
+    }
+  ],
+  "web.admin.requests.profiles.inherit": [
+    {
+      "type": 0,
+      "value": "Peri palvelimelta"
+    }
+  ],
+  "web.admin.requests.profiles.offline": [
+    {
+      "type": 0,
+      "value": "Kohteen "
+    },
+    {
+      "type": 1,
+      "value": "destination"
+    },
+    {
+      "type": 0,
+      "value": " profiilit eivät ole saatavilla"
+    }
+  ],
+  "web.admin.requests.profiles.paused": [
+    {
+      "type": 0,
+      "value": "Suunnittelu on keskeytetty. Jatka sitä, jotta voit muokata näitä profiileja."
+    }
+  ],
+  "web.admin.requests.profiles.selected": [
+    {
+      "type": 0,
+      "value": "Valitut profiilit"
+    }
+  ],
+  "web.admin.requests.profiles.stale": [
+    {
+      "type": 0,
+      "value": "Palvelin tai sen profiilit muuttuivat. Nollaa tämä luettelo ja valitse profiilit uudelleen."
+    }
+  ],
+  "web.admin.requests.profiles.title": [
+    {
+      "type": 0,
+      "value": "Käytettävissä olevat laatuprofiilit"
+    }
+  ],
+  "web.admin.requests.profiles.unavailable": [
+    {
+      "type": 0,
+      "value": "Tämän säännön profiilit eivät ole saatavilla. Tarkista palvelimen asetukset."
+    }
+  ],
+  "web.admin.requests.queue.adminViews": [
+    {
+      "type": 0,
+      "value": "Ylläpitäjän näkymät"
+    }
+  ],
   "web.admin.requests.queue.allClear": [
     {
       "type": 0,
       "value": "Kaikki käsitelty"
+    }
+  ],
+  "web.admin.requests.queue.availableCount": [
+    {
+      "type": 1,
+      "value": "available"
+    },
+    {
+      "type": 0,
+      "value": "/"
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": " saatavilla"
     }
   ],
   "web.admin.requests.queue.byRoute": [
@@ -65986,6 +66422,22 @@
     {
       "type": 0,
       "value": "Näytä pyynnöt kaikilta tileiltä"
+    }
+  ],
+  "web.admin.requests.queue.collapse": [
+    {
+      "type": 0,
+      "value": "Kutista kohde "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.collapseAll": [
+    {
+      "type": 0,
+      "value": "Kutista kaikki"
     }
   ],
   "web.admin.requests.queue.column.actions": [
@@ -66020,6 +66472,22 @@
     {
       "type": 1,
       "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expand": [
+    {
+      "type": 0,
+      "value": "Laajenna kohde "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expandAll": [
+    {
+      "type": 0,
+      "value": "Laajenna kaikki"
     }
   ],
   "web.admin.requests.queue.filterByUser": [
@@ -66106,6 +66574,12 @@
       "value": "Ei lähetetty palvelimelle"
     }
   ],
+  "web.admin.requests.queue.optional": [
+    {
+      "type": 0,
+      "value": "Valinnainen"
+    }
+  ],
   "web.admin.requests.queue.refresh": [
     {
       "type": 0,
@@ -66120,6 +66594,18 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.admin.requests.queue.requestedVersion": [
+    {
+      "type": 0,
+      "value": "Pyydetty versio"
+    }
+  ],
+  "web.admin.requests.queue.routingRule": [
+    {
+      "type": 0,
+      "value": "Reitityssääntö"
     }
   ],
   "web.admin.requests.queue.searchLabel": [
@@ -66668,6 +67154,12 @@
     {
       "type": 0,
       "value": "Liitä julkinen lista sivustolta themoviedb.org. Silo lukee sen uudelleen noin 12 tunnin välein."
+    }
+  ],
+  "web.admin.requests.target.closed": [
+    {
+      "type": 0,
+      "value": "Suljettu"
     }
   ],
   "web.admin.requests.target.failed": [
@@ -78756,6 +79248,12 @@
       "value": "Lisää sääntö"
     }
   ],
+  "web.admin.settings.requests.list.destination": [
+    {
+      "type": 0,
+      "value": "Kohde"
+    }
+  ],
   "web.admin.settings.requests.list.drag": [
     {
       "type": 0,
@@ -78884,6 +79382,16 @@
       "value": "Sääntö"
     }
   ],
+  "web.admin.settings.requests.list.editRule": [
+    {
+      "type": 0,
+      "value": "Muokkaa sääntöä "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.settings.requests.list.enabled": [
     {
       "type": 1,
@@ -78970,6 +79478,12 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.match": [
+    {
+      "type": 0,
+      "value": "Ehdot"
     }
   ],
   "web.admin.settings.requests.list.more": [
@@ -79128,6 +79642,18 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedMovies": [
+    {
+      "type": 0,
+      "value": "Täsmäämättömät elokuvat"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedSeries": [
+    {
+      "type": 0,
+      "value": "Täsmäämättömät sarjat"
     }
   ],
   "web.admin.settings.requests.model.accountFallback": [
@@ -80286,6 +80812,164 @@
       "value": "Pyyntöasetukset eivät ole käytettävissä tällä palvelimella."
     }
   ],
+  "web.admin.settings.requests.permissions.accept": [
+    {
+      "type": 0,
+      "value": "Käytä ehdotuksia"
+    }
+  ],
+  "web.admin.settings.requests.permissions.acceptFailed": [
+    {
+      "type": 0,
+      "value": "Ehdotusten tallentaminen epäonnistui. Yritä uudelleen."
+    }
+  ],
+  "web.admin.settings.requests.permissions.accepted": [
+    {
+      "type": 0,
+      "value": "Ehdotetut käyttöoikeudet tallennettu"
+    }
+  ],
+  "web.admin.settings.requests.permissions.added": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Laajennus lisäsi "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " käyttöoikeusasetuksen. Se on pois päältä, kunnes otat sen käyttöön."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Laajennus lisäsi "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " käyttöoikeusasetusta. Ne ovat pois päältä, kunnes otat ne käyttöön."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.requests.permissions.administrator": [
+    {
+      "type": 0,
+      "value": "Ylläpitäjät: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.settings.requests.permissions.alwaysApproves": [
+    {
+      "type": 0,
+      "value": "Ylläpitäjät voivat aina hyväksyä pyyntöjä."
+    }
+  ],
+  "web.admin.settings.requests.permissions.description": [
+    {
+      "type": 0,
+      "value": "Oletukset kaikille. Käyttöoikeusryhmät ja tilit voivat määrittää omansa."
+    }
+  ],
+  "web.admin.settings.requests.permissions.label": [
+    {
+      "type": 0,
+      "value": "Käyttöoikeudet"
+    }
+  ],
+  "web.admin.settings.requests.permissions.levelWithLimit": [
+    {
+      "type": 1,
+      "value": "level"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
+  "web.admin.settings.requests.permissions.loadFailed": [
+    {
+      "type": 0,
+      "value": "Pyyntöjen käyttöoikeuksien lataaminen epäonnistui."
+    }
+  ],
+  "web.admin.settings.requests.permissions.loading": [
+    {
+      "type": 0,
+      "value": "Ladataan pyyntöjen käyttöoikeuksia…"
+    }
+  ],
+  "web.admin.settings.requests.permissions.saveFailed": [
+    {
+      "type": 0,
+      "value": "Pyyntöjen käyttöoikeuksien tallentaminen epäonnistui. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestedBody": [
+    {
+      "type": 0,
+      "value": "Kunnes määrität ne, nämä käyttöoikeudet ovat pois päältä kaikilta paitsi ylläpitäjiltä."
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestedTitle": [
+    {
+      "type": 0,
+      "value": "Aloitetaanko laajennuksen ehdotuksilla?"
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestion": [
+    {
+      "type": 1,
+      "value": "permission"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "media"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "level"
+    }
+  ],
   "web.admin.settings.requests.presets.adding": [
     {
       "type": 0,
@@ -80888,6 +81572,12 @@
     {
       "type": 0,
       "value": "Elokuvat"
+    }
+  ],
+  "web.admin.settings.requests.routing.priorityHint": [
+    {
+      "type": 0,
+      "value": "Kunkin version käsittelee ensimmäinen vastaava sääntö. Muutokset tallentuvat automaattisesti."
     }
   ],
   "web.admin.settings.requests.routing.series": [
@@ -81617,7 +82307,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "Asenna ensin laajennus sivulla "
+      "value": "Yhdistä pyyntöpalvelin asentamalla pyyntölaajennus sivulla "
     },
     {
       "type": 8,
@@ -81631,7 +82321,7 @@
     },
     {
       "type": 0,
-      "value": ", jotta voit yhdistää Sonarrin, Radarrin tai muun pyyntöpalvelimen."
+      "value": "."
     }
   ],
   "web.admin.settings.requests.servers.routeUsage": [
@@ -81792,6 +82482,174 @@
     {
       "type": 0,
       "value": "Tallennetaan…"
+    }
+  ],
+  "web.admin.settings.requests.system.builtIn": [
+    {
+      "type": 0,
+      "value": "Silo (sisäänrakennettu)"
+    }
+  ],
+  "web.admin.settings.requests.system.choice": [
+    {
+      "type": 0,
+      "value": "Pyyntöjen käsittely"
+    }
+  ],
+  "web.admin.settings.requests.system.choiceDescription": [
+    {
+      "type": 0,
+      "value": "Laajennus päättää, mitä käyttäjät voivat pyytää ja minne pyynnöt menevät. Rajoitukset ja hyväksyntä pysyvät Silossa."
+    }
+  ],
+  "web.admin.settings.requests.system.confirm": [
+    {
+      "type": 0,
+      "value": "Vaihda"
+    }
+  ],
+  "web.admin.settings.requests.system.confirmNew": [
+    {
+      "type": 0,
+      "value": "Uudet pyynnöt käsittelee "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.settings.requests.system.confirmStayBuiltIn": [
+    {
+      "type": 0,
+      "value": "Olemassa olevat pyynnöt jäävät Silon sisäänrakennettuun järjestelmään. Vielä avoimet käsitellään loppuun siellä."
+    }
+  ],
+  "web.admin.settings.requests.system.confirmStayPlugin": [
+    {
+      "type": 0,
+      "value": "Laajennuksella "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " tehdyt pyynnöt jäävät siihen. Ne ovat piilossa ja odottavat, kunnes vaihdat takaisin."
+    }
+  ],
+  "web.admin.settings.requests.system.confirmTitle": [
+    {
+      "type": 0,
+      "value": "Käsitteleekö "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " jatkossa pyynnöt?"
+    }
+  ],
+  "web.admin.settings.requests.system.conflict": [
+    {
+      "type": 0,
+      "value": "Joku muu muutti tätä. Tarkista asetukset ja yritä uudelleen."
+    }
+  ],
+  "web.admin.settings.requests.system.label": [
+    {
+      "type": 0,
+      "value": "Pyyntöjärjestelmä"
+    }
+  ],
+  "web.admin.settings.requests.system.missing": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " (ei asennettu tai pois käytöstä)"
+    }
+  ],
+  "web.admin.settings.requests.system.notReady": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ei voi vielä vastaanottaa pyyntöjä. "
+    },
+    {
+      "type": 1,
+      "value": "problem"
+    }
+  ],
+  "web.admin.settings.requests.system.notReadyNoReason": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ei voi vielä vastaanottaa pyyntöjä."
+    }
+  ],
+  "web.admin.settings.requests.system.openSettings": [
+    {
+      "type": 0,
+      "value": "Laajennuksen asetukset"
+    }
+  ],
+  "web.admin.settings.requests.system.saveFailed": [
+    {
+      "type": 0,
+      "value": "Pyyntöjärjestelmän vaihtaminen epäonnistui. Yritä uudelleen."
+    }
+  ],
+  "web.admin.settings.requests.system.saved": [
+    {
+      "type": 0,
+      "value": "Pyyntöjärjestelmä vaihdettu"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmail": [
+    {
+      "type": 0,
+      "value": "Pyytäjien sähköpostiosoitteiden jakaminen"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailDescription": [
+    {
+      "type": 0,
+      "value": "Kunkin pyytäjän tilin sähköpostiosoite lähetetään laajennukselle "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", jotta henkilöt voidaan yhdistää toisen palvelun tileihin."
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailFailed": [
+    {
+      "type": 0,
+      "value": "Sähköpostiosoitteiden jakamisen muuttaminen epäonnistui. Yritä uudelleen."
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailSaved": [
+    {
+      "type": 0,
+      "value": "Sähköpostiosoitteiden jakaminen päivitetty"
     }
   ],
   "web.admin.settings.requests.warnings.animeOrder": [
@@ -83539,7 +84397,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "Hyväksyntä, pyyntörajat, Sonarr- ja Radarr-palvelimet sekä pyyntöjen reititys."
+      "value": "Hyväksyntä, pyyntörajat, palvelimet ja reititys."
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -93022,6 +93880,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.users.detail.access.requests.permissions": [
+    {
+      "type": 0,
+      "value": "Pyyntöjen käyttöoikeudet"
     }
   ],
   "web.admin.users.detail.access.requests.reload": [
@@ -119353,6 +120217,12 @@
       "value": "Ilmoita ongelmasta"
     }
   ],
+  "web.detail.actions.request": [
+    {
+      "type": 0,
+      "value": "Pyydä"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -144859,6 +145729,172 @@
       "value": "Tämän profiilin tekemät pyynnöt ryhmiteltyinä sen mukaan, mitä seuraavaksi tapahtuu."
     }
   ],
+  "web.requests.options.approver": [
+    {
+      "type": 0,
+      "value": "Hyväksyjä"
+    }
+  ],
+  "web.requests.options.changed": [
+    {
+      "type": 0,
+      "value": "Käytettävissä olevat asetukset muuttuivat. Valitse uudelleen ennen kuin jatkat."
+    }
+  ],
+  "web.requests.options.choose": [
+    {
+      "type": 0,
+      "value": "Valitse vaihtoehto"
+    }
+  ],
+  "web.requests.options.edit": [
+    {
+      "type": 0,
+      "value": "Muokkaa asetuksia"
+    }
+  ],
+  "web.requests.options.editFor": [
+    {
+      "type": 0,
+      "value": "Muokkaa kohteen "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " asetuksia"
+    }
+  ],
+  "web.requests.options.editTitle": [
+    {
+      "type": 0,
+      "value": "Muokkaa kohteen "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " asetuksia"
+    }
+  ],
+  "web.requests.options.failure": [
+    {
+      "type": 0,
+      "value": "Pyyntöasetusten lataaminen epäonnistui. Yritä uudelleen."
+    }
+  ],
+  "web.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "Nämä asetukset koskevat vain tätä pyyntöä."
+    }
+  ],
+  "web.requests.options.none": [
+    {
+      "type": 0,
+      "value": "Tässä pyynnössä ei ole asetuksia, joita voit muuttaa."
+    }
+  ],
+  "web.requests.options.qualityProfile": [
+    {
+      "type": 0,
+      "value": "Laatuprofiili"
+    }
+  ],
+  "web.requests.options.removed": [
+    {
+      "type": 0,
+      "value": "Nämä asetukset eivät ole enää käytettävissä. Sulje tämä ikkuna ja tarkista pyyntö uudelleen."
+    }
+  ],
+  "web.requests.options.request": [
+    {
+      "type": 0,
+      "value": "Pyydä kohdetta "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.requester": [
+    {
+      "type": 0,
+      "value": "Pyytäjä"
+    }
+  ],
+  "web.requests.options.review": [
+    {
+      "type": 0,
+      "value": "Tarkista kohteen "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " pyyntö"
+    }
+  ],
+  "web.requests.options.reviewChanges": [
+    {
+      "type": 0,
+      "value": "Tämä pyyntö muuttui. Tarkista uusimmat asetukset ennen hyväksymistä."
+    }
+  ],
+  "web.requests.options.reviewDefaults": [
+    {
+      "type": 0,
+      "value": "Osa tallennetuista asetuksista ei ole enää käytettävissä. Tarkista nykyiset valinnat ennen hyväksymistä. Lukituissa asetuksissa käytetään määritettyjä oletuksia."
+    }
+  ],
+  "web.requests.options.reviewHint": [
+    {
+      "type": 0,
+      "value": "Tarkista pyydetyt asetukset ennen hyväksymistä."
+    }
+  ],
+  "web.requests.options.saveFailed": [
+    {
+      "type": 0,
+      "value": "Tämän pyynnön päivittäminen epäonnistui."
+    }
+  ],
+  "web.requests.options.saved": [
+    {
+      "type": 0,
+      "value": "Pyyntöasetukset tallennettu."
+    }
+  ],
+  "web.requests.options.selectedByRequester": [
+    {
+      "type": 0,
+      "value": "Pyytäjän valitsema"
+    }
+  ],
+  "web.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "Palvelimen oletus"
+    }
+  ],
+  "web.requests.options.setByAdmin": [
+    {
+      "type": 0,
+      "value": "Ylläpitäjän määrittämä"
+    }
+  ],
+  "web.requests.options.waiting": [
+    {
+      "type": 0,
+      "value": "Pyytäjän on valittava uudet asetukset kohdassa Omat pyynnöt, ennen kuin voit hyväksyä."
+    }
+  ],
   "web.requests.pageTitle": [
     {
       "type": 1,
@@ -144867,6 +145903,180 @@
     {
       "type": 0,
       "value": " - Pyynnöt"
+    }
+  ],
+  "web.requests.permissions.access": [
+    {
+      "type": 0,
+      "value": "Käyttöoikeus"
+    }
+  ],
+  "web.requests.permissions.customLimit": [
+    {
+      "type": 8,
+      "value": "max",
+      "children": []
+    },
+    {
+      "type": 8,
+      "value": "unit",
+      "children": [
+        {
+          "type": 0,
+          "value": "pyyntöä"
+        }
+      ]
+    },
+    {
+      "type": 8,
+      "value": "window",
+      "children": []
+    },
+    {
+      "type": 8,
+      "value": "unit",
+      "children": [
+        {
+          "type": 0,
+          "value": "päivän aikana"
+        }
+      ]
+    }
+  ],
+  "web.requests.permissions.days": [
+    {
+      "type": 0,
+      "value": "Rajoitusjakson pituus päivinä"
+    }
+  ],
+  "web.requests.permissions.errorMaxRequests": [
+    {
+      "type": 0,
+      "value": "Anna pyyntöjen määrä kokonaislukuna, 0 tai enemmän."
+    }
+  ],
+  "web.requests.permissions.errorWindowDays": [
+    {
+      "type": 0,
+      "value": "Käytä 1–"
+    },
+    {
+      "type": 1,
+      "value": "days"
+    },
+    {
+      "type": 0,
+      "value": " päivää."
+    }
+  ],
+  "web.requests.permissions.household.conflict": [
+    {
+      "type": 0,
+      "value": "Joku muu muutti näitä käyttöoikeuksia. Lataa uusimmat tiedot ja yritä sitten uudelleen."
+    }
+  ],
+  "web.requests.permissions.household.heading": [
+    {
+      "type": 0,
+      "value": "Pyyntöjen käyttöoikeudet"
+    }
+  ],
+  "web.requests.permissions.household.inherit": [
+    {
+      "type": 0,
+      "value": "Sama kuin tililläsi"
+    }
+  ],
+  "web.requests.permissions.household.intro": [
+    {
+      "type": 0,
+      "value": "Voit tiukentaa näitä tälle profiilille. Profiili ei koskaan saa enempää kuin tilisi sallii."
+    }
+  ],
+  "web.requests.permissions.household.loadFailed": [
+    {
+      "type": 0,
+      "value": "Pyyntöjen käyttöoikeuksien lataaminen epäonnistui."
+    }
+  ],
+  "web.requests.permissions.household.loading": [
+    {
+      "type": 0,
+      "value": "Ladataan pyyntöjen käyttöoikeuksia…"
+    }
+  ],
+  "web.requests.permissions.household.reload": [
+    {
+      "type": 0,
+      "value": "Lataa uudelleen"
+    }
+  ],
+  "web.requests.permissions.household.saveFailed": [
+    {
+      "type": 0,
+      "value": "Pyyntöjen käyttöoikeuksien tallentaminen epäonnistui. Yritä uudelleen."
+    }
+  ],
+  "web.requests.permissions.levelAllowed": [
+    {
+      "type": 0,
+      "value": "Sallittu"
+    }
+  ],
+  "web.requests.permissions.levelApproval": [
+    {
+      "type": 0,
+      "value": "Vaatii hyväksynnän"
+    }
+  ],
+  "web.requests.permissions.levelOff": [
+    {
+      "type": 0,
+      "value": "Pois"
+    }
+  ],
+  "web.requests.permissions.limit": [
+    {
+      "type": 0,
+      "value": "Rajoitus"
+    }
+  ],
+  "web.requests.permissions.limitCustom": [
+    {
+      "type": 0,
+      "value": "Mukautettu rajoitus"
+    }
+  ],
+  "web.requests.permissions.limitNone": [
+    {
+      "type": 0,
+      "value": "Ei rajoitusta"
+    }
+  ],
+  "web.requests.permissions.max": [
+    {
+      "type": 0,
+      "value": "Sallitut pyynnöt"
+    }
+  ],
+  "web.requests.permissions.new": [
+    {
+      "type": 0,
+      "value": "Uusi"
+    }
+  ],
+  "web.requests.permissions.rowLabel": [
+    {
+      "type": 1,
+      "value": "permission"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "media"
     }
   ],
   "web.requests.remove.action": [
@@ -145103,6 +146313,30 @@
       "value": "Tulevat kaudet"
     }
   ],
+  "web.requests.selections.add": [
+    {
+      "type": 0,
+      "value": "Pyydä toinen versio"
+    }
+  ],
+  "web.requests.selections.automatic": [
+    {
+      "type": 0,
+      "value": "Automaattinen"
+    }
+  ],
+  "web.requests.selections.view": [
+    {
+      "type": 0,
+      "value": "Näytä pyynnöt"
+    }
+  ],
+  "web.requests.selections.yours": [
+    {
+      "type": 0,
+      "value": "Pyyntösi"
+    }
+  ],
   "web.requests.status.active": [
     {
       "type": 0,
@@ -145335,6 +146569,322 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.requests.system.action.approve": [
+    {
+      "type": 0,
+      "value": "Hyväksy"
+    }
+  ],
+  "web.requests.system.action.decline": [
+    {
+      "type": 0,
+      "value": "Hylkää"
+    }
+  ],
+  "web.requests.system.actionFailed": [
+    {
+      "type": 0,
+      "value": "Toiminto ei onnistunut. Yritä uudelleen."
+    }
+  ],
+  "web.requests.system.actionFor": [
+    {
+      "type": 1,
+      "value": "action"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.system.allEmpty": [
+    {
+      "type": 0,
+      "value": "Ei vielä pyyntöjä."
+    }
+  ],
+  "web.requests.system.allIntro": [
+    {
+      "type": 0,
+      "value": "Kaikki tämän palvelimen pyynnöt, uusimmat ensin."
+    }
+  ],
+  "web.requests.system.another": [
+    {
+      "type": 0,
+      "value": "Tee uusi pyyntö"
+    }
+  ],
+  "web.requests.system.cannotFinish": [
+    {
+      "type": 0,
+      "value": "Tämä pyyntö vaatii vaihtoehdon, jota tämä Silon versio ei vielä tue, joten sitä ei voi lähettää täällä."
+    }
+  ],
+  "web.requests.system.choose": [
+    {
+      "type": 0,
+      "value": "Valitse…"
+    }
+  ],
+  "web.requests.system.chooseError": [
+    {
+      "type": 0,
+      "value": "Valitse vaihtoehto."
+    }
+  ],
+  "web.requests.system.earlier": [
+    {
+      "type": 0,
+      "value": "Aiemmat pyynnöt"
+    }
+  ],
+  "web.requests.system.earlierFailed": [
+    {
+      "type": 0,
+      "value": "Aiempien pyyntöjen tarkistaminen epäonnistui."
+    }
+  ],
+  "web.requests.system.earlierIntro": [
+    {
+      "type": 0,
+      "value": "Tehty ennen kuin tämä palvelin muutti tapaa, jolla se käsittelee pyyntöjä. Vielä avoimet pyynnöt valmistuvat entiseen tapaan."
+    }
+  ],
+  "web.requests.system.enterError": [
+    {
+      "type": 0,
+      "value": "Täytä tämä kenttä."
+    }
+  ],
+  "web.requests.system.formOutdated": [
+    {
+      "type": 0,
+      "value": "Tämä lomake päivittyi. Tarkista valintasi ja yritä uudelleen."
+    }
+  ],
+  "web.requests.system.loadMoreFailed": [
+    {
+      "type": 0,
+      "value": "Lisäpyyntöjen lataaminen epäonnistui."
+    }
+  ],
+  "web.requests.system.loading": [
+    {
+      "type": 0,
+      "value": "Ladataan pyyntöjä…"
+    }
+  ],
+  "web.requests.system.noOptions": [
+    {
+      "type": 0,
+      "value": "Sinulle ei ole saatavilla vaihtoehtoja."
+    }
+  ],
+  "web.requests.system.notReady": [
+    {
+      "type": 0,
+      "value": "Pyynnöt eivät ole juuri nyt käytettävissä"
+    }
+  ],
+  "web.requests.system.offline": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ei ole juuri nyt käytettävissä. Voit katsoa pyyntöjä, mutta et voi tehdä tai muuttaa niitä."
+    }
+  ],
+  "web.requests.system.offlineUnnamed": [
+    {
+      "type": 0,
+      "value": "Pyyntöjärjestelmä ei ole juuri nyt käytettävissä. Voit katsoa pyyntöjä, mutta et voi tehdä tai muuttaa niitä."
+    }
+  ],
+  "web.requests.system.phase.approval": [
+    {
+      "type": 0,
+      "value": "Odottaa hyväksyntää"
+    }
+  ],
+  "web.requests.system.phase.attention": [
+    {
+      "type": 0,
+      "value": "Vaatii huomiota"
+    }
+  ],
+  "web.requests.system.phase.done": [
+    {
+      "type": 0,
+      "value": "Saatavilla"
+    }
+  ],
+  "web.requests.system.phase.ended": [
+    {
+      "type": 0,
+      "value": "Päättynyt"
+    }
+  ],
+  "web.requests.system.phase.removed": [
+    {
+      "type": 0,
+      "value": "Poistettu"
+    }
+  ],
+  "web.requests.system.phase.waiting": [
+    {
+      "type": 0,
+      "value": "Odottaa"
+    }
+  ],
+  "web.requests.system.phase.working": [
+    {
+      "type": 0,
+      "value": "Käsittelyssä"
+    }
+  ],
+  "web.requests.system.queue": [
+    {
+      "type": 0,
+      "value": "Jono"
+    }
+  ],
+  "web.requests.system.queueEmpty": [
+    {
+      "type": 0,
+      "value": "Mikään ei odota hyväksyntää."
+    }
+  ],
+  "web.requests.system.queueFailed": [
+    {
+      "type": 0,
+      "value": "Pyyntöjen lataaminen epäonnistui."
+    }
+  ],
+  "web.requests.system.queueIntro": [
+    {
+      "type": 0,
+      "value": "Hyväksyntääsi odottavat pyynnöt, uusimmat ensin."
+    }
+  ],
+  "web.requests.system.recordChanged": [
+    {
+      "type": 0,
+      "value": "Tämä pyyntö on muuttunut. Tarkista se ja yritä uudelleen."
+    }
+  ],
+  "web.requests.system.requestedBy": [
+    {
+      "type": 0,
+      "value": "Pyytäjä: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.requests.system.required": [
+    {
+      "type": 0,
+      "value": "Pakollinen"
+    }
+  ],
+  "web.requests.system.show": [
+    {
+      "type": 0,
+      "value": "Näytettävät pyynnöt"
+    }
+  ],
+  "web.requests.system.unconfirmed": [
+    {
+      "type": 0,
+      "value": "Ei voitu varmistaa, menikö se perille. Yritä uudelleen. Sitä ei lähetetä kahdesti."
+    }
+  ],
+  "web.requests.system.updated": [
+    {
+      "type": 0,
+      "value": "Pyyntö päivitetty"
+    }
+  ],
+  "web.requests.system.updatingForm": [
+    {
+      "type": 0,
+      "value": "Päivitetään lomaketta…"
+    }
+  ],
+  "web.requests.system.viewAll": [
+    {
+      "type": 0,
+      "value": "Kaikki pyynnöt"
+    }
+  ],
+  "web.requests.system.viewWaiting": [
+    {
+      "type": 0,
+      "value": "Odottaa hyväksyntää"
+    }
+  ],
+  "web.requests.system.waitingCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " pyyntö odottaa hyväksyntää"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " pyyntöä odottaa hyväksyntää"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.requests.system.yoursIntro": [
+    {
+      "type": 0,
+      "value": "Tilisi pyynnöt, uusimmat ensin."
+    }
+  ],
+  "web.requests.system.yoursIntroProfile": [
+    {
+      "type": 0,
+      "value": "Tämän profiilin pyynnöt, uusimmat ensin."
+    }
+  ],
   "web.requests.title": [
     {
       "type": 0,
@@ -145485,6 +147035,202 @@
     {
       "type": 0,
       "value": "Pyyntöehdotukset"
+    }
+  ],
+  "web.requests.versions.access": [
+    {
+      "type": 0,
+      "value": "Salli pyynnöt"
+    }
+  ],
+  "web.requests.versions.allow": [
+    {
+      "type": 0,
+      "value": "Salli"
+    }
+  ],
+  "web.requests.versions.approval": [
+    {
+      "type": 0,
+      "value": "Tämä pyyntö vaatii ylläpitäjän hyväksynnän."
+    }
+  ],
+  "web.requests.versions.approvalMode": [
+    {
+      "type": 0,
+      "value": "Hyväksyntä"
+    }
+  ],
+  "web.requests.versions.approveBoth": [
+    {
+      "type": 0,
+      "value": "Molemmat kopiot odottavat ylläpitäjän hyväksyntää."
+    }
+  ],
+  "web.requests.versions.auto": [
+    {
+      "type": 0,
+      "value": "Automaattinen"
+    }
+  ],
+  "web.requests.versions.automatic": [
+    {
+      "type": 0,
+      "value": "Hyväksytään yleensä automaattisesti."
+    }
+  ],
+  "web.requests.versions.block": [
+    {
+      "type": 0,
+      "value": "Estä"
+    }
+  ],
+  "web.requests.versions.both": [
+    {
+      "type": 0,
+      "value": "Vakio + 4K"
+    }
+  ],
+  "web.requests.versions.changed": [
+    {
+      "type": 0,
+      "value": "Saatavilla olevat versiot tai asetukset muuttuivat. Jatka valitsemalla uudelleen."
+    }
+  ],
+  "web.requests.versions.choose": [
+    {
+      "type": 0,
+      "value": "Valitse versio"
+    }
+  ],
+  "web.requests.versions.chooseSeasons": [
+    {
+      "type": 0,
+      "value": "Valitse kaudet"
+    }
+  ],
+  "web.requests.versions.copies": [
+    {
+      "type": 0,
+      "value": "Kaksi erillistä kopiota"
+    }
+  ],
+  "web.requests.versions.included": [
+    {
+      "type": 0,
+      "value": "Palvelimesi lisää myös · "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
+  "web.requests.versions.inherit": [
+    {
+      "type": 0,
+      "value": "Peri"
+    }
+  ],
+  "web.requests.versions.inheritHelp": [
+    {
+      "type": 0,
+      "value": "Vaihtoehto Peri käyttää ryhmän tai palvelimen asetusta. Tässä määritetty manuaalinen hyväksyntä on silti voimassa, ellet nimenomaisesti valitse versiolle vaihtoehtoa Automaattinen. Toisto ei muutu."
+    }
+  ],
+  "web.requests.versions.manual": [
+    {
+      "type": 0,
+      "value": "Pakollinen"
+    }
+  ],
+  "web.requests.versions.off": [
+    {
+      "type": 0,
+      "value": "Oletuksena pois"
+    }
+  ],
+  "web.requests.versions.onDemand": [
+    {
+      "type": 0,
+      "value": "Vain valittaessa"
+    }
+  ],
+  "web.requests.versions.policyHelp": [
+    {
+      "type": 0,
+      "value": "Määritä kullekin versiolle käyttöoikeus ja hyväksyntä, myös kirjastossasi jo olevien nimikkeiden puuttuville kopioille. Reititys määrittää, mitkä versiot näkyvät. Toistorajoitukset pysyvät ennallaan."
+    }
+  ],
+  "web.requests.versions.profile": [
+    {
+      "type": 0,
+      "value": "Käytä palvelimen vakioprofiilia"
+    }
+  ],
+  "web.requests.versions.removed": [
+    {
+      "type": 0,
+      "value": "Version valinta ei ole enää käytettävissä. Sulje tämä ikkuna ja tarkista pyyntö uudelleen."
+    }
+  ],
+  "web.requests.versions.requestBoth": [
+    {
+      "type": 0,
+      "value": "Pyydä molemmat versiot"
+    }
+  ],
+  "web.requests.versions.requestStandard": [
+    {
+      "type": 0,
+      "value": "Pyydä vakioversio"
+    }
+  ],
+  "web.requests.versions.requestUHD": [
+    {
+      "type": 0,
+      "value": "Pyydä 4K"
+    }
+  ],
+  "web.requests.versions.requested": [
+    {
+      "type": 0,
+      "value": "Pyydetty versio"
+    }
+  ],
+  "web.requests.versions.standard": [
+    {
+      "type": 0,
+      "value": "Vakio"
+    }
+  ],
+  "web.requests.versions.title": [
+    {
+      "type": 0,
+      "value": "Versiopyynnöt"
+    }
+  ],
+  "web.requests.versions.uhd": [
+    {
+      "type": 0,
+      "value": "4K"
+    }
+  ],
+  "web.requests.versions.ultra": [
+    {
+      "type": 0,
+      "value": "Yksi Ultra HD -kopio"
+    }
+  ],
+  "web.requests.versions.unavailable": [
+    {
+      "type": 0,
+      "value": "Tavallinen pyyntö ei ole käytettävissä. Jatka valitsemalla versio."
+    }
+  ],
+  "web.requests.versions.usual": [
+    {
+      "type": 0,
+      "value": "Tavalliset säännöt"
     }
   ],
   "web.search.boxSets": [

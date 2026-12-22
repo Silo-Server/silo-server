@@ -177,6 +177,8 @@ type AdminInsightsProblemSession struct {
 	ProfileID             string    `json:"profile_id"`
 	ProfileName           string    `json:"profile_name"`
 	ClientName            string    `json:"client_name"`
+	ClientVersion         string    `json:"client_version"`
+	ClientBuild           string    `json:"client_build"`
 	DevicePlatform        string    `json:"device_platform"`
 	DeviceModel           string    `json:"device_model"`
 	PlayMethod            string    `json:"play_method"` // the evidence plan's route; empty when unknown
@@ -204,6 +206,8 @@ type AdminInsightsProblemRefusal struct {
 	ProfileID      string    `json:"profile_id"`
 	ProfileName    string    `json:"profile_name"`
 	ClientName     string    `json:"client_name"`
+	ClientVersion  string    `json:"client_version"` // the latest attempt's
+	ClientBuild    string    `json:"client_build"`   // the latest attempt's
 	DevicePlatform string    `json:"device_platform"`
 	DeviceModel    string    `json:"device_model"`
 }
@@ -392,7 +396,8 @@ details AS (
 		COALESCE(ep.title, mi.title, '') AS title, COALESCE(sm.title, '') AS series_title,
 		ep.season_number, ep.episode_number, h.user_id, COALESCE(u.username, '') AS user_name,
 		h.profile_id, {HISTORY_PROFILE_NAME} AS profile_name,
-		BTRIM(h.client_name) AS client_name, BTRIM(h.device_platform) AS device_platform, s.device_model,
+		BTRIM(h.client_name) AS client_name, BTRIM(h.client_version) AS client_version, BTRIM(h.client_build) AS client_build,
+		BTRIM(h.device_platform) AS device_platform, s.device_model,
 		ev.method AS play_method, COALESCE(ev.reasons, '{}') AS adaptation_reasons, h.end_reason,
 		ev.played_ms, ev.stall_total_ms, ev.stall_count,
 		CASE WHEN ev.failed THEN ev.failure_classification END AS failure_classification
@@ -748,6 +753,8 @@ attempts AS (
 		CASE WHEN (r.reason = 'no_alternate_version' AND r.settings_dependent) OR r.reason = ANY({POLICY}::text[]) THEN 'policy'
 			WHEN r.reason = ANY({UNSUPPORTED}::text[]) THEN 'not_supported' ELSE 'fault' END AS kind,
 		COALESCE(BTRIM(r.client_name), '') AS client_name,
+		COALESCE(BTRIM(r.client_version), '') AS client_version,
+		COALESCE(BTRIM(r.client_build), '') AS client_build,
 		COALESCE(BTRIM(r.device_platform), '') AS device_platform,
 		COALESCE(BTRIM(r.device_model), '') AS device_model,
 		r.refused_at
@@ -756,7 +763,9 @@ attempts AS (
 ),
 grouped AS (
 	SELECT user_id, profile_id, media_item_id, reason, kind, client_name, device_platform, device_model,
-		count(*) AS count, max(refused_at) AS last_at, max(id) AS id
+		count(*) AS count, max(refused_at) AS last_at, max(id) AS id,
+		(array_agg(client_version ORDER BY refused_at DESC, id DESC))[1] AS client_version,
+		(array_agg(client_build ORDER BY refused_at DESC, id DESC))[1] AS client_build
 	FROM attempts
 	GROUP BY 1, 2, 3, 4, 5, 6, 7, 8
 ),
