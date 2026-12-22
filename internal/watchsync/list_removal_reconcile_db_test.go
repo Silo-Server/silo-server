@@ -184,6 +184,9 @@ func TestMissedLocalListRemovalDB(t *testing.T) {
 	t.Run("reattribute A to B with differing keys survives two syncs", testReattributeDiffKeysTwoSyncsDB)
 	t.Run("concurrent readd beats delayed removal event and sync", testConcurrentReaddBeatsRemovalDB)
 	t.Run("one-way import with removals disabled still restores", testOneWayImportRemovalsOffDB)
+	t.Run("readd during the removal event", func(t *testing.T) { testReaddDuringRemovalEventDB(t, false, false) })
+	t.Run("readd committing during the removal event", func(t *testing.T) { testReaddDuringRemovalEventDB(t, false, true) })
+	t.Run("sqlite readd during the removal event", func(t *testing.T) { testReaddDuringRemovalEventDB(t, true, false) })
 }
 
 func testMissedFavoriteRemovalDB(t *testing.T) {
@@ -676,6 +679,8 @@ func TestUnsendableListExportEndsAndRecoversDB(t *testing.T) {
 	t.Run("deleted catalog item", testExportOfDeletedCatalogItemDB)
 	t.Run("item added during the run whose own export fails", testExportOfItemAddedDuringRunDB)
 	t.Run("item off the local list is a local removal", testExportOfItemOffLocalListDB)
+	t.Run("favorite listed in SQLite", func(t *testing.T) { testExportOfListedItemSQLiteDB(t, ListKindFavorites) })
+	t.Run("watchlist item listed in SQLite", func(t *testing.T) { testExportOfListedItemSQLiteDB(t, ListKindWatchlist) })
 }
 
 // exportOnlySync connects an account that lists nothing, with import off: what

@@ -75,7 +75,13 @@ func (s *Service) processLocalListEvent(ctx context.Context, event LocalListEven
 					return err
 				}
 			}
-			if !b.removalsEnabled(conn) || !b.capRemove(provider.Capabilities()) {
+			// An item can be re-added after the first check. One re-added after
+			// this check can still be removed from the provider.
+			items, err = s.undoReAddedListItems(ctx, conn, b, items, now)
+			if err != nil {
+				return err
+			}
+			if len(items) == 0 || !b.removalsEnabled(conn) || !b.capRemove(provider.Capabilities()) {
 				continue
 			}
 			toRemove, err := s.listItemsReleasedLocally(ctx, conn, b, items)
@@ -106,9 +112,9 @@ func (s *Service) processLocalListEvent(ctx context.Context, event LocalListEven
 	return nil
 }
 
-// stillAbsentLocally drops any library item that was re-added to the profile's
-// local list before a delayed background removal event ran, so a stale event
-// neither marks the shadow row removed nor sends a provider removal.
+// stillAbsentLocally drops the library items the profile's own list store
+// holds. Titles outside the library aren't in that store and count as absent,
+// as does every item when the binding can't look presence up.
 func (s *Service) stillAbsentLocally(ctx context.Context, conn Connection, b listBinding, items []LocalFavorite) ([]LocalFavorite, error) {
 	if s.storeProvider == nil || b.localPresent == nil || len(items) == 0 {
 		return items, nil
@@ -139,6 +145,54 @@ func (s *Service) stillAbsentLocally(ctx context.Context, conn Connection, b lis
 		absent = append(absent, item)
 	}
 	return absent, nil
+}
+
+// undoReAddedListItems reverts the removal marks made at markedAt for the items
+// back on the local list, and returns the items still off it. A mark left on a
+// listed item would have the next scheduled run remove it from the provider.
+func (s *Service) undoReAddedListItems(ctx context.Context, conn Connection, b listBinding, items []LocalFavorite, markedAt time.Time) ([]LocalFavorite, error) {
+	absent, err := s.stillAbsentLocally(ctx, conn, b, items)
+	if err != nil {
+		return nil, err
+	}
+	off := listItemIDs(absent)
+	for _, item := range items {
+		if off[item.MediaItemID] {
+			continue
+		}
+		if err := s.repo.UndoListItemLocalRemoved(ctx, conn.ID, b.kind, item.MediaItemID, markedAt); err != nil {
+			return nil, err
+		}
+	}
+	return absent, nil
+}
+
+// settleUnsendableListItems takes pending exports the run can't send out of
+// the pending set, or the export loop would read them again forever. Each item
+// left the local list, has nothing to send the provider (no provider IDs, or
+// no catalog item), or joined the list after the run read it. A title outside
+// the library is always sendable while listed, so one here has left the list.
+func (s *Service) settleUnsendableListItems(ctx context.Context, conn Connection, b listBinding, items []LocalFavorite) error {
+	absent, err := s.stillAbsentLocally(ctx, conn, b, items)
+	if err != nil {
+		return err
+	}
+	off := listItemIDs(absent)
+	reason := string(b.kind) + " item could not be exported"
+	for _, item := range items {
+		if err := s.repo.SettleUnsendableListItemExport(ctx, conn.ID, b.kind, item.MediaItemID, !off[item.MediaItemID], s.now(), reason); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func listItemIDs(items []LocalFavorite) map[string]bool {
+	ids := make(map[string]bool, len(items))
+	for _, item := range items {
+		ids[item.MediaItemID] = true
+	}
+	return ids
 }
 
 // listItemsReleasedLocally drops the removed items whose provider key another

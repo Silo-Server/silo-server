@@ -635,20 +635,16 @@ func (s *Service) exportList(ctx context.Context, conn Connection, cfg ServerCon
 			byMedia[item.MediaItemID] = item
 		}
 		toSend := make([]LocalFavorite, 0, len(pending))
+		var unsendable []LocalFavorite
 		for _, state := range pending {
-			item, ok := byMedia[state.MediaItemID]
-			if !ok {
-				// The item left the local list, has nothing to send the
-				// provider (no provider IDs, or no catalog item), or joined the
-				// list after this run read it. Either way the row must leave
-				// the pending set, or this loop would read it again forever.
-				reason := string(b.kind) + " item could not be exported"
-				if err := s.repo.SettleUnsendableListItemExport(ctx, conn.ID, b.kind, state.MediaItemID, s.now(), reason); err != nil {
-					return result, err
-				}
-				continue
+			if item, ok := byMedia[state.MediaItemID]; ok {
+				toSend = append(toSend, item)
+			} else {
+				unsendable = append(unsendable, LocalFavorite{MediaItemID: state.MediaItemID})
 			}
-			toSend = append(toSend, item)
+		}
+		if err := s.settleUnsendableListItems(ctx, conn, b, unsendable); err != nil {
+			return result, err
 		}
 		if len(toSend) == 0 {
 			continue

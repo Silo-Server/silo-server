@@ -50,12 +50,16 @@ type Repository interface {
 	MarkListItemExported(ctx context.Context, connectionID string, kind ListKind, mediaItemID string, exportedAt time.Time) error
 	MarkListItemRemoteRemoved(ctx context.Context, connectionID string, kind ListKind, mediaItemID string, removedAt time.Time) error
 	MarkListItemLocalRemoved(ctx context.Context, connectionID string, kind ListKind, mediaItemID string, removedAt time.Time) error
+	// UndoListItemLocalRemoved reverts the MarkListItemLocalRemoved made at
+	// removedAt. It leaves a row a later removal or re-add has changed.
+	UndoListItemLocalRemoved(ctx context.Context, connectionID string, kind ListKind, mediaItemID string, removedAt time.Time) error
 	MarkListItemError(ctx context.Context, connectionID string, kind ListKind, mediaItemID, lastError string) error
 	// SettleUnsendableListItemExport takes a pending export the run can't send
 	// out of the pending set: as a local removal when the item is off the
 	// local list, otherwise with reason as its error, which the next run's
-	// UpsertListItemStates clears once the item can be sent.
-	SettleUnsendableListItemExport(ctx context.Context, connectionID string, kind ListKind, mediaItemID string, at time.Time, reason string) error
+	// UpsertListItemStates clears once the item can be sent. listed is whether
+	// the profile's own list store holds the item.
+	SettleUnsendableListItemExport(ctx context.Context, connectionID string, kind ListKind, mediaItemID string, listed bool, at time.Time, reason string) error
 	// SetListItemProviderKey changes only a row's provider key, so it can't
 	// undo a presence change written after the caller read the row.
 	SetListItemProviderKey(ctx context.Context, connectionID string, kind ListKind, mediaItemID, key string) error
@@ -1845,6 +1849,20 @@ func (r *PostgresRepository) MarkListItemLocalRemoved(ctx context.Context, conne
 	return nil
 }
 
+func (r *PostgresRepository) UndoListItemLocalRemoved(ctx context.Context, connectionID string, kind ListKind, mediaItemID string, removedAt time.Time) error {
+	_, err := r.pool.Exec(ctx, `
+		UPDATE watch_provider_list_items
+		SET local_present = true, updated_at = now()
+		WHERE connection_id = $1::uuid AND list_kind = $2 AND media_item_id = $3
+		  AND local_present = false
+		  AND last_removed_local_at = $4
+	`, connectionID, string(kind), mediaItemID, removedAt)
+	if err != nil {
+		return fmt.Errorf("undo list item local removed: %w", err)
+	}
+	return nil
+}
+
 func (r *PostgresRepository) MarkListItemError(ctx context.Context, connectionID string, kind ListKind, mediaItemID, lastError string) error {
 	_, err := r.pool.Exec(ctx, `
 		UPDATE watch_provider_list_items
@@ -1858,8 +1876,10 @@ func (r *PostgresRepository) MarkListItemError(ctx context.Context, connectionID
 }
 
 // SettleUnsendableListItemExport changes the row only while it is still
-// pending, so it can't undo a removal or an export recorded meanwhile.
-func (r *PostgresRepository) SettleUnsendableListItemExport(ctx context.Context, connectionID string, kind ListKind, mediaItemID string, at time.Time, reason string) error {
+// pending, so it can't undo a removal or an export recorded meanwhile. It also
+// checks the PostgreSQL list, which catches an item added there after the
+// caller read listed.
+func (r *PostgresRepository) SettleUnsendableListItemExport(ctx context.Context, connectionID string, kind ListKind, mediaItemID string, listed bool, at time.Time, reason string) error {
 	_, err := r.pool.Exec(ctx, `
 		UPDATE watch_provider_list_items w
 		SET local_present = l.present,
@@ -1867,7 +1887,7 @@ func (r *PostgresRepository) SettleUnsendableListItemExport(ctx context.Context,
 			last_error = CASE WHEN l.present THEN $5 ELSE '' END,
 			updated_at = now()
 		FROM (
-			SELECT EXISTS (
+			SELECT $6::boolean OR EXISTS (
 				SELECT 1
 				FROM watch_provider_connections c
 				JOIN `+localListTable(kind)+` l
@@ -1883,7 +1903,7 @@ func (r *PostgresRepository) SettleUnsendableListItemExport(ctx context.Context,
 		  AND w.local_present = true
 		  AND w.remote_present = false
 		  AND w.last_error = ''
-	`, connectionID, string(kind), mediaItemID, at, reason)
+	`, connectionID, string(kind), mediaItemID, at, reason, listed)
 	if err != nil {
 		return fmt.Errorf("settle unsendable list item export: %w", err)
 	}

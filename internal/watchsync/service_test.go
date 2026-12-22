@@ -667,9 +667,19 @@ func (r *serviceFakeRepo) MarkListItemError(_ context.Context, connectionID stri
 	return nil
 }
 
-// SettleUnsendableListItemExport takes the off-list branch: the fake has no
-// local list to look the item up on.
-func (r *serviceFakeRepo) SettleUnsendableListItemExport(ctx context.Context, connectionID string, kind ListKind, mediaItemID string, at time.Time, _ string) error {
+func (r *serviceFakeRepo) UndoListItemLocalRemoved(_ context.Context, connectionID string, kind ListKind, mediaItemID string, removedAt time.Time) error {
+	r.markListItem(connectionID, kind, mediaItemID, func(s *ListItemState) {
+		if s.LastRemovedLocalAt != nil && s.LastRemovedLocalAt.Equal(removedAt) {
+			s.LocalPresent = true
+		}
+	})
+	return nil
+}
+
+func (r *serviceFakeRepo) SettleUnsendableListItemExport(ctx context.Context, connectionID string, kind ListKind, mediaItemID string, listed bool, at time.Time, reason string) error {
+	if listed {
+		return r.MarkListItemError(ctx, connectionID, kind, mediaItemID, reason)
+	}
 	return r.MarkListItemLocalRemoved(ctx, connectionID, kind, mediaItemID, at)
 }
 
