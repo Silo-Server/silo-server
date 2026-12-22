@@ -184,9 +184,11 @@ func nextRefreshAtForDebt(reasonMask int64, attemptCount int, now time.Time) tim
 // title or a missing still), so the row is due again no later than the moment
 // the first of them leaves EpisodeRecentStillWindow. Without that, terminal
 // parking would hold the debt for up to 90 days after the rule stops applying.
-// A TBA/TBD title of an episode that has not aired yet is also due a day after
-// it airs: providers usually replace the placeholder by then, and parking would
-// otherwise hold it until the window closes, up to 45 days later.
+// A TBA/TBD title is also due a day after the episode airs, while that time is
+// still ahead: providers usually replace the placeholder by then, and parking
+// would otherwise hold it until the window closes, up to 45 days later. This
+// covers an episode that aired within the last day too, so a sweep in that day
+// keeps the check.
 func nextRefreshAtForEpisodeDebt(reasonMask int64, attemptCount int, now time.Time, episodes ...*models.Episode) time.Time {
 	next := nextRefreshAtForDebt(reasonMask, attemptCount, now)
 	earlier := func(at time.Time) {

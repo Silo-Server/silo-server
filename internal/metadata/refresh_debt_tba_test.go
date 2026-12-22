@@ -7,9 +7,9 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
-// A TBA/TBD episode whose debt is parked before it airs is checked again a day
-// after it airs, so its title arrives without a manual refresh (#5531). One
-// that has aired, a missing still and an undated episode keep their cadence.
+// A TBA/TBD episode whose debt is parked is checked again a day after it airs,
+// so its title arrives without a manual refresh (#5531). Once that day has
+// passed it keeps its cadence, as do a missing still and an undated episode.
 func TestParkedProvisionalEpisodeTitleIsCheckedAroundItsAirDate(t *testing.T) {
 	now := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
 	parked := refreshDebtEpisodeTerminalAttempts
@@ -22,6 +22,7 @@ func TestParkedProvisionalEpisodeTitleIsCheckedAroundItsAirDate(t *testing.T) {
 	}{
 		{"airs in 10 days", &models.Episode{Title: "TBA", AirDate: at(10 * day)}, now.Add(11 * day)},
 		{"airs in 2 hours", &models.Episode{Title: "TBD", AirDate: at(2 * time.Hour)}, now.Add(day + 2*time.Hour)},
+		{"aired 2 hours ago", &models.Episode{Title: "TBD", AirDate: at(-2 * time.Hour)}, now.Add(22 * time.Hour)},
 		{"aired 3 days ago", &models.Episode{Title: "TBD", AirDate: at(-3 * day)}, now.Add(42*day + time.Minute)},
 		{"titled, missing still", &models.Episode{Title: "Pilot", AirDate: at(-3 * day)}, now.Add(42*day + time.Minute)},
 		{"undated TBA", &models.Episode{Title: "TBA"}, now.Add(refreshDebtTerminalDelay)},
