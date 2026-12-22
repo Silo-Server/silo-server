@@ -80,6 +80,7 @@ func TestGRPCLogExportKeepsEveryRecord(t *testing.T) {
 	go func() { _ = server.Serve(listener) }()
 	t.Cleanup(server.Stop)
 	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://"+listener.Addr().String())
+	t.Setenv("OTEL_EXPORTER_OTLP_LOGS_ENDPOINT", "")
 	t.Setenv("OTEL_EXPORTER_OTLP_COMPRESSION", "")
 	t.Setenv("OTEL_EXPORTER_OTLP_LOGS_COMPRESSION", "")
 
