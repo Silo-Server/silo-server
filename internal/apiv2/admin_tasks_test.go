@@ -558,9 +558,9 @@ func TestTaskExecutionErrorMessage(t *testing.T) {
 	}{
 		{name: "failure text stays private", status: "failed", message: "dial tcp 10.0.0.5:5432: refused", want: map[string]any{"error_message": "Task failed. Inspect administrator diagnostics for details."}},
 		// The message as saved history rows hold it.
-		{name: "max runtime stop explains itself", status: taskmanager.ExecutionStatusCancelled, message: limitMessage, want: map[string]any{"error_message": limitMessage, "stop_reason": "max_runtime", "max_runtime_ms": 5400500.0}},
-		{name: "a limit that can't be read keeps its text", status: taskmanager.ExecutionStatusCancelled, message: "Stopped after reaching the max runtime of a while", want: map[string]any{"error_message": "Stopped after reaching the max runtime of a while"}},
-		{name: "admin cancel has none", status: taskmanager.ExecutionStatusCancelled, want: map[string]any{}},
+		{name: "max runtime stop explains itself", status: adminjob.StatusCancelled, message: limitMessage, want: map[string]any{"error_message": limitMessage, "stop_reason": "max_runtime", "max_runtime_ms": 5400500.0}},
+		{name: "a limit that can't be read keeps its text", status: adminjob.StatusCancelled, message: "Stopped after reaching the max runtime of a while", want: map[string]any{"error_message": "Stopped after reaching the max runtime of a while"}},
+		{name: "admin cancel has none", status: adminjob.StatusCancelled, want: map[string]any{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			body, err := json.Marshal(taskExecutionOf(taskmanager.ExecutionResult{TaskKey: "detect_intro_markers", StartedAt: fixedTime(), CompletedAt: fixedTime(), Status: tc.status, ErrorMessage: tc.message}))

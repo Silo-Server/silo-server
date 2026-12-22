@@ -29621,7 +29621,7 @@ export interface components {
       /** @description Per-step outcomes for tasks that run several steps, such as database_maintenance. */
       steps?: components["schemas"]["AdminTaskStepResult"][];
       /**
-       * @description Why the task runner itself stopped a cancelled run. Absent for other runs, including those an administrator cancelled.
+       * @description Why the task runner itself stopped a cancelled run. Absent for other runs, including those an administrator cancelled before the limit.
        * @enum {string}
        */
       stop_reason?: "max_runtime";
@@ -29652,7 +29652,7 @@ export interface components {
       /** @description Per-step outcomes for tasks that run several steps, such as database_maintenance. */
       steps?: components["schemas"]["AdminTaskStepResult"][];
       /**
-       * @description Why the task runner itself stopped a cancelled run. Absent for other runs, including those an administrator cancelled.
+       * @description Why the task runner itself stopped a cancelled run. Absent for other runs, including those an administrator cancelled before the limit.
        * @enum {string}
        */
       stop_reason?: "max_runtime";

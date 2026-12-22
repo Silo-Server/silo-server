@@ -31960,7 +31960,7 @@
             "type": "array"
           },
           "stop_reason": {
-            "description": "Why the task runner itself stopped a cancelled run. Absent for other runs, including those an administrator cancelled.",
+            "description": "Why the task runner itself stopped a cancelled run. Absent for other runs, including those an administrator cancelled before the limit.",
             "enum": [
               "max_runtime"
             ],
@@ -32029,7 +32029,7 @@
             "type": "array"
           },
           "stop_reason": {
-            "description": "Why the task runner itself stopped a cancelled run. Absent for other runs, including those an administrator cancelled.",
+            "description": "Why the task runner itself stopped a cancelled run. Absent for other runs, including those an administrator cancelled before the limit.",
             "enum": [
               "max_runtime"
             ],
