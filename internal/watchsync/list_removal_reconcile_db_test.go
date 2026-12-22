@@ -203,6 +203,17 @@ func TestMissedLocalListRemovalDB(t *testing.T) {
 	t.Run("removal begun before the sync read a synced item", func(t *testing.T) { testRemovalOfSyncedItemAfterReadDB(t, true) })
 	t.Run("delayed removal event keeps a newer provider add", testDelayedRemovalKeepsNewerAddDB)
 	t.Run("sqlite readd without its event is exported", testReaddWithoutEventSQLiteDB)
+	for _, incremental := range []bool{false, true} {
+		read := "complete read"
+		if incremental {
+			read = "incremental read"
+		}
+		for _, outcome := range []removalOutcome{removalAccepted, removalResponseLost, removalFailed} {
+			t.Run("readd after a removal, "+string(outcome)+", "+read, func(t *testing.T) { testReaddAfterRemovalDB(t, outcome, incremental) })
+		}
+	}
+	t.Run("sqlite removal event without a presence check", testRemovedEventPresenceFailsSQLiteDB)
+	t.Run("late export error leaves a removal pending", testExportErrorAfterRemovalDB)
 }
 
 func testMissedFavoriteRemovalDB(t *testing.T) {
@@ -342,6 +353,15 @@ func testJellycompatAndBatchRemovalsDB(t *testing.T) {
 	}
 	h.seedShadow(t, conn.ID, ListKindWatchlist, batchWLID, "key-"+batchWLID, listedAt)
 
+	// These writes run in a transaction, whose now() is when it began. An
+	// export can finish between that and the removal.
+	exportedAt := time.Now().UTC().Add(time.Hour).Truncate(time.Microsecond)
+	for id, kind := range map[string]ListKind{jfID: ListKindFavorites, batchFavID: ListKindFavorites, batchWLID: ListKindWatchlist} {
+		if err := h.repo.MarkListItemExported(ctx, conn.ID, kind, id, exportedAt); err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	favFalse := false
 	if err := h.store.ApplyJellycompatProgress(ctx, h.profileID, userstore.JellycompatProgressEdit{
 		MediaItemID: jfID,
@@ -368,6 +388,9 @@ func testJellycompatAndBatchRemovalsDB(t *testing.T) {
 		st := h.shadowState(t, conn.ID, tc.kind, tc.id)
 		if st.LocalPresent || !st.RemotePresent {
 			t.Fatalf("%s/%s shadow = %+v, want local_present=false remote_present=true", tc.kind, tc.id, st)
+		}
+		if st.LastRemovedLocalAt == nil || st.LastRemovedLocalAt.Before(exportedAt) {
+			t.Errorf("%s/%s removal dated %v, want no earlier than the export at %v", tc.kind, tc.id, st.LastRemovedLocalAt, exportedAt)
 		}
 	}
 }
@@ -569,6 +592,9 @@ type listAccountStub struct {
 	// removeErr fails every removal while it is set.
 	removeErr error
 	removed   []string
+	// incremental makes each favorites read return only changes.
+	incremental bool
+	changes     []RemoteFavorite
 }
 
 func (p *listAccountStub) Key() string         { return p.key }
@@ -587,6 +613,14 @@ func (p *listAccountStub) FetchFavorites(context.Context, ServerConfig, Connecti
 		rows = append(rows, RemoteFavorite{ProviderItemKey: "tmdb:" + id, Kind: historyimport.KindMovie, TMDBID: id, FavoritedAt: at})
 	}
 	return rows, nil
+}
+
+func (p *listAccountStub) FetchFavoritesBatch(ctx context.Context, cfg ServerConfig, conn Connection) (FavoriteImportBatch, error) {
+	if p.incremental {
+		return FavoriteImportBatch{Rows: p.changes, Incremental: true}, nil
+	}
+	rows, err := p.FetchFavorites(ctx, cfg, conn)
+	return FavoriteImportBatch{Rows: rows}, err
 }
 
 func (p *listAccountStub) ExportFavorites(_ context.Context, _ ServerConfig, _ Connection, items []LocalFavorite) (ExportResult, error) {

@@ -541,10 +541,15 @@ func (r *serviceFakeRepo) UpsertListItemStates(_ context.Context, states []ListI
 				state.Year = cmp.Or(state.Year, old.Year)
 				state.TitleIDs = mergeTitleIDsForTest(old.TitleIDs, state.TitleIDs)
 				state.RemotePresent = state.RemotePresent || old.RemotePresent
-				if state.LastRemovedLocalAt == nil {
+				sameRemoval := (old.LastRemovedLocalAt == nil) == (state.LastRemovedLocalAt == nil) &&
+					(old.LastRemovedLocalAt == nil || old.LastRemovedLocalAt.Equal(*state.LastRemovedLocalAt))
+				state.LocalPresent = state.LocalPresent && (old.LocalPresent || !state.KeepRemoval || sameRemoval)
+				switch {
+				case state.LocalPresent:
+					state.LastRemovedLocalAt = nil
+				case state.KeepRemoval || state.LastRemovedLocalAt == nil:
 					state.LastRemovedLocalAt = old.LastRemovedLocalAt
 				}
-				state.LocalPresent = state.LocalPresent && (old.LocalPresent || !state.KeepRemoval)
 				r.listItemStates[i] = state
 				replaced = true
 				break

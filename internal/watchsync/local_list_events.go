@@ -66,7 +66,16 @@ func (s *Service) processLocalListEvent(ctx context.Context, event LocalListEven
 			// An item re-added after this can still be removed from the provider.
 			items, err := s.markAbsentListItems(ctx, conn, b, event.Items, now)
 			if err != nil {
-				return err
+				// With a SQLite list only this event knows of the removal, so
+				// it is recorded unchecked and left to the scheduled run, whose
+				// export restores an item it finds on the list.
+				s.recordLocalWatchEventError(ctx, conn, err)
+				for _, item := range event.Items {
+					if err := s.repo.MarkListItemLocalRemoved(ctx, conn.ID, b.kind, item.MediaItemID, now); err != nil {
+						return err
+					}
+				}
+				continue
 			}
 			if len(items) == 0 || !b.removalsEnabled(conn) || !b.capRemove(provider.Capabilities()) {
 				continue
@@ -169,15 +178,11 @@ func (s *Service) removedListItems(ctx context.Context, conn Connection, b listB
 // an item was added back if it is in removed, which was read before the list.
 // Any other removal was recorded after that and stays. This compares stored
 // values, not clocks: a removal can commit long after the time it carries.
-func (s *Service) recordListedItems(ctx context.Context, conn Connection, b listBinding, states []ListItemState, removed map[string]time.Time) error {
+func (s *Service) recordListedItems(ctx context.Context, states []ListItemState, removed map[string]time.Time) error {
 	for i := range states {
 		states[i].KeepRemoval = true
-		removedAt, ok := removed[states[i].MediaItemID]
-		if !ok {
-			continue
-		}
-		if err := s.repo.UndoListItemLocalRemoved(ctx, conn.ID, b.kind, states[i].MediaItemID, removedAt); err != nil {
-			return err
+		if removedAt, ok := removed[states[i].MediaItemID]; ok {
+			states[i].LastRemovedLocalAt = &removedAt
 		}
 	}
 	return s.repo.UpsertListItemStates(ctx, states)
@@ -327,7 +332,7 @@ func (s *Service) exportLocalListItems(ctx context.Context, conn Connection, cfg
 		})
 		toSend = append(toSend, item)
 	}
-	if err := s.recordListedItems(ctx, conn, b, states, removed); err != nil {
+	if err := s.recordListedItems(ctx, states, removed); err != nil {
 		return err
 	}
 	left, err = s.markAbsentListItems(ctx, conn, b, s.checkableListItems(b, toSend), s.now())

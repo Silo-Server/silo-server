@@ -449,3 +449,94 @@ func testReaddWhileSettlingSQLiteDB(t *testing.T) {
 	syncWithin(t, svc, conn)
 	h.wantHeldOut(t, conn, ListKindFavorites, id)
 }
+
+// removalOutcome is how sending a removal to the provider went.
+type removalOutcome string
+
+const (
+	removalAccepted     removalOutcome = "accepted"
+	removalResponseLost removalOutcome = "response lost"
+	removalFailed       removalOutcome = "failed"
+)
+
+// The movie is removed in Silo and added back, and no event reports the re-add.
+// The next import may find that the provider carried out Silo's removal, which
+// must not take the re-added movie off the list. Once a sync has seen the
+// re-add, a removal made at the provider does.
+func testReaddAfterRemovalDB(t *testing.T, outcome removalOutcome, incremental bool) {
+	r := newRemovalRace(t, false)
+	r.account.incremental = incremental
+	at := time.Now().UTC().Add(-time.Hour)
+	r.account.listed["801"] = at
+	r.seedShadow(t, r.conn.ID, ListKindFavorites, r.id, "tmdb:801", at)
+	dropped := []RemoteFavorite{{ProviderItemKey: "tmdb:801", Kind: historyimport.KindMovie, Removed: true}}
+
+	r.remove(t)
+	if outcome != removalAccepted {
+		r.account.removeErr = errors.New("no response")
+	}
+	r.event(t, ListChangeRemoved)
+	r.account.removeErr = nil
+	if outcome != removalFailed {
+		delete(r.account.listed, "801")
+		r.account.changes = dropped
+	}
+	if st := r.shadowState(t, r.conn.ID, ListKindFavorites, r.id); st.LocalPresent || st.RemotePresent != (outcome != removalAccepted) {
+		t.Fatalf("shadow after the removal = %+v, want local_present=false remote_present=%v", st, outcome != removalAccepted)
+	}
+	addToList(t, r.list, r.profileID, ListKindFavorites, r.id)
+
+	syncWithin(t, r.svc, r.conn)
+	if !r.isLocal(t, ListKindFavorites, r.id) {
+		t.Fatal("the import removed the re-added movie from the local list")
+	}
+	if len(r.account.listed) != 1 {
+		t.Fatalf("provider lists %v, want the re-added movie", r.account.listed)
+	}
+	r.wantExported(t, r.conn, ListKindFavorites, r.id)
+
+	delete(r.account.listed, "801")
+	r.account.changes = dropped
+	syncWithin(t, r.svc, r.conn)
+	if r.isLocal(t, ListKindFavorites, r.id) {
+		t.Error("the movie is still on the local list after the provider removed it")
+	}
+	if len(r.account.listed) != 0 {
+		t.Errorf("provider lists %v again after removing the movie", r.account.listed)
+	}
+}
+
+// With SQLite only the removal event records a removal, so it does even when
+// it can't check the list. It sends nothing; the next sync does.
+func testRemovedEventPresenceFailsSQLiteDB(t *testing.T) {
+	r := newRemovalRace(t, true)
+	at := time.Now().UTC().Add(-time.Hour)
+	r.account.listed["801"] = at
+	r.seedShadow(t, r.conn.ID, ListKindFavorites, r.id, "tmdb:801", at)
+	store := &faultyListStore{UserStore: r.list, presenceErr: errors.New("store unavailable")}
+	r.svc.WithUserStoreProvider(staticStoreProvider{store: store})
+	r.remove(t)
+	if len(r.account.removed) != 0 {
+		t.Errorf("provider removals = %v, want none unchecked", r.account.removed)
+	}
+	store.presenceErr = nil
+	r.wantGone(t)
+}
+
+// An export that fails after its item was removed must not put an error on the
+// row, which would hold back the removal.
+func testExportErrorAfterRemovalDB(t *testing.T) {
+	r := newRemovalRace(t, false)
+	r.seedShadow(t, r.conn.ID, ListKindFavorites, r.id, "tmdb:801", time.Now().UTC().Add(-time.Hour))
+	r.remove(t)
+	if err := r.repo.MarkListItemError(t.Context(), r.conn.ID, ListKindFavorites, r.id, "export failed"); err != nil {
+		t.Fatal(err)
+	}
+	pending, err := r.repo.ListPendingListItemRemovals(t.Context(), r.conn.ID, ListKindFavorites, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pending) != 1 || pending[0].MediaItemID != r.id {
+		t.Errorf("pending removals = %+v, want the removed movie", pending)
+	}
+}

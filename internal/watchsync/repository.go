@@ -1631,6 +1631,15 @@ func (r *PostgresRepository) MarkHistoryExportSatisfiedByScrobble(ctx context.Co
 	return nil
 }
 
+// upsertedListItemPresent is whether an upserted row ends up on the local list.
+// See ListItemState.KeepRemoval, its $17.
+const upsertedListItemPresent = `(EXCLUDED.local_present AND (
+					watch_provider_list_items.local_present OR NOT $17::boolean
+					OR watch_provider_list_items.last_removed_local_at IS NOT DISTINCT FROM EXCLUDED.last_removed_local_at
+				))`
+
+// UpsertListItemStates clears the removal time of a row it records as listed.
+// removedAtProvider relies on that.
 func (r *PostgresRepository) UpsertListItemStates(ctx context.Context, states []ListItemState) error {
 	for _, state := range states {
 		kind := state.ListKind
@@ -1653,12 +1662,16 @@ func (r *PostgresRepository) UpsertListItemStates(ctx context.Context, states []
 				title = CASE WHEN EXCLUDED.title <> '' THEN EXCLUDED.title ELSE watch_provider_list_items.title END,
 				year = CASE WHEN EXCLUDED.year <> 0 THEN EXCLUDED.year ELSE watch_provider_list_items.year END,
 				remote_present = watch_provider_list_items.remote_present OR EXCLUDED.remote_present,
-				local_present = EXCLUDED.local_present AND (watch_provider_list_items.local_present OR NOT $17::boolean),
+				local_present = `+upsertedListItemPresent+`,
 				last_seen_remote_at = COALESCE(EXCLUDED.last_seen_remote_at, watch_provider_list_items.last_seen_remote_at),
 				last_seen_local_at = COALESCE(EXCLUDED.last_seen_local_at, watch_provider_list_items.last_seen_local_at),
 				last_exported_at = COALESCE(EXCLUDED.last_exported_at, watch_provider_list_items.last_exported_at),
 				last_removed_remote_at = COALESCE(EXCLUDED.last_removed_remote_at, watch_provider_list_items.last_removed_remote_at),
-				last_removed_local_at = COALESCE(EXCLUDED.last_removed_local_at, watch_provider_list_items.last_removed_local_at),
+				last_removed_local_at = CASE
+					WHEN `+upsertedListItemPresent+` THEN NULL
+					WHEN $17::boolean THEN watch_provider_list_items.last_removed_local_at
+					ELSE COALESCE(EXCLUDED.last_removed_local_at, watch_provider_list_items.last_removed_local_at)
+				END,
 				last_error = EXCLUDED.last_error,
 				title_ids = `+mergeTitleIDsSQL("watch_provider_list_items.title_ids", "EXCLUDED.title_ids")+`,
 				updated_at = now()

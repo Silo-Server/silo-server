@@ -126,7 +126,7 @@ func (s *PostgresUserStore) setJellycompatFavorite(ctx context.Context, tx pgx.T
 			)
 			UPDATE watch_provider_list_items w
 			SET local_present = false,
-				last_removed_local_at = now(),
+				last_removed_local_at = GREATEST(now(), w.last_exported_at),
 				last_error = '',
 				updated_at = now()
 			FROM watch_provider_connections c, deleted d

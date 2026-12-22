@@ -466,6 +466,15 @@ func (s *Service) listItemStatesByRemoteKey(
 	return byRemoteKey, nil
 }
 
+// removedAtProvider reports whether a listed item the provider no longer lists
+// was removed there, and so has to leave the local list too. The provider can
+// also lack it because it never got it, or because it carried out a removal
+// made in Silo before the item was added back. A listed row keeps the time of
+// such a removal until the next import or export records the item as listed.
+func removedAtProvider(state ListItemState) bool {
+	return state.LocalPresent && state.RemotePresent && state.LastRemovedLocalAt == nil
+}
+
 // applyRemoteListTombstone applies a provider removal to the rows with its key
 // and returns the media items it marked as no longer listed by the provider.
 func (s *Service) applyRemoteListTombstone(
@@ -501,7 +510,7 @@ func (s *Service) applyRemoteListTombstone(
 	now := s.now()
 	unlisted := make([]string, 0, len(states))
 	for _, state := range states {
-		if b.removalsEnabled(conn) && state.LocalPresent {
+		if b.removalsEnabled(conn) && removedAtProvider(*state) {
 			if err := s.removeLocalListItem(ctx, store, conn, b, *state); err != nil {
 				return nil, err
 			}
@@ -568,7 +577,7 @@ func (s *Service) reconcileMissingRemoteListItems(ctx context.Context, conn Conn
 			}
 			continue
 		}
-		if b.removalsEnabled(conn) && state.LocalPresent {
+		if b.removalsEnabled(conn) && removedAtProvider(state) {
 			if err := s.removeLocalListItem(ctx, store, conn, b, state); err != nil {
 				return err
 			}
@@ -623,7 +632,7 @@ func (s *Service) exportList(ctx context.Context, conn Connection, cfg ServerCon
 	result.LocalFound += len(titleItems)
 	items = append(items, titleItems...)
 	states = append(states, titleStates...)
-	if err := s.recordListedItems(ctx, conn, b, states, removed); err != nil {
+	if err := s.recordListedItems(ctx, states, removed); err != nil {
 		return result, err
 	}
 	for {
