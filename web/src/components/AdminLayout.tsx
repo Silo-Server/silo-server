@@ -193,18 +193,10 @@ function AdminLayoutContent() {
         </SheetContent>
       </Sheet>
 
-      {/* Desktop activity indicator; search lives in the sidebar. It sits
-          below the impersonation banner, which would otherwise cover it. */}
-      <div className="fixed end-5 top-[calc(1.25rem+var(--impersonation-banner-height))] z-40 hidden items-center gap-2 lg:flex">
-        <ServerActivity />
-      </div>
-
-      {/* `lg:pt-16` starts the content below the fixed activity control
-          (top-5 below any banner, h-9 → it ends 3.5rem down). With less, a page
-          header's right-aligned buttons sit underneath them until the capped
-          content column pulls away from the viewport's right edge. A side
-          panel that sticks on desktop starts 4rem below any banner for the
-          same reason.
+      {/* On desktop the activity control sits in the sidebar's footer, so
+          nothing floats over the content and it starts one gutter (2rem)
+          down. A side panel that sticks on desktop starts 2rem below any
+          banner to match.
           `--page-gutter` is published so fixed page chrome (the collection
           editor's save bar) can line up with the content column.
           `scroll-mt-24` keeps Skip to content's jump clear of the phone
@@ -214,7 +206,7 @@ function AdminLayoutContent() {
       <main
         id="main-content"
         tabIndex={-1}
-        className="relative z-10 min-h-screen min-w-0 scroll-mt-24 px-(--page-gutter) pt-4 pb-[calc(1rem+var(--playback-bar-clearance,0px))] [--page-gutter:1rem] sm:[--page-gutter:1.5rem] lg:ms-[240px] lg:scroll-mt-0 lg:pt-16 lg:pb-[calc(2rem+var(--playback-bar-clearance,0px))] lg:[--page-gutter:2rem] xl:[--page-gutter:2.5rem]"
+        className="relative z-10 min-h-screen min-w-0 scroll-mt-24 px-(--page-gutter) pt-4 pb-[calc(1rem+var(--playback-bar-clearance,0px))] [--page-gutter:1rem] sm:[--page-gutter:1.5rem] lg:ms-[240px] lg:scroll-mt-0 lg:pt-8 lg:pb-[calc(2rem+var(--playback-bar-clearance,0px))] lg:[--page-gutter:2rem] xl:[--page-gutter:2.5rem]"
       >
         <PageFrame className="admin-shell">
           {/* Above the routed page and inside the content column, so every

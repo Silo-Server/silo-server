@@ -171,7 +171,7 @@ interface TableLayout {
   /**
    * Classes for the rows' container. In the table layout a control focused
    * while under the pinned header (Shift+Tab back up the table) scrolls to
-   * 4rem, clear of the header and of the shell's activity control beside it.
+   * 4rem, clear of the header.
    * `[data-row-scroller]` marks boxes that scroll on their own, which
    * Chromium and Firefox let the keyboard focus. A root scroll-padding would
    * also scroll the page when the header's own buttons take focus.

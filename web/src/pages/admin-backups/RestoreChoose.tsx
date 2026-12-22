@@ -459,7 +459,7 @@ function SectionBlock({
     ) : null;
 
   return (
-    <div id={sectionAnchor(section.id)} className="scroll-mt-24 lg:scroll-mt-16">
+    <div id={sectionAnchor(section.id)} className="scroll-mt-24 lg:scroll-mt-8">
       <SettingsGroup
         title={t(SECTION_TITLES[section.id])}
         description={
@@ -698,17 +698,17 @@ export function RestoreChoose({
         ))}
       </div>
 
-      {/* Pinned below the admin shell's activity control and any
-          impersonation banner. The height cap leaves room for both, for any
-          background playback bar, and for the 6rem of page padding below this
+      {/* Pinned 2rem below any impersonation banner, where the page
+          starts. The height cap leaves room for that offset, the banner, any
+          background playback bar, and the 6rem of page padding below this
           grid: without that, the end of the page pushes the panel back up
-          under the control. A longer summary scrolls on its own, above
+          past its pinned top. A longer summary scrolls on its own, above
           Review. min-w-0: on a narrow screen the summary shares the sections'
           column, so a sentence it can't wrap would otherwise widen every
           section past the screen. */}
       <aside
         aria-labelledby="restore-summary-heading"
-        className="surface-panel-subtle h-fit min-w-0 space-y-4 rounded-xl p-5 lg:sticky lg:top-[calc(4rem+var(--impersonation-banner-height))] lg:flex lg:max-h-[calc(100dvh-10rem-var(--impersonation-banner-height)-var(--playback-bar-clearance,0px))] lg:flex-col"
+        className="surface-panel-subtle h-fit min-w-0 space-y-4 rounded-xl p-5 lg:sticky lg:top-[calc(2rem+var(--impersonation-banner-height))] lg:flex lg:max-h-[calc(100dvh-8rem-var(--impersonation-banner-height)-var(--playback-bar-clearance,0px))] lg:flex-col"
       >
         {/* The 4px inset keeps the section buttons' focus rings clear of this
             box's clipping edge. The fade covers only the box's bottom padding,

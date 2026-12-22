@@ -1570,6 +1570,14 @@ func (h *PlaybackHandler) cleanupStoppedSessionTransport(ctx context.Context, se
 	h.deleteNodeRecipeV3(ctx, session.TranscodeTransportID)
 }
 
+// TeardownSession stops what a session that another handler aborted still runs:
+// its start side effects, its local or remote transcode, and the proxy grant
+// and node recipe that could serve or rebuild it. It records nothing.
+func (h *PlaybackHandler) TeardownSession(ctx context.Context, session *playback.Session) {
+	h.cancelPlaybackStartSideEffectsV3(ctx, session.ID)
+	h.cleanupStoppedSessionTransport(ctx, session)
+}
+
 // recordStopHistory writes a stopped session to watch history and the admin
 // playback log. The admin log keeps one row per session.
 //
@@ -2528,7 +2536,7 @@ func (h *PlaybackHandler) HandleGetTranscodeManifest(w http.ResponseWriter, r *h
 		// plan URL, would otherwise be repeated on every URI.
 		rawQuery = playback.WithoutQueryParam(rawQuery, streamTokenParam)
 	}
-	manifest, err := transcodeSession.BuildPlaybackManifest("segment/", rawQuery)
+	manifest, err := transcodeSession.BuildPlaybackManifestContext(r.Context(), "segment/", rawQuery)
 	if errors.Is(err, playback.ErrManifestQueryTooLong) {
 		writeError(w, http.StatusBadRequest, "bad_request", "Playlist request query is too long")
 		return
@@ -2538,7 +2546,7 @@ func (h *PlaybackHandler) HandleGetTranscodeManifest(w http.ResponseWriter, r *h
 		return
 	}
 	if err != nil {
-		slog.ErrorContext(r.Context(), "build transcode manifest", "component", "api", "error", err, "session", sessionID, "playback_session_id", sessionID)
+		slog.Log(r.Context(), ctxerr.LogLevel(r.Context(), err, slog.LevelError), "build transcode manifest", "component", "api", "error", err, "session", sessionID, "playback_session_id", sessionID)
 		writeError(w, http.StatusServiceUnavailable, "unavailable", "Transcode manifest not ready")
 		return
 	}
@@ -2978,7 +2986,8 @@ func (h *PlaybackHandler) maybeStartThrottler(ctx context.Context, session *play
 //
 // Only versions the viewer may play are returned: the per-file checks
 // loadAuthorizedFile applies to a requested file (library access and the
-// maximum playback quality), and present on disk. The sibling query itself is
+// maximum playback quality), and present on disk as far as the catalog and
+// this start or replan know. The sibling query itself is
 // unfiltered, and the requested file's authorization says nothing about which
 // library a sibling version lives in or how high its resolution is.
 func (h *PlaybackHandler) findAlternateFiles(ctx context.Context, source *models.MediaFile, filter catalog.AccessFilter) ([]*models.MediaFile, error) {
@@ -3007,7 +3016,7 @@ func (h *PlaybackHandler) findAlternateFiles(ctx context.Context, source *models
 		if f == nil || f.ID == source.ID {
 			continue
 		}
-		if f.MissingSince != nil || !catalog.FileAllowedByAccess(f, filter) {
+		if f.MissingSince != nil || !catalog.FileAllowedByAccess(f, filter) || sourceOutOfReachV3(ctx, f) {
 			continue
 		}
 		if f.EditionKey != source.EditionKey && (sourceIndex < 0 || !aliases.AllowsSubstitution(files[sourceIndex], f)) {

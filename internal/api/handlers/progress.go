@@ -350,6 +350,12 @@ func (h *ProgressHandler) SyncProgress(ctx context.Context, userID int, profileI
 			}
 			if !skip {
 				applied, updateErr = store.SetProgressIfNewer(ctx, profileID, item.MediaItemID, pos, item.Duration, watched, eventAt)
+				if updateErr == nil && !applied && watched {
+					// Another device has newer progress. Its position stays,
+					// but finishing the item still counts: the client drops the
+					// event on success, and nothing else records it.
+					applied, updateErr = store.LatchCompletion(ctx, profileID, item.MediaItemID, eventAt)
+				}
 			} else {
 				applied = false
 			}

@@ -65,7 +65,6 @@ import {
   type AdminDownloadPreparationList,
 } from "@/api/v2/adminDownloadPreparations";
 import { adminDownloadStorageRootKey } from "@/api/v2/adminDownloadStorageCache";
-import { adminStatsKey } from "@/hooks/queries/admin/stats";
 import { adminImportRunsPollInterval } from "@/hooks/queries/admin/history-import-admin";
 import { useAuth } from "@/hooks/useAuth";
 import { useIsActingAdmin } from "@/hooks/useIsActingAdmin";
@@ -115,6 +114,13 @@ interface UserStatePayload {
   in_watchlist?: boolean;
   not_interested?: boolean;
 }
+
+/**
+ * How long after one event-driven read of the admin stats the next may start.
+ * Reading them recounts the whole library, which takes seconds on a large one,
+ * and a scan or metadata refresh sends events for as long as it runs.
+ */
+export const ADMIN_STATS_REFRESH_GAP_MS = 30_000;
 
 const CATALOG_ITEM_CHANGED_EVENTS = new Set([
   "catalog.item.changed",
@@ -537,7 +543,6 @@ function handleUserStateEvent(
   queryClient: QueryClient,
   payload: UserStatePayload,
   activeProfileID: string | null | undefined,
-  allowDashboardRefetch: boolean,
   scheduleHomeProgress: (playbackStopped: boolean) => void,
 ) {
   if (payload.profile_id && activeProfileID && payload.profile_id !== activeProfileID) {
@@ -627,10 +632,6 @@ function handleUserStateEvent(
       .invalidateQueries({ queryKey: sectionKeys.home(), refetchType: "none" })
       .then(() => bumpHomeRefreshSignal(queryClient));
   }
-  void queryClient.invalidateQueries({
-    queryKey: adminKeys.stats(),
-    refetchType: allowDashboardRefetch ? "active" : "none",
-  });
 }
 
 export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
@@ -803,6 +804,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
   function handleSnapshot(
     message: EventsSnapshotMessage,
     refreshSessions: () => void,
+    refreshAdminStats: () => void,
     refreshQueries: (...filters: QueryFilters[]) => void,
     refreshHistoryImports: (run?: HistoryImportRun) => void,
     refreshDownloadPreparations: () => void,
@@ -830,6 +832,9 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
         break;
       case "sessions":
         refreshSessions();
+        // Catalog changes may have been missed while disconnected. The live
+        // session events below leave the stats alone.
+        refreshAdminStats();
         break;
       case "tasks":
         // Reconnect must also catch up history/metrics for tasks that finished
@@ -896,6 +901,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
     message: EventsEventMessage,
     realtimeAuthority: ProfileRequestContextSnapshot | null,
     refreshSessions: () => void,
+    refreshAdminStats: () => void,
     refreshQueries: (...filters: QueryFilters[]) => void,
     refreshHistoryImports: (run?: HistoryImportRun) => void,
     refreshDownloadPreparations: () => void,
@@ -932,6 +938,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
             // libraries, so the admin library lists stay untouched.
             includeLibraryLists: !isItemChange,
           });
+          refreshAdminStats();
         }
         break;
       case "jobs":
@@ -995,7 +1002,6 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
           queryClient,
           message.data as UserStatePayload,
           activeProfileIDRef.current,
-          allowDashboardRealtimeUpdatesRef.current,
           (playbackStopped) => {
             if (!realtimeAuthority?.profileId) return;
             const pending = homeProgressRefreshRef.current;
@@ -1205,14 +1211,25 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
         );
       },
     );
+    const adminStatsRefresh = createRealtimeQueryRefreshScheduler(
+      queryClient,
+      authorityActive,
+      () => allowDashboardRealtimeUpdatesRef.current,
+      ADMIN_STATS_REFRESH_GAP_MS,
+    );
+    const refreshAdminStats = () => {
+      const stats = { queryKey: adminKeys.stats() };
+      // Stale at once, so a dashboard opened during the gap reads them again.
+      void queryClient.invalidateQueries({ ...stats, refetchType: "none" });
+      adminStatsRefresh.schedule(stats);
+    };
     const refreshHistoryImports = (run?: HistoryImportRun) =>
       updateHistoryImportCaches(queryClient, historyImportRefresh.schedule, authority, run);
     const refreshSessions = () => {
       if (!authority.profileId) return;
-      adminRefresh.schedule(
-        { queryKey: adminSessionsKey(authority), exact: true },
-        { queryKey: adminStatsKey(authority), exact: true },
-      );
+      // Not the admin stats: reading them recounts the whole library, and the
+      // active stream counts on screen come from the sessions list.
+      adminRefresh.schedule({ queryKey: adminSessionsKey(authority), exact: true });
     };
     const refreshDownloadPreparations = () => {
       if (!authority.profileId) return;
@@ -1388,6 +1405,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
             handleSnapshot(
               message,
               refreshSessions,
+              refreshAdminStats,
               adminRefresh.schedule,
               refreshHistoryImports,
               refreshDownloadPreparations,
@@ -1399,6 +1417,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
               message,
               authority,
               refreshSessions,
+              refreshAdminStats,
               adminRefresh.schedule,
               refreshHistoryImports,
               refreshDownloadPreparations,
@@ -1470,6 +1489,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
       closedByEffect = true;
       connectionStateRef.current = "disconnected";
       adminRefresh.cancel();
+      adminStatsRefresh.cancel();
       historyImportRefresh.cancel();
       clearReconnect();
       // The server job outlives this socket: keep waiting on it by polling.

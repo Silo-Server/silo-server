@@ -58,7 +58,7 @@ func TestRunSheetsRepairsMissingSamples(t *testing.T) {
 		t.Fatalf("runs %q, want a probe, the list, and a keyframes-only repair", *calls)
 	}
 	wantEntryOpts := "option protocol_whitelist file\noption format_whitelist " + strings.Join(mediacontainer.Demuxers(), ",") + "\n"
-	want := "ffconcat version 1.0\n" +
+	want := "ffconcat version 1.0\n#silo-reuse-input\n" +
 		"file 'file:/media/a.mkv'\n" + wantEntryOpts + "file_packet_meta sample 15\ninpoint 15\noutpoint 25\n" +
 		"file 'file:/media/a.mkv'\n" + wantEntryOpts + "file_packet_meta sample 35\ninpoint 35\noutpoint 45\n"
 	if len(repair.lists) != 1 || repair.lists[0] != want {
