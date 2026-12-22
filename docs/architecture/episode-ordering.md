@@ -22,7 +22,11 @@ season TVDB splits in two can stay one long season on TMDB, so TVDB's S2E10 is
 TMDB's S1E35, and merging by number stores both. Such a series still lists
 only the numbering of the provider that numbers it: the first remote episode
 provider of its Episodes chain, a plugin included, taken from the combined
-chain of its enabled libraries (`seriesDefaultStructureProvider`). After a
+chain of its enabled libraries (`seriesDefaultStructureChain`). A plugin that
+answered a full refresh with nothing but artwork (no seasons or episodes, or
+only numbers with posters and stills) numbers nothing, so the canonical write
+follows the next provider (`fallbackProvider`). A scoped refresh or a
+localization write never makes that switch. After a
 canonical write, `reconcileDefaultOrderListing` marks the rows that provider
 doesn't list `unlisted`, in each season it returned episodes for and, when its
 seasons call answered, in each season it doesn't have; a season refresh marks

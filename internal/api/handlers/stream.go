@@ -751,7 +751,7 @@ func (h *StreamHandler) SubtitleFonts(ctx context.Context, in SubtitleFontReques
 	// playing, and a running transcode can still have it open.
 	if err := preflightPlaybackFile(ctx, file, h.MissingMarker, h.EventsHub); err != nil {
 		if isPlaybackFileMissing(err) {
-			return nil, apiError(http.StatusNotFound, "not_found", "Source media file is missing")
+			return nil, apiError(http.StatusNotFound, "not_found", playbackFileMissingMessage(err))
 		}
 		return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to access source media file")
 	}

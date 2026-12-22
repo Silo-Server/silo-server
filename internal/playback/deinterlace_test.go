@@ -122,7 +122,7 @@ var hardwareDeinterlaceGraphCases = []hardwareDeinterlaceGraphCase{
 		},
 		hwFilter:      cudaBWDIFDeinterlaceFilter,
 		noOverlayCUDA: true,
-		want:          []string{"-filter_complex [0:v:0]hwdownload,format=nv12,format=yuv420p,bwdif=mode=send_frame:deint=interlaced[vmain];[vmain][0:s:1]overlay=eof_action=pass,format=nv12,hwupload_cuda[vout]"},
+		want:          []string{"-filter_complex [0:v:0]hwdownload,format=nv12,format=yuv420p,bwdif=mode=send_frame:deint=interlaced[vmain];[vmain][0:s:1]overlay=eof_action=pass,format=nv12,hwupload[vout]"},
 		forbid:        []string{"bwdif_cuda", "yadif_cuda"},
 	},
 	{
