@@ -461,7 +461,7 @@ func TestAMDVAAPILiveDecode(t *testing.T) {
 	}
 }
 
-func TestAMDVAAPICaptionThreads(t *testing.T) {
+func TestVAAPIDecodedCaptionThreads(t *testing.T) {
 	withSDRCapabilitySeams(t, func() {
 		isAMDDRMDevice = func(string) bool { return true }
 		isRadeon780M = func(device string) bool { return device == "/dev/dri/renderD129" }
@@ -474,6 +474,14 @@ func TestAMDVAAPICaptionThreads(t *testing.T) {
 	opts.SubtitleBurnIn, opts.SubtitleCodec = true, "ass"
 	args := strings.Join(buildFFmpegArgs(opts), " ")
 	assertTokens(t, args, []string{"-threads:v 1 -filter_threads 4", "hwdownload,format=nv12,format=yuv420p,scale=-2:720,subtitles=", "h264_vaapi"}, nil)
+	hd := opts
+	hd.SourceVideoWidth, hd.SourceVideoHeight, hd.SourceFrameRate = 1920, 1080, 60
+	assertTokens(t, strings.Join(buildFFmpegArgs(hd), " "), []string{"-threads:v 1 -filter_threads 2 "}, nil)
+	hd.HWAccel = transcodeHWQSV
+	assertTokens(t, strings.Join(buildFFmpegArgs(hd), " "), []string{"-threads:v:0 1 -filter_threads 2 "}, nil)
+	// A CPU deinterlacer needs the threads.
+	hd.SourceVideoProgressive = false
+	assertTokens(t, strings.Join(buildFFmpegArgs(hd), " "), nil, []string{"-filter_threads"})
 	for _, change := range []func(*TranscodeOpts){
 		func(o *TranscodeOpts) { o.HWDevice = "/dev/dri/renderD128" },
 		func(o *TranscodeOpts) {
