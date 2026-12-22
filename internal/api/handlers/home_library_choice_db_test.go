@@ -216,6 +216,17 @@ func TestHomeLibraryChoiceDB(t *testing.T) {
 	}
 	f.allowed = nil
 
+	t.Run("Explore all of an empty scope lists nothing", func(t *testing.T) {
+		resolver := catalog.NewCatalogResolver(catalog.NewBrowseRepository(f.pool), catalog.NewItemRepository(f.pool)).
+			WithSectionResolver(emptyScopeRow(`{` + rules + `}`))
+		page, err := resolver.Resolve(t.Context(), catalog.CatalogRequest{
+			Source: catalog.CatalogSourceSection, Scope: "home", SectionID: rowID, CursorPaging: true, Limit: 50,
+		}, catalog.AccessFilter{AllowedLibraryIDs: []int{f.a}})
+		if err != nil || len(page.Items) != 0 {
+			t.Fatalf("Explore all = %+v, %v; want no titles", page, err)
+		}
+	})
+
 	t.Run("collections stay reachable by the viewer's own access", func(t *testing.T) {
 		repo := catalog.NewLibraryCollectionRepository(f.pool)
 		// Placed in a alone, with rules that name no library.
@@ -246,6 +257,13 @@ func TestHomeLibraryChoiceDB(t *testing.T) {
 			t.Fatalf("another profile's private collection = %v, %v; want no titles", row.Items, err)
 		}
 	})
+}
+
+// emptyScopeRow is a Smart row, with this config, that no library is left for.
+type emptyScopeRow string
+
+func (r emptyScopeRow) ResolveCatalogSection(context.Context, catalog.CatalogRequest) (catalog.SectionDefinition, error) {
+	return catalog.SectionDefinition{SectionType: "custom_filter", Config: json.RawMessage(r), LibraryScope: []int{}}, nil
 }
 
 // Episode cards follow the libraries the episode itself is in, and the

@@ -525,11 +525,13 @@ func (r *CatalogResolver) resolveSectionSource(ctx context.Context, req CatalogR
 	viewerAccess := access
 	if section.LibraryScope != nil {
 		// Row-backed sections below apply the scope in FetchItems.
-		access.AllowedLibraryIDs, _ = access.LibraryScope(section.LibraryScope)
-		if access.AllowedLibraryIDs == nil {
-			// Nil would read as every library.
-			access.AllowedLibraryIDs = []int{}
+		scope, none := access.LibraryScope(section.LibraryScope)
+		if none || len(section.LibraryScope) == 0 {
+			// LibraryScope reads an empty list as every library the viewer
+			// can open; an empty row scope is none.
+			scope = []int{}
 		}
+		access.AllowedLibraryIDs = scope
 	}
 
 	switch section.SectionType {
