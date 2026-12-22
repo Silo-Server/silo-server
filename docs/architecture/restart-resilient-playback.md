@@ -381,23 +381,24 @@ most segment requests read Redis; a GET is sub-millisecond.
   broken Redis costs one attempt per id per window.
 - A denial is final, so a process that wrote or read one keeps it for the token
   lifetime and refuses the session without asking Redis again. Past 8,192
-  entries it keeps new denials for 22 seconds only.
+  entries it keeps new denials for 32 seconds only.
 - The cache is swept of expired answers once it holds 1,024, and past 16,384
   it stops caching "not denied" answers for ids it does not hold.
 
 **Fail-open on absence.** The normal case is *no* marker, which serves; a Redis
 error or a lookup past the one-second wait also serves, with a warning logged
 at most once a minute; only a present deny withholds bytes. The read itself runs
-for up to 20 seconds, so a marker that arrives after the wait refuses the next
+for up to 30 seconds, so a marker that arrives after the wait refuses the next
 request, and one read per session is in flight at a time. The recheck of open
-responses has the same 20 seconds. A proxy's revocation sync and relay permits,
-and a transcode move, need the answer and wait up to five. This is a deliberate
+responses has the same 30 seconds. A proxy's revocation sync and relay permits,
+and a transcode move, need the answer and wait up to five; a proxy that gave up
+still gets the answer at a later sync. This is a deliberate
 reliability-first choice: availability over revocation latency. A deployment
 without Redis keeps the token TTL as its only bound.
 
 **A stop while Redis stalls.** The server that ends a session refuses it at
 once. The stop waits up to two seconds for the marker, and the write is retried for
-up to 20, through a graceful shutdown too. Until it lands, the other servers
+up to 30, through a graceful shutdown too. Until it lands, the other servers
 can serve the session. If it fails, they can until its tokens expire.
 
 **Why this shape.** It keeps token-carried reconstruction's single-box and

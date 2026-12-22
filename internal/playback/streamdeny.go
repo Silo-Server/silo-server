@@ -49,15 +49,16 @@ const (
 	// transcode move.
 	streamDenyReadTimeout = 5 * time.Second
 	// streamDenyBackgroundReadTimeout bounds a read no caller waits for: the
-	// rest of a lookup past streamDenyLookupWait, and WatchOpen's rechecks. A
+	// rest of a Denied or LookupMany its caller gave up on, and WatchOpen's
+	// rechecks. A
 	// slow Redis has to answer a new connection's handshake several times
 	// before the read itself, and a read cut short would teach nothing.
-	streamDenyBackgroundReadTimeout = 20 * time.Second
+	streamDenyBackgroundReadTimeout = 30 * time.Second
 	// streamDenyWriteTimeout bounds the write of one marker. A lost marker
 	// leaves the session's tokens valid until they expire, so the write is
 	// tried again every streamDenyWriteRetry until then: the client itself
 	// gives up at the first handshake that times out.
-	streamDenyWriteTimeout = 20 * time.Second
+	streamDenyWriteTimeout = 30 * time.Second
 	streamDenyWriteRetry   = 250 * time.Millisecond
 	// streamDenyWriteWait is how long a stop waits for that write. The write
 	// carries on after it.
@@ -342,12 +343,31 @@ func (d *StreamDeny) lookup(ctx context.Context, sessionID string, limit time.Du
 // LookupMany is Lookup for many ids at once, in batched reads: it returns
 // the ids that are denied, those this process already knows of first. An error
 // means some markers could not be read, and then no id is reported. A nil
-// store reports none.
+// store reports none. A read the caller stopped waiting for carries on, so a
+// proxy that asks again learns of a stop however slowly Redis answered.
 func (d *StreamDeny) LookupMany(ctx context.Context, ids []string) ([]string, error) {
 	if d == nil {
 		return nil, nil
 	}
-	return d.lookupMany(ctx, ids, streamDenyReadTimeout)
+	type answer struct {
+		denied []string
+		err    error
+	}
+	read := make(chan answer, 1)
+	go func() {
+		denied, err := d.lookupMany(context.WithoutCancel(ctx), ids, streamDenyBackgroundReadTimeout)
+		read <- answer{denied, err}
+	}()
+	wait := time.NewTimer(streamDenyReadTimeout)
+	defer wait.Stop()
+	select {
+	case got := <-read:
+		return got.denied, got.err
+	case <-wait.C:
+		return nil, context.DeadlineExceeded
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 func (d *StreamDeny) lookupMany(ctx context.Context, ids []string, limit time.Duration) ([]string, error) {

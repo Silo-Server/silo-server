@@ -281,6 +281,24 @@ func TestStreamDenySlowRedisStillRefusesAStoppedSession(t *testing.T) {
 	})
 }
 
+// A proxy's sync that gave up on a slow Redis still learns of the stop: the
+// read it started finishes, and the next sync has the answer.
+func TestStreamDenyLookupManyOutlivesItsCaller(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		deny, client, _, _ := newTestStreamDeny(t)
+		client.readStall = 8 * time.Second
+		client.keys[StreamDenyKey("sid-1")] = fakeStreamDenyKey{value: streamDenyValue}
+		if _, err := deny.LookupMany(t.Context(), []string{"sid-1"}); err == nil {
+			t.Fatal("the first sync did not give up; the test would prove nothing")
+		}
+		<-time.After(client.readStall)
+		client.setErr(errors.New("redis down"))
+		if denied, err := deny.LookupMany(t.Context(), []string{"sid-1"}); err != nil || len(denied) != 1 {
+			t.Fatalf("the next sync = %v, %v; want the stop the first one was reading", denied, err)
+		}
+	})
+}
+
 // Requests of one session share a read, but one that arrives after a stop does
 // not take the answer of a read that began before it.
 func TestStreamDenyLookupIsNoOlderThanItsRequest(t *testing.T) {
