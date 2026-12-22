@@ -1168,6 +1168,12 @@ func (h *PlaybackHandler) resolveCompatHLSRouteOnNodeWithPolicy(
 	request, err := h.compatHLSResolveRequest(
 		ctx, session, file, source, requiredToneMapMode, requiredTranscodeURL, excludedNodes, excludedShapes, policy,
 	)
+	// A canceled capability request can leave only part of the node
+	// inventory. Resolving that inventory can move a running worker or
+	// release its reservation before the handler notices the cancellation.
+	if ctx.Err() != nil {
+		return noderouting.Decision{}, fmt.Errorf("%w: %w", playback.ErrManifestNotReady, ctx.Err())
+	}
 	if err != nil {
 		return noderouting.Decision{}, err
 	}

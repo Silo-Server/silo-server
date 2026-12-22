@@ -4579,24 +4579,30 @@ func (s *TranscodeSession) waitForManifest(ctx context.Context, timeout time.Dur
 //
 // A rawQuery longer than maxManifestQueryBytes is ErrManifestQueryTooLong.
 func (s *TranscodeSession) BuildPlaybackManifest(segPrefix, rawQuery string) ([]byte, error) {
+	return s.BuildPlaybackManifestContext(context.Background(), segPrefix, rawQuery)
+}
+
+// BuildPlaybackManifestContext stops waiting for FFmpeg output when ctx
+// ends. The process remains available to other readers.
+func (s *TranscodeSession) BuildPlaybackManifestContext(ctx context.Context, segPrefix, rawQuery string) ([]byte, error) {
 	rawQuery, err := manifestQuery(rawQuery)
 	if err != nil {
 		return nil, err
 	}
-	return s.buildPlaybackManifest(segPrefix, rawQuery)
+	return s.buildPlaybackManifest(ctx, segPrefix, rawQuery)
 }
 
 // buildPlaybackManifest is BuildPlaybackManifest for a query manifestQuery
 // has already accepted.
-func (s *TranscodeSession) buildPlaybackManifest(segPrefix, rawQuery string) ([]byte, error) {
+func (s *TranscodeSession) buildPlaybackManifest(ctx context.Context, segPrefix, rawQuery string) ([]byte, error) {
 	if s.HasSubtitleRendition() {
-		return s.buildSubtitleRenditionPlaylist(segPrefix, rawQuery)
+		return s.buildSubtitleRenditionPlaylist(ctx, segPrefix, rawQuery)
 	}
-	return s.buildVideoPlaylist(segPrefix, rawQuery)
+	return s.buildVideoPlaylist(ctx, segPrefix, rawQuery)
 }
 
 // buildVideoPlaylist is the session's video media playlist.
-func (s *TranscodeSession) buildVideoPlaylist(segPrefix, rawQuery string) ([]byte, error) {
+func (s *TranscodeSession) buildVideoPlaylist(ctx context.Context, segPrefix, rawQuery string) ([]byte, error) {
 	opts := s.Opts()
 	if s.copyPlan != nil {
 		if s.copyGroups != nil && s.copyGroups.refused() {
@@ -4608,7 +4614,7 @@ func (s *TranscodeSession) buildVideoPlaylist(segPrefix, rawQuery string) ([]byt
 		!CanGenerateSyntheticManifest(opts.TotalDuration, opts.SegmentDuration) {
 		// Copy-video, unknown-duration, or oversized sessions must use FFmpeg's
 		// real manifest.
-		manifest, err := s.WaitForManifest(ManifestStartupTimeout)
+		manifest, err := s.WaitForManifestContext(ctx, ManifestStartupTimeout)
 		if err != nil {
 			return nil, err
 		}
@@ -4687,6 +4693,12 @@ const SourceTimelineQueryParam = "source_timeline"
 // first produced segment retains its source-time position. Synthetic manifests
 // already cover the full source timeline and need no adjustment.
 func (s *TranscodeSession) BuildSourceAlignedPlaybackManifest(segPrefix, rawQuery string) ([]byte, error) {
+	return s.BuildSourceAlignedPlaybackManifestContext(context.Background(), segPrefix, rawQuery)
+}
+
+// BuildSourceAlignedPlaybackManifestContext stops waiting for FFmpeg output when ctx
+// ends. The process remains available to other readers.
+func (s *TranscodeSession) BuildSourceAlignedPlaybackManifestContext(ctx context.Context, segPrefix, rawQuery string) ([]byte, error) {
 	rawQuery, err := manifestQuery(rawQuery)
 	if err != nil {
 		return nil, err
@@ -4696,7 +4708,7 @@ func (s *TranscodeSession) BuildSourceAlignedPlaybackManifest(segPrefix, rawQuer
 		// restarts. One from the start is on the source's timeline already;
 		// a resume's starts at its origin, so it gets the gap before it that
 		// a seeked FFmpeg playlist gets.
-		manifest, err := s.buildPlaybackManifest(segPrefix, rawQuery)
+		manifest, err := s.buildPlaybackManifest(ctx, segPrefix, rawQuery)
 		if err != nil || !s.copyPlan.resumes() {
 			return manifest, err
 		}
@@ -4711,7 +4723,7 @@ func (s *TranscodeSession) BuildSourceAlignedPlaybackManifest(segPrefix, rawQuer
 	if restarting {
 		return nil, ErrManifestNotReady
 	}
-	manifest, err := s.buildPlaybackManifest(segPrefix, rawQuery)
+	manifest, err := s.buildPlaybackManifest(ctx, segPrefix, rawQuery)
 	if err != nil {
 		return nil, err
 	}
