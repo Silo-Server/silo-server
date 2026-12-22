@@ -18,6 +18,7 @@ type mkvProbeFile struct {
 	opening                  byteSpan
 	elements                 map[uint64]byteSpan
 	tickSeconds              float64
+	oversizedTail            bool
 	tracks                   []mkvProbeTrack
 	scratch                  [matroska.MaxHeaderLen]byte
 }
@@ -62,6 +63,9 @@ func probeMatroskaResult(ctx context.Context, source io.ReaderAt, size int64, ta
 	}
 	wantFull := tailSeek == nil && f.canFullProbe()
 	verifiedEnd, ok := f.confirmTail(ctx, seek, wantFull)
+	if f.oversizedTail && seek > 0 {
+		return ContainerProbeResult{PacketSeek: seek}
+	}
 	if !ok {
 		return ContainerProbeResult{}
 	}
@@ -74,15 +78,15 @@ func probeMatroskaResult(ctx context.Context, source io.ReaderAt, size int64, ta
 			p.Start = min(p.Start, t.start)
 		}
 	}
-	result.Probe = f.fullProbe(&p)
+	result.Probe = f.fullProbe(ctx, &p)
 	return result
 }
 
 // canFullProbe checks track headers upfront so files that require FFprobe
-// (attachments, unsupported audio/video/subtitle codecs, encoded subtitle
-// headers) skip opening-cluster reads while still verifying the tail.
+// (large attachments, unsupported codecs and encoded subtitles) skip the
+// opening cluster while still verifying the tail.
 func (f *mkvProbeFile) canFullProbe() bool {
-	if f.elements[matroska.IDAttachments].size() != 0 {
+	if f.elements[matroska.IDAttachments].size() > maxProbeIndex {
 		return false
 	}
 	hasVideo := false
@@ -100,7 +104,7 @@ func (f *mkvProbeFile) canFullProbe() bool {
 				return false
 			}
 		case matroska.TrackTypeSubtitle:
-			if t.entry.CodecID != "S_TEXT/UTF8" || len(t.entry.CodecPrivate) != 0 || len(t.entry.Encodings) != 0 {
+			if mkvTextCodec(t.entry) == "" {
 				return false
 			}
 		default:
@@ -108,6 +112,30 @@ func (f *mkvProbeFile) canFullProbe() bool {
 		}
 	}
 	return hasVideo
+}
+
+// A compact seek reads through the interval even when the ordinary
+// packet list would have already hit its 4 MiB output limit. Estimate
+// packet volume from the track headers before offering that seek.
+func (f *mkvProbeFile) boundedPacketSeek(distance float64) bool {
+	if distance < 0 || distance > 30 {
+		return false
+	}
+	var rate float64
+	for _, t := range f.tracks {
+		// Allow for high frame rates when no duration is recorded.
+		// A TrueHD access unit covers 40 samples at 48 kHz.
+		hz := 120.0
+		if t.entry.DefaultDuration != 0 {
+			hz = float64(time.Second) / float64(t.entry.DefaultDuration)
+		}
+		if t.entry.CodecID == "A_TRUEHD" {
+			hz = max(hz, 1200)
+		}
+		rate += hz
+	}
+	// Leave space for variable packet sizes and the one second window.
+	return (distance+1)*rate <= 24000
 }
 
 func (f *mkvProbeFile) confirmTail(ctx context.Context, seek float64, readOpening bool) (float64, bool) {
@@ -132,6 +160,8 @@ func (f *mkvProbeFile) confirmTail(ctx context.Context, seek float64, readOpenin
 	// clusters. Count the whole indexed span, including block headers.
 	const maxMatroskaTailSpan = 6 << 20
 	if f.clusterEnd-first > maxMatroskaTailSpan {
+		distance := seek - float64(cues[0].time)*f.tickSeconds
+		f.oversizedTail = f.boundedPacketSeek(distance)
 		return 0, false
 	}
 	// Collect stream starts and the opening codec packets. When the seek
@@ -185,8 +215,8 @@ func (f *mkvProbeFile) confirmTail(ctx context.Context, seek float64, readOpenin
 	return verifiedEnd, true
 }
 
-func (f *mkvProbeFile) fullProbe(p *ContainerProbe) *ContainerProbe {
-	if math.IsInf(p.Start, 1) || !f.readTags(p) || !f.readChapters(p) || f.elements[matroska.IDAttachments].size() != 0 {
+func (f *mkvProbeFile) fullProbe(ctx context.Context, p *ContainerProbe) *ContainerProbe {
+	if math.IsInf(p.Start, 1) || !f.readTags(p) || !f.readChapters(p) {
 		return nil
 	}
 	for i, t := range f.tracks {
@@ -203,6 +233,9 @@ func (f *mkvProbeFile) fullProbe(p *ContainerProbe) *ContainerProbe {
 			Number: t.entry.Number, Type: t.entry.Type, CodecID: t.entry.CodecID, LanguageBCP47: t.entry.LanguageBCP47,
 		})
 	}
+	if !f.readFontAttachments(ctx, p) {
+		return nil
+	}
 	return p
 }
 
@@ -213,11 +246,30 @@ func readMKVProbeFile(r io.ReaderAt, size int64) (mkvProbeFile, bool) {
 		return f, false
 	}
 	data, err := matroska.ReadElementData(r, header.start, header.size(), maxEBMLHeaderSize)
+	// A recognizable DocType can still require a newer demuxer. Do
+	// not bypass FFprobe when the EBML header exceeds its read limits.
 	var docType string
-	if err != nil || !matroska.ChildrenComplete(data, func(id uint64, d []byte) {
+	if err != nil || !walkMKVValues(data, func(id uint64, d []byte) bool {
 		if id == matroska.IDDocType {
+			if docType != "" {
+				return false
+			}
 			docType = string(d)
+			return true
 		}
+		switch id {
+		case matroska.IDEBMLReadVersion:
+			return len(d) <= 8 && matroska.Uint(d) <= 1
+		case matroska.IDEBMLMaxIDLength:
+			return len(d) <= 8 && matroska.Uint(d) <= 4
+		case matroska.IDEBMLMaxSizeLength:
+			return len(d) <= 8 && matroska.Uint(d) <= 8
+		case matroska.IDDocTypeReadVersion:
+			return len(d) <= 8 && matroska.Uint(d) <= 3
+		case matroska.IDEBMLVersion, matroska.IDDocTypeVersion:
+			return len(d) <= 8
+		}
+		return true
 	}) || docType != "matroska" && docType != "webm" {
 		return f, false
 	}
@@ -481,31 +533,40 @@ func (f *mkvProbeFile) readTracks() bool {
 			switch id {
 			case 0xE0:
 				t.video = d
+				return e.Type == matroska.TrackTypeVideo
 			case 0xE1:
 				t.audio = d
+				return e.Type == matroska.TrackTypeAudio
 			case 0x41E4: // BlockAdditionMapping
-				if t.dolby != nil {
+				if e.Type != matroska.TrackTypeVideo || t.dolby != nil {
 					return false
 				}
 				t.dolby = d
+				return true
 			case 0x56BB: // SeekPreRoll
 				t.seekPreRoll = matroska.Uint(d)
 				return len(d) > 0 && len(d) <= 8
-			case 0x55EE: // MaxBlockAdditionID
+			case matroska.IDTrackNumber, matroska.IDTrackUID, matroska.IDTrackType,
+				matroska.IDDefaultDuration, matroska.IDCodecDelay, 0x55EE, // MaxBlockAdditionID
+				0x6DE7, 0x6DF8: // MinCache, MaxCache
 				return len(d) > 0 && len(d) <= 8
-			case 0x6D80: // ContentEncodings (already verified empty for non-subtitle tracks above)
-				return e.Type == matroska.TrackTypeSubtitle
-			case matroska.IDTrackNumber, matroska.IDTrackUID, matroska.IDTrackType, matroska.IDName,
-				matroska.IDCodecID, matroska.IDCodecPrivate, matroska.IDLanguage, matroska.IDLanguageBCP47,
-				matroska.IDDefaultDuration, matroska.IDFlagEnabled, matroska.IDFlagDefault,
-				matroska.IDFlagForced, matroska.IDFlagHearingImpaired, matroska.IDFlagLacing,
-				matroska.IDCodecDelay, matroska.IDTrackTimestampScale, matroska.IDVoid,
-				0x6DE7, 0x6DF8, // MinCache, MaxCache (informational playback cache hints)
-				0x55AC, 0x55AD, 0x55AE, 0x55AF: // Visual impaired, text descriptions, original, commentary.
+			case matroska.IDContentEncodings:
+				// A malformed child can leave the parsed encoding list empty.
+				return e.Type == matroska.TrackTypeSubtitle && len(e.Encodings) > 0
+			case matroska.IDFlagEnabled, matroska.IDFlagDefault, matroska.IDFlagForced,
+				matroska.IDFlagHearingImpaired, matroska.IDFlagLacing,
+				0x55AC, 0x55AD, 0x55AE, 0x55AF: // Visual impaired, descriptions, original, commentary
+				return len(d) > 0 && len(d) <= 8 && matroska.Uint(d) <= 1
+			case matroska.IDLanguage:
+				// FFmpeg restores its default for an empty element.
+				return len(d) > 0
+			case matroska.IDTrackTimestampScale:
+				return len(d) == 4 || len(d) == 8
+			case matroska.IDName, matroska.IDCodecID, matroska.IDCodecPrivate, matroska.IDLanguageBCP47, matroska.IDVoid:
+				return true
 			default:
 				return false
 			}
-			return true
 		}) {
 			return false
 		}

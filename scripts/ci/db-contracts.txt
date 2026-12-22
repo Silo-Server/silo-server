@@ -27,6 +27,7 @@
 ./internal/catalog TestCatalogQuerySortsSeriesByEpisodeDateViewedDB
 ./internal/catalog TestCatalogStreamsWatchedEpisodesByDateViewedDB
 ./internal/catalog TestCatalogVideoAddedCursorPagesDB
+./internal/catalog TestRecentTVSectionUniqueCardsDB
 ./internal/catalog TestListResolutionsOrdersHighestFirstDB
 ./internal/catalog TestLibraryCollectionDrawsFromItsRulesLibrariesDB
 ./internal/catalog TestLibraryCollectionReplaceItemsWritesOnlyTheDifferenceDB
@@ -112,6 +113,9 @@
 ./internal/scanner TestHDR10PlusBackfillWaitsADayAfterANoFrameReadDB
 ./internal/scanner TestAttachmentBitrateBackfillRecomputesFontHeavyFilesOnceDB
 ./internal/scanner TestAttachmentBitrateBackfillResumesAfterStorageStallDB
+./internal/scanner TestRescanKeepsProbeWhenOnlySidecarsChangeDB
+./internal/scanner TestScanFileRechecksSidecarWriteAfterConcurrentScanDB
+./internal/scanner TestSidecarRescanRepairsLegacyVideoTracksDB
 ./internal/scanner TestRescanKeepsSidecarsItCouldNotListDB
 ./internal/scanner TestScanStateCarriesProbeRejectionDB
 ./internal/scanner TestRescanKeepsProbeFactsOfARejectedUnchangedFileDB
@@ -483,6 +487,9 @@
 ./internal/auth TestExistingAppKeysDB
 ./internal/auth TestPersonKeyRecoveryAfterEnrollmentStopsDB
 ./internal/auth TestPendingKeyApproveDB
+./internal/auth TestPasskeyApprovalDB
+./internal/auth TestPasskeyApprovalRecheckDB
+./internal/auth TestPasskeyBindingDB
 ./internal/auth TestPendingKeyDenyDB
 ./internal/auth TestAdminAppKeyAuthorityDB
 ./internal/auth TestAdminRevokeDeviceKeyEndsItsSessionDB
@@ -2227,6 +2234,7 @@
 ./internal/nodecontrol TestRequireNodeWithTheCredentialRegistryDB
 ./internal/opslog TestInsertNodeBatchStampsTheNodeAndClearsABadAddressDB
 ./internal/opslog TestInsertNodeBatchClampsTimestampsDB
+./internal/opslog TestInsertNodeBatchReportsRejectedEntriesDB
 
 # A proxy's own receipt key is looked up in the real credential registry and
 # never answers with a transcode node's key.
@@ -2394,6 +2402,11 @@
 # move, and reports a renumber that failed. A reordered series whose provider
 # does not answer keeps its episodes.
 ./internal/metadata TestDefaultOrderSeriesMergesProvidersByNumberDB
+./internal/metadata TestDefaultOrderTranslationWithoutPluginIDDB
+./internal/metadata TestDefaultOrderArtworkPluginDoesNotNumberDB
+./internal/metadata TestDefaultOrderFallbackDoesNotFollowMergeDB
+./internal/metadata TestDefaultOrderFallbackNeedsItsProviderIDDB
+./internal/metadata TestDefaultOrderFallbackRequiresCompleteRefreshDB
 ./internal/metadata TestDefaultOrderRefreshUnlistsStaleSecondaryEpisodesDB
 ./internal/metadata TestDefaultOrderListingNeedsTheProvidersSeasonsDB
 ./internal/catalog TestCalendarAndUpcomingSkipUnlistedEpisodesDB

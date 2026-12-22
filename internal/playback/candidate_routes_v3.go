@@ -7,6 +7,23 @@ import (
 
 const mimeHLSV3 = "application/vnd.apple.mpegurl"
 
+// webNativeOnlyVideoV3 reports whether the web client's media element decodes
+// the source's video and its engine does not.
+func webNativeOnlyVideoV3(source SourceDescriptorV3, request StartRequestV3) bool {
+	if !webPlaybackV3(request) {
+		return false
+	}
+	claims := request.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3].ValidatedClaims
+	switch source.VideoCodec {
+	case transcodeCodecHEVC:
+		return containsFoldV3(claims, "native_only_hevc_v1")
+	case transcodeCodecH264:
+		return source.BitDepth == 10 && containsFoldV3(claims, "native_only_h264_high10_v1")
+	default:
+		return false
+	}
+}
+
 func (p *candidatePlannerV3) originalCandidate(c candidateV3) *PlannerResultV3 {
 	f, request := &p.video, p.input.Request
 	plan := cloneRemuxPlanCandidateV3(f.base)
@@ -47,10 +64,9 @@ func (p *candidatePlannerV3) originalCandidate(c candidateV3) *PlannerResultV3 {
 	if !deliverySupportsPlanV3(request, DeliveryClassOriginalHTTPV3, plan) {
 		return nil
 	}
-	// A High 10 media element cannot borrow the engine's MKV demuxer,
-	// audio decoders or track selector. Use the native playback probes.
-	if p.source.VideoCodec == transcodeCodecH264 && p.source.BitDepth == 10 && webPlaybackV3(request) &&
-		containsFoldV3(request.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3].ValidatedClaims, "native_only_h264_high10_v1") &&
+	// A media element that decodes the video alone cannot borrow the engine's
+	// MKV demuxer, audio decoders or track selector. Use the native playback probes.
+	if webNativeOnlyVideoV3(p.source, request) &&
 		(!audioSelectionUsesContainerDefaultV3(p.file, p.input.AudioTrackIndex) || !deliverySupportsPlanV3(request, DeliveryClassProgressiveV3, plan)) {
 		return nil
 	}
@@ -408,6 +424,11 @@ func (p *candidatePlannerV3) sizeTranscode(setup *transcodeSetupV3, registry *Tr
 			setup.hevc.BitrateKbps = min(setup.hevc.BitrateKbps, sourceKbps)
 		}
 		if hlsHEVCOutputSupportedV3(in.Request, setup.hevc, source) {
+			setup.hevc = fitSilo7WidthV3(source, setup.hevc, func(width int) bool {
+				wider := setup.hevc
+				wider.Width = width
+				return hlsHEVCOutputSupportedV3(in.Request, wider, source)
+			})
 			setup.useHEVC, chosen = true, setup.hevc
 		}
 	}

@@ -3,6 +3,7 @@ package jellycompat
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -190,6 +191,45 @@ func TestEnsureTranscodeSessionExplicitNVENCRetriesRejectedDecodeOnCPU(t *testin
 	persisted, ok := handler.playbackStore.Get("play-1")
 	if !ok || persisted.Recipe == nil || !persisted.Recipe.SoftwareVideoDecode {
 		t.Fatalf("persisted recipe = %#v, want the executed CPU decode", persisted.Recipe)
+	}
+}
+
+// An exited compositor at the deadline must skip the optional hardware
+// retry but still allow CPU decode with the hardware encoder.
+func TestAwaitCompatAutoTranscodeExpiredSubtitleRetry(t *testing.T) {
+	previous := compatManifestStartupTimeout
+	compatManifestStartupTimeout = 0
+	t.Cleanup(func() { compatManifestStartupTimeout = previous })
+	for _, mode := range []string{"auto", "nvenc"} {
+		t.Run(mode, func(t *testing.T) {
+			ffmpeg, _ := writeCompatFFmpegFailingWith(t, "overlay_cuda", "Error reinitializing filters!")
+			opts := playback.TranscodeOpts{
+				SessionID: "test", InputPath: "/media/movie.mkv", OutputDir: t.TempDir(), FFmpegPath: ffmpeg,
+				HWAccel: "nvenc", HWDevice: "1", SourceVideoCodec: "h264", SourceVideoProgressive: true, TargetCodecVideo: "h264",
+				TargetCodecAudio: "aac", SegmentDuration: 2, SubtitleBurnIn: true, SubtitleCodec: "hdmv_pgs_subtitle",
+			}
+			pipeline := playback.NewAutoTranscodePipeline(t.Context(), opts)
+			if mode == "auto" {
+				pipeline = playback.NewResolvedAutoTranscodePipelineForTest(opts)
+			}
+			first, err := playback.StartTranscode(t.Context(), pipeline.Current())
+			if err != nil {
+				t.Fatal(err)
+			}
+			h := &PlaybackHandler{tm: keyedTranscodeManager()}
+			h.tm.RegisterTranscodeSession(opts.SessionID, first)
+			defer h.tm.CloseTranscodeSession(opts.SessionID, "")
+			if _, err := first.WaitForGenerationManifest(time.Second); !errors.Is(err, playback.ErrGPUCompositeFailed) {
+				t.Fatalf("expected failed GPU composite, got %v", err)
+			}
+			live, _, err := h.awaitCompatAutoTranscode(t.Context(), opts.SessionID, PlaybackMediaSource{}, "", pipeline, first)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := live.Opts(); !got.SoftwareVideoDecode || got.HWAccel != "nvenc" {
+				t.Fatalf("got CPU decode %t with %s, want CPU decode with NVENC", got.SoftwareVideoDecode, got.HWAccel)
+			}
+		})
 	}
 }
 

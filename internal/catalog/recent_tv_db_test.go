@@ -13,6 +13,77 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+func TestRecentTVSectionUniqueCardsDB(t *testing.T) {
+	ctx := t.Context()
+	pool := newTestPool(t)
+	series := fmt.Sprintf("recent-tv-section-%d", time.Now().UnixNano())
+	var folder int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('series', $1, true) RETURNING id`, series).Scan(&folder); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, series)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, folder)
+	})
+
+	// Two season imports share a series card. The standalone episodes
+	// between and before the imports must keep their own positions.
+	base := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
+	first, middle, second := base.Add(24*time.Hour), base.Add(36*time.Hour), base.Add(48*time.Hour)
+	seedRecentTVShow(t, pool, folder, series, []time.Time{base, first, first, middle, second, second})
+	batchEquivExec(t, pool, `UPDATE episodes SET season_number = 2 WHERE series_id = $1 AND episode_number >= 5`, series)
+
+	resolver := NewCatalogResolver(NewBrowseRepository(pool), NewItemRepository(pool))
+	section := catalogPageSection{Scope: "home", Config: json.RawMessage(fmt.Sprintf(`{"filter_library_id":%d}`, folder))}
+	want := []struct {
+		id, kind, play string
+		at             time.Time
+	}{
+		{series, "series", series + "-e00005", second},
+		{series + "-e00004", "episode", series + "-e00004", middle},
+		{series + "-e00001", "episode", series + "-e00001", base},
+	}
+	check := func(req CatalogRequest, index int) *CatalogResult {
+		t.Helper()
+		req.Limit = 1
+		page, handled, err := resolver.resolveRecentTVSectionSource(ctx, req, AccessFilter{}, section)
+		if err != nil || !handled {
+			t.Fatalf("index %d: handled=%v err=%v", index, handled, err)
+		}
+		more := index+1 < len(want)
+		if page.HasMore != more || (page.Next != nil) != (req.CursorPaging && more) {
+			t.Errorf("index %d: hasMore=%v next=%v", index, page.HasMore, page.Next)
+		}
+		if !req.SkipTotal && page.Total != len(want) {
+			t.Errorf("index %d: total=%d, want %d", index, page.Total, len(want))
+		}
+		if index == len(want) {
+			if len(page.Items) != 0 {
+				t.Errorf("past end: got %d cards", len(page.Items))
+			}
+			return page
+		}
+		if len(page.Items) != 1 {
+			t.Fatalf("index %d: got %d cards, want one", index, len(page.Items))
+		}
+		got, w := page.Items[0], want[index]
+		if got.ContentID != w.id || got.Type != w.kind || got.PlayContentID != w.play || got.AddedAt == nil || !got.AddedAt.Equal(w.at) {
+			t.Errorf("index %d: got %s %s play=%s added=%v, want %+v", index, got.Type, got.ContentID, got.PlayContentID, got.AddedAt, w)
+		}
+		return page
+	}
+	for _, prefix := range []string{"", "R"} {
+		req := CatalogRequest{CursorPaging: true, NamePrefix: prefix}
+		for i := range want {
+			page := check(req, i)
+			req.After, req.SnapshotAt = page.Next, &page.SnapshotAt
+		}
+	}
+	check(CatalogRequest{CursorPaging: true, Seek: new(2)}, 2)
+	check(CatalogRequest{CursorPaging: true, Seek: new(3)}, 3)
+	check(CatalogRequest{Offset: 2, SkipTotal: true}, 2)
+}
+
 // The home row's newest TV cards cost one round trip per statement once the
 // connection has prepared them: the JIT guard rides in the cutoff's and the
 // window's batches, and the first window answers without the full query.
