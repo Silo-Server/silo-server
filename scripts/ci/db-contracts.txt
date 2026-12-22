@@ -27,8 +27,10 @@
 ./internal/catalog TestCatalogQuerySortsSeriesByEpisodeDateViewedDB
 ./internal/catalog TestCatalogStreamsWatchedEpisodesByDateViewedDB
 ./internal/catalog TestCatalogVideoAddedCursorPagesDB
+./internal/catalog TestRecentTVSectionUniqueCardsDB
 ./internal/catalog TestListResolutionsOrdersHighestFirstDB
 ./internal/catalog TestLibraryCollectionDrawsFromItsRulesLibrariesDB
+./internal/catalog TestLibraryCollectionSyncCountsDB
 ./internal/catalog TestLibraryCollectionReplaceItemsWritesOnlyTheDifferenceDB
 ./internal/catalog TestLibraryCollectionReplaceItemsRacesMemberDeleteDB
 ./internal/catalog TestLibraryCollectionNamesDB
@@ -2226,6 +2228,7 @@
 ./internal/nodecontrol TestRequireNodeWithTheCredentialRegistryDB
 ./internal/opslog TestInsertNodeBatchStampsTheNodeAndClearsABadAddressDB
 ./internal/opslog TestInsertNodeBatchClampsTimestampsDB
+./internal/opslog TestInsertNodeBatchReportsRejectedEntriesDB
 
 # A proxy's own receipt key is looked up in the real credential registry and
 # never answers with a transcode node's key.
@@ -2393,6 +2396,11 @@
 # move, and reports a renumber that failed. A reordered series whose provider
 # does not answer keeps its episodes.
 ./internal/metadata TestDefaultOrderSeriesMergesProvidersByNumberDB
+./internal/metadata TestDefaultOrderTranslationWithoutPluginIDDB
+./internal/metadata TestDefaultOrderArtworkPluginDoesNotNumberDB
+./internal/metadata TestDefaultOrderFallbackDoesNotFollowMergeDB
+./internal/metadata TestDefaultOrderFallbackNeedsItsProviderIDDB
+./internal/metadata TestDefaultOrderFallbackRequiresCompleteRefreshDB
 ./internal/metadata TestDefaultOrderRefreshUnlistsStaleSecondaryEpisodesDB
 ./internal/metadata TestDefaultOrderListingNeedsTheProvidersSeasonsDB
 ./internal/catalog TestCalendarAndUpcomingSkipUnlistedEpisodesDB

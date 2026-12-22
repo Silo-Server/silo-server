@@ -490,11 +490,15 @@ value the provider lacks from one it failed to send; a reset clears it. So a
 reset fails, and the target keeps its values and locks, when a provider in the
 chain fails to answer, including a search and a fallback-language lookup. A
 not-found answer, or an enrichment provider whose key is missing or rejected, doesn't fail
-it. A reset of an item pinned unmatched fails too, since no provider describes
+it, nor does a lookup in another metadata language that only refreshes a season's or
+episode's localization row after the reset. A reset of an item pinned unmatched fails too, since no provider describes
 it, and a reset whose write merges the item onto another existing item leaves
 that item's edits and locks alone. A reset through a library whose metadata language
 isn't the item's own writes that language's text to the localization rows, as
-any refresh does, and keeps the base row's title, overview and tagline. When
+any refresh does, and keeps the base row's title, overview and tagline. A season
+or episode is rewritten instead when its base text is in that language, or is
+only a numbered title and either no library uses the series' own language or
+the library's language is `metadata.fallback_language`. When
 the refresh adopts that language as the item's own, because every library
 holding the item uses it, the base row is rewritten in it instead. Clients
 that can't read the capability document, such as delegated curators, can send
@@ -550,8 +554,9 @@ episode stores the same text fields and IDs, plus `sort_title`,
 metadata provider writes a season's or episode's original title or tagline, an
 episode's sort title, or a season's IDs, so a refresh keeps them without a lock.
 A refresh does write an episode's IDs. Reset to Provider empties them, except
-that a reset in another language than the series' own keeps the sort title,
-original title and tagline, as it keeps the title and overview.
+that a reset in a language that is neither the series' own nor the one the
+row's text is in keeps the sort title, original title and tagline, as it keeps
+the title and overview.
 
 `locked_fields` holds the `MetadataField` numbers a refresh, library scan or
 seed import must keep. Artwork locks one image at a time: `14` the poster,
