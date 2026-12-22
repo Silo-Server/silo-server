@@ -128,6 +128,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/pluginhost"
 	"github.com/Silo-Server/silo-server/internal/plugins"
 	"github.com/Silo-Server/silo-server/internal/policy"
+	"github.com/Silo-Server/silo-server/internal/procmem"
 	"github.com/Silo-Server/silo-server/internal/ratelimit"
 	"github.com/Silo-Server/silo-server/internal/ratingsources"
 	"github.com/Silo-Server/silo-server/internal/recommendations"
@@ -958,7 +959,15 @@ func main() {
 
 	// A transcode node branches before the bootstrap: it has no DATABASE_URL
 	// or SECRET_KEY to load and takes everything else from the core.
-	if !*migrateOnly && !*migrateStatus && *migrateDownTo < 0 && transcodeNodeMode(*envFile) {
+	serving := !*migrateOnly && !*migrateStatus && *migrateDownTo < 0
+	transcodeNode := transcodeNodeMode(*envFile) && serving
+	// After transcodeNodeMode, which loads .env: it can set GOGC and
+	// GOMEMLIMIT, for a migration too.
+	procmem.Configure()
+	if serving {
+		go procmem.ReleaseWhenQuiet(ctx)
+	}
+	if transcodeNode {
 		runTranscodeNode()
 		return
 	}
@@ -967,10 +976,12 @@ func main() {
 	}
 	// A proxy branches before the bootstrap too: it works from its node key
 	// and the core URL alone, and never opens a database or Redis.
-	if !*migrateOnly && !*migrateStatus && *migrateDownTo < 0 && proxyNodeMode() {
+	if serving && proxyNodeMode() {
 		runProxyNode()
 		return
 	}
+
+	startupDone := procmem.BeginStartup()
 
 	// Step 1: Bootstrap from .env
 	bc, err := config.LoadBootstrap(*envFile)
@@ -980,7 +991,7 @@ func main() {
 	// Disposable UI environments keep the precomputed catalog and run
 	// maintenance explicitly. Never persist this switch in the database.
 	quietSandbox := os.Getenv("SILO_SANDBOX_QUIET") == "1"
-	stopDebugListener, err := startBootstrapDebugListener(!*migrateOnly && !*migrateStatus && *migrateDownTo < 0)
+	stopDebugListener, err := startBootstrapDebugListener(serving)
 	if err != nil {
 		log.Fatalf("local profiling configuration: %v", err)
 	}
@@ -4765,6 +4776,7 @@ func main() {
 		errCh <- fmt.Errorf("HTTP server listen: %w", apiListenErr)
 	} else {
 		go func() {
+			startupDone()
 			slog.Info("HTTP server listening", "addr", cfg.Server.Listen)
 			if serveErr := srv.Serve(lantls.NewListener(apiListener, lanTLS.Config(), 0)); serveErr != nil && serveErr != http.ErrServerClosed {
 				errCh <- fmt.Errorf("HTTP server error: %w", serveErr)
