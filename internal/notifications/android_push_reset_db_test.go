@@ -150,6 +150,18 @@ func TestAndroidPushResetRetirementFencesALateRegistrationDB(t *testing.T) {
 		t.Fatalf("late registration revived %d rows", n)
 	}
 	f.requireForeignRefused("on a fenced installation")
+	// Signing out, the app sends its session removal at the retirement's
+	// generation when the retirement's answer is slow. The reset left no profile
+	// to match, and a refusal there would stop the app registering again.
+	removal := AndroidPushCommand{UserID: f.owner.UserID, ProfileID: f.owner.ProfileID, DeviceID: f.owner.DeviceID, InstallationKey: fenced.InstallationKey, Generation: 3, Remove: true}
+	if got, e := f.repo.ApplyAndroidPush(f.t.Context(), removal, f.cipher); e != nil || !got.Removed {
+		t.Fatalf("owner removal at the retirement's generation=%+v err=%v", got, e)
+	}
+	foreignRemoval := removal
+	foreignRemoval.UserID = f.foreign.UserID
+	if _, err := f.repo.ApplyAndroidPush(f.t.Context(), foreignRemoval, f.cipher); !errors.Is(err, ErrPushGenerationConflict) {
+		t.Fatalf("another account's removal with the reset's key=%v", err)
+	}
 	fenced.Generation = 4
 	if resumed, e := f.repo.ApplyAndroidPush(f.t.Context(), fenced, f.cipher); e != nil || resumed.Removed {
 		t.Fatalf("registration newer than the retirement=%+v err=%v", resumed, e)

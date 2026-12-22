@@ -588,11 +588,10 @@ installation's stored account/profile:
   already sent cannot be recalled.
 - The stored generation returns the same `200` and writes nothing when the
   stored intent is a removal or retirement, so a replay after a lost response is
-  safe. The owner's `unregisterPushDevice` at that generation also replays,
-  except after a retirement that fenced a
-  [reset](#android-reset-after-a-lost-installation-key) installation: the reset
-  cleared the profile, so that removal returns `409`. Delivery is already
-  removed.
+  safe. `unregisterPushDevice` at that generation also replays for the stored
+  account and profile; another profile gets `409`. A retirement that fenced a
+  [reset](#android-reset-after-a-lost-installation-key) installation has no
+  stored profile, so there any profile of the owning account may send it.
 - A lower generation, or the stored generation when it belongs to a
   registration, returns `409`. A late retirement therefore never removes a
   newer registration.
@@ -645,12 +644,20 @@ still refused. It answers `200`:
 Then register again with the same key the reset carried. A cleared installation
 accepts any positive generation, so the app can restart its counter at 1. When
 the answer was `false` because the installation is already bound to the key, use
-the next unused generation instead.
-A retirement sent with that key before the owner registers again stores its
-generation as a fence, so an older registration still in flight is refused with
-`409`; a retirement with any other key writes nothing. The same upgrade rule as
-the Apple reset applies: every API writer sharing the database must run a
-release with this reset before apps use it.
+the next unused generation instead. A retirement sent with that key before the
+owner registers again stores its generation as a fence: a registration still in
+flight at or below it is refused with `409`, and the next registration needs a
+higher generation. A retirement with any other key writes nothing.
+
+A provider request already sent cannot be recalled. A registration from the same
+account that reaches the server after the reset binds the installation whichever
+key it carries, unless a retirement reached it first. The app should send the
+reset and the registration after it on the same serialized path as its other
+registrations for that device. A registration with an older key that is still in
+flight can otherwise bind first, and the next registration with the new key gets
+`push_installation_key_mismatch` again; the app recovers by resetting again. The
+same upgrade rule as the Apple reset applies: every API writer sharing the
+database must run a release with this reset before apps use it.
 
 ## Web push
 

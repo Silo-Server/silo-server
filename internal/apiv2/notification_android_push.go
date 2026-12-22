@@ -65,7 +65,7 @@ type AndroidPushResetInput struct {
 	DeviceID        string `path:"device_id" minLength:"1" maxLength:"128"`
 }
 type AndroidPushResetReceipt struct {
-	Reset bool `json:"reset" doc:"True when the server cleared the installation's binding and its Android push registrations. False when there was nothing to clear: no ordered record for this device_id, or one already bound to the sent key, whose generation order still applies. After a cleared or absent record, the next registration with that key binds at any positive generation, unless a retirement reached the cleared record first and fenced older generations."`
+	Reset bool `json:"reset" doc:"True when the server cleared the installation's binding and its Android push registrations, or replaced the key of an earlier reset that no registration has followed. False when there was nothing to clear: no ordered record for this device_id, or one already bound to, or reset with, the sent key, whose generation order still applies. After a cleared or absent record, the next registration with that key binds at any positive generation, unless a retirement reached the cleared record first and fenced older generations."`
 }
 type AndroidPushResetOutput struct{ Body AndroidPushResetReceipt }
 type AndroidPushRegistrationCapability struct {
@@ -84,9 +84,9 @@ type AndroidPushRegistrationCapabilityOutput struct {
 
 // nativePushOtherAppRule describes the native push writes for a session
 // another app opened. A registration that has no ordered record yet (a legacy
-// Android one, or an Apple installation after a reset) is bound only to the
-// account and device id, and an Apple reset needs no installation key, so such
-// a session could remove or take over the person's other devices'
+// Android one, or an installation after a reset) is bound only to the account
+// and device id, and a reset needs no proof of the stored installation key, so
+// such a session could remove or take over the person's other devices'
 // registrations. Its own app can receive nothing through them: the Apple topic
 // and the Android relay are the first-party apps'.
 const nativePushOtherAppRule = "A login session opened by another app the person allowed (its app key was enrolled through a grant) " +

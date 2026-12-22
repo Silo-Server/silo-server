@@ -133,13 +133,16 @@ func (r *PushDeviceRepository) ApplyAndroidPush(ctx context.Context, cmd Android
 			}
 			return AndroidPushReceipt{}, ErrPushInstallationProof
 		}
-		if cmd.Generation < generation || (cmd.Generation == generation && intent != storedIntent) {
+		// A retirement that fenced a reset stored no profile, because the reset
+		// cleared it, so a removal from any of the owner's profiles matches it.
+		fencedReset := cmd.Remove && result.Removed && profile == "" && user == cmd.UserID
+		if cmd.Generation < generation || (cmd.Generation == generation && intent != storedIntent && !fencedReset) {
 			return AndroidPushReceipt{}, ErrPushGenerationConflict
 		}
 		if cmd.Generation == generation {
 			return result, tx.Commit(ctx)
 		}
-		if cmd.Remove && (user != cmd.UserID || profile != cmd.ProfileID) {
+		if cmd.Remove && !fencedReset && (user != cmd.UserID || profile != cmd.ProfileID) {
 			return AndroidPushReceipt{}, ErrPushGenerationConflict
 		}
 	} else if user != 0 && user != cmd.UserID {
@@ -341,8 +344,8 @@ type AndroidPushReset struct {
 // session-less retirement must match to store a fence, so a later reset with
 // another key replaces that hash even before the owner registers. It reports
 // false, writing nothing, for an installation with no ordered record or one
-// already bound to, or reset with, the caller's key. An installation another account owns returns
-// ErrPushInstallationProof.
+// already bound to, or reset with, the caller's key. An installation another
+// account owns returns ErrPushInstallationProof.
 func (r *PushDeviceRepository) ResetAndroidPushInstallation(ctx context.Context, cmd AndroidPushReset) (bool, error) {
 	if r == nil || r.pool == nil {
 		return false, ErrPushDeviceUnavailable
