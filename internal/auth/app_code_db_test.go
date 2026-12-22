@@ -988,44 +988,44 @@ func TestPreviewAppCodeProviderOutageDB(t *testing.T) {
 	}
 }
 
-// A redeemed session code stays for an hour after its redeem, past its
-// expiry, so a code used near the end of its ten minutes keeps its status
-// and undo; an unredeemed expired code, and a redeemed one older than the
-// hour, go.
+// A used setup code stays for an hour after its sign-in, past its ten
+// minutes, so a code used near their end keeps its status and undo; an
+// unused expired code, and a used one older than the hour, go. The sign-in
+// moves the code's expiry to the end of that hour, so the cleanup deletes by
+// expiry alone, as an older server's does.
 func TestAppCodeStatusRetentionDB(t *testing.T) {
-	env := newKeyEnv(t, "appcoderetain")
+	env := newSetupCodeEnv(t, "appcoderetain")
 	ctx := t.Context()
-	user := env.localAccount(t, "appcoderetain-user", models.RoleUser)
-	row := func(redeemed string) []byte {
-		_, hash, err := newAppCode()
-		if err != nil {
+	issuing := env.loginSession(t, env.user, models.SessionOpenedProvider, &env.identityID)
+	used := func(ago time.Duration) IssuedAppCode {
+		t.Helper()
+		issued := env.issueSetupCode(t, issuing)
+		if _, err := env.signInWithCode(t, issued.Code); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := env.pool.Exec(ctx, `INSERT INTO auth_app_codes (code_hash, kind, user_id, expires_at, redeemed_at)
-			VALUES ($1, $2, $3, NOW() - INTERVAL '1 minute', NOW() - $4::interval)`, hash, appCodeKindSession, user.ID, redeemed); err != nil {
-			t.Fatal(err)
-		}
-		return hash
+		// As if the sign-in happened ago.
+		env.exec(t, `UPDATE auth_app_codes SET redeemed_at = redeemed_at - make_interval(secs => $2),
+			expires_at = expires_at - make_interval(secs => $2) WHERE handle = $1`, issued.Handle, ago.Seconds())
+		return issued
 	}
-	recent, old := row("2 minutes"), row("2 hours")
-	_, unredeemed, err := newAppCode()
-	if err != nil {
-		t.Fatal(err)
-	}
-	env.exec(t, `INSERT INTO auth_app_codes (code_hash, kind, user_id, expires_at) VALUES ($1, $2, $3, NOW() - INTERVAL '1 minute')`,
-		unredeemed, appCodeKindSession, user.ID)
+	recent, old := used(15*time.Minute), used(2*time.Hour)
+	unused := env.issueSetupCode(t, issuing)
+	env.exec(t, `UPDATE auth_app_codes SET expires_at = NOW() - INTERVAL '1 minute' WHERE handle = $1`, unused.Handle)
 	if _, err := NewKeyChallenges(env.pool).DeleteExpiredChallenges(ctx); err != nil {
 		t.Fatal(err)
 	}
-	left := func(hash []byte) bool {
+	left := func(code IssuedAppCode) bool {
 		var ok bool
-		if err := env.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM auth_app_codes WHERE code_hash = $1)`, hash).Scan(&ok); err != nil {
+		if err := env.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM auth_app_codes WHERE handle = $1)`, code.Handle).Scan(&ok); err != nil {
 			t.Fatal(err)
 		}
 		return ok
 	}
-	if !left(recent) || left(old) || left(unredeemed) {
-		t.Fatalf("kept: recently redeemed %v (want true), redeemed two hours ago %v, unredeemed %v (want false)",
-			left(recent), left(old), left(unredeemed))
+	if !left(recent) || left(old) || left(unused) {
+		t.Fatalf("kept: used 15 minutes ago %v (want true), used two hours ago %v, unused %v (want false)",
+			left(recent), left(old), left(unused))
+	}
+	if status, err := env.signIn.ReadSessionAppCode(ctx, issuing, recent.Handle); err != nil || status.State != AppCodeStateUsed {
+		t.Errorf("status of the code used 15 minutes ago = %+v, %v; want used", status, err)
 	}
 }

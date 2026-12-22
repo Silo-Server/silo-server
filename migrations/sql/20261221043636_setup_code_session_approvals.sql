@@ -15,13 +15,16 @@
 --
 -- Online while other replicas serve sign-ins (DEVELOPMENT.md, "Keep
 -- migrations online"): the columns are nullable, so adding them rewrites no
--- row, and the index on auth_sessions is built concurrently. Every statement
--- is safe to run again.
+-- row, and the indexes are built concurrently, each after dropping any copy
+-- an interrupted run left (an interrupted concurrent build leaves an invalid
+-- index that IF NOT EXISTS would keep). Every statement is safe to run again.
 ALTER TABLE public.device_login_requests ADD COLUMN IF NOT EXISTS approved_by_session_id text;
 ALTER TABLE public.auth_sessions ADD COLUMN IF NOT EXISTS approved_by_session_id text;
-CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_auth_sessions_approved_by_session_id
+DROP INDEX CONCURRENTLY IF EXISTS public.idx_auth_sessions_approved_by_session_id;
+CREATE INDEX CONCURRENTLY idx_auth_sessions_approved_by_session_id
     ON public.auth_sessions (approved_by_session_id) WHERE approved_by_session_id IS NOT NULL;
-CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_device_login_requests_approved_by_session_id
+DROP INDEX CONCURRENTLY IF EXISTS public.idx_device_login_requests_approved_by_session_id;
+CREATE INDEX CONCURRENTLY idx_device_login_requests_approved_by_session_id
     ON public.device_login_requests (approved_by_session_id) WHERE approved_by_session_id IS NOT NULL;
 
 -- +goose Down

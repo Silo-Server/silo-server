@@ -107,7 +107,7 @@ func (a *AppKeySignIn) SignInWithSetupCode(ctx context.Context, in SetupCodeSign
 	if err != nil {
 		return nil, err
 	}
-	if row.kind != appCodeKindSession || row.purpose != AppCodePurposeSetup || row.userID == nil {
+	if row.kind != appCodeKindSetup || row.userID == nil {
 		return nil, ErrAppCodeInvalid
 	}
 	binding := KeyBinding{IdentityID: row.identityID, ProviderBound: row.providerBound}
@@ -182,10 +182,9 @@ func (a *AppKeySignIn) SignInWithSetupCode(ctx context.Context, in SetupCodeSign
 		}
 		pair.User = user
 		audit, err = recordKeyAdded(ctx, tx, auditmutation.ActionAppCodeRedeemed, user.ID, http.StatusOK, keyAdded{
-			auditFieldAppCodeKind:    appCodeKindSession,
-			auditFieldAppCodePurpose: AppCodePurposeSetup,
-			auditFieldAppCodeRedeem:  setupCodeRedeemSession,
-			auditFieldLoginSession:   session.ID,
+			auditFieldAppCodeKind:   appCodeKindSetup,
+			auditFieldAppCodeRedeem: setupCodeRedeemSession,
+			auditFieldLoginSession:  session.ID,
 		})
 		return err
 	})

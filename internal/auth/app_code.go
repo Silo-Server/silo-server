@@ -34,13 +34,24 @@ const (
 	appCodeKindJoin       = "join"
 	appCodeKindSession    = "session"
 	appCodeKindSignInLink = "sign_in_link"
+	// appCodeKindSetup is a setup code: issued from a login session like a
+	// session code, but only ever traded for the limited session
+	// (SignInWithSetupCode). Its own kind, rather than a session code with a
+	// mark, so a server that predates setup codes refuses it at redeem: that
+	// redeem switches on the kind and refuses one it doesn't know, unspent.
+	appCodeKindSetup = "setup"
 )
 
-// AppCodePurposeSetup is a session code issued for the Set up a phone or
-// tablet panel (auth_app_codes.purpose). It may travel in a setup link that
-// a verified Silo app receives, so it is never issued with LinkAllowed for
-// an administrator's account and is refused at redeem when the account has
-// become an administrator's since, as a sign-in link's code is.
+// panelCodeKinds are the codes the issuing session's panel follows by handle
+// (status and "Not you? Remove it"): Open in Silo and setup codes.
+var panelCodeKinds = []string{appCodeKindSession, appCodeKindSetup}
+
+// AppCodePurposeSetup asks IssueSessionAppCode for a setup code
+// (appCodeKindSetup), for the Set up a phone or tablet panel. It may travel
+// in a setup link that a verified Silo app receives, so it is never issued
+// with LinkAllowed for an administrator's account and is refused at redeem
+// when the account has become an administrator's since, as a sign-in link's
+// code is.
 const AppCodePurposeSetup = "setup"
 
 // The states ReadSessionAppCode reports.
@@ -351,10 +362,14 @@ func (a *AppKeySignIn) IssueSessionAppCode(ctx context.Context, claims *Claims, 
 			return err
 		}
 		handle := uuid.NewString()
-		if err := tx.QueryRow(ctx, `INSERT INTO auth_app_codes (code_hash, kind, user_id, session_id, identity_id, provider_bound, expires_at, handle, purpose)
-			VALUES ($1, $2, $3, $4, $5, $6, clock_timestamp() + make_interval(secs => $7), $8, NULLIF($9, '')) RETURNING expires_at`,
-			hash, appCodeKindSession, user.ID, claims.SessionID, binding.IdentityID, binding.ProviderBound,
-			AppCodeLifetime.Seconds(), handle, purpose).Scan(&out.ExpiresAt); err != nil {
+		kind := appCodeKindSession
+		if purpose == AppCodePurposeSetup {
+			kind = appCodeKindSetup
+		}
+		if err := tx.QueryRow(ctx, `INSERT INTO auth_app_codes (code_hash, kind, user_id, session_id, identity_id, provider_bound, expires_at, handle)
+			VALUES ($1, $2, $3, $4, $5, $6, clock_timestamp() + make_interval(secs => $7), $8) RETURNING expires_at`,
+			hash, kind, user.ID, claims.SessionID, binding.IdentityID, binding.ProviderBound,
+			AppCodeLifetime.Seconds(), handle).Scan(&out.ExpiresAt); err != nil {
 			return fmt.Errorf("storing app code: %w", err)
 		}
 		out.Code, out.Handle = code, handle
@@ -369,10 +384,7 @@ func (a *AppKeySignIn) IssueSessionAppCode(ctx context.Context, claims *Claims, 
 			return ErrSessionRevoked
 		}
 		// The code's kind and expiry only: never the code or its hash.
-		fields := keyAdded{auditFieldAppCodeKind: appCodeKindSession, auditFieldExpiresAt: auditInstant(out.ExpiresAt)}
-		if purpose != "" {
-			fields[auditFieldAppCodePurpose] = purpose
-		}
+		fields := keyAdded{auditFieldAppCodeKind: kind, auditFieldExpiresAt: auditInstant(out.ExpiresAt)}
 		audit, err = recordKeyAdded(ctx, tx, auditmutation.ActionAppCodeIssued, user.ID, http.StatusOK, fields)
 		return err
 	})
@@ -427,18 +439,16 @@ type appCodeRow struct {
 	// the account that made it.
 	signInLinkID        *int64
 	signInLinkCreatedBy *int
-	// purpose: AppCodePurposeSetup or "".
-	purpose string
 }
 
 func readAppCode(ctx context.Context, db rowQuerier, hash []byte) (appCodeRow, error) {
 	var row appCodeRow
-	var username, email, sessionID, purpose *string
+	var username, email, sessionID *string
 	err := db.QueryRow(ctx, `SELECT kind, user_id, invitation_id, reserved_username, reserved_email, session_id, identity_id, provider_bound,
-			sign_in_link_id, sign_in_link_created_by, purpose
+			sign_in_link_id, sign_in_link_created_by
 		FROM auth_app_codes WHERE code_hash = $1 AND redeemed_at IS NULL AND expires_at > clock_timestamp()`, hash).Scan(
 		&row.kind, &row.userID, &row.invitationID, &username, &email, &sessionID, &row.identityID, &row.providerBound,
-		&row.signInLinkID, &row.signInLinkCreatedBy, &purpose)
+		&row.signInLinkID, &row.signInLinkCreatedBy)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return appCodeRow{}, ErrAppCodeInvalid
 	}
@@ -446,15 +456,20 @@ func readAppCode(ctx context.Context, db rowQuerier, hash []byte) (appCodeRow, e
 		return appCodeRow{}, fmt.Errorf("reading app code: %w", err)
 	}
 	row.username, row.email, row.sessionID = derefString(username), derefString(email), derefString(sessionID)
-	row.purpose = derefString(purpose)
 	return row, nil
 }
 
 // spendAppCode marks the code redeemed. Of two redemptions of one code, on
-// any API processes, the second finds no unspent row.
+// any API processes, the second finds no unspent row. A session or setup
+// code's row then expires when its status and undo end
+// (AppCodeStatusRetention after the redeem), so every cleanup, also an older
+// server's that deletes by expiry alone, keeps it until then. Nothing reads
+// a redeemed row as redeemable: every redeem and preview wants redeemed_at
+// null.
 func spendAppCode(ctx context.Context, tx pgx.Tx, hash []byte) error {
-	tag, err := tx.Exec(ctx, `UPDATE auth_app_codes SET redeemed_at = clock_timestamp()
-		WHERE code_hash = $1 AND redeemed_at IS NULL AND expires_at > clock_timestamp()`, hash)
+	tag, err := tx.Exec(ctx, `UPDATE auth_app_codes SET redeemed_at = clock_timestamp(),
+			expires_at = CASE WHEN kind = ANY($2) THEN clock_timestamp() + make_interval(secs => $3) ELSE expires_at END
+		WHERE code_hash = $1 AND redeemed_at IS NULL AND expires_at > clock_timestamp()`, hash, panelCodeKinds, AppCodeStatusRetention.Seconds())
 	if err != nil {
 		return fmt.Errorf("spending app code: %w", err)
 	}
@@ -504,7 +519,7 @@ func (a *AppKeySignIn) RedeemAppCode(ctx context.Context, req KeyRedeemRequest) 
 	switch {
 	case code.kind == appCodeKindJoin && code.invitationID != nil:
 		audit, err = a.redeemJoin(ctx, req, payload, hash, code, out)
-	case code.kind == appCodeKindSession && code.purpose == AppCodePurposeSetup:
+	case code.kind == appCodeKindSetup:
 		// A setup code only ever opens the limited session
 		// (SignInWithSetupCode), also in an app with Silo Sync: it may have
 		// traveled in a link, and "Not you? Remove it" must be able to take
@@ -705,8 +720,8 @@ func (a *AppKeySignIn) ReadSessionAppCode(ctx context.Context, claims *Claims, h
 		LEFT JOIN auth_device_keys d ON d.id = c.redeemed_device_key_id AND d.user_id = c.user_id
 		LEFT JOIN auth_sessions s ON s.id = c.redeemed_session_id AND s.user_id = c.user_id
 			AND s.revoked_at IS NULL AND s.expires_at > clock_timestamp()
-		WHERE c.handle = $1 AND c.kind = $2 AND c.user_id = $3 AND c.session_id = $4`,
-		id, appCodeKindSession, claims.UserID, claims.SessionID).Scan(
+		WHERE c.handle = $1 AND c.kind = ANY($2) AND c.user_id = $3 AND c.session_id = $4`,
+		id, panelCodeKinds, claims.UserID, claims.SessionID).Scan(
 		&out.ExpiresAt, &out.UsedAt, &expired, &deviceID, &deviceName, &devicePlatform, &sessionID, &sessionName, &sessionPlatform)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return AppCodeStatus{}, ErrAppCodeInvalid
@@ -768,8 +783,8 @@ func (a *AppKeySignIn) UndoSetupAppCode(ctx context.Context, claims *Claims, han
 		err := tx.QueryRow(ctx, `SELECT redeemed_device_key_id::text, redeemed_person_key_id::text, redeemed_person_key_created, undone_at,
 				redeemed_session_id
 			FROM auth_app_codes
-			WHERE handle = $1 AND kind = $2 AND user_id = $3 AND session_id = $4 AND redeemed_at IS NOT NULL FOR UPDATE`,
-			id, appCodeKindSession, claims.UserID, claims.SessionID).Scan(&deviceID, &personID, &created, &undoneAt, &sessionID)
+			WHERE handle = $1 AND kind = ANY($2) AND user_id = $3 AND session_id = $4 AND redeemed_at IS NOT NULL FOR UPDATE`,
+			id, panelCodeKinds, claims.UserID, claims.SessionID).Scan(&deviceID, &personID, &created, &undoneAt, &sessionID)
 		if errors.Is(err, pgx.ErrNoRows) || (err == nil && deviceID == nil && sessionID == nil) {
 			return ErrAppCodeInvalid
 		}

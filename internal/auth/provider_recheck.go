@@ -1230,6 +1230,10 @@ type sessionProviderChain struct {
 	// collects record it (approved_by_session_id), so "Not you? Remove it"
 	// on a setup code's session can end what that session let in.
 	sessionID string
+	// setupLimited is set by approvingProviderChain: a setup code opened the
+	// approving session or let it in, so its approval is a setup approval
+	// (device_login_setup.go).
+	setupLimited bool
 }
 
 // sessionProviderChainOf returns the provider chain of the session

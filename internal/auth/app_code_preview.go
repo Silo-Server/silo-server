@@ -37,23 +37,23 @@ func (a *AppKeySignIn) PreviewAppCode(ctx context.Context, code string, previewF
 	}
 	var out AppCodePreview
 	var kind, role string
-	var purpose, sessionID *string
+	var sessionID *string
 	var identityID *int64
 	var providerBound, enabled, passwordChange bool
 	var userID int
-	err := a.pool.QueryRow(ctx, `SELECT c.kind, c.purpose, c.expires_at, c.session_id, c.identity_id, c.provider_bound,
+	err := a.pool.QueryRow(ctx, `SELECT c.kind, c.expires_at, c.session_id, c.identity_id, c.provider_bound,
 			u.id, u.username, u.role, u.enabled, u.password_change_required
 		FROM auth_app_codes c JOIN users u ON u.id = c.user_id
 		WHERE c.code_hash = $1 AND c.redeemed_at IS NULL AND c.expires_at > clock_timestamp()
-			AND c.kind IN ($2, $3)`, hash, appCodeKindSession, appCodeKindSignInLink).Scan(
-		&kind, &purpose, &out.ExpiresAt, &sessionID, &identityID, &providerBound, &userID, &out.AccountName, &role, &enabled, &passwordChange)
+			AND c.kind IN ($2, $3, $4)`, hash, appCodeKindSession, appCodeKindSetup, appCodeKindSignInLink).Scan(
+		&kind, &out.ExpiresAt, &sessionID, &identityID, &providerBound, &userID, &out.AccountName, &role, &enabled, &passwordChange)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return AppCodePreview{}, ErrAppCodeInvalid
 	}
 	if err != nil {
 		return AppCodePreview{}, fmt.Errorf("previewing app code: %w", err)
 	}
-	setup := kind == appCodeKindSession && derefString(purpose) == AppCodePurposeSetup
+	setup := kind == appCodeKindSetup
 	linked := kind == appCodeKindSignInLink || setup
 	// The session redeem takes only a setup code, and the app-key redeem
 	// never one. The session redeem refuses an account that must change a
@@ -69,7 +69,7 @@ func (a *AppKeySignIn) PreviewAppCode(ctx context.Context, code string, previewF
 	// it. A sign-in link's code is unbound, so that is the local password
 	// policy.
 	binding := KeyBinding{}
-	if kind == appCodeKindSession {
+	if kind != appCodeKindSignInLink {
 		binding = KeyBinding{IdentityID: identityID, ProviderBound: providerBound}
 		issuing, err := sessionProviderChainOf(ctx, a.pool, derefString(sessionID), userID)
 		if errors.Is(err, ErrSessionRevoked) || (err == nil && !issuing.binding().same(binding)) {

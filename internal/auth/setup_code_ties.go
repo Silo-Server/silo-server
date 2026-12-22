@@ -28,14 +28,11 @@ const tiedSessionsSQL = `WITH RECURSIVE tied AS (
 		WHERE s.user_id = $2 AND (s.purpose = '` + models.SessionPurposeRemotePlayback + `' OR s.created_at > NOW() - make_interval(secs => $3))
 	) SELECT id FROM tied`
 
-// fromSetupCodeSQL reports whether session $1 was opened by a setup code or
-// let in, directly or through others, by a session one opened.
-const fromSetupCodeSQL = `SELECT s.opened_via IS NOT DISTINCT FROM 'setup_code' OR (s.approved_by_session_id IS NOT NULL AND EXISTS (
-		WITH RECURSIVE up AS (
-			SELECT a.id, a.approved_by_session_id, a.opened_via FROM auth_sessions a WHERE a.id = s.approved_by_session_id
-			UNION
-			SELECT p.id, p.approved_by_session_id, p.opened_via FROM auth_sessions p JOIN up ON p.id = up.approved_by_session_id
-		) SELECT 1 FROM up WHERE up.opened_via = 'setup_code'))
+// fromSetupCodeSQL reports whether session $1 of account $2 was opened by a
+// setup code or let in, directly or through others, by a session one opened
+// (setup_code_limited, recorded when the device collected its approval, so
+// it holds after the approving session's row is gone).
+const fromSetupCodeSQL = `SELECT s.opened_via IS NOT DISTINCT FROM 'setup_code' OR s.setup_code_limited
 	FROM auth_sessions s WHERE s.id = $1 AND s.user_id = $2`
 
 // endTiedSessionsTx ends session rootID and every session still tied to it
@@ -58,8 +55,8 @@ func endTiedSessionsTx(ctx context.Context, tx pgx.Tx, userID int, rootID string
 		return nil, fmt.Errorf("ending the tied sessions: %w", err)
 	}
 	if _, err := tx.Exec(ctx, `UPDATE device_login_requests SET status = $4, denied_at = NOW(), updated_at = NOW()
-		WHERE approved_by_session_id IN (`+tiedSessionsSQL+`) AND status = $5`,
-		rootID, userID, window, DeviceLoginStatusDenied, DeviceLoginStatusApproved); err != nil {
+		WHERE approved_by_session_id IN (`+tiedSessionsSQL+`) AND `+uncollectedApprovalSQL,
+		rootID, userID, window, DeviceLoginStatusDenied); err != nil {
 		return nil, fmt.Errorf("withdrawing the tied sessions' approvals: %w", err)
 	}
 	return ended, nil

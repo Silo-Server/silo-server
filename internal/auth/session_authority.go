@@ -90,9 +90,10 @@ type SessionOrigin struct {
 	GrantKey bool
 	// FromSetupCode reports that a setup code's session let this session in,
 	// directly or through others: it approved the device sign-in or handoff
-	// that opened it (auth_sessions.approved_by_session_id, followed up the
-	// chain). Such a session keeps the setup code's limits, so nothing it
-	// does outlives "Not you? Remove it" either.
+	// that opened it. The session records it when the device collects the
+	// approval (auth_sessions.setup_code_limited), so it holds after the
+	// approving session's row is deleted. Such a session keeps the setup
+	// code's limits, so nothing it does outlives "Not you? Remove it" either.
 	FromSetupCode bool
 }
 
@@ -120,14 +121,7 @@ func ReadSessionOrigin(ctx context.Context, db rowQuerier, claims *Claims) (Sess
 	var openedVia, keyID, enrolledVia *string
 	var demoAccount *bool
 	var fromSetupCode bool
-	err := db.QueryRow(ctx, `SELECT s.opened_via, s.device_key_id::text, k.enrolled_via,
-		s.approved_by_session_id IS NOT NULL AND EXISTS (
-			WITH RECURSIVE up AS (
-				SELECT a.id, a.approved_by_session_id, a.opened_via FROM auth_sessions a WHERE a.id = s.approved_by_session_id
-				UNION
-				SELECT p.id, p.approved_by_session_id, p.opened_via FROM auth_sessions p JOIN up ON p.id = up.approved_by_session_id
-			) SELECT 1 FROM up WHERE up.opened_via = 'setup_code'
-		),
+	err := db.QueryRow(ctx, `SELECT s.opened_via, s.device_key_id::text, k.enrolled_via, s.setup_code_limited,
 		CASE WHEN s.opened_via IS NULL THEN EXISTS (
 			SELECT 1 FROM (
 				SELECT btrim(value, U&'\0009\000A\000B\000C\000D\0020\0085\00A0\1680\2000\2001\2002\2003\2004\2005\2006\2007\2008\2009\200A\2028\2029\202F\205F\3000') AS username

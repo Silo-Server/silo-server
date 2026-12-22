@@ -20,7 +20,6 @@ import (
 const (
 	auditFieldDeviceKeyStatus = "device_key_status"
 	auditFieldAppCodeKind     = "app_code_kind"
-	auditFieldAppCodePurpose  = "app_code_purpose"
 	// What undoing a setup code revoked: the device key IDs, the person key
 	// ID when the redeem made it, and whether the account's person key had
 	// been replaced since.
