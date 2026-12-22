@@ -658,6 +658,7 @@ var capabilityMembers = map[string]capabilityMember{
 	"getRequestStatus allowed":                             {governs: []string{"createRequest"}},
 	"getRequestStatus follow_supported":                    {governs: []string{"followRequestMedia", "unfollowRequestMedia"}},
 	"getRequestStatus remove_failed_supported":             {governs: []string{"removeFailedRequest"}},
+	opGetRequestSystemStatus + " allowed":                  {governs: []string{opPerformRequestAction}},
 	"listProfiles items[].requests_allowed":                {governs: []string{"createRequest", "followRequestMedia", "searchRequestMedia"}},
 	// A room member is the account and profile, so these describe the
 	// profile's seat; the room read and join name them only for a caller

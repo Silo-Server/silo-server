@@ -43,6 +43,10 @@ const (
 	// The filter itself: keeps for such a session only the permissions with
 	// an operation open to it.
 	sessionFilter = "the filter that keeps such a session's permissions to its own (permittedPermissions)"
+	// Reads what a request plugin declares (request, request.4k), which is not
+	// an account permission. requestsystem/portal decides what a session may do
+	// with those, and holds a session another app's key opened to its own requests.
+	requestPermission = "a request plugin's permissions, not the account's; requestsystem/portal answers for such a session"
 )
 
 // accountPermissionReaders is every function outside internal/auth and
@@ -94,6 +98,21 @@ var accountPermissionReaders = map[string]string{
 	"internal/backup/restoreset_users.go:user":                                       restore,
 	"internal/backup/restoreset_users.go:validateAccountEntry":                       restore,
 	"internal/backup/users_apply.go:restoredAccount":                                 restore,
+
+	"internal/api/router.go:newChiRouter":                                             requestPermission,
+	"internal/apiv2/admin_request_permissions.go:requestPermissionCatalogOutput":      requestPermission,
+	"internal/apiv2/admin_request_permissions_household.go:profileRequestPermissions": requestPermission,
+	"internal/requestsystem/permissions/catalog.go:AcceptSuggestions":                 requestPermission,
+	"internal/requestsystem/permissions/catalog.go:readCatalog":                       requestPermission,
+	"internal/requestsystem/permissions/settings.go:checkSettings":                    requestPermission,
+	"internal/requestsystem/rules.go:arrived":                                         requestPermission,
+	"internal/requestsystem/rules.go:checkAccess":                                     requestPermission,
+	"internal/requestsystem/rules.go:create":                                          requestPermission,
+	"internal/requestsystem/rules.go:decide":                                          requestPermission,
+	"internal/requestsystem/rules.go:setPluginFields":                                 requestPermission,
+	"internal/requestsystem/rules.go:start":                                           requestPermission,
+	"internal/requestsystem/rules.go:update":                                          requestPermission,
+	"internal/requestsystem/store.go:scanRecord":                                      requestPermission,
 }
 
 func TestEveryAccountPermissionReaderIsListed(t *testing.T) {
