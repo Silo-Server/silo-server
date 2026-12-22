@@ -330,7 +330,10 @@ export default function HomeScreenSettings() {
           );
           toast.success(
             leftOut.length > 0
-              ? t("web.home.preferences.librariesSaved", { libraries: libraryNames(leftOut) })
+              ? t("web.home.preferences.librariesSaved", {
+                  libraries: libraryNames(leftOut),
+                  count: leftOut.length,
+                })
               : t("web.home.preferences.librariesSavedAll"),
             undo && {
               action: {

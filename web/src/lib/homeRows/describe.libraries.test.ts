@@ -53,7 +53,7 @@ describe("rowLibraryNote for a row limited to a media type", () => {
     const choice = { library_choice: { mode: "only", library_ids: [1] } };
     expect(note(row({ media_scope: "series", ...choice }), [])).toEqual({
       showing: false,
-      parts: ["Not showing · None of its libraries are available"],
+      parts: ["Not showing · None of its libraries have titles for it"],
     });
   });
 });

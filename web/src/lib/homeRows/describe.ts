@@ -485,6 +485,7 @@ export function rowLibraryNote(
         state.leftOutOfHome.length > 0
           ? t("web.home.rows.describe.notShowingLeftOut", {
               libraries: libraryNames(state.leftOutOfHome),
+              count: state.leftOutOfHome.length,
             })
           : t("web.home.rows.describe.notShowingUnavailable"),
       ],

@@ -134404,7 +134404,7 @@
   "web.home.addRow.libraryChoice.unavailable": [
     {
       "type": 0,
-      "value": "⟦Ţĥîš ŕöŵ ŵöñ’ţ šĥöŵ ƒöŕ ñöŵ, ƀéçåûšé ñöñé öƒ îţš ļîƀŕåŕîéš åŕé åṽåîļåƀļé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Ţĥîš ŕöŵ ŵöñ’ţ šĥöŵ ƒöŕ ñöŵ, ƀéçåûšé ñöñé öƒ îţš ļîƀŕåŕîéš ĥåṽé ţîţļéš ƒöŕ îţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.home.addRow.livePreview": [
@@ -137363,16 +137363,44 @@
   ],
   "web.home.preferences.librariesSaved": [
     {
-      "type": 0,
-      "value": "⟦"
-    },
-    {
-      "type": 1,
-      "value": "libraries"
-    },
-    {
-      "type": 0,
-      "value": " ļéƒţ öûţ öƒ Ĥöɱé.~~~~~~~~⟧"
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": " ļéƒţ öûţ öƒ Ĥöɱé.~~~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": " ļéƒţ öûţ öƒ Ĥöɱé.~~~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.home.preferences.librariesSavedAll": [
@@ -138492,22 +138520,50 @@
   ],
   "web.home.rows.describe.notShowingLeftOut": [
     {
-      "type": 0,
-      "value": "⟦Ñöţ šĥöŵîñĝ · "
-    },
-    {
-      "type": 1,
-      "value": "libraries"
-    },
-    {
-      "type": 0,
-      "value": " ļéƒţ öûţ öƒ Ĥöɱé~~~~~~~~~~~~~⟧"
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Ñöţ šĥöŵîñĝ · "
+            },
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": " ļéƒţ öûţ öƒ Ĥöɱé~~~~~~~~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Ñöţ šĥöŵîñĝ · "
+            },
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": " ļéƒţ öûţ öƒ Ĥöɱé~~~~~~~~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.home.rows.describe.notShowingUnavailable": [
     {
       "type": 0,
-      "value": "⟦Ñöţ šĥöŵîñĝ · Ñöñé öƒ îţš ļîƀŕåŕîéš åŕé åṽåîļåƀļé~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Ñöţ šĥöŵîñĝ · Ñöñé öƒ îţš ļîƀŕåŕîéš ĥåṽé ţîţļéš ƒöŕ îţ~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.home.rows.describe.ownBecauseYouWatched": [

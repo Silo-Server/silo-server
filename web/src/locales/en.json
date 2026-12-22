@@ -123712,7 +123712,7 @@
   "web.home.addRow.libraryChoice.unavailable": [
     {
       "type": 0,
-      "value": "This row won’t show for now, because none of its libraries are available."
+      "value": "This row won’t show for now, because none of its libraries have titles for it."
     }
   ],
   "web.home.addRow.livePreview": [
@@ -126415,12 +126415,36 @@
   ],
   "web.home.preferences.librariesSaved": [
     {
-      "type": 1,
-      "value": "libraries"
-    },
-    {
-      "type": 0,
-      "value": " left out of Home."
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": " left out of Home."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": " left out of Home."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.home.preferences.librariesSavedAll": [
@@ -127452,22 +127476,50 @@
   ],
   "web.home.rows.describe.notShowingLeftOut": [
     {
-      "type": 0,
-      "value": "Not showing · "
-    },
-    {
-      "type": 1,
-      "value": "libraries"
-    },
-    {
-      "type": 0,
-      "value": " left out of Home"
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Not showing · "
+            },
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": " left out of Home"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Not showing · "
+            },
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": " left out of Home"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.home.rows.describe.notShowingUnavailable": [
     {
       "type": 0,
-      "value": "Not showing · None of its libraries are available"
+      "value": "Not showing · None of its libraries have titles for it"
     }
   ],
   "web.home.rows.describe.ownBecauseYouWatched": [

@@ -129956,7 +129956,7 @@
   "web.home.addRow.libraryChoice.unavailable": [
     {
       "type": 0,
-      "value": "\u200F\u202EThis row won’t show for now, because none of its libraries are available.\u202C"
+      "value": "\u200F\u202EThis row won’t show for now, because none of its libraries have titles for it.\u202C"
     }
   ],
   "web.home.addRow.livePreview": [
@@ -132779,16 +132779,44 @@
   ],
   "web.home.preferences.librariesSaved": [
     {
-      "type": 0,
-      "value": "\u200F"
-    },
-    {
-      "type": 1,
-      "value": "libraries"
-    },
-    {
-      "type": 0,
-      "value": "\u202E left out of Home.\u202C"
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": "\u202E left out of Home.\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": "\u202E left out of Home.\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.home.preferences.librariesSavedAll": [
@@ -133868,22 +133896,50 @@
   ],
   "web.home.rows.describe.notShowingLeftOut": [
     {
-      "type": 0,
-      "value": "\u200F\u202ENot showing · \u202C"
-    },
-    {
-      "type": 1,
-      "value": "libraries"
-    },
-    {
-      "type": 0,
-      "value": "\u202E left out of Home\u202C"
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202ENot showing · \u202C"
+            },
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": "\u202E left out of Home\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202ENot showing · \u202C"
+            },
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": "\u202E left out of Home\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.home.rows.describe.notShowingUnavailable": [
     {
       "type": 0,
-      "value": "\u200F\u202ENot showing · None of its libraries are available\u202C"
+      "value": "\u200F\u202ENot showing · None of its libraries have titles for it\u202C"
     }
   ],
   "web.home.rows.describe.ownBecauseYouWatched": [
