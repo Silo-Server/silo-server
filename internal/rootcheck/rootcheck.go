@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -63,12 +64,18 @@ type Result struct {
 // Probe checks that path exists, is a directory, and can be listed. path is
 // fspath-encoded.
 func Probe(path string) Result {
-	return probePath(path, func() {})
+	return probeDirectory(path, func() {}).result
 }
 
-// probePath is Probe with a hook that runs once stat has found a directory,
-// before the directory is opened and listed.
-func probePath(path string, statAnswered func()) Result {
+// directorySample is a probed directory's result with the stat it came from.
+type directorySample struct {
+	result Result
+	info   os.FileInfo
+}
+
+// probeDirectory is Probe with a hook that runs once stat has found a
+// directory, before the directory is opened and listed.
+func probeDirectory(path string, statAnswered func()) directorySample {
 	res := Result{Reachable: true}
 	info, err := fspath.Stat(path)
 	switch {
@@ -92,50 +99,157 @@ func probePath(path string, statAnswered func()) Result {
 			res.ErrorCode, res.ErrorMessage = classify(err, true)
 		}
 	}
-	return res
+	return directorySample{result: res, info: info}
 }
 
-type probeCall struct {
+type probeCall[T any] struct {
 	done chan struct{}
 	// statAnswered is closed once stat has found a directory and the probe
 	// is opening and listing it.
 	statAnswered chan struct{}
-	result       Result
+	result       T
 }
 
-type probeCoordinator struct {
+type probeCoordinator[T any] struct {
 	mu       sync.Mutex
-	inFlight map[string]*probeCall
+	inFlight map[string]*probeCall[T]
 }
 
-func newProbeCoordinator() *probeCoordinator {
-	return &probeCoordinator{inFlight: make(map[string]*probeCall)}
+func newProbeCoordinator[T any]() *probeCoordinator[T] {
+	return &probeCoordinator[T]{inFlight: make(map[string]*probeCall[T])}
 }
 
-var sharedProbes = newProbeCoordinator()
+var sharedProbes = newProbeCoordinator[directorySample]()
 
 // ProbeWithTimeout runs Probe but gives up once timeout elapses or ctx is
 // done, reporting the root unreachable with ErrCodeTimeout. Concurrent calls
 // for the same path share one underlying syscall so a wedged mount cannot
 // accumulate one blocked goroutine per scan or mount check.
 func ProbeWithTimeout(ctx context.Context, path string, timeout time.Duration) Result {
-	return sharedProbes.probe(ctx, path, timeout, timeout, probePath)
+	return probeDirectoryWithTimeout(ctx, path, timeout, timeout).result
 }
 
-func (c *probeCoordinator) probe(
+func probeDirectoryWithTimeout(ctx context.Context, path string, timeout, listTimeout time.Duration) directorySample {
+	return sharedProbes.probe(ctx, path, timeout, listTimeout, probeDirectory,
+		func(res Result) directorySample { return directorySample{result: res} })
+}
+
+type fileAncestor struct {
+	path string
+	info os.FileInfo
+}
+
+var fileAncestorProbes = newProbeCoordinator[fileAncestor]()
+
+// DirectoryProbeCache shares directory listing results for one scan. Like
+// ProbeRoot, it gives a directory that answers stat DefaultListTimeout to
+// list, so a slow share does not count as unreachable.
+// The zero value is ready to use. All callers share the scan context.
+type DirectoryProbeCache struct {
+	mu      sync.Mutex
+	results map[string]*directoryProbe
+}
+
+type directoryProbe struct{ get func() directorySample }
+
+func (c *DirectoryProbeCache) Probe(ctx context.Context, path string) Result {
+	return c.probe(ctx, path, nil).result
+}
+
+func (c *DirectoryProbeCache) probe(ctx context.Context, path string, observed os.FileInfo) directorySample {
+	c.mu.Lock()
+	if c.results == nil {
+		c.results = make(map[string]*directoryProbe)
+	}
+	cached := c.results[path]
+	if cached == nil {
+		cached = &directoryProbe{get: sync.OnceValue(func() directorySample {
+			return probeDirectoryWithTimeout(ctx, path, DefaultProbeTimeout, DefaultListTimeout)
+		})}
+		c.results[path] = cached
+	}
+	c.mu.Unlock()
+
+	sample := cached.get()
+	// A move probe has a fresh Lstat from walking the missing path. An
+	// unmounted directory can have a different identity at the same path.
+	stale := observed != nil && sample.info != nil &&
+		(!os.SameFile(observed, sample.info) || !observed.ModTime().Equal(sample.info.ModTime()))
+	if stale || !sample.result.Reachable {
+		c.mu.Lock()
+		if c.results[path] == cached {
+			delete(c.results, path)
+		}
+		c.mu.Unlock()
+	}
+	if stale {
+		return probeDirectoryWithTimeout(ctx, path, DefaultProbeTimeout, DefaultListTimeout)
+	}
+	return sample
+}
+
+// FileAbsence checks that the old path is missing beneath a listable
+// directory within root. If an ancestor below root is empty, its file info
+// is returned so the caller can use its mtime to rule out a lost mount.
+// An empty root or an empty or dangling symlink target is inconclusive.
+func (c *DirectoryProbeCache) FileAbsence(ctx context.Context, path, root string) (missing bool, emptyAncestor os.FileInfo) {
+	ancestor := fileAncestorProbes.probe(ctx, path, DefaultProbeTimeout, DefaultProbeTimeout,
+		func(path string, _ func()) fileAncestor { return nearestFileAncestor(path) },
+		func(Result) fileAncestor { return fileAncestor{} })
+	if ancestor.path == "" {
+		return false, nil
+	}
+	rel, err := filepath.Rel(root, ancestor.path)
+	if err != nil || !filepath.IsLocal(rel) {
+		return false, nil
+	}
+	symlink := ancestor.info.Mode()&os.ModeSymlink != 0
+	var dir directorySample
+	if symlink {
+		// The symlink's identity says nothing about its target.
+		dir = probeDirectoryWithTimeout(ctx, ancestor.path, DefaultProbeTimeout, DefaultListTimeout)
+	} else {
+		dir = c.probe(ctx, ancestor.path, ancestor.info)
+	}
+	if !dir.result.Reachable || (dir.result.Empty && (rel == "." || symlink || dir.info == nil)) {
+		return false, nil
+	}
+	if dir.result.Empty {
+		return true, dir.info
+	}
+	return true, nil
+}
+
+func nearestFileAncestor(path string) fileAncestor {
+	for current := path; ; current = filepath.Dir(current) {
+		info, err := fspath.Lstat(current)
+		if err == nil {
+			if current == path {
+				return fileAncestor{}
+			}
+			return fileAncestor{path: current, info: info}
+		}
+		if !errors.Is(err, os.ErrNotExist) || current == filepath.Dir(current) {
+			return fileAncestor{}
+		}
+	}
+}
+
+func (c *probeCoordinator[T]) probe(
 	ctx context.Context,
 	path string,
 	timeout time.Duration,
 	listTimeout time.Duration,
-	probe func(path string, statAnswered func()) Result,
-) Result {
+	probe func(path string, statAnswered func()) T,
+	onTimeout func(Result) T,
+) T {
 	if timeout <= 0 {
 		timeout = DefaultProbeTimeout
 	}
 	c.mu.Lock()
 	call := c.inFlight[path]
 	if call == nil {
-		call = &probeCall{done: make(chan struct{}), statAnswered: make(chan struct{})}
+		call = &probeCall[T]{done: make(chan struct{}), statAnswered: make(chan struct{})}
 		c.inFlight[path] = call
 		go func() {
 			call.result = probe(path, sync.OnceFunc(func() { close(call.statAnswered) }))
@@ -149,7 +263,7 @@ func (c *probeCoordinator) probe(
 	}
 	c.mu.Unlock()
 
-	return awaitProbe(ctx, timeout, listTimeout, call)
+	return awaitProbe(ctx, timeout, listTimeout, call, onTimeout)
 }
 
 // ProbeManyWithTimeout probes paths concurrently while preserving input order.
@@ -162,7 +276,7 @@ func ProbeManyWithTimeout(ctx context.Context, paths []string, timeout time.Dura
 // gets DefaultListTimeout in all for the listing, so a share that lists
 // slowly is not reported unreachable.
 func ProbeRoot(ctx context.Context, path string) Result {
-	return sharedProbes.probe(ctx, path, DefaultProbeTimeout, DefaultListTimeout, probePath)
+	return probeDirectoryWithTimeout(ctx, path, DefaultProbeTimeout, DefaultListTimeout).result
 }
 
 // ProbeRoots runs ProbeRoot on library roots concurrently while preserving
@@ -216,7 +330,7 @@ func probeMany(
 // awaitProbe waits up to timeout for call to finish. When stat has answered
 // for a directory by then and listTimeout is longer, it keeps waiting for the
 // listing until listTimeout has passed in all.
-func awaitProbe(ctx context.Context, timeout, listTimeout time.Duration, call *probeCall) Result {
+func awaitProbe[T any](ctx context.Context, timeout, listTimeout time.Duration, call *probeCall[T], onTimeout func(Result) T) T {
 	var ctxDone <-chan struct{}
 	if ctx != nil {
 		ctxDone = ctx.Done()
@@ -227,17 +341,17 @@ func awaitProbe(ctx context.Context, timeout, listTimeout time.Duration, call *p
 	case <-call.done:
 		return call.result
 	case <-ctxDone:
-		return timeoutResult()
+		return onTimeout(timeoutResult())
 	case <-timer.C:
 	}
 
 	select {
 	case <-call.statAnswered:
 	default:
-		return timeoutResult()
+		return onTimeout(timeoutResult())
 	}
 	if listTimeout <= timeout {
-		return listTimeoutResult()
+		return onTimeout(listTimeoutResult())
 	}
 	timer.Reset(listTimeout - timeout)
 	select {
@@ -246,7 +360,7 @@ func awaitProbe(ctx context.Context, timeout, listTimeout time.Duration, call *p
 	case <-ctxDone:
 	case <-timer.C:
 	}
-	return listTimeoutResult()
+	return onTimeout(listTimeoutResult())
 }
 
 func timeoutResult() Result {
