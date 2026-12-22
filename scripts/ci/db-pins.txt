@@ -29,6 +29,8 @@
 # Media image sweeps resume bounded listings without losing partial prefixes.
 ./internal/blobgc TestCollectorDeletesSingleImagesS3DB
 ./internal/blobgc TestCollectorRetriesSingleObjectAfterPartialDeleteDB
+./internal/blobgc TestCollectorReleasesReferencedRowsBeyondItsLimitDB
+./internal/blobgc TestCollectorPagesPastUnreferencedRowsDB
 ./internal/blobgc TestCollectorUsesOneConnectionDB
 ./internal/blobgc TestSweeperUsesOneConnectionDB
 ./internal/blobgc TestSweeperResumesAfterBoundedRunDB
