@@ -962,7 +962,7 @@ func (r *Runner) requeueStaleJobs() {
 	ctx, cancel := context.WithTimeout(r.executionContext(), 30*time.Second)
 	defer cancel()
 
-	if requeued, err := r.repo.RequeueStaleRunning(ctx, time.Now().UTC().Add(-r.staleAfter)); err != nil {
+	if requeued, err := r.repo.RequeueStaleRunning(ctx, r.staleAfter); err != nil {
 		slog.Warn("admin jobs: failed to requeue stale jobs", "error", err)
 	} else if requeued > 0 {
 		slog.Info("admin jobs: requeued stale jobs", "count", requeued)

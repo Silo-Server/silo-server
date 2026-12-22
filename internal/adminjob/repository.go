@@ -804,12 +804,13 @@ func (r *Repository) Yield(ctx context.Context, id string, current, total int, m
 }
 
 // RequeueStaleRunning requeues running jobs whose worker stopped
-// heartbeating, except backup restores: a restore is never run twice by
+// heartbeating more than staleAfter ago, measured on the database clock that
+// stamps heartbeats, except backup restores: a restore is never run twice by
 // recovery. It is marked failed as interrupted instead, keeping the report of
 // what committed; running the same restore again is safe. A restore item's
 // fenced transaction holds the job row locked, so this update waits for it
 // and then sees a fresh heartbeat.
-func (r *Repository) RequeueStaleRunning(ctx context.Context, before time.Time) (int, error) {
+func (r *Repository) RequeueStaleRunning(ctx context.Context, staleAfter time.Duration) (int, error) {
 	// The report keeps every outcome the restore committed: until the run
 	// ends they are backup_restore_items rows, which this collects into its
 	// result and removes.
@@ -828,13 +829,13 @@ func (r *Repository) RequeueStaleRunning(ctx context.Context, before time.Time) 
 				expires_at = NOW() + INTERVAL '7 days',
 				updated_at = NOW()
 			WHERE status = $1 AND job_type = $5
-			  AND COALESCE(heartbeat_at, started_at, requested_at) < $3
+			  AND COALESCE(heartbeat_at, started_at, requested_at) < NOW() - make_interval(secs => $3)
 			RETURNING id
 		), removed AS (
 			DELETE FROM backup_restore_items i USING stale WHERE i.run_id = stale.id
 		)
 		SELECT count(*) FROM stale`,
-		StatusRunning, StatusFailed, before, BackupRestoreInterrupted, JobTypeBackupRestore,
+		StatusRunning, StatusFailed, staleAfter.Seconds(), BackupRestoreInterrupted, JobTypeBackupRestore,
 	).Scan(&interrupted)
 	if err != nil {
 		return 0, fmt.Errorf("failing interrupted restores: %w", err)
@@ -852,8 +853,8 @@ func (r *Repository) RequeueStaleRunning(ctx context.Context, before time.Time) 
 			heartbeat_at = NULL,
 			updated_at = NOW()
 		WHERE status = $1 AND job_type <> $4
-		  AND COALESCE(heartbeat_at, started_at, requested_at) < $3`,
-		StatusRunning, StatusQueued, before, JobTypeBackupRestore,
+		  AND COALESCE(heartbeat_at, started_at, requested_at) < NOW() - make_interval(secs => $3)`,
+		StatusRunning, StatusQueued, staleAfter.Seconds(), JobTypeBackupRestore,
 	)
 	if err != nil {
 		return 0, fmt.Errorf("requeueing stale admin jobs: %w", err)
