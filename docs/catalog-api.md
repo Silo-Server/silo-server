@@ -357,7 +357,10 @@ episodes without a file do not, and an episode part way through starts the serie
 without adding to the share, so a series with no episode finished yet is at 0. A
 title that is finished or never started has no progress: it sorts last in both
 directions and has no `progress_ratio`. A finished movie, episode, or audiobook
-that is being played again still sorts by its resume point.
+that is being played again still sorts by its resume point, but its card has no
+`progress_ratio`. An ebook sorts by its reading progress only when `type` is
+`ebook`; in a catalog that mixes types it sorts last, though its card still
+reports the ratio.
 
 ## Feature detection
 
