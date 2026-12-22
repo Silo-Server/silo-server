@@ -54,20 +54,26 @@ func TestTranscodeThrottlerCountsCopiedSegmentDurations(t *testing.T) {
 func TestTranscodeThrottlerRunsRebuiltCopyOnToRequestedSegment(t *testing.T) {
 	session := copySessionWithOutput(t, slices.Repeat([]float64{10}, 31), false)
 	writer := &recordingWriteCloser{}
-	throttler := NewTranscodeThrottler(session, writer, 300, 2)
+	throttler := NewTranscodeThrottler(session, writer, 60, 2)
 	throttler.CheckOnce()
 
-	_, err := OpenSegmentWithRecovery(t.Context(), session, segmentFilename(40, session.opts), SegmentRecoveryOptions{
-		Restart: func(ctx context.Context, segNum int, _ time.Time) (SegmentRecoveryTarget, bool, error) {
-			return session.ResolveSegmentRecoveryTarget(ctx, segNum)
-		},
-	})
-	if !errors.Is(err, ErrSegmentNotFound) {
-		t.Fatalf("open segment 40: %v, want ErrSegmentNotFound", err)
+	// The player fetches in parallel, and its requests arrive out of order.
+	for _, segNum := range []int{45, 40} {
+		_, err := OpenSegmentWithRecovery(t.Context(), session, segmentFilename(segNum, session.opts), SegmentRecoveryOptions{
+			Restart: func(ctx context.Context, segNum int, _ time.Time) (SegmentRecoveryTarget, bool, error) {
+				return session.ResolveSegmentRecoveryTarget(ctx, segNum)
+			},
+		})
+		if !errors.Is(err, ErrSegmentNotFound) {
+			t.Fatalf("open segment %d: %v, want ErrSegmentNotFound", segNum, err)
+		}
 	}
 	throttler.CheckOnce()
 	if writer.writes != "pu" {
-		t.Fatalf("commands after the request = %q, want %q", writer.writes, "pu")
+		t.Fatalf("commands after the requests = %q, want %q", writer.writes, "pu")
+	}
+	if awaited := session.awaitedCopySegment(time.Now()); awaited != 45 {
+		t.Fatalf("awaited segment = %d, want 45", awaited)
 	}
 
 	session.unplacedSegmentAt = time.Now().Add(-unplacedSegmentHold)
@@ -78,9 +84,12 @@ func TestTranscodeThrottlerRunsRebuiltCopyOnToRequestedSegment(t *testing.T) {
 }
 
 // A request that joins a restart another request started waits for the new run
-// without moving the player's position.
+// without moving the player's position, so the throttle must see the wait.
 func TestTranscodeThrottlerRunsPlannedCopyOnToWaitingRequest(t *testing.T) {
-	session := copySessionWithOutput(t, slices.Repeat([]float64{10}, 31), true)
+	session := copySessionWithOutput(t, slices.Repeat([]float64{10}, 40), true)
+	for n := 31; n < 40; n++ {
+		delete(session.copyGroups.assembled, n)
+	}
 	writer := &recordingWriteCloser{}
 	throttler := NewTranscodeThrottler(session, writer, 300, 2)
 

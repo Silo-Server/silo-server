@@ -500,11 +500,12 @@ type TranscodeSession struct {
 	// encoded session reads both to tell a player's parallel prefetch from a
 	// seek (see segment_prefetch.go). Guarded by mu.
 	requestFrontier int
-	// unplacedSegment is the last copied segment requested before FFmpeg's
-	// playlist could place it, and unplacedSegmentAt when. mu guards both.
+	segmentWaiters  map[int]int
+	// unplacedSegment is a copied segment requested before FFmpeg's playlist
+	// could place it, and unplacedSegmentAt when. The throttler reads both, and
+	// segmentWaiters, for a copy (awaitedCopySegment). Guarded by mu.
 	unplacedSegment   int
 	unplacedSegmentAt time.Time
-	segmentWaiters    map[int]int
 }
 
 // learnedStreamEnd is the last segment of an encoded transcode's media.
@@ -6094,6 +6095,7 @@ func (s *TranscodeSession) restart(
 	preStartRangePrunable := opts.SegmentRetentionSeconds > 0 && s.lastPruneFloor < startSegment
 	s.lastRequestedSegment = startSegment
 	s.lastCompletedSegment = startSegment - 1
+	s.unplacedSegmentAt = time.Time{}
 	// The new run's first requests are the ones waiting at and just above
 	// its start, including those about to join it.
 	s.requestFrontier = s.waitingRunEndLocked(startSegment-1, 1)

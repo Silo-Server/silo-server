@@ -269,11 +269,15 @@ func (s *TranscodeSession) awaitedCopySegment(now time.Time) int {
 // playlist can't place in the source yet, so FFmpeg can't restart there. A
 // copy without a keyframe plan, rebuilt after its node was lost, starts over
 // from its first segment, and holding FFmpeg a full buffer past that would
-// leave the player asking forever.
+// leave the player asking forever. Of a parallel fetch's requests, the highest
+// counts.
 func (s *TranscodeSession) noteUnplacedSegment(segNum int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.unplacedSegment, s.unplacedSegmentAt = segNum, time.Now()
+	now := time.Now()
+	if segNum >= s.unplacedSegment || now.Sub(s.unplacedSegmentAt) >= unplacedSegmentHold {
+		s.unplacedSegment, s.unplacedSegmentAt = segNum, now
+	}
 }
 
 // progressPredatesGeneration reports whether the produced head was read from a
