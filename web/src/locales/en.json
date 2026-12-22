@@ -123482,7 +123482,7 @@
     },
     {
       "type": 0,
-      "value": ". A profile that changed this row keeps its own changes."
+      "value": ", except profiles that changed this row or turned off server updates."
     }
   ],
   "web.home.addRow.editDescriptionProfile": [
@@ -126501,6 +126501,246 @@
       "value": "on"
     }
   ],
+  "web.home.rowLock.becomes": [
+    {
+      "type": 1,
+      "value": "before"
+    },
+    {
+      "type": 0,
+      "value": " becomes "
+    },
+    {
+      "type": 1,
+      "value": "after"
+    }
+  ],
+  "web.home.rowLock.confirm": [
+    {
+      "type": 0,
+      "value": "Unlock row"
+    }
+  ],
+  "web.home.rowLock.description": [
+    {
+      "type": 0,
+      "value": "The row goes back to the server’s settings and gets its updates again. It stays where you put it."
+    }
+  ],
+  "web.home.rowLock.descriptionOff": [
+    {
+      "type": 0,
+      "value": "The row goes back to the server’s settings from when you turned updates off. It stays where you put it."
+    }
+  ],
+  "web.home.rowLock.diff.custom": [
+    {
+      "type": 0,
+      "value": "Custom"
+    }
+  ],
+  "web.home.rowLock.diff.hero": [
+    {
+      "type": 0,
+      "value": "Hero banner"
+    }
+  ],
+  "web.home.rowLock.diff.hidden": [
+    {
+      "type": 0,
+      "value": "Hidden"
+    }
+  ],
+  "web.home.rowLock.diff.libraries": [
+    {
+      "type": 0,
+      "value": "Libraries"
+    }
+  ],
+  "web.home.rowLock.diff.name": [
+    {
+      "type": 0,
+      "value": "Name"
+    }
+  ],
+  "web.home.rowLock.diff.no": [
+    {
+      "type": 0,
+      "value": "No"
+    }
+  ],
+  "web.home.rowLock.diff.notSet": [
+    {
+      "type": 0,
+      "value": "Not set"
+    }
+  ],
+  "web.home.rowLock.diff.otherOptions": [
+    {
+      "type": 0,
+      "value": "Other options"
+    }
+  ],
+  "web.home.rowLock.diff.otherOptionsChange": [
+    {
+      "type": 0,
+      "value": "Go back to the server’s"
+    }
+  ],
+  "web.home.rowLock.diff.rules": [
+    {
+      "type": 0,
+      "value": "Rules"
+    }
+  ],
+  "web.home.rowLock.diff.rulesChange": [
+    {
+      "type": 0,
+      "value": "Go back to the server’s rules"
+    }
+  ],
+  "web.home.rowLock.diff.shown": [
+    {
+      "type": 0,
+      "value": "Shown"
+    }
+  ],
+  "web.home.rowLock.diff.shows": [
+    {
+      "type": 0,
+      "value": "Shows"
+    }
+  ],
+  "web.home.rowLock.diff.titles": [
+    {
+      "type": 0,
+      "value": "Titles"
+    }
+  ],
+  "web.home.rowLock.diff.visibility": [
+    {
+      "type": 0,
+      "value": "On this page"
+    }
+  ],
+  "web.home.rowLock.diff.yes": [
+    {
+      "type": 0,
+      "value": "Yes"
+    }
+  ],
+  "web.home.rowLock.editNote": [
+    {
+      "type": 0,
+      "value": "Saving a change locks this row. New titles still appear, but changes your server’s admin makes to it won’t."
+    }
+  ],
+  "web.home.rowLock.editNoteLocked": [
+    {
+      "type": 0,
+      "value": "This row is locked, so server updates don’t reach it. New titles still appear."
+    }
+  ],
+  "web.home.rowLock.lockedToast": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "row"
+    },
+    {
+      "type": 0,
+      "value": "” is locked. Server updates won’t change it."
+    }
+  ],
+  "web.home.rowLock.menu": [
+    {
+      "type": 0,
+      "value": "Unlock and use server settings…"
+    }
+  ],
+  "web.home.rowLock.menuHelp": [
+    {
+      "type": 0,
+      "value": "Drops your changes. The row stays where you put it."
+    }
+  ],
+  "web.home.rowLock.nothingChanges": [
+    {
+      "type": 0,
+      "value": "Your settings for this row are the same as the server’s now, so it won’t look different."
+    }
+  ],
+  "web.home.rowLock.serverToast": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "row"
+    },
+    {
+      "type": 0,
+      "value": "” is unlocked and uses the server’s settings."
+    }
+  ],
+  "web.home.rowLock.title": [
+    {
+      "type": 0,
+      "value": "Unlock “"
+    },
+    {
+      "type": 1,
+      "value": "row"
+    },
+    {
+      "type": 0,
+      "value": "”?"
+    }
+  ],
+  "web.home.rowLock.undo": [
+    {
+      "type": 0,
+      "value": "Undo"
+    }
+  ],
+  "web.home.rowLock.unknown": [
+    {
+      "type": 0,
+      "value": "The server’s settings for this row can’t be shown to this profile."
+    }
+  ],
+  "web.home.rowLock.unlockedToast": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "row"
+    },
+    {
+      "type": 0,
+      "value": "” is unlocked and gets server updates again."
+    }
+  ],
+  "web.home.rowLock.unlockedToastOff": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "row"
+    },
+    {
+      "type": 0,
+      "value": "” is unlocked."
+    }
+  ],
   "web.home.rows.addToOtherLibraries.added": [
     {
       "type": 0,
@@ -129422,6 +129662,18 @@
       "value": "Hero banner · Web only"
     }
   ],
+  "web.home.rows.line.locked": [
+    {
+      "type": 0,
+      "value": "Locked"
+    }
+  ],
+  "web.home.rows.line.lockedHint": [
+    {
+      "type": 0,
+      "value": "You changed this row, so server updates don’t reach it."
+    }
+  ],
   "web.home.rows.line.server": [
     {
       "type": 0,
@@ -131716,6 +131968,234 @@
     {
       "type": 0,
       "value": "Pick what you love"
+    }
+  ],
+  "web.home.updates.changed": [
+    {
+      "type": 0,
+      "value": "Changed"
+    }
+  ],
+  "web.home.updates.changedCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " changed row"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " changed rows"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.home.updates.checkFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t check what changed on the server, so updates stay off. Try again."
+    }
+  ],
+  "web.home.updates.dialogIntro": [
+    {
+      "type": 0,
+      "value": "These changes were made while updates were off:"
+    }
+  ],
+  "web.home.updates.dialogNote": [
+    {
+      "type": 0,
+      "value": "Locked rows and rows you added stay as they are."
+    }
+  ],
+  "web.home.updates.dialogNoteRemoved": [
+    {
+      "type": 0,
+      "value": "Your other locked rows and the rows you added stay as they are."
+    }
+  ],
+  "web.home.updates.dialogTitle": [
+    {
+      "type": 0,
+      "value": "Get server updates again?"
+    }
+  ],
+  "web.home.updates.hiddenRow": [
+    {
+      "type": 1,
+      "value": "row"
+    },
+    {
+      "type": 0,
+      "value": " (hidden)"
+    }
+  ],
+  "web.home.updates.keepOff": [
+    {
+      "type": 0,
+      "value": "Keep updates off"
+    }
+  ],
+  "web.home.updates.label": [
+    {
+      "type": 0,
+      "value": "Get updates from the server"
+    }
+  ],
+  "web.home.updates.loadFailed": [
+    {
+      "type": 0,
+      "value": "This setting didn’t load."
+    }
+  ],
+  "web.home.updates.new": [
+    {
+      "type": 0,
+      "value": "New"
+    }
+  ],
+  "web.home.updates.newCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " new row"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " new rows"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.home.updates.offHelp": [
+    {
+      "type": 0,
+      "value": "Your rows on Home and every library page stay as they are. New titles still appear inside them."
+    }
+  ],
+  "web.home.updates.offToast": [
+    {
+      "type": 0,
+      "value": "Server updates are off. Your rows stay as they are."
+    }
+  ],
+  "web.home.updates.onHelp": [
+    {
+      "type": 0,
+      "value": "New rows and changes from your server’s admin show up on Home and every library page. Rows you’ve changed stay locked."
+    }
+  ],
+  "web.home.updates.onToast": [
+    {
+      "type": 0,
+      "value": "Server updates are on."
+    }
+  ],
+  "web.home.updates.onToastChanges": [
+    {
+      "type": 0,
+      "value": "Server updates are on. "
+    },
+    {
+      "type": 1,
+      "value": "changes"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.home.updates.removed": [
+    {
+      "type": 0,
+      "value": "Removed"
+    }
+  ],
+  "web.home.updates.removedCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " removed row"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " removed rows"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.home.updates.saveFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t change server updates. Try again."
+    }
+  ],
+  "web.home.updates.tooLarge": [
+    {
+      "type": 0,
+      "value": "Your server has too many rows to keep a copy of, so updates stay on."
+    }
+  ],
+  "web.home.updates.turnOn": [
+    {
+      "type": 0,
+      "value": "Turn on updates"
     }
   ],
   "web.issues.actions.reportProblem": [

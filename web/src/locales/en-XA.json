@@ -134158,7 +134158,7 @@
     },
     {
       "type": 0,
-      "value": ". Å þŕöƒîļé ţĥåţ çĥåñĝéđ ţĥîš ŕöŵ ķééþš îţš öŵñ çĥåñĝéš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": ", éẋçéþţ þŕöƒîļéš ţĥåţ çĥåñĝéđ ţĥîš ŕöŵ öŕ ţûŕñéđ öƒƒ šéŕṽéŕ ûþđåţéš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.home.addRow.editDescriptionProfile": [
@@ -137457,6 +137457,254 @@
       "value": "⟦öñ~⟧"
     }
   ],
+  "web.home.rowLock.becomes": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "before"
+    },
+    {
+      "type": 0,
+      "value": " ƀéçöɱéš "
+    },
+    {
+      "type": 1,
+      "value": "after"
+    },
+    {
+      "type": 0,
+      "value": "~~~~⟧"
+    }
+  ],
+  "web.home.rowLock.confirm": [
+    {
+      "type": 0,
+      "value": "⟦Ûñļöçķ ŕöŵ~~~~⟧"
+    }
+  ],
+  "web.home.rowLock.description": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé ŕöŵ ĝöéš ƀåçķ ţö ţĥé šéŕṽéŕ’š šéţţîñĝš åñđ ĝéţš îţš ûþđåţéš åĝåîñ. Îţ šţåýš ŵĥéŕé ýöû þûţ îţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.rowLock.descriptionOff": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé ŕöŵ ĝöéš ƀåçķ ţö ţĥé šéŕṽéŕ’š šéţţîñĝš ƒŕöɱ ŵĥéñ ýöû ţûŕñéđ ûþđåţéš öƒƒ. Îţ šţåýš ŵĥéŕé ýöû þûţ îţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.rowLock.diff.custom": [
+    {
+      "type": 0,
+      "value": "⟦Çûšţöɱ~~~⟧"
+    }
+  ],
+  "web.home.rowLock.diff.hero": [
+    {
+      "type": 0,
+      "value": "⟦Ĥéŕö ƀåññéŕ~~~~~⟧"
+    }
+  ],
+  "web.home.rowLock.diff.hidden": [
+    {
+      "type": 0,
+      "value": "⟦Ĥîđđéñ~~~⟧"
+    }
+  ],
+  "web.home.rowLock.diff.libraries": [
+    {
+      "type": 0,
+      "value": "⟦Ļîƀŕåŕîéš~~~~⟧"
+    }
+  ],
+  "web.home.rowLock.diff.name": [
+    {
+      "type": 0,
+      "value": "⟦Ñåɱé~~⟧"
+    }
+  ],
+  "web.home.rowLock.diff.no": [
+    {
+      "type": 0,
+      "value": "⟦Ñö~⟧"
+    }
+  ],
+  "web.home.rowLock.diff.notSet": [
+    {
+      "type": 0,
+      "value": "⟦Ñöţ šéţ~~~⟧"
+    }
+  ],
+  "web.home.rowLock.diff.otherOptions": [
+    {
+      "type": 0,
+      "value": "⟦Öţĥéŕ öþţîöñš~~~~~~⟧"
+    }
+  ],
+  "web.home.rowLock.diff.otherOptionsChange": [
+    {
+      "type": 0,
+      "value": "⟦Ĝö ƀåçķ ţö ţĥé šéŕṽéŕ’š~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.rowLock.diff.rules": [
+    {
+      "type": 0,
+      "value": "⟦Ŕûļéš~~⟧"
+    }
+  ],
+  "web.home.rowLock.diff.rulesChange": [
+    {
+      "type": 0,
+      "value": "⟦Ĝö ƀåçķ ţö ţĥé šéŕṽéŕ’š ŕûļéš~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.rowLock.diff.shown": [
+    {
+      "type": 0,
+      "value": "⟦Šĥöŵñ~~⟧"
+    }
+  ],
+  "web.home.rowLock.diff.shows": [
+    {
+      "type": 0,
+      "value": "⟦Šĥöŵš~~⟧"
+    }
+  ],
+  "web.home.rowLock.diff.titles": [
+    {
+      "type": 0,
+      "value": "⟦Ţîţļéš~~~⟧"
+    }
+  ],
+  "web.home.rowLock.diff.visibility": [
+    {
+      "type": 0,
+      "value": "⟦Öñ ţĥîš þåĝé~~~~~⟧"
+    }
+  ],
+  "web.home.rowLock.diff.yes": [
+    {
+      "type": 0,
+      "value": "⟦Ýéš~~⟧"
+    }
+  ],
+  "web.home.rowLock.editNote": [
+    {
+      "type": 0,
+      "value": "⟦Šåṽîñĝ å çĥåñĝé ļöçķš ţĥîš ŕöŵ. Ñéŵ ţîţļéš šţîļļ åþþéåŕ, ƀûţ çĥåñĝéš ýöûŕ šéŕṽéŕ’š åđɱîñ ɱåķéš ţö îţ ŵöñ’ţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.rowLock.editNoteLocked": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš ŕöŵ îš ļöçķéđ, šö šéŕṽéŕ ûþđåţéš đöñ’ţ ŕéåçĥ îţ. Ñéŵ ţîţļéš šţîļļ åþþéåŕ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.rowLock.lockedToast": [
+    {
+      "type": 0,
+      "value": "⟦“"
+    },
+    {
+      "type": 1,
+      "value": "row"
+    },
+    {
+      "type": 0,
+      "value": "” îš ļöçķéđ. Šéŕṽéŕ ûþđåţéš ŵöñ’ţ çĥåñĝé îţ.~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.rowLock.menu": [
+    {
+      "type": 0,
+      "value": "⟦Ûñļöçķ åñđ ûšé šéŕṽéŕ šéţţîñĝš…~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.rowLock.menuHelp": [
+    {
+      "type": 0,
+      "value": "⟦Đŕöþš ýöûŕ çĥåñĝéš. Ţĥé ŕöŵ šţåýš ŵĥéŕé ýöû þûţ îţ.~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.rowLock.nothingChanges": [
+    {
+      "type": 0,
+      "value": "⟦Ýöûŕ šéţţîñĝš ƒöŕ ţĥîš ŕöŵ åŕé ţĥé šåɱé åš ţĥé šéŕṽéŕ’š ñöŵ, šö îţ ŵöñ’ţ ļööķ đîƒƒéŕéñţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.rowLock.serverToast": [
+    {
+      "type": 0,
+      "value": "⟦“"
+    },
+    {
+      "type": 1,
+      "value": "row"
+    },
+    {
+      "type": 0,
+      "value": "” îš ûñļöçķéđ åñđ ûšéš ţĥé šéŕṽéŕ’š šéţţîñĝš.~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.rowLock.title": [
+    {
+      "type": 0,
+      "value": "⟦Ûñļöçķ “"
+    },
+    {
+      "type": 1,
+      "value": "row"
+    },
+    {
+      "type": 0,
+      "value": "”?~~~~⟧"
+    }
+  ],
+  "web.home.rowLock.undo": [
+    {
+      "type": 0,
+      "value": "⟦Ûñđö~~⟧"
+    }
+  ],
+  "web.home.rowLock.unknown": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé šéŕṽéŕ’š šéţţîñĝš ƒöŕ ţĥîš ŕöŵ çåñ’ţ ƀé šĥöŵñ ţö ţĥîš þŕöƒîļé.~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.rowLock.unlockedToast": [
+    {
+      "type": 0,
+      "value": "⟦“"
+    },
+    {
+      "type": 1,
+      "value": "row"
+    },
+    {
+      "type": 0,
+      "value": "” îš ûñļöçķéđ åñđ ĝéţš šéŕṽéŕ ûþđåţéš åĝåîñ.~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.rowLock.unlockedToastOff": [
+    {
+      "type": 0,
+      "value": "⟦“"
+    },
+    {
+      "type": 1,
+      "value": "row"
+    },
+    {
+      "type": 0,
+      "value": "” îš ûñļöçķéđ.~~~~~~⟧"
+    }
+  ],
   "web.home.rows.addToOtherLibraries.added": [
     {
       "type": 0,
@@ -140586,6 +140834,18 @@
       "value": "⟦Ĥéŕö ƀåññéŕ · Ŵéƀ öñļý~~~~~~~~~⟧"
     }
   ],
+  "web.home.rows.line.locked": [
+    {
+      "type": 0,
+      "value": "⟦Ļöçķéđ~~~⟧"
+    }
+  ],
+  "web.home.rows.line.lockedHint": [
+    {
+      "type": 0,
+      "value": "⟦Ýöû çĥåñĝéđ ţĥîš ŕöŵ, šö šéŕṽéŕ ûþđåţéš đöñ’ţ ŕéåçĥ îţ.~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.home.rows.line.server": [
     {
       "type": 0,
@@ -143088,6 +143348,262 @@
     {
       "type": 0,
       "value": "⟦Þîçķ ŵĥåţ ýöû ļöṽé~~~~~~~~⟧"
+    }
+  ],
+  "web.home.updates.changed": [
+    {
+      "type": 0,
+      "value": "⟦Çĥåñĝéđ~~~⟧"
+    }
+  ],
+  "web.home.updates.changedCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " çĥåñĝéđ ŕöŵ~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " çĥåñĝéđ ŕöŵš~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.home.updates.checkFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ’ţ çĥéçķ ŵĥåţ çĥåñĝéđ öñ ţĥé šéŕṽéŕ, šö ûþđåţéš šţåý öƒƒ. Ţŕý åĝåîñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.updates.dialogIntro": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥéšé çĥåñĝéš ŵéŕé ɱåđé ŵĥîļé ûþđåţéš ŵéŕé öƒƒ:~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.updates.dialogNote": [
+    {
+      "type": 0,
+      "value": "⟦Ļöçķéđ ŕöŵš åñđ ŕöŵš ýöû åđđéđ šţåý åš ţĥéý åŕé.~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.updates.dialogNoteRemoved": [
+    {
+      "type": 0,
+      "value": "⟦Ýöûŕ öţĥéŕ ļöçķéđ ŕöŵš åñđ ţĥé ŕöŵš ýöû åđđéđ šţåý åš ţĥéý åŕé.~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.updates.dialogTitle": [
+    {
+      "type": 0,
+      "value": "⟦Ĝéţ šéŕṽéŕ ûþđåţéš åĝåîñ?~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.updates.hiddenRow": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "row"
+    },
+    {
+      "type": 0,
+      "value": " (ĥîđđéñ)~~~~⟧"
+    }
+  ],
+  "web.home.updates.keepOff": [
+    {
+      "type": 0,
+      "value": "⟦Ķééþ ûþđåţéš öƒƒ~~~~~~~⟧"
+    }
+  ],
+  "web.home.updates.label": [
+    {
+      "type": 0,
+      "value": "⟦Ĝéţ ûþđåţéš ƒŕöɱ ţĥé šéŕṽéŕ~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.updates.loadFailed": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš šéţţîñĝ đîđñ’ţ ļöåđ.~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.updates.new": [
+    {
+      "type": 0,
+      "value": "⟦Ñéŵ~~⟧"
+    }
+  ],
+  "web.home.updates.newCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ñéŵ ŕöŵ~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ñéŵ ŕöŵš~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.home.updates.offHelp": [
+    {
+      "type": 0,
+      "value": "⟦Ýöûŕ ŕöŵš öñ Ĥöɱé åñđ éṽéŕý ļîƀŕåŕý þåĝé šţåý åš ţĥéý åŕé. Ñéŵ ţîţļéš šţîļļ åþþéåŕ îñšîđé ţĥéɱ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.updates.offToast": [
+    {
+      "type": 0,
+      "value": "⟦Šéŕṽéŕ ûþđåţéš åŕé öƒƒ. Ýöûŕ ŕöŵš šţåý åš ţĥéý åŕé.~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.updates.onHelp": [
+    {
+      "type": 0,
+      "value": "⟦Ñéŵ ŕöŵš åñđ çĥåñĝéš ƒŕöɱ ýöûŕ šéŕṽéŕ’š åđɱîñ šĥöŵ ûþ öñ Ĥöɱé åñđ éṽéŕý ļîƀŕåŕý þåĝé. Ŕöŵš ýöû’ṽé çĥåñĝéđ šţåý ļöçķéđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.updates.onToast": [
+    {
+      "type": 0,
+      "value": "⟦Šéŕṽéŕ ûþđåţéš åŕé öñ.~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.updates.onToastChanges": [
+    {
+      "type": 0,
+      "value": "⟦Šéŕṽéŕ ûþđåţéš åŕé öñ. "
+    },
+    {
+      "type": 1,
+      "value": "changes"
+    },
+    {
+      "type": 0,
+      "value": ".~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.updates.removed": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéɱöṽéđ~~~⟧"
+    }
+  ],
+  "web.home.updates.removedCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ŕéɱöṽéđ ŕöŵ~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ŕéɱöṽéđ ŕöŵš~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.home.updates.saveFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ’ţ çĥåñĝé šéŕṽéŕ ûþđåţéš. Ţŕý åĝåîñ.~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.updates.tooLarge": [
+    {
+      "type": 0,
+      "value": "⟦Ýöûŕ šéŕṽéŕ ĥåš ţöö ɱåñý ŕöŵš ţö ķééþ å çöþý öƒ, šö ûþđåţéš šţåý öñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.updates.turnOn": [
+    {
+      "type": 0,
+      "value": "⟦Ţûŕñ öñ ûþđåţéš~~~~~~⟧"
     }
   ],
   "web.issues.actions.reportProblem": [
