@@ -14,6 +14,10 @@ interface AudiobookKeyboardShortcutsOptions {
   onCollapse: () => void;
 }
 
+function isField(el: HTMLElement): boolean {
+  return ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName) || el.isContentEditable;
+}
+
 /**
  * Global keyboard shortcuts for the audiobook player, active on every route
  * while the player is mounted:
@@ -65,14 +69,7 @@ export function useAudiobookKeyboardShortcuts({
       // handled the key wins; so does anything the user is typing into.
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement;
-      if (
-        target.tagName === "INPUT" ||
-        target.tagName === "TEXTAREA" ||
-        target.tagName === "SELECT" ||
-        target.isContentEditable
-      ) {
-        return;
-      }
+      if (isField(target)) return;
       // Space activates a focused button/link; never steal it.
       if (e.key === " " && target.closest("button, a, [role='button'], [role='slider']")) {
         return;
@@ -133,6 +130,7 @@ export function useAudiobookKeyboardShortcuts({
     // remote from moving around the app.
     function handleArrow(e: KeyboardEvent) {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (isField(e.target as HTMLElement)) return;
       const active = document.activeElement;
       if (active && active !== document.body && !isClickedFocus()) return;
       switch (e.key) {
