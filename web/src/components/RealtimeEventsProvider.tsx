@@ -83,7 +83,6 @@ import {
   scheduleMediaSurfaceInvalidation,
   updateCatalogItemDetail,
 } from "@/hooks/queries/mediaSurfaceRefresh";
-import { isRepeatedPositionReport } from "@/hooks/queries/progressCatalogRefresh";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router";
@@ -101,6 +100,8 @@ interface UserStatePayload {
   content_id?: string;
   series_id?: string;
   playback_stopped?: boolean;
+  /** A player's timer save while playback ran on. */
+  periodic?: boolean;
   change:
     | "progress"
     | "favorite"
@@ -612,15 +613,9 @@ function handleUserStateEvent(
           skipSimilarItems: payload.change !== "not_interested",
           knownRelatedIds,
           progressOnly: payload.change === "progress",
-          // A player reports its position every few seconds.
-          deferCatalogViews:
-            payload.change === "progress" &&
-            isRepeatedPositionReport(
-              queryClient,
-              payload.profile_id,
-              payload.content_id,
-              Boolean(payload.playback_stopped || payload.played),
-            ),
+          // A player saves every few seconds while it runs on. Anything else, such
+          // as a seek or a cleared position, shows at once.
+          deferCatalogViews: payload.change === "progress" && payload.periodic === true,
         }
       : { skipSimilarItems: true, progressOnly: payload.change === "progress" },
   );

@@ -13,14 +13,17 @@ type userStateEventPayload struct {
 	Change          string `json:"change"`
 	PlaybackStopped bool   `json:"playback_stopped,omitempty"`
 	Played          *bool  `json:"played,omitempty"`
-	IsFavorite      *bool  `json:"is_favorite,omitempty"`
-	InWatchlist     *bool  `json:"in_watchlist,omitempty"`
+	// Periodic marks a timer save of a play that ran on, see ProgressSyncUpdate.
+	Periodic    bool  `json:"periodic,omitempty"`
+	IsFavorite  *bool `json:"is_favorite,omitempty"`
+	InWatchlist *bool `json:"in_watchlist,omitempty"`
 	// NotInterested accompanies change "not_interested".
 	NotInterested *bool `json:"not_interested,omitempty"`
 }
 
 type userStateEventState struct {
 	Played        *bool
+	Periodic      bool
 	IsFavorite    *bool
 	InWatchlist   *bool
 	NotInterested *bool
@@ -47,6 +50,7 @@ func publishUserStateEvent(
 		SeriesID:      seriesID,
 		Change:        change,
 		Played:        state.Played,
+		Periodic:      state.Periodic,
 		IsFavorite:    state.IsFavorite,
 		InWatchlist:   state.InWatchlist,
 		NotInterested: state.NotInterested,

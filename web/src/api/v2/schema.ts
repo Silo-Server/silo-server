@@ -42935,6 +42935,11 @@ export interface components {
        */
       media_item_id: string;
       /**
+       * @description With periodic_progress_v1: true for a save the player makes on its timer while playback runs on. Leave it out for a save made by a seek, pause, stop or edit
+       * @example true
+       */
+      periodic?: boolean;
+      /**
        * Format: int64
        * @description Playback position in milliseconds
        * @example 1325500

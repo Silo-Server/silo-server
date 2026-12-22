@@ -217,10 +217,14 @@ Home after being away.
 
 Each item a progress sync accepts publishes `user_state.changed` with `change:
 "progress"`, including one that changed nothing, such as an offline position
-older than the saved one. A playing client can report every few seconds, so
-refresh lists for repeated reports at an interval rather than for each one. A
-single report can also be one edit, such as a cleared resume position, so
-refresh for the first one promptly.
+older than the saved one.
+
+`periodic: true` is present when a player made the save on its timer while
+playback ran on, and the save neither gave the item its first resume position
+nor cleared one. These arrive every few seconds, so refresh lists for them at an
+interval. Refresh promptly for every other progress event: it can be a seek, a
+cleared position or a stop, or come from a client that doesn't mark its timer
+saves.
 
 `played: true` is present when the write turned the item watched; refresh
 watched marks and lists for it promptly. It is absent on every other sync

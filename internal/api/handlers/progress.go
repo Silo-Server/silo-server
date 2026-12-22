@@ -250,6 +250,9 @@ type ProgressSyncUpdate struct {
 	Position       float64
 	Duration       float64
 	ForceOverwrite bool
+	// Periodic says the client saved on its timer while the play ran on, and
+	// not because of a seek, a pause or an edit.
+	Periodic bool
 	// UpdatedAt is the client event time of an offline-queued item; nil
 	// for a live write.
 	UpdatedAt *time.Time
@@ -297,8 +300,9 @@ func (h *ProgressHandler) SyncProgress(ctx context.Context, userID int, profileI
 	results := make([]syncProgressResultItem, 0, len(updates))
 	hadSuccessfulUpdate := false
 	var newlyWatched []string
+	ranOn := make([]bool, len(updates))
 
-	for _, item := range updates {
+	for i, item := range updates {
 		result := syncProgressResultItem{
 			MediaItemID: item.MediaItemID,
 		}
@@ -328,10 +332,20 @@ func (h *ProgressHandler) SyncProgress(ctx context.Context, userID int, profileI
 		// retried final snapshot must not take a re-added movie off the
 		// watchlist again.
 		turnsWatched := watched
-		if turnsWatched {
-			if prior, err := store.GetProgress(ctx, profileID, item.MediaItemID); err == nil && prior != nil && prior.Completed {
+		if turnsWatched || item.Periodic {
+			prior, err := store.GetProgress(ctx, profileID, item.MediaItemID)
+			if err == nil && prior != nil && prior.Completed {
 				turnsWatched = false
 			}
+			// A save that gives the item its resume position, or finishes it and
+			// clears one, moves it in or out of lists, so it isn't periodic to
+			// other clients.
+			hadPosition := prior != nil && prior.PositionSeconds > 0
+			keepsPosition := pos > 0
+			if skip {
+				keepsPosition = hadPosition
+			}
+			ranOn[i] = item.Periodic && err == nil && hadPosition == keepsPosition
 		}
 		var updateErr error
 		applied := true
@@ -386,6 +400,7 @@ func (h *ProgressHandler) SyncProgress(ctx context.Context, userID int, profileI
 	if hadSuccessfulUpdate {
 		notifySignalsChanged(ctx, h.signalsNotifier, userID, profileID)
 		var published, checked []string
+		var periodic []bool
 		for i, item := range updates {
 			if item.CheckAccess && results[i].Status != "ok" {
 				continue
@@ -394,15 +409,16 @@ func (h *ProgressHandler) SyncProgress(ctx context.Context, userID int, profileI
 				continue
 			}
 			published = append(published, item.MediaItemID)
+			periodic = append(periodic, ranOn[i])
 			if item.CheckAccess {
 				checked = append(checked, item.MediaItemID)
 			}
 		}
 		seriesByEpisode := h.episodeSeries(ctx, published, checked)
-		for _, id := range published {
-			// Clients refresh their lists less often for a moved position than
-			// for a finished item, so the event says which this was.
-			var state userStateEventState
+		for i, id := range published {
+			// Clients refresh their lists less often while a play runs on than
+			// for a seek or a finished item, so the event says which this was.
+			state := userStateEventState{Periodic: periodic[i]}
 			if slices.Contains(newlyWatched, id) {
 				state.Played = new(true)
 			}

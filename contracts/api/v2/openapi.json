@@ -63442,6 +63442,13 @@
             "minLength": 1,
             "type": "string"
           },
+          "periodic": {
+            "description": "With periodic_progress_v1: true for a save the player makes on its timer while playback runs on. Leave it out for a save made by a seek, pause, stop or edit",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          },
           "position_ms": {
             "description": "Playback position in milliseconds",
             "examples": [

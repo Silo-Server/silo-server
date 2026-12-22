@@ -16,12 +16,13 @@ import (
 
 type bulkProgressStore struct {
 	userstore.UserStore
-	profiles []string
-	items    []string
-	watched  map[string]bool // items whose stored progress is already watched
-	stale    map[string]bool // dated writes the store rejects as older
-	latched  []string
-	unmarked map[string]bool // items marked unwatched after a stale completion
+	profiles  []string
+	items     []string
+	watched   map[string]bool // items whose stored progress is already watched
+	stale     map[string]bool // dated writes the store rejects as older
+	latched   []string
+	unmarked  map[string]bool // items marked unwatched after a stale completion
+	positions map[string]float64
 }
 
 func (s *bulkProgressStore) UpdateProgress(_ context.Context, profile, item string, _, _ float64, _ userstore.ProgressThresholds) error {
@@ -172,8 +173,8 @@ func (s *bulkProgressStore) SetProgress(_ context.Context, profile, item string,
 }
 
 func (s *bulkProgressStore) GetProgress(_ context.Context, _, item string) (*userstore.WatchProgress, error) {
-	if s.watched[item] {
-		return &userstore.WatchProgress{MediaItemID: item, Completed: true}, nil
+	if s.watched[item] || s.positions[item] > 0 {
+		return &userstore.WatchProgress{MediaItemID: item, Completed: s.watched[item], PositionSeconds: s.positions[item]}, nil
 	}
 	return nil, nil
 }
@@ -252,5 +253,48 @@ func TestSyncProgressReportsWatchedItems(t *testing.T) {
 	// Latching marks an item watched, so only a completion may ask for it.
 	if want := []string{"older-offline", "unmarked-since"}; !slices.Equal(store.latched, want) {
 		t.Fatalf("latched completions = %v, want %v", store.latched, want)
+	}
+}
+
+// TestSyncProgressPeriodicEvents: other clients hold back their refresh for an
+// event marked periodic, so a save that puts the item in or out of In Progress
+// must not carry the mark, whatever its client says.
+func TestSyncProgressPeriodicEvents(t *testing.T) {
+	store := &bulkProgressStore{
+		watched:   map[string]bool{"credits": true, "rewatch-finished": true, "rewatch-started": true},
+		positions: map[string]float64{"playing": 600, "seek": 600, "rewatch-finished": 3200, "finished": 3200},
+	}
+	h := NewProgressHandler(&bulkProgressProvider{store: store})
+	h.EventsHub = evt.NewHub("test", nil)
+	events, unsubscribe := h.EventsHub.Subscribe()
+	defer unsubscribe()
+	updates := []ProgressSyncUpdate{
+		{MediaItemID: "playing", Position: 610, Periodic: true},
+		{MediaItemID: "too-early", Position: 1, Periodic: true},
+		{MediaItemID: "credits", Position: 3500, Periodic: true},
+		{MediaItemID: "seek", Position: 300},
+		{MediaItemID: "first-position", Position: 610, Periodic: true},
+		{MediaItemID: "rewatch-started", Position: 610, Periodic: true},
+		{MediaItemID: "rewatch-finished", Position: 3500, Periodic: true},
+		{MediaItemID: "finished", Position: 3500, Periodic: true},
+	}
+	for i := range updates {
+		updates[i].Duration, updates[i].ForceOverwrite = 3600, true
+	}
+	if _, err := h.SyncProgress(t.Context(), 17, "profile", updates); err != nil {
+		t.Fatal(err)
+	}
+	var periodic []string
+	for range updates {
+		var p userStateEventPayload
+		if err := json.Unmarshal((<-events).Data, &p); err != nil {
+			t.Fatal(err)
+		}
+		if p.Periodic {
+			periodic = append(periodic, p.ContentID)
+		}
+	}
+	if want := []string{"playing", "too-early", "credits"}; !slices.Equal(periodic, want) {
+		t.Fatalf("periodic events = %v, want %v", periodic, want)
 	}
 }

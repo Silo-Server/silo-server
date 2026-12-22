@@ -24,7 +24,9 @@ vi.mock("@/hooks/queries/progress", () => ({
 // binding and retry; those are covered by their own suites. Here they are
 // reduced to the request the hook is expected to make, so the assertions stay
 // about the audiobook timeline rather than the transport.
+const serverFeatures = vi.hoisted(() => ({ current: [] as string[] }));
 vi.mock("@/player/start-v2", () => ({
+  playbackCapabilitiesV2: async () => ({ features: serverFeatures.current }),
   startPlaybackV2: async (config: PlayerConfig, body: unknown) => {
     const { playerFetch } = await import("@/player/player-fetch");
     const decision = await playerFetch<{
@@ -362,6 +364,33 @@ describe("useAudiobookPlayback", () => {
       );
     },
   );
+
+  // The mark lets other devices wait with their refresh, so a seek carrying it
+  // would show late, and a server without the feature refuses the whole save.
+  it.each([
+    { features: ["periodic_progress_v1"], marked: { periodic: true } },
+    { features: [], marked: {} },
+  ])("marks only timer saves, when the server has $features", async ({ features, marked }) => {
+    serverFeatures.current = features;
+    onTestFinished(() => void (serverFeatures.current = []));
+    const { result } = renderAudiobookPlayback();
+    const audio = attachAudio(result);
+    await flushAsyncWork();
+    act(() => void fireEvent.play(audio));
+    reportBookProgress.mockClear();
+    act(() => void vi.advanceTimersByTime(10_000));
+    act(() => result.current.seekTo(42));
+    act(() => void fireEvent.pause(audio));
+    const saves = reportBookProgress.mock.calls.map(([save]) => save);
+    expect(saves[0]).toEqual({
+      contentId: "c",
+      positionSeconds: expect.any(Number),
+      durationSeconds: 600,
+      ...marked,
+    });
+    expect(saves.length).toBeGreaterThan(2);
+    for (const save of saves.slice(1)) expect(save).not.toHaveProperty("periodic");
+  });
 
   it("persists the final book position once before stopping a started session", async () => {
     const { result, unmount } = renderAudiobookPlayback();

@@ -1277,8 +1277,9 @@ describe("RealtimeEventsProvider", () => {
 
   // An audiobook player reports every 10 seconds. Refetching the open library
   // each time reloaded its list, letters and count for as long as a book played.
-  // Clearing a resume position sends one such event, so the first isn't delayed.
-  it("refreshes open catalog views at an interval while a book plays, and at once when it starts, finishes or stops", async () => {
+  // A seek, a cleared resume position and a final save send the same event
+  // without the timer mark, so they aren't delayed.
+  it("refreshes open catalog views at an interval while a book plays, and at once for any other save", async () => {
     const queryClient = new QueryClient();
     const plain = JSON.stringify([{ groups: [], sort: { field: "title", order: "asc" } }]);
     const unwatched = JSON.stringify([
@@ -1334,11 +1335,11 @@ describe("RealtimeEventsProvider", () => {
 
     reads.length = 0;
     queryClient.setQueryData(closedPage, holding);
-    await report({}, 10_000);
+    await report({ periodic: true }, 10_000);
     // A page nobody has open is stale at once, so it opens with the position.
     expect(queryClient.getQueryState(closedPage)?.isInvalidated).toBe(true);
-    await report({}, 10_000);
-    await report({}, 9_000);
+    await report({ periodic: true }, 10_000);
+    await report({ periodic: true }, 9_000);
     expect(reads).toEqual(["book", "book", "book"]);
 
     reads.length = 0;
@@ -1352,20 +1353,17 @@ describe("RealtimeEventsProvider", () => {
       "unwatched page without it",
     ]);
 
+    // A seek between two timer saves, however close, isn't held back by them.
+    await report({ periodic: true }, 300);
+    reads.length = 0;
+    await report({}, 100);
+    await report({ periodic: true }, 700);
+    expect(reads).toContain("page with the book");
+
     reads.length = 0;
     await report({ played: true }, 700);
     expect(reads).toContain("unwatched page without it");
     expect(reads).toContain("groups");
-
-    await report({}, 10_000);
-    await report({}, 700);
-    reads.length = 0;
-    await report({ playback_stopped: true }, 700);
-    expect(reads).toContain("page with the book");
-    // The player's last save can land just behind its stop.
-    reads.length = 0;
-    await report({}, 700);
-    expect(reads).toContain("page with the book");
   });
 
   it.each([

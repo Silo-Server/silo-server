@@ -185,7 +185,7 @@ func TestSyncProgress(t *testing.T) {
 	h := newTestHandler(t, pilotDeps(progress, nil))
 	owner := with(bearer(memberToken), "X-Profile-Id", "p-owner")
 
-	body := `{"items":[{"media_item_id":"movie-8f2c1a","position_ms":1325500,"duration_ms":5400000,"updated_at":"2026-01-02T03:04:05.250Z"},{"media_item_id":"movie-broken","client_ref":"second","position_ms":10,"duration_ms":0,"force_overwrite":true}]}`
+	body := `{"items":[{"media_item_id":"movie-8f2c1a","position_ms":1325500,"duration_ms":5400000,"updated_at":"2026-01-02T03:04:05.250Z"},{"media_item_id":"movie-broken","client_ref":"second","position_ms":10,"duration_ms":0,"force_overwrite":true,"periodic":true}]}`
 	rec := do(t, h, http.MethodPost, "/api/v2/sync/progress", body, owner)
 	if rec.Code != 200 {
 		t.Fatal(rec.Body.String())
@@ -204,10 +204,10 @@ func TestSyncProgress(t *testing.T) {
 		t.Fatalf("synced = %+v", progress.synced)
 	}
 	first, second := progress.synced[0][0], progress.synced[0][1]
-	if first.Position != 1325.5 || first.Duration != 5400 || first.ForceOverwrite || first.UpdatedAt == nil || first.UpdatedAt.Format("2006-01-02T15:04:05.000Z07:00") != "2026-01-02T03:04:05.250Z" {
+	if first.Position != 1325.5 || first.Duration != 5400 || first.ForceOverwrite || first.Periodic || first.UpdatedAt == nil || first.UpdatedAt.Format("2006-01-02T15:04:05.000Z07:00") != "2026-01-02T03:04:05.250Z" {
 		t.Fatalf("first = %+v", first)
 	}
-	if second.Position != 0.01 || !second.ForceOverwrite || second.UpdatedAt != nil {
+	if second.Position != 0.01 || !second.ForceOverwrite || !second.Periodic || second.UpdatedAt != nil {
 		t.Fatalf("second = %+v", second)
 	}
 }

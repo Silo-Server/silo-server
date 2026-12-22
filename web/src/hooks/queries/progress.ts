@@ -79,6 +79,8 @@ interface ReportMediaProgressVars {
   positionSeconds: number;
   durationSeconds: number;
   forceOverwrite?: boolean;
+  /** A timer save while playback runs on. Needs periodic_progress_v1. */
+  periodic?: boolean;
 }
 
 // The mutation cache keeps a report's variables after it settles. The captured
@@ -94,7 +96,13 @@ export function useReportMediaProgress() {
   const queryClient = useQueryClient();
   const { mutate } = useMutation({
     mutationFn: async (report: ReportMediaProgressVars) => {
-      const { contentId, positionSeconds, durationSeconds, forceOverwrite = true } = report;
+      const {
+        contentId,
+        positionSeconds,
+        durationSeconds,
+        forceOverwrite = true,
+        periodic,
+      } = report;
       const profileContext = reportContexts.get(report);
       if (!profileContext) throw new StaleApiRequestContextError();
       const result = await v2("POST /api/v2/sync/progress", {
@@ -106,6 +114,7 @@ export function useReportMediaProgress() {
               position_ms: Math.round(positionSeconds * 1000),
               duration_ms: Math.round(durationSeconds * 1000),
               force_overwrite: forceOverwrite,
+              ...(periodic && { periodic }),
             },
           ],
         },
