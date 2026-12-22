@@ -44,12 +44,12 @@ A cluster-wide lock lets one server back up; the others record a skip. See
 by default: processed search index events, activity log, task history, autoscan
 events, expired login sessions, device sign-in requests, OAuth sign-in flows, policy
 decision log, and notifications. The log steps also
-create upcoming partitions, which startup creates as well. Every server fires
-the same trigger, so a PostgreSQL advisory lock lets one server run the steps;
-the others record a completed run that did nothing. Each step keeps its
-own retention settings. A failing step does not stop the later ones; the run
-fails if any step failed. Its history entries carry a `steps` array with each
-step's `key`, `name`, and `status`; error text stays in the server log, like
+create upcoming partitions, which startup and an hourly check on each server
+create as well. Every server fires the same trigger, so a PostgreSQL advisory
+lock lets one server run the steps; the others record a completed run that did
+nothing. Each step keeps its own retention settings. A failing step does not
+stop the later ones; the run fails if any step failed. Its history entries carry
+a `steps` array with each step's `key`, `name`, and `status`; error text stays in the server log, like
 other task failures.
 Operational log and client diagnostics cleanup stay separate tasks because
 their caps need a 15-minute cadence.

@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -24,18 +26,21 @@ const pgCheckViolation = "23514"
 // lock wait.
 const pgLockNotAvailable = "55P03"
 
-// ErrPartitionBusy reports that dropping a partition gave up waiting for a
-// lock another session held on the table. The next scheduled run retries it.
+// ErrPartitionBusy reports that creating or dropping a partition gave up
+// waiting for a lock another session held on the table. The next scheduled run
+// retries it.
 var ErrPartitionBusy = errors.New("partitioned table busy")
 
 const deleteBatchSize = 10000
 
-// dropLockTimeout bounds each lock wait when dropping a partition. The drop
-// takes ACCESS EXCLUSIVE on the parent, then on the partition and the default
-// partition, and every later query on the parent queues behind it, so one long
-// reader or writer would otherwise stall all traffic to the table until it
+// partitionLockTimeout bounds each lock wait when creating or dropping a
+// partition. Both take ACCESS EXCLUSIVE on the parent and on the default
+// partition. A drop also takes it on the partition itself, and a create takes
+// SHARE ROW EXCLUSIVE on the tables the parent's foreign keys reference. Every
+// later query on the parent queues behind them, so one long reader or writer,
+// such as pg_dump, would otherwise stall all traffic to the table until it
 // finished.
-const dropLockTimeout = 5 * time.Second
+const partitionLockTimeout = 5 * time.Second
 
 var partitionBoundsRE = regexp.MustCompile(`FROM \('([^']+)'\) TO \('([^']+)'\)`)
 
@@ -51,7 +56,7 @@ type Manager struct {
 	table       string
 	granularity Granularity
 	createAhead int
-	dropWait    time.Duration
+	lockWait    time.Duration
 }
 
 func NewManager(pool *pgxpool.Pool, table string, granularity Granularity, createAhead int) *Manager {
@@ -60,10 +65,35 @@ func NewManager(pool *pgxpool.Pool, table string, granularity Granularity, creat
 		table:       table,
 		granularity: granularity,
 		createAhead: createAhead,
-		dropWait:    dropLockTimeout,
+		lockWait:    partitionLockTimeout,
 	}
 }
 
+// KeepAhead runs EnsureFuturePartitions every interval until ctx ends. A create
+// gives up when the table is busy, so a table whose cleanup runs only daily
+// needs this: a backup overlapping that one run every day would otherwise keep
+// the next partition from ever being created.
+func (m *Manager) KeepAhead(ctx context.Context, interval time.Duration) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if err := m.EnsureFuturePartitions(ctx); err != nil && ctx.Err() == nil {
+				slog.WarnContext(ctx, "create upcoming log partitions", "component", "partman", "table", m.table, "error", err)
+			}
+		}
+	}
+}
+
+// EnsureFuturePartitions creates the current period's partition and the next
+// createAhead ones where they are missing. It returns ErrPartitionBusy when
+// another session holds a lock on the table for too long, and stops there: the
+// remaining creates need the same parent lock and would stall the table again.
+// Until a later call creates the partition, its rows go to the default one.
 func (m *Manager) EnsureFuturePartitions(ctx context.Context) error {
 	if m == nil {
 		return nil
@@ -74,13 +104,7 @@ func (m *Manager) EnsureFuturePartitions(ctx context.Context) error {
 		lower := m.granularity.addPeriods(start, i)
 		upper := m.granularity.next(lower)
 		name := m.partitionName(lower)
-		_, err := m.pool.Exec(ctx, fmt.Sprintf(
-			`CREATE TABLE IF NOT EXISTS public.%s PARTITION OF public.%s FOR VALUES FROM (%s) TO (%s)`,
-			quoteIdent(name),
-			quoteIdent(m.table),
-			quoteLiteralTimestamp(lower),
-			quoteLiteralTimestamp(upper),
-		))
+		err := m.createPartition(ctx, name, lower, upper)
 		if err == nil {
 			continue
 		}
@@ -102,6 +126,27 @@ func (m *Manager) EnsureFuturePartitions(ctx context.Context) error {
 	return nil
 }
 
+// createPartition creates one partition unless it already exists, which needs no
+// lock on the parent.
+func (m *Manager) createPartition(ctx context.Context, name string, lower, upper time.Time) error {
+	tx, err := m.beginWithLockTimeout(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	if _, err := tx.Exec(ctx, fmt.Sprintf(
+		`CREATE TABLE IF NOT EXISTS public.%s PARTITION OF public.%s FOR VALUES FROM (%s) TO (%s)`,
+		quoteIdent(name),
+		quoteIdent(m.table),
+		quoteLiteralTimestamp(lower),
+		quoteLiteralTimestamp(upper),
+	)); err != nil {
+		return markBusy(err)
+	}
+	return tx.Commit(ctx)
+}
+
 // healDefaultConflict recovers from the case where CREATE … PARTITION OF failed
 // because the default partition holds rows belonging in [lower, upper). It moves
 // exactly those rows out of the default partition and attaches a fresh partition
@@ -118,9 +163,9 @@ func (m *Manager) EnsureFuturePartitions(ctx context.Context) error {
 func (m *Manager) healDefaultConflict(ctx context.Context, name string, lower, upper time.Time) error {
 	defaultTable := m.defaultPartitionName()
 
-	tx, err := m.pool.Begin(ctx)
+	tx, err := m.beginWithLockTimeout(ctx)
 	if err != nil {
-		return fmt.Errorf("begin: %w", err)
+		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
@@ -135,7 +180,7 @@ func (m *Manager) healDefaultConflict(ctx context.Context, name string, lower, u
 		`LOCK TABLE public.%s IN ACCESS EXCLUSIVE MODE`,
 		quoteIdent(defaultTable),
 	)); err != nil {
-		return fmt.Errorf("lock default partition: %w", err)
+		return fmt.Errorf("lock default partition: %w", markBusy(err))
 	}
 
 	// Standalone table matching the parent's columns. INCLUDING DEFAULTS is
@@ -146,7 +191,7 @@ func (m *Manager) healDefaultConflict(ctx context.Context, name string, lower, u
 		quoteIdent(name),
 		quoteIdent(m.table),
 	)); err != nil {
-		return fmt.Errorf("create standalone table: %w", err)
+		return fmt.Errorf("create standalone table: %w", markBusy(err))
 	}
 
 	// Move the conflicting rows out of default into the standalone table in one
@@ -174,7 +219,7 @@ func (m *Manager) healDefaultConflict(ctx context.Context, name string, lower, u
 		quoteLiteralTimestamp(lower),
 		quoteLiteralTimestamp(upper),
 	)); err != nil {
-		return fmt.Errorf("attach partition: %w", err)
+		return fmt.Errorf("attach partition: %w", markBusy(err))
 	}
 
 	if err := tx.Commit(ctx); err != nil {
@@ -249,26 +294,42 @@ func (m *Manager) DropExpiredPartitions(ctx context.Context, cutoff time.Time) (
 	return dropped, nil
 }
 
-// dropPartition drops one partition, waiting at most m.dropWait for each lock.
-// The timeout is transaction-local, so it never leaks into the pooled session.
+// dropPartition drops one partition.
 func (m *Manager) dropPartition(ctx context.Context, name string) error {
-	tx, err := m.pool.Begin(ctx)
+	tx, err := m.beginWithLockTimeout(ctx)
 	if err != nil {
-		return fmt.Errorf("begin: %w", err)
+		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	if _, err := tx.Exec(ctx, `SELECT set_config('lock_timeout', $1, true)`, strconv.FormatInt(max(m.dropWait.Milliseconds(), 1), 10)); err != nil {
-		return fmt.Errorf("set lock timeout: %w", err)
-	}
 	if _, err := tx.Exec(ctx, "DROP TABLE public."+quoteIdent(name)); err != nil {
-		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) && pgErr.Code == pgLockNotAvailable {
-			return fmt.Errorf("%w: %w", ErrPartitionBusy, err)
-		}
-		return err
+		return markBusy(err)
 	}
 	return tx.Commit(ctx)
+}
+
+// beginWithLockTimeout starts a transaction that waits at most m.lockWait for
+// each lock. The timeout is transaction-local, so it never leaks into the
+// pooled session.
+func (m *Manager) beginWithLockTimeout(ctx context.Context) (pgx.Tx, error) {
+	tx, err := m.pool.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("begin: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `SELECT set_config('lock_timeout', $1, true)`, strconv.FormatInt(max(m.lockWait.Milliseconds(), 1), 10)); err != nil {
+		_ = tx.Rollback(ctx)
+		return nil, fmt.Errorf("set lock timeout: %w", err)
+	}
+	return tx, nil
+}
+
+// markBusy adds ErrPartitionBusy to an error caused by lock_timeout.
+func markBusy(err error) error {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == pgLockNotAvailable {
+		return fmt.Errorf("%w: %w", ErrPartitionBusy, err)
+	}
+	return err
 }
 
 func (m *Manager) DeleteExpiredRowsFromDefault(ctx context.Context, cutoff time.Time) (int64, error) {
