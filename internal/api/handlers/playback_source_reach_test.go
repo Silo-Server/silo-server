@@ -3,8 +3,10 @@ package handlers
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -146,4 +148,23 @@ func TestMissingFileChecksOfOneStartShareADeadline(t *testing.T) {
 			t.Fatalf("waited %v, want %v for all versions together", waited, missingFileCheckTimeout)
 		}
 	})
+}
+
+// While another version plays in place of one that is out of reach, a font
+// request for the requested version fails without ending the playback.
+func TestSubtitleFontsOfVersionOutOfReachKeepPlayback(t *testing.T) {
+	manager := playback.NewSessionManager(0, 0)
+	session, err := manager.StartSessionWithFiles(1, "profile-1", 101, 100, playback.PlayDirect, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	requested := &models.MediaFile{ID: 100, FilePath: filepath.Join(t.TempDir(), "unmounted", "movie.mkv")}
+	handler := NewStreamHandler(manager, testPlaybackFileResolver{file: requested})
+	_, err = handler.SubtitleFonts(newAuthorizedPlaybackContext(), SubtitleFontRequest{SessionID: session.ID, Track: "0", Query: url.Values{"file_id": {"100"}}})
+	if failure, ok := errors.AsType[*APIError](err); !ok || failure.Status != http.StatusNotFound {
+		t.Fatalf("fonts of the version out of reach = %v, want 404", err)
+	}
+	if _, err := manager.GetSession(session.ID); err != nil {
+		t.Fatalf("the playing session ended: %v", err)
+	}
 }
