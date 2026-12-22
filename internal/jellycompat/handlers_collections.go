@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"math"
 	"math/rand/v2"
 	"net/http"
@@ -1276,7 +1277,9 @@ func (h *ItemsHandler) visibleEpisodeMembers(ctx context.Context, session *Sessi
 }
 
 // collectionSeriesEpisodeIDs lists the visible episode IDs of each series
-// member, in the order visibleSeriesEpisodes gives.
+// member, regular seasons first and specials last. Series members were already
+// access-filtered; each episode is checked too, since a series can span
+// libraries with different access.
 func (h *ItemsHandler) collectionSeriesEpisodeIDs(ctx context.Context, session *Session, members []upstreamListItem) (map[string][]string, error) {
 	var seriesIDs []string
 	for _, member := range members {
@@ -1284,26 +1287,6 @@ func (h *ItemsHandler) collectionSeriesEpisodeIDs(ctx context.Context, session *
 			seriesIDs = append(seriesIDs, member.ContentID)
 		}
 	}
-	episodesBySeries, err := h.visibleSeriesEpisodes(ctx, session, seriesIDs)
-	if err != nil {
-		return nil, err
-	}
-	result := make(map[string][]string, len(episodesBySeries))
-	for seriesID, episodes := range episodesBySeries {
-		ids := make([]string, 0, len(episodes))
-		for _, episode := range episodes {
-			ids = append(ids, episode.ContentID)
-		}
-		result[seriesID] = ids
-	}
-	return result, nil
-}
-
-// visibleSeriesEpisodes lists the visible episodes of each series, regular
-// seasons first and specials last. The series were already access-filtered;
-// each episode is checked too, since a series can span libraries with
-// different access.
-func (h *ItemsHandler) visibleSeriesEpisodes(ctx context.Context, session *Session, seriesIDs []string) (map[string][]*models.Episode, error) {
 	if len(seriesIDs) == 0 || h.episodeRepo == nil {
 		return nil, nil
 	}
@@ -1323,7 +1306,7 @@ func (h *ItemsHandler) visibleSeriesEpisodes(ctx context.Context, session *Sessi
 		return nil, err
 	}
 
-	result := make(map[string][]*models.Episode, len(episodesBySeries))
+	result := make(map[string][]string, len(episodesBySeries))
 	for seriesID, episodes := range episodesBySeries {
 		kept := make([]*models.Episode, 0, len(episodes))
 		for _, episode := range episodes {
@@ -1343,7 +1326,11 @@ func (h *ItemsHandler) visibleSeriesEpisodes(ctx context.Context, session *Sessi
 			}
 			return cmp.Compare(a.EpisodeNumber, b.EpisodeNumber)
 		})
-		result[seriesID] = kept
+		ids := make([]string, 0, len(kept))
+		for _, episode := range kept {
+			ids = append(ids, episode.ContentID)
+		}
+		result[seriesID] = ids
 	}
 	return result, nil
 }
@@ -1355,24 +1342,28 @@ func (h *ItemsHandler) collectionSeasonEpisodeIDs(ctx context.Context, session *
 	if err != nil || len(seasons) == 0 {
 		return nil, err
 	}
-	var seriesIDs []string
-	for _, season := range seasons {
-		seriesIDs = append(seriesIDs, season.SeriesID)
+	return h.visibleSeasonEpisodeIDs(ctx, session, slices.Collect(maps.Keys(seasons)))
+}
+
+// visibleSeasonEpisodeIDs lists the episodes of each season that the viewer
+// can play, in order. The seasons were already access-filtered; each episode
+// is checked too, since a season can span libraries with different access.
+func (h *ItemsHandler) visibleSeasonEpisodeIDs(ctx context.Context, session *Session, seasonIDs []string) (map[string][]string, error) {
+	if len(seasonIDs) == 0 || h.episodeRepo == nil {
+		return nil, nil
 	}
-	slices.Sort(seriesIDs)
-	episodesBySeries, err := h.visibleSeriesEpisodes(ctx, session, slices.Compact(seriesIDs))
+	episodesBySeason, err := h.episodeRepo.ListIDsBySeasonIDs(ctx, seasonIDs)
 	if err != nil {
 		return nil, err
 	}
-	result := make(map[string][]string, len(seasons))
-	for seasonID, season := range seasons {
-		for _, episode := range episodesBySeries[season.SeriesID] {
-			if episode.SeasonID == seasonID {
-				result[seasonID] = append(result[seasonID], episode.ContentID)
-			}
-		}
+	visible, err := h.visibleEpisodeIDs(ctx, session, slices.Concat(slices.Collect(maps.Values(episodesBySeason))...))
+	if err != nil {
+		return nil, err
 	}
-	return result, nil
+	for seasonID, episodeIDs := range episodesBySeason {
+		episodesBySeason[seasonID] = slices.DeleteFunc(episodeIDs, func(id string) bool { return !visible[id] })
+	}
+	return episodesBySeason, nil
 }
 
 // hydrateCollectionMembers resolves collection members to list items in the
@@ -1438,27 +1429,12 @@ func (h *ItemsHandler) seasonMemberUserData(ctx context.Context, session *Sessio
 	if len(seasonIDs) == 0 || h.episodeRepo == nil {
 		return nil
 	}
-	episodesBySeason, err := h.episodeRepo.ListIDsBySeasonIDs(ctx, seasonIDs)
+	episodesBySeason, err := h.visibleSeasonEpisodeIDs(ctx, session, seasonIDs)
 	if err != nil {
 		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "loading collection season episodes", "component", "jellycompat", "error", err)
 		return nil
 	}
-	var episodeIDs []string
-	for _, ids := range episodesBySeason {
-		episodeIDs = append(episodeIDs, ids...)
-	}
-	visible, err := h.visibleEpisodeIDs(ctx, session, episodeIDs)
-	if err != nil {
-		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "checking collection season episodes", "component", "jellycompat", "error", err)
-		return nil
-	}
-	visibleIDs := make([]string, 0, len(visible))
-	for _, episodeID := range episodeIDs {
-		if visible[episodeID] {
-			visibleIDs = append(visibleIDs, episodeID)
-		}
-	}
-	progress, err := resolveProgressForContentIDs(ctx, session, h.userData, visibleIDs)
+	progress, err := resolveProgressForContentIDs(ctx, session, h.userData, slices.Concat(slices.Collect(maps.Values(episodesBySeason))...))
 	if err != nil {
 		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "loading collection season progress", "component", "jellycompat", "error", err)
 		return nil
@@ -1467,9 +1443,6 @@ func (h *ItemsHandler) seasonMemberUserData(ctx context.Context, session *Sessio
 	for _, seasonID := range seasonIDs {
 		var counts userstore.SeriesWatchCounts
 		for _, episodeID := range episodesBySeason[seasonID] {
-			if !visible[episodeID] {
-				continue
-			}
 			counts.TotalEpisodes++
 			if p := progress[episodeID]; p != nil && p.Completed {
 				counts.WatchedCount++

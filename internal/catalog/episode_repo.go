@@ -1242,25 +1242,26 @@ func (r *EpisodeRepository) ListBySeriesIDs(ctx context.Context, seriesIDs []str
 // ListIDsBySeriesIDs returns the available episode IDs used to determine
 // whether a series is completed, without loading episode metadata.
 func (r *EpisodeRepository) ListIDsBySeriesIDs(ctx context.Context, seriesIDs []string) (map[string][]string, error) {
-	return r.listIDsByParent(ctx, "series_id", seriesIDs)
+	return r.listIDsByParent(ctx, "series_id", "", seriesIDs)
 }
 
-// ListIDsBySeasonIDs is the season counterpart of ListIDsBySeriesIDs.
+// ListIDsBySeasonIDs is the season counterpart of ListIDsBySeriesIDs, each
+// season's episodes in order.
 func (r *EpisodeRepository) ListIDsBySeasonIDs(ctx context.Context, seasonIDs []string) (map[string][]string, error) {
-	return r.listIDsByParent(ctx, "season_id", seasonIDs)
+	return r.listIDsByParent(ctx, "season_id", "ORDER BY season_number, episode_number", seasonIDs)
 }
 
-func (r *EpisodeRepository) listIDsByParent(ctx context.Context, parentColumn string, parentIDs []string) (map[string][]string, error) {
+func (r *EpisodeRepository) listIDsByParent(ctx context.Context, parentColumn, orderBy string, parentIDs []string) (map[string][]string, error) {
 	result := make(map[string][]string, len(parentIDs))
 	if len(parentIDs) == 0 {
 		return result, nil
 	}
 
-	// parentColumn comes only from the two fixed-column wrappers above.
-	// Completion is order-independent; preserve the same availability rule
-	// as ListBySeriesIDs and ListBySeasonIDs, including missing-file rows.
+	// parentColumn and orderBy come only from the two wrappers above. Preserve
+	// the same availability rule as ListBySeriesIDs and ListBySeasonIDs,
+	// including missing-file rows.
 	query := fmt.Sprintf(`SELECT content_id, %s FROM episodes
-		WHERE %s = ANY($1) AND %s`, parentColumn, parentColumn, episodeAvailabilityPredicate)
+		WHERE %s = ANY($1) AND %s %s`, parentColumn, parentColumn, episodeAvailabilityPredicate, orderBy)
 	rows, err := r.pool.Query(ctx, query, parentIDs)
 	if err != nil {
 		return nil, fmt.Errorf("listing episode ids by %s: %w", parentColumn, err)
