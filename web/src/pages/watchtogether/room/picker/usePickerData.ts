@@ -29,6 +29,7 @@ export const pickerKeys = {
       "watch-party",
       "picker",
       roomId,
+      members.find((member) => member.is_self)?.profile_id,
       members.map((m) => `${m.user_id}:${m.profile_id}`).sort(),
     ] as const,
   memberState: (roomId: string, members: WatchTogetherRoomMember[], ids: string[]) =>
@@ -62,7 +63,7 @@ export function usePickerRows(
     queryKey: pickerKeys.rows(roomId ?? "", members),
     queryFn: () => getWatchTogetherRoomPicker(roomId!, roomToken!),
     enabled: !!roomId && !!roomToken,
-    staleTime: 30_000,
+    staleTime: 0,
   });
 }
 
@@ -152,17 +153,15 @@ export function useRecentlyAdded(enabled: boolean, scope: "movie" | "series") {
 }
 
 /**
- * Home rows the shelf skips: personal rows (continue watching, next up,
- * watchlist…) are covered by the together rows or would leak one member's
- * history into the shared shelf, and the per-library "recently added" rows
- * are replaced by the shelf's own movie and series rows.
+ * Keep private resume rows separate from discovery and the room's picks.
+ * The picker has its own watchlists and recently added rows.
  */
+const resumeSectionTypes = new Set(["continue_watching", "next_up", "in_progress"]);
 const skippedSectionTypes = new Set([
   "recently_added",
   "recently_released",
   "new_to_library",
-  "continue_watching",
-  "next_up",
+  ...resumeSectionTypes,
   "next_in_series",
   "watchlist",
   "favorites",
@@ -191,13 +190,15 @@ export interface ShelfSection extends SectionTitleKey {
  */
 export function useHomeShelfSections(enabled: boolean) {
   const layout = useHomeLayout(enabled);
-  const wanted = useMemo(
-    () =>
-      (layout.data?.sections ?? [])
+  const wanted = useMemo(() => {
+    const all = layout.data?.sections ?? [];
+    return [
+      ...all.filter((section) => resumeSectionTypes.has(section.section_type)).slice(0, 2),
+      ...all
         .filter((section) => !skippedSectionTypes.has(section.section_type))
         .slice(0, maxShelfSections),
-    [layout.data?.sections],
-  );
+    ];
+  }, [layout.data?.sections]);
   const results = useQueries({
     queries: wanted.map((section) => ({
       queryKey: sectionKeys.homeItems(section.id),
@@ -213,7 +214,7 @@ export function useHomeShelfSections(enabled: boolean) {
     () =>
       wanted.flatMap((section, index) => {
         const resolved = results[index]?.data?.section;
-        if (!resolved) return [];
+        if (!resolved || resumeSectionTypes.has(section.section_type)) return [];
         const items = resolved.items.filter(isPickable);
         return items.length > 0
           ? [{ id: section.id, title: resolved.title, ...sectionTitleKey(resolved), items }]
@@ -223,5 +224,8 @@ export function useHomeShelfSections(enabled: boolean) {
     [wanted, ...results.map((result) => result.data)],
   );
   const isFetching = layout.isFetching || results.some((result) => result.isFetching);
-  return { sections, isFetching };
+  const personal = wanted.flatMap((section, index) =>
+    resumeSectionTypes.has(section.section_type) ? (results[index]?.data?.section.items ?? []) : [],
+  );
+  return { sections, personal, isFetching };
 }

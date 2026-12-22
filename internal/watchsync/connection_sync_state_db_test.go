@@ -16,6 +16,19 @@ func TestConnectionSyncStateUpdatesDB(t *testing.T) {
 	ctx := t.Context()
 	repo, saved, now := newSyncStateTestConnection(t)
 	got := checkSyncStateKeepsRefreshedTokens(t, repo, saved, now)
+	// The provider finished an older request after the row was rebound.
+	previous := got
+	previous.ProviderAccountID = "previous-" + saved.ID
+	service := NewService(repo, nil)
+	if err := service.persistConnectionError(ctx, previous, "stale credentials"); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.deferRateLimitedConnection(ctx, previous, RateLimitedError{RetryAfter: time.Hour}); err != nil {
+		t.Fatal(err)
+	}
+	if fresh, ok, err := repo.GetConnectionByID(ctx, saved.ID); err != nil || !ok || fresh.LastError != "" || fresh.RateLimitedUntil != nil {
+		t.Fatalf("old provider failure changed the new account: ok=%v err=%v", ok, err)
+	}
 	checkSyncStateDeferral(t, repo, saved.ID, got, now)
 
 	// A disconnect during a sync stays a disconnect.

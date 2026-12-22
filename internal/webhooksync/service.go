@@ -288,6 +288,7 @@ func (s *Service) ProcessWebhookBounded(ctx context.Context, secret string, r *h
 		return s.failWebhook(ctx, conn.ID, result, err, "Provider configuration failed")
 	}
 	event, err := provider.ParseWebhook(s.localNetwork.Context(ctx, conn.UserID), conn, r)
+	foreign := event != nil && event.ForeignServer
 	if err == nil && event != nil && !event.storableIDs() {
 		err = errUnstorableID
 	}
@@ -299,7 +300,9 @@ func (s *Service) ProcessWebhookBounded(ctx context.Context, secret string, r *h
 			message = refused
 		}
 		result.ErrorMessage = message
-		_ = s.repo.MarkWebhookError(ctx, conn.ID, message)
+		if !foreign {
+			_ = s.repo.MarkWebhookError(ctx, conn.ID, message)
+		}
 		return result, err
 	}
 	if event != nil {
@@ -310,10 +313,12 @@ func (s *Service) ProcessWebhookBounded(ctx context.Context, secret string, r *h
 		result.ExternalItemID = event.ExternalItemID
 		result.MediaKind = event.MediaKind
 	}
-	if err := s.repo.MarkWebhookReceived(ctx, conn.ID); err != nil {
-		slog.WarnContext(ctx, "webhook sync: failed to mark receipt", "component", "webhooksync", "connection_id", conn.ID, "error", err)
+	if !foreign {
+		if err := s.repo.MarkWebhookReceived(ctx, conn.ID); err != nil {
+			slog.WarnContext(ctx, "webhook sync: failed to mark receipt", "component", "webhooksync", "connection_id", conn.ID, "error", err)
+		}
 	}
-	if event == nil || !event.Apply {
+	if foreign || event == nil || !event.Apply {
 		result.Outcome = OutcomeIgnored
 		result.Summary = webhookResultSummary(event, "Ignored unsupported webhook event")
 		return result, nil
@@ -335,12 +340,15 @@ func (s *Service) ProcessWebhookBounded(ctx context.Context, secret string, r *h
 
 	// A new playback lets the next completion count as another watch. Its item
 	// state is keyed by the external IDs, so it needs no metadata or match.
+	// A start that arrived before the saved completion is part of the playback
+	// that completed and changes nothing.
 	if event.Action == ActionPlaybackStarted {
-		state, err := s.repo.GetItemState(ctx, conn.ID, event.UserID, event.ExternalItemID)
+		state, unlock, err := s.repo.LockItemState(ctx, conn.ID, event.UserID, event.ExternalItemID)
 		if err != nil {
-			return s.failWebhook(ctx, conn.ID, result, err, "Failed to load existing item state")
+			return s.failWebhook(ctx, conn.ID, result, err, "Failed to lock or load existing item state")
 		}
-		if state != nil && state.LastCompleted {
+		defer unlock()
+		if state != nil && state.LastCompleted && event.OccurredAt.After(state.LastEventAt) {
 			state.LastCompleted = false
 			if err := s.repo.UpsertItemState(ctx, *state); err != nil {
 				return s.failWebhook(ctx, conn.ID, result, err, "Failed to persist playback start")
@@ -366,10 +374,11 @@ func (s *Service) ProcessWebhookBounded(ctx context.Context, secret string, r *h
 
 	switch event.Action {
 	case ActionMarkUnplayed:
-		state, err := s.repo.GetItemState(ctx, conn.ID, event.UserID, event.ExternalItemID)
+		state, unlock, err := s.repo.LockItemState(ctx, conn.ID, event.UserID, event.ExternalItemID)
 		if err != nil {
-			return s.failWebhook(ctx, conn.ID, result, err, "Failed to load existing item state")
+			return s.failWebhook(ctx, conn.ID, result, err, "Failed to lock or load existing item state")
 		}
+		defer unlock()
 		if state != nil && !event.OccurredAt.After(state.LastEventAt) {
 			result.Outcome = OutcomeSkipped
 			result.Summary = "Skipped stale mark-unplayed event"
@@ -431,10 +440,11 @@ func (s *Service) ProcessWebhookBounded(ctx context.Context, secret string, r *h
 		return result, nil
 	}
 
-	state, err := s.repo.GetItemState(ctx, conn.ID, event.UserID, event.ExternalItemID)
+	state, unlock, err := s.repo.LockItemState(ctx, conn.ID, event.UserID, event.ExternalItemID)
 	if err != nil {
-		return s.failWebhook(ctx, conn.ID, result, err, "Failed to load existing item state")
+		return s.failWebhook(ctx, conn.ID, result, err, "Failed to lock or load existing item state")
 	}
+	defer unlock()
 	applied := ItemState{
 		ConnectionID:       conn.ID,
 		ExternalUserID:     event.UserID,

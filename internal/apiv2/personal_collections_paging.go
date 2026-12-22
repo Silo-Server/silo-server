@@ -45,10 +45,10 @@ type collectionContinuation struct {
 
 func registerCollectionPaging(reg *Registry) {
 	cursors := NewCursors(reg.deps.CursorSecret)
-	Register(reg, Operation{Operation: humaOp(http.MethodGet, Prefix+"/collections/{id}/items", "getCollectionItems", "collections", "Page collection items in stable order. Restart after a collection change."), Class: ClassProfileScoped, ServiceBacked: true}, func(ctx context.Context, in *PersonalCollectionItemsInput) (*PersonalCollectionItemsOutput, error) {
+	Register(reg, Operation{Operation: humaOp(http.MethodGet, Prefix+"/collections/{id}/items", "getCollectionItems", "collections", "Page collection items in stable order. Restart after a collection change."), Class: ClassProfileScoped, ServiceBacked: true, Origins: grantedCollectionRead}, func(ctx context.Context, in *PersonalCollectionItemsInput) (*PersonalCollectionItemsOutput, error) {
 		return reg.personalCollectionPage(ctx, cursors, in)
 	})
-	Register(reg, Operation{Operation: humaOp(http.MethodGet, Prefix+"/library/{id}/collections/{collection_id}/items", "getLibraryCollectionItems", "libraries", "Page visible library collection items in stable order. Restart after a collection change."), Class: ClassProfileScoped, ServiceBacked: true}, func(ctx context.Context, in *LibraryCollectionItemsInput) (*CatalogItemCollectionOutput, error) {
+	Register(reg, Operation{Operation: humaOp(http.MethodGet, Prefix+"/library/{id}/collections/{collection_id}/items", "getLibraryCollectionItems", "libraries", "Page visible library collection items in stable order. Restart after a collection change."), Class: ClassProfileScoped, ServiceBacked: true, Origins: grantedLibraryRead}, func(ctx context.Context, in *LibraryCollectionItemsInput) (*CatalogItemCollectionOutput, error) {
 		return reg.libraryCollectionPage(ctx, cursors, in)
 	})
 }
@@ -171,7 +171,8 @@ func (reg *Registry) libraryCollectionPage(ctx context.Context, c *Cursors, in *
 	if p != nil {
 		return nil, p
 	}
-	v, e := s.LibraryCollectionItemsPage(ctx, id, string(in.CollectionID), handlers.AccessFilterFromContext(ctx, ""), opts, collectionQueryPosition(c, scope, in.Cursor))
+	filter := handlers.AccessFilterFromContext(ctx, "")
+	v, e := s.LibraryCollectionItemsPage(ctx, id, string(in.CollectionID), filter, opts, collectionQueryPosition(c, scope, in.Cursor))
 	if e != nil {
 		return nil, collectionProblem(e)
 	}
@@ -180,6 +181,7 @@ func (reg *Registry) libraryCollectionPage(ctx context.Context, c *Cursors, in *
 	for _, i := range v.Items {
 		items = append(items, catalogItemOfListing(i, sel))
 	}
+	reg.attachCustomOverlays(ctx, filter, catalogItemPtrs(items)...)
 	shown := ""
 	if len(v.Items) > 0 {
 		shown = v.Items[len(v.Items)-1].ContentID

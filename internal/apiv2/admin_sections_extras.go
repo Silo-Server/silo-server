@@ -100,6 +100,7 @@ func (reg *Registry) adminSectionPreviewResultOf(ctx context.Context, value hand
 		// presigned, without serializing storage state.
 		out.Items = append(out.Items, withShownRatings(CatalogItem{ContentID: item.ContentID, Type: item.Type, Title: item.Title, PlayContentID: item.PlayContentID, Year: item.Year, Runtime: item.Runtime, Genres: NonNil(item.Genres), Studios: item.Studios, Networks: item.Networks, ContentRating: item.ContentRating, AdvisoryAge: item.AdvisoryAge, AdvisorySource: item.AdvisorySource, Status: item.Status, ShowStatus: item.ShowStatus, EpisodeLabels: item.EpisodeLabels, AirDate: previewCardAirDate(item), RatingIMDB: item.RatingIMDB, RatingTMDB: item.RatingTMDB, RatingRTCritic: item.RatingRTCritic, RatingRTAudience: item.RatingRTAudience, OriginalLanguage: item.OriginalLanguage, Overview: item.Overview, ReleaseDate: calendarDatePtr(item.ReleaseDate), LastAirDate: calendarDatePtr(item.LastAirDate), PosterURL: value.PosterURLs[item.ContentID], PosterThumbhash: item.PosterThumbhash, BackdropThumbhash: item.BackdropThumbhash}, sel))
 	}
+	reg.attachCustomOverlaysFromContext(ctx, catalogItemPtrs(out.Items)...)
 	return out
 }
 

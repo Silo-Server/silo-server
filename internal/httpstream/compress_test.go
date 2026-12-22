@@ -455,8 +455,28 @@ func TestBrotliWriterReleasesItsDestinationWhenCloseFails(t *testing.T) {
 	if err := b.Close(); err == nil {
 		t.Fatal("Close did not report the destination's error")
 	}
-	if b.dst != nil || b.block.Dest != nil {
-		t.Fatalf("after a failed Close the encoder still holds dst %v, block destination %v", b.dst, b.block.Dest)
+	if b.dst != nil || b.block != nil {
+		t.Fatalf("after a failed Close the encoder still holds dst %v, block encoder %v", b.dst, b.block)
+	}
+}
+
+// A pooled brotli writer encodes a body of any size, on either side of the
+// sizes where it changes encoder, whatever it encoded before.
+func TestBrotliWriterEncodesEverySize(t *testing.T) {
+	b := newBrotliEncoder()
+	source := strings.Repeat(`{"id":"a1","title":"Example"},`, 5000)
+	for _, size := range []int{brotliBlock + 1, 0, 1, brotliSmallBody, brotliSmallBody + 1, brotliBlock, 2*brotliBlock + 7, 40} {
+		var out bytes.Buffer
+		b.Reset(&out)
+		if _, err := io.WriteString(b, source[:size]); err != nil {
+			t.Fatal(err)
+		}
+		if err := b.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if decoded, err := decodeBody(codingBrotli, out.Bytes()); err != nil || decoded != source[:size] {
+			t.Fatalf("a body of %d bytes decodes to %d, %v", size, len(decoded), err)
+		}
 	}
 }
 

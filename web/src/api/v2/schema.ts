@@ -173,6 +173,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/account/password/add": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Give an account with no password its first one.
+     * @description Gives the caller's account, which has no password, its first one, with no current password to prove: an account that joined through the Silo app with app keys only, for example. Only the account's own login session may call it, a session opened by device sign-in included: an API key, an administrator acting as the account, and a session another app's key or demo sign-in opened are 403 permission_denied, and so is a caller who is not an administrator while the server is in demo mode. So is a session tied to a sign-in provider identity that has since been removed (unlinked, or its plugin uninstalled): an administrator can give the account a password. A session opened by device sign-in may add a password only within 10 minutes of being opened and only when the person approved that sign-in from the Silo app or a password or sign-in provider session (or approved it in advance); a session with no record of how it was opened has no approval recorded and never may. Either is otherwise 403 recent_sign_in_required, and the person signs in again, approving from the Silo app. An account that has a password is 409 conflict: it changes it with changePassword. An account a sign-in provider manages (it has a sign-in provider account at a provider that is not a network provider only; linking one turned its own password sign-in off) is 403 local_login_disabled: an administrator can give it a password. The password must also be able to sign in on this server: a break-glass account always may; any other is 403 local_login_disabled while auth.local_password_login is off, and 403 not_permitted while a network sign-in provider refuses the account. The password passes the rules changePassword checks (422 at body.new_password). The operation stores it, turns the account's own password sign-in on, and ends the account's sign-in links (the link, the app code its redeem left and its set-password token). It signs nothing out: the account's sessions, app keys and device sign-ins stay, since no password they could have come from existed. Spends the password_change rate-limit budget that changePassword spends. Audited as user.password_added. Answers 204. getAccountPasswordCapability's add_password says beforehand whether this caller may. It creates lasting access to the shared account, so only the household's main profile may call it: X-Profile-Id must name the account's primary profile, with X-Profile-Token when that profile is PIN-protected (without it the request is 403 profile_verification_required); naming any other profile of the account is 403 main_profile_required, and an X-Profile-Id that names no profile of the account is 404 not_found. A request without X-Profile-Id is accepted only from an administrator account that has at most one profile, neither PIN-protected nor access-restricted; an administrator account with several profiles, or a PIN, names its main profile like any other account. Otherwise it is 403 main_profile_required. On this operation 403 permission_denied means the session itself may not do this, whatever profile it names. The operation checks the profile again once it holds the account: if the profile's PIN changed, it stopped being the main profile, or it was being written at that moment, the answer is 403 profile_verification_required with nothing changed. What helps depends on which: a profile that was being written passes when the request is made again; after a PIN change the old X-Profile-Token no longer passes, so the caller verifies the PIN again (verifyProfilePIN) for a new token first; a profile that is no longer the main one can't succeed (403 main_profile_required). When the request is made again, an operation whose body carries a signed envelope (enrollAppKeys) needs a new challenge and a newly signed envelope, since the first challenge is spent; every other operation is sent as it was.
+     */
+    post: operations["addAccountPassword"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/account/password/capability": {
     parameters: {
       query?: never;
@@ -1141,6 +1161,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/admin/catalog/items/lookup": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Resolve up to 200 catalog items by content_id, imdb_id, tvdb_id, or typed tmdb_id in request order. */
+    post: operations["lookupAdminCatalogItems"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/admin/catalog/local-import-sources": {
     parameters: {
       query?: never;
@@ -1309,12 +1346,14 @@ export interface paths {
     };
     /** Page manual membership with durable signed continuation. */
     get: operations["getAdminCollectionItems"];
-    put?: never;
+    /** Replace a manual collection's complete membership in order using the items-order validator from getAdminCollectionItemsOrder (or If-Match: *). */
+    put: operations["replaceAdminCollectionItems"];
     post?: never;
     delete?: never;
     options?: never;
     head?: never;
-    patch?: never;
+    /** Incrementally add and remove manual collection items in one transaction. */
+    patch: operations["patchAdminCollectionItems"];
     trace?: never;
   };
   "/api/v2/admin/collections/{id}/items/{item_id}": {
@@ -1674,6 +1713,23 @@ export interface paths {
     post?: never;
     /** Clear a device connection's learned limit, preserving measurements. */
     delete: operations["resetAdminDeviceLearnedLimit"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/devices/accounts": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read device registration and settings metadata across account stores. */
+    get: operations["listAdminDeviceAccounts"];
+    put?: never;
+    post?: never;
+    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
@@ -2486,6 +2542,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/admin/insights/problems/page": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read individual pages of playback problems, groups and refused starts alongside daily counts for the full window. */
+    get: operations["getAdminInsightsProblemsPage"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/admin/insights/titles": {
     parameters: {
       query?: never;
@@ -3227,6 +3300,23 @@ export interface paths {
     options?: never;
     head?: never;
     patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/items/custom-tags": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Atomically add and/or remove normalized custom tags across up to 100 authorized movies or series in one transaction. */
+    patch: operations["patchAdminItemsCustomTags"];
     trace?: never;
   };
   "/api/v2/admin/jellyfin-compat/settings": {
@@ -3974,7 +4064,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Issue a new key for a transcode node and return it once. Each call rotates: the previous key stops working on this server at once and on other servers and proxies within seconds. The node's running streams fail until it restarts with the new key; drain the node first to avoid that. A disabled node can take a key. Never replay an uncertain issue; issue again instead. */
+    /** Issue a new key for a transcode node or a proxy and return it once. A node cannot start without its key: set it as SILO_NODE_KEY on the node. Each call rotates: the previous key stops working on this server at once and on other servers within seconds, and the node needs a restart with the new key. A transcode node's running streams fail until then; drain the node first to avoid that. A proxy's outstanding stream URLs end with its key, so its viewers restart playback. A key cannot be taken off a node again. A disabled node can take a key. Never replay an uncertain issue; issue again instead. */
     post: operations["issueAdminNodeKey"];
     delete?: never;
     options?: never;
@@ -4229,7 +4319,8 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    get?: never;
+    /** List the images in the server-wide card overlay image library, in upload order. */
+    get: operations["listAdminOverlayImages"];
     put?: never;
     /** Add an image to the card overlay image library. The image is re-encoded and addressed by its content: uploading the same image again keeps one entry and renames it. No automatic retry: a delayed retry can restore an image deleted in between. */
     post: operations["uploadAdminOverlayImage"];
@@ -4251,6 +4342,80 @@ export interface paths {
     post?: never;
     /** Remove an image from the card overlay image library and delete its bytes. Badges that name it fall back to their own rendering. */
     delete: operations["deleteAdminOverlayImage"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/overlays": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List server-defined custom card overlays and their membership status. */
+    get: operations["listAdminOverlays"];
+    put?: never;
+    /** Create a server-defined custom card overlay. */
+    post: operations["createAdminOverlay"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/overlays/{slug}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read one custom card overlay definition, live status, and ETag. */
+    get: operations["getAdminOverlay"];
+    /** Create or replace a custom card overlay by its stable slug. */
+    put: operations["upsertAdminOverlay"];
+    post?: never;
+    /** Delete a custom card overlay and its materialized item rows. */
+    delete: operations["deleteAdminOverlay"];
+    options?: never;
+    head?: never;
+    /** Partially update a custom card overlay using its observed ETag. */
+    patch: operations["updateAdminOverlay"];
+    trace?: never;
+  };
+  "/api/v2/admin/overlays/{slug}/items": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List items currently carrying an items custom overlay, in content_id order. */
+    get: operations["listAdminOverlayItems"];
+    /** Declaratively replace every item assignment on an explicit (source=items) custom overlay. */
+    put: operations["replaceAdminOverlayItems"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Incrementally upsert and remove item assignments on an explicit (source=items) custom overlay. */
+    patch: operations["patchAdminOverlayItems"];
+    trace?: never;
+  };
+  "/api/v2/admin/overlays/capabilities": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read server limits and supported source, label, and field options for custom card overlays. */
+    get: operations["getAdminOverlayCapabilities"];
+    put?: never;
+    post?: never;
+    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
@@ -5884,7 +6049,7 @@ export interface paths {
     get: operations["getAdminStoredSettings"];
     /**
      * Validate and merge captured settings under the existing transaction guard; prerequisite probes and runtime notifications are not replayable receipts.
-     * @description Turning auth.local_password_login off while no enabled break-glass admin can sign in with a password is 409 break_glass_required, and while no OIDC or LDAP provider people can sign in with is on it is 409 sign_in_provider_required (an OpenID Connect provider counts only with server.public_url set, so clearing server.public_url while auth.local_password_login is off and it is the only provider is refused the same way). Otherwise the change applies at once; listAdminLocalPasswordOffAccounts tells beforehand which accounts lose their way in.
+     * @description Turning auth.local_password_login off while no enabled break-glass admin can sign in with a password is 409 break_glass_required, and while no OIDC or LDAP provider people can sign in with is on it is 409 sign_in_provider_required (an OpenID Connect provider counts only with server.public_url set, so clearing server.public_url while auth.local_password_login is off and it is the only provider is refused the same way). Otherwise the change applies at once; listAdminLocalPasswordOffAccounts tells beforehand which accounts lose their way in. Turning it off while it would leave an account with Silo app keys as its only way in, or with none, is 409 last_sign_in_method, whose detail names the accounts (the blocking group of listAdminLocalPasswordOffAccounts lists them, from the same query). Turning app keys off (auth.app_key_sign_in off, or demo.enabled on) while any account signs in only with its keys is 409 last_sign_in_method, naming them (listSignInAccountsAtRisk with app_keys_off); an account with a live, unused sign-in link it can redeem under the settings the write leaves does not block. The write judges the settings it leaves, while listSignInAccountsAtRisk fills sign_in_link_expires_at for the current ones, so for a write that turns app keys and auth.local_password_login off together a link spares only a break-glass account, whatever the list shows. Otherwise every login session a key opened ends in the same transaction as the write. Changing server.public_url while an account would lose the only sign-in provider it can use (an OAuth provider needs the address) and has no password that signs in is 409 last_sign_in_method, naming the accounts. While the Owner holds a live session a key opened, turning app keys off or demo mode on by anyone but the Owner is 403 permission_denied, the Owner refusal.
      */
     put: operations["updateAdminSettings"];
     post?: never;
@@ -5905,7 +6070,7 @@ export interface paths {
     get: operations["getAdminSetting"];
     /**
      * Validate and replace one setting with the established single-key validation rules and transaction guard.
-     * @description Turning auth.local_password_login off while no enabled break-glass admin can sign in with a password is 409 break_glass_required, and while no OIDC or LDAP provider people can sign in with is on it is 409 sign_in_provider_required (an OpenID Connect provider counts only with server.public_url set, so clearing server.public_url while auth.local_password_login is off and it is the only provider is refused the same way). Otherwise the change applies at once; listAdminLocalPasswordOffAccounts tells beforehand which accounts lose their way in.
+     * @description Turning auth.local_password_login off while no enabled break-glass admin can sign in with a password is 409 break_glass_required, and while no OIDC or LDAP provider people can sign in with is on it is 409 sign_in_provider_required (an OpenID Connect provider counts only with server.public_url set, so clearing server.public_url while auth.local_password_login is off and it is the only provider is refused the same way). Otherwise the change applies at once; listAdminLocalPasswordOffAccounts tells beforehand which accounts lose their way in. Turning it off while it would leave an account with Silo app keys as its only way in, or with none, is 409 last_sign_in_method, whose detail names the accounts (the blocking group of listAdminLocalPasswordOffAccounts lists them, from the same query). Turning app keys off (auth.app_key_sign_in off, or demo.enabled on) while any account signs in only with its keys is 409 last_sign_in_method, naming them (listSignInAccountsAtRisk with app_keys_off); an account with a live, unused sign-in link it can redeem under the settings the write leaves does not block. The write judges the settings it leaves, while listSignInAccountsAtRisk fills sign_in_link_expires_at for the current ones, so for a write that turns app keys and auth.local_password_login off together a link spares only a break-glass account, whatever the list shows. Otherwise every login session a key opened ends in the same transaction as the write. Changing server.public_url while an account would lose the only sign-in provider it can use (an OAuth provider needs the address) and has no password that signs in is 409 last_sign_in_method, naming the accounts. While the Owner holds a live session a key opened, turning app keys off or demo mode on by anyone but the Owner is 403 permission_denied, the Owner refusal.
      */
     put: operations["updateAdminSetting"];
     post?: never;
@@ -5983,6 +6148,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/admin/sign-in/accounts-at-risk": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List the accounts a sign-in switch change would leave with no way in.
+     * @description app_keys_off lists the enabled accounts whose Silo app keys sign in now and that have no password that signs in and no sign-in provider account (one whose provider has refused the person counts as none): with app keys off they have no way in. updateAdminSettings refuses turning app keys off while it lists any account without a sign_in_link_expires_at: a live, unused sign-in link the account can redeem (it gives the person a set-password token) lets the write through, judged inside the write. The list is the same while app keys are already off, where it names the accounts that still have no way in. local_passwords_off lists the enabled accounts the change would leave with Silo app keys as their only way in (a key bound to a sign-in provider account, or a break-glass account's, keeps working), or with none (no password that signs in, and keys that need local passwords): the same accounts, from the same query, as the blocking group of listAdminLocalPasswordOffAccounts, which also lists the accounts that only lose password sign-in. Linking a provider account takes one off the list; a password takes off only a break-glass administrator, the one kind a password signs in once local passwords are off. A password given to an account with no password whose keys are all local also takes it off, but only by turning it into one that loses its way in: the write is then allowed and leaves the account no way in. updateAdminSettings refuses turning local passwords off while it lists any account. Both lists count a key bound to an enabled provider as working even when the provider has already refused that account, and a local key as working on an account a network provider refuses, so such an account may be named though it is already locked out.
+     */
+    get: operations["listSignInAccountsAtRisk"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/admin/sign-in/local-password-off/accounts": {
     parameters: {
       query?: never;
@@ -5992,7 +6177,7 @@ export interface paths {
     };
     /**
      * List the accounts that lose their way in when local password sign-in is turned off.
-     * @description Answers for turning auth.local_password_login off: enabled accounts whose local password signs in today, that are not break-glass admins and have no linked identity at an enabled provider. Break-glass admins keep their password and are not listed; neither are disabled accounts. Each account is in one group: email_match when email auto-match can link it at its first provider sign-in (the provider must assert that email as verified), otherwise admin_link. totals counts both groups whichever is asked for. Ordered by username; pages are live, not a snapshot.
+     * @description Answers for turning auth.local_password_login off: enabled accounts whose local password signs in today, that are not break-glass admins and have no linked identity at an enabled provider. Break-glass admins keep their password and are not listed; neither are disabled accounts. Each account is in one group: email_match when email auto-match can link it at its first provider sign-in (the provider must assert that email as verified), otherwise admin_link. A third group, blocking, holds the accounts the change would leave with Silo app keys as their only way in, or with none (an account with no password whose keys need local passwords); turning auth.local_password_login off is refused naming them (409 last_sign_in_method) from the same query, and an account in it is in neither of the other groups. totals counts every group whichever is asked for. Ordered by username; pages are live, not a snapshot.
      */
     get: operations["listAdminLocalPasswordOffAccounts"];
     put?: never;
@@ -6182,6 +6367,74 @@ export interface paths {
     };
     /** Compare cached telemetry and bounded legacy session reads. Disabled, missing, incomplete or capped sources are not evidence of parity or cutover readiness. */
     get: operations["getAdminStreamTelemetryParity"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/subtitle-jobs": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List active AI subtitle jobs across accounts, oldest ID first. */
+    get: operations["listAdminSubtitleJobs"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/subtitle-jobs/{job_id}/cancel": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Request cancellation across accounts. Completion may win the race and earlier output remains. */
+    post: operations["cancelAdminSubtitleJob"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/subtitle-jobs/capabilities": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Discover AI subtitle monitoring and cancellation. */
+    get: operations["getAdminSubtitleJobCapabilities"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/subtitle-jobs/history": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read recent AI subtitle outcomes and counts for one rolling period. */
+    get: operations["getAdminSubtitleJobHistory"];
     put?: never;
     post?: never;
     delete?: never;
@@ -6780,6 +7033,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/admin/users/{id}/profile-set/edits": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List the edits made on this server to an account's profiles from its app.
+     * @description The owner's overrides and hidden profiles, the person's own edits their app has not merged, and settled records of the person's edits over the owner's, each with who made the last edit and when. An override is not a lock: the person may change the field here too, and their edit then replaces the owner's (unmerged, then settled). 404 not_found for an unknown account.
+     */
+    get: operations["listAdminUserProfileSetEdits"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/users/{id}/profile-set/hidden/{sync_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Let a profile the owner removed come back from the account's app.
+     * @description Clears the owner's removal, and creates nothing: the profile is not recreated here. A newer set from the person's app creates it, as a new profile with no history here, only if that set has an item with this sync_id and the household has room for another profile; an addition exceeding capacity returns profile_limit. A newer set that has the item can still be refused as a whole (for example, its name is now another profile's on the account), and then nothing is written. If that set pairs the sync_id with a profile on the account with no sync_id, that profile takes the sync_id and keeps its history instead of a new profile being created, and needs no room in the household, since the profile limit applies only to new profiles. Then the server tries to wake the person's apps: wake_queued says only that this call queued a push, not that the profile returned. 404 not_found when the owner removed no profile with that sync_id. 409 conflict when the household kept changing while the clear ran: nothing was written; read the list again and retry. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise). 501 capability_unsupported where profiles are not kept in PostgreSQL.
+     */
+    delete: operations["clearAdminUserHiddenProfile"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/admin/users/{id}/profiles": {
     parameters: {
       query?: never;
@@ -6824,7 +7117,7 @@ export interface paths {
     head?: never;
     /**
      * Update one profile of an account; omitted members are unchanged.
-     * @description Takes the updateProfile body, every member included. "pin": null removes the profile's PIN and a new value replaces it; either ends the profile tokens issued for the old PIN and clears its wrong-attempt lockout. A name another profile on the account uses is 409 conflict. Only an update that changes avatar takes the account's avatar lock: while another write on the account's avatars holds it for 30 seconds, the update changes nothing and answers 503 dependency_unavailable with Retry-After: 30; repeat it then. 404 not_found when the profile does not belong to the account. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise): a primary profile's PIN guards that account's admin access.
+     * @description Takes the updateProfile body. Only the account can change a synced PIN. Supplying pin for a synced profile returns 403 permission_denied. For a local profile, "pin": null removes the profile's PIN and a new value replaces it; either ends the profile tokens issued for the old PIN and clears its wrong-attempt lockout. A name another profile on the account uses is 409 conflict. Only an update that changes avatar takes the account's avatar lock: while another write on the account's avatars holds it for 30 seconds, the update changes nothing and answers 503 dependency_unavailable with Retry-After: 30; repeat it then. 404 not_found when the profile does not belong to the account. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise): a primary profile's PIN guards that account's admin access.
      */
     patch: operations["updateAdminUserProfile"];
     trace?: never;
@@ -7597,6 +7890,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/admin/users/{id}/profiles/{profile_id}/overrides/{field}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Clear the owner's override of one field of a profile from the account's app.
+     * @description Takes {"state": "cleared"}, the only state an override can be put in: this operation ends an override and does nothing else, and a different change to the override would be a new state added on purpose. Requires If-Match with the override's etag from listAdminUserProfileSetEdits, so the clear does what the owner was shown: a missing If-Match is 428 precondition_required, and an etag that no longer matches (the person's app sent a newer set that changes what the clear would write or whether it can, or the override was edited since) is 412 precondition_failed with the current ETag. Either way nothing is written and the override stays. The precondition exists so that a clear does what the confirmation the owner read said it would. If-Match: * is the convention's deliberate overwrite: a caller that sends it has been shown no confirmation and says outright that it takes whatever the person's set holds at that moment. First-party clients never send it; the web card always sends the etag of the record it showed. The etag is compared inside the clear's transaction, on the profile rows it has locked, so a set can't land between the check and the write. Refusals come in this order: 404 not_found when the profile has no override of the field (including one the person has since replaced), then 428 and 412, then 409 for a name. Puts the value of the person's last accepted set back at once, in one transaction, and the set applies to the field again from then on; nothing it writes counts as an edit here. A shared PIN has no owner override. A picture this server doesn't hold waits for its upload. For a setting the settings contract mirrors in another key, both keys' overrides are cleared. Putting back a name another profile on the account now has (compared trimmed and without case) is refused with 409 conflict, as the owner's own rename to it is, and nothing is written; the override stays. Answers a receipt: applied, whether the set's value was written now, and wake_queued, whether this call queued a push telling the person's apps after the clear committed. The clears of a hidden profile and of a settled record restore no value, so they stay unguarded DELETEs. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise). 501 capability_unsupported where profiles are not kept in PostgreSQL.
+     */
+    patch: operations["clearAdminUserProfileOverride"];
+    trace?: never;
+  };
   "/api/v2/admin/users/{id}/profiles/{profile_id}/sections": {
     parameters: {
       query?: never;
@@ -7700,6 +8013,26 @@ export interface paths {
     put: operations["updateAdminUserProfileNavigationShortcut"];
     post?: never;
     delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/users/{id}/profiles/{profile_id}/settled-edits/{field}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Dismiss the settled record of the person's edit over the owner's value.
+     * @description Deletes the record only; the profile is unchanged and the person's apps are not told. 404 not_found when the field has no settled record. 409 conflict when the household kept changing while the dismissal ran: nothing was written; read the list again and retry. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise). 501 capability_unsupported where profiles are not kept in PostgreSQL.
+     */
+    delete: operations["dismissAdminUserSettledProfileEdit"];
     options?: never;
     head?: never;
     patch?: never;
@@ -7874,6 +8207,120 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/admin/users/{user_id}/device-preapprovals": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List a user's device sign-ins approved in advance and not yet redeemed. */
+    get: operations["listAdminUserDevicePreapprovals"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/users/{user_id}/device-preapprovals/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Revoke one of a user's device sign-ins approved in advance. */
+    delete: operations["revokeAdminUserDevicePreapproval"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/users/{user_id}/keys": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List an account's Silo app keys: its person key, its devices and the devices waiting for approval.
+     * @description Shows what the person's own listAppKeys shows, plus how each key signs in and the keys whose sign-in provider account is gone. Any administrator may list any account. Answers while auth.app_key_sign_in is off.
+     */
+    get: operations["listAdminUserAppKeys"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/users/{user_id}/keys/devices/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Revoke one of an account's device keys and end the sessions it opened.
+     * @description The device is signed out and its key can't sign in again. Revoking a revoked key changes nothing; a key of another account is 404 not_found. Audited as user.device_key_revoked. Any administrator may act on an ordinary account and on their own; only the server Owner may act on another administrator or on the Owner (403 permission_denied). Answers while auth.app_key_sign_in is off.
+     */
+    delete: operations["revokeAdminUserDeviceKey"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/users/{user_id}/keys/pending/{id}/deny": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Deny one of an account's device keys waiting for approval.
+     * @description The key's next sign-in answers 403 key_denied and neither list shows it. Denying a denied key changes nothing; an active, revoked or unknown key is 404 not_found. No administrator operation approves a waiting key: only the person does, from one of their own sessions (approvePendingAppKey). Audited as user.device_key_denied. Any administrator may act on an ordinary account and on their own; only the server Owner may act on another administrator or on the Owner (403 permission_denied). Answers while auth.app_key_sign_in is off.
+     */
+    post: operations["denyAdminUserPendingKey"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/users/{user_id}/keys/person": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Revoke an account's person key.
+     * @description No new device can be introduced with it, and the devices it introduced that are still waiting for approval are denied. Devices already enrolled keep their keys and sessions. The person sets up a new person key from a signed-in device (replacePersonKey). An account with no person key, as straight after a first call, changes nothing and records nothing (204); an unknown account is 404 not_found. The request names no key, so it acts on the person key the account holds when it arrives: read listAdminUserAppKeys before repeating it, since a repeat after the person has set up a new key revokes that one. Audited as user.person_key_revoked. Any administrator may act on an ordinary account and on their own; only the server Owner may act on another administrator or on the Owner (403 permission_denied). Answers while auth.app_key_sign_in is off.
+     */
+    delete: operations["revokeAdminUserPersonKey"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/admin/users/{user_id}/login-sessions": {
     parameters: {
       query?: never;
@@ -7904,6 +8351,26 @@ export interface paths {
     post?: never;
     /** Revoke one login session owned by this user; other sessions and the password are unchanged. */
     delete: operations["deleteAdminUserLoginSession"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/users/{user_id}/sign-in-links": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Make a single-use sign-in link for an account, for a person who lost every device.
+     * @description Answers the link to give the person, and emails it to the account's address with send_email. The link is built on the server's public URL (server.public_url), as a password reset link is; a server without one answers 409 capability_not_configured and makes no link. An email goes only to the address the account has when the link is stored: one changed since is 409 conflict. A new link, a password set by any route, a change of the account's email address, signing the account out everywhere or out of every other session, disabling the account and promoting it each end the link, the code its redeem left and its set-password token. The link's page trades it once (redeemSignInLink) for a token that sets a password and, when enrollment and app key sign-in are enabled outside demo mode for a non-administrator, an app code the Silo app redeems. A new link replaces the account's earlier links. A scoped API key can never make one (403 permission_denied from the scope check: no scope names this operation, and a link is at least as strong as setting a password). Otherwise who may make one follows the rule for setting that account's password as an administrator (updateAdminUser with password): any administrator for an ordinary account, only the server Owner for another administrator or the Owner, and only the Owner for an account of their own whose password sign-in is off (403 permission_denied). An account a sign-in provider manages, with its own password sign-in off, can have a link as it can have its password set: setting a password with the link turns its local sign-in on. A disabled account is 409 conflict. With send_email, an account with no email address is 409 conflict and a server without mail 409 capability_not_configured, before any link is made. A link is made only for an account allowed to sign in with a local password on this server, by password sign-in's server-and-account-state rule (the admin account view's local_password_allowed): a break-glass account always; any other while the server-wide auth.local_password_login switch is on and no network identity provider refuses the account. The rule leaves out the account's own password sign-in flag, since setting a password with the link turns it on. An account that fails that rule is refused in one of two ways: 409 provider_sign_in_required while the switch is off (the person signs in with the provider on the server's site and uses createAppCode if available), and 403 not_permitted while a network sign-in provider refuses the account. For an administrator's account the link gives the password route only: its redeem hands out no app code. Audited as user.sign_in_link_created with the link's sign_in_link_id, the delivery and the expiry, never the token. The response is no-store.
+     */
+    post: operations["createAdminUserSignInLink"];
+    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
@@ -8041,6 +8508,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/auth/app-codes": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Issue an app code that lets the Silo app enroll its keys on the signed-in account.
+     * @description Send an empty JSON object. The Open in Silo action on a server's site: the app redeems the code (redeemAppCode) to enroll a person key and its device key on this account, which take this session's provider identity. A code whose session has ended by then no longer works. With local passwords off, a session without a provider binding gets 403 local_login_disabled unless the account is a break-glass administrator. Sign in through the provider before requesting a code. Only the account's own login session issues one: an API key, an administrator acting as the account, a remote-playback session, and a session opened by device sign-in or by another app's key are 403 permission_denied. A session opened before this server recorded how sessions open is refused the same way; signing in again clears that (getAppKeySessionAccess says whether it would). Works with local password sign-in off from a session the server's sign-in provider opened; that is how a person gets the app on such a server. The redeem doesn't check the main profile's PIN again: the code was issued to the verified main profile and ends with the session that issued it. 409 capability_disabled while new enrollment or app key sign-in is off. The code lives ten minutes and works once. The response is no-store. server_address is where the app should connect, not proof of which server answers there: the redeem's signed server_id and the origin rule are. It creates lasting access to the shared account, so only the household's main profile may call it: X-Profile-Id must name the account's primary profile, with X-Profile-Token when that profile is PIN-protected (without it the request is 403 profile_verification_required); naming any other profile of the account is 403 main_profile_required, and an X-Profile-Id that names no profile of the account is 404 not_found. A request without X-Profile-Id is accepted only from an administrator account that has at most one profile, neither PIN-protected nor access-restricted; an administrator account with several profiles, or a PIN, names its main profile like any other account. Otherwise it is 403 main_profile_required. On this operation 403 permission_denied means the session itself may not do this, whatever profile it names. The operation checks the profile again once it holds the account: if the profile's PIN changed, it stopped being the main profile, or it was being written at that moment, the answer is 403 profile_verification_required with nothing changed. What helps depends on which: a profile that was being written passes when the request is made again; after a PIN change the old X-Profile-Token no longer passes, so the caller verifies the PIN again (verifyProfilePIN) for a new token first; a profile that is no longer the main one can't succeed (403 main_profile_required). When the request is made again, an operation whose body carries a signed envelope (enrollAppKeys) needs a new challenge and a newly signed envelope, since the first challenge is spent; every other operation is sent as it was.
+     */
+    post: operations["createAppCode"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/auth/app-codes/redeem": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Enroll a person key and a device key with an app code and open the device's login session.
+     * @description message is a redeem envelope signed with the private half of person_key (its kid must be person_key's ID), with device_sig; the app code is in its payload. The server checks enrollment again at redemption and returns 409 capability_disabled if setup has closed. A join code creates the invited account, with no password and the invitation's access, enrolls both keys and marks the invitation accepted, in one transaction. A session code enrolls the device key on the account that issued it, with that session's provider identity: person_key is enrolled when the account has none. When the account already has a different person key, the redeem keeps it: the device key is enrolled under the account's person key, nothing is revoked, devices waiting for approval stay waiting, and person_key is not stored (it only proves the device signed the envelope). A person who has lost every other device then replaces the account's person key from the new session with replacePersonKey as the main profile. A sign-in link's code (redeemSignInLink) enrolls a new or replacing person key and its device unbound to any provider (the account's own person key sent again keeps its provider binding, and its device takes it), and its person_key replaces a different one the account holds (person_key replaced), which is revoked with the devices it introduced that wait for approval; devices already enrolled keep their keys. Keys from a code start active, also on an administrator's account from a session or join code; a sign-in link's code is refused for an administrator's account. 404 app_code_invalid: the code is unknown, used or expired, its invitation was revoked, replaced or accepted since, the session that issued it ended, or it is a sign-in link's code and the account is an administrator's. 409 conflict has two causes, told apart by errors[0].code: duplicate (at body.message.payload) means the reserved name or email was taken since, and the person gets a new code from the page with another name; key_enrolled means a public key is already enrolled on this server, at body.person_key for the person key or body.message.payload for the device key, and the app makes that key again and redeems the same code on a new challenge. Every refusal after the code is looked up rolls the code back, so it stays good for its ten minutes; the challenge is spent once the signature verifies. 409 provider_sign_in_required: a join code while local password sign-in is off. A malformed payload field is 422 at body.message.payload. Spends the per-address key_sign_in rate-limit budget. A body over 32 KiB is 413 payload_too_large. The response is a sealed reply: the answer encrypted to the payload's reply_key, salted with its challenge, so only the device that signed can read it. Its plaintext is {status: signed_in, device_id, account_id, tokens, person_key_id, username, person_key, local_route}, where tokens is the login token pair and local_route the pinned local route as getServerConnections gives it (left out when the listener has no TLS identity); person_key_id is the key ID (kid) of the account's live person key as the session opens, or null when the account has none: none was enrolled, it was revoked, or it is bound to a sign-in provider identity that is gone from the account (the key list leaves such a key out too). A device that knows a newer person key than the one named, or gets null, learns that this server holds an older person key or none. The member is absent only from a server that does not report it, and from the answers that never carry it: approval_required, and every answer to another app's key enrolled through a grant; username is the account's name, and person_key one of: enrolled (the request's person key is the account's person key, now or already), kept (the account kept a different person key, named by person_key_id; the request's key is not stored) or replaced (a sign-in link's code brought a different key, and the account's old person key was revoked). A client tells whether the account holds the key it sent by comparing person_key_id with the ID of that key, not by person_key. person_key says how the account came to hold its key (enrolled, kept, replaced); a client that does not know a value still has its answer from the ID. Refusals are not sealed: 401 signature_invalid (bad signature, unknown or revoked key, wrong purpose or server_id, outside iat and exp), 401 challenge_invalid (unknown, used or expired challenge), 403 origin_mismatch (a signed origin this server knows is wrong for the address the request arrived on), 422 validation_failed (the envelope or a payload field is malformed), 409 capability_disabled while auth.app_key_sign_in is off, and 429 rate_limited. A key enrolled through the server's sign-in provider can also get 409 provider_sign_in_required (the person signs in with the provider once, then the key works again), 503 provider_unavailable (try again later) or 403 not_permitted (the provider refused the person).
+     */
+    post: operations["redeemAppCode"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/auth/demo": {
     parameters: {
       query?: never;
@@ -8052,7 +8559,7 @@ export interface paths {
     put?: never;
     /**
      * Sign in to the public demo account of a server run as a public demo.
-     * @description Only a server whose operator runs it as a public demo offers this: demo mode (the demo.enabled setting) is on and the demo.username setting names an account that is not an administrator. Every other server answers 409 capability_disabled, or capability_not_configured on a demo server with no usable demo account; getDemoLoginCapability tells a client which before it offers the action. The session opened is the one a visitor gets by typing the demo account's password, restricted by demo mode in the same way. Send an empty JSON object as the body.
+     * @description Only a server whose operator runs it as a public demo offers this: demo mode (the demo.enabled setting) is on and the demo.username setting names an account that is not an administrator. Every other server answers 409 capability_disabled, or capability_not_configured on a demo server with no usable demo account; getDemoLoginCapability tells a client which before it offers the action. The session opened is a demo session: demo mode restricts it as it restricts a visitor who typed the demo account's password, and it can never create lasting access to the account, with demo mode on or after it is turned off. It may not read or manage app keys and waiting devices, approve a device sign-in in advance, make an app code, create an API key, link a sign-in provider account or change the password. On a demo server demo mode answers first, as it does a password session of the demo account: the key and approval lists answer an empty list, getAppKeySessionAccess answers list true and the rest false, the operations behind auth.app_key_sign_in answer 409 capability_disabled and the demo-restricted ones 403 permission_denied with the demo refusal. With demo mode off each is refused with 403 permission_denied for how the session was opened, except that while auth.app_key_sign_in is off the operations behind it answer 409 capability_disabled first, and getAppKeySessionAccess answers every member false. A process that has never read the demo setting answers such a session 500 internal_error on those operations instead, as it answers any caller the demo gate reads the setting for. Among the account's sessions it sees and ends only itself, with demo mode on or off (a session limited to itself; see listSessions and deleteSession). It may approve a device sign-in that is waiting now; the device then collects a demo session too. Send an empty JSON object as the body.
      */
     post: operations["demoLogin"];
     delete?: never;
@@ -8203,9 +8710,69 @@ export interface paths {
     put?: never;
     /**
      * Poll a pairing request from the device and collect its tokens once approved.
-     * @description A request started with binding is polled only with its binding_secret: a poll without it, or with another secret, is 403 device_binding_mismatch and leaves the request unchanged.
+     * @description A request started with binding is polled only with its binding_secret: a poll without it, or with another secret, is 403 device_binding_mismatch and leaves the request unchanged. A request approved in advance answers 429 rate_limited to a wrong secret after too many wrong secrets for its device code (the right secret is never refused by that budget), and 503 provider_unavailable while the sign-in provider it was approved through is disabled. A request whose approving account was disabled or deleted answers status denied.
      */
     post: operations["pollDeviceLogin"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/auth/device/preapprovals": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List the account's device sign-ins approved in advance and not yet redeemed.
+     * @description Only the account's own signed-in session: an API key, a session an administrator opened as the account, a remote-playback session, or a session opened by device sign-in or by another app's key is 403 permission_denied. A session opened before this server recorded how sessions open is refused the same way; signing in again clears that. In demo mode a caller that is not an administrator gets an empty list, whatever the account holds: demo visitors share one account, so its devices and approvals are other visitors'. That holds for every login session of such a caller, however it was opened, so it is decided before the session rule above: a session opened by device sign-in, or before this server recorded how sessions open, gets the empty list too rather than 403. An API key, an administrator acting as the account, a remote-playback session and another app's session are refused as above, and the setting is not read for them. For any other such caller, a server whose every read of whether demo mode is on has failed since it started answers 500 internal_error rather than the list; once a read has succeeded, a failed read answers from the last value. An administrator gets the full list.
+     */
+    get: operations["listDevicePreapprovals"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/auth/device/preapprovals/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Revoke a device sign-in approved in advance; the device's next poll answers denied.
+     * @description Only the account's own signed-in session: an API key, a session an administrator opened as the account, a remote-playback session, or a session opened by device sign-in or by another app's key is 403 permission_denied. A session opened before this server recorded how sessions open is refused the same way; signing in again clears that. Refused in demo mode for a caller who is not an administrator.
+     */
+    delete: operations["revokeDevicePreapproval"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/auth/device/preapprove": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Approve a device sign-in in advance for the device holding the secret behind a fingerprint.
+     * @description Only the account's own signed-in session: an API key, a session an administrator opened as the account, a remote-playback session, or a session opened by device sign-in or by another app's key is 403 permission_denied. A session opened before this server recorded how sessions open is refused the same way; signing in again clears that. The sign-in is single use and lasts at most 30 days. An unused approval ends when the approving session expires, signs out or is revoked. A device that already signed in keeps its own session. An account has at most 20 waiting; another is 409 conflict. Refused in demo mode for a caller who is not an administrator, and the capability then reports preapprove false. It creates lasting access to the shared account, so only the household's main profile may call it: X-Profile-Id must name the account's primary profile, with X-Profile-Token when that profile is PIN-protected (without it the request is 403 profile_verification_required); naming any other profile of the account is 403 main_profile_required, and an X-Profile-Id that names no profile of the account is 404 not_found. A request without X-Profile-Id is accepted only from an administrator account that has at most one profile, neither PIN-protected nor access-restricted; an administrator account with several profiles, or a PIN, names its main profile like any other account. Otherwise it is 403 main_profile_required. On this operation 403 permission_denied means the session itself may not do this, whatever profile it names. The operation checks the profile again once it holds the account: if the profile's PIN changed, it stopped being the main profile, or it was being written at that moment, the answer is 403 profile_verification_required with nothing changed. What helps depends on which: a profile that was being written passes when the request is made again; after a PIN change the old X-Profile-Token no longer passes, so the caller verifies the PIN again (verifyProfilePIN) for a new token first; a profile that is no longer the main one can't succeed (403 main_profile_required). When the request is made again, an operation whose body carries a signed envelope (enrollAppKeys) needs a new challenge and a newly signed envelope, since the first challenge is spent; every other operation is sent as it was.
+     */
+    post: operations["preapproveDeviceLogin"];
     delete?: never;
     options?: never;
     head?: never;
@@ -8246,6 +8813,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/auth/grants/redeem": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Enroll another app's key with a grant the person signed and open the app's login session.
+     * @description Returns 409 capability_disabled if new enrollment is off. The body is a grant-redeem envelope signed with the app's own key, the app_key the grant inside it names, with no device_sig. The grant is a grant envelope signed by the account's person key away from this server: good for at most five minutes, for this server_id, and once. origin must be one of the grant's origins. The app's key is enrolled as kind app, enrolled_by grant, named only by the grant's signed app_name, and takes the provider identity of the person key that signed the grant. A session it opens cannot enroll keys, replace the person key, approve a device sign-in or revoke any key but its own. 403 app_grant_invalid is about the grant itself: it was already used, is for another server or address, does not verify by the account's live person key, or names an administrator's or disabled account. 403 app_grant_expired: the grant's own exp has passed. 401 signature_invalid: the redeemer does not hold the grant's app_key (the outer signature does not verify under it, or the envelope's kid is not that key's ID), or the grant-redeem envelope is outside its own iat and exp. A public key already enrolled on this server is 409 conflict. Spends the per-address key_sign_in rate-limit budget. A body over 32 KiB is 413 payload_too_large. The response is a sealed reply: the answer encrypted to the payload's reply_key, salted with its challenge, so only the device that signed can read it. Its plaintext is {status: signed_in, device_id, account_id, tokens, local_route}, where tokens is the login token pair and local_route the pinned local route as getServerConnections gives it (left out when the listener has no TLS identity); a reply to another app's key, one enrolled through a grant, has no person_key_id member and tokens has no account_created_at; tokens.user is the account as getCurrentUser gives that session: email the empty string, download_allowed under normal account policy and permissions limited to operations open to the session. The app is not one of the person's devices, so it does not learn which person key the account holds (a key ID that changes would tell it the person replaced their key), nor the person's email. Refusals are not sealed: 401 signature_invalid (bad signature, unknown or revoked key, wrong purpose or server_id, outside iat and exp), 401 challenge_invalid (unknown, used or expired challenge), 403 origin_mismatch (a signed origin this server knows is wrong for the address the request arrived on), 422 validation_failed (the envelope or a payload field is malformed), 409 capability_disabled while auth.app_key_sign_in is off, and 429 rate_limited. A key enrolled through the server's sign-in provider can also get 409 provider_sign_in_required (the person signs in with the provider once, then the key works again), 503 provider_unavailable (try again later) or 403 not_permitted (the provider refused the person).
+     */
+    post: operations["redeemAppKeyGrant"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/auth/impersonation/end": {
     parameters: {
       query?: never;
@@ -8257,6 +8844,266 @@ export interface paths {
     put?: never;
     /** Return an impersonating session to the administrator who started it. */
     post: operations["endImpersonation"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/auth/keys": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List the signed-in account's app keys.
+     * @description Only the account's own login session: an API key, an administrator acting as the account, and a session opened by device sign-in or by another app's key are 403 permission_denied. A session opened before this server recorded how sessions open is refused the same way; signing in again clears that. The list names every device the person signed in, so a TV's or another app's session can't read it. Answers while auth.app_key_sign_in is off, so keys can still be reviewed and revoked. In demo mode a caller that is not an administrator gets an empty list, whatever the account holds: demo visitors share one account, so its devices and approvals are other visitors'. That holds for every login session of such a caller, however it was opened, so it is decided before the session rule above: a session opened by device sign-in, or before this server recorded how sessions open, gets the empty list too rather than 403. An API key, an administrator acting as the account, a remote-playback session and another app's session are refused as above, and the setting is not read for them. For any other such caller, a server whose every read of whether demo mode is on has failed since it started answers 500 internal_error rather than the list; once a read has succeeded, a failed read answers from the last value. An administrator gets the full list.
+     */
+    get: operations["listAppKeys"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/auth/keys/capability": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Describe app key sign-in support.
+     * @description Public, so an app can ask before it signs in. state is available while the auth.app_key_sign_in server setting is on and disabled while it is off; it is always disabled on a server in demo mode, where every visitor shares one account. Check both state and the operation flag. New setup requires the server to allow enrollment. It can report enroll, app_codes and grants as false while existing devices can still sign in and recover.
+     */
+    get: operations["getAppKeyCapability"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/auth/keys/challenge": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Issue a challenge for one signed app key request.
+     * @description Send an empty JSON object. The challenge is good for two minutes and one signed request, on any API process. Spends the per-address key_challenge rate-limit budget. 409 capability_disabled while auth.app_key_sign_in is off. A body over 1 KiB is 413 payload_too_large.
+     */
+    post: operations["createAppKeyChallenge"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/auth/keys/devices/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Revoke one of the signed-in account's device keys and end the sessions it opened.
+     * @description Only the account's own login session: an API key and an administrator acting as the account are 403 permission_denied. A session opened before this server recorded how sessions open is refused the same way; signing in again clears that. A device may revoke its own key, which ends the session making the request. A session opened by another app's key may revoke only that key, and one opened by device sign-in none (403 permission_denied). Revoking a revoked key changes nothing. Answers while auth.app_key_sign_in is off. Refused in demo mode for a caller who is not an administrator.
+     */
+    delete: operations["revokeAppDeviceKey"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/auth/keys/enroll": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Enroll a person key and a device key on the signed-in account and open a session bound to the device key.
+     * @description Returns 409 capability_disabled if new enrollment is off. Only the account's own login session enrolls: an API key, an administrator acting as the account, and a session opened by device sign-in or by another app's key are 403 permission_denied. A session opened before this server recorded how sessions open is refused the same way; signing in again clears that. message is an enroll envelope signed with the private half of person_key (its kid must be person_key's ID), with device_sig. When the account has no person key, person_key is registered and takes the provider identity of the session that enrolls it. When person_key is the account's person key already, it is reused as it is, binding unchanged. A different person key on the account is 409 conflict, and so is a device key already enrolled on this server. The new device key takes the session's provider identity. The client drops the session it called with. Keys enrolled here start active, also on an administrator's account, so enroll never answers approval_required. A malformed payload field is 422 at body.message.payload. It creates lasting access to the shared account, so only the household's main profile may call it: X-Profile-Id must name the account's primary profile, with X-Profile-Token when that profile is PIN-protected (without it the request is 403 profile_verification_required); naming any other profile of the account is 403 main_profile_required, and an X-Profile-Id that names no profile of the account is 404 not_found. A request without X-Profile-Id is accepted only from an administrator account that has at most one profile, neither PIN-protected nor access-restricted; an administrator account with several profiles, or a PIN, names its main profile like any other account. Otherwise it is 403 main_profile_required. On this operation 403 permission_denied means the session itself may not do this, whatever profile it names. The operation checks the profile again once it holds the account: if the profile's PIN changed, it stopped being the main profile, or it was being written at that moment, the answer is 403 profile_verification_required with nothing changed. What helps depends on which: a profile that was being written passes when the request is made again; after a PIN change the old X-Profile-Token no longer passes, so the caller verifies the PIN again (verifyProfilePIN) for a new token first; a profile that is no longer the main one can't succeed (403 main_profile_required). When the request is made again, an operation whose body carries a signed envelope (enrollAppKeys) needs a new challenge and a newly signed envelope, since the first challenge is spent; every other operation is sent as it was. A body over 32 KiB is 413 payload_too_large. The response is a sealed reply: the answer encrypted to the payload's reply_key, salted with its challenge, so only the device that signed can read it. Its plaintext is {status: signed_in, device_id, account_id, tokens, person_key_id, local_route}, where tokens is the login token pair and local_route the pinned local route as getServerConnections gives it (left out when the listener has no TLS identity); person_key_id is the key ID (kid) of the account's live person key as the session opens, or null when the account has none: none was enrolled, it was revoked, or it is bound to a sign-in provider identity that is gone from the account (the key list leaves such a key out too). A device that knows a newer person key than the one named, or gets null, learns that this server holds an older person key or none. The member is absent only from a server that does not report it, and from the answers that never carry it: approval_required, and every answer to another app's key enrolled through a grant. Refusals are not sealed: 401 signature_invalid (bad signature, unknown or revoked key, wrong purpose or server_id, outside iat and exp), 401 challenge_invalid (unknown, used or expired challenge), 403 origin_mismatch (a signed origin this server knows is wrong for the address the request arrived on), 422 validation_failed (the envelope or a payload field is malformed), 409 capability_disabled while auth.app_key_sign_in is off, and 429 rate_limited. A key enrolled through the server's sign-in provider can also get 409 provider_sign_in_required (the person signs in with the provider once, then the key works again), 503 provider_unavailable (try again later) or 403 not_permitted (the provider refused the person).
+     */
+    post: operations["enrollAppKeys"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/auth/keys/introduce": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Enroll this device's key with the account's person key and open a login session.
+     * @description The body is an introduce envelope signed with the account's person key, with device_sig from the device key in the payload. The device key is enrolled and opens the session. For an administrator the signed payload can include passkey_approval {tag,sig} from a Silo Sync passkey authorized by putPasskeyApproval. A verified proof for this device and challenge opens the session immediately. Without a matching binding the device waits for approval and repeats signInWithAppKey. A malformed proof or bad approval signature returns 422 validation_failed. An account holds at most 10 waiting keys inside their 24 hours; an introduce that would add an eleventh is 409 conflict, after its challenge is spent. A waiting key past its 24 hours does not count, and a retention task later revokes it. A public key already enrolled on this server is 409 conflict. Spends the per-address key_sign_in rate-limit budget. A body over 32 KiB is 413 payload_too_large. The response is a sealed reply: the answer encrypted to the payload's reply_key, salted with its challenge, so only the device that signed can read it. Its plaintext is {status: signed_in, device_id, account_id, tokens, person_key_id, local_route}, where tokens is the login token pair and local_route the pinned local route as getServerConnections gives it (left out when the listener has no TLS identity); person_key_id is the key ID (kid) of the account's live person key as the session opens, or null when the account has none: none was enrolled, it was revoked, or it is bound to a sign-in provider identity that is gone from the account (the key list leaves such a key out too). A device that knows a newer person key than the one named, or gets null, learns that this server holds an older person key or none. The member is absent only from a server that does not report it, and from the answers that never carry it: approval_required, and every answer to another app's key enrolled through a grant; for an administrator's account that needs approval it is {status: approval_required, device_id, account_id}, with no tokens and no person_key_id. Refusals are not sealed: 401 signature_invalid (bad signature, unknown or revoked key, wrong purpose or server_id, outside iat and exp), 401 challenge_invalid (unknown, used or expired challenge), 403 origin_mismatch (a signed origin this server knows is wrong for the address the request arrived on), 422 validation_failed (the envelope or a payload field is malformed), 409 capability_disabled while auth.app_key_sign_in is off, and 429 rate_limited. A key enrolled through the server's sign-in provider can also get 409 provider_sign_in_required (the person signs in with the provider once, then the key works again), 503 provider_unavailable (try again later) or 403 not_permitted (the provider refused the person).
+     */
+    post: operations["introduceAppKey"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/auth/keys/passkey-approval": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Authorize a Silo Sync passkey to approve new devices for this administrator account, or retire it.
+     * @description Only the account's own login session: an API key, an administrator acting as the account, and a session opened by device sign-in or by another app's key are 403 permission_denied. A session opened before this server recorded how sessions open is refused the same way; signing in again clears that. An enabled administrator binds a passkey to the current person key. The same binding can be sent again. A different key for a bound tag, a retired tag, a stale person key or a seventeenth active passkey returns 409 conflict. Omitting key retires a tag without ending existing sessions. New bindings require app key sign-in and enrollment. Retirement remains available with either switch off. A demo server refuses both operations. It creates lasting access to the shared account, so only the household's main profile may call it: X-Profile-Id must name the account's primary profile, with X-Profile-Token when that profile is PIN-protected (without it the request is 403 profile_verification_required); naming any other profile of the account is 403 main_profile_required, and an X-Profile-Id that names no profile of the account is 404 not_found. A request without X-Profile-Id is accepted only from an administrator account that has at most one profile, neither PIN-protected nor access-restricted; an administrator account with several profiles, or a PIN, names its main profile like any other account. Otherwise it is 403 main_profile_required. On this operation 403 permission_denied means the session itself may not do this, whatever profile it names. The operation checks the profile again once it holds the account: if the profile's PIN changed, it stopped being the main profile, or it was being written at that moment, the answer is 403 profile_verification_required with nothing changed. What helps depends on which: a profile that was being written passes when the request is made again; after a PIN change the old X-Profile-Token no longer passes, so the caller verifies the PIN again (verifyProfilePIN) for a new token first; a profile that is no longer the main one can't succeed (403 main_profile_required). When the request is made again, an operation whose body carries a signed envelope (enrollAppKeys) needs a new challenge and a newly signed envelope, since the first challenge is spent; every other operation is sent as it was.
+     */
+    put: operations["putPasskeyApproval"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/auth/keys/pending": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List the signed-in account's devices waiting for approval.
+     * @description Only the account's own login session: an API key, an administrator acting as the account, and a session opened by device sign-in or by another app's key are 403 permission_denied. A session opened before this server recorded how sessions open is refused the same way; signing in again clears that. Only an administrator's account has waiting devices: a device introduced without a trusted passkey proof waits for approval for up to 24 hours. Each item is a device object as listAppKeys returns it. Answers while auth.app_key_sign_in is off. In demo mode a caller that is not an administrator gets an empty list, whatever the account holds: demo visitors share one account, so its devices and approvals are other visitors'. That holds for every login session of such a caller, however it was opened, so it is decided before the session rule above: a session opened by device sign-in, or before this server recorded how sessions open, gets the empty list too rather than 403. An API key, an administrator acting as the account, a remote-playback session and another app's session are refused as above, and the setting is not read for them. For any other such caller, a server whose every read of whether demo mode is on has failed since it started answers 500 internal_error rather than the list; once a read has succeeded, a failed read answers from the last value. An administrator gets the full list.
+     */
+    get: operations["listPendingAppKeys"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/auth/keys/pending/{id}/approve": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Approve a device waiting to sign in to the signed-in administrator account.
+     * @description Only the account's own login session: an API key, an administrator acting as the account, and a session opened by device sign-in or by another app's key are 403 permission_denied. A session opened before this server recorded how sessions open is refused the same way; signing in again clears that. Send an empty JSON object. The key becomes active: the device's next signInWithAppKey, on a new challenge, opens a session if it passes the usual sign-in checks. The account must still be an enabled administrator (403 permission_denied otherwise). Approving an active key changes nothing; a key that is unknown, denied, revoked or past its 24 hours is 404 not_found. 409 capability_disabled while auth.app_key_sign_in is off. It creates lasting access to the shared account, so only the household's main profile may call it: X-Profile-Id must name the account's primary profile, with X-Profile-Token when that profile is PIN-protected (without it the request is 403 profile_verification_required); naming any other profile of the account is 403 main_profile_required, and an X-Profile-Id that names no profile of the account is 404 not_found. A request without X-Profile-Id is accepted only from an administrator account that has at most one profile, neither PIN-protected nor access-restricted; an administrator account with several profiles, or a PIN, names its main profile like any other account. Otherwise it is 403 main_profile_required. On this operation 403 permission_denied means the session itself may not do this, whatever profile it names. The operation checks the profile again once it holds the account: if the profile's PIN changed, it stopped being the main profile, or it was being written at that moment, the answer is 403 profile_verification_required with nothing changed. What helps depends on which: a profile that was being written passes when the request is made again; after a PIN change the old X-Profile-Token no longer passes, so the caller verifies the PIN again (verifyProfilePIN) for a new token first; a profile that is no longer the main one can't succeed (403 main_profile_required). When the request is made again, an operation whose body carries a signed envelope (enrollAppKeys) needs a new challenge and a newly signed envelope, since the first challenge is spent; every other operation is sent as it was.
+     */
+    post: operations["approvePendingAppKey"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/auth/keys/pending/{id}/deny": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Refuse a device waiting to sign in to the signed-in account.
+     * @description Only the account's own login session: an API key, an administrator acting as the account, and a session opened by device sign-in or by another app's key are 403 permission_denied. A session opened before this server recorded how sessions open is refused the same way; signing in again clears that. Send an empty JSON object. The device's next signInWithAppKey that reaches the key answers 403 key_denied (409 capability_disabled comes first while auth.app_key_sign_in is off), and neither listAppKeys nor listPendingAppKeys shows the key. Denying a denied key changes nothing; an active, revoked or unknown key is 404 not_found. Answers while auth.app_key_sign_in is off. Refused in demo mode for a caller who is not an administrator.
+     */
+    post: operations["denyPendingAppKey"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/auth/keys/person": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Replace the signed-in account's person key.
+     * @description Only the account's own login session: an API key and an administrator acting as the account are 403 permission_denied. A session opened before this server recorded how sessions open is refused the same way; signing in again clears that. A session opened by device sign-in or by another app's key is refused too. When enrollment is closed and no current person key remains, only a session opened by an existing personal device key can set a replacement. Other eligible sessions receive 409 capability_disabled. The old person key is revoked: new devices need the new one, and devices already enrolled keep their own keys. A device the old key introduced that is still waiting for approval is denied with it. Sending the current key again changes nothing; a public key enrolled anywhere else on this server is 409 conflict. 409 capability_disabled while auth.app_key_sign_in is off. It creates lasting access to the shared account, so only the household's main profile may call it: X-Profile-Id must name the account's primary profile, with X-Profile-Token when that profile is PIN-protected (without it the request is 403 profile_verification_required); naming any other profile of the account is 403 main_profile_required, and an X-Profile-Id that names no profile of the account is 404 not_found. A request without X-Profile-Id is accepted only from an administrator account that has at most one profile, neither PIN-protected nor access-restricted; an administrator account with several profiles, or a PIN, names its main profile like any other account. Otherwise it is 403 main_profile_required. On this operation 403 permission_denied means the session itself may not do this, whatever profile it names. The operation checks the profile again once it holds the account: if the profile's PIN changed, it stopped being the main profile, or it was being written at that moment, the answer is 403 profile_verification_required with nothing changed. What helps depends on which: a profile that was being written passes when the request is made again; after a PIN change the old X-Profile-Token no longer passes, so the caller verifies the PIN again (verifyProfilePIN) for a new token first; a profile that is no longer the main one can't succeed (403 main_profile_required). When the request is made again, an operation whose body carries a signed envelope (enrollAppKeys) needs a new challenge and a newly signed envelope, since the first challenge is spent; every other operation is sent as it was.
+     */
+    put: operations["replacePersonKey"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/auth/keys/session": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Describe what the caller's login session may do with the account's app keys.
+     * @description So a page can tell, before it asks, whether this session may list or manage keys, and whether signing in again would help. Answers while auth.app_key_sign_in is off; read getAppKeyCapability for the switch. approve follows the X-Profile-Id the request declares. In demo mode a caller that is not an administrator gets list true (the lists answer it empty) and manage, approve and sign_in_again false, for every login session however it was opened; an API key, an administrator acting as the account and another app's session get their usual answer (every member false), a remote-playback session is refused 403 permission_denied before the route runs, and for any other non-administrator caller a server whose every read of whether demo mode is on has failed since it started answers 500 internal_error (once a read has succeeded, a failed read answers from the last value).
+     */
+    get: operations["getAppKeySessionAccess"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/auth/keys/sign-in": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Open a login session with an enrolled device key.
+     * @description The body is a sign-in envelope signed with the device key, with no device_sig. A verified passkey_approval {tag,sig} in the signed payload approves a still pending device and opens its session immediately. A malformed proof or bad approval signature returns 422 validation_failed. Without a matching binding a pending key answers approval_required, sealed, at most once every five seconds (sooner is 429 rate_limited with Retry-After) and for 24 hours; after that, or once denied, it is 403 key_denied. A device waiting for approval asks again each time with a fresh challenge and a newly signed envelope: resending the same envelope after a 429 answers 401 challenge_invalid, because its challenge was spent. A key whose provider binding changed during the request also answers 429 with a one-second Retry-After: wait, get a fresh challenge and sign a new envelope. That attempt goes through every sign-in check again, so it can still be refused (for example 409 provider_sign_in_required or 503). Spends the per-address key_sign_in rate-limit budget. A body over 32 KiB is 413 payload_too_large. The response is a sealed reply: the answer encrypted to the payload's reply_key, salted with its challenge, so only the device that signed can read it. Its plaintext is {status: signed_in, device_id, account_id, tokens, person_key_id, local_route}, where tokens is the login token pair and local_route the pinned local route as getServerConnections gives it (left out when the listener has no TLS identity); person_key_id is the key ID (kid) of the account's live person key as the session opens, or null when the account has none: none was enrolled, it was revoked, or it is bound to a sign-in provider identity that is gone from the account (the key list leaves such a key out too). A device that knows a newer person key than the one named, or gets null, learns that this server holds an older person key or none. The member is absent only from a server that does not report it, and from the answers that never carry it: approval_required, and every answer to another app's key enrolled through a grant; for an administrator's account that needs approval it is {status: approval_required, device_id, account_id}, with no tokens and no person_key_id; a reply to another app's key, one enrolled through a grant, has no person_key_id member and tokens has no account_created_at; tokens.user is the account as getCurrentUser gives that session: email the empty string, download_allowed under normal account policy and permissions limited to operations open to the session. The app is not one of the person's devices, so it does not learn which person key the account holds (a key ID that changes would tell it the person replaced their key), nor the person's email. Refusals are not sealed: 401 signature_invalid (bad signature, unknown or revoked key, wrong purpose or server_id, outside iat and exp), 401 challenge_invalid (unknown, used or expired challenge), 403 origin_mismatch (a signed origin this server knows is wrong for the address the request arrived on), 422 validation_failed (the envelope or a payload field is malformed), 409 capability_disabled while auth.app_key_sign_in is off, and 429 rate_limited. A key enrolled through the server's sign-in provider can also get 409 provider_sign_in_required (the person signs in with the provider once, then the key works again), 503 provider_unavailable (try again later) or 403 not_permitted (the provider refused the person).
+     */
+    post: operations["signInWithAppKey"];
     delete?: never;
     options?: never;
     head?: never;
@@ -8551,7 +9398,7 @@ export interface paths {
     };
     /**
      * List the caller's live login sessions, newest first.
-     * @description A session opened by device sign-in (a code a signed-in person approved, Jellyfin Quick Connect, or a remote-playback handoff), and a session from before this rule was recorded whose X-Silo-Device-Platform was tvOS, android-tv or roku, sees only itself in full. It still gets every live session of the account, but another session's item carries only its id and current: device_name and ip_address are empty, device_id and device_platform are absent, last_seen_at is null, and created_at and expires_at repeat the caller's own. For such a caller the page is ordered by id, not newest first, and a cursor from the other kind of caller is invalid_cursor. In demo mode a caller that is not an administrator gets the same page: demo visitors share one account, so its other sessions are other visitors'. A session that already gets the reduced page (see above) is unaffected by demo mode: the setting is not read for it, and its cursor stays valid when demo mode is switched on or off. For any other such caller, when the server has never read whether demo mode is on, the answer is 500 internal_error rather than the full page. An API key of such a caller, which has no session of its own, gets that 500 too, and 403 permission_denied once the setting has been read and demo mode is on.
+     * @description A session limited to itself sees only itself in full: a session opened by device sign-in (a code a signed-in person approved, Jellyfin Quick Connect, or a remote-playback handoff), a session opened by another app the person allowed (its app key was enrolled through a grant; a session the person's own app key opened is not limited), a session opened by demo sign-in (demoLogin), or collected by a device a demo session approved, with demo mode on or off, and a session from before this rule was recorded whose X-Silo-Device-Platform was tvOS, android-tv or roku. It still gets every live session of the account, but another session's item carries only its id and current: device_name and ip_address are empty, device_id and device_platform are absent, last_seen_at is null, and created_at and expires_at repeat the caller's own. For such a caller the page is ordered by id, not newest first, and a cursor from the other kind of caller is invalid_cursor. In demo mode a caller that is not an administrator gets the same page: demo visitors share one account, so its other sessions are other visitors'. A session that already gets the reduced page (see above) is unaffected by demo mode: the setting is not read for it, and its cursor stays valid when demo mode is switched on or off. For any other such caller, when the server has never read whether demo mode is on, the answer is 500 internal_error rather than the full page. An API key of such a caller, which has no session of its own, gets that 500 too, and 403 permission_denied once the setting has been read and demo mode is on.
      */
     get: operations["listSessions"];
     put?: never;
@@ -8574,7 +9421,7 @@ export interface paths {
     post?: never;
     /**
      * Revoke one of the caller's login sessions.
-     * @description In demo mode a caller that is not an administrator may revoke only the session making the request; any other session of the account is 403 permission_denied, while an unknown session or one of another account is 404 as for every caller. getLoginSessionCapabilities reports this as revoke_other_sessions. A session opened by device sign-in (see listSessions) may revoke only itself: another session of the account is 403 permission_denied, and a session of another account or an unknown id is 404 as for every caller.
+     * @description In demo mode a caller that is not an administrator may revoke only the session making the request; any other session of the account is 403 permission_denied, while an unknown session or one of another account is 404 as for every caller. getLoginSessionCapabilities reports this as revoke_other_sessions. A session limited to itself (opened by device sign-in, by another app the person allowed or by demo sign-in; see listSessions) may revoke only itself: another session of the account is 403 permission_denied, and a session of another account or an unknown id is 404 as for every caller.
      */
     delete: operations["deleteSession"];
     options?: never;
@@ -8613,6 +9460,46 @@ export interface paths {
      * @description Its preflight is not granted and its answers carry no CORS headers, so a page on another origin can neither send it JSON nor read the answer. A request whose Sec-Fetch-Site names another site is refused with 403 permission_denied before anything else is judged, and a body whose media type is not JSON is refused with 415: a page someone visits cannot claim a server that has no administrator yet.
      */
     post: operations["setupServer"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/auth/sign-in-links/redeem": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Trade a sign-in link for a set-password token and, on the app-code path, an app code.
+     * @description The sign-in link page calls this when the person presses Continue, never on load: the link works once. The answer has one of two shapes: code, expires_in, server_address and link_allowed (false) together, with set_password_token when the account may set a password; or set_password_token and no_code_reason alone. The server sends no other shape. In one transaction the link is spent and, on the app-code path (when enrollment is enabled, app keys are on, demo mode is off and the account has no administrator rights), an app code of its own kind is made for the account; of two redemptions exactly one succeeds. The code enrolls a person key and a device key at redeemAppCode: a new or replacing person key and its device start unbound to any sign-in provider, while the account's own person key sent again keeps its provider binding and its device takes it; the person key replaces a different one the account holds (person_key replaced in the sealed answer), which is revoked with the devices it introduced that wait for approval, while devices already enrolled keep their keys. For an account that is an administrator's at the moment of redeeming (judged under the account lock in the transaction that spends the link, so an account demoted since the link was made gets a code when the app-code path is available) the answer has only set_password_token and no_code_reason administrator, and no key is enrolled: the person sets a password, signs in on this server's site, and can use createAppCode if available. While enrollment or auth.app_key_sign_in is off, or the server is in demo mode, the answer for an account that is not an administrator's has only set_password_token and no_code_reason app_keys_off; when both apply, no_code_reason is administrator. An unknown, used or expired link, and one whose account is disabled, is 404 not_found. For an account that may not sign in with a local password on this server (it is not break-glass, and local password sign-in is off or a network sign-in provider refuses it) it is 409 provider_sign_in_required (the switch off) or 403 not_permitted (a network identity provider refuses it), and the link stays unspent. Spends the per-address password_reset rate-limit budget. Audited as user.sign_in_link_redeemed. The response is no-store.
+     */
+    post: operations["redeemSignInLink"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/auth/sign-in-links/set-password": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Set the account's password with a redeemed sign-in link's token.
+     * @description The password passes the rules a password reset's completion checks (422 at body.new_password, and the token is not spent). It sets the password, turns the account's local password sign-in on, and signs the account out everywhere as a password reset does; its app keys stay, and devices signed in with them sign back in. It signs nobody in: sign in with the new password next. An unknown, used or expired token is 404 not_found; for an account that may not sign in with a local password on this server (it is not break-glass, and local password sign-in is off or a network sign-in provider refuses it), 409 provider_sign_in_required or 403 not_permitted respectively, and the token stays unspent. Spends the per-address password_reset rate-limit budget. Audited as user.sign_in_link_password_set. Answers 204.
+     */
+    post: operations["setSignInLinkPassword"];
     delete?: never;
     options?: never;
     head?: never;
@@ -8859,6 +9746,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/capabilities/subtitle-fonts": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Which fonts the server can give a client that draws subtitle text itself but has no glyphs for it. state is not_configured when this server has no such font installed. */
+    get: operations["getSubtitleFontsCapability"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/capabilities/title-allowances": {
     parameters: {
       query?: never;
@@ -8885,6 +9789,23 @@ export interface paths {
     };
     /** Whether this server offers the viewer-facing trailer fetch, its cooldown, and the statuses the action answers. */
     get: operations["getTrailersCapability"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/capabilities/unavailable-episodes": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Whether the server lists a season's upcoming and missing episodes (listCatalogItemUnavailableEpisodes) and answers a season's request state (getCatalogItemRequestState), so season pages can show them among the episodes the library has. state is disabled while an administrator has turned the feature off (catalog.show_unavailable_episodes); the list then answers no episodes and the request state none. */
+    get: operations["getUnavailableEpisodesCapability"];
     put?: never;
     post?: never;
     delete?: never;
@@ -8953,6 +9874,23 @@ export interface paths {
     };
     /** One box set of a library with its movies the viewer can see there, in collection order. 404 when the library has box sets off or the viewer can see too few of its movies. */
     get: operations["getCatalogBoxSet"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/catalog/custom-tags": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The custom tags on the movies and series the caller can see, most used first, for the metadata editor and a profile's excluded_tags. */
+    get: operations["listCatalogCustomTags"];
     put?: never;
     post?: never;
     delete?: never;
@@ -9080,6 +10018,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/catalog/items/{id}/request-state": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Whether the viewer can request a season item's season, has it requested already, or neither, with the createRequest body that requests it. It never offers more than the series' request detail (getRequestMediaDetail) offers for that season, with one exception. It does not know TMDB's season list, so it can offer a season TMDB does not list; createRequest refuses that season when it can read the series from TMDB. When it cannot, it skips its season checks and accepts the season; its other checks still apply. It counts the same catalog copy as createRequest. It may also offer less. It reads the server's own data only, so a season page can read it on every view. Covered by the unavailable-episodes capability. */
+    get: operations["getCatalogItemRequestState"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/catalog/items/{id}/themes/{theme_id}/audio": {
     parameters: {
       query?: never;
@@ -9164,6 +10119,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/catalog/items/{id}/unavailable-episodes": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The episodes of a season item that no library has a file for, aired or not, in episode order: episodes still to air and aired ones still missing. Only episodes with an air_date are listed; a client compares it with its own local date to tell the two apart. still_is_episode_still tells an episode's own still from series artwork. */
+    get: operations["listCatalogItemUnavailableEpisodes"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/catalog/items/{id}/versions": {
     parameters: {
       query?: never;
@@ -9175,6 +10147,23 @@ export interface paths {
     get: operations["listCatalogItemVersions"];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/catalog/items/batch": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Fetch up to 100 catalog cards by content identifier in request order, with viewer state and custom overlays. */
+    post: operations["getCatalogItemsBatch"];
     delete?: never;
     options?: never;
     head?: never;
@@ -9436,7 +10425,8 @@ export interface paths {
     delete?: never;
     options?: never;
     head?: never;
-    patch?: never;
+    /** Atomically add and remove items on the creator's manual personal collection. */
+    patch: operations["patchCollectionItems"];
     trace?: never;
   };
   "/api/v2/collections/{id}/items/{item_id}": {
@@ -9847,7 +10837,10 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Apply an ordered Apple installation intent; exact replay may renew display credentials without changing registration state. */
+    /**
+     * Apply an ordered Apple installation intent; exact replay may renew display credentials without changing registration state.
+     * @description A login session opened by another app the person allowed (its app key was enrolled through a grant) is refused with 403 permission_denied before anything is read or written: a registration is bound only to the account and device id until it has an ordered record, and a reset needs no installation key, so the session could remove or take over another device's. A session the person's own app key opened, and one opened by device sign-in, are not refused.
+     */
     post: operations["registerApplePushDevice"];
     delete?: never;
     options?: never;
@@ -9881,7 +10874,10 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Clear this account's Apple installation for a device_id so an app that lost its installation key, as after a reinstall, can register again from any generation. */
+    /**
+     * Clear this account's Apple installation for a device_id so an app that lost its installation key, as after a reinstall, can register again from any generation.
+     * @description A login session opened by another app the person allowed (its app key was enrolled through a grant) is refused with 403 permission_denied before anything is read or written: a registration is bound only to the account and device id until it has an ordered record, and a reset needs no installation key, so the session could remove or take over another device's. A session the person's own app key opened, and one opened by device sign-in, are not refused.
+     */
     post: operations["resetApplePushInstallation"];
     delete?: never;
     options?: never;
@@ -10591,7 +11587,8 @@ export interface paths {
     delete?: never;
     options?: never;
     head?: never;
-    patch?: never;
+    /** Atomically add and/or remove up to 100 items on the acting profile's favorites list in one transaction. Adding an inaccessible or unknown item fails atomically with 404 before any write; absent removals succeed as no-ops. */
+    patch: operations["patchFavorites"];
     trace?: never;
   };
   "/api/v2/favorites/{item_id}": {
@@ -10940,6 +11937,26 @@ export interface paths {
     put?: never;
     /** Create the invited account through an invitation link. */
     post: operations["acceptInvitationLink"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/invitations/app-code": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Start joining through the Silo app with an invitation link.
+     * @description The invite page calls this when the person chooses to join with the Silo app. It checks the invitation as acceptInvitationLink does, reserves the account name and answers an app code for the app to redeem (redeemAppCode); the invitation stays open, and nothing is created until the app redeems the code. A second code from the same invitation replaces the first, which stops working. An emailed invitation's account takes its address as name and email; for an invitation with no address (email_required in the lookup) username is required and email optional. An unknown, used, revoked or expired invitation is 404 not_found. A name or email another account holds, or another unspent code reserves, is 409 conflict with errors[0] {code: duplicate, location: body.username or body.email}, naming the field that clashed. A missing username is 422 at body.username, and so is a username containing @ that isn't the email the same request gives (it could be someone else's address); an invalid email is 422 at body.email. An invitation that creates a profile on a server whose profile store can't create it in the same transaction is 501 capability_unsupported, as accept answers (acceptance_available and app_join are false in the lookup). With local password sign-in off on this server the answer is 409 provider_sign_in_required: an invitation never creates an account whose only way in is its app keys there; the person signs in with the server's provider on its site instead and uses createAppCode. 409 capability_disabled while new enrollment or app key sign-in is off. Spends the per-address invitation rate-limit budget, which the lookup shares: 20 a minute with a burst of 10 by default, and each code and each renewal spends one. The code lives ten minutes, never past the invitation's expiry, and works once. The response is no-store. server_address is where the app should connect, not proof of which server answers there: the redeem's signed server_id and the origin rule are.
+     */
+    post: operations["createInvitationAppCode"];
     delete?: never;
     options?: never;
     head?: never;
@@ -11481,6 +12498,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/libraries/unmatched-items/ignore": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Atomically mark up to 100 unmatched, pending or ambiguous movies/series as intentionally unmatched and/or clear existing ignore marks in one transaction. Missing items fail atomically with 404; non-ignorable items in ignore fail atomically with 409 before any write. Matcher queues update only for items whose state changed. */
+    patch: operations["patchUnmatchedItemsIgnore"];
+    trace?: never;
+  };
   "/api/v2/library-jobs/{job_id}": {
     parameters: {
       query?: never;
@@ -11770,7 +12804,8 @@ export interface paths {
     delete?: never;
     options?: never;
     head?: never;
-    patch?: never;
+    /** Atomically mark and/or unmark up to 100 movies or series Not interested for the acting profile in one transaction. Episodes, seasons and non-title kinds in add fail atomically with 422; unknown or inaccessible items in add fail atomically with 404 before any write; absent removals succeed as no-ops. */
+    patch: operations["patchNotInterested"];
     trace?: never;
   };
   "/api/v2/not-interested/{item_id}": {
@@ -12140,7 +13175,10 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Apply one ordered Android installation registration intent. Replay only the exact persisted generation, credential and payload; never advance a generation to retry uncertainty. */
+    /**
+     * Apply one ordered Android installation registration intent. Replay only the exact persisted generation, credential and payload; never advance a generation to retry uncertainty.
+     * @description A login session opened by another app the person allowed (its app key was enrolled through a grant) is refused with 403 permission_denied before anything is read or written: a registration is bound only to the account and device id until it has an ordered record, and a reset needs no installation key, so the session could remove or take over another device's. A session the person's own app key opened, and one opened by device sign-in, are not refused.
+     */
     post: operations["registerPushDevice"];
     delete?: never;
     options?: never;
@@ -12158,8 +13196,31 @@ export interface paths {
     get?: never;
     put?: never;
     post?: never;
-    /** Apply an ordered removal for the installation's current account/profile. Tombstones prevent stale registration replay. */
+    /**
+     * Apply an ordered removal for the installation's current account/profile. Tombstones prevent stale registration replay.
+     * @description A login session opened by another app the person allowed (its app key was enrolled through a grant) is refused with 403 permission_denied before anything is read or written: a registration is bound only to the account and device id until it has an ordered record, and a reset needs no installation key, so the session could remove or take over another device's. A session the person's own app key opened, and one opened by device sign-in, are not refused.
+     */
     delete: operations["unregisterPushDevice"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/notifications/push/devices/{device_id}/reset": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Clear this account's Android installation for a device_id so an app that lost its installation key, as after a reinstall or cleared storage, can register again from any generation.
+     * @description A login session opened by another app the person allowed (its app key was enrolled through a grant) is refused with 403 permission_denied before anything is read or written: a registration is bound only to the account and device id until it has an ordered record, and a reset needs no installation key, so the session could remove or take over another device's. A session the person's own app key opened, and one opened by device sign-in, are not refused.
+     */
+    post: operations["resetPushDeviceInstallation"];
+    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
@@ -12193,6 +13254,26 @@ export interface paths {
     get: operations["getPushRegistrationCapabilities"];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/notifications/read": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Atomically mark up to 100 selected notifications read for the acting profile.
+     * @description Validates ownership of every delivery ID in one transaction before marking unread deliveries read. Missing or foreign IDs fail atomically with 404 before any write; already-read deliveries remain read and are not counted in marked.
+     */
+    post: operations["markSelectedNotificationsRead"];
     delete?: never;
     options?: never;
     head?: never;
@@ -12341,10 +13422,16 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Manage the acting profile's notification inbox. */
+    /**
+     * Manage the acting profile's notification inbox.
+     * @description A login session opened by another app the person allowed (its app key was enrolled through a grant) is refused with 403 permission_denied before anything is read or written: the profile's subscriptions belong to every browser it registered. A session the person's own app key opened, and one opened by device sign-in, are not refused.
+     */
     get: operations["listNotificationWebPushSubscriptions"];
     put?: never;
-    /** Register or reassign a browser endpoint to the current profile. Send once; replay can replace newer intent or re-enable delivery. */
+    /**
+     * Register or reassign a browser endpoint to the current profile. Send once; replay can replace newer intent or re-enable delivery.
+     * @description A login session opened by another app the person allowed (its app key was enrolled through a grant) is refused with 403 permission_denied before anything is read or written: the profile's subscriptions belong to every browser it registered. A session the person's own app key opened, and one opened by device sign-in, are not refused.
+     */
     post: operations["subscribeNotificationWebPush"];
     delete?: never;
     options?: never;
@@ -12362,7 +13449,10 @@ export interface paths {
     get?: never;
     put?: never;
     post?: never;
-    /** Remove a server subscription belonging to the current profile. Does not unsubscribe the browser or order concurrent registration intents. */
+    /**
+     * Remove a server subscription belonging to the current profile. Does not unsubscribe the browser or order concurrent registration intents.
+     * @description A login session opened by another app the person allowed (its app key was enrolled through a grant) is refused with 403 permission_denied before anything is read or written: the profile's subscriptions belong to every browser it registered. A session the person's own app key opened, and one opened by device sign-in, are not refused.
+     */
     delete: operations["deleteNotificationWebPushSubscription"];
     options?: never;
     head?: never;
@@ -12378,7 +13468,10 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Remove the account's current registration for a browser endpoint. Send once; a retry can delete a newer registration. */
+    /**
+     * Remove the account's current registration for a browser endpoint. Send once; a retry can delete a newer registration.
+     * @description A login session opened by another app the person allowed (its app key was enrolled through a grant) is refused with 403 permission_denied before anything is read or written: the profile's subscriptions belong to every browser it registered. A session the person's own app key opened, and one opened by device sign-in, are not refused.
+     */
     post: operations["unsubscribeNotificationWebPush"];
     delete?: never;
     options?: never;
@@ -13201,7 +14294,8 @@ export interface paths {
     delete?: never;
     options?: never;
     head?: never;
-    patch?: never;
+    /** Atomically allow and/or disallow up to 100 movies or series for a limited profile in one transaction. Every added title is validated for maturity limits, title type, manager visibility and profile library access before any write; absent removals succeed as no-ops. Household managers only. */
+    patch: operations["patchAllowedTitles"];
     trace?: never;
   };
   "/api/v2/profiles/{id}/allowed-titles/{item_id}": {
@@ -13274,9 +14368,26 @@ export interface paths {
     put?: never;
     /**
      * Check a profile's PIN; a match issues the X-Profile-Token that unlocks the profile for this login session.
-     * @description Wrong PINs are counted per profile, Jellyfin password#PIN sign-ins included. Redis shares the count across server nodes; without Redis, each process counts its own attempts. Up to five attempts are allowed; the fifth wrong one locks the profile for five minutes, during which every check, even with the right PIN, is refused with 429 rate_limited and a Retry-After header giving the seconds left. A correct PIN while not locked clears the count, and an unlocked count expires five minutes after its first attempt. Each check affects the count and must not be automatically retried.
+     * @description Wrong PINs are counted per profile, Jellyfin password#PIN sign-ins included. Redis shares the count across server nodes; without Redis, each process counts its own attempts. Up to five attempts are allowed; the fifth wrong one locks the profile for five minutes, during which every check, even with the right PIN, is refused with 429 rate_limited and a Retry-After header giving the seconds left. A correct PIN while not locked clears the count, and an unlocked count expires five minutes after its first attempt. Each check affects the count and must not be automatically retried. A login session opened by another app the person allowed (its app key was enrolled through a grant) counts its attempts apart, per profile and app key, so signing in again with the same key does not reset them: three attempts, then one hour locked, answered with the same 429 rate_limited and Retry-After. Its attempts never count toward the profile's own count, so they cannot lock the profile for anyone else, but it is refused while that count is locked.
      */
     post: operations["verifyProfilePIN"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/profiles/avatar-catalog": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the available profile avatar presets and their localized labels. */
+    get: operations["getAvatarCatalog"];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -13290,9 +14401,36 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** List the live playback sessions on the signed-in account, for a household manager. */
+    /**
+     * List the live playback sessions on the signed-in account, for a household manager.
+     * @description A login session opened by another app the person allowed (its app key was enrolled through a grant) gets only the playback sessions that login session started; every other entry is left out, including a stream with no recorded login session, such as one started through the Jellyfin-compatible or Audiobookshelf-compatible surface. A session the person's own app key opened, and one opened by device sign-in, get every entry.
+     */
     get: operations["listHouseholdSessions"];
     put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/profiles/set": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read the account's profile set as this server holds it.
+     * @description The same sessions as putProfileSet's session form may read it, without the main profile's PIN. An account that never took a set answers version 0, no items, and every profile in local_only. changed_here and deleted_here list edits made on this server outside a set: by account for the account's own sessions, by owner for an administrator. The next accepted newer set settles the account ones (a repeat of the held version settles nothing); edits_token names them: it changes when one is added, settled, or replaced by an owner's edit of the same field, and with no other owner's edit. overrides lists the owner's values, which a set leaves as they are until the account edits that field here, or, for a setting the settings contract mirrors in another key, either key of the pair; hidden_by_owner lists profiles the owner removed, which a set does not bring back. Strong ETag; If-None-Match answers 304. 501 capability_unsupported where profiles are not kept in PostgreSQL.
+     */
+    get: operations["getProfileSet"];
+    /**
+     * Make the account's household profiles match a versioned profile set.
+     * @description Makes the account's household profiles match a versioned set, in one transaction. The body is either a signed profile-set envelope ({kid, payload, sig}, signed by the account's person key on a challenge from createAppKeyChallenge; with or without a login session), or {set, pairs?, edits_seen?} over the account's own login session acting as its main profile (X-Profile-Id), with X-Profile-Token when that profile has a PIN. The signed form is refused for an administrator's account (403 permission_denied) and while auth.app_key_sign_in is off (409 capability_disabled); the session form takes neither rule. A session form that is not acting as the main profile is 403 main_profile_required. Sessions opened by device sign-in, by another app's key, or by an administrator acting as the account, remote-playback handoffs, and sessions older than the record of how sessions open are 403 permission_denied; the session form without a login session is 401 authentication_required, and so is an API key, which carries none; a session that must change its temporary password is 403 password_change_required. In demo mode a non-administrator is 403 permission_denied in both forms. Requires profile_set_v2. Send intent join after consent on an inactive account, update while participating, or detach with selected empty to disconnect. Use the last version read as base_version. An incompatible intent or outdated base returns 409 profile_set_stale. Select the main profile first and keep its sync_id. Other profiles match by sync_id or by confirmed pairs. A selection exceeding available places returns 422 profile_limit. Omission and detach keep local profiles and all their data. Only update with explicit confirmed delete_ids permanently deletes those participating profiles. The main profile cannot be deleted. Only a newer version changes anything: an older version, the same version with other content, the same version whose PINs differ from the stored ones, and a newer set whose edits_seen is not getProfileSet's current edits_token while that token is not empty are 409 profile_set_stale, with nothing written; the same version and content again answers 200 and writes nothing. A field the owner set on this server is left as it is and listed in overrides; an item the owner removed here is not created or paired and is listed in hidden_by_owner. An accepted newer set settles the account's edits its edits_seen named. A set that changes the main profile's PIN ends every X-Profile-Token minted for its old PIN, the caller's included. Refusals come in this order: a malformed set (422), then a stale one (409 profile_set_stale), then a set the household can't map (pairs), then the held version again (a no-op, never refused for what only a write would do), then what a set that will write would do (422 name_conflict for two items of the set with one name, then item 0 taking a sync_id the owner removed, then 422 name_conflict for a name another profile here would share). A malformed member is 422 validation_failed at its member, the same location, code and detail in both forms (a signed set's members are reported at body.set, as the session form's are); a set that would put one name on two profiles is 422 with code name_conflict at an item's name: two items of the set with one name (every item counts, hidden items included; the later item is named), a new item named like a profile outside the set, or an item named like a name the owner gave another of the set's profiles. The server decides whether two names are the same; an app does not reproduce the comparison, and goes by the code and the location. Limited per account by the profile_set rate-limit budget (the session's account, or the one a verified signature names), with a per-address budget ten times that spent first; 429 rate_limited with Retry-After from either. The signed form also spends its challenge, and has spent it when a 422 or the account's limit refuses the set: the next try needs a new challenge and a newly signed envelope. A body over 256 KiB is 413 payload_too_large. 501 capability_unsupported where profiles are not kept in PostgreSQL.
+     */
+    put: operations["putProfileSet"];
     post?: never;
     delete?: never;
     options?: never;
@@ -13365,7 +14503,8 @@ export interface paths {
     delete?: never;
     options?: never;
     head?: never;
-    patch?: never;
+    /** Atomically set and/or remove up to 100 ratings for the acting profile in one transaction. Setting an inaccessible or unknown item fails atomically with 404 before any write; absent removals succeed. Automatic retries repeat rating timestamps and recommendation refresh. */
+    patch: operations["patchRatings"];
     trace?: never;
   };
   "/api/v2/ratings/{item_id}": {
@@ -14181,6 +15320,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/settings/values/batch": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Atomically store and/or clear up to 200 setting values for the acting profile (or another profile the household parent may manage) in a single transaction. Every entry is authorized through the same self-service scope, profile, and device checks as updateSettingValue. */
+    put: operations["updateSettingValues"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/settings/values/effective": {
     parameters: {
       query?: never;
@@ -14343,6 +15499,23 @@ export interface paths {
     };
     /** Read the attached-font bundle of a session's embedded ASS/SSA subtitle track. Admission is the sidecar's: account authentication, viewer authorization and the session the plan named. */
     get: operations["getPlaybackSubtitleFonts"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/subtitle-fonts/cjk/{region}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read a Chinese, Japanese and Korean subtitle font: an OpenType collection whose first face draws the region's forms, for renderers that only use a collection's first face. Every region's file has the same characters. Read getSubtitleFontsCapability first. */
+    get: operations["getCJKSubtitleFont"];
     put?: never;
     post?: never;
     delete?: never;
@@ -15133,7 +16306,10 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Create a room with a retained caller-selected identity. Exact replay returns current active state and retained invite credentials without connecting or resetting members. Room proof is not a session-bound socket credential. */
+    /**
+     * Create a room with a retained caller-selected identity. Exact replay returns current active state and retained invite credentials without connecting or resetting members. Room proof is not a session-bound socket credential.
+     * @description A login session opened by another app the person allowed (its app key was enrolled through a grant) is refused with 403 permission_denied before the room is read or changed: it may not host a room, and the host is the account and profile, so it would otherwise act for the person's own device. A session the person's own app key opened, and one opened by device sign-in, are not refused.
+     */
     post: operations["createWatchTogetherRoom"];
     delete?: never;
     options?: never;
@@ -15152,7 +16328,10 @@ export interface paths {
     get: operations["getWatchTogetherRoom"];
     put?: never;
     post?: never;
-    /** End the room as its host account and profile. Already-ended rooms return conflict; closing does not cancel already-dispatched playback. */
+    /**
+     * End the room as its host account and profile. Already-ended rooms return conflict; closing does not cancel already-dispatched playback.
+     * @description A login session opened by another app the person allowed (its app key was enrolled through a grant) is refused with 403 permission_denied before the room is read or changed: it may not host a room, and the host is the account and profile, so it would otherwise act for the person's own device. A session the person's own app key opened, and one opened by device sign-in, are not refused.
+     */
     delete: operations["closeWatchTogetherRoom"];
     options?: never;
     head?: never;
@@ -15202,7 +16381,10 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Start the staged content for everyone as the host. The room moves to playing and waits for members to buffer, exactly as a direct selection does. An already playing room returns its current snapshot unchanged. */
+    /**
+     * Start the staged content for everyone as the host. The room moves to playing and waits for members to buffer, exactly as a direct selection does. An already playing room returns its current snapshot unchanged.
+     * @description A login session opened by another app the person allowed (its app key was enrolled through a grant) is refused with 403 permission_denied before the room is read or changed: it may not host a room, and the host is the account and profile, so it would otherwise act for the person's own device. A session the person's own app key opened, and one opened by device sign-in, are not refused.
+     */
     post: operations["startWatchTogetherRoomPlayback"];
     delete?: never;
     options?: never;
@@ -15219,7 +16401,10 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Stop playback for everyone as the host without ending the room. The room returns to the lobby with the same item still staged, so the host can start it again or pick something else. A room that is not playing returns its current snapshot unchanged. */
+    /**
+     * Stop playback for everyone as the host without ending the room. The room returns to the lobby with the same item still staged, so the host can start it again or pick something else. A room that is not playing returns its current snapshot unchanged.
+     * @description A login session opened by another app the person allowed (its app key was enrolled through a grant) is refused with 403 permission_denied before the room is read or changed: it may not host a room, and the host is the account and profile, so it would otherwise act for the person's own device. A session the person's own app key opened, and one opened by device sign-in, are not refused.
+     */
     post: operations["stopWatchTogetherRoomPlayback"];
     delete?: never;
     options?: never;
@@ -15240,7 +16425,10 @@ export interface paths {
     delete?: never;
     options?: never;
     head?: never;
-    /** Set guest transport permissions as the host. Use the returned authoritative snapshot; concurrent persistence may retain a competing policy. */
+    /**
+     * Set guest transport permissions as the host. Use the returned authoritative snapshot; concurrent persistence may retain a competing policy.
+     * @description A login session opened by another app the person allowed (its app key was enrolled through a grant) is refused with 403 permission_denied before the room is read or changed: it may not host a room, and the host is the account and profile, so it would otherwise act for the person's own device. A session the person's own app key opened, and one opened by device sign-in, are not refused.
+     */
     patch: operations["updateWatchTogetherRoomPolicy"];
     trace?: never;
   };
@@ -15252,7 +16440,10 @@ export interface paths {
       cookie?: never;
     };
     get?: never;
-    /** Select playable content as the host in a host-pick room. An identical current resolved selection is a no-op; changing selection resets readiness and playback anchor. Never replay an uncertain selection after another selection. */
+    /**
+     * Select playable content as the host in a host-pick room. An identical current resolved selection is a no-op; changing selection resets readiness and playback anchor. Never replay an uncertain selection after another selection.
+     * @description A login session opened by another app the person allowed (its app key was enrolled through a grant) is refused with 403 permission_denied before the room is read or changed: it may not host a room, and the host is the account and profile, so it would otherwise act for the person's own device. A session the person's own app key opened, and one opened by device sign-in, are not refused.
+     */
     put: operations["selectWatchTogetherRoomItem"];
     post?: never;
     delete?: never;
@@ -15274,7 +16465,10 @@ export interface paths {
     delete?: never;
     options?: never;
     head?: never;
-    /** Switch a lobby between host picks and voting as the host. Switching drops the staged item and every member's lobby ready state; suggestions and votes are kept. Refused once the room is playing. */
+    /**
+     * Switch a lobby between host picks and voting as the host. Switching drops the staged item and every member's lobby ready state; suggestions and votes are kept. Refused once the room is playing.
+     * @description A login session opened by another app the person allowed (its app key was enrolled through a grant) is refused with 403 permission_denied before the room is read or changed: it may not host a room, and the host is the account and profile, so it would otherwise act for the person's own device. A session the person's own app key opened, and one opened by device sign-in, are not refused.
+     */
     patch: operations["updateWatchTogetherRoomSelectionMode"];
     trace?: never;
   };
@@ -15287,7 +16481,10 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Report a playback refusal as a connected room member. Atomically replace the shared source with a lower-ranked version of the same edition and part, preserve the anchor, and reset readiness. A stale file or selection revision returns the current snapshot without changing it. */
+    /**
+     * Report a playback refusal as a connected room member. Atomically replace the shared source with a lower-ranked version of the same edition and part, preserve the anchor, and reset readiness. A stale file or selection revision returns the current snapshot without changing it.
+     * @description A login session opened by another app the person allowed (its app key was enrolled through a grant) is refused with 403 permission_denied before the room is read or changed: a fallback changes what every member plays. A session the person's own app key opened, and one opened by device sign-in, are not refused.
+     */
     post: operations["fallbackWatchTogetherSource"];
     delete?: never;
     options?: never;
@@ -15303,7 +16500,10 @@ export interface paths {
       cookie?: never;
     };
     get?: never;
-    /** Stage playable content in a host-pick lobby without starting it. The room stays in the lobby until the host starts playback; staging the same resolved content, file, and library again is a no-op. Refused once the room is playing. */
+    /**
+     * Stage playable content in a host-pick lobby without starting it. The room stays in the lobby until the host starts playback; staging the same resolved content, file, and library again is a no-op. Refused once the room is playing.
+     * @description A login session opened by another app the person allowed (its app key was enrolled through a grant) is refused with 403 permission_denied before the room is read or changed: it may not host a room, and the host is the account and profile, so it would otherwise act for the person's own device. A session the person's own app key opened, and one opened by device sign-in, are not refused.
+     */
     put: operations["stageWatchTogetherRoomItem"];
     post?: never;
     delete?: never;
@@ -15340,7 +16540,10 @@ export interface paths {
     get?: never;
     put?: never;
     post?: never;
-    /** Delete one suggestion as its suggester or the room host. Missing suggestions return 404; uncertain deletion must be reconciled by reading the room. */
+    /**
+     * Delete one suggestion as its suggester or the room host. Missing suggestions return 404; uncertain deletion must be reconciled by reading the room.
+     * @description A login session opened by another app the person allowed (its app key was enrolled through a grant) deletes only a suggestion its account and profile made; it does not get the host's power to delete any suggestion, so another one is 403 permission_denied.
+     */
     delete: operations["deleteWatchTogetherSuggestion"];
     options?: never;
     head?: never;
@@ -15374,7 +16577,10 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Promote an eligible suggestion as the host. Already-selected content is a no-op; a changed selection resets playback readiness. Never replay after an intervening selection. */
+    /**
+     * Promote an eligible suggestion as the host. Already-selected content is a no-op; a changed selection resets playback readiness. Never replay after an intervening selection.
+     * @description A login session opened by another app the person allowed (its app key was enrolled through a grant) is refused with 403 permission_denied before the room is read or changed: it may not host a room, and the host is the account and profile, so it would otherwise act for the person's own device. A session the person's own app key opened, and one opened by device sign-in, are not refused.
+     */
     post: operations["promoteWatchTogetherSuggestion"];
     delete?: never;
     options?: never;
@@ -15408,7 +16614,10 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Delegate a current login session and original room proof for one room handshake. */
+    /**
+     * Delegate a current login session and original room proof for one room handshake.
+     * @description A login session opened by another app the person allowed (its app key was enrolled through a grant) is refused with 403 permission_denied when the room's host is its own account and profile: it may not host a room. As a member of another host's room it may connect, but the socket refuses its transport_request frames (play, pause, seek for everyone) with the error frame any refused request gets, and an attach_session naming a stream its own login session did not start. A ticket does not reserve the member's seat: a connection made while another connection holds that seat receives an error frame of code forbidden and the socket closes; request a new ticket and retry shortly.
+     */
     post: operations["createWatchTogetherSocketTicket"];
     delete?: never;
     options?: never;
@@ -15450,6 +16659,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/watched": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Atomically mark up to 100 movies, episodes, audiobooks, seasons or series watched and/or unwatched for the acting profile in one transaction. Seasons and series in unwatched may cover at most 10,000 distinct episodes, including those without files. Both lists together may target at most 5,000 items after expansion. Exceeding either limit, overlapping targets and ebooks are rejected with 422 before any write. */
+    patch: operations["patchWatched"];
+    trace?: never;
+  };
   "/api/v2/watched/{id}": {
     parameters: {
       query?: never;
@@ -15482,7 +16708,8 @@ export interface paths {
     delete?: never;
     options?: never;
     head?: never;
-    patch?: never;
+    /** Atomically add and/or remove up to 100 items on the acting profile's watchlist in one transaction. Adding an inaccessible or unknown item fails atomically with 404 before any write; absent removals succeed as no-ops. */
+    patch: operations["patchWatchlist"];
     trace?: never;
   };
   "/api/v2/watchlist/{item_id}": {
@@ -15751,6 +16978,26 @@ export interface components {
        */
       username: string;
     };
+    AccountAtRisk: {
+      break_glass: boolean;
+      /** @description Whether the account has a usable local password, whatever the server's local password setting */
+      has_password: boolean;
+      /**
+       * @description The account's ID
+       * @example 1
+       */
+      id: string;
+      is_owner: boolean;
+      /** @enum {string} */
+      role: "admin" | "user";
+      /**
+       * Format: date-time
+       * @description When the account's live, unused sign-in link expires, if it can redeem the link under the server's settings; null for none, and always null for local_passwords_off. Turning app keys off is allowed while every listed account has one
+       */
+      sign_in_link_expires_at: string | null;
+      /** @description The account's username, or its email when it has none */
+      username: string;
+    };
     AccountIdentity: {
       /**
        * @description Name at the provider; may be empty
@@ -15808,7 +17055,7 @@ export interface components {
     };
     AccountIdentityCollection: {
       /**
-       * @description Whether the caller may link another identity (createAccountIdentityLinkTicket, linkAccountIdentityWithCredentials, linkAccountIdentityWithNetwork): false for an API key or an impersonation session, and in demo mode for a caller that is not an administrator. listAuthProviders names the providers there are to link
+       * @description Whether the caller may link another identity (createAccountIdentityLinkTicket, linkAccountIdentityWithCredentials, linkAccountIdentityWithNetwork): false for an API key, an impersonation session, and a session another app opened with a grant or demo sign-in opened, and in demo mode for a caller that is not an administrator. listAuthProviders names the providers there are to link
        * @example true
        */
       can_link: boolean;
@@ -15913,6 +17160,11 @@ export interface components {
       password: string;
     };
     AccountPasswordCapability: {
+      /**
+       * @description Whether addAccountPassword would accept this caller now: its own login session (not an API key, an administrator acting as the account, a session another app's key or demo sign-in opened, or one tied to a sign-in provider identity that has since been removed), as the household's verified main profile, on an account with no password that no sign-in provider manages and that may sign in with a local password on this server. It stays true for a session the operation refuses with 403 recent_sign_in_required: a device sign-in session older than its 10-minute window or not approved from the Silo app or a password or sign-in provider session, and every session with no recorded origin, since nothing records how it was approved. The answer can be stale; the operation decides again. A server that omits the field has no addAccountPassword
+       * @example false
+       */
+      add_password: boolean;
       /** @description Whether the current principal may use the capability */
       allowed: boolean;
       /**
@@ -15928,7 +17180,7 @@ export interface components {
        */
       minimum_password_length: number;
       /**
-       * @description Whether changePassword needs current_password; always true today
+       * @description True: changePassword always needs current_password. An account with no password adds one with addAccountPassword instead (see add_password)
        * @example true
        */
       requires_current_password: boolean;
@@ -15944,6 +17196,13 @@ export interface components {
        * @enum {string}
        */
       state: "available" | "disabled" | "not_configured" | "unsupported";
+    };
+    AddAccountPasswordInputBody: {
+      /**
+       * @description The password; getPasswordPolicy describes the rules it must meet
+       * @example margin fossil quench hollow
+       */
+      new_password: string;
     };
     AdminAccessGroup: {
       allowed_permissions: string[] | null;
@@ -16075,6 +17334,8 @@ export interface components {
       account_downloads: boolean;
       /** @description Whether the current principal may use the capability */
       allowed: boolean;
+      /** @description Whether listAdminUserAppKeys, revokeAdminUserDeviceKey, revokeAdminUserPersonKey and denyAdminUserPendingKey are served. Read the app key capability (getAppKeyCapability) for whether keys sign in now */
+      app_keys: boolean;
       available: boolean;
       default_profile: boolean;
       exact_identity_filter: boolean;
@@ -16107,7 +17368,7 @@ export interface components {
       profile_libraries: boolean;
       /** @description Whether access groups and account policy overrides take max_profiles, the household profile limit; null on an account inherits its group's limit */
       profile_limits: boolean;
-      /** @description Whether getAdminUserProfile, createAdminUserProfile, updateAdminUserProfile and deleteAdminUserProfile can read and change an account's profiles, including setting or removing a profile's PIN, and whether listAdminUserProfiles reports has_pin, is_primary and is_child */
+      /** @description Whether getAdminUserProfile, createAdminUserProfile, updateAdminUserProfile and deleteAdminUserProfile can read and change an account's profiles, including setting or removing a local profile's PIN, and whether listAdminUserProfiles reports has_pin, is_primary and is_child */
       profile_management: boolean;
       /** @description Whether getAdminUserProfileSectionBaseline answers one profile's pre-override section baseline, with tokens bound to that profile; false when layout baseline signing is not configured */
       profile_section_baseline: boolean;
@@ -16119,6 +17380,8 @@ export interface components {
       profile_section_visibility: boolean;
       /** @description Whether listAdminUserProfileSectionOverrides, getAdminUserProfileSectionSettings, replaceAdminUserProfileSectionOverrides and resetAdminUserProfileSectionOverrides can read and change one profile's page layout */
       profile_sections: boolean;
+      /** @description Whether listAdminUserProfileSetEdits, clearAdminUserProfileOverride, clearAdminUserHiddenProfile and dismissAdminUserSettledProfileEdit can show and clear the edits made on this server to profiles from an account's app */
+      profile_set_edits: boolean;
       /** @description Whether getAdminRequestUserUsage can report an account's request quota use */
       request_usage: boolean;
       /** @description Opaque revision of this document */
@@ -16131,6 +17394,10 @@ export interface components {
       settings_effective: boolean;
       /** @description Whether listAdminUserSettingValues takes the scope, profile_id and keys filters */
       settings_filters: boolean;
+      /** @description Whether createAdminUserSignInLink can also email the link: sign_in_links, and a mail server is configured */
+      sign_in_link_email: boolean;
+      /** @description Whether createAdminUserSignInLink can make sign-in links: the server's public URL is set. For one account, read its local_password_allowed, which says whether the account passes the local-password rule a link needs; this member says whether the server has what every link needs besides */
+      sign_in_links: boolean;
       /**
        * @description Support and configuration state, not health
        * @enum {string}
@@ -16255,6 +17522,11 @@ export interface components {
        */
       last_seen_at: string | null;
       name: string;
+      /**
+       * Format: uuid
+       * @description The profile's shared ID: a lower-case UUID that is the same for this profile on every server its person uses; null when the profile has none
+       */
+      sync_id: string | null;
     };
     AdminAccountSettingsOutputBody: {
       /** @description The page's items; empty, never null */
@@ -16271,7 +17543,7 @@ export interface components {
        */
       access_group_id?: string | null;
       audio_transcode_allowed?: boolean | null;
-      /** @description Make the admin account a break-glass account, which keeps local password sign-in while the server turns it off, or clear it. Clearing it also turns off local password sign-in for an account with a usable OIDC or LDAP link unless the account must replace a temporary password or the same update sets a password. Only admins may hold it, and only the server Owner may set or clear it (403 permission_denied otherwise); clearing the last usable one while local password sign-in is off is 409 break_glass_required */
+      /** @description Make the admin account a break-glass account, which keeps local password sign-in while the server turns it off, or clear it. Clearing it also turns off local password sign-in for an account with a usable OIDC or LDAP link unless the account must replace a temporary password or the same update sets a password. Only admins may hold it, and only the server Owner may set or clear it (403 permission_denied otherwise); clearing the last usable one while local password sign-in is off is 409 break_glass_required; setting it, while local password sign-in is off, on an account whose Silo app keys would then be its only way in (no usable password, no usable sign-in provider account) is 409 last_sign_in_method */
       break_glass?: boolean;
       download_allowed?: boolean | null;
       download_transcode_allowed?: boolean | null;
@@ -16575,6 +17847,119 @@ export interface components {
     AdminAPIKeyTierInputBody: {
       /** @enum {string} */
       rate_tier: "standard" | "elevated";
+    };
+    AdminAppDeviceKey: {
+      /**
+       * @description For a key a grant enrolled, the name of the account whose person key signed the grant; null otherwise
+       * @example sam
+       */
+      allowed_by: string | null;
+      /**
+       * Format: date-time
+       * @description When the key was enrolled
+       */
+      enrolled_at: string;
+      /**
+       * @description How the key was enrolled: introduced by the person key, from a signed-in session, with an app code, or through a grant
+       * @example introduce
+       * @enum {string}
+       */
+      enrolled_by: "introduce" | "session" | "app-code" | "grant";
+      /**
+       * @description Client address of the request that enrolled the key, decided as a login session's ip_address is, except that an unspecified address (0.0.0.0 or ::) is stored as none; empty when unknown, which includes every key enrolled before this server recorded it
+       * @example 203.0.113.7
+       */
+      enrolled_ip_address: string;
+      /**
+       * Format: uuid
+       * @description The server's ID for the device key
+       * @example 0c5f1a52-7e0c-4f0e-9f43-2f1f6f0c7d11
+       */
+      id: string;
+      /** @description Provider-bound and its provider account is no longer linked to the account: it can't sign in again and is revoked at its next try. The person's own list leaves such a key out */
+      identity_gone: boolean;
+      /**
+       * @description The provider account the key is bound to, as listAdminUserIdentities identifies it; null when the key is bound to none. Unlinking that provider account revokes the key. With identity_gone true the ID is historical: that provider account is no longer linked and the identities list does not have it
+       * @example 4
+       */
+      identity_id: string | null;
+      /**
+       * @description The device key's ID
+       * @example zT321tSgcB7emUH9k0B0oA
+       */
+      kid: string;
+      /**
+       * @description device: an install of the person's own app; app: another app the person allowed
+       * @example device
+       * @enum {string}
+       */
+      kind: "device" | "app";
+      /**
+       * Format: date-time
+       * @description When the key last opened a login session. enroll and an introduce that signs in open one, so a key not used since shows enrolled_at; null for a key that has never opened one: a key waiting for approval, and a key approved since that has not signed in yet. status, not this member, says whether a key is waiting
+       */
+      last_used_at: string | null;
+      /**
+       * @description For a grant, the signed app_name approved by the account holder, empty for a legacy grant without a verifiable name. Otherwise the name the device gave itself
+       * @example Sam's iPhone
+       */
+      name: string;
+      /**
+       * @description The platform the device named; empty when it named none
+       * @example ios
+       */
+      platform: string;
+      /** @description Bound to a sign-in provider account of this account, from enrollment, from the person key that introduced it, or since that account was linked. The server checks that the account is still linked at each sign-in and asks the provider again when its recheck is due, not every time */
+      provider_bound: boolean;
+      /**
+       * @description active, or pending while an administrator's device waits for approval. A waiting key older than 24 hours is left out of the list without anyone denying or revoking it
+       * @example active
+       * @enum {string}
+       */
+      status: "active" | "pending";
+      /**
+       * Format: date-time
+       * @description For a key with status pending, when it stops waiting for approval (24 hours after it asked); null otherwise
+       */
+      waiting_until: string | null;
+    };
+    AdminAppKeyList: {
+      /** @description Active keys, keys waiting for approval inside their 24 hours, and keys whose provider account is gone, newest first; revoked and denied keys are left out */
+      devices: components["schemas"]["AdminAppDeviceKey"][];
+      /** @description The account's person key; absent when it has none */
+      person_key?: components["schemas"]["AdminAppPersonKey"];
+    };
+    AdminAppPersonKey: {
+      /**
+       * Format: date-time
+       * @description When the key was enrolled
+       */
+      enrolled_at: string;
+      /**
+       * @description How the key was enrolled: from a signed-in session or with an app code
+       * @example session
+       * @enum {string}
+       */
+      enrolled_by: "session" | "app-code";
+      /**
+       * @description Client address of the request that enrolled the key, decided as a login session's ip_address is, except that an unspecified address (0.0.0.0 or ::) is stored as none; empty when unknown, which includes every key enrolled before this server recorded it
+       * @example 203.0.113.7
+       */
+      enrolled_ip_address: string;
+      /** @description Provider-bound and its provider account is no longer linked to the account: it can't introduce a device again */
+      identity_gone: boolean;
+      /**
+       * @description The provider account the key is bound to, as listAdminUserIdentities identifies it; null when the key is bound to none. Unlinking that provider account revokes the key. With identity_gone true the ID is historical: that provider account is no longer linked and the identities list does not have it
+       * @example 4
+       */
+      identity_id: string | null;
+      /**
+       * @description The person key's ID
+       * @example PgujdSfBbNNyXngLWCsOgw
+       */
+      kid: string;
+      /** @description Bound to a sign-in provider account of this account, from enrollment or since that account was linked: it vouches for a device only while that provider account is linked. It says what the key is tied to, not that the provider was asked just now */
+      provider_bound: boolean;
     };
     AdminArtworkStorageStatus: {
       backend?: string;
@@ -17663,6 +19048,8 @@ export interface components {
       restart_required: boolean;
       /** @enum {string} */
       section: "libraries" | "plugins" | "settings" | "collections" | "home_sections" | "users";
+      /** @description The settings a settings page restored, cleared or left out, by key, with what the restore did with each; message and notes summarize them in English. A setting known to be unchanged is not listed. Absent when there are none, when the item failed or was left out as changed_since_preview, and in reports written before the field existed */
+      settings?: components["schemas"]["AdminBackupRestoreReportSetting"][];
     };
     AdminBackupRestoreReportProfile: {
       created: boolean;
@@ -17698,6 +19085,20 @@ export interface components {
         | "user_store_unsupported"
         | "template_not_available"
         | "collection_not_mapped";
+    };
+    AdminBackupRestoreReportSetting: {
+      key: string;
+      /**
+       * @description restored: the setting has the backup's value; cleared: a service secret cleared, or its switch turned off, because the service's address changed and the backup is missing a secret this server can read for it; any other status: left out, as in the preview
+       * @enum {string}
+       */
+      status:
+        | "restored"
+        | "cleared"
+        | "needs_another_key"
+        | "kept_stricter"
+        | "unverified_backup"
+        | "managed_by_environment";
     };
     AdminBackupRestoreSection: {
       /**
@@ -17968,6 +19369,10 @@ export interface components {
     AdminCatalogCapabilities: {
       /** @description Whether the current principal may use the capability */
       allowed: boolean;
+      /** @description patchAdminItemsCustomTags (PATCH /api/v2/admin/items/custom-tags) is served to atomically add and/or remove custom tags across up to 100 movies or series */
+      batch_custom_tags?: boolean;
+      /** @description updateAdminItemMetadata accepts custom_tags on a movie or series, item detail returns them to a metadata curator, and listCatalogCustomTags is served */
+      custom_tags: boolean;
       /** @description listAdminItemImages lists an episode's still choices and current still_url, and uploadAdminItemImage accepts type still for an episode */
       episode_stills: boolean;
       /** @description locked_fields accepts one lock per image (14 poster, 15 backdrop, 16 logo, 17 episode still), and choosing or uploading an image locks only that image on its own item, season or episode */
@@ -17983,6 +19388,13 @@ export interface components {
        * @description Most content_ids one listAdminCatalogItems request accepts
        */
       item_listing_max_content_ids: number;
+      /** @description lookupAdminCatalogItems (POST /api/v2/admin/catalog/items/lookup) resolves internal and external provider references in request order; servers that predate it omit this */
+      item_lookup?: boolean;
+      /**
+       * Format: int64
+       * @description Most references one lookupAdminCatalogItems request accepts; servers that predate it omit this
+       */
+      item_lookup_max_items?: number;
       /** @description getAdminItemMatchHints is served: the title, year and provider IDs the scanner parsed from an item's folder and file names */
       item_match_hints: boolean;
       /** @description listAdminCatalogItems returns genres, content_rating, studios, networks, ratings and dates on movies and series and air_date on episodes, and accepts include_people */
@@ -18175,6 +19587,25 @@ export interface components {
       library_id: string;
       /** @example 2160p */
       resolution?: string;
+    };
+    AdminCatalogLookupBody: {
+      /** @description Include each version's file_path; requires a login session, an unscoped key, or admin:catalog:paths */
+      include_file_paths?: boolean;
+      /** @description Include cast and crew on movies and series */
+      include_people?: boolean;
+      /** @description Up to 200 internal or external catalog references (content_id, imdb_id, tvdb_id, or tmdb_id + type) to resolve in request order */
+      items: components["schemas"]["AdminOverlayItemRef"][];
+      /**
+       * @description Restrict matches to items present in this library
+       * @example 1
+       */
+      library_id?: string;
+    };
+    AdminCatalogLookupResult: {
+      /** @description Resolved items in request order; empty, never null */
+      items: components["schemas"]["AdminCatalogItem"][];
+      /** @description Unresolved or ambiguous entries correlated to their request index; empty, never null */
+      unmatched: components["schemas"]["AdminOverlayUnmatchedItem"][];
     };
     AdminCatalogPublished: {
       /**
@@ -18530,6 +19961,23 @@ export interface components {
       imports: boolean;
       item_reorder: boolean;
       /**
+       * @description replaceAdminCollectionItems and patchAdminCollectionItems accept bulk manual collection item updates; servers that predate them omit this
+       * @example true
+       */
+      items_batch?: boolean;
+      /**
+       * Format: int64
+       * @description Most combined add and remove entries one patchAdminCollectionItems request may carry; servers that predate bulk items omit this
+       * @example 1000
+       */
+      max_items_per_patch?: number;
+      /**
+       * Format: int64
+       * @description Most items one replaceAdminCollectionItems request may carry; servers that predate bulk items omit this
+       * @example 5000
+       */
+      max_items_per_replace?: number;
+      /**
        * @description listAdminMDBListLists returns the lists of the account that owns the server's MDBList API key, and server collections sync that account's private lists; false when the server has no MDBList API key
        * @example true
        */
@@ -18617,6 +20065,16 @@ export interface components {
     AdminCollectionImportResult: {
       collection: components["schemas"]["AdminCollection"];
       sync_run?: components["schemas"]["AdminCollectionSyncRun"];
+    };
+    AdminCollectionItemsPatchBody: {
+      /** @description Items to add; add and remove together hold at most 1,000 entries */
+      add?: components["schemas"]["AdminOverlayItemRef"][];
+      /** @description Items to remove; add and remove together hold at most 1,000 entries */
+      remove?: components["schemas"]["AdminOverlayItemRef"][];
+    };
+    AdminCollectionItemsReplaceBody: {
+      /** @description Complete ordered set of manual items; pass an empty array to clear the collection */
+      items: components["schemas"]["AdminOverlayItemRef"][];
     };
     AdminCollectionList: {
       groups: components["schemas"]["AdminCollectionGroup"][];
@@ -18787,6 +20245,125 @@ export interface components {
       sync_schedule?: string;
       title?: string;
       visibility?: string;
+    };
+    AdminCustomOverlay: {
+      collection_id?: string | null;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      created_at: string;
+      default_accent?: string | null;
+      default_enabled: boolean;
+      /** @enum {string} */
+      default_position: "top-left" | "bottom-left" | "bottom-right" | "left-edge" | "right-edge";
+      description?: string;
+      /** @description Current strong entity tag for guarded PATCH/DELETE updates */
+      etag?: string;
+      /** @example custom:imdb-top-250 */
+      id: string;
+      image?: string | null;
+      /** Format: int64 */
+      item_count: number;
+      /** @example Top 250 */
+      label?: string;
+      /** @enum {string} */
+      label_mode: "static" | "rank";
+      last_error?: string;
+      /**
+       * @description Stable code identifying server-generated last_error states
+       * @enum {string}
+       */
+      last_error_code?: "collection_deleted";
+      /** @example kometa */
+      managed_by?: string;
+      /** @example IMDb Top 250 */
+      name: string;
+      /** @example imdb-top-250 */
+      slug: string;
+      /** Format: int64 */
+      sort_order: number;
+      /** @enum {string} */
+      source: "items" | "collection";
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      updated_at: string;
+      value_images: {
+        [key: string]: string;
+      };
+    };
+    AdminCustomOverlayCreate: {
+      collection_id?: string | null;
+      default_accent?: string | null;
+      /** @description Defaults to true when omitted */
+      default_enabled?: boolean;
+      /** @enum {string} */
+      default_position?: "top-left" | "bottom-left" | "bottom-right" | "left-edge" | "right-edge";
+      description?: string;
+      image?: string | null;
+      /** @example Top 250 */
+      label?: string;
+      /** @enum {string} */
+      label_mode?: "static" | "rank";
+      managed_by?: string;
+      /** @example IMDb Top 250 */
+      name: string;
+      /** @example imdb-top-250 */
+      slug: string;
+      /** Format: int64 */
+      sort_order?: number;
+      /** @enum {string} */
+      source: "items" | "collection";
+      value_images?: {
+        [key: string]: string;
+      };
+    };
+    AdminCustomOverlayPatch: {
+      collection_id?: string | null;
+      default_accent?: string | null;
+      default_enabled?: boolean;
+      /** @enum {string} */
+      default_position?: "top-left" | "bottom-left" | "bottom-right" | "left-edge" | "right-edge";
+      description?: string;
+      image?: string | null;
+      label?: string;
+      /** @enum {string} */
+      label_mode?: "static" | "rank";
+      managed_by?: string;
+      name?: string;
+      /** Format: int64 */
+      sort_order?: number;
+      /** @enum {string} */
+      source?: "items" | "collection";
+      value_images?: {
+        [key: string]: string;
+      };
+    };
+    AdminCustomOverlayPut: {
+      collection_id?: string | null;
+      default_accent?: string | null;
+      /** @description Defaults to true when omitted */
+      default_enabled?: boolean;
+      /** @enum {string} */
+      default_position?: "top-left" | "bottom-left" | "bottom-right" | "left-edge" | "right-edge";
+      description?: string;
+      image?: string | null;
+      /** @example Top 250 */
+      label?: string;
+      /** @enum {string} */
+      label_mode?: "static" | "rank";
+      managed_by?: string;
+      /** @example IMDb Top 250 */
+      name: string;
+      /** Format: int64 */
+      sort_order?: number;
+      /** @enum {string} */
+      source: "items" | "collection";
+      value_images?: {
+        [key: string]: string;
+      };
     };
     AdminCustomSeasonPosterUploaded: {
       /** @description Send it as a season's poster in setAdminCustomSeasons */
@@ -19112,6 +20689,7 @@ export interface components {
        * @example 1
        */
       profile_id: string;
+      /** @description Current display name of the profile; its latest recorded name, or the profile id, when the current name is unavailable */
       profile_name: string;
       /** Format: int64 */
       total_seconds: number;
@@ -19160,10 +20738,75 @@ export interface components {
       /** Format: int64 */
       sync_runs_24h: number;
     };
+    AdminDeviceAccount: {
+      /** Format: int64 */
+      device_count: number;
+      email: string;
+      /**
+       * Format: int64
+       * @description The account's devices that summary.flagged_devices counts
+       */
+      flagged_count: number;
+      /**
+       * Format: int64
+       * @description Saved per-device settings across the account's devices
+       */
+      override_count: number;
+      /**
+       * Format: int64
+       * @description Profiles on each device, added up across the account's devices
+       */
+      profile_count: number;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      user_id: string;
+      username: string;
+    };
+    AdminDeviceAccountPage: {
+      /** @description The page's items; empty, never null */
+      items: components["schemas"]["AdminDeviceAccount"][];
+      /** @description Cursor state; absent for bounded unpaginated collections */
+      page?: components["schemas"]["PageInfo"];
+      /** @description Present when the request set summary */
+      summary?: components["schemas"]["AdminDevicesSummary"];
+    };
+    AdminDeviceActivity: {
+      /**
+       * Format: int64
+       * @description Less than a day
+       */
+      day: number;
+      /**
+       * Format: int64
+       * @description From 7 to 30 days
+       */
+      month: number;
+      /**
+       * Format: int64
+       * @description More than 30 days
+       */
+      older: number;
+      /**
+       * Format: int64
+       * @description No known activity
+       */
+      unknown: number;
+      /**
+       * Format: int64
+       * @description A day or more, less than 7 days
+       */
+      week: number;
+    };
     AdminDeviceCapabilitiesOutputBody: {
+      /** @description listAdminDeviceAccounts lists the accounts that have devices, with totals */
+      accounts?: boolean;
       /** @description Whether the current principal may use the capability */
       allowed: boolean;
       available: boolean;
+      /** @description Devices here and in listAdminUserDevices carry client_version and client_build */
+      client_version?: boolean;
       /** @description Opaque revision of this document */
       revision: string;
       /**
@@ -19223,6 +20866,10 @@ export interface components {
       } | null;
     };
     AdminDeviceDetail: {
+      /** @description Build of that version the device last reported, an opaque identifier; absent when unknown */
+      client_build?: string;
+      /** @description App version the device last reported; absent when it reported none */
+      client_version?: string;
       connections?: components["schemas"]["AdminDeviceConnection"][];
       device_id: string;
       device_name: string;
@@ -19248,6 +20895,10 @@ export interface components {
       username: string;
     };
     AdminDeviceMetadata: {
+      /** @description Build of that version the device last reported, an opaque identifier; absent when unknown */
+      client_build?: string;
+      /** @description App version the device last reported; absent when it reported none */
+      client_version?: string;
       device_id: string;
       device_name: string;
       device_platform: string;
@@ -19269,6 +20920,26 @@ export interface components {
       user_id: string;
       username: string;
     };
+    AdminDeviceOverrideCount: {
+      /** Format: int64 */
+      devices: number;
+      /** Format: int64 */
+      overrides: number;
+    };
+    AdminDevicePlatformKind: {
+      /** Format: int64 */
+      devices: number;
+      /**
+       * @description Device family, from device_platform; unknown when it names none
+       * @enum {string}
+       */
+      kind: "tv" | "mobile" | "tablet" | "desktop" | "unknown";
+      /**
+       * Format: int64
+       * @description Upper median of the family's override counts
+       */
+      median_overrides: number;
+    };
     AdminDeviceProfile: {
       /**
        * Format: date-time
@@ -19283,6 +20954,36 @@ export interface components {
        */
       profile_id: string;
       profile_name: string;
+    };
+    AdminDevicesSummary: {
+      /**
+       * Format: int64
+       * @description Accounts with a device
+       */
+      accounts: number;
+      /** @description Devices by the age of last_updated */
+      activity: components["schemas"]["AdminDeviceActivity"];
+      /** Format: int64 */
+      devices: number;
+      /**
+       * Format: int64
+       * @description Devices with overrides and no activity for more than 30 days, with 6 or more overrides, or with 4 or more that are at least twice their family's median
+       */
+      flagged_devices: number;
+      /**
+       * Format: int64
+       * @description Devices whose platform or name suggests a TV
+       */
+      hdr_capable: number;
+      /** @description How many devices have each number of overrides, most overrides first */
+      override_counts: components["schemas"]["AdminDeviceOverrideCount"][];
+      /** @description Device families that have a device */
+      platform_kinds: components["schemas"]["AdminDevicePlatformKind"][];
+      /**
+       * Format: int64
+       * @description Profiles on each device, added up
+       */
+      profiles: number;
     };
     AdminDiagnosticDetail: {
       app_build: string;
@@ -20635,6 +22336,10 @@ export interface components {
       available: boolean;
       durable_runs: boolean;
       guarded_configuration: boolean;
+      /** @description Mapping updates accept expected_profile_name and check the replacement profile name before saving. */
+      guarded_profile_edits?: boolean;
+      /** @description Run and bulk-run accept mapping_etags to check each destination before queueing. */
+      guarded_runs?: boolean;
       /** Format: int64 */
       max_bulk_mappings: number;
       /**
@@ -20653,6 +22358,8 @@ export interface components {
       state: "available" | "disabled" | "not_configured" | "unsupported";
     };
     AdminHistoryImportMapping: {
+      /** @description Strong validator for this mapping. Send it unchanged in If-Match for updates and deletes. */
+      etag?: string;
       external_user_id: string;
       external_user_name: string;
       /**
@@ -20665,11 +22372,13 @@ export interface components {
        * @example 1
        */
       silo_profile_id: string;
+      silo_profile_name?: string;
       /**
        * @description Opaque identifier
        * @example 1
        */
       silo_user_id: string;
+      silo_username?: string;
       /**
        * @description Opaque identifier
        * @example 1
@@ -20696,6 +22405,8 @@ export interface components {
       source_id: string;
     };
     AdminHistoryImportMappingUpdateInputBody: {
+      /** @description Name of the selected destination profile when reviewed. A mismatch returns 412 without changing the mapping. */
+      expected_profile_name?: string;
       /**
        * @description Opaque identifier
        * @example 1
@@ -20835,6 +22546,8 @@ export interface components {
        * @example 72
        */
       lookback_hours?: number | null;
+      /** @description Strong tags of reviewed mapping rows. Only matching versions can start. A mismatch returns 409 for one run or a failed bulk outcome. Omit to use the latest mappings. */
+      mapping_etags?: string[];
     };
     AdminHistoryImportSource: {
       /** Format: uri-reference */
@@ -21352,12 +23065,16 @@ export interface components {
       available: boolean;
       /** @description Activity carries per-bucket active accounts and profiles and end_reasons; Titles carries least_finished; Devices carries client_versions, protocol_buckets, subtitles and audio; People carries top_profiles */
       breakdowns: boolean;
+      /** @description Devices' client_versions and the Problems reads' sessions and refusals carry client_build, and the latter two client_version */
+      client_build?: boolean;
       /** @description The Library read (getAdminInsightsLibrary) is served */
       library: boolean;
       /** @description Long-term per-node daily egress archive survives past the 31-day minute-sample window */
       node_egress_daily: boolean;
       /** @description The Problems read (getAdminInsightsProblems) is served */
       problems: boolean;
+      /** @description True when the paginated Problems read (getAdminInsightsProblemsPage) is served, with daily counts, independent list pagination and kind filters. Absent on servers without it */
+      problems_page?: boolean;
       /** @description Activity, Devices, Titles and title detail accept profile_id together with user_id */
       profile_filter: boolean;
       /** @description Opaque revision of this document */
@@ -21400,6 +23117,8 @@ export interface components {
       transcode_sessions: number;
     };
     AdminInsightsClientVersionRow: {
+      /** @description Build of that version the client reported, an opaque identifier; each build is its own row. Absent when unknown, which includes sessions recorded before builds were kept */
+      client_build?: string;
       client_name: string;
       client_version: string;
       device_platform: string;
@@ -21457,7 +23176,7 @@ export interface components {
        * @enum {string}
        */
       bucket_unit: "day" | "week" | "month";
-      /** @description Up to 50 reported client versions with the most sessions; sessions without a version are left out */
+      /** @description Up to 100 reported client versions, one row per build, with the most sessions; sessions without a version are left out */
       client_versions: components["schemas"]["AdminInsightsClientVersionRow"][];
       codecs: string[];
       coverage: components["schemas"]["AdminInsightsCoverage"];
@@ -21815,6 +23534,7 @@ export interface components {
        * @example 1
        */
       profile_id: string;
+      /** @description Current display name of the profile; its latest recorded name, or the profile id, when the current name is unavailable */
       profile_name: string;
       /** Format: int64 */
       remux_plays: number;
@@ -21842,7 +23562,11 @@ export interface components {
       watch_seconds: number;
     };
     AdminInsightsProblemRefusal: {
+      /** @description Build of that version, an opaque identifier; absent when unknown */
+      client_build?: string;
       client_name: string;
+      /** @description App version the client reported on the latest of these refusals; absent when unknown */
+      client_version?: string;
       /**
        * Format: int64
        * @description Refused starts with the same viewer, profile, title, reason and client
@@ -21864,6 +23588,7 @@ export interface components {
        * @example 1
        */
       profile_id: string;
+      /** @description Current display name of the profile; its latest recorded name, or the profile id, when the current name is unavailable */
       profile_name: string;
       /** @description Refusal reason code */
       reason: string;
@@ -21943,10 +23668,33 @@ export interface components {
        */
       unverified_web_sessions: number;
     };
+    AdminInsightsProblemsDay: {
+      /**
+       * Format: date
+       * @description Calendar date in the requested time zone
+       */
+      date: string;
+      /** Format: int64 */
+      ended_before_picture: number;
+      /** Format: int64 */
+      failed_starts: number;
+      /** Format: int64 */
+      fault: number;
+      /** Format: int64 */
+      heavy_buffering: number;
+      /** Format: int64 */
+      not_supported: number;
+      /** Format: int64 */
+      policy: number;
+    };
     AdminInsightsProblemSession: {
       /** @description Why that plan's route adapts; empty when none or not recorded */
       adaptation_reasons: string[];
+      /** @description Build of that version the client reported, an opaque identifier; absent when unknown */
+      client_build?: string;
       client_name: string;
+      /** @description App version the client reported; absent when unknown */
+      client_version?: string;
       device_model: string;
       device_platform: string;
       end_reason: string;
@@ -21976,6 +23724,7 @@ export interface components {
        * @example 1
        */
       profile_id: string;
+      /** @description Current display name of the profile; the name recorded at playback, or the profile id, when the current name is unavailable */
       profile_name: string;
       /** Format: int64 */
       season_number: number | null;
@@ -22023,6 +23772,71 @@ export interface components {
       sessions: number;
       /** Format: int64 */
       unverified_web_sessions: number;
+    };
+    AdminInsightsProblemsPage: {
+      /**
+       * Format: date-time
+       * @description UTC cutoff for the report. Each continuation cursor carries this instant.
+       */
+      as_of: string;
+      coverage: components["schemas"]["AdminInsightsProblemsCoverage"];
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      from: string;
+      /** @enum {string} */
+      group_by: "client" | "platform" | "device" | "play_method" | "adaptation_reason";
+      /** @description This page of groups, most sessions first */
+      groups: components["schemas"]["AdminInsightsProblemsGroup"][];
+      /**
+       * Format: int64
+       * @description Number of matching groups preceding this page in the current report
+       */
+      groups_before?: number;
+      groups_page: components["schemas"]["PageInfo"];
+      /**
+       * Format: int64
+       * @description Number of matching groups before pagination
+       */
+      groups_total?: number;
+      /** @description Each not-supported refusal reason in the window, most frequent first */
+      not_supported_reasons: components["schemas"]["AdminInsightsNotSupportedReason"][];
+      /** @description This page of sessions that failed to start, ended before a picture or buffered heavily, newest first */
+      problems: components["schemas"]["AdminInsightsProblemSession"][];
+      /**
+       * Format: int64
+       * @description Number of matching sessions preceding this page in the current report
+       */
+      problems_before?: number;
+      problems_page: components["schemas"]["PageInfo"];
+      /**
+       * Format: int64
+       * @description Number of matching sessions after problem_kind and before pagination
+       */
+      problems_total?: number;
+      /** @description This page of refusal groups, newest first */
+      refusals: components["schemas"]["AdminInsightsProblemRefusal"][];
+      /**
+       * Format: int64
+       * @description Number of matching refusal groups preceding this page in the current report
+       */
+      refusals_before?: number;
+      refusals_page: components["schemas"]["PageInfo"];
+      /**
+       * Format: int64
+       * @description Number of refusal groups after refusal_kind and before pagination
+       */
+      refusals_total?: number;
+      /** @description Sessions and individual refused attempts per local day across the full window, oldest first. Empty dates are omitted. List filters and pagination do not affect these counts. */
+      timeline: components["schemas"]["AdminInsightsProblemsDay"][];
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      to: string;
+      totals: components["schemas"]["AdminInsightsProblemsTotals"];
+      tz: string;
     };
     AdminInsightsProblemsRefusedStarts: {
       /**
@@ -22237,6 +24051,7 @@ export interface components {
       /** Format: int64 */
       plays: number;
       profile_id: string;
+      /** @description Current display name of the profile; its latest recorded name, or the profile id, when the current name is unavailable */
       profile_name: string;
       /**
        * @description Opaque identifier
@@ -22255,6 +24070,7 @@ export interface components {
        * @example 1
        */
       profile_id: string;
+      /** @description Current display name of the profile; its latest recorded name, or the profile id, when the current name is unavailable */
       profile_name: string;
       /**
        * @description Opaque identifier
@@ -22661,6 +24477,8 @@ export interface components {
       audio_decision?: string;
       /** Format: int64 */
       audio_track_index?: number;
+      /** @description Build of that version the client reported, an opaque identifier */
+      client_build?: string;
       client_name?: string;
       client_version?: string;
       device_platform?: string;
@@ -22960,8 +24778,15 @@ export interface components {
       /** @description IANA time zone; null clears it */
       air_timezone?: string | null;
       content_rating?: string | null;
-      /** @description Country codes, ISO 3166-1 alpha-2 by convention (US); stored as sent; null clears */
+      /** @description Country codes, stored as ISO 3166-1 alpha-2 (usa saves as US) without blanks or repeats; a value that isn't a country code is stored in uppercase. An empty array clears them; null leaves them unchanged */
       countries?: string[] | null;
+      /**
+       * @description Replaces a movie's or series' custom tags: free-text labels no metadata provider writes, so a refresh keeps them. A profile's excluded_tags hide every title carrying one of its tags. Each tag is stored trimmed, with inner whitespace collapsed, case-folded to lowercase, in NFC, and once. At most 50 tags of at most 64 characters; an empty array clears them. getAdminCatalogCapabilities reports custom_tags when this member is accepted
+       * @example [
+       *       "gore"
+       *     ]
+       */
+      custom_tags?: string[] | null;
       /** Format: int64 */
       episode_number?: number | null;
       /** @description Null clears the stored date */
@@ -23016,6 +24841,26 @@ export interface components {
       tvdb_id?: string | null;
       /** Format: int64 */
       year?: number | null;
+    };
+    AdminItemsCustomTagsPatchInputBody: {
+      /** @description Custom tags to add (at most 50 tags, normalized via trim, whitespace collapse, lowercase, and NFC) */
+      add?: string[];
+      /** @description Unique movie or series content IDs to update (1..100) */
+      item_ids: string[];
+      /** @description Custom tags to remove (at most 50 tags, normalized via trim, whitespace collapse, lowercase, and NFC) */
+      remove?: string[];
+    };
+    AdminItemsCustomTagsPatchResult: {
+      /**
+       * Format: int64
+       * @description Items that already held the resulting custom_tags
+       */
+      unchanged: number;
+      /**
+       * Format: int64
+       * @description Items whose stored custom_tags changed
+       */
+      updated: number;
     };
     AdminItemTrickplay: {
       /** @description Every media file of the item; empty, never null */
@@ -23231,11 +25076,17 @@ export interface components {
        */
       is_owner: boolean;
       /**
-       * @description What decides the account's outcome. email_match: an ordinary account with an email, and email auto-match is on, so the provider's first sign-in for that verified email links it. email_match_off: the same, with email auto-match off. administrator: an admin or the Owner, which email auto-match never links. no_email: an ordinary account without an email
+       * @description What decides the account's outcome. email_match: an ordinary account with an email, and email auto-match is on, so the provider's first sign-in for that verified email links it. email_match_off: the same, with email auto-match off. administrator: an admin or the Owner, which email auto-match never links. no_email: an ordinary account without an email. In the blocking group, keys_only: a Silo app key keeps signing it in (one bound to a sign-in provider account, or a break-glass account's) and would be its only way in; no_way_in: it has no password that signs in and its keys need local passwords, so it would have no way in
        * @example email_match
        * @enum {string}
        */
-      reason: "email_match" | "email_match_off" | "administrator" | "no_email";
+      reason:
+        | "email_match"
+        | "email_match_off"
+        | "administrator"
+        | "no_email"
+        | "keys_only"
+        | "no_way_in";
       /**
        * @example user
        * @enum {string}
@@ -23263,6 +25114,12 @@ export interface components {
        * @example 1
        */
       admin_link: number;
+      /**
+       * Format: int64
+       * @description Accounts in the blocking group: while it is not zero, turning auth.local_password_login off is refused. Zero on a server whose accounts hold no Silo app keys
+       * @example 0
+       */
+      blocking: number;
       /**
        * Format: int64
        * @description Accounts in the email_match group
@@ -23651,7 +25508,7 @@ export interface components {
        * @example 1
        */
       id: string;
-      /** @description A key has been issued to this transcode node. The key itself is shown only when it is issued. Always false for a proxy. */
+      /** @description A key has been issued to this node. The key itself is shown only when it is issued. Neither a transcode node nor a proxy works without one. */
       key_issued: boolean;
       /**
        * Format: date-time
@@ -23695,7 +25552,7 @@ export interface components {
       env_declarations: boolean;
       /** @description Macs can be added as transcode nodes with one pasted command or the Silo Node app: POST /admin/node-pairings. False on a build without the macOS node binary. */
       mac_pairing: boolean;
-      /** @description Transcode nodes can be issued their own key: POST /admin/nodes/{id}/key, and key_issued on node rows. */
+      /** @description Nodes can be issued their own key: POST /admin/nodes/{id}/key, and key_issued on node rows. */
       node_keys: boolean;
       /** @description Transcode nodes can read the library from a mount at other paths than the API servers': path_mappings on node rows and in the create and update bodies. */
       path_mappings: boolean;
@@ -23762,7 +25619,7 @@ export interface components {
       healthy: boolean;
     };
     AdminNodeKey: {
-      /** @description The transcode node's new key, for its SILO_NODE_KEY setting. Shown only in this response; it is never returned again. */
+      /** @description The node's new key, for a transcode node's SILO_NODE_KEY setting. Shown only in this response; it is never returned again. */
       node_key: string;
     };
     AdminNodeNetworkAccess: {
@@ -24103,14 +25960,128 @@ export interface components {
       timestamp: string;
       user_id?: string;
     };
+    AdminOverlayCapabilitiesBody: {
+      /** @description Whether the current principal may use the capability */
+      allowed: boolean;
+      available: boolean;
+      image_uploads_available: boolean;
+      label_modes: string[];
+      /** Format: int64 */
+      max_custom_overlays: number;
+      /** Format: int64 */
+      max_explicit_items_per_overlay: number;
+      /** Format: int64 */
+      max_images: number;
+      /**
+       * Format: int64
+       * @description Most upsert and remove entries one patchAdminOverlayItems request may carry, counted together
+       */
+      max_items_per_patch_request: number;
+      /** Format: int64 */
+      max_items_per_replace_request: number;
+      positions: string[];
+      /** @description Opaque revision of this document */
+      revision: string;
+      sources: string[];
+      /**
+       * @description Support and configuration state, not health
+       * @enum {string}
+       */
+      state: "available" | "disabled" | "not_configured" | "unsupported";
+    };
     AdminOverlayImageForm: {
       /**
        * Format: binary
-       * @description The image: PNG, JPEG or WebP, at most 4 MiB. Silo stores it as WebP no larger than 600x300, keeping transparency.
+       * @description The image: PNG, JPEG or WebP, at most 4 MiB. Silo sniffs the bytes (so application/octet-stream is accepted when the bytes are a valid PNG, JPEG or WebP) and stores it as WebP no larger than 600x300, keeping transparency.
        */
       file: string;
       /** @description Label administrators see when they assign the image to a badge: 1 to 64 characters after trimming. Required. */
       name?: string;
+    };
+    AdminOverlayImageList: {
+      /** @description The page's items; empty, never null */
+      items: components["schemas"]["OverlayImage"][];
+      /**
+       * Format: int64
+       * @description Maximum images the server-wide overlay image library holds
+       */
+      max_images: number;
+      /** @description Cursor state; absent for bounded unpaginated collections */
+      page?: components["schemas"]["PageInfo"];
+      /** @description Whether this server has asset storage configured for uploads */
+      uploads_available: boolean;
+    };
+    AdminOverlayItemAssignment: {
+      content_id?: string;
+      imdb_id?: string;
+      /** Format: int64 */
+      rank?: number;
+      tmdb_id?: string;
+      tvdb_id?: string;
+      /**
+       * @description Required when matching by tmdb_id
+       * @enum {string}
+       */
+      type?: "movie" | "series";
+      value?: string;
+    };
+    AdminOverlayItemEntry: {
+      /** @example movie-tmdb-949 */
+      content_id: string;
+      /** Format: int64 */
+      rank?: number;
+      value?: string;
+    };
+    AdminOverlayItemRef: {
+      content_id?: string;
+      imdb_id?: string;
+      tmdb_id?: string;
+      tvdb_id?: string;
+      /**
+       * @description Required when matching by tmdb_id
+       * @enum {string}
+       */
+      type?: "movie" | "series";
+    };
+    AdminOverlayItemsPage: {
+      /** @description The page's items; empty, never null */
+      items: components["schemas"]["AdminOverlayItemEntry"][];
+      /** @description Cursor state; absent for bounded unpaginated collections */
+      page?: components["schemas"]["PageInfo"];
+    };
+    AdminOverlayItemsPatchBody: {
+      /** @description Items to unassign. upsert and remove together hold at most max_items_per_patch_request (1,000) entries; more answers 422 */
+      remove?: components["schemas"]["AdminOverlayItemRef"][];
+      /** @description Assignments to add or update. upsert and remove together hold at most max_items_per_patch_request (1,000) entries; more answers 422 */
+      upsert?: components["schemas"]["AdminOverlayItemAssignment"][];
+    };
+    AdminOverlayItemsReplaceBody: {
+      /** @description Complete set of items that should carry this overlay */
+      items: components["schemas"]["AdminOverlayItemAssignment"][];
+    };
+    AdminOverlayItemsSyncResult: {
+      /** Format: int64 */
+      item_count: number;
+      /** Format: int64 */
+      matched: number;
+      /** Format: int64 */
+      removed: number;
+      /** Format: int64 */
+      unmatched: number;
+      unmatched_sample: components["schemas"]["AdminOverlayUnmatchedItem"][];
+    };
+    AdminOverlayList: {
+      /** @description The page's items; empty, never null */
+      items: components["schemas"]["AdminCustomOverlay"][];
+      /** @description Cursor state; absent for bounded unpaginated collections */
+      page?: components["schemas"]["PageInfo"];
+    };
+    AdminOverlayUnmatchedItem: {
+      /** Format: int64 */
+      index: number;
+      /** @enum {string} */
+      reason: "not_found" | "ambiguous" | "invalid";
+      ref?: string;
     };
     AdminPasswordReset: {
       /**
@@ -24144,6 +26115,7 @@ export interface components {
        */
       delivery: "email" | "link";
     };
+    AdminPendingAppKeyInputBody: Record<string, never>;
     AdminPersonUpdate: {
       bio?: string | null;
       /** @description Calendar date, YYYY-MM-DD; empty clears; null or omission preserves. */
@@ -24216,6 +26188,8 @@ export interface components {
       /** @description Whether the current principal may use the capability */
       allowed: boolean;
       available: boolean;
+      /** @description Entries carry client_build */
+      client_build?: boolean;
       /** @description Entries carry client_name and client_version */
       client_identity: boolean;
       /** @description Entries carry client_ip */
@@ -24264,6 +26238,8 @@ export interface components {
        * @enum {string|null}
        */
       audio_decision: "direct" | "remux" | "transcode" | null;
+      /** @description Build of that app version the client reported (Android versionCode or build number, Apple CFBundleVersion), an opaque identifier. Absent when unknown and on rows recorded before it was kept */
+      client_build?: string;
       /** @description Viewer's last address on the playback session; null when none was recorded. Rows recorded by older servers may hold the address of the request that ended the attempt */
       client_ip: string | null;
       /** @description App name the client reported; null when unknown */
@@ -24355,7 +26331,7 @@ export interface components {
        */
       played_seconds: number | null;
       profile_id: string;
-      /** @description Profile display name at the time of playback; the profile id when none was recorded */
+      /** @description Current display name of the profile, which a later rename changes; the name recorded at playback when the current name is unavailable (the profile no longer exists, or userdb.backend=sqlite keeps profiles outside Postgres), or the profile id when neither is known */
       profile_name: string;
       /** @description API node identity that finalized or synced the session; null on pre-upgrade rows */
       reporting_node: string | null;
@@ -25634,6 +27610,8 @@ export interface components {
        * @description The image; resized server-side to the avatar variants
        */
       avatar: string;
+      /** @description SHA-256 of the picture's file as it was first uploaded, on this server or another, as 64 lower-case hexadecimal characters. A device copying a profile's picture from another server sends it so both servers name the picture by the same hash. Without it the server stores the hash of the bytes it received */
+      source_sha256?: string;
     };
     AdminProfileCollectionAddItemInputBody: {
       /** Format: int64 */
@@ -25766,6 +27744,14 @@ export interface components {
        */
       url: string;
     };
+    AdminProfileOverrideState: {
+      /**
+       * @description cleared: the owner's value no longer applies, and the person's set applies to the field again
+       * @example cleared
+       * @enum {string}
+       */
+      state: "cleared";
+    };
     AdminProfileSectionSetting: {
       /** @description The recipe's effective config; absent when none, {} when explicitly empty */
       config?: {
@@ -25854,6 +27840,107 @@ export interface components {
       items: components["schemas"]["AdminProfileSectionSetting"][];
       /** @description Cursor state; absent for bounded unpaginated collections */
       page?: components["schemas"]["PageInfo"];
+    };
+    AdminProfileSetCleared: {
+      /**
+       * @description Whether the set's value was written now. Always false for a hidden profile: the clear creates nothing
+       * @example true
+       */
+      applied: boolean;
+      /**
+       * @description Whether this call queued a push telling the person's apps, after the clear committed. False with push off, with no phone registered, within a minute after an earlier wake of the account, while a wake for the account is in flight on this server, and when queueing the wake failed or timed out; the change then reaches the app the next time it syncs
+       * @example false
+       */
+      wake_queued: boolean;
+    };
+    AdminProfileSetEdit: {
+      /** @description Who made the last edit; absent when that is not recorded */
+      actor?: components["schemas"]["AdminProfileSetEditActor"];
+      /**
+       * Format: date-time
+       * @description When the last edit was made
+       * @example 2026-11-25T03:50:00.000Z
+       */
+      at: string;
+      /**
+       * @example owner
+       * @enum {string}
+       */
+      by: "account" | "owner";
+      /**
+       * @description For an override: clearing it puts the set's value back at once. False for a picture this server doesn't hold, and for a field the set never carried
+       * @example true
+       */
+      clear_applies: boolean;
+      /**
+       * @description Current validator for this override; send it as If-Match when clearing it (clearAdminUserProfileOverride). It changes whenever what the clear would do changes. Present on override records only
+       * @example "pso1-mFzDq0dX7eTsc3m6SfN0Lw"
+       */
+      etag?: string;
+      /**
+       * @description An item field name or settings.<key>, as getProfileSet names it; absent for a removed profile. An open string
+       * @example max_content_rating
+       */
+      field?: string;
+      /**
+       * @description For a setting: the profile has no value of its own, and value is what it inherits
+       * @example false
+       */
+      inherited: boolean;
+      /**
+       * @description override: a field the owner set here, which the person's set leaves as it is until cleared. hidden: a profile of the set the owner removed here, which the set does not bring back until cleared. unmerged: the person's own edit here (a field, or with no field a profile they removed) that their app has not merged yet. settled: the person's edit of a field the owner had set, kept after their app merged it as the record that the owner's value no longer applies. New kinds may be added; ignore one you don't know
+       * @example override
+       * @enum {string}
+       */
+      kind: "override" | "hidden" | "unmerged" | "settled";
+      /**
+       * @description The profile on this server; absent for a removed profile
+       * @example p-kid
+       */
+      profile_id?: string;
+      /**
+       * @description The profile's name; a removed profile's name when it was removed
+       * @example Kid
+       */
+      profile_name: string;
+      /**
+       * @description For an unmerged edit: it replaced a value the owner had set
+       * @example false
+       */
+      replaced_owner: boolean;
+      /**
+       * @description For a setting: the person's set resets it, so the profile inherits
+       * @example false
+       */
+      set_resets: boolean;
+      /**
+       * @description The field's value in the person's last accepted set, as the set encodes it (pin is set, keep or clear). Absent when the server holds none, or when set_resets is true
+       * @example
+       */
+      set_value?: unknown;
+      /**
+       * Format: uuid
+       * @example 0f8fad5b-d9cb-469f-a165-70867728950e
+       */
+      sync_id: string;
+      /** @description The profile's value in force, as a set item encodes it (pin is "set" or "clear"). For a setting, what the profile resolves to, inherited included. Absent for a removed profile and for a picture whose upload this server kept no hash for */
+      value?: unknown;
+    };
+    AdminProfileSetEditActor: {
+      /**
+       * @description The account: the administrator's for an owner edit, the person's own otherwise
+       * @example 1
+       */
+      id: string;
+      /**
+       * @description Its username; absent once that account no longer exists
+       * @example admin
+       */
+      username?: string;
+    };
+    AdminProfileSetEdits: {
+      /** @description Every record, ordered by sync_id then field. Empty for an account with none, and where profiles are not kept in PostgreSQL */
+      edits: components["schemas"]["AdminProfileSetEdit"][];
     };
     AdminProfileTMDBImport: {
       /** @example  */
@@ -26913,7 +29000,7 @@ export interface components {
        * @description RFC 3339 instant in UTC with millisecond precision
        */
       updated_at: string;
-      /** @description Keeps the section off every client but the web app while it is its page's first featured section, the one the web shows as the banner: a viewer section read then answers it only to a caller whose X-Silo-Client-Family is web. Once another featured section comes first, every client gets it as a regular row. Always false on a section that is not featured. */
+      /** @description Keeps the section off every client but the web app while it is its page's featured section, the one the web shows as the banner: a viewer section read then answers it only to a caller whose X-Silo-Client-Family is web. Making another section on the page featured clears this, and the section stops being featured. Always false on a section that is not featured. */
       web_only: boolean;
     };
     AdminSectionBulkCreate: {
@@ -27226,6 +29313,32 @@ export interface components {
       restart_required?: boolean;
       value: string;
     };
+    AdminSignInLink: {
+      /**
+       * @description With send_email: sent, or failed_or_unknown when the mail server did not confirm delivery (the link is live; send it another way). Without: not_requested
+       * @example not_requested
+       * @enum {string}
+       */
+      delivery_status: "sent" | "failed_or_unknown" | "not_requested";
+      /**
+       * Format: date-time
+       * @description When the link stops working, 24 hours after it was made
+       */
+      expires_at: string;
+      /**
+       * Format: uri
+       * @description The link: the server address, /sign-in-link, and the token in the fragment, which browsers never send to the server. A bearer credential for the account until it is redeemed or expires; give it only to the person
+       * @example https://media.example.com/sign-in-link#8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA
+       */
+      url: string;
+    };
+    AdminSignInLinkInputBody: {
+      /**
+       * @description Also email the link to the account's address. The link is returned either way
+       * @example false
+       */
+      send_email?: boolean;
+    };
     AdminSplitAmbiguousHistory: {
       profile_id: string;
       /**
@@ -27399,6 +29512,75 @@ export interface components {
       total: number;
       /** Format: int64 */
       uploads: number;
+    };
+    AdminSubtitleJob: {
+      /** Format: int64 */
+      episode?: number;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      id: string;
+      /** @enum {string} */
+      kind: "transcribe" | "translate" | "transcribe_translate";
+      /** @description BCP 47 translation target or transcription hint. Empty for automatic detection. */
+      language: string;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      media_file_id: string;
+      /** Format: double */
+      progress: number;
+      /** @description Requesting account's username, empty if unavailable. */
+      requester: string;
+      /** Format: int64 */
+      season?: number;
+      /** @enum {string} */
+      status: "pending" | "running" | "completed" | "failed";
+      /** @description Movie or series title, empty when unavailable. */
+      title: string;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      updated_at: string;
+    };
+    AdminSubtitleJobCapabilities: {
+      /** @description Whether the current principal may use the capability */
+      allowed: boolean;
+      available: boolean;
+      /** @description Opaque revision of this document */
+      revision: string;
+      /**
+       * @description Support and configuration state, not health
+       * @enum {string}
+       */
+      state: "available" | "disabled" | "not_configured" | "unsupported";
+    };
+    AdminSubtitleJobHistory: {
+      /** Format: int64 */
+      completed: number;
+      /** Format: int64 */
+      failed: number;
+      /** @description Most requested languages among completed jobs. */
+      languages: components["schemas"]["AdminSubtitleLanguageCount"][];
+      recent: components["schemas"]["AdminSubtitleJob"][];
+    };
+    AdminSubtitleJobPage: {
+      items: components["schemas"]["AdminSubtitleJob"][];
+      page: components["schemas"]["PageInfo"];
+      /**
+       * Format: int64
+       * @description Active jobs across all pages. Present only on the first page, including zero for an empty queue.
+       */
+      total?: number;
+    };
+    AdminSubtitleLanguageCount: {
+      /** Format: int64 */
+      completed: number;
+      /** @description BCP 47 translation target or transcription hint. Empty for automatic detection. */
+      language: string;
     };
     AdminSubtitleMetadata: {
       /**
@@ -28288,6 +30470,11 @@ export interface components {
        */
       library_ids: string[] | null;
       /**
+       * @description Whether this server lets the account sign in with a local password now, by password sign-in's server-and-account-state rule: a break-glass account always; any other while the server-wide auth.local_password_login switch is on and no network identity provider refuses the account. It leaves out the account's own password_login, which a sign-in link's set-password turns on. It answers only whether the account passes that rule: making a sign-in link (createAdminUserSignInLink) needs it to be true and has prerequisites of its own, such as the server's public URL (without one the answer is 409 capability_not_configured)
+       * @example true
+       */
+      local_password_allowed: boolean;
+      /**
        * Format: int64
        * @description Local per-stream bitrate override in kbps; null inherits, 0 means unlimited
        * @example 0
@@ -28370,6 +30557,10 @@ export interface components {
       page?: components["schemas"]["PageInfo"];
     };
     AdminUserDevice: {
+      /** @description Build of that version the device last reported, an opaque identifier; absent when unknown */
+      client_build?: string;
+      /** @description App version the device last reported; absent when it reported none */
+      client_version?: string;
       device_id: string;
       device_name: string;
       device_platform: string;
@@ -28823,6 +31014,8 @@ export interface components {
       allowed: boolean;
       /** @description A registration applied at a new generation records the calling login session, and push to it stops when that session ends. A replay of the current generation records nothing, so an older registration binds only at a newer generation. */
       binds_login_session: boolean;
+      /** @description resetPushDeviceInstallation is served: after a push_installation_key_mismatch refusal the app can reset its own installation and register again. Absent means false. */
+      installation_reset_available?: boolean;
       platforms: string[];
       /** @description Local ordered registration storage is configured; does not assert provider delivery availability. */
       registration_available: boolean;
@@ -28857,6 +31050,10 @@ export interface components {
        */
       server_id?: string;
     };
+    AndroidPushResetReceipt: {
+      /** @description True when the server cleared the installation's binding and its Android push registrations, or replaced the key of an earlier reset that no registration has followed. False when there was nothing to clear: no ordered record for this device_id, or one already bound to, or reset with, the sent key, whose generation order still applies. After a cleared or absent record, the next registration with that key binds at any positive generation, unless a retirement reached the cleared record first and fenced older generations. */
+      reset: boolean;
+    };
     AndroidPushRetirementReceipt: {
       /**
        * @description The retirement's generation, which is now the installation's newest intent.
@@ -28871,6 +31068,236 @@ export interface components {
       audience: "admin" | "user";
       description: string;
       name: string;
+    };
+    AppCode: {
+      /**
+       * @description The app code: base64url of 32 random bytes. Good for one redeemAppCode within expires_in seconds
+       * @example 8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA
+       */
+      code: string;
+      /**
+       * Format: int64
+       * @description Seconds the code stays good: ten minutes, or less when the invitation expires sooner
+       * @example 600
+       */
+      expires_in: number;
+      /**
+       * @description Whether a page may put this code in a link (the join link). True only for a join code whose redeem creates an account with no administrative power. When false, show the server address and the code as text to type or copy in the app, and never build a link, a scannable link or anything a device could open from them: a link can be received by an app other than Silo, which would redeem the code first. A scan code (text with no scheme, drawn as a QR code for the Silo app's scanner; any QR reader can read it; see docs/architecture/app-keys.md) is not such a link. Always false for createAppCode
+       * @example true
+       */
+      link_allowed: boolean;
+      /**
+       * @description The server address the app connects to, which a page shows with the code or puts in the link: server.public_url when the request arrived on that address (so a path prefix survives), otherwise the address the request arrived on
+       * @example https://media.example.com
+       */
+      server_address: string;
+    };
+    AppDeviceKey: {
+      /**
+       * @description For a key a grant enrolled, the name of the account whose person key signed the grant; null otherwise
+       * @example sam
+       */
+      allowed_by: string | null;
+      /**
+       * Format: date-time
+       * @description When the key was enrolled
+       */
+      enrolled_at: string;
+      /**
+       * @description How the key was enrolled: introduced by the person key, from a signed-in session, with an app code, or through a grant
+       * @example introduce
+       * @enum {string}
+       */
+      enrolled_by: "introduce" | "session" | "app-code" | "grant";
+      /**
+       * @description Client address of the request that enrolled the key, decided as a login session's ip_address is, except that an unspecified address (0.0.0.0 or ::) is stored as none; empty when unknown, which includes every key enrolled before this server recorded it
+       * @example 203.0.113.7
+       */
+      enrolled_ip_address: string;
+      /**
+       * Format: uuid
+       * @description The server's ID for the device key
+       * @example 0c5f1a52-7e0c-4f0e-9f43-2f1f6f0c7d11
+       */
+      id: string;
+      /**
+       * @description The device key's ID
+       * @example zT321tSgcB7emUH9k0B0oA
+       */
+      kid: string;
+      /**
+       * @description device: an install of the person's own app; app: another app the person allowed
+       * @example device
+       * @enum {string}
+       */
+      kind: "device" | "app";
+      /**
+       * Format: date-time
+       * @description When the key last opened a login session. enroll and an introduce that signs in open one, so a key not used since shows enrolled_at; null for a key that has never opened one: a key waiting for approval, and a key approved since that has not signed in yet. status, not this member, says whether a key is waiting
+       */
+      last_used_at: string | null;
+      /**
+       * @description For a grant, the signed app_name approved by the account holder, empty for a legacy grant without a verifiable name. Otherwise the name the device gave itself
+       * @example Sam's iPhone
+       */
+      name: string;
+      /**
+       * @description The platform the device named; empty when it named none
+       * @example ios
+       */
+      platform: string;
+      /**
+       * @description active, or pending while an administrator's device waits for approval. A waiting key older than 24 hours is left out of the list without anyone denying or revoking it
+       * @example active
+       * @enum {string}
+       */
+      status: "active" | "pending";
+    };
+    AppKeyCapability: {
+      /** @description Whether the current principal may use the capability */
+      allowed?: boolean;
+      /**
+       * @description Whether this server issues and redeems one-time app codes
+       * @example false
+       */
+      app_codes: boolean;
+      /**
+       * @description Whether a signed-in account can enroll a person key and a device key
+       * @example true
+       */
+      enroll: boolean;
+      /**
+       * @description Whether another app can enroll its own key with a grant signed by the person key
+       * @example false
+       */
+      grants: boolean;
+      /**
+       * @description Whether a person key can introduce a new device key and open its first session
+       * @example true
+       */
+      introduce: boolean;
+      /**
+       * @description Whether the account's profile set is available. Check profile_set_v2 before writing
+       * @example false
+       */
+      profile_set: boolean;
+      /**
+       * @description Supports explicit profile selection, consent, detachment and deletion
+       * @example true
+       */
+      profile_set_v2: boolean;
+      /**
+       * @description The app key protocol this server speaks
+       * @example silo-sync-v2
+       * @enum {string}
+       */
+      protocol: "silo-sync-v2";
+      /** @description Opaque revision of this document */
+      revision: string;
+      /**
+       * @description Suites a sealed reply may use
+       * @example [
+       *       "MLKEM768-HKDF-SHA256-AES256GCM"
+       *     ]
+       */
+      sealed_reply_suites: string[];
+      /**
+       * @description This server's identity, which every signed payload names (getServerIdentity)
+       * @example 3f2a9d5e-6b1c-4c7e-9a0d-2f4b8c1e7a35
+       */
+      server_id: string;
+      /**
+       * @description Whether an enrolled device key can open a login session
+       * @example true
+       */
+      sign_in: boolean;
+      /**
+       * @description Whether an administrator can make single-use sign-in links on this server (createAdminUserSignInLink, redeemSignInLink): the server has a public URL to build them on. Whether one can be made for a given account is that account's too: it must pass password sign-in's server-and-account-state rule (a break-glass account always; any other while the server-wide switch is on and no network sign-in provider refuses it), the admin account view's local_password_allowed; otherwise the refusal is 409 provider_sign_in_required (the switch off) or 403 not_permitted (a network provider's refusal)
+       * @example true
+       */
+      sign_in_links: boolean;
+      /**
+       * @description Signature suites signed requests may use. ML-DSA-44-PASSKEY-APPROVAL-V1 permits the additional passkey proof on introduce and sign-in
+       * @example [
+       *       "ML-DSA-44-SHA256-KID",
+       *       "ML-DSA-44-PASSKEY-APPROVAL-V1"
+       *     ]
+       */
+      signature_suites: string[];
+      /**
+       * @description Support and configuration state, not health
+       * @enum {string}
+       */
+      state: "available" | "disabled" | "not_configured" | "unsupported";
+    };
+    AppKeyChallenge: {
+      /**
+       * @description base64url of 32 random bytes. Good for one signed request within expires_in seconds
+       * @example 8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA
+       */
+      challenge: string;
+      /**
+       * Format: int64
+       * @description Seconds the challenge stays good
+       * @example 120
+       */
+      expires_in: number;
+      /**
+       * @description This server's identity, which the signed payload names
+       * @example 3f2a9d5e-6b1c-4c7e-9a0d-2f4b8c1e7a35
+       */
+      server_id: string;
+      /**
+       * Format: int64
+       * @description The server's clock in seconds since the Unix epoch. A device stamps the payload's iat and exp from it
+       * @example 1795578600
+       */
+      server_time: number;
+    };
+    AppKeyChallengeInputBody: Record<string, never>;
+    AppKeyEnvelope: {
+      /** @description The device key's own signature over the same bytes. Required on introduce, enroll and redeem, refused on sign-in */
+      device_sig?: string;
+      /**
+       * @description Key ID of the key that made sig: base64url of the first 16 bytes of SHA-256 over its 32-byte commitment
+       * @example PgujdSfBbNNyXngLWCsOgw
+       */
+      kid: string;
+      /**
+       * @description base64url (no padding) of the UTF-8 JSON payload; the signatures cover silo-sync-v2.<purpose>.<payload> exactly as sent
+       * @example eyJwdXJwb3NlIjoic2lnbi1pbiJ9
+       */
+      payload: string;
+      /** @description base64url of the ML-DSA-44 verification key followed by its signature over the signing input (3732 bytes total) */
+      sig: string;
+    };
+    AppKeyList: {
+      /** @description Device and app keys, newest first; revoked and denied keys are left out */
+      devices: components["schemas"]["AppDeviceKey"][];
+      /** @description The account's person key; absent when it has none */
+      person_key?: components["schemas"]["AppPersonKey"];
+    };
+    AppKeySessionAccess: {
+      /**
+       * @description Whether this session may approve a waiting device: manage, and the request acts as the household's verified main profile
+       * @example false
+       */
+      approve: boolean;
+      /**
+       * @description Whether this session may list the account's app keys and waiting devices (listAppKeys, listPendingAppKeys) and deny a waiting device
+       * @example true
+       */
+      list: boolean;
+      /**
+       * @description Whether this session may enroll and replace keys, issue an app code (createAppCode) and make the account's other changes that lead to lasting access; the main-profile rule still applies to each
+       * @example true
+       */
+      manage: boolean;
+      /**
+       * @description Whether signing in again in this browser would give a session that may: true for a session opened by device sign-in, or before this server recorded how sessions open, when the account has a local password the server accepts or a sign-in provider account. False for an administrator acting as the account, an API key, a remote-playback session, a session another app opened with a grant and a session opened by demo sign-in (or collected by a device a demo session approved). For a demo session it stays false while demo mode is off and the account has a local password the server accepts, although a password sign-in in the same browser would then open a session that may manage keys: the visitor presented no credential and may not know the password
+       * @example false
+       */
+      sign_in_again: boolean;
     };
     ApplePushRegistrationBody: {
       /** @enum {string} */
@@ -28950,6 +31377,23 @@ export interface components {
       id: string;
       reason?: string;
       registry_revision: string;
+    };
+    AppPersonKey: {
+      /**
+       * Format: date-time
+       * @description When the key was enrolled
+       */
+      enrolled_at: string;
+      /**
+       * @description Client address of the request that enrolled the key, decided as a login session's ip_address is, except that an unspecified address (0.0.0.0 or ::) is stored as none; empty when unknown, which includes every key enrolled before this server recorded it
+       * @example 203.0.113.7
+       */
+      enrolled_ip_address: string;
+      /**
+       * @description The person key's ID
+       * @example PgujdSfBbNNyXngLWCsOgw
+       */
+      kid: string;
     };
     AudiobookDetailExtension: {
       authors: components["schemas"]["AudiobookPerson"][];
@@ -29069,7 +31513,7 @@ export interface components {
     };
     AudioPreference: {
       /**
-       * @description Preferred audio language for the series: BCP 47 tag (en, pt-BR) or x-silo-original; empty means no language preference
+       * @description Preferred audio language for the series: BCP 47 tag (en, pt-BR) or x-silo-original; empty sets no language for the series, so the wider setting applies
        * @example en
        */
       audio_language: string;
@@ -29100,7 +31544,7 @@ export interface components {
     };
     AudioPreferenceUpdate: {
       /**
-       * @description Preferred audio language: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; x-silo-original picks the original language; empty or omitted means no language preference
+       * @description Preferred audio language: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; x-silo-original picks the original language; empty or omitted sets no language for the series, so the wider setting applies
        * @example en
        */
       audio_language?: string;
@@ -29276,6 +31720,36 @@ export interface components {
       height?: number;
       label: string;
       preserves_source: boolean;
+    };
+    AvatarCatalog: {
+      /** @description Profile avatar categories in display order. */
+      categories: components["schemas"]["AvatarCategory"][];
+    };
+    AvatarCategory: {
+      /** @example animals */
+      id: string;
+      /** @example Animals */
+      label: string;
+      /** @description Presets in display order. */
+      presets: components["schemas"]["AvatarPreset"][];
+    };
+    AvatarPreset: {
+      /**
+       * @description Stable preset ID. Prefix with preset: when saving a profile.
+       * @example farm-cow
+       */
+      id: string;
+      /**
+       * @description Localized accessible name.
+       * @example Cow
+       */
+      label: string;
+      /**
+       * Format: uri-reference
+       * @description Server-relative PNG path.
+       * @example /profile-avatars/farm-cow.png
+       */
+      url: string;
     };
     BrandingCapabilitiesOutputBody: {
       /** @description Whether the current principal may use the capability */
@@ -29582,6 +32056,19 @@ export interface components {
       /** @description Opaque seed for subsequent explicit window jumps; carries query scope and the initial insertion fence */
       window_cursor: string;
     };
+    CatalogCustomTag: {
+      /**
+       * @description The tag, normalized as stored: trimmed, inner whitespace collapsed, case-folded to lowercase, in NFC
+       * @example gore
+       */
+      tag: string;
+      /**
+       * Format: int64
+       * @description How many movies and series the caller can see that carry the tag
+       * @example 11
+       */
+      title_count: number;
+    };
     CatalogEffectiveSort: {
       /** @example title */
       field: string;
@@ -29678,6 +32165,8 @@ export interface components {
       content_id: string;
       /** @example R */
       content_rating?: string;
+      /** @description Server-defined custom badges matching this card; definitions live in getOverlayConfig */
+      custom_overlays?: components["schemas"]["CatalogItemCustomOverlay"][];
       /**
        * Format: double
        * @description The length position_seconds is measured against, in seconds, as the progress record holds it. Present with position_seconds; a card draws its progress bar and time left from the pair
@@ -29856,6 +32345,24 @@ export interface components {
       /** @description When items holds exactly one collection, up to 6 of its other titles as the first page of listCatalogItems lists the collection (its order, Show only filter and access rules), so a page can show them in place of its card; empty, never null, otherwise */
       preview_items: components["schemas"]["CatalogItem"][];
     };
+    CatalogItemCustomOverlay: {
+      /**
+       * @description Custom overlay identifier (custom:<slug>)
+       * @example custom:imdb-top-250
+       */
+      id: string;
+      /**
+       * Format: int64
+       * @description Optional 1-based rank for ranked rule, collection, or explicit overlays
+       * @example 14
+       */
+      rank?: number;
+      /**
+       * @description Optional item-specific label override or value key
+       * @example Best Picture
+       */
+      value?: string;
+    };
     CatalogItemDetail: {
       /**
        * Format: date-time
@@ -29928,6 +32435,10 @@ export interface components {
       credits?: components["schemas"]["Marker"];
       /** @description Empty, never null */
       crew: components["schemas"]["CrewCredit"][];
+      /** @description Server-defined custom badges matching this card; definitions live in getOverlayConfig */
+      custom_overlays?: components["schemas"]["CatalogItemCustomOverlay"][];
+      /** @description A movie's or series' custom tags, the labels set through updateAdminItemMetadata, normalized as stored. Present, empty when the item has none, for a viewer who curates the item's metadata; omitted for everyone else and on other item types. An editor offers the tags for editing only when this is present */
+      custom_tags?: string[];
       /**
        * Format: uri-reference
        * @description Presigned, short-lived. Transparent disc art. Movies only
@@ -30183,6 +32694,53 @@ export interface components {
       resolution?: string;
       /** @example H.265 */
       video_codec?: string;
+    };
+    CatalogItemRequestState: {
+      /**
+       * @description When state is requested: whether the viewing profile will be notified when the title becomes available, because it made the request or follows it (followRequestMedia). False otherwise.
+       * @example false
+       */
+      following: boolean;
+      /** @description Present only when state is requestable: the createRequest body that requests exactly this season (seasons holds its number) */
+      request?: components["schemas"]["MediaRequestCreate"];
+      /**
+       * @description When state is requested: whether the viewing profile made the active request. False otherwise.
+       * @example false
+       */
+      requested_by_viewer: boolean;
+      /**
+       * Format: int64
+       * @description The season's number
+       * @example 2
+       */
+      season_number: number;
+      /**
+       * @description requestable: the series is in the library, the season is not complete and no active request covers it, and the profile may request it now, by POSTing request to createRequest. The read does not know TMDB's season list, so createRequest can still refuse a season TMDB does not list when it can read the series from TMDB; when that read fails, it skips its season checks (whether TMDB lists the season and whether the library already has it complete) and accepts the named season; its other checks still apply. requested: the title's active request covers the season. none: nothing to offer (requests off or not allowed for this profile, the profile has an age-rating limit, missing seasons not requestable, the season complete, another season of the title already requested, the series has no TMDB ID, or the configured or recorded order can renumber seasons). Without an explicit order the check uses the first remote episode provider. In a mixed chain led by TMDB, episodes without recorded numbering can still name the wrong TMDB season.
+       * @example requestable
+       * @enum {string}
+       */
+      state: "requestable" | "requested" | "none";
+      /**
+       * Format: int64
+       * @description Present when state is requested: the series' TMDB ID, which followRequestMedia and unfollowRequestMedia take with media_type series
+       * @example 95396
+       */
+      tmdb_id?: number;
+    };
+    CatalogItemsBatchBody: {
+      /** @description Unique catalog item identifiers (movies, series, seasons, episodes, audiobooks, ebooks, manga) to fetch in request order */
+      ids: string[];
+      /**
+       * @description Presentation library when items exist in several libraries
+       * @example 1
+       */
+      library_id?: string;
+    };
+    CatalogItemsBatchResult: {
+      /** @description Accessible cards in request order; empty, never null */
+      items: components["schemas"]["CatalogItem"][];
+      /** @description Requested ids that do not exist or that the viewer cannot access, in request order; empty, never null */
+      missing_ids: string[];
     };
     CatalogItemSortMetrics: {
       author?: string;
@@ -30440,6 +32998,8 @@ export interface components {
       facet_value_search?: boolean;
       /** @description listCatalogItemCollections answers the collections a title's page lists under "Also in" */
       item_collections?: boolean;
+      /** @description getCatalogItemsBatch (POST /api/v2/catalog/items/batch) fetches up to 100 catalog cards by content identifier in one request */
+      items_batch?: boolean;
       /** @description Rule groups in catalog queries, sections, and Smart collections accept keyword with is and is_not, which compare a title's keywords (metadata keywords and NFO tag values) whole and ignoring case */
       keyword_rules?: boolean;
       /** @description queryCatalogLetters answers how many titles of a title-ordered query-source browse file under each letter and where each letter's first title sits, for an alphabetical jump bar */
@@ -30950,11 +33510,14 @@ export interface components {
     CollectionCapabilities: {
       /** @description Whether the current principal may use the capability */
       allowed: boolean;
-      /** @description The acting account supports collection artwork */
+      /** @description The caller may upload and remove collection artwork: the acting account supports it and the session may make those operations (false for a session another app's key opened) */
       artwork: boolean;
       /** @example true */
       collection_default_sort: boolean;
-      /** @example true */
+      /**
+       * @description The caller may set and clear collection sort preferences; false for a session another app's key opened
+       * @example true
+       */
       collection_sort_preferences: boolean;
       /**
        * @description listCollections accepts contains_item and marks the acting profile's own manual collections with contains
@@ -30962,7 +33525,7 @@ export interface components {
        */
       contains_item: boolean;
       /**
-       * @description createCollection stores a description for the acting account
+       * @description The caller may create a collection, and createCollection stores its description; false for a session another app's key opened, which may not create one
        * @example true
        */
       create_description: boolean;
@@ -30980,7 +33543,7 @@ export interface components {
       /** @description Always false: personal collection groups are no longer supported */
       groups: boolean;
       /**
-       * @description Import sources the acting account can create a collection from; empty when imports is false
+       * @description Import sources the caller may create a collection from; empty when imports is false
        * @example [
        *       "mdblist",
        *       "tmdb",
@@ -30988,12 +33551,23 @@ export interface components {
        *     ]
        */
       import_sources: ("mdblist" | "tmdb" | "tmdb_list")[];
-      /** @description The acting account supports imported collections */
+      /** @description The caller may import collections: the acting account supports them and the session may make the import operations (false for a session another app's key opened) */
       imports: boolean;
-      /** @description The acting account supports reordering collection items */
+      /** @description The caller may reorder collection items: the acting account supports it and the session may make that operation (false for a session another app's key opened) */
       item_reorder: boolean;
+      /**
+       * @description patchCollectionItems adds and removes manual personal collection items in one transaction; servers that predate it omit this
+       * @example true
+       */
+      items_batch?: boolean;
       /** @description is_shared shows a collection to every profile on the login, listCollections includes other profiles' shared collections, and only a collection's creator changes or orders it */
       login_sharing: boolean;
+      /**
+       * Format: int64
+       * @description Most combined add and remove entries one patchCollectionItems request accepts; servers that predate it omit this
+       * @example 500
+       */
+      max_items_per_patch?: number;
       /**
        * @description listMyMDBListLists returns the lists of the acting profile's own MDBList account, and the profile's collections sync that account's private lists; false when the profile has no MDBList watch provider connection or the installed plugin can't read lists
        * @example true
@@ -31023,7 +33597,7 @@ export interface components {
       revision: string;
       schedule_time_zone: components["schemas"]["CollectionScheduleTimeZone"];
       /**
-       * @description collection_kind values the sort-preference operations accept
+       * @description collection_kind values the sort-preference operations accept; empty when the caller may not use them
        * @example [
        *       "library",
        *       "user",
@@ -31038,10 +33612,16 @@ export interface components {
        */
       state: "available" | "disabled" | "not_configured" | "unsupported";
       /**
-       * @description updateCollection accepts sync_schedule on a synced list; false when imports is false
+       * @description The caller may set sync_schedule on a synced list with updateCollection; false when imports is false
        * @example true
        */
       sync_schedule_editable: boolean;
+    };
+    CollectionCatalogCustomTag: {
+      /** @description The page's items; empty, never null */
+      items: components["schemas"]["CatalogCustomTag"][];
+      /** @description Cursor state; absent for bounded unpaginated collections */
+      page?: components["schemas"]["PageInfo"];
     };
     CollectionCollectionSortPreference: {
       /** @description The page's items; empty, never null */
@@ -31052,6 +33632,12 @@ export interface components {
     CollectionCuratedCollection: {
       /** @description The page's items; empty, never null */
       items: components["schemas"]["CuratedCollection"][];
+      /** @description Cursor state; absent for bounded unpaginated collections */
+      page?: components["schemas"]["PageInfo"];
+    };
+    CollectionDevicePreapproval: {
+      /** @description The page's items; empty, never null */
+      items: components["schemas"]["DevicePreapproval"][];
       /** @description Cursor state; absent for bounded unpaginated collections */
       page?: components["schemas"]["PageInfo"];
     };
@@ -31586,6 +34172,63 @@ export interface components {
       /** @description An episode's stored still reference, not a fetchable URL; not validated as a URI. Set only for episodes, which have no poster, backdrop or logo. */
       still_url?: string;
     };
+    CustomOverlayDefinition: {
+      /**
+       * @description Default hex accent color (#RRGGBB)
+       * @example #f5c518
+       */
+      default_accent?: string;
+      /** @description Whether profiles show this overlay unless they override it */
+      default_enabled: boolean;
+      /**
+       * @description Default card position
+       * @enum {string}
+       */
+      default_position: "top-left" | "bottom-left" | "bottom-right" | "left-edge" | "right-edge";
+      /** @description Short description shown in settings */
+      description?: string;
+      /**
+       * @description Stable overlay identifier (custom:<slug>)
+       * @example custom:imdb-top-250
+       */
+      id: string;
+      /** @description Uploaded overlay image ref drawn beside the label */
+      image?: string;
+      /**
+       * @description Default badge label when no item value or rank applies
+       * @example Top 250
+       */
+      label?: string;
+      /**
+       * @description How the displayed badge text is chosen
+       * @enum {string}
+       */
+      label_mode: "static" | "rank";
+      /**
+       * @description Display name shown in card overlay settings
+       * @example IMDb Top 250
+       */
+      name: string;
+      /**
+       * @description Overlay slug
+       * @example imdb-top-250
+       */
+      slug: string;
+      /**
+       * Format: int64
+       * @description Display order among custom overlays
+       */
+      sort_order: number;
+      /**
+       * @description How items receive this overlay
+       * @enum {string}
+       */
+      source: "items" | "collection";
+      /** @description Uploaded overlay image refs replacing the badge per value key */
+      value_images?: {
+        [key: string]: string;
+      };
+    };
     CustomSeasonPoster: {
       /** @description Names a poster uploadAdminCustomSeasonPoster stored for this series; a save that names any other answers 422 */
       source: string;
@@ -31843,6 +34486,11 @@ export interface components {
        */
       opened_signal: boolean;
       /**
+       * @description Whether a signed-in session can approve a device sign-in in advance with preapproveDeviceLogin, list and revoke those approvals, and the device can redeem one with pollDeviceLogin
+       * @example true
+       */
+      preapprove: boolean;
+      /**
        * @description Pairing protocol versions this server speaks
        * @example [
        *       2
@@ -31988,6 +34636,55 @@ export interface components {
        * @example https://silo.example.test/activate?code=48217730
        */
       verification_uri_complete: string;
+    };
+    DevicePreapproval: {
+      /** @description Public fingerprint of the waiting sign-in. Only returned to the approving account. */
+      binding?: string;
+      /**
+       * Format: date-time
+       * @description When it was approved
+       * @example 2026-01-02T03:04:05.678Z
+       */
+      created_at: string;
+      /**
+       * @description Device name it was approved for
+       * @example Living room TV
+       */
+      device_name: string;
+      /**
+       * @description Platform it was approved for
+       * @example tvos
+       */
+      device_platform: string;
+      /**
+       * Format: date-time
+       * @description When it stops being redeemable
+       * @example 2026-02-01T03:04:05.678Z
+       */
+      expires_at: string;
+      /**
+       * @description Identifier of the waiting sign-in
+       * @example 6f1c2a1e-8d3b-4f0e-9a7c-2b5d8e1f3a4c
+       */
+      id: string;
+    };
+    DevicePreapprovalCreated: {
+      /**
+       * @description Secret the device polls with; returned only here
+       * @example d3v1c3c0d3
+       */
+      device_code: string;
+      /**
+       * Format: date-time
+       * @description Latest redemption time, 30 days after approval. An unused approval ends earlier if the approving session ends
+       * @example 2026-02-01T03:04:05.678Z
+       */
+      expires_at: string;
+      /**
+       * @description Identifier of the waiting sign-in, for the list and revoke
+       * @example 6f1c2a1e-8d3b-4f0e-9a7c-2b5d8e1f3a4c
+       */
+      id: string;
     };
     DeviceSettings: {
       /** Format: int64 */
@@ -33332,6 +36029,15 @@ export interface components {
       /** @example ok */
       status: string;
     };
+    EnrollAppKeysInputBody: {
+      /** @description An enroll envelope signed with the private half of person_key */
+      message: components["schemas"]["AppKeyEnvelope"];
+      /**
+       * @description The person key being enrolled: base64url of its 32-byte signing key commitment
+       * @example FIwawKrmkR0OjLTSmkUnD12un0Ty7HcSwnMuQ-CUsj0
+       */
+      person_key: string;
+    };
     Episode: {
       /**
        * Format: date
@@ -33599,6 +36305,8 @@ export interface components {
       live_provider_changes: boolean;
       /** @description Whether listAdminLocalPasswordOffAccounts lists the accounts that lose their way in when auth.local_password_login is turned off, and whether updateAdminSettings refuses turning it off without an enabled OIDC or LDAP provider (sign_in_provider_required) */
       local_password_off_accounts: boolean;
+      /** @description Whether listAdminLocalPasswordOffAccounts answers group blocking and totals.blocking: the accounts turning auth.local_password_login off would leave with Silo app keys as their only way in, or with none, which updateAdminSettings refuses (409 last_sign_in_method) from the same query */
+      local_password_off_blocking: boolean;
       /** @description Whether linking a network identity (linkAccountIdentityWithNetwork, or createAdminUserIdentity at a network provider) keeps the account's local password sign-in. While the provider's latest answer refuses the person, that password is refused with not_permitted (break-glass accounts excepted); an unavailable or unsupported answer keeps the refusal, and it ends when the provider vouches again or the network provider is turned off. Servers without the field turn local password sign-in off on such a link. network_sign_in says whether the link operations are served */
       network_link_keeps_password: boolean;
       /** @description Whether signInWithNetworkIdentity and linkAccountIdentityWithNetwork are served. Whether a given request may use them is answered by listAuthProviders, which lists a network provider only to a request that arrived through that provider's network */
@@ -33711,7 +36419,7 @@ export interface components {
       duration: number;
       edition_key?: string;
       edition_raw?: string;
-      /** @description Language of the audio track playback will pick (BCP 47, from the file), or the item's original language (normally ISO 639-1) when the preference is original; absent when unknown */
+      /** @description Language of the audio track playback will pick (BCP 47, from the file), or the item's original language (normally ISO 639-1) for an untagged track when the preference is unset or original; absent when unknown */
       effective_audio_language?: string;
       /** Format: int64 */
       effective_audio_track_index?: number;
@@ -33825,6 +36533,8 @@ export interface components {
       content_id: string;
       /** @example R */
       content_rating?: string;
+      /** @description Server-defined custom badges matching this card; definitions live in getOverlayConfig */
+      custom_overlays?: components["schemas"]["CatalogItemCustomOverlay"][];
       /**
        * Format: double
        * @description The length position_seconds is measured against, in seconds, as the progress record holds it. Present with position_seconds; a card draws its progress bar and time left from the pair
@@ -34487,6 +37197,14 @@ export interface components {
       email?: string;
       password: string;
     };
+    InvitationAppCodeInputBody: {
+      /** @description An optional email address for an invitation with no address of its own; ignored for an emailed invitation */
+      email?: string;
+      /** @description The token from the invitation link's fragment */
+      token: string;
+      /** @description The account name the person chose. Required when the lookup reports email_required; an emailed invitation's account takes its address instead, and this is ignored */
+      username?: string;
+    };
     InvitationCapabilities: {
       /** @description Whether the current principal may use the capability */
       allowed?: boolean;
@@ -34529,6 +37247,8 @@ export interface components {
     };
     InvitationLookup: {
       acceptance_available: boolean;
+      /** @description Whether the invitation can be claimed through the Silo app here (createInvitationAppCode). Requires new enrollment, app key sign-in, local password sign-in and acceptance_available. */
+      app_join: boolean;
       /** @description The address the invitation is bound to; empty when email_required is true. */
       email: string;
       /** @description True when the invitation is bound to no address, as for one created with delivery=link: the invitee enters their address at accept. */
@@ -34541,6 +37261,8 @@ export interface components {
       inviter_name: string;
       /** @description The inviter's note; empty when none. */
       note: string;
+      /** @description Whether the invitation can be claimed with a password here (acceptInvitationLink): false while the server has local password sign-in off. */
+      password_join: boolean;
       server_name: string;
       show_tour: boolean;
     };
@@ -34918,6 +37640,11 @@ export interface components {
       /** @description Whether the current principal may use the capability */
       allowed: boolean;
       /**
+       * @description This build supports patchUnmatchedItemsIgnore (PATCH /api/v2/libraries/unmatched-items/ignore) for atomic batch ignore/unignore updates
+       * @example true
+       */
+      batch_ignore_unmatched?: boolean;
+      /**
        * @description This build supports the per-library box set settings (box_sets_enabled, box_set_min_movies, box_sets_in_search) and the box set reads
        * @example true
        */
@@ -35169,7 +37896,7 @@ export interface components {
     };
     LibraryPlaybackPreference: {
       /**
-       * @description Audio language override: BCP 47 tag (en, pt-BR) or x-silo-original; empty means none
+       * @description Audio language override: BCP 47 tag (en, pt-BR) or x-silo-original; empty means none, so the profile setting applies
        * @example en
        */
       audio_language?: string;
@@ -35210,7 +37937,7 @@ export interface components {
     };
     LibraryPlaybackPreferenceUpdate: {
       /**
-       * @description Audio language override: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; x-silo-original picks the original language; null or empty clears it
+       * @description Audio language override: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; x-silo-original picks the original language; null or empty clears it, so the profile setting applies
        * @example en
        */
       audio_language?: string | null;
@@ -35577,48 +38304,56 @@ export interface components {
       username: string;
     };
     LoginSession: {
+      /** @description Public fingerprint verified at device sign-in. Use it to identify the pairing when ending a session. Absent for unbound sign-ins or when withheld. */
+      binding?: string;
       /**
        * Format: date-time
-       * @description When the session was opened. On another session's item, a session opened by device sign-in or a demo visitor sees its own created_at
+       * @description When the session was opened. On another session's item, a session limited to itself or a demo visitor sees its own created_at
        * @example 2026-01-02T03:04:05.678Z
        */
       created_at: string;
       /** @description Whether this is the login session making this request */
       current: boolean;
       /**
-       * @description Device identifier the client sent in X-Silo-Device-Id when it signed in; absent when it sent none. Client-reported: it identifies the device for display and audit and authorizes nothing. Absent on another session's item for a session opened by device sign-in or a demo visitor
+       * @description Device identifier the client sent in X-Silo-Device-Id when it signed in; absent when it sent none. Client-reported: it identifies the device for display and audit and authorizes nothing. Absent on another session's item for a session limited to itself or a demo visitor
        * @example 8d2f6a4e-3c1b-4e5f-9a7d-0b1c2d3e4f50
        */
       device_id?: string;
       /**
-       * @description Device name the client sent in X-Silo-Device-Name when it signed in, else its User-Agent; empty when it sent neither. A device-code sign-in falls back to the name the device started with, then its User-Agent, then This device. Empty on another session's item for a session opened by device sign-in or a demo visitor
+       * Format: uuid
+       * @description The app device key that opened this session (its id in listAppKeys and listAdminUserAppKeys); null for any other sign-in, and on another session's item for a session limited to itself or a demo visitor. Signing the session out leaves the key, so the device signs in again with it; revoking the key ends the session
+       * @example 0c5f1a52-7e0c-4f0e-9f43-2f1f6f0c7d11
+       */
+      device_key_id: string | null;
+      /**
+       * @description For a connected app, the server label and approved name. Otherwise the device name the client sent in X-Silo-Device-Name when it signed in, else its User-Agent; empty when it sent neither. A device-code sign-in falls back to the name the device started with, then its User-Agent, then This device. Empty on another session's item for a session limited to itself or a demo visitor
        * @example Living Room Apple TV
        */
       device_name: string;
       /**
-       * @description Platform the client sent in X-Silo-Device-Platform when it signed in; absent when it sent none, and on another session's item for a session opened by device sign-in or a demo visitor
+       * @description Platform the client sent in X-Silo-Device-Platform when it signed in; absent when it sent none, and on another session's item for a session limited to itself or a demo visitor
        * @example tvOS
        */
       device_platform?: string;
       /**
        * Format: date-time
-       * @description When the session expires unless refreshed. On another session's item, a session opened by device sign-in or a demo visitor sees its own expires_at
+       * @description When the session expires unless refreshed. On another session's item, a session limited to itself or a demo visitor sees its own expires_at
        * @example 2026-02-01T03:04:05.678Z
        */
       expires_at: string;
       /**
-       * @description Session identifier; the value deleteSession takes. A session opened by device sign-in, and a demo visitor (see listSessions), sees every session's id, and of another session nothing else but current
+       * @description Session identifier; the value deleteSession takes. A session limited to itself, and a demo visitor (see listSessions), sees every session's id, and of another session nothing else but current
        * @example 6f1c2a1e-8d3b-4f0e-9a7c-2b5d8e1f3a4c
        */
       id: string;
       /**
-       * @description Client address recorded at login; empty when unknown, and on another session's item for a session opened by device sign-in or a demo visitor
+       * @description Client address recorded at login; empty when unknown, and on another session's item for a session limited to itself or a demo visitor
        * @example 203.0.113.7
        */
       ip_address: string;
       /**
        * Format: date-time
-       * @description Most recent authenticated request, coalesced to at most one update per minute; null until recorded, and on another session's item for a session opened by device sign-in or a demo visitor
+       * @description Most recent authenticated request, coalesced to at most one update per minute; null until recorded, and on another session's item for a session limited to itself or a demo visitor
        * @example 2026-01-02T03:04:05.678Z
        */
       last_seen_at: string | null;
@@ -35633,7 +38368,7 @@ export interface components {
       last_seen: boolean;
       /** @description Opaque revision of this document */
       revision: string;
-      /** @description Whether deleteSession may revoke the caller's sessions other than the one making the request. False in demo mode for a caller that is not an administrator, and for a session opened by device sign-in (see listSessions); either may still revoke the current session */
+      /** @description Whether deleteSession may revoke the caller's sessions other than the one making the request. False in demo mode for a caller that is not an administrator, and for a session limited to itself, one opened by device sign-in, by another app the person allowed or by demo sign-in, with demo mode on or off (see listSessions); either may still revoke the current session */
       revoke_other_sessions: boolean;
       /**
        * @description Support and configuration state, not health
@@ -35644,48 +38379,56 @@ export interface components {
     LoginSessionCollection: {
       /** @description The caller's live session, even when it falls outside this page; null for API-key callers or another account's admin listing */
       current_session: {
+        /** @description Public fingerprint verified at device sign-in. Use it to identify the pairing when ending a session. Absent for unbound sign-ins or when withheld. */
+        binding?: string;
         /**
          * Format: date-time
-         * @description When the session was opened. On another session's item, a session opened by device sign-in or a demo visitor sees its own created_at
+         * @description When the session was opened. On another session's item, a session limited to itself or a demo visitor sees its own created_at
          * @example 2026-01-02T03:04:05.678Z
          */
         created_at: string;
         /** @description Whether this is the login session making this request */
         current: boolean;
         /**
-         * @description Device identifier the client sent in X-Silo-Device-Id when it signed in; absent when it sent none. Client-reported: it identifies the device for display and audit and authorizes nothing. Absent on another session's item for a session opened by device sign-in or a demo visitor
+         * @description Device identifier the client sent in X-Silo-Device-Id when it signed in; absent when it sent none. Client-reported: it identifies the device for display and audit and authorizes nothing. Absent on another session's item for a session limited to itself or a demo visitor
          * @example 8d2f6a4e-3c1b-4e5f-9a7d-0b1c2d3e4f50
          */
         device_id?: string;
         /**
-         * @description Device name the client sent in X-Silo-Device-Name when it signed in, else its User-Agent; empty when it sent neither. A device-code sign-in falls back to the name the device started with, then its User-Agent, then This device. Empty on another session's item for a session opened by device sign-in or a demo visitor
+         * Format: uuid
+         * @description The app device key that opened this session (its id in listAppKeys and listAdminUserAppKeys); null for any other sign-in, and on another session's item for a session limited to itself or a demo visitor. Signing the session out leaves the key, so the device signs in again with it; revoking the key ends the session
+         * @example 0c5f1a52-7e0c-4f0e-9f43-2f1f6f0c7d11
+         */
+        device_key_id: string | null;
+        /**
+         * @description For a connected app, the server label and approved name. Otherwise the device name the client sent in X-Silo-Device-Name when it signed in, else its User-Agent; empty when it sent neither. A device-code sign-in falls back to the name the device started with, then its User-Agent, then This device. Empty on another session's item for a session limited to itself or a demo visitor
          * @example Living Room Apple TV
          */
         device_name: string;
         /**
-         * @description Platform the client sent in X-Silo-Device-Platform when it signed in; absent when it sent none, and on another session's item for a session opened by device sign-in or a demo visitor
+         * @description Platform the client sent in X-Silo-Device-Platform when it signed in; absent when it sent none, and on another session's item for a session limited to itself or a demo visitor
          * @example tvOS
          */
         device_platform?: string;
         /**
          * Format: date-time
-         * @description When the session expires unless refreshed. On another session's item, a session opened by device sign-in or a demo visitor sees its own expires_at
+         * @description When the session expires unless refreshed. On another session's item, a session limited to itself or a demo visitor sees its own expires_at
          * @example 2026-02-01T03:04:05.678Z
          */
         expires_at: string;
         /**
-         * @description Session identifier; the value deleteSession takes. A session opened by device sign-in, and a demo visitor (see listSessions), sees every session's id, and of another session nothing else but current
+         * @description Session identifier; the value deleteSession takes. A session limited to itself, and a demo visitor (see listSessions), sees every session's id, and of another session nothing else but current
          * @example 6f1c2a1e-8d3b-4f0e-9a7c-2b5d8e1f3a4c
          */
         id: string;
         /**
-         * @description Client address recorded at login; empty when unknown, and on another session's item for a session opened by device sign-in or a demo visitor
+         * @description Client address recorded at login; empty when unknown, and on another session's item for a session limited to itself or a demo visitor
          * @example 203.0.113.7
          */
         ip_address: string;
         /**
          * Format: date-time
-         * @description Most recent authenticated request, coalesced to at most one update per minute; null until recorded, and on another session's item for a session opened by device sign-in or a demo visitor
+         * @description Most recent authenticated request, coalesced to at most one update per minute; null until recorded, and on another session's item for a session limited to itself or a demo visitor
          * @example 2026-01-02T03:04:05.678Z
          */
         last_seen_at: string | null;
@@ -36081,6 +38824,8 @@ export interface components {
       poster_url?: string;
       /** @example tmdb */
       provider: string;
+      /** @description The approved name of the third-party app that requested this title. Present only for connected app requests. The name does not identify a verified developer. */
+      requested_by_app?: string;
       /**
        * @description Opaque identifier
        * @example p-owner
@@ -36146,6 +38891,8 @@ export interface components {
     MediaRequestCreate: {
       /** @description TMDB image path */
       backdrop_path?: string;
+      /** @description Season item ID supplied by getCatalogItemRequestState. Send it unchanged with the offered title and season. A changed mapping returns 409. Omit for discovery requests. */
+      catalog_season_id?: string;
       /** @example tt0113277 */
       imdb_id?: string;
       /**
@@ -36454,16 +39201,16 @@ export interface components {
       state: "available" | "disabled" | "not_configured" | "unsupported";
     };
     NetworkAccessCommand: {
-      /** @description Host ids to act on (api, node:<id>); omitted means every host */
+      /** @description Host ids to act on (api); omitted means every host */
       hosts?: string[];
     };
     NetworkAccessHostRef: {
-      /** @description api for the API server; node:<id> for a proxy node */
+      /** @description api: the API server, the only host that runs network access providers */
       id: string;
-      /** @description Server name for the API host; node name for a proxy */
+      /** @description Server name of the API host */
       name: string;
       /** @enum {string} */
-      role: "api" | "proxy";
+      role: "api";
     };
     NetworkAccessHostStatus: {
       /** @description Overlay IP addresses */
@@ -36548,6 +39295,8 @@ export interface components {
       allowed: boolean;
       android_push: components["schemas"]["NotificationPushCapability"];
       apple_push: components["schemas"]["NotificationPushCapability"];
+      /** @description Whether markSelectedNotificationsRead (POST /api/v2/notifications/read) is served to atomically mark up to 100 selected notifications read */
+      batch_read?: boolean;
       discord: components["schemas"]["NotificationAccountChannelCapability"];
       email: components["schemas"]["NotificationAccountChannelCapability"];
       in_app: components["schemas"]["NotificationInAppCapability"];
@@ -36895,6 +39644,17 @@ export interface components {
     NotificationReadAllInputBody: {
       through: string;
     };
+    NotificationReadBatchInputBody: {
+      /** @description Unique notification delivery IDs to mark read (1..100) */
+      ids: string[];
+    };
+    NotificationReadBatchResult: {
+      /**
+       * Format: int64
+       * @description Deliveries that transitioned from unread to read
+       */
+      marked: number;
+    };
     NotificationRelayRegisterInputBody: {
       /** Format: uri-reference */
       relay_url?: string;
@@ -37156,6 +39916,11 @@ export interface components {
     NotInterestedCapability: {
       /** @description Whether the current principal may use the capability */
       allowed: boolean;
+      /**
+       * @description Whether patchNotInterested (PATCH /api/v2/not-interested) is served to atomically mark and/or unmark up to 100 movies or series in one request
+       * @example true
+       */
+      batch_not_interested?: boolean;
       /** @description Opaque revision of this document */
       revision: string;
       /**
@@ -37189,6 +39954,12 @@ export interface components {
        * @example eyJhbGciOi...
        */
       access_token: string;
+      /**
+       * Format: date-time
+       * @description When the account was made: RFC 3339 in UTC at the stored microsecond precision, with trailing zeros of the fraction left out. Nothing rewrites it after the account is made, and a full restore brings it back exactly. Compare it as an instant, never as text. Left out of an answer to another app's key, one enrolled through a grant
+       * @example 2026-03-14T09:26:53.589793Z
+       */
+      account_created_at?: string;
       /**
        * Format: int64
        * @description Access token lifetime in seconds
@@ -37354,6 +40125,8 @@ export interface components {
       hdr_types?: components["schemas"]["HDRCapabilitiesV3"];
     };
     OverlayConfig: {
+      /** @description Server-defined custom card overlays in display order; empty, never null. Servers that predate custom overlays omit this; read an absent value as empty */
+      custom_overlays?: components["schemas"]["CustomOverlayDefinition"][];
       /**
        * @description Administrator-chosen overlay defaults document; absent when none is set
        * @example {"badges":true}
@@ -37452,6 +40225,23 @@ export interface components {
       /** Format: int64 */
       telemetry_only_truncated: number;
     };
+    PasskeyApprovalInputBody: {
+      /**
+       * @description Base64url of the 32-byte approval signing commitment. Omit to retire this tag
+       * @example HCaOzET6UOXpx-G54Z3UaKsblmaDF9hbEFVcs7Tf-YE
+       */
+      key?: string;
+      /**
+       * @description The current person key ID returned by this server
+       * @example pI6lqqa1gzi0VXBrLYp2rw
+       */
+      person_key_id: string;
+      /**
+       * @description Base64url of the 32-byte credential tag specific to this server, account and person key
+       * @example OpbjWLGZ73t2gR6wY9NWB1SM6UV_ve-WQC2UyCChz8Y
+       */
+      tag: string;
+    };
     PasswordPolicy: {
       /**
        * Format: int64
@@ -37535,6 +40325,70 @@ export interface components {
        * @example alice
        */
       login: string;
+    };
+    PatchAllowedTitlesInputBody: {
+      /** @description Movie or series IDs to allow above maturity limits (up to 100 combined with remove) */
+      add?: string[];
+      /** @description Title IDs whose individual allowance to remove (up to 100 combined with add) */
+      remove?: string[];
+    };
+    PatchFavoritesInputBody: {
+      /** @description Catalog item IDs to add to favorites (up to 100 combined with remove) */
+      add?: string[];
+      /** @description Catalog item IDs to remove from favorites (up to 100 combined with add) */
+      remove?: string[];
+    };
+    PatchNotInterestedInputBody: {
+      /** @description Movie or series IDs to mark Not interested (up to 100 combined with remove); episodes, seasons and other item kinds are rejected with 422 */
+      add?: string[];
+      /** @description Catalog item IDs to clear Not interested marks from (up to 100 combined with add) */
+      remove?: string[];
+    };
+    PatchRatingsInputBody: {
+      /** @description Catalog item IDs whose ratings to remove; combined with set must be 1..100 unique IDs */
+      remove?: string[];
+      /** @description Items to rate (score 1..10); combined with remove must be 1..100 unique IDs */
+      set?: components["schemas"]["RatingBatchSetItem"][];
+    };
+    PatchUnmatchedItemsIgnoreInputBody: {
+      /** @description Unmatched, pending or ambiguous movie/series content IDs to ignore (up to 100 combined with unignore) */
+      ignore?: string[];
+      /** @description Content IDs whose ignore mark to clear (up to 100 combined with ignore) */
+      unignore?: string[];
+    };
+    PatchUnmatchedItemsIgnoreResult: {
+      /**
+       * Format: int64
+       * @description Items newly marked intentionally unmatched
+       */
+      ignored: number;
+      /**
+       * Format: int64
+       * @description Items already in the requested state
+       */
+      unchanged: number;
+      /**
+       * Format: int64
+       * @description Items whose intentionally-unmatched mark was cleared
+       */
+      unignored: number;
+    };
+    PatchWatchedInputBody: {
+      /** @description Movies, episodes, audiobooks, seasons or series to mark unwatched; seasons and series may cover up to 10,000 distinct episodes, including those without files. The combined limit is 5,000 items after expansion across watched and unwatched. Ebooks are rejected. */
+      unwatched?: string[];
+      /** @description Movies, episodes, audiobooks, seasons or series to mark watched; seasons and series expand to their episodes (up to 5,000 expanded leaves total across watched and unwatched). Ebooks are rejected. */
+      watched?: string[];
+    };
+    PatchWatchlistInputBody: {
+      /** @description Catalog item IDs to add to the watchlist (up to 100 combined with remove) */
+      add?: string[];
+      /** @description Catalog item IDs to remove from the watchlist (up to 100 combined with add) */
+      remove?: string[];
+    };
+    PendingAppKeyDecisionInputBody: Record<string, never>;
+    PendingAppKeyList: {
+      /** @description Device keys waiting for approval, oldest first, each with status pending; a key past its 24 hours is left out */
+      items: components["schemas"]["AppDeviceKey"][];
     };
     Person: {
       bio?: string;
@@ -37807,6 +40661,12 @@ export interface components {
     PersonalCollectionItemsOrderInputBody: {
       ordered_ids: string[];
     };
+    PersonalCollectionItemsPatchBody: {
+      /** @description Catalog item ids to add after existing members; add and remove combined hold at most 500 unique ids */
+      add?: string[];
+      /** @description Catalog item ids to remove; a stored member can be removed even when it is no longer visible, and an absent id has no effect */
+      remove?: string[];
+    };
     PersonalCollectionPosterForm: {
       /** Format: binary */
       poster?: string;
@@ -37874,6 +40734,16 @@ export interface components {
     PersonalListCapability: {
       /** @description Whether the current principal may use the capability */
       allowed: boolean;
+      /**
+       * @description Whether patchFavorites (PATCH /api/v2/favorites) is served to atomically add and/or remove up to 100 favorites in one request
+       * @example true
+       */
+      batch_favorites?: boolean;
+      /**
+       * @description Whether patchWatchlist (PATCH /api/v2/watchlist) is served to atomically add and/or remove up to 100 watchlist items in one request
+       * @example true
+       */
+      batch_watchlist?: boolean;
       /** @description Whether getFavoriteMembership and getWatchlistMembership answer 200 with is_member for every item the viewer may see */
       membership_supported: boolean;
       /** @description Opaque revision of this document */
@@ -37904,6 +40774,13 @@ export interface components {
       items: components["schemas"]["Person"][];
       /** @description Cursor state; absent for bounded unpaginated collections */
       page?: components["schemas"]["PageInfo"];
+    };
+    PersonKeyReplaced: {
+      /**
+       * @description The new person key's ID (kid)
+       * @example PgujdSfBbNNyXngLWCsOgw
+       */
+      person_key_id: string;
     };
     PersonRefresh: {
       /**
@@ -38751,6 +41628,8 @@ export interface components {
        * @description Selected subtitle track index in the combined inventory. Omitting both subtitle_track_id and subtitle_track_index means subtitles off.
        */
       subtitle_track_index?: number;
+      /** @description Prepare the next Watch Party episode paused. The connected profile, transition and pinned file must match the room. Viewing begins on the first advancing frame after release. */
+      watch_party_preparation?: components["schemas"]["WatchPartyPreparationV3"];
     };
     PlaybackStopBody: {
       /**
@@ -39088,6 +41967,23 @@ export interface components {
        */
       device_code: string;
     };
+    PreapproveDeviceLoginInputBody: {
+      /**
+       * @description The device's fingerprint: base64url without padding of SHA-256 of a 32-byte secret the device keeps. Only a poll sending that secret as binding_secret redeems the sign-in
+       * @example Zmh6rfhivXdsj8GLjp-OIAiXFIVu4jOzkCpZHQ1fKSU
+       */
+      binding: string;
+      /**
+       * @description Name of the device, shown in the waiting list and on its session
+       * @example Living room TV
+       */
+      device_name: string;
+      /**
+       * @description Platform of the device
+       * @example tvos
+       */
+      device_platform?: string;
+    };
     Problem: {
       /**
        * @description Safe occurrence-specific explanation; not for control flow
@@ -39102,6 +41998,11 @@ export interface components {
        * @example urn:silo:request:000000000000000000000003
        */
       instance: string;
+      /**
+       * @description Who ended the session, on playback_session_ended from progress and replan when the server knows. admin: an administrator ended it. no_progress: the server ended it because it made no playback progress. Absent otherwise; more values may be added.
+       * @enum {string}
+       */
+      reason?: "admin" | "no_progress";
       /**
        * Format: int64
        * @description HTTP status code, equal to the response status
@@ -39176,6 +42077,13 @@ export interface components {
        * @example 2026-01-02T03:04:05.000Z
        */
       created_at: string;
+      /**
+       * @description Custom tags the profile may not see: a movie or series carrying any of them is hidden from it, with its seasons and episodes, whatever its rating and whatever title allowances say. Each tag is stored trimmed, with inner whitespace collapsed, case-folded to lowercase, in NFC, and once, so tags match without regard to case. Set by the household manager; empty means none
+       * @example [
+       *       "gore"
+       *     ]
+       */
+      excluded_tags: string[];
       /** @example false */
       has_pin: boolean;
       /**
@@ -39191,7 +42099,7 @@ export interface components {
        */
       is_primary: boolean;
       /**
-       * @description Preferred audio language: BCP 47 tag, ISO 639-1 where one exists (en, pt-BR), or x-silo-original for each item's original language; empty inherits
+       * @description Preferred audio language: BCP 47 tag, ISO 639-1 where one exists (en, pt-BR), or x-silo-original for each item's original language; empty plays each item's original language too
        * @example en
        */
       language: string;
@@ -39251,6 +42159,12 @@ export interface components {
        */
       subtitle_mode: string;
       /**
+       * Format: uuid
+       * @description The profile's shared ID: a lower-case UUID that is the same for this profile on every server its person uses, so apps can line up one person's profiles across servers. null when the profile has none
+       * @example 0f8fad5b-d9cb-469f-a165-70867728950e
+       */
+      sync_id: string | null;
+      /**
        * Format: date-time
        * @description RFC 3339 instant in UTC with millisecond precision
        * @example 2026-01-02T03:04:05.000Z
@@ -39263,6 +42177,8 @@ export interface components {
        * @description The image; resized server-side to the avatar variants
        */
       avatar: string;
+      /** @description SHA-256 of the picture's file as it was first uploaded, on this server or another, as 64 lower-case hexadecimal characters. A device copying a profile's picture from another server sends it so both servers name the picture by the same hash. Without it the server stores the hash of the bytes it received */
+      source_sha256?: string;
     };
     ProfileCollection: {
       /**
@@ -39270,6 +42186,11 @@ export interface components {
        * @example true
        */
       avatar_upload_enabled: boolean;
+      /**
+       * @description Whether profiles accept excluded_tags and the server enforces it
+       * @example true
+       */
+      excluded_tags_supported: boolean;
       /**
        * @description Whether profile writes accept the bundled preset:farm- avatar references
        * @example true
@@ -39323,10 +42244,17 @@ export interface components {
        * @example preset:farm-cow
        */
       avatar?: string;
+      /**
+       * @description Custom tags the profile may not see: a movie or series carrying any of them is hidden from it, with its seasons and episodes, whatever its rating and whatever title allowances say. Each tag is stored trimmed, with inner whitespace collapsed, case-folded to lowercase, in NFC, and once, so tags match without regard to case. Set by the household manager. At most 50 tags of at most 64 characters; omitted means none
+       * @example [
+       *       "gore"
+       *     ]
+       */
+      excluded_tags?: string[];
       /** @example false */
       is_child?: boolean;
       /**
-       * @description Preferred audio language: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; x-silo-original picks each item's original language; omitted or empty inherits
+       * @description Preferred audio language: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; x-silo-original picks each item's original language; omitted or empty plays each item's original language too
        * @example en
        */
       language?: string;
@@ -39383,17 +42311,17 @@ export interface components {
        */
       require_advisory_age?: boolean;
       /**
-       * @description Defaults to true when omitted
+       * @description Omit to use the new profile default, initially true.
        * @example true
        */
       show_forced_subtitles?: boolean;
       /**
-       * @description Preferred subtitle language: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; omitted or empty inherits
+       * @description Preferred subtitle language (BCP 47 or ISO 639). Omit to use the new profile default. An empty string selects no language.
        * @example en
        */
       subtitle_language?: string;
       /**
-       * @description Free-form until the vocabulary is ratified (#135); v1 never validated it. Canonical values today: auto, always, off, default, forced_only
+       * @description Subtitle mode (auto, always, off). Omit to use the new profile default. An empty string selects auto.
        * @example auto
        */
       subtitle_mode?: string;
@@ -39607,6 +42535,357 @@ export interface components {
       /** @description Cursor state; absent for bounded unpaginated collections */
       page?: components["schemas"]["PageInfo"];
     };
+    ProfileSetApplied: {
+      /** @description Child profiles with library limits and no libraries yet, waiting for the person to pick them */
+      awaiting_libraries: string[];
+      /** @description Items whose picture this server doesn't have: a sha256 picture not uploaded here, or a preset it doesn't know. The profile keeps its old picture */
+      awaiting_pictures: string[];
+      /** @description Profiles created from keep that still have no PIN */
+      awaiting_pins: string[];
+      /** @description Items the owner removed on this server; the set did not bring them back */
+      hidden_by_owner: string[];
+      /**
+       * @description Whether signing in on the Jellyfin-compatible surface with the bare account name (no #profile) picks a profile, as the account's profiles stand after the set: true when exactly one profile is named like the account, or else exactly one profile has no PIN. Absent while that surface is off
+       * @example true
+       */
+      jellyfin_bare_name_sign_in?: boolean;
+      /** @description Selected items no longer held on a retry, excluding those hidden by the owner */
+      left_off: string[];
+      /** @description Values the owner set on this server for the set's profiles; the set left them as they are */
+      overrides: components["schemas"]["ProfileSetOverride"][];
+      /** @description This server's ID for each profile it holds from the set, in set order */
+      profiles: components["schemas"]["ProfileSetMember"][];
+      /** @description Known settings whose value this server refused; it kept its own value */
+      skipped_settings: components["schemas"]["ProfileSetSkippedSetting"][];
+      /**
+       * Format: int64
+       * @example 7
+       */
+      version: number;
+    };
+    ProfileSetDeletion: {
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       * @example 2026-11-25T03:50:00.000Z
+       */
+      at: string;
+      /**
+       * @example account
+       * @enum {string}
+       */
+      by: "account" | "owner";
+      /**
+       * Format: uuid
+       * @example 0f8fad5b-d9cb-469f-a165-70867728950e
+       */
+      sync_id: string;
+    };
+    ProfileSetFieldChange: {
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       * @example 2026-11-25T03:50:00.000Z
+       */
+      at: string;
+      /**
+       * @example account
+       * @enum {string}
+       */
+      by: "account" | "owner";
+      /**
+       * @description An item field name, or settings.<key>. An open string: new item fields and settings keys will appear, and an app ignores or carries through one it doesn't know
+       * @example name
+       */
+      field: string;
+    };
+    ProfileSetHeld: {
+      /** @description Profiles of the set deleted on this server outside a set. Every removal on record, including sync_ids the set no longer carries */
+      deleted_here: components["schemas"]["ProfileSetDeletion"][];
+      /**
+       * @description Names the person's own edits on this server that no set has settled (the by account entries of changed_here and deleted_here); empty when there are none. A newer set must send it back as edits_seen while it is not empty
+       * @example e1.mFzDq0dX7eTsc3m6SfN0Lw1o2s0kHqgV
+       */
+      edits_token: string;
+      /** @description Profiles the owner removed on this server; a set does not bring them back. Every removal on record, including sync_ids the set no longer carries */
+      hidden_by_owner: string[];
+      items: components["schemas"]["ProfileSetHeldItem"][];
+      /**
+       * @description Whether signing in on the Jellyfin-compatible surface with the bare account name (no #profile) picks a profile as the account's profiles now stand: true when exactly one profile is named like the account, or else exactly one profile has no PIN. Absent while that surface is off
+       * @example true
+       */
+      jellyfin_bare_name_sign_in?: boolean;
+      /** @description Profiles on this account that are not part of the set */
+      local_only: components["schemas"]["ProfileSetLocal"][];
+      /**
+       * Format: int64
+       * @description Total household capacity including local profiles. Zero means unlimited.
+       * @example 5
+       */
+      max_profiles: number;
+      /** @description Values the owner set on this server; a set leaves them as they are */
+      overrides: components["schemas"]["ProfileSetOverride"][];
+      /**
+       * @description Whether this account currently syncs profiles
+       * @example true
+       */
+      participating: boolean;
+      /**
+       * Format: int64
+       * @description The version of the last set this server accepted; 0 when it never took one
+       * @example 7
+       */
+      version: number;
+    };
+    ProfileSetHeldItem: {
+      /** @description A child profile with library limits and no libraries selected on this server */
+      awaiting_libraries: boolean;
+      /** @description Fields edited on this server outside a set and not yet settled: by account until the next accepted newer set settles them, by owner until the owner's value is replaced */
+      changed_here: components["schemas"]["ProfileSetFieldChange"][];
+      /** @example true */
+      has_pin: boolean;
+      /**
+       * @description Opaque identifier
+       * @example 12
+       */
+      id: string;
+      /** @example false */
+      is_child: boolean;
+      /**
+       * Format: int64
+       * @example 12
+       */
+      max_advisory_age: number | null;
+      /** @example  */
+      max_content_rating: string;
+      /** @example Sam */
+      name: string;
+      /**
+       * @description preset:<id>, sha256:<hex> naming an upload, or empty
+       * @example preset:farm-pig
+       */
+      picture: string;
+      /**
+       * Format: int64
+       * @description The profile's place in the set, from 0
+       * @example 0
+       */
+      position: number;
+      /** @example false */
+      requests_blocked: boolean;
+      /** @example false */
+      require_advisory_age: boolean;
+      /** @description Settings-contract keys stored per profile, each to its value (getSettingsManifest). Keys the server does not know, and keys marked server_local, are ignored. */
+      settings: {
+        [key: string]: unknown;
+      };
+      /**
+       * Format: uuid
+       * @example 0f8fad5b-d9cb-469f-a165-70867728950e
+       */
+      sync_id: string;
+    };
+    ProfileSetLocal: {
+      /** @example true */
+      has_pin: boolean;
+      /**
+       * @description Opaque identifier
+       * @example 15
+       */
+      id: string;
+      /** @example false */
+      is_child: boolean;
+      /**
+       * @description The main profile on this account
+       * @example true
+       */
+      is_primary: boolean;
+      /**
+       * Format: int64
+       * @example 12
+       */
+      max_advisory_age: number | null;
+      /** @example  */
+      max_content_rating: string;
+      /** @example Guest */
+      name: string;
+      /**
+       * @description preset:<id>, sha256:<hex> naming an upload, or empty
+       * @example preset:farm-pig
+       */
+      picture: string;
+      /** @example false */
+      requests_blocked: boolean;
+      /** @example false */
+      require_advisory_age: boolean;
+      /** @description Settings-contract keys stored per profile, each to its value (getSettingsManifest). Keys the server does not know, and keys marked server_local, are ignored. */
+      settings: {
+        [key: string]: unknown;
+      };
+    };
+    ProfileSetMember: {
+      /**
+       * @description This server's ID for the profile
+       * @example 12
+       */
+      id: string;
+      /**
+       * Format: uuid
+       * @example 0f8fad5b-d9cb-469f-a165-70867728950e
+       */
+      sync_id: string;
+    };
+    ProfileSetOverride: {
+      /**
+       * @description An item field name, or settings.<key>. An open string: new item fields and settings keys will appear, and an app ignores or carries through one it doesn't know
+       * @example max_content_rating
+       */
+      field: string;
+      /**
+       * Format: uuid
+       * @example 0f8fad5b-d9cb-469f-a165-70867728950e
+       */
+      sync_id: string;
+      /** @description The value this server holds, as a set item encodes it. Absent for a setting the owner reset, which has no profile value here, and in the putProfileSet answer for a picture naming an upload this server kept no hash for */
+      value?: unknown;
+    };
+    ProfileSetPair: {
+      /**
+       * @description The profile on this server it becomes
+       * @example 15
+       */
+      local_id: string;
+      /**
+       * Format: uuid
+       * @description An item's sync_id
+       * @example 0f8fad5b-d9cb-469f-a165-70867728950e
+       */
+      sync_id: string;
+    };
+    ProfileSetPutBody: {
+      /**
+       * @description Session form: the edits_token getProfileSet answered when the set was built; absent is the empty string
+       * @example
+       */
+      edits_seen?: string;
+      /**
+       * @description Signed form: the person key's key ID
+       * @example PgujdSfBbNNyXngLWCsOgw
+       */
+      kid?: string;
+      /** @description Session form: which existing profile each item becomes, for the first use */
+      pairs?: components["schemas"]["ProfileSetPair"][];
+      /**
+       * @description Signed form: base64url of the profile-set payload {purpose, server_id, iat, exp, challenge, account_id, set, pairs?, edits_seen?}
+       * @example eyJwdXJwb3NlIjoicHJvZmlsZS1zZXQifQ
+       */
+      payload?: string;
+      /** @description Session form: the set */
+      set?: {
+        /**
+         * Format: int64
+         * @description The version read from this account
+         * @example 6
+         */
+        base_version: number;
+        /** @description Confirmed deletions by sync ID on update only. Never include the main profile or selected profiles. */
+        delete_ids?: string[];
+        /**
+         * @description Join after consent, update the current selection or disconnect this account
+         * @example update
+         * @enum {string}
+         */
+        intent: "join" | "update" | "detach";
+        /** @description Main profile first, then the profiles the person selected. Empty only for detach. */
+        selected: ({
+          /** @example false */
+          is_child: boolean;
+          /**
+           * Format: int64
+           * @description Advisory-age limit; null for none
+           * @example 12
+           */
+          max_advisory_age: number | null;
+          /**
+           * @description Content-rating ceiling; empty for none
+           * @example
+           */
+          max_content_rating: string;
+          /**
+           * @description 1 to 64 characters once trimmed. Two items the server considers the same name are refused with name_conflict at the later one; the server decides whether two names are the same, and an app goes by its answer rather than comparing names itself
+           * @example Sam
+           */
+          name: string;
+          /**
+           * @description preset:<id> from the profile avatar catalog, sha256:<64 lower-case hex> of an uploaded picture as it was first uploaded, or empty for none
+           * @example preset:farm-pig
+           */
+          picture: string;
+          /** @description Exactly one of set, keep and clear. Members this server does not know are ignored. */
+          pin: {
+            /**
+             * @description Remove the PIN
+             * @enum {boolean}
+             */
+            clear?: true;
+            /**
+             * @description Leave the PIN this server holds alone. A profile created from keep has no PIN and is reported in awaiting_pins until it gets one
+             * @enum {boolean}
+             */
+            keep?: true;
+            /**
+             * @description Set this PIN, exactly four digits. Compared with the stored PIN first; written only when it differs
+             * @example 1234
+             */
+            set?: string;
+          } & {
+            [key: string]: unknown;
+          };
+          /** @example false */
+          requests_blocked: boolean;
+          /** @example false */
+          require_advisory_age: boolean;
+          /** @description Settings-contract keys stored per profile, each to its value (getSettingsManifest). Keys the server does not know, and keys marked server_local, are ignored. */
+          settings: {
+            [key: string]: unknown;
+          };
+          /**
+           * @description Keys whose profile value this server removes, so the profile inherits again. A key in both settings and settings_reset is 422
+           * @example [
+           *       "playback.audio_language"
+           *     ]
+           */
+          settings_reset?: string[];
+          /**
+           * Format: uuid
+           * @description The profile's ID on every server, a lower-case UUID. Unique in the set
+           * @example 0f8fad5b-d9cb-469f-a165-70867728950e
+           */
+          sync_id: string;
+        } & {
+          [key: string]: unknown;
+        })[];
+        /**
+         * Format: int64
+         * @description Must exceed base_version
+         * @example 7
+         */
+        version: number;
+      } & {
+        [key: string]: unknown;
+      };
+      /** @description Signed form: the person key's signature */
+      sig?: string;
+    };
+    ProfileSetSkippedSetting: {
+      /** @example playback.subtitle_mode */
+      key: string;
+      /**
+       * Format: uuid
+       * @example 0f8fad5b-d9cb-469f-a165-70867728950e
+       */
+      sync_id: string;
+    };
     ProfileUpdate: {
       /**
        * @description Replaces the allowlist with these unique library identifiers; an empty array allows none
@@ -39629,10 +42908,17 @@ export interface components {
        * @example preset:farm-cow
        */
       avatar?: string | null;
+      /**
+       * @description Replaces the excluded tags. Custom tags the profile may not see: a movie or series carrying any of them is hidden from it, with its seasons and episodes, whatever its rating and whatever title allowances say. Each tag is stored trimmed, with inner whitespace collapsed, case-folded to lowercase, in NFC, and once, so tags match without regard to case. Set by the household manager. At most 50 tags of at most 64 characters; an empty array clears them
+       * @example [
+       *       "gore"
+       *     ]
+       */
+      excluded_tags?: string[];
       /** @example false */
       is_child?: boolean;
       /**
-       * @description Preferred audio language: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; x-silo-original picks each item's original language; null inherits
+       * @description Preferred audio language: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; x-silo-original picks each item's original language; null clears it, which plays each item's original language too
        * @example en
        */
       language?: string | null;
@@ -39748,6 +43034,11 @@ export interface components {
     ProgressCapabilities: {
       /** @description Whether the current principal may use the capability */
       allowed: boolean;
+      /**
+       * @description Whether patchWatched (PATCH /api/v2/watched) is served to atomically mark up to 100 targets watched and/or unwatched in one request
+       * @example true
+       */
+      batch_watched?: boolean;
       /**
        * @description Whether clearResumePosition is served: it clears a movie or episode's resume position and keeps its watched state and watch history
        * @example true
@@ -39895,7 +43186,7 @@ export interface components {
       position_ms: number;
       /**
        * Format: date-time
-       * @description Client event time of an offline-queued write; the server clamps it to now and merges last-write-wins on it
+       * @description Client event time of an offline-queued write; the server clamps it to now and merges the position last-write-wins on it. An older completion can still mark the item watched
        * @example 2026-01-02T03:04:05.000Z
        */
       updated_at?: string;
@@ -39981,6 +43272,19 @@ export interface components {
       /** Format: int64 */
       used: number;
     };
+    RatingBatchSetItem: {
+      /**
+       * @description Catalog item identifier
+       * @example movie:heat-1995
+       */
+      item_id: string;
+      /**
+       * Format: int64
+       * @description 1 to 10; clients show it as five stars with half stars (7 is 3.5 stars)
+       * @example 7
+       */
+      rating: number;
+    };
     RatingCollection: {
       /** @description The page's items; empty, never null */
       items: components["schemas"]["RatingEntry"][];
@@ -40009,6 +43313,11 @@ export interface components {
     RatingsCapability: {
       /** @description Whether the current principal may use the capability */
       allowed: boolean;
+      /**
+       * @description Whether patchRatings (PATCH /api/v2/ratings) is served to atomically set and/or remove up to 100 ratings in one request
+       * @example true
+       */
+      batch_ratings?: boolean;
       /** @description Opaque revision of this document */
       revision: string;
       /** @description The rating sources title pages and cards show, in display order: imdb and tmdb, then each source a metadata plugin declares and an administrator turned on. A card or detail carries rating_rt_critic or rating_rt_audience only when its source is listed. Empty, never null */
@@ -40190,12 +43499,27 @@ export interface components {
       /** @description Cursor state; absent for bounded unpaginated collections */
       page?: components["schemas"]["PageInfo"];
     };
+    RedeemAppCodeInputBody: {
+      /** @description A redeem envelope signed with the private half of person_key, with device_sig; the app code is in its payload */
+      message: components["schemas"]["AppKeyEnvelope"];
+      /**
+       * @description The person key being enrolled: base64url of its 32-byte signing key commitment
+       * @example FIwawKrmkR0OjLTSmkUnD12un0Ty7HcSwnMuQ-CUsj0
+       */
+      person_key: string;
+    };
     RefreshedTokens: {
       /**
        * @description Bearer access token
        * @example eyJhbGciOi...
        */
       access_token: string;
+      /**
+       * Format: date-time
+       * @description When the account was made: RFC 3339 in UTC at the stored microsecond precision, with trailing zeros of the fraction left out. Nothing rewrites it after the account is made, and a full restore brings it back exactly. Compare it as an instant, never as text. Left out of an answer to another app's key, one enrolled through a grant
+       * @example 2026-03-14T09:26:53.589793Z
+       */
+      account_created_at?: string;
       /**
        * Format: int64
        * @description Access token lifetime in seconds
@@ -40220,6 +43544,13 @@ export interface components {
       gpu_uuid?: string;
       path: string;
       pci_address?: string;
+    };
+    ReplacePersonKeyInputBody: {
+      /**
+       * @description The new person key: base64url of its 32-byte signing key commitment
+       * @example FIwawKrmkR0OjLTSmkUnD12un0Ty7HcSwnMuQ-CUsj0
+       */
+      person_key: string;
     };
     RequestCancelInputBody: {
       reason?: string;
@@ -40288,7 +43619,7 @@ export interface components {
       availability: string;
       /** @description TMDB image path */
       backdrop_path?: string;
-      /** @description Empty, never null */
+      /** @description Empty, never null. In display order, at most 24 people. A series lists its cast across every season, the people in the most episodes first, each with the character they played longest; when that cast is unavailable it lists the latest season's in billing order */
       cast: components["schemas"]["RequestMediaCastMember"][];
       /** @example R */
       content_rating?: string;
@@ -40697,6 +44028,20 @@ export interface components {
       mode: "library" | "subtree" | "file";
       /** @enum {string} */
       status: "accepted";
+    };
+    SealedReply: {
+      /**
+       * @description base64url of the sealed answer with its 16-byte tag appended
+       * @example HmXEoRjnf6js2Ld9mI4A7szSS2-nsCuQzNNZO1CwSospE23QUKm4
+       */
+      ciphertext: string;
+      /** @description The 1088-byte ML-KEM-768 ciphertext, base64url without padding */
+      epk: string;
+      /**
+       * @description base64url of the 12-byte AES-256-GCM nonce
+       * @example uTfZ9MxcZfYkDOcc
+       */
+      nonce: string;
     };
     Season: {
       /**
@@ -41305,6 +44650,7 @@ export interface components {
        */
       url?: string;
     };
+    SessionAppCodeInputBody: Record<string, never>;
     SettingConstraint: {
       /**
        * @description How the policy narrows the value; one of the settings contract's constraint kinds
@@ -41397,6 +44743,16 @@ export interface components {
        * @example true
        */
       supports_batched_effective: boolean;
+      /**
+       * @description Whether updateSettingValues (PUT /api/v2/settings/values/batch) is served to atomically write or clear up to 200 setting entries in one transaction
+       * @example true
+       */
+      supports_batched_writes?: boolean;
+      /**
+       * @description Whether this server supports server-defined custom card overlays listed by getOverlayConfig and profile overrides in ui.custom_card_overlays. Servers that predate them omit this; read an absent value as false
+       * @example true
+       */
+      supports_custom_overlays?: boolean;
       /**
        * @description Whether updateDevice can give a device a custom name, which listDevices returns as custom_name
        * @example true
@@ -41616,6 +44972,57 @@ export interface components {
       id: string;
       /** @enum {string} */
       kind: "library" | "series" | "season" | "library_collection" | "user_collection";
+    };
+    SignInLinkRedeemed: {
+      /**
+       * @description An app code for the account, for the Silo app to redeem (redeemAppCode). A session code: it signs the Silo app in to an existing account, so it is never put in a link. Absent when enrollment or app key sign-in is disabled, in demo mode or for an administrator (see no_code_reason)
+       * @example 8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA
+       */
+      code?: string;
+      /**
+       * Format: int64
+       * @description Seconds the code stays good. Present with code
+       * @example 600
+       */
+      expires_in?: number;
+      /**
+       * @description Present with code, and always false: show the server address and the code as text to type or copy in the app, and never build a link or anything a device could open from them. A scan code (text with no scheme, drawn as a QR code for the Silo app's scanner; any QR reader can read it) is not such a link
+       * @example false
+       */
+      link_allowed?: boolean;
+      /**
+       * @description Present when code is absent. Administrators always get administrator. Other accounts get app_keys_off when enrollment or app key sign-in is disabled or the server is in demo mode. Treat an unknown value as no code.
+       * @example administrator
+       * @enum {string}
+       */
+      no_code_reason?: "app_keys_off" | "administrator";
+      /**
+       * @description The server address the app connects to, as createAppCode answers it. Present with code
+       * @example https://media.example.com
+       */
+      server_address?: string;
+      /**
+       * @description For setSignInLinkPassword. Present on every successful redeem, which happens only for an account that may sign in with a local password on this server: a break-glass account always (so also while local password sign-in is off for the server), any other while the switch is on and no network sign-in provider refuses it. Lives an hour, never past the link's own expiry, and works once
+       * @example Zt1Wq3m0sP2Kc8vY5dQhX7nB4rJ6eL9aF0uG2iT1oMw
+       */
+      set_password_token?: string;
+    };
+    SignInLinkRedeemInputBody: {
+      /** @description The token from the sign-in link's fragment */
+      token: string;
+    };
+    SignInLinkSetPasswordInputBody: {
+      /**
+       * @description The new password
+       * @example margin fossil quench hollow
+       */
+      new_password: string;
+      /** @description set_password_token from redeemSignInLink */
+      token: string;
+    };
+    SignInRiskOutputBody: {
+      /** @description Every account the change leaves at risk, in username order. Not paged: it holds only accounts whose way in would be their keys alone, or would be gone */
+      items: components["schemas"]["AccountAtRisk"][];
     };
     SignupInputBody: {
       /**
@@ -41992,6 +45399,24 @@ export interface components {
     };
     SubtitleDownloadResult: {
       subtitle: components["schemas"]["StoredSubtitle"];
+    };
+    SubtitleFontsCapability: {
+      /** @description Whether the current principal may use the capability */
+      allowed: boolean;
+      /** @description The regional forms getCJKSubtitleFont serves: SC (Simplified Chinese), TC (Traditional Chinese, Taiwan), HK (Traditional Chinese, Hong Kong), JP and KR. Empty unless state is available. */
+      cjk_regions: string[];
+      /**
+       * Format: int64
+       * @description The size of the font file, the same for every region; 0 unless state is available.
+       */
+      cjk_size_bytes: number;
+      /** @description Opaque revision of this document */
+      revision: string;
+      /**
+       * @description Support and configuration state, not health
+       * @enum {string}
+       */
+      state: "available" | "disabled" | "not_configured" | "unsupported";
     };
     SubtitleInfo: {
       codec?: string;
@@ -42515,6 +45940,11 @@ export interface components {
     TitleAllowanceCapability: {
       /** @description Whether the current principal may use the capability */
       allowed: boolean;
+      /**
+       * @description Whether patchAllowedTitles (PATCH /api/v2/profiles/{id}/allowed-titles) is served to atomically add and/or remove up to 100 title allowances in one request
+       * @example true
+       */
+      batch_allowed_titles?: boolean;
       /** @description Opaque revision of this document */
       revision: string;
       /**
@@ -42548,7 +45978,7 @@ export interface components {
        */
       profile_id: string;
       /**
-       * @description within_limits: the profile sees the title without an allowance. allowed: the profile has its own allowance for it. allowed_by_collection: an allowed collection holds it. above_limit: the title is above the profile's limits and can be allowed. no_library_access: the profile cannot see the title's library, so an allowance would not help
+       * @description within_limits: the profile sees the title without an allowance. allowed: the profile has its own allowance for it. allowed_by_collection: an allowed collection holds it. above_limit: the title is above the profile's limits and can be allowed. no_library_access: the profile cannot see the title's library, so an allowance would not help. hidden_by_tag: the title carries a custom tag the profile excludes, which no allowance lifts
        * @example above_limit
        * @enum {string}
        */
@@ -42557,7 +45987,8 @@ export interface components {
         | "allowed"
         | "allowed_by_collection"
         | "above_limit"
-        | "no_library_access";
+        | "no_library_access"
+        | "hidden_by_tag";
     };
     TitleAllowanceProfileCollection: {
       /** @description The page's items; empty, never null */
@@ -42710,6 +46141,12 @@ export interface components {
        */
       access_token: string;
       /**
+       * Format: date-time
+       * @description When the account was made: RFC 3339 in UTC at the stored microsecond precision, with trailing zeros of the fraction left out. Nothing rewrites it after the account is made, and a full restore brings it back exactly. Compare it as an instant, never as text. Left out of an answer to another app's key, one enrolled through a grant
+       * @example 2026-03-14T09:26:53.589793Z
+       */
+      account_created_at?: string;
+      /**
        * Format: int64
        * @description Access token lifetime in seconds
        * @example 3600
@@ -42774,6 +46211,17 @@ export interface components {
        */
       target_language: string;
     };
+    UnavailableEpisodesCapability: {
+      /** @description Whether the current principal may use the capability */
+      allowed: boolean;
+      /** @description Opaque revision of this document */
+      revision: string;
+      /**
+       * @description Support and configuration state, not health
+       * @enum {string}
+       */
+      state: "available" | "disabled" | "not_configured" | "unsupported";
+    };
     UnmatchedItem: {
       /** @example movie:heat-1995 */
       content_id: string;
@@ -42819,6 +46267,15 @@ export interface components {
     UpdateConnectionInput: {
       default_profile_id?: string;
       server_name?: string;
+    };
+    UpNext: {
+      /** Format: int64 */
+      participant_count: number;
+      /** Format: int64 */
+      ready_count: number;
+      /** Format: date-time */
+      starts_at: string;
+      transition_id: string;
     };
     UserCollection: {
       /** @example manual */
@@ -42899,6 +46356,52 @@ export interface components {
        * @example true
        */
       supports_include_hidden: boolean;
+    };
+    UserSettingBatchEntry: {
+      /**
+       * @description Client family for profile_client; defaults to X-Silo-Client-Family when omitted
+       * @enum {string}
+       */
+      client_family?: "tv" | "mobile" | "tablet" | "desktop" | "web";
+      /** @description Clear the stored value at this scope instead of writing value */
+      delete?: boolean;
+      /** @description Target registered device for profile_device; defaults to X-Silo-Device-Id when omitted */
+      device_id?: string;
+      /**
+       * @description The setting key from the settings contract
+       * @example ui.theme
+       */
+      key: string;
+      /**
+       * @description Target library for profile_library
+       * @example 1
+       */
+      library_id?: string;
+      /**
+       * @description Optional target profile; defaults to X-Profile-Id and requires household-parent authority for another profile
+       * @example 1
+       */
+      profile_id?: string;
+      /**
+       * @description The scope to address
+       * @example profile
+       * @enum {string}
+       */
+      scope:
+        | "account"
+        | "profile"
+        | "profile_client"
+        | "profile_device"
+        | "profile_library"
+        | "profile_series";
+      /** @description Target series for profile_series */
+      series_id?: string;
+      /** @description Value to store; required unless delete is true */
+      value?: unknown;
+    };
+    UserSettingBatchInputBody: {
+      /** @description Setting writes and/or clears to apply atomically (1..200) */
+      entries: components["schemas"]["UserSettingBatchEntry"][];
     };
     ValidationClaimsV3: {
       audio: components["schemas"]["AudioClaimsV3"];
@@ -43134,7 +46637,7 @@ export interface components {
       duration_seconds: number;
       edition_key?: string;
       edition_raw?: string;
-      /** @description Language of the audio track playback will pick (BCP 47, from the file), or the item's original language (normally ISO 639-1) when the preference is original; absent when unknown */
+      /** @description Language of the audio track playback will pick (BCP 47, from the file), or the item's original language (normally ISO 639-1) for an untagged track when the preference is unset or original; absent when unknown */
       effective_audio_language?: string;
       /** Format: int64 */
       effective_audio_track_index?: number;
@@ -43298,6 +46801,10 @@ export interface components {
        * @example 0
        */
       start_seconds: number;
+    };
+    WatchPartyPreparationV3: {
+      room_id: string;
+      transition_id: string;
     };
     WatchPlaybackVariant: {
       /**
@@ -43646,22 +47153,23 @@ export interface components {
       max_member_state_ids: number;
       /** @description Member watch state and picker rows are computed server-side */
       member_state: boolean;
+      party_upgrades: boolean;
       picker: boolean;
       /** @description Opaque revision of this document */
       revision: string;
-      /** @description The host may switch a lobby between host picks and voting */
+      /** @description The host may switch a lobby between host picks and voting; false for a session another app's key opened, which may not host a room */
       selection_mode_switch: boolean;
       socket_protocol: string;
-      /** @description Lobbies stage an item and the host starts it explicitly */
+      /** @description Lobbies stage an item and the host starts it explicitly; false for a session another app's key opened, which may not host a room */
       staged_selection: boolean;
       /**
        * @description Support and configuration state, not health
        * @enum {string}
        */
       state: "available" | "disabled" | "not_configured" | "unsupported";
-      /** @description The host may stop playback and return the room to the lobby without ending it */
+      /** @description The host may stop playback and return the room to the lobby without ending it; false for a session another app's key opened, which may not host a room */
       stop_playback: boolean;
-      /** @description The host may promote any suggestion in a vote room, not only the leader */
+      /** @description The host may promote any suggestion in a vote room, not only the leader; false for a session another app's key opened, which may not host a room */
       vote_host_override: boolean;
     };
     WatchTogetherCreateInputBody: {
@@ -43709,7 +47217,11 @@ export interface components {
     WatchTogetherPicker: {
       /** @description Items two or more connected members are mid-way through, most shared first */
       continue_together: components["schemas"]["WatchTogetherPickerEntry"][];
+      /** @description Personal Continue Watching card IDs hidden by this profile in the party picker until new progress. */
+      hidden_personal?: string[];
       members: components["schemas"]["WatchTogetherRoomMember"][];
+      /** @description Private picks from actual joint viewing, with exact episode or movie cards. Previous rosters are never included. */
+      shared_history?: components["schemas"]["WatchTogetherPickerEntry"][];
       /** @description Items on any connected member's watchlist, most shared first */
       watchlist_union: components["schemas"]["WatchTogetherPickerEntry"][];
     };
@@ -43719,6 +47231,11 @@ export interface components {
       members: components["schemas"]["WatchTogetherPickerMember"][];
       /** @description For a series: the episode most members would play next */
       next_up?: components["schemas"]["WatchTogetherPickerNextUp"];
+      /**
+       * Format: double
+       * @description Shared position on this title. An episode ready to start has no resume position.
+       */
+      resume_position_seconds?: number;
     };
     WatchTogetherPickerMember: {
       display_name: string;
@@ -43753,6 +47270,8 @@ export interface components {
     WatchTogetherPolicyInputBody: {
       /** @enum {string} */
       guest_control_policy: "host_only" | "guest_play_pause";
+      /** @description Explicitly allow guests to seek and skip markers with guest_play_pause. Omission clears this permission. */
+      guests_can_seek?: boolean;
     };
     WatchTogetherRoomMember: {
       connected: boolean;
@@ -43783,11 +47302,13 @@ export interface components {
        */
       anchor_updated_at: string;
       attached_session_id?: string;
+      auto_advance: boolean;
       code: string;
       /** Format: int64 */
       generation: number;
       /** @enum {string} */
       guest_control_policy: "host_only" | "guest_play_pause";
+      guests_can_seek: boolean;
       host_connected: boolean;
       invite_path?: string;
       is_paused: boolean;
@@ -43798,6 +47319,9 @@ export interface components {
       phase: "lobby" | "playing" | "ended";
       /** @enum {string} */
       playback_state: "idle" | "waiting" | "paused" | "playing";
+      preparation_pending?: boolean;
+      /** Format: double */
+      resume_position_seconds?: number;
       /**
        * @description Opaque identifier
        * @example 1
@@ -43824,9 +47348,11 @@ export interface components {
       selection_revision: number;
       self_can_control_transport: boolean;
       self_can_manage_room: boolean;
+      self_can_seek: boolean;
       self_ignore_wait: boolean;
       /** @enum {string} */
       self_role: "host" | "guest";
+      up_next?: components["schemas"]["UpNext"];
     };
     WatchTogetherSelectionInputBody: {
       /**
@@ -44005,6 +47531,8 @@ export interface components {
       content_id: string;
       /** @example R */
       content_rating?: string;
+      /** @description Server-defined custom badges matching this card; definitions live in getOverlayConfig */
+      custom_overlays?: components["schemas"]["CatalogItemCustomOverlay"][];
       /**
        * Format: double
        * @description The length position_seconds is measured against, in seconds, as the progress record holds it. Present with position_seconds; a card draws its progress bar and time left from the pair
@@ -44252,6 +47780,8 @@ export interface components {
       content_id: string;
       /** @example R */
       content_rating?: string;
+      /** @description Server-defined custom badges matching this card; definitions live in getOverlayConfig */
+      custom_overlays?: components["schemas"]["CatalogItemCustomOverlay"][];
       /**
        * Format: double
        * @description The length position_seconds is measured against, in seconds, as the progress record holds it. Present with position_seconds; a card draws its progress bar and time left from the pair
@@ -45752,6 +49282,150 @@ export interface operations {
     requestBody: {
       content: {
         "application/json": components["schemas"]["ChangePasswordInputBody"];
+      };
+    };
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  addAccountPassword: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name a profile of the authenticated account. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AddAccountPasswordInputBody"];
       };
     };
     responses: {
@@ -54891,6 +58565,143 @@ export interface operations {
       };
     };
   };
+  lookupAdminCatalogItems: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminCatalogLookupBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminCatalogLookupResult"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   listLocalCatalogImportSources: {
     parameters: {
       query?: {
@@ -56925,6 +60736,330 @@ export interface operations {
       };
       /** @description Conflict */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  replaceAdminCollectionItems: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The resource's current ETag, or "*" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag. */
+        "If-Match": string;
+        /** @description Optional second precondition, evaluated after If-Match succeeds: "*" or any tag matching the current representation is 412 precondition_failed with the current ETag. */
+        "If-None-Match"?: string;
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description Opaque identifier */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminCollectionItemsReplaceBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminOverlayItemsSyncResult"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  patchAdminCollectionItems: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description Opaque identifier */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminCollectionItemsPatchBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminOverlayItemsSyncResult"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
         headers: {
           [name: string]: unknown;
         };
@@ -60225,6 +64360,118 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listAdminDeviceAccounts: {
+    parameters: {
+      query?: {
+        cursor?: string;
+        /** @description Page size; default 50, maximum 200 */
+        limit?: number;
+        /** @description Include summary, which counts every device. A client that pages asks for it with the first page. */
+        summary?: boolean;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminDeviceAccountPage"];
+        };
       };
       /** @description Bad Request */
       400: {
@@ -64850,6 +69097,15 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
       /** @description Precondition Failed */
       412: {
         headers: {
@@ -64992,6 +69248,15 @@ export interface operations {
       };
       /** @description Not Acceptable */
       406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -67038,7 +71303,7 @@ export interface operations {
         range?: "7d" | "30d" | "90d" | "1y" | "all" | "custom";
         /** @description Invalidate cached insights aggregates before reading; ignored for scoped API keys */
         refresh?: boolean;
-        /** @description Case-insensitive search across account usernames and household profile names */
+        /** @description Case-insensitive search across account usernames and household profile names (current or latest recorded, or the profile id when none was recorded) */
         search?: string;
         /** @description Sort column for accounts */
         sort?: "watch_time" | "plays" | "direct_pct" | "completion_pct" | "last_seen";
@@ -67163,7 +71428,7 @@ export interface operations {
         device_platform?: string;
         /** @description Inclusive local start date (YYYY-MM-DD in tz), required when range=custom */
         from_date?: string;
-        /** @description Group rows by client name, device platform, device model, play method or adaptation reason. With play_method or adaptation_reason a session counts under each group one of its plans belongs to, so rows can add up to more than the totals, and no refused starts are shown. Those groups hold the keys unknown (the route was not recorded) and, for adaptation_reason, none (the plan was not adapted) */
+        /** @description Group rows by client name, device platform, device model, play method or adaptation reason. With play_method or adaptation_reason a session counts under each group one of its plans belongs to, so rows can add up to more than the totals. These two groupings exclude refused starts from the group rows only. Those groups hold the keys unknown (the route was not recorded) and, for adaptation_reason, none (the plan was not adapted) */
         group_by?: "client" | "platform" | "device" | "play_method" | "adaptation_reason";
         /** @description Restrict to media belonging to this library */
         library_id?: string;
@@ -67200,6 +71465,159 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["AdminInsightsProblems"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAdminInsightsProblemsPage: {
+    parameters: {
+      query?: {
+        /** @description Restrict to plans adapted for this reason, matched like play_method. Leaves refused starts out */
+        adaptation_reason?: string;
+        /** @description Restrict to one client name, as a group row names it; Unknown matches sessions and refusals that report none */
+        client_name?: string;
+        /** @description Restrict to sessions with a plan reported by this device model, as a group row names it */
+        device_model?: string;
+        /** @description Restrict to one device platform, as a group row names it */
+        device_platform?: string;
+        /** @description Inclusive local start date (YYYY-MM-DD in tz), required when range=custom */
+        from_date?: string;
+        /** @description Group rows by client name, device platform, device model, play method or adaptation reason. With play_method or adaptation_reason a session counts under each group one of its plans belongs to, so rows can add up to more than the totals. These two groupings exclude refused starts from the group rows only. Those groups hold the keys unknown (the route was not recorded) and, for adaptation_reason, none (the plan was not adapted) */
+        group_by?: "client" | "platform" | "device" | "play_method" | "adaptation_reason";
+        /** @description Opaque continuation from groups_page.next_cursor. Combine only cursors from the same report cutoff. */
+        groups_cursor?: string;
+        /** @description Page size for groups */
+        groups_limit?: number;
+        /** @description Return exact matching row counts and counts before each page for all three lists */
+        include_total?: boolean;
+        /** @description Restrict to media belonging to this library */
+        library_id?: string;
+        /** @description Restrict to the plan that carries the evidence being counted: the stalled plan for heavy buffering, the failed plan for a failed start, any plan otherwise. Leaves refused starts out */
+        play_method?: "direct" | "remux" | "transcode";
+        /** @description Filter only the problems list and problems_total. Use problems for failed starts and heavy buffering together. */
+        problem_kind?: "failed_start" | "heavy_buffering" | "ended_before_picture" | "problems";
+        /** @description Opaque continuation from problems_page.next_cursor. Combine only cursors from the same report cutoff. */
+        problems_cursor?: string;
+        /** @description Page size for problems */
+        problems_limit?: number;
+        /** @description Restrict to this household profile of user_id; requires user_id */
+        profile_id?: string;
+        /** @description Preset time window or custom */
+        range?: "7d" | "30d" | "90d" | "1y" | "all" | "custom";
+        /** @description Invalidate cached insights aggregates before reading; ignored for scoped API keys */
+        refresh?: boolean;
+        /** @description Filter only the refusals list and refusals_total */
+        refusal_kind?: "fault" | "not_supported" | "policy";
+        /** @description Opaque continuation from refusals_page.next_cursor. Combine only cursors from the same report cutoff. */
+        refusals_cursor?: string;
+        /** @description Page size for refusals */
+        refusals_limit?: number;
+        /** @description Inclusive local end date (YYYY-MM-DD in tz), required when range=custom */
+        to_date?: string;
+        /** @description IANA timezone identifier */
+        tz?: string;
+        /** @description Restrict to this login account */
+        user_id?: string;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminInsightsProblemsPage"];
         };
       };
       /** @description Bad Request */
@@ -74449,6 +78867,143 @@ export interface operations {
       };
       /** @description Conflict */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  patchAdminItemsCustomTags: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name a profile of the authenticated account. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminItemsCustomTagsPatchInputBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminItemsCustomTagsPatchResult"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
         headers: {
           [name: string]: unknown;
         };
@@ -82367,6 +86922,112 @@ export interface operations {
       };
     };
   };
+  listAdminOverlayImages: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminOverlayImageList"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   uploadAdminOverlayImage: {
     parameters: {
       query?: never;
@@ -82577,6 +87238,1384 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listAdminOverlays: {
+    parameters: {
+      query?: {
+        /** @description Filter to custom overlays owned by this integration label */
+        managed_by?: string;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminOverlayList"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  createAdminOverlay: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminCustomOverlayCreate"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          ETag?: string;
+          Location?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminCustomOverlay"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAdminOverlay: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        slug: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminCustomOverlay"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  upsertAdminOverlay: {
+    parameters: {
+      query?: never;
+      header?: {
+        "If-Match"?: string;
+        "If-None-Match"?: string;
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        slug: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminCustomOverlayPut"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminCustomOverlay"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  deleteAdminOverlay: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The resource's current ETag, or "*" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag. */
+        "If-Match": string;
+        /** @description Optional second precondition, evaluated after If-Match succeeds: "*" or any tag matching the current representation is 412 precondition_failed with the current ETag. */
+        "If-None-Match"?: string;
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        slug: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  updateAdminOverlay: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The resource's current ETag, or "*" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag. */
+        "If-Match": string;
+        /** @description Optional second precondition, evaluated after If-Match succeeds: "*" or any tag matching the current representation is 412 precondition_failed with the current ETag. */
+        "If-None-Match"?: string;
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        slug: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminCustomOverlayPatch"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminCustomOverlay"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listAdminOverlayItems: {
+    parameters: {
+      query?: {
+        cursor?: string;
+        limit?: number;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        slug: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminOverlayItemsPage"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  replaceAdminOverlayItems: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        slug: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminOverlayItemsReplaceBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminOverlayItemsSyncResult"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  patchAdminOverlayItems: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        slug: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminOverlayItemsPatchBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminOverlayItemsSyncResult"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAdminOverlayCapabilities: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
+        "If-None-Match"?: string;
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminOverlayCapabilitiesBody"];
+        };
+      };
+      /** @description The representation named by If-None-Match is current; no body. */
+      304: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -82897,7 +88936,7 @@ export interface operations {
         play_method?: "all" | "direct" | "remux" | "transcode";
         /** @description Only attempts by this household profile */
         profile_id?: string;
-        /** @description Case-insensitive search across media title, series title, account, profile, client, platform, client IP, or session ID */
+        /** @description Case-insensitive search across media title, series title, account, profile (profile_name as listed, or the name recorded at playback), client, platform, client IP, or session ID */
         search?: string;
         /** @description Only attempts of episodes of this series */
         series_id?: string;
@@ -99416,14 +105455,123 @@ export interface operations {
       };
     };
   };
+  listSignInAccountsAtRisk: {
+    parameters: {
+      query: {
+        /** @description The switch going off: app_keys_off for auth.app_key_sign_in, local_passwords_off for auth.local_password_login */
+        change: "app_keys_off" | "local_passwords_off";
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SignInRiskOutputBody"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   listAdminLocalPasswordOffAccounts: {
     parameters: {
       query: {
         cursor?: string;
         /** @description Answer as if auth.email_auto_match had this value, for an edit that changes both settings; omitted uses the saved value */
         email_auto_match?: "true" | "false";
-        /** @description email_match: accounts email auto-match can link at their first provider sign-in. admin_link: accounts nothing links until an administrator does */
-        group: "email_match" | "admin_link";
+        /** @description email_match: accounts email auto-match can link at their first provider sign-in. admin_link: accounts nothing links until an administrator does. blocking: accounts that would be left with Silo app keys as their only way in, or with none; turning auth.local_password_login off is refused (409 last_sign_in_method) while any is listed */
+        group: "email_match" | "admin_link" | "blocking";
         /** @description Page size; default 50, maximum 200 */
         limit?: number;
       };
@@ -100711,6 +106859,465 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["AdminTelemetryParity"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listAdminSubtitleJobs: {
+    parameters: {
+      query?: {
+        /** @description Copy page.next_cursor from the preceding response. Omit it for the first page. */
+        cursor?: string;
+        /** @description Page size; default 50, maximum 200 */
+        limit?: number;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminSubtitleJobPage"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  cancelAdminSubtitleJob: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description Opaque identifier */
+        job_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAdminSubtitleJobCapabilities: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
+        "If-None-Match"?: string;
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminSubtitleJobCapabilities"];
+        };
+      };
+      /** @description The representation named by If-None-Match is current; no body. */
+      304: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAdminSubtitleJobHistory: {
+    parameters: {
+      query?: {
+        /** @description Rolling 24 hours, 7 days or 30 days by finish time. */
+        period?: "day" | "week" | "month";
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminSubtitleJobHistory"];
         };
       };
       /** @description Bad Request */
@@ -105983,6 +112590,244 @@ export interface operations {
       };
       /** @description Internal Server Error */
       500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listAdminUserProfileSetEdits: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description The account */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminProfileSetEdits"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  clearAdminUserHiddenProfile: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description The account */
+        id: string;
+        /** @description The removed profile's sync_id */
+        sync_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminProfileSetCleared"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Implemented */
+      501: {
         headers: {
           [name: string]: unknown;
         };
@@ -112833,6 +119678,192 @@ export interface operations {
       };
     };
   };
+  clearAdminUserProfileOverride: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The resource's current ETag, or "*" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag. */
+        "If-Match": string;
+        /** @description Optional second precondition, evaluated after If-Match succeeds: "*" or any tag matching the current representation is 412 precondition_failed with the current ETag. */
+        "If-None-Match"?: string;
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description An item field name or settings.<key> */
+        field: string;
+        /** @description The account */
+        id: string;
+        /** @description A profile of the account */
+        profile_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminProfileOverrideState"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminProfileSetCleared"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   listAdminUserProfileSectionOverrides: {
     parameters: {
       query?: {
@@ -113715,6 +120746,135 @@ export interface operations {
       };
       /** @description Internal Server Error */
       500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  dismissAdminUserSettledProfileEdit: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description An item field name or settings.<key> */
+        field: string;
+        /** @description The account */
+        id: string;
+        /** @description A profile of the account */
+        profile_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Implemented */
+      501: {
         headers: {
           [name: string]: unknown;
         };
@@ -115153,6 +122313,689 @@ export interface operations {
       };
     };
   };
+  listAdminUserDevicePreapprovals: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description Opaque identifier */
+        user_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CollectionDevicePreapproval"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  revokeAdminUserDevicePreapproval: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description The waiting sign-in */
+        id: string;
+        /** @description Opaque identifier */
+        user_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listAdminUserAppKeys: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description Opaque identifier */
+        user_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminAppKeyList"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  revokeAdminUserDeviceKey: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description The device key's id from listAdminUserAppKeys */
+        id: string;
+        /** @description Opaque identifier */
+        user_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  denyAdminUserPendingKey: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description The waiting device key's id from listAdminUserAppKeys */
+        id: string;
+        /** @description Opaque identifier */
+        user_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminPendingAppKeyInputBody"];
+      };
+    };
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  revokeAdminUserPersonKey: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description Opaque identifier */
+        user_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   listAdminUserLoginSessions: {
     parameters: {
       query?: {
@@ -115440,6 +123283,155 @@ export interface operations {
       };
       /** @description Not Acceptable */
       406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  createAdminUserSignInLink: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description Opaque identifier */
+        user_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminSignInLinkInputBody"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminSignInLink"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
         headers: {
           [name: string]: unknown;
         };
@@ -116123,6 +124115,15 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
       /** @description Not Acceptable */
       406: {
         headers: {
@@ -116630,6 +124631,308 @@ export interface operations {
       /** @description Service Unavailable */
       503: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  createAppCode: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name a profile of the authenticated account. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SessionAppCodeInputBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AppCode"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          /** @description Seconds to wait before asking again. */
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          /** @description Seconds to wait before asking again. */
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  redeemAppCode: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description The client's stable device identifier, recorded on the login session this sign-in opens */
+        "X-Silo-Device-Id"?: string;
+        /** @description Optional device name recorded on the login session (first 120 characters) */
+        "X-Silo-Device-Name"?: string;
+        /** @description Optional platform recorded on the login session (first 40 characters) */
+        "X-Silo-Device-Platform"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RedeemAppCodeInputBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SealedReply"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          /** @description Seconds to wait before asking again, on a fresh challenge. */
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          /** @description Seconds to wait before asking again, on a fresh challenge. */
+          "Retry-After"?: string;
           [name: string]: unknown;
         };
         content: {
@@ -117730,6 +126033,346 @@ export interface operations {
       };
     };
   };
+  listDevicePreapprovals: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CollectionDevicePreapproval"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  revokeDevicePreapproval: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The waiting sign-in */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  preapproveDeviceLogin: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name a profile of the authenticated account. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PreapproveDeviceLoginInputBody"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DevicePreapprovalCreated"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   startDeviceLogin: {
     parameters: {
       query?: never;
@@ -117927,6 +126570,149 @@ export interface operations {
       };
     };
   };
+  redeemAppKeyGrant: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description The client's stable device identifier, recorded on the login session this sign-in opens */
+        "X-Silo-Device-Id"?: string;
+        /** @description Optional device name recorded on the login session (first 120 characters) */
+        "X-Silo-Device-Name"?: string;
+        /** @description Optional platform recorded on the login session (first 40 characters) */
+        "X-Silo-Device-Platform"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AppKeyEnvelope"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SealedReply"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          /** @description Seconds to wait before asking again, on a fresh challenge. */
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          /** @description Seconds to wait before asking again, on a fresh challenge. */
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   endImpersonation: {
     parameters: {
       query?: never;
@@ -118018,6 +126804,1621 @@ export interface operations {
       /** @description Service Unavailable */
       503: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listAppKeys: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AppKeyList"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAppKeyCapability: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
+        "If-None-Match"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AppKeyCapability"];
+        };
+      };
+      /** @description The representation named by If-None-Match is current; no body. */
+      304: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  createAppKeyChallenge: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AppKeyChallengeInputBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AppKeyChallenge"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          /** @description Seconds to wait before repeating the empty POST. */
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          /** @description Seconds to wait before repeating the empty POST. */
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  revokeAppDeviceKey: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The device key's id from listAppKeys */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  enrollAppKeys: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name a profile of the authenticated account. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+        /** @description The client's stable device identifier, recorded on the login session this sign-in opens */
+        "X-Silo-Device-Id"?: string;
+        /** @description Optional device name recorded on the login session (first 120 characters) */
+        "X-Silo-Device-Name"?: string;
+        /** @description Optional platform recorded on the login session (first 40 characters) */
+        "X-Silo-Device-Platform"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["EnrollAppKeysInputBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SealedReply"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          /** @description Seconds to wait before asking again, on a fresh challenge. */
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          /** @description Seconds to wait before asking again, on a fresh challenge. */
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  introduceAppKey: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description The client's stable device identifier, recorded on the login session this sign-in opens */
+        "X-Silo-Device-Id"?: string;
+        /** @description Optional device name recorded on the login session (first 120 characters) */
+        "X-Silo-Device-Name"?: string;
+        /** @description Optional platform recorded on the login session (first 40 characters) */
+        "X-Silo-Device-Platform"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AppKeyEnvelope"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SealedReply"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          /** @description Seconds to wait before asking again, on a fresh challenge. */
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          /** @description Seconds to wait before asking again, on a fresh challenge. */
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  putPasskeyApproval: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name a profile of the authenticated account. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PasskeyApprovalInputBody"];
+      };
+    };
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listPendingAppKeys: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PendingAppKeyList"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  approvePendingAppKey: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name a profile of the authenticated account. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description The waiting device key's id from listPendingAppKeys */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PendingAppKeyDecisionInputBody"];
+      };
+    };
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  denyPendingAppKey: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The waiting device key's id from listPendingAppKeys */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PendingAppKeyDecisionInputBody"];
+      };
+    };
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  replacePersonKey: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name a profile of the authenticated account. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ReplacePersonKeyInputBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PersonKeyReplaced"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAppKeySessionAccess: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name a profile of the authenticated account. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AppKeySessionAccess"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  signInWithAppKey: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description The client's stable device identifier, recorded on the login session this sign-in opens */
+        "X-Silo-Device-Id"?: string;
+        /** @description Optional device name recorded on the login session (first 120 characters) */
+        "X-Silo-Device-Name"?: string;
+        /** @description Optional platform recorded on the login session (first 40 characters) */
+        "X-Silo-Device-Platform"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AppKeyEnvelope"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SealedReply"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          /** @description Seconds to wait before asking again, on a fresh challenge. */
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          /** @description Seconds to wait before asking again, on a fresh challenge. */
+          "Retry-After"?: string;
           [name: string]: unknown;
         };
         content: {
@@ -119397,6 +129798,15 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
       /** @description Not Acceptable */
       406: {
         headers: {
@@ -119778,6 +130188,276 @@ export interface operations {
       /** @description Service Unavailable */
       503: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  redeemSignInLink: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SignInLinkRedeemInputBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SignInLinkRedeemed"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          /** @description Seconds to wait before trying again. */
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          /** @description Seconds to wait before trying again. */
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  setSignInLinkPassword: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SignInLinkSetPasswordInputBody"];
+      };
+    };
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          /** @description Seconds to wait before trying again. */
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          /** @description Seconds to wait before trying again. */
+          "Retry-After"?: string;
           [name: string]: unknown;
         };
         content: {
@@ -121621,6 +132301,138 @@ export interface operations {
       };
     };
   };
+  getSubtitleFontsCapability: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
+        "If-None-Match"?: string;
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SubtitleFontsCapability"];
+        };
+      };
+      /** @description The representation named by If-None-Match is current; no body. */
+      304: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   getTitleAllowanceCapability: {
     parameters: {
       query?: never;
@@ -121780,6 +132592,138 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["TrailersCapability"];
+        };
+      };
+      /** @description The representation named by If-None-Match is current; no body. */
+      304: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getUnavailableEpisodesCapability: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
+        "If-None-Match"?: string;
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UnavailableEpisodesCapability"];
         };
       };
       /** @description The representation named by If-None-Match is current; no body. */
@@ -122357,6 +133301,112 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["CatalogBoxSetDetail"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listCatalogCustomTags: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CollectionCatalogCustomTag"];
         };
       };
       /** @description Bad Request */
@@ -123345,6 +134395,118 @@ export interface operations {
       };
     };
   };
+  getCatalogItemRequestState: {
+    parameters: {
+      query?: {
+        /** @description The library the season is being viewed in; picks its presentation when the series is in several */
+        library_id?: string;
+      };
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description Content id of a season item */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CatalogItemRequestState"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   getThemeSongAudio: {
     parameters: {
       query: {
@@ -124131,6 +135293,132 @@ export interface operations {
       };
     };
   };
+  listCatalogItemUnavailableEpisodes: {
+    parameters: {
+      query?: {
+        /** @description Width in device pixels the client draws backdrop_url and backdrop_urls at. Overrides image_size for backdrops */
+        backdrop_width?: number;
+        /** @description The version the viewer selected; affects the effective playback answer */
+        file_id?: string;
+        /** @description Artwork size for every image in the response; absent picks each surface's default */
+        image_size?: "small" | "medium" | "large" | "original";
+        /** @description The library the item is being viewed in; picks its presentation when the item is in several */
+        library_id?: string;
+        /** @description Width in device pixels the client draws logo_url at. Overrides image_size for logos */
+        logo_width?: number;
+        /** @description Width in device pixels the client draws a cast or crew photo_url at. Overrides image_size for headshots */
+        photo_width?: number;
+        /** @description Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original */
+        poster_width?: number;
+        /** @description Width in device pixels the client draws an episode's or a local extra's still_url at. Overrides image_size for those stills */
+        still_width?: number;
+      };
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description Content id */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EpisodeCollection"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   listCatalogItemVersions: {
     parameters: {
       query?: {
@@ -124214,6 +135502,156 @@ export interface operations {
       };
       /** @description Not Acceptable */
       406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getCatalogItemsBatch: {
+    parameters: {
+      query?: {
+        /** @description Width in device pixels the client draws backdrop_url and backdrop_urls at. Overrides image_size for backdrops */
+        backdrop_width?: number;
+        /** @description Artwork size for every image in the response; absent picks each surface's default */
+        image_size?: "small" | "medium" | "large" | "original";
+        /** @description Width in device pixels the client draws logo_url at. Overrides image_size for logos */
+        logo_width?: number;
+        /** @description Width in device pixels the client draws a cast or crew photo_url at. Overrides image_size for headshots */
+        photo_width?: number;
+        /** @description Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original */
+        poster_width?: number;
+        /** @description Width in device pixels the client draws an episode's or a local extra's still_url at. Overrides image_size for those stills */
+        still_width?: number;
+      };
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CatalogItemsBatchBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CatalogItemsBatchResult"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
         headers: {
           [name: string]: unknown;
         };
@@ -126517,6 +137955,153 @@ export interface operations {
       };
       /** @description Not Acceptable */
       406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  patchCollectionItems: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description Opaque identifier */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PersonalCollectionItemsPatchBody"];
+      };
+    };
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description conflict: the collection is a smart or imported one; only a manual collection's titles can be added or removed */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
         headers: {
           [name: string]: unknown;
         };
@@ -130002,6 +141587,15 @@ export interface operations {
       };
       /** @description Unauthorized */
       401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
         headers: {
           [name: string]: unknown;
         };
@@ -138448,6 +150042,141 @@ export interface operations {
       };
     };
   };
+  patchFavorites: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PatchFavoritesInputBody"];
+      };
+    };
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   getFavorite: {
     parameters: {
       query?: never;
@@ -141392,6 +153121,129 @@ export interface operations {
       };
       /** @description Not Implemented */
       501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  createInvitationAppCode: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["InvitationAppCodeInputBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AppCode"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
         headers: {
           [name: string]: unknown;
         };
@@ -146106,6 +157958,152 @@ export interface operations {
       };
     };
   };
+  patchUnmatchedItemsIgnore: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PatchUnmatchedItemsIgnoreInputBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PatchUnmatchedItemsIgnoreResult"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   getLibraryJob: {
     parameters: {
       query?: never;
@@ -148422,6 +160420,141 @@ export interface operations {
       };
       /** @description Not Acceptable */
       406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  patchNotInterested: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PatchNotInterestedInputBody"];
+      };
+    };
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
         headers: {
           [name: string]: unknown;
         };
@@ -151930,6 +164063,116 @@ export interface operations {
       };
     };
   };
+  resetPushDeviceInstallation: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+        /** @description The caller's current installation key, the one its next registration will send. An installation already bound to it is left alone, so a retried reset cannot undo the registration that followed it. */
+        "X-Push-Installation-Key": string;
+      };
+      path: {
+        device_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AndroidPushResetReceipt"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   retirePushDevice: {
     parameters: {
       query?: never;
@@ -152126,6 +164369,143 @@ export interface operations {
         headers: {
           /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  markSelectedNotificationsRead: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["NotificationReadBatchInputBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NotificationReadBatchResult"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
           [name: string]: unknown;
         };
         content: {
@@ -156256,6 +168636,8 @@ export interface operations {
         size?: number;
       };
       header?: {
+        /** @description With parallel_bandwidth_probe_v1, send the same fresh UUID on four equal downloads of at most 250000000 bytes each. They share one probe slot. */
+        "Silo-Probe-Group"?: string;
         /** @description The client's stable device identifier. A device the server holds a direct enrollment for names itself here so the probe is measured, and receipted, on the path its media takes. Optional. */
         "X-Silo-Device-Id"?: string;
       };
@@ -156271,6 +168653,8 @@ export interface operations {
           "Content-Length"?: number;
           /** @description Sent when the request names a device. Names the account, the device and the connection class that carried the bytes: regular over TCP, direct over a direct path. A client sends it back as connection_receipt with the result. */
           "Silo-Connection-Receipt"?: string;
+          /** @description supported for a single download, or the group UUID for an accepted parallel download. */
+          "Silo-Probe-Group"?: string;
           [name: string]: unknown;
         };
         content: {
@@ -160890,6 +173274,144 @@ export interface operations {
       };
     };
   };
+  patchAllowedTitles: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description Profile identifier */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PatchAllowedTitlesInputBody"];
+      };
+    };
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   allowTitle: {
     parameters: {
       query?: never;
@@ -161635,6 +174157,115 @@ export interface operations {
       };
     };
   };
+  getAvatarCatalog: {
+    parameters: {
+      query?: {
+        /** @description Preferred BCP 47 language tag for labels. Defaults to English. */
+        locale?: string;
+      };
+      header?: {
+        /** @description Optional. When present, it must name a profile of the authenticated account. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AvatarCatalog"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   listHouseholdSessions: {
     parameters: {
       query?: never;
@@ -161733,6 +174364,292 @@ export interface operations {
       /** @description Service Unavailable */
       503: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getProfileSet: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
+        /** @description An ETag from an earlier answer; 304 when the set is unchanged */
+        "If-None-Match"?: string;
+        /** @description Optional. When present, it must name a profile of the authenticated account. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProfileSetHeld"];
+        };
+      };
+      /** @description The representation named by If-None-Match is current; no body. */
+      304: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  putProfileSet: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ProfileSetPutBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProfileSetApplied"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          /** @description Seconds to wait before sending the set again. */
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          /** @description Seconds to wait before sending the set again. */
+          "Retry-After"?: string;
           [name: string]: unknown;
         };
         content: {
@@ -162161,6 +175078,141 @@ export interface operations {
       };
       /** @description Not Acceptable */
       406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  patchRatings: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PatchRatingsInputBody"];
+      };
+    };
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
         headers: {
           [name: string]: unknown;
         };
@@ -162714,6 +175766,7 @@ export interface operations {
       /** @description OK */
       200: {
         headers: {
+          "X-Silo-Discover-Scope"?: string;
           [name: string]: unknown;
         };
         content: {
@@ -162777,6 +175830,8 @@ export interface operations {
       /** @description Too Many Requests */
       429: {
         headers: {
+          /** @description Present only after resolving the viewer policy. Compare with the last successful Discover response. */
+          "X-Silo-Discover-Scope"?: string;
           [name: string]: unknown;
         };
         content: {
@@ -162786,6 +175841,8 @@ export interface operations {
       /** @description Internal Server Error */
       500: {
         headers: {
+          /** @description Present only after resolving the viewer policy. Compare with the last successful Discover response. */
+          "X-Silo-Discover-Scope"?: string;
           [name: string]: unknown;
         };
         content: {
@@ -162795,6 +175852,8 @@ export interface operations {
       /** @description Service Unavailable */
       503: {
         headers: {
+          /** @description Present only after resolving the viewer policy. Compare with the last successful Discover response. */
+          "X-Silo-Discover-Scope"?: string;
           [name: string]: unknown;
         };
         content: {
@@ -166013,7 +179072,10 @@ export interface operations {
   };
   followRequestMedia: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description When following or unfollowing from a season card, send its catalog season ID. A stale season ID or changed series match returns 409. */
+        catalog_season_id?: string;
+      };
       header: {
         /** @description The household profile acting for this request; it must belong to the authenticated account. */
         "X-Profile-Id": string;
@@ -166133,7 +179195,10 @@ export interface operations {
   };
   unfollowRequestMedia: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description When following or unfollowing from a season card, send its catalog season ID. A stale season ID or changed series match returns 409. */
+        catalog_season_id?: string;
+      };
       header: {
         /** @description The household profile acting for this request; it must belong to the authenticated account. */
         "X-Profile-Id": string;
@@ -166195,6 +179260,15 @@ export interface operations {
       };
       /** @description Not Acceptable */
       406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -169012,6 +182086,160 @@ export interface operations {
       };
     };
   };
+  updateSettingValues: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+        /** @description Default client family for profile_client entries */
+        "X-Silo-Client-Family"?: "tv" | "mobile" | "tablet" | "desktop" | "web";
+        /** @description Default stable device identifier for profile_device entries */
+        "X-Silo-Device-Id"?: string;
+        /** @description Optional display name recorded on the device registry */
+        "X-Silo-Device-Name"?: string;
+        /** @description Optional platform recorded on the device registry */
+        "X-Silo-Device-Platform"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UserSettingBatchInputBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SettingValueCollection"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   listEffectiveSettings: {
     parameters: {
       query?: {
@@ -170677,7 +183905,7 @@ export interface operations {
         st?: string;
         /** @description Media-element fallback for the account bearer token when an Authorization header cannot be set. Header-authenticated media requires the Authorization header and the profile selector. */
         token?: string;
-        /** @description PGS: opt into a positioned window instead of the whole track. */
+        /** @description PGS: opt into a positioned window instead of the whole track. It can begin with display sets from before position, so that a decoder can draw the screen at position. */
         windowed?: string;
       };
       header?: {
@@ -170827,7 +184055,7 @@ export interface operations {
         st?: string;
         /** @description Media-element fallback for the account bearer token when an Authorization header cannot be set. Header-authenticated media requires the Authorization header and the profile selector. */
         token?: string;
-        /** @description PGS: opt into a positioned window instead of the whole track. */
+        /** @description PGS: opt into a positioned window instead of the whole track. It can begin with display sets from before position, so that a decoder can draw the screen at position. */
         windowed?: string;
       };
       header?: {
@@ -171055,6 +184283,133 @@ export interface operations {
         content: {
           "application/problem+json": components["schemas"]["Problem"];
         };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getCJKSubtitleFont: {
+    parameters: {
+      query?: never;
+      header?: {
+        "If-Match"?: string;
+        "If-None-Match"?: string;
+        "If-Range"?: string;
+        Range?: string;
+      };
+      path: {
+        region: "SC" | "TC" | "HK" | "JP" | "KR";
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The font file */
+      200: {
+        headers: {
+          "Accept-Ranges"?: string;
+          "Cache-Control"?: string;
+          "Content-Length"?: number;
+          ETag?: string;
+          "Last-Modified"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "font/collection": string;
+        };
+      };
+      /** @description Requested single or multipart byte range */
+      206: {
+        headers: {
+          "Accept-Ranges"?: string;
+          "Cache-Control"?: string;
+          "Content-Length"?: number;
+          "Content-Range"?: string;
+          ETag?: string;
+          "Last-Modified"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "font/collection": string;
+          "multipart/byteranges": string;
+        };
+      };
+      /** @description Font unchanged */
+      304: {
+        headers: {
+          "Accept-Ranges"?: string;
+          "Cache-Control"?: string;
+          "Content-Length"?: number;
+          ETag?: string;
+          "Last-Modified"?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unknown region, or this server has no such font */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Font precondition failed */
+      412: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Requested range not satisfiable */
+      416: {
+        headers: {
+          "Content-Range"?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Too Many Requests */
       429: {
@@ -179815,6 +193170,141 @@ export interface operations {
       };
     };
   };
+  patchWatched: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PatchWatchedInputBody"];
+      };
+    };
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   markWatched: {
     parameters: {
       query?: never;
@@ -180107,6 +193597,141 @@ export interface operations {
       };
       /** @description Not Acceptable */
       406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  patchWatchlist: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PatchWatchlistInputBody"];
+      };
+    };
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
         headers: {
           [name: string]: unknown;
         };

@@ -11,6 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
@@ -149,7 +150,7 @@ func softwarePQToneMap() tonemap.Capabilities {
 
 // cachedToneMap is a node capability entry that stays fresh for a minute.
 func cachedToneMap(capabilities tonemap.Capabilities) remoteToneMapCapabilities {
-	return remoteToneMapCapabilities{capabilities: capabilities, expiresAt: time.Now().Add(time.Minute)}
+	return remoteToneMapCapabilities{probe: tonemap.ProbeResult{Capabilities: capabilities}, expiresAt: time.Now().Add(time.Minute)}
 }
 
 func newToneMapPreparerTest(t *testing.T, remote downloadprepare.RemotePreparer) (*NodeAwarePreparer, *recordingEncodePreparer, playback.TranscodeOpts) {
@@ -383,13 +384,13 @@ func TestNodeAwarePreparerCollectsToneMapCapabilitiesConcurrently(t *testing.T) 
 		&nodepool.Node{URL: second.URL, Enabled: true, Healthy: true},
 	)
 	type capabilityResult struct {
-		capabilities tonemap.Capabilities
-		err          error
+		probe tonemap.ProbeResult
+		err   error
 	}
 	result := make(chan capabilityResult, 1)
 	go func() {
-		capabilities, err := preparer.ToneMapCapabilities(context.Background())
-		result <- capabilityResult{capabilities: capabilities, err: err}
+		probe, err := preparer.ToneMapCapabilities(context.Background())
+		result <- capabilityResult{probe: probe, err: err}
 	}()
 	select {
 	case <-bothStarted:
@@ -402,9 +403,74 @@ func TestNodeAwarePreparerCollectsToneMapCapabilitiesConcurrently(t *testing.T) 
 	if got.err != nil {
 		t.Fatalf("capability inventory error = %v", got.err)
 	}
-	if len(got.capabilities) != 2 {
-		t.Fatalf("capabilities = %#v, want both nodes", got.capabilities)
+	if len(got.probe.Capabilities) != 2 {
+		t.Fatalf("capabilities = %#v, want both nodes", got.probe.Capabilities)
 	}
+}
+
+func TestNodeAwarePreparerVulkanRetryPreservesOtherCapabilities(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const nodeURL = "https://node.example"
+		p := newPoolPreparer(nil, &nodepool.Node{URL: nodeURL, Enabled: true, Healthy: true})
+		var probes atomic.Int32
+		retry := make(chan struct{})
+		release := sync.OnceFunc(func() { close(retry) })
+		defer release()
+		p.probeClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+			w := httptest.NewRecorder()
+			if probes.Add(1) == 1 {
+				w.Header().Set("X-Silo-Tone-Map-Probe-Timeout", "pq")
+				_ = json.NewEncoder(w).Encode(playback.HWAccelInfo{
+					ToneMapCapabilities: softwarePQToneMap(),
+					TransportFeatures:   []string{playback.TransportFeaturePreparedTracksV1},
+					Transformations: []playback.TransformationV3{{
+						Name: playback.TransformationAudioToAACV3, Executor: playback.ExecutorServerV3,
+						RecipeVersion: playback.TransformationAudioToAACRecipeVersionV3,
+					}},
+				})
+			} else {
+				<-retry
+				w.WriteHeader(http.StatusServiceUnavailable)
+			}
+			return w.Result(), nil
+		})}
+
+		ctx := t.Context()
+		if caps, err := p.ToneMapCapabilities(ctx); err != nil || !caps.ProbePending(tonemap.PolicyHardwareOnly, tonemap.SourcePQ) {
+			t.Fatalf("expected pending hardware PQ, got %v, %v", caps, err)
+		}
+		<-time.After(remoteToneMapCapabilityErrorTTL)
+		if _, ok := p.preparedTracksCapableNodeURLs(ctx)[nodeURL]; !ok || probes.Load() != 1 {
+			t.Fatal("prepared tracks depended on the early Vulkan retry")
+		}
+		plan, cancel := context.WithTimeout(ctx, time.Second)
+		defer cancel()
+		if caps, err := p.ToneMapCapabilities(plan); err != nil || !caps.Supports(tonemap.ModeSoftware, tonemap.SourcePQ) {
+			t.Fatalf("slow Vulkan retry blocked the working software route: %v, %v", caps, err)
+		}
+		if available, err := p.ToneMapModeAvailable(plan, tonemap.ModeSoftware, tonemap.SourcePQ); err != nil || !available {
+			t.Fatalf("software capacity unavailable during retry: %v", err)
+		}
+		if _, ok := p.capableToneMapNodeURLs(plan, tonemap.ModeSoftware, tonemap.SourcePQ)[nodeURL]; !ok {
+			t.Fatal("software recipe lost its worker during retry")
+		}
+		synctest.Wait()
+		if probes.Load() != 2 {
+			t.Fatalf("got %d probes, want a single shared retry", probes.Load())
+		}
+		release()
+		synctest.Wait()
+		if caps, err := p.ToneMapCapabilities(ctx); err != nil || !caps.Supports(tonemap.ModeSoftware, tonemap.SourcePQ) {
+			t.Fatalf("failed Vulkan retry lost the working software route: %v, %v", caps, err)
+		}
+		if _, ok := p.audioBoostCapableNodeURLs(ctx)[nodeURL]; !ok {
+			t.Fatal("failed Vulkan retry dropped the validated audio recipe")
+		}
+		<-time.After(remoteToneMapCapabilityTTL - remoteToneMapCapabilityErrorTTL)
+		if _, ok := p.preparedTracksCapableNodeURLs(ctx)[nodeURL]; ok {
+			t.Fatal("Vulkan retry extended the original report past its expiry")
+		}
+	})
 }
 
 func TestNodeAwarePreparerCapabilityErrorsRedactNodeURLSecrets(t *testing.T) {
@@ -479,7 +545,7 @@ func TestNodeAwarePreparerDoesNotCacheAnOvertakenCapabilityFetch(t *testing.T) {
 	preparer.capabilityMu.Lock()
 	entry, cached := preparer.capabilities[key]
 	preparer.capabilityMu.Unlock()
-	if cached && len(entry.capabilities) > 0 {
+	if cached && len(entry.probe.Capabilities) > 0 {
 		t.Fatalf("an overtaken fetch repopulated the cache: %+v", entry)
 	}
 	if _, err := preparer.toneMapCapabilitiesForNode(context.Background(), remote.URL); err != nil {
@@ -527,12 +593,12 @@ func TestNodeAwarePreparerDoesNotCacheAnOvertakenCapabilityFailure(t *testing.T)
 
 	// The reconfigured node is asked again rather than sitting behind a negative
 	// entry the invalidation should have outranked.
-	capabilities, err := preparer.toneMapCapabilitiesForNode(context.Background(), remote.URL)
+	probe, err := preparer.toneMapCapabilitiesForNode(context.Background(), remote.URL)
 	if err != nil {
 		t.Fatalf("second lookup: %v", err)
 	}
-	if len(capabilities) != 1 {
-		t.Fatalf("capabilities = %#v, want the reconfigured node's answer", capabilities)
+	if len(probe.Capabilities) != 1 {
+		t.Fatalf("capabilities = %#v, want the reconfigured node's answer", probe.Capabilities)
 	}
 	if hits.Load() != 2 {
 		t.Fatalf("node was asked %d times, want a second read after the invalidation", hits.Load())

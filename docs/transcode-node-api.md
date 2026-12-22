@@ -63,7 +63,48 @@ before that segment. Assembled segments outlive the restart unless the audio
 changes. The session's recipe keeps the position its first run started from,
 the beginning or the resume's, so a rebuilt session plans the same segments.
 
-An encoded transcode waits for a request up to two segments past the last one
+A node reports a planned session's timeline as `keyframe_plan_timeline` in
+the start response, in seconds: the offset its runs use, which a ready start
+has (a moved session's is the one its start carried). The API records it with
+`keyframe_planned` in the session's recipe and its stream token; a session the
+API runs itself records its own. When the API moves a planned transport to
+another node, the start request carries `keyframe_plan_timeline`, so the new
+node's plan shifts every run onto that timeline instead of letting its own
+first run set it, and its segments line up with the ones the player already
+has. The API refuses a node that answers the move without `keyframe_planned`,
+or without the carried timeline, as it refuses one that drops another
+attestation: such a node serves FFmpeg's playlist under the planned one the
+player holds, or segments a B-frame delay off. Older nodes ignore the request
+field and omit the response field, so a session that recorded a timeline
+can't move to one. A node that cannot rebuild the recorded plan responds
+to `POST /transcode/start` with 410. The API tries other executors after
+that refusal or a missing playlist echo. A temporary failure reading the
+index returns 503 from the node and keeps the move retryable, even if a
+different candidate refused the plan. The API tries up to eight executors
+per move. If another candidate remains, the segment request gets a retryable
+502. If every candidate refused the plan, it gets `410 playback_session_ended`.
+
+The start response also reports the planned playlist's length in seconds as
+`keyframe_plan_seconds`. The API publishes a planned copy as seekable only
+when the node reports it ([protocol v3](architecture/playback-protocol-v3.md)).
+
+`playback.copy_keyframe_playlist` covers copies packaged as fMP4. A native copy
+remux packaged as MPEG-TS (`copy_video_mpegts: true`), which only Roku players
+request, carries `keyframe_playlist: true` whatever the setting. Only H.264 and
+HEVC are planned in MPEG-TS; an MPEG-2 copy keeps FFmpeg's playlist, and a
+Jellyfin MPEG-TS copy doesn't ask for a plan. Each MPEG-TS group carries its own PAT and
+PMT. The assembler joins the groups in order. Moving a run onto
+the session's timeline rewrites every PTS, DTS and PCR in place, modulo
+2^33. The group reader takes the muxer's fixed 10 s timestamp offset off each
+group's first video PTS before placing it; a source too long for the 2^33
+clock (over 26 hours) isn't planned. A planned H.264 MPEG-TS run adds
+`h264_metadata=aud=remove,dump_extra=freq=keyframe` after `h264_mp4toannexb`,
+so a segment that starts at an open-GOP keyframe still carries SPS and PPS,
+and the muxer puts its access unit delimiter in front of them. Each PID starts at counter 0 and ends at 15. The assembler repeats program
+tables and splits media packets to complete the counter cycle without changing
+the media. Segments stay continuous across seeks, restarts and node moves.
+
+While output is fresh, an encoded transcode waits up to two segments past the last one
 FFmpeg wrote. A request further ahead that continues the player's in-order
 fetch waits too: another request just below it is still waiting, or it lands
 within three of the highest segment requested from this run and FFmpeg, at the
@@ -73,6 +114,21 @@ restarts FFmpeg there at once. A restart starts at the lowest segment of the run
 of requests waiting just below the one it is for, so the new run writes theirs
 too, and a request that decided to restart joins a newer run that covers its
 segment instead of replacing it.
+
+The stall check looks at the age of the last segment when a request arrives.
+The usual window is 5.5 seconds for two-second segments. For the next segment,
+a slow encoder gets two measured production intervals plus grace. After the
+first segment or with another request waiting for the same segment, it gets
+the full 12 seconds. Requests farther ahead keep the usual window unless
+they follow waiting requests that reach back to within two segments of the
+current output. A playlist left over from a previous run gets no extra time.
+
+The extension ends 12 seconds after the last write. A request that decides
+to wait has its own 12 seconds, so if FFmpeg hangs, that request can time
+out nearly 24 seconds after the last write. A later request can restart it.
+A request that decided to restart but finds a newer run within this
+allowance joins it and waits up to 30 seconds, as it does for a newer run
+with fresh output.
 
 The throttle fields belong to the internal API-to-node contract. Apple and
 Android clients require no request or response changes.
@@ -99,6 +155,22 @@ VBR nor CBR rate control; libx264 or libx265 then encodes.
 Activity reporting uses `encoder_hw_accel`, falling back to `hw_accel` for
 older nodes that omit it. Stored recipe cards preserve both values; execution
 validates the encoder again when reconstructing a session.
+
+## Capability reports
+
+The API sends `X-Silo-Accept-Tone-Map-Timeouts: 1` on signed
+`GET /hw-capabilities` requests to transcode nodes. While Vulkan retries
+are pending, the node returns HTTP 200 with verified capabilities and
+lists affected source kinds in `X-Silo-Tone-Map-Probe-Timeout`. The header
+can repeat or contain a comma separated list. The stored report and its
+hash exclude this temporary status.
+
+During a rolling upgrade, older nodes ignore the request header. If an
+older API omits it, a node returns HTTP 503 while any affected kind lacks
+a verified hardware route. This keeps the older API from caching a missing
+route as unsupported. It also delays discovery of other features on that
+node. If hardware fallback covers every affected kind, the node returns
+the usual HTTP 200 report to every reader.
 
 ## MPEG-TS copy packaging
 
@@ -199,9 +271,12 @@ A node exchanges it at the core's `sources/open` route, runs FFmpeg on the path
 the core approves, never on `input_path`, and renews it while the job runs; a
 source the core stops renewing ends the job. A missing or refused grant answers
 `400`, a node mount that does not show the approved file at its size `409`, and a core
-the node cannot reach or a node mount that is not answering `503`. A node with core source access reads the approved
+the node cannot reach or a node mount that is not answering `503`.
+On `POST /transcode/start` only, the node names a mount refusal in
+`X-Silo-Source-Error`, `mount_mismatch` on the `409` and `mount_unresponsive`
+on the `503`, so the core can skip that node on a software tone-map retry. A node with core source access reads the approved
 revision from the core through a loopback relay instead of its own mount, and
-answers a start `409` when its text subtitle burn-in cannot be staged. The
+answers a start `409` without that header when its text subtitle burn-in cannot be staged. The
 download execution fingerprint leaves `source_grant` out. See
 [source grants](architecture/transcode-nodes.md#source-grants) and
 [core source access](architecture/transcode-nodes.md#core-source-access).

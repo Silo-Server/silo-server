@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/ai/usage"
+	"github.com/Silo-Server/silo-server/internal/lang"
 )
 
 // defaultTranscribeTimeout bounds a single transcription request when the
@@ -26,7 +27,7 @@ const defaultTranscribeTimeout = 20 * time.Minute
 type TranscribeRequest struct {
 	Filename string // e.g. "chunk00001.wav"; the extension hints the container
 	Audio    []byte
-	Language string        // optional ISO-639-1 hint; empty lets the model detect
+	Language string        // optional language tag; the provider accepts only ISO 639-1
 	Timeout  time.Duration // per-request deadline; 0 uses defaultTranscribeTimeout
 }
 
@@ -145,6 +146,7 @@ func (c *Client) Transcribe(ctx context.Context, req TranscribeRequest) (*Transc
 	defer cancel()
 
 	url := endpointURL(cfg.ASRBaseURL, "audio/transcriptions")
+	hint, _, _ := strings.Cut(lang.TranslationTag(req.Language), "-")
 
 	var result *Transcription
 	m := meter{providerID: cfg.ASRProviderID, model: cfg.ASRModel, feature: usage.FeatureTranscription}
@@ -169,8 +171,8 @@ func (c *Client) Transcribe(ctx context.Context, req TranscribeRequest) (*Transc
 				{"timestamp_granularities[]", "segment"},
 				{"timestamp_granularities[]", "word"},
 			}
-			if req.Language != "" {
-				fields = append(fields, [2]string{"language", req.Language})
+			if len(hint) == 2 {
+				fields = append(fields, [2]string{"language", hint})
 			}
 			if !hostMatchesAny(cfg.ASRBaseURL, strictHostedASRHosts) {
 				fields = append(fields, [2]string{"vad_filter", "true"})

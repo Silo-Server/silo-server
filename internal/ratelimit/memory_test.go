@@ -122,21 +122,86 @@ func TestMemoryLimiterConcurrentRefusalsTakeNoTokens(t *testing.T) {
 	}
 }
 
-// Concurrent requests on one key must not be allowed past the burst.
+// A key whose rate changes while it is in use, such as an API key moved to
+// another tier, gets the new limits at once and never a fresh burst.
+func TestMemoryLimiterAppliesChangedRate(t *testing.T) {
+	tests := []struct {
+		name       string
+		low, high  Rate
+		lowBurst   int // requests a full bucket allows at once at low
+		highRefill int // requests one second adds at high
+	}{
+		{
+			name:     "second bucket",
+			low:      Rate{RequestsPerSecond: 20, RequestsPerMinute: 1200, Burst: 20},
+			high:     Rate{RequestsPerSecond: 100, RequestsPerMinute: 6000, Burst: 100},
+			lowBurst: 20, highRefill: 100,
+		},
+		{
+			name:     "minute bucket",
+			low:      Rate{RequestsPerSecond: 100, RequestsPerMinute: 60, Burst: 100},
+			high:     Rate{RequestsPerSecond: 100, RequestsPerMinute: 600, Burst: 100},
+			lowBurst: 60, highRefill: 10,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ml := NewMemoryLimiter()
+			t.Cleanup(ml.Close)
+			now := time.Unix(1_800_000_000, 0)
+			drain := func(key string, limit Rate) (allowed int) {
+				for ml.allowAt(key, limit, now).Allowed {
+					allowed++
+				}
+				return allowed
+			}
+
+			if got := drain("raised", tt.low); got != tt.lowBurst {
+				t.Fatalf("allowed %d requests at the low rate, want %d", got, tt.lowBurst)
+			}
+			for range 3 {
+				if got := drain("raised", tt.high) + drain("raised", tt.low); got != 0 {
+					t.Fatalf("changing the rate of an empty key allowed %d requests, want 0", got)
+				}
+			}
+			drain("raised", tt.high)
+			now = now.Add(time.Second)
+			if got := drain("raised", tt.high); got != tt.highRefill {
+				t.Fatalf("raised key allowed %d requests after a second, want %d", got, tt.highRefill)
+			}
+
+			if !ml.allowAt("lowered", tt.high, now).Allowed {
+				t.Fatal("first request refused, want allowed")
+			}
+			if got := drain("lowered", tt.low); got != tt.lowBurst {
+				t.Fatalf("lowered key allowed %d requests, want %d", got, tt.lowBurst)
+			}
+		})
+	}
+}
+
+// Concurrent requests on one key must not be allowed past the burst, even
+// while the key's rate is changing.
 func TestMemoryLimiterConcurrentRequestsStayWithinBurst(t *testing.T) {
 	ml := NewMemoryLimiter()
 	t.Cleanup(ml.Close)
 
 	limit := Rate{RequestsPerSecond: 10, RequestsPerMinute: 600, Burst: 10}
+	changed := limit
+	changed.RequestsPerMinute = 1200
 	now := time.Unix(1_800_000_000, 0)
 
 	var allowed atomic.Int64
 	var wg sync.WaitGroup
 	start := make(chan struct{})
-	for range 100 {
+	for i := range 100 {
+		requested := limit
+		if i%2 == 1 {
+			requested = changed
+		}
 		wg.Go(func() {
 			<-start
-			if ml.allowAt("client", limit, now).Allowed {
+			if ml.allowAt("client", requested, now).Allowed {
 				allowed.Add(1)
 			}
 		})

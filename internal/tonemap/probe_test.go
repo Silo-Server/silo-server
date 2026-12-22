@@ -115,7 +115,7 @@ func TestProbePartialHardwareCapabilitiesExpire(t *testing.T) {
 	if err != nil {
 		t.Fatalf("partial probe error = %v", err)
 	}
-	if len(got) != 1 || !got.Supports(ModeSoftware, SourcePQ) || got.Supports(ModeHardware, SourcePQ) {
+	if len(got.Capabilities) != 1 || !got.Supports(ModeSoftware, SourcePQ) || got.Supports(ModeHardware, SourcePQ) {
 		t.Fatalf("partial probe = %#v, want software only", got)
 	}
 	firstCalls := calls
@@ -154,7 +154,7 @@ func TestProbeIncompleteSourceKindCapabilitiesExpire(t *testing.T) {
 	if err != nil {
 		t.Fatalf("subset probe error = %v", err)
 	}
-	if len(got) != 2 || !got.Supports(ModeSoftware, SourcePQ) || !got.Supports(ModeHardware, SourcePQ) ||
+	if len(got.Capabilities) != 2 || !got.Supports(ModeSoftware, SourcePQ) || !got.Supports(ModeHardware, SourcePQ) ||
 		got.Supports(ModeSoftware, SourceHLGBT709) || got.Supports(ModeHardware, SourceHLGBT709) {
 		t.Fatalf("subset probe = %#v, want both executors without HLG BT.709", got)
 	}
@@ -191,7 +191,7 @@ func TestProbeCommandDeadlineIsTransientAndNotCached(t *testing.T) {
 		if !errors.Is(err, context.DeadlineExceeded) {
 			t.Fatalf("probe error = %v, want context deadline", err)
 		}
-		if len(capabilities) != 0 {
+		if len(capabilities.Capabilities) != 0 {
 			t.Fatalf("timed-out probe capabilities = %#v", capabilities)
 		}
 	}
@@ -215,7 +215,7 @@ func TestProbeCacheInvalidatesWhenFFmpegBinaryChangesInPlace(t *testing.T) {
 	if err != nil {
 		t.Fatalf("first probe error = %v", err)
 	}
-	if len(got) != 1 {
+	if len(got.Capabilities) != 1 {
 		t.Fatalf("first probe = %#v", got)
 	}
 	firstCalls := calls
@@ -223,7 +223,7 @@ func TestProbeCacheInvalidatesWhenFFmpegBinaryChangesInPlace(t *testing.T) {
 	if err != nil {
 		t.Fatalf("cached probe error = %v", err)
 	}
-	if len(got) != 1 {
+	if len(got.Capabilities) != 1 {
 		t.Fatalf("cached probe = %#v", got)
 	}
 	if calls != firstCalls {
@@ -237,7 +237,7 @@ func TestProbeCacheInvalidatesWhenFFmpegBinaryChangesInPlace(t *testing.T) {
 	if err != nil {
 		t.Fatalf("probe after replacement error = %v", err)
 	}
-	if len(got) != 1 {
+	if len(got.Capabilities) != 1 {
 		t.Fatalf("probe after replacement = %#v", got)
 	}
 	if calls == firstCalls {
@@ -258,7 +258,8 @@ func TestProbeCallerCancellationDoesNotCancelSharedProbe(t *testing.T) {
 		}
 		select {
 		case <-release:
-			return nil, errors.New("unavailable")
+			// The command completed, but listed no usable filters.
+			return nil, nil
 		case <-ctx.Done():
 			sharedCancelled.Store(true)
 			return nil, ctx.Err()
@@ -266,7 +267,7 @@ func TestProbeCallerCancellationDoesNotCancelSharedProbe(t *testing.T) {
 	}
 	firstCtx, cancelFirst := context.WithCancel(context.Background())
 	type probeResult struct {
-		capabilities Capabilities
+		capabilities ProbeResult
 		err          error
 	}
 	first := make(chan probeResult, 1)
@@ -506,7 +507,7 @@ func TestProbeTransientDolbyVisionSmokeFailureRetries(t *testing.T) {
 				}
 				return nil, nil
 			})
-			probe := func() Capabilities {
+			probe := func() ProbeResult {
 				t.Helper()
 				got, err := probeCached(t.Context(), "/ffmpeg-dovi-busy", BackendSoftware, "", runner, func() time.Time { return now })
 				if err != nil {
@@ -561,7 +562,7 @@ func TestProbeSkipsInaccessibleDRIDevicesInClusterList(t *testing.T) {
 		return nil, nil
 	})
 
-	got, err := probeCachedWithAccess(t.Context(), "/ffmpeg-cluster-dri", BackendQSV, "/dev/dri/renderD128,/dev/dri/renderD129", runner, func() time.Time { return now }, true)
+	got, err := probeCachedWithAccess(t.Context(), "/ffmpeg-cluster-dri", BackendQSV, "/dev/dri/renderD128,/dev/dri/renderD129", runner, func() time.Time { return now }, probeOptions{checkDeviceAccess: true})
 	if err != nil {
 		t.Fatalf("cluster DRI probe error = %v", err)
 	}
@@ -575,7 +576,7 @@ func TestProbeSkipsInaccessibleDRIDevicesInClusterList(t *testing.T) {
 	}
 	firstCalls := calls
 	now = now.Add(probeNegativeTTL + time.Minute)
-	if _, err := probeCachedWithAccess(t.Context(), "/ffmpeg-cluster-dri", BackendQSV, "/dev/dri/renderD128,/dev/dri/renderD129", runner, func() time.Time { return now }, true); err != nil {
+	if _, err := probeCachedWithAccess(t.Context(), "/ffmpeg-cluster-dri", BackendQSV, "/dev/dri/renderD128,/dev/dri/renderD129", runner, func() time.Time { return now }, probeOptions{checkDeviceAccess: true}); err != nil {
 		t.Fatalf("cached cluster DRI probe error = %v", err)
 	}
 	if calls != firstCalls {
@@ -590,7 +591,7 @@ func TestProbeSkipsInaccessibleDRIDevicesInClusterList(t *testing.T) {
 		}
 		return nil, nil
 	})
-	noDevCaps, err := probeCachedWithAccess(t.Context(), "/ffmpeg-no-dri", BackendQSV, "/dev/dri/renderD128,/dev/dri/renderD129", noDevRunner, func() time.Time { return now }, true)
+	noDevCaps, err := probeCachedWithAccess(t.Context(), "/ffmpeg-no-dri", BackendQSV, "/dev/dri/renderD128,/dev/dri/renderD129", noDevRunner, func() time.Time { return now }, probeOptions{checkDeviceAccess: true})
 	if err != nil {
 		t.Fatalf("inaccessible DRI probe error = %v", err)
 	}
@@ -617,7 +618,7 @@ func TestProbeFallsBackFromTonemapxToHableWhenSmokeFails(t *testing.T) {
 	if err != nil {
 		t.Fatalf("probe error = %v", err)
 	}
-	if len(got) != 1 || got[0].Filter != SoftwareFilterHable {
+	if len(got.Capabilities) != 1 || got.Capabilities[0].Filter != SoftwareFilterHable {
 		t.Fatalf("capabilities = %#v, want software fallback to %q", got, SoftwareFilterHable)
 	}
 	if !got.Supports(ModeSoftware, SourcePQ) || !got.Supports(ModeSoftware, SourceHLG) || got.Supports(ModeSoftware, SourceDolbyVision) {
@@ -884,5 +885,78 @@ func TestProbeSkipsFallbackThatCannotBeatCurrentCandidate(t *testing.T) {
 	}
 	if got.FilterFor(ModeHardware, SourcePQ) != HardwareFilterSiloVideoToolbox || !got.Supports(ModeHardware, SourcePQFullRange) {
 		t.Fatalf("capabilities = %#v, want %s with PQ and PQFullRange", got, HardwareFilterSiloVideoToolbox)
+	}
+}
+
+// A successful exit alone doesn't prove that every branch encoded a frame.
+// An incomplete check must still find a partial executor and its fallback.
+func TestProbeGroupedConversions(t *testing.T) {
+	const filters = " .. split V->N\n .. setpts V->V\n .. concat N->N\n .. scale_cuda V->V\n .. silo_tonemap_cuda V->V\n .. tonemap_cuda V->V\n .. silo_tonemap V->V\n .. sidedata V->V\n"
+	const all = "silo:0:0\nsilo:0:1\nsilo:0:2\nsilo:0:3\nsilo:0:4\nsilo:0:5\n"
+	checkHardware := func(args string) {
+		t.Helper()
+		if !strings.Contains(args, "cuda=cu:1") {
+			t.Fatal("wrong CUDA device")
+		}
+		for _, kind := range AllSourceKinds()[1:] {
+			if !strings.Contains(args, hardwareSmokeFilter(BackendNVENC, HardwareFilterSiloCUDA, kind, decodeProbeFixtureBitDepth)) {
+				t.Fatalf("missing %s", kind)
+			}
+		}
+	}
+	for _, partial := range []bool{false, true} {
+		attempts, groups := 0, 0
+		runner := listingRunner(nil, filters, "libx264 h264_nvenc", func(args string) ([]byte, error) {
+			attempts++
+			if strings.Contains(args, "split=") {
+				groups++
+				if strings.Contains(args, "h264_nvenc") {
+					checkHardware(args)
+				}
+				if partial {
+					return []byte(strings.Replace(all, "0:5", "0:4", 1)), nil
+				}
+				return []byte(all), nil
+			}
+			if partial && strings.Contains(args, "arib-std-b67") && strings.Contains(args, "silo_tonemap") {
+				return nil, errors.New("no HLG")
+			}
+			return nil, nil
+		})
+		got := ProbeWithRunner(t.Context(), "/ffmpeg", BackendNVENC, "1", runner)
+		if groups != 2 {
+			t.Fatalf("got %d groups, want software and CUDA", groups)
+		}
+		if partial {
+			if got.Supports(ModeSoftware, SourceHLG) || got.FilterFor(ModeHardware, SourceHLG) != HardwareFilterCUDA {
+				t.Fatalf("credited a missing conversion: %v", got)
+			}
+		} else if attempts != 4 || !got.Supports(ModeSoftware, SourceHLG) || got.FilterFor(ModeHardware, SourceHLG) != HardwareFilterSiloCUDA || !got.Supports(ModeHardware, SourceDolbyVision) {
+			t.Fatalf("got %d conversions for %v, want four commands for full coverage", attempts, got)
+		}
+	}
+}
+
+// Each QSV encoder receives frames from its own mapped surface pool.
+func TestProbeQSVRejectsMissingOutput(t *testing.T) {
+	const filters = " .. split V->N\n .. setpts V->V\n .. concat N->N\n .. hwmap V->V\n .. scale_vaapi V->V\n" +
+		" .. overlay_opencl VV->V\n .. scale_opencl V->V\n .. silo_tonemap_opencl V->V\n"
+	probes := 0
+	run := listingRunner(nil, filters, "h264_qsv", func(args string) ([]byte, error) {
+		if strings.Contains(args, "split=") {
+			probes++
+			if strings.Count(args, "-map ") != 6 || strings.Count(args, "hwmap=derive_device=qsv") != 6 {
+				t.Fatal("expected separate outputs for the six QSV frame pools")
+			}
+			return []byte("silo:0:0\nsilo:1:0\nsilo:2:0\nsilo:3:0\nsilo:4:0\n"), nil
+		}
+		if strings.Contains(args, "apply_dovi=1") {
+			return nil, errors.New("unable to convert Dolby Vision")
+		}
+		return nil, nil
+	})
+	got := ProbeWithRunner(t.Context(), "/ffmpeg", BackendQSV, "", run)
+	if probes != 1 || !got.Supports(ModeHardware, SourceHLG) || got.Supports(ModeHardware, SourceDolbyVision) {
+		t.Fatalf("%d groups, capabilities after missing frame = %v", probes, got)
 	}
 }

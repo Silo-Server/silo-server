@@ -6,6 +6,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
   useCallback,
+  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -14,6 +15,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { DialogPortalsSuspended } from "@/components/ui/portal-container-context";
 import { useLocation, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -181,7 +183,7 @@ function PrimaryActionButton({ action }: { action: ActionBarPrimaryAction }) {
 export interface ActionBarWatchTogether {
   onStartParty: () => void;
   /** Present when this browser is in a live room. */
-  liveRoom?: { code: string; onSuggest: () => void; onPlay?: () => void };
+  liveRoom?: { code: string; stage?: boolean; onSuggest: () => void; onPlay?: () => void };
 }
 
 /**
@@ -420,9 +422,16 @@ export default function ActionBar({
   const playbackController = useWatchPlaybackController();
   const queryClient = useQueryClient();
   const [playChoiceOpen, setPlayChoiceOpen] = useState(false);
-  const [overflowOpen, setOverflowOpen] = useState(false);
+  const suspended = useContext(DialogPortalsSuspended);
+  const [overflowRequested, setOverflowOpen] = useState(false);
   // The admin and curation actions open in a second menu beside this one.
-  const [manageOpen, setManageOpen] = useState(false);
+  const [manageRequested, setManageOpen] = useState(false);
+  if (suspended && (overflowRequested || manageRequested)) {
+    setOverflowOpen(false);
+    setManageOpen(false);
+  }
+  const overflowOpen = !suspended && overflowRequested;
+  const manageOpen = overflowOpen && manageRequested;
   const [managePosition, setManagePosition] = useState<{ left: number; top: number } | null>(null);
   const manageMenuId = useId();
   const manageTriggerRef = useRef<HTMLButtonElement>(null);
@@ -451,16 +460,17 @@ export default function ActionBar({
   const showPlayChoiceDialog =
     !hasMultipleVersions && playLabel === resumeLabel && !!playHref && !!restartHref;
   const displayedPlayLabel = showPlayChoiceDialog ? t("web.detail.actions.play") : playLabel;
-  const playText = compactMobile ? (
-    <>
-      <span className="detail-full-label">{displayedPlayLabel}</span>
-      <span className="detail-short-label">
-        {displayedPlayLabel === resumeLabel ? resumeLabel : t("web.detail.actions.play")}
-      </span>
-    </>
-  ) : (
-    displayedPlayLabel
-  );
+  const playText =
+    compactMobile && reportKind !== "series" ? (
+      <>
+        <span className="detail-full-label">{displayedPlayLabel}</span>
+        <span className="detail-short-label">
+          {displayedPlayLabel === resumeLabel ? resumeLabel : t("web.detail.actions.play")}
+        </span>
+      </>
+    ) : (
+      displayedPlayLabel
+    );
 
   // A thin bar in the pill's bottom padding, under the label, so the label
   // stays on the solid accent. The fill is the label color (it reads wherever
@@ -948,7 +958,9 @@ export default function ActionBar({
             onAction={watchTogether.liveRoom.onPlay}
           >
             <Zap className="size-4" />
-            {t("web.detail.actions.playInRoom", { code: watchTogether.liveRoom.code })}
+            {watchTogether.liveRoom.stage
+              ? t("web.watchTogether.candidate.stageForRoom")
+              : t("web.detail.actions.playInRoom", { code: watchTogether.liveRoom.code })}
           </DetailOverflowMenuItem>
         ),
       ]
@@ -1249,7 +1261,7 @@ export default function ActionBar({
             variant="glass"
             onClick={onToggleWatched}
             disabled={isUpdatingWatched}
-            className={`${responsivePrimaryActionClass} h-11 min-w-[161px] rounded-full px-5 text-[0.875rem] font-semibold enabled:cursor-pointer`}
+            className={`${responsivePrimaryActionClass} detail-watched-action h-11 min-w-[161px] rounded-full px-5 text-[0.875rem] font-semibold enabled:cursor-pointer`}
           >
             <Check className="size-[18px]" />
             {compactMobile ? (

@@ -108,14 +108,9 @@ func (p playableTargetPlan) progressRows() float64 {
 
 // explainPlayableTargetPlan runs EXPLAIN ANALYZE on the generic plan the
 // resolver keeps for its statement.
-func explainPlayableTargetPlan(t *testing.T, pool *pgxpool.Pool, query string, args []any) []byte {
+func explainPlayableTargetPlan(t *testing.T, conn *pgx.Conn, query string, args []any) []byte {
 	t.Helper()
 	ctx := t.Context()
-	conn, err := pool.Acquire(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Release()
 	if _, err := conn.Exec(ctx, "SET plan_cache_mode = force_generic_plan; PREPARE playable_target_plan AS "+query); err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +137,12 @@ func explainPlayableTargetPlan(t *testing.T, pool *pgxpool.Pool, query string, a
 // its single plan.
 func explainOnePlayableTargetPlan(t *testing.T, pool *pgxpool.Pool, capture *playableTargetSQLCapture, label string) (playableTargetPlan, []byte) {
 	t.Helper()
-	raw := explainPlayableTargetPlan(t, pool, capture.query, capture.args)
+	conn, err := pool.Acquire(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	raw := explainPlayableTargetPlan(t, conn.Conn(), capture.query, capture.args)
 	var documents []struct {
 		Plan playableTargetPlan `json:"Plan"`
 	}
@@ -314,18 +314,7 @@ func TestPlayableTargetResolverStaleCompletedProgressPlan(t *testing.T) {
 // instead of an unbounded hash.
 func TestPlayableTargetResolverAnchoredCompletedRangePlan(t *testing.T) {
 	pool, capture := openPlayableTargetPlanDB(t)
-	// Match the production schema where the read depends on it: content IDs
-	// compare bytewise, and the completed-history cursor index, whose leading
-	// updated_at cannot bound a media_item_id range, is available.
-	if _, err := pool.Exec(t.Context(), `
-		ALTER TABLE episodes ALTER COLUMN content_id TYPE text COLLATE "C", ALTER COLUMN series_id TYPE text COLLATE "C";
-		ALTER TABLE media_files ALTER COLUMN content_id TYPE text COLLATE "C", ALTER COLUMN episode_id TYPE text COLLATE "C";
-		ALTER TABLE user_watch_progress ALTER COLUMN media_item_id TYPE text COLLATE "C";
-		ALTER TABLE user_history_hidden_items ALTER COLUMN media_item_id TYPE text COLLATE "C";
-		CREATE INDEX user_watch_progress_completed_cursor ON user_watch_progress (user_id, profile_id, updated_at DESC, media_item_id DESC) WHERE completed;
-	`); err != nil {
-		t.Fatal(err)
-	}
+	matchProductionProgressSchema(t, pool)
 	const seriesCount, seriesLength, watched, otherHistory = 20, 200, 190, 20000
 	for _, seed := range []struct {
 		sql  string
@@ -400,6 +389,80 @@ func TestPlayableTargetResolverAnchoredCompletedRangePlan(t *testing.T) {
 	if _, lookups := plan.work(); lookups < seriesCount*watched {
 		t.Fatalf("an oversized set made %.0f key lookups; want one per walked episode (%d) instead of hashing it\n%s",
 			lookups, seriesCount*watched, raw)
+	}
+}
+
+// A local series' episode IDs lack a series prefix, so walking it to its
+// first unwatched episode looks up each episode's completion by key. Pin that
+// lookup to the primary key. Served from the completed-history cursor index,
+// whose leading updated_at cannot seek the episode, each walked episode reads
+// through the profile's completed history. With these statistics the generic
+// plan chooses that index whenever the lookup's filter implies the index's
+// completed predicate.
+func TestPlayableTargetResolverLocalSeriesCompletionLookupPlan(t *testing.T) {
+	pool, capture := openPlayableTargetPlanDB(t)
+	matchProductionProgressSchema(t, pool)
+	const walked, history, otherProfiles, otherHistory = 500, 2000, 80, 100
+	for _, seed := range []struct {
+		sql  string
+		args []any
+	}{
+		// Only the series' last episode has a file, so the card walks them all.
+		{`INSERT INTO episodes SELECT 'local-episode-' || e, 'local-series', 1, e FROM generate_series(1, $1) e`, []any{walked}},
+		{`INSERT INTO media_files VALUES (1, 'local-series', 'local-episode-' || $1::integer, 1, '1080p', NULL)`, []any{walked}},
+		{`INSERT INTO user_watch_progress SELECT 1, 'profile', 'episode-tvdb-' || n || '-1-1', 0, TRUE, now() - n * interval '1 minute' FROM generate_series(1, $1) n`, []any{history}},
+		// Other profiles shrink the generic plan's estimate of one profile's
+		// rows; without them the primary key wins even with a completed filter.
+		{`INSERT INTO user_watch_progress SELECT u, 'profile-' || u, 'episode-tvdb-' || n || '-1-1', 0, TRUE, now() FROM generate_series(2, $1 + 1) u, generate_series(1, $2) n`, []any{otherProfiles, otherHistory}},
+	} {
+		if _, err := pool.Exec(t.Context(), seed.sql, seed.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// VACUUM sets the visibility map, as autovacuum does in production, so an
+	// index-only scan of the cursor index is costed as cheap as it really is.
+	for _, statement := range []string{`VACUUM ANALYZE user_watch_progress`, `ANALYZE episodes; ANALYZE media_files`} {
+		if _, err := pool.Exec(t.Context(), statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	store, err := pgstore.NewPostgresProvider(pool).ForUser(t.Context(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	card := PlayableTargetInput{ContentID: "local-series", Type: "series"}
+	targets, err := NewPlayableTargetResolver(pool).Resolve(t.Context(), PlayableTargetQuery{
+		UserID: 1, ProfileID: "profile", ProgressStore: store, Items: []PlayableTargetInput{card},
+		Access: AccessFilter{AllowedLibraryIDs: []int{1}},
+	})
+	if want := fmt.Sprintf("local-episode-%d", walked); err != nil || targets[card.Key()] != want {
+		t.Fatalf("local series target = %q, err %v; want %q", targets[card.Key()], err, want)
+	}
+	plan, raw := explainOnePlayableTargetPlan(t, pool, capture, "local series")
+	if plan.usesIndex("user_watch_progress_completed_cursor") {
+		t.Fatalf("a walked episode's completion lookup read the completed-cursor index, which scans the profile's completed history per episode\n%s", raw)
+	}
+	if _, lookups := plan.work(); lookups < walked {
+		t.Fatalf("walking %d episodes made %.0f primary-key lookups; want one per walked episode\n%s", walked, lookups, raw)
+	}
+}
+
+// matchProductionProgressSchema gives the plan fixture the production schema
+// where these plans depend on it: content IDs compare bytewise, completed is
+// NOT NULL, progress has the extended user and profile statistics, and the
+// completed-history cursor index, whose leading updated_at can neither bound
+// a media_item_id range nor seek one ID, is available.
+func matchProductionProgressSchema(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	if _, err := pool.Exec(t.Context(), `
+		ALTER TABLE episodes ALTER COLUMN content_id TYPE text COLLATE "C", ALTER COLUMN series_id TYPE text COLLATE "C";
+		ALTER TABLE media_files ALTER COLUMN content_id TYPE text COLLATE "C", ALTER COLUMN episode_id TYPE text COLLATE "C";
+		ALTER TABLE user_watch_progress ALTER COLUMN media_item_id TYPE text COLLATE "C", ALTER COLUMN completed SET NOT NULL;
+		ALTER TABLE user_history_hidden_items ALTER COLUMN media_item_id TYPE text COLLATE "C";
+		CREATE INDEX user_watch_progress_completed_cursor ON user_watch_progress (user_id, profile_id, updated_at DESC, media_item_id DESC) WHERE completed;
+		CREATE STATISTICS (dependencies, ndistinct) ON user_id, profile_id FROM user_watch_progress;
+	`); err != nil {
+		t.Fatal(err)
 	}
 }
 

@@ -9,8 +9,9 @@ import (
 
 // SessionBinder is the optional capability of a provider that keeps every
 // account's profiles in one PostgreSQL pool: it returns a store whose profile
-// reads, profile update, preference-settings transaction and profile delete
-// run on conn, and true, only when the provider stores accounts in pool.
+// reads, profile update, preference-settings transaction, profile delete,
+// watchlist entry read and promotion insert run on conn, and true, only
+// when the provider stores accounts in pool.
 // Otherwise it returns nil and false and the caller keeps the store it has.
 // The bound store is valid only while the caller holds conn, and no other
 // path may see it.

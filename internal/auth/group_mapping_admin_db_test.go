@@ -276,7 +276,7 @@ func TestGroupMappingRecheckRequestCommitsWithTheChangeDB(t *testing.T) {
 // fresh, so the sweep wouldn't age it out, and an account that can also sign
 // in with a password, whose provider answered UNSUPPORTED, isn't re-checked.
 // Here another transaction's key-share lock on the account row holds the
-// placement off until the call times out.
+// placement off. Interrupt the call once PostgreSQL sees it waiting.
 func TestGroupMappingChangeInterruptedBeforePlacementDB(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -316,9 +316,25 @@ func TestGroupMappingChangeInterruptedBeforePlacementDB(t *testing.T) {
 			if _, err := blocker.Exec(ctx, `SELECT 1 FROM users WHERE id = ANY($1) FOR KEY SHARE`, []int{env.ada, env.cid}); err != nil {
 				t.Fatal(err)
 			}
-			callCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-			userID, want, changeErr := tc.change(callCtx, env, m.Revision)
+			callCtx, cancel := context.WithCancel(ctx)
+			defer cancel()
+			var userID int
+			var want int64
+			var changeErr error
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				userID, want, changeErr = tc.change(callCtx, env, m.Revision)
+			}()
+			// On failure, let the deferred rollback release the row before joining.
+			t.Cleanup(func() { <-done })
+			env.waitBlockedBy(t, blocker, "%", "the placement never blocked on the account row")
 			cancel()
+			select {
+			case <-done:
+			case <-time.After(10 * time.Second):
+				t.Fatal("the blocked placement did not stop on cancellation")
+			}
 			if err := blocker.Rollback(ctx); err != nil {
 				t.Fatal(err)
 			}

@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef } from "react";
+import { useState, useMemo, useEffect, useLayoutEffect, useRef } from "react";
 import { Link, useLocation } from "react-router";
 import { Popover as PopoverPrimitive } from "radix-ui";
 import {
@@ -10,6 +10,8 @@ import {
   Pause,
   ScanLine,
 } from "lucide-react";
+import { SubtitleJobRow } from "@/components/admin/SubtitleJobRow";
+import { useAdminSubtitleJobs } from "@/hooks/queries/admin/subtitleJobs";
 import { useAdminSessions } from "@/hooks/queries/admin/stats";
 import { useTasksIncludingHidden } from "@/hooks/queries/admin/tasks";
 import { useActiveScans } from "@/hooks/queries/admin/scans";
@@ -58,10 +60,21 @@ const MAX_ACTIVITY_PREPARATION_ROWS = 3;
 const DETAIL_SEPARATOR = " · ";
 export const PREPARATIONS_HREF = "/admin/downloads?tab=preparation";
 
-interface ServerActivityProps {
+export interface ServerActivityProps {
   /** Hide the trigger button entirely when there is no activity */
   hideWhenEmpty?: boolean;
   className?: string;
+  /**
+   * Show only the count, as a small button on a corner of something else; the
+   * collapsed app sidebar puts it on the Admin shield.
+   */
+  compact?: boolean;
+  /** Where the panel opens from the trigger. Defaults to below, end-aligned. */
+  side?: "top" | "right" | "bottom" | "left";
+  align?: "start" | "center" | "end";
+  sideOffset?: number;
+  /** Told when the panel opens or closes, e.g. to keep a sidebar expanded. */
+  onOpenChange?: (open: boolean) => void;
 }
 
 // ── Data hook ────────────────────────────────────────────────
@@ -69,6 +82,7 @@ interface ServerActivityProps {
 // (AdminLayoutEventChannels / AdminEventChannels), not here.
 function useServerActivityData() {
   const t = useT();
+  const subtitleJobs = useAdminSubtitleJobs();
   const { data: sessions = [] } = useAdminSessions();
   const { data: tasks = [] } = useTasksIncludingHidden();
   const { data: scans } = useActiveScans();
@@ -103,7 +117,11 @@ function useServerActivityData() {
   const activePreparations = activePreparationCount(preparationCounts);
 
   const totalActive =
-    sessions.length + runningTasks.length + activeScans.length + activePreparations;
+    sessions.length +
+    runningTasks.length +
+    activeScans.length +
+    activePreparations +
+    subtitleJobs.total;
 
   const libraryName = (id: number) =>
     libraries.find((l) => l.id === id)?.name ??
@@ -121,6 +139,7 @@ function useServerActivityData() {
     preparationCounts,
     runningPreparations,
     activePreparations,
+    subtitleJobs,
   };
 }
 
@@ -154,33 +173,53 @@ function useDelayedConnectionProblem(connectionState: RealtimeConnectionState) {
   return isNonLive && connectionProblemState;
 }
 
-export default function ServerActivity({ hideWhenEmpty = false, className }: ServerActivityProps) {
+export default function ServerActivity({
+  hideWhenEmpty = false,
+  onOpenChange,
+  ...placement
+}: ServerActivityProps) {
   // Mounted on non-admin pages for admins with `hideWhenEmpty`; check activity
   // before requesting the admin locale chunk so an idle Home screen never
   // downloads admin translations.
   const [open, setOpen] = useState(false);
+  const { pathname } = useLocation();
+  // Browser Back and Forward change the page without closing the panel.
+  const [lastPathname, setLastPathname] = useState(pathname);
+  if (lastPathname !== pathname) {
+    setLastPathname(pathname);
+    setOpen(false);
+  }
   const data = useServerActivityData();
   const needsDisplay = !hideWhenEmpty || data.totalActive > 0 || open;
   const adminReady = useAdminMessages({ optional: true, enabled: needsDisplay });
-  if (!needsDisplay || !adminReady) return null;
-  return (
-    <ServerActivityContent className={className} data={data} open={open} onOpenChange={setOpen} />
-  );
+  const visible = needsDisplay && adminReady;
+  const panelShown = visible && open;
+  // Follows what is on screen rather than the clicks, so navigating away or
+  // unmounting while open is reported as a close too.
+  useLayoutEffect(() => {
+    if (!panelShown || !onOpenChange) return;
+    onOpenChange(true);
+    return () => onOpenChange(false);
+  }, [panelShown, onOpenChange]);
+  if (!visible) return null;
+  return <ServerActivityContent {...placement} data={data} open={open} onOpenChange={setOpen} />;
 }
 
 function ServerActivityContent({
   className,
+  compact = false,
+  side = "bottom",
+  align = "end",
+  sideOffset = 8,
   data,
   open,
   onOpenChange: setOpen,
-}: {
-  className?: string;
+}: Omit<ServerActivityProps, "hideWhenEmpty" | "onOpenChange"> & {
   data: ReturnType<typeof useServerActivityData>;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   const t = useT();
-  const location = useLocation();
 
   const {
     sessions,
@@ -194,6 +233,7 @@ function ServerActivityContent({
     preparationCounts,
     runningPreparations,
     activePreparations,
+    subtitleJobs,
   } = data;
   const showConnectionProblem = useDelayedConnectionProblem(connectionState);
   const visibleActiveScans = activeScans.slice(0, MAX_ACTIVITY_SCAN_ROWS);
@@ -202,7 +242,7 @@ function ServerActivityContent({
   const totalActiveLabel = formatBadgeCount(totalActive, activeScansMayBeTruncated);
 
   return (
-    <PopoverPrimitive.Root key={location.pathname} open={open} onOpenChange={setOpen}>
+    <PopoverPrimitive.Root open={open} onOpenChange={setOpen}>
       <PopoverPrimitive.Trigger asChild>
         <button
           type="button"
@@ -220,23 +260,37 @@ function ServerActivityContent({
               : t("web.admin.common.serverActivity.trigger.idle")
           }
           className={cn(
-            "hover:bg-accent/60 relative flex h-9 w-9 items-center justify-center rounded-xl transition-colors",
+            compact
+              ? // The ::before widens the 18px count to a 24px target.
+                "bg-foreground text-background ring-sidebar focus-visible:outline-ring relative flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-1 text-[0.625rem] font-bold ring-2 before:absolute before:-inset-[3px] focus-visible:outline-2 focus-visible:outline-offset-2"
+              : "hover:bg-accent/60 relative flex h-9 w-9 items-center justify-center rounded-xl transition-colors",
             className,
           )}
         >
-          <Activity
-            className={`h-[18px] w-[18px] ${
-              totalActive > 0 ? "text-primary" : "text-muted-foreground"
-            }`}
-          />
-          {totalActive > 0 && (
-            <span className="bg-foreground text-background ring-background absolute -end-0.5 -top-0.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-1 text-[0.625rem] font-bold ring-2">
-              {totalActiveLabel}
-            </span>
+          {compact ? (
+            totalActiveLabel
+          ) : (
+            <>
+              <Activity
+                className={`h-[18px] w-[18px] ${
+                  totalActive > 0 ? "text-primary" : "text-muted-foreground"
+                }`}
+              />
+              {totalActive > 0 && (
+                <span className="bg-foreground text-background ring-background absolute -end-0.5 -top-0.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-1 text-[0.625rem] font-bold ring-2">
+                  {totalActiveLabel}
+                </span>
+              )}
+            </>
           )}
           {showConnectionProblem && (
             <span
-              className="ring-background absolute -end-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full bg-red-500 ring-2"
+              className={cn(
+                "absolute rounded-full bg-red-500",
+                compact
+                  ? "ring-sidebar -start-1 -bottom-1 h-2 w-2 ring-1"
+                  : "ring-background -end-0.5 -bottom-0.5 h-2.5 w-2.5 ring-2",
+              )}
               aria-hidden="true"
             />
           )}
@@ -245,10 +299,11 @@ function ServerActivityContent({
 
       <PopoverPrimitive.Portal>
         <PopoverPrimitive.Content
-          side="bottom"
-          align="end"
-          sideOffset={8}
-          className="data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 z-50 w-[320px] origin-[var(--radix-popover-content-transform-origin)] rounded-2xl border border-[color-mix(in_srgb,var(--border)_72%,transparent)] bg-[color-mix(in_srgb,var(--surface)_95%,transparent)] p-0 shadow-[0_24px_50px_-12px_rgb(0_0_0/0.5)] backdrop-blur-2xl"
+          side={side}
+          align={align}
+          sideOffset={sideOffset}
+          collisionPadding={12}
+          className="data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 z-50 flex max-h-(--radix-popover-content-available-height) w-[320px] max-w-[calc(100vw-1.5rem)] origin-[var(--radix-popover-content-transform-origin)] flex-col rounded-2xl border border-[color-mix(in_srgb,var(--border)_72%,transparent)] bg-[color-mix(in_srgb,var(--surface)_95%,transparent)] p-0 shadow-[0_24px_50px_-12px_rgb(0_0_0/0.5)] backdrop-blur-2xl"
         >
           {/* Header */}
           <div className="flex items-center justify-between border-b border-[color-mix(in_srgb,var(--border)_50%,transparent)] px-4 py-3">
@@ -264,7 +319,7 @@ function ServerActivityContent({
             )}
           </div>
 
-          <div className="max-h-[400px] overflow-y-auto">
+          <div className="max-h-[400px] min-h-0 overflow-y-auto">
             {/* Recent preparation failures are not activity, but hiding them
                 behind the empty state would leave them nowhere to be seen. */}
             {totalActive === 0 && scansLoaded && !preparationCounts?.failed_recent ? (
@@ -273,6 +328,18 @@ function ServerActivityContent({
               </div>
             ) : (
               <>
+                {subtitleJobs.total > 0 && (
+                  <ActivitySection
+                    title={t("web.admin.subtitleJobs.title")}
+                    count={subtitleJobs.total}
+                    href="/admin/insights?view=subtitle-jobs"
+                    onNavigate={() => setOpen(false)}
+                  >
+                    {subtitleJobs.jobs.slice(0, 3).map((job) => (
+                      <SubtitleJobRow key={job.id} job={job} compact />
+                    ))}
+                  </ActivitySection>
+                )}
                 {/* Streams */}
                 <ActivitySection
                   title={t("web.admin.common.serverActivity.streams")}

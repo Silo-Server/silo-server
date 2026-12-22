@@ -599,10 +599,11 @@ export function usePlaybackSession(
   versionPicked = false,
   /** Current network tier (`unmetered`, `metered`, `low_data`) for mid-session cap replans. */
   networkTier?: PlaybackNetworkTier,
+  partyPreparation?: { room_id: string; transition_id: string },
 ): UsePlaybackSessionResult {
   const config = usePlayerConfig();
   const probe = useCodecDetection();
-  const browserEngine = useBrowserEngineCapabilities();
+  const browserEngine = useBrowserEngineCapabilities(probe.graphicsHDR);
   const capabilitiesSettled = probe.settled && browserEngine.settled;
   const clientCapabilities = useMemo(
     () => buildClientCapabilitiesV3(probe, browserEngine.capabilities),
@@ -620,8 +621,9 @@ export function usePlaybackSession(
       containers: probe.containers,
       videoCodecs: probe.codecsVideo,
       audioCodecs: probe.codecsAudio,
+      h264High10: probe.h264High10,
     }),
-    [probe.codecsAudio, probe.codecsVideo, probe.containers],
+    [probe.codecsAudio, probe.codecsVideo, probe.containers, probe.h264High10],
   );
   const capabilityRequestKey = useMemo(
     () => JSON.stringify([clientCapabilities, clientPlaybackContext]),
@@ -1173,6 +1175,8 @@ export function usePlaybackSession(
         clientPlaybackContext,
       });
 
+      if (partyPreparation) body.watch_party_preparation = partyPreparation;
+
       // The server resolves this start's tracks from the saved series
       // choices, so a pick or an Auto made just before Play has to land first.
       await settleTrackPreferenceWrites();
@@ -1180,6 +1184,7 @@ export function usePlaybackSession(
     },
     [
       allowAlternateVersions,
+      partyPreparation,
       clientCapabilities,
       clientPlaybackContext,
       config,

@@ -64,14 +64,29 @@ than the card on its own is cut short.
 The top-right corner belongs to the watch-status indicator, and no badge is drawn there. The
 schema still accepts `top-right` because documents stored before settings revision 25 use it: a
 client draws such a badge on the `right-edge` rail and writes `right-edge` when it saves. The top
-badge row stops short of the corner so a long badge never runs under the indicator.
+row shares the top edge between top-left badges and the indicator's actual rendered width (including
+wide or localized counts), leaving a small clear gap between them instead of reserving a fixed width.
+When a watch-status indicator is present, a top-left badge tries its normal preset width, then
+tighter padding and icon gap, then horizontal condensing down to 0.8×; if it still does not fit, a
+combined format badge (`resolution_hdr`, `resolution_hdr_audio`) splits into stacked pills and a
+rating badge stacks its source above its complete score (scaling down to 0.5× rather than cutting the
+score). In the `band` preset, the top strip drops trailing marks against the remaining width and its
+scrim fades beneath both the strip and the indicator.
 
-The indicator shows a check on a watched title and the number of episodes left on a started series
-or season, and nothing on anything else. It is not a setting: every poster card draws it, whether
-or not badges are on, and wide cards never do. "Started" means the profile has watched at least one
-episode and has not finished; the counts come from `user_state.watched_count` and
-`user_state.unplayed_count`, which the v2 catalog sends only for a series or season the profile has
-not finished. An untouched show shows nothing, so a library of new shows is not covered in numbers.
+The indicator shows a black check on an emerald disc (mark at 70% of the disc) on a watched title,
+or the number of episodes left on a started series or season, and nothing on anything else. Every
+poster card draws it, whether or not badges are on; wide cards draw only the watched check (never
+episode counts). Sizes are bounded from the final artwork frame and scale with text size up to 1.35×:
+on web and handheld clients, poster checks clamp to 16–20 (`11%` of width), wide checks to 18–24
+(`12.5%` of height), count pills to 20–24 tall (`14%` of width) with 11–13 text (`8.5%` of width),
+and corner insets to 5–9 (`4.5%` of the shorter side). On 1080p TV clients, checks clamp to 24–30,
+count pills to 34–40 tall with 23–26 text, and insets to 8–12. "Started" means the profile has
+watched at least one episode and has not finished; the counts come from `user_state.watched_count`
+and `user_state.unplayed_count`, which the v2 catalog sends only for a series or season the profile
+has not finished. By default an untouched show shows nothing, so a library of new shows is not
+covered in numbers. A profile that turns on `ui.card_unstarted_episode_counts` (settings revision 34;
+only the web reads it so far) also sees the episode count on a series or season it has not started
+(`watched_count` 0). Only those posters read the setting, so it costs the other cards nothing.
 
 ## Uploaded images
 
@@ -125,3 +140,35 @@ document that contains it, so a client offers that badge only when the server ad
 Settings revision 29 added the `availability` badge. A server below revision 29 rejects a document
 that contains it, so a client offers that badge only when the server advertises revision 29 or
 later.
+
+Settings revision 38 added `ui.custom_card_overlays` (`contracts/settings/v1/schemas/custom-card-overlays.json`,
+marked `server_local: true`), a separate sparse profile override map for server-defined custom overlays
+(`custom:<slug>`). Keeping custom overrides out of `ui.card_overlays` guarantees that older clients cannot
+strip or overwrite custom overlay preferences when they save built-in badge settings.
+
+## Custom overlays
+
+Administrators and external integrations (such as Kometa) can define up to 32 server-wide custom card
+overlays via `/api/v2/admin/overlays`. The Admin Appearance page lists defined overlays so administrators can
+toggle defaults, adjust positions, or remove overlays; defining overlays and syncing item lists happens through
+the v2 API. Each custom overlay separates **membership** (`source`) from **presentation** (`label_mode`):
+
+- `source`:
+  - `items`: explicit title list synced via `PUT`/`PATCH /api/v2/admin/overlays/{slug}/items` (up to 20,000 items),
+    accepting `content_id`, `imdb_id`, `tvdb_id`, or `{tmdb_id, type}` (reporting missing and ambiguous matches).
+    Writes are diff-only so unchanged syncs produce zero tuple churn.
+  - `collection`: live read against a visible stored manual or list-synced library collection (`library_collection_items`)
+    with no duplicate membership rows. Smart collections are rejected: they are evaluated per viewer, so their
+    stored members are not a list every viewer shares.
+  - There is no server-evaluated rule source. An integration that badges titles by a filter or a Top-N list
+    computes the membership itself and syncs it as `items`, with per-title `rank` or `value`.
+- `label_mode`: `static` (the overlay's `label`, or a per-title `value` an `items` sync supplies) or `rank`.
+  Badges that show a title's own metadata, such as its studio, rating or resolution, are built-in badges rather
+  than custom overlays, so every client draws them from the same registry.
+- **Viewer access isolation**: card reads resolve custom badges in one batched composite-index query per response,
+  only for titles the card list already returned to the viewer. `items` badges carry what the integration assigned.
+  `collection` overlays follow catalog visibility and placement library access rules, checked live in the query.
+  `GET /api/v2/settings/overlay-config` omits broken collection overlays and deleted image references so clients
+  fall back to text badges without requesting missing image URLs.
+- **Zero idle overhead**: servers with no `items`/`collection` overlays skip the badge query completely, and no
+  background job runs for custom overlays.
