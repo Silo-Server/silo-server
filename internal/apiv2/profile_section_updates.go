@@ -41,6 +41,17 @@ type PendingSectionUpdate struct {
 	Title       string `json:"title" doc:"The title this profile would see, or sees now for a removed section" example:"Continue Watching"`
 	Hidden      bool   `json:"hidden" doc:"Hidden by the profile, so the change does not show on the page" example:"false"`
 	Locked      bool   `json:"locked" doc:"Locked by the profile's changes" example:"false"`
+	// The fields below describe a changed section and are absent on the others.
+	Changes       []string              `json:"changes,omitempty" doc:"On a changed section, what changes for this profile: title, item_limit, options (its config), hero or position. The set is extensible: a client skips a value it does not know, and names just the section when it is left with none" example:"[\"item_limit\"]"`
+	ItemLimit     int                   `json:"item_limit,omitempty" doc:"The new item limit; present only when changes has item_limit" example:"40"`
+	Featured      *bool                 `json:"featured,omitempty" doc:"Whether the section becomes the page's hero (true) or stops being it (false); present only when changes has hero" example:"true"`
+	PreviousTitle *PendingPreviousTitle `json:"previous_title,omitempty" doc:"The title this profile sees now; present only when changes has title"`
+	SectionTitleKey
+}
+
+// PendingPreviousTitle is a changed section's title before the change.
+type PendingPreviousTitle struct {
+	Title string `json:"title" example:"Top Rated"`
 	SectionTitleKey
 }
 
@@ -124,7 +135,7 @@ func profileSectionUpdatesOf(updates handlers.SectionUpdates) ProfileSectionUpda
 		}
 		pages = append(pages, PendingSectionPage{
 			Scope: page.Scope, LibraryID: libraryID, Name: page.Name,
-			New: pendingSectionUpdatesOf(page.New), Changed: pendingSectionUpdatesOf(page.Changed), Removed: pendingSectionUpdatesOf(page.Removed),
+			New: pendingSectionUpdatesOf(page.New), Changed: changedSectionUpdatesOf(page.Changed), Removed: pendingSectionUpdatesOf(page.Removed),
 		})
 	}
 	return ProfileSectionUpdates{FrozenAt: new(NewInstant(updates.FrozenAt)), Pending: &PendingSectionUpdates{Pages: pages}}
@@ -133,10 +144,34 @@ func profileSectionUpdatesOf(updates handlers.SectionUpdates) ProfileSectionUpda
 func pendingSectionUpdatesOf(rows []sections.ResolvedSection) []PendingSectionUpdate {
 	out := make([]PendingSectionUpdate, 0, len(rows))
 	for _, s := range rows {
-		out = append(out, PendingSectionUpdate{
-			ID: s.ID, SectionType: string(s.SectionType), Title: s.Title, Hidden: s.Hidden, Locked: s.Locked,
-			SectionTitleKey: sectionTitleKeyOf(s.TitleKey, s.TitleArgs),
-		})
+		out = append(out, pendingSectionUpdateOf(s))
+	}
+	return out
+}
+
+func pendingSectionUpdateOf(s sections.ResolvedSection) PendingSectionUpdate {
+	return PendingSectionUpdate{
+		ID: s.ID, SectionType: string(s.SectionType), Title: s.Title, Hidden: s.Hidden, Locked: s.Locked,
+		SectionTitleKey: sectionTitleKeyOf(s.TitleKey, s.TitleArgs),
+	}
+}
+
+func changedSectionUpdatesOf(rows []sections.ChangedRow) []PendingSectionUpdate {
+	out := make([]PendingSectionUpdate, 0, len(rows))
+	for _, row := range rows {
+		update := pendingSectionUpdateOf(row.ResolvedSection)
+		for _, change := range row.Changes {
+			update.Changes = append(update.Changes, string(change))
+			switch change {
+			case sections.RowChangeTitle:
+				update.PreviousTitle = &PendingPreviousTitle{Title: row.Before.Title, SectionTitleKey: sectionTitleKeyOf(row.Before.TitleKey, row.Before.TitleArgs)}
+			case sections.RowChangeItemLimit:
+				update.ItemLimit = row.ItemLimit
+			case sections.RowChangeHero:
+				update.Featured = new(row.Featured)
+			}
+		}
+		out = append(out, update)
 	}
 	return out
 }

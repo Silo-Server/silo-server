@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -357,15 +358,21 @@ func TestSectionUpdatesOffKeepsThePagesDB(t *testing.T) {
 		}
 		pending := map[string]string{}
 		for _, page := range first.Pending {
-			for kind, rows := range map[string][]sections.ResolvedSection{"new": page.New, "changed": page.Changed, "removed": page.Removed} {
-				for _, row := range rows {
-					if name := f.rows[row.ID]; name != "" {
-						pending[name] = page.Scope + " " + kind
-					}
+			note := func(id, what string) {
+				if name := f.rows[id]; name != "" {
+					pending[name] = page.Scope + " " + what
 				}
 			}
+			for kind, rows := range map[string][]sections.ResolvedSection{"new": page.New, "removed": page.Removed} {
+				for _, row := range rows {
+					note(row.ID, kind)
+				}
+			}
+			for _, row := range page.Changed {
+				note(row.ID, fmt.Sprint(row.Changes))
+			}
 		}
-		if want := "map[added:home new in a:library changed in a too:library new in b:library new one:home removed two:home changed]"; fmt.Sprint(pending) != want {
+		if want := "map[added:home new in a:library [title] in a too:library new in b:library new one:home removed two:home [title]]"; fmt.Sprint(pending) != want {
 			t.Errorf("pending = %v\nwant      %v", pending, want)
 		}
 
@@ -421,6 +428,75 @@ func TestFrozenRowsFollowRevokedAccessDB(t *testing.T) {
 		}
 		if strings.Contains(string(seen), "Secret") {
 			t.Errorf("a revoked library's names are still served: %s", seen)
+		}
+	})
+}
+
+// Turning updates back on says what it changes on each row for this profile: an
+// edit a lock masks is left out, though a move still reaches the locked row, and
+// a row the profile may no longer see is not named by either of its titles.
+func TestPendingChangesAreTheProfilesOwnDB(t *testing.T) {
+	eachSectionStore(t, func(t *testing.T, f *sectionUpdatesFixture) {
+		limit, options, masked := f.admin(t, "limit", 1, 0), f.admin(t, "options", 2, 0), f.admin(t, "masked", 3, 0)
+		lost, hero, moved := f.admin(t, "Secret", 4, 0), f.admin(t, "hero", 5, 0), f.admin(t, "locked and moved", 6, 0)
+		f.save(t, 0, []string{masked.ID, moved.ID},
+			SectionOverrideWrite{SectionID: masked.ID, Title: "Mine"}, SectionOverrideWrite{SectionID: moved.ID, Title: "Mine too"})
+		f.toggle(t, false)
+
+		f.edit(t, limit, func(r *sections.PageSection) { r.ItemLimit = 40 })
+		f.edit(t, options, func(r *sections.PageSection) { r.Config = json.RawMessage(`{"filter_type":"series"}`) })
+		f.edit(t, masked, func(r *sections.PageSection) {
+			r.Title, r.ItemLimit, r.Config = "Masked edit", 40, json.RawMessage(`{"filter_type":"series"}`)
+		})
+		f.edit(t, lost, func(r *sections.PageSection) {
+			r.Title, r.Config = "Secret edited", json.RawMessage(fmt.Sprintf(`{"filter_library_ids":[%d]}`, f.b))
+		})
+		f.edit(t, hero, func(r *sections.PageSection) { r.Title, r.ItemLimit, r.Featured = "hero renamed", 12, true })
+		f.edit(t, moved, func(r *sections.PageSection) { r.Title, r.Position = "Masked move", 0 })
+
+		changed := func() map[string]sections.ChangedRow {
+			out := map[string]sections.ChangedRow{}
+			for _, page := range f.updates(t).Pending {
+				for _, row := range page.Changed {
+					if name := f.rows[row.ID]; name != "" {
+						out[name] = row
+					}
+				}
+			}
+			return out
+		}
+		want := map[string]string{"limit": "[item_limit]", "options": "[options]", "Secret": "[title options]",
+			"hero": "[title item_limit hero]", "locked and moved": "[position]"}
+		check := func() {
+			t.Helper()
+			rows, got := changed(), map[string]string{}
+			for name, row := range rows {
+				got[name] = fmt.Sprint(row.Changes)
+			}
+			if !maps.Equal(got, want) {
+				t.Errorf("changes = %v\nwant      %v", got, want)
+			}
+			if row := rows["hero"]; row.Title != "hero renamed" || row.Before.Title != "hero" || row.ItemLimit != 12 || !row.Featured {
+				t.Errorf("the renamed hero = %+v", row)
+			}
+			if row := rows["locked and moved"]; row.Title != "Mine too" {
+				t.Errorf("the moved locked row = %+v, want the profile's name for it", row)
+			}
+		}
+		check()
+
+		// Limited to b on the live side only: the row goes, under the name shown now.
+		f.allowed = []int{f.a}
+		delete(want, "Secret")
+		check()
+		seen, err := json.Marshal(f.updates(t).Pending)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, hidden := range []string{"Secret edited", "Masked"} {
+			if strings.Contains(string(seen), hidden) {
+				t.Errorf("pending changes name %q: %s", hidden, seen)
+			}
 		}
 	})
 }

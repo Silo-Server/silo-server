@@ -189,27 +189,35 @@ func TestNormalizeOverridesClassifiesOlderEntriesOnce(t *testing.T) {
 	}
 }
 
-func TestCompareRowsMarksOnlyWhatChanged(t *testing.T) {
+func TestCompareRowsSaysWhatChanged(t *testing.T) {
 	row := func(id string) ResolvedSection {
 		return ResolvedSection{ID: id, Title: id, Config: json.RawMessage(`{"a":1,"b":2}`)}
 	}
 	edited := row("edited")
 	edited.Config = json.RawMessage(`{"a":1}`)
+	several := row("moved")
+	several.Title, several.ItemLimit, several.Featured = "Renamed", 40, true
 	respelled := row("same")
 	respelled.Config = json.RawMessage(`{"b":2, "a":1}`)
 	custom := ResolvedSection{ID: "own", IsCustom: true}
 	got := CompareRows(
 		[]ResolvedSection{row("moved"), row("same"), row("edited"), custom, row("removed"), row("last")},
-		[]ResolvedSection{row("new"), respelled, edited, row("last"), row("moved")})
+		[]ResolvedSection{row("new"), respelled, edited, row("last"), several})
 	ids := func(rows []ResolvedSection) (out []string) {
 		for _, r := range rows {
 			out = append(out, r.ID)
 		}
 		return out
 	}
-	want := [][]string{{"new"}, {"edited", "moved"}, {"removed"}}
-	if have := [][]string{ids(got.New), ids(got.Changed), ids(got.Removed)}; !reflect.DeepEqual(have, want) {
-		t.Errorf("new, changed, removed = %v, want %v", have, want)
+	if have, want := [][]string{ids(got.New), ids(got.Removed)}, [][]string{{"new"}, {"removed"}}; !reflect.DeepEqual(have, want) {
+		t.Errorf("new, removed = %v, want %v", have, want)
+	}
+	want := []ChangedRow{
+		{ResolvedSection: edited, Changes: []RowChange{RowChangeOptions}, Before: row("edited")},
+		{ResolvedSection: several, Changes: []RowChange{RowChangeTitle, RowChangeItemLimit, RowChangeHero, RowChangePosition}, Before: row("moved")},
+	}
+	if !reflect.DeepEqual(got.Changed, want) {
+		t.Errorf("changed = %+v\nwant      %+v", got.Changed, want)
 	}
 }
 

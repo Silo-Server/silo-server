@@ -2680,6 +2680,7 @@
 ./internal/api/handlers TestSectionLocksDB
 ./internal/api/handlers TestSectionUpdatesOffKeepsThePagesDB
 ./internal/api/handlers TestFrozenRowsFollowRevokedAccessDB
+./internal/api/handlers TestPendingChangesAreTheProfilesOwnDB
 ./internal/api/handlers TestServerVersionFollowsAccessDB
 ./internal/api/handlers TestManagedCollectionOutlivesItsFrozenRowDB
 ./internal/api/handlers TestWidenedRowFollowsItsServerLibraryDB

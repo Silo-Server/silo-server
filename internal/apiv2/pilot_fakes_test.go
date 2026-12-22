@@ -1044,7 +1044,13 @@ func (f *fakeProfileSections) GetSectionUpdates(_ context.Context, userID int, p
 				Removed: []sections.ResolvedSection{{ID: "s-old", SectionType: "random", Title: "My picks", Locked: true}},
 			}},
 			{Scope: "library", LibraryID: new(3), Name: "Movies", RowChanges: sections.RowChanges{
-				Changed: []sections.ResolvedSection{{ID: "s-new", SectionType: "recently_added", Title: "Just in", Hidden: true}},
+				Changed: []sections.ChangedRow{
+					{ResolvedSection: sections.ResolvedSection{ID: "s-new", SectionType: "recently_added", Title: "Just in", Hidden: true},
+						Changes: []sections.RowChange{sections.RowChangeOptions, sections.RowChangePosition}},
+					{ResolvedSection: sections.ResolvedSection{ID: "s-top", SectionType: "custom_filter", Title: "Best of all", ItemLimit: 40},
+						Changes: []sections.RowChange{sections.RowChangeTitle, sections.RowChangeItemLimit, sections.RowChangeHero},
+						Before:  sections.ResolvedSection{Title: "Recently Added Movies", TitleKey: "home.section.recentlyAddedIn", TitleArgs: map[string]string{"library": "Movies"}, Featured: true}},
+				},
 			}},
 		},
 	}, nil

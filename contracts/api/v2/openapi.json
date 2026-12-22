@@ -57308,6 +57308,40 @@
         ],
         "type": "object"
       },
+      "PendingPreviousTitle": {
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "examples": [
+              "Top Rated"
+            ],
+            "type": "string"
+          },
+          "title_args": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Values of the title_key message's placeholders by name, such as library for a generated library row; present only with title_key, and absent when the message has none",
+            "examples": [
+              {
+                "library": "Movies"
+              }
+            ],
+            "type": "object"
+          },
+          "title_key": {
+            "description": "Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or the profile typed the title, except that upgrading keyed existing titles identical to a built-in name, and a profile title equal to the administrator's keeps the key. A client acts on title_key whenever it is present",
+            "examples": [
+              "home.section.recentlyAddedIn"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "type": "object"
+      },
       "PendingSectionPage": {
         "additionalProperties": false,
         "properties": {
@@ -57367,6 +57401,25 @@
       "PendingSectionUpdate": {
         "additionalProperties": false,
         "properties": {
+          "changes": {
+            "description": "On a changed section, what changes for this profile: title, item_limit, options (its config), hero or position. The set is extensible: a client skips a value it does not know, and names just the section when it is left with none",
+            "examples": [
+              [
+                "item_limit"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "featured": {
+            "description": "Whether the section becomes the page's hero (true) or stops being it (false); present only when changes has hero",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          },
           "hidden": {
             "description": "Hidden by the profile, so the change does not show on the page",
             "examples": [
@@ -57380,12 +57433,24 @@
             ],
             "type": "string"
           },
+          "item_limit": {
+            "description": "The new item limit; present only when changes has item_limit",
+            "examples": [
+              40
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
           "locked": {
             "description": "Locked by the profile's changes",
             "examples": [
               false
             ],
             "type": "boolean"
+          },
+          "previous_title": {
+            "$ref": "#/components/schemas/PendingPreviousTitle",
+            "description": "The title this profile sees now; present only when changes has title"
           },
           "section_type": {
             "description": "The recipe; the set is extensible",

@@ -40176,6 +40176,24 @@ export interface components {
       /** @description Device keys waiting for approval, oldest first, each with status pending; a key past its 24 hours is left out */
       items: components["schemas"]["AppDeviceKey"][];
     };
+    PendingPreviousTitle: {
+      /** @example Top Rated */
+      title: string;
+      /**
+       * @description Values of the title_key message's placeholders by name, such as library for a generated library row; present only with title_key, and absent when the message has none
+       * @example {
+       *       "library": "Movies"
+       *     }
+       */
+      title_args?: {
+        [key: string]: string;
+      };
+      /**
+       * @description Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or the profile typed the title, except that upgrading keyed existing titles identical to a built-in name, and a profile title equal to the administrator's keeps the key. A client acts on title_key whenever it is present
+       * @example home.section.recentlyAddedIn
+       */
+      title_key?: string;
+    };
     PendingSectionPage: {
       /** @description Sections the administrator edited or moved, described as they would become */
       changed: components["schemas"]["PendingSectionUpdate"][];
@@ -40201,6 +40219,18 @@ export interface components {
     };
     PendingSectionUpdate: {
       /**
+       * @description On a changed section, what changes for this profile: title, item_limit, options (its config), hero or position. The set is extensible: a client skips a value it does not know, and names just the section when it is left with none
+       * @example [
+       *       "item_limit"
+       *     ]
+       */
+      changes?: string[];
+      /**
+       * @description Whether the section becomes the page's hero (true) or stops being it (false); present only when changes has hero
+       * @example true
+       */
+      featured?: boolean;
+      /**
        * @description Hidden by the profile, so the change does not show on the page
        * @example false
        */
@@ -40208,10 +40238,18 @@ export interface components {
       /** @example s-continue-watching */
       id: string;
       /**
+       * Format: int64
+       * @description The new item limit; present only when changes has item_limit
+       * @example 40
+       */
+      item_limit?: number;
+      /**
        * @description Locked by the profile's changes
        * @example false
        */
       locked: boolean;
+      /** @description The title this profile sees now; present only when changes has title */
+      previous_title?: components["schemas"]["PendingPreviousTitle"];
       /**
        * @description The recipe; the set is extensible
        * @example continue_watching

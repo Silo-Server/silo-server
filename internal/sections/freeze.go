@@ -215,9 +215,33 @@ func (p *ServerPages) Freeze(at time.Time) (string, error) {
 // RowChanges is what turning updates back on would change on one page.
 type RowChanges struct {
 	New     []ResolvedSection
-	Changed []ResolvedSection
+	Changed []ChangedRow
 	Removed []ResolvedSection
 }
+
+// ChangedRow is a row as it would become, with what makes it differ from the
+// row the profile sees now.
+type ChangedRow struct {
+	ResolvedSection
+	// Changes is never empty.
+	Changes []RowChange
+	// Before is the row the profile sees now.
+	Before ResolvedSection
+}
+
+// RowChange is one kind of difference between two versions of a row.
+type RowChange string
+
+// The kinds of row change, in the order ChangedRow lists them.
+const (
+	RowChangeTitle     RowChange = "title"
+	RowChangeItemLimit RowChange = "item_limit"
+	// RowChangeOptions covers the config, and anything else about a row
+	// without a kind of its own.
+	RowChangeOptions  RowChange = "options"
+	RowChangeHero     RowChange = "hero"
+	RowChangePosition RowChange = "position"
+)
 
 // Empty reports whether nothing would change.
 func (c RowChanges) Empty() bool { return len(c.New)+len(c.Changed)+len(c.Removed) == 0 }
@@ -252,20 +276,29 @@ func CompareRows(frozen, live []ResolvedSection) RowChanges {
 	unmoved := longestCommonOrder(shared(oldIDs, after), shared(newIDs, before))
 	for _, id := range newIDs {
 		old, ok := before[id]
-		switch {
-		case !ok:
+		if !ok {
 			changes.New = append(changes.New, after[id])
-		case !unmoved[id] || !sameRow(old, after[id]):
-			changes.Changed = append(changes.Changed, after[id])
+			continue
+		}
+		if kinds := rowChanges(old, after[id], !unmoved[id]); len(kinds) > 0 {
+			changes.Changed = append(changes.Changed, ChangedRow{ResolvedSection: after[id], Changes: kinds, Before: old})
 		}
 	}
 	return changes
 }
 
-func sameRow(a, b ResolvedSection) bool {
-	return a.Title == b.Title && a.TitleKey == b.TitleKey && maps.Equal(a.TitleArgs, b.TitleArgs) &&
-		a.SectionType == b.SectionType && a.ItemLimit == b.ItemLimit && a.WebOnly == b.WebOnly &&
-		a.Featured == b.Featured && sameConfig(a.Config, b.Config)
+func rowChanges(a, b ResolvedSection, moved bool) (kinds []RowChange) {
+	add := func(kind RowChange, changed bool) {
+		if changed {
+			kinds = append(kinds, kind)
+		}
+	}
+	add(RowChangeTitle, a.Title != b.Title || a.TitleKey != b.TitleKey || !maps.Equal(a.TitleArgs, b.TitleArgs))
+	add(RowChangeItemLimit, a.ItemLimit != b.ItemLimit)
+	add(RowChangeOptions, a.SectionType != b.SectionType || a.WebOnly != b.WebOnly || !sameConfig(a.Config, b.Config))
+	add(RowChangeHero, a.Featured != b.Featured)
+	add(RowChangePosition, moved)
+	return kinds
 }
 
 // longestCommonOrder returns the ids of the longest run of rows two orders of

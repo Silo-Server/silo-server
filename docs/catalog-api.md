@@ -198,7 +198,10 @@ Turning them on brings everything missed; locked rows and the profile's own rows
 
 While updates are off, `getProfileSectionUpdates` lists what would arrive in `pending`: the new,
 changed and removed rows of each page. It names nothing the profile may not see and leaves out edits
-a locked row ignores. Pages larger than 4 MiB in all cannot be kept, and turning updates off then
+a locked row ignores. Each changed row says in `changes` what differs for this profile: `title`,
+`item_limit`, `options` (its config), `hero` and `position`. `item_limit` and `featured` then carry
+the new values, and `previous_title` the title shown now with its key. Skip a value you do not know;
+without any, show just the row's name. Pages larger than 4 MiB in all cannot be kept, and turning updates off then
 answers `409 conflict`.
 
 Overrides saved by an earlier version are compared with the server's rows once, when the server first
