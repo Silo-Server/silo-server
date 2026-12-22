@@ -27,7 +27,7 @@ import {
 } from "@/hooks/queries/settingValues";
 import { useProfileDefaultWriter } from "@/hooks/queries/profileDefaults";
 import { useOptionalAuth } from "@/hooks/useAuth";
-import { useAppLanguage, useT } from "@/i18n";
+import { exactAmount, useAppLanguage, useT } from "@/i18n";
 import { collectionKind, profilePageName, type CollectionSummary } from "@/lib/homeRows/describe";
 import { pageLabel } from "@/lib/homeRows/pages";
 import type { HomeRow } from "@/lib/homeRows/types";
@@ -309,7 +309,7 @@ export default function HomeScreenSettings() {
   }
 
   const { homeLibraries } = adapter;
-  function saveHomeLibraries(excludedIds: number[], undo?: number[]) {
+  function saveHomeLibraries(excludedIds: number[], undo?: number[], onFailed?: () => void) {
     // The toast can outlast this profile; its Undo must not write to another.
     const savedAs = captureProfileRequestContext();
     const undoSave = (previous: number[]) => {
@@ -332,7 +332,7 @@ export default function HomeScreenSettings() {
             leftOut.length > 0
               ? t("web.home.preferences.librariesSaved", {
                   libraries: libraryNames(leftOut),
-                  count: leftOut.length,
+                  amount: exactAmount(leftOut.length),
                 })
               : t("web.home.preferences.librariesSavedAll"),
             undo && {
@@ -343,7 +343,10 @@ export default function HomeScreenSettings() {
             },
           );
         },
-        onError: () => toast.error(t("web.settings.homeScreen.saveFailed")),
+        onError: () => {
+          onFailed?.();
+          toast.error(t("web.settings.homeScreen.saveFailed"));
+        },
       },
     );
   }
@@ -413,7 +416,7 @@ export default function HomeScreenSettings() {
           excludedIds={homeLibraries.homeExcluded}
           rows={homePageRows}
           busy={saveHomePreference.isPending}
-          onSave={(ids) => saveHomeLibraries(ids, homeLibraries.homeExcluded)}
+          onSave={(ids, onFailed) => saveHomeLibraries(ids, homeLibraries.homeExcluded, onFailed)}
           onClose={() => setHomeLibrariesOpen(false)}
         />
       ) : null}

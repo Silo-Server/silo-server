@@ -109,16 +109,19 @@ export function peekItemsOf(section: ResolvedSection): PreviewItem[] {
 /**
  * Titles from Home's own cache of the row, shown while a profile peek loads.
  * The cached row has no config, so it is used only when its kind and size
- * still match and this tab hasn't changed the row since it was cached.
+ * still match and neither the row nor a Home setting has changed since.
  */
 export function profilePeekSeed(
-  cached: { data?: { section: ResolvedSection }; dataUpdatedAt: number } | undefined,
+  cached:
+    | { data?: { section: ResolvedSection }; dataUpdatedAt: number; isInvalidated: boolean }
+    | undefined,
   row: HomeRow,
   lastWriteAt: number | undefined,
 ): PreviewItem[] | undefined {
   const section = cached?.data?.section;
   if (!section || section.section_type !== row.sectionType || section.item_limit !== row.itemLimit)
     return undefined;
+  if (cached.isInvalidated) return undefined;
   if (lastWriteAt !== undefined && lastWriteAt >= cached.dataUpdatedAt) return undefined;
   return peekItemsOf(section);
 }

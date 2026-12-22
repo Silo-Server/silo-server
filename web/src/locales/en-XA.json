@@ -134277,44 +134277,54 @@
   ],
   "web.home.addRow.libraryChoice.homeNote": [
     {
-      "type": 6,
-      "value": "count",
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 5,
+      "value": "amount",
       "options": {
-        "one": {
+        "exactlyOne": {
           "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
             {
               "type": 1,
               "value": "libraries"
             },
             {
               "type": 0,
-              "value": " îš åļŕéåđý ļéƒţ öûţ öƒ Ĥöɱé îñ ýöûŕ Ĥöɱé Šçŕééñ šéţţîñĝš.~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+              "value": " îš åļŕéåđý ļéƒţ öûţ öƒ Ĥöɱé îñ ýöûŕ Ĥöɱé Šçŕééñ šéţţîñĝš."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": " åŕé åļŕéåđý ļéƒţ öûţ öƒ Ĥöɱé îñ ýöûŕ Ĥöɱé Šçŕééñ šéţţîñĝš."
             }
           ]
         },
         "other": {
           "value": [
             {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
               "type": 1,
               "value": "libraries"
             },
             {
               "type": 0,
-              "value": " åŕé åļŕéåđý ļéƒţ öûţ öƒ Ĥöɱé îñ ýöûŕ Ĥöɱé Šçŕééñ šéţţîñĝš.~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+              "value": " åŕé åļŕéåđý ļéƒţ öûţ öƒ Ĥöɱé îñ ýöûŕ Ĥöɱé Šçŕééñ šéţţîñĝš."
             }
           ]
         }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      }
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.home.addRow.libraryChoice.leaveOutLabel": [
@@ -134337,14 +134347,18 @@
   ],
   "web.home.addRow.libraryChoice.notForNow": [
     {
-      "type": 6,
-      "value": "count",
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 5,
+      "value": "amount",
       "options": {
-        "one": {
+        "exactlyOne": {
           "value": [
             {
               "type": 0,
-              "value": "⟦Ţĥîš ŕöŵ ŵöñ’ţ šĥöŵ ƒöŕ ñöŵ, ƀéçåûšé "
+              "value": "Ţĥîš ŕöŵ ŵöñ’ţ šĥöŵ ƒöŕ ñöŵ, ƀéçåûšé "
             },
             {
               "type": 1,
@@ -134352,7 +134366,23 @@
             },
             {
               "type": 0,
-              "value": " îš ļéƒţ öûţ öƒ Ĥöɱé.~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+              "value": " îš ļéƒţ öûţ öƒ Ĥöɱé."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ţĥîš ŕöŵ ŵöñ’ţ šĥöŵ ƒöŕ ñöŵ, ƀéçåûšé "
+            },
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": " åŕé ļéƒţ öûţ öƒ Ĥöɱé."
             }
           ]
         },
@@ -134360,7 +134390,7 @@
           "value": [
             {
               "type": 0,
-              "value": "⟦Ţĥîš ŕöŵ ŵöñ’ţ šĥöŵ ƒöŕ ñöŵ, ƀéçåûšé "
+              "value": "Ţĥîš ŕöŵ ŵöñ’ţ šĥöŵ ƒöŕ ñöŵ, ƀéçåûšé "
             },
             {
               "type": 1,
@@ -134368,13 +134398,15 @@
             },
             {
               "type": 0,
-              "value": " åŕé ļéƒţ öûţ öƒ Ĥöɱé.~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+              "value": " åŕé ļéƒţ öûţ öƒ Ĥöɱé."
             }
           ]
         }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      }
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.home.addRow.libraryChoice.only": [
@@ -137321,86 +137353,106 @@
   ],
   "web.home.preferences.librariesRowsGoneHelp": [
     {
-      "type": 6,
-      "value": "count",
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 5,
+      "value": "amount",
       "options": {
-        "one": {
+        "exactlyOne": {
           "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
             {
               "type": 1,
               "value": "rows"
             },
             {
               "type": 0,
-              "value": ". Îţ ĥåš ñöţĥîñĝ éļšé ţö šĥöŵ.~~~~~~~~~~~~⟧"
+              "value": ". Îţ ĥåš ñöţĥîñĝ éļšé ţö šĥöŵ."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 1,
+              "value": "rows"
+            },
+            {
+              "type": 0,
+              "value": ". Ţĥéý ĥåṽé ñöţĥîñĝ éļšé ţö šĥöŵ."
             }
           ]
         },
         "other": {
           "value": [
             {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
               "type": 1,
               "value": "rows"
             },
             {
               "type": 0,
-              "value": ". Ţĥéý ĥåṽé ñöţĥîñĝ éļšé ţö šĥöŵ.~~~~~~~~~~~~~~⟧"
+              "value": ". Ţĥéý ĥåṽé ñöţĥîñĝ éļšé ţö šĥöŵ."
             }
           ]
         }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      }
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.home.preferences.librariesSaved": [
     {
-      "type": 6,
-      "value": "count",
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 5,
+      "value": "amount",
       "options": {
-        "one": {
+        "exactlyOne": {
           "value": [
-            {
-              "type": 0,
-              "value": "⟦"
-            },
             {
               "type": 1,
               "value": "libraries"
             },
             {
               "type": 0,
-              "value": " ļéƒţ öûţ öƒ Ĥöɱé.~~~~~~~~⟧"
+              "value": " ļéƒţ öûţ öƒ Ĥöɱé."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": " ļéƒţ öûţ öƒ Ĥöɱé."
             }
           ]
         },
         "other": {
           "value": [
             {
-              "type": 0,
-              "value": "⟦"
-            },
-            {
               "type": 1,
               "value": "libraries"
             },
             {
               "type": 0,
-              "value": " ļéƒţ öûţ öƒ Ĥöɱé.~~~~~~~~⟧"
+              "value": " ļéƒţ öûţ öƒ Ĥöɱé."
             }
           ]
         }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      }
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~⟧"
     }
   ],
   "web.home.preferences.librariesSavedAll": [
@@ -138520,14 +138572,18 @@
   ],
   "web.home.rows.describe.notShowingLeftOut": [
     {
-      "type": 6,
-      "value": "count",
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 5,
+      "value": "amount",
       "options": {
-        "one": {
+        "exactlyOne": {
           "value": [
             {
               "type": 0,
-              "value": "⟦Ñöţ šĥöŵîñĝ · "
+              "value": "Ñöţ šĥöŵîñĝ · "
             },
             {
               "type": 1,
@@ -138535,7 +138591,23 @@
             },
             {
               "type": 0,
-              "value": " ļéƒţ öûţ öƒ Ĥöɱé~~~~~~~~~~~~~⟧"
+              "value": " ļéƒţ öûţ öƒ Ĥöɱé"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ñöţ šĥöŵîñĝ · "
+            },
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": " ļéƒţ öûţ öƒ Ĥöɱé"
             }
           ]
         },
@@ -138543,7 +138615,7 @@
           "value": [
             {
               "type": 0,
-              "value": "⟦Ñöţ šĥöŵîñĝ · "
+              "value": "Ñöţ šĥöŵîñĝ · "
             },
             {
               "type": 1,
@@ -138551,13 +138623,15 @@
             },
             {
               "type": 0,
-              "value": " ļéƒţ öûţ öƒ Ĥöɱé~~~~~~~~~~~~~⟧"
+              "value": " ļéƒţ öûţ öƒ Ĥöɱé"
             }
           ]
         }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      }
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~~~~~⟧"
     }
   ],
   "web.home.rows.describe.notShowingUnavailable": [

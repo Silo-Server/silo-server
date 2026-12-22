@@ -1,5 +1,5 @@
 import { queryDefinitionFromSectionConfig, type LibraryCollection } from "@/api/types";
-import { serverText, t, type MessageKey } from "@/i18n";
+import { exactAmount, serverText, t, type MessageKey } from "@/i18n";
 import { collectionKindLabel, collectionKindOf } from "@/lib/collections/types";
 import { formatDecimal } from "@/lib/numberFormat";
 import { homeRowTitle } from "@/lib/sectionTitle";
@@ -485,7 +485,7 @@ export function rowLibraryNote(
         state.leftOutOfHome.length > 0
           ? t("web.home.rows.describe.notShowingLeftOut", {
               libraries: libraryNames(state.leftOutOfHome),
-              count: state.leftOutOfHome.length,
+              amount: exactAmount(state.leftOutOfHome.length),
             })
           : t("web.home.rows.describe.notShowingUnavailable"),
       ],

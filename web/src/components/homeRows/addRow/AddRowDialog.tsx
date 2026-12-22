@@ -22,6 +22,7 @@ import { collectionIdOf } from "@/lib/homeRows/payloads";
 import { holdsCollections } from "@/lib/sectionTypes";
 import {
   LIBRARY_CHOICE_PROBLEM_TEXT,
+  leadsNextUp,
   libraryChoiceProblem,
   settleLibraryChoice,
 } from "@/lib/homeRows/libraryChoice";
@@ -530,7 +531,13 @@ export function AddRowDialog({
             libraryPages={copyPages}
             contentLocked={session?.kindLocked}
             webOnlyChoice={adapter.capabilities.webOnlyHero === true}
-            libraryChoice={rowLibraries && { ...rowLibraries, problem: libraryProblem }}
+            libraryChoice={
+              rowLibraries && {
+                ...rowLibraries,
+                problem: libraryProblem,
+                withNextUp: leadsNextUp(draft, session?.row.id, adapter.rows),
+              }
+            }
           />
         </div>
       ) : null}

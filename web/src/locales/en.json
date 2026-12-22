@@ -123593,10 +123593,10 @@
   ],
   "web.home.addRow.libraryChoice.homeNote": [
     {
-      "type": 6,
-      "value": "count",
+      "type": 5,
+      "value": "amount",
       "options": {
-        "one": {
+        "exactlyOne": {
           "value": [
             {
               "type": 1,
@@ -123605,6 +123605,18 @@
             {
               "type": 0,
               "value": " is already left out of Home in your Home Screen settings."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": " are already left out of Home in your Home Screen settings."
             }
           ]
         },
@@ -123620,9 +123632,7 @@
             }
           ]
         }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      }
     }
   ],
   "web.home.addRow.libraryChoice.leaveOutLabel": [
@@ -123645,10 +123655,10 @@
   ],
   "web.home.addRow.libraryChoice.notForNow": [
     {
-      "type": 6,
-      "value": "count",
+      "type": 5,
+      "value": "amount",
       "options": {
-        "one": {
+        "exactlyOne": {
           "value": [
             {
               "type": 0,
@@ -123661,6 +123671,22 @@
             {
               "type": 0,
               "value": " is left out of Home."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "This row won’t show for now, because "
+            },
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": " are left out of Home."
             }
           ]
         },
@@ -123680,9 +123706,7 @@
             }
           ]
         }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      }
     }
   ],
   "web.home.addRow.libraryChoice.only": [
@@ -126381,10 +126405,10 @@
   ],
   "web.home.preferences.librariesRowsGoneHelp": [
     {
-      "type": 6,
-      "value": "count",
+      "type": 5,
+      "value": "amount",
       "options": {
-        "one": {
+        "exactlyOne": {
           "value": [
             {
               "type": 1,
@@ -126393,6 +126417,18 @@
             {
               "type": 0,
               "value": ". It has nothing else to show."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 1,
+              "value": "rows"
+            },
+            {
+              "type": 0,
+              "value": ". They have nothing else to show."
             }
           ]
         },
@@ -126408,17 +126444,27 @@
             }
           ]
         }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      }
     }
   ],
   "web.home.preferences.librariesSaved": [
     {
-      "type": 6,
-      "value": "count",
+      "type": 5,
+      "value": "amount",
       "options": {
-        "one": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": " left out of Home."
+            }
+          ]
+        },
+        "exactlyTwo": {
           "value": [
             {
               "type": 1,
@@ -126442,9 +126488,7 @@
             }
           ]
         }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      }
     }
   ],
   "web.home.preferences.librariesSavedAll": [
@@ -127476,10 +127520,26 @@
   ],
   "web.home.rows.describe.notShowingLeftOut": [
     {
-      "type": 6,
-      "value": "count",
+      "type": 5,
+      "value": "amount",
       "options": {
-        "one": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Not showing · "
+            },
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": " left out of Home"
+            }
+          ]
+        },
+        "exactlyTwo": {
           "value": [
             {
               "type": 0,
@@ -127511,9 +127571,7 @@
             }
           ]
         }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      }
     }
   ],
   "web.home.rows.describe.notShowingUnavailable": [

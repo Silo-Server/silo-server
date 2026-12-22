@@ -81,7 +81,16 @@ function libraryKeysOf(config: Config): Config {
 
 /** `config` with the libraries of `source`. */
 export function withLibrariesOf(config: Config, source: Config): Config {
-  return { ...withoutLibraryKeys(config), ...libraryKeysOf(source) };
+  const keys = libraryKeysOf(source);
+  // The server reads a config with a filter key in its older format, which has
+  // no place for the sort of a query with rules.
+  if (typeof config.sort === "object" && config.sort !== null) {
+    const ids = sectionLibraryFilterIds(source);
+    delete keys.filter_library_id;
+    delete keys.filter_library_ids;
+    if (ids.length > 0) keys.library_ids = ids;
+  }
+  return { ...withoutLibraryKeys(config), ...keys };
 }
 
 /** A choice as the config stores it: "all" names no libraries. */
@@ -265,6 +274,21 @@ export function libraryChoiceProblem(
   return keptBy(choice, libraries).some((library) => !homeExcluded.includes(library.id))
     ? null
     : "all-left-out";
+}
+
+/**
+ * Whether the separate Next Up row follows the choice of the row being edited,
+ * or added when `id` is undefined: it follows the page's first Watching row.
+ */
+export function leadsNextUp(
+  row: RowContent,
+  id: string | undefined,
+  rows: readonly (RowContent & { id: string })[],
+): boolean {
+  const isWatching = ({ sectionType, config }: RowContent) =>
+    sectionType === "continue_watching" && continueScope(config) === "video";
+  const first = rows.find(isWatching);
+  return isWatching(row) && (first === undefined || first.id === id);
 }
 
 /** The libraries a rule's value lists look in; empty means all of them. */

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -8,7 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { useT } from "@/i18n";
+import { exactAmount, useT } from "@/i18n";
 import { joinNames } from "@/lib/collections/nameList";
 import {
   rowLibraryState,
@@ -37,7 +37,8 @@ export function HomeLibrariesDialog({
   /** Home's rows, whichever page the settings screen is on. */
   rows: readonly HomeRow[];
   busy: boolean;
-  onSave: (excludedIds: number[]) => void;
+  /** Calls `onFailed` when the save fails, so it can be tried again. */
+  onSave: (excludedIds: number[], onFailed: () => void) => void;
   onClose: () => void;
 }) {
   const t = useT();
@@ -46,15 +47,15 @@ export function HomeLibrariesDialog({
   // Opened without a Radix trigger, so it hands focus back itself.
   const [opener] = useState(() => document.activeElement);
   const [ids, setIds] = useState<number[]>([...excludedIds]);
-  // `busy` arrives a moment after a save starts, and a second click can beat it.
+  // `busy` arrives a moment after a save starts, and a second click can beat
+  // it. A save refused offline fails before `busy` ever shows.
   const saving = useRef(false);
-  useEffect(() => {
-    if (!busy) saving.current = false;
-  }, [busy]);
   function save() {
     if (saving.current) return;
     saving.current = true;
-    onSave(ids);
+    onSave(ids, () => {
+      saving.current = false;
+    });
   }
   const nothingLeft =
     libraries.length > 0 && libraries.every((library) => ids.includes(library.id));
@@ -111,7 +112,7 @@ export function HomeLibrariesDialog({
               </p>
               <p className="text-muted-foreground mt-0.5 text-[0.8125rem] leading-relaxed">
                 {t("web.home.preferences.librariesRowsGoneHelp", {
-                  count: gone.length,
+                  amount: exactAmount(gone.length),
                   rows: joinNames(gone.map((row) => rowTitle(row))),
                 })}
               </p>

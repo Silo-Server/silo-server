@@ -178,7 +178,7 @@ export function RowForm({
   /** A hero row may be kept off the apps (admin, on a server that supports it). */
   webOnlyChoice?: boolean;
   /** A Home row of titles on a server with library choices: the Libraries control. */
-  libraryChoice?: RowLibraries & { problem: LibraryChoiceProblem | null };
+  libraryChoice?: RowLibraries & { problem: LibraryChoiceProblem | null; withNextUp: boolean };
 }) {
   const t = useT();
   const nameId = useId();
@@ -272,11 +272,7 @@ export function RowForm({
           libraries={libraryChoice.libraries}
           homeExcluded={libraryChoice.homeExcluded}
           problem={libraryChoice.problem}
-          withNextUp={
-            draft.sectionType === "continue_watching" &&
-            draft.config.continue_type !== "listening" &&
-            draft.config.continue_type !== "reading"
-          }
+          withNextUp={libraryChoice.withNextUp}
         />
       ) : null}
       <div className="grid gap-2">

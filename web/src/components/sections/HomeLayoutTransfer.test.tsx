@@ -38,6 +38,8 @@ beforeEach(() => {
   mocks.request.mockImplementation(
     async (operation: string, args: { query?: unknown; body?: unknown } = {}) => {
       switch (operation) {
+        case "GET /api/v2/home/capabilities":
+          return {};
         case "GET /api/v2/system/identity":
           return { server_id: "srv-1" };
         case "GET /api/v2/profile/sections/baseline":
@@ -180,9 +182,10 @@ describe("HomeLayoutImportDialog", () => {
   });
 
   it.each([
-    ["has library choices", async () => ({ library_choice: true }), true],
-    ["can't say", async () => Promise.reject(new Error("Not found")), false],
-  ])("sends a row's library choice only where the server %s", async (_case, answer, sent) => {
+    ["true", async () => ({ library_choice: true }), true],
+    ["false", async () => ({}), false],
+    ["unknown", async () => Promise.reject(new Error("Unavailable")), null],
+  ])("imports a row's library choice when support for it is %s", async (_case, answer, sent) => {
     const fallback = mocks.request.getMockImplementation()!;
     mocks.request.mockImplementation(async (operation: string, args?: unknown) =>
       operation === "GET /api/v2/home/capabilities" ? answer() : fallback(operation, args),
@@ -203,6 +206,12 @@ describe("HomeLayoutImportDialog", () => {
     });
 
     const importButton = await screen.findByRole("button", { name: "Import" });
+    if (sent === null) {
+      // Importing without the choices would lose the ones saved here.
+      expect(await screen.findByText(/Couldn.t load/)).toBeInTheDocument();
+      expect(importButton).toBeDisabled();
+      return;
+    }
     await waitFor(() => expect(importButton).toBeEnabled());
     fireEvent.click(importButton);
     await waitFor(() => expect(mocks.savedPuts).toHaveLength(1));

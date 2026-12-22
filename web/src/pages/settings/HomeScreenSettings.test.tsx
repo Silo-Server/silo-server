@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
@@ -53,13 +53,12 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  onlineManager.setOnline(true);
   setProfileId(null);
   setAccessToken(null);
 });
 
-// The toast stays up through a profile switch.
-it("undoes Libraries on Home only for the profile that saved it", async () => {
-  const user = userEvent.setup();
+function renderPage() {
   render(
     <MemoryRouter>
       <QueryClientProvider
@@ -69,6 +68,12 @@ it("undoes Libraries on Home only for the profile that saved it", async () => {
       </QueryClientProvider>
     </MemoryRouter>,
   );
+}
+
+// The toast stays up through a profile switch.
+it("undoes Libraries on Home only for the profile that saved it", async () => {
+  const user = userEvent.setup();
+  renderPage();
   await user.click(await screen.findByRole("button", { name: /libraries on home/i }));
   await user.click(screen.getByRole("checkbox", { name: "Anime" }));
   await user.click(screen.getByRole("button", { name: "Save" }));
@@ -85,4 +90,18 @@ it("undoes Libraries on Home only for the profile that saved it", async () => {
   setProfileId("parent");
   await act(async () => undo());
   expect(saved()).toEqual([{ exclude_library_ids: [2] }, { exclude_library_ids: [] }]);
+});
+
+it("lets Libraries on Home be saved again after a save made offline", async () => {
+  const user = userEvent.setup();
+  renderPage();
+  await user.click(await screen.findByRole("button", { name: /libraries on home/i }));
+  await user.click(screen.getByRole("checkbox", { name: "Anime" }));
+  act(() => onlineManager.setOnline(false));
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(mocks.error).toHaveBeenCalled());
+
+  act(() => onlineManager.setOnline(true));
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(saved()).toEqual([{ exclude_library_ids: [2] }]));
 });

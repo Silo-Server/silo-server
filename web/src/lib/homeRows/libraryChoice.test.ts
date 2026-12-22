@@ -3,6 +3,7 @@ import { queryDefinitionFromSectionConfig } from "@/api/types";
 import rowLibraries from "../../../../docs/design/schemas/home-row-libraries/v1/vectors.json";
 import {
   libraryChoiceOf,
+  leadsNextUp,
   libraryChoiceProblem,
   rowLibraryState,
   settleLibraryChoice,
@@ -42,6 +43,13 @@ describe("settleLibraryChoice", () => {
     const back = withLibraryChoice(withLibraryChoice(stored, all), only(2, 1));
     expect(settleLibraryChoice(back, stored)).toEqual(stored);
     expect(settleLibraryChoice(withLibraryChoice({}, except()), {})).toEqual({});
+  });
+
+  it("moves an older row's libraries into rules it now has", () => {
+    const rules = { groups: [], sort: { field: "added_at", order: "desc" } };
+    const stored = { filter_library_id: 1, sort: "added_at" };
+    const back = { ...withLibraryChoice(stored, only(1)), ...rules };
+    expect(settleLibraryChoice(back, stored)).toEqual({ ...rules, library_ids: [1] });
   });
 
   it("stores an explicit all over a row that was limited", () => {
@@ -196,4 +204,12 @@ describe("mergeReloadedDraft with libraries", () => {
     expect(merged).toMatchObject({ title: "Popular", config: limited });
     expect(changedUpstream).toEqual(["libraries"]);
   });
+});
+
+it("says Next Up follows only the page's first Watching row", () => {
+  const watching = (id: string, config = {}) => ({ id, sectionType: "continue_watching", config });
+  const rows = [watching("audio", { continue_type: "listening" }), watching("a"), watching("b")];
+  expect(rows.map((row) => leadsNextUp(row, row.id, rows))).toEqual([false, true, false]);
+  expect(leadsNextUp(watching("new"), undefined, rows)).toBe(false);
+  expect(leadsNextUp(watching("new"), undefined, rows.slice(0, 1))).toBe(true);
 });
