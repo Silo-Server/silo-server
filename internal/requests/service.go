@@ -3162,9 +3162,9 @@ func (s *Service) dropUnwantedTargets(ctx context.Context, req Request, targets 
 }
 
 // unwantedTargets returns the ids of the failed targets for qualities the
-// request certainly no longer wants. A target that failed because its server
-// was deleted is never one: the delete promises it can be retried, on the
-// server that replaces it.
+// request certainly no longer wants. Two kinds are kept for a Retry even then:
+// one that failed because its server was deleted, since the delete promises it
+// can be retried, and one whose quality has an idle server (see idleServer).
 func (s *Service) unwantedTargets(ctx context.Context, req Request, targets []Target, fc *fulfillContext) []int64 {
 	if !slices.ContainsFunc(targets, func(t Target) bool { return t.Status == StatusFailed }) {
 		return nil
@@ -3180,7 +3180,8 @@ func (s *Service) unwantedTargets(ctx context.Context, req Request, targets []Ta
 	}
 	var ids []int64
 	for _, t := range targets {
-		if t.Status == StatusFailed && t.LastError != msgServerDeleted && !slices.Contains(wanted, t.Quality) {
+		if t.Status == StatusFailed && !slices.Contains(wanted, t.Quality) &&
+			t.LastError != msgServerDeleted && !idleServer(fc, req.MediaType, t.Quality) {
 			ids = append(ids, t.ID)
 		}
 	}
@@ -3189,18 +3190,14 @@ func (s *Service) unwantedTargets(ctx context.Context, req Request, targets []Ta
 
 // wantedQualities returns the qualities a submission of the request would
 // want now. certain is false when the set may be smaller than it should be: the
-// requester's entitlement could not be looked up; a 4K server is only disabled
-// or not set up, unless Advanced routes, which name their servers, decide; or,
-// when the plugin picks the server, a connection was skipped or none is usable.
+// requester's entitlement could not be looked up, or, when the plugin picks the
+// server, a connection was skipped or none is usable.
 func (s *Service) wantedQualities(ctx context.Context, req Request, fc *fulfillContext) (wanted []Quality, certain bool, err error) {
 	if routes := fc.routesFor(req.MediaType); len(routes) > 0 {
 		if err := s.ensureRoutingFacts(ctx, &req, routes); err != nil {
 			return nil, false, err
 		}
 		wanted, _, certain = s.routedQualities(ctx, req, fc, routes)
-		if isStandardRouting(routes, req.MediaType) && idle4KServer(fc, req.MediaType) {
-			certain = false
-		}
 		return wanted, certain, nil
 	}
 	conns, _, _, unread, err := s.resolveRouterConnections(ctx, fc, req.MediaType)
@@ -3208,16 +3205,25 @@ func (s *Service) wantedQualities(ctx context.Context, req Request, fc *fulfillC
 		return nil, false, err
 	}
 	wanted, resolved := s.unroutedQualities(ctx, req, fc, conns)
-	certain = resolved && !unread && !s.skippedRouterConnection(ctx, fc, req.MediaType) && !idle4KServer(fc, req.MediaType)
-	return wanted, certain, nil
+	return wanted, resolved && !unread && !s.skippedRouterConnection(ctx, fc, req.MediaType), nil
 }
 
-// idle4KServer reports whether a 4K server for the media type exists but takes
-// no requests for now, because it is disabled or bound to no plugin.
-func idle4KServer(fc *fulfillContext, mediaType MediaType) bool {
+// idleServer reports whether a server for the quality exists but takes no
+// requests for now, because it is disabled or bound to no plugin. Standard and
+// a plugin that picks the server leave such a server out, as if the quality
+// were turned off. Advanced routes name their servers, so there it never is.
+func idleServer(fc *fulfillContext, mediaType MediaType, q Quality) bool {
+	if routes := fc.routesFor(mediaType); len(routes) > 0 && !isStandardRouting(routes, mediaType) {
+		return false
+	}
 	return slices.ContainsFunc(fc.integrations, func(in Integration) bool {
-		return (!in.Enabled || in.InstallationID == nil) && serverServes(in, mediaType) &&
-			(is4KServer(in) || boolConfig(in.PluginConfig, configSupports4K))
+		if (in.Enabled && in.InstallationID != nil) || !serverServes(in, mediaType) {
+			return false
+		}
+		if q == Quality2160p {
+			return is4KServer(in) || boolConfig(in.PluginConfig, configSupports4K)
+		}
+		return !is4KServer(in)
 	})
 }
 

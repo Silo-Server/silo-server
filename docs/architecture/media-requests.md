@@ -537,11 +537,11 @@ submission's, with the same rule that an uncertain set keeps every failed target
 would fail once its other targets completed. The settings, servers and routes are
 read again just before a delete, so a pass that started before 4K was turned back
 on keeps the target, and only targets the pass read are deleted, never one a Retry
-recorded meanwhile. Unlike a submission, the pass also keeps every failed target
-while a 4K server is only disabled or has no installation, unless Advanced
-routes decide, and it always keeps one that failed because its server was
-deleted, so both can still be retried. A request that has already failed is left
-for a Retry. Turning 4K back on does not restore a deleted target.
+recorded meanwhile. Unlike a submission, the pass also keeps a failed target
+while a server for its quality is only disabled or has no installation, unless
+Advanced routes decide, and it always keeps one that failed because its server
+was deleted, so both can still be retried. A request that has already failed is
+left for a Retry. Turning 4K back on does not restore a deleted target.
 
 An in-flight request whose media is in the library still completes through its
 targets, so a download under way is not orphaned. The stalled-target backstop

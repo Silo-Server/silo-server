@@ -572,6 +572,62 @@ func TestRetryWhenPluginReadFailsOnce(t *testing.T) {
 	}
 }
 
+// Standard routing leaves a disabled server out as if its quality were turned
+// off. A failure is kept while the server for its quality may come back, and
+// dropped once there is none.
+func TestReconcileKeepsFailedTargetOfDisabledServer(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		failed, live    Quality
+		hdOff, uhdOff   bool
+		noUHD, wantKept bool
+	}{
+		{name: "4K server disabled", failed: Quality2160p, live: Quality1080p, uhdOff: true, wantKept: true},
+		{name: "HD server disabled", failed: Quality1080p, live: Quality2160p, hdOff: true, wantKept: true},
+		{name: "no 4K server", failed: Quality2160p, live: Quality1080p, noUHD: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newFakeStore()
+			hd, uhd := routerInst("radarr-hd"), routerInst("radarr-4k")
+			hd.PluginConfig = map[string]any{"service_kind": "radarr", "is_default": true}
+			uhd.PluginConfig = map[string]any{"service_kind": "radarr", "is_default_4k": true}
+			hd.Enabled, uhd.Enabled = !tc.hdOff, !tc.uhdOff
+			store.integrations = []Integration{hd}
+			if !tc.noUHD {
+				store.integrations = append(store.integrations, uhd)
+			}
+			req := &Request{ID: "r1", MediaType: MediaTypeMovie, TMDBID: 550, Status: StatusQueued, Outcome: OutcomeActive, RoutingFacts: capturedFacts(RoutingFacts{})}
+			store.requests["r1"] = req
+			store.candidates = []*Request{req}
+			store.targets = map[string][]Target{"r1": {
+				{ID: 1, RequestID: "r1", Quality: tc.live, Status: StatusQueued},
+				{ID: 2, RequestID: "r1", Quality: tc.failed, Status: StatusFailed, LastError: "refused"},
+			}}
+			svc, _ := newRoutedService(store)
+			svc.store = standardStore{store}
+			svc.SetEntitlementResolver(fixedCeiling{})
+
+			if _, err := svc.ReconcileRequests(context.Background(), 10); err != nil {
+				t.Fatal(err)
+			}
+			if kept := len(store.targets["r1"]) == 2; kept != tc.wantKept {
+				t.Fatalf("targets = %+v, failure kept = %v, want %v", store.targets["r1"], kept, tc.wantKept)
+			}
+		})
+	}
+}
+
+// standardStore is a fakeStore whose routing mode is Standard.
+type standardStore struct{ *fakeStore }
+
+func (standardStore) GetRoutingSettings(context.Context) (RoutingSettings, error) {
+	return RoutingSettings{Mode: RoutingStandard}, nil
+}
+
+func (standardStore) UpdateRoutingModeConditional(context.Context, RoutingMode, int64) (RoutingSettings, error) {
+	return RoutingSettings{}, errors.New("not used")
+}
+
 // ceilingFunc is an entitlement resolver with no limit that runs itself on
 // each lookup, to change something while a pass is deciding.
 type ceilingFunc func()
@@ -598,10 +654,8 @@ func TestReconcileDropsFailedTargetForUnwantedQuality(t *testing.T) {
 		keyless bool
 		noFacts bool
 		ceiling EntitlementResolver
-		// disabled adds a 4K server that is turned off for now; gone fails
-		// the 4K target because its server was deleted.
-		disabled bool
-		gone     bool
+		// gone fails the 4K target because its server was deleted.
+		gone bool
 		// restored has an admin give 4K its destination back once the pass
 		// has read the routes.
 		restored bool
@@ -616,7 +670,6 @@ func TestReconcileDropsFailedTargetForUnwantedQuality(t *testing.T) {
 		{name: "requester's limit unknown", uhd: RouteDestination{IntegrationID: "radarr-4k"}, ceiling: failingCeiling{}},
 		{name: "4K server has no API key, plugin routes", unrouted: true, keyless: true, ceiling: noLimit},
 		{name: "routing facts unreadable", noFacts: true, ceiling: noLimit},
-		{name: "4K server disabled, plugin routes", unrouted: true, disabled: true, ceiling: noLimit},
 		{name: "4K server deleted", gone: true, ceiling: noLimit},
 		{name: "4K restored during the pass", restored: true, ceiling: noLimit},
 	} {
@@ -636,12 +689,6 @@ func TestReconcileDropsFailedTargetForUnwantedQuality(t *testing.T) {
 				store.integrations = append(store.integrations, uhd)
 			}
 			store.requests["r1"] = &Request{ID: "r1", MediaType: MediaTypeMovie, TMDBID: 550, Status: StatusQueued, Outcome: OutcomeActive, RoutingFacts: capturedFacts(RoutingFacts{})}
-			if tc.disabled {
-				uhd := routerInst("radarr-4k")
-				uhd.Enabled = false
-				uhd.PluginConfig = map[string]any{"service_kind": "radarr", "is_default_4k": true}
-				store.integrations = append(store.integrations, uhd)
-			}
 			if tc.noFacts {
 				store.requests["r1"].RoutingFacts = RoutingFacts{}
 				store.routes = append(store.routes, Route{ID: "anime", MediaType: MediaTypeMovie, Name: "Anime", Enabled: true,
