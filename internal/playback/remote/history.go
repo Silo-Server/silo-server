@@ -14,6 +14,10 @@ func (r *room) history(ctx context.Context, tx pgx.Tx, a Actor) error {
 	var starts []remotehistory.Start
 	for _, d := range r.Devices {
 		out := remotehistory.Output{SessionID: d.SessionID, Writer: d.GroupID == "" || d.Leader}
+		if d.Unconfirmed {
+			// It never showed a frame. The others finish the viewing.
+			out.SessionID = ""
+		}
 		if !out.Writer {
 			out.Follows = r.followed(d)
 		}
@@ -30,10 +34,6 @@ func (r *room) history(ctx context.Context, tx pgx.Tx, a Actor) error {
 				// Giving way to the next episode finishes this one.
 				out.Yielding = asked && op.Request.Action == actionMove
 			case commandStop:
-				if d.Unconfirmed {
-					// It never showed a frame. The others finish the viewing.
-					out.SessionID = ""
-				}
 				out.Finishing = asked && op.Request.Action == actionStopAll && out.Writer
 			case commandStart, commandRestore:
 				starts = append(starts, remotehistory.Start{AttemptID: cmd.PlaybackAttemptID, SourceSessionID: op.Request.SessionID})

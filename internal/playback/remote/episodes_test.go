@@ -345,8 +345,7 @@ func TestTVLeadsOnceItHasCaughtUpDB(t *testing.T) {
 	phone, tv := f.screen("Phone"), f.screen("Bedroom")
 	phone.platform = "ios"
 	phone.play(0, uuid.NewString(), 100)
-	tv.report(0)
-	phone.keep(f.api.Operate(t.Context(), phone.Actor, OperationRequest{ID: uuid.NewString(), Action: actionAdd, SourceID: phone.snap.SelfID, SessionID: phone.session, TargetIDs: []string{tv.snap.SelfID}}))
+	phone.ask(actionAdd, tv)
 	tv.obey(commandOffer)
 	phone.report(110)
 	tv.obey(commandStart)
@@ -541,32 +540,45 @@ func (s *screen) load() {
 	}
 }
 
+func (s *screen) ask(action string, targets ...*screen) {
+	s.fixture.t.Helper()
+	req := OperationRequest{ID: uuid.NewString(), Action: action, SourceID: s.snap.SelfID, SessionID: s.session}
+	for _, target := range targets {
+		target.report(0)
+		req.TargetIDs = append(req.TargetIDs, target.snap.SelfID)
+	}
+	s.keep(s.fixture.api.Operate(s.fixture.t.Context(), s.Actor, req))
+}
+
 func TestScreenRemovedWhileLoadingStopsDB(t *testing.T) {
-	for _, action := range []string{actionRemove, actionStopAll} {
-		t.Run(action, func(t *testing.T) {
+	for _, name := range []string{"removed", "stop everywhere", "player never opened"} {
+		t.Run(name, func(t *testing.T) {
 			f := newSeriesFixture(t, 1)
 			phone, tv := f.screen("Phone"), f.screen("Bedroom")
 			phone.play(0, uuid.NewString(), 100)
-			tv.report(0)
-			request := func(action string, targets ...string) {
-				phone.keep(f.api.Operate(t.Context(), phone.Actor, OperationRequest{ID: uuid.NewString(), Action: action, SourceID: phone.snap.SelfID, SessionID: phone.session, TargetIDs: targets}))
-			}
-			request(actionAdd, tv.snap.SelfID)
+			phone.ask(actionAdd, tv)
 			tv.obey(commandOffer)
 			tv.load()
-			if action == actionStopAll {
-				request(action)
+			if name == "removed" {
+				phone.ask(actionRemove, tv)
 			} else {
-				request(action, tv.snap.SelfID)
+				phone.ask(actionStopAll)
 			}
 			if op := phone.snap.Operations[1].Status; op != statusPending {
 				t.Errorf("reported %s while the screen still plays", op)
+			}
+			if name == "player never opened" {
+				tv.report(0)
+				tv.keep(f.api.Respond(t.Context(), tv.Actor, response(tv.snap.Commands[0], statusFailed)))
 			}
 			// The phone finishes the viewing. The TV never showed a frame.
 			watched := phone.session
 			phone.stop()
 			if policy, err := f.plans.RemoteHistory(t.Context(), f.user, phone.ProfileID, watched); err != nil || !policy.Writer || policy.Checkpoint {
 				t.Errorf("no history entry: %+v, %v", policy, err)
+			}
+			if name == "player never opened" {
+				return
 			}
 			if stop := tv.obey(commandStop); stop.SessionID == "" || tv.self().SessionID != "" {
 				t.Fatalf("still playing after %+v", stop)
@@ -575,12 +587,24 @@ func TestScreenRemovedWhileLoadingStopsDB(t *testing.T) {
 	}
 }
 
+// The stop names a player the screen has replaced since.
+func TestStopEverywhereReachesARestartedPlayerDB(t *testing.T) {
+	_, lead, bed := groupOfTwo(t)
+	lead.ask(actionRemove, bed)
+	bed.stop()
+	bed.play(0, uuid.NewString(), 100)
+	restarted := bed.session
+	lead.ask(actionStopAll)
+	if stop := bed.obey(commandStop); stop.SessionID != restarted {
+		t.Fatalf("plays on after %+v", stop)
+	}
+}
+
 func TestSourceChangesVersionBeforeATVAnswersDB(t *testing.T) {
 	f := newSeriesFixture(t, 1)
 	phone, tv := f.screen("Phone"), f.screen("Bedroom")
 	phone.play(0, uuid.NewString(), 100)
-	tv.report(0)
-	phone.keep(f.api.Operate(t.Context(), phone.Actor, OperationRequest{ID: uuid.NewString(), Action: actionAdd, SourceID: phone.snap.SelfID, SessionID: phone.session, TargetIDs: []string{tv.snap.SelfID}}))
+	phone.ask(actionAdd, tv)
 	other := f.version(0)
 	if _, err := f.pool.Exec(t.Context(), `UPDATE playback_v3_attempts SET effective_media_file_id=$2 WHERE session_id=$1`, phone.session, other); err != nil {
 		t.Fatal(err)

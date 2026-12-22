@@ -349,16 +349,23 @@ func (r *room) begin(op *operation, now int64) error {
 	return nil
 }
 
+// involves reports whether a pending operation concerns a screen.
+func (op *operation) involves(id string) bool {
+	if op.Request.Action == actionAdd {
+		// The others may have left the group for something else.
+		source, _ := op.source()
+		return id == source || op.Commands[id].ID != ""
+	}
+	return slices.Contains(op.Members, id) || slices.Contains(op.Request.TargetIDs, id)
+}
+
 // supersede settles the pending work a new request replaces. A newer seek
 // replaces the last one, and so does a newer Play or Pause. Screens still
 // joining do not lock the controls of those already playing.
 func (r *room) supersede(op *operation, now int64) error {
 	ids := append(slices.Clone(op.Members), op.Request.TargetIDs...)
 	for _, prev := range r.Operations {
-		source, _ := prev.source()
-		if prev.State.Status != statusPending || !slices.ContainsFunc(ids, func(id string) bool {
-			return id == source || slices.Contains(prev.Members, id) || slices.Contains(prev.Request.TargetIDs, id)
-		}) {
+		if prev.State.Status != statusPending || !slices.ContainsFunc(ids, prev.involves) {
 			continue
 		}
 		stopping := prev.Stage == commandStop
@@ -566,6 +573,48 @@ func (r *room) deliver(now int64) {
 	}
 }
 
+// owes reports whether a screen has yet to carry out a control or a stop.
+func (r *room) owes(id string) bool {
+	pending := r.outstanding(id)
+	return transport(pending) || pending == commandStop || r.waits(id)
+}
+
+// passLead gives the lead to a screen that carried out a control its leader
+// missed. The others would follow the leader back.
+func (r *room) passLead(op *operation, id string, now int64) {
+	d := r.Devices[id]
+	if d == nil || !d.Leader {
+		return
+	}
+	state := op.Playback
+	state.elapse(op.At, now)
+	for _, other := range r.groupMembers(d) {
+		m := r.Devices[other]
+		if m != d && !r.owes(other) && inStep(r.commanded(m, now), state) {
+			d.Leader, m.Leader = false, true
+			r.preferTV(d.GroupID, now)
+			return
+		}
+	}
+}
+
+// expireControl gives up on the screens that did not answer. A control that
+// still waits for an earlier one is sent once that is settled.
+func (r *room) expireControl(op *operation, now int64) {
+	if op.Deadline > now || len(op.Commands) == 0 && len(op.Waiting) > 0 {
+		return
+	}
+	for id := range op.Commands {
+		r.passLead(op, id, now)
+	}
+	clear(op.Commands)
+	op.State.Reason = reasonTimeout
+	if len(op.Waiting) == 0 {
+		op.settleControl(now)
+	}
+	r.Revision++
+}
+
 // settleControl reports a control as done if any screen carried it out. One
 // that did not answer catches up with its leader or leaves the group.
 func (op *operation) settleControl(now int64) {
@@ -693,6 +742,9 @@ func (r *room) respond(who string, resp ResponseRequest, session string, now int
 			} else if cmd.Action != commandOffer && (len(op.Commands) > 1 || transport(cmd.Action)) {
 				delete(op.Commands, who)
 				op.State.Reason = resp.Result
+				if transport(cmd.Action) {
+					r.passLead(op, who, now)
+				}
 			} else {
 				r.abort(op, resp.Result, now)
 			}
@@ -939,8 +991,8 @@ func inStep(a, b RemotePlayback) bool {
 
 // preferTV gives the group a TV to follow. A phone can change its speed by
 // amounts nobody hears, and most TVs cannot, so the phone adjusts to the TV.
-// A TV that just started, or missed a seek, has to catch up first. The others
-// would follow it back.
+// A TV that just started, or has yet to seek, has to catch up first. The
+// others would follow it back.
 func (r *room) preferTV(group string, now int64) bool {
 	if group == "" {
 		return false
@@ -956,7 +1008,7 @@ func (r *room) preferTV(group string, now int64) bool {
 	}
 	at := r.commanded(lead, now)
 	for _, d := range r.Devices {
-		if d.GroupID == group && d.isTV() && inStep(r.commanded(d, now), at) && (tv == nil || d.ID < tv.ID) {
+		if d.GroupID == group && d.isTV() && !r.owes(d.ID) && inStep(r.commanded(d, now), at) && (tv == nil || d.ID < tv.ID) {
 			tv = d
 		}
 	}
@@ -976,8 +1028,12 @@ func (r *room) join(op *operation, d *device, now int64) bool {
 		return false
 	}
 	if src.GroupID == "" {
-		src.GroupID = cmp.Or(op.Group, op.Request.ID)
-		src.Leader = true
+		group := cmp.Or(op.Group, op.Request.ID)
+		if was := src.Was; was != nil && was.Until > now && was.ContentID == src.ContentID {
+			// A screen of its last group may still return to it.
+			group = was.GroupID
+		}
+		src.GroupID, src.Leader = group, true
 	}
 	d.GroupID = src.GroupID
 	d.Leader = false

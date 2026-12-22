@@ -172,6 +172,20 @@ func (r *room) release(id string, next *operation, now int64) {
 	}
 }
 
+// forget drops a stop that names a player the screen has replaced.
+func (r *room) forget(d *device, now int64) {
+	for _, op := range r.Operations {
+		if cmd := op.Commands[d.ID]; cmd.Action != commandStop || cmd.SessionID != d.SessionID {
+			continue
+		}
+		delete(op.Commands, d.ID)
+		op.State.Reason = reasonSourceChanged
+		if len(op.Commands) == 0 {
+			op.finish(op.State.Reason, now)
+		}
+	}
+}
+
 func sameSeries(ctx context.Context, tx pgx.Tx, a, b string) (bool, error) {
 	var same bool
 	err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM episodes a JOIN episodes b USING(series_id)

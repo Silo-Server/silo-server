@@ -216,6 +216,10 @@ func (s *Service) change(ctx context.Context, a Actor, register bool, mutate mut
 
 func (r *room) expire(now int64) {
 	for _, op := range r.Operations {
+		if op.State.Status == statusPending && transport(op.Request.Action) {
+			r.expireControl(op, now)
+			continue
+		}
 		if op.State.Status != statusPending || !op.fansOut() {
 			continue
 		}
@@ -237,12 +241,10 @@ func (r *room) expire(now int64) {
 		if op.State.Status != statusPending {
 			return true
 		}
-		r.Revision++
 		if transport(op.Request.Action) {
-			op.State.Reason = reasonTimeout
-			op.settleControl(now)
-			return false
+			return false // Waits for an earlier control.
 		}
+		r.Revision++
 		if op.Request.Action == actionMove {
 			r.skip(op, op.Request.TargetIDs[0], reasonTimeout)
 		}
@@ -459,6 +461,9 @@ func (r *room) report(ctx context.Context, tx pgx.Tx, a Actor, d *device, req Sy
 	p.SubtitlesOff = req.SubtitlesOff
 	previous := d.at(now)
 	replaced := previous.SessionID != p.SessionID
+	if replaced {
+		r.forget(d, now)
+	}
 	if replaced || previous.FileID != p.FileID {
 		// A quality change can play another version of the same title under
 		// the same session. The screen is still where its group left it.
@@ -477,6 +482,9 @@ func (r *room) report(ctx context.Context, tx pgx.Tx, a Actor, d *device, req Sy
 	}
 	d.RemotePlayback = p
 	d.SampleMS = now
+	if r.outstanding(d.ID) != commandStop {
+		d.Unconfirmed = false
+	}
 	if replaced {
 		return r.resume(ctx, tx, d, now)
 	}

@@ -55,15 +55,24 @@ func (r *rooms) answer(id, want, result string) {
 
 func (r *rooms) group(want ...string) {
 	r.Helper()
-	var got []string
-	for id, d := range r.Devices {
-		if d.GroupID != "" {
-			got = append(got, id)
-		}
-	}
-	slices.Sort(got)
+	got := r.groupMembers(r.Devices[want[0]])
 	if !slices.Equal(got, want) {
 		r.Fatalf("playing together: %v, want %v", got, want)
+	}
+}
+
+func (r *rooms) seek(source string, position float64) {
+	r.Helper()
+	r.now += 100
+	r.must(r.operate("phone", OperationRequest{ID: uuid.NewString(), Action: actionSeek, SourceID: source, SessionID: r.Devices[source].SessionID, Position: &position}, r.now))
+}
+
+func (r *rooms) leads(want string) {
+	r.Helper()
+	for id, d := range r.Devices {
+		if d.Leader != (id == want) {
+			r.Fatalf("%s leads: %v, want %s", id, d.Leader, want)
+		}
 	}
 }
 
@@ -263,13 +272,13 @@ func TestUnansweredStopDoesNotLockTheOthers(t *testing.T) {
 
 // The last thing the viewer asked for wins on a slow screen too.
 func TestSlowScreenEndsUpWithTheLatestControls(t *testing.T) {
-	seek := func(r *rooms, position float64) {
-		r.now += 100
-		r.must(r.operate("phone", OperationRequest{ID: uuid.NewString(), Action: actionSeek, SourceID: "bed", SessionID: "bed", Position: &position}, r.now))
-	}
 	for name, steps := range map[string]func(*rooms){
-		"pause after seek": func(r *rooms) { r.must(r.ask(actionPlay, "bed")); seek(r, 300); r.must(r.ask(actionPause, "bed")) },
-		"seek after pause": func(r *rooms) { seek(r, 20); r.must(r.ask(actionPause, "bed")); seek(r, 300) },
+		"pause after seek": func(r *rooms) {
+			r.must(r.ask(actionPlay, "bed"))
+			r.seek("bed", 300)
+			r.must(r.ask(actionPause, "bed"))
+		},
+		"seek after pause": func(r *rooms) { r.seek("bed", 20); r.must(r.ask(actionPause, "bed")); r.seek("bed", 300) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newRooms(t)
@@ -308,4 +317,75 @@ func TestRemovedScreenDoesNotOpenTheNextEpisode(t *testing.T) {
 	r.follow(phone, was, r.now)
 	r.answer("bed", commandStop, resultEnded)
 	r.answer("den", commandYield, resultEnded)
+}
+
+// Everyone corrects to the leader, so it has to be where the group belongs.
+func TestScreenThatMissesASeekDoesNotLead(t *testing.T) {
+	t.Run("still catching up", func(t *testing.T) {
+		r := newRooms(t)
+		r.must(r.ask(actionAdd, "phone", "bed"))
+		r.now += 10_000
+		r.answer("bed", commandStart, resultStarted)
+		r.seek("phone", 3000)
+		r.answer("phone", actionSeek, resultApplied)
+		r.preferTV(r.Devices["phone"].GroupID, r.now)
+		r.answer("bed", actionSeek, statusFailed)
+		r.leads("phone")
+	})
+	for _, lost := range []bool{false, true} {
+		t.Run("already leading, reply lost "+strconv.FormatBool(lost), func(t *testing.T) {
+			r := newRooms(t)
+			r.join("bed", "den")
+			r.leads("bed")
+			r.seek("phone", 3000)
+			r.answer("phone", actionSeek, resultApplied)
+			r.answer("den", actionSeek, resultApplied)
+			if lost {
+				r.now += commandMS
+				r.expire(r.now)
+			} else {
+				r.answer("bed", actionSeek, statusFailed)
+			}
+			r.leads("den")
+		})
+	}
+}
+
+func TestWaitingPauseOutlivesAnUnansweredSeek(t *testing.T) {
+	r := newRooms(t)
+	r.join("bed")
+	r.must(r.ask(actionPlay, "bed"))
+	r.seek("bed", 300)
+	r.must(r.ask(actionPause, "bed"))
+	r.now += commandMS + 1000
+	r.expire(r.now)
+	r.answer("bed", actionPause, resultApplied)
+	if op := r.Operations[len(r.Operations)-1]; op.State.Status == statusPending && op.Request.Action == actionPause && len(op.Commands) == 0 {
+		t.Errorf("never settles: %+v", op)
+	}
+}
+
+func TestStopEverywhereLeavesOtherTitlesAlone(t *testing.T) {
+	r := newRooms(t)
+	r.join("bed")
+	r.must(r.ask(actionAdd, "phone", "den"))
+	r.must(r.ask(actionRemove, "phone", "phone"))
+	r.answer("phone", commandStop, resultEnded)
+	r.Devices["phone"].RemotePlayback = RemotePlayback{SessionID: "phone-2", ContentID: "sequel"}
+	r.must(r.ask(actionStopAll, "phone"))
+	r.answer("den", commandStart, resultStarted)
+	r.group("bed", "den")
+}
+
+func TestReturningScreenDoesNotSplitTheGroup(t *testing.T) {
+	r := newRooms(t)
+	r.join("bed")
+	bed := r.Devices["bed"]
+	player := bed.RemotePlayback
+	r.leave(bed, r.now)
+	was := *bed.Was
+	r.join("den")
+	bed.RemotePlayback = player
+	r.rejoin(bed, was, r.now)
+	r.group("bed", "den", "phone")
 }
