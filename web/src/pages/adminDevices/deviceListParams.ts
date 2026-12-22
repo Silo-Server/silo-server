@@ -7,6 +7,8 @@ export const DEVICE_KINDS: PlatformKind[] = ["tv", "mobile", "tablet", "desktop"
 
 const ACTIVITY_VALUES = ["any", "1", "7", "30", "inactive"] as const;
 export type DeviceActivity = (typeof ACTIVITY_VALUES)[number];
+/** The largest threshold the server accepts. */
+const MAX_MIN_OVERRIDES = 1000;
 /** Days without use after which the list calls a device inactive. */
 export const INACTIVE_DAYS = 30;
 
@@ -47,7 +49,10 @@ export function readDeviceListFilters(params: URLSearchParams): DeviceListFilter
     search: params.get("q") ?? "",
     kinds: DEVICE_KINDS.filter((kind) => kinds.includes(kind)),
     activity: ACTIVITY_VALUES.find((value) => value === params.get("activity")) ?? "any",
-    minOverrides: Number.isSafeInteger(minOverrides) && minOverrides > 0 ? minOverrides : 0,
+    minOverrides:
+      Number.isInteger(minOverrides) && minOverrides > 0 && minOverrides <= MAX_MIN_OVERRIDES
+        ? minOverrides
+        : 0,
     sortField: sortField?.value ?? "last_updated",
     sortDir: sortField && !sort.startsWith("-") ? "asc" : "desc",
   };

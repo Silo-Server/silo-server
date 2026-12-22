@@ -1,4 +1,4 @@
-import { memo, type ReactNode } from "react";
+import { memo, useState, type ReactNode } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import type { AdminDeviceSummary } from "@/api/types";
@@ -13,7 +13,6 @@ import { useAdminDevices } from "@/hooks/queries/admin/users";
 import { useDateTimeFormat } from "@/hooks/useDateTimeFormat";
 import { useT, type Translate } from "@/i18n";
 import { joinList } from "@/lib/appLocale";
-import { formatDateTime } from "@/lib/datetime";
 import { formatDecimal } from "@/lib/numberFormat";
 import { TOUCH_TARGETS } from "@/lib/touchTargets";
 import { cn } from "@/lib/utils";
@@ -51,10 +50,17 @@ export function DeviceList() {
   const list = useAdminDevices(deviceListQuery(filters));
   const devices = list.data?.devices ?? [];
   const summary = list.data?.summary;
+  // A refresh or a new filter is replacing the rows; a next page would cancel it.
+  const replacing = list.isFetching && !list.isFetchingNextPage;
 
   const update = (change: Partial<DeviceListFilters>) =>
     setSearchParams(writeDeviceListFilters({ ...filters, ...change }), { replace: true });
-  const clearFilters = () => update({ search: "", kinds: [], activity: "any", minOverrides: 0 });
+  const [cleared, setCleared] = useState(0);
+  const clearFilters = () => {
+    update({ search: "", kinds: [], activity: "any", minOverrides: 0 });
+    // Remounts the toolbar, which drops a search still being typed.
+    setCleared((count) => count + 1);
+  };
   /** Sorts by a column, or reverses the order when it is already the sorted one. */
   const sortBy = (field: DeviceSortField) => {
     const reversed = filters.sortDir === "asc" ? "desc" : "asc";
@@ -70,7 +76,12 @@ export function DeviceList() {
         title={t("web.admin.devices.title")}
         subtitle={t("web.admin.devices.description")}
       />
-      <DeviceListToolbar filters={filters} kindCounts={summary?.platform_kinds} onChange={update} />
+      <DeviceListToolbar
+        key={cleared}
+        filters={filters}
+        kindCounts={summary?.platform_kinds}
+        onChange={update}
+      />
 
       <div className="mt-5 mb-2 flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1">
         <p role="status" className="text-muted-foreground text-sm tabular-nums">
@@ -116,7 +127,7 @@ export function DeviceList() {
         />
       </div>
 
-      {list.isPending ? (
+      {list.isPending || (list.isPlaceholderData && devices.length === 0) ? (
         <div className="space-y-2">
           {Array.from({ length: 8 }, (_, index) => (
             <Skeleton key={index} className="h-15 rounded-xl" />
@@ -181,7 +192,7 @@ export function DeviceList() {
             </div>
           </div>
           <LoadMoreOnScroll
-            hasNextPage={list.hasNextPage && !list.isPlaceholderData}
+            hasNextPage={list.hasNextPage && !replacing}
             isFetchingNextPage={list.isFetchingNextPage}
             isError={list.isFetchNextPageError}
             onLoadMore={() => void list.fetchNextPage()}
@@ -297,7 +308,6 @@ const DeviceRow = memo(function DeviceRow({ device }: { device: AdminDeviceSumma
       </div>
       <div
         role="cell"
-        title={device.last_updated ? formatDateTime(device.last_updated) : undefined}
         className="text-muted-foreground text-end text-xs whitespace-nowrap md:text-start md:text-sm"
       >
         {formatRelative(device.last_updated)}

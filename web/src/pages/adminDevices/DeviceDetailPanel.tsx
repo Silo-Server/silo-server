@@ -33,6 +33,7 @@ import { deviceInheritedValue } from "@/lib/inheritedSettingValue";
 import { AdminSubtitleAppearanceDialog } from "@/components/admin/AdminSubtitleAppearanceDialog";
 import { AdminSubtitleBrightnessDialog } from "@/components/admin/AdminSubtitleBrightnessDialog";
 import { useT } from "@/i18n";
+import { formatDateTime } from "@/lib/datetime";
 import { useDateTimeFormat } from "@/hooks/useDateTimeFormat";
 import { SeparatedRow, SettingsScopeControl } from "./detailParts";
 
@@ -334,7 +335,7 @@ export function DeviceDetailPanel({
             >
               <bdi className="text-foreground/85 font-medium">{data.username}</bdi>
               <span>{platformLabel(data.device_platform)}</span>
-              <span>
+              <span title={data.last_updated ? formatDateTime(data.last_updated) : undefined}>
                 {t("web.admin.devices.detail.lastActive", {
                   time: formatRelative(data.last_updated),
                 })}

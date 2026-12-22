@@ -583,14 +583,15 @@ page, and combine:
 `override_count`, descending with a leading `-`. The default is `-last_updated`.
 Names order without regard to case, and ties fall back to descending activity,
 username, device name, device ID and account ID. Signed cursors bind this
-position to the actor, selected profile, page size, filters and sort. This is a
-live list: registration or settings changes can reorder entries between pages.
+position to the actor, selected profile, filters and sort, so `limit` can change
+from page to page. This is a live list: registration or settings changes can
+reorder entries between pages.
 
 `summary=true` adds `summary`, which counts the whole list: `devices` and
 `accounts` whatever the filters, `matching` for the filters, and
 `platform_kinds` for every filter except `platform_kind`, so a client can show
-what choosing another family would give. The web asks for it with the first page
-and reads later pages as the administrator scrolls.
+what choosing another family would give. The web asks for it with a first page of
+50 and reads pages of 200 as the administrator scrolls.
 
 Every page reads the device rows of every account. With the Postgres user store
 that is one statement over accounts and one batch of four over the shared

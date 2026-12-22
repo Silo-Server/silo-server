@@ -10,13 +10,7 @@ import {
   type AdminDeviceListQuery,
 } from "@/api/v2/adminDevices";
 import { readableErrorText, V2ProblemError } from "@/api/v2/request";
-import {
-  keepPreviousData,
-  useInfiniteQuery,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { captureProfileRequestContext } from "@/api/client";
 import type { AdminUser, CreateUserRequest, UpdateUserRequest } from "@/api/types";
@@ -697,8 +691,9 @@ export function useDeleteAllAdminUserDeviceSettingsForDevice() {
  */
 export function useAdminDevices(query: AdminDeviceListQuery) {
   const context = captureProfileRequestContext();
+  const scope = adminUserScope(context);
   return useInfiniteQuery({
-    queryKey: [...adminKeys.devices(), adminUserScope(context), "list", query],
+    queryKey: [...adminKeys.devices(), scope, "list", query],
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) =>
       listAdminDevices(context ?? captureAdminUserAuthority(), query, pageParam, signal),
@@ -715,8 +710,10 @@ export function useAdminDevices(query: AdminDeviceListQuery) {
       ],
       summary: pages[0]?.summary,
     }),
-    // A new filter keeps the rows on screen until its first page arrives.
-    placeholderData: keepPreviousData,
+    // A new filter keeps the rows on screen until its first page arrives, but
+    // never another administrator's rows.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey.includes(scope) ? previous : undefined,
     enabled: context !== null,
     staleTime: ADMIN_STALE_TIME,
   });

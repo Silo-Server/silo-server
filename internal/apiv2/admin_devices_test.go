@@ -157,8 +157,8 @@ func TestAdminDevicesFilterSortAndPageTheWholeList(t *testing.T) {
 	}
 }
 
-// A cursor continues the list it came from; with another filter or order it
-// would skip or repeat devices, so it is refused.
+// A cursor continues the list it came from, at any page size; with another
+// filter or order it would skip or repeat devices, so it is refused.
 func TestAdminDevicesCursorIsBoundToFilterAndOrder(t *testing.T) {
 	deps := fixtureDeps()
 	deps.AdminDevices = &fakeAdminDevices{rows: adminDeviceRows(time.Now())}
@@ -168,11 +168,18 @@ func TestAdminDevicesCursorIsBoundToFilterAndOrder(t *testing.T) {
 	if err := json.Unmarshal(getAdminDevices(h, url.Values{"limit": {"1"}}).Body.Bytes(), &page); err != nil {
 		t.Fatal(err)
 	}
-	for _, changed := range []url.Values{{"sort": {"username"}}, {"min_overrides": {"1"}}} {
-		changed.Set("limit", "1")
+	for query, status := range map[string]int{
+		"limit=200":               http.StatusOK,
+		"limit=1&sort=username":   http.StatusBadRequest,
+		"limit=1&min_overrides=1": http.StatusBadRequest,
+	} {
+		changed, err := url.ParseQuery(query)
+		if err != nil {
+			t.Fatal(err)
+		}
 		changed.Set("cursor", page.Page.NextCursor)
-		if rec := getAdminDevices(h, changed); rec.Code != http.StatusBadRequest {
-			t.Errorf("GET ?%s = %d, want 400: %s", changed.Encode(), rec.Code, rec.Body.String())
+		if rec := getAdminDevices(h, changed); rec.Code != status {
+			t.Errorf("GET ?%s with a cursor = %d, want %d: %s", query, rec.Code, status, rec.Body.String())
 		}
 	}
 }

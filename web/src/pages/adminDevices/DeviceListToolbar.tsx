@@ -196,14 +196,14 @@ function KindButton({
 function DeviceSearch({ value, onSearch }: { value: string; onSearch: (value: string) => void }) {
   const t = useT();
   const [draft, setDraft] = useState<string | null>(null);
+  // The URL can take a moment to follow a search, so what was typed stays until
+  // it does, and through anything typed in between.
+  if (draft !== null && draft === value) setDraft(null);
   const text = draft ?? value;
 
   useEffect(() => {
     if (draft === null) return;
-    const timer = setTimeout(() => {
-      onSearch(draft);
-      setDraft(null);
-    }, SEARCH_DEBOUNCE_MS);
+    const timer = setTimeout(() => onSearch(draft), SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [draft, onSearch]);
 

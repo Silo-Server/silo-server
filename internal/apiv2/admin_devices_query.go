@@ -156,9 +156,9 @@ func (c *AdminDevicePlatformKinds) add(kind string) {
 }
 
 // cursorFilter is the part of the request a cursor is bound to besides its
-// order. Summary is left out: it changes the body, not the list.
+// order. Limit and Summary are left out: they change the page, not the list.
 func (in *AdminDevicesInput) cursorFilter() string {
 	kinds := slices.Clone(in.PlatformKinds)
 	slices.Sort(kinds)
-	return fmt.Sprintf("%d %q %q %d %d %d", in.Limit, strings.Fields(strings.ToLower(in.Query)), slices.Compact(kinds), in.ActiveWithinDays, in.InactiveForDays, in.MinOverrides)
+	return fmt.Sprintf("%q %q %d %d %d", strings.Fields(strings.ToLower(in.Query)), slices.Compact(kinds), in.ActiveWithinDays, in.InactiveForDays, in.MinOverrides)
 }

@@ -13,8 +13,9 @@ export type AdminDeviceListQuery = Omit<
 >;
 export type AdminDeviceListSummary = NonNullable<DevicePage["summary"]>;
 
-/** Rows one page asks for. */
-const PAGE_SIZE = 50;
+/** A first page that fills the screen, then larger ones: a refresh reads every loaded page. */
+const FIRST_PAGE_SIZE = 50;
+const NEXT_PAGE_SIZE = 200;
 
 function userID(raw: string) {
   const id = Number(raw);
@@ -40,7 +41,9 @@ export async function listAdminDevices(
   requireAdminUserAuthority(context);
   const result = await v2("GET /api/v2/admin/devices", {
     profileContext: context,
-    query: { ...query, limit: PAGE_SIZE, cursor, summary: cursor ? undefined : true },
+    query: cursor
+      ? { ...query, limit: NEXT_PAGE_SIZE, cursor }
+      : { ...query, limit: FIRST_PAGE_SIZE, summary: true },
     signal,
   });
   requireAdminUserAuthority(context);
