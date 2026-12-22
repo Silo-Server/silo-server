@@ -2743,6 +2743,52 @@ describe("usePlaybackSession output capability changes", () => {
     unmount();
   });
 
+  // #3663: a forward skip can start past its target. A change made while it
+  // loaded waits at the target, which would replan from the keyframe behind.
+  it.each([
+    { name: "moves to the later start of the skip it waited for", queuedAt: 116, resumesAt: 120 },
+    { name: "keeps a position other than the skip's target", queuedAt: 30, resumesAt: 30 },
+  ])("a queued change $name", async ({ queuedAt, resumesAt }) => {
+    let resolveSeek: ((response: Response) => void) | undefined;
+    const seekResponse = new Promise<Response>((resolve) => {
+      resolveSeek = resolve;
+    });
+    const replanBodies: Array<{ operation: string; position_seconds: number }> = [];
+    const fetchMock = sessionFetch((init) => {
+      replanBodies.push(JSON.parse(String(init?.body)) as (typeof replanBodies)[number]);
+      if (replanBodies.length === 1) return seekResponse;
+      return jsonResponse(playable("session-1"));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { result, unmount } = renderSession();
+    await waitFor(() => expect(result.current.sessionId).toBe("session-1"));
+
+    act(() => void result.current.reanchorSeek(116, 111));
+    await waitFor(() => expect(replanBodies).toHaveLength(1));
+    act(() => result.current.changeQuality("480p", queuedAt));
+
+    const plan = fixturePlanV3({ session_id: "session-1", plan_id: "plan:laterstart0001" });
+    await act(async () => {
+      resolveSeek?.(
+        jsonResponse(
+          playable("session-1", {
+            ...plan,
+            timeline: { ...plan.timeline, source_start_seconds: 120, player_start_seconds: 0 },
+          }),
+        ),
+      );
+      await seekResponse;
+    });
+
+    await waitFor(() => expect(replanBodies).toHaveLength(2));
+    expect(replanBodies[1]).toMatchObject({
+      operation: "quality_change",
+      position_seconds: resumesAt,
+    });
+    unmount();
+  });
+
   it("drops a predecessor failure after an output refresh adopts a new plan", async () => {
     const setHDR = outputProbe(true);
     let resolveOutputReplan: ((response: Response) => void) | undefined;

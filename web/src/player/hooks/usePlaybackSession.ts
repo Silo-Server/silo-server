@@ -1888,6 +1888,24 @@ export function usePlaybackSession(
           options.operation === "track_change" && options.audio === undefined && !reconnect,
         );
         adoptedPlan = adopted;
+        // A forward seek can start past its target (seek_from_v1). A change
+        // queued at that target resumes at the start instead: replanned at
+        // the target, it would go back to the keyframe the seek passed over.
+        const adoptedStart = decision.playback_plan?.timeline.source_start_seconds;
+        const queued = pendingReplanRef.current;
+        if (
+          adopted &&
+          options.seekFromSeconds !== undefined &&
+          adoptedStart !== undefined &&
+          adoptedStart > options.positionSeconds &&
+          queued?.options.positionSeconds === options.positionSeconds &&
+          queued.options.operation !== "seek_reanchor"
+        ) {
+          pendingReplanRef.current = {
+            ...queued,
+            options: { ...queued.options, positionSeconds: adoptedStart },
+          };
+        }
         if (!adopted && (failurePolicy.retireOnRefusal || tightenedStillActive)) {
           const pending = pendingReplanRef.current;
           const pendingCanValidateOutput =
