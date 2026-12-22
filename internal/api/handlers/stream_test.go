@@ -199,6 +199,56 @@ func TestHandleStream_AbortsSessionWhenDirectPlayFileDisappearsAfterPreflight(t 
 	}
 }
 
+// TestStreamAbortStopsTheTranscode: once a stream abort removes the session,
+// no stop or expiry finds it again, so the abort itself must close the
+// session's local transcode and stop its transport on a node.
+func TestStreamAbortStopsTheTranscode(t *testing.T) {
+	stopped := make(chan string, 4)
+	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodDelete {
+			stopped <- r.URL.Path
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer node.Close()
+
+	manager := playback.NewSessionManager(0, 0)
+	manager.RegisterReconstructed(&playback.Session{
+		ID: "transcoded", UserID: 1, MediaFileID: 42, PlayMethod: playback.PlayTranscode,
+		TranscodeNodeURL: node.URL, TranscodeTransportID: "transcoded-plan1",
+	})
+	playbackHandler := newKeyedPlaybackHandler(manager)
+	outputDir := t.TempDir()
+	if !playbackHandler.TranscodeManager().RegisterTranscodeSession("transcoded", playback.NewTranscodeSessionForTest(outputDir)) {
+		t.Fatal("could not register the local transcode")
+	}
+	missing := &models.MediaFile{ID: 42, FilePath: filepath.Join(t.TempDir(), "gone.mkv")}
+	handler := NewStreamHandler(manager, testPlaybackFileResolver{file: missing})
+	handler.TM = playbackHandler.TranscodeManager()
+	handler.TeardownSession = playbackHandler.TeardownSession
+
+	rr := httptest.NewRecorder()
+	handler.HandleStream(rr, playbackTestRequest(http.MethodGet, "/api/v2/stream/transcoded", nil, map[string]string{"session_id": "transcoded"}))
+
+	if rr.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, body = %s", rr.Code, rr.Body.String())
+	}
+	if playbackHandler.TranscodeManager().GetTranscodeSession("transcoded") != nil {
+		t.Fatal("the local transcode outlived its session")
+	}
+	if _, err := os.Stat(outputDir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the transcode output was left behind: %v", err)
+	}
+	select {
+	case path := <-stopped:
+		if path != "/transcode/transcoded-plan1" {
+			t.Fatalf("stopped %q on the node, want the session's transport", path)
+		}
+	default:
+		t.Fatal("the node was not told to stop the session's transport")
+	}
+}
+
 func TestHandleStream_KeepsSessionWhenLookupFailsForNonMissingReason(t *testing.T) {
 	baseMgr := playback.NewSessionManager(0, 0)
 	session, err := baseMgr.StartSession(1, "profile-1", 42, playback.PlayDirect, false)
