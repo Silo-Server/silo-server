@@ -160,7 +160,7 @@ var signInRowWriters = map[string]string{
 	// Remove it", signing it out, Signed-in sessions or an administrator):
 	// every caller takes the account row, then the account's identities,
 	// then the sessions in id order (lockTiedSessionsTx).
-	"internal/auth/setup_code_ties.go:endTiedSessionsTx":       identitiesFirst,
+	"internal/auth/setup_code_ties.go:endTiedSessionsAsOfTx":   identitiesFirst,
 	"internal/auth/setup_code_ties.go:endSessionAndTied":       identitiesFirst,
 	"internal/auth/app_key_repository.go:revokeAccountKeysTx":  identitiesFirst,
 	"internal/auth/app_key_repository.go:revokeIdentityKeysTx": identitiesFirst,

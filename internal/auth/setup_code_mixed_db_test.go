@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -188,5 +189,56 @@ func TestTVKeepsTheLimitsAfterThePhoneRowIsGoneDB(t *testing.T) {
 	}
 	if err := SessionMayIssueCredential(context.WithoutCancel(ctx), env.pool, tv); !errors.Is(err, ErrSetupCodeSessionNotAllowed) {
 		t.Fatalf("after the phone's row is gone: %v; want ErrSetupCodeSessionNotAllowed", err)
+	}
+}
+
+// mainRevokeSQL is SessionRepository.Revoke on main at d953ad32f, verbatim:
+// how a server of the release before signs a session out, with no cascade.
+const mainRevokeSQL = `UPDATE auth_sessions SET revoked_at = NOW() WHERE id = $1`
+
+// A phone signed out on a server of the release before leaves its TVs
+// signed in there. The repair ends them, judged by when the phone ended, not
+// when the repair runs: a TV approved 23h55m before the phone ended goes
+// although the repair runs ten minutes later, and one approved more than a
+// day before stays. It also withdraws the phone's waiting approval, and a
+// second pass finds nothing. A provider session's TV is never touched.
+func TestRepairEndsWhatAnOlderServerLeftDB(t *testing.T) {
+	env := newSetupCodeEnv(t, "setuprepair")
+	ctx := t.Context()
+	_, phone, tv, handoff := setupPhoneWithTV(t, env, "repair", time.Hour)
+	_, waiting := approveTV(t, env, phone, "repair-waiting", false)
+	oldTV, _ := approveTV(t, env, phone, "repair-old", true)
+	provider := env.loginSession(t, env.user, models.SessionOpenedProvider, &env.identityID)
+	providerTV, _ := approveTV(t, env, provider, "repair-provider", true)
+
+	for _, id := range []string{phone.SessionID, provider.SessionID} {
+		if _, err := env.pool.Exec(ctx, mainRevokeSQL, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The phone ended ten minutes ago; the TV was approved 23h55m before
+	// that, the old TV 24h10m before.
+	env.exec(t, `UPDATE auth_sessions SET revoked_at = NOW() - interval '10 minutes' WHERE id = $1`, phone.SessionID)
+	env.exec(t, `UPDATE auth_sessions SET created_at = NOW() - interval '10 minutes' - interval '23 hours 55 minutes' WHERE id = $1`, tv.SessionID)
+	env.exec(t, `UPDATE auth_sessions SET created_at = NOW() - interval '10 minutes' - interval '24 hours 10 minutes' WHERE id = $1`, oldTV)
+
+	repaired, err := env.svc.RepairSetupCodeTies(ctx)
+	if err != nil {
+		t.Fatalf("repair: %v", err)
+	}
+	got := repaired[env.user.ID]
+	slices.Sort(got)
+	want := []string{tv.SessionID, handoff}
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("repaired = %v; want the TV and the handoff", got)
+	}
+	requireLive(t, env, false, "the phone's TV and handoff", tv.SessionID, handoff)
+	requireLive(t, env, true, "the TV approved over a day before, and the provider session's TV", oldTV, providerTV)
+	if status, _ := requestRow(t, env, waiting); status != DeviceLoginStatusDenied {
+		t.Errorf("the phone's waiting approval: %q, want denied", status)
+	}
+	if again, err := env.svc.RepairSetupCodeTies(ctx); err != nil || len(again[env.user.ID]) != 0 {
+		t.Errorf("second pass = %v, %v; want nothing", again, err)
 	}
 }

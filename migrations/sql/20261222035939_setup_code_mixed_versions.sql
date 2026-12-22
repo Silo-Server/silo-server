@@ -21,6 +21,8 @@
 -- * setup_code_limited marks a session a setup code's session let in,
 --   directly or through others, so it keeps that session's limits after the
 --   approving session's row is gone (no reference constraint follows it).
+-- * An older server ending such a session doesn't end what is tied to it;
+--   a repair on servers of this release does, judged by when it ended.
 --
 -- Online while other replicas serve sign-ins (DEVELOPMENT.md, "Keep
 -- migrations online"): each statement commits on its own, the new columns are
@@ -61,6 +63,11 @@ BEGIN
 END
 ';
 -- +goose StatementEnd
+-- The repair (auth.Service.RepairSetupCodeTies) looks for such sessions that
+-- ended recently; this keeps its look to those few rows.
+DROP INDEX CONCURRENTLY IF EXISTS public.idx_auth_sessions_setup_ended;
+CREATE INDEX CONCURRENTLY idx_auth_sessions_setup_ended ON public.auth_sessions (revoked_at)
+    WHERE revoked_at IS NOT NULL AND (opened_via = 'setup_code' OR setup_code_limited);
 
 -- +goose Down
 -- The build before this one reads a setup code as a session code with
@@ -83,4 +90,5 @@ ALTER TABLE public.auth_app_codes VALIDATE CONSTRAINT auth_app_codes_purpose_che
 UPDATE public.device_login_requests SET status = 'denied', denied_at = NOW(), updated_at = NOW()
     WHERE setup_approved_at IS NOT NULL AND status = 'pending';
 ALTER TABLE public.device_login_requests DROP COLUMN IF EXISTS setup_approved_at;
+DROP INDEX CONCURRENTLY IF EXISTS public.idx_auth_sessions_setup_ended;
 ALTER TABLE public.auth_sessions DROP COLUMN IF EXISTS setup_code_limited;

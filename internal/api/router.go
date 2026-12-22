@@ -780,6 +780,11 @@ func newChiRouter(deps Dependencies) chi.Router {
 		if deps.DirectRevoker != nil {
 			authService.SetSessionWithdrawer(deps.DirectRevoker)
 		}
+		// A phone a setup code signed in that a server of the release before
+		// ended keeps its TVs signed in there; this server ends them.
+		if deps.AppContext != nil {
+			authService.StartSetupCodeTieRepair(deps.AppContext, deps.OnLoginSessionEnded)
+		}
 		for _, registration := range deps.AuthProviders {
 			authService.RegisterProvider(registration.Info, registration.Provider)
 		}
