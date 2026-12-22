@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import QRCode from "react-qr-code";
-import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
+import { Link, Navigate, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { sessionFromTokenPair } from "@/api/v2/account";
 import { v2, V2ProblemError, type V2Result } from "@/api/v2/request";
@@ -22,6 +22,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
+import { useFollowAddressOnRestore } from "@/hooks/useFollowAddressOnRestore";
 import { useServerBranding } from "@/hooks/useServerBranding";
 import { AuthBackground } from "@/components/auth/AuthBackground";
 import { AuthLanguagePicker } from "@/components/auth/AuthLanguagePicker";
@@ -141,7 +142,6 @@ export default function Login() {
     retrySessionRestore,
   } = useAuth();
   const [searchParams] = useSearchParams();
-  const navigate = useNavigate();
   const { serverName, loginSubtitle } = useServerBranding();
   // Always refetch on mount so a cached answer from before an admin closed
   // signups can't show the link, and show it only from that fresh result.
@@ -260,15 +260,7 @@ export default function Login() {
     else leaveForProvider(autoRedirectHref, { replace: true });
   }, [autoRedirectHref, readyToRedirect]);
 
-  // Going Back can restore this page as it was left, still remembering the
-  // redirect that its address no longer holds. Follow the address.
-  useEffect(() => {
-    const followAddress = (event: PageTransitionEvent) => {
-      if (event.persisted) void navigate({ search: window.location.search }, { replace: true });
-    };
-    window.addEventListener("pageshow", followAddress);
-    return () => window.removeEventListener("pageshow", followAddress);
-  }, [navigate]);
+  useFollowAddressOnRestore();
 
   const navigateAfterLogin = usePostSignInNavigation(redirectTarget);
 
