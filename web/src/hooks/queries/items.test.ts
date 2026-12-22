@@ -176,8 +176,8 @@ describe("item query helpers", () => {
     expect(mocks.toastError).toHaveBeenCalledWith("The file is not a JPEG, PNG or WebP image");
   });
 
-  it("refreshes Home's rows as soon as artwork is applied", async () => {
-    const queryClient = { invalidateQueries: vi.fn().mockResolvedValue(undefined) };
+  it("refreshes Home's rows as soon as artwork is applied, before the other refetches finish", () => {
+    const queryClient = { invalidateQueries: vi.fn(() => new Promise(() => {})) };
     mocks.useQueryClient.mockReturnValue(queryClient);
     vi.mocked(bumpHomeRefreshSignal).mockClear();
     useApplyItemImage();
@@ -185,7 +185,7 @@ describe("item query helpers", () => {
       onSuccess: (data: unknown, variables: unknown) => Promise<void>;
     };
 
-    await options.onSuccess({}, { item: { content_id: "movie-1", type: "movie" } });
+    void options.onSuccess({}, { item: { content_id: "movie-1", type: "movie" } });
 
     expect(bumpHomeRefreshSignal).toHaveBeenCalledWith(queryClient);
   });
