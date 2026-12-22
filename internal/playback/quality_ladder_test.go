@@ -130,6 +130,12 @@ func TestResolveDownloadTranscodeTargetHonorsDecoderLimits(t *testing.T) {
 		{"the H.264 level is checked at the bitrate the encoder gets", ladderTestFile(1920, 1080, "h264", "24", 3_000), exact(
 			VideoDecodeCapabilityV3{Codec: "h264", Levels: []int{40}, BitDepths: []int{8}, MaxWidth: 1920, MaxHeight: 1080, Hardware: true},
 		), 20_000, false, "h264", "", 3_000},
+		{"level 1b takes a level 1 encode", ladderTestFile(176, 144, "hevc", "15", 300), exact(
+			VideoDecodeCapabilityV3{Codec: "h264", Levels: []int{9}, Hardware: true},
+		), 80, false, "h264", "", 80},
+		{"level 1b allows a higher cap than level 1", ladderTestFile(176, 144, "hevc", "15", 300), exact(
+			VideoDecodeCapabilityV3{Codec: "h264", Levels: []int{9, 10}, Hardware: true},
+		), 300, false, "h264", "", 160},
 		{"an odd source is checked at the even frame it encodes to", ladderTestFile(1917, 1080, "hevc", "24", 8_000), exact(
 			VideoDecodeCapabilityV3{Codec: "h264", BitDepths: []int{8}, MaxWidth: 1917, MaxHeight: 1080, Hardware: true},
 		), 20_000, false, "h264", "720p", 13_333},
@@ -165,5 +171,26 @@ func TestResolveDownloadTranscodeTargetWithoutAttestedDecoder(t *testing.T) {
 	}}
 	if target, ok := ResolveDownloadTranscodeTarget(ladderTestFile(1920, 1080, "h264", "24", 8_000), tiny, 1_000, DownloadTranscodeSettings{}); ok {
 		t.Fatalf("a 640x360 decoder resolved %+v", target)
+	}
+}
+
+func TestDownloadFitsWidthOnBothScalers(t *testing.T) {
+	for _, tc := range []struct {
+		width, height, level, kbps int
+		fps, class, resolution     string
+	}{
+		{3838, 2158, 41, 6000, "24", "1080p", "1078p"},
+		{3394, 1920, 22, 1000, "12.625", "480p", "478p"},
+		{530, 397, 22, 1000, "24", "", "394p"},
+	} {
+		file := ladderTestFile(tc.width, tc.height, "hevc", tc.fps, 8000)
+		caps := ClientCapabilities{VideoEvidence: EvidenceExactV3, VideoDecode: []VideoDecodeCapabilityV3{
+			{Codec: "h264", Hardware: true, Levels: []int{tc.level}},
+		}}
+		target, ok := ResolveDownloadTranscodeTarget(file, caps, tc.kbps, DownloadTranscodeSettings{})
+		res := DownloadScaleResolution(file, target.Resolution)
+		if !ok || target.Resolution != tc.class || res != tc.resolution {
+			t.Errorf("level %d got class %q at %q, want %q at %q", tc.level, target.Resolution, res, tc.class, tc.resolution)
+		}
 	}
 }

@@ -17,6 +17,8 @@ import (
 // scanStateFile is the lightweight media_files row shape used by library scans.
 // It intentionally excludes large JSON payloads like tracks and chapters.
 type scanStateFile struct {
+	// Only single-file lookups can return a row owned by another library.
+	transferFrom           int
 	ID                     int
 	ContentID              string
 	EpisodeID              string
@@ -56,10 +58,20 @@ type scanStateFile struct {
 	HasNonImageVideoTracks bool
 	HasAudioTracks         bool
 	HasChapters            bool
+	MissingColorRange      bool
 	DVProvenanceCurrent    *bool
 	ExternalSubtitlePaths  []string
 }
 
+func (f *scanStateFile) ownerFolderID(folderID int) int {
+	if f.transferFrom != 0 {
+		return f.transferFrom
+	}
+	return folderID
+}
+
+// Collect the three video flags in one pass over each file's tracks.
+// Keep their order in sync with scanScanStateRow.
 const scanStateColumns = `id, content_id, episode_id, extra_id,
 	canonical_root_path, observed_root_path, content_group_key, group_key_version,
 	base_title, base_year, base_type, identity_confidence, identity_json,
@@ -70,18 +82,19 @@ const scanStateColumns = `id, content_id, episode_id, extra_id,
 	multi_episode_start, multi_episode_end,
 	probe_source, probe_updated_at, probe_failed_at, missing_since,
 	COALESCE(jsonb_typeof(video_tracks) = 'array' AND jsonb_array_length(video_tracks) > 0, FALSE) AS has_video_tracks,
-	COALESCE((
-		SELECT bool_or(lower(btrim(COALESCE(track->>'codec', ''))) NOT IN ('mjpeg', 'jpeg', 'png', 'webp', 'gif', 'bmp'))
-		FROM jsonb_array_elements(CASE WHEN jsonb_typeof(video_tracks) = 'array' THEN video_tracks ELSE '[]'::jsonb END) AS video_track(track)
-	), FALSE) AS has_non_image_video_tracks,
 	COALESCE(jsonb_typeof(audio_tracks) = 'array' AND jsonb_array_length(audio_tracks) > 0, FALSE) AS has_audio_tracks,
 	chapters IS NOT NULL AS has_chapters,
-	NOT EXISTS (
-		SELECT 1
-		FROM jsonb_array_elements(CASE WHEN jsonb_typeof(video_tracks) = 'array' THEN video_tracks ELSE '[]'::jsonb END) AS dv_track(track)
-		WHERE (track ? 'dv_profile' OR lower(COALESCE(track->>'video_range_type', '')) LIKE '%dovi%' OR lower(COALESCE(track->>'dolby_vision', '')) LIKE '%dolby%')
-		  AND (NOT (track ? 'dv_config_present') OR NOT (track ? 'dv_bl_compat_id_present'))
-	) AS dv_provenance_current,
+	(
+		SELECT ARRAY[
+			COALESCE(bool_or(lower(btrim(COALESCE(track->>'codec', ''))) NOT IN ('mjpeg', 'jpeg', 'png', 'webp', 'gif', 'bmp')), FALSE),
+			COALESCE(bool_or(btrim(COALESCE(track->>'color_range', '')) = ''), FALSE),
+			NOT COALESCE(bool_or(
+				(track ? 'dv_profile' OR lower(COALESCE(track->>'video_range_type', '')) LIKE '%dovi%' OR lower(COALESCE(track->>'dolby_vision', '')) LIKE '%dolby%')
+				AND (NOT (track ? 'dv_config_present') OR NOT (track ? 'dv_bl_compat_id_present'))
+			), FALSE)
+		]
+		FROM jsonb_array_elements(CASE WHEN jsonb_typeof(video_tracks) = 'array' THEN video_tracks ELSE '[]'::jsonb END) AS video_track(track)
+	) AS video_track_flags,
 	COALESCE((
 		SELECT jsonb_agg(path)
 		FROM (
@@ -108,7 +121,7 @@ func scanScanStateRow(row pgx.Row) (*scanStateFile, error) {
 	var presentationPartIndex, multiEpisodeStart, multiEpisodeEnd *int
 	var probeSource *string
 	var externalSubtitlePathsJSON []byte
-	var dvProvenanceCurrent bool
+	var videoFlags [3]bool
 
 	if err := row.Scan(
 		&state.ID,
@@ -147,10 +160,9 @@ func scanScanStateRow(row pgx.Row) (*scanStateFile, error) {
 		&state.ProbeFailedAt,
 		&state.MissingSince,
 		&state.HasVideoTracks,
-		&state.HasNonImageVideoTracks,
 		&state.HasAudioTracks,
 		&state.HasChapters,
-		&dvProvenanceCurrent,
+		&videoFlags,
 		&externalSubtitlePathsJSON,
 	); err != nil {
 		return nil, fmt.Errorf("scanning scan state row: %w", err)
@@ -193,7 +205,9 @@ func scanScanStateRow(row pgx.Row) (*scanStateFile, error) {
 		state.IdentityJSON = append([]byte(nil), identityJSON...)
 	}
 	state.FileModifiedAt = fileModifiedAt
-	state.DVProvenanceCurrent = &dvProvenanceCurrent
+	state.HasNonImageVideoTracks = videoFlags[0]
+	state.MissingColorRange = videoFlags[1]
+	state.DVProvenanceCurrent = &videoFlags[2]
 	if fileHash != nil {
 		state.FileHash = *fileHash
 	}
@@ -330,6 +344,7 @@ func scanStateFromMediaFile(file *models.MediaFile) *scanStateFile {
 		return nil
 	}
 	probeFacts := file.AudioOnlyProbeFacts()
+	dvProvenanceCurrent := !videoTracksHaveLegacyDVProvenance(file.VideoTracks)
 	return &scanStateFile{
 		ID:                     file.ID,
 		ContentID:              file.ContentID,
@@ -370,6 +385,8 @@ func scanStateFromMediaFile(file *models.MediaFile) *scanStateFile {
 		HasNonImageVideoTracks: probeFacts.HasNonImageVideoTracks,
 		HasAudioTracks:         len(file.AudioTracks) > 0,
 		HasChapters:            file.Chapters != nil,
+		MissingColorRange:      videoTracksMissingColorRange(file.VideoTracks),
+		DVProvenanceCurrent:    &dvProvenanceCurrent,
 		ExternalSubtitlePaths:  externalSubtitlePaths(file.ExternalSubtitles),
 	}
 }

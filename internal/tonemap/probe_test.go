@@ -887,3 +887,76 @@ func TestProbeSkipsFallbackThatCannotBeatCurrentCandidate(t *testing.T) {
 		t.Fatalf("capabilities = %#v, want %s with PQ and PQFullRange", got, HardwareFilterSiloVideoToolbox)
 	}
 }
+
+// A successful exit alone doesn't prove that every branch encoded a frame.
+// An incomplete check must still find a partial executor and its fallback.
+func TestProbeGroupedConversions(t *testing.T) {
+	const filters = " .. split V->N\n .. setpts V->V\n .. concat N->N\n .. scale_cuda V->V\n .. silo_tonemap_cuda V->V\n .. tonemap_cuda V->V\n .. silo_tonemap V->V\n .. sidedata V->V\n"
+	const all = "silo:0:0\nsilo:0:1\nsilo:0:2\nsilo:0:3\nsilo:0:4\nsilo:0:5\n"
+	checkHardware := func(args string) {
+		t.Helper()
+		if !strings.Contains(args, "cuda=cu:1") {
+			t.Fatal("wrong CUDA device")
+		}
+		for _, kind := range AllSourceKinds()[1:] {
+			if !strings.Contains(args, hardwareSmokeFilter(BackendNVENC, HardwareFilterSiloCUDA, kind, decodeProbeFixtureBitDepth)) {
+				t.Fatalf("missing %s", kind)
+			}
+		}
+	}
+	for _, partial := range []bool{false, true} {
+		attempts, groups := 0, 0
+		runner := listingRunner(nil, filters, "libx264 h264_nvenc", func(args string) ([]byte, error) {
+			attempts++
+			if strings.Contains(args, "split=") {
+				groups++
+				if strings.Contains(args, "h264_nvenc") {
+					checkHardware(args)
+				}
+				if partial {
+					return []byte(strings.Replace(all, "0:5", "0:4", 1)), nil
+				}
+				return []byte(all), nil
+			}
+			if partial && strings.Contains(args, "arib-std-b67") && strings.Contains(args, "silo_tonemap") {
+				return nil, errors.New("no HLG")
+			}
+			return nil, nil
+		})
+		got := ProbeWithRunner(t.Context(), "/ffmpeg", BackendNVENC, "1", runner)
+		if groups != 2 {
+			t.Fatalf("got %d groups, want software and CUDA", groups)
+		}
+		if partial {
+			if got.Supports(ModeSoftware, SourceHLG) || got.FilterFor(ModeHardware, SourceHLG) != HardwareFilterCUDA {
+				t.Fatalf("credited a missing conversion: %v", got)
+			}
+		} else if attempts != 4 || !got.Supports(ModeSoftware, SourceHLG) || got.FilterFor(ModeHardware, SourceHLG) != HardwareFilterSiloCUDA || !got.Supports(ModeHardware, SourceDolbyVision) {
+			t.Fatalf("got %d conversions for %v, want four commands for full coverage", attempts, got)
+		}
+	}
+}
+
+// Each QSV encoder receives frames from its own mapped surface pool.
+func TestProbeQSVRejectsMissingOutput(t *testing.T) {
+	const filters = " .. split V->N\n .. setpts V->V\n .. concat N->N\n .. hwmap V->V\n .. scale_vaapi V->V\n" +
+		" .. overlay_opencl VV->V\n .. scale_opencl V->V\n .. silo_tonemap_opencl V->V\n"
+	probes := 0
+	run := listingRunner(nil, filters, "h264_qsv", func(args string) ([]byte, error) {
+		if strings.Contains(args, "split=") {
+			probes++
+			if strings.Count(args, "-map ") != 6 || strings.Count(args, "hwmap=derive_device=qsv") != 6 {
+				t.Fatal("expected separate outputs for the six QSV frame pools")
+			}
+			return []byte("silo:0:0\nsilo:1:0\nsilo:2:0\nsilo:3:0\nsilo:4:0\n"), nil
+		}
+		if strings.Contains(args, "apply_dovi=1") {
+			return nil, errors.New("unable to convert Dolby Vision")
+		}
+		return nil, nil
+	})
+	got := ProbeWithRunner(t.Context(), "/ffmpeg", BackendQSV, "", run)
+	if probes != 1 || !got.Supports(ModeHardware, SourceHLG) || got.Supports(ModeHardware, SourceDolbyVision) {
+		t.Fatalf("%d groups, capabilities after missing frame = %v", probes, got)
+	}
+}

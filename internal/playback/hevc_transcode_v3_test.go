@@ -110,3 +110,20 @@ func hevcTranscodePlannerInputV3(allowHEVC, hlsHEVC, hevcAvailable bool) Planner
 	}
 	return PlannerInputV3{Request: request, RequestedFile: file, EffectiveFile: file, AudioTrackIndex: 0, Settings: PlannerSettingsV3{TranscodeEnabled: true, AllowHEVCEncoding: allowHEVC}, Registry: NewTransformationRegistryV3(registry)}
 }
+
+// The HEVC decoder can take the planned 854 pixels, but an older
+// Silo scaler rounds that width to 856. Keep HEVC at the next safe size.
+func TestHEVCTranscodeFitsOlderScalers(t *testing.T) {
+	in := hevcTranscodePlannerInputV3(true, true, true)
+	in.EffectiveFile.VideoTracks[0].Height = 1078
+	in.Request.QualityPreference = "480p"
+	in.Request.Capabilities.VideoDecode[0].MaxWidth = 854
+	result := PlanPlaybackV3(in)
+	if result.Plan == nil || result.TargetVideoCodec != "hevc" {
+		t.Fatal(ExplainPlannerResultV3(result))
+	}
+	recipe := result.Plan.EffectiveRecipe
+	if optionalValueV3(recipe.Width) != 852 || optionalValueV3(recipe.Height) != 478 || result.TargetResolution != "478p" {
+		t.Errorf("output %dx%d at %s, want 852x478", optionalValueV3(recipe.Width), optionalValueV3(recipe.Height), result.TargetResolution)
+	}
+}

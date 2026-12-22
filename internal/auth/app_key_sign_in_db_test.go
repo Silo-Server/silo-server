@@ -210,6 +210,7 @@ func TestKeySignInRefusalsDB(t *testing.T) {
 		m    message
 		code appkeys.Code
 	}{
+		{name: "malformed passkey approval", m: message{purpose: appkeys.PurposeIntroduce, signer: person, device: &[]testKey{newTestKey(t)}[0], fields: map[string]any{"passkey_approval": true}}, code: appkeys.CodeFieldInvalid},
 		{name: "wrong server_id", m: message{purpose: appkeys.PurposeSignIn, signer: device, fields: map[string]any{"server_id": uuid.NewString()}}, code: appkeys.CodeServerMismatch},
 		{name: "expired message", m: message{purpose: appkeys.PurposeSignIn, signer: device, fields: map[string]any{"iat": env.now.Unix() - 200, "exp": env.now.Unix()}}, code: appkeys.CodeExpired},
 		{name: "sign-in carrying device_sig", m: message{purpose: appkeys.PurposeSignIn, signer: device, device: &device}, code: appkeys.CodeEnvelopeMalformed},
