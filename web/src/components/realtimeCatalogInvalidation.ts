@@ -20,6 +20,8 @@ export interface CatalogInvalidationOptions {
   itemIds?: Iterable<string>;
   libraryId?: number;
   allowDashboardRefetch: boolean;
+  /** Off for the event stream, whose stats refreshes are spaced further apart. */
+  includeAdminStats?: boolean;
   includeLibraryLists?: boolean;
   /** Refresh catalog lists even while a list page is on its first read. */
   skipFirstReadHold?: boolean;
@@ -52,6 +54,7 @@ export function invalidateCatalogState(
     itemIds,
     libraryId,
     allowDashboardRefetch,
+    includeAdminStats = true,
     includeLibraryLists = true,
     skipFirstReadHold,
   } = options;
@@ -86,10 +89,12 @@ export function invalidateCatalogState(
     void queryClient.invalidateQueries({ queryKey: adminKeys.libraryMatchQueueStatuses() });
     void queryClient.invalidateQueries({ queryKey: libraryKeys.all });
   }
-  void queryClient.invalidateQueries({
-    queryKey: adminKeys.stats(),
-    refetchType: allowDashboardRefetch ? "active" : "none",
-  });
+  if (includeAdminStats) {
+    void queryClient.invalidateQueries({
+      queryKey: adminKeys.stats(),
+      refetchType: allowDashboardRefetch ? "active" : "none",
+    });
+  }
 }
 
 /**
@@ -160,6 +165,9 @@ export interface CatalogInvalidationScheduler {
  * event with no library at all, flushes unscoped, and a window that saw several
  * items drops the per-item keys — the broad `items`/`catalog` invalidations
  * inside `invalidateMediaSurfaceQueries` already cover every item detail.
+ *
+ * The sweeps leave the admin stats to the caller: reading them recounts the
+ * whole library, which can take longer than a window.
  */
 export function createCatalogInvalidationScheduler(
   queryClient: QueryClient,
@@ -225,6 +233,7 @@ function resolveBatch(batch: PendingCatalogInvalidation): CatalogInvalidationOpt
   const [onlyItemId] = batch.itemIds;
   const [onlyLibraryId] = batch.libraryIds;
   return {
+    includeAdminStats: false,
     itemId: !batch.hasItemUnscopedEvent && batch.itemIds.size === 1 ? onlyItemId : undefined,
     itemIds: batch.itemIds,
     libraryId: !batch.hasUnscopedEvent && batch.libraryIds.size === 1 ? onlyLibraryId : undefined,
