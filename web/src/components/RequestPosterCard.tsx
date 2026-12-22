@@ -151,7 +151,7 @@ function DiscoverCard({
       }
     >
       {detail ? (
-        <p dir="auto" className={DETAIL_CLASS} title={detail}>
+        <p dir="auto" className={cn("bidi-text", DETAIL_CLASS)} title={detail}>
           {detail}
         </p>
       ) : null}
