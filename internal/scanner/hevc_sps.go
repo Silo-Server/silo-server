@@ -122,12 +122,10 @@ func probeHEVCDecPicBuffering(ctx context.Context, ffprobePath, filePath string,
 	if err := json.Unmarshal(output, &raw); err != nil {
 		return 0, fmt.Errorf("ffprobe parameter set JSON parse failed for %s: %w", filePath, err)
 	}
-	if len(raw.Streams) == 0 {
-		return 0, nil
-	}
-	data := parseFFprobeDataDump(raw.Streams[0].Extradata)
-	if len(data) == 0 {
-		return 0, nil
+	// The first probe hashed extradata, so finding none is a change too.
+	var data []byte
+	if len(raw.Streams) > 0 {
+		data = parseFFprobeDataDump(raw.Streams[0].Extradata)
 	}
 	// A replacement at the same path can pair the new SPS with the old
 	// bitrate and dimensions. Only use the bytes the first probe saw.
@@ -204,7 +202,8 @@ func hevcDecPicBuffering(extradata []byte, width, height int) int {
 
 // hevcExtradataNALs splits extradata into NAL units. Like FFmpeg, it reads
 // anything that does not open with an Annex B start code as an hvcC record,
-// whose configurationVersion some muxers write as 0.
+// whose configurationVersion some muxers write as 0. A record that ends early
+// yields nothing, since the missing part could hold a set playback must see.
 func hevcExtradataNALs(data []byte) [][]byte {
 	if len(data) < 23 || data[0] == 0 && data[1] == 0 && data[2] <= 1 {
 		return splitAnnexBNALs(data)
@@ -213,18 +212,18 @@ func hevcExtradataNALs(data []byte) [][]byte {
 	pos := 23
 	for range int(data[22]) {
 		if pos+3 > len(data) {
-			return nals
+			return nil
 		}
 		count := int(data[pos+1])<<8 | int(data[pos+2])
 		pos += 3
 		for range count {
 			if pos+2 > len(data) {
-				return nals
+				return nil
 			}
 			size := int(data[pos])<<8 | int(data[pos+1])
 			pos += 2
 			if pos+size > len(data) {
-				return nals
+				return nil
 			}
 			nals = append(nals, data[pos:pos+size])
 			pos += size

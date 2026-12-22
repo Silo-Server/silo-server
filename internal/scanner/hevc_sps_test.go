@@ -46,12 +46,60 @@ func TestHEVCMaxDecPicBufferingFromFFprobeDump(t *testing.T) {
 			width: 3840, height: 2160,
 			want: 5,
 		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := hevcDecPicBuffering(parseFFprobeDataDump(tc.dump), tc.width, tc.height); got != tc.want {
+				t.Fatalf("hevcDecPicBuffering = %d, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
+// A stream that crops past what playback assumes, uses tiles or has a set that
+// can't be read reports no buffer, even when its first SPS declares one.
+func TestHEVCNoDecPicBufferingWhenUnprovable(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		dump          string
+		width, height int
+		want          int
+	}{
 		{
 			// A 3840x2160 encode declaring 7 pictures, cropped to 3840x1600
 			// by its conformance window (hevc_metadata crop_bottom=560). Level
 			// 5.1 allows a 3840x1600 picture 8 but the coded 3840x2160 one 6,
-			// so the buffer is not recorded. The record is cut after the SPS.
+			// so the buffer is not recorded. The SEI array is removed.
 			name: "hvcC record cropped past block padding",
+			dump: `
+00000000: 0122 2000 0000 9000 0000 0000 baf0 00fc  ." .............
+00000010: fdfa fa00 000f 0320 0001 0018 4001 0c01  ....... ....@...
+00000020: ffff 2220 0000 0300 9000 0003 0000 0300  .." ............
+00000030: ba9d 9809 2100 0100 2d42 0101 2220 0000  ....!...-B.." ..
+00000040: 0300 9000 0003 0000 0300 baa0 01e0 2002  .............. .
+00000050: 1c7c 0232 d967 664a 4c2f 0168 0800 001f  .|.2.gfJL/.h....
+00000060: 4800 02ee 0040 2200 0100 0644 01c0 73c1  H....@"....D..s.
+00000070: 89                                       .
+`,
+			width: 3840, height: 1600,
+		},
+		{
+			name: "same record stored at its coded size",
+			dump: `
+00000000: 0122 2000 0000 9000 0000 0000 baf0 00fc  ." .............
+00000010: fdfa fa00 000f 0320 0001 0018 4001 0c01  ....... ....@...
+00000020: ffff 2220 0000 0300 9000 0003 0000 0300  .." ............
+00000030: ba9d 9809 2100 0100 2d42 0101 2220 0000  ....!...-B.." ..
+00000040: 0300 9000 0003 0000 0300 baa0 01e0 2002  .............. .
+00000050: 1c7c 0232 d967 664a 4c2f 0168 0800 001f  .|.2.gfJL/.h....
+00000060: 4800 02ee 0040 2200 0100 0644 01c0 73c1  H....@"....D..s.
+00000070: 89                                       .
+`,
+			width: 3840, height: 2160,
+			want: 7,
+		},
+		{
+			// It promises a fourth array it doesn't hold.
+			name: "hvcC record cut short",
 			dump: `
 00000000: 0122 2000 0000 9000 0000 0000 baf0 00fc  ." .............
 00000010: fdfa fa00 000f 0420 0001 0018 4001 0c01  ....... ....@...
@@ -60,8 +108,9 @@ func TestHEVCMaxDecPicBufferingFromFFprobeDump(t *testing.T) {
 00000040: 0300 9000 0003 0000 0300 baa0 01e0 2002  .............. .
 00000050: 1c7c 0232 d967 664a 4c2f 0168 0800 001f  .|.2.gfJL/.h....
 00000060: 4800 02ee 0040 2200 0100 0644 01c0 73c1  H....@"....D..s.
+00000070: 89                                       .
 `,
-			width: 3840, height: 1600,
+			width: 3840, height: 2160,
 		},
 		{
 			// The first record with tiles_enabled_flag set in its PPS. Level 6
