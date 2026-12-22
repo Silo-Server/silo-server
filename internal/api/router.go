@@ -3301,6 +3301,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		v2deps.NotificationDestinationCreate = inbox
 		v2deps.OrderedAndroidPush = inbox
 		v2deps.AndroidPushRetirement = deps.Notifications.PushDevices
+		v2deps.AndroidPushReset = deps.Notifications.PushDevices
 		v2deps.OrderedApplePush = handlers.NewOrderedApplePushV2(deps.Notifications.PushDevices, jwtService, sessionRepo, userRepo, viewerResolver, actingAdmin)
 		v2deps.ApplePushRetirement = deps.Notifications.PushDevices
 		v2deps.ApplePushReset = deps.Notifications.PushDevices

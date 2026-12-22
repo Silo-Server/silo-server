@@ -501,7 +501,9 @@ the same way.
 ## Ordered Android registration
 
 `GET /api/v2/notifications/push/devices/capabilities` reports `platforms`
-(`["android"]`), `binds_login_session` (see "Delivery follows the login"), and
+(`["android"]`), `binds_login_session` (see "Delivery follows the login"),
+`installation_reset_available` (optional, absent means false; see
+[Android reset after a lost installation key](#android-reset-after-a-lost-installation-key)), and
 `registration_available`, which says whether local registration storage is
 configured. It requires the acting login/profile. `registration_available`
 is independent of relay delivery availability; use notification capabilities
@@ -539,12 +541,13 @@ Bootstrap may bind an unclaimed installation or one whose legacy Android rows
 belong to the acting account. It cannot take over a legacy row belonging to a
 different account. Initial removal additionally requires the existing profile.
 Bind while the existing account is selected; do not resolve a conflict by
-silently changing ownership or replaying under another account. An Apple app
-that lost its installation secret recovers through
-[the owner reset](#reset-after-a-lost-installation-key): the account that owns
-the installation clears it and registers again with the new key. Android has no
-such path, and resetting the generation counter or exhausting int64 has no
-recovery path on either platform. Native persistence must handle those states
+silently changing ownership or replaying under another account. An app that
+lost its installation secret recovers through the owner reset
+([Apple](#reset-after-a-lost-installation-key),
+[Android](#android-reset-after-a-lost-installation-key)): the account that owns
+the installation clears it and registers again with the new key. Resetting the
+generation counter without losing the key, or exhausting int64, has no recovery
+path on either platform. Native persistence must handle those states
 explicitly without sending guessed replacement credentials.
 
 The installation authority, last intent and generation survive device-row and
@@ -598,6 +601,47 @@ installation's stored account/profile:
 
 The server keeps the key hash and owner. To receive pushes again, register
 through `registerPushDevice` with the same key and a higher generation.
+
+### Android reset after a lost installation key
+
+Android follows the [Apple reset](#reset-after-a-lost-installation-key). When
+the account that owns an installation registers or removes with a different
+installation key, as after a reinstall or cleared app storage, the refusal is
+`403` `push_installation_key_mismatch` instead of `permission_denied`. Any other
+account still gets `permission_denied`.
+
+```
+POST /api/v2/notifications/push/devices/{device_id}/reset
+Authorization: Bearer <access token>
+X-Profile-Id: <profile>
+X-Push-Installation-Key: <the app's current installation secret>
+```
+
+`resetPushDeviceInstallation` takes no body and no generation. It needs a
+current login session of the account the installation is bound to, from any of
+its profiles; display tokens, API keys and a session another app's key opened
+are refused. Under the installation lock it deletes the installation's Android
+push rows, which also drops their queued delivery attempts, clears the
+generation and stored intent, and stores the hash of the sent key. The
+installation stays reserved for the account until that account registers
+again: another account's ordered or legacy registration for the `device_id` is
+still refused. It answers `200`:
+
+- `{"reset": true}` when it cleared a binding.
+- `{"reset": false}` when there was nothing to clear: the server has no ordered
+  record for that `device_id`, or the installation is already bound to the sent
+  key, so a reset repeated after its answer was lost leaves the registration
+  that followed it alone.
+- `403 permission_denied` when another account owns the installation, when
+  `X-Push-Installation-Key` is not a canonical installation key, or when the
+  credential is not a current login session. Nothing changes.
+
+Then register again with the same key the reset carried, from generation 1.
+A retirement sent with that key before the owner registers again stores its
+generation as a fence, so an older registration still in flight is refused with
+`409`; a retirement with any other key writes nothing. The same upgrade rule as
+the Apple reset applies: every API writer sharing the database must run a
+release with this reset before apps use it.
 
 ## Web push
 
