@@ -486,7 +486,7 @@ export default function Layout({ children }: LayoutProps) {
                 <SiloBrand className="h-10 w-[94px]" />
               </ViewTransitionLink>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 max-[359px]:gap-1">
               <ViewTransitionLink
                 to={buildQueryCatalogHref()}
                 onPointerDown={prefetchCatalog}
