@@ -33,6 +33,10 @@ func TestRemapQueryLibrariesLibraryChoice(t *testing.T) {
 		`{"library_choice":{"library_ids":[1,7],"mode":"only"}}`:   `{"library_choice":{"library_ids":[11],"mode":"only"}}`,
 		`{"library_choice":{"library_ids":[7],"mode":"except"}}`:   `{"library_choice":{"mode":"all"}}`,
 		`{"library_choice":{"library_ids":[7],"mode":"only"}}`:     ``,
+		// The keys a choice replaces refuse nothing, and keep their query format.
+		`{"filter_library_id":9,"filter_library_ids":[9],"library_choice":{"library_ids":[1],"mode":"only"}}`: `{"filter_library_id":9,"filter_library_ids":[9],"library_choice":{"library_ids":[11],"mode":"only"}}`,
+		`{"library_choice":{"mode":"all"},"library_ids":[9],"media_scope":"movie"}`:                           `{"library_choice":{"mode":"all"},"library_ids":[],"media_scope":"movie"}`,
+		`{"filter_library_ids":[9],"library_choice":{"mode":"none"}}`:                                         ``,
 	} {
 		got, ok := RemapQueryLibraries(json.RawMessage(config), toLocal)
 		if ok != (want != "") || string(got) != want {
