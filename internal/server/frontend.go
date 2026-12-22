@@ -15,6 +15,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"golang.org/x/sync/singleflight"
+
 	"github.com/Silo-Server/silo-server/internal/branding"
 	"github.com/Silo-Server/silo-server/internal/httpetag"
 	"github.com/Silo-Server/silo-server/internal/httpstream"
@@ -108,6 +110,7 @@ type frontendHandler struct {
 	// staticFiles caches what serving each bundled file needs. The embedded
 	// FS never changes, so a path's entry is built at most once.
 	staticFiles sync.Map // path string -> *staticFile
+	staticLoads singleflight.Group
 
 	// shell and manifest cache the branded index.html and site.webmanifest
 	// for the last-seen branding snapshot.
@@ -194,6 +197,11 @@ var renderedCodings = httpstream.Codings()
 func (h *frontendHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	path := r.URL.Path
+	if path == "/" && r.Method == http.MethodHead {
+		if report := r.Header.Get("X-Silo-Asset-Failure"); report != "" {
+			h.logAssetFailure(report)
+		}
+	}
 	if isPrecompressedSidecarPath(path) {
 		// Sidecars are implementation details selected through content
 		// negotiation. Serving them directly exposes the compressed bytes without
@@ -325,11 +333,22 @@ func (w encodedLengthWriter) WriteHeader(code int) {
 // staticFile returns what serving the bundled file at path needs, building it
 // on first use, or nil when path names a directory.
 func (h *frontendHandler) staticFile(path string) *staticFile {
-	if v, ok := h.staticFiles.Load(path); ok {
-		if file, ok := v.(*staticFile); ok {
-			return file
-		}
+	v, ok := h.staticFiles.Load(path)
+	if !ok {
+		// Reading and hashing the decoder source archive is expensive. Share
+		// that work across concurrent misses without delaying other paths.
+		v, _, _ = h.staticLoads.Do(path, func() (any, error) {
+			if cached, ok := h.staticFiles.Load(path); ok {
+				return cached, nil
+			}
+			return h.loadStaticFile(path), nil
+		})
 	}
+	file, _ := v.(*staticFile)
+	return file
+}
+
+func (h *frontendHandler) loadStaticFile(path string) *staticFile {
 	name := strings.TrimPrefix(path, "/")
 	data, err := fs.ReadFile(WebDistFS, name)
 	if err != nil {

@@ -7,6 +7,7 @@ import {
   downloadKeys,
   libraryKeys,
   profileKeys,
+  recKeys,
   requestKeys,
   sectionKeys,
 } from "@/hooks/queries/keys";
@@ -101,40 +102,6 @@ describe("createCatalogInvalidationScheduler", () => {
   // A season's first read that started before the series was matched again
   // must not settle its state: invalidating a query with no answer yet would
   // only join that read.
-  it("reads a series' season list again once a first read a catalog update overtook lands", async () => {
-    const queryClient = new QueryClient();
-    const key = catalogKeys.seriesUnavailableSeasons("series-1", "2026-06-01");
-    const answers = ["before the refresh", "after the refresh"];
-    const releases: Array<() => void> = [];
-    const observer = new QueryObserver(queryClient, {
-      queryKey: key,
-      queryFn: () =>
-        new Promise<string>((resolve) => {
-          const answer = answers[releases.length]!;
-          releases.push(() => resolve(answer));
-        }),
-      retry: false,
-    });
-    const unsubscribe = observer.subscribe(() => {});
-    const scheduler = createCatalogInvalidationScheduler(queryClient, WINDOW_MS);
-
-    // Sweeps during a slow first read leave it running, so it always lands.
-    scheduler.schedule({ itemId: "series-1", allowDashboardRefetch: false });
-    await vi.advanceTimersByTimeAsync(0);
-    scheduler.schedule({ itemId: "series-1", allowDashboardRefetch: false });
-    await vi.advanceTimersByTimeAsync(WINDOW_MS);
-    expect(releases).toHaveLength(1);
-
-    releases[0]!();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(releases).toHaveLength(2);
-    releases[1]!();
-    await vi.advanceTimersByTimeAsync(0);
-
-    expect(queryClient.getQueryData(key)).toBe("after the refresh");
-    unsubscribe();
-  });
-
   it("restarts a season request state's first read that a catalog update overtakes", async () => {
     const queryClient = new QueryClient();
     const key = requestKeys.seasonState("series-1", "series-1-s1");
@@ -181,9 +148,10 @@ describe("createCatalogInvalidationScheduler", () => {
 
     await vi.advanceTimersByTimeAsync(1);
 
-    // Exactly one more sweep for all 50 events, not 50 sweeps; it also
-    // re-reads the season request states of the items it named, in one call.
-    expect(invalidateQueries.mock.calls.length).toBe(afterLeadingEdge * 2 + 1);
+    // Exactly one more sweep for all 50 events, not 50 sweeps. It re-reads the
+    // season request states of the items it named, in one call, while the first
+    // sweep also refreshed the section rows, which now wait.
+    expect(invalidateQueries.mock.calls.length).toBe(afterLeadingEdge * 2);
   });
 
   it("widens to an unscoped sweep when a window spans several libraries", async () => {
@@ -318,11 +286,15 @@ describe("invalidateAccessDependentState", () => {
       profileKeys.list(),
     ];
     for (const key of keys) queryClient.setQueryData(key, {});
+    const picker = [...recKeys.tasteSeedItems(), "profile-1"];
+    queryClient.setQueryData(picker, { pages: [{ items: [{ content_id: "movie-1" }] }] });
 
     invalidateAccessDependentState(queryClient, { allowDashboardRefetch: false });
     await Promise.resolve();
 
     expect(keys.filter((key) => !queryClient.getQueryState(key)?.isInvalidated)).toEqual([]);
+    // Opening a prefetched picker must not paint a title from the former scope.
+    expect(queryClient.getQueryData(picker)).toBeUndefined();
   });
 
   it("refreshes catalog lists while another list page is on its first read", async () => {

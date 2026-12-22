@@ -134,11 +134,6 @@ function pad2(value: number): string {
   return String(value).padStart(2, "0");
 }
 
-/** The date's local calendar day as YYYY-MM-DD, whatever the date format preference. */
-export function formatIsoLocalDate(date: Date): string {
-  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
-}
-
 /**
  * Format a calendar date. A `YYYY-MM-DD` string shows that day in every time
  * zone (see parseCalendarDate).
@@ -157,7 +152,7 @@ export function formatDate(
   }
   const { dateFormat } = preferences;
   if (dateFormat === "YYYY-MM-DD") {
-    return formatIsoLocalDate(date);
+    return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
   }
   if (style === "numeric") {
     switch (dateFormat) {

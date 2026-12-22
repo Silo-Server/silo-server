@@ -3,13 +3,14 @@ import type { MouseEvent } from "react";
 import type { WidgetRange } from "@/components/admin/dashboard/types";
 import type { Translate } from "@/i18n";
 import { formatLocale } from "@/lib/appLocale";
-import { formatDateTime, formatIsoLocalDate, preferredDateLocale } from "@/lib/datetime";
+import { formatDateTime, preferredDateLocale } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
 import type { MessageKey } from "@/locales/keys";
 
 export const INSIGHTS_TABS = [
   "activity",
   "playback",
+  "problems",
   "titles",
   "library",
   "people",
@@ -75,6 +76,13 @@ export function detectBrowserTimezone(): string {
   } catch {
     return "UTC";
   }
+}
+
+export function formatIsoLocalDate(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
 }
 
 export function defaultCustomDates(): { fromDate: string; toDate: string } {
@@ -254,7 +262,7 @@ export function buildDailyUtcGrid(firstDate: string, lastDate: string): string[]
   return days;
 }
 
-function isoCalendarDateInTz(iso: string, tz: string): string | null {
+export function isoCalendarDateInTz(iso: string, tz: string): string | null {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return null;
   try {

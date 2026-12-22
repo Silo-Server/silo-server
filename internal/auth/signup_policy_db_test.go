@@ -12,6 +12,8 @@ import (
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/serversettings"
+	"github.com/Silo-Server/silo-server/internal/settingscontract"
+	"github.com/Silo-Server/silo-server/internal/userdb"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
 
@@ -81,6 +83,44 @@ func TestSignupPolicySerializationDB(t *testing.T) {
 		_, _, err := svc.Signup(ctx, name, name+"@example.test", "correct horse battery", code, true, "Home", "test", "")
 		return err
 	}
+
+	t.Run("SQLite profile shares the invite connection for subtitle defaults", func(t *testing.T) {
+		setEnabled(t, "true")
+		t.Cleanup(saveSettings(t, env.pool, settingscontract.NewProfileSubtitlesKey))
+		env.setSetting(t, settingscontract.NewProfileSubtitlesKey, `{"playback.subtitle_language":"fr"}`)
+
+		// The signup transaction holds the only connection. A second pool
+		// acquisition here could never finish until the context expires.
+		cfg := env.pool.Config()
+		cfg.MaxConns = 1
+		pool, err := pgxpool.NewWithConfig(ctx, cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(pool.Close)
+		stores := userdb.NewSQLiteProvider(userdb.NewUserDBPool(userdb.PoolConfig{DataDir: t.TempDir()})).
+			WithProfileDefaults(serversettings.NewServerSettingsRepo(pool))
+		t.Cleanup(func() { _ = stores.Close() })
+		accounts := NewAccountProvisioner(NewUserRepository(pool), stores)
+		name := env.name("sqlite-signup")
+		signupCtx, stop := context.WithTimeout(ctx, 5*time.Second)
+		defer stop()
+		account, err := accounts.CreateInvitedAccount(signupCtx, CreateAccountInput{
+			User:           models.CreateUserInput{Username: name, Email: name + "@example.test", Password: "correct horse battery", Role: models.RoleUser},
+			DefaultProfile: DefaultProfileOptions{Enabled: true},
+		}, invite(t, "sqlite-profile"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		store, err := stores.ForUser(ctx, account.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		profiles, err := store.ListProfiles(ctx)
+		if err != nil || len(profiles) != 1 || profiles[0].SubtitleLanguage != "fr" {
+			t.Fatalf("SQLite profiles = %+v, %v; want one profile with French subtitles", profiles, err)
+		}
+	})
 
 	t.Run("disable commits before signup transaction", func(t *testing.T) {
 		setEnabled(t, "true")

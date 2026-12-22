@@ -8,6 +8,7 @@ import {
   FRAME_CHECK_RETRY_FRAMES,
   HDRPresenter,
   MAX_DEVICE_RECOVERIES,
+  probeExtendedCanvas,
   probePresenter,
   resetPresenterStateForTests,
   routePicture,
@@ -192,6 +193,7 @@ let gpuContexts: Array<{
   unconfigure: ReturnType<typeof vi.fn>;
 }>;
 let context2d: { drawImage: ReturnType<typeof vi.fn> } & Record<string, unknown>;
+let canvasSupport: "linear" | "p3" | "standard";
 /** What a canvas draws (green, 0-255) for a grey frame of this code with this transfer tag. */
 let canvasModel: (transfer: string, code: number) => number;
 
@@ -254,6 +256,7 @@ beforeEach(() => {
   vi.stubGlobal("VideoFrame", FakeVideoFrame);
   vi.stubGlobal("devicePixelRatio", 1);
   gpuContexts = [];
+  canvasSupport = "linear";
   canvasModel = (_transfer, code) => raw(code);
   let drawn: FakeVideoFrame | null = null;
   context2d = {
@@ -273,10 +276,17 @@ beforeEach(() => {
     type: string,
   ) {
     if (type === "2d") return context2d as never;
+    let configuration: GPUCanvasConfiguration | null = null;
     const context = {
-      configure: vi.fn(),
+      configure: vi.fn((next: GPUCanvasConfiguration) => {
+        if (canvasSupport !== "linear" && String(next.colorSpace) === "display-p3-linear") {
+          throw new TypeError("unknown color space");
+        }
+        configuration = canvasSupport === "standard" ? { ...next, toneMapping: undefined } : next;
+      }),
+      getConfiguration: () => configuration,
       unconfigure: vi.fn(),
-      getCurrentTexture: () => ({ createView: () => ({}) }),
+      getCurrentTexture: () => ({ width: this.width, height: this.height, createView: () => ({}) }),
     };
     gpuContexts.push(context);
     return context as never;
@@ -484,6 +494,35 @@ describe("WebGPURenderer", () => {
     // The second check saw detail and found the two agreeing.
     expect(device.importExternalTexture).toHaveBeenCalledTimes(3);
     expect(device.copiesReleased()).toBe(true);
+  });
+
+  it("lets matching saturated colors retire the full-frame copy", async () => {
+    const device = new FakeDevice();
+    const bars = new Uint8Array(256 * 8);
+    for (let y = 0; y < 8; y++) {
+      for (let x = 0; x < 8; x++) bars[y * 256 + 4 * x + (x % 2)] = 255;
+    }
+    device.readbacks = [bars, bars];
+    devices.push(device);
+    const { gpu } = await renderer();
+    gpu.draw(frame(RETAGGED), size, viewport);
+    await settle();
+    expect(device.copiesReleased()).toBe(true);
+  });
+
+  it("does not accept a black import that lost the only highlight on a title card", async () => {
+    const device = new FakeDevice();
+    const black = new Uint8Array(256 * 8);
+    const title = black.slice();
+    title.set([255, 255, 255], 4 * 256 + 4 * 4);
+    device.readbacks = [black, title];
+    devices.push(device);
+    const { gpu } = await renderer();
+    gpu.draw(frame(RETAGGED), size, viewport);
+    await settle();
+    gpu.draw(frame(RETAGGED), size, viewport);
+    expect(device.importExternalTexture).toHaveBeenCalledTimes(1);
+    expect(device.copiesReleased()).toBe(false);
   });
 
   it("imports a frame larger than a texture can be, and checks the frames that fit", async () => {
@@ -726,6 +765,24 @@ describe("WebGPURenderer", () => {
     );
   });
 
+  it("rejects a tone-map probe that reports an uncaptured allocation failure", async () => {
+    const device = new FakeDevice();
+    devices.push(device);
+    device.queue.submit.mockImplementationOnce(() => device.emitUncapturedError("Out of memory"));
+    await expect(probePresenter(adapter as unknown as GPUAdapter)).resolves.toBe(false);
+    expect(device.destroyed).toBe(true);
+  });
+
+  it("does not treat a rejected validation scope as a successful tone map", async () => {
+    const device = new FakeDevice();
+    devices.push(device);
+    vi.spyOn(device, "popErrorScope")
+      .mockResolvedValueOnce(null)
+      .mockRejectedValueOnce(new Error("Validation could not finish"));
+    await expect(probePresenter(adapter as unknown as GPUAdapter)).resolves.toBe(false);
+    expect(device.destroyed).toBe(true);
+  });
+
   it("answers the probe with no verdict when the device is lost or cannot be made", async () => {
     await expect(probePresenter(adapter as unknown as GPUAdapter)).resolves.toBeNull();
     const device = new FakeDevice();
@@ -809,7 +866,7 @@ describe("HDRPresenter", () => {
   it("draws each picture on the layer its route needs, switching both ways", async () => {
     const { hdr, surface, device, shown } = await presenter();
 
-    hdr.draw(planes(), size, viewport);
+    expect(hdr.draw(planes(), size, viewport)).toBe(true);
     expect(device.queue.writeTexture).toHaveBeenCalled();
     expect(shown()).toEqual(["block"]);
 
@@ -857,7 +914,7 @@ describe("HDRPresenter", () => {
     expect(shown()).toEqual(["none", "block"]);
     device.lose();
     await vi.waitFor(() => expect(adapter.requestDevice).toHaveBeenCalledTimes(2));
-    hdr.draw(planes(), size, viewport);
+    expect(hdr.draw(planes(), size, viewport)).toBe(false);
     expect(shown()).toEqual(["none", "block"]);
     expect(on.onFailure).not.toHaveBeenCalled();
   });
@@ -874,5 +931,117 @@ describe("HDRPresenter", () => {
     expect(() => hdr.draw(frame({ transfer: null, primaries: null }), size, viewport)).toThrow(
       /cannot interpret/,
     );
+  });
+});
+
+describe("extended canvas presentation", () => {
+  const create = (on = events()) =>
+    HDRPresenter.create(document.createElement("div"), "pq", DEFAULT_PICTURE_COLOR, on, "hdr");
+
+  // First row of an rgba16float texture. Reference white is 1.0 and the
+  // 1000-nit highlight is about 5.0 in linear P3 or 2.0 in encoded P3.
+  const patch = (highlight: number) =>
+    new Uint8Array(
+      new Uint16Array([0x3c00, 0x3c00, 0x3c00, 0x3c00, highlight, highlight, highlight, 0x3c00])
+        .buffer,
+    );
+
+  it("refuses a browser that accepts but ignores extended tone mapping", async () => {
+    canvasSupport = "standard";
+    const device = new FakeDevice();
+    devices.push(device);
+    await expect(create()).rejects.toThrow(/extended/i);
+    expect(device.destroyed).toBe(true);
+  });
+
+  it("rejects clamped readback despite a successful configuration", async () => {
+    const device = new FakeDevice();
+    device.readbacks = [patch(0x3c00)];
+    devices.push(device);
+    await expect(probeExtendedCanvas(adapter as unknown as GPUAdapter)).resolves.toBe(false);
+    expect(device.destroyed).toBe(true);
+  });
+
+  it("rejects an extended probe with correct pixels but a validation failure", async () => {
+    const device = new FakeDevice();
+    device.readbacks = [patch(0x4500)];
+    device.scopeErrors = [null, { message: "invalid canvas" }];
+    devices.push(device);
+    await expect(probeExtendedCanvas(adapter as unknown as GPUAdapter)).resolves.toBe(false);
+    expect(device.destroyed).toBe(true);
+  });
+
+  it("only confirms the first draw on the device that still owns the canvas", async () => {
+    const first = new FakeDevice();
+    const replacement = new FakeDevice();
+    devices.push(first, replacement);
+    const on = events();
+    const hdr = await create(on);
+    const confirm = vi.fn();
+    let complete!: (result: { message: string } | null) => void;
+    first.pendingPop = new Promise((resolve) => (complete = resolve));
+    expect(hdr.draw(planes(), size, viewport, confirm)).toBe("validating");
+    first.lose();
+    await vi.waitFor(() => expect(on.onRestored).toHaveBeenCalledOnce());
+    complete(null);
+    await settle();
+    expect(confirm).not.toHaveBeenCalled();
+    replacement.scopeErrors = [{ message: "Invalid BindGroup" }];
+    expect(hdr.draw(planes(), size, viewport, confirm)).toBe("validating");
+    await settle();
+    expect(confirm).toHaveBeenCalledExactlyOnceWith("Invalid BindGroup");
+    expect(on.onFailure).not.toHaveBeenCalled();
+    hdr.destroy();
+  });
+
+  it("does not trust an sRGB tag on a packed RGB decode for extended output", async () => {
+    const device = new FakeDevice();
+    devices.push(device);
+    const hdr = await create();
+    const packed = frame(RETAGGED);
+    Object.assign(packed.frame, { format: "BGRX" });
+    expect(() => hdr.draw(packed, size, viewport)).toThrow(/HDR/);
+    expect(framesSent(device)).toBe(0);
+    hdr.destroy();
+  });
+
+  it.each(["linear", "p3"] as const)(
+    "validates %s P3 output separately from SDR and the frame check",
+    async (support) => {
+      canvasSupport = support;
+      const extended = new FakeDevice();
+      const standard = new FakeDevice();
+      extended.readbacks = [patch(support === "linear" ? 0x4500 : 0x4000), detailed(), detailed()];
+      devices.push(extended, standard);
+      await expect(probeExtendedCanvas(adapter as unknown as GPUAdapter)).resolves.toBe(true);
+      (await renderer()).gpu.destroy();
+      const hdr = await create();
+      expect(hdr.draw(frame(RETAGGED), size, viewport)).toBe(true);
+      await settle();
+      expect(extended.textures.filter((t) => t.format === "rgba8unorm")).toHaveLength(2);
+      expect(extended.copiesReleased()).toBe(true);
+      expect(extended.uniforms.at(-1)![9]).toBe(203);
+      expect(extended.uniforms.at(-1)![10]).toBe(support === "linear" ? 2 : 1);
+      // Even a browser with a working 2D tone map cannot use it on this route.
+      canvasModel = chromiumCanvas;
+      expect(() => hdr.draw(frame(HARDWARE_PQ), size, viewport)).toThrow(/HDR/);
+      expect(context2d.drawImage).not.toHaveBeenCalled();
+      hdr.destroy();
+      expect(standard.destroyed).toBe(false);
+    },
+  );
+
+  it("fails over if a replacement device cannot restore extended presentation", async () => {
+    const first = new FakeDevice();
+    const next = new FakeDevice();
+    devices.push(first, next);
+    const on = events();
+    const hdr = await create(on);
+    canvasSupport = "standard";
+    first.lose();
+    await vi.waitFor(() => expect(on.onFailure).toHaveBeenCalledTimes(1));
+    expect(on.onRestored).not.toHaveBeenCalled();
+    expect(next.destroyed).toBe(true);
+    hdr.destroy();
   });
 });

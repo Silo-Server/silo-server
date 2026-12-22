@@ -69,8 +69,8 @@ func TestListFilelessBySeasonIDDB(t *testing.T) {
 // TMDB's only while TMDB numbers the series. An admin can renumber a series
 // without giving it an order of its own, by setting its library's episode
 // order provider to TVDB; metadata reads that setting from the first enabled
-// library, in library order, that sets one. A library that sets none keeps
-// the request, whatever its episode chain lists first.
+// library, in library order, that sets one. The request handler supplies the default chain
+// when neither sets a provider.
 func TestRenumbersSeasonsFollowsLibraryNumberingDB(t *testing.T) {
 	pool := newBatchEquivTestPool(t)
 	ctx := context.Background()
@@ -107,11 +107,20 @@ func TestRenumbersSeasonsFollowsLibraryNumberingDB(t *testing.T) {
 				batchEquivExec(t, pool, `INSERT INTO series_episode_orders (series_id, provider) VALUES ($1, $2)`, series, tc.seriesOrder)
 			}
 
-			got, err := NewItemRepository(pool).RenumbersSeasons(ctx, series)
+			if tc.seriesOrder == "tmdb" {
+				batchEquivExec(t, pool, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, title, provider_numbering)
+					VALUES ($1, $2, 1, 1, 'Fallback', 'tvdb')`, series+"-ep", series)
+				renumbered, err := NewItemRepository(pool).SeasonRequestOrder(ctx, series, nil)
+				if err != nil || !renumbered.Renumbered {
+					t.Fatalf("TVDB fallback under TMDB order: order = %v, err = %v", renumbered, err)
+				}
+				batchEquivExec(t, pool, `UPDATE episodes SET provider_numbering = 'tmdb' WHERE series_id = $1`, series)
+			}
+			got, err := NewItemRepository(pool).SeasonRequestOrder(ctx, series, nil)
 			if err != nil {
 				t.Fatalf("RenumbersSeasons: %v", err)
 			}
-			if got != tc.wantRenumbers {
+			if got.Renumbered != tc.wantRenumbers {
 				t.Fatalf("RenumbersSeasons = %v, want %v", got, tc.wantRenumbers)
 			}
 		})

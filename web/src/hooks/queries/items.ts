@@ -90,7 +90,12 @@ export function useWatchDetail(id: string | undefined, fileId?: number, libraryI
   });
 }
 
-type RefreshMutationItem = Pick<ItemDetail, "content_id" | "type" | "series_id" | "season_number">;
+type RefreshMutationItem = Pick<
+  ItemDetail,
+  "content_id" | "type" | "series_id" | "season_number"
+> & {
+  library_id?: number;
+};
 export type RefreshItemMetadataMode = "quick" | "complete";
 
 interface RefreshItemMetadataVariables {
@@ -152,34 +157,26 @@ export function invalidateSeriesEpisodes(queryClient: QueryClient, seriesId: str
   return Promise.all([
     resetSeasonRequests(queryClient, seriesId),
     queryClient.invalidateQueries({ queryKey: episodeKeys.seasons(seriesId) }),
-    reloadSeriesSeasonLists(queryClient, seriesId),
     queryClient.invalidateQueries({ queryKey: episodeKeys.all }),
-    reloadItemEpisodeLists(queryClient),
+    reloadItemEpisodeLists(queryClient, seriesId),
   ]);
 }
 
 /**
- * The series' season lists (its library seasons and those it has no file
- * for) carry the numbers a refresh or renumber changed. As with the episode
- * lists below, a first read still running started before the change, so it is
- * cancelled before the lists are invalidated.
- */
-async function reloadSeriesSeasonLists(queryClient: QueryClient, seriesId: string) {
-  const filters = { queryKey: ["catalog", "series", seriesId, "seasons"] };
-  await queryClient.cancelQueries(filters);
-  await queryClient.invalidateQueries(filters);
-}
-
-/**
  * A season's playable and missing episodes carry the numbers a refresh or
- * renumber changed. Their lists are keyed by season, which callers do not know.
+ * renumber changed. The carousel uses the series and season number for the
+ * playable list, but unavailable lists use season IDs that callers do not know.
  * A first read still running started before the change, and invalidation would
  * join it rather than read again, so it is cancelled first.
  */
-async function reloadItemEpisodeLists(queryClient: QueryClient) {
+async function reloadItemEpisodeLists(queryClient: QueryClient, seriesId: string) {
   const filters = {
     queryKey: catalogKeys.all,
-    predicate: (query: { queryKey: readonly unknown[] }) => isItemEpisodeListKey(query.queryKey),
+    predicate: (query: { queryKey: readonly unknown[] }) =>
+      isItemEpisodeListKey(query.queryKey) ||
+      (query.queryKey[1] === "series" &&
+        query.queryKey[2] === seriesId &&
+        query.queryKey[3] === "seasons"),
   };
   await queryClient.cancelQueries(filters);
   await queryClient.invalidateQueries(filters);
@@ -203,7 +200,7 @@ export function useRefreshItemMetadata() {
       const job = adminTaskJobFromV2(
         await v2("POST /api/v2/admin/items/{id}/refresh-metadata", {
           path: { id: item.content_id },
-          body: { mode },
+          body: { mode, library_id: item.library_id == null ? undefined : String(item.library_id) },
           retryAuthentication: false,
         }),
       );
@@ -407,6 +404,7 @@ export interface UpdateItemMetadataRequest {
   studios?: string[];
   networks?: string[];
   countries?: string[];
+  custom_tags?: string[];
   release_date?: string | null;
   first_air_date?: string | null;
   last_air_date?: string | null;
@@ -447,6 +445,7 @@ function applySavedMetadata(current: ItemDetail, updated: ItemDetail): ItemDetai
     studios: updated.studios,
     networks: updated.networks,
     countries: updated.countries,
+    custom_tags: updated.custom_tags,
     release_date: updated.release_date,
     first_air_date: updated.first_air_date,
     last_air_date: updated.last_air_date,
@@ -716,10 +715,14 @@ export function useApplyItemMatch() {
       ]);
 
       if (result.content_id && result.content_id !== item.content_id) {
-        // The match moved the item to a new content ID, so the old one no
-        // longer resolves. Mark its queries stale without refetching them,
-        // move a page showing it to the new ID before anything else can
-        // refetch it, then refresh the lists and rows that still link to it.
+        // A split leaves the original series available in other libraries.
+        // Mark both items stale before following the selected library's ID.
+        if (item.type === "series") {
+          await queryClient.invalidateQueries({
+            predicate: (query) => query.queryKey.includes(result.content_id),
+            refetchType: "none",
+          });
+        }
         await queryClient.invalidateQueries({
           predicate: (query) => query.queryKey.includes(item.content_id),
           refetchType: "none",
@@ -847,9 +850,10 @@ function imageErrorMessage(err: unknown, fallback: string) {
 }
 
 // Refreshes every view that shows the item's artwork, and the series' views
-// for a season or episode.
+// for a season or episode. Home reads its rows again only when the refresh
+// signal changes, and the server's event for this edit may have to wait.
 async function invalidateAppliedImage(queryClient: QueryClient, item: ApplyImageItem) {
-  await Promise.all([
+  const refetches = Promise.all([
     queryClient.invalidateQueries({ queryKey: adminKeys.itemImages(item.content_id) }),
     queryClient.invalidateQueries({ queryKey: ["items", "detail", item.content_id] }),
     queryClient.invalidateQueries({
@@ -859,6 +863,10 @@ async function invalidateAppliedImage(queryClient: QueryClient, item: ApplyImage
     queryClient.invalidateQueries({ queryKey: catalogKeys.all }),
     queryClient.invalidateQueries({ queryKey: sectionKeys.all }),
   ]);
+  // The rows are stale by now. The refetches can take a while: one lists the
+  // providers' images.
+  bumpHomeRefreshSignal(queryClient);
+  await refetches;
 
   // Cascade for seasons/episodes to parent series.
   if ((item.type === "season" || item.type === "episode") && item.series_id) {

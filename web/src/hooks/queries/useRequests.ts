@@ -4,10 +4,9 @@ import {
   useMutationState,
   useQuery,
   useQueryClient,
-  type Mutation,
   type Query,
 } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { V2ProblemError } from "@/api/v2/request";
 import { t } from "@/i18n";
@@ -424,34 +423,6 @@ const SEASON_REQUESTED: SeasonRequest = { kind: "requested" };
 const SEASON_REQUEST_MUTATION = ["requests", "season-request"] as const;
 const SEASON_FOLLOW_MUTATION = ["requests", "season-follow"] as const;
 
-/** Season posts or follows of this kind in flight, on any card. */
-function pendingSeasonMutations(mutationKey: readonly string[]) {
-  return { mutationKey, status: "pending" } as const;
-}
-
-/** The title a season post or follow is for. */
-function mutationSeriesId(mutation: Mutation<unknown, Error, unknown, unknown>) {
-  return (mutation.state.variables as { seriesId?: string } | undefined)?.seriesId;
-}
-
-/**
- * Whether a season post or follow of this kind is in flight for the title, on
- * any card. mutate marks a mutation pending in the shared cache before it
- * returns, so this sees a click made in the same tick, before any render.
- */
-function titleMutationPending(
-  queryClient: ReturnType<typeof useQueryClient>,
-  mutationKey: readonly string[],
-  seriesId: string,
-): boolean {
-  return (
-    queryClient.getMutationCache().findAll({
-      ...pendingSeasonMutations(mutationKey),
-      predicate: (mutation) => mutationSeriesId(mutation) === seriesId,
-    }).length > 0
-  );
-}
-
 interface SeasonRequestVariables {
   seriesId: string;
   seasonId: string;
@@ -460,15 +431,15 @@ interface SeasonRequestVariables {
 
 /**
  * A refusal that will not change on retry: a 4xx other than a conflict (409)
- * and the ones that pass (401 sign-in, 408 timeout, 429 rate limit). A 403 is
- * the request policy saying no, so it counts.
+ * and temporary failures. Policy can change after a 403, so let a fresh
+ * request-state answer decide whether to offer the season again.
  */
 function isRequestRefusal(err: unknown): boolean {
   return (
     err instanceof V2ProblemError &&
     err.status >= 400 &&
     err.status < 500 &&
-    ![401, 408, 409, 429].includes(err.status)
+    ![401, 403, 408, 409, 429].includes(err.status)
   );
 }
 
@@ -492,6 +463,19 @@ async function rereadTitle(
   // Restart the title's reads on screen as well, for a caller that did not.
   restart = false,
 ) {
+  // A first read has no TMDB ID yet. It may belong to another copy of this
+  // title, so restart it too if it predates the mutation.
+  const unanswered = {
+    queryKey: requestKeys.seasonStateAll(),
+    predicate: (query: Query) =>
+      query.queryKey[2] !== seriesId &&
+      query.state.data === undefined &&
+      query.state.fetchStatus === "fetching",
+  };
+  for (const query of queryClient.getQueryCache().findAll(unanswered)) {
+    void queryClient.cancelQueries({ queryKey: query.queryKey, exact: true });
+    void queryClient.invalidateQueries({ queryKey: query.queryKey, exact: true });
+  }
   const queryKey = requestKeys.seasonStateTitle(seriesId);
   await queryClient.cancelQueries({
     queryKey,
@@ -501,51 +485,10 @@ async function rereadTitle(
   return queryClient.refetchQueries({ queryKey, type: "active" }, { cancelRefetch: restart });
 }
 
-// When a follow of the series last failed (0 when it has not, or a later one
-// succeeded) and when one last succeeded, shared by every season's request on
-// the page. Outside the request keys, which request changes invalidate; it is
-// never read from the server.
-interface SeriesFollowOutcome {
-  failedAt: number;
-  succeededAt: number;
-}
-
-const NO_FOLLOW_OUTCOME: SeriesFollowOutcome = { failedAt: 0, succeededAt: 0 };
-
-function followOutcomeKey(seriesId: string) {
-  return ["season-follow-outcome", seriesId] as const;
-}
-
 // What a refusal is remembered by: the season and the request the server
 // offered for it, since a season keeps its id when an admin corrects its number.
 function refusalKey(seasonId: string, body: unknown): string {
   return `${seasonId} ${JSON.stringify(body)}`;
-}
-
-/**
- * The requests the server refused, by season and body, kept by whoever owns
- * the page: an admin can correct a season's number, keeping its id, and that
- * request is new.
- */
-export interface RefusedSeasons {
-  has: (seasonId: string, body: unknown) => boolean;
-  add: (seasonId: string, body: unknown) => void;
-}
-
-/**
- * A refused-seasons store for components that mount and unmount season
- * requests, such as the cards of a run that folds: a card that unmounts
- * forgets nothing the store holds.
- */
-export function useRefusedSeasons(): RefusedSeasons {
-  const [refused, setRefused] = useState<ReadonlySet<string>>(() => new Set());
-  return useMemo(
-    () => ({
-      has: (seasonId, body) => refused.has(refusalKey(seasonId, body)),
-      add: (seasonId, body) => setRefused((seen) => new Set(seen).add(refusalKey(seasonId, body))),
-    }),
-    [refused],
-  );
 }
 
 /**
@@ -566,8 +509,6 @@ export function useSeasonRequest(
   season: { content_id: string; series_id?: string | null; season_number?: number | null },
   libraryId: number | undefined,
   enabled: boolean,
-  /** Keeps refusals past this hook's unmount; without it they last as long as the hook. */
-  sharedRefused?: RefusedSeasons,
 ): SeasonRequest {
   const queryClient = useQueryClient();
   const seriesId = season.series_id ?? "";
@@ -583,29 +524,30 @@ export function useSeasonRequest(
         signal,
       }),
     enabled: available && !!seriesId,
-    // A failed or held state reads again when the window regains focus, so a
-    // title held by a failed re-read is released without a reload.
-    refetchOnWindowFocus: (query) => query.state.status === "error" || query.state.isInvalidated,
+    // An admin can disable requests from another client while this page is away.
+    staleTime: 0,
+    refetchOnWindowFocus: true,
     // The hold below reads isInvalidated from the cache, which renders nothing;
     // a finished read must render the hook even when it answers as before.
     notifyOnChangeProps: ["data", "dataUpdatedAt", "error", "isError", "isFetching"],
   });
   // The season a request from here succeeded for, until its re-read settles.
   const [sentFor, setSentFor] = useState<string | null>(null);
-  // The requests the server refused from here (see RefusedSeasons).
-  const ownRefused = useRefusedSeasons();
-  const refused = sharedRefused ?? ownRefused;
-  // While a follow of the series is out, and after one failed, from any of its
-  // seasons, a follow chip keeps the state it had until a read answers after
-  // it, but only a state read since the last successful follow: an older one
-  // is out of date.
-  const followOutcome =
-    useQuery({
-      queryKey: followOutcomeKey(seriesId),
-      queryFn: () => NO_FOLLOW_OUTCOME,
-      enabled: false,
-      staleTime: Infinity,
-    }).data ?? NO_FOLLOW_OUTCOME;
+  // The requests the server refused from here, by season and body: an admin
+  // can correct a season's number, keeping its id, and that request is new.
+  const [refused, setRefused] = useState<ReadonlySet<string>>(() => new Set());
+  // When a follow from here last failed, per series: until a read answers
+  // after it, a follow chip keeps the state it had; a later successful follow
+  // forgets it.
+  const [followFailedAt, setFollowFailedAt] = useState<ReadonlyMap<string, number>>(
+    () => new Map(),
+  );
+  // isPending only turns true on the next render, so a double click would
+  // otherwise send the request twice.
+  const sendingFor = useRef<string | null>(null);
+  // The series a follow from here is in flight for, cleared when it settles
+  // (one click per series, even before a render sees it pending).
+  const followingFor = useRef(new Set<string>());
   const { onSuccess, onError } = mediaRequestCreateCallbacks(queryClient);
   const create = useMutation({
     mutationKey: SEASON_REQUEST_MUTATION,
@@ -617,7 +559,7 @@ export function useSeasonRequest(
     },
     onError: (err, variables) => {
       if (isRequestRefusal(err)) {
-        refused.add(variables.seasonId, variables.body);
+        setRefused((seen) => new Set(seen).add(refusalKey(variables.seasonId, variables.body)));
       }
       // Restart the title's reads on screen, as a success does through
       // invalidateRequestSurfaces: a read that started before the post
@@ -636,48 +578,60 @@ export function useSeasonRequest(
   const follow = useMutation({
     mutationKey: SEASON_FOLLOW_MUTATION,
     retry: false,
-    mutationFn: ({ tmdbId, on }: { seriesId: string; tmdbId: number; on: boolean }) =>
+    mutationFn: ({
+      tmdbId,
+      on,
+      seasonId,
+    }: {
+      seriesId: string;
+      seasonId: string;
+      tmdbId: number;
+      on: boolean;
+    }) =>
       on
-        ? followRequestMediaV2("series", tmdbId).then(() => undefined)
-        : unfollowRequestMediaV2("series", tmdbId),
-    onSuccess: async (_data, variables) => {
+        ? followRequestMediaV2("series", tmdbId, seasonId).then(() => undefined)
+        : unfollowRequestMediaV2("series", tmdbId, seasonId),
+    onSuccess: (_data, variables) => {
       toast.success(
         variables.on
           ? t("web.common.requests.toast.following")
           : t("web.common.requests.toast.unfollowed"),
       );
-      const succeededAt = Date.now();
+      setFollowFailedAt((failed) => {
+        if (!failed.has(variables.seriesId)) return failed;
+        const next = new Map(failed);
+        next.delete(variables.seriesId);
+        return next;
+      });
       invalidateRequestSurfaces(queryClient, { exceptSeasonStates: true });
+    },
+    onError: (err, variables) => {
+      toast.error(err instanceof Error ? err.message : t("requests.error.follow"));
+      setFollowFailedAt((failed) => new Map(failed).set(variables.seriesId, Date.now()));
+    },
+    onSettled: async (_data, _err, variables) => {
+      // Follows belong to the TMDB title, even across different library copies.
+      void queryClient.invalidateQueries({
+        queryKey: requestKeys.seasonStateAll(),
+        predicate: (query) => {
+          const cached = query.state.data as typeof state.data;
+          return query.queryKey[2] !== variables.seriesId && cached?.tmdb_id === variables.tmdbId;
+        },
+      });
       // Restart the title's reads too: one already on screen may have started
       // before the follow was written.
       await rereadTitle(queryClient, variables.seriesId, true);
-      // Recorded once the reads settle, so this follow's own chip holds while
-      // they run; a state read before the follow succeeded is out of date.
-      queryClient.setQueryData(followOutcomeKey(variables.seriesId), {
-        failedAt: 0,
-        succeededAt,
-      });
-    },
-    onError: async (err, variables) => {
-      toast.error(err instanceof Error ? err.message : t("requests.error.follow"));
-      queryClient.setQueryData(
-        followOutcomeKey(variables.seriesId),
-        (outcome: SeriesFollowOutcome | undefined) => ({
-          ...(outcome ?? NO_FOLLOW_OUTCOME),
-          failedAt: Date.now(),
-        }),
-      );
-      await rereadTitle(queryClient, variables.seriesId, true);
+      followingFor.current.delete(variables.seriesId);
     },
   });
   // Every follow in flight, from this page or one since left, so a series
   // stays pending when the viewer comes back to it.
   const followPending = useMutationState({
-    filters: pendingSeasonMutations(SEASON_FOLLOW_MUTATION),
-    select: mutationSeriesId,
+    filters: { mutationKey: SEASON_FOLLOW_MUTATION, status: "pending" },
+    select: (mutation) => (mutation.state.variables as { seriesId?: string } | undefined)?.seriesId,
   }).includes(seriesId);
   const inFlight = useMutationState({
-    filters: pendingSeasonMutations(SEASON_REQUEST_MUTATION),
+    filters: { mutationKey: SEASON_REQUEST_MUTATION, status: "pending" },
     select: (mutation) => mutation.state.variables as SeasonRequestVariables | undefined,
   }).filter((variables) => variables?.seriesId === seriesId);
 
@@ -692,9 +646,7 @@ export function useSeasonRequest(
   // answers. Every other chip holds as usual.
   const followable = state.data?.state === "requested" && state.data.requested_by_viewer === false;
   const keepsChip =
-    followable &&
-    state.dataUpdatedAt >= followOutcome.succeededAt &&
-    (followPending || state.dataUpdatedAt < followOutcome.failedAt);
+    followable && (followPending || state.dataUpdatedAt < (followFailedAt.get(seriesId) ?? 0));
   const held =
     inFlight.length > 0 ||
     (!keepsChip && (state.isError || queryClient.getQueryState(stateKey)?.isInvalidated === true));
@@ -715,13 +667,17 @@ export function useSeasonRequest(
       following: answer.following,
       pending: followPending,
       toggle: () => {
-        // One follow per title, across cards, even before a render sees it.
-        if (titleMutationPending(queryClient, SEASON_FOLLOW_MUTATION, seriesId)) return;
-        follow.mutate({ seriesId, tmdbId, on: !answer.following });
+        if (followPending || followingFor.current.has(seriesId)) return;
+        followingFor.current.add(seriesId);
+        follow.mutate({ seriesId, seasonId, tmdbId, on: !answer.following });
       },
     };
   }
-  if (answer.state !== "requestable" || !answer.request || refused.has(seasonId, answer.request)) {
+  if (
+    answer.state !== "requestable" ||
+    !answer.request ||
+    refused.has(refusalKey(seasonId, answer.request))
+  ) {
     return NO_SEASON_REQUEST;
   }
   const body = answer.request;
@@ -729,11 +685,17 @@ export function useSeasonRequest(
     kind: "requestable",
     pending: false,
     request: () => {
-      // A request holds the whole title: one post per title, across cards,
-      // even before a render sees it pending.
-      if (titleMutationPending(queryClient, SEASON_REQUEST_MUTATION, seriesId)) return;
+      if (sendingFor.current === seriesId) return;
+      sendingFor.current = seriesId;
       setSentFor(null);
-      create.mutate({ seriesId, seasonId, body });
+      create.mutate(
+        { seriesId, seasonId, body },
+        {
+          onSettled: (_data, _err, variables) => {
+            if (sendingFor.current === variables.seriesId) sendingFor.current = null;
+          },
+        },
+      );
     },
   };
 }

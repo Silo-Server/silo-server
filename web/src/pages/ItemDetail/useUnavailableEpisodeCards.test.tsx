@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EpisodeListItem, ItemDetail } from "@/api/types";
 import { formatDate } from "@/lib/datetime";
@@ -116,7 +116,34 @@ afterEach(() => {
 });
 
 describe("useUnavailableEpisodeCards", () => {
-  it.each([0, 1])("moves focus back to the stack when Fold card %i folds the run", (index) => {
+  it("offers a request when an open season crosses local midnight", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date(2026, 2, 8, 23, 59, 59));
+      fixture.missing = [episode(3, "2026-03-08")];
+      mocks.state = "requestable";
+      render(<Grid />);
+      expect(mocks.enabled.at(-1)).toBe(false);
+      act(() => vi.advanceTimersByTime(1000));
+      expect(mocks.enabled.at(-1)).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not take focus again when a folded card returns after a failed read", () => {
+    const { rerender } = render(<Grid />);
+    fireEvent.click(screen.getByRole("button", { name: /4 missing episodes/ }));
+    fireEvent.click(screen.getAllByRole("button", { name: /^Fold 4 missing/ })[0]!);
+    fixture.missing = [];
+    rerender(<Grid />);
+    expect(document.activeElement).toBe(document.body);
+    fixture.missing = inOrder;
+    rerender(<Grid />);
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it.each([0, 1])("moves focus back to the stack when Fold button %i folds the run", (index) => {
     render(<Grid />);
     fireEvent.click(screen.getByRole("button", { name: /4 missing episodes/ }));
     const fold = screen.getAllByRole("button", { name: /^Fold 4 missing/ })[index]!;
@@ -126,7 +153,7 @@ describe("useUnavailableEpisodeCards", () => {
   });
 
   it.each([/4 missing episodes/, /^Show all$/])(
-    "moves focus to the leading Fold card when %s unfolds the stack",
+    "moves focus to the leading Fold button when %s unfolds the stack",
     (name) => {
       render(<Grid />);
       const opener = screen.getByRole("button", { name });
@@ -190,7 +217,7 @@ describe("useUnavailableEpisodeCards", () => {
     expect(screen.getByRole("button", { name: "Requesting…" })).toBeTruthy();
   });
 
-  it("captions a stack with its episode range and titles Fold cards above the count", () => {
+  it("captions a stack with its episode range and announces the count on the Fold button", () => {
     render(<Grid />);
     expect(screen.getByText("S01E04–E07")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /4 missing episodes/ }));

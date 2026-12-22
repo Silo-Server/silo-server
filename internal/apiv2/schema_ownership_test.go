@@ -6,7 +6,8 @@ import (
 )
 
 // Approved domain-owned wire values: playback and offline protocols, catalog
-// projections, template definitions, onboarding flows, and provider reports.
+// projections (including the shared profile avatar inventory), template
+// definitions, onboarding flows, and provider reports.
 // Transport changes to these values still require reviewing the generated
 // contract diff. New external types need an explicit ownership decision here.
 var approvedDomainSchemaTypes = map[string]string{
@@ -24,6 +25,7 @@ var approvedDomainSchemaTypes = map[string]string{
 	"github.com/Silo-Server/silo-server/internal/onboarding":            "Flow SettingOption SettingSpec Step StepLink",
 	"github.com/Silo-Server/silo-server/internal/playback":              "AppliedQuirkV3 AudioClaimsV3 AudioPassthroughEntryV3 AudioPassthroughV3 AvailableQualityV3 ClientCapabilities ClientCodecCapabilitiesV3 ClientPlaybackContextV3 DegradationWarningV3 DeliveryCapabilityV3 DeliverySubtitleCapabilitiesV3 DetectedBackend DeviceContextV3 DolbyVisionProfileCapabilityV3 EffectiveRecipeV3 EmbeddedSubtitleV3 FailureV3 HDRCapabilitiesV3 HLSSubtitleRenditionV3 NativeEmbeddedSubtitleCapabilityV3 OutputContextV3 OutputDisplayV3 RenderDeviceInfo SelectedTracksV3 StreamV3 SubtitleArtifactV3 SubtitleClaimsV3 SubtitleDecisionV3 SubtitleInventoryHLSRenditionV3 SubtitleInventoryItemV3 TerminalV3 TimelineV3 TrackIdentityV3 TransformationV3 ValidationClaimsV3 VideoClaimsV3 VideoDecodeCapabilityV3",
 	"github.com/Silo-Server/silo-server/internal/policy":                "CompileIssue",
+	"github.com/Silo-Server/silo-server/internal/profileavatar":         "AvatarCatalog AvatarCategory AvatarPreset",
 	"github.com/Silo-Server/silo-server/internal/requests":              "FeatureStatus RouterOption",
 	"github.com/Silo-Server/silo-server/internal/streamtelemetry":       "ParityMismatch ParityReport",
 	"github.com/Silo-Server/silo-server/internal/subtitles/ai":          "QuotaStatus",

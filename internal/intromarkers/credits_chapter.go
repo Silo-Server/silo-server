@@ -1,9 +1,9 @@
 package intromarkers
 
 import (
+	"cmp"
 	"regexp"
-	"sort"
-	"strings"
+	"slices"
 
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -60,10 +60,14 @@ func DetectChapterCredits(chapters []models.MediaChapter, duration float64, isMo
 		return Segment{}, false
 	}
 	limits := creditsLimitsFor(isMovie)
-	sorted := append([]models.MediaChapter(nil), chapters...)
-	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].StartSeconds < sorted[j].StartSeconds })
+	byStart := func(a, b models.MediaChapter) int { return cmp.Compare(a.StartSeconds, b.StartSeconds) }
+	sorted := chapters
+	if !slices.IsSortedFunc(sorted, byStart) {
+		sorted = slices.Clone(chapters)
+		slices.SortStableFunc(sorted, byStart)
+	}
 	isCredits := func(i int) bool {
-		title := sorted[i].Title
+		title := normalizeChapterTitle(sorted[i].Title)
 		if !isCreditsChapterTitle(title, isMovie) {
 			return false
 		}
@@ -126,13 +130,11 @@ func chapterSpan(sorted []models.MediaChapter, i int, duration float64) float64 
 // ambiguousCreditsTitle reports whether a credits chapter title names the
 // credits only by "Ending" or "Outro". Anime "ED" tags are not ambiguous.
 func ambiguousCreditsTitle(title string) bool {
-	title = strings.TrimSpace(title)
 	return !explicitEDChapterPattern.MatchString(title) && !namedCreditsPattern.MatchString(title)
 }
 
-// isCreditsChapterTitle reports whether a chapter title names end credits.
+// isCreditsChapterTitle reports whether a normalized title names end credits.
 func isCreditsChapterTitle(title string, isMovie bool) bool {
-	title = strings.TrimSpace(title)
 	if title == "" || generatedChapterPattern.MatchString(title) || isIntroChapterTitle(title) ||
 		openingWordPattern.MatchString(title) || aroundCreditsPattern.MatchString(title) {
 		return false

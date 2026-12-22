@@ -232,11 +232,19 @@ func assertPlayGroupingTitleDetailDB(t *testing.T, h *AdminHandler, s playGroupi
 	}
 	alice := playGroupingWeekFor(s.alice)
 	alice.ProfileID = "p-a"
+	// The plays recorded "Alice" before the profile was renamed (#3450).
+	if _, err := h.pool.Exec(ctx, `UPDATE admin_playback_history SET profile_name = 'Alice' WHERE user_id = $1 AND profile_id = 'p-a'`, s.alice); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.pool.Exec(ctx, `INSERT INTO user_profiles (id, user_id, name) VALUES ('p-a', $1, 'Alicia')`, s.alice); err != nil {
+		t.Fatal(err)
+	}
 	movie, err := h.ReadAdminInsightsTitle(ctx, AdminInsightsTitleQuery{AdminInsightsWindowQuery: alice, ContentID: "M1"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if movie.Kind != itemTypeMovie || movie.Summary.Plays != 2 || movie.Summary.Sessions != 3 || len(movie.Viewers) != 1 ||
+		movie.Viewers[0].ProfileName != "Alicia" ||
 		movie.Viewers[0].FurthestPositionSeconds == nil || *movie.Viewers[0].FurthestPositionSeconds != 6000 {
 		t.Fatalf("movie detail: %+v", movie)
 	}

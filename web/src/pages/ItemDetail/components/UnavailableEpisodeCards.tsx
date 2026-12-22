@@ -9,24 +9,23 @@ import {
   Loader2,
   Plus,
 } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useState, type Ref, type ReactNode } from "react";
 import type { EpisodeListItem } from "@/api/types";
 import { useT } from "@/i18n";
 import { formatDate, parseCalendarDate } from "@/lib/datetime";
 import { formatEpisodeLabel, labelsEpisodesByAirDate } from "@/lib/episodeCardLabels";
 import { formatEpisodeRangeCode } from "@/lib/episodeRange";
 import type { UnavailableArtwork } from "@/lib/upcomingEpisodes";
-import { useFocusOnMount } from "../useFoldedRuns";
 import { EpisodeTitleText } from "./EpisodeCardCaption";
 import { episodeCardTitleParts } from "./episodeCardText";
 
 /*
  * Cards for the episodes of a season the library has no file for, placed in
- * the season's episode grid by episode number:
+ * the episode carousel by episode number:
  *   - upcoming (airs today or later): faded, dashed and hatched, "Airs – date";
  *   - missing (aired, no file): amber, "Aired date", with the season request;
  *   - a stack folding more than three missing episodes in a row, and the Fold
- *     cards that sit at both ends of an unfolded stack.
+ *     controls on the first and last cards of an unfolded stack.
  * A series labeled by air date names its episodes by date instead of SxxEyy,
  * as its playable cards do.
  */
@@ -124,20 +123,6 @@ function daysUntil(airs: string | null, now = new Date()): number | null {
   return Math.round((date.getTime() - today.getTime()) / 86_400_000);
 }
 
-/** Diagonal hatching: the "not here yet" texture no aired card has. */
-export function UpcomingHatch() {
-  return (
-    <div
-      aria-hidden
-      className="absolute inset-0"
-      style={{
-        backgroundImage:
-          "repeating-linear-gradient(135deg, rgb(255 255 255 / 0.06) 0 2px, transparent 2px 10px)",
-      }}
-    />
-  );
-}
-
 /** An episode that airs today or later. */
 export function UpcomingEpisodeCard({
   episode,
@@ -171,7 +156,15 @@ export function UpcomingEpisodeCard({
         className={`border-foreground/30 relative aspect-video overflow-hidden border-2 border-dashed ${CARD_FRAME}`}
       >
         <UnavailableArt art={art} className="opacity-25 grayscale" />
-        <UpcomingHatch />
+        {/* Diagonal hatching: the "not here yet" texture no aired card has. */}
+        <div
+          aria-hidden
+          className="absolute inset-0"
+          style={{
+            backgroundImage:
+              "repeating-linear-gradient(135deg, rgb(255 255 255 / 0.06) 0 2px, transparent 2px 10px)",
+          }}
+        />
         <div className="absolute inset-0 flex items-center justify-center">
           <span className="bg-primary text-primary-foreground inline-flex max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold whitespace-nowrap shadow-md">
             <CalendarClock className="h-3.5 w-3.5 shrink-0" aria-hidden />
@@ -209,7 +202,7 @@ export type MissingRequestState =
   | { kind: "none" };
 
 /** The request chip in a missing card's corner. */
-export function MissingRequestChip({ request }: { request: MissingRequestState }) {
+function MissingRequestChip({ request }: { request: MissingRequestState }) {
   const t = useT();
   const hintId = useId();
   const chip =
@@ -289,11 +282,13 @@ export function MissingEpisodeCard({
   episode,
   art,
   request,
+  fold,
   episodeLabels,
 }: {
   episode: EpisodeListItem;
   art: UnavailableArtwork;
   request: MissingRequestState;
+  fold?: ReactNode;
   /** The series' episode labels: "air_date" names episodes by date. */
   episodeLabels?: string;
 }) {
@@ -325,6 +320,7 @@ export function MissingEpisodeCard({
         </p>
         <p className="flex items-center gap-2 text-xs">
           <Tag tone="missing">{t("web.detail.missing.tag")}</Tag>
+          {fold}
         </p>
       </div>
     </div>
@@ -340,7 +336,7 @@ export function MissingStackCard({
   episodes,
   art,
   request,
-  focusOnMount = false,
+  buttonRef,
   onExpand,
   episodeLabels,
 }: {
@@ -350,11 +346,10 @@ export function MissingStackCard({
   /** The series' episode labels: "air_date" names the run by its first and last dates. */
   episodeLabels?: string;
   /** Take focus when it appears, after a Fold card folded the run back into it. */
-  focusOnMount?: boolean;
+  buttonRef: Ref<HTMLButtonElement>;
   onExpand: () => void;
 }) {
   const t = useT();
-  const expandRef = useFocusOnMount<HTMLButtonElement>(focusOnMount);
   const first = episodes[0];
   const last = episodes[episodes.length - 1] ?? first;
   const byAirDate = labelsEpisodesByAirDate(episodeLabels);
@@ -406,7 +401,7 @@ export function MissingStackCard({
         >
           <UnavailableArt art={art} className="opacity-40 grayscale" />
           <button
-            ref={expandRef}
+            ref={buttonRef}
             type="button"
             onClick={onExpand}
             aria-label={
@@ -456,31 +451,30 @@ export function MissingStackCard({
 }
 
 /** Sits at each end of an unfolded run of missing episodes and folds it back into a stack. */
-export function MissingFoldCard({
+export function MissingFoldButton({
   count,
-  focusOnMount = false,
+  buttonRef,
   onFold,
 }: {
   count: number;
   /** Take focus when shown: the stack that had it just unfolded into this run. */
-  focusOnMount?: boolean;
+  buttonRef: Ref<HTMLButtonElement>;
   onFold: () => void;
 }) {
   const t = useT();
-  const foldRef = useFocusOnMount<HTMLButtonElement>(focusOnMount);
   const titleId = useId();
   const countId = useId();
   return (
     <button
-      ref={foldRef}
+      ref={buttonRef}
       type="button"
       aria-labelledby={`${titleId} ${countId}`}
       onClick={onFold}
-      className={`text-warning-label flex aspect-video w-full flex-col items-center justify-center gap-2 border-2 border-dashed border-amber-500/50 px-3 text-center text-sm font-semibold transition-colors hover:border-amber-500 hover:bg-amber-500/10 ${CARD_FRAME}`}
+      className="text-warning-label inline-flex min-w-0 items-center gap-1 rounded px-1 py-1.5 font-semibold hover:bg-amber-500/10"
     >
-      <ChevronsRightLeft className="h-6 w-6" aria-hidden />
+      <ChevronsRightLeft className="size-4 shrink-0" aria-hidden />
       <span id={titleId}>{t("web.detail.missing.fold")}</span>
-      <span id={countId} className="text-warning-label text-xs font-medium">
+      <span id={countId} className="sr-only">
         {t("web.detail.missing.stackCount", { count })}
       </span>
     </button>

@@ -1,28 +1,26 @@
 package nodesessions
 
 import (
-	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"log/slog"
 	"sync"
 	"time"
-
-	"github.com/redis/go-redis/v9"
 )
 
 const (
-	keyPrefix  = "silo:sessions:"
+	// keyPrefix is the prefix of the session records the core writes from
+	// nodes' reports (IngestNodeSessions) and ListAll reads.
+	keyPrefix = "silo:sessions:"
+	// sessionTTL is how long a session stays counted after its last request
+	// when nothing holds it, and the lifetime of a record the core writes.
 	sessionTTL = 60 * time.Second
+	// refreshInt is how often a tracker drops what has expired.
 	refreshInt = 30 * time.Second
-	// cleanupTimeout bounds the writes refresh sends under the tracker lock, so
-	// a slow Redis cannot stall Hold, release, or ActiveCount for long.
-	cleanupTimeout = time.Second
 )
 
-// SessionInfo represents an active streaming session stored in Redis.
+// SessionInfo is the record of an active streaming session: what a node
+// reports to the core, and what the core stores in Redis.
 type SessionInfo struct {
 	SessionID         string `json:"session_id"`
 	NodeURL           string `json:"node_url"`
@@ -59,25 +57,32 @@ type SessionInfo struct {
 	StreamPlannedSeconds float64 `json:"stream_planned_seconds,omitempty"`
 }
 
-// Tracker manages session lifecycle in Redis for a single node.
+// Tracker manages the session lifecycle of a single proxy. It keeps every
+// session it counts, and the record of each, in memory; ReportSnapshot lists
+// them for the node's reports to the core, which writes them where the API
+// servers read them (IngestNodeSessions, IngestDeliveriesBudgeted). A Tracker has no
+// Redis client and does no I/O.
 type Tracker struct {
-	rdb      *redis.Client
 	nodeURL  string
 	nodeName string
 	nodeType string
-	nodeHash string // first 8 chars of SHA-256 of nodeURL
 
-	mu        sync.Mutex
-	sessions  map[string]*trackedSession // active sessions by ID
-	touched   map[string]time.Time       // ephemeral sessions by last-activity time
-	delivered map[string]time.Time       // last delivery record written per playback session
-	lingering map[string][]byte          // record of a session in touched by a lingering release
+	mu          sync.Mutex
+	sessions    map[string]*trackedSession    // active sessions by ID
+	touched     map[string]time.Time          // ephemeral sessions by last-activity time
+	delivered   map[deliveryKey]deliveryStamp // last write of each delivery record
+	recentMedia map[string]*recentMedia       // media segments served last, by playback session
+	lingering   map[string][]byte             // record of a session in touched by a lingering release
+	touchedRecs map[string][]byte             // record the first Touch wrote for a session in touched
+	// departed holds the sessions that ended with a delivery record no
+	// accepted report has carried yet, until one does (see departLocked).
+	// Nothing is added before the first ReportSnapshot.
+	departed map[string]departedSession
 }
 
 // trackedSession counts the in-flight requests holding one session. A session
 // registered with Track and never held has holds == 0 and ends only through
-// Remove or Cleanup. record is the latest Redis record a hold wrote, which the
-// refresh loop writes back for held sessions.
+// Cleanup. record is the session's latest record.
 type trackedSession struct {
 	holds  int
 	record []byte
@@ -90,33 +95,6 @@ type trackedSession struct {
 	// ends it. A lingering hold taken after it makes the session a direct play
 	// again.
 	plain bool
-}
-
-// NewTracker creates a session tracker for the given node.
-// rdb may be nil, in which case all operations are no-ops.
-func NewTracker(rdb *redis.Client, nodeURL, nodeName, nodeType string) *Tracker {
-	h := sha256.Sum256([]byte(nodeURL))
-	return &Tracker{
-		rdb:       rdb,
-		nodeURL:   nodeURL,
-		nodeName:  nodeName,
-		nodeType:  nodeType,
-		nodeHash:  hex.EncodeToString(h[:4]), // 8 hex chars
-		sessions:  make(map[string]*trackedSession),
-		touched:   make(map[string]time.Time),
-		delivered: make(map[string]time.Time),
-		lingering: make(map[string][]byte),
-	}
-}
-
-// redisKey returns the full Redis key for a session.
-func (tr *Tracker) redisKey(sessionID string) string {
-	return keyPrefix + tr.nodeHash + ":" + sessionID
-}
-
-// NodeHash returns the node's hash prefix used in Redis keys.
-func (tr *Tracker) NodeHash() string {
-	return tr.nodeHash
 }
 
 // NodeURL returns the node's URL.
@@ -147,43 +125,19 @@ func (tr *Tracker) ActiveCount() int {
 	return count
 }
 
-// Track registers an active session in Redis with a TTL.
-func (tr *Tracker) Track(ctx context.Context, info SessionInfo) {
-	if tr.rdb == nil {
-		return
-	}
-	data, err := json.Marshal(info)
-	if err != nil {
-		slog.DebugContext(ctx, "session track marshal failed", "component", "nodesessions", "error", err)
-		return
-	}
-	key := tr.redisKey(info.SessionID)
-	if err := tr.rdb.Set(ctx, key, data, sessionTTL).Err(); err != nil {
-		slog.DebugContext(ctx, "session track set failed", "component", "nodesessions", "error", err, "session", info.SessionID)
-		return
-	}
-
-	tr.mu.Lock()
-	if _, ok := tr.sessions[info.SessionID]; !ok {
-		tr.sessions[info.SessionID] = &trackedSession{}
-	}
-	tr.mu.Unlock()
-}
-
 // Hold registers one in-flight request for a session and returns the func
 // that ends it. Overlapping requests for the same session, such as a HEAD
 // probe or a second range request while a GET plays, each take a hold, and the
-// session stays tracked until the last one is released. Remove and Cleanup
+// session stays tracked until the last one is released. Cleanup
 // still end the session outright; a hold taken before them releases as a
 // no-op. Calling the returned func more than once has no further effect.
-func (tr *Tracker) Hold(ctx context.Context, info SessionInfo) func(context.Context) {
-	entry := tr.hold(ctx, info, false)
-	if entry == nil {
-		return func(context.Context) {}
-	}
+//
+// Neither Hold nor its release does I/O: they change the session in memory.
+func (tr *Tracker) Hold(_ context.Context, info SessionInfo) func(context.Context) {
+	entry := tr.hold(info, false)
 	var once sync.Once
-	return func(ctx context.Context) {
-		once.Do(func() { tr.release(ctx, info.SessionID, entry, false) })
+	return func(context.Context) {
+		once.Do(func() { tr.release(info.SessionID, entry, false) })
 	}
 }
 
@@ -197,24 +151,17 @@ func (tr *Tracker) Hold(ctx context.Context, info SessionInfo) func(context.Cont
 // was. A plain Hold for the session ends a running linger: the session moved
 // to another transport, whose own hold carries it. While holds of both kinds
 // overlap, the latest one decides which the session is. The first Touch for the
-// session after a lingering release writes its own record.
-func (tr *Tracker) HoldLingering(ctx context.Context, info SessionInfo) func(ctx context.Context, delivered bool) {
-	entry := tr.hold(ctx, info, true)
-	if entry == nil {
-		return func(context.Context, bool) {}
-	}
+// session after a lingering release keeps its own record.
+func (tr *Tracker) HoldLingering(_ context.Context, info SessionInfo) func(ctx context.Context, delivered bool) {
+	entry := tr.hold(info, true)
 	var once sync.Once
-	return func(ctx context.Context, delivered bool) {
-		once.Do(func() { tr.release(ctx, info.SessionID, entry, delivered) })
+	return func(_ context.Context, delivered bool) {
+		once.Do(func() { tr.release(info.SessionID, entry, delivered) })
 	}
 }
 
-// hold registers one in-flight request for the session and writes its record.
-// It returns nil when the tracker has no Redis.
-func (tr *Tracker) hold(ctx context.Context, info SessionInfo, lingering bool) *trackedSession {
-	if tr.rdb == nil {
-		return nil
-	}
+// hold registers one in-flight request for the session.
+func (tr *Tracker) hold(info SessionInfo, lingering bool) *trackedSession {
 	data, _ := json.Marshal(info) // SessionInfo holds only strings and ints
 	tr.mu.Lock()
 	entry, ok := tr.sessions[info.SessionID]
@@ -225,34 +172,28 @@ func (tr *Tracker) hold(ctx context.Context, info SessionInfo, lingering bool) *
 	entry.holds++
 	entry.record = data
 	entry.plain = !lingering
+	delete(tr.departed, info.SessionID)
 	if !lingering {
 		entry.delivered = false
 		if _, lingers := tr.lingering[info.SessionID]; lingers {
 			delete(tr.lingering, info.SessionID)
 			delete(tr.touched, info.SessionID)
+			delete(tr.touchedRecs, info.SessionID)
 		}
 	}
 	tr.mu.Unlock()
-
-	if err := tr.rdb.Set(ctx, tr.redisKey(info.SessionID), data, sessionTTL).Err(); err != nil {
-		slog.DebugContext(ctx, "session hold set failed", "component", "nodesessions", "error", err, "session", info.SessionID)
-	}
 	return entry
 }
 
 // release drops one hold and ends the session when it was the last one. When
 // the session is a direct play (its latest hold was a lingering one) and a
 // request holding it delivered media, the last release moves it to the touched
-// set instead, and its record expires when its count does.
-func (tr *Tracker) release(ctx context.Context, sessionID string, entry *trackedSession, delivered bool) {
-	// The request that held the session may be canceled by now, and its end
-	// must still reach Redis, within a bound.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
-	defer cancel()
+// set instead, where it stays counted for sessionTTL.
+func (tr *Tracker) release(sessionID string, entry *trackedSession, delivered bool) {
 	tr.mu.Lock()
+	defer tr.mu.Unlock()
 	if tr.sessions[sessionID] != entry {
-		// Remove or Cleanup already ended the session this hold belonged to.
-		tr.mu.Unlock()
+		// Cleanup already ended the session this hold belonged to.
 		return
 	}
 	if delivered {
@@ -260,159 +201,80 @@ func (tr *Tracker) release(ctx context.Context, sessionID string, entry *tracked
 	}
 	entry.holds--
 	if entry.holds > 0 {
-		tr.mu.Unlock()
 		return
 	}
 	delete(tr.sessions, sessionID)
-	if record, ttl, ok := tr.lingerAfterLocked(sessionID, entry); ok {
-		tr.mu.Unlock()
-		tr.writeLinger(ctx, sessionID, record, ttl)
+	if tr.lingerAfterLocked(sessionID, entry) {
 		return
 	}
-	delete(tr.touched, sessionID)
-	delete(tr.lingering, sessionID)
-	tr.mu.Unlock()
-
-	if err := tr.rdb.Del(ctx, tr.redisKey(sessionID)).Err(); err != nil {
-		slog.DebugContext(ctx, "session release failed", "component", "nodesessions", "error", err, "session", sessionID)
-	}
+	tr.forgetTouchedLocked(sessionID)
+	tr.departLocked(sessionID, entry.record)
 }
 
 // lingerAfterLocked reports whether a session whose last hold was just
-// released lingers, with the record to keep and for how long. A direct play
-// that delivered media starts a new linger. One that delivered nothing leaves
-// an earlier linger as it was: its hold gave the record a full TTL, which goes
-// back to the time that linger has left. The caller holds the lock.
-func (tr *Tracker) lingerAfterLocked(sessionID string, entry *trackedSession) ([]byte, time.Duration, bool) {
+// released lingers. A direct play that delivered media starts a new linger.
+// One that delivered nothing leaves an earlier linger as it was, with the
+// time it has left. The caller holds the lock.
+func (tr *Tracker) lingerAfterLocked(sessionID string, entry *trackedSession) bool {
 	if entry.plain {
-		return nil, 0, false
+		return false
 	}
 	if entry.delivered {
 		tr.touched[sessionID] = time.Now()
 		tr.lingering[sessionID] = entry.record
-		return entry.record, sessionTTL, true
+		delete(tr.touchedRecs, sessionID)
+		return true
 	}
-	record, lingers := tr.lingering[sessionID]
-	left := sessionTTL - time.Since(tr.touched[sessionID])
-	if !lingers || left <= 0 {
-		return nil, 0, false
-	}
-	return record, left, true
-}
-
-// writeLinger writes a lingering session's record with the time it has left.
-// The write runs outside the lock, so Remove or Cleanup can end the session
-// before it lands: a record written for a session the tracker no longer knows
-// is deleted again.
-func (tr *Tracker) writeLinger(ctx context.Context, sessionID string, record []byte, ttl time.Duration) {
-	key := tr.redisKey(sessionID)
-	if err := tr.rdb.Set(ctx, key, record, ttl).Err(); err != nil {
-		slog.DebugContext(ctx, "session linger set failed", "component", "nodesessions", "error", err, "session", sessionID)
-	}
-	// The check and the delete run under the lock, so a Hold or Touch that
-	// registers the session again sends its SET after them.
-	tr.mu.Lock()
-	defer tr.mu.Unlock()
-	_, held := tr.sessions[sessionID]
-	_, touched := tr.touched[sessionID]
-	if held || touched {
-		return
-	}
-	if err := tr.rdb.Del(ctx, key).Err(); err != nil {
-		slog.DebugContext(ctx, "session linger cleanup failed", "component", "nodesessions", "error", err, "session", sessionID)
-	}
+	_, lingers := tr.lingering[sessionID]
+	return lingers && sessionTTL-time.Since(tr.touched[sessionID]) > 0
 }
 
 // Touch registers or refreshes an ephemeral session that has no explicit end,
-// such as HLS manifest/segment fetches flowing through a proxy. The session is
-// written to Redis on first touch and drops out of the active count after
+// such as HLS manifest/segment fetches flowing through a proxy. The session
+// keeps the record of its first touch and drops out of the active count after
 // sessionTTL without further touches (pruned by the refresh loop).
 func (tr *Tracker) Touch(ctx context.Context, info SessionInfo) {
-	if tr.rdb == nil {
-		return
-	}
 	tr.mu.Lock()
+	defer tr.mu.Unlock()
 	_, known := tr.touched[info.SessionID]
 	if _, lingered := tr.lingering[info.SessionID]; lingered {
-		// The record in Redis is the lingering release's, not this Touch's.
+		// The record kept is the lingering release's, not this Touch's.
 		known = false
 		delete(tr.lingering, info.SessionID)
 	}
 	tr.touched[info.SessionID] = time.Now()
-	tr.mu.Unlock()
 	if known {
 		return
 	}
-
+	// Only a session's first Touch keeps a record.
 	data, err := json.Marshal(info)
 	if err != nil {
 		slog.DebugContext(ctx, "session touch marshal failed", "component", "nodesessions", "error", err)
 		return
 	}
-	if err := tr.rdb.Set(ctx, tr.redisKey(info.SessionID), data, sessionTTL).Err(); err != nil {
-		slog.DebugContext(ctx, "session touch set failed", "component", "nodesessions", "error", err, "session", info.SessionID)
-	}
+	tr.touchedRecs[info.SessionID] = data
+	delete(tr.departed, info.SessionID)
 }
 
-// Remove deletes a session from Redis and the in-memory set, regardless of
-// any holds on it.
-func (tr *Tracker) Remove(ctx context.Context, sessionID string) {
-	if tr.rdb == nil {
-		return
-	}
+// Cleanup ends every session of this node. Called on graceful shutdown, so
+// the node's last report lists none and the core drops its records.
+func (tr *Tracker) Cleanup(context.Context) {
 	tr.mu.Lock()
-	delete(tr.sessions, sessionID)
-	delete(tr.touched, sessionID)
-	delete(tr.lingering, sessionID)
-	tr.mu.Unlock()
-
-	if err := tr.rdb.Del(ctx, tr.redisKey(sessionID)).Err(); err != nil {
-		slog.DebugContext(ctx, "session remove failed", "component", "nodesessions", "error", err, "session", sessionID)
-	}
-}
-
-// Cleanup deletes all session keys for this node. Called on graceful shutdown.
-func (tr *Tracker) Cleanup(ctx context.Context) {
-	if tr.rdb == nil {
-		return
-	}
-	tr.mu.Lock()
-	ids := make([]string, 0, len(tr.sessions)+len(tr.touched))
-	for id := range tr.sessions {
-		ids = append(ids, id)
-	}
-	for id := range tr.touched {
-		if _, dup := tr.sessions[id]; !dup {
-			ids = append(ids, id)
-		}
-	}
+	defer tr.mu.Unlock()
 	tr.sessions = make(map[string]*trackedSession)
 	tr.touched = make(map[string]time.Time)
 	tr.lingering = make(map[string][]byte)
-	// Delivery records stay in Redis: the deliveries happened, and the records
-	// expire on their own within DeliveryWindow.
-	tr.delivered = make(map[string]time.Time)
-	tr.mu.Unlock()
-
-	if len(ids) == 0 {
-		return
-	}
-
-	pipe := tr.rdb.Pipeline()
-	for _, id := range ids {
-		pipe.Del(ctx, tr.redisKey(id))
-	}
-	if _, err := pipe.Exec(ctx); err != nil {
-		slog.DebugContext(ctx, "session cleanup pipeline failed", "component", "nodesessions", "error", err)
-	}
+	tr.touchedRecs = make(map[string][]byte)
+	// Delivery records stay where the reports sent so far put them: the
+	// deliveries happened, and the records expire on their own within
+	// DeliveryWindow.
+	tr.delivered = make(map[deliveryKey]deliveryStamp)
+	tr.departed = make(map[string]departedSession)
 }
 
-// StartRefresh starts a background goroutine that refreshes TTLs for all
-// active sessions every 30 seconds. Stops when ctx is cancelled.
+// StartRefresh starts a background goroutine that drops what has expired
+// every 30 seconds. Stops when ctx is canceled.
 func (tr *Tracker) StartRefresh(ctx context.Context) {
-	if tr.rdb == nil {
-		return
-	}
 	go func() {
 		ticker := time.NewTicker(refreshInt)
 		defer ticker.Stop()
@@ -427,123 +289,51 @@ func (tr *Tracker) StartRefresh(ctx context.Context) {
 	}()
 }
 
-// refreshAll extends the TTL of every active session. A held session's record
-// is written again rather than extended, so one deleted while a request still
-// holds it comes back within a refresh interval: the last release's DEL for an
-// earlier request can land after the next request's SET.
-func (tr *Tracker) refreshAll(ctx context.Context) {
+// refreshAll forgets the sessions kept by Touch or a linger that have been
+// idle for sessionTTL, and the delivery records that have expired.
+func (tr *Tracker) refreshAll(_ context.Context) {
 	now := time.Now()
 	tr.mu.Lock()
-	ids := make([]string, 0, len(tr.sessions)+len(tr.touched))
-	held := make(map[string][]byte)
-	for id, entry := range tr.sessions {
-		if entry.holds > 0 {
-			held[id] = entry.record
-			continue
-		}
-		ids = append(ids, id)
-	}
+	defer tr.mu.Unlock()
 	for id, last := range tr.touched {
 		if now.Sub(last) > sessionTTL {
-			// Idle ephemeral session: stop refreshing and let the Redis
-			// key expire on its own.
-			delete(tr.touched, id)
-			delete(tr.lingering, id)
+			tr.forgetTouchedLocked(id)
+		}
+	}
+	tr.pruneDeliveredLocked(now)
+}
+
+// countedRecordsLocked calls yield with the record of every session the
+// tracker counts at now (see ActiveCount): the records the snapshots list.
+// The caller holds the lock; yield must not change the session maps.
+func (tr *Tracker) countedRecordsLocked(now time.Time, yield func(id string, record []byte)) {
+	for id, entry := range tr.sessions {
+		if entry.record != nil {
+			yield(id, entry.record)
+		}
+	}
+	for id, last := range tr.touched {
+		idle := now.Sub(last)
+		if idle > sessionTTL {
 			continue
 		}
 		if _, dup := tr.sessions[id]; dup {
 			continue
 		}
-		if _, lingers := tr.lingering[id]; lingers {
-			// The lingering release gave the record the time left to its
-			// count's end; a full TTL here would keep a stopped play listed
-			// after the node stopped counting it.
+		if record, lingers := tr.lingering[id]; lingers {
+			yield(id, record)
 			continue
 		}
-		ids = append(ids, id)
-	}
-	tr.pruneDeliveredLocked(now)
-	tr.mu.Unlock()
-
-	if len(ids) == 0 && len(held) == 0 {
-		return
-	}
-
-	pipe := tr.rdb.Pipeline()
-	for _, id := range ids {
-		pipe.Expire(ctx, tr.redisKey(id), sessionTTL)
-	}
-	for id, record := range held {
-		pipe.Set(ctx, tr.redisKey(id), record, sessionTTL)
-	}
-	if _, err := pipe.Exec(ctx); err != nil {
-		// Some writes may still have landed, so reconcile them anyway.
-		slog.DebugContext(ctx, "session refresh pipeline failed", "component", "nodesessions", "error", err)
-	}
-	if len(held) > 0 {
-		tr.reconcileAfterRefresh(ctx, held)
+		if record, ok := tr.touchedRecs[id]; ok {
+			yield(id, record)
+		}
 	}
 }
 
-// reconcileAfterRefresh repairs the records refresh wrote back for sessions
-// that changed while the write was in flight, since that write can land after
-// a newer one. A session that ended (a last release, Remove, or Cleanup) has
-// its record deleted. A session Hold registered again, or held with a newer
-// record, gets its current record written. A session only Touch registered
-// again has its record deleted and its touch forgotten, so the next Touch
-// writes its own record. A session a lingering last release moved to the
-// touched set keeps its touch and gets the release's record written again
-// with the time its linger has left. The writes run under the lock so a Hold or Touch that
-// registers the session again sends its SET after them.
-func (tr *Tracker) reconcileAfterRefresh(ctx context.Context, written map[string][]byte) {
-	tr.mu.Lock()
-	defer tr.mu.Unlock()
-	var stale []string
-	current := make(map[string][]byte)
-	lingering := make(map[string]lingerWrite)
-	for id, record := range written {
-		if entry, ok := tr.sessions[id]; ok {
-			if entry.record != nil && !bytes.Equal(entry.record, record) {
-				current[id] = entry.record
-			}
-			continue
-		}
-		if lingered, ok := tr.lingering[id]; ok {
-			// The refresh write gave the record a full TTL, whatever it
-			// holds: it goes back to the time the linger has left.
-			if left := sessionTTL - time.Since(tr.touched[id]); left > 0 {
-				lingering[id] = lingerWrite{record: lingered, ttl: left}
-				continue
-			}
-			delete(tr.lingering, id)
-		}
-		delete(tr.touched, id)
-		stale = append(stale, tr.redisKey(id))
-	}
-	if len(stale) == 0 && len(current) == 0 && len(lingering) == 0 {
-		return
-	}
-	// Refresh's own context can be canceled once its writes are out; the
-	// repair still has to land.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
-	defer cancel()
-	pipe := tr.rdb.Pipeline()
-	if len(stale) > 0 {
-		pipe.Del(ctx, stale...)
-	}
-	for id, record := range current {
-		pipe.Set(ctx, tr.redisKey(id), record, sessionTTL)
-	}
-	for id, write := range lingering {
-		pipe.Set(ctx, tr.redisKey(id), write.record, write.ttl)
-	}
-	if _, err := pipe.Exec(ctx); err != nil {
-		slog.DebugContext(ctx, "session refresh reconcile failed", "component", "nodesessions", "error", err)
-	}
-}
-
-// lingerWrite is a lingering session's record and the time its linger has left.
-type lingerWrite struct {
-	record []byte
-	ttl    time.Duration
+// forgetTouchedLocked drops a session from the touched set. The caller holds
+// the lock.
+func (tr *Tracker) forgetTouchedLocked(sessionID string) {
+	delete(tr.touched, sessionID)
+	delete(tr.lingering, sessionID)
+	delete(tr.touchedRecs, sessionID)
 }

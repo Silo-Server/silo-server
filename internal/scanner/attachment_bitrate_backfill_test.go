@@ -313,7 +313,7 @@ func TestProbeContainerBitrateExcludesAttachedFont(t *testing.T) {
 			t.Fatalf("ffmpeg %v: %v\n%s", args, err, out)
 		}
 	}
-	run("-f", "lavfi", "-i", "testsrc=duration=4:size=320x240:rate=24", "-c:v", "libx264", "-b:v", "800k", plain)
+	run("-f", "lavfi", "-i", "testsrc=duration=4:size=320x240:rate=24", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-b:v", "800k", plain)
 	run("-i", plain, "-attach", font, "-metadata:s:t", "mimetype=font/ttf", "-c", "copy", withFont)
 
 	want, err := probeContainerBitrate(context.Background(), "ffprobe", plain)

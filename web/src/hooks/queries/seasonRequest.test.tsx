@@ -18,11 +18,11 @@ import {
   type StateAnswer,
 } from "./seasonRequest.test-support";
 import { storedDespiteError, useSaveEpisodeOrder } from "./episodeOrder";
-import { useRefusedSeasons, useSeasonRequest } from "./useRequests";
+import { useSeasonRequest } from "./useRequests";
 
 // The renumbering job a saved episode order queues ends only when a test
 // settles it.
-const job = vi.hoisted(() => ({ settle: (_ok: boolean) => {} }));
+const job = vi.hoisted(() => ({ settle: undefined as ((ok: boolean) => void) | undefined }));
 vi.mock("@/components/realtimeEventsContext", () => ({
   useRealtimeEventsActions: () => ({
     awaitAdminJob: () =>
@@ -34,6 +34,7 @@ vi.mock("@/components/realtimeEventsContext", () => ({
 
 describe("useSeasonRequest", () => {
   beforeEach(() => {
+    job.settle = undefined;
     installPolicyStorageMocks();
     setProfileId("p-owner");
   });
@@ -47,6 +48,8 @@ describe("useSeasonRequest", () => {
     click(result.current);
     await waitFor(() => expect(server.count("POST")).toBe(1));
     expect(JSON.parse(server.calls.find((c) => c.startsWith("POST"))!.slice(5))).toEqual(body(2));
+    act(() => server.settlePost("ok"));
+    await mutationsSettled(queryClient);
     queryClient.clear();
   });
 
@@ -135,7 +138,7 @@ describe("useSeasonRequest", () => {
     queryClient.clear();
   });
 
-  it.each([500, 409, 401, 408, 429, "network"] as const)(
+  it.each([500, 409, 401, 403, 408, 429, "network"] as const)(
     "offers the season again when the post fails (%s) and the re-read says requestable",
     async (outcome) => {
       const server = stubServer({ "season-2": "requestable" });
@@ -152,48 +155,19 @@ describe("useSeasonRequest", () => {
     },
   );
 
-  it.each([422, 403] as const)(
-    "stops offering a season whose request the server refused (%s)",
-    async (status) => {
-      // The server answers requestable for a season TMDB does not list, then
-      // refuses the request for it; offering it again would fail again.
-      const server = stubServer({ "season-2": "requestable" });
-      const queryClient = newClient();
-      const { result } = renderSeason(queryClient, 2);
-      await waitFor(() => expect(result.current.kind).toBe("requestable"));
-      click(result.current);
-      await waitFor(() => expect(server.count("POST")).toBe(1));
-      act(() => server.settlePost(status));
-      await mutationsSettled(queryClient);
-      expect(server.count("GET season-2")).toBe(2);
-      expect(result.current.kind).toBe("none");
-      queryClient.clear();
-    },
-  );
-
-  it("keeps a refusal in a shared store after the hook that got it unmounts", async () => {
-    // A season card in a run that folds unmounts; unfolding mounts a new one.
+  it("stops offering a season whose request the server refused (422)", async () => {
+    // The server answers requestable for a season TMDB does not list, then
+    // refuses the request for it; offering it again would fail again.
     const server = stubServer({ "season-2": "requestable" });
     const queryClient = newClient();
-    const store = renderHook(() => useRefusedSeasons()).result;
-    const mount = () =>
-      renderHook(() => useSeasonRequest(season(2), undefined, true, store.current), {
-        wrapper: wrapperFor(queryClient),
-      });
-    const first = mount();
-    await waitFor(() => expect(first.result.current.kind).toBe("requestable"));
-    click(first.result.current);
+    const { result } = renderSeason(queryClient, 2);
+    await waitFor(() => expect(result.current.kind).toBe("requestable"));
+    click(result.current);
     await waitFor(() => expect(server.count("POST")).toBe(1));
     act(() => server.settlePost(422));
     await mutationsSettled(queryClient);
-    first.unmount();
-    const second = mount();
-    await waitFor(() => {
-      const read = queryClient.getQueryState(requestKeys.seasonState("series-1", "season-2"));
-      expect(read?.fetchStatus).toBe("idle");
-      expect(read?.status).toBe("success");
-    });
-    expect(second.result.current.kind).toBe("none");
+    expect(server.count("GET season-2")).toBe(2);
+    expect(result.current.kind).toBe("none");
     queryClient.clear();
   });
 
@@ -228,7 +202,7 @@ describe("useSeasonRequest", () => {
     await waitFor(() => expect(page.result.current.kind).toBe("requestable"));
     click(page.result.current);
     await waitFor(() => expect(server.count("POST")).toBe(2));
-    act(() => server.settlePost(403));
+    act(() => server.settlePost(422));
     await mutationsSettled(queryClient);
     page.rerender({ n: 2, series: "series-1" });
     await waitFor(() => expect(server.count("GET season-2")).toBeGreaterThan(2));
@@ -265,6 +239,8 @@ describe("useSeasonRequest", () => {
     expect(JSON.parse(server.calls.filter((c) => c.startsWith("POST"))[1]!.slice(5))).toEqual(
       body(2),
     );
+    act(() => server.settlePost("ok"));
+    await mutationsSettled(queryClient);
     queryClient.clear();
   });
 
@@ -446,7 +422,7 @@ describe("useSeasonRequest", () => {
     // Season 3 is opened for the first time while the post is in flight; its
     // first read answers late, with what the server said before the request.
     server.hangNext.add("season-3");
-    const opened = renderSeason(queryClient, 3);
+    const opened = renderSeason(queryClient, 3, "copy");
     await waitFor(() => expect(server.count("GET season-3")).toBe(1));
     states["season-1"] = "requested";
     states["season-3"] = "none";
@@ -459,7 +435,7 @@ describe("useSeasonRequest", () => {
     queryClient.clear();
   });
 
-  it("reads a failed request state again when the window regains focus, and only then", async () => {
+  it("refreshes failed reads and removes disabled requests on focus", async () => {
     const states: Record<string, StateAnswer> = { "season-2": "fail", "season-3": "requestable" };
     const server = stubServer(states);
     // The app turns focus refetching off by default.
@@ -480,19 +456,21 @@ describe("useSeasonRequest", () => {
     expect(failedRead.result.current.kind).toBe("none");
 
     states["season-2"] = "requestable";
+    states["season-3"] = "none";
     act(() => {
       focusManager.setFocused(false);
       focusManager.setFocused(true);
     });
     await waitFor(() => expect(label(failedRead.result.current)).toBe("request:false"));
     expect(server.count("GET season-2")).toBe(2);
-    expect(server.count("GET season-3")).toBe(1);
+    await waitFor(() => expect(fine.result.current.kind).toBe("none"));
     focusManager.setFocused(undefined);
     queryClient.clear();
   });
 
   it("lets the viewer request another series' season while a request for the first is in flight", async () => {
     const server = stubServer({ "season-2": "requestable", "season-5": "requestable" });
+    server.tmdbIds["season-5"] = 1417;
     const queryClient = newClient();
     const page = renderSeason(queryClient, 2);
     await waitFor(() => expect(page.result.current.kind).toBe("requestable"));
@@ -503,6 +481,8 @@ describe("useSeasonRequest", () => {
     click(page.result.current);
     await waitFor(() => expect(server.count("POST")).toBe(2));
     act(() => server.settlePost("ok"));
+    act(() => server.settlePost("ok"));
+    await mutationsSettled(queryClient);
     queryClient.clear();
   });
 
@@ -553,26 +533,9 @@ describe("useSeasonRequest", () => {
       ).toBe("success"),
     );
     expect(result.current.kind).toBe("none");
-    queryClient.clear();
-  });
-
-  it("sends one request when two seasons of a title are activated in the same tick", async () => {
-    const server = stubServer({ "season-2": "requestable", "season-3": "requestable" });
-    const queryClient = newClient();
-    const two = renderSeason(queryClient, 2);
-    const three = renderSeason(queryClient, 3);
-    await waitFor(() => expect(two.result.current.kind).toBe("requestable"));
-    await waitFor(() => expect(three.result.current.kind).toBe("requestable"));
-    const first = two.result.current;
-    const second = three.result.current;
-    act(() => {
-      if (first.kind === "requestable") first.request();
-      if (second.kind === "requestable") second.request();
-    });
-    await waitFor(() => expect(server.count("POST")).toBe(1));
-    act(() => server.settlePost("ok"));
+    await waitFor(() => expect(job.settle).toBeDefined());
+    act(() => job.settle!(true));
     await mutationsSettled(queryClient);
-    expect(server.count("POST")).toBe(1);
     queryClient.clear();
   });
 
@@ -605,7 +568,8 @@ describe("useSeasonRequest", () => {
 
     // The job renumbered the catalog (or failed): the answer is read again.
     states["season-2"] = "none";
-    act(() => job.settle(ok));
+    await waitFor(() => expect(job.settle).toBeDefined());
+    act(() => job.settle!(ok));
     await mutationsSettled(queryClient);
     await waitFor(() => expect(result.current.kind).toBe("none"));
     queryClient.clear();
@@ -625,18 +589,19 @@ describe("useSeasonRequest", () => {
         body: { provider: "tvdb", order_id: "absolute", file_order: "", layout: "seasons" },
       });
     });
-    await waitFor(() => expect(queryClient.isMutating()).toBe(1));
-    act(() => job.settle(true));
+    await waitFor(() => expect(job.settle).toBeDefined());
+    act(() => job.settle!(true));
     await mutationsSettled(queryClient);
     expect(queryClient.getQueryState(missing)?.isInvalidated).toBe(true);
     queryClient.clear();
   });
 
-  // The season grid merges its playable and missing episodes by number, so
+  // The carousel merges its playable and missing episodes by number, so
   // both lists must answer with the renumbered episodes.
   it.each([
     { list: "missing", key: catalogKeys.itemUnavailableEpisodes("season-2") },
     { list: "playable", key: catalogKeys.itemEpisodes("season-2") },
+    { list: "library scoped", key: catalogKeys.seasonEpisodes("series-1", 2, 7) },
   ])(
     "reads a season's $list episodes again when its first read was still running as the renumbering ended",
     async ({ key }) => {
@@ -653,7 +618,7 @@ describe("useSeasonRequest", () => {
           body: { provider: "tvdb", order_id: "absolute", file_order: "", layout: "seasons" },
         });
       });
-      await waitFor(() => expect(queryClient.isMutating()).toBe(1));
+      await waitFor(() => expect(job.settle).toBeDefined());
       const list = renderHook(
         () =>
           useQuery({
@@ -668,7 +633,7 @@ describe("useSeasonRequest", () => {
         { wrapper: wrapperFor(queryClient) },
       );
       await waitFor(() => expect(reads).toBe(1));
-      act(() => job.settle(true));
+      act(() => job.settle!(true));
       await mutationsSettled(queryClient);
       act(() => releaseFirst(["before renumbering"]));
       await waitFor(() => expect(list.result.current.data).toEqual(["renumbered"]));

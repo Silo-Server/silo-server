@@ -4,8 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { EpisodeListItem, Season } from "@/api/types";
 import { makeItemDetail } from "@/pages/ItemDetail/itemDetail.test-support";
-import { useSeasonEpisodes, useSeasons } from "@/hooks/queries/episodes";
-import { useSeriesDetailWatchTogether } from "./DetailWatchTogether";
+import { useDetailWatchTogether, useSeriesDetailWatchTogether } from "./DetailWatchTogether";
 import { StartPartySheet, type StartPartyTarget } from "./StartPartySheet";
 
 const mocks = vi.hoisted(() => ({
@@ -15,39 +14,57 @@ const mocks = vi.hoisted(() => ({
       code: "ABCD",
       invite_path: "/join/ABCD",
       guest_control_policy: "host_only",
+      guests_can_seek: false,
     },
     room_access_token: "proof",
   })),
   stage: vi.fn(async () => ({})),
-  navigate: vi.fn(),
+  replace: vi.fn(async () => ({})),
+  phase: null as "lobby" | "playing" | null,
   policyFetching: false,
+  policy: "host_only",
+  setPolicy: vi.fn(),
   resolveEpisodes: null as ((value: { episodes: EpisodeListItem[] }) => void) | null,
 }));
 
-vi.mock("@/hooks/useViewTransition", () => ({ useViewTransitionNavigate: () => mocks.navigate }));
+vi.mock("@/components/watchtogether/usePartyUpgrades", () => ({ usePartyUpgrades: () => true }));
+vi.mock("@/api/v2/watchTogetherPolicy", () => ({ updateRoomPolicy: mocks.setPolicy }));
+vi.mock("@/hooks/useViewTransition", () => ({ useViewTransitionNavigate: () => vi.fn() }));
 vi.mock("@/hooks/useAuth", () => ({ useOptionalAuth: () => null }));
 vi.mock("@/hooks/queries/settingValues", () => ({
   useSettingValue: () => ({
-    value: "host_only",
+    value: mocks.policy,
     isSuccess: !mocks.policyFetching,
     isFetching: mocks.policyFetching,
     refetch: vi.fn(),
   }),
 }));
 vi.mock("@/hooks/queries/episodes", () => ({
-  useItemEpisodes: (id: string | undefined) =>
+  useSeasonEpisodes: (id: string | undefined, season: number) =>
     useQuery({
-      queryKey: ["episodes", id],
+      queryKey: ["episodes", id, season],
       queryFn: () =>
         new Promise<{ episodes: EpisodeListItem[] }>((resolve) => {
           mocks.resolveEpisodes = resolve;
         }),
-      enabled: !!id,
+      enabled: !!id && season >= 0,
     }),
   useSeasons: vi.fn(),
-  useSeasonEpisodes: vi.fn(),
 }));
-vi.mock("./hooks/useLiveRoomPresence", () => ({ useLiveRoomPresence: () => null }));
+vi.mock("./hooks/useLiveRoomPresence", () => ({
+  useLiveRoomPresence: () =>
+    mocks.phase
+      ? {
+          room_id: "r",
+          code: "ABCD",
+          role: "host",
+          phase: mocks.phase,
+          selection_mode: "host_pick",
+          token: "proof",
+        }
+      : null,
+}));
+vi.mock("@/api/v2/watchTogetherSelection", () => ({ selectRoomItem: mocks.replace }));
 vi.mock("@/api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/api/client")>()),
   isCapturedProfileAuthorityActive: () => true,
@@ -60,8 +77,11 @@ vi.mock("@/api/v2/watchTogetherStage", () => ({ stageRoomItem: mocks.stage }));
 vi.mock("@/lib/watchTogetherActions", () => ({ copyWatchTogetherInvite: vi.fn(async () => {}) }));
 
 beforeEach(() => {
+  mocks.phase = null;
+  mocks.policy = "host_only";
+  mocks.setPolicy.mockClear();
+  mocks.replace.mockClear();
   mocks.stage.mockClear();
-  mocks.navigate.mockClear();
   mocks.policyFetching = false;
   mocks.resolveEpisodes = null;
 });
@@ -200,96 +220,81 @@ it("holds Create while a cached season list refreshes after the play target move
   await expectStaged(nextUpEpisode.content_id);
 });
 
-it("opens the episode chooser on a library season when the page's season has no files", () => {
-  // A missing season's page passes its own number, which the library's
-  // season list leaves out.
-  vi.mocked(useSeasons).mockReturnValue({ data: { seasons } } as unknown as ReturnType<
-    typeof useSeasons
-  >);
-  vi.mocked(useSeasonEpisodes).mockReturnValue({ data: undefined } as unknown as ReturnType<
-    typeof useSeasonEpisodes
-  >);
+function LiveDetails() {
+  const { menu, sheet } = useDetailWatchTogether({
+    item: makeItemDetail("movie", { title: "Signal" }),
+    target: { content_id: "movie", title: "Signal" },
+  });
+  return (
+    <>
+      <button type="button" onClick={menu?.liveRoom?.onPlay}>
+        Pick
+      </button>
+      {sheet}
+    </>
+  );
+}
+it("stages a detail page selection in a lobby without starting everyone", async () => {
+  mocks.phase = "lobby";
+  render(<LiveDetails />);
+  fireEvent.click(screen.getByRole("button", { name: "Pick" }));
+  expect(mocks.stage).toHaveBeenCalledTimes(1);
+  expect(mocks.replace).not.toHaveBeenCalled();
+});
+it("requires confirmation before replacing active playback from details", async () => {
+  mocks.phase = "playing";
+  render(<LiveDetails />);
+  fireEvent.click(screen.getByRole("button", { name: "Pick" }));
+  expect(mocks.replace).not.toHaveBeenCalled();
+  fireEvent.click(await screen.findByRole("button", { name: "Play Signal for everyone" }));
+  expect(mocks.replace).toHaveBeenCalledTimes(1);
+});
+
+it("grants seeking only when the host explicitly chooses everyone before creating a room", async () => {
+  mocks.setPolicy.mockResolvedValueOnce({
+    room: { guest_control_policy: "guest_play_pause", guests_can_seek: true },
+  });
   render(
     <StartPartySheet
       open
       onOpenChange={vi.fn()}
-      item={series}
-      defaultTarget={null}
-      seriesId={series.content_id}
-      initialSeasonNumber={5}
+      item={makeItemDetail("movie", { title: "Signal" })}
+      defaultTarget={{ content_id: "movie", title: "Signal" }}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Choose" }));
-
-  expect(screen.getByRole("button", { name: "Season 1" })).toHaveAttribute("aria-pressed", "true");
-  expect(vi.mocked(useSeasonEpisodes)).toHaveBeenLastCalledWith(series.content_id, 1);
+  fireEvent.click(screen.getByLabelText("Everyone can play, pause, seek and skip intros"));
+  fireEvent.click(createButton());
+  await expectStaged("movie");
+  expect(mocks.setPolicy).toHaveBeenCalledWith(
+    "room-1",
+    "guest_play_pause",
+    expect.anything(),
+    true,
+  );
 });
 
-const pageThumbhash = "MQiCBQAMaEN/eIU4SAAAAAAASBCJiIQIFQ==";
-
-it.each([
-  {
-    name: "the poster of the library season it came from",
-    libraryPoster: { poster_url: "/season-1.jpg", poster_thumbhash: pageThumbhash },
-    want: { poster_url: "/season-1.jpg", thumbhash: true },
-  },
-  {
-    // The page's season-3 poster would misdescribe an S1 episode.
-    name: "no poster when the library season has none",
-    libraryPoster: { poster_url: "", poster_thumbhash: "" },
-    want: { poster_url: "", thumbhash: false },
-  },
-  {
-    name: "no placeholder when the library season's poster did not resolve",
-    libraryPoster: { poster_url: "", poster_thumbhash: pageThumbhash },
-    want: { poster_url: "", thumbhash: false },
-  },
-  {
-    // The placeholder behind a poster belongs to that same poster.
-    name: "no placeholder when the library season's poster has no thumbhash",
-    libraryPoster: { poster_url: "/season-1.jpg", poster_thumbhash: "" },
-    want: { poster_url: "/season-1.jpg", thumbhash: false },
-  },
-])(
-  "shows a missing season's pick from another season with $name",
-  async ({ libraryPoster, want }) => {
-    // The page is fileless season 3, so the chooser opens on library season 1.
-    vi.mocked(useSeasons).mockReturnValue({
-      data: { seasons: seasons.map((s) => ({ ...s, ...libraryPoster })) },
-    } as unknown as ReturnType<typeof useSeasons>);
-    const episode = { ...nextUpEpisode, content_id: "episode-s1e1", season_number: 1, files: [{}] };
-    vi.mocked(useSeasonEpisodes).mockReturnValue({
-      data: { episodes: [episode] },
-    } as unknown as ReturnType<typeof useSeasonEpisodes>);
-    const missingSeason = makeItemDetail("season", {
-      title: "Season 3",
-      season_number: 3,
-      poster_url: "/season-3.jpg",
-      poster_thumbhash: pageThumbhash,
-    });
-    render(
-      <StartPartySheet
-        open
-        onOpenChange={vi.fn()}
-        item={missingSeason}
-        defaultTarget={null}
-        seriesId={series.content_id}
-        initialSeasonNumber={3}
-      />,
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Choose" }));
-    fireEvent.click(screen.getByRole("button", { name: /Episode 3/ }));
-
-    const poster = document.querySelector<HTMLElement>(".media-card-image")!;
-    expect(poster.querySelector("img")?.getAttribute("src") ?? "").toBe(want.poster_url);
-    expect(poster.style.backgroundImage !== "").toBe(want.thumbhash);
-
-    fireEvent.click(screen.getByRole("radio", { name: /Everyone votes/ }));
-    fireEvent.click(createButton());
-    await waitFor(() => expect(mocks.navigate).toHaveBeenCalled());
-    expect(mocks.navigate.mock.calls[0]![1].state.suggestFirst).toMatchObject({
-      content_id: "episode-s1e1",
-      poster_url: want.poster_url,
-    });
-  },
-);
+it("keeps the profile default selected when the saved pause policy could include seeking", async () => {
+  mocks.policy = "guest_play_pause";
+  mocks.createRoom.mockResolvedValueOnce({
+    room: {
+      room_id: "room-1",
+      code: "ABCD",
+      invite_path: "/join/ABCD",
+      guest_control_policy: "guest_play_pause",
+      guests_can_seek: true,
+    },
+    room_access_token: "proof",
+  });
+  render(
+    <StartPartySheet
+      open
+      onOpenChange={vi.fn()}
+      item={makeItemDetail("movie", { title: "Signal" })}
+      defaultTarget={{ content_id: "movie", title: "Signal" }}
+    />,
+  );
+  expect(screen.getByRole("radio", { name: "Profile default", checked: true })).toBeTruthy();
+  fireEvent.click(createButton());
+  await expectStaged("movie");
+  expect(mocks.setPolicy).not.toHaveBeenCalled();
+});

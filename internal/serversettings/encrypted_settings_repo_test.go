@@ -246,6 +246,7 @@ func TestEncryptedSettings_UpdateAtomicUsesPlaintextContract(t *testing.T) {
 func TestSensitiveSettingKeys_Audited(t *testing.T) {
 	mustHave := []string{
 		"auth.jwt_secret",
+		"auth.stream_signing_keys",
 		"ai.chatgpt.credentials",
 		"audiobooks.abs.jwt_secret",
 		"s3.public_secret_key",

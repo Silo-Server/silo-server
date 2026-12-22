@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/markers"
 	"github.com/Silo-Server/silo-server/internal/mediasample"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -33,6 +34,9 @@ const (
 	// ChromaprintAlgorithm as one detector version, so each replaces the other
 	// when a season's anchors come or go.
 	ChromaprintAnchorAlgorithm = "chromaprint:anchor:v5"
+
+	// This season match disproved the file's own chapter and outranks it.
+	ChromaprintRecapAlgorithm = markers.ChromaprintRecapAlgorithm
 
 	// Credits algorithm identifiers. Credits season comparisons are keyed by
 	// CreditsAnalysisConfigHash; bump CreditsBehaviorVersion to re-run them
@@ -256,19 +260,26 @@ type Candidate struct {
 	CodecAudio string
 	// VideoBitDepth is the probed bit depth of the first video stream, zero
 	// when unknown. Hardware decoding on VideoToolbox needs it.
-	VideoBitDepth          int
-	PresentationGroupKey   string
-	EditionKey             string
-	AudioLanguage          string
-	Chapters               []models.MediaChapter
-	ChaptersHash           string
-	SubtitleTracks         []models.SubtitleTrack
-	ExternalSubtitles      []models.ExternalSubtitle
+	VideoBitDepth        int
+	PresentationGroupKey string
+	EditionKey           string
+	AudioLanguage        string
+	Chapters             []models.MediaChapter
+	ChaptersHash         string
+	// SubtitleInventory lists the file's subtitles for InputSignature
+	// (subtitleInventory).
+	SubtitleInventory      string
 	IntroStart             *float64
 	IntroEnd               *float64
 	IntroMarkersSource     *string
 	IntroMarkersConfidence *float64
 	IntroMarkersAlgorithm  *string
+	IntroMarkersDetectedAt *time.Time
+	// Used to check a chapter against a pair and admit the file to comparison.
+	// Provider times never place or anchor a local marker.
+	ProviderIntros []models.MarkerSegment
+	// The season group sets this hint before the fingerprint cache lookup.
+	recap recapChapter
 	// Credits fields let each marker kind be judged on its own; see
 	// Candidate.marker.
 	CreditsStart             *float64
@@ -282,8 +293,8 @@ type Candidate struct {
 	MarkersSource *string
 }
 
-// expectedFile preserves the identity loaded with the candidate so a completed
-// analysis cannot write markers onto a replacement file.
+// expectedFile preserves the file identity, intro and chapter evidence an
+// analysis read before a concurrent scan or probe can change them.
 func (c Candidate) expectedFile() *models.MediaFile {
 	return &models.MediaFile{
 		ID:             c.FileID,
@@ -296,6 +307,13 @@ func (c Candidate) expectedFile() *models.MediaFile {
 		FileSize:       c.FileSize,
 		FileModifiedAt: c.FileModifiedAt,
 		Duration:       int(c.DurationSeconds),
+		Chapters:       c.Chapters,
+
+		IntroStart:             c.IntroStart,
+		IntroEnd:               c.IntroEnd,
+		IntroMarkersAlgorithm:  c.IntroMarkersAlgorithm,
+		IntroMarkersConfidence: c.IntroMarkersConfidence,
+		IntroMarkersDetectedAt: c.IntroMarkersDetectedAt,
 	}
 }
 
@@ -312,7 +330,7 @@ func (c Candidate) AnalysisGroupKey() string {
 	if audio == "" {
 		audio = "und"
 	}
-	return strings.Join([]string{group, edition, audio}, "|")
+	return group + "|" + edition + "|" + audio
 }
 
 type Segment struct {
@@ -333,6 +351,9 @@ type MarkerPatch struct {
 	Confidence   float64
 	Algorithm    string
 	DetectedAt   time.Time
+
+	ReplaceScannerIntro bool
+	IntroCopySource     *models.MediaFile
 }
 
 // MarkerWithdrawal takes back a file's marker of one kind that local analysis
@@ -399,6 +420,12 @@ func (s SeasonState) settled(now time.Time) bool {
 	}
 }
 
+// standsFor reports whether s, which may be nil, is an analysis that still
+// stands at now for a group whose inputs have signature.
+func (s *SeasonState) standsFor(signature string, now time.Time) bool {
+	return s != nil && s.InputSignature == signature && s.settled(now)
+}
+
 const (
 	silenceAttemptNoImprovement = "no_improvement"
 	silenceAttemptFailed        = "failed"
@@ -458,6 +485,10 @@ type RunSummary struct {
 	// AnchorMarkersWritten counts the ChromaprintMarkersWritten that were
 	// placed from an anchor episode.
 	AnchorMarkersWritten int `json:"anchor_markers_written"`
+	// DisplacedChapterIntrosWithdrawn counts chapter intros cleared because the
+	// season's own comparison found that block at a different placement in the
+	// same file: the chapter list was authored for another cut of the episode.
+	DisplacedChapterIntrosWithdrawn int `json:"displaced_chapter_intros_withdrawn"`
 	// Credits counters. Credits season groups and tail fingerprints are
 	// counted apart from the intro groups and fingerprints above.
 	CreditsSeasonGroupsConsidered int `json:"credits_season_groups_considered"`

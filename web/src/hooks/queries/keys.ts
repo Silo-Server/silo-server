@@ -56,7 +56,7 @@ export const itemKeys = {
   watchTrickplay: (id: string, fileId: number) => ["items", "watchTrickplay", id, fileId] as const,
   markers: (id: string) => ["items", "markers", id] as const,
   // Under the item's key, so a media refresh narrows it by item like markers().
-  fileMarkers: (id: string, fileId: number) => ["items", "markers", id, "file", fileId] as const,
+  fileMarkers: (id: string, fileId: string) => ["items", "markers", id, "file", fileId] as const,
   browse: (params: BrowseParams) => ["items", "browse", params] as const,
   infiniteBrowse: (params: InfiniteBrowseParams) => ["items", "infiniteBrowse", params] as const,
   filters: () => ["items", "filters"] as const,
@@ -67,6 +67,7 @@ export const catalogKeys = {
   list: (params: CatalogParams) => ["catalog", "list", params] as const,
   filters: (params: Omit<CatalogParams, "limit">) => ["catalog", "filters", params] as const,
   allLetters: ["catalog", "letters"] as const,
+  customTags: ["catalog", "customTags"] as const,
   letters: (params: Pick<CatalogParams, "library_id" | "type" | "query_fingerprint">) =>
     ["catalog", "letters", params] as const,
   allCounts: ["catalog", "count"] as const,
@@ -84,17 +85,6 @@ export const catalogKeys = {
   unavailableEpisodesCapability: () => ["unavailable-episodes", "capability"] as const,
   itemEpisodes: (id: string, libraryId?: number) =>
     ["catalog", "items", id, "episodes", libraryId ?? "default"] as const,
-  // Under the series' seasons, so whatever reloads those (a renumber, a refresh) reloads it too.
-  seriesUnavailableSeasons: (seriesId: string, today: string, libraryId?: number) =>
-    [
-      "catalog",
-      "series",
-      seriesId,
-      "seasons",
-      "unavailable",
-      today,
-      libraryId ?? "default",
-    ] as const,
   seriesSeasons: (seriesId: string, libraryId?: number) =>
     ["catalog", "series", seriesId, "seasons", libraryId ?? "default"] as const,
   seasonDetail: (seriesId: string, seasonNum: number, libraryId?: number) =>
@@ -229,6 +219,7 @@ export const libraryCollectionTitleKeys = {
 export const profileKeys = {
   all: ["profiles"] as const,
   list: () => ["profiles", "list"] as const,
+  avatarCatalog: (locale: string) => ["profiles", "avatar-catalog", locale] as const,
   householdSessions: () => ["profiles", "household", "sessions"] as const,
 };
 
@@ -412,6 +403,9 @@ export const themeKeys = {
   branding: () => ["theme", "branding"] as const,
 };
 
+export const appKeyCapabilityKey = (serverOrigin: string) =>
+  ["app-key-capability", serverOrigin] as const;
+
 export const adminKeys = {
   users: () => ["admin", "users"] as const,
   // Outside users(): saving an account does not change the server defaults.
@@ -471,6 +465,7 @@ export const adminKeys = {
   downloadStorage: () => ["admin", "downloadStorage"] as const,
   backups: () => ["admin", "backups"] as const,
   serverSettings: () => ["admin", "serverSettings"] as const,
+  customOverlays: () => ["admin", "customOverlays"] as const,
   serverStatus: () => ["admin", "serverStatus"] as const,
   dashboardLayout: () => ["admin", "dashboard", "layout"] as const,
   // Dashboard insight endpoints are keyed by their window so a 1h tile and a

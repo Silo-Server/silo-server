@@ -45,7 +45,7 @@ type ArchiveCache struct {
 	archives archiveStore
 	// root, when set, is this host's own plugin cache dir. Installations are
 	// then rehydrated under it (see LocalInstallPath) instead of at the
-	// install path the API server recorded, which on a proxy node names a
+	// install path the installing API server recorded, which may name a
 	// directory on another machine.
 	root string
 	// verified holds, per installation, the binary this cache last hashed
@@ -322,7 +322,7 @@ func (c *ArchiveCache) installed(ctx context.Context, installation *Installation
 		if c.checksPlatform(trustVerified) {
 			if err := checkBinaryPlatform(binaryPath); err != nil {
 				if c.platforms == nil {
-					return nil, fmt.Errorf("cached plugin for installation %d: %w; %s", installation.ID, err, proxyPlatformNote)
+					return nil, fmt.Errorf("cached plugin for installation %d: %w; %s", installation.ID, err, foreignPlatformNote)
 				}
 				// Rehydrate this host's build in its place.
 				delete(c.verified, installation.ID)
@@ -436,7 +436,7 @@ func (c *ArchiveCache) rehydrate(ctx context.Context, installation *Installation
 		if err := checkBinaryPlatform(binaryPath); err != nil {
 			_ = os.RemoveAll(installDir)
 			if c.platforms == nil {
-				return nil, nil, fmt.Errorf("rehydrate plugin for installation %d: %w; %s", installation.ID, err, proxyPlatformNote)
+				return nil, nil, fmt.Errorf("rehydrate plugin for installation %d: %w; %s", installation.ID, err, foreignPlatformNote)
 			}
 			return nil, nil, &foreignBuildError{installationID: installation.ID, err: err, stored: archive}
 		}

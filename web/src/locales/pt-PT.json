@@ -677,6 +677,12 @@
       "value": "Demasiados pedidos. Aguarde um momento e tente novamente."
     }
   ],
+  "error.recent_sign_in_required": [
+    {
+      "type": 0,
+      "value": "Inicie sessão novamente e, logo a seguir, tente outra vez."
+    }
+  ],
   "error.request_timeout": [
     {
       "type": 0,
@@ -2099,10 +2105,22 @@
       "value": "Saltar resumo"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Este ficheiro de vídeo parece estar danificado. Experimente outra versão ou comunique o problema ao administrador do seu servidor."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Voltar"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Foi ignorada uma secção danificada do vídeo."
     }
   ],
   "player.scrubber.endsAt": [
@@ -2230,6 +2248,12 @@
       "value": "Vaca"
     }
   ],
+  "profiles.farm.crop_duster": [
+    {
+      "type": 0,
+      "value": "Avião de pulverização agrícola"
+    }
+  ],
   "profiles.farm.dev": [
     {
       "type": 0,
@@ -2242,10 +2266,28 @@
       "value": "Burro"
     }
   ],
+  "profiles.farm.doubtful_farmer": [
+    {
+      "type": 0,
+      "value": "Agricultor hesitante"
+    }
+  ],
   "profiles.farm.duck": [
     {
       "type": 0,
       "value": "Pato"
+    }
+  ],
+  "profiles.farm.excited_puppy": [
+    {
+      "type": 0,
+      "value": "Cachorrinho entusiasmado"
+    }
+  ],
+  "profiles.farm.farm_quad": [
+    {
+      "type": 0,
+      "value": "Moto-quatro agrícola"
     }
   ],
   "profiles.farm.farmers": [
@@ -2266,10 +2308,34 @@
       "value": "Cabra"
     }
   ],
+  "profiles.farm.greenhouse": [
+    {
+      "type": 0,
+      "value": "Estufa"
+    }
+  ],
+  "profiles.farm.grinning_farmer": [
+    {
+      "type": 0,
+      "value": "Agricultor com um sorriso de orelha a orelha"
+    }
+  ],
+  "profiles.farm.grumpy_llama": [
+    {
+      "type": 0,
+      "value": "Lama mal-humorado"
+    }
+  ],
   "profiles.farm.hana": [
     {
       "type": 0,
       "value": "Hana com uma viseira amarela"
+    }
+  ],
+  "profiles.farm.happy_frog": [
+    {
+      "type": 0,
+      "value": "Rã feliz"
     }
   ],
   "profiles.farm.harvest": [
@@ -2290,6 +2356,18 @@
       "value": "Galinha"
     }
   ],
+  "profiles.farm.highland_calf": [
+    {
+      "type": 0,
+      "value": "Vitelo da raça Highland"
+    }
+  ],
+  "profiles.farm.honking_goose": [
+    {
+      "type": 0,
+      "value": "Ganso a grasnar"
+    }
+  ],
   "profiles.farm.horse": [
     {
       "type": 0,
@@ -2306,6 +2384,24 @@
     {
       "type": 0,
       "value": "Kit com um gorro azul-petróleo"
+    }
+  ],
+  "profiles.farm.laughing_cow": [
+    {
+      "type": 0,
+      "value": "Vaca a rir"
+    }
+  ],
+  "profiles.farm.laughing_farmer": [
+    {
+      "type": 0,
+      "value": "Agricultor a rir"
+    }
+  ],
+  "profiles.farm.laughing_horse": [
+    {
+      "type": 0,
+      "value": "Cavalo a rir"
     }
   ],
   "profiles.farm.loader": [
@@ -2350,6 +2446,18 @@
       "value": "Mei com cabelo prateado"
     }
   ],
+  "profiles.farm.milk_tanker": [
+    {
+      "type": 0,
+      "value": "Camião-cisterna de leite"
+    }
+  ],
+  "profiles.farm.nervous_raccoon": [
+    {
+      "type": 0,
+      "value": "Guaxinim nervoso"
+    }
+  ],
   "profiles.farm.otis": [
     {
       "type": 0,
@@ -2368,6 +2476,18 @@
       "value": "Porco"
     }
   ],
+  "profiles.farm.produce_stand": [
+    {
+      "type": 0,
+      "value": "Banca de fruta e legumes"
+    }
+  ],
+  "profiles.farm.proud_turkey": [
+    {
+      "type": 0,
+      "value": "Peru orgulhoso"
+    }
+  ],
   "profiles.farm.pumpkin": [
     {
       "type": 0,
@@ -2378,6 +2498,12 @@
     {
       "type": 0,
       "value": "Coelho"
+    }
+  ],
+  "profiles.farm.red_tractor": [
+    {
+      "type": 0,
+      "value": "Trator vermelho"
     }
   ],
   "profiles.farm.rosa": [
@@ -2410,6 +2536,60 @@
       "value": "Silo de cereais"
     }
   ],
+  "profiles.farm.skeptical_farmer": [
+    {
+      "type": 0,
+      "value": "Agricultor desconfiado"
+    }
+  ],
+  "profiles.farm.skeptical_owl": [
+    {
+      "type": 0,
+      "value": "Coruja desconfiada"
+    }
+  ],
+  "profiles.farm.sleeping_sheep": [
+    {
+      "type": 0,
+      "value": "Ovelha a dormir"
+    }
+  ],
+  "profiles.farm.sleepy_duckling": [
+    {
+      "type": 0,
+      "value": "Patinho ensonado"
+    }
+  ],
+  "profiles.farm.smiling_farmer": [
+    {
+      "type": 0,
+      "value": "Agricultor a sorrir"
+    }
+  ],
+  "profiles.farm.smirking_fox": [
+    {
+      "type": 0,
+      "value": "Raposa com um sorriso matreiro"
+    }
+  ],
+  "profiles.farm.startled_hen": [
+    {
+      "type": 0,
+      "value": "Galinha assustada"
+    }
+  ],
+  "profiles.farm.startled_rabbit": [
+    {
+      "type": 0,
+      "value": "Coelho assustado"
+    }
+  ],
+  "profiles.farm.surprised_farmer": [
+    {
+      "type": 0,
+      "value": "Agricultor surpreendido"
+    }
+  ],
   "profiles.farm.tala": [
     {
       "type": 0,
@@ -2422,10 +2602,40 @@
       "value": "Trator"
     }
   ],
+  "profiles.farm.water_tower": [
+    {
+      "type": 0,
+      "value": "Torre de água"
+    }
+  ],
+  "profiles.farm.watermill": [
+    {
+      "type": 0,
+      "value": "Moinho de água"
+    }
+  ],
+  "profiles.farm.whistling_farmer": [
+    {
+      "type": 0,
+      "value": "Agricultor a assobiar"
+    }
+  ],
   "profiles.farm.windmill": [
     {
       "type": 0,
       "value": "Moinho de vento"
+    }
+  ],
+  "profiles.farm.winking_farmer": [
+    {
+      "type": 0,
+      "value": "Agricultor a piscar o olho"
+    }
+  ],
+  "profiles.farm.winking_pig": [
+    {
+      "type": 0,
+      "value": "Porco a piscar o olho"
     }
   ],
   "requests.error.create": [
@@ -2438,6 +2648,56 @@
     {
       "type": 0,
       "value": "Não foi possível atualizar a notificação"
+    }
+  ],
+  "requests.permission.request.4k.description": [
+    {
+      "type": 0,
+      "value": "Pedir a versão 4K de um título."
+    }
+  ],
+  "requests.permission.request.4k.name": [
+    {
+      "type": 0,
+      "value": "Pedir em 4K"
+    }
+  ],
+  "requests.permission.request.approve.description": [
+    {
+      "type": 0,
+      "value": "Aprovar e recusar os pedidos de outras pessoas."
+    }
+  ],
+  "requests.permission.request.approve.name": [
+    {
+      "type": 0,
+      "value": "Aprovar pedidos"
+    }
+  ],
+  "requests.plan.destinationNumber": [
+    {
+      "type": 0,
+      "value": "Destino "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.folderNumber": [
+    {
+      "type": 0,
+      "value": "Pasta "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.libraryFolder": [
+    {
+      "type": 0,
+      "value": "Pasta da biblioteca"
     }
   ],
   "settings.appLanguage.matchDevice": [
@@ -2565,7 +2825,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "Desfocar a miniatura de um episódio até começar a vê-lo, para que a imagem não revele a história."
+      "value": "Desfocar a miniatura de um episódio até começar a vê-lo."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2589,7 +2849,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "Idioma alternativo que o Silo prefere para títulos, descrições e imagens."
+      "value": "Idioma preferido para títulos, descrições e imagens, quando disponível."
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2619,7 +2879,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "Mostrar nos detalhes do item uma idade mínima recomendada por um serviço de aconselhamento, como o Common Sense Media."
+      "value": "Mostrar as idades recomendadas nas páginas dos títulos. Não restringe a reprodução."
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -2739,7 +2999,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "Mostrar a secção Audiolivros na navegação."
+      "value": "Mostrar as bibliotecas de audiolivros na navegação."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -2751,7 +3011,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "Escolha o idioma falado que o Silo deve preferir primeiro."
+      "value": "Escolha o idioma falado que o Silo reproduz primeiro. A opção Idioma original escolhe o idioma em que cada título foi feito."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2763,7 +3023,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "Sem preferência"
+      "value": "Idioma original"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [
@@ -3720,6 +3980,30 @@
       "value": "Ações rápidas dos cartões ativadas"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "Mostrar o número de episódios de uma série ou temporada no respetivo cartaz antes de começar a vê-la."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "Número de episódios em séries não iniciadas"
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "Substituições por perfil dos emblemas personalizados de cartazes definidos no servidor."
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "Emblemas personalizados de cartazes"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -4117,7 +4401,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Ver próximo episódio"
+      "value": "Reproduzir o seguinte"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -4142,6 +4426,80 @@
       "value": "Parar a reprodução aleatória"
     }
   ],
+  "watchParty.activity.joined": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " entrou na Watch Party"
+    }
+  ],
+  "watchParty.activity.left": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " saiu da Watch Party"
+    }
+  ],
+  "watchParty.activity.pause": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " colocou em pausa"
+    }
+  ],
+  "watchParty.activity.play": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " retomou a reprodução"
+    }
+  ],
+  "watchParty.activity.seek": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " saltou para "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.activity.skipIntro": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " saltou a introdução"
+    }
+  ],
+  "watchParty.activity.skipRecap": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " saltou o resumo"
+    }
+  ],
   "watchParty.button.imReady": [
     {
       "type": 0,
@@ -4164,6 +4522,168 @@
     {
       "type": 0,
       "value": "Terminar Watch Party"
+    }
+  ],
+  "watchParty.next.after": [
+    {
+      "type": 0,
+      "value": "Depois de um episódio"
+    }
+  ],
+  "watchParty.next.auto": [
+    {
+      "type": 0,
+      "value": "Reprodução automática do episódio seguinte"
+    }
+  ],
+  "watchParty.next.cancel": [
+    {
+      "type": 0,
+      "value": "Cancelar"
+    }
+  ],
+  "watchParty.next.controls": [
+    {
+      "type": 0,
+      "value": "Controlos de reprodução"
+    }
+  ],
+  "watchParty.next.countdown": [
+    {
+      "type": 0,
+      "value": "A reproduzir em "
+    },
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": " s"
+    }
+  ],
+  "watchParty.next.everyone": [
+    {
+      "type": 0,
+      "value": "Todos"
+    }
+  ],
+  "watchParty.next.hidden": [
+    {
+      "type": 0,
+      "value": "Oculto das suas escolhas da Watch Party"
+    }
+  ],
+  "watchParty.next.hide": [
+    {
+      "type": 0,
+      "value": "Ocultar para mim"
+    }
+  ],
+  "watchParty.next.hostOnly": [
+    {
+      "type": 0,
+      "value": "Só o anfitrião"
+    }
+  ],
+  "watchParty.next.legacy": [
+    {
+      "type": 0,
+      "value": "Os convidados podem reproduzir e pausar"
+    }
+  ],
+  "watchParty.next.limited": [
+    {
+      "type": 0,
+      "value": "Só o anfitrião pode avançar ou recuar"
+    }
+  ],
+  "watchParty.next.personal": [
+    {
+      "type": 0,
+      "value": "Continuar a ver"
+    }
+  ],
+  "watchParty.next.playNow": [
+    {
+      "type": 0,
+      "value": "Reproduzir agora"
+    }
+  ],
+  "watchParty.next.preparing": [
+    {
+      "type": 0,
+      "value": "A preparar o episódio seguinte…"
+    }
+  ],
+  "watchParty.next.ready": [
+    {
+      "type": 0,
+      "value": "Prontos: "
+    },
+    {
+      "type": 1,
+      "value": "ready"
+    },
+    {
+      "type": 0,
+      "value": " de "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "watchParty.next.restart": [
+    {
+      "type": 0,
+      "value": "Começar do início"
+    }
+  ],
+  "watchParty.next.resume": [
+    {
+      "type": 0,
+      "value": "Retomar em "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.next.sharedControls": [
+    {
+      "type": 0,
+      "value": "Todos podem reproduzir, pausar, avançar, recuar e saltar introduções"
+    }
+  ],
+  "watchParty.next.starting": [
+    {
+      "type": 0,
+      "value": "A iniciar…"
+    }
+  ],
+  "watchParty.next.title": [
+    {
+      "type": 0,
+      "value": "A seguir para todos"
+    }
+  ],
+  "watchParty.next.together": [
+    {
+      "type": 0,
+      "value": "Continuar juntos"
+    }
+  ],
+  "watchParty.next.undo": [
+    {
+      "type": 0,
+      "value": "Anular"
+    }
+  ],
+  "watchParty.next.wait": [
+    {
+      "type": 0,
+      "value": "Aguardar o anfitrião"
     }
   ],
   "watchParty.options.everyoneVotes": [
@@ -20568,6 +21088,20 @@
       "value": "Escolher novamente"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "O endereço de um serviço mudou e a cópia de segurança não tem credenciais que este servidor possa usar com ele. O restauro limpou ou desativou: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": ". Configure novamente o serviço para o usar."
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -20790,6 +21324,20 @@
     {
       "type": 0,
       "value": "Aplicam-se após um reinício: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "Restaurado: "
     },
     {
       "type": 1,
@@ -21986,6 +22534,24 @@
     {
       "type": 0,
       "value": "Guardar cópias de segurança num bucket S3"
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgrade": [
+    {
+      "type": 0,
+      "value": "Cópia de segurança antes de atualizações"
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgradeDescription": [
+    {
+      "type": 0,
+      "value": "Guarda a base de dados antes de uma nova versão a alterar. Sem esta cópia, uma atualização falhada só pode voltar à última cópia de segurança noturna ou manual."
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgradeNightlyOff": [
+    {
+      "type": 0,
+      "value": "A opção Cópias de segurança noturnas está desativada, por isso o Silo também não cria nenhuma cópia de segurança antes das atualizações."
     }
   ],
   "web.admin.backups.schedule.enabled": [
@@ -70378,6 +70944,12 @@
       "value": "Recusar"
     }
   ],
+  "web.admin.requests.action.retryRequired": [
+    {
+      "type": 0,
+      "value": "Tentar novamente as cópias falhadas"
+    }
+  ],
   "web.admin.requests.bulk.approve": [
     {
       "type": 6,
@@ -70952,6 +71524,60 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.requests.close.copy": [
+    {
+      "type": 0,
+      "value": "Fechar cópia"
+    }
+  ],
+  "web.admin.requests.close.copyDescription": [
+    {
+      "type": 0,
+      "value": "O Silo vai deixar de acompanhar apenas esta cópia de «"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "» ("
+    },
+    {
+      "type": 1,
+      "value": "copy"
+    },
+    {
+      "type": 0,
+      "value": "). Pode voltar a ser pedida. As outras cópias e a encomenda no servidor vão manter-se inalteradas."
+    }
+  ],
+  "web.admin.requests.close.copyTitle": [
+    {
+      "type": 0,
+      "value": "Fechar esta cópia?"
+    }
+  ],
+  "web.admin.requests.close.description": [
+    {
+      "type": 0,
+      "value": "O Silo vai deixar de acompanhar todas as cópias pendentes de «"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "». Podem voltar a ser pedidas. As cópias disponíveis e as encomendas no servidor vão manter-se inalteradas."
+    }
+  ],
+  "web.admin.requests.close.title": [
+    {
+      "type": 0,
+      "value": "Fechar este pedido?"
     }
   ],
   "web.admin.requests.detail.approved": [
@@ -72356,6 +72982,12 @@
       "value": "Cancelado"
     }
   ],
+  "web.admin.requests.event.copyClosed": [
+    {
+      "type": 0,
+      "value": "Cópia fechada"
+    }
+  ],
   "web.admin.requests.event.created": [
     {
       "type": 0,
@@ -72402,6 +73034,12 @@
     {
       "type": 0,
       "value": "Enviado para o servidor"
+    }
+  ],
+  "web.admin.requests.event.requestClosed": [
+    {
+      "type": 0,
+      "value": "Pedido fechado"
     }
   ],
   "web.admin.requests.event.retried": [
@@ -72700,6 +73338,136 @@
       "value": "A carregar histórico…"
     }
   ],
+  "web.admin.requests.options.both": [
+    {
+      "type": 0,
+      "value": "Ambos"
+    }
+  ],
+  "web.admin.requests.options.default": [
+    {
+      "type": 0,
+      "value": "Predefinição · "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "Escolha quem pode alterar cada opção de um pedido. As opções bloqueadas seguem o servidor e as regras de encaminhamento."
+    }
+  ],
+  "web.admin.requests.options.locked": [
+    {
+      "type": 0,
+      "value": "Bloqueado"
+    }
+  ],
+  "web.admin.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "Predefinição do servidor"
+    }
+  ],
+  "web.admin.requests.options.title": [
+    {
+      "type": 0,
+      "value": "Opções do pedido"
+    }
+  ],
+  "web.admin.requests.options.updated": [
+    {
+      "type": 0,
+      "value": "Opções do pedido atualizadas"
+    }
+  ],
+  "web.admin.requests.order.accepted": [
+    {
+      "type": 0,
+      "value": "O fornecedor aceitou esta encomenda. O Silo está à espera de um ficheiro correspondente na biblioteca."
+    }
+  ],
+  "web.admin.requests.order.check": [
+    {
+      "type": 0,
+      "value": "Verificar encomenda"
+    }
+  ],
+  "web.admin.requests.order.checked": [
+    {
+      "type": 0,
+      "value": "Encomenda verificada"
+    }
+  ],
+  "web.admin.requests.order.confirm": [
+    {
+      "type": 0,
+      "value": "Verifiquei no fornecedor e confirmei que não aceitou esta encomenda."
+    }
+  ],
+  "web.admin.requests.order.explain": [
+    {
+      "type": 0,
+      "value": "Esta ação marca a encomenda como falhada. Não envia outra encomenda."
+    }
+  ],
+  "web.admin.requests.order.hint": [
+    {
+      "type": 0,
+      "value": "Verifique o fornecedor e a biblioteca sem enviar outra encomenda."
+    }
+  ],
+  "web.admin.requests.order.reject": [
+    {
+      "type": 0,
+      "value": "Marcar como rejeitada"
+    }
+  ],
+  "web.admin.requests.order.rejection_confirmed": [
+    {
+      "type": 0,
+      "value": "Rejeição confirmada"
+    }
+  ],
+  "web.admin.requests.order.retired": [
+    {
+      "type": 0,
+      "value": "Encomenda retirada"
+    }
+  ],
+  "web.admin.requests.order.reused": [
+    {
+      "type": 0,
+      "value": "Entrada existente reutilizada"
+    }
+  ],
+  "web.admin.requests.order.sending": [
+    {
+      "type": 0,
+      "value": "A encomenda ainda está a ser enviada. Verifique novamente daqui a pouco."
+    }
+  ],
+  "web.admin.requests.order.uncertain": [
+    {
+      "type": 0,
+      "value": "Verifique diretamente o servidor antes de marcar esta encomenda como rejeitada."
+    }
+  ],
+  "web.admin.requests.order.unconfirmed": [
+    {
+      "type": 0,
+      "value": "Não foi possível confirmar o pedido"
+    }
+  ],
+  "web.admin.requests.order.unconfirmedHint": [
+    {
+      "type": 0,
+      "value": "O Silo não conseguiu confirmar se o servidor aceitou este pedido. Verifique a encomenda antes de tentar novamente."
+    }
+  ],
   "web.admin.requests.page.overridesMoved.description": [
     {
       "type": 0,
@@ -72724,6 +73492,18 @@
       "value": "Aprove, recuse e acompanhe pedidos de conteúdo."
     }
   ],
+  "web.admin.requests.page.system.earlierDetail": [
+    {
+      "type": 0,
+      "value": "Feitos antes da mudança para um plugin. Os que ainda estão em aberto são concluídos aqui."
+    }
+  ],
+  "web.admin.requests.page.system.earlierTitle": [
+    {
+      "type": 0,
+      "value": "Pedidos do sistema integrado do Silo"
+    }
+  ],
   "web.admin.requests.page.title": [
     {
       "type": 0,
@@ -72742,10 +73522,132 @@
       "value": "Administração de pedidos indisponível"
     }
   ],
+  "web.admin.requests.profiles.all": [
+    {
+      "type": 0,
+      "value": "Todos os perfis compatíveis"
+    }
+  ],
+  "web.admin.requests.profiles.allowed": [
+    {
+      "type": 0,
+      "value": "Disponíveis"
+    }
+  ],
+  "web.admin.requests.profiles.alternate": [
+    {
+      "type": 0,
+      "value": "Use o destino predefinido do servidor para escolher os perfis disponíveis."
+    }
+  ],
+  "web.admin.requests.profiles.choose": [
+    {
+      "type": 0,
+      "value": "Escolha um perfil predefinido."
+    }
+  ],
+  "web.admin.requests.profiles.clear": [
+    {
+      "type": 0,
+      "value": "Remover restrição"
+    }
+  ],
+  "web.admin.requests.profiles.default": [
+    {
+      "type": 0,
+      "value": "Predefinido"
+    }
+  ],
+  "web.admin.requests.profiles.defaultLabel": [
+    {
+      "type": 0,
+      "value": "Predefinido · "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    }
+  ],
+  "web.admin.requests.profiles.hint": [
+    {
+      "type": 0,
+      "value": "Escolha os perfis que as pessoas podem usar e qual se aplica por predefinição. Os perfis novos ficam ocultos quando limita a lista."
+    }
+  ],
+  "web.admin.requests.profiles.inherit": [
+    {
+      "type": 0,
+      "value": "Herdar do servidor"
+    }
+  ],
+  "web.admin.requests.profiles.offline": [
+    {
+      "type": 0,
+      "value": "Perfis indisponíveis para "
+    },
+    {
+      "type": 1,
+      "value": "destination"
+    }
+  ],
+  "web.admin.requests.profiles.paused": [
+    {
+      "type": 0,
+      "value": "O planeamento está em pausa. Retome-o para editar estes perfis."
+    }
+  ],
+  "web.admin.requests.profiles.selected": [
+    {
+      "type": 0,
+      "value": "Perfis selecionados"
+    }
+  ],
+  "web.admin.requests.profiles.stale": [
+    {
+      "type": 0,
+      "value": "O servidor ou os respetivos perfis mudaram. Reponha esta lista e volte a escolher os perfis."
+    }
+  ],
+  "web.admin.requests.profiles.title": [
+    {
+      "type": 0,
+      "value": "Perfis de qualidade disponíveis"
+    }
+  ],
+  "web.admin.requests.profiles.unavailable": [
+    {
+      "type": 0,
+      "value": "Os perfis desta regra estão indisponíveis. Verifique as definições do servidor."
+    }
+  ],
+  "web.admin.requests.queue.adminViews": [
+    {
+      "type": 0,
+      "value": "Vistas de administração"
+    }
+  ],
   "web.admin.requests.queue.allClear": [
     {
       "type": 0,
       "value": "Tudo tratado"
+    }
+  ],
+  "web.admin.requests.queue.availableCount": [
+    {
+      "type": 1,
+      "value": "available"
+    },
+    {
+      "type": 0,
+      "value": " de "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": " disponíveis"
     }
   ],
   "web.admin.requests.queue.byRoute": [
@@ -72762,6 +73664,22 @@
     {
       "type": 0,
       "value": "Mostrar pedidos de todas as contas"
+    }
+  ],
+  "web.admin.requests.queue.collapse": [
+    {
+      "type": 0,
+      "value": "Recolher "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.collapseAll": [
+    {
+      "type": 0,
+      "value": "Recolher tudo"
     }
   ],
   "web.admin.requests.queue.column.actions": [
@@ -72796,6 +73714,22 @@
     {
       "type": 1,
       "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expand": [
+    {
+      "type": 0,
+      "value": "Expandir "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expandAll": [
+    {
+      "type": 0,
+      "value": "Expandir tudo"
     }
   ],
   "web.admin.requests.queue.filterByUser": [
@@ -72882,6 +73816,12 @@
       "value": "Não enviado para nenhum servidor"
     }
   ],
+  "web.admin.requests.queue.optional": [
+    {
+      "type": 0,
+      "value": "Opcional"
+    }
+  ],
   "web.admin.requests.queue.refresh": [
     {
       "type": 0,
@@ -72896,6 +73836,18 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.admin.requests.queue.requestedVersion": [
+    {
+      "type": 0,
+      "value": "Versão pedida"
+    }
+  ],
+  "web.admin.requests.queue.routingRule": [
+    {
+      "type": 0,
+      "value": "Regra de encaminhamento"
     }
   ],
   "web.admin.requests.queue.searchLabel": [
@@ -73503,6 +74455,12 @@
     {
       "type": 0,
       "value": "Cole uma lista pública de themoviedb.org. O Silo volta a lê-la aproximadamente a cada 12 horas."
+    }
+  ],
+  "web.admin.requests.target.closed": [
+    {
+      "type": 0,
+      "value": "Fechada"
     }
   ],
   "web.admin.requests.target.failed": [
@@ -76288,6 +77246,163 @@
     {
       "type": 0,
       "value": "Cores"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "Eliminar"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "Esta ação remove a sobreposição personalizada e as respetivas atribuições de emblemas de todos os cartões. As imagens carregadas permanecem na biblioteca de imagens."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "Eliminar «"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "»?"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 0,
+      "value": "Eliminar "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 0,
+      "value": "Gerir os emblemas personalizados de cartazes definidos através da API v2 com uma chave de API "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "admin:overlays"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", baseados em listas explícitas de títulos ou em coleções e frequentemente mantidos sincronizados por ferramentas externas como o Kometa."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "Ainda não há sobreposições personalizadas. Defina-as através da API v2 ou ligue uma ferramenta de sobreposições de terceiros com uma chave de API admin:overlays."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "Não foi possível eliminar a sobreposição personalizada."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "Não foi possível atualizar a sobreposição personalizada."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "Sobreposições personalizadas"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "A carregar sobreposições personalizadas…"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "API · Itens explícitos"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "API · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "Coleção"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "A coleção associada foi eliminada."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " título"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de títulos"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " títulos"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.appearance.loading": [
@@ -83702,6 +84817,18 @@
       "value": "Guardar na biblioteca"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Escolha o aspeto das legendas e quando aparecem. Os perfis existentes mantêm as suas definições."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Legendas para novos perfis"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -84306,6 +85433,52 @@
     {
       "type": 0,
       "value": "O progresso abaixo deste valor é ignorado."
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "Unidade"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minuto de reprodução"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "de minutos de reprodução"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minutos de reprodução"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% da duração"
     }
   ],
   "web.admin.settings.providers.clear": [
@@ -85769,6 +86942,12 @@
       "value": "Adicionar regra"
     }
   ],
+  "web.admin.settings.requests.list.destination": [
+    {
+      "type": 0,
+      "value": "Destino"
+    }
+  ],
   "web.admin.settings.requests.list.drag": [
     {
       "type": 0,
@@ -85917,6 +87096,16 @@
       "value": "sem nome"
     }
   ],
+  "web.admin.settings.requests.list.editRule": [
+    {
+      "type": 0,
+      "value": "Editar "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.settings.requests.list.enabled": [
     {
       "type": 0,
@@ -86007,6 +87196,12 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.match": [
+    {
+      "type": 0,
+      "value": "Correspondência"
     }
   ],
   "web.admin.settings.requests.list.more": [
@@ -86165,6 +87360,18 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedMovies": [
+    {
+      "type": 0,
+      "value": "Filmes sem correspondência"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedSeries": [
+    {
+      "type": 0,
+      "value": "Séries sem correspondência"
     }
   ],
   "web.admin.settings.requests.model.accountFallback": [
@@ -87307,6 +88514,180 @@
       "value": "As definições de pedidos não estão disponíveis neste servidor."
     }
   ],
+  "web.admin.settings.requests.permissions.accept": [
+    {
+      "type": 0,
+      "value": "Usar sugestões"
+    }
+  ],
+  "web.admin.settings.requests.permissions.acceptFailed": [
+    {
+      "type": 0,
+      "value": "Não foi possível guardar as sugestões. Tente novamente."
+    }
+  ],
+  "web.admin.settings.requests.permissions.accepted": [
+    {
+      "type": 0,
+      "value": "Permissões sugeridas guardadas"
+    }
+  ],
+  "web.admin.settings.requests.permissions.added": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "O plugin adicionou "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " definição de permissão. Está desativada até a ativar."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "O plugin adicionou "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " de definições de permissão. Estão desativadas até as ativar."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "O plugin adicionou "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " definições de permissão. Estão desativadas até as ativar."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.requests.permissions.administrator": [
+    {
+      "type": 0,
+      "value": "Administradores: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.settings.requests.permissions.alwaysApproves": [
+    {
+      "type": 0,
+      "value": "Os administradores podem sempre aprovar pedidos."
+    }
+  ],
+  "web.admin.settings.requests.permissions.description": [
+    {
+      "type": 0,
+      "value": "Predefinições para todos. Os grupos de acesso e as contas podem definir as suas próprias."
+    }
+  ],
+  "web.admin.settings.requests.permissions.label": [
+    {
+      "type": 0,
+      "value": "Permissões"
+    }
+  ],
+  "web.admin.settings.requests.permissions.levelWithLimit": [
+    {
+      "type": 1,
+      "value": "level"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
+  "web.admin.settings.requests.permissions.loadFailed": [
+    {
+      "type": 0,
+      "value": "Não foi possível carregar as permissões de pedidos."
+    }
+  ],
+  "web.admin.settings.requests.permissions.loading": [
+    {
+      "type": 0,
+      "value": "A carregar permissões de pedidos…"
+    }
+  ],
+  "web.admin.settings.requests.permissions.saveFailed": [
+    {
+      "type": 0,
+      "value": "Não foi possível guardar as permissões de pedidos. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestedBody": [
+    {
+      "type": 0,
+      "value": "Até as definir, estas permissões estão desativadas para todos, exceto para os administradores."
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestedTitle": [
+    {
+      "type": 0,
+      "value": "Começar com as sugestões do plugin?"
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestion": [
+    {
+      "type": 1,
+      "value": "permission"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "media"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "level"
+    }
+  ],
   "web.admin.settings.requests.presets.adding": [
     {
       "type": 0,
@@ -87909,6 +89290,12 @@
     {
       "type": 0,
       "value": "Filmes"
+    }
+  ],
+  "web.admin.settings.requests.routing.priorityHint": [
+    {
+      "type": 0,
+      "value": "A primeira regra correspondente trata cada versão. As alterações são guardadas automaticamente."
     }
   ],
   "web.admin.settings.requests.routing.series": [
@@ -88674,7 +90061,7 @@
   "web.admin.settings.requests.servers.noPlugin": [
     {
       "type": 0,
-      "value": "Instale primeiro um plugin em "
+      "value": "Para ligar um servidor de pedidos, instale um plugin de pedidos em "
     },
     {
       "type": 8,
@@ -88688,7 +90075,7 @@
     },
     {
       "type": 0,
-      "value": " para ligar o Sonarr, o Radarr ou outro servidor de pedidos."
+      "value": "."
     }
   ],
   "web.admin.settings.requests.servers.routeUsage": [
@@ -88849,6 +90236,174 @@
     {
       "type": 0,
       "value": "A guardar…"
+    }
+  ],
+  "web.admin.settings.requests.system.builtIn": [
+    {
+      "type": 0,
+      "value": "Silo (integrado)"
+    }
+  ],
+  "web.admin.settings.requests.system.choice": [
+    {
+      "type": 0,
+      "value": "Processar pedidos com"
+    }
+  ],
+  "web.admin.settings.requests.system.choiceDescription": [
+    {
+      "type": 0,
+      "value": "Um plugin decide o que as pessoas podem pedir e para onde vão os pedidos. Os limites e a aprovação continuam no Silo."
+    }
+  ],
+  "web.admin.settings.requests.system.confirm": [
+    {
+      "type": 0,
+      "value": "Mudar"
+    }
+  ],
+  "web.admin.settings.requests.system.confirmNew": [
+    {
+      "type": 0,
+      "value": "Os novos pedidos passam a ir para "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.settings.requests.system.confirmStayBuiltIn": [
+    {
+      "type": 0,
+      "value": "Os pedidos existentes ficam no sistema integrado do Silo. Os que ainda estão em aberto são concluídos lá."
+    }
+  ],
+  "web.admin.settings.requests.system.confirmStayPlugin": [
+    {
+      "type": 0,
+      "value": "Os pedidos feitos com "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ficam nesse plugin. Ficam ocultos e em espera até voltar a mudar."
+    }
+  ],
+  "web.admin.settings.requests.system.confirmTitle": [
+    {
+      "type": 0,
+      "value": "Processar pedidos com "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.admin.settings.requests.system.conflict": [
+    {
+      "type": 0,
+      "value": "Outra pessoa alterou isto. Verifique as definições e tente novamente."
+    }
+  ],
+  "web.admin.settings.requests.system.label": [
+    {
+      "type": 0,
+      "value": "Sistema de pedidos"
+    }
+  ],
+  "web.admin.settings.requests.system.missing": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " (plugin não instalado ou desativado)"
+    }
+  ],
+  "web.admin.settings.requests.system.notReady": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ainda não pode aceitar pedidos. "
+    },
+    {
+      "type": 1,
+      "value": "problem"
+    }
+  ],
+  "web.admin.settings.requests.system.notReadyNoReason": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ainda não pode aceitar pedidos."
+    }
+  ],
+  "web.admin.settings.requests.system.openSettings": [
+    {
+      "type": 0,
+      "value": "Definições do plugin"
+    }
+  ],
+  "web.admin.settings.requests.system.saveFailed": [
+    {
+      "type": 0,
+      "value": "Não foi possível mudar o sistema de pedidos. Tente novamente."
+    }
+  ],
+  "web.admin.settings.requests.system.saved": [
+    {
+      "type": 0,
+      "value": "Sistema de pedidos alterado"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmail": [
+    {
+      "type": 0,
+      "value": "Partilhar os endereços de email de quem faz pedidos"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailDescription": [
+    {
+      "type": 0,
+      "value": "Enviar ao plugin "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " o endereço de email da conta de cada pessoa que faz um pedido, para associar pessoas a contas noutro serviço."
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailFailed": [
+    {
+      "type": 0,
+      "value": "Não foi possível alterar a partilha de email. Tente novamente."
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailSaved": [
+    {
+      "type": 0,
+      "value": "Partilha de email atualizada"
     }
   ],
   "web.admin.settings.requests.warnings.animeOrder": [
@@ -90384,7 +91939,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "Mostrar em Continuar a ver após (%)"
+      "value": "Mostrar em Continuar a ver após"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [
@@ -90596,7 +92151,7 @@
   "web.admin.settings.search.requests.description": [
     {
       "type": 0,
-      "value": "Aprovação, limites de pedidos, servidores Sonarr e Radarr e encaminhamento de pedidos."
+      "value": "Aprovação, limites de pedidos, servidores e encaminhamento."
     }
   ],
   "web.admin.settings.search.requests.label": [
@@ -91653,6 +93208,18 @@
       "value": "Pedidos de pósteres"
     }
   ],
+  "web.admin.settings.security.endpoint.keyChallenge": [
+    {
+      "type": 0,
+      "value": "Início de sessão na app Silo: desafio"
+    }
+  ],
+  "web.admin.settings.security.endpoint.keySignIn": [
+    {
+      "type": 0,
+      "value": "Início de sessão na app Silo: iniciar sessão e adicionar dispositivos"
+    }
+  ],
   "web.admin.settings.security.endpoint.login": [
     {
       "type": 0,
@@ -91669,6 +93236,12 @@
     {
       "type": 0,
       "value": "Alterar palavra-passe"
+    }
+  ],
+  "web.admin.settings.security.endpoint.profileSet": [
+    {
+      "type": 0,
+      "value": "App Silo: alterações de perfis"
     }
   ],
   "web.admin.settings.security.endpoint.setup": [
@@ -91861,6 +93434,411 @@
     {
       "type": 0,
       "value": "Segurança"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.createLinkFor": [
+    {
+      "type": 0,
+      "value": "Criar um link de início de sessão para "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.description": [
+    {
+      "type": 0,
+      "value": "As pessoas iniciam sessão com a app Silo nos dispositivos que adicionaram, sem palavra-passe, e uma alteração aqui aplica-se assim que a confirmar."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.group": [
+    {
+      "type": 0,
+      "value": "App Silo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.label": [
+    {
+      "type": 0,
+      "value": "Iniciar sessão com a app Silo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkNeedsPublicUrl": [
+    {
+      "type": 0,
+      "value": "Defina um URL público do servidor antes de criar um link de início de sessão."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkReady": [
+    {
+      "type": 0,
+      "value": "Link de início de sessão disponível até "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkRestricted": [
+    {
+      "type": 0,
+      "value": "Não pode criar um link de início de sessão para esta conta. Reveja as definições de início de sessão da conta."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkUnavailable": [
+    {
+      "type": 0,
+      "value": "O início de sessão com palavra-passe está desativado, por isso esta conta não pode usar um link de início de sessão. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Associe-lhe uma conta de um fornecedor de início de sessão"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " ou volte a ativar o início de sessão com palavra-passe e atribua-lhe uma palavra-passe."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listFailed": [
+    {
+      "type": 0,
+      "value": "Não foi possível verificar quem ainda precisa de uma forma de iniciar sessão."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listLoading": [
+    {
+      "type": 0,
+      "value": "A verificar quem ainda precisa de uma forma de iniciar sessão…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnother": [
+    {
+      "type": 0,
+      "value": "Criar outro link"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnotherFor": [
+    {
+      "type": 0,
+      "value": "Criar outro link de início de sessão para "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noLiveLink": [
+    {
+      "type": 0,
+      "value": "Sem link de início de sessão válido"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noOtherWay": [
+    {
+      "type": 0,
+      "value": "Sem palavra-passe nem conta de fornecedor de início de sessão"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.afterNote": [
+    {
+      "type": 0,
+      "value": "Um link funciona uma vez, durante 24 horas. Quem não definir uma palavra-passe antes de o link expirar precisa de um novo link criado por si."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.changed": [
+    {
+      "type": 0,
+      "value": "O início de sessão de alguém mudou entretanto: um link foi usado ou expirou, ou alguém novo passou a iniciar sessão apenas com a app Silo. A lista está novamente atualizada: crie um link onde faltar."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Desativar"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.effect": [
+    {
+      "type": 0,
+      "value": "Desativar esta opção vai terminar a sessão em todos os dispositivos com sessão iniciada através da app Silo."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissing": [
+    {
+      "type": 0,
+      "value": "Desativar fica disponível assim que todas as contas acima tiverem um link de início de sessão."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissingPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Desativar fica disponível assim que todas as contas acima tiverem um link de início de sessão ou uma conta de fornecedor de início de sessão."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loadFailed": [
+    {
+      "type": 0,
+      "value": "Não foi possível verificar que contas iniciam sessão apenas com a app Silo, por isso ainda não é possível desativar esta opção."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loading": [
+    {
+      "type": 0,
+      "value": "A verificar que contas iniciam sessão apenas com a app Silo…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.nobody": [
+    {
+      "type": 0,
+      "value": "Todas as contas têm outra forma de iniciar sessão."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.notEnded": [
+    {
+      "type": 0,
+      "value": "Os dispositivos que essas pessoas aprovaram a partir de um dispositivo com a app Silo mantêm as suas próprias sessões: uma TV, uma app Jellyfin emparelhada com o Quick Connect ou uma passagem de reprodução remota. Para terminar a sessão desses dispositivos, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "termine as sessões dessa conta"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " em Utilizadores."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownSession": [
+    {
+      "type": 0,
+      "value": "Iniciou sessão aqui com a app Silo, por isso desativar esta opção também termina a sua sessão nesta página. Vai precisar de uma palavra-passe ou do fornecedor de início de sessão para voltar a iniciar sessão."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownerProtected": [
+    {
+      "type": 0,
+      "value": "O proprietário do servidor tem sessão iniciada com a app Silo neste momento. Desativar esta opção terminaria a sessão do proprietário, por isso só o proprietário a pode desativar enquanto tiver sessão iniciada."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.some": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " conta inicia sessão apenas com a app Silo."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de contas iniciam sessão apenas com a app Silo."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " contas iniciam sessão apenas com a app Silo."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Crie um link de início de sessão para cada uma, para que seja possível definir uma palavra-passe."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.somePasswordsOff": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " conta inicia sessão apenas com a app Silo."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de contas iniciam sessão apenas com a app Silo."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " contas iniciam sessão apenas com a app Silo."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " O início de sessão com palavra-passe está desativado, por isso só um administrador de emergência pode usar um link de início de sessão. Todas as outras contas precisam de uma conta de fornecedor de início de sessão."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.title": [
+    {
+      "type": 0,
+      "value": "Desativar o início de sessão com a app Silo?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.working": [
+    {
+      "type": 0,
+      "value": "A desativar…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Ativar"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.description": [
+    {
+      "type": 0,
+      "value": "Os dispositivos com uma chave da app Silo voltam a iniciar sessão automaticamente. Ninguém precisa de fazer nada."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.title": [
+    {
+      "type": 0,
+      "value": "Ativar o início de sessão com a app Silo?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.working": [
+    {
+      "type": 0,
+      "value": "A ativar…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.saveFailed": [
+    {
+      "type": 0,
+      "value": "Não foi possível alterar esta definição. Tente novamente."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.settingsChanged": [
+    {
+      "type": 0,
+      "value": "As definições foram alteradas noutro local desde que esta página foi carregada. A página tem agora as definições mais recentes. Se tiver alterações por guardar nesta página, descarte-as primeiro e tente novamente."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplain": [
+    {
+      "type": 0,
+      "value": "Estas contas iniciavam sessão apenas com a app Silo. Cada uma precisa de uma palavra-passe, que a pessoa pode definir com um link de início de sessão, ou de uma conta de fornecedor de início de sessão."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplainPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Estas contas iniciavam sessão apenas com a app Silo. O início de sessão com palavra-passe está desativado, por isso cada uma precisa de uma conta de fornecedor de início de sessão; só um administrador de emergência pode usar um link de início de sessão para definir uma palavra-passe."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " pessoa ainda não voltou a entrar"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de pessoas ainda não voltaram a entrar"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " pessoas ainda não voltaram a entrar"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOff": [
+    {
+      "type": 0,
+      "value": "O início de sessão com a app Silo está desativado. Os dispositivos que o usavam terminaram a sessão."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOn": [
+    {
+      "type": 0,
+      "value": "O início de sessão com a app Silo está ativado."
     }
   ],
   "web.admin.settings.signIn.configField.clear": [
@@ -93088,6 +95066,63 @@
       "value": "Permitir que os utilizadores criem chaves de API"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.blockedExplain": [
+    {
+      "type": 0,
+      "value": "Não é possível desativar o início de sessão com palavra-passe enquanto estas contas estiverem listadas. Associe cada uma a uma conta do fornecedor "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " a partir da respetiva página em Utilizadores ou atribua uma palavra-passe a um administrador de emergência."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.blockedHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " conta ficaria apenas com chaves da app Silo ou sem forma de entrar"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de contas ficariam apenas com chaves da app Silo ou sem forma de entrar"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " contas ficariam apenas com chaves da app Silo ou sem forma de entrar"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.confirm": [
     {
       "type": 0,
@@ -93106,6 +95141,20 @@
     {
       "type": 0,
       "value": "."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.keysOnlyExplain": [
+    {
+      "type": 0,
+      "value": "Enquanto o início de sessão com palavra-passe estiver desativado, só os administradores de emergência podem iniciar sessão com uma palavra-passe. Pode continuar a definir uma palavra-passe para outras contas, mas só a poderão usar depois de voltar a ativar o início de sessão com palavra-passe. Associe cada conta a uma conta do fornecedor "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " antes de continuar. Revogar as chaves da app de uma conta deixaria a conta sem forma de iniciar sessão."
     }
   ],
   "web.admin.settings.signIn.passwordsOff.linkAutoCreate": [
@@ -93177,6 +95226,22 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProvider": [
+    {
+      "type": 0,
+      "value": "Associar uma conta de fornecedor"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProviderFor": [
+    {
+      "type": 0,
+      "value": "Associar uma conta de fornecedor para "
+    },
+    {
+      "type": 1,
+      "value": "username"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.loadFailed": [
@@ -93303,6 +95368,40 @@
       "value": "Todas as contas continuam a poder iniciar sessão depois disto."
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.passwordWontHelp": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A menos que esta pessoa seja um administrador de emergência, não poderá iniciar sessão com uma palavra-passe enquanto o início de sessão com palavra-passe estiver desativado."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Só os administradores de emergência poderão iniciar sessão com uma palavra-passe enquanto o início de sessão com palavra-passe estiver desativado."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Só os administradores de emergência poderão iniciar sessão com uma palavra-passe enquanto o início de sessão com palavra-passe estiver desativado."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.administrator": [
     {
       "type": 0,
@@ -93315,10 +95414,22 @@
       "value": "A correspondência por email está desativada"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.reason.keysOnly": [
+    {
+      "type": 0,
+      "value": "Só iniciaria sessão com chaves da app"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.noEmail": [
     {
       "type": 0,
       "value": "Sem email"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.reason.noWayIn": [
+    {
+      "type": 0,
+      "value": "Não poderia iniciar sessão de todo"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.sessions": [
@@ -96156,6 +98267,150 @@
     {
       "type": 0,
       "value": "ID do utilizador"
+    }
+  ],
+  "web.admin.subtitleJobs.auto": [
+    {
+      "type": 0,
+      "value": "Automático"
+    }
+  ],
+  "web.admin.subtitleJobs.both": [
+    {
+      "type": 0,
+      "value": "Transcrição e tradução"
+    }
+  ],
+  "web.admin.subtitleJobs.cancel": [
+    {
+      "type": 0,
+      "value": "Cancelar trabalho de legendas de "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.subtitleJobs.cancelError": [
+    {
+      "type": 0,
+      "value": "Não foi possível cancelar o trabalho de legendas."
+    }
+  ],
+  "web.admin.subtitleJobs.completed": [
+    {
+      "type": 0,
+      "value": "Concluídos"
+    }
+  ],
+  "web.admin.subtitleJobs.day": [
+    {
+      "type": 0,
+      "value": "Últimas 24 horas"
+    }
+  ],
+  "web.admin.subtitleJobs.empty": [
+    {
+      "type": 0,
+      "value": "Nenhum trabalho concluído ou falhado neste período."
+    }
+  ],
+  "web.admin.subtitleJobs.failed": [
+    {
+      "type": 0,
+      "value": "Falhados"
+    }
+  ],
+  "web.admin.subtitleJobs.file": [
+    {
+      "type": 0,
+      "value": "Ficheiro "
+    },
+    {
+      "type": 1,
+      "value": "id"
+    }
+  ],
+  "web.admin.subtitleJobs.historyError": [
+    {
+      "type": 0,
+      "value": "Não foi possível carregar o histórico de trabalhos de legendas."
+    }
+  ],
+  "web.admin.subtitleJobs.languages": [
+    {
+      "type": 0,
+      "value": "Idiomas mais frequentes em trabalhos concluídos"
+    }
+  ],
+  "web.admin.subtitleJobs.loadError": [
+    {
+      "type": 0,
+      "value": "Não foi possível carregar os trabalhos de legendas."
+    }
+  ],
+  "web.admin.subtitleJobs.month": [
+    {
+      "type": 0,
+      "value": "Últimos 30 dias"
+    }
+  ],
+  "web.admin.subtitleJobs.more": [
+    {
+      "type": 0,
+      "value": "Mostrar mais trabalhos"
+    }
+  ],
+  "web.admin.subtitleJobs.period": [
+    {
+      "type": 0,
+      "value": "Período"
+    }
+  ],
+  "web.admin.subtitleJobs.recent": [
+    {
+      "type": 0,
+      "value": "Trabalhos recentes"
+    }
+  ],
+  "web.admin.subtitleJobs.requester": [
+    {
+      "type": 0,
+      "value": "Pedido por "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.subtitleJobs.title": [
+    {
+      "type": 0,
+      "value": "Trabalhos de legendas com IA"
+    }
+  ],
+  "web.admin.subtitleJobs.transcribe": [
+    {
+      "type": 0,
+      "value": "Transcrição"
+    }
+  ],
+  "web.admin.subtitleJobs.translate": [
+    {
+      "type": 0,
+      "value": "Tradução"
+    }
+  ],
+  "web.admin.subtitleJobs.unknownRequester": [
+    {
+      "type": 0,
+      "value": "Utilizador desconhecido"
+    }
+  ],
+  "web.admin.subtitleJobs.week": [
+    {
+      "type": 0,
+      "value": "Últimos 7 dias"
     }
   ],
   "web.admin.subtitles.page.loadFailed": [
@@ -100028,6 +102283,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.users.detail.access.requests.permissions": [
+    {
+      "type": 0,
+      "value": "Permissões de pedidos"
     }
   ],
   "web.admin.users.detail.access.requests.reload": [
@@ -105659,7 +107920,7 @@
     },
     {
       "type": 0,
-      "value": " pode voltar na próxima sincronização da app, se os perfis da app ainda o incluírem. Foi pedido ao telemóvel de "
+      "value": " pode voltar na próxima sincronização da app, se os perfis da app ainda o incluírem. Foi pedido ao dispositivo de "
     },
     {
       "type": 1,
@@ -105687,7 +107948,7 @@
   "web.admin.users.detail.profiles.setEdits.noticeWoken": [
     {
       "type": 0,
-      "value": "Alteração limpa. Foi pedido ao telemóvel de "
+      "value": "Alteração limpa. Foi pedido ao dispositivo de "
     },
     {
       "type": 1,
@@ -109284,6 +111545,38 @@
       "value": "Aprovar início de sessão"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " no servidor "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "Endereço copiado"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "Não foi possível copiar o endereço. Selecione-o e copie-o manualmente."
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "No iPhone, iPad ou Mac, escolha Iniciar sessão com um código no Silo. Se estiver no mesmo dispositivo, cole o endereço do servidor e o código."
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -109294,6 +111587,12 @@
     {
       "type": 0,
       "value": "Código copiado"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "Copiar endereço"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -109326,6 +111625,24 @@
       "value": "Selecione Abrir Silo para continuar na app Silo neste dispositivo. Se a app não estiver instalada, instale-a, volte a este separador e selecione Abrir Silo novamente."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "Introduzir o código manualmente"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "Introduza o endereço do servidor e o código no Silo para criar a sua conta. Qualquer pessoa com este código pode aderir no seu lugar. Mantenha-o privado."
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "Introduza o endereço do servidor e o código no Silo para iniciar sessão. Qualquer pessoa com este código pode iniciar sessão nesta conta. Mantenha-o privado."
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -109336,6 +111653,12 @@
     {
       "type": 0,
       "value": "Abrir Silo"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "Digitalizar ou introduzir um código"
     }
   ],
   "web.auth.appCode.renew": [
@@ -109360,6 +111683,18 @@
     {
       "type": 0,
       "value": "Leia este código com o leitor da app Silo, ou introduza ou copie o endereço do servidor e o código abaixo."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Digitalize com a app Silo para criar a sua conta. Qualquer pessoa com este código pode aderir em seu lugar. Mantenha-o privado."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Digitalize com a app Silo para iniciar sessão. Qualquer pessoa com este código pode iniciar sessão nesta conta. Mantenha-o privado."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -128466,6 +130801,12 @@
       "value": "Comunicar um problema"
     }
   ],
+  "web.detail.actions.request": [
+    {
+      "type": 0,
+      "value": "Pedir"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -143129,6 +145470,12 @@
       "value": "Adicionar país…"
     }
   ],
+  "web.item.editMetadata.addCustomTag": [
+    {
+      "type": 0,
+      "value": "Adicionar etiqueta…"
+    }
+  ],
   "web.item.editMetadata.addGenre": [
     {
       "type": 0,
@@ -143175,6 +145522,18 @@
     {
       "type": 0,
       "value": "Países"
+    }
+  ],
+  "web.item.editMetadata.customTags": [
+    {
+      "type": 0,
+      "value": "Etiquetas personalizadas"
+    }
+  ],
+  "web.item.editMetadata.customTagsHint": [
+    {
+      "type": 0,
+      "value": "As suas próprias etiquetas. Uma atualização de metadados nunca as altera, e um perfil pode ocultar os títulos que as têm."
     }
   ],
   "web.item.editMetadata.episodeNumber": [
@@ -152167,6 +154526,12 @@
       "value": "Não foi possível permitir os títulos da coleção"
     }
   ],
+  "web.profiles.allowances.hiddenByTag": [
+    {
+      "type": 0,
+      "value": "Oculto por uma etiqueta"
+    }
+  ],
   "web.profiles.allowances.noLibraryAccess": [
     {
       "type": 0,
@@ -152955,6 +155320,12 @@
       "value": "A guardar…"
     }
   ],
+  "web.profiles.editor.sharedPinDescription": [
+    {
+      "type": 0,
+      "value": "Defina o avatar, o nome e as regras de acesso. Só o titular da conta pode alterar um PIN sincronizado."
+    }
+  ],
   "web.profiles.editor.titleEdit": [
     {
       "type": 0,
@@ -152977,6 +155348,24 @@
     {
       "type": 0,
       "value": "Configure o armazenamento S3 privado de avatares para permitir carregar avatares de perfil."
+    }
+  ],
+  "web.profiles.excludedTags.hint": [
+    {
+      "type": 0,
+      "value": "Este perfil não pode ver nem reproduzir títulos que tenham qualquer uma destas etiquetas personalizadas."
+    }
+  ],
+  "web.profiles.excludedTags.required": [
+    {
+      "type": 0,
+      "value": "Escolha pelo menos uma etiqueta."
+    }
+  ],
+  "web.profiles.excludedTags.title": [
+    {
+      "type": 0,
+      "value": "Ocultar títulos com etiquetas"
     }
   ],
   "web.profiles.helpers.access.advisoryAgeMax": [
@@ -153013,6 +155402,64 @@
     {
       "type": 0,
       "value": "Qualquer qualidade"
+    }
+  ],
+  "web.profiles.helpers.access.hiddenTags": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Oculta "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " etiqueta"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Oculta "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " de etiquetas"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Oculta "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " etiquetas"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.helpers.access.libraries": [
@@ -155476,6 +157923,160 @@
       "value": "Pedidos feitos por este perfil, agrupados pelo que acontece a seguir."
     }
   ],
+  "web.requests.options.approver": [
+    {
+      "type": 0,
+      "value": "Quem aprova"
+    }
+  ],
+  "web.requests.options.changed": [
+    {
+      "type": 0,
+      "value": "As opções disponíveis mudaram. Volte a escolher antes de continuar."
+    }
+  ],
+  "web.requests.options.choose": [
+    {
+      "type": 0,
+      "value": "Escolha uma opção"
+    }
+  ],
+  "web.requests.options.edit": [
+    {
+      "type": 0,
+      "value": "Editar opções"
+    }
+  ],
+  "web.requests.options.editFor": [
+    {
+      "type": 0,
+      "value": "Editar opções de "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.editTitle": [
+    {
+      "type": 0,
+      "value": "Editar opções de "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.failure": [
+    {
+      "type": 0,
+      "value": "Não foi possível carregar as opções do pedido. Tente novamente."
+    }
+  ],
+  "web.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "Estas definições aplicam-se apenas a este pedido."
+    }
+  ],
+  "web.requests.options.none": [
+    {
+      "type": 0,
+      "value": "Não há definições que possa alterar neste pedido."
+    }
+  ],
+  "web.requests.options.qualityProfile": [
+    {
+      "type": 0,
+      "value": "Perfil de qualidade"
+    }
+  ],
+  "web.requests.options.removed": [
+    {
+      "type": 0,
+      "value": "Estas definições já não estão disponíveis. Feche esta caixa de diálogo e reveja o pedido novamente."
+    }
+  ],
+  "web.requests.options.request": [
+    {
+      "type": 0,
+      "value": "Pedir "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.requester": [
+    {
+      "type": 0,
+      "value": "Quem pede"
+    }
+  ],
+  "web.requests.options.review": [
+    {
+      "type": 0,
+      "value": "Rever "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.reviewChanges": [
+    {
+      "type": 0,
+      "value": "Este pedido mudou. Reveja as definições mais recentes antes de aprovar."
+    }
+  ],
+  "web.requests.options.reviewDefaults": [
+    {
+      "type": 0,
+      "value": "Algumas definições guardadas já não estão disponíveis. Reveja as opções atuais antes de aprovar. As definições bloqueadas vão usar as predefinições configuradas."
+    }
+  ],
+  "web.requests.options.reviewHint": [
+    {
+      "type": 0,
+      "value": "Reveja as definições pedidas antes de aprovar."
+    }
+  ],
+  "web.requests.options.saveFailed": [
+    {
+      "type": 0,
+      "value": "Não foi possível atualizar este pedido."
+    }
+  ],
+  "web.requests.options.saved": [
+    {
+      "type": 0,
+      "value": "Opções do pedido guardadas."
+    }
+  ],
+  "web.requests.options.selectedByRequester": [
+    {
+      "type": 0,
+      "value": "Escolhido por quem fez o pedido"
+    }
+  ],
+  "web.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "Predefinição do servidor"
+    }
+  ],
+  "web.requests.options.setByAdmin": [
+    {
+      "type": 0,
+      "value": "Definido pelo administrador"
+    }
+  ],
+  "web.requests.options.waiting": [
+    {
+      "type": 0,
+      "value": "Quem fez o pedido tem de escolher novas definições em Os meus pedidos antes de poder aprovar."
+    }
+  ],
   "web.requests.pageTitle": [
     {
       "type": 1,
@@ -155484,6 +158085,180 @@
     {
       "type": 0,
       "value": " - Pedidos"
+    }
+  ],
+  "web.requests.permissions.access": [
+    {
+      "type": 0,
+      "value": "Acesso"
+    }
+  ],
+  "web.requests.permissions.customLimit": [
+    {
+      "type": 8,
+      "value": "max",
+      "children": []
+    },
+    {
+      "type": 8,
+      "value": "unit",
+      "children": [
+        {
+          "type": 0,
+          "value": "pedidos a cada"
+        }
+      ]
+    },
+    {
+      "type": 8,
+      "value": "window",
+      "children": []
+    },
+    {
+      "type": 8,
+      "value": "unit",
+      "children": [
+        {
+          "type": 0,
+          "value": "dias"
+        }
+      ]
+    }
+  ],
+  "web.requests.permissions.days": [
+    {
+      "type": 0,
+      "value": "Dias do período do limite"
+    }
+  ],
+  "web.requests.permissions.errorMaxRequests": [
+    {
+      "type": 0,
+      "value": "Introduza um número inteiro de pedidos, igual ou superior a 0."
+    }
+  ],
+  "web.requests.permissions.errorWindowDays": [
+    {
+      "type": 0,
+      "value": "Use entre 1 e "
+    },
+    {
+      "type": 1,
+      "value": "days"
+    },
+    {
+      "type": 0,
+      "value": " dias."
+    }
+  ],
+  "web.requests.permissions.household.conflict": [
+    {
+      "type": 0,
+      "value": "Outra pessoa alterou estas permissões. Recarregue para ver as mais recentes e tente novamente."
+    }
+  ],
+  "web.requests.permissions.household.heading": [
+    {
+      "type": 0,
+      "value": "Permissões de pedidos"
+    }
+  ],
+  "web.requests.permissions.household.inherit": [
+    {
+      "type": 0,
+      "value": "Igual à sua conta"
+    }
+  ],
+  "web.requests.permissions.household.intro": [
+    {
+      "type": 0,
+      "value": "Pode tornar estas permissões mais restritas para este perfil. Nunca terá mais do que a sua conta permite."
+    }
+  ],
+  "web.requests.permissions.household.loadFailed": [
+    {
+      "type": 0,
+      "value": "Não foi possível carregar as permissões de pedidos."
+    }
+  ],
+  "web.requests.permissions.household.loading": [
+    {
+      "type": 0,
+      "value": "A carregar permissões de pedidos…"
+    }
+  ],
+  "web.requests.permissions.household.reload": [
+    {
+      "type": 0,
+      "value": "Recarregar"
+    }
+  ],
+  "web.requests.permissions.household.saveFailed": [
+    {
+      "type": 0,
+      "value": "Não foi possível guardar as permissões de pedidos. Tente novamente."
+    }
+  ],
+  "web.requests.permissions.levelAllowed": [
+    {
+      "type": 0,
+      "value": "Permitido"
+    }
+  ],
+  "web.requests.permissions.levelApproval": [
+    {
+      "type": 0,
+      "value": "Requer aprovação"
+    }
+  ],
+  "web.requests.permissions.levelOff": [
+    {
+      "type": 0,
+      "value": "Desativado"
+    }
+  ],
+  "web.requests.permissions.limit": [
+    {
+      "type": 0,
+      "value": "Limite"
+    }
+  ],
+  "web.requests.permissions.limitCustom": [
+    {
+      "type": 0,
+      "value": "Limite personalizado"
+    }
+  ],
+  "web.requests.permissions.limitNone": [
+    {
+      "type": 0,
+      "value": "Sem limite"
+    }
+  ],
+  "web.requests.permissions.max": [
+    {
+      "type": 0,
+      "value": "Pedidos permitidos"
+    }
+  ],
+  "web.requests.permissions.new": [
+    {
+      "type": 0,
+      "value": "Nova"
+    }
+  ],
+  "web.requests.permissions.rowLabel": [
+    {
+      "type": 1,
+      "value": "permission"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "media"
     }
   ],
   "web.requests.remove.action": [
@@ -155714,6 +158489,30 @@
     {
       "type": 0,
       "value": "Próximas temporadas"
+    }
+  ],
+  "web.requests.selections.add": [
+    {
+      "type": 0,
+      "value": "Pedir outra versão"
+    }
+  ],
+  "web.requests.selections.automatic": [
+    {
+      "type": 0,
+      "value": "Automático"
+    }
+  ],
+  "web.requests.selections.view": [
+    {
+      "type": 0,
+      "value": "Ver pedidos"
+    }
+  ],
+  "web.requests.selections.yours": [
+    {
+      "type": 0,
+      "value": "O seu pedido"
     }
   ],
   "web.requests.status.active": [
@@ -155992,6 +158791,342 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.requests.system.action.approve": [
+    {
+      "type": 0,
+      "value": "Aprovar"
+    }
+  ],
+  "web.requests.system.action.decline": [
+    {
+      "type": 0,
+      "value": "Recusar"
+    }
+  ],
+  "web.requests.system.actionFailed": [
+    {
+      "type": 0,
+      "value": "Não foi possível concluir a ação. Tente novamente."
+    }
+  ],
+  "web.requests.system.actionFor": [
+    {
+      "type": 1,
+      "value": "action"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.system.allEmpty": [
+    {
+      "type": 0,
+      "value": "Ainda não há pedidos."
+    }
+  ],
+  "web.requests.system.allIntro": [
+    {
+      "type": 0,
+      "value": "Todos os pedidos neste servidor, mais recentes primeiro."
+    }
+  ],
+  "web.requests.system.another": [
+    {
+      "type": 0,
+      "value": "Fazer outro pedido"
+    }
+  ],
+  "web.requests.system.cannotFinish": [
+    {
+      "type": 0,
+      "value": "Este pedido precisa de uma opção que esta versão do Silo ainda não suporta, pelo que não pode ser enviado aqui."
+    }
+  ],
+  "web.requests.system.choose": [
+    {
+      "type": 0,
+      "value": "Escolher…"
+    }
+  ],
+  "web.requests.system.chooseError": [
+    {
+      "type": 0,
+      "value": "Escolha uma opção."
+    }
+  ],
+  "web.requests.system.earlier": [
+    {
+      "type": 0,
+      "value": "Pedidos anteriores"
+    }
+  ],
+  "web.requests.system.earlierFailed": [
+    {
+      "type": 0,
+      "value": "Não foi possível verificar se há pedidos anteriores."
+    }
+  ],
+  "web.requests.system.earlierIntro": [
+    {
+      "type": 0,
+      "value": "Feitos antes de este servidor mudar a forma como gere os pedidos. Os que ainda estiverem abertos são concluídos como antes."
+    }
+  ],
+  "web.requests.system.enterError": [
+    {
+      "type": 0,
+      "value": "Preencha este campo."
+    }
+  ],
+  "web.requests.system.formOutdated": [
+    {
+      "type": 0,
+      "value": "Este formulário foi atualizado. Verifique as suas escolhas e tente novamente."
+    }
+  ],
+  "web.requests.system.loadMoreFailed": [
+    {
+      "type": 0,
+      "value": "Não foi possível carregar mais pedidos."
+    }
+  ],
+  "web.requests.system.loading": [
+    {
+      "type": 0,
+      "value": "A carregar pedidos…"
+    }
+  ],
+  "web.requests.system.noOptions": [
+    {
+      "type": 0,
+      "value": "Não há opções disponíveis para si."
+    }
+  ],
+  "web.requests.system.notReady": [
+    {
+      "type": 0,
+      "value": "Pedidos indisponíveis de momento"
+    }
+  ],
+  "web.requests.system.offline": [
+    {
+      "type": 0,
+      "value": "O plugin "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " não está disponível de momento. Pode ver os pedidos, mas não pode fazê-los nem alterá-los."
+    }
+  ],
+  "web.requests.system.offlineUnnamed": [
+    {
+      "type": 0,
+      "value": "O sistema de pedidos não está disponível de momento. Pode ver os pedidos, mas não pode fazê-los nem alterá-los."
+    }
+  ],
+  "web.requests.system.phase.approval": [
+    {
+      "type": 0,
+      "value": "A aguardar aprovação"
+    }
+  ],
+  "web.requests.system.phase.attention": [
+    {
+      "type": 0,
+      "value": "Requer atenção"
+    }
+  ],
+  "web.requests.system.phase.done": [
+    {
+      "type": 0,
+      "value": "Disponível"
+    }
+  ],
+  "web.requests.system.phase.ended": [
+    {
+      "type": 0,
+      "value": "Terminado"
+    }
+  ],
+  "web.requests.system.phase.removed": [
+    {
+      "type": 0,
+      "value": "Removido"
+    }
+  ],
+  "web.requests.system.phase.waiting": [
+    {
+      "type": 0,
+      "value": "Em espera"
+    }
+  ],
+  "web.requests.system.phase.working": [
+    {
+      "type": 0,
+      "value": "Em curso"
+    }
+  ],
+  "web.requests.system.queue": [
+    {
+      "type": 0,
+      "value": "Fila de espera"
+    }
+  ],
+  "web.requests.system.queueEmpty": [
+    {
+      "type": 0,
+      "value": "Não há nada a aguardar aprovação."
+    }
+  ],
+  "web.requests.system.queueFailed": [
+    {
+      "type": 0,
+      "value": "Não foi possível carregar os pedidos."
+    }
+  ],
+  "web.requests.system.queueIntro": [
+    {
+      "type": 0,
+      "value": "Pedidos a aguardar a sua aprovação, mais recentes primeiro."
+    }
+  ],
+  "web.requests.system.recordChanged": [
+    {
+      "type": 0,
+      "value": "Este pedido foi alterado. Reveja-o e tente novamente."
+    }
+  ],
+  "web.requests.system.requestedBy": [
+    {
+      "type": 0,
+      "value": "Pedido por "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.requests.system.required": [
+    {
+      "type": 0,
+      "value": "Obrigatório"
+    }
+  ],
+  "web.requests.system.show": [
+    {
+      "type": 0,
+      "value": "Pedidos a mostrar"
+    }
+  ],
+  "web.requests.system.unconfirmed": [
+    {
+      "type": 0,
+      "value": "Não foi possível confirmar se o envio foi concluído. Tente novamente. Não será enviado duas vezes."
+    }
+  ],
+  "web.requests.system.updated": [
+    {
+      "type": 0,
+      "value": "Pedido atualizado"
+    }
+  ],
+  "web.requests.system.updatingForm": [
+    {
+      "type": 0,
+      "value": "A atualizar o formulário…"
+    }
+  ],
+  "web.requests.system.viewAll": [
+    {
+      "type": 0,
+      "value": "Todos os pedidos"
+    }
+  ],
+  "web.requests.system.viewWaiting": [
+    {
+      "type": 0,
+      "value": "A aguardar aprovação"
+    }
+  ],
+  "web.requests.system.waitingCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " precisa de aprovação"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " precisam de aprovação"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " precisam de aprovação"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.requests.system.yoursIntro": [
+    {
+      "type": 0,
+      "value": "Pedidos da sua conta, mais recentes primeiro."
+    }
+  ],
+  "web.requests.system.yoursIntroProfile": [
+    {
+      "type": 0,
+      "value": "Pedidos deste perfil, mais recentes primeiro."
+    }
+  ],
   "web.requests.title": [
     {
       "type": 0,
@@ -156142,6 +159277,202 @@
     {
       "type": 0,
       "value": "Sugestões de pedidos"
+    }
+  ],
+  "web.requests.versions.access": [
+    {
+      "type": 0,
+      "value": "Permitir pedidos"
+    }
+  ],
+  "web.requests.versions.allow": [
+    {
+      "type": 0,
+      "value": "Permitir"
+    }
+  ],
+  "web.requests.versions.approval": [
+    {
+      "type": 0,
+      "value": "Este pedido precisa da aprovação de um administrador."
+    }
+  ],
+  "web.requests.versions.approvalMode": [
+    {
+      "type": 0,
+      "value": "Aprovação"
+    }
+  ],
+  "web.requests.versions.approveBoth": [
+    {
+      "type": 0,
+      "value": "Ambas as cópias vão aguardar a aprovação de um administrador."
+    }
+  ],
+  "web.requests.versions.auto": [
+    {
+      "type": 0,
+      "value": "Automática"
+    }
+  ],
+  "web.requests.versions.automatic": [
+    {
+      "type": 0,
+      "value": "Normalmente aprovado automaticamente."
+    }
+  ],
+  "web.requests.versions.block": [
+    {
+      "type": 0,
+      "value": "Bloquear"
+    }
+  ],
+  "web.requests.versions.both": [
+    {
+      "type": 0,
+      "value": "Padrão + 4K"
+    }
+  ],
+  "web.requests.versions.changed": [
+    {
+      "type": 0,
+      "value": "As versões ou definições disponíveis mudaram. Escolha novamente para continuar."
+    }
+  ],
+  "web.requests.versions.choose": [
+    {
+      "type": 0,
+      "value": "Escolha uma versão"
+    }
+  ],
+  "web.requests.versions.chooseSeasons": [
+    {
+      "type": 0,
+      "value": "Escolher temporadas"
+    }
+  ],
+  "web.requests.versions.copies": [
+    {
+      "type": 0,
+      "value": "Duas cópias separadas"
+    }
+  ],
+  "web.requests.versions.included": [
+    {
+      "type": 0,
+      "value": "Versões também incluídas pelo seu servidor · "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
+  "web.requests.versions.inherit": [
+    {
+      "type": 0,
+      "value": "Herdar"
+    }
+  ],
+  "web.requests.versions.inheritHelp": [
+    {
+      "type": 0,
+      "value": "A opção Herdar usa a definição do grupo ou do servidor. A aprovação manual aqui continua a aplicar-se, a menos que escolha explicitamente Automática para uma versão. A reprodução não muda."
+    }
+  ],
+  "web.requests.versions.manual": [
+    {
+      "type": 0,
+      "value": "Obrigatória"
+    }
+  ],
+  "web.requests.versions.off": [
+    {
+      "type": 0,
+      "value": "Desativado por predefinição"
+    }
+  ],
+  "web.requests.versions.onDemand": [
+    {
+      "type": 0,
+      "value": "Só quando selecionada"
+    }
+  ],
+  "web.requests.versions.policyHelp": [
+    {
+      "type": 0,
+      "value": "Defina o acesso e a aprovação de cada versão, incluindo as cópias em falta de títulos que já estão na sua biblioteca. O encaminhamento determina que versões aparecem. Os limites de reprodução mantêm-se iguais."
+    }
+  ],
+  "web.requests.versions.profile": [
+    {
+      "type": 0,
+      "value": "Usar o perfil padrão do servidor"
+    }
+  ],
+  "web.requests.versions.removed": [
+    {
+      "type": 0,
+      "value": "A seleção de versão já não está disponível. Feche esta caixa de diálogo e reveja o pedido novamente."
+    }
+  ],
+  "web.requests.versions.requestBoth": [
+    {
+      "type": 0,
+      "value": "Pedir ambas as versões"
+    }
+  ],
+  "web.requests.versions.requestStandard": [
+    {
+      "type": 0,
+      "value": "Pedir Padrão"
+    }
+  ],
+  "web.requests.versions.requestUHD": [
+    {
+      "type": 0,
+      "value": "Pedir 4K"
+    }
+  ],
+  "web.requests.versions.requested": [
+    {
+      "type": 0,
+      "value": "Versão pedida"
+    }
+  ],
+  "web.requests.versions.standard": [
+    {
+      "type": 0,
+      "value": "Padrão"
+    }
+  ],
+  "web.requests.versions.title": [
+    {
+      "type": 0,
+      "value": "Versões para pedidos"
+    }
+  ],
+  "web.requests.versions.uhd": [
+    {
+      "type": 0,
+      "value": "4K"
+    }
+  ],
+  "web.requests.versions.ultra": [
+    {
+      "type": 0,
+      "value": "Uma cópia Ultra HD"
+    }
+  ],
+  "web.requests.versions.unavailable": [
+    {
+      "type": 0,
+      "value": "O pedido habitual não está disponível. Escolha uma versão para continuar."
+    }
+  ],
+  "web.requests.versions.usual": [
+    {
+      "type": 0,
+      "value": "Regras habituais"
     }
   ],
   "web.search.boxSets": [
@@ -156825,6 +160156,30 @@
       "value": "Acessibilidade"
     }
   ],
+  "web.settings.account.password.add": [
+    {
+      "type": 0,
+      "value": "Definir palavra-passe"
+    }
+  ],
+  "web.settings.account.password.addDescription": [
+    {
+      "type": 0,
+      "value": "Esta conta ainda não tem palavra-passe. Defina uma para iniciar sessão no site deste servidor e nas apps que pedem uma palavra-passe."
+    }
+  ],
+  "web.settings.account.password.added": [
+    {
+      "type": 0,
+      "value": "Palavra-passe definida. Já pode iniciar sessão com ela."
+    }
+  ],
+  "web.settings.account.password.adding": [
+    {
+      "type": 0,
+      "value": "A definir…"
+    }
+  ],
   "web.settings.account.password.change": [
     {
       "type": 0,
@@ -156865,6 +160220,18 @@
     {
       "type": 0,
       "value": "Só o perfil principal pode alterar a palavra-passe partilhada da conta. É necessária a sua palavra-passe atual."
+    }
+  ],
+  "web.settings.account.password.error.addFailed": [
+    {
+      "type": 0,
+      "value": "Não foi possível definir a palavra-passe."
+    }
+  ],
+  "web.settings.account.password.error.alreadySet": [
+    {
+      "type": 0,
+      "value": "Esta conta já tem uma palavra-passe. Pode alterá-la nesta página."
     }
   ],
   "web.settings.account.password.error.failed": [
@@ -158037,6 +161404,20 @@
       "value": "Remover dispositivo"
     }
   ],
+  "web.settings.appKeys.confirm.removeAppDescription": [
+    {
+      "type": 0,
+      "value": "Remover a app "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " termina a sessão e interrompe as transferências futuras. Os ficheiros já guardados podem permanecer no dispositivo. Para voltar a usar esta app, permita-a no Silo Sync."
+    }
+  ],
   "web.settings.appKeys.confirm.removeDescription": [
     {
       "type": 0,
@@ -158292,7 +161673,7 @@
   "web.settings.appKeys.row.kindApp": [
     {
       "type": 0,
-      "value": "Outra app"
+      "value": "App de terceiros"
     }
   ],
   "web.settings.appKeys.row.kindDevice": [
@@ -158543,6 +161924,12 @@
       "value": "Não foi possível repor os atalhos"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "Não foi possível guardar esta definição"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -158633,6 +162020,12 @@
     {
       "type": 0,
       "value": " estiver ativada."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "Não foi possível carregar esta definição. Atualize a página para tentar novamente."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [
@@ -163813,6 +167206,12 @@
       "value": "Introduza o PIN do perfil principal para obter um código para a app Silo."
     }
   ],
+  "web.settings.openInSilo.providerRequired": [
+    {
+      "type": 0,
+      "value": "Inicie sessão com o seu fornecedor neste site e, depois, experimente Abrir no Silo novamente."
+    }
+  ],
   "web.settings.openInSilo.title": [
     {
       "type": 0,
@@ -164287,6 +167686,12 @@
     {
       "type": 0,
       "value": "Ano"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "Personalizados"
     }
   ],
   "web.settings.overlays.category.metadata.description": [
@@ -167041,7 +170446,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "Inicie sessão novamente para gerir os seus dispositivos"
+      "value": "Para continuar a ver aqui, gira os seus dispositivos na app Silo ou inicie sessão neste servidor numa janela privada do navegador."
     }
   ],
   "web.settings.signInAgain.useApp": [

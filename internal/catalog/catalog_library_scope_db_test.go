@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 // TestCatalogQueryRequestedLibraryOutsideAccessDB pins the catalog query
@@ -468,5 +470,74 @@ func TestListResolutionsOrdersHighestFirstDB(t *testing.T) {
 	want := []string{"4320p", "2160p", "4k", "1080p", "720p", "480p", "mystery"}
 	if !slices.Equal(filters.Resolutions, want) {
 		t.Fatalf("resolutions = %v, want %v", filters.Resolutions, want)
+	}
+}
+
+// TestBookListingsLeaveOutHeldEbookDB covers an ebook whose file is gone and
+// that the scanner's file removal grace keeps in no library. A sibling book's
+// series and author rows, which read ebook_series and item_people, and a
+// favorites page leave it out for an unrestricted viewer.
+func TestBookListingsLeaveOutHeldEbookDB(t *testing.T) {
+	pool := newBatchEquivTestPool(t)
+	ctx := t.Context()
+	prefix := fmt.Sprintf("held-ebook-%d", time.Now().UnixNano())
+	var library, userID int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('ebooks', $1, true) RETURNING id`, prefix).Scan(&library); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO users (username, role) VALUES ($1, 'user') RETURNING id`, prefix).Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	profile := prefix + "-profile"
+	anchor, sibling, held := prefix+"-anchor", prefix+"-sibling", prefix+"-held"
+	author := time.Now().UnixNano()
+	t.Cleanup(func() {
+		ctx := context.Background()
+		_, _ = pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, userID)
+		_, _ = pool.Exec(ctx, `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{anchor, sibling, held})
+		_, _ = pool.Exec(ctx, `DELETE FROM people WHERE id = $1`, author)
+		_, _ = pool.Exec(ctx, `DELETE FROM media_folders WHERE id = $1`, library)
+	})
+	batchEquivExec(t, pool, `INSERT INTO user_profiles (id, user_id, name) VALUES ($1, $2, 'viewer')`, profile, userID)
+	batchEquivExec(t, pool, `INSERT INTO people (id, name) VALUES ($1, $2)`, author, prefix+" Author")
+	for i, id := range []string{anchor, sibling, held} {
+		batchEquivExec(t, pool, `INSERT INTO media_items (content_id, type, title, sort_title, status) VALUES ($1, 'ebook', $1, $1, 'pending')`, id)
+		batchEquivExec(t, pool, `INSERT INTO ebook_series (content_id, series_name, series_index) VALUES ($1, $2, $3)`, id, prefix+" Series", i+1)
+		batchEquivExec(t, pool, `INSERT INTO item_people (id, content_id, person_id, kind) VALUES ($1, $2, $3, $4)`, author+int64(i)+1, id, author, int(models.PersonKindAuthor))
+		batchEquivExec(t, pool, `INSERT INTO user_favorites (user_id, profile_id, media_item_id) VALUES ($1, $2, $3)`, userID, profile, id)
+	}
+	batchEquivExec(t, pool, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $3), ($2, $3)`, anchor, sibling, library)
+
+	viewer := AccessFilter{UserID: userID, ProfileID: profile}
+	svc := &DetailService{itemRepo: NewItemRepository(pool)}
+	ext := svc.buildEbookExtension(ctx, &models.MediaItem{ContentID: anchor, Type: "ebook"}, nil, viewer)
+	if ext.Series == nil {
+		t.Fatal("series row missing")
+	}
+	var seriesIDs, authorIDs []string
+	for _, e := range ext.Series.Entries {
+		seriesIDs = append(seriesIDs, e.ContentID)
+	}
+	for _, e := range ext.Related.AlsoByAuthor {
+		authorIDs = append(authorIDs, e.ContentID)
+	}
+	if want := []string{anchor, sibling}; !slices.Equal(seriesIDs, want) {
+		t.Errorf("series row = %v, want %v", seriesIDs, want)
+	}
+	if want := []string{sibling}; !slices.Equal(authorIDs, want) {
+		t.Errorf("also by author = %v, want %v", authorIDs, want)
+	}
+
+	favorites, err := NewBrowseRepository(pool).BrowseFavorites(ctx, BrowseFavoritesFilters{UserID: userID, ProfileID: profile, ItemType: "ebook", SortField: "title", Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var favoriteIDs []string
+	for _, item := range favorites.Items {
+		favoriteIDs = append(favoriteIDs, item.ContentID)
+	}
+	slices.Sort(favoriteIDs)
+	if want := []string{anchor, sibling}; !slices.Equal(favoriteIDs, want) || favorites.Total != 2 {
+		t.Errorf("favorites = %v (total %d), want %v", favoriteIDs, favorites.Total, want)
 	}
 }

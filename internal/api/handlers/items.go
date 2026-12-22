@@ -603,10 +603,8 @@ func (h *ItemsHandler) listPlayableTargets(ctx context.Context, v ItemViewer, it
 }
 
 // playableTargetInputForItem builds the resolver input for one displayed card.
-// Response rows find their own target with playableTargetKeyForItem, which
-// keys off the same fields — including the anchor hint, so a series that
-// appears on two recently-added arrival event cards resolves each card
-// separately instead of both taking the first card's answer.
+// Keep the anchor hint in sync with playableTargetKeyForItem so each row
+// receives the playback target resolved for its own hint.
 func playableTargetInputForItem(item *models.MediaItem) catalog.PlayableTargetInput {
 	return catalog.PlayableTargetInput{
 		ContentID: item.ContentID,
@@ -633,14 +631,14 @@ func (h *ItemsHandler) resolvePlayableTargets(ctx context.Context, v ItemViewer,
 		return map[string]catalog.PlayableTarget{}
 	}
 	store, _, _ := h.viewerUserStore(ctx, v)
-	targets, err := h.playableTargets.ResolveTargets(ctx, catalog.PlayableTargetQuery{
-		UserID:        v.accountID(ctx),
-		ProfileID:     v.ProfileID,
-		LibraryIDs:    libraryIDs,
-		Access:        filter,
-		Items:         inputs,
-		ProgressStore: store,
+	return h.optionalPlayableTargets(ctx, catalog.PlayableTargetQuery{
+		UserID: v.accountID(ctx), ProfileID: v.ProfileID, LibraryIDs: libraryIDs,
+		Access: filter, Items: inputs, ProgressStore: store,
 	})
+}
+
+func (h *ItemsHandler) optionalPlayableTargets(ctx context.Context, query catalog.PlayableTargetQuery) map[string]catalog.PlayableTarget {
+	targets, err := h.playableTargets.ResolveTargets(ctx, query)
 	if err != nil {
 		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "resolving playable poster targets", "component", "api", "error", err)
 		return map[string]catalog.PlayableTarget{}
@@ -1442,8 +1440,13 @@ func (h *ItemsHandler) listUserSortMetrics(
 
 	switch sortField {
 	case "progress":
+		seriesProgress := listSeriesProgress(ctx, items, store, profileID)
 		for _, item := range items {
 			if item == nil || item.ContentID == "" {
+				continue
+			}
+			if ratio, ok := seriesProgress[item.ContentID]; ok {
+				metrics[item.ContentID] = &sortMetricsResponse{ProgressRatio: &ratio}
 				continue
 			}
 			progress, ok := progressMap[item.ContentID]
@@ -1473,11 +1476,12 @@ func (h *ItemsHandler) listUserSortMetrics(
 			}
 			historyCounts[entry.MediaItemID]++
 		}
+		seriesPlays := listSeriesPlayCounts(ctx, items, store, profileID)
 		for _, item := range items {
 			if item == nil || item.ContentID == "" {
 				continue
 			}
-			playCount := historyCounts[item.ContentID]
+			playCount := max(historyCounts[item.ContentID], seriesPlays[item.ContentID])
 			if progress, ok := progressMap[item.ContentID]; ok && progress.Completed && playCount < 1 {
 				playCount = 1
 			}
@@ -1507,6 +1511,41 @@ func listSeriesViewedAt(ctx context.Context, items []*models.MediaItem, store us
 		return nil
 	}
 	return viewed
+}
+
+// listSeriesProgress returns the watched share of each series in items that
+// the profile is part way through, from the same episode counts as the card's
+// watched_count and unplayed_count. Without the store's rollup, or when it
+// fails, series get no share but other titles still do.
+func listSeriesProgress(ctx context.Context, items []*models.MediaItem, store userstore.UserStore, profileID string) map[string]float64 {
+	rollup, ok := store.(userstore.SeriesEpisodeRollupStore)
+	if !ok {
+		return nil
+	}
+	shares := make(map[string]float64)
+	for seriesID, counts := range loadEpisodeCounts(ctx, "series", rollup.SeriesEpisodeWatchCounts, profileID, seriesItemIDs(items)) {
+		if share, started := counts.ProgressRatio(); started {
+			shares[seriesID] = share
+		}
+	}
+	return shares
+}
+
+// listSeriesPlayCounts returns the finished plays of each series in items,
+// added up over its episodes as the plays sort does. Without the store's
+// rollup, or when it fails, series go uncounted but other titles still are.
+func listSeriesPlayCounts(ctx context.Context, items []*models.MediaItem, store userstore.UserStore, profileID string) map[string]int {
+	seriesIDs := seriesItemIDs(items)
+	rollup, ok := store.(userstore.SeriesEpisodeRollupStore)
+	if len(seriesIDs) == 0 || !ok {
+		return nil
+	}
+	plays, err := rollup.SeriesPlayCounts(ctx, profileID, seriesIDs)
+	if err != nil {
+		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "counting series plays", "component", "api", "error", err)
+		return nil
+	}
+	return plays
 }
 
 // listViewedAtSortMetrics sets each item's latest finished play for a date
@@ -2614,10 +2653,15 @@ func isNotFound(err error) bool {
 // CanViewFilePaths reports whether the caller may see on-disk paths and file
 // names: the acting admin always, any other caller when the account's
 // effective permissions, after the access group's mask, include metadata
-// curation.
+// curation. A session another app's key opened never does: a permission
+// the account holds counts for such a session only while an operation it
+// gates is open to it (apiv2's permittedPermissions), and every metadata
+// curation operation is refused to it. This must agree with that rule;
+// apiv2's TestFilePathsFollowTheGrantedAppPermissionRule fails if a metadata
+// curation operation is opened to such a session without changing this.
 func (h *ItemsHandler) CanViewFilePaths(ctx context.Context) bool {
 	claims := apimw.GetClaims(ctx)
-	if claims == nil {
+	if claims == nil || claims.IsGrantedApp() {
 		return false
 	}
 	if claims.Role == "admin" {

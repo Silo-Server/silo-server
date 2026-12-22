@@ -27,8 +27,8 @@ type UnavailableEpisodesCapabilityOutput struct {
 }
 
 func registerUnavailableEpisodesCapability(reg *Registry) {
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/capabilities/unavailable-episodes", "getUnavailableEpisodesCapability", "catalog",
-		"Whether the server lists a season's upcoming and missing episodes (listCatalogItemUnavailableEpisodes) and answers a season's request state (getCatalogItemRequestState), so season pages can show them among the episodes the library has; with unavailable_seasons, also a series' missing and upcoming seasons (listCatalogItemUnavailableSeasons). state is disabled while an administrator has turned the feature off (catalog.show_unavailable_episodes); the lists then answer nothing and the request state none.")), reg.getUnavailableEpisodesCapability)
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/capabilities/unavailable-episodes", "getUnavailableEpisodesCapability", "catalog",
+		"Whether the server lists a season's upcoming and missing episodes (listCatalogItemUnavailableEpisodes) and answers a season's request state (getCatalogItemRequestState), so season pages can show them among the episodes the library has; with unavailable_seasons, also a series' missing and upcoming seasons (listCatalogItemUnavailableSeasons). state is disabled while an administrator has turned the feature off (catalog.show_unavailable_episodes); the lists then answer nothing and the request state none.")), grantedCapability), reg.getUnavailableEpisodesCapability)
 }
 
 func (reg *Registry) getUnavailableEpisodesCapability(ctx context.Context, _ *CapabilityInput) (*UnavailableEpisodesCapabilityOutput, error) {

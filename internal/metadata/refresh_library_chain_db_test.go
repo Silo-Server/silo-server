@@ -2,6 +2,8 @@ package metadata_test
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -18,6 +20,8 @@ import (
 	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/scanner"
+	"github.com/Silo-Server/silo-server/internal/taskmanager/tasks"
+	"github.com/Silo-Server/silo-server/internal/worker"
 )
 
 // chainSimProvider is a builtin series provider that numbers one show its own
@@ -137,10 +141,11 @@ func chainSimNumbers(episodes []chainSimEpisode) []string {
 // chainSim is a series library whose provider chain names only the plugin,
 // scanned and matched through the production scanner and matcher.
 type chainSim struct {
-	pool         *pgxpool.Pool
-	service      *metadata.MetadataService
-	plugin, tmdb *chainSimProvider
-	seriesID     string
+	pool                     *pgxpool.Pool
+	service                  *metadata.MetadataService
+	plugin, tmdb             *chainSimProvider
+	seriesID                 string
+	folderID, installationID int
 }
 
 // seedChainSimProviders registers the plugin and TMDB stubs as builtin
@@ -268,7 +273,7 @@ func newChainSim(t *testing.T, dsn string) *chainSim {
 
 	folder, root := newChainSimLibrary(t, pool, chains, folders, installationID, plugin.slug, nonce)
 	seriesID := scanAndMatchChainSim(t, pool, service, fileRepo, folder, root)
-	return &chainSim{pool: pool, service: service, plugin: plugin, tmdb: tmdb, seriesID: seriesID}
+	return &chainSim{pool: pool, service: service, plugin: plugin, tmdb: tmdb, seriesID: seriesID, folderID: folder.ID, installationID: installationID}
 }
 
 // TestScheduledRefreshKeepsToTheLibraryChainDB covers #4605 through the
@@ -326,4 +331,175 @@ func TestScheduledRefreshKeepsToTheLibraryChainDB(t *testing.T) {
 			t.Errorf("%s carries title %q and tmdb_id %q, want the plugin's title and no TMDB ID", e.number, e.title, e.tmdbID)
 		}
 	}
+	// Another node replaces the episode chain without invalidating this
+	// process's warm refresh cache. A new season offer must see the edit.
+	if err := metadata.NewChainRepository(sim.pool).SetChain(ctx, sim.folderID, []metadata.ChainEntry{
+		{PluginInstallationID: sim.installationID, CapabilityID: sim.tmdb.slug, ContentLevel: "episode", Enabled: true},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	_, err := catalog.NewItemRepository(sim.pool).SeasonRequestOrder(ctx, sim.seriesID, func(rows []catalog.EpisodeProvider) (string, error) {
+		var err error
+		got, err = sim.service.DefaultEpisodeProvider(rows)
+		return got, err
+	})
+	if err != nil || got != sim.tmdb.slug {
+		t.Fatalf("season request provider after chain replacement = %q, %v; want %q", got, err, sim.tmdb.slug)
+	}
+}
+
+// Run only the test's recovery through the task, without refreshing any
+// other items in the disposable database.
+type matchRecoveryCandidate struct{ worker.RefreshCandidate }
+
+func (c matchRecoveryCandidate) FindCandidates(context.Context, int) ([]worker.RefreshCandidate, error) {
+	return []worker.RefreshCandidate{c.RefreshCandidate}, nil
+}
+
+func (matchRecoveryCandidate) Report(float64, string)        {}
+func (matchRecoveryCandidate) SetResultData(json.RawMessage) {}
+
+// The split target also belongs to a library that enables TMDB. A worker
+// picking up a saved match must use only the library that made the choice.
+func TestScheduledMatchRecoveryDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	ctx := t.Context()
+	sim := newChainSim(t, dsn)
+	t.Cleanup(func() {
+		_, _ = sim.pool.Exec(context.Background(), `DELETE FROM metadata_refresh_debt WHERE target_type='item' AND content_id=$1`, sim.seriesID)
+	})
+	other, _ := newChainSimLibrary(t, sim.pool, metadata.NewChainRepository(sim.pool), catalog.NewFolderRepository(sim.pool), sim.installationID, sim.tmdb.slug, time.Now().UnixNano())
+	if err := catalog.NewLibraryItemRepository(sim.pool).Upsert(ctx, sim.seriesID, other.ID, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	sim.saveMatch(t)
+	picked := sim.claimMatch(t)
+	before, outside := sim.plugin.calls.Load(), sim.tmdb.calls.Load()
+	if err := tasks.NewRefreshMetadataTask(picked, sim.service).Execute(ctx, picked); err != nil {
+		t.Fatal(err)
+	}
+	selectedCalls, otherCalls := sim.plugin.calls.Load()-before, sim.tmdb.calls.Load()-outside
+	t.Logf("recovery provider calls: selected %d, other library %d", selectedCalls, otherCalls)
+	if selectedCalls == 0 || otherCalls != 0 {
+		t.Fatal("saved match used the wrong provider chain")
+	}
+	var pending bool
+	if err := sim.pool.QueryRow(ctx, `SELECT EXISTS (SELECT FROM metadata_refresh_debt
+		WHERE content_id=$1 AND match_folder_id IS NOT NULL)`, sim.seriesID).Scan(&pending); err != nil || pending {
+		t.Fatalf("successful recovery left the item scoped: %v", err)
+	}
+
+	t.Run("superseded request", func(t *testing.T) {
+		sim.saveMatch(t)
+		older := sim.claimMatch(t)
+		sim.saveMatch(t)
+		before, outside := sim.plugin.calls.Load(), sim.tmdb.calls.Load()
+		if err := tasks.NewRefreshMetadataTask(older, sim.service).Execute(ctx, older); err != nil {
+			t.Fatal(err)
+		}
+		if sim.plugin.calls.Load() != before || sim.tmdb.calls.Load() != outside {
+			t.Error("old worker ran a newer request for the same library")
+		}
+		var saved bool
+		if err := sim.pool.QueryRow(ctx, `SELECT EXISTS(SELECT FROM metadata_refresh_debt WHERE content_id=$1 AND match_request_id IS NOT NULL)`, sim.seriesID).Scan(&saved); err != nil || !saved {
+			t.Errorf("old worker cleared newer request: %v", err)
+		}
+	})
+
+	t.Run("different library has an outstanding match", func(t *testing.T) {
+		sim.saveMatch(t)
+		tx, err := sim.pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		if err := metadata.RecordMatchRefreshTx(metadata.WithNewMatchRefresh(ctx), tx, sim.seriesID, other.ID); !errors.Is(err, metadata.ErrMatchRefreshPending) {
+			t.Fatalf("second library must not replace the outstanding match: %v", err)
+		}
+	})
+
+	for _, artwork := range []bool{false, true} {
+		t.Run(fmt.Sprintf("disabled after failure artwork=%t", artwork), func(t *testing.T) {
+			sim.checkDisabledMatchAfterFailure(t, artwork)
+		})
+	}
+}
+
+func (sim *chainSim) checkDisabledMatchAfterFailure(t *testing.T, artwork bool) {
+	t.Helper()
+	ctx := t.Context()
+	debts := metadata.NewRefreshDebtRepository(sim.pool)
+	if _, err := sim.pool.Exec(ctx, `DELETE FROM metadata_refresh_debt WHERE target_type='item' AND content_id=$1`, sim.seriesID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sim.pool.Exec(ctx, `UPDATE media_folders SET enabled=true WHERE id=$1`, sim.folderID); err != nil {
+		t.Fatal(err)
+	}
+	if artwork {
+		if err := debts.UpsertDebt(ctx, sim.seriesID, 100, metadata.RefreshDebtReasonProviderArtwork, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	request := sim.saveMatch(t)
+	if err := debts.MarkFailure(request, sim.seriesID, 200, metadata.RefreshDebtReasonRefreshFailure, time.Now(), 1, "provider unavailable"); err != nil {
+		t.Fatal(err)
+	}
+	failed := sim.claimMatch(t)
+	if _, err := sim.pool.Exec(ctx, `UPDATE media_folders SET enabled=false WHERE id=$1`, sim.folderID); err != nil {
+		t.Fatal(err)
+	}
+	before, outside := sim.plugin.calls.Load(), sim.tmdb.calls.Load()
+	if err := tasks.NewRefreshMetadataTask(failed, sim.service).Execute(ctx, failed); err != nil {
+		t.Fatal(err)
+	}
+	if sim.plugin.calls.Load() != before || sim.tmdb.calls.Load() != outside {
+		t.Fatal("disabled match contacted a provider")
+	}
+	if err := debts.PruneDisabledLibraryDebt(ctx); err != nil {
+		t.Fatal(err)
+	}
+	debt, err := debts.Get(ctx, sim.seriesID)
+	if !artwork {
+		if !errors.Is(err, metadata.ErrRefreshDebtNotFound) {
+			t.Errorf("failed match escaped to another library: %+v, %v", debt, err)
+		}
+	} else if err != nil || debt.MatchFolderID != 0 || debt.ReasonMask != metadata.RefreshDebtReasonProviderArtwork {
+		t.Errorf("failed match displaced independent artwork work: %+v, %v", debt, err)
+	}
+}
+
+func (sim *chainSim) saveMatch(t *testing.T) context.Context {
+	t.Helper()
+	ctx := t.Context()
+	tx, err := sim.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	request := metadata.WithNewMatchRefresh(ctx)
+	if err := metadata.RecordMatchRefreshTx(request, tx, sim.seriesID, sim.folderID); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	return request
+}
+
+func (sim *chainSim) claimMatch(t *testing.T) matchRecoveryCandidate {
+	t.Helper()
+	ctx := t.Context()
+	if _, err := sim.pool.Exec(ctx, `UPDATE metadata_refresh_debt SET next_refresh_at='2000-01-01',priority=9999
+		WHERE target_type='item' AND content_id=$1`, sim.seriesID); err != nil {
+		t.Fatal(err)
+	}
+	candidates, err := worker.NewRefreshWorker(sim.pool).FindCandidates(ctx, 1)
+	if err != nil || len(candidates) != 1 || candidates[0].ContentID != sim.seriesID {
+		t.Fatalf("claiming saved match: %+v, %v", candidates, err)
+	}
+	return matchRecoveryCandidate{candidates[0]}
 }

@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
 )
 
 // SeasonRequestStateKind is what a season page offers for one season.
@@ -23,8 +26,11 @@ const (
 // SeasonRequestTitle is a library series and one of its seasons, with the
 // identifiers the catalog holds for it.
 type SeasonRequestTitle struct {
+	Order catalog.SeasonRequestOrder
+	// SeasonContentID is empty for a synthetic season derived from episodes.
+	SeasonContentID string
 	// SeriesContentID is the library series' content ID; the season's counts
-	// are read by it.
+	// use it when the external IDs have no match.
 	SeriesContentID string
 	TMDBID          int
 	TVDBID          *int
@@ -32,6 +38,16 @@ type SeasonRequestTitle struct {
 	Title           string
 	Year            *int
 	Season          int
+}
+
+// SetProviderIDs normalizes the catalog IDs identically at offer and insert.
+func (t *SeasonRequestTitle) SetProviderIDs(tmdb, tvdb, imdb string) {
+	t.TMDBID, _ = strconv.Atoi(catalog.NormalizeTMDBID(tmdb))
+	t.TVDBID = nil
+	if id, err := strconv.Atoi(strings.TrimSpace(tvdb)); err == nil && id > 0 {
+		t.TVDBID = &id
+	}
+	t.IMDbID = strings.TrimSpace(imdb)
 }
 
 // SeasonRequestState is the request state of one season, and when it is
@@ -53,7 +69,7 @@ type SeasonRequestState struct {
 // being requestable) offers for it, except a season TMDB does not list (see
 // below), and sometimes less. It reads the database
 // alone and writes nothing: no TMDB call, no watchlist observation
-// and no presence lookup (which can attach a TMDB ID to a series). A season page
+// and no provider ID backfill. A season page
 // reads it for every view, so it must stay that cheap.
 //
 // requestable promises that the season is in the library series, not
@@ -66,7 +82,7 @@ type SeasonRequestState struct {
 // profile with an age-rating limit gets none here and requests from that page.
 func (s *Service) SeasonRequestState(ctx context.Context, viewer Viewer, title SeasonRequestTitle) (SeasonRequestState, error) {
 	none := SeasonRequestState{State: SeasonRequestNone}
-	if s == nil || s.store == nil || title.SeriesContentID == "" || title.TMDBID <= 0 || title.Season <= 0 {
+	if s == nil || s.store == nil || title.SeriesContentID == "" || title.TMDBID <= 0 || title.Season <= 0 || title.Order.Renumbered {
 		return none, nil
 	}
 	ctx = withPolicyCache(ctx)
@@ -107,12 +123,19 @@ func (s *Service) SeasonRequestState(ctx context.Context, viewer Viewer, title S
 	if request != nil {
 		return none, nil
 	}
-	// Counted only now: they cover every season of the series, and an active
-	// request already settled the answer above. The series is the library item
-	// the season belongs to, so its counts are read by content ID. The presence
-	// lookup is skipped: matching by TVDB or IMDb ID there attaches the TMDB ID
-	// to the series, a write.
-	counts, err := s.seasonCounts(ctx, PresenceMatch{Available: true, ContentID: title.SeriesContentID})
+	// Use the same copy as Create when several series share external IDs.
+	// Reading a season page must never attach a provider ID to a library item.
+	matches, err := s.lookupPresence(withoutPresenceBackfill(ctx), MediaTypeSeries, []PresenceCandidate{{
+		TMDBID: title.TMDBID, TVDBID: title.TVDBID, IMDbID: title.IMDbID,
+	}})
+	if err != nil {
+		return none, err
+	}
+	match := matches[title.TMDBID]
+	if !match.Available {
+		match = PresenceMatch{Available: true, ContentID: title.SeriesContentID}
+	}
+	counts, err := s.seasonCounts(ctx, match)
 	if err != nil {
 		return none, err
 	}

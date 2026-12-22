@@ -70,11 +70,15 @@ const (
 // Policy pointers: nil = inherit from the access group (stored as NULL);
 // non-nil = explicit override.
 type CreateUserInput struct {
-	Email                      string // required
-	Username                   string // required
-	Password                   string // plaintext, will be bcrypt-hashed
-	PasswordChangeRequired     bool   // Password is temporary; see User.PasswordChangeRequired
-	Enabled                    *bool  // nil defaults to true (enabled)
+	Email    string // required
+	Username string // required
+	Password string // plaintext, will be bcrypt-hashed
+	// NoPassword creates the account with no password: password_hash NULL
+	// and local password sign-in off. Password must be empty, and
+	// LocalPasswordLoginEnabled nil or false.
+	NoPassword                 bool
+	PasswordChangeRequired     bool  // Password is temporary; see User.PasswordChangeRequired
+	Enabled                    *bool // nil defaults to true (enabled)
 	LocalPasswordLoginEnabled  *bool
 	Role                       string // e.g. "admin", "user"
 	Permissions                []string

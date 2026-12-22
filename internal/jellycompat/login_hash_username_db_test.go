@@ -35,17 +35,12 @@ func TestLoginAccountNameWithHashDB(t *testing.T) {
 		sessions, users, nil, nil, nil)
 	stores := pgstore.NewPostgresProvider(pool)
 	resolver := NewLoginResolver(svc, stores, NewSessionStore(time.Hour, nil), nil, nil)
-	const password = "correct horse battery"
+	const password = loginTestPassword
 
 	profileIDs := map[string]string{}
 	account := func(username string, profiles ...string) *models.User {
 		t.Helper()
-		user, err := users.Create(ctx, models.CreateUserInput{Username: username, Email: fmt.Sprintf("jfhash-%s@example.test", uuid.NewString()),
-			Password: password, Role: models.RoleUser})
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, user.ID) })
+		user := loginTestAccount(t, pool, username, fmt.Sprintf("jfhash-%s@example.test", uuid.NewString()), true)
 		store, err := stores.ForUser(ctx, user.ID)
 		if err != nil {
 			t.Fatal(err)

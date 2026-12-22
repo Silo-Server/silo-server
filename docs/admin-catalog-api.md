@@ -34,6 +34,21 @@ concurrent additions and removals may change later pages. A missing configured
 local seed directory returns an empty listing; a missing explicitly browsed
 directory returns not found.
 
+## Catalog item lookup
+
+`POST /api/v2/admin/catalog/items/lookup` (`lookupAdminCatalogItems`) resolves
+up to 200 internal or external references (`content_id`, `imdb_id`, `tvdb_id`,
+or `tmdb_id` with `type` `movie` or `series`) in request order, optionally
+scoped to `library_id`. Each title appears once, at its first match. If several
+references identify the same title, the result positions can differ from the
+request positions. Unresolved or ambiguous references are returned in
+`unmatched` correlated by zero-based request `index`. `include_people` and
+`include_file_paths` follow the same rules as `listAdminCatalogItems`
+(`include_file_paths` requires a login session, an unscoped key, or
+`admin:catalog:paths`). Admitted to `admin:monitor:read` and
+`admin:catalog:paths`, and advertised by `item_lookup` and
+`item_lookup_max_items` on `GET /api/v2/admin/catalog/capabilities`.
+
 ## Catalog item listing
 
 `GET /api/v2/admin/catalog/items` (`listAdminCatalogItems`) lets an administrator,
@@ -156,8 +171,10 @@ that rule, `item_metadata_reset`, true when
 `POST /api/v2/admin/items/{id}/refresh-metadata` accepts `mode: "reset"`,
 `metadata_listing`, true when `GET /api/v2/admin/metadata/items` is served,
 `image_slot_locks`, true when `locked_fields` takes one lock per image and an
-image pick locks only that image, and `episode_stills`, true when an episode's
-image list offers stills and an upload accepts `type: "still"`.
+image pick locks only that image, `episode_stills`, true when an episode's
+image list offers stills and an upload accepts `type: "still"`, and
+`custom_tags`, true when the metadata update accepts `custom_tags` and
+`GET /api/v2/catalog/custom-tags` is served.
 
 ## Metadata item listing
 
@@ -424,15 +441,24 @@ library deleted while it ran can still be stopped.
 ## Item metadata edits and refresh
 
 `POST /api/v2/admin/items/{id}/refresh-metadata` accepts `mode: "quick"` (the
-default), `mode: "complete"` or `mode: "reset"`. The existing resolver chooses
-the refresh scope, then a job is persisted with the requesting account ID.
+default), `mode: "complete"` or `mode: "reset"`. Supply `library_id` as a string to
+choose a present file from that library for the scan. If none is available
+in that scope the request fails before it queues a job. Omitting it lets
+the resolver choose across libraries. The job records the resolved folder,
+path and requesting account ID.
 Success is `202` with the typed administrator job, a job `Location`, and
 `Retry-After: 5`. Delegated curators receive the permitted job projection and
 can poll their own item jobs. The web waits on that job; it does not equate
 submission with completion.
 
 `complete` clears the file links in the refresh scope and rescans it, so the
-files are matched again. A podcast library keeps its links: the podcast scanner
+files are matched again. For a series, season or episode, the worker checks
+that the files still belong to the requested series before clearing links
+and claims. If a correction has moved them, the old job fails without
+changing the new series. A job interrupted after clearing its own links
+can resume the scan while the series still belongs to the library and
+every cleared file still names that job. Another job cannot take over
+the cleared scope. A podcast library keeps its links: the podcast scanner
 finds a show through them and rewrites the show and its episodes from their tags
 on every scan, so clearing them would replace the show and episode IDs that
 favorites and progress refer to. An audiobook or ebook runs `complete` as
@@ -464,11 +490,15 @@ value the provider lacks from one it failed to send; a reset clears it. So a
 reset fails, and the target keeps its values and locks, when a provider in the
 chain fails to answer, including a search and a fallback-language lookup. A
 not-found answer, or an enrichment provider whose key is missing or rejected, doesn't fail
-it. A reset of an item pinned unmatched fails too, since no provider describes
+it, nor does a lookup in another metadata language that only refreshes a season's or
+episode's localization row after the reset. A reset of an item pinned unmatched fails too, since no provider describes
 it, and a reset whose write merges the item onto another existing item leaves
 that item's edits and locks alone. A reset through a library whose metadata language
 isn't the item's own writes that language's text to the localization rows, as
-any refresh does, and keeps the base row's title, overview and tagline. When
+any refresh does, and keeps the base row's title, overview and tagline. A season
+or episode is rewritten instead when its base text is in that language, or is
+only a numbered title and either no library uses the series' own language or
+the library's language is `metadata.fallback_language`. When
 the refresh adopts that language as the item's own, because every library
 holding the item uses it, the base row is rewritten in it instead. Clients
 that can't read the capability document, such as delegated curators, can send
@@ -493,7 +523,12 @@ dates. `null` on any other field preserves its value. Explicit empty strings,
 zeroes, and empty arrays remain edits. An air timezone must be empty or a valid
 IANA timezone. A date must be a `YYYY-MM-DD` calendar date; any other string,
 an empty one included, is `422 validation_failed` at that member and nothing is
-written. `imdb_id`, `tmdb_id` and `tvdb_id` are stored trimmed, an IMDb ID in
+written. `countries` is stored as a refresh stores it: two-letter ISO 3166-1
+codes without repeats, and a value that isn't a country code in uppercase.
+`custom_tags` replaces a movie's or series' custom tags
+([catalog-api.md](catalog-api.md#custom-tags)); for a season, an episode or
+another item type it is `422 validation_failed` at `body.custom_tags`, and
+nothing is written. `imdb_id`, `tmdb_id` and `tvdb_id` are stored trimmed, an IMDb ID in
 lowercase, and a TMDB ID without the slug of a TMDB URL (`550-fight-club` saves as
 `550`). An empty string clears the ID. Any other value that isn't an IMDb title ID
 (`tt` and 7 to 10 digits) or a positive TMDB or TVDB number is
@@ -519,8 +554,9 @@ episode stores the same text fields and IDs, plus `sort_title`,
 metadata provider writes a season's or episode's original title or tagline, an
 episode's sort title, or a season's IDs, so a refresh keeps them without a lock.
 A refresh does write an episode's IDs. Reset to Provider empties them, except
-that a reset in another language than the series' own keeps the sort title,
-original title and tagline, as it keeps the title and overview.
+that a reset in a language that is neither the series' own nor the one the
+row's text is in keeps the sort title, original title and tagline, as it keeps
+the title and overview.
 
 `locked_fields` holds the `MetadataField` numbers a refresh, library scan or
 seed import must keep. Artwork locks one image at a time: `14` the poster,
@@ -883,8 +919,42 @@ returned `content_id` differs from the path ID when the item moved: a `local-`
 item takes its provider-anchored ID, and an item whose match the choice
 corrects moves to the ID its new identity derives (see
 [deterministic content IDs](architecture/deterministic-content-id.md#re-anchor-on-a-corrected-match)).
-Callers holding the old ID should switch to the returned one. Apply records the
-choice on the item: later refreshes keep it when a local `.nfo` names another
+For a shared series, applying a new identity with `library_id` moves that
+library's files to a separate series. This applies to a first match and
+to a different TV provider match. Confirming the same identity keeps the
+series shared. A specialist result without a TV provider ID can separate
+the files when only the selected library uses that provider in place of
+the TV providers. If the provider cannot establish a separate identity
+or confirm the current one, Apply returns `409` and leaves the shared
+series unchanged. The split also returns `409` if the selected library or
+the remaining series has no playable file, the file selection changes,
+the destination conflicts with the selected provider ID, or a provider
+edit prevents Silo from confirming that only this library uses the specialist.
+If another library has an outstanding match on the destination, the split
+returns `409` and leaves the files in place. Retry after that match finishes.
+
+The files, group and root claims, and attributable history move together.
+Episode state follows an episode when no other present file still serves
+it on the original series. The original series ID still serves the other
+libraries. Follow the returned ID in the selected library and invalidate
+cached details for both IDs. If the split commits and a later metadata
+write is refused, Apply returns the saved ID only if the caller can still
+curate the destination in the requested library. Otherwise it returns
+`403`. Silo does not retry the refused write.
+
+For other enrichment failures Silo retries in the selected library with
+the caller's authority. An administrator's split also records a recovery
+request in the transaction that moves the files. A worker picking up
+the request uses the selected library's providers even when the new
+series belongs to other libraries. An earlier refresh cannot clear that
+request when it finishes. If the selected library no longer
+holds the series or is disabled, the worker discards the match request
+and keeps any independent work for the remaining libraries. Delegated
+curators get one retry in the running server because automatic refresh
+work cannot carry their library permissions. If the server stops before returning the
+result, reopen the selected library to find the saved series.
+
+Apply records the choice on the item. Later refreshes keep it when a local `.nfo` names another
 title, instead of re-matching to the file's `<uniqueid>`. Neither web mutation automatically retries or refreshes
 and replays authentication.
 
@@ -913,6 +983,19 @@ the provider list again; pagination bounds response size, not provider work or
 memory, and stores no server-side snapshot. Provider failures expose generic
 messages. The web drains all pages under one captured authority and refuses
 repeated or invalid continuation rather than publishing a partial list.
+
+The picker reads the title fields, stored provider IDs and rejected IDs
+together so a concurrent Identify cannot mix IDs from two shows. It excludes
+rejected IDs from both sources. Populated TMDB, TVDB and IMDb fields take
+precedence over other stored values. Season and episode lookups use the
+series IDs. The picker uses the episode's own IDs to match stills. The same
+read checks that the season or episode still belongs to the series and that
+its numbers and episode IDs still match. If the check fails, the picker
+skips the provider request.
+
+On lookup failure the picker omits unverified title IDs and reports a generic
+error under `chain` in `provider_errors`. It can still offer local artwork and
+uploads. A successful lookup with no eligible IDs adds no error.
 
 For a movie or series the list also offers its local sidecar artwork (the
 `poster.jpg`, `fanart.jpg` and similar files a refresh would use), found by

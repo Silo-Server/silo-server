@@ -299,6 +299,16 @@ func (h *CatalogResourceHandler) ItemDetail(ctx context.Context, v ItemViewer, i
 		}
 		return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to get item detail")
 	}
+	// A curator's Edit Metadata form starts from these tags and saves the
+	// whole list, so a detail that silently left them out would let the
+	// next save erase them. A viewer the curation lookup refused gets none
+	// and no tag field.
+	if curates {
+		if err := h.items.detailSvc.AttachCustomTags(ctx, detail); err != nil {
+			slog.ErrorContext(ctx, "catalog: reading custom tags failed", "component", "api", "content_id", detail.ContentID, "error", err)
+			return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to get item detail")
+		}
+	}
 	h.enrichItemDetail(ctx, v, detail, curates)
 	h.items.maybeRequestStaleDetailMetadataRefresh(ctx, detail)
 	return detail, nil
@@ -406,14 +416,8 @@ func (h *CatalogResourceHandler) ItemUnavailableEpisodes(ctx context.Context, v 
 	return h.items.buildEpisodeResponses(ctx, v, episodes), nil
 }
 
-// SeasonRequestTitle resolves a season item (stored or synthetic) the viewer
-// can see to the series a request for the season names: its content ID,
-// external identifiers, title and year, and the season number. Missing
-// identifiers stay zero; the request state then has nothing to offer. A series
-// whose episode order, or its library's, renumbers its seasons
-// (RenumbersSeasons) gets no identifiers either:
-// its season numbers need not be TMDB's, so a request could name the wrong
-// season.
+// SeasonRequestTitle keeps the visible series identity separate from its
+// numbering. Follows refer to the title even when its seasons cannot be requested.
 func (h *CatalogResourceHandler) SeasonRequestTitle(ctx context.Context, v ItemViewer, id string) (mediarequests.SeasonRequestTitle, error) {
 	const failed = "Failed to read the season's request state"
 	if h.items.seasonRepo == nil {
@@ -444,19 +448,14 @@ func (h *CatalogResourceHandler) SeasonRequestTitle(ctx context.Context, v ItemV
 		return mediarequests.SeasonRequestTitle{}, apiError(http.StatusInternalServerError, "internal_error", failed)
 	}
 	out := mediarequests.SeasonRequestTitle{SeriesContentID: seriesID, Season: number, Title: series.Title}
-	renumbered, err := h.items.itemRepo.RenumbersSeasons(ctx, seriesID)
+	if season != nil {
+		out.SeasonContentID = season.ContentID
+	}
+	out.Order, err = h.items.itemRepo.SeasonRequestOrder(ctx, seriesID, h.DefaultEpisodeProvider)
 	if err != nil {
 		return mediarequests.SeasonRequestTitle{}, apiError(http.StatusInternalServerError, "internal_error", failed)
 	}
-	if renumbered {
-		return out, nil
-	}
-	out.IMDbID = strings.TrimSpace(series.ImdbID)
-	// A stored TMDB ID can carry a slug ("1931-show-name").
-	out.TMDBID, _ = strconv.Atoi(catalog.NormalizeTMDBID(series.TmdbID))
-	if tvdb, err := strconv.Atoi(strings.TrimSpace(series.TvdbID)); err == nil && tvdb > 0 {
-		out.TVDBID = &tvdb
-	}
+	out.SetProviderIDs(series.TmdbID, series.TvdbID, series.ImdbID)
 	if series.Year > 0 {
 		year := series.Year
 		out.Year = &year

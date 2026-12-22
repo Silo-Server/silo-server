@@ -79,16 +79,10 @@ func TestSeasonRequestStateMatchesTheSeriesRequestPage(t *testing.T) {
 			tmdbClient := svc.tmdb.(*fakeTMDBClient)
 			for _, season := range []int{0, 1, 2, 3} {
 				want := requestPageAnswer(t, svc, testViewer(1), season)
-				presence.got = nil
 				tmdbClient.detailCalls, tmdbClient.externalIDCalls = 0, nil
 				got, err := svc.SeasonRequestState(context.Background(), testViewer(1), severanceSeasonTitle(season))
 				if err != nil {
 					t.Fatalf("season %d: SeasonRequestState: %v", season, err)
-				}
-				// The presence lookup can attach a TMDB ID to a series it matched
-				// another way, a write; the read must not reach it.
-				if len(presence.got) != 0 {
-					t.Errorf("season %d: ran the presence lookup for %v", season, presence.got)
 				}
 				if got.State != want {
 					t.Errorf("season %d: state = %q, request page offers %q", season, got.State, want)
@@ -120,6 +114,15 @@ func TestSeasonRequestStateCarriesTheSeasonRequest(t *testing.T) {
 		req.IMDbID != "tt11280740" || fmt.Sprint(req.Seasons) != "[2]" {
 		t.Fatalf("request = %+v", *req)
 	}
+
+	// A title still has a follow target when its episode order no longer
+	// permits a request for this season number.
+	title.Order.Renumbered = true
+	got, err = svc.SeasonRequestState(t.Context(), testViewer(1), title)
+	if err != nil || got.State != SeasonRequestNone || got.Request != nil {
+		t.Fatalf("renumbered: state = %q, request = %v, err = %v; want none", got.State, got.Request, err)
+	}
+	title.Order.Renumbered = false
 
 	// Without a TMDB ID nothing can be requested.
 	title.TMDBID = 0
@@ -186,5 +189,28 @@ func TestSeasonRequestStateSaysWhoRequestedAndWhoFollows(t *testing.T) {
 				t.Fatalf("request page says requested_by_viewer=%v following=%v; season read %+v", detail.Request.RequestedByViewer, detail.Request.Following, got)
 			}
 		})
+	}
+}
+
+type readOnlySeasonPresence struct {
+	*fakePresence
+	t *testing.T
+}
+
+func (p readOnlySeasonPresence) Lookup(ctx context.Context, kind MediaType, candidates []PresenceCandidate) (map[int]PresenceMatch, error) {
+	if presenceBackfillAllowed(ctx) {
+		p.t.Fatal("season state allowed a provider ID write")
+	}
+	return p.fakePresence.Lookup(ctx, kind, candidates)
+}
+
+func TestSeasonRequestStateCountsTheCopyUsedByCreate(t *testing.T) {
+	svc := seasonService(newFakeStore(), severanceInLibrary())
+	svc.presence = readOnlySeasonPresence{severanceInLibrary(), t}
+	title := severanceSeasonTitle(1)
+	title.SeriesContentID = "other-copy"
+	got, err := svc.SeasonRequestState(t.Context(), testViewer(1), title)
+	if err != nil || got.State != SeasonRequestNone {
+		t.Fatalf("season complete on the copy used by create: state = %q, err = %v", got.State, err)
 	}
 }

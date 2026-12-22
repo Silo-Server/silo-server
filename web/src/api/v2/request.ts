@@ -212,6 +212,8 @@ interface CommonOptions {
    * the account or server has changed underneath it.
    */
   profileContext?: ProfileRequestContextSnapshot;
+  /** For a captured profile, defer deselection until its inline PIN prompt closes. */
+  pinPrompt?: AbortSignal;
   /** Let the browser finish the request after navigation or tab close. */
   keepalive?: boolean;
   /** Disable refresh-and-replay for a mutation that must be sent only once. */
@@ -654,7 +656,7 @@ async function sendV2<K extends V2OperationKey>(
       err.status === 403 &&
       err.problemType === "profile_verification_required"
     ) {
-      reportProfileUnverified(requestProfileId, requestProfileToken, snapshot);
+      reportProfileUnverified(requestProfileId, requestProfileToken, snapshot, options.pinPrompt);
     }
     throw err;
   }

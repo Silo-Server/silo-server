@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"maps"
 	"testing"
 	"time"
 
@@ -14,13 +15,15 @@ import (
 // call panics through the nil embedded interface.
 type episodeImageService struct {
 	ImageService
-	stills         []metadata.RemoteImage
-	season, number int
-	uploaded       *metadata.ApplyUploadedItemImageRequest
+	stills                []metadata.RemoteImage
+	seriesIDs, episodeIDs map[string]string
+	season, number        int
+	uploaded              *metadata.ApplyUploadedItemImageRequest
 }
 
-func (s *episodeImageService) FetchEpisodeImages(_ context.Context, _ map[string]string, _ string, _ int, season, episode int, _ map[string]string) ([]metadata.RemoteImage, map[string]string, error) {
+func (s *episodeImageService) FetchEpisodeImages(_ context.Context, seriesIDs map[string]string, _ string, _ int, season, episode int, episodeIDs map[string]string) ([]metadata.RemoteImage, map[string]string, error) {
 	s.season, s.number = season, episode
+	s.seriesIDs, s.episodeIDs = seriesIDs, episodeIDs
 	return s.stills, nil, nil
 }
 
@@ -41,6 +44,13 @@ func (episodeItems) GetByID(_ context.Context, id string) (*models.MediaItem, er
 	return nil, catalog.ErrItemNotFound
 }
 
+func (s *episodeImageService) ImageProviderIDs(_ context.Context, item *models.MediaItem, _ *models.Season, _ *models.Episode) map[string]string {
+	if item.ContentID != "series-1" {
+		return nil
+	}
+	return map[string]string{"tmdb": item.TmdbID, "archive": "show-42"}
+}
+
 type episodeSeasons struct{}
 
 func (episodeSeasons) GetByID(context.Context, string) (*models.Season, error) {
@@ -55,7 +65,7 @@ func (episodeRows) GetByID(_ context.Context, id string) (*models.Episode, error
 	}
 	return &models.Episode{
 		ContentID: "episode-1", SeriesID: "series-1", SeasonNumber: 1, EpisodeNumber: 2,
-		StillPath: "artwork/current-still.jpg",
+		StillPath: "artwork/current-still.jpg", TmdbID: "987",
 	}, nil
 }
 
@@ -85,6 +95,10 @@ func TestAdminEpisodeImagesListStillsAndCurrentStill(t *testing.T) {
 	view, err := newEpisodeImageHandler(svc, &recordingArtworkPublisher{}).GetAdminItemImages(context.Background(), "episode-1")
 	if err != nil {
 		t.Fatal(err)
+	}
+	wantSeries := map[string]string{"tmdb": "95396", "archive": "show-42"}
+	if !maps.Equal(svc.seriesIDs, wantSeries) || !maps.Equal(svc.episodeIDs, map[string]string{"tmdb": "987"}) {
+		t.Fatalf("still lookup used series IDs %v and episode IDs %v, want %v and tmdb 987", svc.seriesIDs, svc.episodeIDs, wantSeries)
 	}
 	if svc.season != 1 || svc.number != 2 {
 		t.Fatalf("stills asked for S%dE%d, want S1E2", svc.season, svc.number)
@@ -121,5 +135,43 @@ func TestAdminEpisodeUploadRefusesOtherSlots(t *testing.T) {
 		UploadAdminItemImage(context.Background(), "episode-1", "poster", []byte("jpeg bytes"))
 	if err == nil {
 		t.Fatal("an episode poster upload was accepted; episodes only have stills")
+	}
+}
+
+type seriesImageService struct {
+	ImageService
+	ids map[string]string
+}
+
+func (s *seriesImageService) ImageProviderIDs(context.Context, *models.MediaItem, *models.Season, *models.Episode) map[string]string {
+	return s.ids
+}
+
+func (*seriesImageService) FetchItemImagesWithLocal(context.Context, map[string]string, string, string, int, string) ([]metadata.RemoteImage, map[string]string, error) {
+	return []metadata.RemoteImage{{Type: metadata.ImagePoster, URL: "file:///show/poster.jpg"}}, nil, nil
+}
+
+func (*seriesImageService) LocalImagePreview(context.Context, string, string) (string, error) {
+	return "preview", nil
+}
+
+func TestAdminImagesReportFailedIDLookupAlongsideLocalChoices(t *testing.T) {
+	svc := &seriesImageService{}
+	handler := &AdminImageHandler{items: episodeItems{}, imageSvc: svc}
+	view, err := handler.GetAdminItemImages(t.Context(), "series-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(view.Images) != 1 || view.Images[0].URL != "preview" || view.ProviderErrors["chain"] == "" {
+		t.Fatalf("failed lookup: got images %v and errors %v, want local preview and chain error", view.Images, view.ProviderErrors)
+	}
+
+	svc.ids = map[string]string{}
+	view, err = handler.GetAdminItemImages(t.Context(), "series-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(view.ProviderErrors) != 0 {
+		t.Fatalf("successful lookup without IDs reported errors: %v", view.ProviderErrors)
 	}
 }

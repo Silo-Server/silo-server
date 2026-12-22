@@ -34,6 +34,8 @@ func TestABSHLSStreamRunsOnATranscodeNode(t *testing.T) {
 	old := newFakeNode(t, 1, false, true)
 	current := newFakeNode(t, 2, true, true)
 	fx, _, recipes := newHLSNodeFixture(t, old, current)
+	sessions := playback.NewSessionManager(0, 0)
+	fx.h.deps.NativeSessions = sessions
 
 	sid, _ := fx.play(t, `{"supportedMimeTypes":["audio/mpeg"]}`)["id"].(string)
 	if len(fx.startedOpts()) != 0 || len(old.startRequests()) != 0 {
@@ -57,7 +59,15 @@ func TestABSHLSStreamRunsOnATranscodeNode(t *testing.T) {
 		t.Fatalf("stored card = %+v %v %v", card, ok, err)
 	}
 
+	before, err := sessions.GetSession(sid)
+	if err != nil {
+		t.Fatal(err)
+	}
 	status, header, body := fx.get(t, "/hls/"+sid+"/output-1.ts")
+	after, err := sessions.GetSession(sid)
+	if err != nil || !after.LastPlaybackAt.After(before.LastPlaybackAt) {
+		t.Fatalf("relayed segment did not advance playback: %v", err)
+	}
 	if status != http.StatusOK || body != "node 2 seg_00001.ts" || header.Get("Content-Type") != hlsSegmentMimeType ||
 		header.Get("Cache-Control") != "private, no-store" ||
 		header.Get("CDN-Cache-Control") != "no-store" ||

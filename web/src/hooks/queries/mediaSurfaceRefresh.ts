@@ -25,15 +25,6 @@ import {
   watchlistKeys,
 } from "./keys";
 import { sectionShowsWholeList } from "./homeRowLimit";
-import {
-  getQueryKeyItemId,
-  isItemDetailQueryKey,
-  isItemKeyedListQuery,
-  isSeriesUnavailableSeasonsKey,
-  isWatchDetailQueryKey,
-  listOwnerId,
-  queryKeyStartsWith,
-} from "./mediaSurfaceQueryKeys";
 import { PERSONAL_STATE_WRITE_KEY } from "./personalStateWrites";
 import {
   activeCatalogQueryMatchesLibrary,
@@ -57,7 +48,8 @@ interface InvalidateMediaSurfaceOptions {
    */
   skipItemQueries?: boolean;
   skipSimilarItems?: boolean;
-  skipHomeRefresh?: boolean;
+  // Progress has a separate Home refresh and does not change favorites.
+  progressOnly?: boolean;
   // Items already found related to itemId, such as through a watch detail
   // dropped since (dropInactiveWatchDetail), which was the only link from an
   // episode to its series.
@@ -77,12 +69,6 @@ interface InvalidateMediaSurfaceOptions {
    * library. See holdCatalogListsForFirstReads.
    */
   skipFirstReadHold?: boolean;
-  /**
-   * The refresh follows a change to the viewer's own state (watched, progress,
-   * favourites, history) rather than to the catalog, so lists that only the
-   * catalog changes, such as a series' unavailable seasons, stay as they are.
-   */
-  personalStateOnly?: boolean;
 }
 
 const MEDIA_SURFACE_REFRESH_DELAY_MS = 600;
@@ -238,6 +224,76 @@ export function removeItemFromHomeSectionCaches(
   );
 }
 
+function isWatchDetailQueryKey(queryKey: readonly unknown[]) {
+  return queryKey[0] === "items" && queryKey[1] === "watchDetail";
+}
+
+export function isItemDetailQueryKey(queryKey: unknown, itemId: string) {
+  return (
+    Array.isArray(queryKey) &&
+    ((queryKey[0] === "catalog" &&
+      queryKey[1] === "items" &&
+      queryKey[2] === itemId &&
+      queryKey[3] === "detail") ||
+      (queryKey[0] === "items" && queryKey[1] === "detail" && queryKey[2] === itemId))
+  );
+}
+
+function queryKeyStartsWith(queryKey: readonly unknown[], prefix: readonly unknown[]) {
+  return (
+    prefix.length <= queryKey.length &&
+    prefix.every((part, index) => {
+      const candidate = queryKey[index];
+      if (Object.is(part, candidate)) return true;
+      if (
+        typeof part !== "object" ||
+        part === null ||
+        typeof candidate !== "object" ||
+        candidate === null
+      ) {
+        return false;
+      }
+      return JSON.stringify(part) === JSON.stringify(candidate);
+    })
+  );
+}
+
+// Only these shapes are narrowed by itemId. episodeKeys.byItem is left out on
+// purpose: it is invalidated only through watchedKeys, and mapping it here
+// would change which episode lists a refresh touches.
+function getQueryKeyItemId(queryKey: readonly unknown[]): string | undefined {
+  if (!Array.isArray(queryKey) || queryKey.length < 2) return undefined;
+  if (
+    queryKey[0] === "items" &&
+    (queryKey[1] === "detail" || queryKey[1] === "watchDetail" || queryKey[1] === "markers") &&
+    typeof queryKey[2] === "string"
+  ) {
+    return queryKey[2];
+  }
+  // A series' season list, season detail and episodes are keyed by series.
+  if (
+    queryKey[0] === "catalog" &&
+    (queryKey[1] === "items" || queryKey[1] === "series") &&
+    typeof queryKey[2] === "string"
+  ) {
+    return queryKey[2];
+  }
+  // ratingKeys.list() shares the ["ratings", x] shape; "list" is not an item ID.
+  if (queryKey[0] === "ratings" && typeof queryKey[1] === "string" && queryKey[1] !== "list") {
+    return queryKey[1];
+  }
+  return undefined;
+}
+
+// The item whose episodes or seasons a cached list query holds: an episode
+// list belongs to its season (or series), a season list to its series.
+function listOwnerId(queryKey: readonly unknown[]): string | undefined {
+  if (queryKey[0] === "catalog" && queryKey[1] === "series" && typeof queryKey[2] === "string") {
+    return queryKey[2];
+  }
+  return getQueryKeyItemId(queryKey);
+}
+
 function listedChildIds(data: unknown): string[] {
   if (typeof data !== "object" || data === null) return [];
   const ids: string[] = [];
@@ -385,9 +441,6 @@ function shouldInvalidateMediaSurfaceQuery(
   if (options.skipItemQueries && options.itemId && queryKey.includes(options.itemId)) {
     return false;
   }
-  if (options.personalStateOnly && isSeriesUnavailableSeasonsKey(queryKey)) {
-    return false;
-  }
 
   if (options.itemId) {
     const targetItemId = getQueryKeyItemId(queryKey);
@@ -414,12 +467,15 @@ function shouldInvalidateMediaSurfaceQuery(
   }
   if (queryKeyStartsWith(queryKey, sectionKeys.all)) {
     return (
-      !(options.skipHomeRefresh && queryKeyStartsWith(queryKey, sectionKeys.home())) &&
+      !(options.progressOnly && queryKeyStartsWith(queryKey, sectionKeys.home())) &&
       !isLibraryLayoutQueryKey(queryKey) &&
       activeSectionQueryMatchesLibrary(queryKey, options.libraryId)
     );
   }
   if (queryKeyStartsWith(queryKey, recKeys.all)) {
+    // Invalidating the picker refetches every page the viewer scrolled to.
+    if (options.progressOnly && queryKeyStartsWith(queryKey, recKeys.tasteSeedItems()))
+      return false;
     return !(options.skipSimilarItems && queryKey[1] === "similar");
   }
   if (queryKeyStartsWith(queryKey, libraryCollectionKeys.all)) {
@@ -431,6 +487,13 @@ function shouldInvalidateMediaSurfaceQuery(
   }
 
   return isWatchedKey(queryKey, options);
+}
+
+// isItemKeyedListQuery reports a list of a series' or season's children, keyed
+// by the parent: a season list, a season's detail and episodes, or an item's
+// episodes. A new child can't be traced to its parent's lists from the cache.
+function isItemKeyedListQuery(queryKey: readonly unknown[]): boolean {
+  return queryKey[0] === "catalog" && (queryKey[1] === "series" || queryKey[3] === "episodes");
 }
 
 // isWatchedKey is a prefix match on purpose: everything under a watched key
@@ -477,18 +540,16 @@ export async function invalidateMediaSurfaceQueries(
       : options;
   const matches = (query: Query) =>
     shouldInvalidateMediaSurfaceQuery(query.queryKey, scoped, relatedIds);
-  const runningReads = refetchRunningReadsWhenDone(queryClient, matches);
+  const runningLetterIndexes = refetchLetterIndexesWhenDone(queryClient, matches);
   const holdsCatalogLists =
     !options.skipFirstReadHold && holdCatalogListsForFirstReads(queryClient, matches);
   await queryClient.invalidateQueries({
     predicate: (query) =>
       matches(query) &&
-      !runningReads.has(query) &&
+      !runningLetterIndexes.has(query) &&
       !(holdsCatalogLists && isCatalogListQuery(query)),
   });
 }
-
-const SERIES_KEY = [...catalogKeys.all, "series"] as const;
 
 const CATALOG_LIST_KEY = [...catalogKeys.all, "list"] as const;
 // How long a sweep waits for each catalog page on its first read, from when
@@ -640,25 +701,14 @@ export async function refreshLocalizedMediaQueries(queryClient: QueryClient) {
 // of which on a large library can outlast a scan's invalidation window, so
 // cancelling and restarting them on every sweep would keep them from ever
 // finishing. A running read finishes instead, and one more read follows it so
-// changes made while it ran still land. A first read of anything under a
-// series' seasons (its season lists, a season and its episodes) is treated
-// the same: invalidation would join that read, which started before the
-// change, and settle with its answer. Returns the running reads,
-// for the sweep to leave alone.
-function refetchRunningReadsWhenDone(
+// changes made while it ran still land. Returns the running reads, for the
+// sweep to leave alone.
+function refetchLetterIndexesWhenDone(
   queryClient: QueryClient,
   matches: (query: Query) => boolean,
 ): Set<Query> {
   const running = [catalogKeys.allLetters, catalogKeys.allCounts].flatMap((queryKey) =>
     queryClient.getQueryCache().findAll({ queryKey, fetchStatus: "fetching", predicate: matches }),
-  );
-  running.push(
-    ...queryClient.getQueryCache().findAll({
-      queryKey: SERIES_KEY,
-      fetchStatus: "fetching",
-      predicate: (query) =>
-        query.queryKey[3] === "seasons" && query.state.data === undefined && matches(query),
-    }),
   );
   for (const query of running) {
     const refetchAfter = () =>
@@ -671,11 +721,6 @@ function refetchRunningReadsWhenDone(
   return new Set(running);
 }
 
-/**
- * Coalesces refreshes after a viewer's own state changes (watched, progress,
- * favourites, watchlist, not interested). Catalog changes call
- * invalidateMediaSurfaceQueries directly.
- */
 export function scheduleMediaSurfaceInvalidation(
   queryClient: QueryClient,
   options: InvalidateMediaSurfaceOptions = {},
@@ -711,15 +756,13 @@ export function scheduleMediaSurfaceInvalidation(
             ...(options.knownRelatedIds ?? []),
           ])
         : undefined,
-    skipHomeRefresh: existing
-      ? Boolean(existing.options.skipHomeRefresh && options.skipHomeRefresh)
-      : options.skipHomeRefresh,
+    progressOnly: existing
+      ? Boolean(existing.options.progressOnly && options.progressOnly)
+      : options.progressOnly,
     watchedKeys: [...(existing?.options.watchedKeys ?? []), ...(options.watchedKeys ?? [])],
     // A later event without a series (one whose lookup failed, say) mustn't
     // drop the series an earlier event for the same item named.
     seriesId: options.seriesId ?? existing?.options.seriesId,
-    // Every scheduled refresh follows a viewer's own state change.
-    personalStateOnly: true,
   };
   const now = Date.now();
   const deadline = existing?.deadline ?? now + MEDIA_SURFACE_REFRESH_MAX_WAIT_MS;
@@ -730,7 +773,7 @@ export function scheduleMediaSurfaceInvalidation(
       // observers, so the signal has to be bumped after the invalidation lands
       // or Home re-reads a cache that is still marked fresh.
       const invalidation = invalidateMediaSurfaceQueries(queryClient, mergedOptions);
-      if (mergedOptions.skipHomeRefresh) {
+      if (mergedOptions.progressOnly) {
         void invalidation.catch(() => {});
       } else {
         void invalidation.then(

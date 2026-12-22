@@ -16,7 +16,7 @@ import (
 func TestListCatalogItemUnavailableSeasonsUsesTheClientsDate(t *testing.T) {
 	deps, fake := catalogDeps(t)
 	h := newTestHandler(t, deps)
-	path := Prefix + "/catalog/items/series:severance/unavailable-seasons"
+	path := Prefix + "/catalog/items/series:signal-harbor/unavailable-seasons"
 
 	res := do(t, h, http.MethodGet, path+"?today=2027-01-06", "", viewerHeaders())
 	if res.Code != http.StatusOK {

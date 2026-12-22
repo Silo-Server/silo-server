@@ -41,7 +41,9 @@ export function stubServer(states: Record<string, StateAnswer>, capability = "av
   // server did when the read started.
   const hangNext = new Set<string>();
   const hung: (() => void)[] = [];
-  let settlePost: (outcome: PostOutcome) => void = () => {};
+  const posts: Array<(outcome: PostOutcome) => void> = [];
+  const tmdbIds: Record<string, number> = {};
+  const titleId = (id: string) => tmdbIds[id] ?? 1416;
   // The status the next follow or unfollow answers with, when not 2xx; with
   // hang, the next one waits until the hung reads are released.
   const follows = { fail: 0, hang: false };
@@ -68,15 +70,21 @@ export function stubServer(states: Record<string, StateAnswer>, capability = "av
         const others = answer === "others" || answer === "following";
         // "unowned": a request with no word on whose it is.
         if (answer === "unowned") {
-          return json({ state: "requested", season_number: season, tmdb_id: 1416 });
+          return json({ state: "requested", season_number: season, tmdb_id: titleId(id) });
         }
         const reply = () =>
           json({
             state: others ? "requested" : answer,
             season_number: season,
-            ...(answer === "requestable" ? { request: body(season) } : {}),
+            ...(answer === "requestable"
+              ? { request: { ...body(season), tmdb_id: titleId(id) } }
+              : {}),
             ...(answer === "requested" || others
-              ? { requested_by_viewer: !others, following: answer !== "others", tmdb_id: 1416 }
+              ? {
+                  requested_by_viewer: !others,
+                  following: answer !== "others",
+                  tmdb_id: titleId(id),
+                }
               : {}),
           });
         if (hangNext.delete(id)) {
@@ -85,12 +93,17 @@ export function stubServer(states: Record<string, StateAnswer>, capability = "av
         }
         return reply();
       }
-      const follow = url.match(/\/api\/v2\/requests\/follows\/series\/(\d+)$/);
+      const follow = new URL(url, "http://localhost").pathname.match(
+        /\/api\/v2\/requests\/follows\/series\/(\d+)$/,
+      );
       if (follow && (method === "PUT" || method === "DELETE")) {
-        calls.push(`${method} follow ${follow[1]}`);
+        calls.push(
+          `${method} follow ${follow[1]} ${new URL(url, "http://localhost").searchParams.get("catalog_season_id")}`,
+        );
         const answer = () => {
           if (follows.fail) return problem(follows.fail);
           for (const [id, answer] of Object.entries(states)) {
+            if (titleId(id) !== Number(follow[1])) continue;
             if (answer === "others" && method === "PUT") states[id] = "following";
             if (answer === "following" && method === "DELETE") states[id] = "others";
           }
@@ -118,7 +131,7 @@ export function stubServer(states: Record<string, StateAnswer>, capability = "av
         const sent = request ? await request.text() : String(init?.body ?? "");
         calls.push(`POST ${sent}`);
         return new Promise<Response>((resolve, reject) => {
-          settlePost = (outcome) => {
+          posts.push((outcome) => {
             if (outcome === "network") reject(new TypeError("Failed to fetch"));
             else if (outcome === "ok")
               resolve(
@@ -127,7 +140,7 @@ export function stubServer(states: Record<string, StateAnswer>, capability = "av
                     id: "r1",
                     provider: "tmdb",
                     media_type: "series",
-                    tmdb_id: 1416,
+                    tmdb_id: JSON.parse(sent).tmdb_id,
                     title: "Series",
                     status: "pending",
                     outcome: "active",
@@ -146,7 +159,7 @@ export function stubServer(states: Record<string, StateAnswer>, capability = "av
                 ),
               );
             else resolve(problem(outcome));
-          };
+          });
         });
       }
       return json({}, 404);
@@ -162,7 +175,12 @@ export function stubServer(states: Record<string, StateAnswer>, capability = "av
     numbers,
     releaseHung: () => hung.splice(0).forEach((release) => release()),
     releaseFirstHung: () => hung.shift()?.(),
-    settlePost: (outcome: PostOutcome) => settlePost(outcome),
+    tmdbIds,
+    settlePost: (outcome: PostOutcome) => {
+      const settle = posts.shift();
+      if (!settle) throw new Error("No pending request");
+      settle(outcome);
+    },
   };
 }
 

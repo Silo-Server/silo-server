@@ -1,5 +1,4 @@
-import { useState } from "react";
-import { useFoldedRuns } from "./useFoldedRuns";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { EpisodeListItem } from "@/api/types";
 import {
   useCatalogItemDetail,
@@ -16,14 +15,14 @@ import {
 } from "@/lib/upcomingEpisodes";
 import {
   MissingEpisodeCard,
-  MissingFoldCard,
+  MissingFoldButton,
+  type MissingRequestState,
   MissingStackCard,
   UpcomingEpisodeCard,
 } from "./components/UnavailableEpisodeCards";
-import type { EpisodeGridExtra } from "./components/SeasonEpisodeGrid";
-import { missingRequestState } from "./missingRequestState";
+import type { UnavailableEpisodeCard } from "./seriesNavigation";
 
-/** The season whose episodes the grid lists: a season page's item, or a single-season show's only season. */
+/** The selected season and its parent series. */
 export interface UnavailableEpisodesSeason {
   content_id: string;
   season_number?: number | null;
@@ -31,8 +30,34 @@ export interface UnavailableEpisodesSeason {
   series_id?: string | null;
 }
 
+// Local days can be shorter or longer than 24 hours. A suspended page
+// may miss its timeout, so check the date again when it becomes visible.
+function useLocalDay(enabled: boolean) {
+  const [, setDay] = useState(() => new Date().toDateString());
+  useEffect(() => {
+    if (!enabled) return;
+    let timer: number;
+    const schedule = () => {
+      const now = new Date();
+      const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(refresh, next.getTime() - now.getTime());
+    };
+    const refresh = () => {
+      setDay(new Date().toDateString());
+      schedule();
+    };
+    schedule();
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [enabled]);
+}
+
 /**
- * The cards a season's episode grid shows for episodes the library has no file
+ * The cards the episode carousel shows for episodes the library has no file
  * for: upcoming episodes, missing ones (runs of more than three folded into a
  * stack), and the season request a missing card offers. Requests name seasons,
  * so the request asks for this season; the server's request state for it
@@ -46,10 +71,12 @@ export function useUnavailableEpisodeCards(
   episodesLoading: boolean,
   libraryId?: number,
   episodeLabels?: string,
-): EpisodeGridExtra[] {
+  revealCard?: (key: string) => void,
+): UnavailableEpisodeCard[] {
   const t = useT();
   const { profile } = useCurrentProfile();
   const unavailable = useCatalogItemUnavailableEpisodes(item.content_id, libraryId);
+  useLocalDay(unavailable.length > 0);
   const split = episodesLoading
     ? { upcoming: [], missing: [] }
     : splitUnavailableEpisodes(unavailable, episodes);
@@ -66,9 +93,23 @@ export function useUnavailableEpisodeCards(
     libraryId,
   );
   const spoilerPrefs = useEpisodeSpoilerPrefs();
-  // Stacks keyed by their first episode. The page can move to another season
-  // without remounting: start it folded.
-  const { isUnfolded, setFolded, refocus } = useFoldedRuns(item.content_id);
+  // Unfolded stacks, keyed by their first episode.
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
+  // The card that takes focus next, because the one that had it is gone: a
+  // stack's leading Fold button when it unfolds, the stack when it folds back.
+  const refocus = useRef<string | null>(null);
+  const focusTarget = (key: string) => (button: HTMLButtonElement | null) => {
+    if (button && refocus.current === key) {
+      refocus.current = null;
+      button.focus({ preventScroll: true });
+    }
+  };
+  // The page can move to another season without remounting: start it folded.
+  const [stateSeason, setStateSeason] = useState(item.content_id);
+  if (stateSeason !== item.content_id) {
+    setStateSeason(item.content_id);
+    setUnfolded(new Set());
+  }
 
   const artFor = (episode: EpisodeListItem) =>
     unavailableArtwork(episode, item.poster_url, seriesDetail?.poster_url, {
@@ -84,14 +125,43 @@ export function useUnavailableEpisodeCards(
   );
   // The server never offers season 0 (specials), so the season is numbered.
   const seasonLabel = t("web.detail.seasons.numbered", { season: item.season_number ?? 0 });
-  const request = missingRequestState(seasonRequest, seasonLabel);
+  const request: MissingRequestState =
+    seasonRequest.kind === "requestable"
+      ? {
+          kind: "requestable",
+          seasonLabel,
+          pending: seasonRequest.pending,
+          onRequest: seasonRequest.request,
+        }
+      : seasonRequest.kind === "followable"
+        ? {
+            kind: "followable",
+            seasonLabel,
+            following: seasonRequest.following,
+            pending: seasonRequest.pending,
+            onToggle: seasonRequest.toggle,
+          }
+        : seasonRequest;
 
-  const missingCard = (episode: EpisodeListItem): EpisodeGridExtra => ({
+  const toggleStack = (key: string, firstId?: string) => {
+    const destination = firstId ?? key;
+    refocus.current = destination;
+    // The other end of a long run may be on a different carousel page.
+    revealCard?.(destination);
+    setUnfolded((prev) => {
+      const next = new Set(prev);
+      if (firstId) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  };
+  const missingCard = (episode: EpisodeListItem, fold?: ReactNode): UnavailableEpisodeCard => ({
     key: episode.content_id,
-    episodeNumber: episode.episode_number,
+    episode,
     node: (
       <MissingEpisodeCard
         episode={episode}
+        fold={fold}
         art={artFor(episode)}
         request={request}
         episodeLabels={episodeLabels}
@@ -103,53 +173,51 @@ export function useUnavailableEpisodeCards(
     split.missing,
     [...episodes, ...split.upcoming].map((episode) => episode.episode_number),
   );
-  const missingCards = groups.flatMap((group): EpisodeGridExtra[] => {
+  const missingCards = groups.flatMap((group): UnavailableEpisodeCard[] => {
     if (group.kind === "single") return [missingCard(group.episode)];
     const [first] = group.episodes;
     const last = group.episodes[group.episodes.length - 1] ?? first;
     const key = `stack:${first.content_id}`;
-    if (!isUnfolded(key)) {
+    if (!unfolded.has(key)) {
       return [
         {
           key,
-          episodeNumber: first.episode_number,
+          episode: first,
+          last,
           node: (
             <MissingStackCard
               episodes={group.episodes}
               art={artFor(first)}
               request={request}
-              focusOnMount={refocus === key}
-              onExpand={() => setFolded(key, true)}
+              buttonRef={focusTarget(key)}
+              onExpand={() => toggleStack(key, first.content_id)}
               episodeLabels={episodeLabels}
             />
           ),
         },
       ];
     }
-    // A Fold card at each end, so a long unfolded run folds back from either side.
-    const fold = (end: string, episodeNumber: number): EpisodeGridExtra => ({
-      key: `${key}:${end}`,
-      episodeNumber,
-      node: (
-        <MissingFoldCard
-          count={group.episodes.length}
-          focusOnMount={refocus === `${key}:${end}`}
-          onFold={() => setFolded(key, false)}
-        />
+    // Keep the Fold controls on the episodes themselves. A separate control
+    // would use the last slot on a page and push the first episode off it.
+    return group.episodes.map((episode) =>
+      missingCard(
+        episode,
+        (episode === first || episode === last) && (
+          <MissingFoldButton
+            count={group.episodes.length}
+            buttonRef={focusTarget(episode.content_id)}
+            onFold={() => toggleStack(key)}
+          />
+        ),
       ),
-    });
-    return [
-      fold("start", first.episode_number),
-      ...group.episodes.map(missingCard),
-      fold("end", last.episode_number),
-    ];
+    );
   });
 
   return [
     ...missingCards,
     ...split.upcoming.map((episode) => ({
       key: episode.content_id,
-      episodeNumber: episode.episode_number,
+      episode,
       node: (
         <UpcomingEpisodeCard
           episode={episode}

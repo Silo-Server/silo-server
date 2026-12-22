@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useUploadCustomSeasonPoster } from "@/hooks/queries/episodeOrder";
 import { useT } from "@/i18n";
-import { seasonDisplayName } from "@/pages/ItemDetail/itemDetailLayout";
+import { seasonDisplayName } from "@/lib/seasonLabels";
 
 import {
   type ArrangedSeason,

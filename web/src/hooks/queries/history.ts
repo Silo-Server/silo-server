@@ -14,7 +14,7 @@ export function useRemoveHistory() {
       v2("POST /api/v2/history/remove", { body: { targets } }),
     onSuccess: async (_data, targets) => {
       toast.success(t("web.catalog.history.removed", { count: targets.length }));
-      await invalidateMediaSurfaceQueries(queryClient, { personalStateOnly: true });
+      await invalidateMediaSurfaceQueries(queryClient);
       bumpHomeRefreshSignal(queryClient);
     },
     onError: (err) => {

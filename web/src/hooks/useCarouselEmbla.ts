@@ -10,28 +10,24 @@ import {
   wheelGesturesForDirection,
 } from "@/lib/carouselEmbla";
 import { prefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
+import { NAV_FOCUS_EVENT } from "@/lib/spatialTargets";
 
-/**
- * After the slide list changes, Embla re-lays the row around its old snap, so
- * a card mounted with focus (a folded run handing focus to its replacement)
- * can sit outside the viewport. Bring that card's snap into view. Focus on a
- * slide that was already there, focus elsewhere, or a card in full view leaves
- * the row where it is.
- */
-function keepNewFocusedSlideInView(
-  api: EmblaCarouselType,
-  previousSlides: ReadonlySet<HTMLElement>,
-) {
-  const focused = document.activeElement;
-  if (!focused) return;
-  const slides = api.slideNodes();
-  const slide = slides.findIndex((node) => node.contains(focused));
-  const node = slides[slide];
-  if (!node || previousSlides.has(node)) return;
-  const view = api.rootNode().getBoundingClientRect();
-  const box = node.getBoundingClientRect();
-  if (box.left >= view.left && box.right <= view.right) return;
-  const snap = api.internalEngine().slideRegistry.findIndex((group) => group.includes(slide));
+/** Scrolls the slide holding `target` into view, unless it is or is about to be. */
+function revealSlide(api: EmblaCarouselType, target: Node) {
+  const root = api.rootNode();
+  // The browser scrolls the clipped viewport to show focus, which Embla does
+  // not know about. Undo that and move the slides instead.
+  root.scrollLeft = 0;
+  const index = api.slideNodes().findIndex((slide) => slide.contains(target));
+  const slide = api.slideNodes()[index];
+  if (!slide) return;
+  const { axis, location, target: destination, slideRegistry } = api.internalEngine();
+  // Measured where the slides will rest, as a scroll may still be under way.
+  const shift = axis.direction(destination.get() - location.get());
+  const box = slide.getBoundingClientRect();
+  const view = root.getBoundingClientRect();
+  if (box.left + shift >= view.left - 1 && box.right + shift <= view.right + 1) return;
+  const snap = slideRegistry.findIndex((group) => group.includes(index));
   if (snap >= 0) api.scrollTo(snap, prefersReducedMotion());
 }
 
@@ -95,19 +91,22 @@ export function useCarouselEmbla({ options }: UseCarouselEmblaOptions = {}) {
     updateScrollState(emblaApi);
     emblaApi.on("select", updateScrollState);
     emblaApi.on("reInit", updateScrollState);
-    let knownSlides = new Set(emblaApi.slideNodes());
-    const onSlidesChanged = (api: EmblaCarouselType) => {
-      keepNewFocusedSlideInView(api, knownSlides);
-      knownSlides = new Set(api.slideNodes());
-    };
-    emblaApi.on("slidesChanged", onSlidesChanged);
 
     return () => {
       emblaApi.off("select", updateScrollState);
       emblaApi.off("reInit", updateScrollState);
-      emblaApi.off("slidesChanged", onSlidesChanged);
     };
   }, [emblaApi, updateScrollState]);
+
+  useEffect(() => {
+    if (!emblaApi) return;
+    const root = emblaApi.rootNode();
+    const onNavFocus = (event: Event) => {
+      if (event.target instanceof Node) revealSlide(emblaApi, event.target);
+    };
+    root.addEventListener(NAV_FOCUS_EVENT, onNavFocus);
+    return () => root.removeEventListener(NAV_FOCUS_EVENT, onNavFocus);
+  }, [emblaApi]);
 
   // Under reduced motion a page turn jumps instead of sliding a row of slides.
   const scrollPrev = useCallback(() => {

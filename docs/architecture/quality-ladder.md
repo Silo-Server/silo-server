@@ -36,8 +36,10 @@ ladder and Jellyfin's `ResolutionNormalizer`.
   answers `quality_unavailable` when no decoder takes even the smallest class.
   Streaming keeps H.264 as its universal output: an H.264 encode, scaled or a
   same-size conversion, steps down until an attested H.264 decoder takes its
-  frame, stops at the smallest class if none does, and keeps its bitrate within
-  that decoder's limit. As for downloads, a decoder takes a class only when its
+  frame. If the smallest class is still too large, the frame shrinks further
+  within it. A decoder's highest H.264 level also bounds the frame, its
+  macroblock rate and the bitrate. An unknown or implausible source frame rate
+  never tightens a limit. As for downloads, a decoder takes a class only when its
   bitrate limit earns that class, and hardware decoders are preferred only when
   one takes the source's frame rate. A reported rate holds at the decoder's
   largest size, so a smaller class may exceed it within the same pixel rate:

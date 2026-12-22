@@ -1,7 +1,7 @@
 {
   "items": [
     {
-      "content_id": "season-tvdb-371980-2",
+      "content_id": "series:signal-harbor-S02",
       "season_number": 2,
       "title": "Season 2",
       "poster_url": "https://images.example/season.webp",
@@ -13,7 +13,7 @@
       "upcoming_episode_count": 0
     },
     {
-      "content_id": "season-tvdb-371980-3",
+      "content_id": "series:signal-harbor-S03",
       "season_number": 3,
       "title": "Season 3",
       "state": "upcoming",

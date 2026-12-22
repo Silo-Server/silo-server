@@ -60,14 +60,14 @@ func TestUnavailableEpisodesFollowTheAdministratorSwitch(t *testing.T) {
 				t.Fatalf("unavailable_seasons = %s, want absent", seasonsFlag)
 			}
 
-			rec = do(t, h, http.MethodGet, Prefix+"/catalog/items/series:severance-S01/unavailable-episodes", "", viewer)
+			rec = do(t, h, http.MethodGet, Prefix+"/catalog/items/series:signal-harbor-S01/unavailable-episodes", "", viewer)
 			var episodes EpisodeCollection
 			decodeBody(t, rec.Body, &episodes)
 			if rec.Code != http.StatusOK || len(episodes.Items) != tc.episodes {
 				t.Fatalf("unavailable episodes = %d %d items, want %d", rec.Code, len(episodes.Items), tc.episodes)
 			}
 
-			rec = do(t, h, http.MethodGet, Prefix+"/catalog/items/series:severance/unavailable-seasons", "", viewer)
+			rec = do(t, h, http.MethodGet, Prefix+"/catalog/items/series:signal-harbor/unavailable-seasons", "", viewer)
 			var seasons UnavailableSeasonCollection
 			decodeBody(t, rec.Body, &seasons)
 			if rec.Code != http.StatusOK || len(seasons.Items) != tc.seasons {
@@ -77,7 +77,7 @@ func TestUnavailableEpisodesFollowTheAdministratorSwitch(t *testing.T) {
 			// one gets the empty list; a non-calendar date still fails the
 			// framework's format check.
 			for today, code := range tc.todayCodes {
-				rec = do(t, h, http.MethodGet, Prefix+"/catalog/items/series:severance/unavailable-seasons?today="+today, "", viewer)
+				rec = do(t, h, http.MethodGet, Prefix+"/catalog/items/series:signal-harbor/unavailable-seasons?today="+today, "", viewer)
 				var answered UnavailableSeasonCollection
 				decodeBody(t, rec.Body, &answered)
 				if rec.Code != code || len(answered.Items) != 0 {
@@ -85,7 +85,7 @@ func TestUnavailableEpisodesFollowTheAdministratorSwitch(t *testing.T) {
 				}
 			}
 
-			rec = do(t, h, http.MethodGet, Prefix+"/catalog/items/series:severance-S01/request-state", "", viewer)
+			rec = do(t, h, http.MethodGet, Prefix+"/catalog/items/series:signal-harbor-S01/request-state", "", viewer)
 			var state CatalogItemRequestState
 			decodeBody(t, rec.Body, &state)
 			if rec.Code != http.StatusOK || state.State != tc.seasonOne || (state.Request != nil) != tc.hasRequest || state.SeasonNumber != 1 {
