@@ -404,6 +404,7 @@ func TestHomeLibraryChoiceEpisodesDB(t *testing.T) {
 // A hero the apps don't get has no say in their Next Up row.
 func TestNextUpFollowsTheClientsRowsDB(t *testing.T) {
 	f := newHomeLibraryFixture(t)
+	f.exec(t, `UPDATE media_folders SET type='mixed' WHERE id=$1`, f.a)
 	f.set(t, settingskeys.UiNextUpMode, `"separate"`)
 	repo := sections.NewRepository(f.pool)
 	for i, row := range []sections.PageSection{{Title: "Hero", Featured: true, WebOnly: true, ItemLimit: 50}, {Title: "Row", ItemLimit: 10}} {
@@ -415,16 +416,28 @@ func TestNextUpFollowsTheClientsRowsDB(t *testing.T) {
 		}
 		t.Cleanup(func() { _ = repo.Delete(context.Background(), created.ID) })
 	}
-	for web, want := range map[bool]int{true: 50, false: 10} {
-		ctx, viewer := f.context(t)
-		viewer.Web = web
-		home, err := f.handler.HomeLayoutWithItems(ctx, viewer, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		i := slices.IndexFunc(home.Layout.Sections, func(s resolvedSectionLayoutResponse) bool { return s.ID == "system-next-up" })
-		if i < 0 || home.Layout.Sections[i].ItemLimit != want {
-			t.Errorf("web %v: Next Up at %d in %+v, want its limit %d", web, i, home.Layout.Sections, want)
+	check := func(t *testing.T) {
+		for web, want := range map[bool]int{true: 50, false: 10} {
+			ctx, viewer := f.context(t)
+			viewer.Web = web
+			home, err := f.handler.HomeLayoutWithItems(ctx, viewer, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			rows := home.Layout.Sections
+			i := slices.IndexFunc(rows, func(s resolvedSectionLayoutResponse) bool { return s.ID == nextUpSectionID })
+			if i < 0 || rows[i].ItemLimit != want {
+				t.Errorf("web %v: Next Up at %d in %+v, want its limit %d", web, i, rows, want)
+			}
+			if hero := slices.ContainsFunc(rows, func(s resolvedSectionLayoutResponse) bool { return s.Title == "Hero" }); hero != web {
+				t.Errorf("web %v: has the web-only hero: %v", web, hero)
+			}
 		}
 	}
+	t.Run("the page's hero", check)
+
+	// The profile's own hero has no library left, so the web-only row is the hero again.
+	f.leaveOutOfHome(t, f.b)
+	f.saveRows(t, "home", "", userstore.SectionOverride{ID: "own-hero", IsUserAdded: true, UserSectionType: "recently_added", UserTitle: "Own", Featured: new(true), UserConfig: choiceConfig("only", f.b)})
+	t.Run("the hero once the profile's own is gone", check)
 }
