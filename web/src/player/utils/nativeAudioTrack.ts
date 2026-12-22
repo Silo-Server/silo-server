@@ -9,9 +9,12 @@ interface NativeAudioTracks extends EventTarget {
  * lists an MP4's tracks only some time after `loadedmetadata`. Browsers without
  * `audioTracks` are left alone. Returns a function that stops the selection.
  */
-export function keepNativeAudioTrack(media: HTMLMediaElement, ordinal: number): () => void {
+export function keepNativeAudioTrack(
+  media: HTMLMediaElement,
+  ordinal: number | null | undefined,
+): () => void {
   const tracks = (media as HTMLMediaElement & { audioTracks?: NativeAudioTracks }).audioTracks;
-  if (typeof tracks?.addEventListener !== "function") return () => {};
+  if (ordinal == null || typeof tracks?.addEventListener !== "function") return () => {};
   const select = () => {
     // A list still filling up may not hold the planned track yet.
     if (ordinal >= tracks.length) return;

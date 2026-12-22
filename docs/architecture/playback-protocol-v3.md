@@ -870,11 +870,13 @@ Because `original_http` carries the complete source file, a client may put
 `client_selected_audio_track_v1` in that delivery's `validated_claims`. The
 claim says it maps `selected_tracks.audio.index` onto its probed source
 inventory, so selecting a non-default audio track does not by itself require
-the server to remux the file. Without the claim, the server sends the original
-only when the selected track is the container default. For platform `web` it must
-also be the first audio track: Chromium ignores the default flag in Matroska and
-WebM, and Firefox in every container, and both play the first track. A claiming client that cannot honor the identity reports a typed
-playback failure so the bounded replan ladder can choose a packaged route.
+the server to remux the file. Without the claim, the server sends the
+original only when the selected track is the container default. For platform
+`web` it must also be the first audio track: Chromium ignores the default
+flag in Matroska and WebM, and Firefox in every container, and both play the
+first track. A claiming client that cannot honor the identity reports a
+typed playback failure so the bounded replan ladder can choose a packaged
+route.
 
 A `server_remux_progressive` stream is forward-only: it has no byte ranges, and
 a request for it always starts at the plan's position. The server closes it
@@ -924,8 +926,8 @@ same feature name. When only the native player accepts High 10, the web
 client adds `native_only_h264_high10_v1` to the original's validated claims.
 It adds `native_only_hevc_v1` when the media element decodes HEVC and
 WebCodecs does not, as in Firefox. Such an original must use a native
-container, native audio and the default audio track. Otherwise the planner
-starts with a remux that copies the video. Servers that do not know the
+container, native audio and a default audio track that is also the first.
+Otherwise the planner starts with a remux that copies the video. Servers that do not know the
 HEVC claim offer the original first, and the player rejects it. With older servers the web player retains a native High 10
 claim. Otherwise it limits all paths to 8 bits when any active H.264
 delivery requires it. Older servers cannot express both limits at once.

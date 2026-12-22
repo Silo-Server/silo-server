@@ -1530,23 +1530,14 @@ func selectedTracksForPlanV3(file *models.MediaFile, audioIndex int, subtitle Su
 	return selected
 }
 
-// audioSelectionUsesContainerDefaultV3 reports whether the selected audio track
-// is the one the container marks as its default.
-func audioSelectionUsesContainerDefaultV3(file *models.MediaFile, audioIndex int) bool {
-	if file == nil || len(file.AudioTracks) == 0 {
-		return true
-	}
-	return playedAudioIndexV3(file, audioIndex) == playedAudioIndexV3(file, -1)
-}
-
 // untouchedOriginalPlaysAudioV3 reports whether the client's default player,
 // given the source file as it is, plays the selected audio track. Browsers
 // disagree about the default flag: Chromium ignores it in Matroska and WebM,
 // and Firefox everywhere, and both then play the first track. On web the track
 // must therefore be the container default and the first one.
 func untouchedOriginalPlaysAudioV3(file *models.MediaFile, audioIndex int, request StartRequestV3) bool {
-	return audioSelectionUsesContainerDefaultV3(file, audioIndex) &&
-		(!webPlaybackV3(request) || playedAudioIndexV3(file, audioIndex) <= 0)
+	played := playedAudioIndexV3(file, audioIndex)
+	return played == playedAudioIndexV3(file, -1) && (!webPlaybackV3(request) || played <= 0)
 }
 
 // originalPlaysAudioV3 adds the clients that select the planned track in the

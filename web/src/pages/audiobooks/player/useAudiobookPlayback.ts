@@ -331,9 +331,8 @@ export function useAudiobookPlayback({
   useEffect(() => {
     const audio = audioRef.current;
     const plan = planRef.current;
-    const ordinal = plan?.selected_tracks.audio?.index;
-    if (!audio || plan?.delivery !== "original_http" || ordinal == null) return;
-    return keepNativeAudioTrack(audio, ordinal);
+    if (!audio || plan?.delivery !== "original_http") return;
+    return keepNativeAudioTrack(audio, plan.selected_tracks.audio?.index);
   }, [sessionState.streamUrl]);
 
   const adoptPlan = useCallback(

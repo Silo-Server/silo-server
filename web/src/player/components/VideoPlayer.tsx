@@ -3682,10 +3682,10 @@ export function VideoPlayer({
         // the spec has that algorithm reject it.
         video.src = effectiveStreamUrl;
         if (playsOriginalFile) {
-          const audioOrdinal = routeInput.plan.selected_tracks.audio?.index;
-          if (audioOrdinal != null) {
-            releaseNativeAudioTrack = keepNativeAudioTrack(video, audioOrdinal);
-          }
+          releaseNativeAudioTrack = keepNativeAudioTrack(
+            video,
+            routeInput.plan.selected_tracks.audio?.index,
+          );
           // The original file's clock can start at the container's start time
           // instead of zero. Load without a start position so currentTime at
           // loadedmetadata reports where the clock starts, fold that into the

@@ -150,9 +150,9 @@ function unsupported(message: string): OriginalPlaybackRoute {
  * which case the typed failure lets the server replan onto a packaged route.
  *
  * The media element wins whenever it can, because it decodes in hardware with
- * the browser's own A/V sync. It cannot pick an audio track, present an HDR
- * source on a page it does not control, or decode the formats the engine
- * exists for.
+ * the browser's own A/V sync. It cannot pick an audio track in every browser,
+ * present an HDR source on a page it does not control, or decode the formats
+ * the engine exists for.
  */
 export function resolveOriginalPlaybackRoute(input: {
   plan: PlanV3;
