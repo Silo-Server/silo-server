@@ -69,6 +69,7 @@ function pendingRow(title: string, extra: Partial<PendingRow> = {}): PendingRow 
 
 /** A small server: it locks a row on any stored difference but the position. */
 let supported: boolean;
+let serverVersionShown: boolean;
 let rows: Array<{ id: string; title: string; featured?: boolean }>;
 let saved: SectionOverride[];
 let updates: ProfileSectionUpdates;
@@ -96,7 +97,9 @@ function settings(): SettingsSectionEntry[] {
         config: {},
         ...(locked && {
           locked,
-          server_version: { title: row.title, item_limit: 40, featured: false, config: {} },
+          server_version: serverVersionShown
+            ? { title: row.title, item_limit: 40, featured: false, config: {} }
+            : undefined,
         }),
       };
     })
@@ -127,6 +130,7 @@ beforeEach(() => {
   setAccessToken("token");
   setProfileId("parent");
   supported = true;
+  serverVersionShown = true;
   rows = [
     { id: "a", title: "Alpha", featured: true },
     { id: "b", title: "Beta" },
@@ -468,6 +472,18 @@ it("reads what waits again only after a save that failed", async () => {
   fail.set("PUT /api/v2/profile/sections", new Error("offline"));
   await user.click(rowSwitch("Alpha"));
   await waitFor(() => expect(puts(UPDATES_GET)).toHaveLength(2));
+});
+
+// The server leaves its version out when the profile can't open what it shows.
+it("warns that a row may go away instead of promising it stays", async () => {
+  saved = [{ id: "ob", section_id: "b", position: 1, title: "Mine" }];
+  serverVersionShown = false;
+  const { user } = await open();
+  await user.click(screen.getByRole("button", { name: "More for Mine" }));
+  await user.click(await screen.findByRole("menuitem", { name: /Unlock and use/ }));
+  const dialog = await screen.findByRole("dialog", { name: "Unlock “Mine”?" });
+  expect(dialog).toHaveTextContent(/the row may disappear from the page/);
+  expect(dialog).not.toHaveTextContent(/stays where you put it/);
 });
 
 it("says nothing about locks when the save fails", async () => {
