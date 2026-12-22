@@ -1358,10 +1358,13 @@ func (r *PostgresRepository) UpsertHistoryExports(ctx context.Context, exports [
 // a connection and history ID; see historyExportUpsertBatchLen.
 //
 // A sync offers every completed play each time, and nearly all are already
-// stored as they are. The join drops those before the insert: ON CONFLICT locks
-// every row it meets, which writes to it even when its WHERE skips the update.
-// The conflict branch applies the status rule again, to the row as it is then,
-// because another writer may have settled the export since the join read it.
+// settled. The join drops the ones that would not change before the insert:
+// ON CONFLICT locks every row it meets, which writes to it even when its WHERE
+// skips the update. An export that can still be sent goes through even when
+// unchanged, so this waits for a status write in progress and the pending list
+// read next has its result. The conflict branch applies the status rule again,
+// to the row as it is then, because another writer may have settled the export
+// since the join read it.
 func (r *PostgresRepository) upsertHistoryExportBatch(ctx context.Context, exports []HistoryExport) error {
 	n := len(exports)
 	connectionIDs := make([]string, n)
@@ -1406,6 +1409,7 @@ func (r *PostgresRepository) upsertHistoryExportBatch(ctx context.Context, expor
 		WHERE stored.id IS NULL
 			OR stored.provider_item_key <> incoming.provider_item_key
 			OR stored.status <> `+nextHistoryExportStatusSQL("stored", "incoming")+`
+			OR (stored.status IN ('pending', 'failed') AND stored.attempt_count < 5)
 		ORDER BY incoming.connection_id, incoming.history_id
 		ON CONFLICT (connection_id, history_id) DO UPDATE SET
 			provider_item_key = EXCLUDED.provider_item_key,

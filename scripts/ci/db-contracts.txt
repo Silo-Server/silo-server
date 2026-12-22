@@ -1369,9 +1369,11 @@
 # writes that know fewer of them.
 ./internal/watchsync TestListItemTitleIDsAddUpDB
 
-# Syncing the same history again leaves unchanged exports untouched, resets only
-# the ones still open, and takes a play listed twice.
+# Syncing the same history again leaves finished exports untouched, resets only
+# the ones still open, and takes a play listed twice. It waits for a status
+# write in progress, so the pending list read next has its result.
 ./internal/watchsync TestUpsertHistoryExportsDB
+./internal/watchsync TestUpsertHistoryExportsWaitsForSettlingWriterDB
 
 # A sync flow saves only its own bookkeeping: tokens refreshed meanwhile stay,
 # its cursors merge with the stored ones, only a deferral that has ended is
