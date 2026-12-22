@@ -1517,17 +1517,23 @@ over the relay would pull the whole source through the core. The node answers
 the start `409`, so it runs on a node that reads the file locally or on the API
 server. Bitmap burn-in is unaffected.
 
-A start gives staging 15 seconds. The read of the whole track is shared by the
-starts staging it and runs for up to 2 minutes, past the start that began it,
-because on storage where each read waits on the network a long styled track
-takes longer than one start's budget. Waiting for a free read slot keeps the
-15 seconds the start began with, less what its index and fonts took, so a busy
-process isn't left with reads no start waits for; a read that gets a slot has
-the full 2 minutes. The packets of a finished read stay in the process for up
-to 10 minutes, within 128 MiB, keyed by the file's path, size and modification
-time and the track number, so the next start of that track, such as the viewer
-picking it again, stages from memory. When newer reads need the room, the
-oldest entries go first, and a start of an evicted track reads it again.
+A start gives staging 15 seconds. The starts staging a track share one read of
+it, which goes on when they give up, for up to 2 minutes. When the source's
+small reads take longer than 500 ms on average, as on a network mount that
+answers them one at a time, that read stops and FFmpeg copies the track out in
+one sequential read of the file instead, also for up to 2 minutes. At most two
+reads in the process run past 15 seconds or copy a track; one more read ends at
+15 seconds, and one more slow source falls back as above.
+
+A finished read's packets are kept in the process, within 128 MiB, for starts
+of the same track in the next 10 minutes, such as the viewer picking it again.
+An expired entry's memory is freed when its track is looked up or another track
+is kept, not by a timer.
+
+A relayed input is never copied, because that would pull the whole source
+through the core. Its read ends when the last job holding the source closes it,
+so a start refused with `409` keeps nothing unless another job on the node
+still holds that source.
 
 ### Redaction
 
