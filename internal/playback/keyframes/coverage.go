@@ -33,6 +33,12 @@ const (
 	// cue only some clusters, so a few samples catch them while reading only
 	// block headers.
 	coverageSamples = 4
+	// A small clip can finish before its first segment is served. Check
+	// all its cue times, with a separate limit on the extra headers.
+	compactCueBytes         = 4 << 20
+	maxShortPlanCues        = 64
+	maxShortPlanSpanSeconds = 60
+	maxCompactElements      = 256
 	// maxClusterChildren bounds the elements read from one cluster.
 	maxClusterChildren = 20_000
 	// maxClusterNonBlockChildren bounds non-block children (Timestamp, CRC-32,
@@ -378,49 +384,63 @@ func (v videoEnd) seconds(timescale int64, frame float64) float64 {
 	return float64(v.last)*scale + frame
 }
 
-// tailVideoEnd reads the clusters from the last cue's to the end of the
-// segment and returns where the video's last frame ends. FFmpeg's last
-// segment ends there, not at the container's duration. The clusters it reads
-// must have every video keyframe cued, and the last cue must be one of them:
-// a cue on a frame that isn't a keyframe would plan a boundary FFmpeg can't
-// cut at. A muxer that cues every keyframe leaves a few seconds after the
-// last cue, so more than maxTailElements elements means the Cues leave out
-// the end of the file.
-func tailVideoEnd(ctx context.Context, r io.ReaderAt, segStart, segEnd int64, video uint64, ticks []uint64, clusters []int64) (videoEnd, error) {
-	var end videoEnd
-	if len(clusters) == 0 || clusters[len(clusters)-1] < 0 || clusters[len(clusters)-1] >= segEnd-segStart {
-		return end, ErrIncompleteIndex
-	}
-	lastCue := ticks[len(ticks)-1]
-	cued := false
-	start := segStart + clusters[len(clusters)-1]
-	// Count the elements first, one header read each, so Cues that stop
-	// early cost a few reads rather than every block of the clusters after
-	// them. An unknown-size element can't be skipped; the walk below counts
-	// what follows it.
-	for n, at := 0, start; at < segEnd; n++ {
+// checkTailLength rejects an unusually long tail before reading its block
+// headers. An element without a known size ends this check, so tailVideoEnd
+// also enforces the limit while reading clusters.
+func checkTailLength(ctx context.Context, r io.ReaderAt, at, segEnd int64) error {
+	for n := 0; at < segEnd; n++ {
 		if n == maxTailElements {
-			return end, ErrIncompleteIndex
+			return ErrIncompleteIndex
 		}
 		if err := ctx.Err(); err != nil {
-			return end, err
+			return err
 		}
 		_, size, headerLen, err := matroska.ReadElementHeader(r, at)
 		if err != nil {
 			if isShortRead(err) {
 				break
 			}
-			return end, fmt.Errorf("keyframes: read the end of the file at %d: %w", at, err)
+			return fmt.Errorf("keyframes: read the end of the file at %d: %w", at, err)
 		}
 		if size == unknownSize || size > segEnd-(at+headerLen) {
 			break
 		}
 		at += headerLen + size
 	}
-	at := start
+	return nil
+}
+
+// tailVideoEnd finds the end of the last video frame, where FFmpeg ends
+// the last segment. Check every keyframe from the last cued cluster on.
+// A short plan also checks earlier clusters, since a gap between samples
+// can hide a keyframe or a cue that FFmpeg cannot cut at.
+func (m *matroskaIndex) tailVideoEnd(ctx context.Context, r io.ReaderAt, checkAll bool) (videoEnd, error) {
+	var end videoEnd
+	if len(m.clusters) == 0 {
+		return end, ErrIncompleteIndex
+	}
+	last := m.clusters[len(m.clusters)-1]
+	if last < 0 || last >= m.segEnd-m.segStart {
+		return end, ErrIncompleteIndex
+	}
+	tail := m.segStart + last
+	if err := checkTailLength(ctx, r, tail, m.segEnd); err != nil {
+		return end, err
+	}
+	lastCue := m.ticks[len(m.ticks)-1]
+	cued := false
+	at, limit := tail, maxTailElements
+	var matched []bool
+	if checkAll {
+		at, limit = m.segStart, maxCompactElements
+		matched = make([]bool, len(m.ticks))
+	}
 	remaining := maxTailClusterChildren
-	for n := 0; at < segEnd; n++ {
-		if n == maxTailElements {
+	for n := 0; at < m.segEnd; n++ {
+		if at == tail {
+			limit = n + maxTailElements
+		}
+		if n == limit {
 			return end, ErrIncompleteIndex
 		}
 		if err := ctx.Err(); err != nil {
@@ -439,7 +459,7 @@ func tailVideoEnd(ctx context.Context, r io.ReaderAt, segStart, segEnd int64, vi
 				// can't be read.
 				return end, ErrIncompleteIndex
 			}
-			if size > segEnd-(at+headerLen) {
+			if size > m.segEnd-(at+headerLen) {
 				break
 			}
 			at += headerLen + size
@@ -448,14 +468,18 @@ func tailVideoEnd(ctx context.Context, r io.ReaderAt, segStart, segEnd int64, vi
 		if remaining <= 0 {
 			return end, ErrIncompleteIndex
 		}
-		keys, next, used, err := clusterKeyframes(ctx, r, at, segEnd, video, &end, min(maxClusterChildren, remaining))
+		keys, next, used, err := clusterKeyframes(ctx, r, at, m.segEnd, m.video, &end, min(maxClusterChildren, remaining))
 		if err != nil {
 			return end, fmt.Errorf("keyframes: check cluster at %d: %w", at, err)
 		}
 		remaining -= used
 		for _, k := range keys {
-			if _, ok := slices.BinarySearch(ticks, k); !ok {
+			pos, ok := slices.BinarySearch(m.ticks, k)
+			if !ok {
 				return end, ErrIncompleteIndex
+			}
+			if matched != nil {
+				matched[pos] = true
 			}
 			cued = cued || k == lastCue
 		}
@@ -464,7 +488,7 @@ func tailVideoEnd(ctx context.Context, r io.ReaderAt, segStart, segEnd int64, vi
 		}
 		at = next
 	}
-	if !cued {
+	if !cued || slices.Contains(matched, false) {
 		return end, ErrIncompleteIndex
 	}
 	return end, nil

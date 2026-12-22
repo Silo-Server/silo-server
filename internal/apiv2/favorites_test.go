@@ -148,6 +148,28 @@ func (f *fakePersonalLists) RemoveFavorite(_ context.Context, viewer handlers.Pe
 	return nil
 }
 
+func (f *fakePersonalLists) PatchFavorites(ctx context.Context, viewer handlers.PersonalListViewer, addIDs, removeIDs []string) error {
+	if f.err != nil {
+		return f.err
+	}
+	for _, id := range addIDs {
+		if f.missing[id] {
+			return &handlers.APIError{Status: http.StatusNotFound, Code: "not_found", Message: "Item not found"}
+		}
+	}
+	for _, id := range addIDs {
+		if err := f.AddFavorite(ctx, viewer, id); err != nil {
+			return err
+		}
+	}
+	for _, id := range removeIDs {
+		if err := f.RemoveFavorite(ctx, viewer, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (f *fakePersonalLists) ListWatchlistPage(_ context.Context, viewer handlers.PersonalListViewer, after *userstore.ListKey, limit int) ([]userstore.WatchlistEntry, []handlers.CollectionItemView, error) {
 	f.viewers = append(f.viewers, viewer)
 	f.limits = append(f.limits, limit)
@@ -211,6 +233,28 @@ func (f *fakePersonalLists) RemoveFromWatchlist(_ context.Context, viewer handle
 		}
 	}
 	f.watchlist = kept
+	return nil
+}
+
+func (f *fakePersonalLists) PatchWatchlist(ctx context.Context, viewer handlers.PersonalListViewer, addIDs, removeIDs []string) error {
+	if f.err != nil {
+		return f.err
+	}
+	for _, id := range addIDs {
+		if f.missing[id] {
+			return &handlers.APIError{Status: http.StatusNotFound, Code: "not_found", Message: "Item not found"}
+		}
+	}
+	for _, id := range addIDs {
+		if err := f.AddToWatchlist(ctx, viewer, id); err != nil {
+			return err
+		}
+	}
+	for _, id := range removeIDs {
+		if err := f.RemoveFromWatchlist(ctx, viewer, id); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

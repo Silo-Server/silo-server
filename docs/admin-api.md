@@ -4375,12 +4375,13 @@ identifies the acting administrator. Actor filters use
 | `user.password_changed` | `changePassword` | `password` (field name only) |
 | `user.password_added` | `addAccountPassword` | `password` (field name only) |
 | `user.login_session_revoked` | `deleteSession`, `deleteAdminUserLoginSession` | `login_session_id` (before) |
-| `user.device_key_approved`, `user.device_key_denied` | `approvePendingAppKey`, `denyPendingAppKey`, `denyAdminUserPendingKey` | `device_key_id` (after) |
+| `user.passkey_approval_changed` | `putPasskeyApproval` | `approval_enabled` (after). No credential tag or key material. |
+| `user.device_key_approved`, `user.device_key_denied` | `approvePendingAppKey`, `signInWithAppKey` with a passkey approval, `denyPendingAppKey`, `denyAdminUserPendingKey` | `device_key_id` (after), plus `approval_method` of `passkey` when a passkey approved the device |
 | `user.device_key_revoked` | `revokeAdminUserDeviceKey` | `device_key_id` (before); recorded only when the key was not already revoked |
 | `user.person_key_revoked` | `revokeAdminUserPersonKey` | `person_key_kid` (before); `denied_device_keys` count (after) when it denied waiting devices |
 | `user.app_keys_enrolled` | `enrollAppKeys` | `device_key_id` (after); `person_key_kid` (after) when the call enrolled the person key; `session_opened_via` (after), the enrolling session's `opened_via` (`password`, `provider` or `app_key`) |
 | `user.person_key_replaced` | `replacePersonKey` | `person_key_kid` (before: the replaced key; after: the new key). A row with no before side is the account's first person key, by the convention that an absent side is a creation; `session_opened_via` (after) as for enrolling; `denied_device_keys` count (after) when it denied waiting devices |
-| `user.device_key_introduced` | `introduceAppKey` | `device_key_id` and `device_key_status` (`active` or `pending`) (after) |
+| `user.device_key_introduced` | `introduceAppKey` | `device_key_id` and `device_key_status` (`active` or `pending`) (after), plus `approval_method` of `passkey` when a passkey approved the device |
 | `user.app_code_issued` | `createAppCode` | `app_code_kind` (`session`) and `expires_at` (after); never the code or its hash |
 | `user.app_code_redeemed` | `redeemAppCode`; target is the account the keys joined, created by the redeem for a join code | `app_code_kind` (`join` or `session`), `device_key_id`, and `person_key_kid` when the redeem enrolled it (after); never the code |
 | `user.app_grant_redeemed` | `redeemAppKeyGrant` | `device_key_id` (after) |
@@ -4391,7 +4392,7 @@ identifies the acting administrator. Actor filters use
 | `profile.override_cleared` | `clearAdminUserProfileOverride` | `override`: the cleared field (before). A clear that writes back `name`, `is_child`, `max_content_rating`, `max_advisory_age`, `require_advisory_age`, `requests_blocked` or the PIN (its removal) also records `profile.updated` with that change; a clear of the picture or of a setting records no `profile.updated` row, since neither is among the profile's audited fields and a row with no change is not written |
 | `profile.hidden_cleared` | `clearAdminUserHiddenProfile` | `sync_id` (before). The removed profile has no ID on this server, so `target_id` is its `sync_id` |
 | `profile.edit_dismissed` | `dismissAdminUserSettledProfileEdit` | `settled_edit`: the field whose settled record was dismissed (before) |
-| `profile.updated` | `allowTitle`, `disallowTitle`, `allowCollection`, `disallowCollection`, `allowServerCollection`, `disallowServerCollection`, `allowCollectionTitles`; target is the profile the allowance is for | `allowed_title`, `allowed_collection`, or `allowed_server_collection` (the item or collection ID, after when allowed, before when removed); `allowed_titles_added` count for a copy |
+| `profile.updated` | `allowTitle`, `disallowTitle`, `patchAllowedTitles`, `allowCollection`, `disallowCollection`, `allowServerCollection`, `disallowServerCollection`, `allowCollectionTitles`; target is the profile the allowance is for | `allowed_title`, `allowed_collection`, or `allowed_server_collection` (the item or collection ID, after when allowed, before when removed); `allowed_titles_added` count for a copy; `allowed_titles_added` / `allowed_titles_removed` counts for a batch patch |
 | `direct_connection.enrolled` | `enrollDirectConnectionDevice`; target is the device ID; recorded for the first enrollment of a node key for a device (a key replacement included), not for a renewal of the same key | `device_id`, `node_key` (after); never the signaling ticket |
 
 `changes` lists changed allowlisted fields. `before` and `after` are optional

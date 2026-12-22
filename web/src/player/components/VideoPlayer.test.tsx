@@ -1281,6 +1281,7 @@ describe("VideoPlayer source timeline", () => {
       const browserEngine = {
         containers: ["mkv"],
         videoCodecs: ["h264"],
+        hdrVideoCodecs: [],
         audioCodecs: ["aac"],
         hdr: false,
       };

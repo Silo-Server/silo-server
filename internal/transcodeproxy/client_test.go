@@ -65,7 +65,7 @@ func TestNodeClientKeepsStreamsOpenAndRefusesRedirects(t *testing.T) {
 // runs in milliseconds.
 func TestNodeClientWaitsOutNodeReconstruction(t *testing.T) {
 	const timeScale = 1000
-	reconstruction := time.Duration(playback.MaxAutoTranscodeStartupAttempts)*playback.ManifestStartupTimeout + 12*time.Second
+	reconstruction := time.Duration(playback.MaxAutoTranscodeStartupStages)*playback.ManifestStartupTimeout + 12*time.Second
 	answerAfter := reconstruction / timeScale
 
 	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -7122,7 +7122,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"1a53e61b4c2f6dac9f73962dd3d6a0cd1692be25ca0656446cbc0c6312cd6d0f\""
+        "ETag": "W/\"da3d48a4054ce6a2f653d3710c21135fb8c31b38986285063cea15267d1f36c7\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminCollectionCapabilityOutputBody",
@@ -7515,7 +7515,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"311f87627b21e5c8be48cc6f70f55fe0b36e75fc06cada2a98ad3435d3452134\""
+        "ETag": "W/\"bedd1c750eadda1d1233225ceafc40c9e8082f0eff0a0e8b60dc53d022d80cc6\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AppKeyCapability",
@@ -7963,7 +7963,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"d5cd942b91c7ad601bc46359b79c3df51d38af41b45f04216c006012b7172efb\""
+        "ETag": "W/\"0a48c610716fc0ef5634a34c8212b3550269fea9fc0196be64086a5dae81225b\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/CollectionCapabilities",
@@ -9203,7 +9203,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"996fd28cc2dbccbf14bdf4956a1a604fa0d47ccabb65c1d747db33b60edf0d41\""
+        "ETag": "W/\"8ff9b9aacf6e49061beded876e80a9b5d4214b5c4cf153b4f5a3926f60386194\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/NotInterestedCapability",
@@ -9397,7 +9397,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"98fb041ee1ec885522a26301c4c6120233fbe27744670884c8fe13bcc8520cdb\""
+        "ETag": "W/\"8c59d384077016b90beb34df15d17ea605e1e281831f24b58eb952657da3d8d9\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/PersonalListCapability",
@@ -9581,7 +9581,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"c4488bd6fb6b5c2a8059c048014e2ad89b2e5f3b9a1816ba9a074bad84eabf16\""
+        "ETag": "W/\"b48e9dd5432db23b240071f0f00d9c4aeee0d933c1ed7d097d290c25ef1851ab\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/ProgressCapabilities",
@@ -15376,6 +15376,27 @@
       "response_media_type": "application/problem+json",
       "schema": "#/components/schemas/Problem",
       "body_file": "progress_bootstrap_invalid_cursor.json"
+    },
+    {
+      "name": "put_passkey_approval_secondary_profile",
+      "operation_id": "putPasskeyApproval",
+      "scenario": "A secondary profile cannot authorize a passkey to approve new administrator devices.",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v2/auth/keys/passkey-approval",
+        "headers": {
+          "Authorization": "Bearer tok-household",
+          "X-Profile-Id": "p-kid"
+        },
+        "body": "{\"person_key_id\":\"PgujdSfBbNNyXngLWCsOgw\",\"tag\":\"8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA\",\"key\":\"FIwawKrmkR0OjLTSmkUnD12un0Ty7HcSwnMuQ-CUsj0\"}"
+      },
+      "expected_status": 403,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "put_passkey_approval_secondary_profile.json"
     },
     {
       "name": "put_profile_set_ok",

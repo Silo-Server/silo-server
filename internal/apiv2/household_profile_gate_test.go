@@ -267,6 +267,7 @@ var householdGateExemptOperations = map[string]string{
 	"searchAdminItemMatches":           exemptAdminCuration,
 	"translateAdminItemMetadata":       exemptAdminCuration,
 	"updateAdminItemMetadata":          exemptAdminCuration,
+	"patchAdminItemsCustomTags":        exemptAdminCuration,
 
 	"addAccountPassword":                   exemptAccount,
 	"approvePendingAppKey":                 exemptAccount,
@@ -297,6 +298,7 @@ var householdGateExemptOperations = map[string]string{
 	"listWebhookEvents":                    exemptAccount,
 	"loginEmbyConnect":                     exemptAccount,
 	"preapproveDeviceLogin":                exemptAccount,
+	"putPasskeyApproval":                   exemptAccount,
 	"replacePersonKey":                     exemptAccount,
 	"rotateWebhookConnection":              exemptAccount,
 	"unlinkNotificationDiscord":            exemptAccount,

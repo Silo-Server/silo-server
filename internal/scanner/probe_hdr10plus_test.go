@@ -189,3 +189,14 @@ func TestProbeFileReturnsContextErrorWhenCanceledDuringFrameProbe(t *testing.T) 
 		t.Fatalf("ProbeFile error = %v, want context.DeadlineExceeded so an unchecked frame is not stored", err)
 	}
 }
+
+func TestCanceledProbeDiscardsBufferedHDRFrame(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	streams := []ffprobeStream{{CodecName: "hevc", CodecType: "video", ColorTransfer: "smpte2084"}}
+	frames := []openingFrame{{MediaType: "video", Index: &streams[0].Index}}
+	err := applyPrimaryVideoFrameSideData(ctx, "", "", streams, frames)
+	if !errors.Is(err, context.Canceled) || streams[0].FrameSideDataRead {
+		t.Fatalf("err = %v, marked checked = %t", err, streams[0].FrameSideDataRead)
+	}
+}
