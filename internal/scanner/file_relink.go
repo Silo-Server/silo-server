@@ -682,11 +682,13 @@ func newMovedFileProbe() *movedFileProbe {
 // (the signature of a lost mount), says nothing about whether the file is
 // still there, and neither does a probe that fails or times out. Both checks
 // go through rootcheck's bounded, per-path coalesced probe, so a dead mount
-// anywhere on the path cannot hang a scan worker.
+// anywhere on the path cannot hang a scan worker. The root gets the scan's
+// library-root bounds: a share that lists its root slowly is reachable to the
+// scan, so it must be here too, or the move is lost to a new row.
 func (p *movedFileProbe) state(ctx context.Context, c movedFileCandidate) movedFileState {
 	healthy, probed := p.roots[c.libraryRoot]
 	if !probed {
-		root := rootcheck.ProbeWithTimeout(ctx, c.libraryRoot, rootcheck.DefaultProbeTimeout)
+		root := rootcheck.ProbeRoot(ctx, c.libraryRoot)
 		healthy = root.Reachable && !root.Empty
 		p.roots[c.libraryRoot] = healthy
 	}

@@ -153,6 +153,7 @@ func openSegmentWithRecovery(
 		// fabricated position; surface ErrSegmentNotFound so the client retries
 		// while the session keeps producing manifest.
 		if session.IsCopyVideo() {
+			session.noteUnplacedSegment(segNum)
 			return nil, ErrSegmentNotFound
 		}
 		return nil, err
@@ -173,20 +174,24 @@ func openSegmentWithRecovery(
 		return nil, pastEndOfStreamError(segNum)
 	}
 	if err == nil && opts.CopyLookaheadTimeout > 0 && session.IsCopyVideo() {
-		// Copy-mode seeks can resume as soon as the target segment exists, but
-		// that sometimes leaves the player one segment away from stalling while
-		// FFmpeg catches up. Briefly wait for a single lookahead fragment when
-		// available so the first resumed playback window is less brittle.
-		suffix := filepath.Ext(segmentName)
-		if opts.SegmentNumberName != "" && strings.HasPrefix(segmentName, opts.SegmentNumberName) {
-			suffix = strings.TrimPrefix(segmentName, opts.SegmentNumberName)
-		}
-		nextSegmentName := fmt.Sprintf("seg_%05d%s", segNum+1, suffix)
-		if nextSegment, nextErr := session.WaitForOpenSegmentContext(ctx, nextSegmentName, opts.CopyLookaheadTimeout); nextErr == nil {
-			_ = nextSegment.Close()
-		}
+		awaitCopyLookahead(ctx, session, segNum, segmentName, opts)
 	}
 	return lease, err
+}
+
+// awaitCopyLookahead briefly waits for the segment after segNum. Copy-mode seeks
+// can resume as soon as the target segment exists, but that sometimes leaves the
+// player one segment away from stalling while FFmpeg catches up. One lookahead
+// fragment makes the first resumed playback window less brittle.
+func awaitCopyLookahead(ctx context.Context, session *TranscodeSession, segNum int, segmentName string, opts SegmentRecoveryOptions) {
+	suffix := filepath.Ext(segmentName)
+	if opts.SegmentNumberName != "" && strings.HasPrefix(segmentName, opts.SegmentNumberName) {
+		suffix = strings.TrimPrefix(segmentName, opts.SegmentNumberName)
+	}
+	nextSegmentName := fmt.Sprintf("seg_%05d%s", segNum+1, suffix)
+	if nextSegment, nextErr := session.WaitForOpenSegmentContext(ctx, nextSegmentName, opts.CopyLookaheadTimeout); nextErr == nil {
+		_ = nextSegment.Close()
+	}
 }
 
 func segmentRecoveryBaseLogger(opts SegmentRecoveryOptions, segmentName string) *slog.Logger {
