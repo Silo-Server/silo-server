@@ -11,6 +11,27 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
+// serverWithoutTLS answers one TLS request the way PostgreSQL does with TLS off.
+func serverWithoutTLS(t *testing.T) string {
+	t.Helper()
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+	go func() {
+		conn, err := listener.Accept()
+		if err != nil {
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		if _, err := io.ReadFull(conn, make([]byte, 8)); err == nil {
+			_, _ = conn.Write([]byte("N"))
+		}
+	}()
+	return listener.Addr().String()
+}
+
 func TestTransient(t *testing.T) {
 	// A real dial against a listener that is gone, for the error pgx returns.
 	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
@@ -20,6 +41,7 @@ func TestTransient(t *testing.T) {
 	address := listener.Addr().String()
 	_ = listener.Close()
 	_, unreachable := pgconn.Connect(t.Context(), "postgres://user@"+address+"/db?sslmode=disable")
+	_, refusedTLS := pgconn.Connect(t.Context(), "postgres://user@"+serverWithoutTLS(t)+"/db?sslmode=require")
 	canceledCtx, cancel := context.WithCancel(t.Context())
 	cancel()
 	_, canceledDial := pgconn.Connect(canceledCtx, "postgres://user@"+address+"/db?sslmode=disable")
@@ -39,6 +61,7 @@ func TestTransient(t *testing.T) {
 
 		{"no error", nil, false},
 		{"caller canceled", canceledDial, false},
+		{"TLS required but not offered", refusedTLS, false},
 		{"constraint violation", &pgconn.PgError{Code: "23514"}, false},
 		{"protocol violation", &pgconn.PgError{Code: "08P01"}, false},
 		{"any other error", errors.New("invalid plan"), false},

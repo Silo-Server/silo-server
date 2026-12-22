@@ -79,11 +79,12 @@ func TestStartPlaybackV2PersistsBeforeTransportPublication(t *testing.T) {
 	}
 }
 
-// faultyAttemptStoreV3 fails one call to the attempt store and then works
-// again, as a database that restarts under a playback start does.
+// faultyAttemptStoreV3 fails the calls it is given an error for once and then
+// works again, as a database that restarts under a playback start does.
+// afterSaveErr fails the first lookup after the failed save.
 type faultyAttemptStoreV3 struct {
 	playback.PlanStoreV3
-	lookupErr, saveErr error
+	lookupErr, saveErr, afterSaveErr error
 }
 
 func (s *faultyAttemptStoreV3) GetAttemptByPlaybackAttemptID(ctx context.Context, id string) (*playback.AttemptRecordV3, error) {
@@ -96,7 +97,7 @@ func (s *faultyAttemptStoreV3) GetAttemptByPlaybackAttemptID(ctx context.Context
 
 func (s *faultyAttemptStoreV3) SaveAttempt(ctx context.Context, record playback.AttemptRecordV3) error {
 	if err := s.saveErr; err != nil {
-		s.saveErr = nil
+		s.saveErr, s.lookupErr = nil, s.afterSaveErr
 		return err
 	}
 	return s.PlanStoreV3.SaveAttempt(ctx, record)
@@ -117,6 +118,7 @@ func TestStartPlaybackV2AttemptStoreOutage(t *testing.T) {
 	}{
 		{name: "lookup", store: faultyAttemptStoreV3{lookupErr: shutdown}, status: http.StatusServiceUnavailable, code: "dependency_unavailable"},
 		{name: "plan save", store: faultyAttemptStoreV3{saveErr: shutdown}, status: http.StatusServiceUnavailable, code: "dependency_unavailable"},
+		{name: "duplicate lookup", store: faultyAttemptStoreV3{saveErr: playback.ErrPlaybackAttemptExistsV3, afterSaveErr: shutdown}, status: http.StatusServiceUnavailable, code: "dependency_unavailable"},
 		{name: "refusal save", store: faultyAttemptStoreV3{saveErr: shutdown}, unplayable: true, status: http.StatusServiceUnavailable, code: "dependency_unavailable"},
 		{name: "lookup bug", store: faultyAttemptStoreV3{lookupErr: &pgconn.PgError{Code: "42703"}}, status: http.StatusInternalServerError, code: "internal_error"},
 	} {

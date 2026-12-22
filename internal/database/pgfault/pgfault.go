@@ -20,20 +20,18 @@ import (
 //
 // A canceled caller is not an outage, and any other error PostgreSQL itself
 // reports, such as a constraint violation or a missing column, would only
-// happen again.
+// happen again. That is narrower than the log drain's retry rule, which retries
+// whole error classes because a repeated log row costs little.
 func Transient(err error) bool {
 	if err == nil || errors.Is(err, context.Canceled) {
 		return false
 	}
-	// PostgreSQL's own verdict comes first: a refused login is also a
-	// ConnectError, and waiting does not fix it.
 	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok {
 		return transientState(pgErr.Code)
 	}
-	if _, ok := errors.AsType[*pgconn.ConnectError](err); ok {
-		return true
-	}
-	// Covers context.DeadlineExceeded, which is a net.Error too.
+	// A pgconn.ConnectError alone proves nothing: it also wraps a certificate
+	// or configuration failure, which waiting does not fix. The network errors
+	// inside it match here, as does context.DeadlineExceeded.
 	if _, ok := errors.AsType[net.Error](err); ok {
 		return true
 	}

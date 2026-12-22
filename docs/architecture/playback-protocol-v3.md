@@ -190,8 +190,8 @@ Body: `StartRequestV3`
 | `409` | `idempotency_conflict` | This `playback_attempt_id` was already used for a *different* request, or a retried start adds `subrip_sidecar_v1` to an attempt negotiated without it |
 | `409` | `installation_changed` | `installation_id` is not this server's (§2) |
 | `422` | `validation_failed` | Failed validation (the `detail` is the validator's own text), a body that does not declare the finalized v3 shape (`protocol_version: 3` plus both capability evidence markers), missing `X-Profile-Id`, or `profile_id` disagreeing with the header |
-| `500` | `internal_error` | Session store failure that a retry would not fix |
-| `503` | `dependency_unavailable` | The connection reading the start needs could not be loaded, or the database was temporarily unavailable while the attempt was looked up or saved. With `Retry-After`, no failure was stored: send the same body again |
+| `500` | `internal_error` | An unexpected failure. A failed read of the file, the saved audio preference or the saved position also answers this, even when it is temporary |
+| `503` | `dependency_unavailable` | The connection reading the start needs could not be loaded, or the database was temporarily unavailable while the attempt was looked up or saved. `Retry-After` says when to send the same body again |
 
 A file the profile is not allowed to see is `404`, not `403` — parental and
 library restrictions do not confirm that a hidden item exists.
