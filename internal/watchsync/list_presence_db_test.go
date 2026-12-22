@@ -111,7 +111,14 @@ func testReaddDuringRemovalEventDB(t *testing.T, sqlite, uncommitted bool) {
 	}
 	h.wantExported(t, conn, kind, id)
 
-	conn.ExportFavoritesEnabled, conn.ImportFavoritesEnabled = false, false
+	// Only removals run, so neither an import nor an export repairs the row
+	// first. A sync reads its flags from the stored connection.
+	off := false
+	conn, err := h.repo.UpdateConnectionSettings(t.Context(), conn.Provider, h.userID, h.profileID, nil,
+		ConnectionUpdate{ImportFavoritesEnabled: &off, ExportFavoritesEnabled: &off}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	syncWithin(t, svc, conn)
 	if len(account.removed) != 0 {
 		t.Errorf("provider removals after a later sync = %v, want none", account.removed)
