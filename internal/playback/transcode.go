@@ -569,6 +569,10 @@ type SegmentProgress struct {
 	// Failed is a stopped FFmpeg that exited with an error, read with the
 	// rest so a restart cannot clear it between reads.
 	Failed bool
+	// copySegments is FFmpeg's playlist for a copy without a keyframe plan,
+	// the one ProducedHead was read from: a copied segment lasts as long as
+	// the source's keyframes make it. It is shared, so callers only read it.
+	copySegments []manifestSegmentEntry
 }
 
 // SegmentRecoveryDecision tells the segment handler whether to briefly wait
@@ -5066,6 +5070,9 @@ func (s *TranscodeSession) SegmentProgress(time.Time) SegmentProgress {
 	timeline, err := s.fileTimeline(manifest)
 	if err != nil {
 		return progress
+	}
+	if strings.EqualFold(opts.TargetCodecVideo, "copy") {
+		progress.copySegments = timeline.entries
 	}
 
 	// FFmpeg numbers segments in order, renames each finished segment into
