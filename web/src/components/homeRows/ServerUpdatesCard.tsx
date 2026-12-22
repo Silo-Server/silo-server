@@ -171,7 +171,7 @@ function TurnOnDialog({
               <h3 id={`${id}-${index}`} className="font-semibold break-words">
                 {page.scope === "home" ? t("web.home.rows.pages.home") : page.name}
               </h3>
-              <dl className="mt-1.5 grid grid-cols-[minmax(0,1fr)] gap-x-3 gap-y-1.5 sm:grid-cols-[5.5rem_minmax(0,1fr)]">
+              <dl className="mt-1.5 grid grid-cols-[minmax(0,1fr)] gap-x-3 gap-y-1.5 sm:grid-cols-[8rem_minmax(0,1fr)]">
                 {KINDS.map(({ kind, label }) =>
                   page[kind].length > 0 ? (
                     <div key={kind} className="contents">
