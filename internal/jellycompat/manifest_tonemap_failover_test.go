@@ -681,7 +681,7 @@ func TestEnsureTranscodeSessionRetriesSubtitlesBeforeDroppingQSV(t *testing.T) {
 	hardware.Filter = tonemap.HardwareFilterSiloOpenCL
 	useLocalToneMapFFmpeg(t, h, source, `case " $* " in
   *" -filters "*) echo ' ... silo_subtitles_opencl V->V'; exit 0;;
-  *" -f lavfi "*) exit 0;;
+  *" -f lavfi "*) printf 'lavfi.signalstats.YAVG=18\nlavfi.signalstats.YMAX=235\n'; exit 0;;
   *"silo_subtitles_opencl="*)
     touch "$(dirname "$0")/rejected"
     echo '[Parsed_silo_subtitles_opencl_4 @ 0x1] Cannot composite OpenCL subtitles' >&2

@@ -234,3 +234,54 @@ func TestUnansweredLookup_RebuildKeepsARejectedKeysValues(t *testing.T) {
 		}
 	}
 }
+
+// takeoverProvider runs takeover while its episodes are being looked up, as a
+// refresh in another language could.
+type takeoverProvider struct {
+	*languageTextProvider
+	takeover func()
+}
+
+func (p *takeoverProvider) GetEpisodes(ctx context.Context, req EpisodesRequest) ([]EpisodeResult, error) {
+	p.takeover()
+	return p.languageTextProvider.GetEpisodes(ctx, req)
+}
+
+// The series' own text took the episode over during a reset in French. The
+// French write wouldn't replace that text, so the reset must not empty it.
+func TestResetTargetForLibrary_ChildTextTakenOverMeanwhile(t *testing.T) {
+	provider := &takeoverProvider{languageTextProvider: &languageTextProvider{slug: "tvdb", types: []string{"series"},
+		seasons:  map[string][]SeasonResult{"fr": {{SeasonNumber: 5, Title: "Le port"}}},
+		episodes: map[string][]EpisodeResult{"fr": {{SeasonNumber: 5, EpisodeNumber: 3, Title: "La tempête", Overview: "Le port ferme."}}},
+	}}
+	h, seriesID, _, episodeID := childResetHarness(t, provider)
+	libraries := newFakeLibraryRepo()
+	libraries.setMetadataLanguages(seriesID, []string{"fr"}, nil)
+	h.service.libraryRepo = libraries
+	write := func(title, overview, language string) {
+		t.Helper()
+		episode, err := h.service.episodeRepo.GetByID(t.Context(), episodeID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		changed := *episode
+		changed.Title, changed.Overview, changed.DefaultMetadataLanguage = title, overview, language
+		if err := h.service.episodeRepo.Upsert(t.Context(), &changed); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("Titre", "Résumé.", "fr")
+	provider.takeover = func() { write("Stormen", "Hamnen stänger.", "sv") }
+
+	err := h.service.ResetTargetForLibrary(t.Context(), RefreshTargetEpisode, episodeID, 0)
+	if !slices.Contains(provider.requested, "fr") {
+		t.Fatal("the reset asked for no French text")
+	}
+	episode, readErr := h.service.episodeRepo.GetByID(t.Context(), episodeID)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if err == nil || episode.Title != "Stormen" || episode.Overview != "Hamnen stänger." || len(episode.LockedFields) == 0 {
+		t.Errorf("reset = %v, episode = %q, %q with locks %v, want a failed reset and the Swedish text", err, episode.Title, episode.Overview, episode.LockedFields)
+	}
+}
