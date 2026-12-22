@@ -334,6 +334,39 @@ func TestMultipartResumeWithADeletedCopy(t *testing.T) {
 	}
 }
 
+// A scan that finds one part left makes it a whole file again. The saved point
+// was in a part, so it can't be read as a position in this file.
+func TestMultipartBookmarkOutlivesTheOtherParts(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		left      *models.MediaFile
+		configure []func(*playback.StartRequestV3)
+		position  float64
+		held      bool
+	}{
+		{name: "only the first part is left", left: moviePart(t, 41, 1, 120), held: true},
+		{name: "and an older client sends the saved position", left: moviePart(t, 41, 1, 120), configure: []func(*playback.StartRequestV3){olderClient, at(155)}, held: true},
+		{name: "only the saved part is left", left: moviePart(t, 42, 2, 120), position: 35},
+		{name: "one file replaced both parts", left: moviePart(t, 44, 0, 240), position: 155},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newPartServer(t, moviePart(t, 41, 1, 120), moviePart(t, 42, 2, 120))
+			s.bookmarkPartTwo(42)
+			tc.left.PresentationPartTotal = 0
+			s.files = map[int]*models.MediaFile{tc.left.ID: tc.left}
+			s.reloadCatalog()
+			started := s.start(tc.left.ID, tc.configure...)
+			wantStart(t, started, tc.left.ID, tc.position)
+			s.report(started.SessionID, 1, tc.position+10)
+			if tc.held {
+				s.wantSaved("while the other part plays", 155, false)
+				return
+			}
+			s.wantSaved("playing on", tc.position+10, false)
+		})
+	}
+}
+
 // A client without the feature sends the saved whole-item position back as a
 // position inside one file.
 func TestOlderClientOpensAWholeItemBookmark(t *testing.T) {

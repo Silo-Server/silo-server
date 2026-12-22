@@ -21,8 +21,12 @@ the file with the file's length.
 
 Imports, watch providers and sync uploads save the whole item, and their length can differ from
 Silo's total. A new importer must save the length of the whole item, so `GetMediaDuration` adds
-up the parts of a movie. Before the column it returned the longest part's length. A multipart
-movie imported from a watch provider then looks like a Jellyfin play and resumes inside one part.
+up the parts of a movie.
+
+Two kinds of older rows can't be told apart and resume in the wrong part until the item plays
+again. Before the column `GetMediaDuration` returned the longest part's length, so a multipart
+movie imported from a watch provider looks like a Jellyfin play inside one part. A Jellyfin play
+that never stopped names no file, so when the parts' lengths differ it can look like the whole item.
 
 Every writer of the position sets or clears the column. An older server doesn't know it,
 so the `clear_replaced_file_position` trigger clears it when the position, duration or file

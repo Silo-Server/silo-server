@@ -310,6 +310,8 @@ func TestJellyfinPositionEditOnAMultipartItem(t *testing.T) {
 		file   int
 		// missing takes the first part out of the catalog.
 		missing bool
+		// shorter adds a 60 second copy of the first part, listed before it.
+		shorter bool
 		// save leaves another bookmark than 35 seconds into the second part.
 		save func(ctx context.Context, store userstore.UserStore) error
 	}{
@@ -320,6 +322,7 @@ func TestJellyfinPositionEditOnAMultipartItem(t *testing.T) {
 		{name: "percentage while a part is missing", req: updateUserDataRequest{PlayedPercentage: new(25.0)}, want: 155, inFile: 35, file: 43, missing: true},
 		{name: "position", req: updateUserDataRequest{PlaybackPositionTicks: ticks(50)}, want: 170, inFile: 50, file: 43},
 		{name: "percentage", req: updateUserDataRequest{PlayedPercentage: new(25.0)}, want: 60, inFile: 60, file: 42},
+		{name: "percentage at the end of a shorter copy", req: updateUserDataRequest{PlayedPercentage: new(25.0)}, want: 60, inFile: 60, file: 42, shorter: true},
 		{name: "all of it", req: updateUserDataRequest{PlayedPercentage: new(100.0)}, want: 240, inFile: 120, file: 43},
 		{name: "date only", req: updateUserDataRequest{LastPlayedDate: &played}, want: 155, inFile: 35, file: 43},
 	} {
@@ -329,6 +332,11 @@ func TestJellyfinPositionEditOnAMultipartItem(t *testing.T) {
 			files, _ := twoPartMovie()
 			if tc.missing {
 				files[0].MissingSince = new(time.Now())
+			}
+			if tc.shorter {
+				shorter := *files[0]
+				shorter.ID, shorter.Duration = 41, 60
+				files = append(files, &shorter)
 			}
 			service := &directUserDataService{storeProvider: provider, watchState: watchstate.NewService(provider), files: files}
 			bookmarkPartTwo(t, store)

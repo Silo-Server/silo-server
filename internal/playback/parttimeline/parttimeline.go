@@ -309,6 +309,27 @@ func StartPoint(files []*models.MediaFile, requested *models.MediaFile, row *use
 	return timeline.At(position), true, nil
 }
 
+// LoneStart is where row resumes in file, the only file of its version. The row
+// can be from when there were more parts: a scan that finds one part left makes
+// it a whole file again. hold is the whole-item position to protect when that
+// part doesn't reach the saved point.
+func LoneStart(file *models.MediaFile, row userstore.WatchProgress) (position, hold float64) {
+	switch {
+	case row.FilePositionSeconds == nil:
+		return row.PositionSeconds, 0
+	case row.LastFileID != nil && *row.LastFileID == file.ID:
+		return *row.FilePositionSeconds, 0
+	case PastEnd(file, row.PositionSeconds):
+		return 0, row.PositionSeconds
+	}
+	return row.PositionSeconds, 0
+}
+
+// PastEnd reports whether file ends before position.
+func PastEnd(file *models.MediaFile, position float64) bool {
+	return file.Duration > 0 && position >= float64(file.Duration)
+}
+
 // Copy picks the file that plays point: requested, else the file row last
 // played, else a copy in requested's library, else one in another library the
 // viewer may use. Every candidate must reach the point. row may be nil.

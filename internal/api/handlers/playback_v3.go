@@ -2585,7 +2585,7 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	}
 	// Set here and nowhere else: the durable request must not carry a client's.
 	req.MultipartStart = nil
-	if parttimeline.IsVideoPart(effectiveFile) {
+	if parttimeline.IsVideoPart(effectiveFile) || holdUntil > 0 {
 		req.MultipartStart = &playback.MultipartStartV3{PartIndex: effectiveFile.PresentationPartIndex, HoldUntilSeconds: holdUntil}
 	}
 	var resumeTracks *playback.DesiredTracksV3

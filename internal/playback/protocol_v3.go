@@ -931,7 +931,8 @@ type ClientPlaybackContextV3 struct {
 	Deliveries map[string]DeliveryCapabilityV3 `json:"deliveries"`
 }
 
-// MultipartStartV3 is the server's own record of a multipart video start.
+// MultipartStartV3 is the server's own record of a multipart video start, or of
+// a start that holds a saved point in a part that is gone.
 type MultipartStartV3 struct {
 	// PartIndex is the part that plays, which no replan changes.
 	PartIndex int `json:"part_index"`
@@ -949,8 +950,8 @@ type WatchPartyPreparationV3 struct {
 
 type StartRequestV3 struct {
 	WatchPartyPreparation *WatchPartyPreparationV3 `json:"watch_party_preparation,omitempty"`
-	// MultipartStart is what the server decided when it started a part of a
-	// multipart video. It is kept on the durable request so another replica
+	// MultipartStart is what the server decided at start (see MultipartStartV3).
+	// It is kept on the durable request so another replica
 	// sees it, and is never read from a client.
 	MultipartStart *MultipartStartV3 `json:"multipart_start,omitempty"`
 
