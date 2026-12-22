@@ -1612,6 +1612,14 @@ func (h *PlaybackHandler) cleanupStoppedSessionTransport(ctx context.Context, se
 	h.deleteNodeRecipeV3(ctx, session.TranscodeTransportID)
 }
 
+// TeardownSession stops what a session that another handler aborted still runs:
+// its start side effects, its local or remote transcode, and the proxy grant
+// and node recipe that could serve or rebuild it. It records nothing.
+func (h *PlaybackHandler) TeardownSession(ctx context.Context, session *playback.Session) {
+	h.cancelPlaybackStartSideEffectsV3(ctx, session.ID)
+	h.cleanupStoppedSessionTransport(ctx, session)
+}
+
 // recordStopHistory writes a stopped session to watch history and the admin
 // playback log. The admin log keeps one row per session.
 //

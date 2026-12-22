@@ -785,8 +785,9 @@ func TestSubtitleFontServiceReconstructsAndChecksAdmission(t *testing.T) {
 	if failure, ok := errors.AsType[*APIError](err); !ok || failure.Status != http.StatusNotFound {
 		t.Fatalf("missing source file = %v, want 404", err)
 	}
-	if _, err := manager.GetSession(sessionID); !errors.Is(err, playback.ErrSessionNotFound) {
-		t.Fatalf("missing source left session live: %v", err)
+	// The play goes on: only the request for the fonts failed.
+	if _, err := manager.GetSession(sessionID); err != nil {
+		t.Fatalf("a font request for a missing file ended the session: %v", err)
 	}
 }
 

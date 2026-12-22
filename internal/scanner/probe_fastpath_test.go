@@ -109,11 +109,49 @@ func TestProbeContainerParity(t *testing.T) {
 	t.Run("HEVC AC3", func(t *testing.T) {
 		requireProbeEncoder(t, ffmpeg, "libx265")
 		path := filepath.Join(dir, "hevc.mkv")
-		encodeProbeFixture(t, ffmpeg, path, "libx265", "ac3", []string{"-x265-params", "pools=1:bframes=0:log-level=error", "-b:a", "192k"})
+		encodeProbeFixture(t, ffmpeg, path, "libx265", "ac3", []string{"-x265-params", "pools=1:bframes=0:level-idc=6.2:high-tier=0:log-level=error", "-b:a", "192k"})
 		assertContainerProbeParity(t, ffprobe, path, true)
 		mp4 := filepath.Join(dir, "hevc.mp4")
 		runProbeFixtureFFmpeg(t, ffmpeg, "-i", path, "-c", "copy", "-tag:v", "hvc1", "-movflags", "+faststart", mp4)
 		assertContainerProbeParity(t, ffprobe, mp4, true)
+
+		// Replace the file after FFprobe reads the streams. The replacement
+		// has the same dimensions and stream index but a different SPS.
+		replacement := filepath.Join(dir, "replacement.mkv")
+		encodeProbeFixture(t, ffmpeg, replacement, "libx265", "ac3", []string{"-x265-params", "pools=1:bframes=0:ref=6:level-idc=6.2:high-tier=0:log-level=error", "-b:a", "192k"})
+		wrapper := filepath.Join(dir, "replace-after-header")
+		t.Setenv("REAL_FFPROBE", ffprobe)
+		t.Setenv("REPLACEMENT", replacement)
+		t.Setenv("ORIGINAL", path)
+		writeFakeTool(t, wrapper, `#!/bin/sh
+set -e
+"$REAL_FFPROBE" "$@"
+case " $* " in *" -show_streams "*) mv "$REPLACEMENT" "$ORIGINAL" ;; esac
+`)
+		got, err := probeFileStreamsOnly(t.Context(), wrapper, path)
+		if err == nil || got != nil || IsProbeRejection(t.Context(), path, err) {
+			t.Fatalf("changed HEVC file: got %+v, %v, want a retryable probe error", got, err)
+		}
+
+		// A parameter set read that storage failed leaves the buffer unread for
+		// a later repair. One FFprobe rejects over the content settles at 0.
+		for failure, wantRead := range map[string]bool{
+			"echo Input/output error >&2; exit 1": false,
+			"exit 127":                            false,
+			"echo Invalid data found >&2; exit 1": true,
+		} {
+			writeFakeTool(t, wrapper, `#!/bin/sh
+case " $* " in *" -show_data "*) `+failure+` ;; esac
+exec "$REAL_FFPROBE" "$@"
+`)
+			got, err := probeFileStreamsOnly(t.Context(), wrapper, path)
+			if err != nil || len(got.VideoTracks) != 1 {
+				t.Fatalf("%s: got %+v, %v, want the main probe's tracks", failure, got, err)
+			}
+			if pictures := got.VideoTracks[0].MaxDecPicBuffering; (pictures != nil) != wantRead || wantRead && *pictures != 0 {
+				t.Errorf("%s: buffer = %v, want read = %v", failure, pictures, wantRead)
+			}
+		}
 	})
 	t.Run("HEVC EAC3 Matroska and MP4", func(t *testing.T) {
 		requireProbeEncoder(t, ffmpeg, "libx265")

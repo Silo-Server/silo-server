@@ -450,6 +450,49 @@ func (s *PostgresUserStore) SetProgressIfNewer(ctx context.Context, profileID, m
 	return tag.RowsAffected() > 0, nil
 }
 
+// LatchCompletion checks the cutoff in the update itself, so a mark unwatched
+// that commits after SetProgressIfNewer's own check still wins. Leaving
+// updated_at alone keeps event_at and the resume sample; the stamp trigger
+// advances synced_seq.
+//
+// Audiobooks are left out: Audiobookshelf clients mark a book unfinished, and
+// relisten to one, by clearing completed without raising a cutoff, so an older
+// completion can't be told from one the listener has undone.
+//
+// So are movies and episodes split into parts: a sync event carries a position
+// inside one file without naming it, so an older completion can be the end of
+// part one while the newer progress is in part two.
+func (s *PostgresUserStore) LatchCompletion(ctx context.Context, profileID, mediaItemID string, completedAt time.Time) (bool, error) {
+	tag, err := s.pool.Exec(ctx, `
+		UPDATE user_watch_progress
+		SET completed = TRUE
+		WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3
+		  AND NOT completed
+		  AND NOT EXISTS (
+			SELECT 1
+			FROM user_history_hidden_items hhi
+			WHERE hhi.user_id = $1
+			  AND hhi.profile_id = $2
+			  AND hhi.media_item_id = $3
+			  AND hhi.hidden_before >= $4::timestamptz
+		  )
+		  AND NOT EXISTS (
+			SELECT 1 FROM media_items mi
+			WHERE mi.content_id = $3 AND mi.type = 'audiobook'
+		  )
+		  AND NOT EXISTS (
+			SELECT 1 FROM media_files mf
+			WHERE (mf.content_id = $3 OR mf.episode_id = $3)
+			  AND mf.presentation_part_total > 1
+		  )`,
+		s.userID, profileID, mediaItemID, completedAt.UTC(),
+	)
+	if err != nil {
+		return false, fmt.Errorf("latching completion: %w", err)
+	}
+	return tag.RowsAffected() > 0, nil
+}
+
 // ListProgressSince returns user_watch_progress rows whose server cursor
 // (synced_seq) exceeds cursor, in cursor order, with the next cursor to resume
 // from. Delta delivery is driven only by synced_seq, never a client clock.
