@@ -333,7 +333,8 @@ remaining targets decide the status.
 A series request names the seasons it wants (`seasons`). Season numbers start
 at 1: a request naming season 0 (specials) or a negative number is refused with
 `validation_failed`, never read as naming none. When the requester names none, the server asks for every aired regular season (TMDB's seasons that
-have started airing, specials excluded) that is not complete in the library.
+have started airing, specials excluded) that is not complete in the library
+in versions within the requester's playback-quality limit.
 Requests from before season requests, including every request made through
 the retired `/api/v1` routes, have no seasons:
 they mean the whole series and keep the old rule that any episode in the

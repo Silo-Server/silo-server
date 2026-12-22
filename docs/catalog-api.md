@@ -811,7 +811,8 @@ numbering still permits a follow when the season resolves to the same series. A 
 active request. Stopping removes every follow the profile has on the title, including one on an
 earlier request still waiting for its episodes. It is read from the database alone: no TMDB call and no watchlist
 update, so a season page can read it on every view. `requestable` promises that the series is in
-the library, the season is not complete there and no active request covers it, and the profile
+the library, the season is not complete there in versions within the viewer's playback quality
+limit and no active request covers it, and the profile
 may request it now, as the series request page decides it. One exception: the read does not know
 TMDB's season list, so a season TMDB does not list (yet, or under another number) can answer
 `requestable`. `createRequest` then refuses it with a 4xx when it can read the series from TMDB;

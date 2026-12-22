@@ -11,8 +11,8 @@ import (
 	"strings"
 
 	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
-	"github.com/Silo-Server/silo-server/internal/watchlist"
 	"github.com/Silo-Server/silo-server/internal/requests/discoverrows"
+	"github.com/Silo-Server/silo-server/internal/watchlist"
 )
 
 // The requests domain: a profile's media requests and the TMDB-backed
@@ -60,7 +60,7 @@ type RequestMediaResult struct {
 	ReleaseDate      string            `json:"release_date,omitempty" format:"date" doc:"Calendar date, YYYY-MM-DD" example:"1995-12-15"`
 	Popularity       float64           `json:"popularity,omitempty"`
 	VoteAverage      float64           `json:"vote_average,omitempty"`
-	Availability     string            `json:"availability" doc:"missing or available in this server's catalog: in any enabled library, whatever the viewer's library access, counting only versions within the viewer's playback quality limit (a title held only in 4K is missing for a viewer limited to Standard)" example:"missing"`
+	Availability     string            `json:"availability" doc:"missing or available in this server's catalog: in any enabled library, whatever the viewer's library access, counting only versions within the viewer's playback quality limit (a title held only in 4K is missing for a viewer limited to Standard, except a series whose missing seasons cannot be requested, see missing_seasons_requestable on GET /requests/status)" example:"missing"`
 	LibraryContentID string            `json:"library_content_id,omitempty" doc:"The catalog item when the media is available" example:"movie:heat-1995"`
 	Request          RequestMediaState `json:"request"`
 	InWatchlist      bool              `json:"in_watchlist" doc:"Whether the title is on the viewing profile's watchlist, as a watchlist title or through its catalog item" example:"false"`
@@ -109,7 +109,7 @@ type RequestMediaDetail struct {
 	Director            string                   `json:"director,omitempty"`
 	Creators            []string                 `json:"creators" doc:"Empty, never null"`
 	Recommendations     []RequestMediaResult     `json:"recommendations" doc:"Empty, never null"`
-	Availability        string                   `json:"availability" doc:"missing or available in this server's catalog: in any enabled library, whatever the viewer's library access, counting only versions within the viewer's playback quality limit (a title held only in 4K is missing for a viewer limited to Standard)" example:"missing"`
+	Availability        string                   `json:"availability" doc:"missing or available in this server's catalog: in any enabled library, whatever the viewer's library access, counting only versions within the viewer's playback quality limit (a title held only in 4K is missing for a viewer limited to Standard, except a series whose missing seasons cannot be requested, see missing_seasons_requestable on GET /requests/status)" example:"missing"`
 	LibraryContentID    string                   `json:"library_content_id,omitempty" doc:"The catalog item when the media is available"`
 	Request             RequestMediaState        `json:"request"`
 	InWatchlist         bool                     `json:"in_watchlist" doc:"Whether the title is on the viewing profile's watchlist, as a watchlist title or through its catalog item" example:"false"`
@@ -275,7 +275,7 @@ type MediaRequestCreate struct {
 	Overview     string `json:"overview,omitempty"`
 	PosterPath   string `json:"poster_path,omitempty" doc:"TMDB image path"`
 	BackdropPath string `json:"backdrop_path,omitempty" doc:"TMDB image path"`
-	Seasons      []int  `json:"seasons,omitempty" maxItems:"200" doc:"Series only: the season numbers to request, starting at 1 (a season below 1 is refused). Omitted: every aired season not yet complete in the library" example:"[2,3]"`
+	Seasons      []int  `json:"seasons,omitempty" maxItems:"200" doc:"Series only: the season numbers to request, starting at 1 (a season below 1 is refused). Omitted: every aired season not yet complete in the library in versions within the viewer's playback quality limit" example:"[2,3]"`
 }
 
 // MediaRequestCreateInput is the createRequest request.
