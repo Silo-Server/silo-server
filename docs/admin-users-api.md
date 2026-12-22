@@ -536,9 +536,9 @@ routes, so a client reuses its types and editor:
 | Route below `/api/v2/admin/users/{id}/profiles/{profile_id}` | Response |
 | --- | --- |
 | `GET /sections` | The profile's saved overrides (`listAdminUserProfileSectionOverrides`), as `listProfileSectionOverrides` |
-| `GET /sections/settings` | The page as the profile's layout orders it (`getAdminUserProfileSectionSettings`), as `getProfileSectionSettings` |
+| `GET /sections/settings` | The page as the profile's layout orders it (`getAdminUserProfileSectionSettings`), as `getProfileSectionSettings`, with `locked` and `server_version` for rows the profile's changes lock |
 | `PUT /sections` | Replaces the override set (`replaceAdminUserProfileSectionOverrides`); with `listed_ids` present it replaces only the listed and named rows and keeps every other saved override, and refuses with 422 a page that would exceed 500 entries after the merge, a write that reuses the `id` of a row the save keeps, a listed id that names both a section on the page and a profile-built row, and a profile-built row with no `id`; 204 |
-| `DELETE /sections` | Deletes the override set, so the profile follows the admin layout again (`resetAdminUserProfileSectionOverrides`); 204 |
+| `DELETE /sections` | Deletes the override set, so the profile follows the admin layout again, or the pages it kept if it turned off [server updates](catalog-api.md#locked-rows-and-server-updates) (`resetAdminUserProfileSectionOverrides`); 204 |
 
 A profile that is not one of the account's answers 404, as does an unknown account
 or, for a library page, a library that does not exist or is disabled. The

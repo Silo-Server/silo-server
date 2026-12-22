@@ -483,7 +483,9 @@ func TestManagedCollectionOutlivesItsFrozenRowDB(t *testing.T) {
 func TestWidenedRowFollowsItsServerLibraryDB(t *testing.T) {
 	eachSectionStore(t, func(t *testing.T, f *sectionUpdatesFixture) {
 		row := f.admin(t, "Secret", 1, 0)
-		f.edit(t, row, func(r *sections.PageSection) { r.Config = json.RawMessage(fmt.Sprintf(`{"filter_library_ids":[%d]}`, f.b)) })
+		f.edit(t, row, func(r *sections.PageSection) {
+			r.Config = json.RawMessage(fmt.Sprintf(`{"filter_library_ids":[%d]}`, f.b))
+		})
 		f.save(t, 0, []string{row.ID}, SectionOverrideWrite{SectionID: row.ID, Config: json.RawMessage(fmt.Sprintf(`{"filter_library_ids":[%d]}`, f.a))})
 		for _, frozen := range []bool{false, true} {
 			f.toggle(t, !frozen)

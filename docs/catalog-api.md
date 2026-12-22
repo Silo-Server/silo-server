@@ -144,12 +144,14 @@ With `library_choice` present, the server ignores the config's older include key
 Both settings are preferences, not access control: if the server cannot read `ui.home_libraries`, it
 leaves nothing out and still shows only what the viewer can open.
 
-A profile override of an admin row whose `config` holds only `library_choice` keeps following the
-administrator's other settings of that row. Any other override config replaces the admin config
-whole. `getProfileSectionSettings` returns the merged config, which may still carry the ignored
+A profile override of an admin row whose `config` holds only `library_choice` changes the row's
+libraries and keeps the rest of its config. Any other override config replaces the admin config
+whole. Either one locks the row (see below), so the administrator's later edits, the filter
+included, stop reaching it. `getProfileSectionSettings` returns the merged config, which may still carry the ignored
 include keys, and `listProfileSectionOverrides` the saved one. `getProfileSectionSettings` also keeps
 a row that the profile itself limited to libraries it can no longer open, so the profile can change
-it. A row the administrator limited to such libraries stays out.
+it. A row the administrator limited to such libraries stays out, on Home and in the settings, also
+when the profile pointed it at other libraries: it still carries the administrator's title.
 
 The separate Next Up row follows the choice of the page's first Continue Watching row, also while
 the profile hides or removes that row, so a client keeps `library_choice` on the hidden or removed
@@ -162,6 +164,47 @@ pages ignore both settings, and so do search, Watch Tonight and the Jellyfin API
 During a rolling upgrade, a node on an earlier version ignores both settings and reads an override
 that holds only `library_choice` as the row's whole config, so the row loses its other settings
 there. Change library choices only once every node runs a version that reports `library_choice`.
+
+## Locked rows and server updates
+
+`getProfileSectionFlags` reports `section_updates: true` on a server with both features below.
+
+Any change a profile makes to a server row, except moving it, locks the whole row: a name, item
+limit, config, library choice, hiding it, or turning the hero on or off. A locked row is the server's
+row as it was when it was locked, with the profile's changes on top. The administrator's later edits
+do not reach it. Its titles keep refreshing, and a collection row still follows its collection.
+
+- Moving a row never locks it, and neither does losing the hero to another row.
+- A saved field equal to the row it changes is no change, so a client may send back every value it
+  was shown. Undoing every change unlocks the row, and it then shows the server's current version.
+- If the administrator deletes or turns off a row, it leaves the page, locked or not.
+- Rows the profile built are never locked.
+
+`getProfileSectionSettings` and `getAdminUserProfileSectionSettings` mark such a row `locked: true`.
+Its `default_title` is the title from when it was locked. `server_version` is what unlocking gives:
+`title` with its key, `featured`, `item_limit` and `config`. It is absent when the profile may not see
+that version, because the administrator has since limited the row to libraries the profile cannot
+open. To unlock a row, save it with only `id`, `section_id` and `position`; leave the override out to
+give up its place too. A client cannot write a lock, and `listProfileSectionOverrides` does not show
+the copy behind it.
+
+`setProfileSectionUpdates` turns the server's updates off or on for the profile, for Home and every
+library page at once. They are on by default. Turning them off keeps every page as the server defines
+it at that moment: no edited, added, removed or reordered rows. Titles in the rows keep refreshing,
+and library access is still checked on every read. The profile can keep customizing its rows, which
+lock as usual, and unlocking or resetting a page gives the kept version. A library added later gets
+its own page live from the server, but adds no row to Home. Turning updates off again changes nothing.
+Turning them on brings everything missed; locked rows and the profile's own rows stay.
+
+While updates are off, `getProfileSectionUpdates` lists what would arrive in `pending`: the new,
+changed and removed rows of each page. It names nothing the profile may not see and leaves out edits
+a locked row ignores. Pages larger than 4 MiB in all cannot be kept, and turning updates off then
+answers `409 conflict`.
+
+Overrides saved by an earlier version are compared with the server's rows once, when the server first
+starts with this feature: a field equal to the server's value is dropped, and any other locks its row.
+During a rolling upgrade a node on an earlier version shows live rows and drops the locks of a page it
+saves.
 
 ## Section titles
 
