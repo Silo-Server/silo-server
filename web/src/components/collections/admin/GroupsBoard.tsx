@@ -636,18 +636,18 @@ export function GroupsBoard({
       </div>
 
       {narrow ? null : (
-        // From xl it sits beside the board, pinned below the admin shell's
-        // activity control and any impersonation banner. A long preview is
+        // From xl it sits beside the board, pinned 2rem below any
+        // impersonation banner, where the page starts. A long preview is
         // taller than the window, so it scrolls inside itself, and takes
         // keyboard focus there to be scrolled. The cap leaves room for the
         // 2rem of page padding below the board, or the end of the page would
-        // push the preview back up under the control.
+        // push the preview back up past its pinned top.
         <ViewerPreview
           libraryName={libraryName}
           shelves={shelves}
           isVisible={isVisible}
           focusable={previewPinned}
-          className="overlay-scroll xl:sticky xl:top-[calc(4rem+var(--impersonation-banner-height))] xl:max-h-[calc(100dvh-6rem-var(--impersonation-banner-height)-var(--playback-bar-clearance,0px))] xl:overflow-y-auto"
+          className="overlay-scroll xl:sticky xl:top-[calc(2rem+var(--impersonation-banner-height))] xl:max-h-[calc(100dvh-4rem-var(--impersonation-banner-height)-var(--playback-bar-clearance,0px))] xl:overflow-y-auto"
         />
       )}
 

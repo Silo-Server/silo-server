@@ -41,6 +41,9 @@ type ReadOptions struct {
 	// fetches a large chunk for every small read, reading every cue takes
 	// minutes and starves any stream reading the same file.
 	SlowRead time.Duration
+	// early, when set, takes a result that is good as it is while the read
+	// goes on for at most wait to improve it. The read no longer touches it.
+	early func(res *Result, err error, wait time.Duration)
 }
 
 const (
@@ -198,7 +201,9 @@ var packetReads = struct {
 
 // runPacketRead lets the caller cancel without releasing the operation's
 // slot or key while any of its packet workers still hold buffers or a file.
-func runPacketRead(ctx context.Context, key packetReadKey, read func() (*Result, error)) (*Result, error) {
+// The caller also stops waiting, with what read passed to early, once the wait
+// given there is over: a read stalled in the kernel can't hold up a result.
+func runPacketRead(ctx context.Context, key packetReadKey, read func(early func(*Result, error, time.Duration)) (*Result, error)) (*Result, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -215,9 +220,19 @@ func runPacketRead(ctx context.Context, key packetReadKey, read func() (*Result,
 		err error
 	}
 	done := make(chan result, 1)
+	expired := make(chan result, 1)
 	go func() {
-		var out result
+		var (
+			out   result
+			timer *time.Timer
+		)
+		early := func(res *Result, err error, wait time.Duration) {
+			timer = time.AfterFunc(wait, func() { expired <- result{res, err} })
+		}
 		defer func() {
+			if timer != nil {
+				timer.Stop()
+			}
 			if r := recover(); r != nil {
 				out = result{err: fmt.Errorf("embeddedsub: packet read panicked: %v", r)}
 			}
@@ -226,10 +241,12 @@ func runPacketRead(ctx context.Context, key packetReadKey, read func() (*Result,
 			packetReads.Unlock()
 			done <- out
 		}()
-		out.res, out.err = read()
+		out.res, out.err = read(early)
 	}()
 	select {
 	case out := <-done:
+		return out.res, out.err
+	case out := <-expired:
 		return out.res, out.err
 	case <-ctx.Done():
 		return nil, ctx.Err()
@@ -256,6 +273,13 @@ func runPacketRead(ctx context.Context, key packetReadKey, read func() (*Result,
 // within the lookback (see ReadOptions.Lookback): a sign that shows for
 // minutes may be missed.
 //
+// A window of a PGS track that opens on a display set placing objects an
+// earlier one defined also gets the packets back to the last epoch start or
+// acquisition point, so a decoder can draw it. That lead-in is best effort:
+// one further back than MaxPGSLeadIn, or one the read has no time or memory
+// left for, is left out. Reads still running then finish in the background, as
+// they do when ctx ends.
+//
 // When ctx ends ReadPackets returns at once; reads already issued finish in
 // the background and keep their slot until every worker exits. At most eight
 // packet operations run process-wide, with one per file version/track/window;
@@ -273,7 +297,8 @@ func ReadPackets(ctx context.Context, path string, idx *Index, number uint64, fr
 		return nil, err
 	}
 	key := packetReadKey{source: cacheKey{path: path, size: idx.Size, mtime: idx.ModTime.UnixNano()}, number: number, from: from, to: to}
-	return runPacketRead(ctx, key, func() (*Result, error) {
+	return runPacketRead(ctx, key, func(early func(*Result, error, time.Duration)) (*Result, error) {
+		opts.early = early
 		return readPackets(ctx, path, idx, t, from, to, opts)
 	})
 }
@@ -307,6 +332,17 @@ func readPackets(ctx context.Context, path string, idx *Index, t *Track, from, t
 		r.background(opts.Background, BackgroundConcurrency)
 	}
 	b := newBudget(opts.MaxBytes)
+	finish := func(res *Result) {
+		read := r.stats()
+		res.Stats.Reads, res.Stats.Bytes = read.Reads, read.Bytes
+		res.Stats.Wall = time.Since(start)
+	}
+	if early := opts.early; early != nil {
+		opts.early = func(res *Result, err error, wait time.Duration) {
+			finish(res)
+			early(res, err, wait)
+		}
+	}
 	var res *Result
 	switch idx.Container {
 	case ContainerMatroska:
@@ -317,9 +353,7 @@ func readPackets(ctx context.Context, path string, idx *Index, t *Track, from, t
 		return nil, ErrNotSupportedContainer
 	}
 	if res != nil {
-		read := r.stats()
-		res.Stats.Reads, res.Stats.Bytes = read.Reads, read.Bytes
-		res.Stats.Wall = time.Since(start)
+		finish(res)
 	}
 	return res, err
 }
