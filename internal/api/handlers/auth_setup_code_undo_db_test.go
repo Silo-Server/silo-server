@@ -26,6 +26,7 @@ func TestUndoSetupCodeAnnouncesEndedSessionDB(t *testing.T) {
 	}
 	claims := &auth.Claims{UserID: userID, Role: models.RoleUser, SessionID: issuing.ID, TokenType: auth.TokenTypeAccess}
 	keys := auth.NewAppKeySignIn(e.pool, e.svc, auth.ExistingAppKeysOnly)
+	keys.SetSetupCodeIssuance(true) // as the release that issues them
 	issued, err := keys.IssueSessionAppCode(t.Context(), claims, auth.ActingProfile{}, auth.AppCodePurposeSetup)
 	if err != nil {
 		t.Fatal(err)
@@ -66,6 +67,7 @@ func TestSetupCodePhoneSignOutEndsItsTVDB(t *testing.T) {
 	}
 	claims := &auth.Claims{UserID: userID, Role: models.RoleUser, SessionID: issuing.ID, TokenType: auth.TokenTypeAccess}
 	keys := auth.NewAppKeySignIn(e.pool, e.svc, auth.ExistingAppKeysOnly)
+	keys.SetSetupCodeIssuance(true) // as the release that issues them
 	issued, err := keys.IssueSessionAppCode(t.Context(), claims, auth.ActingProfile{}, auth.AppCodePurposeSetup)
 	if err != nil {
 		t.Fatal(err)
