@@ -293,6 +293,10 @@ func (a attemptRun) samples(req Request) (Result, *AttemptError) {
 			}
 			a.sheetsGraph = graph
 		}
+		if req.Sheets != nil && a.downloadsIntelDecoderFrames(*req.Sheets, header.info) {
+			return Result{}, &AttemptError{Decoder: a.decoder, Reason: ReasonUnsupported,
+				Err: fmt.Errorf("a %dx%d video needs no GPU scaling, and downloading its decoder's frames can crash Intel's driver", header.info.Width, header.info.Height)}
+		}
 		// An MP4 that lists no sync samples seeks every entry to its start
 		// (see syncsamples.go).
 		if !req.Samples.ReadThrough && header.info.seeksToKeyframes() &&

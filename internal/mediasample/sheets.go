@@ -214,6 +214,22 @@ func gpuScaleFilter(out SheetsOutput, accel, format string) string {
 	return "scale_vaapi=w=" + w + ":h=" + h + ":format=" + format
 }
 
+// downloadsIntelDecoderFrames reports whether the attempt would download the
+// frames of an Intel VAAPI decoder themselves. scale_vaapi passes a frame that
+// already has the size gpuScaleFilter asks for through untouched, so
+// hwdownload waits on the decoder's surface instead of a scaled copy. When the
+// decoder closes meanwhile, Intel's driver reads its freed context and ffmpeg
+// crashes (intel/media-driver#2091). Such small videos are cheap to decode in
+// software. A GPU tone map in the chain makes its own copy.
+func (a attemptRun) downloadsIntelDecoderFrames(out SheetsOutput, info inputInfo) bool {
+	if !a.attempt.Hardware || info.Width <= 0 || info.Height <= 0 ||
+		info.Width > gpuScaleFactor*out.TileWidth || info.Height > gpuScaleFactor*out.TileHeight ||
+		(out.ToneMap != nil && out.ToneMap.Source == "") {
+		return false
+	}
+	return a.hw.Accel == hwAccelQSV || (a.hw.Accel == hwAccelVAAPI && a.runner.isIntelVAAPI(a.hw.Device))
+}
+
 // prepareSheets settles the video chain of a sheet attempt before ffmpeg
 // starts. A request naming its source's base signal takes that signal's
 // software chain on every attempt (see buildSheetsGraph), which needs

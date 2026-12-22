@@ -1,6 +1,7 @@
 package trickplay
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -9,6 +10,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -282,5 +284,25 @@ func TestNodeExtractorFailureClassification(t *testing.T) {
 				t.Fatalf("finished %+v, want %+v", got, tc.want)
 			}
 		})
+	}
+}
+
+// TestLocalExtractorWarnsAboutEveryHardwareCrash: an ordinary hardware failure
+// is reported once, but each ffmpeg crash is (#6738).
+func TestLocalExtractorWarnsAboutEveryHardwareCrash(t *testing.T) {
+	for message, want := range map[string]int{"exit status 1": 1, "signal: segmentation fault (core dumped)": 3} {
+		var log bytes.Buffer
+		extractor := NewLocalExtractor(fakeSettings{hwAccelSetting: "vaapi", hwDeviceSetting: "/dev/dri/renderD128"})
+		extractor.logger = slog.New(slog.NewTextHandler(&log, nil))
+		extractor.hardware.Resolve = func(context.Context, string, string, string) string { return "vaapi" }
+		extractor.exec = func(context.Context, string, []string, io.Reader, io.Writer, io.Writer) error {
+			return errors.New(message)
+		}
+		for range 3 {
+			_, _ = extractor.Extract(t.Context(), nil, nodeRequest())
+		}
+		if got := strings.Count(log.String(), "level=WARN"); got != want {
+			t.Errorf("%s: %d warnings for 3 failures, want %d", message, got, want)
+		}
 	}
 }

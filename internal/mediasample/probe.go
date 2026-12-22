@@ -33,6 +33,8 @@ type inputInfo struct {
 	// geometry before ffmpeg applies its display matrix.
 	AspectRatio float64
 	Rotation    float64
+	// Width and Height are that video's stored size, zero when unknown.
+	Width, Height int
 	// VideoCodec is the decoder's name for the first playable video, such
 	// as "h264" or "mpeg2video".
 	VideoCodec string
@@ -156,6 +158,7 @@ func (p *inputHeaderParser) videoGeometry(line string) {
 			if h > 0 {
 				p.info.AspectRatio = w / h
 			}
+			p.info.Width, p.info.Height = int(w), int(h)
 		}
 		if dar := videoDARPattern.FindStringSubmatch(trimmed); dar != nil {
 			w, _ := strconv.ParseFloat(dar[1], 64)

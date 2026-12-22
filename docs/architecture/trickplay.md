@@ -174,7 +174,11 @@ and runs each file at idle CPU and I/O priority:
   attempt after a hardware failure, except when the hardware attempt on this
   server found no video stream (`no_stream`). A GPU that cannot decode the codec fails
   its attempt as `unsupported`, logged at debug rather than as the
-  accelerator's first failure. Attempt timeouts grow with the samples: two minutes plus half a
+  accelerator's first failure. On Intel (QSV and VAAPI) a video that already
+  fits four tiles' size is refused the same way and decodes in software: the
+  GPU scale would pass its frames through, and downloading the decoder's own
+  frames can crash Intel's driver. An FFmpeg crash is always logged as a
+  warning, in a repair too. Attempt timeouts grow with the samples: two minutes plus half a
   second a sample on hardware, two seconds a sample in software. A
   reference-picture read gets the chunk's playing time on top (see
   [media sampling](media-sampling.md#sheets)), and a request to a node

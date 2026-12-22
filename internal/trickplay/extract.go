@@ -116,10 +116,10 @@ func InputUnreadable(err error) bool {
 }
 
 // fallback moves a failed hardware attempt on to software, logging the
-// first failure per accelerator loudly. An input that has no video stream
-// fails the same way in software, so that ends the run. A GPU that cannot
-// decode a file's codec is no fault of the accelerator and is not its first
-// failure.
+// first failure per accelerator and every ffmpeg crash loudly. An input that
+// has no video stream fails the same way in software, so that ends the run. A
+// GPU that cannot decode a file's codec is no fault of the accelerator and is
+// not its first failure.
 func (e *LocalExtractor) fallback(ctx context.Context, accel string) func(mediasample.Attempt, mediasample.AttemptError) bool {
 	return func(attempt mediasample.Attempt, failure mediasample.AttemptError) bool {
 		if !attempt.Hardware {
@@ -130,7 +130,8 @@ func (e *LocalExtractor) fallback(ctx context.Context, accel string) func(medias
 			return false
 		}
 		level := slog.LevelDebug
-		if cause != mediasample.ReasonUnsupported && e.hardware.FirstFailure(accel) {
+		first := cause != mediasample.ReasonUnsupported && e.hardware.FirstFailure(accel)
+		if first || failure.Crashed() {
 			level = slog.LevelWarn
 		}
 		e.logger.Log(ctx, level, "trickplay hardware decode failed; using software",
