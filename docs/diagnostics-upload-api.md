@@ -31,6 +31,12 @@ this order:
 1. `manifest`, `application/json`, at most 65,536 bytes.
 2. `bundle`, `application/gzip`, bounded by the advertised `max_bundle_bytes`.
 
+The manifest is stored whole, including fields the server does not know, and the
+database writes its numbers out in full. A number's exponent must therefore be
+between -400 and 400, which covers every finite 64-bit float. The absolute values
+of the exponents in one manifest may add up to at most 262,144. The server
+refuses a manifest outside these limits with `400`.
+
 The optional `X-Profile-Id` header and the manifest's `report.profile_id` identify
 the profile that captured the report. Either may supply the ID. If both are
 present they must agree, or the server returns `400`. The server attributes the

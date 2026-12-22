@@ -1836,6 +1836,9 @@
 ./migrations TestAccessTokenExpiryMigrationPostgres
 ./migrations TestClientDiagnosticReportsRokuPlatformPostgres
 
+# Deleting a report returns where its bundle is stored, without the manifest.
+./internal/diagnostics TestDeleteByIDReturnsBlobLocationDB
+
 # A stored collection's Jellyfin BoxSet page skips members the viewer can't see
 # without shortening the page or shifting later pages.
 ./internal/jellycompat TestBoxSetChildrenPageVisibleMembersDB

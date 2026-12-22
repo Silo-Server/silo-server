@@ -3,6 +3,7 @@ package contract
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"regexp"
@@ -24,6 +25,14 @@ const (
 	// MaxOccurrenceCount bounds manifest.report.occurrence_count, the number of
 	// times a client grouped repeats of one issue into a single report.
 	MaxOccurrenceCount = 1_000_000
+	// maxNumberExponent bounds the exponent a manifest number may be written
+	// with. Every finite float64 fits. The manifest is stored as jsonb, which
+	// writes numbers out in full: "1e100000" is eight bytes in the upload and
+	// 100,001 digits each time the row is read.
+	maxNumberExponent = 400
+	// maxExpandedNumberBytes bounds what a manifest's exponents may add in
+	// total once every number is written out.
+	maxExpandedNumberBytes = 256 * 1024
 )
 
 var (
@@ -317,6 +326,9 @@ var attrRegistry = map[string]map[string]attrValueType{
 func ValidateManifest(data []byte) (Manifest, error) {
 	var wire manifestWire
 	if err := decodeJSON(data, &wire); err != nil {
+		return Manifest{}, err
+	}
+	if err := validateNumberSizes(data); err != nil {
 		return Manifest{}, err
 	}
 
@@ -1085,6 +1097,39 @@ func validateEnum(path, value string, allowed []string) error {
 		return fieldError(path, "unsupported value %q", value)
 	}
 	return nil
+}
+
+// validateNumberSizes checks every number in the manifest, including those in
+// fields this server does not know, because the whole manifest is stored.
+func validateNumberSizes(data []byte) error {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
+	expanded := 0
+	for {
+		token, err := dec.Token()
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("invalid JSON: %w", err)
+		}
+		number, ok := token.(json.Number)
+		if !ok {
+			continue
+		}
+		_, digits, found := strings.Cut(strings.ToLower(number.String()), "e")
+		if !found {
+			continue
+		}
+		exponent, err := strconv.Atoi(digits)
+		if err != nil || exponent > maxNumberExponent || exponent < -maxNumberExponent {
+			return fieldError("manifest", "number exponents must be between -%d and %d", maxNumberExponent, maxNumberExponent)
+		}
+		expanded += max(exponent, -exponent)
+		if expanded > maxExpandedNumberBytes {
+			return fieldError("manifest", "numbers are too large in total")
+		}
+	}
 }
 
 func decodeJSON(data []byte, out any) error {
