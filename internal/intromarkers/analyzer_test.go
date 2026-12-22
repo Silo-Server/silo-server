@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"reflect"
 	"slices"
 	"sync"
 	"testing"
@@ -632,6 +633,29 @@ func TestRunEpisodesComparesSeasonAfterARunThatWithdrewStopped(t *testing.T) {
 	}
 	if summary.GroupsSkipped != 0 || summary.SeasonGroupsConsidered != 1 {
 		t.Fatalf("summary %+v, want the season compared on the run after the withdrawal", summary)
+	}
+}
+
+// The intro and credits jobs of a season share its files, and workers analyze
+// both at once. The intro job applies the chapter intro its page placed on
+// episode 8 and the one it withdrew from episode 10 to copies of its own: the
+// credits job still reads the files as they were loaded.
+func TestIntroJobLeavesTheCreditsJobsFilesAlone(t *testing.T) {
+	cfg := DefaultConfig("ffmpeg")
+	season := coldOpenSeason()
+	season[1].IntroStart, season[1].IntroEnd, season[1].IntroMarkersSource, season[1].IntroMarkersAlgorithm = nil, nil, nil, nil
+	repo := &fakeIntroRepository{fingerprints: coldOpenFingerprints(season, cfg)}
+	analyzer := &Analyzer{repo: repo, extractor: &fakeFingerprintExtractor{}, config: cfg, logger: slog.New(slog.DiscardHandler)}
+	summary, jobs := analyzer.checkEpisodePage(t.Context(), allMarkerKinds, false, season)
+	if summary.ChapterMarkersWritten != 1 || summary.ChapterMarkersWithdrawn != 1 || len(jobs) != 2 || jobs[1].kind != kindCredits {
+		t.Fatalf("summary %+v with %d jobs, want an intro placed, one withdrawn, and a job for each kind", summary, len(jobs))
+	}
+	loaded := slices.Clone(jobs[1].group.Candidates)
+	if _, err := analyzer.analyzeJob(t.Context(), jobs[0], analyzeGroupOptions{unsettledFileIDs: jobs[0].unsettledFileIDs}); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(jobs[1].group.Candidates, loaded) {
+		t.Fatalf("credits job's files after the intro job = %+v, want them as loaded %+v", jobs[1].group.Candidates, loaded)
 	}
 }
 

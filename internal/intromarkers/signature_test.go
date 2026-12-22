@@ -1,6 +1,7 @@
 package intromarkers
 
 import (
+	"reflect"
 	"testing"
 	"time"
 
@@ -98,5 +99,39 @@ func TestStoredSeasonSignaturesDoNotChange(t *testing.T) {
 		if signature.got != signature.want {
 			t.Errorf("%s signature = %q, want the stored %q", name, signature.got, signature.want)
 		}
+	}
+}
+
+// Rows decode their JSON into memory the page reuses. A track, sidecar, or
+// chapter that leaves a field out, as older probes and omitted defaults do,
+// must not take the value the row before it had there: that would change the
+// file's season group and its stored signature.
+func TestCandidateRowsDoNotLeakIntoTheNext(t *testing.T) {
+	full := candidateRow{
+		audio:     []byte(`[{"language":"en","default":false},{"language":"ja","default":true}]`),
+		subtitles: []byte(`[{"index":3,"language":"en","codec":"ass","forced":true,"default":true,"hearing_impaired":true}]`),
+		sidecars:  []byte(`[{"path":"/a.srt","language":"en","format":"srt","forced":true,"default":true,"hearing_impaired":true}]`),
+		chapters:  []byte(`[{"title":"OP","start_seconds":30,"end_seconds":120}]`),
+	}
+	sparse := candidateRow{
+		audio:     []byte(`[{"language":"de"},{"language":"fr"}]`),
+		subtitles: []byte(`[{"index":4}]`),
+		sidecars:  []byte(`[{"path":"/b.srt"}]`),
+		chapters:  []byte(`[{"end_seconds":1500}]`),
+	}
+	if err := full.decode(); err != nil {
+		t.Fatal(err)
+	}
+	reused := full
+	reused.candidate = Candidate{}
+	reused.audio, reused.subtitles, reused.sidecars, reused.chapters = sparse.audio, sparse.subtitles, sparse.sidecars, sparse.chapters
+	if err := reused.decode(); err != nil {
+		t.Fatal(err)
+	}
+	if err := sparse.decode(); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(reused.candidate, sparse.candidate) {
+		t.Fatalf("file read after another = %+v, want it as read alone %+v", reused.candidate, sparse.candidate)
 	}
 }
