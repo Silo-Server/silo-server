@@ -9437,6 +9437,7 @@
             "type": "string"
           },
           "profile_name": {
+            "description": "Current display name of the profile; its latest recorded name, or the profile id, when the current name is unavailable",
             "type": "string"
           },
           "total_seconds": {
@@ -15826,6 +15827,7 @@
             "type": "string"
           },
           "profile_name": {
+            "description": "Current display name of the profile; its latest recorded name, or the profile id, when the current name is unavailable",
             "type": "string"
           },
           "remux_plays": {
@@ -15941,6 +15943,7 @@
             "type": "string"
           },
           "profile_name": {
+            "description": "Current display name of the profile; its latest recorded name, or the profile id, when the current name is unavailable",
             "type": "string"
           },
           "reason": {
@@ -16056,6 +16059,7 @@
             "type": "string"
           },
           "profile_name": {
+            "description": "Current display name of the profile; the name recorded at playback, or the profile id, when the current name is unavailable",
             "type": "string"
           },
           "season_number": {
@@ -16977,6 +16981,7 @@
             "type": "string"
           },
           "profile_name": {
+            "description": "Current display name of the profile; its latest recorded name, or the profile id, when the current name is unavailable",
             "type": "string"
           },
           "user_id": {
@@ -17090,6 +17095,7 @@
             "type": "string"
           },
           "profile_name": {
+            "description": "Current display name of the profile; its latest recorded name, or the profile id, when the current name is unavailable",
             "type": "string"
           },
           "user_id": {
@@ -22952,7 +22958,7 @@
             "type": "string"
           },
           "profile_name": {
-            "description": "Profile display name at the time of playback; the profile id when none was recorded",
+            "description": "Current display name of the profile, which a later rename changes; the name recorded at playback when the current name is unavailable (the profile no longer exists, or userdb.backend=sqlite keeps profiles outside Postgres), or the profile id when neither is known",
             "type": "string"
           },
           "reporting_node": {
@@ -109100,12 +109106,12 @@
             }
           },
           {
-            "description": "Case-insensitive search across account usernames and household profile names",
+            "description": "Case-insensitive search across account usernames and household profile names (current or latest recorded, or the profile id when none was recorded)",
             "explode": false,
             "in": "query",
             "name": "search",
             "schema": {
-              "description": "Case-insensitive search across account usernames and household profile names",
+              "description": "Case-insensitive search across account usernames and household profile names (current or latest recorded, or the profile id when none was recorded)",
               "maxLength": 128,
               "type": "string"
             }
@@ -135587,12 +135593,12 @@
             }
           },
           {
-            "description": "Case-insensitive search across media title, series title, account, profile, client, platform, client IP, or session ID",
+            "description": "Case-insensitive search across media title, series title, account, profile (profile_name as listed, or the name recorded at playback), client, platform, client IP, or session ID",
             "explode": false,
             "in": "query",
             "name": "search",
             "schema": {
-              "description": "Case-insensitive search across media title, series title, account, profile, client, platform, client IP, or session ID",
+              "description": "Case-insensitive search across media title, series title, account, profile (profile_name as listed, or the name recorded at playback), client, platform, client IP, or session ID",
               "maxLength": 256,
               "type": "string"
             }

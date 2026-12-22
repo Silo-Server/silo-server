@@ -20636,6 +20636,7 @@ export interface components {
        * @example 1
        */
       profile_id: string;
+      /** @description Current display name of the profile; its latest recorded name, or the profile id, when the current name is unavailable */
       profile_name: string;
       /** Format: int64 */
       total_seconds: number;
@@ -23353,6 +23354,7 @@ export interface components {
        * @example 1
        */
       profile_id: string;
+      /** @description Current display name of the profile; its latest recorded name, or the profile id, when the current name is unavailable */
       profile_name: string;
       /** Format: int64 */
       remux_plays: number;
@@ -23402,6 +23404,7 @@ export interface components {
        * @example 1
        */
       profile_id: string;
+      /** @description Current display name of the profile; its latest recorded name, or the profile id, when the current name is unavailable */
       profile_name: string;
       /** @description Refusal reason code */
       reason: string;
@@ -23533,6 +23536,7 @@ export interface components {
        * @example 1
        */
       profile_id: string;
+      /** @description Current display name of the profile; the name recorded at playback, or the profile id, when the current name is unavailable */
       profile_name: string;
       /** Format: int64 */
       season_number: number | null;
@@ -23859,6 +23863,7 @@ export interface components {
       /** Format: int64 */
       plays: number;
       profile_id: string;
+      /** @description Current display name of the profile; its latest recorded name, or the profile id, when the current name is unavailable */
       profile_name: string;
       /**
        * @description Opaque identifier
@@ -23877,6 +23882,7 @@ export interface components {
        * @example 1
        */
       profile_id: string;
+      /** @description Current display name of the profile; its latest recorded name, or the profile id, when the current name is unavailable */
       profile_name: string;
       /**
        * @description Opaque identifier
@@ -26131,7 +26137,7 @@ export interface components {
        */
       played_seconds: number | null;
       profile_id: string;
-      /** @description Profile display name at the time of playback; the profile id when none was recorded */
+      /** @description Current display name of the profile, which a later rename changes; the name recorded at playback when the current name is unavailable (the profile no longer exists, or userdb.backend=sqlite keeps profiles outside Postgres), or the profile id when neither is known */
       profile_name: string;
       /** @description API node identity that finalized or synced the session; null on pre-upgrade rows */
       reporting_node: string | null;
@@ -70981,7 +70987,7 @@ export interface operations {
         range?: "7d" | "30d" | "90d" | "1y" | "all" | "custom";
         /** @description Invalidate cached insights aggregates before reading; ignored for scoped API keys */
         refresh?: boolean;
-        /** @description Case-insensitive search across account usernames and household profile names */
+        /** @description Case-insensitive search across account usernames and household profile names (current or latest recorded, or the profile id when none was recorded) */
         search?: string;
         /** @description Sort column for accounts */
         sort?: "watch_time" | "plays" | "direct_pct" | "completion_pct" | "last_seen";
@@ -88614,7 +88620,7 @@ export interface operations {
         play_method?: "all" | "direct" | "remux" | "transcode";
         /** @description Only attempts by this household profile */
         profile_id?: string;
-        /** @description Case-insensitive search across media title, series title, account, profile, client, platform, client IP, or session ID */
+        /** @description Case-insensitive search across media title, series title, account, profile (profile_name as listed, or the name recorded at playback), client, platform, client IP, or session ID */
         search?: string;
         /** @description Only attempts of episodes of this series */
         series_id?: string;
