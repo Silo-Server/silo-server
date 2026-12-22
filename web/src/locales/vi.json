@@ -150525,12 +150525,6 @@
       "value": "Dùng làm biểu ngữ chính"
     }
   ],
-  "web.settings.homeScreen.useOriginalName": [
-    {
-      "type": 0,
-      "value": "Dùng tên gốc"
-    }
-  ],
   "web.settings.index.ariaLabel": [
     {
       "type": 0,

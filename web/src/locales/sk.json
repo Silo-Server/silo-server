@@ -176325,12 +176325,6 @@
       "value": "Použiť ako hlavný banner"
     }
   ],
-  "web.settings.homeScreen.useOriginalName": [
-    {
-      "type": 0,
-      "value": "Použiť pôvodný názov"
-    }
-  ],
   "web.settings.index.ariaLabel": [
     {
       "type": 0,

@@ -161131,12 +161131,6 @@
       "value": "שימוש כבאנר ראשי"
     }
   ],
-  "web.settings.homeScreen.useOriginalName": [
-    {
-      "type": 0,
-      "value": "שימוש בשם המקורי"
-    }
-  ],
   "web.settings.index.ariaLabel": [
     {
       "type": 0,

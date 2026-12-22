@@ -58,7 +58,9 @@ const PENDING: NonNullable<ProfileSectionUpdates["pending"]> = {
   ],
 };
 
-function pendingRow(title: string, extra: { hidden?: boolean; locked?: boolean } = {}) {
+type PendingRow = NonNullable<ProfileSectionUpdates["pending"]>["pages"][number]["changed"][number];
+
+function pendingRow(title: string, extra: Partial<PendingRow> = {}): PendingRow {
   return { id: title, title, section_type: "random", hidden: false, locked: false, ...extra };
 }
 
@@ -243,6 +245,7 @@ it("turns updates off only after the changes before it are saved", async () => {
   expect(saved.find((o) => o.section_id === "b")?.hidden).toBe(true);
 });
 
+// The rows carry no `changes`, as from a server before that field: only names show.
 it("lists what arrives by page before turning updates back on", async () => {
   updates = { enabled: false, pending: PENDING };
   const { user } = await open();
@@ -265,6 +268,54 @@ it("lists what arrives by page before turning updates back on", async () => {
       "Server updates are on. 1 new row, 2 changed rows, 1 removed row.",
     ]),
   );
+});
+
+it("says what changes on each row before turning updates back on", async () => {
+  const changed = [
+    pendingRow("Top Rated", { changes: ["item_limit"], item_limit: 40 }),
+    pendingRow("Short", { changes: ["item_limit"], item_limit: 1 }),
+    pendingRow("Drama", { changes: ["options"] }),
+    pendingRow("Banner", { changes: ["hero"], featured: true }),
+    pendingRow("Old Banner", { changes: ["hero"], featured: false }),
+    pendingRow("Mine", { changes: ["position"], locked: true }),
+    pendingRow("Best of All", {
+      changes: ["title", "item_limit", "position"],
+      previous_title: { title: "Favorites" },
+      item_limit: 12,
+    }),
+    pendingRow("Quiet", { changes: ["options"], hidden: true }),
+    // Nothing to add to the name: a collection list has no title count, and a
+    // newer server may name a change this app does not know.
+    pendingRow("Posters", {
+      changes: ["item_limit"],
+      item_limit: 5,
+      section_type: "collection_posters",
+    }),
+    pendingRow("Future", { changes: ["something_new"] }),
+  ];
+  updates = {
+    enabled: false,
+    pending: { pages: [{ scope: "home", name: "", new: [], changed, removed: [] }] },
+  };
+  const { user } = await open();
+  await user.click(await updatesSwitch());
+  const dialog = await screen.findByRole("dialog", { name: "Get server updates again?" });
+  expect(
+    within(dialog)
+      .getAllByRole("listitem")
+      .map((item) => item.textContent),
+  ).toEqual([
+    "Top Rated: 40 titles",
+    "Short: 1 title",
+    "Drama: new options",
+    "Banner: now the hero banner",
+    "Old Banner: no longer the hero banner",
+    "Mine: moved",
+    "Best of All: renamed from “Favorites”, 12 titles, moved",
+    "Quiet (hidden): new options",
+    "Posters",
+    "Future",
+  ]);
 });
 
 it("turns updates on without asking when nothing waits", async () => {

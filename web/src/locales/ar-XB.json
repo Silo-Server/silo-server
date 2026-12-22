@@ -138554,6 +138554,84 @@
       "value": "\u200F\u202EPick what you love\u202C"
     }
   ],
+  "web.home.updates.changeHero": [
+    {
+      "type": 0,
+      "value": "\u200F\u202Enow the hero banner\u202C"
+    }
+  ],
+  "web.home.updates.changeItemLimit": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E title\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E titles\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.home.updates.changeNotHero": [
+    {
+      "type": 0,
+      "value": "\u200F\u202Eno longer the hero banner\u202C"
+    }
+  ],
+  "web.home.updates.changeOptions": [
+    {
+      "type": 0,
+      "value": "\u200F\u202Enew options\u202C"
+    }
+  ],
+  "web.home.updates.changePosition": [
+    {
+      "type": 0,
+      "value": "\u200F\u202Emoved\u202C"
+    }
+  ],
+  "web.home.updates.changeTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202Erenamed from “\u202C"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E”\u202C"
+    }
+  ],
   "web.home.updates.changed": [
     {
       "type": 0,
@@ -138790,6 +138868,24 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.home.updates.rowChanges": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "row"
+    },
+    {
+      "type": 0,
+      "value": "\u202E: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "changes"
     }
   ],
   "web.home.updates.saveFailed": [
@@ -158589,12 +158685,6 @@
     {
       "type": 0,
       "value": "\u200F\u202EUse as hero banner\u202C"
-    }
-  ],
-  "web.settings.homeScreen.useOriginalName": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EUse the original name\u202C"
     }
   ],
   "web.settings.index.ariaLabel": [

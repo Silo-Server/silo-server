@@ -137501,12 +137501,6 @@
       "value": "Gunakan sebagai sepanduk sorotan"
     }
   ],
-  "web.settings.homeScreen.useOriginalName": [
-    {
-      "type": 0,
-      "value": "Gunakan nama asal"
-    }
-  ],
   "web.settings.index.ariaLabel": [
     {
       "type": 0,

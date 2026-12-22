@@ -14,7 +14,9 @@ import type {
   SectionUpdates,
 } from "@/hooks/queries/homeRows/useSectionUpdates";
 import { useT, type MessageKey } from "@/i18n";
+import { joinList } from "@/lib/appLocale";
 import { useSectionTitle } from "@/lib/sectionTitle";
+import { holdsCollections } from "@/lib/sectionTypes";
 import { cn } from "@/lib/utils";
 import { useReturnFocus } from "./useReturnFocus";
 
@@ -89,6 +91,46 @@ const KINDS: ReadonlyArray<{ kind: "new" | "changed" | "removed"; label: Message
   { kind: "removed", label: "web.home.updates.removed" },
 ];
 
+/**
+ * One waiting row in plain words: its name and, for a changed row, what
+ * changes about it. Just the name when the server doesn't say.
+ */
+function usePendingRowText(): (row: PendingSectionPage["changed"][number]) => string {
+  const t = useT();
+  const sectionTitle = useSectionTitle();
+  return (row) => {
+    const title = sectionTitle(row);
+    const name = row.hidden ? t("web.home.updates.hiddenRow", { row: title }) : title;
+    const changes = (row.changes ?? []).flatMap((change) => {
+      switch (change) {
+        case "title": {
+          const previous = row.previous_title && sectionTitle(row.previous_title);
+          return previous && previous !== title
+            ? [t("web.home.updates.changeTitle", { name: previous })]
+            : [];
+        }
+        case "item_limit":
+          return row.item_limit && !holdsCollections(row.section_type)
+            ? [t("web.home.updates.changeItemLimit", { count: row.item_limit })]
+            : [];
+        case "options":
+          return [t("web.home.updates.changeOptions")];
+        case "hero":
+          return [
+            row.featured ? t("web.home.updates.changeHero") : t("web.home.updates.changeNotHero"),
+          ];
+        case "position":
+          return [t("web.home.updates.changePosition")];
+        default:
+          return [];
+      }
+    });
+    return changes.length > 0
+      ? t("web.home.updates.rowChanges", { row: name, changes: joinList(changes) })
+      : name;
+  };
+}
+
 function TurnOnDialog({
   pages,
   onConfirm,
@@ -99,7 +141,7 @@ function TurnOnDialog({
   onClose: () => void;
 }) {
   const t = useT();
-  const sectionTitle = useSectionTitle();
+  const rowText = usePendingRowText();
   const returnFocus = useReturnFocus();
   const id = useId();
   const losesLocked = pages.some((page) => page.removed.some((row) => row.locked));
@@ -129,13 +171,13 @@ function TurnOnDialog({
               <h3 id={`${id}-${index}`} className="font-semibold break-words">
                 {page.scope === "home" ? t("web.home.rows.pages.home") : page.name}
               </h3>
-              <dl className="mt-1.5 grid gap-x-3 gap-y-1.5 sm:grid-cols-[5.5rem_minmax(0,1fr)]">
+              <dl className="mt-1.5 grid grid-cols-[minmax(0,1fr)] gap-x-3 gap-y-1.5 sm:grid-cols-[5.5rem_minmax(0,1fr)]">
                 {KINDS.map(({ kind, label }) =>
                   page[kind].length > 0 ? (
                     <div key={kind} className="contents">
                       <dt className="text-muted-foreground">{t(label)}</dt>
                       <dd className="min-w-0">
-                        <ul className="grid gap-1">
+                        <ul className="grid grid-cols-[minmax(0,1fr)] gap-1">
                           {page[kind].map((row) => (
                             <li
                               key={row.id}
@@ -145,9 +187,7 @@ function TurnOnDialog({
                                 row.hidden ? "text-muted-foreground" : "font-medium",
                               )}
                             >
-                              {row.hidden
-                                ? t("web.home.updates.hiddenRow", { row: sectionTitle(row) })
-                                : sectionTitle(row)}
+                              {rowText(row)}
                             </li>
                           ))}
                         </ul>

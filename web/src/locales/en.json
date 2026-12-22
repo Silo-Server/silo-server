@@ -131970,6 +131970,76 @@
       "value": "Pick what you love"
     }
   ],
+  "web.home.updates.changeHero": [
+    {
+      "type": 0,
+      "value": "now the hero banner"
+    }
+  ],
+  "web.home.updates.changeItemLimit": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " title"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " titles"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.home.updates.changeNotHero": [
+    {
+      "type": 0,
+      "value": "no longer the hero banner"
+    }
+  ],
+  "web.home.updates.changeOptions": [
+    {
+      "type": 0,
+      "value": "new options"
+    }
+  ],
+  "web.home.updates.changePosition": [
+    {
+      "type": 0,
+      "value": "moved"
+    }
+  ],
+  "web.home.updates.changeTitle": [
+    {
+      "type": 0,
+      "value": "renamed from “"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
   "web.home.updates.changed": [
     {
       "type": 0,
@@ -132178,6 +132248,20 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.home.updates.rowChanges": [
+    {
+      "type": 1,
+      "value": "row"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "changes"
     }
   ],
   "web.home.updates.saveFailed": [
@@ -151081,12 +151165,6 @@
     {
       "type": 0,
       "value": "Use as hero banner"
-    }
-  ],
-  "web.settings.homeScreen.useOriginalName": [
-    {
-      "type": 0,
-      "value": "Use the original name"
     }
   ],
   "web.settings.index.ariaLabel": [

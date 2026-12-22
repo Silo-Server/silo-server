@@ -143350,6 +143350,84 @@
       "value": "⟦Þîçķ ŵĥåţ ýöû ļöṽé~~~~~~~~⟧"
     }
   ],
+  "web.home.updates.changeHero": [
+    {
+      "type": 0,
+      "value": "⟦ñöŵ ţĥé ĥéŕö ƀåññéŕ~~~~~~~~⟧"
+    }
+  ],
+  "web.home.updates.changeItemLimit": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ţîţļé~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ţîţļéš~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.home.updates.changeNotHero": [
+    {
+      "type": 0,
+      "value": "⟦ñö ļöñĝéŕ ţĥé ĥéŕö ƀåññéŕ~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.updates.changeOptions": [
+    {
+      "type": 0,
+      "value": "⟦ñéŵ öþţîöñš~~~~~⟧"
+    }
+  ],
+  "web.home.updates.changePosition": [
+    {
+      "type": 0,
+      "value": "⟦ɱöṽéđ~~⟧"
+    }
+  ],
+  "web.home.updates.changeTitle": [
+    {
+      "type": 0,
+      "value": "⟦ŕéñåɱéđ ƒŕöɱ “"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”~~~~~~⟧"
+    }
+  ],
   "web.home.updates.changed": [
     {
       "type": 0,
@@ -143586,6 +143664,28 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.home.updates.rowChanges": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "row"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "changes"
+    },
+    {
+      "type": 0,
+      "value": "~⟧"
     }
   ],
   "web.home.updates.saveFailed": [
@@ -164129,12 +164229,6 @@
     {
       "type": 0,
       "value": "⟦Ûšé åš ĥéŕö ƀåññéŕ~~~~~~~~⟧"
-    }
-  ],
-  "web.settings.homeScreen.useOriginalName": [
-    {
-      "type": 0,
-      "value": "⟦Ûšé ţĥé öŕîĝîñåļ ñåɱé~~~~~~~~~⟧"
     }
   ],
   "web.settings.index.ariaLabel": [

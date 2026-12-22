@@ -150023,12 +150023,6 @@
       "value": "Använd som toppbanner"
     }
   ],
-  "web.settings.homeScreen.useOriginalName": [
-    {
-      "type": 0,
-      "value": "Använd det ursprungliga namnet"
-    }
-  ],
   "web.settings.index.ariaLabel": [
     {
       "type": 0,

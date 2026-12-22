@@ -177578,12 +177578,6 @@
       "value": "Naudoti kaip pagrindinę reklamjuostę"
     }
   ],
-  "web.settings.homeScreen.useOriginalName": [
-    {
-      "type": 0,
-      "value": "Naudoti originalų pavadinimą"
-    }
-  ],
   "web.settings.index.ariaLabel": [
     {
       "type": 0,

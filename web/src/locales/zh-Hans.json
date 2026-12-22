@@ -138635,12 +138635,6 @@
       "value": "用作主横幅"
     }
   ],
-  "web.settings.homeScreen.useOriginalName": [
-    {
-      "type": 0,
-      "value": "使用原始名称"
-    }
-  ],
   "web.settings.index.ariaLabel": [
     {
       "type": 0,

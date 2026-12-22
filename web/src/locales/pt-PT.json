@@ -162968,12 +162968,6 @@
       "value": "Usar como banner de destaque"
     }
   ],
-  "web.settings.homeScreen.useOriginalName": [
-    {
-      "type": 0,
-      "value": "Usar o nome original"
-    }
-  ],
   "web.settings.index.ariaLabel": [
     {
       "type": 0,

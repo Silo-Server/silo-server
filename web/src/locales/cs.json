@@ -175999,12 +175999,6 @@
       "value": "Použít jako hlavní banner"
     }
   ],
-  "web.settings.homeScreen.useOriginalName": [
-    {
-      "type": 0,
-      "value": "Použít původní název"
-    }
-  ],
   "web.settings.index.ariaLabel": [
     {
       "type": 0,
