@@ -152,9 +152,11 @@ func openResumedPart(detail *upstreamItemDetail) {
 			EditionKey: version.EditionKey, PresentationKind: version.PresentationKind, PresentationGroupKey: version.PresentationGroupKey,
 			PresentationPartIndex: version.PresentationPartIndex, PresentationPartTotal: version.PresentationPartTotal})
 	}
-	part, local, ok := savedPart(files, userstore.WatchProgress{PositionSeconds: data.PositionSeconds, DurationSeconds: data.DurationSeconds,
-		LastFileID: data.LastFileID, FilePositionSeconds: data.FilePositionSeconds})
+	row := userstore.WatchProgress{PositionSeconds: data.PositionSeconds, DurationSeconds: data.DurationSeconds,
+		LastFileID: data.LastFileID, FilePositionSeconds: data.FilePositionSeconds}
+	part, local, ok := savedPart(files, row)
 	if !ok {
+		data.FilePositionSeconds = positionWithoutParts(files, row)
 		return
 	}
 	data.LastFileID, data.FilePositionSeconds = &part.ID, &local
@@ -177,7 +179,24 @@ func openListedPart(ctx context.Context, fetcher catalog.FileVersionFetcher, row
 	}
 	if part, local, ok := savedPart(files, *row); ok {
 		row.LastFileID, row.FilePositionSeconds = &part.ID, &local
+		return
 	}
+	row.FilePositionSeconds = positionWithoutParts(files, *row)
+}
+
+// positionWithoutParts is row's position inside an item that has no parts any
+// more, such as a split movie that one file replaced. A row it can't place keeps
+// its own.
+func positionWithoutParts(files []*models.MediaFile, row userstore.WatchProgress) *float64 {
+	present := slices.DeleteFunc(slices.Clone(files), func(file *models.MediaFile) bool { return file.MissingSince != nil })
+	if row.FilePositionSeconds == nil || len(present) == 0 || slices.ContainsFunc(present, parttimeline.IsVideoPart) {
+		return row.FilePositionSeconds
+	}
+	position, hold := parttimeline.LoneStart(present[0], row, nil)
+	if hold > 0 {
+		return row.FilePositionSeconds
+	}
+	return &position
 }
 
 // playbackVersions is the versions PlaybackInfo offers a client that names none.

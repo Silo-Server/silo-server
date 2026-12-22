@@ -261,6 +261,23 @@ func TestJellyfinListRowOpensTheNextPart(t *testing.T) {
 	}
 }
 
+// One file can replace both parts. The bookmark's place in a part then says
+// nothing, but its place in the whole movie still does.
+func TestJellyfinBookmarkOutlivesTheParts(t *testing.T) {
+	whole := testCompatVersion()
+	whole.FileID, whole.Duration = 44, 240
+	row := userstore.WatchProgress{MediaItemID: "movie-1", PositionSeconds: 155, DurationSeconds: 240, LastFileID: new(43), FilePositionSeconds: new(35.0)}
+	detail := &upstreamItemDetail{Versions: []catalog.FileVersion{whole}, UserData: seasonUserDataFromProgress(&row)}
+	openResumedPart(detail)
+	listed := row
+	openListedPart(t.Context(), multipartFiles{{ID: 44, ContentID: "movie-1", Duration: 240}}, &listed)
+	for name, data := range map[string]*catalog.SeasonUserData{"details": detail.UserData, "list": seasonUserDataFromProgress(&listed)} {
+		if got := userDataDTO("item", false, data, false, nil).PlaybackPositionTicks; got != secondsToTicks(155) {
+			t.Errorf("%s: %d ticks, want 155 s", name, got)
+		}
+	}
+}
+
 // The resume point can move between two ranges of one download, so a download
 // that names no file keeps the catalog's first version.
 func TestJellyfinDownloadIgnoresTheResumedPart(t *testing.T) {

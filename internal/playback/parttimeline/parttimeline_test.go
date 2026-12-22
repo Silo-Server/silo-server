@@ -127,6 +127,39 @@ func TestStartPointWithAMissingPart(t *testing.T) {
 	}
 }
 
+// A scan can leave one part, or one file can replace them all.
+func TestLoneStart(t *testing.T) {
+	first, second, whole := part(1, 1, 60, 7), part(2, 2, 120, 7), part(3, 0, 180, 7)
+	for _, file := range []*models.MediaFile{first, second, whole} {
+		file.PresentationPartTotal = 0
+	}
+	inSecond := userstore.WatchProgress{PositionSeconds: 95, DurationSeconds: 180, LastFileID: new(2), FilePositionSeconds: new(35.0)}
+	firstEnded := userstore.WatchProgress{PositionSeconds: 60, DurationSeconds: 180, LastFileID: new(1), FilePositionSeconds: new(60.0)}
+	single := userstore.WatchProgress{PositionSeconds: 95, DurationSeconds: 120, LastFileID: new(2)}
+	for _, tc := range []struct {
+		name           string
+		file           *models.MediaFile
+		row            userstore.WatchProgress
+		sent           *float64
+		position, hold float64
+	}{
+		{name: "another part is left", file: first, row: inSecond, hold: 95},
+		{name: "the saved part is left", file: second, row: inSecond, position: 35},
+		{name: "one file replaced them", file: whole, row: inSecond, position: 95},
+		{name: "the part that is left had ended", file: first, row: firstEnded, hold: 60},
+		{name: "a client sends the saved position", file: second, row: inSecond, sent: new(95.0), position: 35},
+		{name: "a client sends it a little early", file: second, row: inSecond, sent: new(88.0), position: 28},
+		{name: "a client sends it for another part", file: first, row: inSecond, sent: new(95.0), hold: 95},
+		{name: "a client seeks", file: second, row: inSecond, sent: new(20.0), position: 20},
+		{name: "a title that never had parts", file: second, row: single, position: 95},
+		{name: "and a client sends its position", file: second, row: single, sent: new(95.0), position: 95},
+	} {
+		if position, hold := LoneStart(tc.file, tc.row, tc.sent); position != tc.position || hold != tc.hold {
+			t.Errorf("%s: starts at %v holding %v, want %v holding %v", tc.name, position, hold, tc.position, tc.hold)
+		}
+	}
+}
+
 // A fallback can play a longer copy from another library. Naming the requested
 // copy past its own end would resume the next part.
 func TestSavedFileResumesWhereItStopped(t *testing.T) {

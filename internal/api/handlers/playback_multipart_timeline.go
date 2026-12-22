@@ -59,8 +59,8 @@ type startResumeV3 struct {
 // readsSavedPointV3 reports whether a start needs the profile's saved point:
 // when it leaves start_position out, and when it names a position that can be the
 // saved whole-item position. An older client sends that for a part. Any client
-// can send it for a file whose other parts are gone, where it is past the end. A
-// Watch Party names the room's position inside this file.
+// can send it for a file whose other parts are gone, which keeps its part index
+// or ends before it. A Watch Party names the room's position inside this file.
 func readsSavedPointV3(req playback.StartRequestV3, file *models.MediaFile) bool {
 	switch {
 	case req.StartPosition == nil:
@@ -68,7 +68,7 @@ func readsSavedPointV3(req playback.StartRequestV3, file *models.MediaFile) bool
 	case *req.StartPosition <= 0 || req.WatchPartyPreparation != nil:
 		return false
 	case file.PresentationPartTotal <= 1:
-		return parttimeline.PastEnd(file, *req.StartPosition)
+		return file.PresentationPartIndex > 0 || parttimeline.PastEnd(file, *req.StartPosition)
 	}
 	return parttimeline.IsVideoPart(file) && !playback.HasFeatureV3(req.ClientFeatures, playback.FeatureMultipartItemTimelineV3)
 }
@@ -90,8 +90,8 @@ func (h *PlaybackHandler) applyStartResumeV3(r *http.Request, req playback.Start
 		}
 	}
 	if requested.PresentationPartTotal <= 1 {
-		if implicit || saved != nil && saved.PositionSeconds > 0 && saved.FilePositionSeconds != nil {
-			position, hold := parttimeline.LoneStart(requested, *saved)
+		if saved != nil && saved.PositionSeconds > 0 {
+			position, hold := parttimeline.LoneStart(requested, *saved, req.StartPosition)
 			start.position, start.holdUntil = &position, hold
 		}
 		return start, nil

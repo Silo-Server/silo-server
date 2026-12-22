@@ -234,9 +234,10 @@ beginning and saves no position until the viewer passes that point. This happens
 when the part is missing, the pinned version doesn't have it, or no copy the viewer
 may play reaches that far. An explicit `start_position: 0` saves right away.
 
-When a scan finds only one part left, that file counts as the whole item. It resumes
-the saved point if the point is inside that file. Otherwise it starts over the same way,
-and a `start_position` past its end is read as the saved whole-item position.
+When a scan finds only one part left, or one file has replaced the parts, that file counts
+as the whole item. It resumes the saved point if the point is inside that file. Otherwise it
+starts over the same way. A `start_position` that is the saved whole-item position, or past the
+file's end, is read as the saved point.
 
 An attempt without the feature saves nothing for a part. If its `start_position` is
 the saved whole-item position, or up to 30 seconds before it, the server opens the

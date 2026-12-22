@@ -291,10 +291,10 @@ func StartPoint(files []*models.MediaFile, requested *models.MediaFile, row *use
 	if position <= 0 {
 		return Point{}, false, nil
 	}
-	if row != nil && row.PositionSeconds > 0 && countsWholeItem(files, requested, *row) {
-		if behind := row.PositionSeconds - position; behind >= -1 && behind <= resumeRewind {
+	if row != nil && countsWholeItem(files, requested, *row) {
+		if behind, ok := behindSaved(*row, position); ok {
 			if saved, err := SavedPoint(files, requested, *row); err == nil {
-				saved.Local = max(saved.Local-max(behind, 0), 0)
+				saved.Local = max(saved.Local-behind, 0)
 				return saved, true, nil
 			}
 		}
@@ -309,20 +309,45 @@ func StartPoint(files []*models.MediaFile, requested *models.MediaFile, row *use
 	return timeline.At(position), true, nil
 }
 
-// LoneStart is where row resumes in file, the only file of its version. The row
+// LoneStart is where a start of file begins, the only file of its version. row
 // can be from when there were more parts: a scan that finds one part left makes
-// it a whole file again. hold is the whole-item position to protect when that
-// part doesn't reach the saved point.
-func LoneStart(file *models.MediaFile, row userstore.WatchProgress) (position, hold float64) {
-	switch {
-	case row.FilePositionSeconds == nil:
+// it a whole file again, and one file can replace them all. sent is the position
+// the client named, or nil when it left the place to the server. hold is the
+// whole-item position to protect when file doesn't reach the saved point.
+func LoneStart(file *models.MediaFile, row userstore.WatchProgress, sent *float64) (position, hold float64) {
+	if row.FilePositionSeconds == nil {
+		// Nothing says row was in a part.
+		if sent != nil {
+			return *sent, 0
+		}
 		return row.PositionSeconds, 0
-	case row.LastFileID != nil && *row.LastFileID == file.ID:
-		return *row.FilePositionSeconds, 0
-	case PastEnd(file, row.PositionSeconds):
+	}
+	var behind float64
+	if sent != nil {
+		var saved bool
+		behind, saved = behindSaved(row, *sent)
+		if !saved && !PastEnd(file, *sent) {
+			return *sent, 0 // a place in this file
+		}
+	}
+	position = row.PositionSeconds
+	if row.LastFileID != nil && *row.LastFileID == file.ID {
+		position = *row.FilePositionSeconds
+	}
+	if PastEnd(file, position) {
 		return 0, row.PositionSeconds
 	}
-	return row.PositionSeconds, 0
+	return max(position-behind, 0), 0
+}
+
+// behindSaved is how far position is behind row's whole-item position. ok is
+// false when it can't be that position sent back.
+func behindSaved(row userstore.WatchProgress, position float64) (behind float64, ok bool) {
+	behind = row.PositionSeconds - position
+	if row.PositionSeconds <= 0 || behind < -1 || behind > resumeRewind {
+		return 0, false
+	}
+	return max(behind, 0), true
 }
 
 // PastEnd reports whether file ends before position.

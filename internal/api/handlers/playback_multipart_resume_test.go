@@ -349,6 +349,7 @@ func TestMultipartBookmarkOutlivesTheOtherParts(t *testing.T) {
 		{name: "during a rewatch", left: moviePart(t, 41, 1, 120), held: true, rewatch: true},
 		{name: "and an older client sends the saved position", left: moviePart(t, 41, 1, 120), configure: []func(*playback.StartRequestV3){olderClient, at(155)}, held: true},
 		{name: "only the saved part is left", left: moviePart(t, 42, 2, 120), position: 35},
+		{name: "only the saved part is left, longer than the point", left: moviePart(t, 42, 2, 200), configure: []func(*playback.StartRequestV3){at(155)}, position: 35},
 		{name: "one file replaced both parts", left: moviePart(t, 44, 0, 240), position: 155},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -276,6 +276,8 @@ last part can mark it played.
   above 0 offers only copies of the part to resume, and 0 lists the first part first. An item
   with no saved position keeps the order of its versions, widest first.
 - **Playback reports.** The position counts inside the reported media source.
+- **One file instead of the parts.** A position saved in a part is returned as the place in the
+  whole file.
 - **User-data updates.** `PlaybackPositionTicks` counts inside the part that details list
   first. `PlayedPercentage` counts on the whole item. While a part is missing, an update keeps
   the saved position and applies the other fields.
