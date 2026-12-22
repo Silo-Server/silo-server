@@ -1,3 +1,4 @@
+import { captureProfileRequestContext, isCapturedProfileAuthorityActive } from "@/api/client";
 import type { ActionMenuItem } from "@/components/calm/ActionMenu";
 import type { PageMoreMenuItem } from "@/components/calm/PageMoreMenu";
 import { AddRowDialog } from "@/components/homeRows/addRow/AddRowDialog";
@@ -309,6 +310,12 @@ export default function HomeScreenSettings() {
 
   const { homeLibraries } = adapter;
   function saveHomeLibraries(excludedIds: number[], undo?: number[]) {
+    // The toast can outlast this profile; its Undo must not write to another.
+    const savedAs = captureProfileRequestContext();
+    const undoSave = (previous: number[]) => {
+      if (savedAs && isCapturedProfileAuthorityActive(savedAs)) saveHomeLibraries(previous);
+      else toast.error(t("web.settings.homeScreen.saveFailed"));
+    };
     saveHomePreference.mutate(
       {
         key: SETTING_KEYS.UI_HOME_LIBRARIES,
@@ -328,7 +335,7 @@ export default function HomeScreenSettings() {
             undo && {
               action: {
                 label: t("web.home.preferences.librariesUndo"),
-                onClick: () => saveHomeLibraries(undo),
+                onClick: () => undoSave(undo),
               },
             },
           );
