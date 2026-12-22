@@ -1,3 +1,4 @@
+import { isRemoteBack } from "@/hooks/useRemoteBackKey";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Minus, Plus } from "lucide-react";
 import { useT, type Translate } from "@/i18n";
@@ -45,7 +46,7 @@ export function SpeedControl({ value, onChange }: SpeedControlProps) {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (!isRemoteBack(e)) return;
       // Claimed, so the page-level Back key doesn't also leave the page.
       e.preventDefault();
       setOpen(false);

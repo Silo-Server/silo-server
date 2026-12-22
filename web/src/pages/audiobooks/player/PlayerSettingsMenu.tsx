@@ -1,3 +1,4 @@
+import { isRemoteBack } from "@/hooks/useRemoteBackKey";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SlidersHorizontal } from "lucide-react";
 import { useT } from "@/i18n";
@@ -36,7 +37,7 @@ export function PlayerSettingsMenu({ prefs, placement = "above" }: PlayerSetting
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (!isRemoteBack(e)) return;
       // Claimed, so the page-level Back key doesn't also leave the page.
       e.preventDefault();
       setOpen(false);

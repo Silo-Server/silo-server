@@ -1,5 +1,6 @@
 import { useMediaSkipHandlers } from "@/player/hooks/useMediaSkipHandlers";
 import { useContext, useEffect } from "react";
+import { isClickedFocus } from "@/lib/spatialNavigation";
 import { WatchPlaybackControllerContext } from "@/playback/watchPlaybackContext";
 import type { AudiobookPlayback } from "./useAudiobookPlayback";
 import { AUDIOBOOK_RATE_STEP, type AudiobookPrefs } from "./useAudiobookPrefs";
@@ -84,23 +85,6 @@ export function useAudiobookKeyboardShortcuts({
           e.preventDefault();
           togglePlay();
           break;
-        case "ArrowLeft":
-          e.preventDefault();
-          skip(-skipBack);
-          break;
-        case "ArrowRight":
-          e.preventDefault();
-          skip(skipForward);
-          break;
-        case "ArrowUp":
-          e.preventDefault();
-          setVolume(Math.min(1, volume + 0.05));
-          if (muted) setMuted(false);
-          break;
-        case "ArrowDown":
-          e.preventDefault();
-          setVolume(Math.max(0, volume - 0.05));
-          break;
         case "m":
         case "M":
           e.preventDefault();
@@ -144,8 +128,39 @@ export function useAudiobookKeyboardShortcuts({
       }
     }
 
+    // The arrows come last, on window after spatial navigation, and only while
+    // nothing holds keyboard focus. Otherwise a loaded audiobook would keep a
+    // remote from moving around the app.
+    function handleArrow(e: KeyboardEvent) {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+      const active = document.activeElement;
+      if (active && active !== document.body && !isClickedFocus()) return;
+      switch (e.key) {
+        case "ArrowLeft":
+          skip(-skipBack);
+          break;
+        case "ArrowRight":
+          skip(skipForward);
+          break;
+        case "ArrowUp":
+          setVolume(Math.min(1, volume + 0.05));
+          if (muted) setMuted(false);
+          break;
+        case "ArrowDown":
+          setVolume(Math.max(0, volume - 0.05));
+          break;
+        default:
+          return;
+      }
+      e.preventDefault();
+    }
+
     document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
+    window.addEventListener("keydown", handleArrow);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("keydown", handleArrow);
+    };
   }, [
     expanded,
     hasFile,

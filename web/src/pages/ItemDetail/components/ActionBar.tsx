@@ -1172,7 +1172,13 @@ export default function ActionBar({
   return (
     <div className="detail-action-bar space-y-2.5" data-compact-mobile={compactMobile || undefined}>
       {/* ── Primary actions ──────────────────────────────────── */}
-      <div className="detail-primary-actions flex flex-wrap items-center gap-3">
+      {/* A remote arriving on the page starts on Play, not on Back, and coming
+          back up to this row returns to the button it left. */}
+      <div
+        data-nav-default
+        data-nav-group
+        className="detail-primary-actions flex flex-wrap items-center gap-3"
+      >
         {/* ── Play button ────────────────────────────────────── */}
         {primaryAction ? (
           <PrimaryActionButton action={primaryAction} />

@@ -281,11 +281,12 @@ function ScrollRestorationManager() {
 
 /**
  * A remote's Back key steps back a page; see `useRemoteBackKey`. Not on admin
- * or settings pages, whose forms hold unsaved edits that Back would discard.
+ * or settings pages or the taste picker, which hold unsaved edits that Back
+ * would discard.
  */
 function RemoteBackKeyManager() {
   const { pathname } = useLocation();
-  useRemoteBackKey(!/^\/(admin|settings)(\/|$)/.test(pathname));
+  useRemoteBackKey(!/^\/(admin|settings|taste-seed)(\/|$)/.test(pathname));
   return null;
 }
 

@@ -15,11 +15,13 @@
 // card last focused in it, the way TV apps do, instead of whichever card
 // happens to sit nearest the element being left.
 //
-// `data-nav-skip` keeps a control out of arrow movement when another stop
-// beside it already leads to the same place.
+// `data-nav-skip` keeps an element and everything in it out of arrow movement:
+// a link whose neighbour already leads to the same place, or a control that
+// would change its value as a remote passed over it.
 //
-// `data-nav-scope` confines movement to a surface drawn over the page (the
-// video player), the same way an open modal dialog does.
+// `data-nav-scope` confines movement to a surface over the page or in place of
+// it (the video player, a popover, the taste picker), the same way an open modal
+// dialog does. Back is the way out.
 
 import { isRightToLeft } from "./direction";
 import { isNativeImeComposing } from "./imeComposition";
@@ -40,16 +42,27 @@ const DIRECTIONS: Record<string, NavDirection> = {
   ArrowRight: "right",
 };
 
+// Keys that show the viewer has gone from the mouse to the keyboard or remote.
+const KEYBOARD_IN_USE = new Set(["Enter", "Tab", "Escape", "Backspace", "GoBack"]);
+
 const FOCUSABLE =
   'a[href], button, input, select, textarea, summary, [tabindex], [contenteditable="true"]';
 // An open <dialog> counts: the player's dialogs are native modal ones.
-const DIALOG = 'dialog[open], [role="dialog"][aria-modal="true"], [role="alertdialog"]';
+// The shared Dialog and Sheet carry no aria-modal, so they count by their slot.
+export const DIALOG =
+  'dialog[open], [role="dialog"][aria-modal="true"], [role="alertdialog"], [data-slot="dialog-content"], [data-slot="sheet-content"]';
 const SCOPE = `${DIALOG}, [data-nav-scope]`;
 // Focus inside a menu stays there: the arrows the menu doesn't use go nowhere.
 const OWN_SCOPE = `${SCOPE}, [role="menu"]`;
 const GROUP = "[data-nav-group]";
 // The page's own link in the sidebar, or the chosen pill in a season strip.
 const CURRENT = '[aria-current="page"], [aria-current="true"]';
+/**
+ * Fired on an element that an arrow press has just focused, and bubbles. A
+ * carousel listens to bring that slide into view: its library follows focus
+ * for Tab only.
+ */
+export const NAV_FOCUS_EVENT = "silo:nav-focus";
 const LIST_ITEM = 'li, [role="listitem"]';
 
 // Rings, negative margins and rounding let neighbours overlap by a few pixels
@@ -214,8 +227,8 @@ function isVisible(el: HTMLElement): boolean {
 }
 
 function isCandidate(el: HTMLElement): boolean {
-  if (el.tabIndex < 0 || el.matches(":disabled") || el.hasAttribute("data-nav-skip")) return false;
-  if (el.closest('[inert], [aria-hidden="true"]')) return false;
+  if (el.tabIndex < 0 || el.matches(":disabled")) return false;
+  if (el.closest('[inert], [aria-hidden="true"], [data-nav-skip]')) return false;
   return isVisible(el);
 }
 
@@ -258,7 +271,7 @@ function collectCandidates(scope: Element): HTMLElement[] {
  * from outside, one hidden off to the left would otherwise look like the
  * nearest thing left of the sidebar.
  */
-function reachableFrom(focusedGroup: Element | null, el: HTMLElement): boolean {
+function reachableFrom(focusedGroup: Element | null, el: Element): boolean {
   const group = el.closest(GROUP);
   if (!group || group === focusedGroup) return true;
   const box = el.getBoundingClientRect();
@@ -269,6 +282,20 @@ function reachableFrom(focusedGroup: Element | null, el: HTMLElement): boolean {
   );
 }
 
+/**
+ * Whether `el` sits in a group that runs alongside `from` rather than above or
+ * below it. The sidebar's lower links are not "down" from the page beside it.
+ */
+function isAlongside(from: NavBox, el: Element, focusedGroup: Element | null): boolean {
+  const group = el.closest(GROUP);
+  if (!group || group === focusedGroup) return false;
+  const box = group.getBoundingClientRect();
+  return (
+    intervalOverlap(from.top, from.bottom, box.top, box.bottom) > OVERLAP_TOLERANCE &&
+    intervalOverlap(from.left, from.right, box.left, box.right) === 0
+  );
+}
+
 function activeScope(active: Element | null): Element {
   const own = active?.closest(OWN_SCOPE);
   if (own) return own;
@@ -276,13 +303,32 @@ function activeScope(active: Element | null): Element {
   return open[open.length - 1] ?? document.body;
 }
 
+/** The link that left a page: its address, and which of the page's links to it. */
+interface LeftLink {
+  href: string;
+  nth: number;
+}
+
+/** The history entry on screen, by the key React Router stamps on it. */
+function historyEntryKey(): string {
+  const key: unknown = window.history.state?.key;
+  return typeof key === "string" ? key : "";
+}
+
+function linksTo(href: string): HTMLAnchorElement[] {
+  return Array.from(document.links).filter(
+    (el): el is HTMLAnchorElement => el instanceof HTMLAnchorElement && el.href === href,
+  );
+}
+
 /**
- * Where focus enters a page: the page's own starting point (`data-nav-default`,
+ * Where focus enters a page: the link this page was left by, when Back has
+ * returned to it, then the page's own starting point (`data-nav-default`,
  * such as a title's Play button) when one is on screen, otherwise the first
  * card of the page's rows, otherwise the first stop reading top to bottom,
  * preferring the page over its chrome.
  */
-function entryCandidate(candidates: HTMLElement[]): HTMLElement | null {
+function entryCandidate(candidates: HTMLElement[], left?: LeftLink): HTMLElement | null {
   // On screen, and not a card its row has scrolled out of sight.
   const onScreen = candidates.filter((el) => {
     const rect = el.getBoundingClientRect();
@@ -294,6 +340,21 @@ function entryCandidate(candidates: HTMLElement[]): HTMLElement | null {
       reachableFrom(null, el)
     );
   });
+  if (left) {
+    // A title can sit in several rows; prefer the copy that was opened. Its row
+    // is back at the start, so the card may be scrolled out of it: only the
+    // row has to be on screen, and focus scrolls the card in.
+    const reachable = (el: HTMLElement | undefined) => {
+      if (!el || !candidates.includes(el)) return false;
+      const rect = el.getBoundingClientRect();
+      return rect.bottom > 0 && rect.top < window.innerHeight;
+    };
+    const links = linksTo(left.href);
+    const opened = links[left.nth];
+    if (opened && reachable(opened)) return opened;
+    const copy = links.find(reachable);
+    if (copy) return copy;
+  }
   const preferred = onScreen.find((el) => el.closest("[data-nav-default]"));
   if (preferred) return preferred;
   const main = document.querySelector("main");
@@ -341,25 +402,95 @@ function isModified(event: KeyboardEvent): boolean {
   return event.altKey || event.ctrlKey || event.metaKey || event.shiftKey;
 }
 
+/** The control among `others` that an arrow press moves to from `focused`. */
+function nearestTo(
+  focused: HTMLElement,
+  others: HTMLElement[],
+  direction: NavDirection,
+  scope: Element,
+): HTMLElement | null {
+  const vertical = direction === "up" || direction === "down";
+  const from = focused.getBoundingClientRect();
+  const pick = (pool: HTMLElement[], cone = true) => {
+    const boxes = pool.map((el) => el.getBoundingClientRect());
+    return pool[pickNearest(from, boxes, direction, cone)];
+  };
+
+  // Sideways, a row's own cards come first: while the row scrolls, the sidebar
+  // can briefly sit nearer than the previous card. Up and Down stay in the page
+  // before reaching for the chrome around it.
+  const home = vertical ? document.querySelector("main") : focused.closest(GROUP);
+  const near = home?.contains(focused) ? others.filter((el) => home.contains(el)) : [];
+  // Down reaches the next row of the page even when it is short and sits off to
+  // the side. Up does so only at the top, for the header's controls: further
+  // down it would skip rows a virtualized list has not mounted.
+  const offLine = direction === "down" || (direction === "up" && window.scrollY <= 0);
+  // A dialog has no far side of the screen to jump to, so rather than a dead
+  // end, take the nearest control that way however far off line. Other surfaces
+  // do so for Up and Down only, which is how a remote gets from the far column
+  // to a button in the opposite corner.
+  const anywhere = scope.matches(DIALOG) || (vertical && scope.matches(SCOPE));
+  return (
+    pick(near) ??
+    (offLine ? pick(near, false) : undefined) ??
+    pick(others) ??
+    (anywhere ? pick(others, false) : undefined) ??
+    null
+  );
+}
+
+// Whether a mouse or wheel was used last, and whether a press gave the focused
+// element its focus. `:focus-visible` can't answer that: Chrome turns it on for
+// a clicked button as soon as any key goes down.
+let pointerLast = false;
+let focusedByPress = false;
+
+/**
+ * Whether the focused control has focus only because it was clicked. The arrows
+ * are then not for moving focus, and stay with the page or the player.
+ */
+export function isClickedFocus(): boolean {
+  return pointerLast && focusedByPress;
+}
+
 /**
  * Installs arrow-key navigation on `window` and returns its uninstaller.
  *
  * Arrows with nothing focused move focus into the page, unless a mouse or
  * wheel was the last thing used: then the page scrolls as it always has, and
- * a desktop reader is never pulled onto a link they did not ask for.
+ * a desktop reader is never pulled onto a link they did not ask for. The same
+ * goes for a control that has focus only because it was clicked.
  */
 export function installSpatialNavigation(): () => void {
-  const lastInGroup = new WeakMap<Element, HTMLElement>();
-  let pointerLast = false;
+  // With the history entry it was focused on. The sidebar outlives the page, and
+  // on another page its current link is the better way in.
+  const lastInGroup = new WeakMap<Element, { el: HTMLElement; entry: string }>();
+  // Where a sideways press entered a group from, so the opposite press goes
+  // back: Left to the sidebar and Right again returns to the same card.
+  const enteredFrom = new WeakMap<Element, { origin: HTMLElement; back: NavDirection }>();
+  const leftByEntry = new Map<string, LeftLink>();
+  let pressing = false;
 
-  const onPointer = () => {
+  const onPointer = (event: Event) => {
     pointerLast = true;
+    pressing = event.type === "pointerdown";
   };
   const onFocusIn = (event: FocusEvent) => {
     const target = event.target;
     if (!(target instanceof HTMLElement)) return;
+    focusedByPress = pressing;
     const group = target.closest(GROUP);
-    if (group) lastInGroup.set(group, target);
+    if (group) lastInGroup.set(group, { el: target, entry: historyEntryKey() });
+  };
+  // Enter on a link clicks it. Captured, so it runs before the router moves on
+  // to the next history entry.
+  const onClick = (event: MouseEvent) => {
+    const link = event.target instanceof Element ? event.target.closest("a") : null;
+    if (!link?.href) return;
+    leftByEntry.set(historyEntryKey(), {
+      href: link.href,
+      nth: linksTo(link.href).indexOf(link),
+    });
   };
   const onKeyDown = (event: KeyboardEvent) => {
     const direction = DIRECTIONS[event.key];
@@ -370,31 +501,48 @@ export function installSpatialNavigation(): () => void {
     const active = document.activeElement;
     const focused = active instanceof HTMLElement && active !== document.body ? active : null;
     if (focused && ownsArrow(focused, direction)) return;
-    if (!focused && pointerLast) return;
+    if (pointerLast && (!focused || focusedByPress)) return;
 
     const scope = activeScope(focused);
     const candidates = collectCandidates(scope);
     let next: HTMLElement | null;
-    // Move from whatever holds focus, even a container that is not a stop
-    // itself; only with nothing visible focused does the page take focus.
-    if (!focused || !isVisible(focused)) {
-      next = entryCandidate(candidates);
+    // Focus parked on a region (the page after a skip link, a dialog as it
+    // opens) has no direction to move in, as everything is inside it.
+    const parked =
+      focused !== null && focused.tabIndex < 0 && candidates.some((el) => focused.contains(el));
+    if (!focused || parked || !isVisible(focused)) {
+      next = entryCandidate(candidates, leftByEntry.get(historyEntryKey()));
     } else {
       const focusedGroup = focused.closest(GROUP);
-      const others = candidates.filter((el) => el !== focused && reachableFrom(focusedGroup, el));
+      const vertical = direction === "up" || direction === "down";
       const from = focused.getBoundingClientRect();
-      const boxes = others.map((el) => el.getBoundingClientRect());
-      let index = pickNearest(from, boxes, direction);
-      // A dialog has no far side of the screen to jump to, so rather than a
-      // dead end, take the nearest control that way however far off line.
-      if (index < 0 && scope.matches(DIALOG)) index = pickNearest(from, boxes, direction, false);
-      next = others[index] ?? null;
+      const others = candidates.filter(
+        (el) =>
+          el !== focused &&
+          reachableFrom(focusedGroup, el) &&
+          !(vertical && isAlongside(from, el, focusedGroup)),
+      );
+      next = nearestTo(focused, others, direction, scope);
       const group = next?.closest(GROUP);
-      if (group && group !== focusedGroup) {
-        const remembered = lastInGroup.get(group);
+      const entry = focusedGroup && enteredFrom.get(focusedGroup);
+      if (next && group !== focusedGroup && entry?.back === direction) {
+        if (others.includes(entry.origin)) next = entry.origin;
+      } else if (group && group !== focusedGroup) {
+        const last = lastInGroup.get(group);
+        const remembered = last?.entry === historyEntryKey() ? last.el : undefined;
         const current = group.querySelector<HTMLElement>(CURRENT);
         if (remembered && others.includes(remembered)) next = remembered;
         else if (current && others.includes(current)) next = current;
+        // A select opens on Up and Down, so coming back to one that sits alone
+        // beside the sidebar would leave no way into the page.
+        if (vertical || focused.matches('[role="combobox"]')) {
+          enteredFrom.delete(group);
+        } else {
+          enteredFrom.set(group, {
+            origin: focused,
+            back: direction === "left" ? "right" : "left",
+          });
+        }
       }
     }
     // Nothing that way: let the arrow scroll, which also brings a virtualized
@@ -404,16 +552,27 @@ export function installSpatialNavigation(): () => void {
     event.preventDefault();
     pointerLast = false;
     next.focus();
+    next.dispatchEvent(new CustomEvent(NAV_FOCUS_EVENT, { bubbles: true }));
     keepClearOfEdges(next);
   };
 
+  // Captured, so a key that something else handles still counts.
+  const onAnyKey = (event: KeyboardEvent) => {
+    pressing = false;
+    if (KEYBOARD_IN_USE.has(event.key)) pointerLast = false;
+  };
+
+  window.addEventListener("keydown", onAnyKey, true);
   window.addEventListener("keydown", onKeyDown);
   document.addEventListener("focusin", onFocusIn);
+  document.addEventListener("click", onClick, true);
   document.addEventListener("pointerdown", onPointer, true);
   document.addEventListener("wheel", onPointer, { capture: true, passive: true });
   return () => {
+    window.removeEventListener("keydown", onAnyKey, true);
     window.removeEventListener("keydown", onKeyDown);
     document.removeEventListener("focusin", onFocusIn);
+    document.removeEventListener("click", onClick, true);
     document.removeEventListener("pointerdown", onPointer, true);
     document.removeEventListener("wheel", onPointer, { capture: true });
   };
