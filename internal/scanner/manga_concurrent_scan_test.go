@@ -163,7 +163,7 @@ func TestMangaChapterWithoutChapterLinkIsNotHeldDB(t *testing.T) {
 	// A second chapter keeps the root from looking like a lost mount.
 	writeMangaChapter(t, root, "Other/Other 001.cbz")
 	s := NewScanner(NewFileRepository(pool), "ffprobe", nil, 2, false, time.Hour)
-	if err := s.ScanMangaFolder(t.Context(), folder); err != nil {
+	if _, err := s.ScanMangaFolder(t.Context(), folder); err != nil {
 		t.Fatalf("first scan: %v", err)
 	}
 	var contentID string
@@ -177,7 +177,7 @@ func TestMangaChapterWithoutChapterLinkIsNotHeldDB(t *testing.T) {
 	if err := os.Remove(chapter); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ScanMangaFolder(t.Context(), folder); err != nil {
+	if _, err := s.ScanMangaFolder(t.Context(), folder); err != nil {
 		t.Fatalf("rescan: %v", err)
 	}
 	var n int

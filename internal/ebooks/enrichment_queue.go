@@ -617,7 +617,6 @@ var checkEnrichmentClaimQuery = `
 // ErrEnrichmentLeaseLost when the claim is no longer this worker's, and with
 // errEnrichmentItemNotInLibrary when the ebook left every library since it
 // was claimed, so nothing is written for a held ebook.
-
 func (q *EnrichmentQueue) CheckClaim(ctx context.Context, job EnrichmentJob) error {
 	if q == nil || q.pool == nil {
 		return errors.New("ebook enrichment queue is not configured")

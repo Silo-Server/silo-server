@@ -7,16 +7,13 @@ how a title with no playable file leaves the library. That includes listings
 that name no library, for an administrator too: catalog browse, search, Home
 rows, the unmatched-items list, upcoming episodes, people, collection
 members, and favorites, watchlist and not-interested pages, with either user
-store. The Meilisearch index holds only items in a library (sync deletes the
-document of an item that loses its last membership, and an unrestricted query
-requires a library), literary-work matching neither offers nor links an
-edition in no library, and scheduled ebook enrichment neither counts nor
-claims one. Counts follow the same rule:
-collection item counts, a person's credit counts, and the admin dashboard
-totals count titles in a library, and the dashboard's file and storage totals
-count present files only. Only a read by ID still opens such an item (or a
-person credited only on it) for a viewer whose library access is
-unrestricted. The scanner marks a vanished file
+store. Literary-work matching neither offers nor links an edition in no
+library, and scheduled ebook enrichment neither counts nor claims one. Counts
+follow the same rule: collection item counts, a person's credit counts, and
+the admin dashboard totals count titles in a library, and the dashboard's file
+and storage totals count present files only. Only a read by ID still opens
+such an item (or a person credited only on it) for a viewer whose library
+access is unrestricted. The scanner marks a vanished file
 `missing_since`; membership reconciliation then removes the memberships left
 without a present file, in the same pass.
 
@@ -42,9 +39,10 @@ same file returning, within the grace restores the title as it was:
   grace deletes at once. Manga chapters are deleted at once regardless: a
   series' chapter list reads `manga_chapters`, which only an item delete
   clears. A chapter whose scan stopped before it wrote that link is told
-  apart by its file's manga library, and is deleted at once too. Book listings (Audiobookshelf lists and the progress they hydrate, a
-  book's series and author rows, work pages, Continue Reading) also require a
-  library membership, so a held book stays out of its author and series lists.
+  apart by its file's manga library, and is deleted at once too. Book listings
+  (Audiobookshelf lists and the progress they hydrate, a book's series and
+  author rows, work pages, Continue Reading) also require a library
+  membership, so a held book stays out of its author and series lists.
   A monitored rename of an audiobook folder can scan the old path first; the
   hold keeps the book until the new path's scan matches it by its author,
   narrator, year, duration, and title tags. An untagged book gets a new item.

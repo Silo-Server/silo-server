@@ -819,11 +819,16 @@ func excludeOrphansWithRecentlyMissingFiles(ctx context.Context, tx pgx.Tx, orph
 			FROM media_items mi
 			JOIN media_files mf ON mf.content_id = mi.content_id
 			WHERE mi.content_id = cid
-			  AND mi.type IN ('movie', 'series', 'audiobook', 'ebook')
-			  AND `+MangaChapterExclusionWhere("mi")+`
-			  AND NOT EXISTS (
-				SELECT 1 FROM media_folders lib
-				WHERE lib.id = mf.media_folder_id AND lower(btrim(lib.type)) = 'manga'
+			  AND (
+				mi.type IN ('movie', 'series', 'audiobook')
+				OR (
+					mi.type = 'ebook'
+					AND `+MangaChapterExclusionWhere("mi")+`
+					AND NOT EXISTS (
+						SELECT 1 FROM media_folders lib
+						WHERE lib.id = mf.media_folder_id AND lower(btrim(lib.type)) = 'manga'
+					)
+				)
 			  )
 			  AND mf.missing_since >= $2
 		)

@@ -471,7 +471,7 @@ func newHeldEbookCase(t *testing.T, pool *pgxpool.Pool, bookRel string) heldEboo
 
 func (c heldEbookCase) scan(t *testing.T) {
 	t.Helper()
-	if err := c.scanner.ScanEbookFolder(t.Context(), c.folder); err != nil {
+	if _, err := c.scanner.ScanEbookFolder(t.Context(), c.folder); err != nil {
 		t.Fatalf("library scan: %v", err)
 	}
 }
@@ -540,12 +540,12 @@ func (c heldEbookCase) listed(t *testing.T, contentID string) int {
 }
 
 // heldEbookViewerSurfaces are the places requireSeenBy looks for a book.
-var heldEbookViewerSurfaces = []string{"search", "search index", "favorites"}
+var heldEbookViewerSurfaces = []string{"search", "search hits", "favorites"}
 
 // requireSeenBy checks the places an unrestricted viewer meets the book, as
-// the profile p1 of the case's user: PostgreSQL search, the Meilisearch
-// document loader that sync and rebuild use, and the favorites page. The
-// book must appear in exactly want.
+// the profile p1 of the case's user: PostgreSQL search, the read that loads
+// Meilisearch hits, and the favorites page. The book must appear in exactly
+// want.
 func (c heldEbookCase) requireSeenBy(t *testing.T, contentID string, want []string) {
 	t.Helper()
 	ctx := t.Context()
@@ -558,12 +558,12 @@ func (c heldEbookCase) requireSeenBy(t *testing.T, contentID string, want []stri
 	if slices.ContainsFunc(items, func(item *models.MediaItem) bool { return item.ContentID == contentID }) {
 		got = append(got, "search")
 	}
-	docs, err := catalog.NewCatalogSearchIndexer(c.pool, nil).LoadDocumentsByIDs(ctx, []string{contentID}, nil, catalog.DefaultMeilisearchEmbedder, false, false)
+	hits, err := catalog.NewItemRepository(c.pool).GetSearchItemsByIDsWithAccess(ctx, []string{contentID}, viewer)
 	if err != nil {
-		t.Fatalf("load search document: %v", err)
+		t.Fatalf("load search hits: %v", err)
 	}
-	if len(docs) > 0 {
-		got = append(got, "search index")
+	if len(hits) > 0 {
+		got = append(got, "search hits")
 	}
 	rows, err := catalog.NewItemRepository(c.pool).ListVisiblePersonalPage(ctx, catalog.PersonalListFavorites, c.userID, "p1", viewer, nil, 10)
 	if err != nil {
