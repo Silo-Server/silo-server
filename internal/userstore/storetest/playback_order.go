@@ -250,6 +250,11 @@ func RunPlaybackReports(t *testing.T, store userstore.UserStore, undate func(t *
 	if got, err := store.GetProgress(ctx, "p1", paused); err != nil || got != nil {
 		t.Fatalf("repeating the pause after an unmark: saved %+v, %v, want nothing", got, err)
 	}
+	// Nor does repeating a pause near the end finish it.
+	if completed, err := userstore.SavePlaybackReport(ctx, store, userstore.PlaybackReport{ProfileID: "p1", MediaItemID: paused, Position: 990, Duration: 1000, Paused: true,
+		Session: userstore.PlaybackSample{SessionID: "app", AcceptedAt: started}}); err != nil || completed {
+		t.Fatalf("a pause near the end after an unmark reported completed=%t, %v", completed, err)
+	}
 	report(t, paused, "app", 320, false, started)
 	pause(paused)
 	want(t, "pausing again after an unmark", paused, 300, false)

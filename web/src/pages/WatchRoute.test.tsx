@@ -151,6 +151,23 @@ describe("buildWatchPageProps", () => {
     expect(props.fileId).toBe(fileId);
   });
 
+  // The player refreshes the detail its page reads, whichever file it starts.
+  it.each([
+    ["the last played single file", "restart=1", 31, undefined, undefined],
+    ["the first part", "restart=1", 21, 11, undefined],
+    ["a file the viewer named", "restart=1&fileId=21", 11, 21, 21],
+  ] as const)(
+    "keys its refreshes by the page's file when starting %s",
+    (_name, query, last, fileId, detailFileId) => {
+      const props = buildWatchPageProps({
+        request: makeRequest(query),
+        item: splitDetail(last),
+        currentProfile: profile,
+      });
+      expect(props).toMatchObject({ fileId, detailFileId });
+    },
+  );
+
   it("starts the next part at zero on handoff and resumes it after reload", () => {
     const request = createWatchRouteRequest({
       contentId: "movie-1",

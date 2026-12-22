@@ -263,6 +263,26 @@ stalls until after a later Stopped report has finished the play and its record
 is removed has nothing to read back, so the older choice can remain. Closing it
 would need ordering on the stored preference itself.
 
+### Multipart movies and split episodes
+
+Each part of a multipart movie (CD1/CD2) or split episode is a media source of one item.
+Positions count inside a part. `PlayedPercentage` counts on the whole item, and only the
+last part can mark it played.
+
+- **Reading.** `PlaybackPositionTicks` is the position inside the part to resume. Item
+  details list that part first. When a part has ended, the next one resumes, one second in at
+  the earliest, because apps take 0 as no resume point.
+- **`PlaybackInfo` without a `MediaSourceId`.** With `StartTimeTicks` above 0 it offers only
+  copies of the part to resume. Otherwise it lists the first part first.
+- **Playback reports.** The position counts inside the reported media source.
+- **User-data updates.** `PlaybackPositionTicks` counts inside the part that details list
+  first. `PlayedPercentage` counts on the whole item. While a part is missing, an update keeps
+  the saved position and applies the other fields.
+- **Downloads.** One that names no media source gets the item's widest version, whichever part
+  is partly watched.
+
+How positions are stored: [multipart progress](architecture/multipart-progress.md).
+
 ## Browse and response fields
 
 Item queries compose genre, year, search, selected-ID, collection, favorite,
@@ -388,8 +408,10 @@ media-source IDs or person IDs from titles. When `Fields` requests
 `MediaSourceCount`, library, Latest, and NextUp lists report the number of
 present, accessible versions of each movie or episode. When it requests
 `Width`, `Height`, or `IsHD`, the same lists report the first video track of
-the version the item's detail response lists first (the widest), so a client
-can show quality across a library without fetching each item. `IsHD` means
+the item's widest version, so a client can show quality across a library
+without fetching each item. The detail response lists that version first and
+reports its size, except while a
+[multipart item](#multipart-movies-and-split-episodes) is partly watched. `IsHD` means
 720 lines and up, on lists and detail alike, as in Jellyfin; series and seasons
 carry none of the three. Similar and Suggestions ignore `Fields`.
 

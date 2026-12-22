@@ -495,6 +495,42 @@ func TestOlderServersReplanKeepsTheMultipartStartDB(t *testing.T) {
 	}
 }
 
+// The sample that passes the point clears the hold with its own write, so a stop
+// that arrives right behind it can't see an old one.
+func TestPassingAMultipartHoldReleasesItDB(t *testing.T) {
+	ctx, pool, store, session := newLifecycleAttemptDB(t)
+	if _, err := pool.Exec(ctx, `UPDATE playback_v3_attempts
+		SET normalized_request = jsonb_set(normalized_request, '{multipart_start}', '{"part_index": 2, "hold_until_seconds": 155}')
+		WHERE session_id = $1::uuid`, session); err != nil {
+		t.Fatal(err)
+	}
+	record, err := store.GetAttempt(ctx, session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	users, err := pgstore.NewPostgresProvider(pool).ForUser(ctx, record.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct {
+		sequence       int64
+		position, hold float64
+	}{{1, 150, 155}, {2, 160, 0}} {
+		receipt, err := store.ApplyProgress(ctx, session, playback.ProgressSampleV3{Sequence: step.sequence, Position: step.position})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := userstore.WritePlaybackProgress(ctx, users, userstore.PlaybackSample{SessionID: session, Sequence: step.sequence, AcceptedAt: receipt.AcceptedAt, HoldUntil: 155},
+			record.ProfileID, "held-"+session, step.position, 240, userstore.ProgressThresholds{}, userstore.VersionHints{}); err != nil {
+			t.Fatal(err)
+		}
+		got, err := store.GetAttempt(ctx, session)
+		if err != nil || got.NormalizedRequest.MultipartStart == nil || *got.NormalizedRequest.MultipartStart != (playback.MultipartStartV3{PartIndex: 2, HoldUntilSeconds: step.hold}) {
+			t.Fatalf("at %v the start is %+v, %v, want a hold of %v", step.position, got.NormalizedRequest.MultipartStart, err, step.hold)
+		}
+	}
+}
+
 // An attempt that passed the point it protected stays free of it, including
 // when a replan that began before then writes its older copy of the request.
 func TestReleasedMultipartHoldSurvivesAReplanDB(t *testing.T) {

@@ -122,15 +122,15 @@ func (s *Service) ClearResumePosition(ctx context.Context, userID int, profileID
 }
 
 // RecordPlaybackStop records a stop that no durable receipt identifies, so a
-// repeated one records another play. order places it among other sessions; nil
-// applies it as it arrives.
+// repeated one records another play. sample orders its position as an expiry's;
+// nil applies it as it arrives.
 func (s *Service) RecordPlaybackStop(
 	ctx context.Context,
 	userID int,
 	profileID, targetID string,
 	duration, position float64,
 	watchedAt time.Time,
-	order *userstore.PlaybackSample,
+	sample *userstore.PlaybackSample,
 	hints userstore.VersionHints,
 	thresholds userstore.ProgressThresholds,
 ) (PlaybackStopResult, error) {
@@ -138,7 +138,7 @@ func (s *Service) RecordPlaybackStop(
 	if watchedAt.IsZero() {
 		watchedAt = now
 	}
-	return s.RecordFinalPlaybackStop(ctx, userID, profileID, targetID, duration, position, watchedAt, now, nil, order, hints, thresholds, uuid.NewString(), nil)
+	return s.RecordFinalPlaybackStop(ctx, userID, profileID, targetID, duration, position, watchedAt, now, sample, nil, hints, thresholds, uuid.NewString(), nil)
 }
 
 // RecordFinalPlaybackStop persists the watch state for an arbitrated native

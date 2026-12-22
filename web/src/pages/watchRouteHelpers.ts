@@ -418,15 +418,16 @@ export function buildWatchPageProps({
   );
   const savedPosition = item.user_data?.position_seconds ?? 0;
   const initialPosition = startAtZero || serverPlacesResume ? 0 : savedPosition;
-  // A start that names no file plays the last one, which can be a later part.
-  // Playing from the beginning opens the first part of that version.
+  // A start that names no file plays the last one. When that is a later part,
+  // playing from the beginning opens the first part of the same version.
   const lastVersion = item.versions.find((v) => v.file_id === item.user_data?.last_file_id);
+  const firstPart =
+    lastVersion && (request.restart || savedPosition <= 0)
+      ? selectedStartVersion(lastVersion, item.playback_variants, qualityPreference)
+      : undefined;
   const fileId =
     request.fileId ??
-    (request.restart || savedPosition <= 0
-      ? selectedStartVersion(lastVersion ?? null, item.playback_variants, qualityPreference)
-          ?.file_id
-      : undefined);
+    (firstPart?.file_id === lastVersion?.file_id ? undefined : firstPart?.file_id);
 
   const resumeHints: ResumeHints | undefined =
     item.user_data?.last_file_id != null ||
@@ -461,6 +462,7 @@ export function buildWatchPageProps({
     year: item.year,
     backdrop: { url: item.backdrop_url, thumbhash: item.backdrop_thumbhash },
     fileId,
+    detailFileId: request.fileId,
     versionPicked: request.versionPicked,
     libraryId: request.libraryId,
     versions: item.versions,

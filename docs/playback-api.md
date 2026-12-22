@@ -398,7 +398,9 @@ An idle or
 paused session that expires without reporting progress leaves the resume
 point alone. The exception is an expiry whose attempt row is missing or
 cannot be read: the server then records the play from its own copy, which
-can save the starting position as progress. An attempt started with `progress_persistence: "client"`
+can save the starting position as progress. It never replaces anything saved
+since the play started, and saves no position for a part of a multipart item.
+An attempt started with `progress_persistence: "client"`
 records no resume position; multi-part audiobooks use it and report their
 global position through `POST /api/v2/sync/progress`.
 

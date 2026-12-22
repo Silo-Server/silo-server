@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -71,6 +72,20 @@ func resumeWriteAllowedArgs(order playbackOrder, at time.Time) []any {
 	}
 }
 
+// notClearedSQL keeps a late sample from bringing back a row the viewer cleared
+// since. A restored cutoff can lie ahead of the clock; it says nothing about what
+// the viewer did, so it is ignored.
+const notClearedSQL = `(COALESCE(hhi.hidden_before < ? OR hhi.hidden_before > ?, TRUE)
+ OR EXISTS (SELECT 1 FROM watch_progress WHERE profile_id = ? AND media_item_id = ?))`
+
+func notClearedArgs(order playbackOrder, profileID, mediaItemID string) []any {
+	var since *string
+	if order.late && order.sample != nil && !order.sample.AcceptedAt.IsZero() {
+		since = new(order.sample.AcceptedAt.UTC().Format(time.RFC3339))
+	}
+	return []any{since, time.Now().UTC().Format(time.RFC3339), profileID, mediaItemID}
+}
+
 // As in Postgres, the Unix epoch sorts a recovered legacy sample before
 // every stamped heartbeat, without changing the date shown to the viewer.
 func resumeOrderNS(at time.Time, sample *userstore.PlaybackSample) int64 {
@@ -121,10 +136,6 @@ func setPlaybackProgress(db preferenceSettingsExecutor, profileID, mediaItemID s
 		}
 	}
 	stamp := at.UTC().Format(time.RFC3339)
-	var lateSince *string
-	if order.late && sample != nil && !sample.AcceptedAt.IsZero() {
-		lateSince = new(sample.AcceptedAt.UTC().Format(time.RFC3339))
-	}
 	query := `
 		INSERT INTO watch_progress (profile_id, media_item_id, position_seconds, duration_seconds, completed, resume_at_ns, resume_session_id,
 			last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key, last_file_position_seconds, updated_at)
@@ -133,10 +144,7 @@ func setPlaybackProgress(db preferenceSettingsExecutor, profileID, mediaItemID s
 		LEFT JOIN hidden_history_items hhi
 		  ON hhi.profile_id = ?
 		 AND hhi.media_item_id = ?
-		-- A restored cutoff can lie ahead of the clock. It says nothing about
-		-- what the viewer did since the sample.
-		WHERE COALESCE(hhi.hidden_before < ? OR hhi.hidden_before > ?, TRUE)
-		   OR EXISTS (SELECT 1 FROM watch_progress WHERE profile_id = ? AND media_item_id = ?)
+		WHERE ` + notClearedSQL + `
 		ON CONFLICT(profile_id, media_item_id) DO UPDATE SET
 			position_seconds = excluded.position_seconds,
 			duration_seconds = excluded.duration_seconds,
@@ -157,8 +165,9 @@ func setPlaybackProgress(db preferenceSettingsExecutor, profileID, mediaItemID s
 	args := []any{
 		profileID, mediaItemID, position, duration, completed, resumeNS, sessionID,
 		fileID, resolution, hdr, codec, edition, filePosition, stamp, stamp, profileID, mediaItemID,
-		lateSince, time.Now().UTC().Format(time.RFC3339), profileID, mediaItemID, order.stop, hasHints, hasHints, hasHints, hasHints, hasHints,
 	}
+	args = append(args, notClearedArgs(order, profileID, mediaItemID)...)
+	args = append(args, order.stop, hasHints, hasHints, hasHints, hasHints, hasHints)
 	result, err := db.Exec(query, append(args, resumeWriteAllowedArgs(order, at)...)...)
 	if err != nil {
 		return false, fmt.Errorf("setting progress: %w", err)
@@ -282,7 +291,7 @@ const markWatchedBatchProgressSQL = `
 		LEFT JOIN hidden_history_items hhi
 		  ON hhi.profile_id = ?
 		 AND hhi.media_item_id = ?
-		WHERE true
+		WHERE ` + notClearedSQL + `
 		ON CONFLICT(profile_id, media_item_id) DO UPDATE SET
 			position_seconds = 0,
 			duration_seconds = CASE
@@ -378,8 +387,8 @@ func markWatchedBatchTx(ctx context.Context, tx preferenceSettingsExecutor, prof
 		}
 		var markedID string
 		err := tx.QueryRowContext(ctx, markWatchedBatchProgressSQL,
-			append([]any{profileID, mediaItemID, duration, resumeNS, now, now, profileID, mediaItemID, target.RecordRewatch},
-				resumeWriteAllowedArgs(order, writtenAt)...)...,
+			slices.Concat([]any{profileID, mediaItemID, duration, resumeNS, now, now, profileID, mediaItemID},
+				notClearedArgs(order, profileID, mediaItemID), []any{target.RecordRewatch}, resumeWriteAllowedArgs(order, writtenAt))...,
 		).Scan(&markedID)
 		if order.sample != nil && errors.Is(err, sql.ErrNoRows) {
 			// A newer seek can keep its position while this play completes.

@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
@@ -45,7 +47,7 @@ func newMultipartPersistHandler(t *testing.T, files map[int]*models.MediaFile) (
 	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byEpisode: map[string][]*models.MediaFile{"episode-1": episode}}
 	stop := func(position float64, fileID int) (float64, float64, bool) {
 		t.Helper()
-		handler.persistStopAndHistory(context.Background(), &playback.Session{
+		handler.persistStopAndHistory(handler.withNativeStop(t.Context(), nil, "session-1", playback.StopReceiptV3{StopID: uuid.NewString()}), &playback.Session{
 			ID: "session-" + t.Name(), UserID: 1, ProfileID: "profile-1", MediaFileID: fileID, Position: position,
 		})
 		progress, err := store.GetProgress(context.Background(), "profile-1", "episode-1")
@@ -84,7 +86,7 @@ func TestPersistStopAndHistoryMultipartItemTimeline(t *testing.T) {
 	})
 	t.Run("a resume the server moved to the second part saves that part's position", func(t *testing.T) {
 		handler, _ := newMultipartPersistHandler(t, splitEpisodeParts())
-		handler.persistStopAndHistory(context.Background(), &playback.Session{
+		handler.persistStopAndHistory(handler.withNativeStop(t.Context(), nil, "session-moved", playback.StopReceiptV3{StopID: uuid.NewString()}), &playback.Session{
 			ID: "session-moved", UserID: 1, ProfileID: "profile-1", RequestedMediaFileID: 41, MediaFileID: 42, Position: 35,
 		})
 		store, _ := handler.StoreProvider.ForUser(context.Background(), 1)

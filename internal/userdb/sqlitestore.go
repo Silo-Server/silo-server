@@ -174,26 +174,34 @@ func (s *SQLiteUserStore) WriteSequencedPlaybackProgress(ctx context.Context, sa
 	return true, completed && !wasCompleted, nil
 }
 
-func (s *SQLiteUserStore) WritePlaybackReport(ctx context.Context, report userstore.PlaybackReport) error {
-	if _, _, skip := userstore.ResolveProgressState(report.Position, report.Duration, report.Thresholds); skip {
-		return nil
+func (s *SQLiteUserStore) WritePlaybackReport(ctx context.Context, report userstore.PlaybackReport) (bool, error) {
+	_, completed, skip := userstore.ResolveProgressState(report.Position, report.Duration, report.Thresholds)
+	if skip {
+		return false, nil
+	}
+	var wasCompleted bool
+	if completed {
+		prior, err := s.GetProgress(ctx, report.ProfileID, report.MediaItemID)
+		if err != nil {
+			return false, err
+		}
+		wasCompleted = prior != nil && prior.Completed
 	}
 	sample := report.Session
 	order := playbackOrder{sample: &sample, stop: (report.Stop || report.Paused) && !sample.AcceptedAt.IsZero(), late: report.Paused && !report.Stop}
 	if !order.stop {
 		order.always, sample.AcceptedAt = true, time.Time{}
 	}
-	return s.withPlaybackWrite(ctx, func(tx preferenceSettingsExecutor, at time.Time) error {
-		written, err := setPlaybackProgress(tx, report.ProfileID, report.MediaItemID, report.Position, report.Duration, report.Thresholds, order, report.Hints, at)
-		if err != nil || written {
-			return err
+	var written bool
+	err := s.withPlaybackWrite(ctx, func(tx preferenceSettingsExecutor, at time.Time) error {
+		var err error
+		written, err = setPlaybackProgress(tx, report.ProfileID, report.MediaItemID, report.Position, report.Duration, report.Thresholds, order, report.Hints, at)
+		if err == nil && !written && completed {
+			written, err = completePlaybackSample(ctx, tx, report.ProfileID, report.MediaItemID, sample)
 		}
-		if _, completed, _ := userstore.ResolveProgressState(report.Position, report.Duration, report.Thresholds); !completed {
-			return nil
-		}
-		_, err = completePlaybackSample(ctx, tx, report.ProfileID, report.MediaItemID, sample)
 		return err
 	})
+	return err == nil && written && completed && !wasCompleted, err
 }
 
 func (s *SQLiteUserStore) CommitPlaybackStop(ctx context.Context, stop userstore.PlaybackStopWrite) ([]userstore.WatchHistoryEntry, bool, error) {
@@ -251,7 +259,7 @@ func commitPlaybackStop(ctx context.Context, tx preferenceSettingsExecutor, stop
 		return nil, false, err
 	}
 	sample, explicit := stop.Order()
-	spanned, err := markWatchedBatchTx(ctx, tx, entry.ProfileID, stop.SpannedTargets, stop.SpannedHistory, writtenAt, playbackOrder{sample: sample, stop: explicit})
+	spanned, err := markWatchedBatchTx(ctx, tx, entry.ProfileID, stop.SpannedTargets, stop.SpannedHistory, writtenAt, playbackOrder{sample: sample, stop: explicit, late: !explicit})
 	if err != nil {
 		return nil, false, err
 	}

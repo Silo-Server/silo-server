@@ -1698,6 +1698,7 @@
 ./internal/playback/planstore TestProgressCommitsLifecycleStateDB
 ./internal/playback/planstore TestProgressAcceptTimeFollowsTheLockHolderDB
 ./internal/playback/planstore TestStopReceiptKeepsTheLastPlayedTimeDB
+./internal/playback/planstore TestPassingAMultipartHoldReleasesItDB
 ./internal/playback/planstore TestReleasedMultipartHoldSurvivesAReplanDB
 ./internal/playback/planstore TestOlderServersReplanKeepsTheMultipartStartDB
 ./internal/playback/planstore TestMarkWatchedOrdersAfterBlockedBatchDB

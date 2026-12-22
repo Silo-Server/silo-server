@@ -98,11 +98,7 @@ func (s *PostgresUserStore) WriteSequencedPlaybackProgress(
 	}
 	var wasCompleted bool
 	if completed {
-		err = tx.QueryRow(ctx, `
-			SELECT completed FROM user_watch_progress
-			WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3`,
-			s.userID, profileID, mediaItemID).Scan(&wasCompleted)
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		if wasCompleted, err = s.progressCompleted(ctx, tx, profileID, mediaItemID); err != nil {
 			return false, false, err
 		}
 	}
@@ -115,16 +111,36 @@ func (s *PostgresUserStore) WriteSequencedPlaybackProgress(
 			return false, false, err
 		}
 	}
+	if sample.HoldUntil > 0 {
+		// The play passed the point it protected. A stop waits for the attempt
+		// row, so it finds the hold gone.
+		if _, err := tx.Exec(ctx, `
+			UPDATE playback_v3_attempts SET normalized_request = normalized_request #- '{multipart_start,hold_until_seconds}'
+			WHERE session_id = $1::uuid`, sample.SessionID); err != nil {
+			return false, false, err
+		}
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return false, false, err
 	}
 	return true, completed && !wasCompleted, nil
 }
 
-func (s *PostgresUserStore) WritePlaybackReport(ctx context.Context, report userstore.PlaybackReport) error {
+func (s *PostgresUserStore) progressCompleted(ctx context.Context, tx pgx.Tx, profileID, mediaItemID string) (completed bool, err error) {
+	err = tx.QueryRow(ctx, `
+		SELECT completed FROM user_watch_progress
+		WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3`,
+		s.userID, profileID, mediaItemID).Scan(&completed)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return completed, err
+}
+
+func (s *PostgresUserStore) WritePlaybackReport(ctx context.Context, report userstore.PlaybackReport) (bool, error) {
 	position, completed, skip := userstore.ResolveProgressState(report.Position, report.Duration, report.Thresholds)
 	if skip {
-		return nil
+		return false, nil
 	}
 	sample := report.Session
 	ordered := (report.Stop || report.Paused) && !sample.AcceptedAt.IsZero()
@@ -133,22 +149,28 @@ func (s *PostgresUserStore) WritePlaybackReport(ctx context.Context, report user
 	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	var wasCompleted bool
+	if completed {
+		if wasCompleted, err = s.progressCompleted(ctx, tx, report.ProfileID, report.MediaItemID); err != nil {
+			return false, err
+		}
+	}
 	written, err := s.updateProgress(ctx, tx.Exec, report.ProfileID, report.MediaItemID, progressWrite{
 		position: position, duration: report.Duration, completed: completed,
 		sample: &sample, always: !ordered, stop: ordered, late: report.Paused && !report.Stop, hints: report.Hints,
 	})
 	if err != nil {
-		return err
+		return false, err
 	}
 	if !written && completed {
-		if _, err := s.completePlaybackSample(ctx, tx, report.ProfileID, report.MediaItemID, sample); err != nil {
-			return err
+		if written, err = s.completePlaybackSample(ctx, tx, report.ProfileID, report.MediaItemID, sample); err != nil {
+			return false, err
 		}
 	}
-	return tx.Commit(ctx)
+	return written && completed && !wasCompleted, tx.Commit(ctx)
 }
 
 // CommitPlaybackStop commits the replay marker alongside the history and
@@ -652,6 +674,7 @@ func (s *PostgresUserStore) markBatchProgress(ctx context.Context, tx pgx.Tx, pr
 				t.media_item_id,
 				t.duration_seconds,
 				t.event_at,
+				hhi.hidden_before,
 				CASE
 					WHEN hhi.hidden_before IS NOT NULL AND seed.written_at <= hhi.hidden_before
 					THEN hhi.hidden_before + interval '1 second'
@@ -668,7 +691,10 @@ func (s *PostgresUserStore) markBatchProgress(ctx context.Context, tx pgx.Tx, pr
 			(user_id, profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at, event_at, resume_at)
 		SELECT $1, $2, media_item_id, 0, duration_seconds, TRUE, updated_at, COALESCE(event_at, updated_at),
 		       CASE WHEN $8 OR $9 THEN clock_timestamp() ELSE COALESCE($7, 'epoch'::timestamptz) END
-		FROM visible
+		FROM visible v
+		-- As in updateProgress, an expiry can't bring back a row the viewer cleared.
+		WHERE $8 OR $9 OR NOT (COALESCE(hidden_before > $7::timestamptz AND hidden_before <= clock_timestamp(), FALSE)
+		           AND NOT EXISTS (SELECT 1 FROM user_watch_progress p WHERE p.user_id = $1 AND p.profile_id = $2 AND p.media_item_id = v.media_item_id))
  ORDER BY media_item_id
 		ON CONFLICT (user_id, profile_id, media_item_id) DO UPDATE SET
 			position_seconds = 0,

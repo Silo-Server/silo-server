@@ -17,9 +17,12 @@ How Silo saves and resumes a movie or episode that is split into several files. 
 writer didn't know the part. Such a multipart row counts inside a file when `duration_seconds`
 is that file's own length, and on the whole item otherwise. Rows from before the column need no
 backfill: native clients saved nothing for a part, and Jellyfin apps saved the position inside
-the file with the file's length. Imports, watch providers and sync uploads save the whole item,
-and their length can differ from Silo's total. A new importer must save the length of the whole
-item, so `GetMediaDuration` adds up the parts of a movie.
+the file with the file's length.
+
+Imports, watch providers and sync uploads save the whole item, and their length can differ from
+Silo's total. A new importer must save the length of the whole item, so `GetMediaDuration` adds
+up the parts of a movie. Before the column it returned the longest part's length. A multipart
+movie imported from a watch provider then looks like a Jellyfin play and resumes inside one part.
 
 Every writer of the position sets or clears the column. An older server doesn't know it,
 so the `clear_replaced_file_position` trigger clears it when the position, duration or file

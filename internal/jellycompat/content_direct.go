@@ -1619,7 +1619,8 @@ func mediaItemToListItem(mi *models.MediaItem) upstreamListItem {
 func itemDetailToUpstream(d *catalog.ItemDetail) upstreamItemDetail {
 	versions := append([]catalog.FileVersion(nil), d.Versions...)
 	// applyListFileFields picks the same first version in SQL (widest first
-	// track, ties in file id order); keep the two orders in step. The catalog
+	// track, ties in file id order); keep the two orders in step. For a multipart
+	// item, openResumedPart can then list the resumed part first. The catalog
 	// ranks movie, episode and extra versions best first, so those break ties
 	// by file id here. Other types arrive in their builder's order (an
 	// audiobook's or ebook's parts in sequence), which ties keep.

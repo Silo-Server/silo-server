@@ -236,7 +236,7 @@ func (h *PlaybackHandler) realtimeStopHistory(parent context.Context, session *p
 		return realtimeStopOutcome{result: *committed, reason: reason, notify: true}
 	}
 	if markerWithoutHistory {
-		receipt.HistoryID = h.persistStopAndHistory(ctx, session).HistoryID
+		receipt.HistoryID = h.persistStopAndHistory(h.withNativeStop(ctx, record, session.ID, receipt), session).HistoryID
 		if receipt.HistoryID != "" {
 			if err := store.RecordStopReceipt(ctx, session.ID, receipt); err != nil {
 				slog.WarnContext(ctx, "failed to record realtime stop history receipt", "session", session.ID, "error", err)

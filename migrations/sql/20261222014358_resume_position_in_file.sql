@@ -4,7 +4,9 @@
 -- an earlier part's duration cannot move a bookmark into the wrong part. Null
 -- means the writer did not know the part. duration_seconds then tells what
 -- position_seconds counts on: the length of one file, or else the whole item.
--- Rows from before this column read correctly that way and need no backfill.
+-- Rows from before this column need no backfill. One kind reads wrong, and
+-- nothing in it says so: a multipart movie a watch provider import saved
+-- against its longest part.
 ALTER TABLE user_watch_progress
     ADD COLUMN last_file_position_seconds double precision;
 

@@ -214,7 +214,9 @@ func editedPosition(files []*models.MediaFile, saved *upstreamProgress, edit use
 		}) {
 			return edit, nil
 		}
-		part, _, _ = savedPart(files, fromUpstreamProgress(*saved))
+		if saved.PositionSeconds > 0 {
+			part, _, _ = savedPart(files, fromUpstreamProgress(*saved))
+		}
 	}
 	if part == nil {
 		for _, file := range files {

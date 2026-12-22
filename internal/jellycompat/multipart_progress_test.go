@@ -299,8 +299,11 @@ func TestJellyfinPositionEditOnAMultipartItem(t *testing.T) {
 		saved *userstore.VersionHints
 		// imported replaces it with a whole-item position that names no file.
 		imported bool
+		// finished makes that a watched row whose length is the last part's.
+		finished bool
 	}{
 		{name: "position after the first part ended", saved: &userstore.VersionHints{FileID: 42, FilePositionSeconds: new(120.0)}, req: updateUserDataRequest{PlaybackPositionTicks: ticks(30)}, want: 150, inFile: 30, file: 43},
+		{name: "position after finishing on an older server", imported: true, finished: true, req: updateUserDataRequest{PlaybackPositionTicks: ticks(30)}, want: 30, inFile: 30, file: 42},
 		{name: "position over an import", imported: true, req: updateUserDataRequest{PlaybackPositionTicks: ticks(35)}, want: 155, inFile: 35, file: 43},
 		{name: "position while a part is missing", req: updateUserDataRequest{PlaybackPositionTicks: ticks(50)}, want: 155, inFile: 35, file: 43, missing: true},
 		{name: "percentage while a part is missing", req: updateUserDataRequest{PlayedPercentage: new(25.0)}, want: 155, inFile: 35, file: 43, missing: true},
@@ -321,8 +324,17 @@ func TestJellyfinPositionEditOnAMultipartItem(t *testing.T) {
 				if err := store.ClearProgress(t.Context(), "profile-1", "movie-1"); err != nil {
 					t.Fatal(err)
 				}
-				if err := store.SetProgressAt(t.Context(), "profile-1", "movie-1", 155, 240, false, time.Now()); err != nil {
+				position, duration := 155.0, 240.0
+				if tc.finished {
+					position, duration = 0, 120
+				}
+				if err := store.SetProgressAt(t.Context(), "profile-1", "movie-1", position, duration, tc.finished, time.Now()); err != nil {
 					t.Fatal(err)
+				}
+				if tc.finished {
+					if err := store.UpdateProgressHints(t.Context(), "profile-1", "movie-1", userstore.VersionHints{FileID: 43}); err != nil {
+						t.Fatal(err)
+					}
 				}
 			}
 			if tc.saved != nil {

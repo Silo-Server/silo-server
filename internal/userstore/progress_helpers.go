@@ -73,10 +73,11 @@ type PlaybackReport struct {
 	Stop, Paused bool
 }
 
-// PlaybackReportWriter saves a report. A stop that gives way to another session
-// still marks the item watched when it finishes it.
+// PlaybackReportWriter saves a report and reports whether it marked the item
+// watched. A stop that gives way to another session still does when it finishes
+// the item.
 type PlaybackReportWriter interface {
-	WritePlaybackReport(ctx context.Context, report PlaybackReport) error
+	WritePlaybackReport(ctx context.Context, report PlaybackReport) (completed bool, err error)
 }
 
 // SavePlaybackReport writes report and reports whether it marked the item
@@ -86,18 +87,7 @@ func SavePlaybackReport(ctx context.Context, store UserStore, report PlaybackRep
 	if !ok {
 		return UpdateProgressReportingCompletion(ctx, store, report.ProfileID, report.MediaItemID, report.Position, report.Duration, report.Thresholds)
 	}
-	_, pastThreshold, skip := ResolveProgressState(report.Position, report.Duration, report.Thresholds)
-	if skip {
-		return false, nil
-	}
-	if pastThreshold {
-		prior, readErr := store.GetProgress(ctx, report.ProfileID, report.MediaItemID)
-		completed = readErr != nil || prior == nil || !prior.Completed
-	}
-	if err := writer.WritePlaybackReport(ctx, report); err != nil {
-		return false, err
-	}
-	return completed, nil
+	return writer.WritePlaybackReport(ctx, report)
 }
 
 // PlaybackStopWrite is the final progress, version hints, and history for one

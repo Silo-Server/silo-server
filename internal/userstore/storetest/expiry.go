@@ -153,6 +153,24 @@ func checkEpisodeSpanExpiry(t *testing.T, store userstore.UserStore, now, older,
 			t.Errorf("later episode recovery %v = %+v, %v", order, got, err)
 		}
 	}
+
+	// The viewer marked episode two unwatched after the combined play finished.
+	episode := uuid.NewString()
+	if err := store.ClearWatchedState(ctx, "p1", []string{episode}, now.Add(-time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := userstore.CommitPlaybackStop(ctx, store, userstore.PlaybackStopWrite{
+		Entry: userstore.WatchHistoryEntry{ID: uuid.NewString(), ProfileID: "p1", MediaItemID: uuid.NewString(), Completed: true,
+			WatchedAt: now.Format(time.RFC3339), DurationSeconds: 3600, Source: userstore.WatchHistorySourcePlayback},
+		ReplayUntil: now.Add(time.Hour), PositionSeconds: 3500,
+		Expiry:         &userstore.PlaybackSample{SessionID: uuid.NewString(), Sequence: 1, AcceptedAt: older},
+		SpannedTargets: []userstore.MarkWatchedTarget{{MediaItemID: episode}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := store.GetProgress(ctx, "p1", episode); err != nil || got != nil {
+		t.Errorf("episode marked unwatched after the play = %+v, %v, want none", got, err)
+	}
 }
 
 // A device can be a minute fast. Its event still orders offline writes,

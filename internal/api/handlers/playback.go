@@ -1173,8 +1173,8 @@ var nativeStopHistoryNamespace = uuid.MustParse("fd1d7ea1-cd63-4ddd-98af-4b07fe0
 
 func (h *PlaybackHandler) withNativeStop(ctx context.Context, record *playback.AttemptRecordV3, sessionID string, receipt playback.StopReceiptV3) context.Context {
 	if holdUntilV3(record) > 0 {
-		// A heartbeat can release the hold after record was read. The attempt
-		// is stopped now, so this read is final.
+		// A heartbeat can release the hold after record was read. On Postgres it
+		// does so together with its progress, before the attempt can stop.
 		if sealed, err := h.PlanStoreV3.GetAttempt(ctx, sessionID); err == nil && sealed != nil {
 			record = sealed
 		}
@@ -1258,13 +1258,14 @@ func (h *PlaybackHandler) persistStopAndHistory(ctx context.Context, session *pl
 		}
 	} else {
 		// The attempt couldn't be read, so nothing says when the session last
-		// played. Its start gives way to any session that saved since.
-		order := &userstore.PlaybackSample{SessionID: session.ID, AcceptedAt: session.StartedAt}
+		// played. Its start gives way to anything saved since, including its own
+		// reports, which carry the same position.
+		sample := &userstore.PlaybackSample{SessionID: session.ID, Sequence: 1, AcceptedAt: session.StartedAt}
 		if hints.FilePositionSeconds != nil {
 			// Nor does anything say whether a part had passed a saved point.
-			order.HoldUntil = math.MaxFloat64
+			sample.HoldUntil = math.MaxFloat64
 		}
-		result, err = watchSvc.RecordPlaybackStop(ctx, session.UserID, session.ProfileID, targetID, duration, position, stoppedAt, order, hints, thresholds)
+		result, err = watchSvc.RecordPlaybackStop(ctx, session.UserID, session.ProfileID, targetID, duration, position, stoppedAt, sample, hints, thresholds)
 	}
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to persist playback stop", "component", "api", "session", session.ID, "error", err)
