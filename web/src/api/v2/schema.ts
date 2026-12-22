@@ -19011,6 +19011,8 @@ export interface components {
       restart_required: boolean;
       /** @enum {string} */
       section: "libraries" | "plugins" | "settings" | "collections" | "home_sections" | "users";
+      /** @description The settings a settings page restored, cleared or left out, by key, with what the restore did with each; message and notes summarize them in English. A setting known to be unchanged is not listed. Absent when there are none, when the item failed or was left out as changed_since_preview, and in reports written before the field existed */
+      settings?: components["schemas"]["AdminBackupRestoreReportSetting"][];
     };
     AdminBackupRestoreReportProfile: {
       created: boolean;
@@ -19046,6 +19048,20 @@ export interface components {
         | "user_store_unsupported"
         | "template_not_available"
         | "collection_not_mapped";
+    };
+    AdminBackupRestoreReportSetting: {
+      key: string;
+      /**
+       * @description restored: the setting has the backup's value; cleared: a service secret cleared, or its switch turned off, because the service's address changed and the backup is missing a secret this server can read for it; any other status: left out, as in the preview
+       * @enum {string}
+       */
+      status:
+        | "restored"
+        | "cleared"
+        | "needs_another_key"
+        | "kept_stricter"
+        | "unverified_backup"
+        | "managed_by_environment";
     };
     AdminBackupRestoreSection: {
       /**
