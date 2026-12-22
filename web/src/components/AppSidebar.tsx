@@ -471,20 +471,25 @@ export default function AppSidebar({
     if (!collapsed) return;
     hoverTimerRef.current = setTimeout(() => setHovered(true), 150);
   }, [collapsed]);
-  const handleMouseLeave = useCallback(() => {
+  const cancelHoverExpand = useCallback(() => {
     if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
     hoverTimerRef.current = null;
+  }, []);
+  const handleMouseLeave = useCallback(() => {
+    cancelHoverExpand();
     if (profileMenuOpen || activityOpen) return;
     setHovered(false);
-  }, [profileMenuOpen, activityOpen]);
+  }, [cancelHoverExpand, profileMenuOpen, activityOpen]);
   // `activityOpen` alone holds the sidebar expanded. Closing also drops the
   // hover, since leaving the sidebar for the panel was ignored above.
-  const handleActivityOpenChange = useCallback((open: boolean) => {
-    if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
-    hoverTimerRef.current = null;
-    setActivityOpen(open);
-    if (!open) setHovered(false);
-  }, []);
+  const handleActivityOpenChange = useCallback(
+    (open: boolean) => {
+      cancelHoverExpand();
+      setActivityOpen(open);
+      if (!open) setHovered(false);
+    },
+    [cancelHoverExpand],
+  );
   useEffect(() => {
     return () => {
       if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
@@ -1177,12 +1182,18 @@ export default function AppSidebar({
                   an anchor. Expanded, the button ends the row, 18px inside the
                   sidebar's edge, so the panel's offset puts it 8px past that
                   edge. On the rail only the count shows, on the shield's
-                  corner; opening it expands the sidebar. */}
+                  corner; opening it expands the sidebar. Expanding moves the
+                  button, so pointing at the count doesn't expand the rail: the
+                  click would land on the Admin link left under the pointer.
+                  The count grows inward from a fixed outer edge, so "99+"
+                  isn't cut off by the rail. */}
               {showActivity && (
                 <div
+                  onMouseEnter={railCollapsed ? cancelHoverExpand : undefined}
+                  onMouseLeave={railCollapsed ? handleMouseEnter : undefined}
                   className={
                     railCollapsed
-                      ? "absolute start-[25px] top-px"
+                      ? "absolute start-[43px] top-px -translate-x-full rtl:translate-x-full"
                       : "absolute end-1.5 top-1/2 -translate-y-1/2"
                   }
                 >

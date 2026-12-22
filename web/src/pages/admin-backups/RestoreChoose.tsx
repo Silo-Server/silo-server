@@ -459,7 +459,7 @@ function SectionBlock({
     ) : null;
 
   return (
-    <div id={sectionAnchor(section.id)} className="scroll-mt-24 lg:scroll-mt-16">
+    <div id={sectionAnchor(section.id)} className="scroll-mt-24 lg:scroll-mt-8">
       <SettingsGroup
         title={t(SECTION_TITLES[section.id])}
         description={

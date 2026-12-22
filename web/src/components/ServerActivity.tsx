@@ -281,13 +281,18 @@ function ServerActivityContent({
                   {totalActiveLabel}
                 </span>
               )}
-              {showConnectionProblem && (
-                <span
-                  className="ring-background absolute -end-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full bg-red-500 ring-2"
-                  aria-hidden="true"
-                />
-              )}
             </>
+          )}
+          {showConnectionProblem && (
+            <span
+              className={cn(
+                "absolute rounded-full bg-red-500",
+                compact
+                  ? "ring-sidebar -start-1 -bottom-1 h-2 w-2 ring-1"
+                  : "ring-background -end-0.5 -bottom-0.5 h-2.5 w-2.5 ring-2",
+              )}
+              aria-hidden="true"
+            />
           )}
         </button>
       </PopoverPrimitive.Trigger>
