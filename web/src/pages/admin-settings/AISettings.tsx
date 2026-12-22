@@ -36,7 +36,7 @@ import {
   useChatGPTStatus,
   useChatGPTModels,
 } from "@/hooks/queries/admin/chatgpt";
-import { ChatGPTConnection } from "./ChatGPTConnection";
+import { ChatGPTConnection, ChatGPTModelField } from "./ChatGPTConnection";
 
 // ---------------------------------------------------------------------------
 // Setting keys
@@ -255,8 +255,6 @@ function TextModelTile({
   restartKeys,
   onChange,
   onProviderChange,
-  onConnectionConfirmed,
-  onSettingsTransitionStarted,
   onTest,
   isTesting,
   test,
@@ -287,8 +285,6 @@ function TextModelTile({
   restartKeys: RestartKeyMatcher;
   onChange: (key: string, value: string) => void;
   onProviderChange: (value: string) => void;
-  onConnectionConfirmed: () => void;
-  onSettingsTransitionStarted: ReturnType<typeof useSettingsForm>["beginSettingsTransition"];
   onTest: () => void;
   isTesting: boolean;
   test: AITestState | undefined;
@@ -379,12 +375,15 @@ function TextModelTile({
         ]}
       />
       {chatGPT ? (
-        <ChatGPTConnection
-          model={chatModel}
-          onModelChange={(next) => onChange("ai.chat_model", next)}
-          onConnectionConfirmed={onConnectionConfirmed}
-          onSettingsTransitionStarted={onSettingsTransitionStarted}
-        />
+        <>
+          <ChatGPTModelField
+            model={chatModel}
+            onModelChange={(next) => onChange("ai.chat_model", next)}
+          />
+          <p className="text-muted-foreground py-3 text-xs">
+            {t("web.admin.settings.ai.text.chatgptAccount")}
+          </p>
+        </>
       ) : (
         <ModelField
           label={t("web.admin.settings.ai.model.label")}
@@ -591,17 +590,26 @@ function EmbeddingsSummaryRow({ provider, model }: { provider?: AIProvider; mode
 }
 
 /**
- * The ChatGPT plan as a provider row. Its sign-in lives with the text model,
- * the only job a plan can serve, so Manage opens that tile.
+ * The ChatGPT plan as a provider row. Like any provider, it holds its own
+ * connection: Connect or Manage opens the sign-in, reconnect, disconnect and
+ * account switching in place. The Text model tile keeps only the plan's model.
  */
 function ChatGPTProviderRow({
   email,
   inUse,
-  onManage,
+  expanded,
+  onExpand,
+  onCollapse,
+  onConnectionConfirmed,
+  onSettingsTransitionStarted,
 }: {
   email: string | undefined;
   inUse: boolean;
-  onManage: () => void;
+  expanded: boolean;
+  onExpand: () => void;
+  onCollapse: () => void;
+  onConnectionConfirmed: () => void;
+  onSettingsTransitionStarted: ReturnType<typeof useSettingsForm>["beginSettingsTransition"];
 }) {
   const t = useT();
   let statePill: string | undefined;
@@ -625,15 +633,30 @@ function ChatGPTProviderRow({
           ? t("web.admin.settings.ai.chatgptRow.usedByText")
           : t("web.admin.settings.ai.chatgptRow.chatOnly")
       }
-      state={inUse && email ? "connected" : "not_connected"}
-      statePill={statePill}
+      state={expanded ? "editing" : inUse && email ? "connected" : "not_connected"}
+      statePill={expanded ? undefined : statePill}
+      expanded={expanded}
       primaryAction={{
         label: email
           ? t("web.admin.settings.ai.tile.manage")
           : t("web.admin.settings.ai.tile.connect"),
-        onClick: onManage,
+        onClick: onExpand,
       }}
-    />
+    >
+      {expanded ? (
+        <>
+          <ChatGPTConnection
+            onConnectionConfirmed={onConnectionConfirmed}
+            onSettingsTransitionStarted={onSettingsTransitionStarted}
+          />
+          <div className="mt-3.5 flex flex-wrap items-center justify-end gap-2">
+            <Button type="button" size="sm" variant="outline" onClick={onCollapse}>
+              {t("web.admin.settings.ai.tile.close")}
+            </Button>
+          </div>
+        </>
+      ) : null}
+    </ProviderTile>
   );
 }
 
@@ -736,7 +759,9 @@ export default function AISettings() {
       : (signedInAccounts.find(
           (account) => account.client_id === connection.data?.active_client_id,
         ) ?? signedInAccounts[0]);
-  const showChatGPTRow = authMode === "chatgpt" || (chatGPTSupported && !!listedAccount);
+  // Choosing the plan under Add provider opens its row for the first sign-in.
+  const showChatGPTRow =
+    authMode === "chatgpt" || (chatGPTSupported && (!!listedAccount || expandedTile === "chatgpt"));
   const chatModel = currentModel;
   const textProviderID = value("ai.text_provider_id");
   const speechProviderID = value("ai.speech_provider_id");
@@ -797,10 +822,9 @@ export default function AISettings() {
     setValue("ai.text_provider_id", next === NO_PROVIDER ? "" : next);
   }
 
-  // The plan's sign-in lives in the text model tile, the only job it serves.
+  // The plan's sign-in lives in its own provider row.
   function openChatGPTSetup() {
-    if (authMode !== "chatgpt") selectTextProvider(CHATGPT_PROVIDER);
-    setExpandedTile("text");
+    setExpandedTile("chatgpt");
   }
 
   async function checkTextConnection() {
@@ -945,7 +969,11 @@ export default function AISettings() {
                   <ChatGPTProviderRow
                     email={listedAccount?.email}
                     inUse={authMode === "chatgpt"}
-                    onManage={openChatGPTSetup}
+                    expanded={expandedTile === "chatgpt"}
+                    onExpand={openChatGPTSetup}
+                    onCollapse={() => setExpandedTile(null)}
+                    onConnectionConfirmed={() => void form.retryLoad()}
+                    onSettingsTransitionStarted={form.beginSettingsTransition}
                   />
                 ) : null
               }
@@ -976,8 +1004,6 @@ export default function AISettings() {
               restartKeys={restartKeys}
               onChange={setValue}
               onProviderChange={selectTextProvider}
-              onConnectionConfirmed={() => void form.retryLoad()}
-              onSettingsTransitionStarted={form.beginSettingsTransition}
               onTest={() => void checkTextConnection()}
               isTesting={textCheck.isPending}
               test={textResult}

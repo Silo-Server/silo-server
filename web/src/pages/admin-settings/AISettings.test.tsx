@@ -82,7 +82,10 @@ vi.mock("@/hooks/useRestartKeys", () => ({ useRestartKeys: () => ({ has: () => f
 vi.mock("./AIProviders", () => ({
   AIProvidersList: ({ leading }: { leading?: ReactNode }) => leading ?? null,
 }));
-vi.mock("./ChatGPTConnection", () => ({ ChatGPTConnection: () => null }));
+vi.mock("./ChatGPTConnection", () => ({
+  ChatGPTConnection: () => <div data-testid="chatgpt-account" />,
+  ChatGPTModelField: () => null,
+}));
 
 const page = (
   <MemoryRouter>
@@ -232,6 +235,23 @@ describe("The ChatGPT plan in the provider list", () => {
     settings.current = { "ai.auth_mode": "chatgpt" };
     render(page);
     expect(screen.getAllByText("ChatGPT plan").length).toBeGreaterThan(0);
+  });
+
+  // #3149: the plan's sign-in, reconnect, disconnect and account switching live
+  // in its provider row; the Text model tile keeps the model and points there.
+  it("opens its sign-in in its own row, and the Text model tile points to it", async () => {
+    settings.current = { "ai.auth_mode": "chatgpt" };
+    render(page);
+    expect(screen.queryByTestId("chatgpt-account")).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Connect" }));
+    expect(screen.getAllByTestId("chatgpt-account")).toHaveLength(1);
+
+    // One panel is open at a time: opening the Text model tile closes the row,
+    // and the tile itself holds no account controls.
+    await userEvent.click(screen.getAllByRole("button", { name: "Set up" })[0]!);
+    expect(screen.getByText("Account managed above, under Providers.")).toBeInTheDocument();
+    expect(screen.queryByTestId("chatgpt-account")).not.toBeInTheDocument();
   });
 });
 

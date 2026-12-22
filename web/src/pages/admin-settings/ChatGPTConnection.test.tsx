@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { setAccessToken, setRefreshToken, setProfileId } from "@/api/client";
 import { AuthProvider, useAuth } from "@/hooks/useAuth";
-import { ChatGPTConnection } from "./ChatGPTConnection";
+import { ChatGPTConnection, ChatGPTModelField } from "./ChatGPTConnection";
 
 // JSDOM omits the browser methods used by Radix Select.
 if (!HTMLElement.prototype.hasPointerCapture) HTMLElement.prototype.hasPointerCapture = () => false;
@@ -112,6 +112,23 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** The plan row's account panel and the Text model tile's picker, as the page shows them. */
+function PlanControls({
+  model,
+  onModelChange,
+  ...connection
+}: Parameters<typeof ChatGPTConnection>[0] & {
+  model: string;
+  onModelChange: (model: string) => void;
+}) {
+  return (
+    <>
+      <ChatGPTConnection {...connection} />
+      <ChatGPTModelField model={model} onModelChange={onModelChange} />
+    </>
+  );
+}
+
 describe("ChatGPTConnection", () => {
   beforeEach(() => {
     setAccessToken("chatgpt-test");
@@ -187,7 +204,7 @@ describe("ChatGPTConnection", () => {
     render(
       <AuthProvider>
         <SessionControls />
-        <ChatGPTConnection model="" onModelChange={vi.fn()} />
+        <ChatGPTConnection />
       </AuthProvider>,
     );
     await waitFor(() => expect(screen.getByTestId("auth-ready")).toHaveTextContent("ready"));
@@ -201,10 +218,10 @@ describe("ChatGPTConnection", () => {
 
   it("does not open an old pending login result after an account switch", async () => {
     const resolve = hold(mocks.start);
-    const view = render(<ChatGPTConnection model="" onModelChange={vi.fn()} />);
+    const view = render(<ChatGPTConnection />);
     await userEvent.click(screen.getByRole("button", { name: "Continue with ChatGPT" }));
     setAccessToken("another-account");
-    view.rerender(<ChatGPTConnection model="" onModelChange={vi.fn()} />);
+    view.rerender(<ChatGPTConnection />);
     await act(async () => {
       resolve({ attempt_id: "fixture-state" });
     });
@@ -213,7 +230,7 @@ describe("ChatGPTConnection", () => {
   });
 
   it("opens browser sign-in, submits the pasted URL, and welcomes a confirmed connection", async () => {
-    const view = render(<ChatGPTConnection model="" onModelChange={vi.fn()} />);
+    const view = render(<ChatGPTConnection />);
     await userEvent.click(screen.getByRole("button", { name: "Continue with ChatGPT" }));
     expect(mocks.start).toHaveBeenCalledWith(undefined);
     expect(screen.getByRole("link", { name: "Open ChatGPT sign-in" })).toHaveAttribute(
@@ -237,7 +254,7 @@ describe("ChatGPTConnection", () => {
         login_first_connection: true,
       };
       statusVersion++;
-      view.rerender(<ChatGPTConnection model="" onModelChange={vi.fn()} />);
+      view.rerender(<ChatGPTConnection />);
     });
     expect(
       screen.getByRole("heading", { name: "You’re using your ChatGPT plan" }),
@@ -253,8 +270,6 @@ describe("ChatGPTConnection", () => {
     const confirmed = vi.fn();
     const acceptTransition = vi.fn();
     const props = {
-      model: "",
-      onModelChange: vi.fn(),
       onConnectionConfirmed: confirmed,
       onSettingsTransitionStarted: vi.fn(() => acceptTransition),
     };
@@ -296,8 +311,6 @@ describe("ChatGPTConnection", () => {
       const confirmed = vi.fn();
       const acceptTransition = vi.fn();
       const props = {
-        model: "",
-        onModelChange: vi.fn(),
         onConnectionConfirmed: confirmed,
         onSettingsTransitionStarted: vi.fn(() => acceptTransition),
       };
@@ -344,8 +357,6 @@ describe("ChatGPTConnection", () => {
       const confirmed = vi.fn();
       const acceptTransition = vi.fn();
       const props = {
-        model: "",
-        onModelChange: vi.fn(),
         onConnectionConfirmed: confirmed,
         onSettingsTransitionStarted: vi.fn(() => acceptTransition),
       };
@@ -377,7 +388,7 @@ describe("ChatGPTConnection", () => {
   );
 
   it("uses the confirmed login outcome when a stale status missed another activation", async () => {
-    const view = render(<ChatGPTConnection model="" onModelChange={vi.fn()} />);
+    const view = render(<ChatGPTConnection />);
     await userEvent.click(screen.getByRole("button", { name: "Continue with ChatGPT" }));
     act(() => {
       status = {
@@ -387,7 +398,7 @@ describe("ChatGPTConnection", () => {
         attempt_id: "fixture-state",
       };
       statusVersion++;
-      view.rerender(<ChatGPTConnection model="" onModelChange={vi.fn()} />);
+      view.rerender(<ChatGPTConnection />);
     });
     expect(mocks.success).toHaveBeenCalledWith(expect.stringContaining("ChatGPT connected"));
     expect(
@@ -401,8 +412,6 @@ describe("ChatGPTConnection", () => {
     mocks.select.mockResolvedValue(change);
     const acceptTransition = vi.fn();
     const props = {
-      model: "",
-      onModelChange: vi.fn(),
       onSettingsTransitionStarted: vi.fn(() => acceptTransition),
     };
     const view = render(<ChatGPTConnection {...props} />);
@@ -427,8 +436,6 @@ describe("ChatGPTConnection", () => {
     const resolve = hold(mocks.select);
     const acceptTransition = vi.fn();
     const props = {
-      model: "",
-      onModelChange: vi.fn(),
       onSettingsTransitionStarted: vi.fn(() => acceptTransition),
     };
     const view = render(<ChatGPTConnection {...props} />);
@@ -448,7 +455,7 @@ describe("ChatGPTConnection", () => {
   it("accepts a matching successful result observed after the local login deadline", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     loginExpiresAt = new Date(Date.now() + 1_000).toISOString();
-    const view = render(<ChatGPTConnection model="" onModelChange={vi.fn()} />);
+    const view = render(<ChatGPTConnection />);
     await userEvent.click(screen.getByRole("button", { name: "Continue with ChatGPT" }));
     act(() => {
       vi.setSystemTime(Date.parse(loginExpiresAt) + 1);
@@ -459,7 +466,7 @@ describe("ChatGPTConnection", () => {
         login_first_connection: true,
       };
       statusVersion++;
-      view.rerender(<ChatGPTConnection model="" onModelChange={vi.fn()} />);
+      view.rerender(<ChatGPTConnection />);
     });
     expect(mocks.success).toHaveBeenCalledWith(expect.stringContaining("ChatGPT connected"));
     expect(mocks.error).not.toHaveBeenCalled();
@@ -471,7 +478,7 @@ describe("ChatGPTConnection", () => {
   it("keeps server-confirmed pending sign-in open when the browser clock passes its deadline", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     loginExpiresAt = new Date(Date.now() + 1_000).toISOString();
-    const view = render(<ChatGPTConnection model="" onModelChange={vi.fn()} />);
+    const view = render(<ChatGPTConnection />);
     await userEvent.click(screen.getByRole("button", { name: "Continue with ChatGPT" }));
     act(() => {
       vi.setSystemTime(Date.parse(loginExpiresAt) + 3_600_000);
@@ -482,7 +489,7 @@ describe("ChatGPTConnection", () => {
         login_result: "pending",
       };
       statusVersion++;
-      view.rerender(<ChatGPTConnection model="" onModelChange={vi.fn()} />);
+      view.rerender(<ChatGPTConnection />);
     });
     expect(screen.getByRole("textbox", { name: "Final browser URL" })).toBeInTheDocument();
     expect(mocks.error).not.toHaveBeenCalled();
@@ -494,7 +501,7 @@ describe("ChatGPTConnection", () => {
 
   it.each(["expired", "superseded"])("closes a settled %s sign-in", async (ending) => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    const view = render(<ChatGPTConnection model="" onModelChange={vi.fn()} />);
+    const view = render(<ChatGPTConnection />);
     await userEvent.click(screen.getByRole("button", { name: "Continue with ChatGPT" }));
     act(() => {
       status = {
@@ -505,7 +512,7 @@ describe("ChatGPTConnection", () => {
       };
       if (ending === "superseded") vi.setSystemTime(Date.parse(loginExpiresAt) + 1);
       statusVersion++;
-      view.rerender(<ChatGPTConnection model="" onModelChange={vi.fn()} />);
+      view.rerender(<ChatGPTConnection />);
     });
     expect(screen.queryByRole("textbox", { name: "Final browser URL" })).not.toBeInTheDocument();
     expect(mocks.error).toHaveBeenCalledOnce();
@@ -516,7 +523,7 @@ describe("ChatGPTConnection", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     loginExpiresAt = new Date(Date.now() + 1_000).toISOString();
     const resolveCompletion = hold(mocks.complete);
-    const view = render(<ChatGPTConnection model="" onModelChange={vi.fn()} />);
+    const view = render(<ChatGPTConnection />);
     await userEvent.click(screen.getByRole("button", { name: "Continue with ChatGPT" }));
     await submitCallback();
     act(() => {
@@ -529,7 +536,7 @@ describe("ChatGPTConnection", () => {
         login_result: "expired",
       };
       statusVersion++;
-      view.rerender(<ChatGPTConnection model="" onModelChange={vi.fn()} />);
+      view.rerender(<ChatGPTConnection />);
     });
     expect(screen.getByRole("button", { name: "Connecting…" })).toBeDisabled();
     expect(mocks.error).not.toHaveBeenCalled();
@@ -538,7 +545,7 @@ describe("ChatGPTConnection", () => {
       resolveCompletion({ beforeETag: "before", afterETag: "after", firstConnection: true });
       completePending = false;
       statusFetching = true;
-      view.rerender(<ChatGPTConnection model="" onModelChange={vi.fn()} />);
+      view.rerender(<ChatGPTConnection />);
     });
     expect(screen.queryByRole("textbox", { name: "Final browser URL" })).not.toBeInTheDocument();
     expect(mocks.error).not.toHaveBeenCalled();
@@ -546,7 +553,7 @@ describe("ChatGPTConnection", () => {
       statusFetching = false;
       status = { ...status, login_pending: false, login_result: "connected" };
       statusVersion++;
-      view.rerender(<ChatGPTConnection model="" onModelChange={vi.fn()} />);
+      view.rerender(<ChatGPTConnection />);
     });
     expect(mocks.success).toHaveBeenCalledWith(expect.stringContaining("ChatGPT connected"));
     expect(mocks.success).toHaveBeenCalledOnce();
@@ -554,7 +561,7 @@ describe("ChatGPTConnection", () => {
   });
 
   it("rejects an authorization link or unrelated callback before submitting", async () => {
-    render(<ChatGPTConnection model="" onModelChange={vi.fn()} />);
+    render(<ChatGPTConnection />);
     await userEvent.click(screen.getByRole("button", { name: "Continue with ChatGPT" }));
     for (const url of [
       "https://auth.openai.com/api/accounts/authorize?state=fixture-state",
@@ -571,9 +578,7 @@ describe("ChatGPTConnection", () => {
   it("keeps the dialog open after a failed submission and reconciles its status", async () => {
     mocks.complete.mockRejectedValue(new Error("network failure"));
     const refreshSettings = vi.fn();
-    const panel = (
-      <ChatGPTConnection model="" onModelChange={vi.fn()} onConnectionConfirmed={refreshSettings} />
-    );
+    const panel = <ChatGPTConnection onConnectionConfirmed={refreshSettings} />;
     const view = render(panel);
     await userEvent.click(screen.getByRole("button", { name: "Continue with ChatGPT" }));
     await submitCallback();
@@ -586,13 +591,7 @@ describe("ChatGPTConnection", () => {
     act(() => {
       status = { ...status, login_result: "connected", attempt_id: "fixture-state" };
       statusVersion++;
-      view.rerender(
-        <ChatGPTConnection
-          model=""
-          onModelChange={vi.fn()}
-          onConnectionConfirmed={refreshSettings}
-        />,
-      );
+      view.rerender(<ChatGPTConnection onConnectionConfirmed={refreshSettings} />);
     });
     expect(mocks.success).toHaveBeenCalledWith(
       "ChatGPT connected. Review your text model settings.",
@@ -601,7 +600,7 @@ describe("ChatGPTConnection", () => {
   });
 
   it("clears the pasted URL when the dialog closes", async () => {
-    render(<ChatGPTConnection model="" onModelChange={vi.fn()} />);
+    render(<ChatGPTConnection />);
     await userEvent.click(screen.getByRole("button", { name: "Continue with ChatGPT" }));
     await pasteCallback("private-code");
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
@@ -616,13 +615,13 @@ describe("ChatGPTConnection", () => {
       active_client_id: "saved-app",
       accounts: [{ client_id: "saved-app", email: "admin@example.test", connected: true }],
     };
-    const view = render(<ChatGPTConnection model="gpt-6.1-sol" onModelChange={vi.fn()} />);
+    const view = render(<ChatGPTConnection />);
     await userEvent.click(screen.getByRole("button", { name: "Reconnect admin@example.test" }));
     expect(mocks.start).toHaveBeenCalledWith("saved-app");
     act(() => {
       status = { ...status, login_result: "failed", attempt_id: "fixture-state" };
       statusVersion++;
-      view.rerender(<ChatGPTConnection model="gpt-6.1-sol" onModelChange={vi.fn()} />);
+      view.rerender(<ChatGPTConnection />);
     });
     expect(mocks.error).toHaveBeenCalledWith(
       expect.stringContaining("ChatGPT sign-in didn’t finish"),
@@ -640,7 +639,7 @@ describe("ChatGPTConnection", () => {
       accounts: [{ client_id: "app", email: "admin@example.test", connected: true }],
     };
     mocks.disconnect.mockResolvedValue({ revocation_confirmed: false });
-    render(<ChatGPTConnection model="gpt-6.1-sol" onModelChange={vi.fn()} />);
+    render(<ChatGPTConnection />);
     await userEvent.click(screen.getByRole("button", { name: "Disconnect" }));
     expect(mocks.disconnect).toHaveBeenCalledWith("app");
     expect(mocks.error).toHaveBeenCalledWith(
@@ -662,7 +661,7 @@ describe("ChatGPTConnection", () => {
     const onModelChange = vi.fn();
     const onSettingsTransitionStarted = vi.fn();
     render(
-      <ChatGPTConnection
+      <PlanControls
         model="gpt-6.1-sol"
         onModelChange={onModelChange}
         onSettingsTransitionStarted={onSettingsTransitionStarted}
@@ -715,13 +714,7 @@ describe("ChatGPTConnection", () => {
     const acceptTransition = vi.fn();
     const onSettingsTransitionStarted = vi.fn(() => acceptTransition);
     mocks.select.mockResolvedValue(change);
-    render(
-      <ChatGPTConnection
-        model="gpt-6.1-sol"
-        onModelChange={vi.fn()}
-        onSettingsTransitionStarted={onSettingsTransitionStarted}
-      />,
-    );
+    render(<ChatGPTConnection onSettingsTransitionStarted={onSettingsTransitionStarted} />);
     await userEvent.click(screen.getByRole("combobox", { name: "ChatGPT account" }));
     const pausedOption = screen.getByRole("option", {
       name: "paused@example.test · 2 (usage paused)",
@@ -753,7 +746,7 @@ describe("ChatGPTConnection", () => {
         },
       ],
     };
-    const view = render(<ChatGPTConnection model="gpt-6.1-sol" onModelChange={vi.fn()} />);
+    const view = render(<PlanControls model="gpt-6.1-sol" onModelChange={vi.fn()} />);
     expect(screen.getByRole("combobox", { name: "ChatGPT account" })).toHaveTextContent(
       "paused@example.test · 1 (sign-in required)",
     );
@@ -768,7 +761,7 @@ describe("ChatGPTConnection", () => {
         accounts: [{ ...status.accounts[0]!, needs_login: false }],
       };
       statusVersion++;
-      view.rerender(<ChatGPTConnection model="gpt-6.1-sol" onModelChange={vi.fn()} />);
+      view.rerender(<PlanControls model="gpt-6.1-sol" onModelChange={vi.fn()} />);
     });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "ChatGPT account" })).toHaveTextContent(
@@ -783,14 +776,14 @@ describe("ChatGPTConnection", () => {
 
   it("ignores another attempt's terminal status and doesn't toast after closing", async () => {
     status = { ...status, login_result: "connected" };
-    const view = render(<ChatGPTConnection model="" onModelChange={vi.fn()} />);
+    const view = render(<ChatGPTConnection />);
     await userEvent.click(screen.getByRole("button", { name: "Continue with ChatGPT" }));
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(mocks.success).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
     status = { ...status, attempt_id: "fixture-state" };
     statusVersion++;
-    view.rerender(<ChatGPTConnection model="" onModelChange={vi.fn()} />);
+    view.rerender(<ChatGPTConnection />);
     expect(mocks.success).not.toHaveBeenCalled();
   });
 });
@@ -806,7 +799,7 @@ it("allows disconnecting a saved active account that needs sign-in", async () =>
     attempt_id: "",
   };
   mocks.disconnect.mockResolvedValue({ revocation_confirmed: true });
-  render(<ChatGPTConnection model="gpt-6.1-sol" onModelChange={vi.fn()} />);
+  render(<ChatGPTConnection />);
   await userEvent.click(screen.getByRole("button", { name: "Disconnect" }));
   expect(mocks.disconnect).toHaveBeenCalledWith("app");
 });

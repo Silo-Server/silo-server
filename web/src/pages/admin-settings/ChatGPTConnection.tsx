@@ -38,6 +38,20 @@ const DEFAULT_CALLBACK_URI = "http://127.0.0.1:51121/auth/callback";
  */
 const WRAPPING_BUTTON = "h-auto min-h-8 max-w-full py-1 wrap-anywhere whitespace-normal";
 
+/** The account can serve text: signed in, or paused at its usage limit. */
+function isAuthenticated(account: {
+  plan_ineligible?: boolean;
+  needs_login?: boolean;
+  usage_limited?: boolean;
+  connected?: boolean;
+}): boolean {
+  return (
+    !account.plan_ineligible &&
+    !account.needs_login &&
+    (account.connected === true || account.usage_limited === true)
+  );
+}
+
 /** Which note a saved account carries in the account select. */
 function accountState(account: {
   plan_ineligible?: boolean;
@@ -52,9 +66,12 @@ function accountState(account: {
   return "ok";
 }
 
+/**
+ * The ChatGPT plan's account: sign-in, reconnect, disconnect and account
+ * switching. It sits in the plan's row under Providers; the Text model tile
+ * keeps only the plan's model picker (ChatGPTModelField).
+ */
 export function ChatGPTConnection(props: {
-  model: string;
-  onModelChange: (model: string) => void;
   onConnectionConfirmed?: () => void;
   onSettingsTransitionStarted?: () => (change: ChatGPTSettingsChange) => void;
 }) {
@@ -70,13 +87,9 @@ export function ChatGPTConnection(props: {
 }
 
 function ChatGPTConnectionPanel({
-  model,
-  onModelChange,
   onConnectionConfirmed,
   onSettingsTransitionStarted,
 }: {
-  model: string;
-  onModelChange: (model: string) => void;
   onConnectionConfirmed?: () => void;
   onSettingsTransitionStarted?: () => (change: ChatGPTSettingsChange) => void;
 }) {
@@ -156,12 +169,6 @@ function ChatGPTConnectionPanel({
     (account) => account.client_id === status.data.active_client_id,
   );
   const connected = active?.connected === true;
-  const authenticated =
-    !!active &&
-    !active.plan_ineligible &&
-    !active.needs_login &&
-    (active.connected || active.usage_limited === true);
-  const models = useChatGPTModels(active?.client_id ?? "", authenticated);
 
   async function begin(clientID?: string) {
     const attempt: LoginAttempt = { id: "", confirmed: false };
@@ -254,8 +261,6 @@ function ChatGPTConnectionPanel({
   // The callback URL with its query elided; a URL in every language.
   const callbackPlaceholder = `${start.data?.callback_uri ?? DEFAULT_CALLBACK_URI}?…`;
   const savedAccounts = status.data?.accounts ?? [];
-  const availableModels = models.data?.models ?? [];
-  const selectedModelAvailable = availableModels.some((item) => item.id === model);
 
   return (
     <div className="space-y-3 py-3">
@@ -308,48 +313,10 @@ function ChatGPTConnectionPanel({
           onChange={(value) => void choose(value)}
         />
       ) : null}
-      {authenticated ? (
-        <>
-          {connected ? (
-            <SettingFieldStatus>
-              {t("web.admin.settings.ai.chatgptConnection.usingPlan", { email: active.email })}
-            </SettingFieldStatus>
-          ) : null}
-          <SettingField
-            label={t("web.admin.settings.ai.model.label")}
-            type="select"
-            value={selectedModelAvailable ? model : "choose-model"}
-            options={[
-              {
-                value: "choose-model",
-                label: t("web.admin.settings.ai.chatgptConnection.chooseModel"),
-                disabled: true,
-              },
-              ...availableModels.map((item) => ({ value: item.id, label: item.name || item.id })),
-            ]}
-            onChange={onModelChange}
-            disabled={models.isLoading || models.isError || availableModels.length === 0}
-          />
-          {models.isError ? (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <SettingFieldStatus tone="warn">
-                {t("web.admin.settings.ai.chatgptConnection.modelsFailed")}
-              </SettingFieldStatus>
-              <Button
-                size="sm"
-                variant="outline"
-                className={WRAPPING_BUTTON}
-                onClick={() => void models.refetch()}
-              >
-                {t("web.admin.settings.ai.chatgptConnection.retryModels")}
-              </Button>
-            </div>
-          ) : availableModels.length === 0 && !models.isLoading ? (
-            <SettingFieldStatus tone="warn">
-              {t("web.admin.settings.ai.chatgptConnection.noModels")}
-            </SettingFieldStatus>
-          ) : null}
-        </>
+      {connected && isAuthenticated(active) ? (
+        <SettingFieldStatus>
+          {t("web.admin.settings.ai.chatgptConnection.usingPlan", { email: active.email })}
+        </SettingFieldStatus>
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
         <Button
@@ -515,6 +482,69 @@ function ChatGPTConnectionPanel({
           </Button>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+/**
+ * The ChatGPT plan's model picker in the Text model tile. It shows once the
+ * plan's active account can serve text; the account itself is managed in the
+ * plan's row under Providers.
+ */
+export function ChatGPTModelField({
+  model,
+  onModelChange,
+}: {
+  model: string;
+  onModelChange: (model: string) => void;
+}) {
+  const t = useT();
+  const status = useChatGPTStatus(false);
+  const active = status.data?.accounts.find(
+    (account) => account.client_id === status.data.active_client_id,
+  );
+  const authenticated = !!active && isAuthenticated(active);
+  const models = useChatGPTModels(active?.client_id ?? "", authenticated);
+  if (!authenticated) return null;
+  const availableModels = models.data?.models ?? [];
+  const selectedModelAvailable = availableModels.some((item) => item.id === model);
+
+  return (
+    <div className="space-y-3 py-3">
+      <SettingField
+        label={t("web.admin.settings.ai.model.label")}
+        type="select"
+        value={selectedModelAvailable ? model : "choose-model"}
+        options={[
+          {
+            value: "choose-model",
+            label: t("web.admin.settings.ai.chatgptConnection.chooseModel"),
+            disabled: true,
+          },
+          ...availableModels.map((item) => ({ value: item.id, label: item.name || item.id })),
+        ]}
+        onChange={onModelChange}
+        disabled={models.isLoading || models.isError || availableModels.length === 0}
+      />
+      {models.isError ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <SettingFieldStatus tone="warn">
+            {t("web.admin.settings.ai.chatgptConnection.modelsFailed")}
+          </SettingFieldStatus>
+          <Button
+            size="sm"
+            variant="outline"
+            className={WRAPPING_BUTTON}
+            onClick={() => void models.refetch()}
+          >
+            {t("web.admin.settings.ai.chatgptConnection.retryModels")}
+          </Button>
+        </div>
+      ) : availableModels.length === 0 && !models.isLoading ? (
+        <SettingFieldStatus tone="warn">
+          {t("web.admin.settings.ai.chatgptConnection.noModels")}
+        </SettingFieldStatus>
+      ) : null}
     </div>
   );
 }

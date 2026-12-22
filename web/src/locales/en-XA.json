@@ -75012,6 +75012,12 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.settings.ai.text.chatgptAccount": [
+    {
+      "type": 0,
+      "value": "⟦Åççöûñţ ɱåñåĝéđ åƀöṽé, ûñđéŕ Þŕöṽîđéŕš.~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.settings.ai.text.connectAccount": [
     {
       "type": 0,
