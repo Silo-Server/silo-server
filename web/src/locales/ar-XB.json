@@ -2647,6 +2647,30 @@
       "value": "\u200F\u202EFailed to update notification\u202C"
     }
   ],
+  "requests.permission.request.4k.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAsk for the 4K version of a title.\u202C"
+    }
+  ],
+  "requests.permission.request.4k.name": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequest in 4K\u202C"
+    }
+  ],
+  "requests.permission.request.approve.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EApprove and decline other people’s requests.\u202C"
+    }
+  ],
+  "requests.permission.request.approve.name": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EApprove requests\u202C"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -20133,6 +20157,20 @@
       "value": "\u200F\u202EChoose again\u202C"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EA service’s address changed and the backup is missing credentials this server can use for it. The restore cleared or turned off: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "\u202E. Set the service up again to use it.\u202C"
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 0,
@@ -20359,6 +20397,20 @@
     {
       "type": 0,
       "value": "\u200F\u202EApplies after a restart: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERestored: \u202C"
     },
     {
       "type": 1,
@@ -69934,6 +69986,18 @@
       "value": "\u200F\u202EApprove, decline, and follow media requests.\u202C"
     }
   ],
+  "web.admin.requests.page.system.earlierDetail": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMade before switching to a plugin. Any still open finish here.\u202C"
+    }
+  ],
+  "web.admin.requests.page.system.earlierTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo’s built-in requests\u202C"
+    }
+  ],
   "web.admin.requests.page.title": [
     {
       "type": 0,
@@ -84932,6 +84996,172 @@
       "value": "\u200F\u202ERequest settings are not available on this server.\u202C"
     }
   ],
+  "web.admin.settings.requests.permissions.accept": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUse suggestions\u202C"
+    }
+  ],
+  "web.admin.settings.requests.permissions.acceptFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t save the suggestions. Try again.\u202C"
+    }
+  ],
+  "web.admin.settings.requests.permissions.accepted": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESuggested permissions saved\u202C"
+    }
+  ],
+  "web.admin.settings.requests.permissions.added": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EThe plugin added \u202C"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E permission setting. It’s off until you turn it on.\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EThe plugin added \u202C"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E permission settings. They’re off until you turn them on.\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.requests.permissions.administrator": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAdministrators: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.settings.requests.permissions.alwaysApproves": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAdministrators can always approve requests.\u202C"
+    }
+  ],
+  "web.admin.settings.requests.permissions.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDefaults for everyone. Access groups and accounts can set their own.\u202C"
+    }
+  ],
+  "web.admin.settings.requests.permissions.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPermissions\u202C"
+    }
+  ],
+  "web.admin.settings.requests.permissions.levelWithLimit": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "level"
+    },
+    {
+      "type": 0,
+      "value": "\u202E, \u202C"
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
+  "web.admin.settings.requests.permissions.loadFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t load request permissions.\u202C"
+    }
+  ],
+  "web.admin.settings.requests.permissions.loading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELoading request permissions…\u202C"
+    }
+  ],
+  "web.admin.settings.requests.permissions.saveFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t save request permissions. \u202C"
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestedBody": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUntil you set them, these permissions are off for everyone but administrators.\u202C"
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestedTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EStart with the plugin’s suggestions?\u202C"
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestion": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "permission"
+    },
+    {
+      "type": 0,
+      "value": "\u202E, \u202C"
+    },
+    {
+      "type": 1,
+      "value": "media"
+    },
+    {
+      "type": 0,
+      "value": "\u202E: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "level"
+    }
+  ],
   "web.admin.settings.requests.presets.adding": [
     {
       "type": 0,
@@ -86540,6 +86770,186 @@
     {
       "type": 0,
       "value": "\u200F\u202ESaving…\u202C"
+    }
+  ],
+  "web.admin.settings.requests.system.builtIn": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo (built in)\u202C"
+    }
+  ],
+  "web.admin.settings.requests.system.choice": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERun requests with\u202C"
+    }
+  ],
+  "web.admin.settings.requests.system.choiceDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EA plugin decides what people can request and where requests go. Limits and approval stay in Silo.\u202C"
+    }
+  ],
+  "web.admin.settings.requests.system.confirm": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESwitch\u202C"
+    }
+  ],
+  "web.admin.settings.requests.system.confirmNew": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENew requests go to \u202C"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
+    }
+  ],
+  "web.admin.settings.requests.system.confirmStayBuiltIn": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EExisting requests stay with Silo’s built-in system. Any still open finish there.\u202C"
+    }
+  ],
+  "web.admin.settings.requests.system.confirmStayPlugin": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequests made with \u202C"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E stay with it. They’re hidden and on hold until you switch back.\u202C"
+    }
+  ],
+  "web.admin.settings.requests.system.confirmTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERun requests with \u202C"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E?\u202C"
+    }
+  ],
+  "web.admin.settings.requests.system.conflict": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESomeone else changed this. Check the settings and try again.\u202C"
+    }
+  ],
+  "web.admin.settings.requests.system.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequest system\u202C"
+    }
+  ],
+  "web.admin.settings.requests.system.missing": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": "\u202E (not installed or turned off)\u202C"
+    }
+  ],
+  "web.admin.settings.requests.system.notReady": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E can’t take requests yet. \u202C"
+    },
+    {
+      "type": 1,
+      "value": "problem"
+    }
+  ],
+  "web.admin.settings.requests.system.notReadyNoReason": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E can’t take requests yet.\u202C"
+    }
+  ],
+  "web.admin.settings.requests.system.openSettings": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPlugin settings\u202C"
+    }
+  ],
+  "web.admin.settings.requests.system.saveFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t change the request system. Try again.\u202C"
+    }
+  ],
+  "web.admin.settings.requests.system.saved": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequest system changed\u202C"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmail": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EShare requesters’ email addresses\u202C"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESend each requester’s account email address to \u202C"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E to match people to accounts on another service.\u202C"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t change email sharing. Try again.\u202C"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailSaved": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEmail sharing updated\u202C"
     }
   ],
   "web.admin.settings.requests.warnings.animeOrder": [
@@ -98130,6 +98540,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.users.detail.access.requests.permissions": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequest permissions\u202C"
     }
   ],
   "web.admin.users.detail.access.requests.reload": [
@@ -125541,6 +125957,12 @@
       "value": "\u200F\u202EReport an Issue\u202C"
     }
   ],
+  "web.detail.actions.request": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequest\u202C"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -152465,6 +152887,188 @@
       "value": "\u202E - Requests\u202C"
     }
   ],
+  "web.requests.permissions.access": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAccess\u202C"
+    }
+  ],
+  "web.requests.permissions.customLimit": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 8,
+      "value": "max",
+      "children": []
+    },
+    {
+      "type": 8,
+      "value": "unit",
+      "children": [
+        {
+          "type": 0,
+          "value": "\u202Erequests per\u202C"
+        }
+      ]
+    },
+    {
+      "type": 8,
+      "value": "window",
+      "children": []
+    },
+    {
+      "type": 8,
+      "value": "unit",
+      "children": [
+        {
+          "type": 0,
+          "value": "\u202Edays\u202C"
+        }
+      ]
+    }
+  ],
+  "web.requests.permissions.days": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDays in the limit window\u202C"
+    }
+  ],
+  "web.requests.permissions.errorMaxRequests": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEnter a whole number of requests, 0 or more.\u202C"
+    }
+  ],
+  "web.requests.permissions.errorWindowDays": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUse 1 to \u202C"
+    },
+    {
+      "type": 1,
+      "value": "days"
+    },
+    {
+      "type": 0,
+      "value": "\u202E days.\u202C"
+    }
+  ],
+  "web.requests.permissions.household.conflict": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESomeone else changed these permissions. Reload to see the latest, then try again.\u202C"
+    }
+  ],
+  "web.requests.permissions.household.heading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequest permissions\u202C"
+    }
+  ],
+  "web.requests.permissions.household.inherit": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESame as your account\u202C"
+    }
+  ],
+  "web.requests.permissions.household.intro": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYou can make these stricter for this profile. It never gets more than your account allows.\u202C"
+    }
+  ],
+  "web.requests.permissions.household.loadFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t load request permissions.\u202C"
+    }
+  ],
+  "web.requests.permissions.household.loading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELoading request permissions…\u202C"
+    }
+  ],
+  "web.requests.permissions.household.reload": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EReload\u202C"
+    }
+  ],
+  "web.requests.permissions.household.saveFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t save request permissions. Try again.\u202C"
+    }
+  ],
+  "web.requests.permissions.levelAllowed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAllowed\u202C"
+    }
+  ],
+  "web.requests.permissions.levelApproval": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENeeds approval\u202C"
+    }
+  ],
+  "web.requests.permissions.levelOff": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOff\u202C"
+    }
+  ],
+  "web.requests.permissions.limit": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELimit\u202C"
+    }
+  ],
+  "web.requests.permissions.limitCustom": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECustom limit\u202C"
+    }
+  ],
+  "web.requests.permissions.limitNone": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo limit\u202C"
+    }
+  ],
+  "web.requests.permissions.max": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequests allowed\u202C"
+    }
+  ],
+  "web.requests.permissions.new": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENew\u202C"
+    }
+  ],
+  "web.requests.permissions.rowLabel": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "permission"
+    },
+    {
+      "type": 0,
+      "value": "\u202E, \u202C"
+    },
+    {
+      "type": 1,
+      "value": "media"
+    }
+  ],
   "web.requests.remove.action": [
     {
       "type": 0,
@@ -152969,6 +153573,330 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.requests.system.action.approve": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EApprove\u202C"
+    }
+  ],
+  "web.requests.system.action.decline": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDecline\u202C"
+    }
+  ],
+  "web.requests.system.actionFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThat didn’t go through. Try again.\u202C"
+    }
+  ],
+  "web.requests.system.actionFor": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "action"
+    },
+    {
+      "type": 0,
+      "value": "\u202E: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.system.allEmpty": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo requests yet.\u202C"
+    }
+  ],
+  "web.requests.system.allIntro": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAll requests on this server, newest first.\u202C"
+    }
+  ],
+  "web.requests.system.another": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMake another request\u202C"
+    }
+  ],
+  "web.requests.system.cannotFinish": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis request needs an option this version of Silo doesn’t support yet, so it can’t be submitted here.\u202C"
+    }
+  ],
+  "web.requests.system.choose": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose…\u202C"
+    }
+  ],
+  "web.requests.system.chooseError": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose an option.\u202C"
+    }
+  ],
+  "web.requests.system.earlier": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEarlier requests\u202C"
+    }
+  ],
+  "web.requests.system.earlierFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t check for earlier requests.\u202C"
+    }
+  ],
+  "web.requests.system.earlierIntro": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMade before this server changed how it runs requests. Any still open finish as before.\u202C"
+    }
+  ],
+  "web.requests.system.enterError": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFill in this field.\u202C"
+    }
+  ],
+  "web.requests.system.formOutdated": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis form was updated. Check your choices and try again.\u202C"
+    }
+  ],
+  "web.requests.system.loadMoreFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t load more requests.\u202C"
+    }
+  ],
+  "web.requests.system.loading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELoading requests…\u202C"
+    }
+  ],
+  "web.requests.system.noOptions": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo options are available for you.\u202C"
+    }
+  ],
+  "web.requests.system.notReady": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequests unavailable right now\u202C"
+    }
+  ],
+  "web.requests.system.offline": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E isn’t available right now. You can view requests, but you can’t make or change them.\u202C"
+    }
+  ],
+  "web.requests.system.offlineUnnamed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe request system isn’t available right now. You can view requests, but you can’t make or change them.\u202C"
+    }
+  ],
+  "web.requests.system.phase.approval": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWaiting for approval\u202C"
+    }
+  ],
+  "web.requests.system.phase.attention": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENeeds attention\u202C"
+    }
+  ],
+  "web.requests.system.phase.done": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAvailable\u202C"
+    }
+  ],
+  "web.requests.system.phase.ended": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEnded\u202C"
+    }
+  ],
+  "web.requests.system.phase.removed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERemoved\u202C"
+    }
+  ],
+  "web.requests.system.phase.waiting": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWaiting\u202C"
+    }
+  ],
+  "web.requests.system.phase.working": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EIn progress\u202C"
+    }
+  ],
+  "web.requests.system.queue": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EQueue\u202C"
+    }
+  ],
+  "web.requests.system.queueEmpty": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENothing is waiting for approval.\u202C"
+    }
+  ],
+  "web.requests.system.queueFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t load requests.\u202C"
+    }
+  ],
+  "web.requests.system.queueIntro": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequests waiting for your approval, newest first.\u202C"
+    }
+  ],
+  "web.requests.system.recordChanged": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis request has changed. Review it and try again.\u202C"
+    }
+  ],
+  "web.requests.system.requestedBy": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequested by \u202C"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.requests.system.required": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequired\u202C"
+    }
+  ],
+  "web.requests.system.show": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequests to show\u202C"
+    }
+  ],
+  "web.requests.system.unconfirmed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t confirm that it went through. Try again. It won’t be sent twice.\u202C"
+    }
+  ],
+  "web.requests.system.updated": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequest updated\u202C"
+    }
+  ],
+  "web.requests.system.updatingForm": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUpdating form…\u202C"
+    }
+  ],
+  "web.requests.system.viewAll": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAll requests\u202C"
+    }
+  ],
+  "web.requests.system.viewWaiting": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWaiting for approval\u202C"
+    }
+  ],
+  "web.requests.system.waitingCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202E, \u202C"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E needs approval\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202E, \u202C"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E need approval\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.requests.system.yoursIntro": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequests from your account, newest first.\u202C"
+    }
+  ],
+  "web.requests.system.yoursIntroProfile": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequests from this profile, newest first.\u202C"
     }
   ],
   "web.requests.title": [

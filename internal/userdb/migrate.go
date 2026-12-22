@@ -6,7 +6,7 @@ import (
 	"fmt"
 )
 
-const schemaVersion = 41
+const schemaVersion = 42
 
 func runMigrations(db *sql.DB) error {
 	version, err := userVersion(db)
@@ -431,6 +431,21 @@ WHERE key = 'ui.card_presentation'
 			return fmt.Errorf("migration v41 failed: %w", err)
 		}
 		if _, err := tx.ExecContext(context.Background(), "PRAGMA user_version = 41"); err != nil {
+			return err
+		}
+	}
+	if version < 42 {
+		// A fresh user_devices table already has the columns. The Postgres
+		// store adds the same columns in 20261222141011_record_client_app_build.sql.
+		for _, column := range []string{"client_version", "client_build"} {
+			if columnExists(tx, "user_devices", column) {
+				continue
+			}
+			if _, err := tx.ExecContext(context.Background(), "ALTER TABLE user_devices ADD COLUMN "+column+" TEXT NOT NULL DEFAULT ''"); err != nil {
+				return fmt.Errorf("migration v42 failed: %w", err)
+			}
+		}
+		if _, err := tx.ExecContext(context.Background(), "PRAGMA user_version = 42"); err != nil {
 			return err
 		}
 	}

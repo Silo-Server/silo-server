@@ -1102,32 +1102,34 @@ func resolvedPlaybackAudioLanguage(ctx context.Context, store userstore.UserStor
 
 // persistProgress saves the current playback position to the UserStore.
 // It resolves the mediaFileID to a mediaItemID via the file resolver.
-// Errors are logged but do not fail the HTTP request.
-func (h *PlaybackHandler) persistProgress(ctx context.Context, session *playback.Session, sample playback.ProgressSampleV3, acceptedAt time.Time) {
+// Errors are logged but do not fail the HTTP request. It reports whether the
+// store wrote the position and checked, as it did, that sample was still its
+// attempt's latest.
+func (h *PlaybackHandler) persistProgress(ctx context.Context, session *playback.Session, sample playback.ProgressSampleV3, acceptedAt time.Time) bool {
 	if h.StoreProvider == nil || h.fileResolver == nil {
-		return
+		return false
 	}
 	if session == nil || session.DisableProgressPersistence {
-		return
+		return false
 	}
 	// Position 0 carries no resume information (mirrors persistStopAndHistory
 	// and the jellycompat report path). Progress is last-write-wins, so an
 	// early zero heartbeat — e.g. before a client finishes seeking to its
 	// resume point — must not wipe the stored resume position.
 	if sample.Position <= 0 {
-		return
+		return false
 	}
 
 	file, err := h.loadFileByPreferredID(ctx, requestedMediaFileID(session), session.MediaFileID)
 	targetID := playbackProgressTarget(file)
 	if err != nil || targetID == "" {
-		return // file not found or not yet matched to a media item
+		return false // file not found or not yet matched to a media item
 	}
 
 	store, err := h.StoreProvider.ForUser(ctx, session.UserID)
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to get user store", "component", "api", "user_id", session.UserID, "error", err)
-		return
+		return false
 	}
 
 	duration := float64(file.Duration)
@@ -1140,7 +1142,7 @@ func (h *PlaybackHandler) persistProgress(ctx context.Context, session *playback
 		EditionKey: file.EditionKey,
 	}
 	accepted := userstore.PlaybackSample{SessionID: session.ID, Sequence: sample.Sequence, AcceptedAt: acceptedAt}
-	_, completed, err := userstore.WritePlaybackProgress(ctx, store, accepted, session.ProfileID, targetID, sample.Position, duration, thresholds, hints)
+	written, completed, err := userstore.WritePlaybackProgress(ctx, store, accepted, session.ProfileID, targetID, sample.Position, duration, thresholds, hints)
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to persist progress", "component", "api", "session", session.ID, "error", err)
 	}
@@ -1156,6 +1158,7 @@ func (h *PlaybackHandler) persistProgress(ctx context.Context, session *playback
 			h.CompletionObserver.HandleWatchedCompleted(ctx, session.UserID, session.ProfileID, []string{targetID})
 		}
 	}
+	return written && userstore.OrdersPlaybackSamples(store)
 }
 
 type nativeStopKey struct{}
@@ -1449,6 +1452,7 @@ func (h *PlaybackHandler) buildAdminHistoryEntry(
 		DevicePlatform:         session.DevicePlatform,
 		ClientName:             session.ClientName,
 		ClientVersion:          session.ClientVersion,
+		ClientBuild:            session.ClientBuild,
 		Subtitle:               session.Subtitle,
 		TargetVideoCodec:       session.TargetVideoCodec,
 		TargetResolution:       session.TargetResolution,
@@ -1579,6 +1583,14 @@ func (h *PlaybackHandler) cleanupStoppedSessionTransport(ctx context.Context, se
 	// outlive it: a buffered or retrying request would otherwise rebuild ffmpeg on
 	// the node for a transport that no longer exists.
 	h.deleteNodeRecipeV3(ctx, session.TranscodeTransportID)
+}
+
+// TeardownSession stops what a session that another handler aborted still runs:
+// its start side effects, its local or remote transcode, and the proxy grant
+// and node recipe that could serve or rebuild it. It records nothing.
+func (h *PlaybackHandler) TeardownSession(ctx context.Context, session *playback.Session) {
+	h.cancelPlaybackStartSideEffectsV3(ctx, session.ID)
+	h.cleanupStoppedSessionTransport(ctx, session)
 }
 
 // recordStopHistory writes a stopped session to watch history and the admin
@@ -2501,7 +2513,7 @@ func (h *PlaybackHandler) HandleGetTranscodeManifest(w http.ResponseWriter, r *h
 		// plan URL, would otherwise be repeated on every URI.
 		rawQuery = playback.WithoutQueryParam(rawQuery, streamTokenParam)
 	}
-	manifest, err := transcodeSession.BuildPlaybackManifest("segment/", rawQuery)
+	manifest, err := transcodeSession.BuildPlaybackManifestContext(r.Context(), "segment/", rawQuery)
 	if errors.Is(err, playback.ErrManifestQueryTooLong) {
 		writeError(w, http.StatusBadRequest, "bad_request", "Playlist request query is too long")
 		return
@@ -2511,7 +2523,7 @@ func (h *PlaybackHandler) HandleGetTranscodeManifest(w http.ResponseWriter, r *h
 		return
 	}
 	if err != nil {
-		slog.ErrorContext(r.Context(), "build transcode manifest", "component", "api", "error", err, "session", sessionID, "playback_session_id", sessionID)
+		slog.Log(r.Context(), ctxerr.LogLevel(r.Context(), err, slog.LevelError), "build transcode manifest", "component", "api", "error", err, "session", sessionID, "playback_session_id", sessionID)
 		writeError(w, http.StatusServiceUnavailable, "unavailable", "Transcode manifest not ready")
 		return
 	}
@@ -2951,7 +2963,8 @@ func (h *PlaybackHandler) maybeStartThrottler(ctx context.Context, session *play
 //
 // Only versions the viewer may play are returned: the per-file checks
 // loadAuthorizedFile applies to a requested file (library access and the
-// maximum playback quality), and present on disk. The sibling query itself is
+// maximum playback quality), and present on disk as far as the catalog and
+// this start or replan know. The sibling query itself is
 // unfiltered, and the requested file's authorization says nothing about which
 // library a sibling version lives in or how high its resolution is.
 func (h *PlaybackHandler) findAlternateFiles(ctx context.Context, source *models.MediaFile, filter catalog.AccessFilter) ([]*models.MediaFile, error) {
@@ -2980,7 +2993,7 @@ func (h *PlaybackHandler) findAlternateFiles(ctx context.Context, source *models
 		if f == nil || f.ID == source.ID {
 			continue
 		}
-		if f.MissingSince != nil || !catalog.FileAllowedByAccess(f, filter) {
+		if f.MissingSince != nil || !catalog.FileAllowedByAccess(f, filter) || sourceOutOfReachV3(ctx, f) {
 			continue
 		}
 		if f.EditionKey != source.EditionKey && (sourceIndex < 0 || !aliases.AllowsSubstitution(files[sourceIndex], f)) {

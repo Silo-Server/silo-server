@@ -19,7 +19,9 @@ import (
 func (a *Analyzer) processCreditsChapters(ctx context.Context, candidates []Candidate) (RunSummary, map[int]struct{}) {
 	summary := RunSummary{}
 	sources := map[string][]chapterSourceMarker{}
-	var unresolved []Candidate
+	// unresolved are the indexes of the files whose own chapters mark no
+	// credits.
+	unresolved := make([]int, 0, len(candidates))
 	withdrawn := map[int]struct{}{}
 	withdraw := func(candidate Candidate) {
 		if a.withdrawChapterCredits(ctx, candidate, &summary) {
@@ -27,7 +29,7 @@ func (a *Analyzer) processCreditsChapters(ctx context.Context, candidates []Cand
 		}
 	}
 
-	for _, candidate := range candidates {
+	for i, candidate := range candidates {
 		if err := ctx.Err(); err != nil {
 			summary.Errors = append(summary.Errors, err.Error())
 			return summary, withdrawn
@@ -36,7 +38,7 @@ func (a *Analyzer) processCreditsChapters(ctx context.Context, candidates []Cand
 		segment, ok := DetectChapterCredits(candidate.Chapters, candidate.DurationSeconds, false)
 		if !ok {
 			if owned {
-				unresolved = append(unresolved, candidate)
+				unresolved = append(unresolved, i)
 			}
 			continue
 		}
@@ -49,7 +51,8 @@ func (a *Analyzer) processCreditsChapters(ctx context.Context, candidates []Cand
 		}
 	}
 
-	for _, candidate := range unresolved {
+	for _, index := range unresolved {
+		candidate := candidates[index]
 		if err := ctx.Err(); err != nil {
 			summary.Errors = append(summary.Errors, err.Error())
 			return summary, withdrawn
@@ -162,28 +165,12 @@ func (a *Analyzer) analyzeCreditsGroup(ctx context.Context, group candidateGroup
 	}
 	analysisHash := CreditsAnalysisConfigHash(opts.creditsTail)
 	if !opts.force && !anyCandidateIn(group.Candidates, opts.unsettledFileIDs) {
-		// A run without tail passes also keeps off a group a tail-capable
-		// run settled, under any behavior version: its audio-only result
-		// could replace the audio and video credits written there, and that
-		// run would not come back. Changed chapters alone don't reopen such
-		// a group for it (creditsSignatureWithoutChapters).
-		hashes := []string{analysisHash}
-		if !opts.creditsTail {
-			hashes = append(hashes, creditsTailSettledHashes()...)
-		}
-		for _, hash := range hashes {
+		for _, hash := range creditsSettledHashes(opts.creditsTail) {
 			existing, err := a.repo.LoadSeasonState(ctx, state, hash)
 			if err != nil {
 				return summary, err
 			}
-			if existing == nil || !existing.settled(time.Now()) {
-				continue
-			}
-			stored, current := existing.InputSignature, state.InputSignature
-			if hash != analysisHash {
-				stored, current = creditsSignatureWithoutChapters(stored), creditsSignatureWithoutChapters(current)
-			}
-			if stored == current {
+			if creditsStateStands(existing, hash == analysisHash, state.InputSignature, time.Now()) {
 				summary.CreditsGroupsSkipped++
 				return summary, nil
 			}

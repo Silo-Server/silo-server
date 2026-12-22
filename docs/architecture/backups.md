@@ -26,7 +26,7 @@ Each backup is one folder at the destination:
 
 ```
 backups/<server-id>/<UTC time>-<kind>/
-  db.dump[.age]          pg_dump custom format, zstd level 3
+  db.dump[.age]          pg_dump custom format, zstd level 1
   restore-set.tar[.age]  sections for selective restore; not in before-upgrade backups
   blobs.tar[.age]        assets/<key> and operational/<key> entries; not in before-upgrade backups
   manifest.json          written last; never encrypted
@@ -199,7 +199,7 @@ path (every Silo that writes manifests signs them):
    `pg_export_snapshot()`. In the same transaction read the server and schema
    versions, the table inventory, and, except for `before-upgrade`, the
    referenced blob keys.
-3. Run `pg_dump --format=custom --compress=zstd:3 --snapshot=<id>` with
+3. Run `pg_dump --format=custom --compress=zstd:1 --snapshot=<id>` with
    `--exclude-table-data-and-children` for `activity_log`, `operational_logs`,
    `policy_decisions`, `catalog_search_index_events`, the short-lived
    secrets of [Credentials](#credentials) (login sessions and refresh
@@ -308,13 +308,20 @@ previous destination where they are: listing, rotation, deletion, previews,
 and downloads see only the current one, and the Backups page says so. Uploads
 always use the operational store, whatever the destination.
 
-An upload to either bucket is a multipart upload holding one part in memory.
-A backup sizes its parts from the previous complete backup at the
-destination: 8 MiB, or larger when that backup's largest object could need
-more than 9,000 of them at twice its size (S3 allows 10,000). With no
-complete earlier backup there (the first one, or the first after a
-destination change) parts are 64 MiB, about 640 GiB per object, which is
-then the most an upload holds in memory. Locations read
+An upload to either bucket is a multipart upload. A backup sizes its parts
+from the previous complete backup at the destination: 8 MiB, or larger when
+that backup's largest object could need more than 9,000 of them at twice its
+size (S3 allows 10,000). With no complete earlier backup there (the first
+one, or the first after a destination change) parts are 64 MiB, about
+640 GiB per object. A backup sends up to 8 parts at once, as many as keep
+its part buffers (the parts in flight plus two) within 256 MiB, so an
+endpoint's per-request latency does not set its pace: 8 at 8 MiB, 2 at
+64 MiB, one at a time above that. 256 MiB bounds the choice, not memory:
+an upload one part at a time still holds up to three parts, as it did
+before, so parts larger than about 85 MiB (a previous backup object over
+about 370 GiB) hold more than 256 MiB. When the bucket still rate limits a
+part after its retries, that part and the rest of the object go one at a
+time. A restore set upload's parts are written one part at a time. Locations read
 `s3://<bucket>/<key prefix>/backups/<server-id>/<id>/`, the address
 `silo backup restore --from` takes.
 
@@ -2179,7 +2186,9 @@ that holds a bearer secret or a public capability, each one way:
   back as the backup has them, so a key revoked after the backup works again
   there, and so does a person key replaced after it, as a password changed
   after the backup does: after such a restore people check their devices
-  list in their account. `appKeySettle` then keeps the rules the tables rely on,
+  list in their account. That list doesn't show passkey approvals, so a
+  person key only the backup has keeps none that are active
+  (`dropRestoredPasskeys`). `appKeySettle` then keeps the rules the tables rely on,
   revoking rather than deleting, so a revoked public key can never be
   enrolled again:
   - A public key is enrolled once. A restored row whose public key or key

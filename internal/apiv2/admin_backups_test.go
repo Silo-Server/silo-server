@@ -315,3 +315,17 @@ func TestAdminBackupUploadPartReadDeadline(t *testing.T) {
 		t.Fatalf("a part slower than its deadline = %d %s", status, body)
 	}
 }
+
+// TestBackupRestoreReportCarriesSettingOutcomes: a settings page's stored
+// outcome per setting reaches the job's report.
+func TestBackupRestoreReportCarriesSettingOutcomes(t *testing.T) {
+	const outcomes = `"settings":[{"key":"email.enabled","status":"cleared"}]`
+	report, err := json.Marshal(backupRestoreReportOf(&models.AdminJob{
+		ResultPayload: []byte(`{"backup_id":"b","items":[{"section":"settings","id":"email",` + outcomes + `}]}`)}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(report), outcomes) {
+		t.Fatalf("report = %s, want %s", report, outcomes)
+	}
+}

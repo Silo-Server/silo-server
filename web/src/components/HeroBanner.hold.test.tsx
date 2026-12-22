@@ -412,7 +412,7 @@ describe("HeroBanner title logo", () => {
       hidden: true,
     },
     {
-      name: "keeps an episode's own title over its series logo",
+      name: "keeps the episode title when the series name is missing",
       setting: true,
       logoUrl: LOGO,
       type: "episode" as const,
@@ -425,6 +425,16 @@ describe("HeroBanner title logo", () => {
 
     expect(Boolean(logo())).toBe(shown);
     expect(titleHidden()).toBe(hidden);
+  });
+
+  it("keeps the episode identifiable when its series logo fails", () => {
+    show([{ ...slide(1, LOGO, "episode"), series_title: "Northbound" }]);
+    expect(announced()).toContain("Northbound");
+    expect(announced()).toContain("Slide 1");
+    fireEvent.error(logo()!);
+
+    expect(screen.getByRole("heading", { name: "Northbound" })).toBeVisible();
+    expect(screen.getByText("Slide 1")).toBeVisible();
   });
 
   it("falls back to the text title when the logo fails to load", () => {

@@ -1,5 +1,5 @@
 {
-  "revision": "f32b424ee706328ae468a37ad9e6cf57e58d4792859391eb1722ac0514eefeaa",
+  "revision": "6dadc4ebff7fa72fd518968ebfdb32938a0bfe7f31f721d1a02c0a2f1274995e",
   "state": "available",
   "allowed": true,
   "available": true,
@@ -8,6 +8,7 @@
   "client_ip": true,
   "device_identity": true,
   "client_identity": true,
+  "client_build": true,
   "stream_decisions": true,
   "end_reason": true,
   "end_reason_values": [

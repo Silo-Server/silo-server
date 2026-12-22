@@ -3,6 +3,7 @@ package backup
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -124,5 +125,25 @@ func TestEnvironmentKeepsWholeConnections(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestPageKeptBackForSeveralReasons: a page whose differing settings are kept
+// back for more than one reason says each one, not that every setting shares
+// the first.
+func TestPageKeptBackForSeveralReasons(t *testing.T) {
+	plan := func(key, status string) settingPlan {
+		return settingPlan{page: pageSignIn, preview: PreviewSetting{Key: key, Status: status}}
+	}
+	items := settingsPageItems([]settingPlan{
+		plan("signup.enabled", SettingManagedByEnvironment),
+		plan("auth.refresh_token_expiry", SettingKeptStricter),
+	})
+	if len(items) != 1 || items[0].Selectable || items[0].Reason != ReasonKeptStricter {
+		t.Fatalf("items = %+v, want one unselectable page, kept_stricter", items)
+	}
+	message := items[0].Message
+	if strings.Contains(message, "Every setting") || !strings.Contains(message, "would widen access") || !strings.Contains(message, "environment") {
+		t.Fatalf("message = %q, want both reasons", message)
 	}
 }

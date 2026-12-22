@@ -24,16 +24,22 @@ import { planNextHomeSectionBatch } from "./homeSectionQueue";
 import { buildHomeSectionViewModel, type HomeSectionSlot } from "./homeSectionState";
 import { collectCachedHomeSections } from "./homeSectionCache";
 import { useDedupedSections } from "./sectionDedupe";
-import { useSectionRefreshSignal } from "./homeSurfaceRefresh";
+import { useHoldCatalogRefreshWhile, useSectionRefreshSignal } from "./homeSurfaceRefresh";
 import { useUICustomization } from "@/hooks/useUICustomization";
-import { carouselIntrinsicHeight } from "@/lib/uiCustomization";
+import {
+  carouselCardWidthClasses,
+  WIDE_CAROUSEL_CARD_WIDTH_CLASSES,
+  type PosterSize,
+} from "@/lib/uiCustomization";
+import { visibleCarouselSlideCount } from "@/lib/carouselWindow";
+import { sectionRowHeight, sectionRowShape } from "@/lib/sectionRowShape";
 import { isFirefoxEngine, isWebKitEngine } from "@/hooks/useImmediateSidebarCollapse";
 import { prefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { SIDEBAR_DETAILS_REVEAL_DEADLINE_MS } from "@/components/sidebarItemNavigation";
 import { markCriticalContentLoaded } from "@/lib/startupPriority";
+import { homeBannerHint, storage } from "@/utils/storage";
 
 const MAX_CONCURRENT_SECTION_REQUESTS = 5;
-const SKELETON_CARD_COUNT = 7;
 const EAGER_HOME_ROW_COUNT = 2;
 const HOME_ROW_RENDER_MARGIN = "100% 0px";
 const HOME_ROW_RESTORE_DELAY_MS = 360;
@@ -63,6 +69,11 @@ export default function Home() {
     .join("|");
   const cacheResetKey = `${homeRefreshSignal}:${layoutResetKey}`;
   const [initialCachedSections] = useState(() => readCachedHomeSections(queryClient, layout));
+  // Home mounted while the sidebar is still collapsed for a title's details,
+  // so it opens again as Home appears. Only then do cached rows wait out
+  // Home's first commit (see DeferredHomeSection): rows another screen loaded
+  // a moment ago, such as the profile picker, draw at once.
+  const [sidebarReturning] = useState(sidebarVisuallyCollapsed);
   const cacheResetKeyRef = useRef(cacheResetKey);
 
   const [loadedSections, setLoadedSections] = useState(initialCachedSections);
@@ -77,6 +88,24 @@ export default function Home() {
   const [shownCounts, setShownCounts] = useState<ReadonlyMap<string, number>>(() =>
     cachedShownCounts(queryClient, layout),
   );
+  // Rows the layout brought are cached by the time it arrives. Read them, with
+  // the cards each showed, in the render that first draws the layout, not in
+  // the effect below, which runs after the browser may have painted those
+  // rows as loading and then removed the empty ones, moving every row below.
+  const [readCacheFor, setReadCacheFor] = useState(cacheResetKey);
+  if (readCacheFor !== cacheResetKey) {
+    setReadCacheFor(cacheResetKey);
+    const cachedSections = readCachedHomeSections(queryClient, layout);
+    setLoadedSections((current) =>
+      mapsHaveSameEntries(current, cachedSections) ? current : cachedSections,
+    );
+    const cachedCounts = cachedShownCounts(queryClient, layout);
+    setShownCounts((current) => {
+      let next = current;
+      for (const [sectionId, shown] of cachedCounts) next = withShownCount(next, sectionId, shown);
+      return next;
+    });
+  }
   // Every reset below starts a new load generation. A request only reports
   // back into the generation that started it.
   const loadGenerationRef = useRef(0);
@@ -243,6 +272,7 @@ export default function Home() {
         });
     });
   }, [completedIds, inFlightIds, layout, queryClient]);
+  useHoldCatalogRefreshWhile(isLoading || layout.some(({ id }) => !completedIds.has(id)));
 
   // Background widgets in the shell wait for this (see startupPriority).
   const hasFirstContent =
@@ -339,14 +369,23 @@ export default function Home() {
   };
   const heroSlot = renderHeroSlot(viewModel.hero, retrySection, refreshSection, sectionTitle, t);
   const hasHeroSlot = heroSlot !== null;
-  const rowPlaceholderHeight = carouselIntrinsicHeight(cardPresentation.poster_size);
+  // Remember whether this profile's Home has a banner once that is settled,
+  // so the next cold load's skeleton reserves one only when it will be drawn.
+  // The profile is the one Home opened with: another tab can change the stored
+  // one while this Home is still loading.
+  const [profileId] = useState(() => storage.get(storage.KEYS.PROFILE_ID));
+  const heroSettled = data !== undefined && viewModel.hero?.state !== "loading";
+  useEffect(() => {
+    if (heroSettled) homeBannerHint.set(profileId, hasHeroSlot);
+  }, [heroSettled, hasHeroSlot, profileId]);
+  const posterSize = cardPresentation.poster_size;
   // Rows count toward the eager budget by layout position: a loading or
   // failed row still holds its place on screen, a row that came back empty
   // does not.
   let layoutRowIndex = 0;
 
   if (isLoading && !data) {
-    return <HomePageSkeleton />;
+    return <HomePageSkeleton banner={homeBannerHint.get(profileId)} posterSize={posterSize} />;
   }
 
   if (isError && !data) {
@@ -386,11 +425,11 @@ export default function Home() {
                 key={slot.layout.id}
                 section={slot.section}
                 eager={rowIndex < EAGER_HOME_ROW_COUNT}
-                deferFirstCommit={initialCachedSections.has(slot.layout.id)}
+                deferFirstCommit={sidebarReturning && initialCachedSections.has(slot.layout.id)}
                 priority={rowIndex === 0 && !hasHeroSlot}
                 onNearEnd={completeSection}
                 restorationReady={rowRestorationReady}
-                placeholderHeight={rowPlaceholderHeight}
+                placeholderHeight={sectionRowHeight(sectionRowShape(slot.section, posterSize))}
                 restoreDelayMs={Math.min(
                   HOME_ROW_RESTORE_DELAY_MS +
                     Math.max(0, rowIndex - EAGER_HOME_ROW_COUNT) * HOME_ROW_RESTORE_STAGGER_MS,
@@ -408,7 +447,14 @@ export default function Home() {
               />
             );
           }
-          return <SectionLoadingRow key={slot.layout.id} title={sectionTitle(slot.layout)} />;
+          return (
+            <SectionLoadingRow
+              key={slot.layout.id}
+              layout={slot.layout}
+              title={sectionTitle(slot.layout)}
+              posterSize={posterSize}
+            />
+          );
         })}
 
         {layout.length === 0 && !isLoading && (
@@ -524,6 +570,14 @@ function shouldWaitForSidebarReturn(): boolean {
     (isWebKitEngine(userAgent) || isFirefoxEngine(userAgent)) &&
     window.matchMedia(DESKTOP_SIDEBAR_QUERY).matches &&
     !prefersReducedMotion() &&
+    sidebarVisuallyCollapsed()
+  );
+}
+
+/** The sidebar is collapsed for a title's details (Layout publishes this). */
+function sidebarVisuallyCollapsed(): boolean {
+  return (
+    typeof document !== "undefined" &&
     document.documentElement.dataset.sidebarVisualCollapsed === "true"
   );
 }
@@ -655,37 +709,61 @@ function renderHeroSlot(
   return <Skeleton className={`${HERO_BANNER_SIZE} w-full rounded-[1.8rem]`} />;
 }
 
-function HomePageSkeleton() {
+function HomePageSkeleton({ banner, posterSize }: { banner: boolean; posterSize: PosterSize }) {
   return (
-    <div className="space-y-8 py-4">
-      <Skeleton className={`${HERO_BANNER_SIZE} w-full rounded-[1.8rem]`} />
+    <div className={`space-y-10 ${banner ? "pb-2" : "pt-6 pb-2"}`}>
+      {banner && <Skeleton className={`${HERO_BANNER_SIZE} w-full rounded-[1.8rem]`} />}
       {Array.from({ length: 3 }).map((_, i) => (
-        <div key={i} className="space-y-3 px-4 sm:px-6 lg:px-12">
-          <Skeleton className="h-6 w-48" />
-          <div className="flex gap-4">
-            {Array.from({ length: SKELETON_CARD_COUNT }).map((_, j) => (
-              <Skeleton
-                key={j}
-                className="aspect-[2/3] w-[130px] shrink-0 rounded-lg sm:w-[150px] lg:w-[178px]"
-              />
-            ))}
-          </div>
-        </div>
+        <SectionLoadingRow key={i} posterSize={posterSize} />
       ))}
     </div>
   );
 }
 
-function SectionLoadingRow({ title }: { title: string }) {
+const LOADING_ARTWORK_ASPECT = {
+  poster: "aspect-[2/3]",
+  square: "aspect-square",
+  wide: "aspect-video",
+};
+
+/**
+ * A row whose items haven't loaded. It has the heading, card size and height
+ * of the row SectionRow will draw, so nothing moves when that replaces it.
+ */
+function SectionLoadingRow({
+  layout,
+  title,
+  posterSize,
+}: {
+  /** Absent while the layout itself loads. */
+  layout?: ResolvedSectionLayout;
+  title?: string;
+  posterSize: PosterSize;
+}) {
+  const shape = sectionRowShape(layout ?? { section_type: "" }, posterSize);
+  const widthClasses =
+    shape.cardSize === "wide"
+      ? WIDE_CAROUSEL_CARD_WIDTH_CLASSES
+      : carouselCardWidthClasses(shape.cardSize);
   return (
-    <section className="space-y-3 px-4 sm:px-6 lg:px-12">
-      <h2 className="text-foreground h-6 text-sm font-semibold">{title}</h2>
-      <div className="flex gap-4 overflow-hidden">
-        {Array.from({ length: SKELETON_CARD_COUNT }).map((_, index) => (
-          <Skeleton
-            key={index}
-            className="aspect-[2/3] w-[130px] shrink-0 rounded-lg sm:w-[150px] lg:w-[178px]"
-          />
+    <section
+      className="overflow-hidden px-4 sm:px-6 lg:px-10 xl:px-12"
+      style={{ height: sectionRowHeight(shape) }}
+    >
+      <div className="mb-5 h-lh text-xl">
+        {title === undefined ? (
+          <Skeleton className="h-full w-48" />
+        ) : (
+          <h2 className="text-foreground truncate font-semibold tracking-tight">{title}</h2>
+        )}
+      </div>
+      <div className="flex gap-4 lg:gap-5">
+        {Array.from({ length: visibleCarouselSlideCount(shape.cardSize) }).map((_, index) => (
+          <div key={index} className={widthClasses}>
+            <Skeleton className={`w-full rounded-xl ${LOADING_ARTWORK_ASPECT[shape.artwork]}`} />
+            <Skeleton className="mt-3 h-4 w-3/4" />
+            <Skeleton className="mt-2 h-3 w-1/2" />
+          </div>
         ))}
       </div>
     </section>

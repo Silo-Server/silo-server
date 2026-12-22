@@ -249,6 +249,42 @@ func (r *Repository) DeleteTarget(ctx context.Context, requestID string, id int6
 	return nil
 }
 
+// DeleteUnwantedTargets leaves the request's own status alone: an active
+// queued or downloading request has a live target, and that decides its status
+// whether or not a failed one sits beside it.
+func (r *Repository) DeleteUnwantedTargets(ctx context.Context, requestID string, ids []int64) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin unwanted target delete transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	// Lock the request first, as recomputeAggregate does: a target finishing
+	// meanwhile either waits and no longer counts the deleted ones, or has
+	// already settled the request, which then keeps its failure.
+	var active bool
+	if err := tx.QueryRow(ctx, `
+		SELECT outcome = 'active' AND status IN ('queued', 'downloading')
+		FROM media_requests WHERE id = $1 FOR UPDATE`, requestID).Scan(&active); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		return fmt.Errorf("lock request for unwanted target delete: %w", err)
+	}
+	if !active {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, `
+		DELETE FROM media_request_targets
+		WHERE request_id = $1 AND status = 'failed' AND id = ANY($2)`, requestID, ids); err != nil {
+		return fmt.Errorf("delete unwanted targets: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit unwanted target delete transaction: %w", err)
+	}
+	return nil
+}
+
 // UpdateTargetStatus updates one queued or downloading target and recomputes
 // the parent request's aggregate status/outcome, all in one transaction. A
 // target that completes or fails loses its download progress. A target that

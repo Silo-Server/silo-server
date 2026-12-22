@@ -179,6 +179,36 @@ func writeDatedProgress(db preferenceSettingsExecutor, onlyNewer bool, profileID
 	return rows > 0, nil
 }
 
+// LatchCompletion checks the cutoff in the update itself, so a mark unwatched
+// that commits after SetProgressIfNewer's own check still wins. The update
+// trigger advances synced_seq. Postgres also leaves audiobooks out, because
+// Audiobookshelf clients can undo a completion without a cutoff; they never
+// write to this store. It leaves multipart videos out too, which this store
+// can't recognize without a catalog.
+func (s *SQLiteUserStore) LatchCompletion(ctx context.Context, profileID, mediaItemID string, completedAt time.Time) (bool, error) {
+	res, err := s.db.ExecContext(ctx, `
+		UPDATE watch_progress
+		SET completed = 1
+		WHERE profile_id = ?1 AND media_item_id = ?2
+		  AND completed = 0
+		  AND NOT EXISTS (
+			SELECT 1
+			FROM hidden_history_items
+			WHERE profile_id = ?1
+			  AND media_item_id = ?2
+			  AND hidden_before >= ?3
+		  )
+	`, profileID, mediaItemID, completedAt.UTC().Format(time.RFC3339))
+	if err != nil {
+		return false, fmt.Errorf("latching completion: %w", err)
+	}
+	rows, err := res.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return rows > 0, nil
+}
+
 // markWatchedProgressSQL upserts one completed progress row, honoring the
 // hidden-history watermark.
 const markWatchedProgressSQL = `
@@ -760,6 +790,10 @@ func ListProgressSince(db *sql.DB, profileID string, cursor int64, limit int) ([
 }
 
 func ListProgressByMediaItems(db *sql.DB, profileID string, mediaItemIDs []string) (map[string]WatchProgress, error) {
+	return (watchedBatchReader{db: db}).ListProgressByMediaItems(context.Background(), profileID, mediaItemIDs)
+}
+
+func (s watchedBatchReader) ListProgressByMediaItems(ctx context.Context, profileID string, mediaItemIDs []string) (map[string]WatchProgress, error) {
 	result := make(map[string]WatchProgress, len(mediaItemIDs))
 	if len(mediaItemIDs) == 0 {
 		return result, nil
@@ -773,7 +807,7 @@ func ListProgressByMediaItems(db *sql.DB, profileID string, mediaItemIDs []strin
 		args = append(args, mediaItemID)
 	}
 
-	rows, err := db.Query(
+	rows, err := s.db.QueryContext(ctx,
 		`SELECT profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at,
 		       last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key
 		FROM watch_progress

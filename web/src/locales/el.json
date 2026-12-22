@@ -2639,6 +2639,30 @@
       "value": "Αποτυχία ενημέρωσης της ειδοποίησης"
     }
   ],
+  "requests.permission.request.4k.description": [
+    {
+      "type": 0,
+      "value": "Αίτημα για την έκδοση 4K ενός τίτλου."
+    }
+  ],
+  "requests.permission.request.4k.name": [
+    {
+      "type": 0,
+      "value": "Αίτημα σε 4K"
+    }
+  ],
+  "requests.permission.request.approve.description": [
+    {
+      "type": 0,
+      "value": "Έγκριση και απόρριψη αιτημάτων άλλων χρηστών."
+    }
+  ],
+  "requests.permission.request.approve.name": [
+    {
+      "type": 0,
+      "value": "Έγκριση αιτημάτων"
+    }
+  ],
   "requests.plan.destinationNumber": [
     {
       "type": 0,
@@ -19041,6 +19065,20 @@
       "value": "Νέα επιλογή"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "Η διεύθυνση μιας υπηρεσίας άλλαξε και στο αντίγραφο ασφαλείας λείπουν διαπιστευτήρια που μπορεί να χρησιμοποιήσει αυτός ο διακομιστής για αυτήν. Η επαναφορά εκκαθάρισε ή απενεργοποίησε: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": ". Ρυθμίστε ξανά την υπηρεσία για να τη χρησιμοποιήσετε."
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -19251,6 +19289,20 @@
     {
       "type": 0,
       "value": "Εφαρμόζεται μετά από επανεκκίνηση: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "Έγινε επαναφορά: "
     },
     {
       "type": 1,
@@ -66430,6 +66482,18 @@
       "value": "Εγκρίνετε, απορρίψτε και παρακολουθήστε αιτήματα πολυμέσων."
     }
   ],
+  "web.admin.requests.page.system.earlierDetail": [
+    {
+      "type": 0,
+      "value": "Υποβλήθηκαν πριν από τη μετάβαση σε πρόσθετο. Όσα είναι ακόμα ανοιχτά ολοκληρώνονται εδώ."
+    }
+  ],
+  "web.admin.requests.page.system.earlierTitle": [
+    {
+      "type": 0,
+      "value": "Ενσωματωμένα αιτήματα του Silo"
+    }
+  ],
   "web.admin.requests.page.title": [
     {
       "type": 0,
@@ -80992,6 +81056,164 @@
       "value": "Οι ρυθμίσεις αιτημάτων δεν είναι διαθέσιμες σε αυτόν τον διακομιστή."
     }
   ],
+  "web.admin.settings.requests.permissions.accept": [
+    {
+      "type": 0,
+      "value": "Χρήση των προτάσεων"
+    }
+  ],
+  "web.admin.settings.requests.permissions.acceptFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η αποθήκευση των προτάσεων. Δοκιμάστε ξανά."
+    }
+  ],
+  "web.admin.settings.requests.permissions.accepted": [
+    {
+      "type": 0,
+      "value": "Οι προτεινόμενες άδειες αποθηκεύτηκαν"
+    }
+  ],
+  "web.admin.settings.requests.permissions.added": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Το πρόσθετο πρόσθεσε "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ρύθμιση άδειας. Είναι ανενεργή μέχρι να την ενεργοποιήσετε."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Το πρόσθετο πρόσθεσε "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ρυθμίσεις αδειών. Είναι ανενεργές μέχρι να τις ενεργοποιήσετε."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.requests.permissions.administrator": [
+    {
+      "type": 0,
+      "value": "Διαχειριστές: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.settings.requests.permissions.alwaysApproves": [
+    {
+      "type": 0,
+      "value": "Οι διαχειριστές μπορούν πάντα να εγκρίνουν αιτήματα."
+    }
+  ],
+  "web.admin.settings.requests.permissions.description": [
+    {
+      "type": 0,
+      "value": "Προεπιλογές για όλους. Οι ομάδες πρόσβασης και οι λογαριασμοί μπορούν να ορίσουν τις δικές τους."
+    }
+  ],
+  "web.admin.settings.requests.permissions.label": [
+    {
+      "type": 0,
+      "value": "Άδειες"
+    }
+  ],
+  "web.admin.settings.requests.permissions.levelWithLimit": [
+    {
+      "type": 1,
+      "value": "level"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
+  "web.admin.settings.requests.permissions.loadFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η φόρτωση των αδειών αιτημάτων."
+    }
+  ],
+  "web.admin.settings.requests.permissions.loading": [
+    {
+      "type": 0,
+      "value": "Φόρτωση αδειών αιτημάτων…"
+    }
+  ],
+  "web.admin.settings.requests.permissions.saveFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η αποθήκευση των αδειών αιτημάτων. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestedBody": [
+    {
+      "type": 0,
+      "value": "Μέχρι να τις ορίσετε, αυτές οι άδειες είναι ανενεργές για όλους εκτός από τους διαχειριστές."
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestedTitle": [
+    {
+      "type": 0,
+      "value": "Έναρξη με τις προτάσεις του πρόσθετου;"
+    }
+  ],
+  "web.admin.settings.requests.permissions.suggestion": [
+    {
+      "type": 1,
+      "value": "permission"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "media"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "level"
+    }
+  ],
   "web.admin.settings.requests.presets.adding": [
     {
       "type": 0,
@@ -82508,6 +82730,182 @@
     {
       "type": 0,
       "value": "Αποθήκευση…"
+    }
+  ],
+  "web.admin.settings.requests.system.builtIn": [
+    {
+      "type": 0,
+      "value": "Silo (ενσωματωμένο)"
+    }
+  ],
+  "web.admin.settings.requests.system.choice": [
+    {
+      "type": 0,
+      "value": "Εκτέλεση αιτημάτων μέσω"
+    }
+  ],
+  "web.admin.settings.requests.system.choiceDescription": [
+    {
+      "type": 0,
+      "value": "Ένα πρόσθετο καθορίζει τι μπορούν να ζητήσουν οι χρήστες και πού πηγαίνουν τα αιτήματα. Τα όρια και η έγκριση παραμένουν στο Silo."
+    }
+  ],
+  "web.admin.settings.requests.system.confirm": [
+    {
+      "type": 0,
+      "value": "Αλλαγή"
+    }
+  ],
+  "web.admin.settings.requests.system.confirmNew": [
+    {
+      "type": 0,
+      "value": "Τα νέα αιτήματα πηγαίνουν στο σύστημα αιτημάτων «"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "»."
+    }
+  ],
+  "web.admin.settings.requests.system.confirmStayBuiltIn": [
+    {
+      "type": 0,
+      "value": "Τα υπάρχοντα αιτήματα παραμένουν στο ενσωματωμένο σύστημα του Silo. Όσα είναι ακόμα ανοιχτά ολοκληρώνονται εκεί."
+    }
+  ],
+  "web.admin.settings.requests.system.confirmStayPlugin": [
+    {
+      "type": 0,
+      "value": "Τα αιτήματα που υποβλήθηκαν μέσω του πρόσθετου "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " παραμένουν σε αυτό. Είναι κρυφά και σε αναμονή μέχρι να επιστρέψετε σε αυτό."
+    }
+  ],
+  "web.admin.settings.requests.system.confirmTitle": [
+    {
+      "type": 0,
+      "value": "Εκτέλεση αιτημάτων μέσω του συστήματος «"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "»;"
+    }
+  ],
+  "web.admin.settings.requests.system.conflict": [
+    {
+      "type": 0,
+      "value": "Κάποιος άλλος άλλαξε αυτή τη ρύθμιση. Ελέγξτε τις ρυθμίσεις και δοκιμάστε ξανά."
+    }
+  ],
+  "web.admin.settings.requests.system.label": [
+    {
+      "type": 0,
+      "value": "Σύστημα αιτημάτων"
+    }
+  ],
+  "web.admin.settings.requests.system.missing": [
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " (πρόσθετο μη εγκατεστημένο ή απενεργοποιημένο)"
+    }
+  ],
+  "web.admin.settings.requests.system.notReady": [
+    {
+      "type": 0,
+      "value": "Το πρόσθετο "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " δεν μπορεί ακόμα να δεχτεί αιτήματα. "
+    },
+    {
+      "type": 1,
+      "value": "problem"
+    }
+  ],
+  "web.admin.settings.requests.system.notReadyNoReason": [
+    {
+      "type": 0,
+      "value": "Το πρόσθετο "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " δεν μπορεί ακόμα να δεχτεί αιτήματα."
+    }
+  ],
+  "web.admin.settings.requests.system.openSettings": [
+    {
+      "type": 0,
+      "value": "Ρυθμίσεις πρόσθετου"
+    }
+  ],
+  "web.admin.settings.requests.system.saveFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η αλλαγή του συστήματος αιτημάτων. Δοκιμάστε ξανά."
+    }
+  ],
+  "web.admin.settings.requests.system.saved": [
+    {
+      "type": 0,
+      "value": "Το σύστημα αιτημάτων άλλαξε"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmail": [
+    {
+      "type": 0,
+      "value": "Κοινοποίηση διευθύνσεων email των αιτούντων"
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailDescription": [
+    {
+      "type": 0,
+      "value": "Αποστολή της διεύθυνσης email του λογαριασμού κάθε χρήστη που υποβάλλει αίτημα στο πρόσθετο "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " για την αντιστοίχιση χρηστών με λογαριασμούς σε άλλη υπηρεσία."
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η αλλαγή της κοινοποίησης email. Δοκιμάστε ξανά."
+    }
+  ],
+  "web.admin.settings.requests.system.shareEmailSaved": [
+    {
+      "type": 0,
+      "value": "Η κοινοποίηση email ενημερώθηκε"
     }
   ],
   "web.admin.settings.requests.warnings.animeOrder": [
@@ -93854,6 +94252,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.users.detail.access.requests.permissions": [
+    {
+      "type": 0,
+      "value": "Άδειες αιτημάτων"
     }
   ],
   "web.admin.users.detail.access.requests.reload": [
@@ -120151,6 +120555,12 @@
       "value": "Αναφορά προβλήματος"
     }
   ],
+  "web.detail.actions.request": [
+    {
+      "type": 0,
+      "value": "Αίτημα"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -145905,6 +146315,180 @@
       "value": " – Αιτήματα"
     }
   ],
+  "web.requests.permissions.access": [
+    {
+      "type": 0,
+      "value": "Πρόσβαση"
+    }
+  ],
+  "web.requests.permissions.customLimit": [
+    {
+      "type": 8,
+      "value": "max",
+      "children": []
+    },
+    {
+      "type": 8,
+      "value": "unit",
+      "children": [
+        {
+          "type": 0,
+          "value": "αιτήματα ανά"
+        }
+      ]
+    },
+    {
+      "type": 8,
+      "value": "window",
+      "children": []
+    },
+    {
+      "type": 8,
+      "value": "unit",
+      "children": [
+        {
+          "type": 0,
+          "value": "ημέρες"
+        }
+      ]
+    }
+  ],
+  "web.requests.permissions.days": [
+    {
+      "type": 0,
+      "value": "Ημέρες στο χρονικό διάστημα του ορίου"
+    }
+  ],
+  "web.requests.permissions.errorMaxRequests": [
+    {
+      "type": 0,
+      "value": "Εισαγάγετε έναν ακέραιο αριθμό αιτημάτων, 0 ή μεγαλύτερο."
+    }
+  ],
+  "web.requests.permissions.errorWindowDays": [
+    {
+      "type": 0,
+      "value": "Χρησιμοποιήστε από 1 έως "
+    },
+    {
+      "type": 1,
+      "value": "days"
+    },
+    {
+      "type": 0,
+      "value": " ημέρες."
+    }
+  ],
+  "web.requests.permissions.household.conflict": [
+    {
+      "type": 0,
+      "value": "Κάποιος άλλος άλλαξε αυτές τις άδειες. Κάντε ανανέωση για να δείτε τις πιο πρόσφατες και δοκιμάστε ξανά."
+    }
+  ],
+  "web.requests.permissions.household.heading": [
+    {
+      "type": 0,
+      "value": "Άδειες αιτημάτων"
+    }
+  ],
+  "web.requests.permissions.household.inherit": [
+    {
+      "type": 0,
+      "value": "Όπως ο λογαριασμός σας"
+    }
+  ],
+  "web.requests.permissions.household.intro": [
+    {
+      "type": 0,
+      "value": "Μπορείτε να τις κάνετε πιο αυστηρές για αυτό το προφίλ. Το προφίλ δεν αποκτά ποτέ περισσότερα από όσα επιτρέπει ο λογαριασμός σας."
+    }
+  ],
+  "web.requests.permissions.household.loadFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η φόρτωση των αδειών αιτημάτων."
+    }
+  ],
+  "web.requests.permissions.household.loading": [
+    {
+      "type": 0,
+      "value": "Φόρτωση αδειών αιτημάτων…"
+    }
+  ],
+  "web.requests.permissions.household.reload": [
+    {
+      "type": 0,
+      "value": "Ανανέωση"
+    }
+  ],
+  "web.requests.permissions.household.saveFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η αποθήκευση των αδειών αιτημάτων. Δοκιμάστε ξανά."
+    }
+  ],
+  "web.requests.permissions.levelAllowed": [
+    {
+      "type": 0,
+      "value": "Επιτρέπεται"
+    }
+  ],
+  "web.requests.permissions.levelApproval": [
+    {
+      "type": 0,
+      "value": "Απαιτείται έγκριση"
+    }
+  ],
+  "web.requests.permissions.levelOff": [
+    {
+      "type": 0,
+      "value": "Ανενεργό"
+    }
+  ],
+  "web.requests.permissions.limit": [
+    {
+      "type": 0,
+      "value": "Όριο"
+    }
+  ],
+  "web.requests.permissions.limitCustom": [
+    {
+      "type": 0,
+      "value": "Προσαρμοσμένο όριο"
+    }
+  ],
+  "web.requests.permissions.limitNone": [
+    {
+      "type": 0,
+      "value": "Χωρίς όριο"
+    }
+  ],
+  "web.requests.permissions.max": [
+    {
+      "type": 0,
+      "value": "Επιτρεπόμενα αιτήματα"
+    }
+  ],
+  "web.requests.permissions.new": [
+    {
+      "type": 0,
+      "value": "Νέο"
+    }
+  ],
+  "web.requests.permissions.rowLabel": [
+    {
+      "type": 1,
+      "value": "permission"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "media"
+    }
+  ],
   "web.requests.remove.action": [
     {
       "type": 0,
@@ -146389,6 +146973,326 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.requests.system.action.approve": [
+    {
+      "type": 0,
+      "value": "Έγκριση"
+    }
+  ],
+  "web.requests.system.action.decline": [
+    {
+      "type": 0,
+      "value": "Απόρριψη"
+    }
+  ],
+  "web.requests.system.actionFailed": [
+    {
+      "type": 0,
+      "value": "Η ενέργεια δεν ολοκληρώθηκε. Δοκιμάστε ξανά."
+    }
+  ],
+  "web.requests.system.actionFor": [
+    {
+      "type": 1,
+      "value": "action"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.system.allEmpty": [
+    {
+      "type": 0,
+      "value": "Δεν υπάρχουν αιτήματα ακόμη."
+    }
+  ],
+  "web.requests.system.allIntro": [
+    {
+      "type": 0,
+      "value": "Όλα τα αιτήματα σε αυτόν τον διακομιστή, με τα νεότερα πρώτα."
+    }
+  ],
+  "web.requests.system.another": [
+    {
+      "type": 0,
+      "value": "Υποβολή νέου αιτήματος"
+    }
+  ],
+  "web.requests.system.cannotFinish": [
+    {
+      "type": 0,
+      "value": "Αυτό το αίτημα απαιτεί μια επιλογή που δεν υποστηρίζεται ακόμη σε αυτήν την έκδοση του Silo, οπότε δεν μπορεί να υποβληθεί εδώ."
+    }
+  ],
+  "web.requests.system.choose": [
+    {
+      "type": 0,
+      "value": "Επιλέξτε…"
+    }
+  ],
+  "web.requests.system.chooseError": [
+    {
+      "type": 0,
+      "value": "Κάντε μια επιλογή."
+    }
+  ],
+  "web.requests.system.earlier": [
+    {
+      "type": 0,
+      "value": "Παλαιότερα αιτήματα"
+    }
+  ],
+  "web.requests.system.earlierFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατός ο έλεγχος για παλαιότερα αιτήματα."
+    }
+  ],
+  "web.requests.system.earlierIntro": [
+    {
+      "type": 0,
+      "value": "Υποβλήθηκαν πριν αλλάξει ο τρόπος με τον οποίο αυτός ο διακομιστής διαχειρίζεται τα αιτήματα. Όσα είναι ακόμη ανοιχτά θα ολοκληρωθούν όπως πριν."
+    }
+  ],
+  "web.requests.system.enterError": [
+    {
+      "type": 0,
+      "value": "Συμπληρώστε αυτό το πεδίο."
+    }
+  ],
+  "web.requests.system.formOutdated": [
+    {
+      "type": 0,
+      "value": "Η φόρμα ενημερώθηκε. Ελέγξτε τις επιλογές σας και δοκιμάστε ξανά."
+    }
+  ],
+  "web.requests.system.loadMoreFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η φόρτωση περισσότερων αιτημάτων."
+    }
+  ],
+  "web.requests.system.loading": [
+    {
+      "type": 0,
+      "value": "Φόρτωση αιτημάτων…"
+    }
+  ],
+  "web.requests.system.noOptions": [
+    {
+      "type": 0,
+      "value": "Δεν υπάρχουν διαθέσιμες επιλογές για εσάς."
+    }
+  ],
+  "web.requests.system.notReady": [
+    {
+      "type": 0,
+      "value": "Τα αιτήματα δεν είναι διαθέσιμα αυτήν τη στιγμή"
+    }
+  ],
+  "web.requests.system.offline": [
+    {
+      "type": 0,
+      "value": "Το πρόσθετο "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " δεν είναι διαθέσιμο αυτήν τη στιγμή. Μπορείτε να βλέπετε τα αιτήματα, αλλά όχι να υποβάλετε νέα ή να τα αλλάξετε."
+    }
+  ],
+  "web.requests.system.offlineUnnamed": [
+    {
+      "type": 0,
+      "value": "Το σύστημα αιτημάτων δεν είναι διαθέσιμο αυτήν τη στιγμή. Μπορείτε να βλέπετε τα αιτήματα, αλλά όχι να υποβάλετε νέα ή να τα αλλάξετε."
+    }
+  ],
+  "web.requests.system.phase.approval": [
+    {
+      "type": 0,
+      "value": "Αναμονή έγκρισης"
+    }
+  ],
+  "web.requests.system.phase.attention": [
+    {
+      "type": 0,
+      "value": "Απαιτείται παρέμβαση"
+    }
+  ],
+  "web.requests.system.phase.done": [
+    {
+      "type": 0,
+      "value": "Προστέθηκε"
+    }
+  ],
+  "web.requests.system.phase.ended": [
+    {
+      "type": 0,
+      "value": "Τερματίστηκε"
+    }
+  ],
+  "web.requests.system.phase.removed": [
+    {
+      "type": 0,
+      "value": "Αφαιρέθηκε"
+    }
+  ],
+  "web.requests.system.phase.waiting": [
+    {
+      "type": 0,
+      "value": "Σε αναμονή"
+    }
+  ],
+  "web.requests.system.phase.working": [
+    {
+      "type": 0,
+      "value": "Σε εξέλιξη"
+    }
+  ],
+  "web.requests.system.queue": [
+    {
+      "type": 0,
+      "value": "Ουρά"
+    }
+  ],
+  "web.requests.system.queueEmpty": [
+    {
+      "type": 0,
+      "value": "Δεν υπάρχει τίποτα σε αναμονή έγκρισης."
+    }
+  ],
+  "web.requests.system.queueFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η φόρτωση των αιτημάτων."
+    }
+  ],
+  "web.requests.system.queueIntro": [
+    {
+      "type": 0,
+      "value": "Αιτήματα που περιμένουν την έγκρισή σας, με τα νεότερα πρώτα."
+    }
+  ],
+  "web.requests.system.recordChanged": [
+    {
+      "type": 0,
+      "value": "Αυτό το αίτημα άλλαξε. Ελέγξτε το και δοκιμάστε ξανά."
+    }
+  ],
+  "web.requests.system.requestedBy": [
+    {
+      "type": 0,
+      "value": "Ζητήθηκε από τον χρήστη "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.requests.system.required": [
+    {
+      "type": 0,
+      "value": "Υποχρεωτικό"
+    }
+  ],
+  "web.requests.system.show": [
+    {
+      "type": 0,
+      "value": "Αιτήματα για εμφάνιση"
+    }
+  ],
+  "web.requests.system.unconfirmed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η επιβεβαίωση της αποστολής. Δοκιμάστε ξανά. Δεν θα σταλεί δύο φορές."
+    }
+  ],
+  "web.requests.system.updated": [
+    {
+      "type": 0,
+      "value": "Το αίτημα ενημερώθηκε"
+    }
+  ],
+  "web.requests.system.updatingForm": [
+    {
+      "type": 0,
+      "value": "Ενημέρωση φόρμας…"
+    }
+  ],
+  "web.requests.system.viewAll": [
+    {
+      "type": 0,
+      "value": "Όλα τα αιτήματα"
+    }
+  ],
+  "web.requests.system.viewWaiting": [
+    {
+      "type": 0,
+      "value": "Αναμονή έγκρισης"
+    }
+  ],
+  "web.requests.system.waitingCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " αίτημα χρειάζεται έγκριση"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " αιτήματα χρειάζονται έγκριση"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.requests.system.yoursIntro": [
+    {
+      "type": 0,
+      "value": "Αιτήματα από τον λογαριασμό σας, με τα νεότερα πρώτα."
+    }
+  ],
+  "web.requests.system.yoursIntroProfile": [
+    {
+      "type": 0,
+      "value": "Αιτήματα από αυτό το προφίλ, με τα νεότερα πρώτα."
     }
   ],
   "web.requests.title": [
