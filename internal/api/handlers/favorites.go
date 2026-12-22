@@ -26,6 +26,7 @@ import (
 type personalDataItemRepository interface {
 	GetByID(ctx context.Context, contentID string) (*models.MediaItem, error)
 	GetByIDs(ctx context.Context, contentIDs []string) ([]*models.MediaItem, error)
+	ListSeriesIDs(ctx context.Context, contentIDs []string) ([]string, error)
 	EnsureAccessible(ctx context.Context, contentID string, filter catalog.AccessFilter) error
 	EnsureAccessibleIDs(ctx context.Context, contentIDs []string, filter catalog.AccessFilter) (map[string]bool, error)
 }
