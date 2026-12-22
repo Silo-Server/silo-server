@@ -3,6 +3,7 @@ package requests
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -713,5 +714,62 @@ func TestFirstSeasonSubmissionRequiresSupportForAnExisting4KSeries(t *testing.T)
 		if _, err := svc.submitApprovedRequest(t.Context(), *req, Viewer{}, nil); err != nil || router.fulfillCalls != 1 {
 			t.Errorf("routed=%v: capable router got %d submissions, err=%v", routed, router.fulfillCalls, err)
 		}
+	}
+}
+
+// A series held only above the viewer's limit can be requested only when every
+// series server fetches seasons. Otherwise no server would ever be sent the
+// request, so create refuses it without using quota and every surface agrees.
+func TestSeriesHeldOnlyIn4KNeedsASeasonRouter(t *testing.T) {
+	for _, capable := range []bool{false, true} {
+		t.Run(fmt.Sprintf("season router %v", capable), func(t *testing.T) {
+			store := newFakeStore()
+			store.integrations = []Integration{routerInst("series")}
+			presence := severanceS1InUHDOnly()
+			presence.uhdOnly = map[MediaType]map[int]bool{MediaTypeSeries: {95396: true}}
+			client := &fakeTMDBClient{detail: severanceDetail(), page: &tmdb.MediaPage{Page: 1, TotalPages: 1, TotalResults: 1,
+				Results: []tmdb.MediaResult{{ID: 95396, MediaType: "tv", Title: "Severance"}}}}
+			svc := qualityTestService(store, presence, client)
+			svc.SetRouterProvider(&fakeRouterProvider{seasonCapable: map[int]bool{1: capable}})
+			store.settings.WatchlistRequests = true
+			viewer := testViewer(standardUser)
+			check := func(surface string, state RequestState) {
+				t.Helper()
+				if state.Requestable != capable || (!capable && state.Reason != reasonAlreadyAvailable) {
+					t.Errorf("%s = %+v, want requestable=%v", surface, state, capable)
+				}
+			}
+
+			detail, err := svc.GetDetail(t.Context(), viewer, MediaTypeSeries, 95396)
+			if err != nil {
+				t.Fatal(err)
+			}
+			check("detail", detail.Request)
+			page, err := svc.Search(t.Context(), viewer, "severance", MediaTypeSeries, 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			check("card", page.Results[0].Request)
+			title := WatchlistTitle{MediaType: MediaTypeSeries, TMDBID: 95396, Title: "Severance", LibraryItem: true}
+			states, err := svc.WatchlistRequestStates(t.Context(), viewer, []WatchlistTitle{title})
+			if err != nil {
+				t.Fatal(err)
+			}
+			check("watchlist title", states[WatchlistKey{MediaType: MediaTypeSeries, TMDBID: 95396}])
+			if !capable {
+				added, err := svc.RequestFromWatchlist(t.Context(), viewer, title)
+				if err != nil {
+					t.Fatal(err)
+				}
+				check("watchlist add", added)
+			}
+			_, err = svc.CreateRequest(t.Context(), viewer, CreateRequestInput{MediaType: MediaTypeSeries, TMDBID: 95396, Title: "Severance", Seasons: []int{1}})
+			if capable && err != nil || !capable && !errors.Is(err, ErrAlreadyAvailable) {
+				t.Errorf("create: %v", err)
+			}
+			if created := len(store.created) == 1; created != capable {
+				t.Errorf("created %d requests, want one=%v", len(store.created), capable)
+			}
+		})
 	}
 }

@@ -59,7 +59,11 @@ retirement, the fulfilled notification and a season request's submission wait
 for a later pass that reads it.
 
 For season requests, even a copy above the limit means the series is already
-in the library. Submission waits for a router that honors the season selection.
+in the library. While a download server that takes series cannot fetch single
+seasons, a series held only above the viewer's limit is `already_available`
+everywhere: the detail, the cards, watchlist titles and creation
+(`addUnrequestableSeries`). A request made before such a server was set up is
+not submitted until a router honors the season selection.
 
 ## Routing facts
 
@@ -368,8 +372,11 @@ server on any other plugin would add the whole series again: refused by a
 server that has it, every season downloaded by one that does not. So with such
 a server, a series in the library stays `already_available`, as before season
 requests. `missing_seasons_requestable` on the feature status reports the same
-answer. Only the series detail applies this: search, discover and
-recommendation cards report any series in the library as available.
+answer. Only the series detail offers the missing seasons: search, discover and
+recommendation cards report a series the viewer may play any of as available.
+A series held only above the viewer's playback-quality limit follows the same
+rule on every surface: requestable when its seasons are, otherwise
+`already_available`.
 
 Submission applies the rule per request. A season request for a series outside
 the library goes to its server as usual. One for a series in the library goes

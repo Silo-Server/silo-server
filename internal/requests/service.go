@@ -669,15 +669,21 @@ func (s *Service) GetDetail(ctx context.Context, viewer Viewer, mediaType MediaT
 	}
 
 	quality := s.viewerPresenceQuality(ctx, viewer)
-	primaryPresence, err := s.lookupAvailable(ctx, mediaType, []int{raw.ID}, quality)
+	primaryCandidates := s.titleCandidates(ctx, mediaType, []int{raw.ID})
+	primaryPresence, err := s.lookupPresence(ctx, mediaType, primaryCandidates, quality)
 	if err != nil {
 		return nil, err
 	}
-	primaryMatch := primaryPresence[raw.ID]
 	primaryRequests, err := s.store.ListActiveByTMDB(ctx, mediaType, []int{raw.ID})
 	if err != nil {
 		return nil, err
 	}
+	if primaryRequests[raw.ID] == nil {
+		if err := s.addUnrequestableSeries(ctx, mediaType, primaryPresence, primaryCandidates, quality); err != nil {
+			return nil, err
+		}
+	}
+	primaryMatch := primaryPresence[raw.ID]
 	primaryFollowing, err := s.followedTitles(ctx, viewer, mediaType, primaryRequests)
 	if err != nil {
 		return nil, err
@@ -809,7 +815,8 @@ func (s *Service) CreateRequest(ctx context.Context, viewer Viewer, input Create
 		ctx = withoutPresenceBackfill(ctx)
 	}
 	quality, known := s.presenceQuality(ctx, viewer.UserID, viewer.ProfileID)
-	matches, err := s.lookupPresence(ctx, normalized.MediaType, []PresenceCandidate{createPresenceCandidate(normalized)}, quality)
+	candidates := []PresenceCandidate{createPresenceCandidate(normalized)}
+	matches, err := s.lookupPresence(ctx, normalized.MediaType, candidates, quality)
 	if err != nil {
 		return nil, err
 	}
@@ -838,6 +845,14 @@ func (s *Service) CreateRequest(ctx context.Context, viewer Viewer, input Create
 	}
 	if active[normalized.TMDBID] != nil {
 		return nil, ErrAlreadyRequested
+	}
+	if !match.Available && !normalized.WholeSeries {
+		if err := s.addUnrequestableSeries(ctx, normalized.MediaType, matches, candidates, quality); err != nil {
+			return nil, err
+		}
+		if matches[normalized.TMDBID].Available {
+			return nil, ErrAlreadyAvailable
+		}
 	}
 
 	// One TMDB detail read, after the cheap refusals, serves routing and the
@@ -1991,15 +2006,20 @@ func (s *Service) enrichPageWithCeiling(ctx context.Context, viewer Viewer, raw 
 	following := map[MediaType]map[int]bool{}
 	quality := s.viewerPresenceQuality(ctx, viewer)
 	for mediaType, ids := range idsByType {
-		presence, err := s.lookupAvailable(ctx, mediaType, ids, quality)
+		candidates := s.titleCandidates(ctx, mediaType, ids)
+		presence, err := s.lookupPresence(ctx, mediaType, candidates, quality)
 		if err != nil {
 			return nil, err
 		}
-		available[mediaType] = presence
 		requests, err := s.store.ListActiveByTMDB(ctx, mediaType, ids)
 		if err != nil {
 			return nil, err
 		}
+		unrequested := slices.DeleteFunc(slices.Clone(candidates), func(c PresenceCandidate) bool { return requests[c.TMDBID] != nil })
+		if err := s.addUnrequestableSeries(ctx, mediaType, presence, unrequested, quality); err != nil {
+			return nil, err
+		}
+		available[mediaType] = presence
 		active[mediaType] = requests
 		if following[mediaType], err = s.followedTitles(ctx, viewer, mediaType, requests); err != nil {
 			return nil, err
@@ -2196,9 +2216,11 @@ func tmdbMediaType(mediaType MediaType) string {
 	return "movie"
 }
 
-func (s *Service) lookupAvailable(ctx context.Context, mediaType MediaType, ids []int, quality string) (map[int]PresenceMatch, error) {
+// titleCandidates returns the presence candidates of titles known by TMDB ID,
+// with the external IDs TMDB has for them.
+func (s *Service) titleCandidates(ctx context.Context, mediaType MediaType, ids []int) []PresenceCandidate {
 	if s.presence == nil {
-		return map[int]PresenceMatch{}, nil
+		return nil
 	}
 	candidates := make([]PresenceCandidate, 0, len(ids))
 	for _, id := range ids {
@@ -2206,12 +2228,34 @@ func (s *Service) lookupAvailable(ctx context.Context, mediaType MediaType, ids 
 			candidates = append(candidates, PresenceCandidate{TMDBID: id})
 		}
 	}
-	candidates = s.hydratePresenceCandidates(ctx, mediaType, candidates)
-	matches, err := s.lookupPresence(ctx, mediaType, candidates, quality)
-	if err != nil {
-		return nil, err
+	return s.hydratePresenceCandidates(ctx, mediaType, candidates)
+}
+
+// addUnrequestableSeries adds to matches, read under the ceiling quality, the
+// candidates that miss there but that the viewer still cannot request: series
+// held only above the ceiling while a download server that takes series cannot
+// fetch seasons (see moreSeasonsRequestable). A season request for one would
+// never be sent, so it counts as in the library. Movies, whole-series requests
+// and titles with an active request are not affected; callers leave the latter
+// two out. It reads nothing when no series misses under a ceiling.
+func (s *Service) addUnrequestableSeries(ctx context.Context, mediaType MediaType, matches map[int]PresenceMatch, candidates []PresenceCandidate, quality string) error {
+	if mediaType != MediaTypeSeries || quality == "" {
+		return nil
 	}
-	return matches, nil
+	missing := slices.DeleteFunc(slices.Clone(candidates), func(c PresenceCandidate) bool { return matches[c.TMDBID].Available })
+	if len(missing) == 0 {
+		return nil
+	}
+	held, err := s.lookupPresence(ctx, mediaType, missing, "")
+	if err != nil || len(held) == 0 {
+		return err
+	}
+	more, err := s.moreSeasonsRequestable(ctx)
+	if err != nil || more {
+		return err
+	}
+	maps.Copy(matches, held)
+	return nil
 }
 
 // enrichExternalIDs fills missing IMDb and TVDB IDs from TMDB and, for a
@@ -2404,7 +2448,7 @@ func (s *Service) submitApprovedRequest(ctx context.Context, req Request, actor 
 			return &req, nil
 		}
 	}
-	missingSeasons := false
+	needsSeasonRouter := false
 	if req.MediaType == MediaTypeSeries && len(req.Seasons) > 0 {
 		// A season request for a series already in the library goes only to
 		// a server whose plugin takes seasons; any other would add the whole
@@ -2427,7 +2471,7 @@ func (s *Service) submitApprovedRequest(ctx context.Context, req Request, actor 
 			if err != nil {
 				return nil, err
 			}
-			missingSeasons = retrying || match.Available
+			needsSeasonRouter = retrying || match.Available
 			if !retrying && !match.Available {
 				// A series above the limit still exists on the server. A
 				// whole-series router could fetch unrequested seasons.
@@ -2435,9 +2479,9 @@ func (s *Service) submitApprovedRequest(ctx context.Context, req Request, actor 
 				if err != nil {
 					return nil, err
 				}
-				missingSeasons = held[req.TMDBID].Available
+				needsSeasonRouter = held[req.TMDBID].Available
 			}
-			if !retrying && missingSeasons {
+			if !retrying && needsSeasonRouter {
 				fulfilled, _, err := s.requestFulfilled(ctx, req, match, quality)
 				if err != nil {
 					return nil, err
@@ -2476,7 +2520,7 @@ func (s *Service) submitApprovedRequest(ctx context.Context, req Request, actor 
 			submitErr = errors.New(msgNoRouter)
 		}
 	} else {
-		submitted, submitErr = s.submitClaimed(ctx, *claimed, actor, fc, missingSeasons)
+		submitted, submitErr = s.submitClaimed(ctx, *claimed, actor, fc, needsSeasonRouter)
 	}
 	if submitErr == nil {
 		return submitted, nil
@@ -2505,16 +2549,16 @@ func (s *Service) submitApprovedRequest(ctx context.Context, req Request, actor 
 }
 
 // submitClaimed does the submission work for a request whose claim the caller
-// holds. missingSeasons marks a request for seasons of a series already in the
-// library, which only a router that takes seasons may receive.
-func (s *Service) submitClaimed(ctx context.Context, req Request, actor Viewer, fc *fulfillContext, missingSeasons bool) (*Request, error) {
+// holds. needsSeasonRouter marks a request that only a router that takes seasons
+// may receive: one for seasons of a series the library holds, at any quality.
+func (s *Service) submitClaimed(ctx context.Context, req Request, actor Viewer, fc *fulfillContext, needsSeasonRouter bool) (*Request, error) {
 	// Resolve before planSubmission drops failed targets for qualities no
 	// longer wanted, so a failed save leaves their error records in place.
 	if err := s.ensureSeriesTVDBID(ctx, &req); err != nil {
 		return nil, err
 	}
 	if routes := fc.routesFor(req.MediaType); len(routes) > 0 {
-		return s.submitRouted(ctx, req, actor, fc, routes, missingSeasons)
+		return s.submitRouted(ctx, req, actor, fc, routes, needsSeasonRouter)
 	}
 	conns, installationID, capabilityID, unread, err := s.resolveRouterConnections(ctx, fc, req.MediaType)
 	if err != nil {
@@ -2532,7 +2576,7 @@ func (s *Service) submitClaimed(ctx context.Context, req Request, actor Viewer, 
 	if done != nil || err != nil {
 		return done, err
 	}
-	if missingSeasons {
+	if needsSeasonRouter {
 		// Check only a backend that will receive a submission. A retry
 		// can finish by dropping a failed tier that is no longer wanted.
 		ok, err := s.routerSupportsSeasons(ctx, fc, installationID, capabilityID)
@@ -2595,7 +2639,7 @@ func (s *Service) routedQualities(ctx context.Context, req Request, fc *fulfillC
 // submitRouted sends each wanted tier to the server the routing rules chose
 // for it, one plugin call per tier with only that server, so the plugin
 // cannot pick another.
-func (s *Service) submitRouted(ctx context.Context, req Request, actor Viewer, fc *fulfillContext, routes []Route, missingSeasons bool) (*Request, error) {
+func (s *Service) submitRouted(ctx context.Context, req Request, actor Viewer, fc *fulfillContext, routes []Route, needsSeasonRouter bool) (*Request, error) {
 	if err := s.ensureRoutingFacts(ctx, &req, routes); err != nil {
 		return nil, err
 	}
@@ -2626,7 +2670,7 @@ func (s *Service) submitRouted(ctx context.Context, req Request, actor Viewer, f
 			failures[q] = err.Error()
 			continue
 		}
-		if missingSeasons {
+		if needsSeasonRouter {
 			// Routing facts read after the claim can choose a server
 			// missingSeasonsDeliverable did not check.
 			ok, err := s.routerSupportsSeasons(ctx, fc, installationID, capabilityID)

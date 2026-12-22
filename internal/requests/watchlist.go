@@ -537,6 +537,15 @@ func (s *Service) WatchlistRequestStates(ctx context.Context, viewer Viewer, tit
 		if err != nil {
 			return nil, err
 		}
+		unrequested := make([]PresenceCandidate, 0, len(group))
+		for i, t := range group {
+			if t.requestOf(active) == nil {
+				unrequested = append(unrequested, candidates[i])
+			}
+		}
+		if err := s.addUnrequestableSeries(ctx, mediaType, presence, unrequested, quality); err != nil {
+			return nil, err
+		}
 		following, err := s.followedTitles(ctx, viewer, mediaType, active)
 		if err != nil {
 			return nil, err
