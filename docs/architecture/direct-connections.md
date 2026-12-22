@@ -1,7 +1,8 @@
 # Direct Connections
 
 The administrator setting `direct_connections.enabled` controls readiness
-checks and the direct engine. It defaults to false. API and integrated modes
+checks and the direct engine. It defaults to true, so a server where no administrator
+saved a value runs both. A saved value stands. API and integrated modes
 start the engine only when this setting is true, the configured UDP port is valid,
 and the replica gate permits it. Proxy and transcode modes run neither the engine
 nor the self-check. The engine and gate live in `internal/directconn`.
