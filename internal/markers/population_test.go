@@ -208,6 +208,16 @@ func TestPopulationSyncReportsPauseForSetup(t *testing.T) {
 	if ok, err := service.SyncCanRun(t.Context()); !ok || err != nil {
 		t.Fatalf("SyncCanRun after setup = %v, %v; want true", ok, err)
 	}
+	service.opts.RefreshProviders = func(context.Context) error {
+		service.opts.Registry = NewRegistry(nil)
+		return nil
+	}
+	if ok, err := service.SyncCanRun(t.Context()); ok || err != nil {
+		t.Fatalf("SyncCanRun without providers = %v, %v; want false", ok, err)
+	}
+	if summary, _ := service.Sync(t.Context(), nil); summary.SkipReason != SyncSkipNoProviders {
+		t.Fatalf("reason without providers = %q, want %q", summary.SkipReason, SyncSkipNoProviders)
+	}
 }
 
 func TestPopulationRejectsFileReplacementDuringLookup(t *testing.T) {

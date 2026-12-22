@@ -214,18 +214,41 @@ func (s *PopulationService) syncSkipReason(ctx context.Context) (string, error) 
 	return "", nil
 }
 
-func syncSkipMessage(reason string) string {
-	if reason == SyncSkipSetupIncomplete {
+// SyncSkipMessage says why a sync run was skipped, for administrators.
+func SyncSkipMessage(reason string) string {
+	switch reason {
+	case SyncSkipSetupIncomplete:
 		return "Online marker lookups are paused until the setup wizard is finished"
+	case SyncSkipNoProviders:
+		return "No online marker providers are enabled"
 	}
 	return "Online marker sync is disabled"
+}
+
+// syncProviders returns the revision of each provider a sync run fetches from.
+func (s *PopulationService) syncProviders(ctx context.Context) (map[string]string, error) {
+	if s.opts.RefreshProviders != nil {
+		if err := s.opts.RefreshProviders(ctx); err != nil {
+			return nil, err
+		}
+	}
+	entries := s.opts.Registry.fetchEntries()
+	providers := make(map[string]string, len(entries))
+	for _, entry := range entries {
+		providers[entry.provider.ID()] = providerRevision(entry.provider)
+	}
+	return providers, nil
 }
 
 // SyncCanRun reports whether a sync run would look anything up, so the
 // scheduler can leave out runs that would only record a skip.
 func (s *PopulationService) SyncCanRun(ctx context.Context) (bool, error) {
 	reason, err := s.syncSkipReason(ctx)
-	return reason == "" && err == nil, err
+	if err != nil || reason != "" {
+		return false, err
+	}
+	providers, err := s.syncProviders(ctx)
+	return len(providers) > 0, err
 }
 
 // Populate returns an effective file even when one provider fails. Stored mode
@@ -861,24 +884,18 @@ func (s *PopulationService) Sync(ctx context.Context, progress func(float64, str
 	if reason != "" {
 		summary.Skipped, summary.SkipReason = true, reason
 		if progress != nil {
-			progress(100, syncSkipMessage(reason))
+			progress(100, SyncSkipMessage(reason))
 		}
 		return summary, nil
 	}
-	if s.opts.RefreshProviders != nil {
-		if err := s.opts.RefreshProviders(ctx); err != nil {
-			return summary, err
-		}
-	}
-	entries := s.opts.Registry.fetchEntries()
-	providers := make(map[string]string, len(entries))
-	for _, entry := range entries {
-		providers[entry.provider.ID()] = providerRevision(entry.provider)
+	providers, err := s.syncProviders(ctx)
+	if err != nil {
+		return summary, err
 	}
 	if len(providers) == 0 {
 		summary.Skipped, summary.SkipReason = true, SyncSkipNoProviders
 		if progress != nil {
-			progress(100, "No online marker providers are enabled")
+			progress(100, SyncSkipMessage(SyncSkipNoProviders))
 		}
 		return summary, nil
 	}

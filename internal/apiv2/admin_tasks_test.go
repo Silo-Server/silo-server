@@ -648,3 +648,19 @@ func TestAdminSubtitleJobTotalOnlyOnFirstPage(t *testing.T) {
 	queue.jobs = nil
 	read("", "0", 0)
 }
+
+// A marker sync that did nothing completes like one that found nothing to do.
+// Its reason is what tells an administrator the two apart (#5479).
+func TestTaskExecutionSaysWhyAMarkerSyncWasSkipped(t *testing.T) {
+	for data, want := range map[string]string{
+		`{"skipped":true,"skip_reason":"setup_incomplete"}`: "Online marker lookups are paused until the setup wizard is finished",
+		`{"skipped":true,"skip_reason":"no_providers"}`:     "No online marker providers are enabled",
+		`{"skipped":true,"skip_reason":"disabled"}`:         "Online marker sync is disabled",
+		`{"considered":3,"updated":1}`:                      "",
+	} {
+		got := taskExecutionOf(taskmanager.ExecutionResult{TaskKey: "sync_markers", Status: "completed", ResultData: json.RawMessage(data)})
+		if got.ErrorMessage != want {
+			t.Errorf("%s: message = %q, want %q", data, got.ErrorMessage, want)
+		}
+	}
+}

@@ -151,6 +151,8 @@ exists also carries `series_title`, `season_number` and, for an episode,
 `episode_number`, so a client names it in its own language. Raw diagnostic errors are replaced with
 safe failure summaries. Task history does not expose
 arbitrary internal result JSON; marker contribution counts have a typed result.
+A `sync_markers` run that was skipped completes with the reason in its
+`error_message`, such as the setup wizard not being finished.
 Detailed operational diagnostics remain available through their existing surface.
 
 ## Retained jobs

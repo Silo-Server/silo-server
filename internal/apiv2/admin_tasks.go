@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/adminjob"
+	"github.com/Silo-Server/silo-server/internal/markers"
 	"github.com/Silo-Server/silo-server/internal/taskmanager"
 )
 
@@ -142,6 +143,12 @@ func taskExecutionOf(e taskmanager.ExecutionResult) AdminTaskExecution {
 		}
 		if json.Unmarshal(e.ResultData, &result) == nil {
 			out.Steps = result.Steps
+		}
+	}
+	if e.TaskKey == "sync_markers" && len(e.ResultData) > 0 {
+		var result markers.SyncSummary
+		if json.Unmarshal(e.ResultData, &result) == nil && result.SkipReason != "" {
+			out.ErrorMessage = markers.SyncSkipMessage(result.SkipReason)
 		}
 	}
 	switch e.Status {
