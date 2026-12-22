@@ -161,7 +161,7 @@ func (h *pgListRemovalHarness) readdCommittingUnderMark(t *testing.T, id string)
 	go func() {
 		defer close(done)
 		waiting := false
-		for deadline := time.Now().Add(10 * time.Second); !waiting && time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		for deadline := time.Now().Add(10 * time.Second); !waiting && time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) { //nolint:forbidigo // polls pg_stat_activity, the observable state a blocked mark changes
 			if err := h.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))`, pid).Scan(&waiting); err != nil {
 				t.Errorf("watch for the blocked mark: %v", err)
 				break
