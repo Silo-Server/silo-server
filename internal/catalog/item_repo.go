@@ -1950,7 +1950,9 @@ func scoreFuzzyTitleVariant(query string, queryTokens [][]rune, rawTitle string)
 	}
 	// The last word may still be being typed, so it also matches the start of
 	// a title word, as in the exact search: "g" for "Gate". That costs one
-	// edit, so a title with the whole word ranks first.
+	// edit, so "ravens gate" ranks "Raven's Gate" above "Raven's Gateway".
+	// Both rank above "Raven's Old Gate", because a title containing the query
+	// unbroken comes first, as it does in the exact search.
 	last := len(queryTokens) - 1
 	if (!matches[last].ok || matches[last].distance > 1) && beginsFuzzyToken(queryTokens[last], titleTokens) {
 		matches[last] = fuzzyTokenMatch{distance: 1, ok: true}
