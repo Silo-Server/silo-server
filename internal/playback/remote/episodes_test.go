@@ -638,6 +638,32 @@ func TestPositionHoldsWhenItWasReadDB(t *testing.T) {
 	}
 }
 
+// A leader that still loads reports the same position again and again. Each
+// report is only a little off, but the others have to hear about it.
+func TestStallingLeaderWakesTheOthersDB(t *testing.T) {
+	f, lead, _ := groupOfTwo(t)
+	base := lead.snap.ServerMS - 4000
+	report := func(position float64, after int64) int64 {
+		t.Helper()
+		before := lead.snap.Revision
+		lead.keep(f.api.Sync(t.Context(), lead.Actor, SyncRequest{Name: lead.name, Platform: platformTVOS, SessionID: lead.session, ContentID: f.episodes[0], Position: position, SampledAtMS: base + after}))
+		return lead.snap.Revision - before
+	}
+	report(200, 0)
+	for i := range int64(4) {
+		if report(200+0.4*float64(i), 400*i) != 0 {
+			t.Fatal("a leader that plays on woke the others")
+		}
+	}
+	var woken int64
+	for i := range int64(4) {
+		woken += report(201.2, 1600+400*i)
+	}
+	if woken != 2 {
+		t.Fatalf("the others heard %d times of a leader that stood still for 1.6 seconds", woken)
+	}
+}
+
 // A player pauses on its way out. That is not the viewer pausing the group.
 func TestLeavingScreenDoesNotPauseTheOthersDB(t *testing.T) {
 	f, lead, bed := groupOfTwo(t)

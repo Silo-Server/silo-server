@@ -193,6 +193,9 @@ func (s *Service) change(ctx context.Context, a Actor, register bool, mutate mut
 		result = r.snapshot(self, now)
 		changed = r.Revision != revision
 		if changed {
+			for _, d := range r.Devices {
+				d.Told, d.ToldMS = d.Position, d.SampleMS
+			}
 			if err := r.reserve(ctx, tx, a); err != nil {
 				return err
 			}
@@ -497,10 +500,8 @@ func (r *room) report(ctx context.Context, tx pgx.Tx, a Actor, d *device, req Sy
 			return err
 		}
 	}
-	if math.Abs(previous.Position-p.Position) < 1 {
-		previous.Position = p.Position
-	}
-	if previous != p {
+	previous.Position = p.Position
+	if previous != p || d.strayed(p.Position, sample) {
 		r.Revision++
 	}
 	d.RemotePlayback = p
@@ -515,6 +516,14 @@ func (r *room) report(ctx context.Context, tx pgx.Tx, a Actor, d *device, req Sy
 		r.Revision++
 	}
 	return nil
+}
+
+// strayed reports whether a new position is off from where the others believe
+// this screen to be. Reports that each move it by little add up, as in a load.
+func (d *device) strayed(position float64, at int64) bool {
+	told := RemotePlayback{Position: d.Told, Paused: d.Paused}
+	told.elapse(d.ToldMS, at)
+	return d.ToldMS == 0 || math.Abs(told.Position-position) >= strayTolerance
 }
 
 func duration(ctx context.Context, tx pgx.Tx, file string) (float64, error) {

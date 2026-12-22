@@ -60,6 +60,7 @@ const (
 	episodeGapMS    = 20_000
 	autoplayLeadMS  = 4_000
 	maxScreens      = 16
+	strayTolerance  = 0.5
 	maxReceipts     = 128
 	receiptLifetime = time.Hour
 )
@@ -81,6 +82,10 @@ type device struct {
 	Login    string
 	Until    int64
 	SampleMS int64
+	// Told and ToldMS are the Position and SampleMS the others know, from
+	// the last change they were woken for.
+	Told     float64     `json:",omitempty"`
+	ToldMS   int64       `json:",omitempty"`
 	Direct   bool        `json:",omitempty"`
 	Duration float64     `json:",omitempty"`
 	Was      *membership `json:",omitempty"`

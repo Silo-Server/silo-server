@@ -219,6 +219,9 @@ minus the time it was read, are within 50 ms.
   are at least 200 ms apart, or after one second without a new one. The
   position the server planned for the control does not count as a report.
 
+A waiting sync returns once a screen is half a second or more away from where
+the last snapshot put it, also when several small steps add up to that.
+
 If the destination of a move goes away before it takes the stream, the
 source gets a `restore`. A destination that took the stream may still be
 playing, so the server never starts a second copy.
