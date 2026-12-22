@@ -429,14 +429,14 @@ const sessionIdleTTL = 10 * time.Minute
 const sessionReapInterval = time.Minute
 
 // TranscodeStartReadinessTimeout is the node-side RequireReady manifest budget
-// for one FFmpeg attempt.
+// for one execution stage.
 const TranscodeStartReadinessTimeout = playback.ManifestStartupTimeout
 
 // TranscodeStartReadyMaxDuration bounds how long a RequireReady start can wait
-// on manifests across attempts: under hw_accel=auto each early exit moves to a
-// safer path with its own TranscodeStartReadinessTimeout. Callers size their
+// on manifests across stages. A new decoder or encoder gets a fresh wait,
+// while subtitle filter retries share the current deadline. Callers size their
 // start deadline to it so a fallback that succeeds on the node is not canceled.
-const TranscodeStartReadyMaxDuration = time.Duration(playback.MaxAutoTranscodeStartupAttempts) * TranscodeStartReadinessTimeout
+const TranscodeStartReadyMaxDuration = time.Duration(playback.MaxAutoTranscodeStartupStages) * TranscodeStartReadinessTimeout
 
 // progressiveRemuxShutdownTimeout bounds a destructive reload when a canceled
 // FFmpeg process does not exit. A timed-out reload must fail rather than report
@@ -1024,7 +1024,7 @@ func (s *Server) StartHardwareEncoderWarmup(ctx context.Context) <-chan struct{}
 	go func() {
 		defer close(done)
 		defer s.gpu.endWork()
-		if err := playback.WarmHardwareEncoder(ctx, playbackCfg.FFmpegPath, playbackCfg.HWAccel, playbackCfg.HWDevice); err != nil {
+		if err := playback.WarmHardwareEncoder(ctx, playbackCfg.FFmpegPath, playbackCfg.HWAccel, playbackCfg.HWDevice, playbackCfg.TranscodePreset); err != nil {
 			slog.DebugContext(ctx, "transcode node hardware encoder warmup failed", "component", "transcodenode", "error", err)
 		}
 	}()

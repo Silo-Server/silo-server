@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/procgroup"
@@ -46,6 +47,105 @@ func startupTestOpts() TranscodeOpts {
 	opts.TargetCodecAudio = "aac"
 	opts.SegmentDuration = 2
 	return opts
+}
+
+// When no pictures reach HLS, FFmpeg can still flush a video playlist
+// with zero duration and an audio-only segment. The pipeline must retry
+// even if the process has already exited successfully.
+func TestStartReadyTranscodeRejectsEmptyVideo(t *testing.T) {
+	for _, test := range []struct {
+		name, duration, media string
+	}{
+		{"no video", "0.000000", "audio only"},
+		{"missing file", "2", ""},
+		{"invalid duration", "NaN", "empty video"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			opts := startupTestOpts()
+			opts.FastStart = true
+			pipeline := newResolvedAutoTranscodePipeline(opts, newAutoTranscodePipelineCache())
+			attempts := 0
+			start := func(_ context.Context, current TranscodeOpts) (*TranscodeSession, error) {
+				attempts++
+				dir := t.TempDir()
+				session := fakeStartupSession(t, current, dir, false, false)
+				session.waitErr = nil
+				duration, media := "0.042", "one frame"
+				if attempts == 1 {
+					duration, media = test.duration, test.media
+				}
+				playlist := strings.Replace(startupTestManifest, "#EXTINF:2,", "#EXTINF:"+duration+",", 1)
+				writeManifestFixture(t, dir, playlist)
+				if media != "" {
+					if err := os.WriteFile(filepath.Join(dir, "seg_00000.ts"), []byte(media), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				return session, nil
+			}
+			session, err := StartReadyTranscode(t.Context(), pipeline, TranscodeStartup{Start: start, Timeout: time.Second})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = session.Close() })
+			if attempts != 2 || !session.Opts().SoftwareVideoDecode {
+				t.Fatalf("expected a single mixed retry, got %d attempts", attempts)
+			}
+		})
+	}
+}
+
+func TestWaitForGenerationManifestChecksEncoderExit(t *testing.T) {
+	for _, tc := range []struct {
+		name, playlist string
+		final          bool
+	}{
+		{"growing", strings.TrimSuffix(startupTestManifest, "#EXT-X-ENDLIST\n"), false},
+		{"final", startupTestManifest, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			opts := startupTestOpts()
+			opts.FastStart = true
+			dir := t.TempDir()
+			session := fakeStartupSession(t, opts, dir, false, true)
+			writeManifestFixture(t, dir, tc.playlist, "seg_00000.ts")
+
+			_, err := session.WaitForGenerationManifest(0)
+			if (tc.final && !errors.Is(err, ErrManifestNotReady)) || (!tc.final && err != nil) {
+				t.Errorf("while encoding: got %v, final %t", err, tc.final)
+			}
+			session.running = false
+			session.waitErr = errors.New("decoder failed")
+			_, _ = session.stderr.Write([]byte("Hardware is lacking required capabilities"))
+			if _, err := session.WaitForGenerationManifest(0); !errors.Is(err, ErrTranscodeFailed) || !IsHardwareDecodeUnsupported(err) {
+				t.Errorf("after failure: got %v, want a decoder retry", err)
+			}
+			if _, err := session.GetManifest(); err != nil {
+				t.Errorf("ordinary read lost the existing segment: %v", err)
+			}
+		})
+	}
+}
+
+// The monitor can record a clean exit after the last poll but before
+// timeout. It closes Done later, after writing the exit log.
+func TestGenerationManifestCleanExitBetweenPolls(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		opts := startupTestOpts()
+		opts.FastStart = true
+		dir := t.TempDir()
+		session := fakeStartupSession(t, opts, dir, false, true)
+		session.done = make(chan struct{})
+		writeManifestFixture(t, dir, startupTestManifest, "seg_00000.ts")
+		time.AfterFunc(outputPollInterval/4, func() {
+			session.mu.Lock()
+			session.running = false
+			session.mu.Unlock()
+		})
+		if _, err := session.WaitForGenerationManifest(outputPollInterval / 2); err != nil {
+			t.Fatalf("clean exit missed before timeout: %v", err)
+		}
+	})
 }
 
 func TestStartReadyTranscodeSpawnErrorIsTerminal(t *testing.T) {
@@ -100,6 +200,57 @@ func TestStartReadyTranscodeEnabledPipelineSkipsLegacyRetry(t *testing.T) {
 	}
 	if attempts != 3 {
 		t.Fatalf("attempt count = %d, want the three pipeline stages", attempts)
+	}
+}
+
+func TestStartReadyTranscodeSkipsRepeatedAMDOverlay(t *testing.T) {
+	withSDRCapabilitySeams(t, func() {
+		isAMDDRMDevice = func(string) bool { return true }
+	})
+	for _, tc := range []struct {
+		name, devices string
+		available     []string
+		want          string
+	}{
+		{"one GPU", "gpu-0", []string{"gpu-0"}, "gpu-0,none"},
+		{"second GPU unavailable", "gpu-0,gpu-1", []string{"gpu-0"}, "gpu-0,none"},
+		{"second GPU available", "gpu-0,gpu-1", []string{"gpu-0", "gpu-1"}, "gpu-0,gpu-1,none"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fakeOpenableDevices(t, tc.available...)
+			opts := qsvSDRBaseOpts()
+			opts.HWAccel, opts.HWDevice = transcodeHWVAAPI, tc.devices
+			opts.SubtitleBurnIn, opts.SubtitleCodec = true, subtitleCodecDVBFFmpeg
+			for _, pipeline := range []*AutoTranscodePipeline{
+				NewAutoTranscodePipeline(t.Context(), opts),
+				newResolvedAutoTranscodePipeline(opts, newAutoTranscodePipelineCache()),
+			} {
+				var attempts []string
+				start := func(_ context.Context, o TranscodeOpts) (*TranscodeSession, error) {
+					if o.HWAccel == HWAccelNone {
+						attempts = append(attempts, "none")
+						return fakeStartupSession(t, o, t.TempDir(), true, false), nil
+					}
+					device, _, release := acquireHWDevice(o.HWDevice, o.HWAccel, o.AvoidHWDevice)
+					defer release()
+					o.HWDevice = device
+					attempts = append(attempts, device)
+					session := fakeStartupSession(t, resolveSDRCapabilities(o), t.TempDir(), false, false)
+					_, _ = session.stderr.Write([]byte(ffmpegFormatNegotiationFailure))
+					return session, nil
+				}
+				s, err := StartReadyTranscode(t.Context(), pipeline, TranscodeStartup{
+					Start: start, Timeout: time.Second, LegacyRetry: TranscodeStartupRetryAccelChange,
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				_ = s.Close()
+				if strings.Join(attempts, ",") != tc.want {
+					t.Fatalf("auto=%v attempted %v, want %s", pipeline.Enabled(), attempts, tc.want)
+				}
+			}
+		})
 	}
 }
 
@@ -771,5 +922,83 @@ func TestStartReadyTranscodeRetriesAFailedGPUCompositeBeforeCPUDecode(t *testing
 	if retry := attempts[1]; !retry.gpuCompositeFailed || retry.SoftwareVideoDecode || retry.HWAccel != transcodeHWNVENC {
 		t.Fatalf("retry = CPU composite %v, CPU decode %v, %s; want the CPU composite on GPU decode and NVENC",
 			retry.gpuCompositeFailed, retry.SoftwareVideoDecode, retry.HWAccel)
+	}
+}
+
+func TestStartReadyTranscodeSkipsExpiredFilterRetry(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		opts := qsvSDRBaseOpts()
+		opts.HWDevice = "gpu-0,gpu-1"
+		opts.SourceVideoWidth, opts.SourceVideoHeight = 3840, 2160
+		opts.SourceVideoProfile = "High"
+		opts.SubtitleTrackIndex, opts.SubtitleBurnIn, opts.SubtitleCodec = 0, true, "ass"
+		opts.sdrCaps.qsvSubtitleScale = sdrCapYes
+		start := func(_ context.Context, o TranscodeOpts) (*TranscodeSession, error) {
+			if o.SoftwareVideoDecode {
+				if o.AvoidHWDevice != "gpu-0" {
+					t.Fatalf("lost the failed GPU after cleanup: avoid = %q", o.AvoidHWDevice)
+				}
+				return fakeStartupSession(t, o, t.TempDir(), true, false), nil
+			}
+			if o.gpuSubtitleScaleFailed {
+				t.Fatal("launched a filter retry after cleanup spent the hardware deadline")
+			}
+			o.HWDevice = "gpu-0"
+			s := fakeStartupSession(t, o, t.TempDir(), false, false)
+			_, _ = s.stderr.Write([]byte("[Parsed_silo_scale_opencl_0 @ 0x1] failed"))
+			s.done = make(chan struct{})
+			time.AfterFunc(2*time.Second, func() { close(s.done) })
+			return s, nil
+		}
+		s, err := StartReadyTranscode(t.Context(), NewResolvedAutoTranscodePipelineForTest(opts),
+			TranscodeStartup{Timeout: time.Second, Start: start})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = s.Close()
+	})
+}
+
+func TestStartReadyTranscodeSharesSubtitleRetryDeadline(t *testing.T) {
+	for _, late := range []bool{false, true} {
+		synctest.Test(t, func(t *testing.T) {
+			opts := nvencSDRBaseOpts()
+			opts.SourceVideoProfile = "High"
+			opts.SubtitleTrackIndex, opts.SubtitleBurnIn, opts.SubtitleCodec = 0, true, "ass"
+			opts.gpuTextSubtitleState = gpuTextSubtitleEnabled
+			opts.sdrCaps.siloScaleCUDA = sdrCapYes
+			var attempts int
+			start := func(_ context.Context, opts TranscodeOpts) (*TranscodeSession, error) {
+				attempts++
+				if opts.HWAccel == HWAccelNone {
+					return fakeStartupSession(t, opts, t.TempDir(), true, false), nil
+				}
+				session := fakeStartupSession(t, opts, t.TempDir(), false, false)
+				switch {
+				case opts.SoftwareVideoDecode || opts.gpuCompositeFailed:
+					// An ordinary early exit advances to the next stage.
+				case opts.gpuSubtitleScaleFailed:
+					if late {
+						time.Sleep(time.Second) //nolint:forbidigo // synctest advances past the shared hardware deadline
+					}
+					_, _ = session.stderr.Write([]byte("[Parsed_silo_subtitles_cuda_1 @ 0x1] failed"))
+				default:
+					_, _ = session.stderr.Write([]byte("[Parsed_silo_scale_cuda_0 @ 0x1] failed"))
+				}
+				return session, nil
+			}
+			s, err := StartReadyTranscode(t.Context(), NewResolvedAutoTranscodePipelineForTest(opts), TranscodeStartup{Timeout: time.Second, Start: start})
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = s.Close()
+			want := MaxAutoTranscodeStartupAttempts
+			if late {
+				want-- // Skip the compositor retry but keep mixed and software fallback.
+			}
+			if attempts != want {
+				t.Fatalf("late=%v: got %d attempts, want %d", late, attempts, want)
+			}
+		})
 	}
 }

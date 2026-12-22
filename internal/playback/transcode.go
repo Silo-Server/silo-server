@@ -169,6 +169,9 @@ type TranscodeOpts struct {
 	// decode and NVENC stay. Unexported like nvencSoftwareDecode, so a fresh
 	// start probes overlay_cuda again.
 	gpuCompositeFailed bool
+	// A failed subtitle scaler keeps the original decoder, encoder and
+	// compositor. Retry with the stock scaler for the rest of this session.
+	gpuSubtitleScaleFailed bool
 	// gpuDecodeFailed moves a running QSV or VAAPI session to CPU decode after
 	// its GPU-decoded generation failed (see gpuDecodeFailedFilterSetupLocked).
 	// On VAAPI it also stops FFmpeg rotating the CPU-decoded frames by the
@@ -393,7 +396,7 @@ const (
 	// vaapiHWDeviceAlias names the VAAPI device every non-QSV hardware command
 	// line declares; filter graphs and probes reference it by this alias.
 	vaapiHWDeviceAlias = "hw"
-	// nvencFilterDeviceAlias names the CUDA device a CPU-decoded NVENC command
+	// nvencFilterDeviceAlias names the CUDA device an NVENC command
 	// line declares for its hwupload filter.
 	nvencFilterDeviceAlias = "cu"
 )
@@ -682,11 +685,15 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 		return nil, encoderErr
 	}
 	opts = resolveBitmapSubtitleFit(opts)
-	if opts, encoderErr = resolveHardwareDeinterlace(ctx, opts); encoderErr != nil {
+	// A previous launch may have held a different GPU or fewer reservations.
+	opts.sdrCaps.qsvSubtitleScale = sdrCapUnset
+	// SDR bitmap composition can select CPU decode. Resolve it before
+	// probing a hardware deinterlacer that those frames cannot use.
+	if opts, encoderErr = resolveSDRCapabilitiesContext(ctx, opts); encoderErr != nil {
 		releaseHWDevice()
 		return nil, encoderErr
 	}
-	if opts, encoderErr = resolveSDRCapabilitiesContext(ctx, opts); encoderErr != nil {
+	if opts, encoderErr = resolveHardwareDeinterlace(ctx, opts); encoderErr != nil {
 		releaseHWDevice()
 		return nil, encoderErr
 	}
@@ -894,6 +901,10 @@ func (s *TranscodeSession) monitorFFmpeg(ctx context.Context, cmd *exec.Cmd, don
 	s.mu.Lock()
 	s.running = false
 	s.waitErr = waitErr
+	if waitErr != nil && ctx.Err() == nil && run.HWAccel == transcodeHWQSV &&
+		run.sdrCaps.qsvImages != nil && s.stderr != nil {
+		run.sdrCaps.qsvImages.recordFailure(run, s.stderr.String())
+	}
 	if endedCleanly {
 		s.learnStreamEndLocked(run, inherited, startedAt)
 	}
@@ -1020,13 +1031,13 @@ func resolveSoftwareVideoDecode(opts TranscodeOpts) TranscodeOpts {
 // after CPU decoding, but must upload their frames explicitly rather than
 // requesting unprobed VideoToolbox decoder surfaces.
 func resolveVideoToolboxToneMapDecode(opts TranscodeOpts) TranscodeOpts {
-	if opts.ToneMapMode == tonemap.ModeHardware && opts.HWAccel == transcodeHWVideoToolbox && !videoToolboxToneMapHardwareDecodeSupported(opts) {
+	if opts.ToneMapMode == tonemap.ModeHardware && opts.HWAccel == transcodeHWVideoToolbox && !sourceIsHEVCMain10(opts) {
 		opts.SoftwareVideoDecode = true
 	}
 	return opts
 }
 
-func videoToolboxToneMapHardwareDecodeSupported(opts TranscodeOpts) bool {
+func sourceIsHEVCMain10(opts TranscodeOpts) bool {
 	return normalizeCodecV3(opts.SourceVideoCodec) == transcodeCodecHEVC &&
 		normalizeVideoProfile(opts.SourceVideoProfile) == "main10" &&
 		opts.SourceVideoBitDepth == 10
@@ -1686,7 +1697,7 @@ const (
 	encoderPresetMedium = "medium"
 )
 
-func isQSVNativeSourceCodec(sourceCodec string) bool {
+func isAVCOrHEVCSource(sourceCodec string) bool {
 	switch strings.ToLower(strings.TrimSpace(sourceCodec)) {
 	case transcodeCodecH264, "avc", "avc1", transcodeCodecHEVC, transcodeCodecH265, "hvc1", "hev1":
 		return true
@@ -1702,7 +1713,7 @@ func qsvNativeDecodeActive(opts TranscodeOpts) bool {
 	if opts.SubtitleBurnIn && opts.SubtitleTrackIndex >= 0 {
 		return false
 	}
-	if !opts.SourceVideoProgressive || !isQSVNativeSourceCodec(opts.SourceVideoCodec) {
+	if !opts.SourceVideoProgressive || !isAVCOrHEVCSource(opts.SourceVideoCodec) {
 		return false
 	}
 	return qsvNativeDecoderActive(opts) && qsvVPPActive(opts)
@@ -1788,7 +1799,7 @@ func appendToneMapSegmentBoundaryArgs(args []string, opts TranscodeOpts, expr st
 	args = append(args, "-sc_threshold", "0", "-force_key_frames", expr)
 	if opts.HWAccel == transcodeHWQSV || opts.HWAccel == transcodeHWVAAPI ||
 		opts.HWAccel == transcodeHWNVENC || opts.HWAccel == transcodeHWVideoToolbox {
-		gopSize := strconv.Itoa(opts.SegmentDuration * 30)
+		gopSize := strconv.Itoa(segmentGOPFrames(opts))
 		args = append(args, "-g", gopSize, "-keyint_min", gopSize)
 	}
 	// As in appendSegmentBoundaryArgs, promote forced keyframes to IDRs on QSV
@@ -1824,7 +1835,9 @@ func appendHWAccelArgs(args []string, opts TranscodeOpts) []string {
 				"-c:v:0", qsvNativeInputDecoder(opts.SourceVideoCodec),
 				"-threads:v:0", "1",
 			)
-			if !qsvVMEActive(opts) {
+			if opts.sdrCaps.qsvDecodeAhead == sdrCapYes {
+				args = append(args, "-async_depth", "8")
+			} else if !qsvVMEActive(opts) {
 				args = append(args, "-async_depth", "2")
 			}
 			return append(args,
@@ -1836,12 +1849,19 @@ func appendHWAccelArgs(args []string, opts TranscodeOpts) []string {
 		}
 		// VAAPI→QSV hardware pipeline: derive QSV from VAAPI device.
 		args = append(args, tonemap.QSVInitDeviceArgs(hwDevice)...)
-		if opts.ToneMapMode == tonemap.ModeHardware && tonemap.IsOpenCLFilter(opts.ToneMapFilter) {
+		if opts.ToneMapMode == tonemap.ModeHardware && tonemap.IsOpenCLFilter(opts.ToneMapFilter) ||
+			!opts.SoftwareVideoDecode && !opts.gpuSubtitleScaleFailed && opts.sdrCaps.qsvSubtitleScale == sdrCapYes {
 			args = append(args, "-init_hw_device", "opencl=ocl@va")
 		}
 		args = append(args, "-filter_hw_device", "va")
 		if !opts.SoftwareVideoDecode {
 			args = append(args, "-hwaccel", "vaapi", "-hwaccel_output_format", "vaapi")
+			// Each extra host decode thread retains a 4K surface. Leave
+			// room for concurrent subtitle jobs on the A310.
+			if opts.sdrCaps.qsvOneThread &&
+				!opts.gpuSubtitleScaleFailed && opts.ToneMapMode == "" {
+				args = append(args, "-threads:v:0", "1")
+			}
 		}
 		args = append(args, "-noautorotate")
 	case "vaapi":
@@ -1857,6 +1877,15 @@ func appendHWAccelArgs(args []string, opts TranscodeOpts) []string {
 		}
 		if !opts.SoftwareVideoDecode {
 			args = append(args, "-hwaccel", "vaapi", "-hwaccel_output_format", "vaapi")
+			// One host thread reduces decoder buffering for film. At 60 fps it
+			// delayed the first HLS segment on Radeon, so retain auto threading.
+			if opts.sdrCaps.amdTextThreads {
+				args = append(args, "-threads:v", "1", "-filter_threads", "4")
+			} else if opts.sdrCaps.amdVAAPI == sdrCapYes && opts.SourceVideoProgressive &&
+				opts.SourceFrameRate > 0 && opts.SourceFrameRate <= 30 &&
+				!opts.SubtitleBurnIn && isAVCOrHEVCSource(opts.SourceVideoCodec) {
+				args = append(args, "-threads:v", "1")
+			}
 		} else if opts.gpuDecodeFailed {
 			args = append(args, "-noautorotate")
 		}
@@ -1871,18 +1900,11 @@ func appendHWAccelArgs(args []string, opts TranscodeOpts) []string {
 			args = append(args, tonemap.CUDAInitDeviceArgs(nvencFilterDeviceAlias, opts.HWDevice)...)
 			return append(args, "-filter_hw_device", nvencFilterDeviceAlias)
 		}
-		if nvencGPUOverlayActive(opts) {
-			// Bind hardware decode and the subtitle hwupload filter to the same
-			// named CUDA device so multi-GPU indexes and UUIDs never upload the
-			// subtitle onto a different CUDA context than the decoded video.
-			args = append(args, tonemap.CUDAInitDeviceArgs(nvencFilterDeviceAlias, opts.HWDevice)...)
-			args = append(args,
-				"-filter_hw_device", nvencFilterDeviceAlias,
-				"-hwaccel", "cuda",
-				"-hwaccel_device", nvencFilterDeviceAlias,
-				"-hwaccel_output_format", "cuda",
-				"-noautorotate",
-			)
+		if opts.ToneMapMode == tonemap.ModeHardware || (opts.SubtitleBurnIn && opts.SubtitleTrackIndex >= 0) {
+			// Any CPU composite or conversion must upload its result back
+			// to the decoder's GPU, including on a retry or a download.
+			args = append(args, tonemap.CUDADecodeDeviceArgs(nvencFilterDeviceAlias, opts.HWDevice)...)
+			args = append(args, "-noautorotate")
 			if opts.ToneMapMode == "" {
 				args = append(args, "-threads", "1")
 			}
@@ -1897,11 +1919,6 @@ func appendHWAccelArgs(args []string, opts TranscodeOpts) []string {
 			args = append(args, "-hwaccel_device", hwDevice)
 		}
 		if opts.ToneMapMode == "" {
-			if !opts.preparedFileEncode &&
-				(!opts.SubtitleBurnIn || opts.SubtitleTrackIndex < 0) &&
-				NormalizeTranscodePreset(opts.TranscodePreset) == TranscodePresetSpeed {
-				args = append(args, "-hwaccel_flags", "+unsafe_output")
-			}
 			args = append(args, "-threads", "1")
 		}
 	case transcodeHWVideoToolbox:
@@ -2025,7 +2042,7 @@ func softwareEncodeThreadLimit(opts TranscodeOpts) int {
 // lookahead split used by HDR tone-map software encodes.
 const (
 	restartX264Params   = "mbtree=1:rc-lookahead=10"
-	fastStartX264Params = "sync-lookahead=0:rc-lookahead=0:sliced-threads=1"
+	fastStartX264Params = "sync-lookahead=0:rc-lookahead=0"
 )
 
 func toneMapVideoPreset(opts TranscodeOpts, hwAccel string) string {
@@ -2124,13 +2141,57 @@ func appendToneMapHWVideoArgs(args []string, opts TranscodeOpts, codec string, h
 	}
 }
 
+// Frame workers avoid synchronizing slices on every picture.
+// For 24 fps PQ movies, trellis quantization preserves fine detail at the
+// highest 720p bitrate. Keep slices at lower rates to protect motion.
+func hdrFrameX264Params(opts TranscodeOpts, codec string, threads int) string {
+	if !opts.FastStart || codec != transcodeCodecH264 || threads < 8 ||
+		opts.ToneMapMode != tonemap.ModeSoftware || opts.ToneMapFilter != tonemap.SoftwareFilterSilo ||
+		!opts.SourceVideoProgressive || opts.SubtitleBurnIn || opts.SourceVideoHeight != 2160 {
+		return ""
+	}
+	height, ok := scaleTargetHeight(opts.TargetResolution)
+	if !ok || height != 720 {
+		return ""
+	}
+	const frames = fastStartX264Params + ":sliced-threads=0"
+	if opts.SourceFrameRate >= 50 && opts.SourceFrameRate <= 60 &&
+		opts.TargetBitrateKbps >= 2000 && opts.TargetBitrateKbps <= 4000 &&
+		(opts.ToneMapSourceKind == tonemap.SourcePQ || opts.ToneMapSourceKind == tonemap.SourceHLG) {
+		return frames
+	}
+	if opts.TargetBitrateKbps == 4000 && opts.SegmentDuration == defaultSegmentDuration &&
+		opts.SourceFrameRate >= 23.976 && opts.SourceFrameRate <= 24 &&
+		opts.ToneMapSourceKind == tonemap.SourcePQ && opts.SourceVideoWidth == 3840 && sourceIsHEVCMain10(opts) {
+		return frames + ":trellis=1"
+	}
+	return ""
+}
+
 func appendToneMapCPUCodecArgs(args []string, opts TranscodeOpts, codec, preset string) []string {
+	threads := 0
+	fastParams := fastStartX264Params + ":sliced-threads=1"
+	if !opts.preparedFileEncode {
+		threads = softwareEncodeThreadLimit(opts)
+		if frames := hdrFrameX264Params(opts, codec, threads); frames != "" {
+			args = append(args, "-threads", "4", "-filter_threads", "8")
+			fastParams = frames
+		} else {
+			args = appendCPUEncodeThreadArgs(args, opts, codec, threads)
+		}
+	}
 	if codec == transcodeCodecHEVC {
 		args = append(args, "-c:v", "libx265", "-preset", preset, "-crf", "28", "-pix_fmt", pixelFormatYUV420P)
-		if !opts.preparedFileEncode && opts.FastStart {
-			args = append(args, "-x265-params", "rc-lookahead=5")
+		if opts.preparedFileEncode {
+			return args
 		}
-		return args
+		// With an open GOP, x265 can mark a scene cut as a keyframe and
+		// emit a plain I picture at the forced HLS boundary instead.
+		params := fmt.Sprintf("scenecut=0:open-gop=0:pools=%d:frame-threads=%d", threads, min(threads, 4))
+		if opts.FastStart {
+			params += ":rc-lookahead=5"
+		}
+		return append(args, "-x265-params", params)
 	}
 	args = append(args, "-c:v", "libx264", "-preset", preset, "-crf", "23",
 		"-pix_fmt", pixelFormatYUV420P, "-profile:v", "high")
@@ -2139,7 +2200,7 @@ func appendToneMapCPUCodecArgs(args []string, opts TranscodeOpts, codec, preset 
 	}
 	x264Params := restartX264Params
 	if opts.FastStart {
-		x264Params = fastStartX264Params
+		x264Params = fastParams
 	}
 	return append(args, "-x264-params", x264Params)
 }
@@ -2149,15 +2210,6 @@ func appendToneMapVideoArgs(args []string, opts TranscodeOpts, codec string, has
 		return hwArgs
 	}
 	preset := toneMapVideoPreset(opts, opts.HWAccel)
-	if !opts.preparedFileEncode {
-		if t := softwareEncodeThreadLimit(opts); t > 0 {
-			ts := strconv.Itoa(t)
-			args = append(args, "-threads", ts)
-			if opts.ToneMapMode == tonemap.ModeSoftware {
-				args = append(args, "-filter_threads", ts)
-			}
-		}
-	}
 	args = appendToneMapCPUCodecArgs(args, opts, codec, preset)
 	if hasBitrateCap {
 		args = append(args,
@@ -2342,7 +2394,7 @@ func appendVAAPIVideoArgs(args []string, opts TranscodeOpts, preset string, isHE
 }
 
 func appendVAAPILivePresetArgs(args []string, opts TranscodeOpts, preset string, isHEVC bool) []string {
-	if opts.sdrCaps.amdH264 == sdrCapYes {
+	if opts.sdrCaps.amdVAAPI == sdrCapYes && !isHEVC && opts.TargetBitrateKbps > 0 {
 		// Mesa encodes the preset in bits 1–2, pre-encoding in bit 3,
 		// and the custom setting flag in bit 0. Level 1 enables adaptive
 		// quantization and lost detail on Radeon. Keep Balanced unchanged.
@@ -2939,7 +2991,7 @@ func toneMapScaleFilter(opts TranscodeOpts) string {
 			return softwareToneMapUploadFilter(opts) + tonemap.VAAPIFilter(opts.ToneMapSourceKind) + "," + vaapiScaleFilter(opts.TargetResolution) + "," + tonemap.HDRMetadataRemovalFilter()
 		case transcodeHWNVENC:
 			if tonemap.IsSDRSource(opts.ToneMapSourceKind) && !tonemap.CUDASupportsSDR(opts.ToneMapFilter) {
-				return nvencSDRFallbackDownload(opts) + "," + softwareToneMapScaledFilter(opts, "") + ",format=nv12,hwupload_cuda"
+				return nvencSDRFallbackDownload(opts) + "," + softwareToneMapScaledFilter(opts, "") + ",format=nv12,hwupload"
 			}
 			height, scaled := scaleTargetHeight(opts.TargetResolution)
 			stage := tonemap.SourceParameters(opts.ToneMapSourceKind) + "," + tonemap.CUDAFilterWith(opts.ToneMapFilter, opts.ToneMapSourceKind, height)
@@ -2999,14 +3051,14 @@ func toneMappedTextSubtitleFilter(opts TranscodeOpts) string {
 		return softwareToneMapUploadFilter(opts) + filter + ",hwdownload,format=nv12," + subFilter + ",format=nv12,hwupload," + tonemap.HDRMetadataRemovalFilter()
 	case transcodeHWNVENC:
 		if tonemap.IsSDRSource(opts.ToneMapSourceKind) && !tonemap.CUDASupportsSDR(opts.ToneMapFilter) {
-			return nvencSDRFallbackDownload(opts) + "," + softwareToneMapScaledFilter(opts, "") + "," + subFilter + ",format=nv12,hwupload_cuda"
+			return nvencSDRFallbackDownload(opts) + "," + softwareToneMapScaledFilter(opts, "") + "," + subFilter + ",format=nv12,hwupload"
 		}
 		height, _ := scaleTargetHeight(opts.TargetResolution)
 		gpuFilter := tonemap.SourceParameters(opts.ToneMapSourceKind) + "," + tonemap.CUDAFilterWith(opts.ToneMapFilter, opts.ToneMapSourceKind, height)
 		if nvencGPUTextSubtitleActive(opts) {
 			return gpuFilter + "," + namedTextSubtitleFilter(siloSubtitlesCUDAFilterName, opts) + "," + tonemap.HDRMetadataRemovalFilter()
 		}
-		return gpuFilter + ",hwdownload,format=nv12," + subFilter + ",format=nv12,hwupload_cuda," + tonemap.HDRMetadataRemovalFilter()
+		return gpuFilter + ",hwdownload,format=nv12," + subFilter + ",format=nv12,hwupload," + tonemap.HDRMetadataRemovalFilter()
 	case transcodeHWVideoToolbox:
 		if vtGPUTextSubtitleActive(opts) {
 			return videoToolboxToneMapHardwareFilter(opts) + "," + namedTextSubtitleFilter(siloSubtitlesVTFilterName, opts) + "," + tonemap.HDRMetadataRemovalFilter()
@@ -3082,7 +3134,7 @@ func appendToneMappedBitmapSubtitleArgs(args []string, opts TranscodeOpts) []str
 		}
 		mainFilters := nvencToneMappedCPUBitmapMainFilters(opts, cudaHandlesSource, scaleBeforeOverlay)
 		graph = bitmapSubtitleGraph(opts, subInput, mainFilters,
-			joinFilters(after, "format=nv12,hwupload_cuda", tonemap.HDRMetadataRemovalFilter()))
+			joinFilters(after, "format=nv12,hwupload", tonemap.HDRMetadataRemovalFilter()))
 	case transcodeHWVideoToolbox:
 		// The VideoToolbox filter already scales to the target.
 		graph = bitmapSubtitleGraph(opts, subInput, videoToolboxToneMapCPUFilter(opts), tonemap.HDRMetadataRemovalFilter())
@@ -3854,7 +3906,7 @@ func appendBitmapSubtitleBurnInArgs(args []string, opts TranscodeOpts) []string 
 		// download to CPU for software overlay, then re-upload to CUDA.
 		before, after := bitmapSubtitleScale(opts)
 		graph = bitmapSubtitleGraph(opts, subInput, joinFilters(hwSurfaceToCPUFilter(opts), before),
-			joinFilters(after, "format=nv12,hwupload_cuda"))
+			joinFilters(after, "format=nv12,hwupload"))
 	default:
 		// CPU encoding: overlay directly on decoded frames.
 		before, after := bitmapSubtitleScale(opts)
@@ -3876,62 +3928,86 @@ func softwareDecodedBitmapBurnInGraph(opts TranscodeOpts, subInput string, qsv b
 	return bitmapSubtitleGraph(opts, subInput, joinFilters("format=yuv420p", before), tail)
 }
 
-// appendSubtitleBurnInArgs adds subtitle burn-in filter arguments for TEXT
-// subtitle codecs (SRT/ASS/…) via the libass-based subtitles= filter; bitmap
-// codecs take the overlay path in appendBitmapSubtitleBurnInArgs.
-// For CPU encoding, the filter chain is: [scale,]subtitles.
-// For QSV/VAAPI, frames must be downloaded from hardware, processed on CPU,
-// then re-uploaded: hwdownload → format=nv12|p010le → format=yuv420p →
-// [scale,] subtitles → hwupload → hwmap.
+// sdrTextDownscaleSize accepts only known 4:2:0 decode profiles. Bit depth
+// alone also matches HEVC range extensions, whose 4:2:2 and 4:4:4 surfaces
+// the Silo scalers do not support. Interlaced sources need bwdif first.
+func sdrTextDownscaleSize(opts TranscodeOpts) (width, height int, ok bool) {
+	if opts.ToneMapMode != "" || opts.preparedFileEncode || opts.softwareEncode || opts.SoftwareVideoDecode || opts.gpuDecodeFailed ||
+		opts.gpuSubtitleScaleFailed || !opts.SourceVideoProgressive || !textSubtitleBurnInActive(opts) ||
+		opts.SourceVideoWidth <= 0 || opts.SourceVideoWidth%2 != 0 || opts.SourceVideoHeight%2 != 0 {
+		return 0, 0, false
+	}
+	height, ok = scaleTargetHeight(opts.TargetResolution)
+	if !ok || height >= opts.SourceVideoHeight {
+		return 0, 0, false
+	}
+	profile := normalizeVideoProfile(opts.SourceVideoProfile)
+	switch normalizeCodecV3(opts.SourceVideoCodec) {
+	case transcodeCodecH264:
+		ok = opts.SourceVideoBitDepth == 8 && (profile == "baseline" || profile == "constrainedbaseline" || profile == "main" || profile == "high")
+	case transcodeCodecHEVC:
+		ok = (opts.SourceVideoBitDepth == 8 && profile == "main") || (opts.SourceVideoBitDepth == 10 && profile == "main10")
+	default:
+		return 0, 0, false
+	}
+	// Both hardware paths disable autorotation. Pass the planned width
+	// explicitly because older Silo scalers round w=-2 differently.
+	width = scaledEvenWidth(opts.SourceVideoWidth, opts.SourceVideoHeight, height)
+	return width, height, ok && width > 0
+}
+
+// appendSubtitleBurnInArgs scales before rendering text so libass sees
+// the final frame size. Bitmap tracks have a separate overlay graph.
 func appendSubtitleBurnInArgs(args []string, opts TranscodeOpts) []string {
 	scale := resolutionToScale(opts.TargetResolution)
 	subFilter := textSubtitleFilter(opts)
-
-	// Build the CPU filter portion: scale (if any) then subtitle overlay.
-	// Scale must come before subtitles so text is rendered at target resolution.
-	var cpuFilters string
-	if scale != "" {
-		cpuFilters = scale + "," + subFilter
-	} else {
-		cpuFilters = subFilter
-	}
+	width, height, downscale := sdrTextDownscaleSize(opts)
 
 	switch opts.HWAccel {
-	case "qsv":
-		if opts.SoftwareVideoDecode {
-			vf := "format=yuv420p," + cpuFilters + ",format=nv12,hwupload,hwmap=derive_device=qsv,format=qsv"
-			return append(args, "-vf", vf)
+	case transcodeHWQSV, transcodeHWVAAPI:
+		input := "format=yuv420p"
+		if !opts.SoftwareVideoDecode {
+			input = hwSurfaceToCPUFilter(opts)
+			if downscale && opts.HWAccel == transcodeHWQSV {
+				switch opts.sdrCaps.qsvSubtitleScale {
+				case sdrCapYes:
+					input = qsvSubtitleScaleFilter(tonemap.SurfaceDownloadPixelFormat(opts.SourceVideoBitDepth), width, height)
+					scale = ""
+				case qsvSubtitleVAAPI:
+					input, scale = arcSubtitleScaleFilter, ""
+				}
+				// Both dimensions are fixed. An automatic software scaler cannot
+				// accept QSV frames when a size change rebuilds the graph.
+				if scale == "" {
+					args = append(args, "-noautoscale")
+				}
+			}
 		}
-		// VAAPI→QSV pipeline: download from VAAPI surface to CPU, apply subtitle
-		// and scale filters, convert to nv12 (required by hwupload for VAAPI
-		// surfaces), upload back to VAAPI, then map to QSV for the encoder.
-		vf := hwSurfaceToCPUFilter(opts) + "," + cpuFilters + ",format=nv12,hwupload,hwmap=derive_device=qsv,format=qsv"
-		args = append(args, "-vf", vf)
-	case "vaapi":
-		if opts.SoftwareVideoDecode {
-			vf := "format=yuv420p," + cpuFilters + ",format=nv12,hwupload"
-			return append(args, "-vf", vf)
+		upload := "format=nv12,hwupload"
+		if opts.HWAccel == transcodeHWQSV {
+			upload += ",hwmap=derive_device=qsv,format=qsv"
 		}
-		// VAAPI-only: download, apply CPU filters, convert to nv12, upload back.
-		vf := hwSurfaceToCPUFilter(opts) + "," + cpuFilters + ",format=nv12,hwupload"
-		args = append(args, "-vf", vf)
+		return append(args, "-vf", joinFilters(input, scale, subFilter, upload))
 	case transcodeHWNVENC:
 		if opts.SoftwareVideoDecode {
 			// CPU-decoded frames need no download. The generic hwupload filter
 			// targets the configured CUDA device.
-			vf := "format=yuv420p," + cpuFilters + ",format=nv12,hwupload"
-			return append(args, "-vf", vf)
+			return append(args, "-vf", joinFilters("format=yuv420p", scale, subFilter, "format=nv12,hwupload"))
 		}
-		if nvencGPUTextSubtitleActive(opts) {
-			// GPU text subtitle burn-in via Silo FFmpeg's silo_subtitles_cuda:
-			// scale and normalize to NV12 on CUDA first so subtitles render at
-			// target resolution without any CPU roundtrip.
-			vf := nvencScaleFilter(opts.TargetResolution) + "," + namedTextSubtitleFilter(siloSubtitlesCUDAFilterName, opts)
-			return append(args, "-vf", vf)
+		gpuText := nvencGPUTextSubtitleActive(opts)
+		if downscale && siloScaleCUDAActive(opts) {
+			// Even when the GPU compositor failed, only download the
+			// scaled NV12 frame for the software compositor.
+			scale = formatNVENCSDRScale(true, fmt.Sprintf("w=%d:h=%d", width, height))
+			if !gpuText {
+				return append(args, "-vf", joinFilters(scale, "hwdownload,format=nv12", subFilter, "format=nv12,hwupload"))
+			}
+		} else if gpuText {
+			scale = nvencScaleFilter(opts.TargetResolution)
+		} else {
+			return append(args, "-vf", joinFilters(hwSurfaceToCPUFilter(opts), scale, subFilter, "format=nv12,hwupload"))
 		}
-		// NVENC/CUDA: download to CPU for subtitle rendering, then upload back.
-		vf := hwSurfaceToCPUFilter(opts) + "," + cpuFilters + ",format=nv12,hwupload_cuda"
-		args = append(args, "-vf", vf)
+		return append(args, "-vf", joinFilters(scale, namedTextSubtitleFilter(siloSubtitlesCUDAFilterName, opts)))
 	case transcodeHWVideoToolbox:
 		if vtGPUTextSubtitleActive(opts) {
 			vtSub := namedTextSubtitleFilter(siloSubtitlesVTFilterName, opts)
@@ -3944,13 +4020,8 @@ func appendSubtitleBurnInArgs(args []string, opts TranscodeOpts) []string {
 			}
 			return append(args, "-vf", vtSub)
 		}
-		args = append(args, "-vf", cpuFilters)
-	default:
-		// CPU encoding: filters run directly on decoded frames.
-		args = append(args, "-vf", cpuFilters)
 	}
-
-	return args
+	return append(args, "-vf", joinFilters(scale, subFilter))
 }
 
 // resolutionToScale returns an ffmpeg scale filter string for the target resolution.
@@ -4261,6 +4332,8 @@ func (s *TranscodeSession) GetManifest() ([]byte, error) {
 	return s.getManifest(false)
 }
 
+var errFinalPlaylistPending = fmt.Errorf("%w: waiting for the final encoder status", ErrManifestNotReady)
+
 // getManifest implements GetManifest. With currentGeneration set, the
 // stream.m3u8 an earlier generation left in a reused output directory is
 // treated as absent: it says nothing about whether this process can produce
@@ -4281,22 +4354,23 @@ func (s *TranscodeSession) getManifest(currentGeneration bool) ([]byte, error) {
 	data, _, err := readManifestFile(manifestPath, inherited)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			if !s.running {
-				if s.restarting != nil {
-					return nil, ErrManifestNotReady
-				}
-				if s.waitErr != nil {
-					retained := s.stderr.String()
-					if stderr := truncateStderr(retained); stderr != "" {
-						return nil, classifyGenerationFailure(fmt.Errorf("%w: %w (stderr: %s)", ErrTranscodeFailed, s.waitErr, stderr), s.opts, retained)
-					}
-					return nil, fmt.Errorf("%w: %w", ErrTranscodeFailed, s.waitErr)
-				}
-				return nil, ErrTranscodeFailed
-			}
-			return nil, ErrManifestNotReady
+			return nil, s.startupMediaErrorLocked()
 		}
 		return nil, fmt.Errorf("read manifest: %w", err)
+	}
+
+	// An encoder can exit cleanly after writing audio but no pictures.
+	// Accept a short final segment only if this generation produced media.
+	if currentGeneration && s.opts.FastStart && !s.opts.AudioOnly && !audiobookHLS(s.opts) && !strings.EqualFold(s.opts.TargetCodecVideo, "copy") {
+		// FFmpeg can flush a final playlist before reporting a failure.
+		// With partial_hls it can instead leave the last complete cut.
+		// A failed generation cannot establish readiness in either case.
+		if s.running && bytes.HasSuffix(bytes.TrimSpace(data), []byte("\n#EXT-X-ENDLIST")) {
+			return nil, errFinalPlaylistPending
+		}
+		if s.waitErr != nil || !positiveFirstDuration(data) || (!s.running && !startupFilesReady(data, s.outputDir, 1)) {
+			return nil, s.startupMediaErrorLocked()
+		}
 	}
 
 	requiredSegments := startupSegmentRequirement(s.opts)
@@ -4317,6 +4391,41 @@ func (s *TranscodeSession) getManifest(currentGeneration bool) ([]byte, error) {
 	}
 
 	return data, nil
+}
+
+// startupMediaErrorLocked preserves the exit diagnostics used to choose
+// the next decoder or compositor. The caller holds s.mu.
+func (s *TranscodeSession) startupMediaErrorLocked() error {
+	if s.running || s.restarting != nil {
+		return ErrManifestNotReady
+	}
+	if s.waitErr == nil {
+		return ErrTranscodeFailed
+	}
+	if s.stderr != nil {
+		retained := s.stderr.String()
+		if stderr := truncateStderr(retained); stderr != "" {
+			return classifyGenerationFailure(fmt.Errorf("%w: %w (stderr: %s)", ErrTranscodeFailed, s.waitErr, stderr), s.opts, retained)
+		}
+	}
+	return fmt.Errorf("%w: %w", ErrTranscodeFailed, s.waitErr)
+}
+
+// A single frame can have a positive duration even when TARGETDURATION
+// rounds to zero. Read just the first entry of a potentially long playlist.
+func positiveFirstDuration(data []byte) bool {
+	for line := range bytes.SplitSeq(data, []byte("\n")) {
+		line = bytes.TrimSpace(line)
+		if value, found := bytes.CutPrefix(line, []byte("#EXTINF:")); found {
+			duration, _, _ := bytes.Cut(value, []byte(","))
+			seconds, err := strconv.ParseFloat(string(bytes.TrimSpace(duration)), 64)
+			return err == nil && seconds > 0 && !math.IsInf(seconds, 1)
+		}
+		if len(line) != 0 && line[0] != '#' {
+			break
+		}
+	}
+	return false
 }
 
 // statManifest returns the output directory's current stream.m3u8, or nil.
@@ -4442,6 +4551,11 @@ func (s *TranscodeSession) waitForManifest(ctx context.Context, timeout time.Dur
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		case <-deadline:
+			// A clean exit may land between the final poll and the
+			// deadline. Recheck once without waiting on exit logging.
+			if errors.Is(err, errFinalPlaylistPending) && ctx.Err() == nil && !s.IsRunning() {
+				return s.getManifest(true)
+			}
 			return nil, s.manifestTimeoutError(timeout)
 		case <-ready:
 			ready = nil
@@ -4904,7 +5018,7 @@ func startupFilesReady(manifest []byte, outputDir string, requiredSegments int) 
 
 	for _, name := range files {
 		info, err := os.Stat(filepath.Join(outputDir, name))
-		if err != nil || info.Size() <= 0 {
+		if err != nil || !info.Mode().IsRegular() || info.Size() <= 0 {
 			return false
 		}
 	}
@@ -5988,17 +6102,20 @@ func (s *TranscodeSession) gpuCompositeFailedLocked() bool {
 	return gpuCompositeFailure(s.opts, s.stderr.String())
 }
 
+func (s *TranscodeSession) gpuSubtitleScaleFailedLocked() bool {
+	return !s.running && s.waitErr != nil && s.stderr != nil && gpuSubtitleScaleFailure(s.opts, s.stderr.String())
+}
+
 // crashState reports, in one read, whether FFmpeg exited with an error and has
-// not been restarted, and whether the next restart would then move the session
-// to a CPU path: CPU decode (see gpuDecodeFailedFilterSetupLocked) or the CPU
-// subtitle composite (see gpuCompositeFailedLocked).
+// not been restarted, and whether the next restart can recover by changing
+// the decoder, subtitle compositor or scaler.
 func (s *TranscodeSession) crashState() (crashed, restartsOnCPU bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.running || s.waitErr == nil {
 		return false, false
 	}
-	return true, s.gpuDecodeFailedFilterSetupLocked() || s.gpuCompositeFailedLocked()
+	return true, s.gpuDecodeFailedFilterSetupLocked() || s.gpuCompositeFailedLocked() || s.gpuSubtitleScaleFailedLocked()
 }
 
 // restartToneMapValidationTimeout bounds the tone-map source recheck on a
@@ -6037,11 +6154,15 @@ func (s *TranscodeSession) restart(
 	flight := &restartFlight{done: make(chan struct{}), startSegment: startSegment}
 	s.restarting = flight
 	opts := s.opts
-	decodeOnCPU := s.gpuDecodeFailedFilterSetupLocked()
-	compositeOnCPU := s.gpuCompositeFailedLocked()
+	scaleFailed := s.gpuSubtitleScaleFailedLocked()
+	decodeOnCPU := !scaleFailed && s.gpuDecodeFailedFilterSetupLocked()
+	compositeOnCPU := !scaleFailed && s.gpuCompositeFailedLocked()
 	cancelCurrent := s.cancel
 	done := s.done
 	s.mu.Unlock()
+	if scaleFailed {
+		opts.gpuSubtitleScaleFailed = true
+	}
 	if decodeOnCPU {
 		// The same command would fail the same way at the same frame. Decide
 		// before the tone-map recheck below, so it validates the route this
@@ -6166,6 +6287,20 @@ func (s *TranscodeSession) restart(
 			startSegment, previousOpts.TargetCodecVideo, opts.TargetCodecVideo)
 	}
 
+	// The previous process released its reservation before closing done. Keep
+	// this session on the same concrete GPU while accounting for the replacement
+	// process as a new active workload.
+	releaseHWDevice := func() {}
+	if hwWorkloadDevice != "" {
+		releaseHWDevice = reserveConcreteHWDevice(hwWorkloadDevice)
+	}
+
+	// Recheck device load after reserving the replacement. Another
+	// viewer may have joined or left since the previous generation.
+	if opts.HWAccel == transcodeHWQSV {
+		opts.sdrCaps.qsvDecodeAhead = sdrCapFlag(qsvDecodeAhead(opts, effectiveTargetVideoCodec(opts)))
+		opts.sdrCaps.qsvSubtitleScale, opts.sdrCaps.qsvOneThread, opts.sdrCaps.qsvImages = qsvSubtitleScaleCapability(context.WithoutCancel(ctx), ResolveFFmpegPath(opts.FFmpegPath), opts)
+	}
 	args := buildFFmpegArgs(opts)
 	bin := opts.FFmpegPath
 	if bin == "" {
@@ -6189,6 +6324,7 @@ func (s *TranscodeSession) restart(
 	stdinPipe, err := cmd.StdinPipe()
 	if err != nil {
 		cancel()
+		releaseHWDevice()
 		s.mu.Lock()
 		flight.err = err
 		s.restarting = nil
@@ -6200,14 +6336,6 @@ func (s *TranscodeSession) restart(
 	cmd.Dir = opts.OutputDir
 	cmd.Stderr = s.newStderrWriter(ctx, cmd)
 	cmd.WaitDelay = 3 * time.Second
-
-	// The previous process released its reservation before closing done. Keep
-	// this session on the same concrete GPU while accounting for the replacement
-	// process as a new active workload.
-	releaseHWDevice := func() {}
-	if hwWorkloadDevice != "" {
-		releaseHWDevice = reserveConcreteHWDevice(hwWorkloadDevice)
-	}
 
 	// As in StartTranscode, stamp the generation before the process can write.
 	inheritedManifest := statManifest(opts.OutputDir)
