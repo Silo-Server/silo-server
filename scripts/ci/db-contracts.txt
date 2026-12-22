@@ -30,6 +30,7 @@
 ./internal/catalog TestRecentTVSectionUniqueCardsDB
 ./internal/catalog TestListResolutionsOrdersHighestFirstDB
 ./internal/catalog TestLibraryCollectionDrawsFromItsRulesLibrariesDB
+./internal/catalog TestLibraryCollectionSyncCountsDB
 ./internal/catalog TestLibraryCollectionReplaceItemsWritesOnlyTheDifferenceDB
 ./internal/catalog TestLibraryCollectionReplaceItemsRacesMemberDeleteDB
 ./internal/catalog TestLibraryCollectionNamesDB
