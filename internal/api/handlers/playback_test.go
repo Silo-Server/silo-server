@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -389,12 +390,10 @@ func TestHeaderAuthenticatedMediaEnforcesHLSOwnerOnEveryRequest(t *testing.T) {
 	}
 }
 
-// A segment request whose context ends while it waits for FFmpeg stops waiting
-// at once, instead of holding the request until the wait times out. It still
-// answers 404: net/http also ends the context of a client that only
-// half-closed, and writing nothing would reach it as an empty 200.
-func TestGetTranscodeSegment_StopsWaitingWhenRequestEnds(t *testing.T) {
-	const sessionID = "departed-segment"
+// A client that closes only the write side of its socket cancels the request
+// but can still read the response. Return the usual status for unavailable media.
+func TestTranscodeRequestsStopWaitingWhenRequestEnds(t *testing.T) {
+	const sessionID = "departed-reader"
 	transcodeSession, err := playback.StartTranscode(context.Background(), playback.TranscodeOpts{
 		SessionID:          sessionID,
 		InputPath:          "/media/slow.mkv",
@@ -417,23 +416,37 @@ func TestGetTranscodeSegment_StopsWaitingWhenRequestEnds(t *testing.T) {
 	handler := newKeyedPlaybackHandler(sessions)
 	handler.TranscodeManager().RegisterTranscodeSession(sessionID, transcodeSession)
 
-	// No playlist yet, so the first segment would wait for FFmpeg's startup.
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v2/playback/transcode/"+sessionID+"/segment/seg_00000.ts", nil)
-	routeCtx := chi.NewRouteContext()
-	routeCtx.URLParams.Add("session_id", sessionID)
-	routeCtx.URLParams.Add("name", "seg_00000.ts")
-	req = req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, routeCtx))
-	rr := httptest.NewRecorder()
-
-	started := time.Now()
-	handler.HandleGetTranscodeSegment(rr, req)
-	if elapsed := time.Since(started); elapsed > 5*time.Second {
-		t.Fatalf("segment request waited %v after it ended", elapsed)
-	}
-	if rr.Code != http.StatusNotFound {
-		t.Fatalf("status = %d %q, want 404", rr.Code, rr.Body.String())
+	// The unknown duration requires a real playlist. Neither that playlist
+	// nor its first segment exists yet.
+	for _, test := range []struct {
+		path   string
+		handle http.HandlerFunc
+		want   int
+	}{
+		{"master.m3u8", handler.HandleGetTranscodeManifest, http.StatusServiceUnavailable},
+		{"segment/seg_00000.ts", handler.HandleGetTranscodeSegment, http.StatusNotFound},
+	} {
+		t.Run(test.path, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				req := playbackTestRequest(http.MethodGet, "/api/v2/playback/transcode/"+sessionID+"/"+test.path, nil,
+					map[string]string{"session_id": sessionID, "name": "seg_00000.ts"})
+				ctx, cancel := context.WithCancel(req.Context())
+				defer cancel()
+				go func() {
+					synctest.Wait() // The request is waiting for output.
+					cancel()
+				}()
+				rr := httptest.NewRecorder()
+				started := time.Now()
+				test.handle(rr, req.WithContext(ctx))
+				if elapsed := time.Since(started); ctx.Err() == nil || elapsed != 0 {
+					t.Fatalf("request returned after %v with context error %v, want immediate return on cancellation", elapsed, ctx.Err())
+				}
+				if rr.Code != test.want {
+					t.Fatalf("status = %d %q, want %d", rr.Code, rr.Body.String(), test.want)
+				}
+			})
+		})
 	}
 }
 
@@ -471,7 +484,8 @@ func writePlaybackToneMapFFprobe(t *testing.T, ffmpegPath string, track models.V
 		t.Fatal(err)
 	}
 	path := mediaprobe.FFprobePathFromFFmpeg(ffmpegPath)
-	script := "#!/bin/sh\nprintf '%s' '" + strings.ReplaceAll(string(output), "'", "'\\''") + "'\n"
+	script := "#!/bin/sh\ncase \"$*\" in *format=format_name*) echo matroska,webm; exit 0;; esac\n" +
+		"printf '%s' '" + strings.ReplaceAll(string(output), "'", "'\\''") + "'\n"
 	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}

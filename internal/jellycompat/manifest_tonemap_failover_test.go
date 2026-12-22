@@ -3,6 +3,7 @@ package jellycompat
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -412,6 +413,7 @@ func TestEnsureTranscodeSessionReadyHardwareYieldsPublicationToSoftwareWinner(t 
 
 			hardware, software := testPQHardwareToneMap, testPQSoftwareToneMap
 			handler, _, _, baseStore, source := newManifestToneMapFailoverHandler(t, "http://unused.invalid", true)
+			source.Version.Duration = 0 // Use the encoder's playlist.
 			handler.HWAccel = tonemap.BackendQSV
 			useLocalToneMapFFmpeg(t, handler, source, "", hardware, software)
 
@@ -456,6 +458,31 @@ func TestEnsureTranscodeSessionReadyHardwareYieldsPublicationToSoftwareWinner(t 
 			case <-time.After(6 * time.Second):
 				t.Fatal("hardware caller did not pass manifest readiness")
 			}
+
+			// A second request must not advertise the last hardware cut while
+			// the software replacement can still change the same segment URL.
+			playlist := filepath.Join(handler.TranscodeDir, "upstream-1", "stream.m3u8")
+			if err := os.WriteFile(playlist, []byte("#EXTM3U\n#EXTINF:1,\nseg_00000.m4s\n#EXT-X-ENDLIST\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			manifest := func(ctx context.Context) ([]byte, error) {
+				return handler.ensureTranscodeManifest(ctx, &Session{StreamAppUserID: 7, ProfileID: "profile-1"}, "play-1", source)
+			}
+			impatient, leave := context.WithTimeout(t.Context(), 20*time.Millisecond)
+			defer leave()
+			if got, err := manifest(impatient); len(got) != 0 || !errors.Is(err, playback.ErrManifestNotReady) {
+				t.Errorf("overlapping manifest = %q, %v, want a retry", got, err)
+			}
+			// A reader that stays gets the winner's playlist, not a refusal.
+			type playlistResult struct {
+				manifest []byte
+				err      error
+			}
+			patient := make(chan playlistResult, 1)
+			go func() {
+				got, err := manifest(t.Context())
+				patient <- playlistResult{got, err}
+			}()
 
 			softwareResult := make(chan result, 1)
 			go func() {
@@ -502,6 +529,17 @@ func TestEnsureTranscodeSessionReadyHardwareYieldsPublicationToSoftwareWinner(t 
 			stored, ok := store.Get("play-1")
 			if !ok || stored.Recipe == nil || stored.Recipe.ToneMapMode != tonemap.ModeSoftware {
 				t.Fatalf("stored recipe = %+v, found=%v, want software winner", stored.Recipe, ok)
+			}
+			if got, err := manifest(t.Context()); err != nil || !strings.Contains(string(got), "#EXTINF:2,\nseg_00000.m4s") {
+				t.Fatalf("retry after fallback = %q, %v", got, err)
+			}
+			select {
+			case got := <-patient:
+				if got.err != nil || !strings.Contains(string(got.manifest), "#EXTINF:2,\nseg_00000.m4s") {
+					t.Fatalf("waiting reader = %q, %v, want the winner's playlist", got.manifest, got.err)
+				}
+			case <-time.After(6 * time.Second):
+				t.Fatal("waiting reader outlived the start it waited for")
 			}
 			confirmed, err := sessionMgr.GetSession("upstream-1")
 			if err != nil || confirmed.ToneMapMode != tonemap.ModeSoftware {
@@ -625,4 +663,39 @@ func useLocalToneMapFFmpeg(t *testing.T, handler *PlaybackHandler, source Playba
 		t.Fatal(err)
 	}
 	writeMatchingToneMapFFprobe(t, handler.FFmpegPath, source.Version.VideoTracks[0])
+}
+
+// Hardware-only playback can still draw subtitles on the CPU.
+func TestEnsureTranscodeSessionRetriesSubtitlesBeforeDroppingQSV(t *testing.T) {
+	h, _, _, _, source := newManifestToneMapFailoverHandler(t, "https://node.example", true)
+	h.HWAccel = tonemap.BackendQSV
+	h.cfg = &config.Config{}
+	h.cfg.Playback.HWDevice = filepath.Join(t.TempDir(), "gpu")
+	settings := h.SettingsRepo.(stubSettingsReader).values
+	settings[config.PlaybackTranscodeSoftwareToneMapSettingKey] = "false"
+	settings[config.Allow4KTranscodeSettingKey] = "true"
+	source.Version.VideoTracks[0].Width, source.Version.VideoTracks[0].Height = 3840, 2160
+	source.TargetVideoCodec, source.TargetResolution, source.TargetBitrateKbps = "hevc", "2160p", 20_000
+	source.SubtitleBurnIn, source.SubtitleCodec, source.SubtitleTrackIndex = true, "ass", 0
+	hardware := testPQHardwareToneMap
+	hardware.Filter = tonemap.HardwareFilterSiloOpenCL
+	useLocalToneMapFFmpeg(t, h, source, `case " $* " in
+  *" -filters "*) echo ' ... silo_subtitles_opencl V->V'; exit 0;;
+  *" -f lavfi "*) exit 0;;
+  *"silo_subtitles_opencl="*)
+    touch "$(dirname "$0")/rejected"
+    echo '[Parsed_silo_subtitles_opencl_4 @ 0x1] Cannot composite OpenCL subtitles' >&2
+    exit 1;;
+  *" -f hls "*) case "$*" in *silo_tonemap_opencl=*"hwdownload,format=nv12,subtitles="*) ;; *) exit 1;; esac;;
+  *) exit 0;;
+esac
+`, hardware)
+	live, err := h.ensureTranscodeSession(t.Context(), "play-1", "upstream-1", source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.tm.CloseTranscodeSessionIf("upstream-1", live, "")
+	if _, err := os.Stat(filepath.Join(filepath.Dir(h.FFmpegPath), "rejected")); err != nil || live.Opts().ToneMapMode != tonemap.ModeHardware {
+		t.Fatalf("expected hardware HDR retry after subtitle failure, got %s (first attempt: %v)", live.Opts().ToneMapMode, err)
+	}
 }
