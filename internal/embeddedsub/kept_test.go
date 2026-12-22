@@ -274,7 +274,7 @@ func TestDemuxCopyStandsInForTheSource(t *testing.T) {
 			}
 			// The index counts the copy's packets without reading them: a cue
 			// per Matroska block, a sample per MP4 packet.
-			counted := len(idx.Tracks[0].Cues)
+			counted := idx.Tracks[0].Cues.Len()
 			if idx.Container == embeddedsub.ContainerMP4 {
 				counted = int(idx.Tracks[0].FrameCount)
 			}

@@ -317,11 +317,11 @@ func TestCollectCuesBoundsEntries(t *testing.T) {
 		return el(matroska.IDCuePoint, uintEl(matroska.IDCueTime, 1), bytes.Repeat(position, n))
 	}
 	tracks := []Track{{Number: 2}}
-	if ok, err := collectCues(cues(10), tracks, 0, 1_000_000, nil); !ok || err != nil || len(tracks[0].Cues) == 0 {
+	if ok, err := collectCues(cues(10), tracks, 0, 1_000_000, nil); !ok || err != nil || tracks[0].Cues.Len() == 0 {
 		t.Fatalf("a few cues: %+v, %v", tracks, err)
 	}
 	tracks = []Track{{Number: 2}}
-	if ok, err := collectCues(cues(maxIndexCues+1), tracks, 0, 1_000_000, nil); ok || err != nil || tracks[0].Cues != nil {
+	if ok, err := collectCues(cues(maxIndexCues+1), tracks, 0, 1_000_000, nil); ok || err != nil || tracks[0].Cues.Len() != 0 {
 		t.Fatalf("cues past the bound were kept: %v", err)
 	}
 }
@@ -388,6 +388,41 @@ func TestCacheKeysOnFileVersion(t *testing.T) {
 	if len(small.entries) != 1 || small.used > small.maxBytes {
 		t.Fatalf("cache holds %d entries, %d of %d bytes", len(small.entries), small.used, small.maxBytes)
 	}
+}
+
+// TestCacheDropsIdleIndexes: an index nothing reads leaves memory, one in use
+// stays, and an empty cache runs no timer.
+func TestCacheDropsIdleIndexes(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := NewCache(1 << 20)
+		idle, used := cacheKey{path: "idle"}, cacheKey{path: "used"}
+		held := func(key cacheKey) bool {
+			c.mu.Lock()
+			defer c.mu.Unlock()
+			_, ok := c.entries[key]
+			return ok
+		}
+		c.mu.Lock()
+		c.add(idle, &Index{})
+		c.add(used, &Index{})
+		c.mu.Unlock()
+		time.Sleep(indexIdleTime / 2) //nolint:forbidigo // synctest advances the virtual clock.
+		c.mu.Lock()
+		c.touch(c.entries[used])
+		c.mu.Unlock()
+		time.Sleep(indexIdleTime/2 + time.Second) //nolint:forbidigo // synctest advances the virtual clock.
+		synctest.Wait()
+		if held(idle) || !held(used) {
+			t.Fatalf("after the idle time: idle held %v, used held %v", held(idle), held(used))
+		}
+		time.Sleep(indexIdleTime) //nolint:forbidigo // synctest advances the virtual clock.
+		synctest.Wait()
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		if len(c.entries) != 0 || c.used != 0 || c.expiry != nil {
+			t.Fatalf("emptied cache holds %d entries, %d bytes, timer %v", len(c.entries), c.used, c.expiry)
+		}
+	})
 }
 
 func TestCacheBoundsAbandonedIndexReads(t *testing.T) {
@@ -750,7 +785,7 @@ func TestReadBudgetIncludesMetadata(t *testing.T) {
 		for i := range cues {
 			cues[i] = Cue{Time: 0, Duration: 2 * time.Second, ClusterPosition: int64(i + 1)}
 		}
-		track := &Track{Number: 1, Cues: cues}
+		track := &Track{Number: 1, Cues: packCues(cues)}
 		_, err := readMatroskaPackets(t.Context(), nil, newBudget(64<<10), &Index{TimestampScale: 1_000_000}, track, 0, time.Second, ReadOptions{}, 16)
 		if !errors.Is(err, ErrTooLarge) {
 			t.Fatalf("oversized cue metadata: %v, want ErrTooLarge", err)
@@ -877,7 +912,7 @@ func testCraftedOversizedBlocks(t *testing.T) {
 		cues[i] = Cue{Time: ms(int64(i) * 1000), ClusterPosition: int64(i) * stride, RelativePosition: relPos}
 	}
 	idx := &Index{Container: ContainerMatroska, TimestampScale: 1_000_000, segmentEnd: src.size}
-	track := &Track{Number: textTrack, CodecID: "S_TEXT/UTF8", Cues: cues}
+	track := &Track{Number: textTrack, CodecID: "S_TEXT/UTF8", Cues: packCues(cues)}
 	r := newFileReader(t.Context(), src, DefaultConcurrency)
 	_, err := readMatroskaPackets(t.Context(), r, newBudget(WindowMaxBytes), idx, track, WholeFrom, WholeTo, ReadOptions{MaxBytes: WindowMaxBytes}, DefaultConcurrency)
 	if !errors.Is(err, ErrTooLarge) || errors.Is(err, ErrDamaged) {
@@ -915,7 +950,7 @@ func testCraftedWrongTrackBlocksSkipFullRead(t *testing.T) {
 		cues[i] = Cue{Time: ms(int64(i) * 1000), ClusterPosition: int64(i) * stride, RelativePosition: relPos}
 	}
 	idx := &Index{Container: ContainerMatroska, TimestampScale: 1_000_000, segmentEnd: src.size}
-	track := &Track{Number: textTrack, CodecID: "S_TEXT/UTF8", Cues: cues}
+	track := &Track{Number: textTrack, CodecID: "S_TEXT/UTF8", Cues: packCues(cues)}
 	r := newFileReader(t.Context(), src, DefaultConcurrency)
 	_, err := readMatroskaPackets(t.Context(), r, newBudget(WindowMaxBytes), idx, track, WholeFrom, WholeTo, ReadOptions{MaxBytes: WindowMaxBytes}, DefaultConcurrency)
 	if !errors.Is(err, ErrDamaged) {
@@ -953,7 +988,7 @@ func testCraftedClusterScan(t *testing.T) {
 		},
 	}
 	idx := &Index{Container: ContainerMatroska, TimestampScale: 1_000_000, segmentEnd: src.size}
-	track := &Track{Number: textTrack, CodecID: "S_TEXT/UTF8", Cues: []Cue{{Time: time.Second, ClusterPosition: 0, RelativePosition: -1}}}
+	track := &Track{Number: textTrack, CodecID: "S_TEXT/UTF8", Cues: packCues([]Cue{{Time: time.Second, ClusterPosition: 0, RelativePosition: -1}})}
 	r := newFileReader(t.Context(), src, DefaultConcurrency)
 	_, err := readMatroskaPackets(t.Context(), r, newBudget(DefaultMaxBytes), idx, track, WholeFrom, WholeTo, ReadOptions{}, DefaultConcurrency)
 	if !errors.Is(err, ErrTooLarge) || errors.Is(err, ErrDamaged) {
@@ -1001,7 +1036,7 @@ func testCraftedOverlappingDuplicateBlock(t *testing.T) {
 		cues[i] = Cue{Time: ms(int64(i) * 10), ClusterPosition: pos, RelativePosition: blockAt - (pos + 5)}
 	}
 	idx := &Index{Container: ContainerMatroska, TimestampScale: 1_000_000, segmentEnd: src.size}
-	track := &Track{Number: textTrack, CodecID: "S_TEXT/UTF8", Cues: cues}
+	track := &Track{Number: textTrack, CodecID: "S_TEXT/UTF8", Cues: packCues(cues)}
 	r := newFileReader(t.Context(), src, DefaultConcurrency)
 	res, err := readMatroskaPackets(t.Context(), r, newBudget(WindowMaxBytes), idx, track, WholeFrom, WholeTo, ReadOptions{MaxBytes: WindowMaxBytes}, DefaultConcurrency)
 	if !errors.Is(err, ErrDamaged) {
@@ -1043,7 +1078,7 @@ func testCraftedStopsAfterBudgetExhausted(t *testing.T) {
 		cues[i] = Cue{Time: ms(int64(i) * 1000), ClusterPosition: int64(i) * stride, RelativePosition: relPos}
 	}
 	idx := &Index{Container: ContainerMatroska, TimestampScale: 1_000_000, segmentEnd: src.size}
-	track := &Track{Number: textTrack, CodecID: "S_TEXT/UTF8", Cues: cues}
+	track := &Track{Number: textTrack, CodecID: "S_TEXT/UTF8", Cues: packCues(cues)}
 	r := newFileReader(t.Context(), src, DefaultConcurrency)
 	_, err := readMatroskaPackets(t.Context(), r, newBudget(maxBytes), idx, track, WholeFrom, WholeTo, ReadOptions{MaxBytes: maxBytes}, DefaultConcurrency)
 	if !errors.Is(err, ErrTooLarge) {
@@ -1074,8 +1109,8 @@ func TestCraftedCuesReleasePacketReadSlot(t *testing.T) {
 	}
 	path, idx := readFixture(t, f)
 	track, ok := idx.Track(textTrack)
-	if !ok || len(track.Cues) != 24 {
-		t.Fatalf("fixture text cues = %d, want 24", len(track.Cues))
+	if !ok || track.Cues.Len() != 24 {
+		t.Fatalf("fixture text cues = %d, want 24", track.Cues.Len())
 	}
 	if _, err := ReadPackets(t.Context(), path, idx, textTrack, WholeFrom, WholeTo, ReadOptions{MaxBytes: 1 << 20, Concurrency: 1}); !errors.Is(err, ErrTooLarge) {
 		t.Fatalf("crafted file read: err = %v, want ErrTooLarge", err)
@@ -1133,7 +1168,7 @@ func TestLegitimateLargeRemuxCuesSucceed(t *testing.T) {
 		}
 	}
 	idx := &Index{Container: ContainerMatroska, TimestampScale: 1_000_000, segmentEnd: src.size}
-	track := &Track{Number: textTrack, CodecID: "S_TEXT/UTF8", Cues: cues}
+	track := &Track{Number: textTrack, CodecID: "S_TEXT/UTF8", Cues: packCues(cues)}
 	r := newFileReader(t.Context(), src, DefaultConcurrency)
 	res, err := readMatroskaPackets(t.Context(), r, newBudget(WindowMaxBytes), idx, track, WholeFrom, WholeTo, ReadOptions{MaxBytes: WindowMaxBytes}, DefaultConcurrency)
 	if err != nil {
