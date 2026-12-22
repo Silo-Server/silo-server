@@ -213,9 +213,11 @@ func (p *Poller) pass(ctx context.Context, elapsed time.Duration) {
 	}
 	if retry != nil {
 		busy, err := p.checkAlone(ctx, retry)
-		retry.failing, retry.failedAt = err != nil, elapsed
 		if err != nil {
 			busy = []*watched{retry}
+		}
+		if !errors.Is(err, errNoConnection) { // That says nothing about the queue.
+			retry.failing, retry.failedAt = err != nil, elapsed
 		}
 		wake(busy)
 	}

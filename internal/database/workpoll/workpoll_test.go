@@ -255,3 +255,28 @@ func TestPollerDoesNotBlameAQueueForTheWait(t *testing.T) {
 		}
 	})
 }
+
+// A queue that was set aside is tried again after retryInterval. A try without a
+// connection says nothing about its condition, so the queue rejoins the others
+// on the first pass after the outage and not retryInterval later.
+func TestPollerTakesAQueueBackRightAfterAnOutage(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		db := &fakeDB{broken: map[string]func(context.Context) error{
+			"repaired": func(context.Context) error { return errors.New("column does not exist") },
+		}}
+		poller := &Poller{acquire: func(context.Context) (querier, func(), error) { return db, func() {}, nil }}
+		poller.Watch(Queue{Name: "repaired", HasWork: "repaired", Every: Tick})
+		expect := func(step string, elapsed time.Duration, aside bool) {
+			t.Helper()
+			poller.pass(t.Context(), elapsed)
+			if got := poller.queues[0].failing; got != aside {
+				t.Fatalf("%s: set aside = %v, want %v", step, got, aside)
+			}
+		}
+		expect("broken condition", Tick, true)
+		db.broken, db.gone = nil, true
+		expect("repaired, but no connection", Tick+retryInterval, true)
+		db.gone = false
+		expect("connection back", 2*Tick+retryInterval, false)
+	})
+}
