@@ -10,7 +10,7 @@ How Silo saves and resumes a movie or episode that is split into several files. 
 | Column | Meaning for a multipart item |
 | --- | --- |
 | `position_seconds`, `duration_seconds` | The whole item. Progress bars and older readers use these. |
-| `last_file_id` | A copy of the part that played: the requested file when it is one, else the playing file. |
+| `last_file_id` | A copy of the part that played: the requested file when it resumes at the same point, else the playing file. |
 | `last_file_position_seconds` | The position inside that part. |
 
 A null `last_file_position_seconds` means `position_seconds` counts inside one file. Every
@@ -29,7 +29,9 @@ to another part at the same local position. The whole-item position then places 
 `internal/playback/parttimeline` does the conversion for native playback and for the Jellyfin
 layer. Don't add part arithmetic elsewhere. Jellyfin apps see the resumed part listed first. A
 Jellyfin download that names no file still gets the catalog's first version (`DownloadFileID`),
-because the resume point can move between two ranges of the same download.
+because the resume point can move between two ranges of the same download. A list row carries no
+versions, so `openListedPart` resolves it from the item's files. A later part opens at least one
+second in, because those apps take 0 as no resume point.
 
 ## Order between sessions
 
@@ -45,6 +47,10 @@ Jellyfin reports carry no time or sequence. A report while playing applies as it
 stop or a paused report applies while the row still holds that play's position, or when no
 other session has saved since the play started. The play's ID and start are shared between
 servers, so any of them can decide.
+
+A paused client repeats an old position. On both APIs it gives way to a change a person made
+since: it doesn't undo marking the item watched, and it doesn't bring back a row that marking the
+item unwatched removed.
 
 ## Starts that can't resume
 

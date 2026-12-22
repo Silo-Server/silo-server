@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/userstore/storetest"
@@ -109,5 +110,14 @@ func TestSQLiteFilePosition(t *testing.T) {
 }
 
 func TestSQLitePlaybackReports(t *testing.T) {
-	storetest.RunPlaybackReports(t, newConformanceStore(t))
+	store, ok := newConformanceStore(t).(*SQLiteUserStore)
+	if !ok {
+		t.Fatal("SQLite fixture unavailable")
+	}
+	storetest.RunPlaybackReports(t, store, func(t *testing.T, item string, updatedAt time.Time) {
+		t.Helper()
+		if _, err := store.db.Exec(`UPDATE watch_progress SET resume_at_ns = NULL, resume_session_id = NULL, updated_at = ? WHERE media_item_id = ?`, updatedAt.Format(time.RFC3339), item); err != nil {
+			t.Fatal(err)
+		}
+	})
 }

@@ -106,51 +106,78 @@ func resumedPart(versions []catalog.FileVersion, data *catalog.SeasonUserData) i
 	})
 }
 
-// openResumedPart resolves the saved point to a part and lists that part first.
-// Rows that hold only a whole-item position, such as imports, resolve too. A
-// point at the end of a part opens the next one from its start.
+// savedPart is the file that resumes row, and the position inside it. Rows that
+// hold only a whole-item position, such as imports, resolve too. A point at the
+// end of a part resolves to the start of the next one. ok is false for an item
+// without parts and for a point that can't be placed.
+func savedPart(files []*models.MediaFile, row userstore.WatchProgress) (part *models.MediaFile, local float64, ok bool) {
+	var parts []*models.MediaFile
+	var anchor *models.MediaFile
+	for _, file := range files {
+		last := row.LastFileID != nil && file.ID == *row.LastFileID
+		if !parttimeline.IsVideoPart(file) {
+			if last {
+				return nil, 0, false // last played as a single file
+			}
+			continue
+		}
+		parts = append(parts, file)
+		if last {
+			anchor = file
+		}
+	}
+	if len(parts) == 0 {
+		return nil, 0, false
+	}
+	if anchor == nil {
+		anchor = slices.MinFunc(parts, func(a, b *models.MediaFile) int { return a.PresentationPartIndex - b.PresentationPartIndex })
+	}
+	point, err := parttimeline.SavedPoint(parts, anchor, row)
+	if err != nil {
+		return nil, 0, false
+	}
+	part, err = parttimeline.Copy(parts, anchor, &row, point, func(*models.MediaFile) bool { return true })
+	return part, point.Local, err == nil
+}
+
+// openResumedPart lists the part that resumes the saved point first.
 func openResumedPart(detail *upstreamItemDetail) {
 	versions, data := detail.Versions, detail.UserData
 	if data == nil || data.PositionSeconds <= 0 {
 		return
 	}
-	var files []*models.MediaFile
-	var anchor *models.MediaFile
+	files := make([]*models.MediaFile, 0, len(versions))
 	for _, version := range versions {
-		if !isVideoPartVersion(version) {
-			if data.LastFileID != nil && version.FileID == *data.LastFileID {
-				return // last played as a single file
-			}
-			continue
-		}
-		file := &models.MediaFile{ID: version.FileID, Duration: version.Duration, EditionKey: version.EditionKey, PresentationKind: version.PresentationKind,
-			PresentationGroupKey: version.PresentationGroupKey, PresentationPartIndex: version.PresentationPartIndex, PresentationPartTotal: version.PresentationPartTotal}
-		files = append(files, file)
-		if data.LastFileID != nil && file.ID == *data.LastFileID {
-			anchor = file
-		}
+		files = append(files, &models.MediaFile{ID: version.FileID, MediaFolderID: version.LibraryID, Duration: version.Duration,
+			EditionKey: version.EditionKey, PresentationKind: version.PresentationKind, PresentationGroupKey: version.PresentationGroupKey,
+			PresentationPartIndex: version.PresentationPartIndex, PresentationPartTotal: version.PresentationPartTotal})
 	}
-	if len(files) == 0 {
+	part, local, ok := savedPart(files, userstore.WatchProgress{PositionSeconds: data.PositionSeconds, DurationSeconds: data.DurationSeconds,
+		LastFileID: data.LastFileID, FilePositionSeconds: data.FilePositionSeconds})
+	if !ok {
 		return
 	}
-	if anchor == nil {
-		anchor = slices.MinFunc(files, func(a, b *models.MediaFile) int { return a.PresentationPartIndex - b.PresentationPartIndex })
-	}
-	row := userstore.WatchProgress{PositionSeconds: data.PositionSeconds, DurationSeconds: data.DurationSeconds, LastFileID: data.LastFileID, FilePositionSeconds: data.FilePositionSeconds}
-	point, err := parttimeline.SavedPoint(files, anchor, row)
-	if err != nil {
-		return
-	}
-	part, err := parttimeline.Copy(files, anchor, &row, point, func(*models.MediaFile) bool { return true })
-	if err != nil {
-		return
-	}
-	data.LastFileID, data.FilePositionSeconds = &part.ID, &point.Local
+	data.LastFileID, data.FilePositionSeconds = &part.ID, &local
 	i := resumedPart(versions, data)
 	detail.DownloadFileID = versions[0].FileID
 	opened := versions[i]
 	copy(versions[1:i+1], versions[:i])
 	versions[0] = opened
+}
+
+// openListedPart does the same for the row behind a list entry, which carries no
+// versions. It reads files only for a row with a position inside a part.
+func openListedPart(ctx context.Context, fetcher catalog.FileVersionFetcher, row *userstore.WatchProgress) {
+	if row.PositionSeconds <= 0 || row.FilePositionSeconds == nil {
+		return
+	}
+	files, err := compatItemFiles(ctx, fetcher, row.MediaItemID)
+	if err != nil {
+		return // the entry keeps the position it was saved with
+	}
+	if part, local, ok := savedPart(files, *row); ok {
+		row.LastFileID, row.FilePositionSeconds = &part.ID, &local
+	}
 }
 
 // playbackVersions is the versions PlaybackInfo offers a client that names none.
@@ -175,8 +202,9 @@ func playbackVersions(versions []catalog.FileVersion, data *catalog.SeasonUserDa
 
 // editedPosition places the position a client sets for an item without playing
 // it. local counts inside the part last played, or the first part. percent
-// counts on the whole item. A single-file item keeps the plain position.
-func editedPosition(files []*models.MediaFile, lastFileID *int, edit userstore.JellycompatProgressEdit, percent *float64) userstore.JellycompatProgressEdit {
+// counts on the whole item. A single-file item keeps the plain position. An
+// error means the parts can't be placed now, such as when one is missing.
+func editedPosition(files []*models.MediaFile, lastFileID *int, edit userstore.JellycompatProgressEdit, percent *float64) (userstore.JellycompatProgressEdit, error) {
 	var part *models.MediaFile
 	for _, file := range files {
 		if file == nil || file.MissingSince != nil || !parttimeline.IsVideoPart(file) {
@@ -192,25 +220,25 @@ func editedPosition(files []*models.MediaFile, lastFileID *int, edit userstore.J
 		}
 	}
 	if part == nil {
-		return edit
+		return edit, nil
 	}
 	local := edit.PositionSeconds
 	if percent != nil {
 		timeline, err := parttimeline.New(files, part)
 		if err != nil {
-			return edit
+			return edit, err
 		}
 		point := timeline.At(timeline.Total() * *percent / 100)
 		if part, err = parttimeline.Copy(files, part, nil, point, func(*models.MediaFile) bool { return true }); err != nil {
-			return edit
+			return edit, err
 		}
 		local = point.Local
 	}
 	saved, _, err := placePart(files, part.ID, local)
 	if err != nil {
-		return edit
+		return edit, err
 	}
 	edit.PositionSeconds, edit.DurationSeconds = saved.Position, saved.Duration
 	edit.FileID, edit.FilePositionSeconds = &part.ID, &saved.Local
-	return edit
+	return edit, nil
 }

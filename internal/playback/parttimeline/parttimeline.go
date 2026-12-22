@@ -275,6 +275,16 @@ func afterEnd(files []*models.MediaFile, file *models.MediaFile, local float64) 
 	return Point{Index: file.PresentationPartIndex, Local: local}
 }
 
+// SavedFile is the file a play of playing saves with local, the position inside
+// it. The requested copy keeps the viewer's choice of version when it is a copy
+// of the same part that resumes at the same point.
+func SavedFile(files []*models.MediaFile, requested, playing *models.MediaFile, local float64) *models.MediaFile {
+	if SamePart(requested, playing) && afterEnd(files, requested, local) == afterEnd(files, playing, local) {
+		return requested
+	}
+	return playing
+}
+
 // StartPoint resolves the position a client without the whole-item feature sent
 // with requested. Those clients send the saved position back as a position
 // inside one file, sometimes a few seconds earlier. ok is false when position
@@ -283,28 +293,22 @@ func StartPoint(files []*models.MediaFile, requested *models.MediaFile, row *use
 	if position <= 0 {
 		return Point{}, false, nil
 	}
-	past := requested.Duration > 0 && position > float64(requested.Duration)
-	timeline, err := New(files, requested)
-	if err != nil {
-		if past {
-			return Point{}, false, err
-		}
-		return Point{}, false, nil
-	}
 	if row != nil && row.PositionSeconds > 0 && countsWholeItem(files, requested, *row) {
 		if behind := row.PositionSeconds - position; behind >= -1 && behind <= resumeRewind {
-			saved, err := SavedPoint(files, requested, *row)
-			if err != nil {
-				return Point{}, false, err
+			if saved, err := SavedPoint(files, requested, *row); err == nil {
+				saved.Local = max(saved.Local-max(behind, 0), 0)
+				return saved, true, nil
 			}
-			saved.Local = max(saved.Local-max(behind, 0), 0)
-			return saved, true, nil
 		}
 	}
-	if past {
-		return timeline.At(position), true, nil
+	if requested.Duration <= 0 || position <= float64(requested.Duration) {
+		return Point{}, false, nil
 	}
-	return Point{}, false, nil
+	timeline, err := New(files, requested)
+	if err != nil {
+		return Point{}, false, err
+	}
+	return timeline.At(position), true, nil
 }
 
 // Copy picks the file that plays point: requested, else the file row last

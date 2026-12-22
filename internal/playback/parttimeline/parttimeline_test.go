@@ -117,6 +117,28 @@ func TestStartPointFromAnOlderClient(t *testing.T) {
 	}
 }
 
+// The saved file and its position are enough when another part is missing.
+func TestStartPointWithAMissingPart(t *testing.T) {
+	one, two := part(1, 1, 60, 7), part(2, 2, 120, 7)
+	one.MissingSince = new(time.Now())
+	row := &userstore.WatchProgress{PositionSeconds: 95, DurationSeconds: 180, LastFileID: new(2), FilePositionSeconds: new(35.0)}
+	if got, ok, err := StartPoint([]*models.MediaFile{one, two}, two, row, 95); err != nil || !ok || got != (Point{2, 35}) {
+		t.Fatalf("resolved %+v %t, %v, want 35 seconds into part two", got, ok, err)
+	}
+}
+
+// A fallback can play a longer copy from another library. Naming the requested
+// copy past its own end would resume the next part.
+func TestSavedFileResumesWhereItStopped(t *testing.T) {
+	requested, playing := part(1, 1, 600, 7), part(2, 1, 700, 8)
+	files := []*models.MediaFile{requested, playing, part(3, 2, 600, 7)}
+	for local, want := range map[float64]int{300: 1, 650: 2, 700: 1} {
+		if got := SavedFile(files, requested, playing, local); got.ID != want {
+			t.Errorf("at %v s saved file %d, want %d", local, got.ID, want)
+		}
+	}
+}
+
 func TestCopyReachesThePoint(t *testing.T) {
 	one, two, short, elsewhere := part(1, 1, 120, 7), part(2, 2, 120, 7), part(3, 2, 30, 7), part(4, 2, 120, 8)
 	director := part(6, 2, 120, 7)

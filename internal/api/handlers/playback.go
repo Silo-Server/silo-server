@@ -1135,7 +1135,7 @@ func (h *PlaybackHandler) persistProgress(ctx context.Context, session *playback
 	if err != nil {
 		return // a part whose place on the item's timeline is unknown
 	}
-	accepted := userstore.PlaybackSample{SessionID: session.ID, Sequence: sample.Sequence, AcceptedAt: acceptedAt, HoldUntil: holdUntil}
+	accepted := userstore.PlaybackSample{SessionID: session.ID, Sequence: sample.Sequence, AcceptedAt: acceptedAt, HoldUntil: holdUntil, Paused: sample.IsPaused}
 	written, completed, err := userstore.WritePlaybackProgress(ctx, store, accepted, session.ProfileID, targetID, frame.position, frame.duration, frame.thresholds, frame.hints)
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to persist progress", "component", "api", "session", session.ID, "error", err)

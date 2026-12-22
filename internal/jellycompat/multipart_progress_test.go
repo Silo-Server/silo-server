@@ -157,7 +157,7 @@ func TestJellyfinOpensTheResumedPart(t *testing.T) {
 		{name: "second part", row: userstore.WatchProgress{PositionSeconds: 155, DurationSeconds: 240, LastFileID: new(43), FilePositionSeconds: new(35.0)},
 			first: 43, position: 35, resuming: []int{43}, startingOver: []int{42, 43}},
 		{name: "the first part ended", row: userstore.WatchProgress{PositionSeconds: 120, DurationSeconds: 240, LastFileID: new(42), FilePositionSeconds: new(120.0)},
-			first: 43, position: 0, resuming: []int{43}, startingOver: []int{42, 43}},
+			first: 43, position: 1, resuming: []int{43}, startingOver: []int{42, 43}},
 		{name: "a Jellyfin play from before the upgrade", row: userstore.WatchProgress{PositionSeconds: 35, DurationSeconds: 120, LastFileID: new(43)},
 			first: 43, position: 35, resuming: []int{43}, startingOver: []int{42, 43}},
 		{name: "imported for the whole item", row: userstore.WatchProgress{PositionSeconds: 155, DurationSeconds: 240},
@@ -191,6 +191,75 @@ func TestJellyfinOpensTheResumedPart(t *testing.T) {
 	}
 }
 
+// A longer CD1 in another library doesn't hold back the end of this one.
+func TestJellyfinEndOfAPartCountsItsOwnLibrary(t *testing.T) {
+	_, versions := twoPartMovie()
+	longer := versions[0]
+	longer.FileID, longer.Duration, longer.LibraryID = 44, 130, 8
+	detail := &upstreamItemDetail{Versions: append(versions, longer),
+		UserData: &catalog.SeasonUserData{PositionSeconds: 120, DurationSeconds: 240, LastFileID: new(42), FilePositionSeconds: new(120.0)}}
+	openResumedPart(detail)
+	if got := detail.Versions[0].FileID; got != 43 {
+		t.Fatalf("listed file %d first, want the second part", got)
+	}
+}
+
+// A list row carries no versions. PlaybackInfo then opens the part the saved
+// point is in, so the row's position has to count inside that part too.
+func TestJellyfinListRowOpensTheNextPart(t *testing.T) {
+	store := newJellycompatUserStore(t)
+	provider := compatTestUserStoreProvider{store: store}
+	files, _ := twoPartMovie()
+	users := &directUserDataService{storeProvider: provider, files: files}
+	items := &directContentService{storeProvider: provider, files: files}
+	session := &Session{StreamAppUserID: 1, ProfileID: "profile-1"}
+	for _, tc := range []struct {
+		name            string
+		file            int
+		position, local float64
+		want            float64
+	}{
+		{name: "inside the second part", file: 43, position: 155, local: 35, want: 35},
+		{name: "the first part ended", file: 42, position: 120, local: 120, want: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := userstore.SavePlaybackReport(t.Context(), store, userstore.PlaybackReport{
+				ProfileID: "profile-1", MediaItemID: "movie-1", Position: tc.position, Duration: 240,
+				Hints: &userstore.VersionHints{FileID: tc.file, FilePositionSeconds: &tc.local}, Session: userstore.PlaybackSample{SessionID: "app"},
+			}); err != nil {
+				t.Fatal(err)
+			}
+			byItem, err := users.ListProgressByMediaItems(t.Context(), session, []string{"movie-1"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			resumable, err := users.ListResumableProgress(t.Context(), session, []string{"movie-1"})
+			if err != nil || len(resumable) != 1 {
+				t.Fatalf("resumable = %+v, %v", resumable, err)
+			}
+			listed, err := users.ListProgress(t.Context(), session, "in_progress", 10, 0)
+			if err != nil || len(listed) != 1 {
+				t.Fatalf("listed = %+v, %v", listed, err)
+			}
+			page := []upstreamListItem{{ContentID: "movie-1", Type: "movie"}}
+			items.enrichListItemsUserData(t.Context(), session, page)
+			episode := upstreamEpisode{ContentID: "movie-1"}
+			items.enrichEpisodeUserData(t.Context(), session, &episode)
+			for name, dto := range map[string]*itemUserDataDTO{
+				"by item":   userDataDTO("item", false, nil, false, byItem["movie-1"]),
+				"resumable": userDataDTO("item", false, nil, false, &resumable[0]),
+				"listed":    userDataDTO("item", false, nil, false, &listed[0]),
+				"page":      userDataDTO("item", false, page[0].UserData, false, nil),
+				"episode":   userDataDTO("item", false, episode.UserData, false, nil),
+			} {
+				if dto.PlaybackPositionTicks != secondsToTicks(tc.want) {
+					t.Errorf("%s: %d ticks, want %v s", name, dto.PlaybackPositionTicks, tc.want)
+				}
+			}
+		})
+	}
+}
+
 // The resume point can move between two ranges of one download, so a download
 // that names no file keeps the catalog's first version.
 func TestJellyfinDownloadIgnoresTheResumedPart(t *testing.T) {
@@ -216,7 +285,6 @@ func TestJellyfinDownloadIgnoresTheResumedPart(t *testing.T) {
 
 // Editing the position from a Jellyfin app places it the way playing would.
 func TestJellyfinPositionEditOnAMultipartItem(t *testing.T) {
-	files, _ := twoPartMovie()
 	ticks := func(seconds int64) *int64 { return new(seconds * 10_000_000) }
 	played := clientDate(time.Now().Add(-time.Hour))
 	for _, tc := range []struct {
@@ -225,7 +293,11 @@ func TestJellyfinPositionEditOnAMultipartItem(t *testing.T) {
 		want   float64
 		inFile float64
 		file   int
+		// missing takes the first part out of the catalog.
+		missing bool
 	}{
+		{name: "position while a part is missing", req: updateUserDataRequest{PlaybackPositionTicks: ticks(50)}, want: 155, inFile: 35, file: 43, missing: true},
+		{name: "percentage while a part is missing", req: updateUserDataRequest{PlayedPercentage: new(25.0)}, want: 155, inFile: 35, file: 43, missing: true},
 		{name: "position", req: updateUserDataRequest{PlaybackPositionTicks: ticks(50)}, want: 170, inFile: 50, file: 43},
 		{name: "percentage", req: updateUserDataRequest{PlayedPercentage: new(25.0)}, want: 60, inFile: 60, file: 42},
 		{name: "date only", req: updateUserDataRequest{LastPlayedDate: &played}, want: 155, inFile: 35, file: 43},
@@ -233,6 +305,10 @@ func TestJellyfinPositionEditOnAMultipartItem(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			store := newJellycompatUserStore(t)
 			provider := compatTestUserStoreProvider{store: store}
+			files, _ := twoPartMovie()
+			if tc.missing {
+				files[0].MissingSince = new(time.Now())
+			}
 			service := &directUserDataService{storeProvider: provider, watchState: watchstate.NewService(provider), files: files}
 			bookmarkPartTwo(t, store)
 			if err := service.UpdateUserData(t.Context(), &Session{StreamAppUserID: 1, ProfileID: "profile-1"}, "movie-1", 240, tc.req); err != nil {

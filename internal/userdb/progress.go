@@ -39,7 +39,9 @@ type playbackOrder struct {
 	// stop marks sample as an explicit stop's. It yields only to another
 	// playback session that saved after this one last played.
 	stop bool
-	// paused makes a stop's order also yield to a later write without a session.
+	// paused marks a paused client's sample. It makes a stop's order also yield
+	// to a later write without a session, and it can't bring back a row the
+	// viewer cleared after the sample.
 	paused bool
 }
 
@@ -47,7 +49,8 @@ type playbackOrder struct {
 // played later. A legacy report cannot establish order against an existing
 // position. Only compare fractions when the saved date actually contains them.
 const resumeWriteAllowedSQL = `(? OR CASE
- WHEN ? THEN NOT (COALESCE(watch_progress.resume_session_id <> ?, ?) AND watch_progress.resume_at_ns > ?)
+ WHEN ? THEN NOT (COALESCE(watch_progress.resume_session_id <> ?, ?)
+  AND COALESCE(watch_progress.resume_at_ns, CAST(strftime('%s', watch_progress.updated_at) AS INTEGER) * 1000000000) > ?)
  WHEN NOT ? THEN FALSE
  WHEN watch_progress.resume_at_ns IS NOT NULL THEN watch_progress.resume_at_ns < excluded.resume_at_ns
  WHEN instr(watch_progress.updated_at, '.') > 0 THEN julianday(watch_progress.updated_at) < julianday(?)
@@ -117,6 +120,10 @@ func setPlaybackProgress(db preferenceSettingsExecutor, profileID, mediaItemID s
 		}
 	}
 	stamp := at.UTC().Format(time.RFC3339)
+	var pausedSince *string
+	if order.paused && !sample.AcceptedAt.IsZero() {
+		pausedSince = new(sample.AcceptedAt.UTC().Format(time.RFC3339))
+	}
 	query := `
 		INSERT INTO watch_progress (profile_id, media_item_id, position_seconds, duration_seconds, completed, resume_at_ns, resume_session_id,
 			last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key, last_file_position_seconds, updated_at)
@@ -125,7 +132,8 @@ func setPlaybackProgress(db preferenceSettingsExecutor, profileID, mediaItemID s
 		LEFT JOIN hidden_history_items hhi
 		  ON hhi.profile_id = ?
 		 AND hhi.media_item_id = ?
-		WHERE true
+		WHERE COALESCE(hhi.hidden_before < ?, TRUE)
+		   OR EXISTS (SELECT 1 FROM watch_progress WHERE profile_id = ? AND media_item_id = ?)
 		ON CONFLICT(profile_id, media_item_id) DO UPDATE SET
 			position_seconds = excluded.position_seconds,
 			duration_seconds = excluded.duration_seconds,
@@ -146,7 +154,7 @@ func setPlaybackProgress(db preferenceSettingsExecutor, profileID, mediaItemID s
 	args := []any{
 		profileID, mediaItemID, position, duration, completed, resumeNS, sessionID,
 		fileID, resolution, hdr, codec, edition, filePosition, stamp, stamp, profileID, mediaItemID,
-		order.stop, hasHints, hasHints, hasHints, hasHints, hasHints,
+		pausedSince, profileID, mediaItemID, order.stop, hasHints, hasHints, hasHints, hasHints, hasHints,
 	}
 	result, err := db.Exec(query, append(args, resumeWriteAllowedArgs(order, at)...)...)
 	if err != nil {

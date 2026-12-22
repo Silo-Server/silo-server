@@ -120,6 +120,29 @@ func TestStopAppliesAfterAPersonsChange(t *testing.T) {
 	}
 }
 
+// A paused client repeats its position. That doesn't undo marking the item
+// unwatched, and playing on saves again.
+func TestRepeatedPauseKeepsAnItemUnwatched(t *testing.T) {
+	store := newPlaybackTestStore(t)
+	f := newPlaybackServiceFixture(t)
+	f.handler.fileResolver = testPlaybackFileResolver{file: &models.MediaFile{ID: 100, ContentID: "movie", Duration: 3600}}
+	f.handler.StoreProvider = testUserStoreProvider{store: store}
+	tv := &resumeOrderDevice{playbackServiceFixture: f, t: t}
+	tv.report(300, false)
+	tv.report(300, true)
+	if err := store.ClearWatchedState(t.Context(), "profile-1", []string{"movie"}, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	tv.report(300, true)
+	if got, err := store.GetProgress(t.Context(), "profile-1", "movie"); err != nil || got != nil {
+		t.Fatalf("resume point = %+v, %v, want none", got, err)
+	}
+	tv.report(305, false)
+	if got, err := store.GetProgress(t.Context(), "profile-1", "movie"); err != nil || got == nil || got.PositionSeconds != 305 {
+		t.Fatalf("resume point = %+v, %v, want 305", got, err)
+	}
+}
+
 // During an upgrade an older server can accept a stop that a newer one finishes.
 // Its receipt doesn't say when the session last played.
 func TestStopSealedByAnOlderServerKeepsTheNewerPoint(t *testing.T) {

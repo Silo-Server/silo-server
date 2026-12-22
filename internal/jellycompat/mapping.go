@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha1"
 	"encoding/hex"
+	"math"
 	"strconv"
 	"strings"
 	"sync"
@@ -687,10 +688,11 @@ func userDataDTO(itemID string, isFolder bool, data *catalog.SeasonUserData, isF
 
 // resumeTicks is where a client resumes. A part of a multipart item plays on its
 // own clock, so its position is the one inside the file. PlayedPercentage stays
-// the share of the whole item.
+// the share of the whole item. A later part opens one second in at the earliest,
+// because apps take 0 as no resume point and start the first part.
 func resumeTicks(pos float64, inFile *float64) int64 {
 	if pos > 0 && inFile != nil {
-		pos = *inFile
+		pos = math.Max(*inFile, 1)
 	}
 	return secondsToTicks(pos)
 }

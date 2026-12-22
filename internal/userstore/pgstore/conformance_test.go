@@ -8,6 +8,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -507,5 +508,10 @@ func TestPostgresFilePosition(t *testing.T) {
 
 func TestPostgresPlaybackReports(t *testing.T) {
 	pool := testPool(t)
-	storetest.RunPlaybackReports(t, newStore(pool, seedTestUser(t, pool, "playback-reports")))
+	storetest.RunPlaybackReports(t, newStore(pool, seedTestUser(t, pool, "playback-reports")), func(t *testing.T, item string, updatedAt time.Time) {
+		t.Helper()
+		if _, err := pool.Exec(t.Context(), `UPDATE user_watch_progress SET resume_at = NULL, resume_session_id = NULL, updated_at = $1 WHERE media_item_id = $2`, updatedAt, item); err != nil {
+			t.Fatal(err)
+		}
+	})
 }

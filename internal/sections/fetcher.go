@@ -60,8 +60,9 @@ type SectionItemMeta struct {
 	Badges          []string
 	PositionSeconds *float64
 	DurationSeconds *float64
-	// FilePositionSeconds is the position inside the part last played, for the
-	// Jellyfin layer (see userstore.WatchProgress).
+	// LastFileID and FilePositionSeconds are the part last played and the
+	// position inside it, for the Jellyfin layer (see userstore.WatchProgress).
+	LastFileID          *int
 	FilePositionSeconds *float64
 	ProgressUpdatedAt   *string
 	ItemSource          string    // "in_progress" or "next_up"
@@ -888,7 +889,7 @@ func (f *Fetcher) fetchContinueProgressItems(ctx context.Context, store userstor
 		duration := entry.DurationSeconds
 		meta.PositionSeconds = &position
 		meta.DurationSeconds = &duration
-		meta.FilePositionSeconds = entry.FilePositionSeconds
+		meta.LastFileID, meta.FilePositionSeconds = entry.LastFileID, entry.FilePositionSeconds
 		progressUpdatedAt := entry.UpdatedAt
 		meta.ProgressUpdatedAt = &progressUpdatedAt
 		meta.ItemSource = "in_progress"

@@ -634,6 +634,7 @@ func withDefaults(deps Dependencies) Dependencies {
 		)
 		svc.catalogUserState = deps.Config != nil && deps.Config.UserDB.Backend != sqliteUserStoreBackend
 		svc.libraryArtwork = deps.LibraryArtwork
+		svc.files = itemFilesOf(deps.FileResolver)
 		deps.ContentService = svc
 	}
 

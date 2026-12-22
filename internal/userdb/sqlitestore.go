@@ -159,7 +159,7 @@ func (s *SQLiteUserStore) WriteSequencedPlaybackProgress(ctx context.Context, sa
 		return false, false, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	written, err := setPlaybackProgress(tx, profileID, mediaItemID, position, duration, thresholds, playbackOrder{sample: &sample}, &hints, time.Time{})
+	written, err := setPlaybackProgress(tx, profileID, mediaItemID, position, duration, thresholds, playbackOrder{sample: &sample, paused: sample.Paused}, &hints, time.Time{})
 	if err != nil || (!written && !completed) {
 		return false, false, err
 	}

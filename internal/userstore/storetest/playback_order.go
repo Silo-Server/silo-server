@@ -171,7 +171,7 @@ func RunFilePosition(t *testing.T, store userstore.UserStore) {
 
 // RunPlaybackReports covers clients whose reports carry no order. Their latest
 // report applies, and their session takes part in the order of stops.
-func RunPlaybackReports(t *testing.T, store userstore.UserStore) {
+func RunPlaybackReports(t *testing.T, store userstore.UserStore, undate func(t *testing.T, item string, updatedAt time.Time)) {
 	t.Helper()
 	ctx := t.Context()
 	if err := store.CreateProfile(ctx, userstore.Profile{ID: "p1", Name: unmarkViewer}); err != nil {
@@ -225,23 +225,44 @@ func RunPlaybackReports(t *testing.T, store userstore.UserStore) {
 	// A paused app repeats its position after the viewer marked the item watched.
 	paused := uuid.NewString()
 	started := time.Now().UTC().Add(-time.Minute)
-	pause := func() {
+	pause := func(item string) {
 		t.Helper()
-		if _, err := userstore.SavePlaybackReport(ctx, store, userstore.PlaybackReport{ProfileID: "p1", MediaItemID: paused, Position: 300, Duration: 1000, Paused: true,
+		if _, err := userstore.SavePlaybackReport(ctx, store, userstore.PlaybackReport{ProfileID: "p1", MediaItemID: item, Position: 300, Duration: 1000, Paused: true,
 			Session: userstore.PlaybackSample{SessionID: "app", AcceptedAt: started}}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	report(t, paused, "app", 290, false, started)
-	pause()
+	pause(paused)
 	want(t, "pausing", paused, 300, false)
 	if err := store.MarkWatched(ctx, "p1", paused, 1000); err != nil {
 		t.Fatal(err)
 	}
-	pause()
+	pause(paused)
 	want(t, "repeating the pause after a mark", paused, 0, true)
 	report(t, paused, "app", 310, false, started)
 	want(t, "playing again", paused, 310, true)
+	if err := store.ClearWatchedState(ctx, "p1", []string{paused}, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	pause(paused)
+	if got, err := store.GetProgress(ctx, "p1", paused); err != nil || got != nil {
+		t.Fatalf("repeating the pause after an unmark: saved %+v, %v, want nothing", got, err)
+	}
+	report(t, paused, "app", 320, false, started)
+	pause(paused)
+	want(t, "pausing again after an unmark", paused, 300, false)
+	// An older server or an import leaves a row without a play time. Its write
+	// time says whether it came after the play started.
+	undated := uuid.NewString()
+	report(t, undated, "app", 290, false, started)
+	undate(t, undated, started.Add(-time.Hour))
+	pause(undated)
+	want(t, "pausing over an older row", undated, 300, false)
+	report(t, undated, "app", 290, false, started)
+	undate(t, undated, started.Add(30*time.Second))
+	pause(undated)
+	want(t, "repeating the pause over a newer row", undated, 290, false)
 	report(t, item, "older app", 250, true, time.Time{})
 	want(t, "stop of a play without a start time", item, 250, true)
 }

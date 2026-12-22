@@ -244,6 +244,8 @@ type directContentService struct {
 	storeProvider    userstore.UserStoreProvider
 	accessFilter     AccessFilterResolver
 	libraryArtwork   LibraryArtworkResolver
+	// files places a list entry's position on a multipart item.
+	files catalog.FileVersionFetcher
 }
 
 func newDirectContentService(
@@ -1223,6 +1225,7 @@ func (s *directContentService) ListEpisodes(ctx context.Context, session *Sessio
 		ue := modelEpisodeToUpstream(ep, seriesID)
 		if progress, ok := progressMap[ep.ContentID]; ok {
 			progressCopy := progress
+			openListedPart(ctx, s.files, &progressCopy)
 			ue.UserData = seasonUserDataFromProgress(&progressCopy)
 		}
 		result = append(result, ue)
@@ -1315,6 +1318,7 @@ func (s *directContentService) enrichListItemsUserData(ctx context.Context, sess
 		progress, ok := progressMap[items[i].ContentID]
 		if ok {
 			progressCopy := progress
+			openListedPart(ctx, s.files, &progressCopy)
 			items[i].UserData = seasonUserDataFromProgress(&progressCopy)
 		}
 	}
@@ -1482,6 +1486,7 @@ func (s *directContentService) enrichEpisodeUserData(ctx context.Context, sessio
 	if progressMap, err := s.progressForContentIDs(ctx, session, []string{ep.ContentID}); err == nil {
 		if progress, ok := progressMap[ep.ContentID]; ok {
 			progressCopy := progress
+			openListedPart(ctx, s.files, &progressCopy)
 			ep.UserData = seasonUserDataFromProgress(&progressCopy)
 		}
 	}

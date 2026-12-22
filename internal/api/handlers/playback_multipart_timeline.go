@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -170,6 +171,10 @@ func (h *PlaybackHandler) releaseMultipartHold(ctx context.Context, sessionID st
 	if !ok {
 		return
 	}
+	// The position is saved already. A client that hung up must not leave the
+	// hold behind it.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
 	if err := store.ReleaseMultipartHold(ctx, sessionID); err != nil {
 		slog.WarnContext(ctx, "failed to release a multipart resume hold", "component", "api", "session", sessionID, "error", err)
 	}
@@ -228,12 +233,7 @@ func (h *PlaybackHandler) sessionProgressFrame(ctx context.Context, session *pla
 		return progressFrame{}, err
 	}
 	thresholds := saved.Thresholds(h.playbackThresholdsForFile(ctx, session, playing, float64(playing.Duration)))
-	// The saved file belongs to the part that played. The requested copy keeps
-	// the viewer's choice of version when it is a copy of that part.
-	hints := userstore.HintsForFile(playing)
-	if parttimeline.SamePart(requested, playing) {
-		hints = userstore.HintsForFile(requested)
-	}
+	hints := userstore.HintsForFile(parttimeline.SavedFile(files, requested, playing, saved.Local))
 	hints.FilePositionSeconds = &saved.Local
 	return progressFrame{position: saved.Position, duration: saved.Duration, thresholds: thresholds, hints: hints}, nil
 }
