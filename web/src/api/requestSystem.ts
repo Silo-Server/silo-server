@@ -61,12 +61,19 @@ export function listRequestSystemRecords(
   }));
 }
 
+/**
+ * How long a submitted action may take. The server gives the plugin less, so
+ * past this the answer is lost, and sending the same action again finds out.
+ */
+const ACTION_TIMEOUT_MS = 60_000;
+
 export function performRequestAction(
   body: RequestSystemActionBody,
   signal?: AbortSignal,
 ): Promise<RequestSystemActionResult> {
   return v2("POST /api/v2/request-system/actions", {
     body: { ...body, vocabulary: REQUEST_FORM_VOCABULARY },
+    timeoutMs: body.preview ? API_READ_TIMEOUT_MS : ACTION_TIMEOUT_MS,
     signal,
   });
 }

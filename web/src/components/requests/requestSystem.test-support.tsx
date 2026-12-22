@@ -102,7 +102,14 @@ export function requestServer(routes: Record<string, (body: unknown, url: URL) =
       const route = `${method} ${url.pathname.replace("/api/v2", "")}`;
       calls.push({ route, body, url });
       const answer = routes[route];
-      return answer ? answer(body, url) : problem("not_found", 404);
+      if (!answer) return problem("not_found", 404);
+      const signal = request?.signal ?? init?.signal;
+      return Promise.race([
+        answer(body, url),
+        new Promise<never>((_, reject) => {
+          signal?.addEventListener("abort", () => reject(signal.reason as Error));
+        }),
+      ]);
     }),
   );
   return {
@@ -121,7 +128,13 @@ export function titlesRoute(known: Record<number, Partial<RequestSystemTitle>>) 
   return (body: unknown) =>
     json({
       items: (body as { titles: { media_type: string; tmdb_id: number }[] }).titles.map(
-        (title) => ({ ...title, requestable: true, records: [], ...known[title.tmdb_id] }),
+        (title) => ({
+          ...title,
+          requestable: true,
+          built_in_open: false,
+          records: [],
+          ...known[title.tmdb_id],
+        }),
       ),
     });
 }

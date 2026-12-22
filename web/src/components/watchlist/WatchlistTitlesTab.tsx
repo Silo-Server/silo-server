@@ -136,6 +136,7 @@ export default function WatchlistTitlesTab({
                 )
               }
               isRequesting={isSubmitting(title) || controls.isPending(target)}
+              requestDisabled={controls.isBusy}
               onRemove={() => watchlist.toggle({ ...title, in_watchlist: true })}
               isRemoving={watchlist.isPending(title)}
             />

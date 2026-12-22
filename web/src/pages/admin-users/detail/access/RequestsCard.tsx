@@ -218,7 +218,10 @@ export function RequestsCard({
     toDraft: (account) => ({
       requests: rowDraft(account.requests_allowed),
       limit: accountLimit.data ? requestLimitDraft(accountLimit.data) : undefined,
-      permissions: permissionRecordDrafts,
+      permissions:
+        permissions.rows && permissions.own
+          ? permissionDrafts(permissions.rows, permissions.own.settings, "account")
+          : undefined,
     }),
     toBody: (d, base) => {
       const next = rowOverride(d.requests);

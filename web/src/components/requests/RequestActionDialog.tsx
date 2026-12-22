@@ -37,6 +37,13 @@ export interface RequestActionDialogProps {
   onSettled: (outcome: RequestActionOutcome) => void;
 }
 
+/** Whether two readings of a form ask the same, whatever they suggest as answers. */
+function sameQuestions(before: RequestSystemForm, after: RequestSystemForm): boolean {
+  const questions = (form: RequestSystemForm) =>
+    JSON.stringify(form.fields.map(({ default: _suggested, ...question }) => question));
+  return questions(before) === questions(after);
+}
+
 interface Notice {
   tone: "error" | "info";
   text: string;
@@ -69,7 +76,13 @@ export function RequestActionDialog({
   const reading = useRef<AbortController | null>(null);
   // The text a field had when the form was last read, to skip a read that changes nothing.
   const readWith = useRef<RequestFormValues>(values);
+  // Submit was pressed while the form was read, such as by leaving a text field for it.
+  const sendWhenRead = useRef(false);
   useEffect(() => () => reading.current?.abort(), []);
+  const latestValues = useRef(values);
+  useEffect(() => {
+    latestValues.current = values;
+  }, [values]);
   const isOpen = useRef(open);
   useEffect(() => {
     isOpen.current = open;
@@ -110,17 +123,20 @@ export function RequestActionDialog({
     if (controller.signal.aborted) return;
     reading.current = null;
     setBusy(null);
+    const send = sendWhenRead.current;
+    sendWhenRead.current = false;
     switch (outcome.type) {
-      case "form":
-        setForm(outcome.form);
+      case "form": {
         // What the person changed while the form was read counts too.
-        setValues((now) => {
-          const kept = initialValues(outcome.form, now);
-          readWith.current = kept;
-          return kept;
-        });
+        const kept = initialValues(outcome.form, latestValues.current);
+        readWith.current = kept;
+        setForm(outcome.form);
+        setValues(kept);
         setErrors({});
+        // A form that asks something else now has to be seen first.
+        if (send && sameQuestions(form, outcome.form)) void sendValues(outcome.form, kept);
         return;
+      }
       case "invalid":
         showErrors(outcome.errors);
         return;
@@ -135,6 +151,7 @@ export function RequestActionDialog({
 
   function change(field: RequestInputField, value: RequestFieldValue) {
     const next = { ...values, [field.id]: value };
+    sendWhenRead.current = false;
     setValues(next);
     setNotice(null);
     setErrors(({ [field.id]: _fixed, ...others }) => others);
@@ -146,9 +163,14 @@ export function RequestActionDialog({
     if (field.reloads && values[field.id] !== readWith.current[field.id]) void readAgain(values);
   }
 
-  async function send(event: FormEvent) {
+  function send(event: FormEvent) {
     event.preventDefault();
-    if (busy || cannotFinish) return;
+    if (cannotFinish || busy === "submit") return;
+    if (busy === "form") sendWhenRead.current = true;
+    else void sendValues(form, values);
+  }
+
+  async function sendValues(form: RequestSystemForm, values: RequestFormValues) {
     const missing = missingFields(form, values);
     if (missing.length > 0) {
       showErrors(
@@ -205,12 +227,7 @@ export function RequestActionDialog({
               (target.type === "create" ? target.title : target.record.title)}
           </DialogDescription>
         </DialogHeader>
-        <form
-          ref={formRef}
-          noValidate
-          onSubmit={(event) => void send(event)}
-          className="grid gap-5"
-        >
+        <form ref={formRef} noValidate onSubmit={send} className="grid gap-5">
           {notice ? (
             <p
               role={notice.tone === "error" ? "alert" : "status"}
@@ -248,7 +265,7 @@ export function RequestActionDialog({
             <Button
               type="submit"
               variant={action?.style === "danger" ? "destructive" : "default"}
-              disabled={busy !== null || cannotFinish}
+              disabled={busy === "submit" || cannotFinish}
               className="h-auto min-h-9 whitespace-normal max-sm:w-full"
             >
               {busy === "submit" ? (

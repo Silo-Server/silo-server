@@ -150,6 +150,25 @@ describe("Requests settings and the request system", () => {
     ]);
   });
 
+  it("lets go of permission edits when another system takes over", async () => {
+    let running: object = { ...builtInSystem, active: plugin, ready: true };
+    serve(running, {
+      "GET /admin/request-system": () => json(running, 200, tagged("system-1")),
+      "PUT /admin/request-system": () => {
+        running = builtInSystem;
+        return json(running, 200, tagged("system-2"));
+      },
+    });
+    const user = open();
+    await choose("Access", "Allowed");
+    expect(await screen.findByRole("button", { name: /^Save/ })).toBeInTheDocument();
+    await choose("Run requests with", "Silo (built in)");
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Switch" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^Save/ })).toBeNull());
+    expect(screen.queryByText("Extra permission")).toBeNull();
+  });
+
   it("offers the plugin's suggestions until they are accepted", async () => {
     let accepted = false;
     const catalog = () =>

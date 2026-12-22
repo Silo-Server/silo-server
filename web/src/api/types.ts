@@ -2629,6 +2629,8 @@ export interface AutoscanScansResponse {
 }
 
 export interface RequestListParams {
+  /** Leaves out the requests a plugin runs. */
+  system?: "built_in";
   status?: MediaRequestStatus | "all";
   outcome?: MediaRequestOutcome | "all";
   limit?: number;

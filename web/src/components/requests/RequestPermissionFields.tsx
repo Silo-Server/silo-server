@@ -117,6 +117,13 @@ function PermissionRowFields({
   const limitHint = draft.limit === "inherit" ? hint?.limit : undefined;
   const errors = draft.limit === "custom" ? allErrors[row.key] : undefined;
   const change = (part: Partial<PermissionDraft>) => onChange(row.key, { ...draft, ...part });
+  // "Off" hides the limit, so one that is half filled in must not hold up a save.
+  const changeLevel = (level: PermissionLevel) =>
+    change(
+      level === "off" && errors
+        ? { level, limit: LIMITS[scope][0]!, maxRequests: "", windowDays: "" }
+        : { level },
+    );
 
   return (
     <div
@@ -142,7 +149,7 @@ function PermissionRowFields({
               value: level,
               label: level === "inherit" ? (inheritLabel ?? "") : formatPermissionLevel(level),
             }))}
-            onChange={(level) => change({ level: level as PermissionLevel })}
+            onChange={(level) => changeLevel(level as PermissionLevel)}
             hint={levelHint}
             disabled={disabled}
           />

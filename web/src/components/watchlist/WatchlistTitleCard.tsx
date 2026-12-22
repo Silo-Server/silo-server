@@ -37,6 +37,7 @@ export default function WatchlistTitleCard({
   overlayPrefs,
   onRequest,
   isRequesting = false,
+  requestDisabled = false,
   onRemove,
   isRemoving = false,
 }: {
@@ -47,6 +48,8 @@ export default function WatchlistTitleCard({
   /** Requests the title from the hover action; shown only on a requestable card. */
   onRequest?: () => void;
   isRequesting?: boolean;
+  /** Another title's request is on its way first. */
+  requestDisabled?: boolean;
   /** Removes the title from the watchlist from the hover corner action. */
   onRemove?: () => void;
   isRemoving?: boolean;
@@ -104,7 +107,12 @@ export default function WatchlistTitleCard({
           </MediaCardArtwork>
         </ViewTransitionLink>
         {status.requestable && onRequest ? (
-          <RequestAction title={label} pending={isRequesting} onRequest={onRequest} />
+          <RequestAction
+            title={label}
+            pending={isRequesting}
+            disabled={requestDisabled}
+            onRequest={onRequest}
+          />
         ) : null}
         {onRemove ? (
           // eslint-disable-next-line silo/no-physical-direction -- on the poster artwork, which doesn't mirror; matches CardOverlays and CardWatchStatus

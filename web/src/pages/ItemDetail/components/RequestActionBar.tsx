@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   Ban,
   Bell,
@@ -20,6 +21,7 @@ import { RequestDownloadProgress } from "@/components/RequestDownloadProgress";
 import { RequestSeasonsDialog } from "@/components/RequestSeasonsDialog";
 import { TitleRequests } from "@/components/requests/TitleRequests";
 import {
+  invalidateRequestSurfaces,
   useCancelMediaRequest,
   useCreateMediaRequest,
   useMediaRequest,
@@ -116,6 +118,7 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
   const following = item.request.following === true;
   const openRecord = plugin?.record && isOpenRecord(plugin.record) ? plugin.record : undefined;
   const requestable = plugin ? plugin.requestable : item.request.requestable;
+  useReadAgainWhenOver(openRecord !== undefined);
   const target = {
     type: "create",
     mediaType: item.media_type,
@@ -162,6 +165,12 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
       : { label: t("web.detail.request.inLibrary"), icon: Library, disabled: true };
   } else if (plugin && systemStatus.data?.ready === false) {
     primaryAction = { label: t("web.requests.system.notReady"), icon: Ban, disabled: true };
+  } else if (plugin?.record) {
+    primaryAction = {
+      label: plugin.record.label,
+      icon: PHASE_ICONS[knownPhase(plugin.record.phase) ?? "ended"],
+      disabled: true,
+    };
   } else if (state) {
     primaryAction = {
       // The viewer's side of a pending request: they asked, nobody has answered.
@@ -295,6 +304,19 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
       ) : null}
     </>
   );
+}
+
+/**
+ * Reads the page's details again once the title's last open request is over:
+ * they say whether the library has it now, and only the plugin's side polls.
+ */
+function useReadAgainWhenOver(open: boolean) {
+  const queryClient = useQueryClient();
+  const wasOpen = useRef(open);
+  useEffect(() => {
+    if (wasOpen.current && !open) invalidateRequestSurfaces(queryClient);
+    wasOpen.current = open;
+  }, [open, queryClient]);
 }
 
 /**

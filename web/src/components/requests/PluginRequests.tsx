@@ -3,12 +3,12 @@ import { RefreshCw } from "lucide-react";
 import type { MediaRequest } from "@/api/types";
 import { RequestRecordList } from "@/components/requests/RequestRecordList";
 import { Button } from "@/components/ui/button";
-import { useBuiltInOpenRequests } from "@/hooks/queries/useRequestSystem";
+import { useMyMediaRequests } from "@/hooks/queries/useRequests";
 import { useT } from "@/i18n";
 
 /**
  * The household's requests while a plugin runs them, with the ones the
- * built-in system still has open under them.
+ * built-in system has from before under them.
  */
 export function PluginRequests({
   intro,
@@ -23,7 +23,8 @@ export function PluginRequests({
   renderBuiltIn: (requests: MediaRequest[]) => ReactNode;
 }) {
   const t = useT();
-  const earlier = useBuiltInOpenRequests(true);
+  const earlier = useMyMediaRequests({ system: "built_in", limit: 100 });
+  const earlierRequests = earlier.data ?? [];
   return (
     <div className="space-y-8">
       <div className="space-y-6">
@@ -32,19 +33,19 @@ export function PluginRequests({
           view="mine"
           linkTitles={linkTitles}
           loadFailed={t("web.requests.hub.loadFailed")}
-          empty={earlier.requests.length > 0 ? null : empty}
+          empty={earlierRequests.length > 0 ? null : empty}
         />
       </div>
       {earlier.isError ? (
         <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
           <p className="text-muted-foreground">{t("web.requests.system.earlierFailed")}</p>
-          <Button variant="outline" size="sm" onClick={earlier.refetch}>
+          <Button variant="outline" size="sm" onClick={() => void earlier.refetch()}>
             <RefreshCw className="size-4" aria-hidden="true" />
             {t("common.retry")}
           </Button>
         </div>
       ) : null}
-      {earlier.requests.length > 0 ? (
+      {earlierRequests.length > 0 ? (
         <section aria-labelledby="requests-earlier" className="space-y-4">
           <div>
             <h2 id="requests-earlier" className="text-foreground text-lg font-semibold">
@@ -52,7 +53,7 @@ export function PluginRequests({
             </h2>
             <p className="text-muted-foreground text-sm">{t("web.requests.system.earlierIntro")}</p>
           </div>
-          {renderBuiltIn(earlier.requests)}
+          {renderBuiltIn(earlierRequests)}
         </section>
       ) : null}
     </div>

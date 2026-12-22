@@ -55,26 +55,20 @@ it("reads a page of cards a hundred titles per call, leaving out what the server
   expect(screen.getByTestId("0")).toHaveTextContent("unknown");
 });
 
-it("shows the viewer's own open request first, and tells the built-in system's apart", async () => {
+it("shows the viewer's own open request first, and what the built-in system still has", async () => {
   const other = record({ id: undefined, mine: false, label: "Someone's" });
   requestServer({
     ...active,
     "POST /request-system/titles": titlesRoute({
       1: { records: [other, record({ label: "Mine" })] },
       2: { records: [record({ phase: "removed", label: "Gone" })] },
-      3: { records: [] },
+      3: { requestable: false, built_in_open: true },
       4: { records: [record({ phase: "ended", label: "Declined" })] },
     }),
   });
-  cards([
-    movie(1, { request: { status: "pending" } }),
-    movie(2),
-    movie(3, { request: { status: "queued" } }),
-    movie(4, { availability: "available" }),
-  ]);
+  cards([movie(1), movie(2), movie(3), movie(4, { availability: "available" })]);
   await waitFor(() => expect(screen.getByTestId("1")).toHaveTextContent("Mine true false"));
   expect(screen.getByTestId("2")).toHaveTextContent("Gone true false");
-  // The plugin has no open request, so the reported one is the built-in system's.
   expect(screen.getByTestId("3")).toHaveTextContent("none false true");
   // The title is there now; that it was declined once says nothing any more.
   expect(screen.getByTestId("4")).toHaveTextContent("none true false");

@@ -88,7 +88,7 @@ export function useProfileRequestPermissions(profileID: string | undefined): {
   const errors = draft ? permissionErrors(draft) : {};
 
   async function save(): Promise<boolean> {
-    if (!base || !draft || staged.changes === 0) return true;
+    if (!system || !base || !draft || staged.changes === 0) return true;
     if (conflict || Object.keys(errors).length > 0) return false;
     setError("");
     try {

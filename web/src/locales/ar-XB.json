@@ -152970,7 +152970,7 @@
   "web.requests.system.earlierIntro": [
     {
       "type": 0,
-      "value": "\u200F\u202EMade before this server changed how it runs requests. They are still on their way.\u202C"
+      "value": "\u200F\u202EMade before this server changed how it runs requests. The ones still open finish as before.\u202C"
     }
   ],
   "web.requests.system.enterError": [

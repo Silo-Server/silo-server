@@ -66,6 +66,7 @@ export function requestDownloadRefetchInterval(
 
 function listParamsKey(params: RequestListParams) {
   return {
+    system: params.system ?? "all",
     status: params.status ?? "all",
     outcome: params.outcome ?? "all",
     limit: params.limit ?? 50,

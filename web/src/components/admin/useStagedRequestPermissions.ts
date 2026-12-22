@@ -82,6 +82,14 @@ export function useStagedRequestPermissions(
     [catalog.data, settings.data, kind],
   );
   const staged = useStagedDraft(source, recordDrafts, countChanges);
+  // Edits of one system's permissions mean nothing once another runs requests.
+  const systemKey = system ? `${system.plugin_id}/${system.capability_id}` : "";
+  const [editedSystem, setEditedSystem] = useState(systemKey);
+  if (editedSystem !== systemKey) {
+    setEditedSystem(systemKey);
+    staged.clear();
+    setConflict(false);
+  }
   const errors = staged.draft ? permissionErrors(staged.draft) : {};
 
   return {

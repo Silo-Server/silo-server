@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -18,6 +18,7 @@ import { useRequestAction } from "./useRequestAction";
 
 const movie = { type: "create", mediaType: "movie", tmdbID: 550, title: "A Movie" } as const;
 
+const info = field({ id: "about", type: "info", label: "This also deletes 40 files." });
 const pick = field({
   id: "pick",
   type: "select",
@@ -79,6 +80,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -95,7 +97,7 @@ describe("requesting a title", () => {
   });
 
   it("sends a form with nothing to fill in straight away", async () => {
-    const server = plugin([formResult([field({ id: "about", type: "info" })])], [done]);
+    const server = plugin([formResult([])], [done]);
     await open().click(screen.getByText("Go"));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("It is on its way"));
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -103,6 +105,16 @@ describe("requesting a title", () => {
     expect(preview).toMatchObject({ action_id: "create", tmdb_id: 550, preview: true });
     expect(submit!.preview).toBeUndefined();
     expect(submit!.submission_id).toBeTruthy();
+  });
+
+  it("shows a form that only has something to say before it sends", async () => {
+    const server = plugin([formResult([info])], [done]);
+    const user = open();
+    await user.click(screen.getByText("Go"));
+    expect(await screen.findByText("This also deletes 40 files.")).toBeInTheDocument();
+    expect(server.actions()).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: "Send it" }));
+    await waitFor(() => expect(server.actions()).toHaveLength(2));
   });
 
   it("skips an unknown optional field and never sends a value for it", async () => {
@@ -182,6 +194,55 @@ describe("requesting a title", () => {
     });
     expect(screen.getByLabelText("Field note")).toHaveValue("kept");
     expect(screen.getByRole("switch", { name: "Field more" })).toBeChecked();
+  });
+
+  it.each([
+    ["sends when submit is pressed while the form is read", [], 1],
+    ["shows what a newly read form asks before sending it", [field({ id: "extra" })], 0],
+  ])("%s", async (_name, added, sent) => {
+    const text = field({ id: "note", reloads: true });
+    const server = plugin([formResult([text]), formResult([text, ...added])], [done]);
+    const user = open();
+    await user.click(screen.getByText("Go"));
+    await user.type(await screen.findByLabelText("Field note"), "x");
+    // Leaving the field reads the form again, in the middle of this click.
+    await user.click(screen.getByRole("button", { name: "Send it" }));
+    if (sent) await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    else expect(await screen.findByLabelText("Field extra")).toBeInTheDocument();
+    const submitted = server.actions().filter((body) => !body.preview);
+    expect(submitted.map((body) => body.values)).toEqual(sent ? [{ note: "x" }] : []);
+  });
+
+  it("leaves the next form open when an earlier one gets its answer", async () => {
+    let land = (_answer: Response) => {};
+    plugin([formResult([note])], [() => new Promise<Response>((resolve) => (land = resolve))]);
+    const user = open();
+    await user.click(screen.getByText("Go"));
+    await user.click(await screen.findByRole("button", { name: "Send it" }));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await user.click(screen.getByText("Go"));
+    await user.type(await screen.findByLabelText("Field note"), "typed since");
+    land(done());
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("It is on its way"));
+    expect(screen.getByLabelText("Field note")).toHaveValue("typed since");
+  });
+
+  it("gives up on a form that never comes, so the next click works", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let previews = 0;
+    requestServer({
+      "GET /request-system/status": () => json(systemStatus()),
+      "POST /request-system/actions": () =>
+        previews++ ? json(formResult([note])) : new Promise<Response>(() => {}),
+    });
+    open();
+    fireEvent.click(screen.getByText("Go"));
+    await waitFor(() => expect(previews).toBe(1));
+    await act(() => vi.advanceTimersByTimeAsync(31_000));
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    fireEvent.click(screen.getByText("Go"));
+    expect(await screen.findByLabelText("Field note")).toBeInTheDocument();
   });
 
   it("returns focus to the button when the form is cancelled", async () => {
@@ -280,6 +341,18 @@ describe("acting on a request", () => {
     await user.click(screen.getByText("Go"));
     await waitFor(() => expect(toast.info).toHaveBeenCalled());
     expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it("shows what an action that asks for input has to say, even with nothing to fill in", async () => {
+    const server = plugin([formResult([])], [done]);
+    const user = open({
+      type: "record",
+      record: record(),
+      action: { id: "decline", kind: "decline", label: "Decline", needs_input: true },
+    });
+    await user.click(screen.getByText("Go"));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    expect(server.actions()).toHaveLength(1);
   });
 
   it("blocks a required choice left open", async () => {

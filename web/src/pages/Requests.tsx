@@ -229,7 +229,7 @@ function RequestsTabs({ mayRequest }: { mayRequest: boolean }) {
 
         <TabsContent value="queue">
           <div className={cn(PAGE_GUTTER, "max-w-5xl")}>
-            {showQueue ? <RequestSystemQueue /> : <RequestRowsSkeleton />}
+            {showQueue ? <RequestSystemQueue linkTitles={mayRequest} /> : <RequestRowsSkeleton />}
           </div>
         </TabsContent>
       </Tabs>

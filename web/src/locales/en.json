@@ -145710,7 +145710,7 @@
   "web.requests.system.earlierIntro": [
     {
       "type": 0,
-      "value": "Made before this server changed how it runs requests. They are still on their way."
+      "value": "Made before this server changed how it runs requests. The ones still open finish as before."
     }
   ],
   "web.requests.system.enterError": [

@@ -10,7 +10,7 @@ type QueueView = "queue" | "all";
  * or everything. Show it only to someone whose status lists media types in
  * `approves`; the server refuses both views to anyone else.
  */
-export function RequestSystemQueue() {
+export function RequestSystemQueue({ linkTitles = true }: { linkTitles?: boolean }) {
   const t = useT();
   const introID = useId();
   const [view, setView] = useState<QueueView>("queue");
@@ -29,6 +29,7 @@ export function RequestSystemQueue() {
         <TabsContent key={one} value={one} aria-describedby={introID}>
           <RequestRecordList
             view={one}
+            linkTitles={linkTitles}
             loadFailed={t("web.requests.system.queueFailed")}
             empty={
               <p className="text-muted-foreground py-16 text-center text-sm">

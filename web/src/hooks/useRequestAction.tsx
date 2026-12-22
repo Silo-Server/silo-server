@@ -67,7 +67,8 @@ export function useRequestAction(): RequestActionControls {
     form: RequestSystemForm;
     key: number;
   } | null>(null);
-  const [formOpen, setFormOpen] = useState(false);
+  // The key of the form on screen. An older one can still get its answer.
+  const [openForm, setOpenForm] = useState<number | null>(null);
   const [question, setQuestion] = useState<RecordTarget | null>(null);
   const [questionOpen, setQuestionOpen] = useState(false);
   // What had focus when the action started. No dialog here has a trigger of
@@ -104,9 +105,11 @@ export function useRequestAction(): RequestActionControls {
     [sender, queryClient],
   );
 
-  const openForm = useCallback((target: RequestActionTarget, next: RequestSystemForm) => {
-    setForm((last) => ({ target, form: next, key: (last?.key ?? 0) + 1 }));
-    setFormOpen(true);
+  const lastKey = useRef(0);
+  const showForm = useCallback((target: RequestActionTarget, next: RequestSystemForm) => {
+    const key = ++lastKey.current;
+    setForm({ target, form: next, key });
+    setOpenForm(key);
   }, []);
 
   /** Says what came of an action. Outside a dialog that is a toast. */
@@ -114,7 +117,7 @@ export function useRequestAction(): RequestActionControls {
     (target: RequestActionTarget, outcome: RequestActionOutcome) => {
       switch (outcome.type) {
         case "form":
-          openForm(target, outcome.form);
+          showForm(target, outcome.form);
           return;
         case "done":
           toast.success(
@@ -136,7 +139,7 @@ export function useRequestAction(): RequestActionControls {
           toast.error(outcome.message);
       }
     },
-    [openForm, t],
+    [showForm, t],
   );
 
   /** Runs one action at a time, so a double click sends one request. */
@@ -166,7 +169,9 @@ export function useRequestAction(): RequestActionControls {
         return;
       }
       const outcome = await preview(target);
-      if (outcome.type === "form" && !needsPerson(outcome.form) && !action?.confirm_text) {
+      // A new request with nothing to read or choose is one click. An action
+      // that asks for input always shows what it asks.
+      if (outcome.type === "form" && !action && !needsPerson(outcome.form)) {
         const values = submittedValues(outcome.form, initialValues(outcome.form));
         report(target, await submit(target, values));
         return;
@@ -205,13 +210,13 @@ export function useRequestAction(): RequestActionControls {
           key={form.key}
           target={form.target}
           form={form.form}
-          open={formOpen}
-          onClose={() => setFormOpen(false)}
+          open={openForm === form.key}
+          onClose={() => setOpenForm(null)}
           onCloseAutoFocus={returnFocus}
           preview={(values, signal) => preview(form.target, values, signal)}
           submit={(values) => submit(form.target, values)}
           onSettled={(outcome) => {
-            setFormOpen(false);
+            setOpenForm((shown) => (shown === form.key ? null : shown));
             report(form.target, outcome);
           }}
         />

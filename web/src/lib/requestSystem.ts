@@ -1,5 +1,4 @@
 import type { RequestSystemRecord, RequestSystemTitle } from "@/api/requestSystem";
-import type { RequestState } from "@/api/types";
 
 /** The phases with a look of their own; any other one is drawn neutrally. */
 export const REQUEST_PHASES = [
@@ -37,20 +36,13 @@ export interface PluginTitleState {
   record: RequestSystemRecord | undefined;
   /** Every request of the title, open ones first. */
   records: readonly RequestSystemRecord[];
-  /** The built-in system still has an open request for the title. */
+  /** The built-in system still has an open request for the title, which `records` leaves out. */
   builtInOpen: boolean;
   requestable: boolean;
 }
 
-/**
- * Reads a title's state. `builtIn` is the state the /requests operations gave
- * for it: when they report a request and the plugin has none open, it is one
- * the built-in system is still finishing, and the title can't be requested
- * until it is.
- */
 export function pluginTitleState(
-  title: Pick<RequestSystemTitle, "records" | "requestable">,
-  builtIn: Pick<RequestState, "status"> | undefined,
+  title: Pick<RequestSystemTitle, "records" | "requestable" | "built_in_open">,
   inLibrary: boolean,
 ): PluginTitleState {
   const open = title.records.filter(isOpenRecord);
@@ -59,12 +51,11 @@ export function pluginTitleState(
     open[0] ??
     // In the library, only a delivered request still says something.
     title.records.find((one) => (inLibrary ? one.phase === "done" : true));
-  const builtInOpen = Boolean(builtIn?.status) && open.length === 0;
   return {
     record,
     records: title.records,
-    builtInOpen,
-    requestable: title.requestable && !builtInOpen,
+    builtInOpen: title.built_in_open,
+    requestable: title.requestable,
   };
 }
 

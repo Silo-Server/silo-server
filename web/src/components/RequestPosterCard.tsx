@@ -289,17 +289,20 @@ function ExternalTitleCard({
 export function RequestAction({
   title,
   pending,
+  disabled = false,
   onRequest,
 }: {
   title: string;
   pending: boolean;
+  /** Another request is on its way first. */
+  disabled?: boolean;
   onRequest: () => void;
 }) {
   const t = useT();
   return (
     <button
       type="button"
-      disabled={pending}
+      disabled={pending || disabled}
       aria-label={
         pending
           ? t("web.requests.card.sendingFor", { title })

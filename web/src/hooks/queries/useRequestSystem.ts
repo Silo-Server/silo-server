@@ -1,10 +1,4 @@
-import {
-  queryOptions,
-  useInfiniteQuery,
-  useQueries,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { queryOptions, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 import {
   getRequestSystemStatus,
@@ -13,17 +7,16 @@ import {
   type RequestSystemView,
   type RequestTitleRef,
 } from "@/api/requestSystem";
-import type { MediaRequest, RequestState } from "@/api/types";
 import { pluginTitleState, type PluginTitleState } from "@/lib/requestSystem";
 import { loadRequestSystemTitle } from "@/lib/requestTitleLoader";
 import { requestKeys } from "./keys";
 import { REQUEST_DOWNLOAD_REFETCH_INTERVAL, REQUESTS_STALE_TIME } from "./requestTiming";
-import { useMyMediaRequests } from "./useRequests";
 
 // Reads for requests run by a plugin. While the built-in system runs, only the
 // status is read, and none of the other queries here start.
 
-const STATUS_POLL_INTERVAL = 60_000;
+/** How often a count or a queue that stays on screen is read again. */
+const APPROVER_POLL_INTERVAL = 60_000;
 
 /** Rows per page of a request list. */
 const RECORDS_PAGE_SIZE = 25;
@@ -55,7 +48,7 @@ export function useRequestSystemStatus(
     ...statusQuery,
     enabled: options.enabled ?? true,
     refetchInterval: (query) =>
-      options.poll && query.state.data?.approves.length ? STATUS_POLL_INTERVAL : false,
+      options.poll && query.state.data?.approves.length ? APPROVER_POLL_INTERVAL : false,
     ...(options.refetchOnMount !== undefined && { refetchOnMount: options.refetchOnMount }),
   });
 }
@@ -80,8 +73,6 @@ export function useResolveRequestSystem(): () => Promise<boolean> {
 export interface PluginTitleInput {
   media_type: string;
   tmdb_id: number;
-  /** The title's state from the /requests operations, when the caller has it. */
-  request?: Pick<RequestState, "status">;
   availability?: string;
 }
 
@@ -114,12 +105,10 @@ export function usePluginTitle(
         ? REQUEST_DOWNLOAD_REFETCH_INTERVAL
         : false,
   });
-  const builtInStatus = title?.request?.status;
   const inLibrary = title?.availability === "available";
   return useMemo(
-    () =>
-      active && data ? pluginTitleState(data, { status: builtInStatus }, inLibrary) : undefined,
-    [active, data, builtInStatus, inLibrary],
+    () => (active && data ? pluginTitleState(data, inLibrary) : undefined),
+    [active, data, inLibrary],
   );
 }
 
@@ -138,10 +127,14 @@ export function useRequestSystemRecords(
       last.nextCursor && !params.includes(last.nextCursor) ? last.nextCursor : undefined,
     enabled: options.enabled ?? true,
     staleTime: REQUESTS_STALE_TIME,
-    refetchInterval: (state) =>
-      state.state.data?.pages.some((page) => page.items.some((one) => one.phase === "working"))
-        ? REQUEST_DOWNLOAD_REFETCH_INTERVAL
-        : false,
+    refetchInterval: (state) => {
+      const working = state.state.data?.pages.some((page) =>
+        page.items.some((one) => one.phase === "working"),
+      );
+      if (working) return REQUEST_DOWNLOAD_REFETCH_INTERVAL;
+      // Others add to the queue and decide on it while it is on screen.
+      return view === "queue" ? APPROVER_POLL_INTERVAL : false;
+    },
   });
   const pages = query.data?.pages;
   // A request made while the pages load moves the rest down, onto two pages.
@@ -152,35 +145,4 @@ export function useRequestSystemRecords(
       .filter((record) => !seen.has(record.id) && Boolean(seen.add(record.id)));
   }, [pages]);
   return { ...query, records };
-}
-
-/**
- * The account's requests the built-in system still has open while a plugin
- * runs new ones. /requests/mine lists both systems' requests without saying
- * whose each is, so the ones the plugin reports for the same titles are left
- * out.
- */
-export function useBuiltInOpenRequests(enabled: boolean) {
-  const mine = useMyMediaRequests({ outcome: "active", limit: 100 }, { enabled });
-  const candidates = useMemo(
-    () => (enabled ? (mine.data ?? []) : []).filter((request) => request.status !== "completed"),
-    [enabled, mine.data],
-  );
-  const titles = useQueries({
-    queries: candidates.map((request) =>
-      titleQuery({ media_type: request.media_type, tmdb_id: request.tmdb_id }),
-    ),
-  });
-  const requests = candidates.filter((request: MediaRequest, index) => {
-    const title = titles[index]?.data;
-    return title && !title.records.some((record) => record.id === request.id);
-  });
-  return {
-    requests,
-    isError: mine.isError || titles.some((title) => title.isError),
-    refetch: () => {
-      void mine.refetch();
-      for (const title of titles) if (title.isError) void title.refetch();
-    },
-  };
 }

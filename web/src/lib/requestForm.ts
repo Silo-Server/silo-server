@@ -30,9 +30,9 @@ export function hasUnknownRequiredField(form: RequestSystemForm): boolean {
   return form.fields.some((field) => field.required && isUnknownField(field));
 }
 
-/** Whether the form has anything to fill in, or something only another client can. */
+/** Whether the form has anything to read or fill in, or something only another client can. */
 export function needsPerson(form: RequestSystemForm): boolean {
-  return form.fields.some(isInputField) || hasUnknownRequiredField(form);
+  return visibleFields(form).length > 0 || hasUnknownRequiredField(form);
 }
 
 function selectable(field: RequestInputField, value: string): boolean {

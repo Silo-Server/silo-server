@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -8,7 +8,6 @@ import {
   RequestTestApp,
   requestServer,
   systemStatus,
-  titlesRoute,
 } from "@/components/requests/requestSystem.test-support";
 import Requests from "./Requests";
 
@@ -41,29 +40,35 @@ function open(tab: string) {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   profile.requests_allowed = true;
 });
 
 describe("Requests while a plugin runs them", () => {
-  it("lists the plugin's requests and the built-in ones still open, each once", async () => {
-    const mine = record({ id: "plugin-1", title: "From the plugin", tmdb_id: 1 });
-    requestServer({
+  it("lists the plugin's requests, and the built-in system's from before whatever became of them", async () => {
+    const server = requestServer({
       "GET /request-system/status": () => json(systemStatus()),
-      "GET /request-system/requests": () => recordsPage([mine]),
-      // The older list holds both systems' requests.
+      "GET /request-system/requests": () =>
+        recordsPage([record({ id: "plugin-1", title: "From the plugin", tmdb_id: 1 })]),
       "GET /requests/mine": () =>
         json({
-          items: [builtIn("plugin-1", "From the plugin", 1), builtIn("7", "From before", 2)],
+          items: [
+            builtIn("7", "From before", 2),
+            { ...builtIn("8", "Failed before", 3), outcome: "failed", state: "failed" },
+          ],
           page: { has_more: false },
         }),
-      "POST /request-system/titles": titlesRoute({ 1: { records: [mine] } }),
     });
     open("yours");
     const earlier = await screen.findByRole("region", { name: "Earlier requests" });
     expect(within(earlier).getByText("From before")).toBeInTheDocument();
-    expect(screen.getAllByText("From the plugin")).toHaveLength(1);
+    expect(within(earlier).getByText("Failed before")).toBeInTheDocument();
+    expect(screen.getByText("From the plugin")).toBeInTheDocument();
     expect(screen.getByText("Label from the plugin")).toBeInTheDocument();
+    // Its own alone: the plugin's are in the plugin's list.
+    const lists = server.calls.filter((call) => call.route === "GET /requests/mine");
+    expect(lists.at(-1)?.url.searchParams.get("system")).toBe("built_in");
   });
 
   it("opens the queue to someone who approves, and to nobody else", async () => {
@@ -108,12 +113,29 @@ describe("Requests while a plugin runs them", () => {
     requestServer({
       "GET /request-system/status": () =>
         json(systemStatus({ allowed: false, approves: ["movie"] })),
-      "GET /request-system/requests": () => recordsPage([]),
+      "GET /request-system/requests": () => recordsPage([record({ mine: false })]),
       "GET /requests/mine": () => json({ items: [], page: { has_more: false } }),
     });
     open("queue");
     expect(await screen.findByRole("tab", { name: "Queue" })).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "Discover" })).toBeNull();
+    // A title's page is closed to them, so its name is no link.
+    expect(await screen.findByText("Requested Movie")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Requested Movie" })).toBeNull();
+  });
+
+  it("reads the queue again while it stays on screen", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let waiting = [record({ mine: false, title: "First in line" })];
+    requestServer({
+      "GET /request-system/status": () => json(systemStatus({ approves: ["movie"], waiting: 1 })),
+      "GET /request-system/requests": () => recordsPage(waiting),
+    });
+    open("queue");
+    await screen.findByText("First in line");
+    waiting = [record({ id: "record-2", mine: false, title: "Asked since" }), ...waiting];
+    await act(() => vi.advanceTimersByTimeAsync(61_000));
+    expect(await screen.findByText("Asked since")).toBeInTheDocument();
   });
 
   it("goes on from the cursor", async () => {
