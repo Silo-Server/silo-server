@@ -499,6 +499,41 @@ tombstone is no marker to clients, as a manual clear is.
   without tail passes ignores the chapters when it checks for a group a
   tail-capable run settled, so changed chapters never let its audio-only
   result replace audio and video credits.
+- These signatures are stored, so the bytes `InputSignature`,
+  `groupInputSignature` and `creditsInputSignature` produce must not change:
+  an upgrade that changes them analyzes every season on every server again.
+  `TestStoredSeasonSignaturesDoNotChange` pins them.
+- The scheduled run records in `marker_season_checks` each season it finds
+  nothing to do in, and does not load that season's files again while the
+  record holds. Finding nothing to do means that every season group's stored
+  analysis stands and no chapter marker in the season failed to write. The
+  record holds a digest of the row versions (`xmin`) of the season's eligible
+  files and of the season states the run reads, so any write to those rows
+  brings the season back, whoever made it: a scan that changed a file, a probe,
+  a marker edit, a rematch, or an unsettled analysis. The digest, the files and
+  the season states are read in one snapshot, so a record never covers rows the
+  run did not check, and a write during the check brings the season back. A
+  season with a `partial` analysis comes back when that analysis stops standing.
+- The chapter rules are code and have no version of their own, so a season
+  check also names the server build, along with the analysis hashes. Each new
+  build checks every season once. A build that cannot be told from another,
+  such as a local one with uncommitted changes and no build date, records
+  nothing and checks every season on every run.
+- Row versions are transaction IDs, which mean nothing in another database
+  cluster. Each record names the transaction that wrote it and holds only while
+  that is its own row version, so one that a restore wrote back does not hold,
+  unless the new cluster happens to load both it and the season's rows under
+  the transaction IDs they had before. Silo's backups leave the records out.
+  Any other write to a record, or deleting it, only costs that season one check.
+- A run's marker kinds, and whether its ffmpeg can fingerprint and run tail
+  passes, select the record, so servers that cover different ones do not
+  replace each other's. A server without Chromaprint reads only chapters, so
+  its record ignores the season states and holds while a season still waits for
+  a comparison elsewhere.
+- Every run still reads the row version of each eligible file. PostgreSQL's
+  table write counters cannot replace that: they lag behind the commit, for as
+  long as the writing session stays in its next transaction, and miss a session
+  that turned `track_counts` off.
 - Algorithm identifiers are stored with each marker. Between two scanner
   results, `markers.scannerAlgorithmPriority` decides which may replace the
   other before confidence is compared. A new identifier needs a rank above the

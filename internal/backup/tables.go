@@ -45,6 +45,9 @@ var loggedTables = []string{"activity_log", "operational_logs", "policy_decision
 	// Plugin builds for other platforms: a server fetches its own again
 	// from the catalog.
 	"plugin_platform_archives",
+	// Seasons the marker run may skip, by row version: a restore writes every
+	// row again, so they would describe rows that no longer exist.
+	"marker_season_checks",
 	// When each account was last sent a profile set wake: a one-minute
 	// limit, meaningless by the time a backup is restored.
 	"push_profile_set_wakes"}
