@@ -61,7 +61,7 @@ func (f *problemsFixture) seed(t *testing.T, s problemsSession) string {
 		SessionID: session, UserID: f.user, ProfileID: "p-viewer", ProfileName: "Viewer",
 		MediaItemID: "movie-1", MediaFileID: 1, PlayMethod: string(playback.PlayDirect),
 		StartedAt: start.Format(time.RFC3339Nano), EndedAt: start.Add(10 * time.Minute).Format(time.RFC3339Nano),
-		ClientIP: "192.0.2.10", DevicePlatform: "test", ClientName: s.client, ClientVersion: "1.0",
+		ClientIP: "192.0.2.10", DevicePlatform: "test", ClientName: s.client, ClientVersion: "1.0", ClientBuild: "7",
 		VideoDecision: "direct", AudioDecision: "direct", EndReason: s.endReason,
 	}
 	if s.played > 0 {
@@ -543,6 +543,8 @@ func problemsRenamedProfile(t *testing.T) {
 	out := f.read(t, AdminInsightsProblemsQuery{})
 	if len(out.Problems) != 1 || out.Problems[0].ProfileName != "Renamed" {
 		t.Errorf("problem sessions = %+v, want one under the current name", out.Problems)
+	} else if got := out.Problems[0]; got.ClientVersion != "1.0" || got.ClientBuild != "7" {
+		t.Errorf("problem session names app %q build %q, want 1.0 build 7", got.ClientVersion, got.ClientBuild)
 	}
 	if len(out.Refusals) != 1 || out.Refusals[0].ProfileName != "Renamed" {
 		t.Errorf("refused starts = %+v, want one under the current name", out.Refusals)
