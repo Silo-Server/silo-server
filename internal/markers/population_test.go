@@ -196,8 +196,8 @@ func TestPopulationSyncReportsPauseForSetup(t *testing.T) {
 	if !strings.Contains(message, "paused until the setup wizard is finished") {
 		t.Fatalf("progress = %q, want the setup pause", message)
 	}
-	if ok, err := service.SyncCanRun(t.Context()); ok || err != nil {
-		t.Fatalf("SyncCanRun before setup = %v, %v; want false", ok, err)
+	if service.SyncCanRun(t.Context()) {
+		t.Fatal("SyncCanRun before setup = true, want false")
 	}
 	settings[SettingMode] = "local"
 	if summary, _ := service.Sync(t.Context(), nil); summary.SkipReason != SyncSkipDisabled {
@@ -205,18 +205,27 @@ func TestPopulationSyncReportsPauseForSetup(t *testing.T) {
 	}
 	settings[SettingMode] = "online"
 	settings["setup.completed"] = "true"
-	if ok, err := service.SyncCanRun(t.Context()); !ok || err != nil {
-		t.Fatalf("SyncCanRun after setup = %v, %v; want true", ok, err)
+	if !service.SyncCanRun(t.Context()) {
+		t.Fatal("SyncCanRun after setup = false, want true")
 	}
 	service.opts.RefreshProviders = func(context.Context) error {
 		service.opts.Registry = NewRegistry(nil)
 		return nil
 	}
-	if ok, err := service.SyncCanRun(t.Context()); ok || err != nil {
-		t.Fatalf("SyncCanRun without providers = %v, %v; want false", ok, err)
+	if service.SyncCanRun(t.Context()) {
+		t.Fatal("SyncCanRun without providers = true, want false")
 	}
 	if summary, _ := service.Sync(t.Context(), nil); summary.SkipReason != SyncSkipNoProviders {
 		t.Fatalf("reason without providers = %q, want %q", summary.SkipReason, SyncSkipNoProviders)
+	}
+	// A run that can't load its providers must start, so its failure shows in
+	// the task history.
+	service.opts.RefreshProviders = func(context.Context) error { return errors.New("reload failed") }
+	if !service.SyncCanRun(t.Context()) {
+		t.Fatal("SyncCanRun with a failed reload = false, want true")
+	}
+	if _, err := service.Sync(t.Context(), nil); err == nil {
+		t.Fatal("Sync with a failed reload succeeded, want its error")
 	}
 }
 

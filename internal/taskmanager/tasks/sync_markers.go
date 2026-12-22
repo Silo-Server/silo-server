@@ -31,7 +31,7 @@ func (t *SyncMarkersTask) ShouldRun(ctx context.Context) (bool, error) {
 	if t.service == nil {
 		return false, nil
 	}
-	return t.service.SyncCanRun(ctx)
+	return t.service.SyncCanRun(ctx), nil
 }
 
 func (t *SyncMarkersTask) Execute(ctx context.Context, progress taskmanager.ProgressReporter) error {

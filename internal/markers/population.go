@@ -241,14 +241,15 @@ func (s *PopulationService) syncProviders(ctx context.Context) (map[string]strin
 }
 
 // SyncCanRun reports whether a sync run would look anything up, so the
-// scheduler can leave out runs that would only record a skip.
-func (s *PopulationService) SyncCanRun(ctx context.Context) (bool, error) {
+// scheduler can leave out runs that would only record a skip. When it can't
+// tell, the run starts and records the failure in the task history.
+func (s *PopulationService) SyncCanRun(ctx context.Context) bool {
 	reason, err := s.syncSkipReason(ctx)
 	if err != nil || reason != "" {
-		return false, err
+		return err != nil
 	}
 	providers, err := s.syncProviders(ctx)
-	return len(providers) > 0, err
+	return err != nil || len(providers) > 0
 }
 
 // Populate returns an effective file even when one provider fails. Stored mode
