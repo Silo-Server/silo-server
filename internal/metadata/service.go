@@ -6923,8 +6923,9 @@ func (s *MetadataService) persistSeasonsAndEpisodes(
 // persistSeasonAndEpisodeRows writes provider seasons and episodes and queues
 // their images without the series-wide link and debt passes. It reports false
 // when there is no series to write to, or when file numbering failed after the
-// rows were written and callers must skip relinking. It returns an error when the renumber a full
-// refresh needed failed, in which case it wrote the seasons but no episodes,
+// rows were written and callers must skip relinking. It returns an error when
+// file numbering failed, when the renumber a full refresh needed failed, in
+// which case it wrote the seasons but no episodes,
 // or when it could not read whether the refresh's episode order is still the
 // series', in which case it wrote neither. The rows the write created from a
 // provider result come back only when it returned no error.
