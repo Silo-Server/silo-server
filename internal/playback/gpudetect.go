@@ -1123,7 +1123,14 @@ func hardwareProbeVerdict(ctx context.Context, backend, ffmpegPath, device strin
 			entry.expiresAt = now().Add(negativeTTL)
 		}
 		hwProbeCache.Lock()
-		hwProbeCache.entries[cacheKey] = entry
+		// A playback launch can finish the same High 10 check while
+		// this standalone probe runs. Do not replace its verified
+		// frame with a transient failure from the older probe.
+		if backend == high10NVDECBackend && !result.available && !result.hardwareLimit && hwProbeCache.entries[cacheKey].result.available {
+			result = hwProbeCache.entries[cacheKey].result
+		} else {
+			hwProbeCache.entries[cacheKey] = entry
+		}
 		hwProbeCache.Unlock()
 		return result, nil
 	})
@@ -1502,6 +1509,153 @@ func probeFFmpegNVENCContext(ctx context.Context, ffmpegPath, device string, com
 	}
 
 	return smokeEncodeResult(ctx, ffmpegPath, transcodeHWNVENC, device, commandTimeout)
+}
+
+const (
+	high10AutoRotateCUDA = "-silo_autorotate_cuda"
+	high10NVDECBackend   = "nvdec:h264_high10"
+	high10ProbeScale     = "silo_scale_cuda=w=-2:h=128:algo=lanczos:format=nv12,hwdownload,format=nv12"
+)
+
+// Older builds list both filters but reject the input switch or the HLS
+// guard. Check both switches while listing filters, before opening a title
+// or initializing CUDA. The result belongs to the binary, across devices.
+func supportsHigh10CUDAFilters(ctx context.Context, bin string) bool {
+	probe := hwBackendProbe{commandCount: 1, run: func(pctx context.Context, path, _ string, timeout time.Duration) hwProbeResult {
+		output, err := runFFmpegProbe(pctx, timeout, path, ffmpegFlagHideBanner, ffmpegFlagLogLevel, ffmpegLogLevelError,
+			high10AutoRotateCUDA, "-abort_on", "partial_hls", "-filters")
+		if err != nil {
+			missing := strings.Contains(string(output), "Unrecognized option 'silo_autorotate_cuda'") ||
+				strings.Contains(string(output), "Failed to set value 'partial_hls' for option 'abort_on'")
+			return hwProbeResult{reason: FormatFFmpegProbeFailure(err, output), hardwareLimit: missing}
+		}
+		if !tonemap.FilterListingHas(output, siloScaleCUDAFilterName) || !tonemap.FilterListingHas(output, "transpose_cuda") {
+			return hwProbeResult{reason: "missing High 10 CUDA filters", hardwareLimit: true}
+		}
+		return hwProbeResult{available: true}
+	}}
+	available, _ := cachedHardwareProbeContext(ctx, "nvdec:h264_high10:filters", bin, "", probe)
+	return available
+}
+
+// Return a probe key only for an unverified decoder. Even a verified
+// device needs fresh source metadata and a file revision check.
+func high10NVDECStatus(bin, hwDevice string) (string, bool) {
+	device := ParseHWDeviceSet(hwDevice).First()
+	if device != "" && !isCUDADeviceIdentity(device) {
+		return "", true
+	}
+	hwProbeCache.Lock()
+	defer hwProbeCache.Unlock()
+	key := hwProbeCacheKey(hwProbeCache.generation, normalizeFFmpegPath(bin), high10NVDECBackend, device)
+	entry, ok := hwProbeCache.entries[key]
+	if ok && hwProbeCacheEntryCurrent(entry, hwProbeNow()) {
+		return "", !entry.result.available
+	}
+	return key, false
+}
+
+// One progressive 256x144 High 10 IDR, preceded by a 90 degree orientation
+// SEI. Scaling the rotated 144x256 frame to height 128 gives 72x128.
+// A decoder that ignores the matrix would instead produce 228x128.
+const high10NVDECFixture = "data:video/h264;base64,AAAAAWduAAymzZQQE7ARAAADAAEAAAMAMA8UKZYAAAABaOvjyyLAAAAAAQYvAwgACYAAAAABZYiEADv//uOr+BLnxzozSQTZtGNPzxSXbPITNxyv/gd9NYjG7+F4e1abFz2tgAAAXoCSykF682E="
+
+func supportsHigh10NVDEC(ctx context.Context, bin, hwDevice string) bool {
+	device := ParseHWDeviceSet(hwDevice).First()
+	if device != "" && !isCUDADeviceIdentity(device) {
+		return false
+	}
+	probe := hwBackendProbe{commandCount: 1, run: func(pctx context.Context, path, dev string, timeout time.Duration) hwProbeResult {
+		args := []string{ffmpegFlagHideBanner, ffmpegFlagNoStdin, ffmpegFlagLogLevel, ffmpegLogLevelError, "-xerror", "-abort_on", "empty_output+partial_hls"}
+		args = append(args, tonemap.CUDADecodeDeviceArgs(nvencFilterDeviceAlias, dev)...)
+		args = append(args, high10AutoRotateCUDA, "-threads", "1", "-protocol_whitelist", "data", "-f", "h264", "-i", high10NVDECFixture, videoFilterOption, high10ProbeScale, ffmpegVideoFramesArg, "1", "-progress", "pipe:2", "-f", "framecrc", "-")
+		output, err := runFFmpegProbe(pctx, timeout, path, args...)
+		if err != nil {
+			return hwProbeResult{reason: FormatFFmpegProbeFailure(err, output), hardwareLimit: strings.Contains(string(output), "Hardware is lacking required capabilities") || strings.Contains(string(output), "Unrecognized option 'silo_autorotate_cuda'")}
+		}
+		if !ffmpegOutputHasToken(output, "frame=1") || !ffmpegOutputHasToken(output, "progress=end") {
+			return hwProbeResult{reason: "incomplete High 10 probe"}
+		}
+		return high10FrameResult(string(output))
+	}}
+	available, _ := cachedHardwareProbeContext(ctx, high10NVDECBackend, bin, device, probe)
+	return available
+}
+
+// The media playlist can reach disk before os/exec drains stdout.
+// Notify startup only after the checksum packet's final newline.
+type high10FrameWriter struct {
+	output *boundedTailBuffer
+	ready  func()
+}
+
+func (w high10FrameWriter) Write(data []byte) (int, error) {
+	n, err := w.output.Write(data)
+	if _, packet, found := strings.Cut(w.output.String(), "\n0,"); found && strings.Contains(packet, "\n") {
+		w.ready()
+	}
+	return n, err
+}
+
+// The fixture is a solid color. Dimensions check the quarter turn and
+// the checksum checks the NV12 pixels, including the scaler's dithering.
+// Only a complete standalone probe can cache a mismatch across titles.
+func high10FrameResult(output string) hwProbeResult {
+	incomplete := hwProbeResult{reason: "incomplete High 10 frame"}
+	var dimensions, size, checksum string
+	for line := range strings.Lines(output) {
+		switch {
+		case strings.HasPrefix(line, "#dimensions "):
+			if dimensions != "" {
+				return incomplete
+			}
+			dimensions = line
+		case strings.HasPrefix(line, "0,"):
+			fields := strings.Fields(line)
+			if dimensions == "" || checksum != "" || !strings.HasSuffix(line, "\n") || len(fields) != 6 {
+				return incomplete
+			}
+			size, checksum = fields[4], fields[5]
+		}
+	}
+	if len(checksum) != 10 || !strings.HasPrefix(checksum, "0x") {
+		return incomplete
+	}
+	if _, err := strconv.ParseUint(checksum[2:], 16, 32); err != nil {
+		return incomplete
+	}
+	// Each raw NV12 packet contains width * height * 3/2 bytes.
+	switch {
+	case dimensions == "#dimensions 0: 72x128\n" && size == "13824,":
+		if checksum == "0x7aa2e446" {
+			return hwProbeResult{available: true}
+		}
+		return hwProbeResult{reason: "incorrect High 10 pixels", hardwareLimit: true}
+	case dimensions == "#dimensions 0: 228x128\n" && size == "43776,":
+		return hwProbeResult{reason: "High 10 rotation ignored", hardwareLimit: true}
+	default:
+		return incomplete
+	}
+}
+
+func (s *TranscodeSession) verifyHigh10Frame(ctx context.Context, key string) bool {
+	if s.high10Frame == nil || ctx.Err() != nil || !high10FrameResult(s.high10Frame.String()).available {
+		return false
+	}
+	opts := s.Opts()
+	if !opts.high10SourceCurrent(ctx) {
+		return false
+	}
+	hwProbeCache.Lock()
+	defer hwProbeCache.Unlock()
+	if ctx.Err() != nil || key != hwProbeCacheKey(hwProbeCache.generation, normalizeFFmpegPath(opts.FFmpegPath), high10NVDECBackend, opts.HWDevice) {
+		return false
+	}
+	if entry, found := hwProbeCache.entries[key]; found && hwProbeCacheEntryCurrent(entry, hwProbeNow()) {
+		return entry.result.available
+	}
+	hwProbeCache.entries[key] = hwProbeCacheEntry{result: hwProbeResult{available: true}}
+	return true
 }
 
 const (

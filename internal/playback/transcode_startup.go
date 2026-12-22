@@ -73,7 +73,18 @@ func (e *TranscodeStartupError) Unwrap() error { return e.Err }
 // the start fails; it is never duplicated by a second encoder. Every failed
 // attempt is closed, output directory included.
 func StartReadyTranscode(ctx context.Context, pipeline *AutoTranscodePipeline, startup TranscodeStartup) (*TranscodeSession, error) {
-	return runTranscodeStartup(ctx, pipeline, startup, false)
+	session, err := runTranscodeStartup(ctx, pipeline, startup, false)
+	// Never leave provisional GPU options behind after a failed spawn,
+	// timeout or cancellation. Callers can still inspect Current.
+	if pipeline != nil && pipeline.confirmHigh10 != nil {
+		if err != nil || session.Opts().SoftwareVideoDecode {
+			pipeline.useHigh10SoftwareDecode()
+		} else {
+			pipeline.confirmHigh10 = nil
+			pipeline.base.high10ProbeKey = ""
+		}
+	}
+	return session, err
 }
 
 // StartReconstructTranscode rebuilds a lost generation in its existing output
@@ -180,7 +191,7 @@ func runTranscodeStartup(ctx context.Context, pipeline *AutoTranscodePipeline, s
 	if reconstruct {
 		attemptCtx = context.WithoutCancel(ctx)
 	}
-	attempt := pipeline.Current()
+	attempt := pipeline.current(!reconstruct)
 	stageDeadline := startup.StageDeadline
 	legacyRetryUsed := false
 	for {
@@ -194,7 +205,24 @@ func runTranscodeStartup(ctx context.Context, pipeline *AutoTranscodePipeline, s
 		if stageDeadline.IsZero() {
 			stageDeadline = time.Now().Add(startup.timeout())
 		}
-		_, err = session.WaitForGenerationManifestContext(attemptCtx, max(0, time.Until(stageDeadline)))
+		retry, err := session.waitForStartup(attemptCtx, stageDeadline, attempt.high10ProbeKey)
+		if retry {
+			if closeErr := session.Close(); closeErr != nil {
+				return nil, closeErr
+			}
+			// A bad file can prevent a frame. Only the standalone
+			// probe can disqualify the device for other titles.
+			if attemptCtx.Err() == nil {
+				supportsHigh10NVDEC(attemptCtx, attempt.FFmpegPath, attempt.HWDevice)
+			}
+			if cause := attemptCtx.Err(); cause != nil {
+				return nil, &TranscodeStartupError{Err: cause, FailedDevice: session.Opts().HWDevice}
+			}
+			pipeline.useHigh10SoftwareDecode()
+			attempt = pipeline.Current()
+			stageDeadline = time.Time{}
+			continue
+		}
 		if err == nil {
 			pipeline.RememberSuccess()
 			return session, nil
@@ -266,6 +294,35 @@ func runTranscodeStartup(ctx context.Context, pipeline *AutoTranscodePipeline, s
 			"error", err,
 		)
 	}
+}
+
+// The first playlist and the rotation fixture can finish in either
+// order. Verify the source revision and device only once both are ready.
+// An expired attempt still takes the normal timeout cleanup path.
+func (s *TranscodeSession) waitForStartup(ctx context.Context, deadline time.Time, key string) (retryHigh10 bool, err error) {
+	if key == "" || s.Opts().SoftwareVideoDecode {
+		_, err = s.WaitForGenerationManifestContext(ctx, max(0, time.Until(deadline)))
+		return false, err
+	}
+	checkCtx, cancel := context.WithDeadline(ctx, deadline)
+	defer cancel()
+	if s.high10Ready != nil {
+		select {
+		case <-s.high10Ready:
+		case <-s.Done(): // Wait drained the last stdout write.
+		case <-checkCtx.Done():
+			return false, checkCtx.Err()
+		}
+	}
+	_, err = s.WaitForGenerationManifestContext(checkCtx, max(0, time.Until(deadline)))
+	if err != nil && s.IsRunning() {
+		return false, err
+	}
+	verified := s.verifyHigh10Frame(checkCtx, key)
+	if checkCtx.Err() != nil {
+		return false, checkCtx.Err()
+	}
+	return !verified, err
 }
 
 // hardwareDecodeUnsupportedMarkers are FFmpeg startup errors that mean the

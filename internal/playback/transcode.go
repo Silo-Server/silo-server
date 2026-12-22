@@ -163,6 +163,11 @@ type TranscodeOpts struct {
 	// stream tokens never freeze it: a reconstruct under auto rebuilds the
 	// pipeline and derives it again from live configuration.
 	nvencSoftwareDecode bool
+	// Only the fresh generation can decode High 10 on CUDA. Keep the
+	// identity of the file whose first frame passed the source check.
+	nvdecHigh10 os.FileInfo
+	// On a cold device, verify one rotated frame in the same CUDA context.
+	high10ProbeKey string
 	// gpuCompositeFailed moves NVENC bitmap subtitle burn-in from overlay_cuda
 	// to the CPU composite after a generation that composited on CUDA could
 	// not configure its filter graph (see gpuCompositeFailure). Hardware
@@ -403,6 +408,8 @@ const (
 
 // TranscodeSession manages a running ffmpeg HLS transcode process.
 type TranscodeSession struct {
+	high10Frame          *boundedTailBuffer
+	high10Ready          chan struct{}
 	cmd                  *exec.Cmd
 	cancel               context.CancelFunc
 	opts                 TranscodeOpts
@@ -749,6 +756,10 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 		opts.copyGroupPrefix = copyGroups.startRun(opts.StartSegmentNumber, audioRecipeKey(opts), 0)
 	}
 
+	if opts.nvdecHigh10 != nil && !opts.high10SourceCurrent(ctx) {
+		opts.resetHigh10NVDEC()
+	}
+
 	// The synchronous source guard above is bounded by the caller's startup
 	// context. Once it succeeds, keep the established behavior where the
 	// transcode process outlives a disconnected manifest request.
@@ -799,6 +810,12 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 		cancel()
 		releaseHWDevice()
 		return nil, fmt.Errorf("create stdin pipe: %w", err)
+	}
+	if opts.high10ProbeKey != "" {
+		s.opts.high10ProbeKey = ""
+		s.high10Frame = newBoundedTailBuffer(512)
+		s.high10Ready = make(chan struct{})
+		cmd.Stdout = high10FrameWriter{s.high10Frame, sync.OnceFunc(func() { close(s.high10Ready) })}
 	}
 	cmd.Dir = opts.OutputDir
 	cmd.Stderr = s.newStderrWriter(ctx, cmd)
@@ -1022,6 +1039,9 @@ func SourceVideoProgressive(file *models.MediaFile) bool {
 }
 
 func resolveSoftwareVideoDecode(opts TranscodeOpts) TranscodeOpts {
+	if opts.nvdecHigh10 != nil && opts.HWAccel == transcodeHWNVENC && high10NVDECCandidate(opts) {
+		return opts
+	}
 	if RequiresSoftwareVideoDecode(opts.SourceVideoCodec, opts.SourceVideoProfile, opts.SourceVideoBitDepth) {
 		opts.SoftwareVideoDecode = true
 	}
@@ -1348,6 +1368,10 @@ func buildFFmpegArgs(opts TranscodeOpts) []string {
 		args = append(args, localMediaInputRestrictions()...)
 	}
 	args = append(args, "-i", opts.InputPath)
+	if opts.high10ProbeKey != "" {
+		args = append(args, "-hwaccel", "cuda", "-hwaccel_device", nvencFilterDeviceAlias, "-hwaccel_output_format", "cuda",
+			high10AutoRotateCUDA, "-threads", "1", "-protocol_whitelist", "data", "-f", "h264", "-i", high10NVDECFixture)
+	}
 	args = append(args, "-map_metadata", "-1")
 	args = append(args, "-map_chapters", "-1")
 	args = appendStreamSelectionArgs(args, opts)
@@ -1474,6 +1498,10 @@ func buildFFmpegArgs(opts TranscodeOpts) []string {
 	}
 	args = append(args, manifestPath)
 	args = appendSubtitleRenditionOutputArgs(args, opts)
+	if opts.high10ProbeKey != "" {
+		args = append(args, "-map", "1:v:0", videoFilterOption, high10ProbeScale,
+			ffmpegVideoFramesArg, "1", "-threads", "1", "-flush_packets", "1", "-f", "framecrc", "pipe:1")
+	}
 
 	return args
 }
@@ -1642,7 +1670,7 @@ func transcodeDisablesAutorotate(opts TranscodeOpts) bool {
 	case transcodeHWQSV:
 		return true
 	case transcodeHWNVENC:
-		return !opts.SoftwareVideoDecode
+		return !opts.SoftwareVideoDecode && opts.nvdecHigh10 == nil
 	case transcodeHWVAAPI:
 		return opts.SoftwareVideoDecode && opts.gpuDecodeFailed
 	default:
@@ -1913,11 +1941,17 @@ func appendHWAccelArgs(args []string, opts TranscodeOpts) []string {
 			}
 			return args
 		}
-		args = append(args,
-			"-hwaccel", "cuda",
-			"-hwaccel_output_format", "cuda",
-			"-noautorotate",
-		)
+		if opts.high10ProbeKey != "" {
+			args = append(args, tonemap.CUDADecodeDeviceArgs(nvencFilterDeviceAlias, opts.HWDevice)...)
+			return append(args, high10AutoRotateCUDA, "-abort_on", "partial_hls", "-threads", "1")
+		}
+		args = append(args, "-hwaccel", "cuda", "-hwaccel_output_format", "cuda")
+		if opts.nvdecHigh10 != nil {
+			// A later H.264 IDR can carry a different display orientation.
+			args = append(args, high10AutoRotateCUDA, "-abort_on", "partial_hls")
+		} else {
+			args = append(args, "-noautorotate")
+		}
 		if hwDevice := strings.TrimSpace(opts.HWDevice); hwDevice != "" {
 			args = append(args, "-hwaccel_device", hwDevice)
 		}
@@ -5943,6 +5977,7 @@ type emittedStreamRecipe struct {
 	toneMapFilter   string
 	hwAccel         string
 	softwareEncode  bool
+	nvdecHigh10     bool
 }
 
 func emittedRecipeOf(opts TranscodeOpts) emittedStreamRecipe {
@@ -5953,6 +5988,7 @@ func emittedRecipeOf(opts TranscodeOpts) emittedStreamRecipe {
 		toneMapFilter:   strings.TrimSpace(opts.ToneMapFilter),
 		hwAccel:         strings.ToLower(strings.TrimSpace(opts.HWAccel)),
 		softwareEncode:  opts.softwareEncode,
+		nvdecHigh10:     opts.nvdecHigh10 != nil,
 	}
 }
 
@@ -6294,6 +6330,8 @@ func (s *TranscodeSession) restart(
 		opts.CopySeekAnchorResolved = copySeekAnchorResolved
 	}
 	opts.FastStart = false // a seek restart is not a fresh start
+	// The first frame cannot establish orientation after a seek.
+	opts.resetHigh10NVDEC()
 	if subtitleRenditionActive(opts) {
 		s.mu.Lock()
 		opts.subtitleCueFile = subtitleCueFileName(s.subtitleCueBase + s.segmentGeneration)
