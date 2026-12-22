@@ -101329,7 +101329,7 @@
     },
     {
       "type": 0,
-      "value": "\u202E turned off updates from the server. Home stays as it was then, so your later changes to the server's rows don't show here.\u202C"
+      "value": "\u202E turned off updates from the server. Home keeps the server's rows from then, so your later changes to them don't show here.\u202C"
     }
   ],
   "web.admin.users.detail.preferences.json.description": [
@@ -129762,7 +129762,7 @@
     },
     {
       "type": 0,
-      "value": "\u202E, except profiles that changed this row or turned off server updates.\u202C"
+      "value": "\u202E, except profiles that changed this row or kept the page as it was by turning off server updates.\u202C"
     }
   ],
   "web.home.addRow.editDescriptionProfile": [
@@ -132986,7 +132986,7 @@
   "web.home.rowLock.descriptionOff": [
     {
       "type": 0,
-      "value": "\u200F\u202EThe row goes back to the server’s settings from when you turned updates off. It stays where you put it.\u202C"
+      "value": "\u200F\u202EThe row goes back to the server’s settings for this page. It stays where you put it.\u202C"
     }
   ],
   "web.home.rowLock.diff.custom": [
@@ -133126,7 +133126,7 @@
   "web.home.rowLock.nothingChanges": [
     {
       "type": 0,
-      "value": "\u200F\u202EYour settings for this row are the same as the server’s now, so it won’t look different.\u202C"
+      "value": "\u200F\u202EUnlocking won’t change how this row looks.\u202C"
     }
   ],
   "web.home.rowLock.serverToast": [
@@ -133166,7 +133166,7 @@
   "web.home.rowLock.unknown": [
     {
       "type": 0,
-      "value": "\u200F\u202EThe server’s settings for this row can’t be shown to this profile.\u202C"
+      "value": "\u200F\u202EThis profile can’t open what the server’s version of this row shows, so the row may disappear from the page.\u202C"
     }
   ],
   "web.home.rowLock.unlockedToast": [
@@ -136779,7 +136779,7 @@
   "web.home.rows.profilePage.resetDescriptionOff": [
     {
       "type": 0,
-      "value": "\u200F\u202EYour \u202C"
+      "value": "\u200F"
     },
     {
       "type": 5,
@@ -136789,27 +136789,27 @@
           "value": [
             {
               "type": 0,
-              "value": "\u202EHome\u202C"
+              "value": "\u202EYour Home goes back to the server’s rows from when you turned updates off.\u202C"
             }
           ]
         },
         "other": {
           "value": [
             {
+              "type": 0,
+              "value": "\u202EYour \u202C"
+            },
+            {
               "type": 1,
               "value": "page"
             },
             {
               "type": 0,
-              "value": "\u202E page\u202C"
+              "value": "\u202E page goes back to the server’s rows for that page, without your changes.\u202C"
             }
           ]
         }
       }
-    },
-    {
-      "type": 0,
-      "value": "\u202E goes back to the server’s rows from when you turned updates off.\u202C"
     }
   ],
   "web.home.rows.profilePage.resetTitle": [
@@ -138827,13 +138827,13 @@
   "web.home.updates.dialogNote": [
     {
       "type": 0,
-      "value": "\u200F\u202ELocked rows and rows you added stay as they are.\u202C"
+      "value": "\u200F\u202EYour changes to locked rows and the rows you added are kept.\u202C"
     }
   ],
   "web.home.updates.dialogNoteRemoved": [
     {
       "type": 0,
-      "value": "\u200F\u202EYour other locked rows and the rows you added stay as they are.\u202C"
+      "value": "\u200F\u202EA locked row the server removed goes away with your changes. Your changes to other locked rows and the rows you added are kept.\u202C"
     }
   ],
   "web.home.updates.dialogTitle": [

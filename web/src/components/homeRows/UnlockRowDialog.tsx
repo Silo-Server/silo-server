@@ -26,7 +26,7 @@ export function UnlockRowDialog({
   returnFocus,
 }: {
   row: HomeRow;
-  /** Null when the server doesn't say what the row becomes. */
+  /** Null when the profile can't open what the server's row shows, so it may go away. */
   differences: ServerDifference[] | null;
   /** The profile's rows are frozen, so the row goes back to the frozen version. */
   updatesOff: boolean;
@@ -52,10 +52,14 @@ export function UnlockRowDialog({
             {t("web.home.rowLock.title", { row: rowTitle(row) })}
           </DialogTitle>
           <DialogDescription>
-            {updatesOff ? t("web.home.rowLock.descriptionOff") : t("web.home.rowLock.description")}
+            {!differences
+              ? t("web.home.rowLock.unknown")
+              : updatesOff
+                ? t("web.home.rowLock.descriptionOff")
+                : t("web.home.rowLock.description")}
           </DialogDescription>
         </DialogHeader>
-        {differences && differences.length > 0 ? (
+        {!differences ? null : differences.length > 0 ? (
           <dl
             // Focusable, so the keyboard can scroll a long list.
             tabIndex={0}
@@ -88,9 +92,7 @@ export function UnlockRowDialog({
             ))}
           </dl>
         ) : (
-          <p className="text-muted-foreground text-sm">
-            {differences ? t("web.home.rowLock.nothingChanges") : t("web.home.rowLock.unknown")}
-          </p>
+          <p className="text-muted-foreground text-sm">{t("web.home.rowLock.nothingChanges")}</p>
         )}
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>

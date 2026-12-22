@@ -61,7 +61,7 @@ it("says when the profile turned off updates, and that a reset keeps its Home fr
   show(true);
   await screen.findByText("Recently Added");
   expect(screen.getByRole("note")).toHaveTextContent(
-    "Robin turned off updates from the server. Home stays as it was then",
+    "Robin turned off updates from the server. Home keeps the server's rows from then",
   );
   expect(await resetText()).toHaveTextContent("rows from when Robin turned updates off");
 });
