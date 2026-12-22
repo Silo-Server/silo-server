@@ -5473,6 +5473,13 @@
               "users"
             ],
             "type": "string"
+          },
+          "settings": {
+            "description": "The settings a settings page restored, cleared or left out, by key, with what the restore did with each; message and notes summarize them in English. A setting known to be unchanged is not listed. Absent when there are none, when the item failed or was left out as changed_since_preview, and in reports written before the field existed",
+            "items": {
+              "$ref": "#/components/schemas/AdminBackupRestoreReportSetting"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -5561,6 +5568,31 @@
           "outcome",
           "notes",
           "data"
+        ],
+        "type": "object"
+      },
+      "AdminBackupRestoreReportSetting": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "status": {
+            "description": "restored: the setting has the backup's value; cleared: a service secret cleared, or its switch turned off, because the service's address changed and the backup is missing a secret this server can read for it; any other status: left out, as in the preview",
+            "enum": [
+              "restored",
+              "cleared",
+              "needs_another_key",
+              "kept_stricter",
+              "unverified_backup",
+              "managed_by_environment"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "status"
         ],
         "type": "object"
       },
