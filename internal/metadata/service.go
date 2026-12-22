@@ -1899,12 +1899,12 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			selectionHints = &hintsCopy
 		}
 		searchQuery = suppressTitleYearFallbackForTrustedIDs(searchQuery)
-		searchProviders := func(query SearchQuery, skipLocalProvider bool) ([]SearchResult, bool) {
+		searchProviders := func(query SearchQuery, skipLocal bool) ([]SearchResult, bool) {
 			resultsForQuery := make([]SearchResult, 0)
 			remoteTransientError := false
-			prefetched, sentIDs := prefetchSearches(ctx, s.providerRPCLimiter(), itemChain, skipLocalProvider, query)
+			prefetched, sentIDs := prefetchSearches(ctx, s.providerRPCLimiter(), itemChain, skipLocal, query)
 			for i, p := range itemChain {
-				sp, ok := eligibleSearchProvider(p, skipLocalProvider)
+				sp, ok := eligibleSearchProvider(p, skipLocal)
 				if !ok {
 					continue
 				}
@@ -2069,7 +2069,8 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 				if len(attempt.candidates) == 0 {
 					continue
 				}
-				if tryAttempt(attempt); matched {
+				tryAttempt(attempt)
+				if matched {
 					break
 				}
 			}
@@ -2077,7 +2078,8 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		// A folder named in English can't match results titled only in the
 		// library's language and the original one: search again for the English
 		// titles. They only decide the match; metadata is still fetched in the
-		// library's language.
+		// library's language. Local sidecars hold the same titles in any
+		// language, so only remote providers are asked.
 		tryEnglishTitles := func(attempt *matchAttempt) {
 			query := searchQuery
 			query.Title, query.Year, query.Language = attempt.hints.Title, attempt.hints.Year, matchFallbackLanguage

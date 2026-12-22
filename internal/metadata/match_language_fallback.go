@@ -10,8 +10,9 @@ import (
 // whatever language the library displays.
 const matchFallbackLanguage = "en"
 
-// matchAttempt is one identity searched for an item, with every result
-// gathered for it so far.
+// matchAttempt is one identity searched for an item: its library-language
+// results and the candidates built from them, which may later include English
+// titles.
 type matchAttempt struct {
 	hints      *MatchHints
 	results    []SearchResult
@@ -49,6 +50,6 @@ func (a *matchAttempt) addEnglishTitles(english []SearchResult, contentType, lan
 	if reflect.DeepEqual(merged, a.candidates) {
 		return false
 	}
-	a.results, a.candidates = results, merged
+	a.candidates = merged
 	return true
 }
