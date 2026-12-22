@@ -509,7 +509,7 @@ func jobCapRefusalHeaders() map[string]*huma.Param {
 // continuationEndedNote qualifies the exemption of a start or remux that
 // continues a job: claimContinuation grants it before the source opens, and
 // commitRegistrationLocked checks it again.
-const continuationEndedNote = " The exemption has to hold again when the new transport registers: if by then the node runs nothing for the playback session and has served no progressive remux for it in the last ten minutes, the new transport needs a free slot like other new work and is refused at the cap."
+const continuationEndedNote = " A request that skipped the cap this way is checked again before it registers: if the job it continues has ended by then, it needs a free slot like other new work and is refused at the cap, unless the node served a progressive remux for the playback session in the last ten minutes."
 
 // withJobCapRefusal adds the refusal headers to an operation's 503 and notes
 // the cap in its description.
