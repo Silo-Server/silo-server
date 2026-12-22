@@ -278,9 +278,16 @@ func offlineLibraryRoots(ctx context.Context, file *models.MediaFile, marker Mis
 			holding = append(holding, root)
 		}
 	}
-	for i, probe := range rootcheck.ProbeManyWithTimeout(ctx, holding, missingFileCheckTimeout) {
-		if !probe.Reachable || probe.Empty {
-			offline = append(offline, holding[i])
+	// Callers share a probe in progress, so the first can be one that began
+	// listing the root before its mount was lost. The second cannot.
+	for range 2 {
+		for i, probe := range rootcheck.ProbeManyWithTimeout(ctx, holding, missingFileCheckTimeout) {
+			if !probe.Reachable || probe.Empty {
+				offline = append(offline, holding[i])
+			}
+		}
+		if len(offline) > 0 {
+			break
 		}
 	}
 	return offline, nil
