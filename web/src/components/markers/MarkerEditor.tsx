@@ -34,7 +34,6 @@ import {
   useItemMarkerHistory,
   useItemMarkers,
   useSetFileMarkers,
-  useSetItemMarkers,
 } from "@/hooks/queries/markers";
 import { useIsActingAdmin } from "@/hooks/useIsActingAdmin";
 import { formatTime, preferredDateLocale } from "@/lib/datetime";
@@ -200,13 +199,8 @@ function MarkerEditorBody({
   const fileMarkers = useFileMarkers(itemId, fileId, { enabled: byFile });
   const itemHistory = useItemMarkerHistory(itemId, { enabled: isAdmin && !byFile, limit: 25 });
   const fileHistory = useFileMarkerHistory(fileId, { enabled: isAdmin && byFile, limit: 25 });
-  const setItemMarkers = useSetItemMarkers(itemId);
   const setFileMarkers = useSetFileMarkers(itemId);
-  const saving = setItemMarkers.isPending || setFileMarkers.isPending;
-  const save = (body: SetMarkersRequest, onSaved: () => void) => {
-    if (fileId != null) setFileMarkers.mutate({ fileId, body }, { onSuccess: onSaved });
-    else setItemMarkers.mutate(body, { onSuccess: onSaved });
-  };
+  const saving = setFileMarkers.isPending;
   const { data, isLoading, isError } = byFile ? fileMarkers : itemMarkers;
   const history = byFile ? fileHistory : itemHistory;
 
@@ -259,7 +253,9 @@ function MarkerEditorBody({
         <MarkerEditorForm
           key={data.file_id}
           data={data}
-          save={save}
+          save={(body, onSaved) =>
+            setFileMarkers.mutate({ fileId: data.file_id, body }, { onSuccess: onSaved })
+          }
           saving={saving}
           history={isAdmin ? (history.data ?? []) : []}
           historyLoading={isAdmin && history.isLoading}

@@ -18,6 +18,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/directconn"
+	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/netaccess"
 	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/playback"
@@ -468,6 +469,67 @@ func TestLearnedLimitMarksOnlyAReplanItLoweredDB(t *testing.T) {
 	}
 }
 
+// A cached reading lowers Auto after start has already preferred stereo AAC
+// on the large file. On the smaller file that stereo match would need conversion.
+func TestAutoKeepsPlayableAudioAfterConnectionReadingDB(t *testing.T) {
+	_, user, connections, _ := connectionsTestUser(t)
+	large, small := v3HandlerFixtureFile(t), v3HandlerFixtureFile(t)
+	large.CodecAudio, large.AudioChannels = "dts", 6
+	large.AudioTracks = []models.AudioTrack{
+		{Language: "en", Codec: "dts", Channels: 6, Layout: "5.1", Default: true},
+		{Language: "en", Codec: "aac", Channels: 2, Layout: "stereo"},
+	}
+	small.ID, small.Bitrate, small.VideoTracks[0].Bitrate = 85, 4000, 4000
+	small.AudioChannels = 6
+	small.AudioTracks = []models.AudioTrack{
+		{Language: "en", Codec: "aac", Channels: 6, Layout: "5.1", Default: true},
+		{Language: "en", Codec: "dts", Channels: 2, Layout: "stereo"},
+	}
+	handler := audioLimitsHandlerV3(playback.SessionLimits{TranscodingDisabled: true, AudioTranscodingDisabled: true}, large, large, small)
+	handler.Connections, handler.JWTSecret = connections, "audio-reading-secret"
+	caller := PlaybackCaller{UserID: user, ProfileID: "profile-1", InstallationID: serviceInstallation, ConnectionDeviceID: "tv"}
+	ctx := apimw.SetProfileID(apimw.SetClaims(t.Context(), &auth.Claims{UserID: user, Role: "user", TokenType: auth.TokenTypeAccess}), caller.ProfileID)
+	ctx = clientip.SetContext(ctx, "203.0.113.7")
+	reportReadingV3(t, handler, ctx, caller.ConnectionDeviceID, 6500)
+	request := v3HandlerStartRequest()
+	request.ClientFeatures = append(request.ClientFeatures, playback.FeatureBufferingQualityV1)
+	request.QualityPreference = playback.QualityAutoV3
+	original := request.ClientPlaybackContext.Deliveries[playback.DeliveryClassOriginalHTTPV3]
+	original.ValidatedClaims = []string{playback.ClaimClientSelectedAudioTrackV3}
+	request.ClientPlaybackContext.Deliveries[playback.DeliveryClassOriginalHTTPV3] = original
+	request.ClientPlaybackContext.Deliveries[playback.DeliveryClassHLSV3] = playback.DeliveryCapabilityV3{
+		Enabled: true, SupportedOnDevice: true, VideoCodecs: []string{"h264"}, AudioDecodeCodecs: []string{"aac"},
+	}
+	check := func(response playback.DecisionResponseV3, err error) *playback.PlanV3 {
+		t.Helper()
+		plan := response.PlaybackPlan
+		if err != nil || plan == nil || plan.EffectiveMediaFileID != small.ID || plan.SelectedTracks.Audio == nil || plan.SelectedTracks.Audio.Index == nil || *plan.SelectedTracks.Audio.Index != 0 {
+			t.Fatalf("error %v, plan %+v, terminal %+v, want six-channel AAC on the smaller file", err, plan, response.Terminal)
+		}
+		return plan
+	}
+	played, err := handler.StartPlaybackV2(ctx, caller, request)
+	plan := check(played, err)
+	plan = check(handler.ReplanPlaybackV2(ctx, caller, played.SessionID, autoAudioQualityChangeV3(request, plan)))
+
+	// With enough bandwidth again, matching the smaller file's six-channel
+	// AAC by channel count would select DTS instead of the playable stereo AAC.
+	reportReadingV3(t, handler, ctx, caller.ConnectionDeviceID, 20000)
+	change := autoAudioQualityChangeV3(request, plan)
+	change.Request.ReplanRequestID = "return-to-original"
+	change.Request.PlanAttemptID = "original-attempt"
+	change.Request.BandwidthCapKbps = nil
+	change.Digest = "return-to-original-digest"
+	restored, err := handler.ReplanPlaybackV2(ctx, caller, played.SessionID, change)
+	plan = restored.PlaybackPlan
+	if err != nil || plan == nil {
+		t.Fatalf("return to original: error %v, terminal %+v", err, restored.Terminal)
+	}
+	if plan.EffectiveMediaFileID != large.ID || plan.SelectedTracks.Audio == nil || plan.SelectedTracks.Audio.ID != playback.TrackIDV3(large.ID, "audio", 1) {
+		t.Fatalf("file %d, audio %+v, want stereo AAC on the original file", plan.EffectiveMediaFileID, plan.SelectedTracks.Audio)
+	}
+}
+
 // reportReadingV3 stores a speed test for device, or nothing for zero.
 func reportReadingV3(t *testing.T, h *PlaybackHandler, ctx context.Context, device string, kbps int) {
 	t.Helper()
@@ -643,7 +705,11 @@ func requireDirectReadingsV3(t *testing.T, pool *pgxpool.Pool, user int, connect
 	// (c) One API host with a pinned LAN route and a live direct path: the
 	// route keys as local and the path as direct, with different speeds stored
 	// for each. A regular start plans with local, a direct start with direct.
+	// The direct sample counts only beside a probe, which it raises.
 	if err := connections.ReportSample(ctx, user, "tv-1", "local", 30000, 7*24*time.Hour, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := connections.ReportProbe(ctx, user, "tv-1", directKey, connectionstore.ProbeResult{Kbps: 45000, Bytes: 3000000, DurationMS: 500, Transport: "wifi"}, 0); err != nil {
 		t.Fatal(err)
 	}
 	lan := clientip.SetContext(apimw.SetClaims(WithNativeAPIV2(ctx), &auth.Claims{UserID: user, Role: "user", TokenType: auth.TokenTypeAccess}), "192.168.1.10")
@@ -651,7 +717,7 @@ func requireDirectReadingsV3(t *testing.T, pool *pgxpool.Pool, user int, connect
 	onDirectPath := netaccess.WithPath(lan, netaccess.Path{Direct: &netaccess.DirectPath{HostID: "api", PeerKey: "nodekey:peer", UserID: user, DeviceID: "tv-1", Class: "direct"}})
 	for name, base := range map[string]context.Context{"on the LAN route": lan, "on the direct path": onDirectPath} {
 		for transport, want := range map[string]int{playback.MediaTransportRegularV3: 30000, playback.MediaTransportDirectV3: 90000} {
-			r := httptest.NewRequest(http.MethodPost, "/", nil).WithContext(h.withDirectRequestV3(base, user, transport))
+			r := httptest.NewRequest(http.MethodPost, "/", nil).WithContext(h.withDirectRequestV3(base, user, transport, true))
 			req := playback.StartRequestV3{QualityPreference: playback.QualityAutoV3, ClientFeatures: []string{playback.FeatureBufferingQualityV1}}
 			if err := h.applyConnectionReading(r, &req, h.connectionKeyV3(r.Context(), mediaHostAPI)); err != nil {
 				t.Fatal(err)
@@ -924,6 +990,10 @@ func TestRecoveryEndBoundV3(t *testing.T) {
 		}), true, supersededAt},
 		{"paused-timeout reaped attempt rejected", id(func(v *playback.AttemptPlanIdentityV3) {
 			v.SessionID, v.Stopped, v.StopID, v.StoppedAt = sessionID, true, pausedTimeoutStopID(sessionID), &stoppedAt
+		}), false, time.Time{}},
+		{"stalled attempt cannot prove recent recovery", id(func(v *playback.AttemptPlanIdentityV3) {
+			v.CreatedAt = now.Add(-time.Hour)
+			v.SessionID, v.Stopped, v.StopID, v.StoppedAt = sessionID, true, stalledStopID(sessionID), &stoppedAt
 		}), false, time.Time{}},
 		{"idle-expired reaped attempt rejected", id(func(v *playback.AttemptPlanIdentityV3) {
 			v.SessionID, v.Stopped, v.StopID, v.StoppedAt = sessionID, true, expiredStopID(sessionID), &stoppedAt

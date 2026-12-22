@@ -37,7 +37,7 @@ func (r *CatalogResolver) resolveHistoryQueryPage(ctx context.Context, req Catal
 		existsSQL := fmt.Sprintf("WITH %s SELECT EXISTS (SELECT 1 %s %s)", strings.Join(build.ctes, ",\n"), build.fromClauseCount, build.whereClause)
 		args := append(append([]any{}, build.cteArgs...), build.args...)
 		var matched bool
-		if err := r.itemRepo.pool.QueryRow(ctx, existsSQL, args...).Scan(&matched); err != nil {
+		if err := r.itemRepo.pool.QueryRow(ctx, existsSQL, ruleQueryArgs(r.itemRepo.pool, existsSQL, args)...).Scan(&matched); err != nil {
 			return nil, fmt.Errorf("checking history search matches: %w", err)
 		}
 		if !matched {

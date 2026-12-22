@@ -35,6 +35,9 @@ func (t *Task) Description() string {
 func (t *Task) Category() taskmanager.TaskCategory { return taskmanager.TaskCategorySystem }
 func (t *Task) IsHidden() bool                     { return false }
 
+// KeepScheduledInQuietMode leaves the nightly decision to backup.enabled.
+func (*Task) KeepScheduledInQuietMode() bool { return true }
+
 // DefaultTriggers runs daily at backup.time. SyncSchedule keeps a stored
 // schedule on the setting afterwards.
 func (t *Task) DefaultTriggers() []taskmanager.TriggerConfig {

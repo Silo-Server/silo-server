@@ -544,6 +544,16 @@ S3 operations, notification sends and configured pool roles. They exclude SQL, b
 keys, object names, URLs, request bodies and arbitrary error messages. Workload
 spans use fixed categories. Asynchronous attempts link an initiating trace when
 available and start their own trace; durable job identity is not a metric label.
+One attempt's trace records at most 1,000 dependency spans. Later calls still
+count in the dependency metrics but add no span. The trace context they pass to a
+worker node is marked unsampled, so a node with a parent-based sampler (the
+default) adds none either; `always_on` and `traceidratio` ignore that flag, so
+under those a node keeps adding its own spans. The work span's
+`silo.work.unrecorded_dependency_spans` attribute gives how many calls were left
+out by the time the attempt finished.
+Without that cap, a job that queries once per profile, series or file grows one
+trace past a tracing backend's per-trace limit, and the backend drops the rest of
+the trace, including the work span, which ends last.
 Persisted queues do not currently retain initiating trace context across restarts.
 
 API metric client labels are `web`, `apple`, `android`, `other`, or `none`.
@@ -744,8 +754,8 @@ tests (the second command, as `make verify-prometheus-rules`) but not the config
 check, so run the first command when changing `prometheus.yml`:
 
 ```sh
-docker run --rm --entrypoint promtool -v "$PWD/deploy/observability:/etc/prometheus:ro" prom/prometheus:v3.5.0 check config /etc/prometheus/prometheus.yml
-docker run --rm --entrypoint promtool -v "$PWD/deploy/observability:/etc/prometheus:ro" -w /etc/prometheus prom/prometheus:v3.5.0 test rules silo.rules.test.yml
+docker run --rm --entrypoint promtool -v "$PWD/deploy/observability:/etc/prometheus:ro" prom/prometheus:v3.13.7 check config /etc/prometheus/prometheus.yml
+docker run --rm --entrypoint promtool -v "$PWD/deploy/observability:/etc/prometheus:ro" -w /etc/prometheus prom/prometheus:v3.13.7 test rules silo.rules.test.yml
 ```
 
 The rules tests exercise alert logic with synthetic series. Package tests cover

@@ -117,9 +117,9 @@ func TestImageLibraryUpload(t *testing.T) {
 	if err != nil || tall.Height != 300 || tall.Width != 33 {
 		t.Fatalf("tall upload = %+v, %v; want it fitted to 300 high", tall, err)
 	}
-	small, err := lib.Upload(t.Context(), "Small", mediaTypePNG, testPNG(t, 40, 20, 200))
+	small, err := lib.Upload(t.Context(), "Small", "application/octet-stream", testPNG(t, 40, 20, 200))
 	if err != nil || small.Width != 40 || small.Height != 20 {
-		t.Fatalf("small upload = %+v, %v; want it kept at its size", small, err)
+		t.Fatalf("small octet-stream upload = %+v, %v; want it kept at its size", small, err)
 	}
 	list, err := lib.List(t.Context())
 	if err != nil || len(list) != 3 || list[0].Ref != img.Ref || list[0].Name != "Renamed" {
@@ -171,6 +171,8 @@ func TestImageLibraryRejects(t *testing.T) {
 		{"blank name", "   ", mediaTypePNG, pngBytes, ErrInvalidImageName},
 		{"long name", string(bytes.Repeat([]byte("x"), MaxImageNameLength+1)), mediaTypePNG, pngBytes, ErrInvalidImageName},
 		{"gif", "Logo", "image/gif", pngBytes, ErrUnsupportedImage},
+		{"svg octet-stream", "Logo", "application/octet-stream", []byte("<svg><script>alert(1)</script></svg>"), ErrUnsupportedImage},
+		{"gif claiming png", "Logo", mediaTypePNG, []byte("GIF89a\x01\x00\x01\x00\x00\x00\x00;"), ErrUnsupportedImage},
 		{"not an image", "Logo", mediaTypePNG, []byte("not an image"), ErrUnsupportedImage},
 		{"too large", "Logo", mediaTypePNG, make([]byte, MaxImageUploadBytes+1), ErrImageTooLarge},
 	} {

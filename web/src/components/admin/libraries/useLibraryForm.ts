@@ -413,21 +413,10 @@ export function useLibraryForm({
       return { ok: true, errors: {} };
     }
 
-    createMutation.mutate(body, {
-      onSuccess: (created) => {
-        if (chainDirty) {
-          setChainMutation.mutate(
-            {
-              id: created.id,
-              body: buildProviderChainBody(activeLevelChains),
-            },
-            { onSuccess: () => finishCreate(created) },
-          );
-        } else {
-          finishCreate(created);
-        }
-      },
-    });
+    if (chainDirty) {
+      body.providers = buildProviderChainBody(activeLevelChains);
+    }
+    createMutation.mutate(body, { onSuccess: finishCreate });
     return { ok: true, errors: {} };
   }
 

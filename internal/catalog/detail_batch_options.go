@@ -201,7 +201,7 @@ func (s *DetailService) populateMediaItemPlayback(
 		audioResolver = pf.audioResolver
 	}
 	if audioResolver == nil && !skipAudioPrefs {
-		audioResolver = s.newAudioPrefResolver(ctx, filter, item.ContentID)
+		audioResolver = s.newAudioPrefResolver(ctx, filter, item.ContentID).withOriginalLanguage(item.OriginalLanguage)
 		if withSubtitleDefaults {
 			subtitles, subtitlesResolved = s.prefetchMoviePlaybackDefaults(ctx, filter, item, files, audioResolver)
 		}

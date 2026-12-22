@@ -43,12 +43,30 @@ Transitions:
   lobby (staged). Host only. Keeps the selection columns so the item that was
   playing is now staged; advances the revision so every attached session is
   dropped. A room that is not playing is a no-op receipt.
-- **Finish** (`Service.reconcileRoom`, `internal/watchtogether/item_end.go`):
-  playing → lobby (staged). The reconciler performs the host's stop when the
-  room's position reaches the last two seconds of the playing file, so every
-  client returns to the lobby at the end of an item without calling stop.
+- **Finish** (`Service.reconcileRoom`, `internal/watchtogether/advance.go`):
+  after the moving clock passes the file duration plus one second, or a
+  stopped player lands within two seconds of the end, check the next file.
+  An explicit pause near the end holds the selection. A host pick can advance
+  directly to a waiting player, or stage the successor when autoplay is off
+  or an app lacks preparation support. A voting room returns to the ballot
+  and offers a playable successor. With no common successor the old title
+  remains staged for replay.
 - **Switch mode** (`Service.UpdateSelectionMode`, `PATCH .../selection-mode`):
   lobby → lobby. Drops the staged item. Refused while playing.
+
+## Bookmarks and the picker
+
+An active room can hold a bookmark for a single host. Saving a shared entry
+for a future party requires at least two profiles participating in playback.
+The history records the profile group and file timeline. The private picker
+prefers a matching group, checks access and advances a completed episode to
+its next playable episode. The previous roster stays private. A host staging
+a saved item can resume on the same accessible timeline. Personal progress
+comes from the viewer's Home data and cannot move a shared bookmark.
+
+Dismissing a title affects one profile and one row until progress changes.
+Undo removes that dismissal. Profile cleanup removes the associated records.
+See [the room socket messages](../realtime-api.md#episode-countdown-controls-and-activity).
 
 ## Rejoining a playing room
 

@@ -4,6 +4,7 @@ import {
   type ReactElement,
   type ReactNode,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useId,
@@ -11,6 +12,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { DialogPortalsSuspended } from "@/components/ui/portal-container-context";
 
 import { cn } from "@/lib/utils";
 
@@ -45,7 +47,15 @@ export default function DetailPopover({
   const triggerRef = useRef<HTMLSpanElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const scrollFrameRef = useRef<number | null>(null);
-  const open = controlledOpen ?? uncontrolledOpen;
+  const suspended = useContext(DialogPortalsSuspended);
+  if (suspended && uncontrolledOpen) setUncontrolledOpen(false);
+  const open = !suspended && (controlledOpen ?? uncontrolledOpen);
+
+  // A canceled switch can show this same episode again. Dismiss the
+  // controlled popover too, without updating its owner during render.
+  useLayoutEffect(() => {
+    if (suspended && controlledOpen) onOpenChange?.(false);
+  }, [suspended, controlledOpen, onOpenChange]);
 
   const setOpen = useCallback(
     (nextOpen: boolean) => {

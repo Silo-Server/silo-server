@@ -51,6 +51,7 @@ import {
   createCatalogInvalidationScheduler,
   invalidateAccessDependentState,
   invalidateCatalogState,
+  rereadSeasonStates,
   userStateChangeAffectsSectionMembership,
 } from "@/components/realtimeCatalogInvalidation";
 import { jobCancelledError, jobFailedError } from "@/lib/adminJobErrors";
@@ -74,6 +75,7 @@ import {
   historyImportKeys,
   libraryKeys,
   notInterestedKeys,
+  recKeys,
   requestKeys,
   sectionKeys,
 } from "@/hooks/queries/keys";
@@ -120,10 +122,11 @@ const CATALOG_ITEM_CHANGED_EVENTS = new Set([
 ]);
 
 // Everything that shows a title's request state: the request list, title
-// pages, Discover, and request search results. The feature status and brand
-// lists don't depend on it.
+// pages, season pages, Discover, and request search results. The feature
+// status and brand lists don't depend on it.
 const REQUEST_STATE_QUERIES: QueryFilters[] = [
   { queryKey: requestKeys.mineAll() },
+  { queryKey: requestKeys.seasonStateAll() },
   { queryKey: requestKeys.detailAll() },
   { queryKey: requestKeys.discovery() },
   { queryKey: requestKeys.discoverBrowseAll() },
@@ -414,6 +417,8 @@ function handleJobSideEffects(
   }
 
   if (eventName === "job.completed" && job.job_type === "catalog_import") {
+    // An overwrite can replace external IDs without naming the changed series.
+    void rereadSeasonStates(queryClient);
     invalidateCatalogState(queryClient, { allowDashboardRefetch });
   }
 
@@ -600,9 +605,9 @@ function handleUserStateEvent(
           // A mark changes which titles More like this lists.
           skipSimilarItems: payload.change !== "not_interested",
           knownRelatedIds,
-          skipHomeRefresh: payload.change === "progress",
+          progressOnly: payload.change === "progress",
         }
-      : { skipSimilarItems: true, skipHomeRefresh: payload.change === "progress" },
+      : { skipSimilarItems: true, progressOnly: payload.change === "progress" },
   );
   // Bulk progress sync can emit one event per title. Keep one Home refresh
   // for the whole burst, while finalized playback can advance its deadline.
@@ -1136,6 +1141,15 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const updateConnectionState = (next: RealtimeConnectionState) => {
+      // An access change can be missed while disconnected. Discard
+      // offscreen picker pages on either side of the gap, including
+      // in-flight prefetches. Leave a mounted draft with its observer.
+      if (next === "disconnected" || next === "live") {
+        queryClient.removeQueries({
+          queryKey: recKeys.tasteSeedItems(),
+          predicate: (query) => query.getObserversCount() === 0,
+        });
+      }
       connectionStateRef.current = next;
       setConnectionState(next);
     };
@@ -1201,6 +1215,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
     };
     let closedByEffect = false;
     let activeSocket: WebSocket | null = null;
+    let reconnectingAfterAccessChange = false;
     // Reconnects since a socket last got its hello; the wait grows with it.
     let reconnectFailures = 0;
 
@@ -1213,6 +1228,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
 
     // retryAfterMs is a refused mint's Retry-After, when it sent one.
     const scheduleReconnect = (retryAfterMs = 0) => {
+      if (reconnectFailures > 0) reconnectingAfterAccessChange = false;
       if (closedByEffect || reconnectTimerRef.current !== undefined) {
         return;
       }
@@ -1274,6 +1290,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
       const handleAccessChanged = () => {
         if (accessChangeHandled) return;
         accessChangeHandled = true;
+        reconnectingAfterAccessChange = true;
         invalidateAccessDependentState(queryClient, {
           allowDashboardRefetch: allowDashboardRealtimeUpdatesRef.current,
         });
@@ -1286,6 +1303,16 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
         if (closedByEffect || socketRef.current !== socket || !authorityActive()) {
           return;
         }
+        // An access change already discarded the old rows and started a read.
+        // Let that first read finish. Other reconnects can have missed a change.
+        void queryClient.resetQueries({
+          queryKey: recKeys.discover(),
+          predicate: (query) =>
+            !reconnectingAfterAccessChange ||
+            query.state.fetchStatus !== "fetching" ||
+            query.state.data !== undefined,
+        });
+        reconnectingAfterAccessChange = false;
         updateConnectionState("live");
       };
 

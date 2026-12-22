@@ -186,6 +186,58 @@ func TestContributeSkipsChangedTimesForSubmittedTarget(t *testing.T) {
 	}
 }
 
+// A file loaded before a rescan can still have the intro chapter for a cut
+// with a recap. Automatic sharing must leave that intro out even when its
+// confidence clears the provider's threshold.
+func TestAutoContributionWithholdsUnverifiedChapterIntros(t *testing.T) {
+	recap := []models.MediaChapter{
+		{Title: "  REcap ", StartSeconds: 10, EndSeconds: 300},
+		{Title: "Scene 1", StartSeconds: 90},
+		{Title: "Intro", StartSeconds: 100},
+	}
+	for _, tc := range []struct {
+		algorithm string
+		chapters  []models.MediaChapter
+		share     bool
+	}{
+		{"chapter:v1", recap, false},
+		{"chapter:v1", []models.MediaChapter{{Title: "02 – Recap", StartSeconds: 10, EndSeconds: 90}}, false},
+		{"chapter:silence:v1", recap, false},
+		{"chapter:silence:v2", recap, false},
+		{"episode-version-copy:v1", nil, false},
+		{"chapter:v1", recap[1:], true},
+		{"chromaprint:v5", recap, true},
+	} {
+		sub := &fakeSubmitter{id: "provider"}
+		svc := newContribService(sub, fakeConfig{sub.id: {ContributeEnabled: true, ContributeAutoLocal: true}}, &fakeRecorder{})
+		file := newContribIntroFile(models.MarkerSourceScanner)
+		file.IntroStart, file.IntroEnd = floatPtr(100), floatPtr(180)
+		file.IntroMarkersAlgorithm, file.IntroMarkersConfidence = &tc.algorithm, floatPtr(0.98)
+		file.Chapters = tc.chapters
+		file.CreditsStart, file.CreditsEnd = floatPtr(1700), floatPtr(1800)
+		file.CreditsMarkersSource = strPtr(models.MarkerSourceScanner)
+		if _, err := svc.ContributeFile(t.Context(), file, ContributeOptions{Auto: true}); err != nil {
+			t.Fatal(err)
+		}
+		if tc.share {
+			if len(sub.submitted) != 2 {
+				t.Errorf("auto %s: expected intro and credits, got %d submissions", tc.algorithm, len(sub.submitted))
+			}
+			continue
+		}
+		if len(sub.submitted) != 1 || sub.submitted[0].Segment != MarkerKindCredits {
+			t.Errorf("auto %s: expected only credits, got %d submissions", tc.algorithm, len(sub.submitted))
+			continue
+		}
+		if _, err := svc.ContributeFile(t.Context(), file, ContributeOptions{Segments: []MarkerKind{MarkerKindIntro}}); err != nil {
+			t.Fatal(err)
+		}
+		if len(sub.submitted) != 2 || sub.submitted[1].Segment != MarkerKindIntro {
+			t.Errorf("explicit %s submission was blocked", tc.algorithm)
+		}
+	}
+}
+
 func TestContributeBoundsProviderSubmissionBelowClaimLease(t *testing.T) {
 	deadlines := make(chan time.Time, 1)
 	sub := &fakeSubmitter{id: "introdb", deadline: deadlines}

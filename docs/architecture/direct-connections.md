@@ -451,8 +451,9 @@ The peer cache (`server.Directory`) is a read-through copy on the replica that
 terminates direct connections. It rereads held entries every 10 seconds and on
 each registration or enrollment change. It feeds the engine's peer set and the
 wrapper. Playback reads the store, not the cache, for a device's enrollment:
-`Service.Device` makes one store read per request and answers `ok=false` while the
-toggle is off. The planner reads that state once and uses fields afterwards.
+`Service.Device` makes one store read and answers `ok=false` while the toggle is
+off. After any path wait, the server reads the current enrollment again. The
+planner uses that snapshot throughout route selection.
 
 The engine writes the API host entry on each engine event and every 30 seconds.
 It writes a confirmation of a device when the engine confirms a direct pong, and
@@ -643,6 +644,63 @@ The serving host decides the class of a path, never the client.
   `direct` only when the API host serves the media and its path to the device is
   live and confirmed (`internal/api/handlers/playback_direct.go`). A reused session
   transport or a seek re-anchor keeps the session's attribution.
+- Each engine counts the path as direct when its own ping gets a direct pong.
+  The host probes every 500 ms, so a device can see a working path first.
+  A start that requests `direct` and a probe receipt on the direct path use
+  `AwaitDevice` (`internal/directconn/settle.go`). An immediate answer takes
+  one store read. After a wait, even a timeout, a fresh read checks enrollment,
+  policy and the current path before choosing a route or signing a receipt.
+  The engine must hold the device as a peer. A live registration that confirms
+  the current host's node and disco keys allows the host to wait for its own
+  confirmation. On cold start, playback can beat the registration carrying
+  the device's first confirmation. A `direct_only` peer with registered
+  endpoints and no confirmations yet gets the same wait. Automatic can fall
+  back immediately in that gap. A stale host confirmation does not qualify.
+  Both cases use `pathSettleBudget` (750 ms). This allows one probe interval
+  plus time for the reply and publication. The engine probes 32 peers at a
+  time with a 500 ms timeout. Enough unresponsive peers can delay the next
+  ping past the deadline. The host then answers with the evidence it has.
+- A direct replan uses the existing attempt lookup to skip the preliminary
+  device read for another profile, a stale plan or a completed replay.
+  Concurrent replans for the same account and device share the preliminary
+  lookup. Each caller budgets up to 100 ms for that lookup, capped at half
+  its remaining request time. If the reader cancels, a live retry can take
+  over with its remaining lookup time. A caller that runs out goes straight
+  to normal admission. A successful lookup lets each caller wait for the
+  path under its own request context. A handler admits up to eight lookups
+  at once. The lookup slot is free during the path wait, while retries can
+  still share the result. Other devices skip the wait if all slots are busy.
+  Neither step holds a replan slot or session lock. Under the locks the
+  server checks the current attempt,
+  including any stop on another replica, before reserving or replaying a
+  decision. Planning reads the device again without waiting. Cancellation
+  while queued for the session frees the slot.
+  A seek re-anchor keeps the existing transport. Neither it nor the probe
+  redirect waits.
+- The listener waits for a direct path only when both the cache and the
+  engine hold the peer. It checks enrollment again before admitting the
+  request. A probe receipt can use only the time left in the listener's
+  750 ms budget. This deadline limits the path check alone, so the stream
+  can continue after it expires.
+- Concurrent requests for the same claim share one deadline and a 100 ms
+  polling interval. Publishing a confirmation wakes that peer's requests.
+  Each request reads the path again before returning. Canceling one request
+  leaves the others running. Canceling the last one stops the poller.
+  Only a full timeout starts `pathSettleBackoff` (30 s). A claim includes
+  the device's node key, both disco keys and the registered endpoints.
+  Planning also includes the host endpoint when the device confirms it.
+  Its first confirmation therefore permits a fresh wait after a timeout. The listener
+  uses the peer cache's endpoints and tracks its misses separately.
+  A routine registration refresh preserves backoff. The key excludes the
+  presence expiry, which Redis rebases on each read. Admission checks the
+  directory binding under the lock that removes departed peers, even while
+  the engine still has the old peer list. Host confirmation,
+  peer removal and engine reset discard the relevant waits and misses.
+- A replica without an engine never waits. With multiple replicas, the gate
+  marks the host unavailable for new direct sessions. The lease holder keeps
+  serving established sessions (see [Replica Census and Lease](#replica-census-and-lease)).
+  The debug log records each wait's duration and outcome without a device
+  or account identifier.
 - The probe receipt is signed by the serving host and names the account, the
   device, the host and the class. A result is recorded under the receipt's class.
   On the replica that runs the engine, a direct receipt records only while its
@@ -656,6 +714,12 @@ The serving host decides the class of a path, never the client.
   Nothing stores the raw address. The key of a regular request classifies the
   address alone, so a LAN request that also holds a direct path keeps the
   `local` key.
+- An Auto start or replan over the direct path that carries no estimate plans
+  under the direct key's reading only while that key holds a current probe,
+  which clients store only from a test the viewer starts. A playback sample
+  there raises the probe and
+  plans nothing alone (`connectionstore.PlanningReading`): it is a lower bound,
+  and a low-bitrate title would otherwise cap every later Direct start.
 
 ## Direct Only Rule
 
@@ -670,6 +734,14 @@ media. The native handlers compile routes only through `deviceRouteRequestV3`,
 anywhere else in the native handlers, so a path that picks, reuses or counts a
 route cannot skip the rule. `nodepool.MediaReachableVia` and `Node.MediaURLFor`
 stay as a second guard at the node and URL level.
+
+Subtitle and font URLs never name a proxy in any plan. `SubtitleStreamURLV3`,
+`DownloadedSubtitleStreamURLV3` and `SubtitleFontBundleURLV3` in
+`internal/playback/subtitle_inventory_v3.go` build them relative, and
+`subtitle.artifact.url` is one of them, so the API host serves them. The local
+route that carries a `direct_only` device's regular stream therefore reaches
+them too (client rule 5 in the
+[API document](../direct-connections-api.md#client-contract)).
 
 The rule holds for start, replan, seek and the probe redirect. A seek reads the
 device like any other replan. It holds when the device's enrollment cannot be read:

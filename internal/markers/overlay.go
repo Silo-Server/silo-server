@@ -45,7 +45,7 @@ func OverlayOnline(stored, view *models.MediaFile) *models.MediaFile {
 		if *from.source == nil || !isProviderMarker(online) {
 			continue
 		}
-		if !CanWriteMarkerUpdate(target.payload(stored, storedByKind[target.kind]), online) {
+		if !CanWriteMarkerUpdate(target.payload(stored, storedByKind[target.kind]), online, stored.Chapters) {
 			continue
 		}
 		target.copyFrom(from)

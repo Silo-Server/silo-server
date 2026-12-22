@@ -31,6 +31,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/metadata/translation"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/plugins"
+	"github.com/Silo-Server/silo-server/internal/ratelimit"
 	"github.com/Silo-Server/silo-server/internal/ratingsources"
 	"github.com/Silo-Server/silo-server/internal/recommendations"
 	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
@@ -211,6 +212,7 @@ type Dependencies struct {
 	EbookConfig              EbookConfigService
 	EbookProgress            EbookProgressService
 	AdminItemMetadata        AdminItemMetadataService
+	CatalogCustomTags        CatalogCustomTagService
 	AdminEpisodeOrders       AdminEpisodeOrderService
 	AdminCustomSeasons       AdminCustomSeasonsService
 	AdminImagePresigner      AdminImagePresigner
@@ -278,14 +280,21 @@ type Dependencies struct {
 	AdminCatalogSources           AdminCatalogSourcesService
 	AdminFilesystem               AdminFilesystemService
 	AdminTaskMetrics              AdminTaskMetricsService
+	AdminSubtitleJobs             AdminSubtitleJobReader
+	AdminSubtitleJobControl       AdminSubtitleJobControl
 	AdminTasks                    AdminTaskService
 	AdminTaskHistory              AdminTaskHistoryService
 	Devices                       DeviceLoginService
 	Sessions                      SessionService
 	// PluginLaunch mints the plugin access cookie token (*handlers.AuthHandler).
-	PluginLaunch          PluginLaunchService
-	OAuth                 OAuthService
-	BucketRateLimit       func(string) func(http.Handler) http.Handler
+	PluginLaunch    PluginLaunchService
+	OAuth           OAuthService
+	BucketRateLimit func(string) func(http.Handler) http.Handler
+	// AccountRateLimit spends an account's share of a rate-limit budget
+	// that is keyed by account (ratelimit.Middleware.AllowEndpointAccount):
+	// the handler calls it once it knows whose request it is. Nil leaves
+	// such an operation limited by address only.
+	AccountRateLimit      func(ctx context.Context, bucket string, accountID int) ratelimit.AllowResult
 	Markers               MarkerService
 	AdminSections         AdminSectionService
 	AdminPolicy           AdminPolicyService
@@ -300,6 +309,7 @@ type Dependencies struct {
 	SubtitleUploads       SubtitleUploadService
 	SubtitleSync          SubtitleSyncAPI
 	AdminSettingsWrite    AdminSettingsWriteService
+	AdminSignInRisk       AdminSignInRiskService
 	PluginContent         PluginContentService
 	SubtitleAICancel      SubtitleAICancelService
 	SubtitleAICreate      SubtitleAICreateService
@@ -479,13 +489,27 @@ type Dependencies struct {
 	AdminSubtitleDelete     AdminSubtitleDeleteService
 	AdminAPIKeys            AdminAPIKeyService
 	PersonalAPIKeys         PersonalAPIKeyService
-	PolicyCapability        PolicyCapabilityService
-	Branding                BrandingService
-	OverlayImages           OverlayImageService
-	ArtworkStore            blobstore.Store
-	ArtworkBackend          string
-	ArtworkSigner           *artworkurl.Signer
-	ArtworkRepair           ArtworkRepairService
+	// AppKeys stores app keys; nil reports the capability not_configured.
+	AppKeys AppKeyService
+	// AdminAppKeys lists and revokes another account's app keys; nil leaves
+	// those operations not configured and the account capability app_keys
+	// false.
+	AdminAppKeys AdminAppKeyService
+	// ProfileSet applies and reads profile sets; nil reports the capability
+	// not_configured.
+	ProfileSet ProfileSetService
+	// ProfileSetEdits lists and clears the edits made on this server to an
+	// account's profiles from a set; nil leaves those admin operations not
+	// configured and the account capability profile_set_edits false.
+	ProfileSetEdits  ProfileSetEditsService
+	PolicyCapability PolicyCapabilityService
+	Branding         BrandingService
+	OverlayImages    OverlayImageService
+	CustomOverlays   CustomOverlayService
+	ArtworkStore     blobstore.Store
+	ArtworkBackend   string
+	ArtworkSigner    *artworkurl.Signer
+	ArtworkRepair    ArtworkRepairService
 	// ItemPosters mints and checks the admin poster URLs (admin session rows,
 	// listAdminCatalogItems) that getItemPoster serves.
 	ItemPosters                        *artworkurl.ItemPosters
@@ -494,6 +518,7 @@ type Dependencies struct {
 	AdminInviteCodes                   AdminInviteCodeService
 	Invitations                        InvitationService
 	PasswordResets                     PasswordResetService
+	SignInLinks                        SignInLinkService
 	AdminSubtitleProviderConfiguration AdminSubtitleProviderConfigurationService
 	// PersonalCollections manages a profile's own collections and groups
 	// (*handlers.CollectionHandler).
@@ -928,6 +953,9 @@ type AccountService interface {
 	AccountPasswordCapability(context.Context, *auth.Claims, string) (handlers.AccountPasswordCapabilityView, error)
 	AuthorizePasswordChange(context.Context, *auth.Claims, string) error
 	ChangePassword(ctx context.Context, claims *auth.Claims, currentPassword, newPassword string, signOutOtherSessions bool) error
+	// AddPassword gives the caller's account, which has no password, its
+	// first one, for the profile the route checked (addAccountPassword).
+	AddPassword(ctx context.Context, claims *auth.Claims, acting auth.ActingProfile, newPassword string) error
 	NeedsSetup(ctx context.Context) (bool, error)
 	SetupWizardCompleted(ctx context.Context) (bool, error)
 	CurrentUser(ctx context.Context, claims *auth.Claims) (handlers.UserView, error)
@@ -1008,6 +1036,7 @@ type SettingValuesService interface {
 	ListSettingValues(ctx context.Context, userID int, keys []string, req handlers.SettingIdentityRequest) ([]handlers.ExplicitSettingValueView, error)
 	SetSettingValue(ctx context.Context, userID int, req handlers.SettingIdentityRequest, value json.RawMessage) (handlers.SettingValueView, error)
 	DeleteSettingValue(ctx context.Context, userID int, req handlers.SettingIdentityRequest) error
+	BatchSettingValues(ctx context.Context, userID int, entries []handlers.UserSettingBatchEntry) ([]handlers.ExplicitSettingValueView, error)
 	SetNavigationShortcut(ctx context.Context, userID int, profileID string, item json.RawMessage, present bool) (handlers.SettingValueView, error)
 	ResolveEffectiveSettings(ctx context.Context, userID int, q handlers.EffectiveSettingsQuery) ([]handlers.EffectiveSettingValueView, error)
 	ResolveEffectiveSettingContexts(ctx context.Context, userID int, q handlers.EffectiveSettingsQuery, contexts []handlers.EffectiveContextRequest) ([]handlers.EffectiveSettingContextView, error)
@@ -1058,6 +1087,7 @@ type LibraryAdminService interface {
 	RematchStaleID(ctx context.Context, contentID string) error
 	ListUnmatchedItems(ctx context.Context, search string, ignored bool, limit, offset int) ([]handlers.UnmatchedItemView, int, error)
 	SetUnmatchedItemIgnored(ctx context.Context, contentID string, ignored bool) error
+	PatchUnmatchedItemsIgnored(ctx context.Context, ignoreIDs, unignoreIDs []string) (handlers.UnmatchedIgnoreBatchResult, error)
 	GetMetadataMatchQueue(ctx context.Context, id, limit, offset int) (handlers.MetadataMatchQueueDetailView, error)
 	RetryMetadataMatchQueue(ctx context.Context, id int) (handlers.MetadataMatchQueueActionView, error)
 	CancelMetadataMatchQueue(ctx context.Context, id int) (handlers.MetadataMatchQueueActionView, error)
@@ -1124,6 +1154,7 @@ type PersonalListService interface {
 	GetFavorite(ctx context.Context, viewer handlers.PersonalListViewer, itemID string) (entry userstore.Favorite, found bool, err error)
 	AddFavorite(ctx context.Context, viewer handlers.PersonalListViewer, itemID string) error
 	RemoveFavorite(ctx context.Context, viewer handlers.PersonalListViewer, itemID string) error
+	PatchFavorites(ctx context.Context, viewer handlers.PersonalListViewer, addIDs, removeIDs []string) error
 	// ListWatchlistPage answers at most limit entries of the profile's
 	// watchlist ordered by (added_at DESC, media_item_id DESC) strictly after
 	// the key (nil = from the newest), and the cards of the entries the
@@ -1134,6 +1165,7 @@ type PersonalListService interface {
 	GetWatchlistEntry(ctx context.Context, viewer handlers.PersonalListViewer, itemID string) (entry userstore.WatchlistEntry, found bool, err error)
 	AddToWatchlist(ctx context.Context, viewer handlers.PersonalListViewer, itemID string) error
 	RemoveFromWatchlist(ctx context.Context, viewer handlers.PersonalListViewer, itemID string) error
+	PatchWatchlist(ctx context.Context, viewer handlers.PersonalListViewer, addIDs, removeIDs []string) error
 	// VisibleItemIDs reports which of the given catalog items the viewer
 	// may see, in one query.
 	VisibleItemIDs(ctx context.Context, viewer handlers.PersonalListViewer, ids []string) (map[string]bool, error)
@@ -1158,6 +1190,7 @@ type RatingService interface {
 	// admits; an item outside it is a 404 error.
 	SetRating(ctx context.Context, userID int, profileID, itemID string, access mediacatalog.AccessFilter, score int) error
 	DeleteRating(ctx context.Context, userID int, profileID, itemID string) error
+	PatchRatings(ctx context.Context, userID int, profileID string, access mediacatalog.AccessFilter, set []mediacatalog.RatingBatchEntry, removeIDs []string) error
 }
 
 // RecommendationService is the slice of *handlers.RecommendationsHandler the
@@ -1197,8 +1230,9 @@ type MediaRequestService interface {
 	BrowseStudio(ctx context.Context, viewer mediarequests.Viewer, slug, sort string, page int) (*mediarequests.DiscoverBrowseResponse, error)
 	BrowseNetwork(ctx context.Context, viewer mediarequests.Viewer, slug, sort string, page int) (*mediarequests.DiscoverBrowseResponse, error)
 	BrowseGenre(ctx context.Context, viewer mediarequests.Viewer, slug string, mediaType mediarequests.MediaType, sort string, page int) (*mediarequests.DiscoverBrowseResponse, error)
-	Follow(ctx context.Context, viewer mediarequests.Viewer, mediaType mediarequests.MediaType, tmdbID int) (mediarequests.RequestState, error)
-	Unfollow(ctx context.Context, viewer mediarequests.Viewer, mediaType mediarequests.MediaType, tmdbID int) error
+	Follow(ctx context.Context, viewer mediarequests.Viewer, target mediarequests.FollowTarget) (mediarequests.RequestState, error)
+	Unfollow(ctx context.Context, viewer mediarequests.Viewer, target mediarequests.FollowTarget) error
+	SeasonRequestState(ctx context.Context, viewer mediarequests.Viewer, title mediarequests.SeasonRequestTitle) (mediarequests.SeasonRequestState, error)
 }
 
 // CatalogSettingsReader is the slice of the server settings store catalog
@@ -1230,6 +1264,8 @@ type CatalogItemService interface {
 	ItemVersions(ctx context.Context, v handlers.ItemViewer, id string) ([]mediacatalog.FileVersion, error)
 	MangaFiles(ctx context.Context, v handlers.ItemViewer, id string) (*mediacatalog.MangaSeriesFiles, error)
 	ItemEpisodes(ctx context.Context, v handlers.ItemViewer, id string) ([]handlers.EpisodeView, error)
+	ItemUnavailableEpisodes(ctx context.Context, v handlers.ItemViewer, id string) ([]handlers.EpisodeView, error)
+	SeasonRequestTitle(ctx context.Context, v handlers.ItemViewer, id string) (mediarequests.SeasonRequestTitle, error)
 	SeriesSeasons(ctx context.Context, v handlers.ItemViewer, id string, includeArtwork bool) ([]handlers.SeasonView, error)
 	SeriesSeason(ctx context.Context, v handlers.ItemViewer, id string, num int) (handlers.SeasonView, error)
 	SeasonEpisodes(ctx context.Context, v handlers.ItemViewer, id string, num int) ([]handlers.EpisodeView, error)
@@ -1392,6 +1428,16 @@ type DeviceLoginService interface {
 	ApproveDeviceHandoff(ctx context.Context, input auth.DeviceLoginLookupInput, userID int, profileID string) (handlers.DeviceLoginDecision, error)
 	DenyDeviceLogin(ctx context.Context, input auth.DeviceLoginLookupInput, userID int) (handlers.DeviceLoginDecision, error)
 	CancelDeviceLogin(ctx context.Context, deviceCode string) (string, error)
+	PreapproveDeviceLogin(ctx context.Context, input auth.DevicePreapprovalInput, userID int) (*auth.DevicePreapprovalResult, error)
+	// SessionMayManageKeys and ActsAsVerifiedMainProfile are the session
+	// and main-profile rules approving in advance applies
+	// (requireVerifiedMainProfile).
+	SessionMayManageKeys(context.Context, *auth.Claims) error
+	ActsAsVerifiedMainProfile(ctx context.Context, userID int, activeProfileID string, verify func(*userstore.Profile) error) (bool, auth.ActingProfile, error)
+	ListDevicePreapprovals(ctx context.Context, userID int) ([]auth.DevicePreapproval, error)
+	RevokeDevicePreapproval(ctx context.Context, userID int, id string) error
+	AdminListDevicePreapprovals(ctx context.Context, userID int) ([]auth.DevicePreapproval, error)
+	AdminRevokeDevicePreapproval(ctx context.Context, userID int, id string) error
 }
 
 // Record only after the actual adapter has mounted the handler. The observer

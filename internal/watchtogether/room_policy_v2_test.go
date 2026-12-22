@@ -87,7 +87,7 @@ func TestSlowGuestControlSaveDoesNotHoldTheRoomPG(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		_, err := s.UpdatePolicyAndRemember(t.Context(), room.ID, 7, "host", GuestControlPolicyGuestPlayPause)
+		_, err := s.UpdatePolicyAndRemember(t.Context(), room.ID, 7, "host", GuestControlPolicyGuestPlayPause, false)
 		done <- err
 	}()
 	select {

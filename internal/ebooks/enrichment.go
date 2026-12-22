@@ -1484,7 +1484,7 @@ func filterEbookProviderIDs(providerIDs map[string]string) map[string]string {
 			continue
 		}
 		provider = strings.ToLower(provider)
-		if isEbookASINProvider(provider) {
+		if bookid.IsASINProvider(provider) {
 			continue
 		}
 		filtered[provider] = providerID
@@ -1493,11 +1493,6 @@ func filterEbookProviderIDs(providerIDs map[string]string) map[string]string {
 		return nil
 	}
 	return filtered
-}
-
-func isEbookASINProvider(provider string) bool {
-	normalized := strings.ReplaceAll(strings.ReplaceAll(provider, "_", ""), "-", "")
-	return normalized == "asin" || normalized == "audibleasin"
 }
 
 func providerIDMapFromRows(rows []*models.MediaItemProviderID) map[string]string {

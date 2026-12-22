@@ -8,7 +8,6 @@ import MediaCardArtwork, {
 } from "@/components/MediaCardArtwork";
 import MediaItemMenu from "@/components/MediaItemMenu";
 import CardOverlays from "@/components/overlays/CardOverlays";
-import CardWatchStatus from "@/components/overlays/CardWatchStatus";
 import { overlayDataFromSectionItem, type CardOverlayPrefs } from "@/lib/overlays";
 import type { CardQuickActionMode } from "@/lib/cardQuickActions";
 import { buildEpisodeCardLabels } from "@/lib/episodeCardLabels";
@@ -96,11 +95,12 @@ export default memo(function SectionItemCard({
                 {t("web.home.sectionRow.ambiguous")}
               </span>
             )}
-            {item.status === "matched" && overlayPrefs && (
-              <CardOverlays data={overlayDataFromSectionItem(item)} prefs={overlayPrefs} />
-            )}
-            {item.status === "matched" && !upcomingEvent && (
-              <CardWatchStatus userState={item.user_state} />
+            {item.status === "matched" && (
+              <CardOverlays
+                data={overlayPrefs ? overlayDataFromSectionItem(item) : null}
+                prefs={overlayPrefs}
+                userState={!upcomingEvent ? item.user_state : undefined}
+              />
             )}
             {upcomingEvent && upcomingEvent.badges.length > 0 && (
               // eslint-disable-next-line silo/no-physical-direction -- on the poster artwork, which doesn't mirror; matches CardOverlays and CardWatchStatus

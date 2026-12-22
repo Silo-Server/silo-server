@@ -101,6 +101,7 @@ services:
       JF_PORT: "8096"
       ABS_PORT: "13378"
       SILO_NET_DIRECT_UDP_PORT: ${SILO_NET_DIRECT_UDP_PORT:-8094}
+      SILO_SYNC_ENABLED: ${SILO_SYNC_ENABLED:-false}
       # The account that runs Silo and owns its directories. It needs read
       # access to the media. To start without root instead, see
       # https://siloserver.org/docs/docker#run-silo-without-root

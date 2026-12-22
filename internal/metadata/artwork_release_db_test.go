@@ -79,7 +79,7 @@ func storedArtworkReleaseTestPool(t *testing.T) *pgxpool.Pool {
 		updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 	);
 	CREATE TABLE metadata_refresh_debt (
-		target_type TEXT NOT NULL, content_id TEXT NOT NULL,
+		target_type TEXT NOT NULL, content_id TEXT NOT NULL, match_folder_id INTEGER, match_request_id UUID,
 		priority INTEGER NOT NULL DEFAULT 0, reason_mask BIGINT NOT NULL DEFAULT 0,
 		next_refresh_at TIMESTAMPTZ NOT NULL, claimed_at TIMESTAMPTZ,
 		lease_expires_at TIMESTAMPTZ, last_attempt_at TIMESTAMPTZ, last_success_at TIMESTAMPTZ,

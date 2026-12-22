@@ -137,7 +137,7 @@ func (e *QueryExecutor) LetterIndex(ctx context.Context, def QueryDefinition, ac
 // queryLetterIndex runs letterIndexSQL and builds the index from the rows it
 // keeps, in list order: each row where the initial changes, plus the last row.
 func (e *QueryExecutor) queryLetterIndex(ctx context.Context, sql string, args []any) (LetterIndex, error) {
-	rows, err := e.Pool.Query(ctx, sql, args...)
+	rows, err := e.query(ctx, e.Pool, sql, args)
 	if err != nil {
 		return LetterIndex{}, fmt.Errorf("querying letter index: %w", err)
 	}

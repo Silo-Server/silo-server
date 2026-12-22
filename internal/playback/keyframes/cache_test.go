@@ -31,7 +31,13 @@ func TestLoadCachesUntilTheFileChanges(t *testing.T) {
 	got, err := Load(t.Context(), path)
 	wantIndex(t, got, err)
 
-	// Same size and time with different bytes: still the cached index.
+	// An unchanged source shares the cached keyframe slice.
+	again, err := Load(t.Context(), path)
+	wantIndex(t, again, err)
+	if &again.Keyframes[0] != &got.Keyframes[0] {
+		t.Fatal("reread the unchanged source")
+	}
+	// A local change time can also reveal an edit hidden by the mtime.
 	damaged := slices.Clone(contents)
 	for i := range damaged[:8] {
 		damaged[i] = 0
@@ -42,10 +48,11 @@ func TestLoadCachesUntilTheFileChanges(t *testing.T) {
 	if err := os.Chtimes(path, stamp, stamp); err != nil {
 		t.Fatal(err)
 	}
-	got, err = Load(t.Context(), path)
-	wantIndex(t, got, err)
-
-	// A new modification time reads the file again.
+	if got.File.Revision == "" {
+		got, err = Load(t.Context(), path)
+		wantIndex(t, got, err)
+	}
+	// A new modification time always reads the file again.
 	later := stamp.Add(time.Hour)
 	if err := os.Chtimes(path, later, later); err != nil {
 		t.Fatal(err)
@@ -53,6 +60,41 @@ func TestLoadCachesUntilTheFileChanges(t *testing.T) {
 	if _, err := Load(t.Context(), path); !errors.Is(err, ErrNoIndex) {
 		t.Fatalf("err = %v, want ErrNoIndex for the changed file", err)
 	}
+}
+
+// A library replacement can preserve both size and modification time.
+// Reusing the old Cues could make the playlist point at the wrong packets.
+func TestLoadIgnoresPreviousIndexAfterReplacement(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "movie.mkv")
+	stamp := time.Unix(1770000000, 0)
+	replace := func(data []byte) {
+		t.Helper()
+		next := path + ".next"
+		if err := os.WriteFile(next, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(next, stamp, stamp); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(next, path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	contents := file(layout{})
+	replace(contents)
+	idx, err := Load(t.Context(), path)
+	wantIndex(t, idx, err)
+	if idx.File.Revision == "" {
+		t.Skip("filesystem exposes no revision for same-size replacements")
+	}
+	replace(make([]byte, len(contents)))
+	if _, err := Load(t.Context(), path); !errors.Is(err, ErrNoIndex) {
+		t.Fatalf("replaced file reused old cues: %v", err)
+	}
+	Reject(idx.File)
+	replace(contents)
+	idx, err = Load(t.Context(), path)
+	wantIndex(t, idx, err)
 }
 
 func TestLoadReportsOtherFilesAsUnindexed(t *testing.T) {
@@ -137,12 +179,7 @@ func TestRejectHoldsUntilTheFileChanges(t *testing.T) {
 
 	// A Load that read the file before the Reject and stores after it
 	// doesn't undo it.
-	info, err := os.Stat(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	key := Version{Path: path, Size: info.Size(), ModTime: info.ModTime()}
-	if _, err := storeFirst(key, got, nil); !errors.Is(err, ErrIncompleteIndex) {
+	if _, err := storeFirst(got.File, got, nil); !errors.Is(err, ErrIncompleteIndex) {
 		t.Fatalf("a late load's store err = %v, want the rejection kept", err)
 	}
 
@@ -325,9 +362,8 @@ func TestHEVCKeyframeIsIDRRejectsPaddedBlockGroup(t *testing.T) {
 		el(matroska.IDCodecPrivate, hvcc),
 	))
 
-	// Put 10 clusters so checkCueCoverage skips cluster 2 (as manyClusters
-	// does); pad cluster 2's BlockGroup with 500 2-byte Void elements so only
-	// HEVCKeyframeIsIDR's cueBlockData reads it.
+	// Keep this fixture on the sampled path so only HEVCKeyframeIsIDR's
+	// cueBlockData reads the padded BlockGroup in cluster 2.
 	var ts [2]byte
 	paddedGroup := el(idBlockGroup,
 		bytes.Repeat([]byte{byte(idVoid), 0x80}, 500),
@@ -362,7 +398,8 @@ func TestHEVCKeyframeIsIDRRejectsPaddedBlockGroup(t *testing.T) {
 		positions[c] = pos
 		pos += uint64(len(cl))
 	}
-	data := slices.Concat(ebmlHeader, el(idSegment, head, buildCues(positions), slices.Concat(clusters...)))
+	padding := el(idVoid, make([]byte, compactCueBytes))
+	data := slices.Concat(ebmlHeader, el(idSegment, head, buildCues(positions), slices.Concat(clusters...), padding))
 	stamp := time.Date(2026, 4, 2, 0, 0, 0, 0, time.UTC)
 
 	var reads, maxReads int

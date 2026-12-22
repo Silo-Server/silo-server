@@ -321,6 +321,35 @@ func (r *ProviderIDRepository) GetByContentID(ctx context.Context, contentID str
 	return scanProviderIDs(rows)
 }
 
+// ExternalProviderIDs returns the item's durable IDs that providers can use
+// for lookup. Scanner anchors, query inputs and book work claims stay local.
+func ExternalProviderIDs(itemType string, rows []*models.MediaItemProviderID) map[string]string {
+	ids := make(map[string]string, len(rows))
+	for _, row := range rows {
+		if row == nil || row.ItemType != itemType {
+			continue
+		}
+		provider, value := strings.TrimSpace(row.Provider), strings.TrimSpace(row.ProviderID)
+		key := strings.ToLower(provider)
+		if _, excluded := excludedProviderIDs[key]; excluded || key == "" || key == "manga-series" || value == "" {
+			continue
+		}
+		if (itemType == detailTypeEbook || itemType == mediaScopeManga) && bookid.IsASINProvider(key) {
+			continue
+		}
+		// Lookup keys are lowercase, but a plugin reads its own capability ID
+		// with its original spelling. An exact key wins over a folded alias.
+		if _, canonical := preferredProviderIDOrder[key]; !canonical {
+			ids[provider] = value
+		}
+		if provider == key || ids[key] == "" {
+			ids[key] = value
+		}
+	}
+	editionIDs, _ := bookid.SplitWorkIDs(itemType, ids)
+	return editionIDs
+}
+
 // GetByContentIDs fetches provider IDs for many content items in one query,
 // grouped by content_id (IDs with no rows are absent). Replaces per-item
 // GetByContentID loops on the enrichment claim path.

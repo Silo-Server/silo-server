@@ -11,8 +11,12 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
+	"github.com/Silo-Server/silo-server/internal/playback/planstore"
+	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
 
 // TestPlaybackLifecycleTransitionsDB pins the lifecycle store's rules: a
@@ -99,6 +103,15 @@ func TestPlaybackLifecycleTransitionsDB(t *testing.T) {
 	}
 }
 
+type recordedStartSession struct {
+	session *AdminPlaybackSessionView
+}
+
+func (e *recordedStartSession) EncodePlaybackLifecycleEvent(view PlaybackLifecycleEventView) any {
+	e.session = view.Session
+	return view.Transition
+}
+
 // TestNativeSessionsListLifecycleDB pins the native list's lifecycle
 // projection: a row takes its pause state and number from the lifecycle row
 // together, a session the lifecycle says stopped is left out, and a native
@@ -116,7 +129,12 @@ func TestNativeSessionsListLifecycleDB(t *testing.T) {
 	}
 	synced, ended, unheld := uuid.NewString(), uuid.NewString(), uuid.NewString()
 	resumed, cycled, steady := uuid.NewString(), uuid.NewString(), uuid.NewString()
-	syncedPaused := map[string]bool{synced: false, ended: false, resumed: true, cycled: false, steady: false}
+	// The start below sorts after another live session.
+	later := uuid.NewString()
+	if later < synced {
+		later, synced = synced, later
+	}
+	syncedPaused := map[string]bool{later: false, synced: false, ended: false, resumed: true, cycled: false, steady: false}
 	for id, paused := range syncedPaused {
 		if _, err := pool.Exec(ctx, `INSERT INTO playback_sessions_sync (session_id, user_id, profile_id, media_file_id, play_method, reporting_node, started_at, updated_at, last_sync_at, is_paused, position_updated_at)
 			VALUES ($1, $2, 'p-1', $3, 'direct_play', 'node-1', NOW(), NOW(), NOW(), $4, NOW() - interval '1 minute')`, id, account, file, paused); err != nil {
@@ -161,6 +179,17 @@ func TestNativeSessionsListLifecycleDB(t *testing.T) {
 	}
 
 	admin := &AdminHandler{pool: pool}
+	// When the server could not render a detached row, the start event
+	// should still carry this session's synced row.
+	event := &recordedStartSession{}
+	h := &PlaybackHandler{
+		AdminStore: NewPGPlaybackAdminStore(pool, nil), EventsHub: evt.NewHub("test", nil),
+		LifecycleViews: admin, LifecycleEncoder: event,
+	}
+	h.SessionStarted(ctx, &playback.Session{ID: later, UserID: account, ProfileID: "p-1", MediaFileID: file, StartedAt: time.Now()}, LifecycleFrontendNative)
+	if event.session == nil || event.session.SessionID != later {
+		t.Errorf("start event session = %+v, want %s", event.session, later)
+	}
 	rows, err := admin.ReadAdminPlaybackSessions(ctx, PlaybackSessionsQuery{UserID: account}, "", 50)
 	if err != nil {
 		t.Fatal(err)
@@ -442,7 +471,7 @@ func TestLifecycleSweepSelectsWhatItCanEndDB(t *testing.T) {
 		active[insert(time.Second)] = true
 	}
 	abandoned := insert(time.Hour)
-	candidates, err := loadLifecycleCandidates(ctx, pool, time.Now())
+	candidates, err := loadLifecycleCandidates(ctx, pool, time.Now(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -458,16 +487,132 @@ func TestLifecycleSweepSelectsWhatItCanEndDB(t *testing.T) {
 	}
 }
 
-// TestLifecycleSweepPassesLiveJellyfinPlaysDB pins that unheld Jellyfin plays
-// still reporting never starve the sweep: a hundred plays the expiry claim
-// refuses (a report arrived) are moved behind sessions idle for longer, so
-// the next selection reaches the abandoned play queued after them.
+// TestLifecycleSweepEndsStalledPlaysDB pins that a native play no server holds
+// ends once it stops progressing, although its client still reports the same
+// position, and that its requests are then told to leave (stalledStopID). A
+// play that progressed, whose progress is unknown, or whose last report was a
+// pause (the paused timeout's) goes on, and so does one a node is sending
+// media; a node's playlists alone do not keep one.
+func TestLifecycleSweepEndsStalledPlaysDB(t *testing.T) {
+	ctx, pool, account := lifecycleTestDB(t)
+	file := lifecycleTestFile(t, ctx, pool)
+	limit := playback.NoProgressSessionGrace + playback.SharedProgressMargin
+	insert := func(state string, progressAge time.Duration) string {
+		t.Helper()
+		id := uuid.NewString()
+		if _, err := pool.Exec(ctx, `INSERT INTO playback_session_lifecycle
+			(session_id, frontend, state, seq, user_id, profile_id, media_file_id, requested_media_file_id, started_at, updated_at, activity_at)
+			VALUES ($1, 'native', $2, nextval('playback_session_lifecycle_seq'), $3, 'p-1', $4, $4, NOW() - interval '2 hours', NOW() - interval '2 hours',
+				CASE WHEN $5::float8 > 0 THEN NOW() - make_interval(secs => $5) END)`,
+			id, state, account, file, progressAge.Seconds()); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `INSERT INTO playback_v3_attempts
+			(playback_attempt_id, session_id, user_id, profile_id, requested_media_file_id, effective_media_file_id,
+			 current_plan_id, current_plan, normalized_request, expires_at, updated_at, last_sample)
+			VALUES ($1, $2::uuid, $3, 'p-1', $4, $4, 'plan-1', '{}', '{}', NOW() + interval '1 hour', NOW(),
+				jsonb_build_object('sequence', 1, 'position', 42, 'is_paused', $5::text = 'paused'))`,
+			uuid.NewString(), id, account, file, state); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	want := map[string]bool{
+		insert("playing", limit+time.Minute): true,
+		insert("playing", limit-time.Minute): false,
+		insert("paused", limit+time.Minute):  false,
+		insert("playing", 0):                 false,
+	}
+	offline := insert("playing", limit+time.Minute)
+	if _, err := pool.Exec(ctx, `UPDATE playback_v3_attempts SET updated_at=NOW()-interval '1 hour' WHERE session_id=$1`, offline); err != nil {
+		t.Fatal(err)
+	}
+	served := insert("playing", limit+time.Minute)
+	polling := insert("playing", limit+time.Minute)
+	want[served], want[polling] = false, true
+
+	mgr := playback.NewSessionManager(0, 0)
+	mgr.SetDeliveryActivityReader(func(context.Context, []playback.Session) (map[string]playback.NodeDelivery, error) {
+		now := time.Now()
+		return map[string]playback.NodeDelivery{served: {Contact: now, Media: now}, polling: {Contact: now}}, nil
+	})
+	h := newKeyedPlaybackHandler(mgr)
+	h.UseSharedPlanStore(planstore.NewPostgres(pool))
+	h.AdminStore = NewPGPlaybackAdminStore(pool, nil)
+	h.StreamDeny = relayStreamDeny(t)
+	h.sweepLifecycle(ctx, pool, time.Now())
+	var offlineStop string
+	if err := pool.QueryRow(ctx, `SELECT stop_id::text FROM playback_v3_attempts WHERE session_id=$1`, offline).Scan(&offlineStop); err != nil || offlineStop != expiredStopID(offline) {
+		t.Fatalf("offline play stopped with %q, %v; want recoverable expiry", offlineStop, err)
+	}
+	for id, ended := range want {
+		var stopID *string
+		if err := pool.QueryRow(ctx, `SELECT stop_id::text FROM playback_v3_attempts WHERE session_id = $1`, id).Scan(&stopID); err != nil {
+			t.Fatal(err)
+		}
+		if got := stopID != nil && *stopID == stalledStopID(id); got != ended || h.StreamDeny.Denied(ctx, id) != ended {
+			t.Errorf("session %s (served %s, polling %s): ended %v, denied %v; want %v", id, served, polling, got, h.StreamDeny.Denied(ctx, id), ended)
+		}
+	}
+}
+
+// TestLifecycleSweepOffersJellyfinPlaysWithoutMediaDB pins that an unheld
+// Jellyfin play no server or node sends media for is offered to the claim by
+// its progress, however recent its contact, while one a proxy node is sending
+// media for is not offered and is remembered as progressing.
+func TestLifecycleSweepOffersJellyfinPlaysWithoutMediaDB(t *testing.T) {
+	ctx, pool, account := lifecycleTestDB(t)
+	file := lifecycleTestFile(t, ctx, pool)
+	insert := func() string {
+		t.Helper()
+		id := uuid.NewString()
+		if _, err := pool.Exec(ctx, `INSERT INTO playback_session_lifecycle
+			(session_id, frontend, state, seq, user_id, profile_id, media_file_id, requested_media_file_id, started_at, updated_at, activity_at)
+			VALUES ($1, 'jellyfin', 'paused', nextval('playback_session_lifecycle_seq'), $2, 'p-1', $3, $3, NOW() - interval '2 hours',
+				NOW() - interval '1 minute', NOW() - interval '1 hour')`, id, account, file); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	stuck, served := insert(), insert()
+	mgr := playback.NewSessionManager(0, 0)
+	mgr.SetDeliveryActivityReader(func(context.Context, []playback.Session) (map[string]playback.NodeDelivery, error) {
+		now := time.Now()
+		return map[string]playback.NodeDelivery{served: {Contact: now, Media: now}, stuck: {Contact: now}}, nil
+	})
+	offered := map[string]bool{}
+	mgr.SetCompatExpiryClaimer(func(_ context.Context, candidates []playback.SessionExpiryCandidate) (map[string]bool, error) {
+		for _, c := range candidates {
+			offered[c.ID] = c.ByProgress
+		}
+		return map[string]bool{}, nil
+	})
+	store := planstore.NewPostgres(pool)
+	h := newKeyedPlaybackHandler(mgr)
+	h.UseSharedPlanStore(store)
+	h.sweepLifecycle(ctx, pool, time.Now())
+	if byProgress, ok := offered[stuck]; !ok || !byProgress {
+		t.Errorf("the play without media was offered=%v by progress=%v, want both", ok, byProgress)
+	}
+	if _, ok := offered[served]; ok {
+		t.Error("the play a node is sending media for was offered")
+	}
+	ages, err := store.ProgressAges(ctx, []string{served})
+	if age, ok := ages[served]; err != nil || !ok || age > time.Minute {
+		t.Errorf("the served play's progress = %v, %v, %v; want its media", age, ok, err)
+	}
+}
+
+// TestLifecycleSweepPassesLiveJellyfinPlaysDB pins that plays the sweep cannot
+// end never starve it. A hundred unheld Jellyfin plays the expiry claim refuses
+// (a report arrived) stay candidates, but the next sweep takes the next page,
+// which reaches the abandoned play after them and starts the sweep over, even
+// when their activity has moved past the abandoned play's meanwhile.
 func TestLifecycleSweepPassesLiveJellyfinPlaysDB(t *testing.T) {
 	ctx, pool, account := lifecycleTestDB(t)
 	file := lifecycleTestFile(t, ctx, pool)
-	insert := func(idle time.Duration) string {
+	insert := func(id string, idle time.Duration) string {
 		t.Helper()
-		id := uuid.NewString()
 		if _, err := pool.Exec(ctx, `INSERT INTO playback_session_lifecycle
 			(session_id, frontend, state, seq, user_id, profile_id, media_file_id, requested_media_file_id, started_at, updated_at)
 			VALUES ($1, 'jellyfin', 'playing', nextval('playback_session_lifecycle_seq'), $2, 'p-1', $3, $3, NOW() - interval '3 hours', $4)`,
@@ -476,38 +621,52 @@ func TestLifecycleSweepPassesLiveJellyfinPlaysDB(t *testing.T) {
 		}
 		return id
 	}
-	reporting := map[string]bool{}
+	// Ids sort the abandoned play after the others.
 	for range lifecycleSweepBatch {
-		reporting[insert(2*time.Hour)] = true
+		insert("00000000"+uuid.NewString()[8:], 2*time.Hour)
 	}
-	abandoned := insert(time.Hour)
+	abandoned := insert("ffffffff"+uuid.NewString()[8:], time.Hour)
 	mgr := playback.NewSessionManager(0, 0)
-	mgr.SetCompatExpiryClaimer(func(context.Context, []playback.SessionExpiryCandidate) (map[string]bool, error) {
+	offered := map[string]bool{}
+	mgr.SetCompatExpiryClaimer(func(_ context.Context, candidates []playback.SessionExpiryCandidate) (map[string]bool, error) {
+		for _, c := range candidates {
+			offered[c.ID] = true
+		}
 		return map[string]bool{}, nil // every play reported after the cutoff
 	})
 	now := time.Now()
-	newKeyedPlaybackHandler(mgr).sweepLifecycle(ctx, pool, now)
-	candidates, err := loadLifecycleCandidates(ctx, pool, now)
-	if err != nil {
+	h := newKeyedPlaybackHandler(mgr)
+	h.sweepLifecycle(ctx, pool, now)
+	if len(offered) != lifecycleSweepBatch || offered[abandoned] || h.lifecycleCursor == "" {
+		t.Fatalf("first sweep offered %d plays, next page after %q; want one full page", len(offered), h.lifecycleCursor)
+	}
+	// Contact is not progress, so the refused plays keep their unknown one.
+	var recorded int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM playback_session_lifecycle WHERE user_id = $1 AND activity_at IS NOT NULL`,
+		account).Scan(&recorded); err != nil || recorded != 0 {
+		t.Fatalf("recorded progress for %d refused plays, %v; want none", recorded, err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE playback_session_lifecycle SET updated_at = NOW() - interval '30 minutes'
+		WHERE user_id = $1 AND session_id <> $2`, account, abandoned); err != nil {
 		t.Fatal(err)
 	}
-	if len(candidates) == 0 || candidates[0].sessionID != abandoned || reporting[candidates[0].sessionID] {
-		t.Fatalf("first candidate after the sweep = %+v, want the abandoned play %s", candidates, abandoned)
+	clear(offered)
+	h.sweepLifecycle(ctx, pool, now)
+	if !offered[abandoned] || h.lifecycleCursor != "" {
+		t.Fatalf("second sweep offered %v, next page after %q; want the abandoned play, then a fresh start", offered, h.lifecycleCursor)
 	}
 }
 
 // TestLifecycleSweepBacksOffFailedEndsDB pins what the sweep does when a
 // session's history write fails: the session stays live so a later sweep
-// can still record it, but waits a grace before the next try and moves
-// behind sessions idle for longer, so a hundred ends that keep failing
-// neither retry every sweep nor keep the abandoned session behind them from
-// being ended.
+// can still record it, but waits a grace before the next try, so a hundred
+// ends that keep failing neither retry every sweep nor take the abandoned
+// session's place in a page.
 func TestLifecycleSweepBacksOffFailedEndsDB(t *testing.T) {
 	ctx, pool, account := lifecycleTestDB(t)
 	file := lifecycleTestFile(t, ctx, pool)
-	insert := func(idle time.Duration) string {
+	insert := func(id string, idle time.Duration) string {
 		t.Helper()
-		id := uuid.NewString()
 		if _, err := pool.Exec(ctx, `INSERT INTO playback_session_lifecycle
 			(session_id, frontend, state, seq, user_id, profile_id, media_file_id, requested_media_file_id, started_at, updated_at)
 			VALUES ($1, 'native', 'playing', nextval('playback_session_lifecycle_seq'), $2, 'p-1', $3, $3, NOW() - interval '3 hours', $4)`,
@@ -518,15 +677,15 @@ func TestLifecycleSweepBacksOffFailedEndsDB(t *testing.T) {
 	}
 	failing := map[string]bool{}
 	for range lifecycleSweepBatch {
-		failing[insert(2*time.Hour)] = true
+		failing[insert("00000000"+uuid.NewString()[8:], 2*time.Hour)] = true
 	}
-	abandoned := insert(time.Hour)
+	abandoned := insert("ffffffff"+uuid.NewString()[8:], time.Hour)
 	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	h.AdminStore = failingEndAdminStore{NewPGPlaybackAdminStore(pool, nil)}
 	h.fileResolver = testPlaybackFileResolver{file: &models.MediaFile{ID: file, Duration: 3600}}
 	now := time.Now()
 	h.sweepLifecycle(ctx, pool, now)
-	candidates, err := loadLifecycleCandidates(ctx, pool, now)
+	candidates, err := loadLifecycleCandidates(ctx, pool, now, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -608,7 +767,7 @@ func TestLifecycleSweepEndsReportedPlaysDB(t *testing.T) {
 	h.fileResolver = testPlaybackFileResolver{file: &models.MediaFile{ID: file, Duration: 3600}}
 
 	// A report that lands after the sweep read the silent play keeps it.
-	candidates, err := loadLifecycleCandidates(ctx, pool, time.Now())
+	candidates, err := loadLifecycleCandidates(ctx, pool, time.Now(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -728,5 +887,178 @@ func TestEpisodeLiveRowNamesItAsHistoryDB(t *testing.T) {
 	want := [4]string{history.MediaItemID, history.MediaTitle, history.MediaType, history.SeriesTitle}
 	if got != want || want != [4]string{episode, "Pilot", "episode", "Example Show"} {
 		t.Fatalf("live naming %q, history %q; want both %q", got, want, [4]string{episode, "Pilot", "episode", "Example Show"})
+	}
+}
+
+// seedAbandonedNativePlay stores a native play that started at 900 s an hour
+// ago and went away. A reported one had its sample at lastPosition accepted
+// through the plan store ten minutes ago; an unreported one (lastPosition 0)
+// never sent a sample.
+func seedAbandonedNativePlay(t *testing.T, ctx context.Context, pool *pgxpool.Pool, plans *planstore.Postgres, account, file int, session string, lastPosition float64, stalled bool) {
+	t.Helper()
+	facts, _ := json.Marshal(map[string]any{"session_id": session, "user_id": account, "profile_id": "p-1",
+		"media_file_id": file, "play_method": "direct_play", "position_seconds": 900})
+	if _, err := pool.Exec(ctx, `INSERT INTO playback_session_lifecycle
+		(session_id, frontend, state, seq, user_id, profile_id, media_file_id, requested_media_file_id, started_at, updated_at, start_facts, activity_at)
+		VALUES ($1, 'native', 'playing', nextval('playback_session_lifecycle_seq'), $2, 'p-1', $3, $3, NOW() - interval '1 hour', NOW() - interval '10 minutes', $4::jsonb, NOW() - interval '1 hour')`,
+		session, account, file, string(facts)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO playback_v3_attempts
+		(playback_attempt_id, session_id, user_id, profile_id, requested_media_file_id, effective_media_file_id,
+		 current_plan_id, current_plan, normalized_request, expires_at, created_at, updated_at)
+		VALUES ($1, $2::uuid, $3, 'p-1', $4, $4, 'plan-1', '{}', '{}', NOW() + interval '1 hour', NOW() - interval '1 hour', NOW() - interval '1 hour')`,
+		uuid.NewString(), session, account, file); err != nil {
+		t.Fatal(err)
+	}
+	if lastPosition > 0 {
+		if _, err := plans.ApplyProgress(ctx, session, playback.ProgressSampleV3{Sequence: 75, Position: lastPosition}); err != nil {
+			t.Fatal(err)
+		}
+		// Keep recent contact for a stalled play, but age its sample like the idle plays.
+		var stamped bool
+		if err := pool.QueryRow(ctx, `UPDATE playback_v3_attempts
+			SET updated_at = CASE WHEN $2 THEN NOW() ELSE NOW() - interval '10 minutes' END,
+			    last_sample = jsonb_set(last_sample, '{accepted_at}', to_jsonb((last_sample->>'accepted_at')::timestamptz - interval '10 minutes'))
+			WHERE session_id = $1::uuid
+			RETURNING last_sample IS NOT NULL`, session, stalled).Scan(&stamped); err != nil || !stamped {
+			t.Fatalf("the accepted sample carries no accept time: stamped=%v err=%v", stamped, err)
+		}
+	}
+}
+
+// TestLifecycleSweepExpiryKeepsANewerResumePointDB pins issue #6122 on the
+// path that broke: a native session no server holds expires through the
+// sweep, on the first try and when the sweep finishes an expiry whose
+// finalizer died. A newer play's resume point written after the session's
+// last report stays, also when the session committed a replan after that
+// write without reporting again; a session that reached the end still marks
+// the item watched without moving that resume point. With no write since, the
+// expiry still records the session's last position. Each play keeps its
+// history row either way.
+func TestLifecycleSweepExpiryKeepsANewerResumePointDB(t *testing.T) {
+	ctx, pool, account := lifecycleTestDB(t)
+	provider := pgstore.NewPostgresProvider(pool)
+	store, err := provider.ForUser(ctx, account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.CreateProfile(ctx, userstore.Profile{ID: "p-1", Name: "Viewer"}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		for _, table := range []string{"admin_playback_history", "playback_session_lifecycle", "playback_v3_attempts",
+			"playback_stop_commits", "user_watch_history", "user_watch_progress", "user_profiles"} {
+			_, _ = pool.Exec(context.Background(), `DELETE FROM `+table+` WHERE user_id = $1`, account)
+		}
+	})
+	plans := planstore.NewPostgres(pool)
+	files := map[int]*models.MediaFile{}
+	type play struct {
+		item, session                                    string
+		lastPosition, wantPosition                       float64
+		newerPlay, retried, replanned, stalled           bool
+		finished, cleared, savedHeartbeat, wantCompleted bool
+	}
+	plays := []*play{
+		{item: "newer", lastPosition: 1095, newerPlay: true, wantCompleted: true},
+		{item: "newer-retried", lastPosition: 1095, newerPlay: true, retried: true, wantCompleted: true},
+		{item: "newer-stalled", lastPosition: 1095, newerPlay: true, stalled: true, wantCompleted: true},
+		{item: "newer-then-replanned", lastPosition: 1095, newerPlay: true, replanned: true, wantCompleted: true},
+		{item: "newer-unreported", newerPlay: true, wantCompleted: true},
+		{item: "finished-then-newer", lastPosition: 1380, newerPlay: true, finished: true, wantPosition: 300, wantCompleted: true},
+		{item: "finished-then-cleared", lastPosition: 1380, newerPlay: true, finished: true, cleared: true, wantCompleted: true},
+		{item: "idle", lastPosition: 1095, wantPosition: 1095},
+		{item: "threshold-changed", lastPosition: 1200, savedHeartbeat: true, retried: true, wantCompleted: true},
+	}
+	for _, p := range plays {
+		file := lifecycleTestFile(t, ctx, pool)
+		p.item = "episode:6122-" + p.item + "-" + uuid.NewString()
+		files[file] = &models.MediaFile{ID: file, ContentID: p.item, Duration: 1384}
+		p.session = uuid.NewString()
+		seedAbandonedNativePlay(t, ctx, pool, plans, account, file, p.session, p.lastPosition, p.stalled)
+		if err := store.SetProgressAt(ctx, "p-1", p.item, 600, 1384, false, time.Now().Add(-time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+		if p.savedHeartbeat {
+			// The heartbeat persisted at the default 90% threshold. A later
+			// finalizer sees an 85% threshold and must clear this same sample.
+			receipt, err := plans.ApplyProgress(ctx, p.session, playback.ProgressSampleV3{Sequence: 75, Position: p.lastPosition})
+			if err != nil || receipt.Outcome != playback.ProgressReplayedV3 {
+				t.Fatalf("replay = %+v, %v", receipt, err)
+			}
+			sample := userstore.PlaybackSample{SessionID: p.session, Sequence: 75, AcceptedAt: receipt.AcceptedAt}
+			if written, _, err := userstore.WritePlaybackProgress(ctx, store, sample, "p-1", p.item, p.lastPosition, 1384, userstore.ProgressThresholds{}, userstore.VersionHints{FileID: file}); err != nil || !written {
+				t.Fatalf("heartbeat written = %v, %v", written, err)
+			}
+		}
+		if p.retried {
+			// An earlier sweep stopped the attempt and its finalizer died.
+			if stopped, err := plans.ExpireIdleAttempt(ctx, p.session, expiredStopID(p.session), time.Now().Add(-lifecyclePlayingGrace)); err != nil || !stopped {
+				t.Fatalf("expire: stopped=%v err=%v", stopped, err)
+			}
+		}
+		if p.newerPlay {
+			at := time.Now().Add(-8 * time.Minute)
+			if p.lastPosition == 0 {
+				// Start read 900 s before transport preparation. The other
+				// play finished before SaveAttempt inserted the attempt.
+				at = time.Now().Add(-61 * time.Minute)
+			}
+			writeNewerPlay(t, store, "p-1", p.item, 1384, p.finished, p.cleared, at)
+		}
+		if p.replanned {
+			// The session then switched plans without reporting progress.
+			if _, err := pool.Exec(ctx, `UPDATE playback_v3_attempts SET current_plan_id = 'plan-2', updated_at = NOW() - interval '6 minutes'
+				WHERE session_id = $1::uuid`, p.session); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), mapPlaybackFileResolver{files: files})
+	h.PlanStoreV3 = plans
+	h.AdminStore = NewPGPlaybackAdminStore(pool, nil)
+	h.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"playback.watched_threshold": "85"}}
+	h.StoreProvider = provider
+	h.sweepLifecycle(ctx, pool, time.Now())
+
+	for _, p := range plays {
+		var endReason string
+		if err := pool.QueryRow(ctx, `SELECT COALESCE(end_reason, '') FROM admin_playback_history WHERE session_id = $1`, p.session).Scan(&endReason); err != nil || endReason != string(PlaybackEndExpired) {
+			t.Fatalf("%s: end = %q, %v; want expired", p.item, endReason, err)
+		}
+		progress, err := store.GetProgress(ctx, "p-1", p.item)
+		if err != nil || progress == nil {
+			t.Fatalf("%s: progress %+v, %v", p.item, progress, err)
+		}
+		if progress.PositionSeconds != p.wantPosition || progress.Completed != p.wantCompleted {
+			t.Errorf("%s: progress = %v s completed=%t, want %v s completed=%t", p.item,
+				progress.PositionSeconds, progress.Completed, p.wantPosition, p.wantCompleted)
+		}
+		var history int
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM user_watch_history WHERE user_id = $1 AND media_item_id = $2`, account, p.item).Scan(&history); err != nil || history != 1 {
+			t.Errorf("%s: %d history rows, %v; want the expired play's", p.item, history, err)
+		}
+	}
+}
+
+func TestLifecycleSweepRecoversExpiryWithoutSampleDB(t *testing.T) {
+	ctx, pool, account := lifecycleTestDB(t)
+	file := lifecycleTestFile(t, ctx, pool)
+	plans := planstore.NewPostgres(pool)
+	session := uuid.NewString()
+	seedAbandonedNativePlay(t, ctx, pool, plans, account, file, session, 0, false)
+	// The play started past the watched threshold and never reported.
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: &models.MediaFile{ID: file, ContentID: "movie", Duration: 950}})
+	h.PlanStoreV3 = plans
+	admin := NewPGPlaybackAdminStore(pool, nil)
+	h.AdminStore = failingEndAdminStore{admin}
+	h.sweepLifecycle(ctx, pool, time.Now())
+	h.AdminStore = admin
+	h.sweepLifecycle(ctx, pool, time.Now())
+	var completed bool
+	if err := pool.QueryRow(ctx, `SELECT completed FROM admin_playback_history WHERE session_id=$1`, session).Scan(&completed); err != nil || completed {
+		t.Fatalf("recovered admin completion = %v, %v; want incomplete", completed, err)
 	}
 }

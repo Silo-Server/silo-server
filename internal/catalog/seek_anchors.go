@@ -107,7 +107,7 @@ func (p previewPagePlan) seekAnchorSQL() (string, []any) {
 }
 
 func (e *QueryExecutor) loadSeekAnchors(ctx context.Context, terms []queryCursorTerm, sql string, args []any) ([]QueryCursor, error) {
-	rows, err := e.Pool.Query(ctx, sql, args...)
+	rows, err := e.query(ctx, e.Pool, sql, args)
 	if err != nil {
 		return nil, err
 	}

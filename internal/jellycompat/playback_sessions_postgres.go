@@ -46,8 +46,10 @@ func (e *compatUpdateRejectedError) Error() string { return e.err.Error() }
 func (e *compatUpdateRejectedError) Unwrap() error { return e.err }
 
 type compatCacheGeneration struct {
-	epoch uint64
-	value uint64
+	epoch           uint64
+	value           uint64
+	retiredUpstream string
+	evicted         bool // expiry removed this copy without necessarily ending the play
 }
 
 var (
@@ -173,8 +175,8 @@ type DurableCompatPlaybackStore struct {
 	sessionMutations [256]sync.Mutex
 	generationMu     sync.Mutex
 	generationEpoch  uint64
-	idGenerations    map[string]uint64
-	tokenGenerations map[string]uint64
+	idGenerations    map[string]compatCacheGeneration
+	tokenGenerations map[string]compatCacheGeneration
 }
 
 // NewDurableCompatPlaybackStore returns a Postgres-backed compat store. pool must
@@ -195,8 +197,8 @@ func NewDurableCompatPlaybackStore(pool *pgxpool.Pool, ttl time.Duration, now fu
 		validatedTokens:  make(map[string]time.Time),
 		unpersistedIDs:   make(map[string]struct{}),
 		pendingUpdates:   make(map[string][]pendingCompatPlaybackUpdate),
-		idGenerations:    make(map[string]uint64),
-		tokenGenerations: make(map[string]uint64),
+		idGenerations:    make(map[string]compatCacheGeneration),
+		tokenGenerations: make(map[string]compatCacheGeneration),
 	}
 }
 
@@ -381,6 +383,10 @@ func (d *DurableCompatPlaybackStore) Get(id string) (*PlaybackSession, bool) {
 // stand in for the row, so a PlaySessionId grant can answer a retryable error
 // instead of treating an unreadable session as absent.
 func (d *DurableCompatPlaybackStore) Lookup(id string) (*PlaybackSession, bool, error) {
+	return d.lookup(id, true)
+}
+
+func (d *DurableCompatPlaybackStore) lookup(id string, retryEviction bool) (*PlaybackSession, bool, error) {
 	if d.pool == nil {
 		return d.mem.Lookup(id)
 	}
@@ -396,17 +402,24 @@ func (d *DurableCompatPlaybackStore) Lookup(id string) (*PlaybackSession, bool, 
 	generation := d.idGenerationSnapshot(id)
 	s, ok, err := d.load(id)
 	if err != nil {
-		if cachedOK {
-			return cached, true, nil
+		if current, found := d.mem.Get(id); found {
+			return current, true, nil
 		}
 		return nil, false, err
 	}
 	d.cacheMutationMu.Lock()
-	defer d.cacheMutationMu.Unlock()
-	if generation != d.idGenerationSnapshot(id) {
+	if current := d.idGenerationSnapshot(id); generation != current {
 		d.invalidateValidation(id, "")
+		// The snapshot could predate the handoff. Retry only an expiry
+		// eviction, never a stop or deletion.
+		if retryEviction && current.evicted {
+			d.cacheMutationMu.Unlock()
+			return d.lookup(id, false)
+		}
+		defer d.cacheMutationMu.Unlock()
 		return d.mem.Lookup(id)
 	}
+	defer d.cacheMutationMu.Unlock()
 	if ok && s.Terminal {
 		d.clearPendingUpdates(id)
 	} else if ok && d.hasPendingUpdates(id) {
@@ -460,9 +473,29 @@ func (d *DurableCompatPlaybackStore) Delete(id string) {
 	}
 }
 
-// HideFromRouting immediately makes the local routing cache terminal. It is
-// intentionally independent of Postgres so a staging outage cannot let a
-// stopped client reconstruct a fresh upstream session.
+// hideOwnedPlayLocked marks a cached play before any database I/O. If
+// expiry evicted the old binding after stop resolution, recover the owner's
+// current play under the session mutation lock. Never cache it as routable.
+func (d *DurableCompatPlaybackStore) hideOwnedPlayLocked(id, compatToken string) error {
+	if d.mem.compatTokenForID(id) != "" {
+		return d.mem.HideFromRouting(id, compatToken)
+	}
+	if compatToken == "" {
+		return ErrSessionNotFound
+	}
+	play, ok, err := d.load(id)
+	if err != nil {
+		return err
+	}
+	if !ok || play.CompatToken != compatToken {
+		return ErrSessionNotFound
+	}
+	play.Terminal = true
+	d.mem.Put(*play)
+	return nil
+}
+
+// HideFromRouting hides a caller-owned play locally and in Postgres.
 func (d *DurableCompatPlaybackStore) HideFromRouting(id, compatToken string) error {
 	if d.pool == nil {
 		return d.mem.HideFromRouting(id, compatToken)
@@ -471,7 +504,7 @@ func (d *DurableCompatPlaybackStore) HideFromRouting(id, compatToken string) err
 	defer unlockSession()
 	d.cacheMutationMu.RLock()
 	defer d.finishCacheMutation(id, compatToken)
-	if err := d.mem.HideFromRouting(id, compatToken); err != nil {
+	if err := d.hideOwnedPlayLocked(id, compatToken); err != nil {
 		return err
 	}
 	d.clearPendingUpdates(id)
@@ -722,7 +755,7 @@ func (d *DurableCompatPlaybackStore) StageTerminal(
 	defer unlockSession()
 	d.cacheMutationMu.RLock()
 	defer d.finishCacheMutation(id, compatToken)
-	if err := d.mem.HideFromRouting(id, compatToken); err != nil {
+	if err := d.hideOwnedPlayLocked(id, compatToken); err != nil {
 		return nil, err
 	}
 	d.clearPendingUpdates(id)
@@ -979,6 +1012,10 @@ func (d *DurableCompatPlaybackStore) CompleteTerminal(
 // GetFinalizable reads an active or terminal caller-owned session, checking the
 // process cache before the durable row.
 func (d *DurableCompatPlaybackStore) GetFinalizable(id, compatToken string) (*PlaybackSession, bool) {
+	return d.getFinalizable(id, compatToken, true)
+}
+
+func (d *DurableCompatPlaybackStore) getFinalizable(id, compatToken string, retryEviction bool) (*PlaybackSession, bool) {
 	if d.pool == nil {
 		return d.mem.GetFinalizable(id, compatToken)
 	}
@@ -995,11 +1032,16 @@ func (d *DurableCompatPlaybackStore) GetFinalizable(id, compatToken string) (*Pl
 		return cached, cachedOK
 	}
 	d.cacheMutationMu.Lock()
-	defer d.cacheMutationMu.Unlock()
-	if generation != d.idGenerationSnapshot(id) {
+	if current := d.idGenerationSnapshot(id); generation != current {
 		d.invalidateValidation(id, "")
+		if retryEviction && current.evicted {
+			d.cacheMutationMu.Unlock()
+			return d.getFinalizable(id, compatToken, false)
+		}
+		defer d.cacheMutationMu.Unlock()
 		return d.mem.GetFinalizable(id, compatToken)
 	}
+	defer d.cacheMutationMu.Unlock()
 	if ok && session.Terminal {
 		d.clearPendingUpdates(id)
 	} else if ok && d.hasPendingUpdates(id) {
@@ -1079,6 +1121,8 @@ func (d *DurableCompatPlaybackStore) Update(id string, fn func(*PlaybackSession)
 	if committed != nil {
 		// Refresh the cache from the DB-authoritative committed row so the cache
 		// reflects any concurrent writer's fields that fn merged on top of.
+		// A successful update resolves an uncertain initial Put.
+		d.clearUnpersisted(committed.ID)
 		d.mem.Put(*committed)
 		d.markIDValidated(committed.ID)
 		if len(pending) > 0 {
@@ -1220,10 +1264,13 @@ func (d *DurableCompatPlaybackStore) LookupByRoute(compatToken, routeID string) 
 	if cachedOK && !d.shouldRevalidateToken(compatToken) {
 		return cachedSession, cachedSource, true, nil
 	}
-	if err := d.loadByCompatToken(compatToken); err != nil && !cachedOK {
+	err := d.loadByCompatToken(compatToken)
+	// A concurrent refresh can populate a cold route while invalidating
+	// our snapshot. Use the winning cache entry without another DB read.
+	session, source, ok := d.mem.FindByRoute(compatToken, routeID)
+	if err != nil && !cachedOK && !ok {
 		return nil, nil, false, err
 	}
-	session, source, ok := d.mem.FindByRoute(compatToken, routeID)
 	return session, source, ok, nil
 }
 
@@ -1558,9 +1605,24 @@ func (d *DurableCompatPlaybackStore) loadByCompatToken(compatToken string) error
 	if d.pool == nil || compatToken == "" {
 		return nil
 	}
-	generation := d.tokenGenerationSnapshot(compatToken)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
+	generation := d.tokenGenerationSnapshot(compatToken)
+	err := d.refreshCompatToken(ctx, compatToken, generation)
+	if !errors.Is(err, errCompatIdentityChanged) {
+		return err
+	}
+	// Retry only a single expiry eviction. Any other change could include
+	// a local delete that did not reach Postgres. Pin the retry to this
+	// generation so a later stop invalidates the second snapshot too.
+	current := d.tokenGenerationSnapshot(compatToken)
+	if !current.evicted || current.epoch != generation.epoch || current.value != generation.value+1 {
+		return err
+	}
+	return d.refreshCompatToken(ctx, compatToken, current)
+}
+
+func (d *DurableCompatPlaybackStore) refreshCompatToken(ctx context.Context, compatToken string, generation compatCacheGeneration) error {
 	rows, err := d.pool.Query(ctx,
 		`SELECT data FROM jellycompat_playback_sessions WHERE compat_token = $1 AND expires_at > $2`,
 		compatToken, d.now())
@@ -1587,7 +1649,9 @@ func (d *DurableCompatPlaybackStore) loadByCompatToken(compatToken string) error
 		slog.Warn("iterate compat playback sessions failed", "error", err)
 		return err
 	}
-	d.applyCompatTokenSnapshot(compatToken, sessions, generation)
+	if !d.applyCompatTokenSnapshot(compatToken, sessions, generation) {
+		return errCompatIdentityChanged
+	}
 	return nil
 }
 
@@ -1835,32 +1899,50 @@ func (d *DurableCompatPlaybackStore) preservedSnapshotIDs(
 func (d *DurableCompatPlaybackStore) idGenerationSnapshot(id string) compatCacheGeneration {
 	d.generationMu.Lock()
 	defer d.generationMu.Unlock()
-	return compatCacheGeneration{epoch: d.generationEpoch, value: d.idGenerations[id]}
+	generation := d.idGenerations[id]
+	generation.epoch = d.generationEpoch
+	return generation
 }
 
 func (d *DurableCompatPlaybackStore) tokenGenerationSnapshot(compatToken string) compatCacheGeneration {
 	d.generationMu.Lock()
 	defer d.generationMu.Unlock()
-	return compatCacheGeneration{epoch: d.generationEpoch, value: d.tokenGenerations[compatToken]}
+	generation := d.tokenGenerations[compatToken]
+	generation.epoch = d.generationEpoch
+	return generation
 }
 
 func (d *DurableCompatPlaybackStore) bumpCacheGenerations(id, compatToken string) {
+	d.recordCacheMutation(id, compatToken, compatCacheGeneration{})
+}
+
+func (d *DurableCompatPlaybackStore) recordCacheMutation(id, compatToken string, mutation compatCacheGeneration) {
 	d.generationMu.Lock()
 	defer d.generationMu.Unlock()
+	// Either capacity check can reset both maps. Reserve both slots before
+	// recording the eviction that an in-flight lookup needs to see.
 	if id != "" {
 		d.makeGenerationRoomLocked(d.idGenerations, id)
-		d.idGenerations[id]++
 	}
 	if compatToken != "" {
 		d.makeGenerationRoomLocked(d.tokenGenerations, compatToken)
-		d.tokenGenerations[compatToken]++
+	}
+	if id != "" {
+		mutation.value = d.idGenerations[id].value + 1
+		d.idGenerations[id] = mutation
+	}
+	if compatToken != "" {
+		d.tokenGenerations[compatToken] = compatCacheGeneration{
+			value:   d.tokenGenerations[compatToken].value + 1,
+			evicted: mutation.evicted,
+		}
 	}
 }
 
 // makeGenerationRoomLocked bounds tombstones without letting an in-flight
 // snapshot mistake an evicted generation for its original zero value. Advancing
 // the epoch invalidates every captured stamp before the maps are reset.
-func (d *DurableCompatPlaybackStore) makeGenerationRoomLocked(generations map[string]uint64, key string) {
+func (d *DurableCompatPlaybackStore) makeGenerationRoomLocked(generations map[string]compatCacheGeneration, key string) {
 	if _, exists := generations[key]; exists || len(generations) < compatValidationCacheLimit {
 		return
 	}
