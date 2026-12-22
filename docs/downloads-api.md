@@ -18,6 +18,18 @@ the implementation lives in `internal/downloads`.
 
 ## 1. Concepts
 
+**Connected apps.** For a session opened by a grant, the server derives
+the installation from the enrolled app key. The client can omit device
+headers. The server ignores supplied device identities and keeps every
+managed operation scoped to the account, profile and installation. Other
+clients must avoid the reserved `silo-app-` device prefix. The same download
+permissions, quotas, file access and profile limits apply.
+
+The app gets `proxy_delivery: false`. Every direct link checks its login
+session on use, including requests to the proxy route. Revoking the key
+ends access, revokes queued and registered downloads, and pauses monitors
+for that installation. Files already saved can remain on the device.
+
 Downloads have three pillars:
 
 1. **Device-scoped download registry.** The server tracks what each device has
@@ -391,7 +403,8 @@ When the capability reports `batch_version`, a series or season page also
 accepts `media_file_id`: an episode file of the same series that serves as a
 version template. Each episode then gets its version closest to that file,
 matched on edition, then resolution, HDR and video codec, with the highest
-resolution breaking ties; watch history is not read. A file that is missing,
+resolution, closest bitrate or file size to the template, and lowest file id
+breaking ties; watch history is not read. A file that is missing,
 belongs to another title, or sits in a library the profile can't open is
 `404 not_found`. Each episode chooses only among the versions the profile may
 play, as an automatic pick does, so the template's own episode gets the template
@@ -831,7 +844,9 @@ which answers `403` when they refuse; its sign-in and `/me` user object reports
 the outcome as `permissions.download`. Its bare `/api/items/{id}/file/{ino}`
 route is a stream, as in Audiobookshelf itself, and plays without download
 permission. An account that may not download cannot open an Audiobookshelf RSS
-feed, and an open feed answers `404` once its owner may no longer download.
+feed, and an open feed answers `404` once its owner may no longer download. An
+Audiobookshelf media item share's `/public/share/{slug}/download` answers `403`
+unless the share allows downloads and its owner may download now.
 
 A browser navigation cannot send headers, so it opens a short-lived link
 instead. Mint one with an ordinary profile-scoped request:
@@ -908,13 +923,18 @@ HEAD /api/v2/direct-download-proxy?file_id={id}
 When it is `false`, they serve directly. `true` does not mean every request
 redirects. A proxy-aware route returns `307` to a proxy node when one is eligible for that
 file, and otherwise serves bytes directly with the same status-code contract as
-the non-proxy route. Bandwidth-limited downloads (server-wide or per-user) are
-never redirected, and neither are files no proxy node can reach or
-`/downloads/{id}/file-proxy` requests without a device header. Clients must
+the non-proxy route. Files no proxy node can reach and
+`/downloads/{id}/file-proxy` requests without a device header are never
+redirected. Bandwidth-limited downloads (server-wide or per-user) are redirected
+like any other: the proxy pays for their bytes from the same budget
+([download budget](architecture/proxy-nodes.md#download-budget)). Clients must
 follow the redirect or accept the direct response; they cannot assume either.
 
 Callers cannot supply a path or proxy URL: the server authorizes the request,
-then picks a target and mints a short-lived signed proxy URL for it. A failed proxy
+then picks a target and mints a short-lived signed proxy URL for it. The URL works
+only on the proxy it names; another proxy answers `403`, and the named proxy
+answers `503` while it cannot confirm its own identity. Request the download
+from the API again in either case. A failed proxy
 preflight falls back to a freshly authorized direct serve. A `307` is not proof of
 delivery, and an issued proxy token keeps its own expiry and revocation limits.
 
@@ -2044,11 +2064,14 @@ Both use decimal Mbps (`1 Mbps = 125000 bytes/s`); zero is unlimited. Both ceili
 apply, so the stricter available budget wins. These are download byte controls,
 separate from playback media bitrate and prepared-file storage capacity.
 
-With Redis configured, every API process and proxy node charges capped
-downloads to shared Redis buckets: one global bucket and one per account,
-debited atomically, each with a burst of `max(rate/4, 32768)` bytes across the
+With Redis configured, every API process charges capped downloads to shared
+Redis buckets, and a proxy node leases the bytes it sends from an API process,
+which debits the same buckets
+([download budget](architecture/proxy-nodes.md#download-budget)): one global
+bucket and one per account, debited atomically, each with a burst of `max(rate/4, 32768)` bytes across the
 installation. Without Redis, each process keeps in-process limiters, which is
-exact only for a single API process. A transfer pays for one chunk before
+exact only for a single API process, and capped downloads are not sent
+through proxy nodes, which would each apply the caps on their own. A transfer pays for one chunk before
 sending it: about 25 ms of the strictest active rate, between 32 KiB and 1 MiB,
 so a fast cap is not bounded by one Redis round trip per 32 KiB. A charge
 reserves its bytes even when the bucket is short and waits until they are paid
@@ -2060,10 +2083,10 @@ bucket can leave together with later ones, and a short interval can exceed
 `rate*T + burst` by the chunks concurrent transfers hold reserved. HTTP and
 socket buffering may also shift the observed arrival times of charged chunks.
 Redis time and retained balances keep API or proxy restarts from granting new
-budget. While either limit is set, newly negotiated routes keep downloads on
-the API egress path rather than proxies; a proxy token issued before a limit
-was set can still reach its proxy, which applies the limits itself. API delivery
-of worker artifacts is charged once at egress.
+budget. A proxy has no Redis: it leases bytes from these buckets through the
+API servers ([download budget](architecture/proxy-nodes.md#download-budget)),
+so a capped download served by a proxy counts against the same limits. API
+delivery of worker artifacts is charged once at egress.
 
 With Redis, each serving process reads the two bandwidth settings at most every
 5 seconds, so saved edits reach capped transfers within about 5 seconds. Without

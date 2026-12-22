@@ -6,7 +6,7 @@ import (
 	"fmt"
 )
 
-const schemaVersion = 38
+const schemaVersion = 41
 
 func runMigrations(db *sql.DB) error {
 	version, err := userVersion(db)
@@ -411,6 +411,29 @@ WHERE key = 'ui.card_presentation'
 			return err
 		}
 	}
+	if version < 39 && !columnExists(tx, "watchlist", "entry_version") {
+		if _, err := tx.ExecContext(context.Background(), "ALTER TABLE watchlist ADD COLUMN entry_version TEXT"); err != nil {
+			return fmt.Errorf("migration v39 failed: %w", err)
+		}
+	}
+	if version < 39 {
+		if _, err := tx.ExecContext(context.Background(), "PRAGMA user_version = 39"); err != nil {
+			return err
+		}
+	}
+	if version < 40 {
+		if _, err := tx.ExecContext(context.Background(), partyCleanupSchema+"PRAGMA user_version = 40;"); err != nil {
+			return fmt.Errorf("migration v40 failed: %w", err)
+		}
+	}
+	if version < 41 {
+		if err := addProfileExcludedTags(tx); err != nil {
+			return fmt.Errorf("migration v41 failed: %w", err)
+		}
+		if _, err := tx.ExecContext(context.Background(), "PRAGMA user_version = 41"); err != nil {
+			return err
+		}
+	}
 	if _, err := tx.Exec(profilePINRevisionSchema); err != nil {
 		return fmt.Errorf("creating profile PIN revision trigger: %w", err)
 	}
@@ -799,5 +822,17 @@ func addProfileRequestsBlocked(tx *sql.Tx) error {
 		return nil
 	}
 	_, err := tx.ExecContext(context.Background(), `ALTER TABLE profiles ADD COLUMN requests_blocked BOOLEAN NOT NULL DEFAULT false`)
+	return err
+}
+
+// addProfileExcludedTags adds profiles.excluded_tags, a JSON array of the
+// custom tags the profile may not see. Same reasoning as v27: a fresh
+// profiles table already has the column. The Postgres store adds the same
+// column in 20261203082703_add_custom_tags.sql.
+func addProfileExcludedTags(tx *sql.Tx) error {
+	if columnExists(tx, "profiles", "excluded_tags") {
+		return nil
+	}
+	_, err := tx.ExecContext(context.Background(), `ALTER TABLE profiles ADD COLUMN excluded_tags TEXT NOT NULL DEFAULT '[]'`)
 	return err
 }

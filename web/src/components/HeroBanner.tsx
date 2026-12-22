@@ -18,6 +18,7 @@ import { usePageActivity } from "@/hooks/usePageActivity";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { HeroOverviewText } from "./HeroOverviewText";
 import { LocalErrorBoundary } from "./LocalErrorBoundary";
+import { joinList } from "@/lib/appLocale";
 import { hasArabicScript } from "@/lib/direction";
 import { cn } from "@/lib/utils";
 import type { SectionItem } from "@/api/types";
@@ -27,6 +28,7 @@ import { parseWatchHref } from "@/pages/watchRouteHelpers";
 import { markPlaybackIntent } from "@/player/first-frame";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
 import { useEpisodeSpoilerPrefs } from "@/hooks/useEpisodeSpoilerPrefs";
+import { useTitleLogo } from "@/hooks/useTitleArt";
 import { isEpisodeStill, isEpisodeUnwatched } from "@/lib/episodeSpoilers";
 import { RatingEntry } from "@/components/ratings/RatingEntry";
 import MachineTranslatedLabel from "@/pages/ItemDetail/components/MachineTranslatedLabel";
@@ -164,6 +166,10 @@ function heroPlayLabel(
   return t("web.home.hero.listen");
 }
 
+function seriesHeading(slide: SectionItem | undefined) {
+  return slide?.type === "episode" ? slide.series_title?.trim() : undefined;
+}
+
 export default function HeroBanner({
   items,
   maxSlides = 10,
@@ -177,6 +183,8 @@ export default function HeroBanner({
   // The details line comes from a plain helper; follow language changes.
   useAppLanguage();
   const spoilerPrefs = useEpisodeSpoilerPrefs();
+  // Logos that failed to load; their slides fall back to the text title.
+  const [failedLogos, setFailedLogos] = useState<ReadonlySet<string>>(() => new Set());
   const slides = useMemo(() => items.slice(0, maxSlides), [items, maxSlides]);
   const pendingSlideIds = useMemo(
     () =>
@@ -198,11 +206,11 @@ export default function HeroBanner({
   const shown = pageVisible && onScreen;
   const audiobookPlayback = useAudiobookPlaybackController();
   // Bumped whenever auto-advance restarts a fresh 8s cycle — after the slide
-  // changes, or after the user unpauses. Used as part of the progress-rail key
-  // so the CSS animation restarts in lockstep with the setInterval timer
-  // (otherwise, resuming via animation-play-state desyncs: rail finishes
-  // before the next slide advance, or vice-versa, depending on when the user
-  // paused).
+  // changes, after the user unpauses, or when the hero is shown again. Used as
+  // part of the progress-rail key so the CSS animation restarts in lockstep
+  // with the setInterval timer (otherwise, resuming via animation-play-state
+  // desyncs: rail finishes before the next slide advance, or vice-versa,
+  // depending on when the user paused).
   const [playCycle, setPlayCycle] = useState(0);
 
   const next = useCallback(() => {
@@ -223,15 +231,17 @@ export default function HeroBanner({
   const held = holds.hover || holds.focus;
   const [choice, setChoice] = useState<"play" | "pause" | null>(null);
   const wantsPlay = choice === "play" || (choice === null && !reduceMotion);
-  // What actually happens: drives the timer and the progress rail.
+  // Whether the user and the holds let the slideshow run.
   const autoplaying = wantsPlay && !held;
-  // Each time the slideshow starts running (a hold ends, or Play is pressed),
-  // playCycle bumps so the rail animation restarts at scaleX(0) in sync with
-  // the fresh 8s interval the effect below starts.
-  const [railRunning, setRailRunning] = useState(autoplaying);
-  if (railRunning !== autoplaying) {
-    setRailRunning(autoplaying);
-    if (autoplaying) setPlayCycle((c) => c + 1);
+  // What actually happens: drives the timer and the progress rail.
+  const advancing = autoplaying && shown;
+  // Each time the slideshow starts running again, playCycle bumps so the rail
+  // animation restarts at scaleX(0) in sync with the fresh 8s interval the
+  // effect below starts.
+  const [railRunning, setRailRunning] = useState(advancing);
+  if (railRunning !== advancing) {
+    setRailRunning(advancing);
+    if (advancing) setPlayCycle((c) => c + 1);
   }
   // A mouse press while the pointer is over the hero turns a focus hold into
   // a hover hold, and the focus that press moves onto a button holds as hover
@@ -290,10 +300,10 @@ export default function HeroBanner({
   // t=5s the auto-advance would still fire at t=8 instead of t=13, desyncing
   // with the progress rail that restarts on slide change.
   useEffect(() => {
-    if (slides.length <= 1 || !autoplaying || !shown) return;
+    if (slides.length <= 1 || !advancing) return;
     const timer = setInterval(next, 8000);
     return () => clearInterval(timer);
-  }, [next, slides.length, autoplaying, shown, activeIndex]);
+  }, [next, slides.length, advancing, activeIndex]);
 
   useEffect(() => {
     const section = sectionRef.current;
@@ -307,6 +317,24 @@ export default function HeroBanner({
 
   const current = slides[activeIndex] ?? slides[0];
   useAmbientColor(current?.backdrop_thumbhash);
+  // An episode's logo names the series. Use it only when the same name
+  // is available as text for screen readers and failed artwork.
+  const usableLogo = (slide: SectionItem | undefined) =>
+    slide?.logo_url &&
+    (slide.type !== "episode" || seriesHeading(slide)) &&
+    !failedLogos.has(slide.logo_url)
+      ? slide.logo_url
+      : undefined;
+  // The slide is named by its logo, as on the item page.
+  const { titleLogoUrl, holdTitle } = useTitleLogo(usableLogo(current));
+  // Fetch the next slide's logo along with its backdrop, so its title is
+  // ready when the slide changes.
+  const nextIndex = (activeIndex + 1) % Math.max(slides.length, 1);
+  const nextSlide = shown && slides.length > 1 ? slides[nextIndex] : undefined;
+  const nextLogoUrl = useTitleLogo(usableLogo(nextSlide)).titleLogoUrl;
+  useEffect(() => {
+    if (nextLogoUrl) new Image().src = nextLogoUrl;
+  }, [nextLogoUrl]);
   if (slides.length === 0) return null;
   if (!current) return null;
   const overviewShown =
@@ -328,6 +356,9 @@ export default function HeroBanner({
     </div>
   ) : null;
 
+  const series = seriesHeading(current);
+  const heading = series || current.title;
+  const episodeTitle = series && series !== current.title.trim() ? current.title : undefined;
   const metadata = formatHeroMetadata(current);
 
   const slideCount = slides.length;
@@ -424,7 +455,7 @@ export default function HeroBanner({
             })
           }
           isActive={i === activeIndex}
-          shouldLoad={i === activeIndex || (shown && i === (activeIndex + 1) % slideCount)}
+          shouldLoad={i === activeIndex || (shown && i === nextIndex)}
         />
       ))}
 
@@ -449,14 +480,48 @@ export default function HeroBanner({
       >
         <div className="w-full max-w-[1380px]">
           <div className="max-w-3xl">
-            <h1
-              key={current.content_id}
-              className="bidi-text font-display mb-4 max-w-4xl text-4xl font-extrabold tracking-[-0.04em] text-balance sm:text-5xl lg:text-6xl xl:text-7xl"
-              data-cursive={hasArabicScript(current.title) || undefined}
-              style={{ textShadow: "var(--hero-text-shadow, none)" }}
-            >
-              {current.title}
-            </h1>
+            {titleLogoUrl || holdTitle ? (
+              // A fixed box, so the details below do not move while the logo loads.
+              <div
+                key={current.content_id}
+                className={cn(
+                  "h-20 w-full max-w-[420px] sm:h-24 lg:h-28 lg:max-w-[480px]",
+                  episodeTitle ? "mb-2" : "mb-5",
+                )}
+              >
+                <h1 className="sr-only">{heading}</h1>
+                {titleLogoUrl && (
+                  <img
+                    src={titleLogoUrl}
+                    alt=""
+                    decoding="async"
+                    className="h-full w-full object-contain object-left rtl:object-right"
+                    onError={() => setFailedLogos((failed) => new Set(failed).add(titleLogoUrl))}
+                  />
+                )}
+              </div>
+            ) : (
+              <h1
+                key={current.content_id}
+                className={cn(
+                  "bidi-text font-display max-w-4xl text-4xl font-extrabold tracking-[-0.04em] text-balance wrap-anywhere sm:text-5xl lg:text-6xl xl:text-7xl",
+                  episodeTitle ? "mb-2" : "mb-4",
+                )}
+                data-cursive={hasArabicScript(heading) || undefined}
+                style={{ textShadow: "var(--hero-text-shadow, none)" }}
+              >
+                {heading}
+              </h1>
+            )}
+            {episodeTitle && (
+              <p
+                className="bidi-text mb-4 text-lg font-semibold text-balance wrap-anywhere text-white/90 sm:text-xl lg:text-2xl"
+                data-cursive={hasArabicScript(episodeTitle) || undefined}
+                style={{ textShadow: "var(--hero-text-shadow, none)" }}
+              >
+                {episodeTitle}
+              </p>
+            )}
             {metadata.length > 0 && (
               <div className="hero-meta-track mb-5 text-white/85">
                 {metadata.map((entry) =>
@@ -496,6 +561,7 @@ export default function HeroBanner({
               </Link>
               <ViewTransitionLink
                 to={buildItemHref({ contentId: current.content_id, libraryId })}
+                itemType={current.type}
                 className="pill pill-glass transition-colors duration-(--duration-fast)"
               >
                 <Info className="h-4 w-4" />
@@ -507,8 +573,8 @@ export default function HeroBanner({
       </div>
 
       {/* Live region for screen readers */}
-      <div aria-live="polite" className="sr-only">
-        {slides[activeIndex]?.title}
+      <div aria-live="polite" aria-atomic="true" className="sr-only">
+        {episodeTitle ? joinList([heading, episodeTitle]) : heading}
       </div>
 
       {/* Slide controls. They sit in a band the content's padding keeps
@@ -531,14 +597,16 @@ export default function HeroBanner({
           </div>
           <div
             className="hero-progress-rail hidden w-20 sm:block md:w-36"
-            data-paused={autoplaying ? "false" : "true"}
+            data-paused={advancing ? "false" : "true"}
             aria-hidden="true"
           >
             {/* The key restarts the animation in lockstep with the
-                  setInterval timer: on slide change, and on unpause (which
-                  starts a fresh 8s cycle). Pausing mid-cycle freezes the bar
-                  via `animation-play-state: paused` without remounting. */}
-            <span key={`${activeIndex}-${playCycle}`} />
+                  setInterval timer: on slide change, and whenever the timer
+                  starts a fresh 8s cycle (unpause, the hero shown again, or
+                  the slide count changing, which the timer effect depends
+                  on). Stopping mid-cycle freezes the bar via
+                  `animation-play-state: paused` without remounting. */}
+            <span key={`${activeIndex}-${playCycle}-${slideCount}`} />
           </div>
           {/* On phones the counter rides in the pill, which backs it over
                 bright artwork. */}

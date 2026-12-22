@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
@@ -15,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	pgvector "github.com/pgvector/pgvector-go"
 
@@ -55,7 +57,14 @@ type Service struct {
 	// bundle embeddings from the locked model, or from this one when no lock
 	// exists yet.
 	embeddingModel string
+	// libraryCreated sets up each library an import created, as creating a
+	// library in the editor does. It runs after the import commits.
+	libraryCreated LibraryCreatedFunc
 }
+
+// LibraryCreatedFunc adds what a new library starts with beyond its catalog,
+// such as its Home rows.
+type LibraryCreatedFunc func(ctx context.Context, libraryID int, name, libraryType string) error
 
 func NewService(pool *pgxpool.Pool, personRepo *catalog.PersonRepository, recsRepo *recommendations.Repo) *Service {
 	if personRepo == nil {
@@ -75,6 +84,37 @@ func (s *Service) WithEmbeddingModel(model string) *Service {
 		s.embeddingModel = strings.TrimSpace(model)
 	}
 	return s
+}
+
+// WithLibraryCreated sets the setup that each library an import creates gets
+// once the import commits, and returns the service.
+func (s *Service) WithLibraryCreated(fn LibraryCreatedFunc) *Service {
+	if s != nil {
+		s.libraryCreated = fn
+	}
+	return s
+}
+
+// createdLibrary is a library an import created, by its local ID.
+type createdLibrary struct {
+	id                int
+	name, libraryType string
+}
+
+// setUpCreatedLibraries runs the library setup for the libraries a committed
+// import created. The catalog is already in place, so a failure is logged
+// rather than failing the import, and a canceled request does not stop it: a
+// later import finds the library and does not create it again.
+func (s *Service) setUpCreatedLibraries(ctx context.Context, created []createdLibrary) {
+	if s.libraryCreated == nil {
+		return
+	}
+	ctx = context.WithoutCancel(ctx)
+	for _, library := range created {
+		if err := s.libraryCreated(ctx, library.id, library.name, library.libraryType); err != nil {
+			slog.WarnContext(ctx, "set up library created by catalog import", "component", "catalogseed", "library_id", library.id, "error", err)
+		}
+	}
 }
 
 func (s *Service) Export(ctx context.Context, opts ExportOptions) ([]byte, error) {
@@ -174,6 +214,7 @@ func (s *Service) ImportReader(ctx context.Context, r io.Reader, opts ImportOpti
 	bundle.Embeddings = nil
 	currentWork += result.EmbeddingsSkipped
 	folderIDMap := make(map[int]int, len(libraries))
+	var createdLibraries []createdLibrary
 	for _, library := range libraries {
 		localID, created, matched, importErr := importLibrary(ctx, tx, library, opts.ConflictMode == ConflictModeOverwrite)
 		if importErr != nil {
@@ -182,6 +223,7 @@ func (s *Service) ImportReader(ctx context.Context, r io.Reader, opts ImportOpti
 		folderIDMap[library.ExportedID] = localID
 		if created {
 			result.LibrariesCreated++
+			createdLibraries = append(createdLibraries, createdLibrary{id: localID, name: library.Name, libraryType: library.Type})
 		}
 		if matched {
 			result.LibrariesMatched++
@@ -285,14 +327,15 @@ func (s *Service) ImportReader(ctx context.Context, r io.Reader, opts ImportOpti
 			episodeIDs[episode.ContentID] = struct{}{}
 			episodes = append(episodes, episode)
 		}
+		dropRepeatedEpisodeProviderIDs(episodes)
 		if err := copyInsertBatches(ctx, tx, "episodes",
 			[]string{
 				"content_id", "series_id", "season_id", "season_number", "episode_number",
 				"title", "overview", "air_date", "runtime", "rating_imdb", "rating_tmdb",
 				"still_path", "still_thumbhash", "metadata_s3_path", "metadata_etag", "created_at", "updated_at", "locked_fields",
-				"sort_title", "original_title", "tagline",
+				"sort_title", "original_title", "tagline", "imdb_id", "tmdb_id", "tvdb_id",
 			},
-			episodes, rowsOf(episodeRow), func(processed int) {
+			episodes, rowsOf(episodeCopyRow), func(processed int) {
 				currentWork += processed
 				reportProgress("Importing episodes", currentWork, totalWork)
 			}); err != nil {
@@ -359,9 +402,13 @@ func (s *Service) ImportReader(ctx context.Context, r io.Reader, opts ImportOpti
 		bundle.LibraryLinks = nil
 
 		reportProgress("Finalizing catalog import", currentWork, totalWork)
+		if err := reconcileEpisodeMemberships(ctx, tx, importedFolderIDs(folderIDMap), result.FilesCreated); err != nil {
+			return nil, err
+		}
 		if err := tx.Commit(ctx); err != nil {
 			return nil, fmt.Errorf("committing catalog seed import: %w", err)
 		}
+		s.setUpCreatedLibraries(ctx, createdLibraries)
 
 		reportProgress("Catalog import completed", totalWork, totalWork)
 		return result, nil
@@ -479,6 +526,9 @@ func (s *Service) ImportReader(ctx context.Context, r io.Reader, opts ImportOpti
 	result.EpisodesCreated = episodeCounts.Created
 	result.EpisodesUpdated = episodeCounts.Updated
 	result.Skipped += episodeCounts.Skipped
+	if err := importEpisodeProviderIDs(ctx, tx, bundle.Episodes); err != nil {
+		return nil, err
+	}
 	bundle.Episodes = nil
 
 	// Rewrite file paths in place and batch import files.
@@ -571,10 +621,14 @@ func (s *Service) ImportReader(ctx context.Context, r io.Reader, opts ImportOpti
 	}
 	currentWork++
 	reportProgress("Finalizing catalog import", currentWork, totalWork)
+	if err := reconcileEpisodeMemberships(ctx, tx, importedFolderIDs(folderIDMap), result.FilesCreated+result.FilesUpdated); err != nil {
+		return nil, err
+	}
 
 	if err := tx.Commit(ctx); err != nil {
 		return nil, fmt.Errorf("committing catalog seed import: %w", err)
 	}
+	s.setUpCreatedLibraries(ctx, createdLibraries)
 
 	reportProgress("Catalog import completed", totalWork, totalWork)
 	return result, nil
@@ -619,6 +673,168 @@ func episodeRow(episode EpisodeRecord) []any {
 		episode.CreatedAt, episode.UpdatedAt, cloneInts(episode.LockedFields),
 		episode.SortTitle, episode.OriginalTitle, episode.Tagline,
 	}
+}
+
+// episodeCopyRow is an episode's episodes values for COPY into an empty
+// catalog, where its provider IDs cannot collide with another episode's.
+func episodeCopyRow(episode EpisodeRecord) []any {
+	return append(episodeRow(episode), episode.ImdbID, episode.TmdbID, episode.TvdbID)
+}
+
+// episodeProviderIDColumns names each episode provider ID column and the
+// bundle field that fills it.
+var episodeProviderIDColumns = []struct {
+	name string
+	id   func(*EpisodeRecord) *string
+}{
+	{"imdb_id", func(e *EpisodeRecord) *string { return &e.ImdbID }},
+	{"tmdb_id", func(e *EpisodeRecord) *string { return &e.TmdbID }},
+	{"tvdb_id", func(e *EpisodeRecord) *string { return &e.TvdbID }},
+}
+
+// dropRepeatedEpisodeProviderIDs clears every provider ID that more than one
+// of episodes carries. Each is unique across episodes, so the bundle cannot
+// keep it on any of them, and it is left out rather than failing the import.
+func dropRepeatedEpisodeProviderIDs(episodes []EpisodeRecord) {
+	for _, column := range episodeProviderIDColumns {
+		uses := map[string]int{}
+		for i := range episodes {
+			if id := *column.id(&episodes[i]); id != "" {
+				uses[id]++
+			}
+		}
+		for i := range episodes {
+			if id := column.id(&episodes[i]); uses[*id] > 1 {
+				*id = ""
+			}
+		}
+	}
+}
+
+// importEpisodeProviderIDs writes the bundle's episode provider IDs to the
+// episodes this import wrote. Each ID is unique across episodes, so one that
+// another episode already holds, or that the bundle gives two episodes, is
+// left out rather than failing the import.
+func importEpisodeProviderIDs(ctx context.Context, tx pgx.Tx, episodes []EpisodeRecord) error {
+	dropRepeatedEpisodeProviderIDs(episodes)
+	written, err := episodesWrittenInTx(ctx, tx, episodes)
+	if err != nil {
+		return err
+	}
+	for _, column := range episodeProviderIDColumns {
+		var contentIDs, ids []string
+		for i := range episodes {
+			if id := *column.id(&episodes[i]); id != "" && written[episodes[i].ContentID] {
+				contentIDs = append(contentIDs, episodes[i].ContentID)
+				ids = append(ids, id)
+			}
+		}
+		update := `
+			UPDATE episodes e SET ` + column.name + ` = s.id
+			FROM unnest($1::text[], $2::text[]) AS s(content_id, id)
+			WHERE e.content_id = s.content_id
+			  AND e.` + column.name + ` <> s.id
+			  AND NOT EXISTS (SELECT 1 FROM episodes o WHERE o.` + column.name + ` = s.id AND o.` + column.name + ` <> '')`
+		for start := 0; start < len(ids); start += copyBatchSize {
+			end := min(start+copyBatchSize, len(ids))
+			if err := updateEpisodeProviderIDs(ctx, tx, update, contentIDs[start:end], ids[start:end]); err != nil {
+				return fmt.Errorf("importing episode %s: %w", column.name, err)
+			}
+		}
+	}
+	return nil
+}
+
+// episodesWrittenInTx returns which of episodes carrying a provider ID this
+// transaction inserted or updated, so a skip_existing import leaves existing
+// episodes as they were. It reads xmin before any provider ID update: a row
+// an update rewrites in a savepoint takes the savepoint's xid.
+func episodesWrittenInTx(ctx context.Context, tx pgx.Tx, episodes []EpisodeRecord) (map[string]bool, error) {
+	var contentIDs []string
+	for i := range episodes {
+		if e := &episodes[i]; e.ImdbID != "" || e.TmdbID != "" || e.TvdbID != "" {
+			contentIDs = append(contentIDs, e.ContentID)
+		}
+	}
+	written := make(map[string]bool, len(contentIDs))
+	for start := 0; start < len(contentIDs); start += copyBatchSize {
+		rows, err := tx.Query(ctx, `
+			SELECT content_id FROM episodes
+			WHERE content_id = ANY($1::text[]) AND xmin = pg_current_xact_id()::xid`,
+			contentIDs[start:min(start+copyBatchSize, len(contentIDs))])
+		if err != nil {
+			return nil, fmt.Errorf("finding imported episodes: %w", err)
+		}
+		ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return nil, fmt.Errorf("finding imported episodes: %w", err)
+		}
+		for _, id := range ids {
+			written[id] = true
+		}
+	}
+	return written, nil
+}
+
+// updateEpisodeProviderIDs runs one batch of importEpisodeProviderIDs in a
+// savepoint. NOT EXISTS cannot see an ID that another transaction has given
+// an episode but not committed; once that commits, the unique index rejects
+// the batch. A retry sees the new owner and leaves that ID out instead of
+// failing the whole import.
+func updateEpisodeProviderIDs(ctx context.Context, tx pgx.Tx, update string, contentIDs, ids []string) error {
+	const attempts = 3
+	for attempt := 1; ; attempt++ {
+		err := pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error {
+			_, err := sp.Exec(ctx, update, contentIDs, ids)
+			return err
+		})
+		pgErr, ok := errors.AsType[*pgconn.PgError](err)
+		if !ok || pgErr.Code != "23505" || attempt == attempts {
+			return err
+		}
+	}
+}
+
+// bulkImportFiles is the number of imported files from which an import
+// refreshes the planner's statistics before its membership work.
+const bulkImportFiles = 10_000
+
+// reconcileEpisodeMemberships adds and removes the episode memberships the
+// imported files imply and recomputes the series columns that depend on them.
+// A bulk import has just written its rows in this transaction, while the
+// planner still has the statistics from before it, which can be sized for a
+// small fraction of those rows: the recompute then read every membership once
+// per series, most of a 100,000-episode import. ANALYZE in the transaction
+// counts the transaction's own rows. It runs even when the import wrote no
+// files, so importing a catalog again restores memberships an earlier import
+// left out.
+func reconcileEpisodeMemberships(ctx context.Context, tx pgx.Tx, folderIDs []int, importedFiles int) error {
+	bulk := importedFiles >= bulkImportFiles
+	if bulk {
+		if _, err := tx.Exec(ctx, "ANALYZE media_items, episodes, media_files, episode_libraries"); err != nil {
+			return fmt.Errorf("analyzing imported catalog tables: %w", err)
+		}
+	}
+	changed, err := catalog.ReconcileEpisodeMembershipsInTx(ctx, tx, folderIDs)
+	if err != nil || len(changed) == 0 {
+		return err
+	}
+	if bulk {
+		if _, err := tx.Exec(ctx, "ANALYZE episode_libraries"); err != nil {
+			return fmt.Errorf("analyzing episode library membership: %w", err)
+		}
+	}
+	return catalog.RecomputeSeriesEpisodeMembershipDenorms(ctx, tx, changed)
+}
+
+// importedFolderIDs returns the local IDs of the libraries an import wrote.
+func importedFolderIDs(folderIDMap map[int]int) []int {
+	ids := make([]int, 0, len(folderIDMap))
+	for _, id := range folderIDMap {
+		ids = append(ids, id)
+	}
+	sort.Ints(ids)
+	return ids
 }
 
 // fileCopyRow is a file's media_files values for COPY, in column order.

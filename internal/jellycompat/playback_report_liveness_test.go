@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -73,6 +74,31 @@ func postProgressReport(handler *PlaybackHandler, body string) *httptest.Respons
 	rec := httptest.NewRecorder()
 	handler.HandleSessionPlayingProgress(rec, req)
 	return rec
+}
+
+// TestReportForAnotherVersionRevivesTheStreamedOne covers a late progress
+// report for the version a play switched away from, arriving after its
+// upstream was reaped: the revive restores the version the play streams.
+func TestReportForAnotherVersionRevivesTheStreamedOne(t *testing.T) {
+	handler, manager, _, firstID := newReportLivenessHandler("upstream-reaped", false)
+	secondVersion := testCompatVersion()
+	secondVersion.FileID = 43
+	second := testCompatSource(handler.codec, secondVersion)
+	if err := handler.playbackStore.Update("play-1", func(current *PlaybackSession) error {
+		current.MediaSources = append(current.MediaSources, second)
+		current.UpstreamMediaFileID = second.FileID
+		return nil
+	}); err != nil {
+		t.Fatalf("bind the second version: %v", err)
+	}
+
+	rec := postProgressReport(handler, `{"PlaySessionId":"play-1","MediaSourceId":"`+firstID+`","PositionTicks":100000000,"IsPaused":false}`)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if revived := manager.sessions["upstream-started"]; revived == nil || revived.MediaFileID != second.FileID {
+		t.Fatalf("revived session = %+v, want one for file %d", revived, second.FileID)
+	}
 }
 
 // TestHandlePlaybackReport_MediaSourceIDFallbackWhenItemUnknown covers clients
@@ -198,13 +224,14 @@ func TestHandlePlaybackReport_StopViaUniqueRouteDoesNotTearDown(t *testing.T) {
 
 // racingStartSessionManager simulates a concurrent request winning the
 // upstream-attach race: while this caller is inside StartSession, the store's
-// play session is re-pointed at a different upstream id/method. winnerLocal
+// play session is re-pointed at a different upstream id/method/file. winnerLocal
 // says whether the winner attached in this process (so its native session is
 // here) or on another replica.
 type racingStartSessionManager struct {
 	testCompatSessionManager
 	store        CompatPlaybackStore
 	winnerMethod string
+	winnerFileID int
 	winnerLocal  bool
 }
 
@@ -212,13 +239,46 @@ func (m *racingStartSessionManager) StartSession(userID int, profileID string, f
 	_ = m.store.Update("play-1", func(current *PlaybackSession) error {
 		current.UpstreamSessionID = "upstream-winner"
 		current.UpstreamPlayMethod = m.winnerMethod
+		current.UpstreamMediaFileID = m.winnerFileID
 		return nil
 	})
 	if m.winnerLocal {
 		if m.sessions == nil {
 			m.sessions = make(map[string]*playback.Session)
 		}
-		m.sessions["upstream-winner"] = &playback.Session{ID: "upstream-winner", PlayMethod: method}
+		m.sessions["upstream-winner"] = &playback.Session{ID: "upstream-winner", MediaFileID: m.winnerFileID, PlayMethod: method}
 	}
 	return m.testCompatSessionManager.StartSession(userID, profileID, fileID, method, transcodeAudio)
+}
+
+// A Jellyfin player that has the whole file only sends reports, so those of a
+// play sent as one response count as playback progress, measured against the
+// version it streams. An HLS play's do not.
+func TestReportsOfSingleResponsePlaysArePlaybackProgress(t *testing.T) {
+	for method, want := range map[string]bool{
+		string(playback.PlayDirect):    true,
+		string(playback.PlayRemux):     true,
+		string(playback.PlayTranscode): false,
+	} {
+		t.Run(method, func(t *testing.T) {
+			h, mgr, item, source := newReportLivenessHandler("upstream-1", true)
+			stored, _ := h.playbackStore.Get("play-1")
+			play := *stored
+			play.UpstreamPlayMethod = method
+			play.MediaSources[0].Version.Duration = 3600
+			play.UpstreamMediaFileID = play.MediaSources[0].FileID
+			h.playbackStore.Put(play)
+			rec := postProgressReport(h, `{"PlaySessionId":"play-1","ItemId":"`+item+`","MediaSourceId":"`+source+`","PositionTicks":1200000000}`)
+			if rec.Code != http.StatusNoContent {
+				t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
+			}
+			var wantReports []playback.PositionReport
+			if want {
+				wantReports = []playback.PositionReport{{Position: 120, Runtime: 3600}}
+			}
+			if !slices.Equal(mgr.positionReports, wantReports) {
+				t.Fatalf("counted %+v, want %+v", mgr.positionReports, wantReports)
+			}
+		})
+	}
 }

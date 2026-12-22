@@ -98,6 +98,56 @@ func TestOpenSegmentWithRecovery_WaitThenHit(t *testing.T) {
 	})
 }
 
+// Roku fetches in order over up to five connections. With the encoder at
+// segment 11 it asks for 12, 13 and 14 together, and 14 can arrive first.
+// None of them restarts FFmpeg: each gets its segment once FFmpeg writes it.
+func TestOpenSegmentWithRecovery_ParallelPrefetchWaitsForEncoder(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		dir := t.TempDir()
+		producedRun(0, 11, time.Second, 0)(t, dir, time.Now())
+		session := &TranscodeSession{
+			outputDir: dir,
+			running:   true,
+			opts:      TranscodeOpts{SessionID: "sess-prefetch", OutputDir: dir, TargetCodecVideo: "h264", SegmentDuration: 2},
+		}
+		var restarts atomic.Int32
+		opts := SegmentRecoveryOptions{
+			SessionID: "sess-prefetch",
+			Component: "api",
+			Restart: func(context.Context, int, time.Time) (SegmentRecoveryTarget, bool, error) {
+				restarts.Add(1)
+				return SegmentRecoveryTarget{}, false, nil
+			},
+		}
+		lease, err := OpenSegmentWithRecovery(context.Background(), session, "seg_00011.ts", opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = lease.Close()
+
+		errs := make(chan error, 3)
+		for _, n := range []int{14, 12, 13} {
+			go func() {
+				lease, err := OpenSegmentWithRecovery(context.Background(), session, segmentFilename(n, session.opts), opts)
+				if err == nil {
+					_ = lease.Close()
+				}
+				errs <- err
+			}()
+			synctest.Wait()
+		}
+		producedRun(0, 14, time.Second, 0)(t, dir, time.Now())
+		for range 3 {
+			if err := <-errs; err != nil {
+				t.Fatalf("prefetched segment: %v", err)
+			}
+		}
+		if n := restarts.Load(); n != 0 {
+			t.Fatalf("restarted FFmpeg %d times for an in-order prefetch", n)
+		}
+	})
+}
+
 func TestOpenSegmentWithRecovery_WaitTimeoutRestartAndPostRestartOpen(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		dir := t.TempDir()

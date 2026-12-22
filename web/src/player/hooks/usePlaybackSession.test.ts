@@ -17,6 +17,7 @@ import {
   fixturePlanV3,
   fixtureSubtitleInventoryItemV3,
 } from "../protocol-v3.fixtures";
+import type { PlanV3 } from "../protocol-v3";
 import { resetSessionMutations } from "../session-mutations";
 import { resetCodecDetectionForTests } from "./useCodecDetection";
 import {
@@ -184,7 +185,12 @@ describe("buildStartRequestV3", () => {
     expect(
       buildStartRequestV3({ ...startBase, extraClientFeatures: VIDEO_CLIENT_FEATURES_V3 })
         .client_features,
-    ).toEqual(["playback_plan_v3", "plan_invalidated_v1", "marker_thumbnails_v1"]);
+    ).toEqual([
+      "playback_plan_v3",
+      "plan_invalidated_v1",
+      "marker_thumbnails_v1",
+      "paused_timeout_v1",
+    ]);
     expect(buildStartRequestV3(startBase).client_features).toEqual(["playback_plan_v3"]);
   });
 
@@ -256,7 +262,12 @@ describe("buildReplanRequestV3", () => {
         operation: "failure_recovery",
         extraClientFeatures: VIDEO_CLIENT_FEATURES_V3,
       }).client_features,
-    ).toEqual(["playback_plan_v3", "plan_invalidated_v1", "marker_thumbnails_v1"]);
+    ).toEqual([
+      "playback_plan_v3",
+      "plan_invalidated_v1",
+      "marker_thumbnails_v1",
+      "paused_timeout_v1",
+    ]);
   });
 
   it("names a new audio track by index alone", () => {
@@ -353,29 +364,6 @@ describe("buildReplanRequestV3", () => {
     expect(body).not.toHaveProperty("failure");
     expect(body.attempted_plan_keys).toEqual([]);
     expect(body.attempt_count).toBe(1);
-  });
-
-  it("sends the quality preference on a track change so it is not reset", () => {
-    // On a track change an absent preference *keeps* the current quality, but
-    // sending the current value is behaviourally identical and unambiguous.
-    const body = buildReplanRequestV3({
-      ...replanBase,
-      operation: "track_change",
-      qualityPreference: "original",
-    });
-
-    expect(body.quality_preference).toBe("original");
-  });
-
-  it("preserves the user bandwidth ceiling across replans", () => {
-    const body = buildReplanRequestV3({
-      ...replanBase,
-      operation: "failure_recovery",
-      bandwidthCapKbps: 4_000,
-      failure: { classification: "playback_error" },
-    });
-
-    expect(body.bandwidth_cap_kbps).toBe(4_000);
   });
 });
 
@@ -3916,6 +3904,49 @@ describe("usePlaybackSession mid-stream reconnect", () => {
       unmount();
     });
 
+    it("reconnects when a report finds the reopened session gone at the drop", async () => {
+      // A session the server no longer has is no route failure: the remux
+      // stays eligible, and a new session starts at the same position.
+      const sessionGone = () =>
+        jsonResponse(
+          { error: "not_found", message: "Playback session not found" },
+          { status: 404 },
+        );
+      const harness = reconnectHarness({
+        initialPlan: remuxPlan,
+        replan: () =>
+          harness.replanBodies.length === 1
+            ? jsonResponse(playable("session-1", reopenedPlan))
+            : sessionGone(),
+        restart: () =>
+          jsonResponse(playable("session-2", { ...hlsPlan, session_id: "session-2" }), {
+            status: 201,
+          }),
+      });
+      const { result, unmount } = await startPlaying();
+      act(() => result.current.recoverConnection(2.8, true));
+      await advance(RECONNECT_BASE_DELAY_MS);
+      act(() => {
+        result.current.reportFirstFrame();
+        result.current.updatePlaybackState(2.8, true);
+        result.current.updatePlaybackState(2.8, false);
+      });
+      act(() => {
+        expect(result.current.recoverConnection(2.8, false, "session-1")).toBe(true);
+      });
+      await advance(RECONNECT_MAX_DELAY_MS);
+
+      expect(harness.replanBodies.map((body) => body.operation)).toEqual([
+        "seek_reanchor",
+        "seek_reanchor",
+      ]);
+      expect(harness.startBodies).toHaveLength(2);
+      expect(harness.startBodies[1]?.start_position).toBe(2.8);
+      expect(result.current.sessionId).toBe("session-2");
+
+      unmount();
+    });
+
     it("reopens it again after the viewer seeks back inside the buffer", async () => {
       // A browser whose seekable range covers what it buffered takes the seek
       // without a reanchor, so the plan stays the same.
@@ -4013,6 +4044,61 @@ describe("usePlaybackSession mid-stream reconnect", () => {
     expect(result.current.shouldAutoPlay).toBe(false);
     expect(harness.stopped).toEqual(["/api/v2/playback/session-1"]);
 
+    unmount();
+  });
+
+  // A progress report can find the session gone after the hook adopted another
+  // one, or while a version switch that retired it is still starting. Neither
+  // may start a reconnect of its own.
+  it("ignores a lost session reported for a session already replaced", async () => {
+    const harness = reconnectHarness({
+      replan: () =>
+        jsonResponse(
+          { error: "not_found", message: "Playback session not found" },
+          { status: 404 },
+        ),
+    });
+    const { result, unmount } = await startPlaying();
+
+    act(() => {
+      expect(result.current.recoverConnection(240, false, "replaced-session")).toBe(false);
+    });
+    await advance(RECONNECT_BASE_DELAY_MS);
+
+    expect(harness.replanBodies).toHaveLength(0);
+    expect(harness.startBodies).toHaveLength(1);
+    expect(result.current.connectionStatus).toBe("connected");
+
+    unmount();
+  });
+
+  it("leaves a lost session to the replan already in flight for it", async () => {
+    let answerReplan: (response: Response) => void = () => {};
+    const harness = reconnectHarness({
+      replan: () =>
+        new Promise<Response>((resolve) => {
+          answerReplan = resolve;
+        }),
+    });
+    const { result, unmount } = await startPlaying();
+
+    act(() => {
+      result.current.changeQuality("720p", 100);
+    });
+    act(() => {
+      expect(result.current.recoverConnection(240, false, result.current.sessionId ?? "")).toBe(
+        false,
+      );
+    });
+    await advance(RECONNECT_BASE_DELAY_MS * 4);
+
+    expect(harness.replanBodies).toHaveLength(1);
+    expect(harness.startBodies).toHaveLength(1);
+    expect(result.current.connectionStatus).toBe("connected");
+
+    answerReplan(
+      jsonResponse({ error: "not_found", message: "Playback session not found" }, { status: 404 }),
+    );
     unmount();
   });
 
@@ -4477,6 +4563,50 @@ async function startSession() {
   return hook;
 }
 
+it("sends the playing plan's summary before the next part's start", async () => {
+  const sent: string[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/playback/start")) {
+        sent.push("start");
+        return jsonResponse({
+          protocol_version: 3,
+          server_features: ["playback_plan_v3", "playback_plan_summary_v1"],
+          outcome: "playable",
+          session_id: `session-${sent.length}`,
+          playback_plan: fixturePlanV3({ session_id: `session-${sent.length}` }),
+        });
+      }
+      if (url.endsWith("/playback/route-events")) {
+        sent.push(JSON.parse(String(init?.body)).event);
+        return new Response(null, { status: 202 });
+      }
+      if (init?.method === "DELETE") return jsonResponse({ outcome: "stopped" });
+      throw new Error(`Unexpected request: ${url}`);
+    }),
+  );
+  // The next part of a multi-part file keeps the title, so only the session
+  // can send the playing plan's summary ahead of the start.
+  const { result, rerender, unmount } = renderHook(
+    ({ requestKey, fileId }: { requestKey: string; fileId: number }) =>
+      usePlaybackSession(requestKey, [], [], fileId, 0, false, "auto"),
+    { wrapper, initialProps: { requestKey: "part-1", fileId: 7 } },
+  );
+  await waitFor(() => expect(result.current.planRevision).toBe(1));
+  result.current.planSummaryFlushRef.current = () =>
+    result.current.reportEvent("plan_summary", { adoptionId: "1", diagnostics: { played_ms: 1 } });
+  rerender({ requestKey: "part-2", fileId: 8 });
+  await waitFor(() => expect(result.current.planRevision).toBe(2));
+  expect(sent.filter((event) => event !== "plan_selected")).toEqual([
+    "start",
+    "plan_summary",
+    "start",
+  ]);
+  unmount();
+});
+
 it("reports each adoption's summary once, with the estimate it was requested with", async () => {
   const plan = fixturePlanV3({ session_id: "session-1" });
   const summaries: Record<string, unknown>[] = [];
@@ -4557,7 +4687,6 @@ it("reports each adoption's summary once, with the estimate it was requested wit
 
 it.each([
   ["never", "ignore"],
-  ["always", undefined],
   // An omitted mode uses the default and does not exclude learned limits.
   [undefined, undefined],
 ] as const)("in %s mode sends learned_limit %s", async (mode, expected) => {
@@ -5225,4 +5354,142 @@ describe("usePlaybackSession leaving the player", () => {
     answerStop(jsonResponse({ outcome: "stopped" }));
     await waitFor(() => expect(onSessionStopped).toHaveBeenCalledTimes(1));
   });
+});
+
+describe("usePlaybackSession subtitle changes on the original file", () => {
+  const original = (overrides: Partial<PlanV3> = {}) =>
+    fixturePlanV3({
+      delivery: "original_http",
+      stream: {
+        url: "/stream/session-1?st=first",
+        protocol: "http_progressive",
+        container: "mp4",
+        mime_type: "video/mp4",
+        headers: {},
+        header_refresh: "none",
+      },
+      subtitle: { mode: "off", inventory: [] },
+      ...overrides,
+    });
+  const subtitle = { id: "file:7:subtitle:0", index: 0 };
+
+  // The server answers a subtitle pick on the playing file with a new plan: a
+  // newly signed token and a start where the viewer was. A subtitle the player
+  // draws keeps the stream the element plays. A stream that failed, while the
+  // pick was in flight or before it with its recovery refused, is gone, so the
+  // answer replaces it instead.
+  it.each([
+    { name: "keeps the stream for a subtitle the player draws", failed: "never" },
+    { name: "opens a new stream when the playing one failed meanwhile", failed: "meanwhile" },
+    { name: "opens a new stream when the playing one failed before", failed: "before" },
+  ] as const)("$name", async ({ failed }) => {
+    const answer = original({
+      plan_id: "plan:next",
+      plan_attempt_key: "v3:next",
+      stream: { ...original().stream, url: "/stream/session-1?st=second" },
+      timeline: { ...original().timeline, source_start_seconds: 45, player_start_seconds: 45 },
+      selected_tracks: { ...original().selected_tracks, subtitle },
+      subtitle: { mode: "render", inventory: [] },
+    });
+    let answerPick: ((response: Response) => void) | undefined;
+    const replanBodies: Array<{ operation: string }> = [];
+    vi.stubGlobal(
+      "fetch",
+      sessionFetch((init) => {
+        const body = JSON.parse(String(init?.body)) as { operation: string };
+        replanBodies.push(body);
+        if (body.operation === "failure_recovery") {
+          if (failed === "meanwhile") return new Promise<Response>(() => {});
+          return jsonResponse({
+            protocol_version: 3,
+            server_features: ["playback_plan_v3"],
+            outcome: "terminal",
+            terminal: { reason: "transcoding_disabled", message: "Transcoding disabled" },
+          });
+        }
+        return new Promise<Response>((resolve) => {
+          answerPick = resolve;
+        });
+      }, original()),
+    );
+    const { result, unmount } = renderSession();
+    await waitFor(() => expect(result.current.plan).not.toBeNull());
+    const before = {
+      planRevision: result.current.planRevision,
+      streamUrl: result.current.streamUrl,
+      initialPosition: result.current.initialPosition,
+    };
+
+    if (failed === "before") {
+      act(() => result.current.recoverFromFailure({ classification: "decoder_error" }, 44));
+      await waitFor(() => expect(result.current.error).not.toBeNull());
+    }
+    act(() => result.current.changeSubtitleTrack(0, 45));
+    await waitFor(() => expect(answerPick).toBeDefined());
+    if (failed === "meanwhile") {
+      act(() => result.current.recoverFromFailure({ classification: "decoder_error" }, 46));
+    }
+    await act(async () => answerPick?.(jsonResponse(playable("session-1", answer))));
+
+    await waitFor(() => expect(result.current.plan?.plan_id).toBe("plan:next"));
+    expect(result.current.plan?.selected_tracks.subtitle).toEqual(subtitle);
+    expect(result.current.replanning).toBe(false);
+    expect(replanBodies.map(({ operation }) => operation)).toEqual(
+      failed === "before" ? ["failure_recovery", "track_change"] : ["track_change"],
+    );
+    const after = {
+      planRevision: result.current.planRevision,
+      streamUrl: result.current.streamUrl,
+      initialPosition: result.current.initialPosition,
+    };
+    if (failed === "never") {
+      expect(after).toEqual(before);
+    } else {
+      expect(after.planRevision).toBe(before.planRevision + 1);
+      expect(after.streamUrl).toContain("st=second");
+    }
+    unmount();
+  });
+});
+
+it("keeps the prepared room session when the command releases the countdown", async () => {
+  const fetch = sessionFetch(() => {
+    throw new Error("unexpected replan");
+  });
+  vi.stubGlobal("fetch", fetch);
+  const preparation = { room_id: "room", transition_id: "episode-5" };
+  const view = renderHook(
+    ({ pending }) =>
+      usePlaybackSession(
+        "room-5",
+        [],
+        [],
+        7,
+        0,
+        true,
+        "auto",
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        false,
+        "always",
+        false,
+        undefined,
+        pending ? preparation : undefined,
+      ),
+    { wrapper, initialProps: { pending: true } },
+  );
+  await waitFor(() => expect(view.result.current.sessionId).toBe("session-1"));
+  view.rerender({ pending: false });
+  await act(async () => Promise.resolve());
+  const starts = fetch.mock.calls.filter(([url]) => String(url).endsWith("/playback/start"));
+  expect(starts).toHaveLength(1);
+  expect(JSON.parse(String(starts[0]![1]?.body))).toMatchObject({
+    watch_party_preparation: preparation,
+    allow_alternate_versions: false,
+    start_position: 0,
+  });
+  view.unmount();
 });

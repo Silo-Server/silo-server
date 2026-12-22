@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/ratingsources"
 )
 
 func TestResolveLibraryCollectionMembershipDrawsFromItsRules(t *testing.T) {
@@ -37,7 +38,7 @@ func TestResolveLibraryCollectionMembershipDrawsFromItsRules(t *testing.T) {
 			}
 			tc.collection.CollectionType = "smart"
 			tc.collection.QueryDefinition = definition
-			got, err := ResolveLibraryCollectionMembership(&tc.collection, AccessFilter{})
+			got, err := ResolveLibraryCollectionMembership(&tc.collection, AccessFilter{}, ratingsources.Selection{})
 			if err != nil {
 				t.Fatal(err)
 			}

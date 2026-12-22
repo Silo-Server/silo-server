@@ -3,14 +3,19 @@ package handlers
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
+	"github.com/Silo-Server/silo-server/internal/playback"
+	"github.com/Silo-Server/silo-server/internal/tonemap"
 )
 
 // A capability lookup overtaken by an invalidation was handing the caller the
@@ -76,7 +81,7 @@ func TestRefreshNodeCapabilitiesKeepsTheLearnedProbeBudget(t *testing.T) {
 	var fetches atomic.Int32
 	reprobeStarted := make(chan struct{})
 	releaseReprobe := make(chan struct{})
-	advertised := 160_000
+	advertised := playback.CapabilityRequestTimeout(tonemap.BackendQSV, "/dev/dri/renderD128") + 15*time.Second
 	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		if fetches.Add(1) == 2 {
 			close(reprobeStarted)
@@ -85,7 +90,7 @@ func TestRefreshNodeCapabilitiesKeepsTheLearnedProbeBudget(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"resolved":                 "qsv",
-			"probe_request_timeout_ms": advertised,
+			"probe_request_timeout_ms": advertised.Milliseconds(),
 		})
 	}))
 	t.Cleanup(node.Close)
@@ -99,8 +104,8 @@ func TestRefreshNodeCapabilitiesKeepsTheLearnedProbeBudget(t *testing.T) {
 		t.Fatalf("lookupRemoteCapabilitiesV3: %v", err)
 	}
 	learned := handler.remoteToneMapProbeTimeoutV3(node.URL)
-	if want := 160 * time.Second; learned != want {
-		t.Fatalf("learned budget = %v, want the advertised %v", learned, want)
+	if learned != advertised {
+		t.Fatalf("learned budget = %v, want the advertised %v", learned, advertised)
 	}
 
 	handler.RefreshNodeCapabilitiesV3(node.URL)
@@ -128,4 +133,136 @@ func TestRefreshNodeCapabilitiesKeepsTheLearnedProbeBudget(t *testing.T) {
 	// so the background goroutine does not outlive the test that started it.
 	release()
 	waitForCachedNodeCapabilitiesV3(t, handler, node.URL)
+}
+
+// Concurrent lookups for one node share a single fetch. A planning lookup with
+// a short deadline can be the one that starts it; when its deadline passed, the
+// transport-time lookup that joined failed with that deadline too, rejecting a
+// node it had the budget to validate.
+func TestSharedCapabilityFetchOutlivesTheLeadersDeadline(t *testing.T) {
+	handler := newKeyedPlaybackHandler(nil)
+	var fetches atomic.Int32
+	started := make(chan struct{})
+	release := make(chan struct{})
+	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if fetches.Add(1) == 1 {
+			close(started)
+		}
+		select {
+		case <-release:
+		case <-r.Context().Done():
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"resolved": "none",
+			"transformations": []map[string]any{
+				{"name": "video_to_h264", "executor": "software", "recipe_version": "v3"},
+			},
+		})
+	}))
+	t.Cleanup(node.Close)
+
+	leaderCtx, cancelLeader := context.WithCancel(context.Background())
+	leaderErr := make(chan error, 1)
+	go func() {
+		_, err := handler.lookupRemoteCapabilitiesV3(leaderCtx, nodeauth.TargetTranscode, node.URL, true)
+		leaderErr <- err
+	}()
+	<-started
+
+	joined := make(chan error, 1)
+	go func() {
+		_, err := handler.lookupRemoteCapabilitiesV3(context.Background(), nodeauth.TargetTranscode, node.URL, false)
+		joined <- err
+	}()
+	// Whether the joiner reaches the shared fetch before or after the leader
+	// leaves, the fetch must outlive the leader and answer the joiner.
+	cancelLeader()
+	if err := <-leaderErr; !errors.Is(err, context.Canceled) {
+		t.Fatalf("leader error = %v, want its own cancellation", err)
+	}
+	close(release)
+	if err := <-joined; err != nil {
+		t.Fatalf("joined lookup failed with the leader's error: %v", err)
+	}
+	if got := fetches.Load(); got != 1 {
+		t.Fatalf("fetches = %d, want the joiner served by the one shared fetch", got)
+	}
+	if _, err := handler.lookupRemoteCapabilitiesV3(context.Background(), nodeauth.TargetTranscode, node.URL, true); err != nil {
+		t.Fatalf("planning lookup after the shared fetch = %v, want the cached report", err)
+	}
+}
+
+// A Vulkan deadline doesn't invalidate a worker's successful remux check.
+// Even a failed early retry must leave that check available until it expires.
+func TestRemoteRemuxSurvivesVulkanRetry(t *testing.T) {
+	h := newKeyedPlaybackHandler(nil)
+	var requests atomic.Int32
+	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if requests.Add(1) > 1 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.Header().Set("X-Silo-Tone-Map-Probe-Timeout", "pq")
+		_ = json.NewEncoder(w).Encode(playback.HWAccelInfo{
+			TransportFeatures: []string{playback.TransportFeatureProgressiveRemuxExecutionV1},
+			ToneMapCapabilities: tonemap.Capabilities{{Mode: tonemap.ModeHardware, Backend: tonemap.BackendVAAPI,
+				SourceKinds: []tonemap.SourceKind{tonemap.SourceSDRBT709}}},
+		})
+	}))
+	defer node.Close()
+	ctx := t.Context()
+	if caps, err := h.remoteToneMapCapabilitiesV3(ctx, node.URL, tonemap.ModeHardware, tonemap.SourcePQ); err != nil || !caps.ProbePending(tonemap.PolicyHardwareOnly, tonemap.SourcePQ) {
+		t.Fatalf("wanted pending PQ, got %v, %v", caps, err)
+	}
+
+	key := transcodeCapabilityKey(node.URL)
+	entry := h.v3NodeCapabilities[key]
+	// Age the report to the first Vulkan retry without a wall clock wait.
+	entry.expiresAt = entry.expiresAt.Add(-v3NodeCapabilityErrorTTL)
+	entry.toneMapRetryAt = entry.toneMapRetryAt.Add(-v3NodeCapabilityErrorTTL)
+	h.v3NodeCapabilities[key] = entry
+	checkRemux := func() {
+		t.Helper()
+		got, err := h.lookupRemoteCapabilitiesV3(ctx, nodeauth.TargetTranscode, node.URL, false)
+		if err != nil || !slices.Contains(got.transportFeatures, playback.TransportFeatureProgressiveRemuxExecutionV1) {
+			t.Fatalf("lost validated progressive remux: %v, %v", got.transportFeatures, err)
+		}
+	}
+	checkRemux()
+	if requests.Load() != 1 {
+		t.Fatal("remux triggered the Vulkan retry")
+	}
+	if caps, err := h.remoteToneMapCapabilitiesV3(ctx, node.URL, tonemap.ModeHardware, tonemap.SourcePQ); err != nil || requests.Load() != 2 || !caps.Supports(tonemap.ModeHardware, tonemap.SourceSDRBT709) {
+		t.Fatalf("failed Vulkan retry lost the working SDR route: %v, %v (requests %d)", caps, err, requests.Load())
+	}
+	checkRemux()
+}
+
+func TestPlanPlaybackV3RetriesPendingVulkanWithoutToneMapRoutes(t *testing.T) {
+	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("X-Silo-Tone-Map-Probe-Timeout", "pq")
+		writeJSON(w, http.StatusOK, playback.HWAccelInfo{Transformations: remoteHLSPlanV3().Transformations})
+	}))
+	defer node.Close()
+	h := newKeyedPlaybackHandler(nil)
+	h.NodePlanner = enumeratingNodePlannerV3{urls: []string{node.URL}}
+	policy := config.DefaultPlaybackRoutingPolicy()
+	policy.VideoTranscodeExecution = config.PlaybackExecutionWorkerOnly
+	ctx := withPlaybackRoutingPolicySnapshotV3(t.Context(), policy)
+	registry := playback.NewTransformationRegistryV3(nil)
+	presetLocalRegistryV3(h, registry)
+	file := stableToneMapTransportFileV3(t)
+	req := v3HandlerStartRequest()
+	req.ClientPlaybackContext.Deliveries[playback.DeliveryClassHLSV3] = playback.DeliveryCapabilityV3{
+		Enabled: true, SupportedOnDevice: true, VideoCodecs: []string{"h264"}, AudioDecodeCodecs: []string{"aac"},
+	}
+	result, err := h.planPlaybackWithCapabilitiesV3(ctx, playback.PlannerInputV3{
+		Request: req, RequestedFile: file, EffectiveFile: file, Registry: registry,
+		Settings: playback.PlannerSettingsV3{TranscodeEnabled: true, Allow4KTranscode: true, HardwareToneMapEnabled: true},
+	})
+	if !errors.Is(err, context.DeadlineExceeded) || !result.ToneMapDependentRefusal() {
+		t.Fatalf("pending PQ plan = %s (error %v), want a retryable refusal", playback.ExplainPlannerResultV3(result), err)
+	}
 }

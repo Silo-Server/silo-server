@@ -59,18 +59,6 @@ func TestJellycompatDatedMarkPlayedBoundsFutureDate(t *testing.T) {
 	}
 }
 
-type testItemRepo struct {
-	items map[string]*models.MediaItem
-}
-
-func (r testItemRepo) GetByID(_ context.Context, contentID string) (*models.MediaItem, error) {
-	item, ok := r.items[contentID]
-	if !ok {
-		return nil, catalog.ErrItemNotFound
-	}
-	return item, nil
-}
-
 type testEpisodeRepo struct {
 	episodes map[string]*models.Episode
 	byKey    map[string]*models.Episode
@@ -87,6 +75,17 @@ func (r testEpisodeRepo) GetByID(_ context.Context, contentID string) (*models.E
 func (r testEpisodeRepo) GetBySeriesAndNumber(_ context.Context, seriesID string, season, episode int) (*models.Episode, error) {
 	got, ok := r.byKey[seriesID]
 	if !ok || got.SeasonNumber != season || got.EpisodeNumber != episode {
+		return nil, catalog.ErrEpisodeNotFound
+	}
+	return got, nil
+}
+
+func (r testEpisodeRepo) GetBySeriesAndProviderNumber(_ context.Context, seriesID string, season, episode int) (*models.Episode, error) {
+	got, ok := r.byKey[seriesID]
+	if !ok {
+		return nil, catalog.ErrEpisodeNotFound
+	}
+	if s, e := got.ProviderNumbers(); s != season || e != episode {
 		return nil, catalog.ErrEpisodeNotFound
 	}
 	return got, nil
@@ -337,43 +336,6 @@ func createWatchstateProfile(t *testing.T, store userstore.UserStore) {
 	}
 }
 
-// batchTestEpisodeRepo is testEpisodeRepo plus the GetByIDs batch capability,
-// so the bulk identity path is what gets exercised. It counts calls to prove
-// a series mark no longer issues one lookup per episode.
-type batchTestEpisodeRepo struct {
-	testEpisodeRepo
-	batchCalls int
-}
-
-func (r *batchTestEpisodeRepo) GetByIDs(_ context.Context, contentIDs []string) ([]*models.Episode, error) {
-	r.batchCalls++
-	found := make([]*models.Episode, 0, len(contentIDs))
-	for _, contentID := range contentIDs {
-		if episode, ok := r.episodes[contentID]; ok {
-			found = append(found, episode)
-		}
-	}
-	return found, nil
-}
-
-// batchTestProviderIDRepo adds the GetByContentIDs batch capability and counts
-// calls, pinning that a whole series resolves in one provider-ID query.
-type batchTestProviderIDRepo struct {
-	testProviderIDRepo
-	batchCalls int
-}
-
-func (r *batchTestProviderIDRepo) GetByContentIDs(_ context.Context, contentIDs []string) (map[string][]*models.MediaItemProviderID, error) {
-	r.batchCalls++
-	out := make(map[string][]*models.MediaItemProviderID, len(contentIDs))
-	for _, contentID := range contentIDs {
-		if rows, ok := r.ids[contentID]; ok {
-			out[contentID] = rows
-		}
-	}
-	return out, nil
-}
-
 // TestManualMarkWatchedSeriesIsAtomicOnCancel is the regression test for the
 // reported bug: marking a large series while the client disconnects used to
 // leave the series partially watched, because each episode committed on its
@@ -415,5 +377,42 @@ func TestManualMarkWatchedSeriesIsAtomicOnCancel(t *testing.T) {
 		if progress != nil && progress.Completed {
 			t.Fatalf("%s is completed after a canceled mark; the write must be all-or-nothing", target.MediaItemID)
 		}
+	}
+}
+
+// Simulate another writer committing just before the mixed write starts.
+type interleavedWatchedStore struct {
+	userstore.UserStore
+	beforeWrite func()
+}
+
+func (s interleavedWatchedStore) ApplyWatchedBatch(ctx context.Context, profileID string, targets []userstore.MarkWatchedTarget, entries []userstore.WatchHistoryEntry, unwatched userstore.ResolveUnwatched, at time.Time) (userstore.WatchedBatchResult, error) {
+	s.beforeWrite()
+	return s.UserStore.(userstore.WatchedBatchApplier).ApplyWatchedBatch(ctx, profileID, targets, entries, unwatched, at)
+}
+
+func TestMixedWatchedBatchAfterConcurrentClear(t *testing.T) {
+	store, db := newTestUserStore(t)
+	t.Cleanup(func() { _ = db.Close() })
+	createWatchstateProfile(t, store)
+	ctx := t.Context()
+	const profile = "profile-1"
+	svc := NewService(testStoreProvider{store: store})
+	mark := func(id string) []LeafWatchTarget { return []LeafWatchTarget{{MediaItemID: id, DurationSeconds: 60}} }
+	if _, err := svc.ApplyManualWatchedBatch(ctx, 1, profile, mark("x"), nil, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	other := interleavedWatchedStore{store, func() {
+		if _, err := svc.ApplyManualWatchedBatch(ctx, 1, profile, mark("y"), userstore.UnwatchIDs("x"), time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}}
+	last := NewService(testStoreProvider{store: other})
+	if _, err := last.ApplyManualWatchedBatch(ctx, 1, profile, mark("x"), userstore.UnwatchIDs("y"), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	end, err := store.ListProgressByMediaItems(ctx, profile, []string{"x", "y"})
+	if err != nil || !end["x"].Completed || end["y"].Completed {
+		t.Fatalf("last batch should leave only x watched: %v, err=%v", end, err)
 	}
 }

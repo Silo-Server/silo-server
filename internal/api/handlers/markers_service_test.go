@@ -29,12 +29,6 @@ func (w *markerServiceWriter) UpsertAndClearMarkers(ctx context.Context, id int,
 	return w.fakeMarkerWriter.UpsertAndClearMarkers(ctx, id, update, clears)
 }
 
-type markerServiceAccess func(context.Context, string, catalog.AccessFilter) error
-
-func (f markerServiceAccess) EnsureAccessible(ctx context.Context, id string, access catalog.AccessFilter) error {
-	return f(ctx, id, access)
-}
-
 type markerServiceNotifier struct{ calls int }
 
 func (n *markerServiceNotifier) MarkersUpdated(context.Context, *models.MediaFile) { n.calls++ }

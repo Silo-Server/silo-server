@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -56,4 +57,43 @@ func newTestEnv(t *testing.T) *testEnv {
 		_, _ = pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, userID)
 	})
 	return env
+}
+
+// A split moves only refused starts for the selected file. A later merge
+// must also move the remaining refusals, even without playback history.
+func TestMoveStartRefusalsDB(t *testing.T) {
+	env := newTestEnv(t)
+	ctx := t.Context()
+	tx, err := env.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	from, to := fmt.Sprintf("refusal-%d", env.suffix), fmt.Sprintf("moved-%d", env.suffix)
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO playback_start_refusals (user_id, profile_id, media_item_id, media_file_id, reason)
+		VALUES ($1, $2, $3, 1, 'source_unreadable'), ($1, $2, $3, 2, 'source_unreadable')`,
+		env.userID, env.profileID, from); err != nil {
+		t.Fatal(err)
+	}
+	for _, whole := range []bool{false, true} {
+		if _, err := Run(ctx, tx, Options{
+			FromContentID: from, ToContentID: to, MovedFileIDs: []int{1}, WholeItem: whole, Mode: HistoryModeEvidence,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		var titles []string
+		if err := tx.QueryRow(ctx, `
+			SELECT array_agg(media_item_id ORDER BY media_file_id)
+			FROM playback_start_refusals WHERE user_id = $1`, env.userID).Scan(&titles); err != nil {
+			t.Fatal(err)
+		}
+		want := []string{to, from}
+		if whole {
+			want[1] = to
+		}
+		if !slices.Equal(titles, want) {
+			t.Errorf("whole=%v: refusal item IDs %v, want %v", whole, titles, want)
+		}
+	}
 }

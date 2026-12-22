@@ -182,7 +182,7 @@ func (b *restoreSetBuild) addLibraries(ctx context.Context, tx pgx.Tx, spec sect
 	rows, err := tx.Query(ctx, `
 		SELECT id, name, type, COALESCE(enabled, true), metadata_language, chapter_thumbnails_enabled, intro_detection_enabled,
 			auto_translate_metadata, realtime_monitoring, trickplay_enabled, trailer_kinds, collection_ungrouped_sort_order, poster_path,
-			box_sets_enabled, box_set_min_movies, box_sets_in_search,
+			box_sets_enabled, box_set_min_movies, box_sets_in_search, episode_order_provider, trickplay_generate,
 			COALESCE((SELECT array_agg(path ORDER BY path) FROM media_folder_paths p WHERE p.media_folder_id = f.id), '{}')
 		FROM media_folders f ORDER BY id`)
 	if err != nil {
@@ -195,7 +195,7 @@ func (b *restoreSetBuild) addLibraries(ctx context.Context, tx pgx.Tx, spec sect
 		var l LibraryEntry
 		if err := rows.Scan(&l.ID, &l.Name, &l.Type, &l.Enabled, &l.MetadataLanguage, &l.ChapterThumbnailsEnabled, &l.IntroDetectionEnabled,
 			&l.AutoTranslateMetadata, &l.RealtimeMonitoring, &l.TrickplayEnabled, &l.TrailerKinds, &l.CollectionUngroupedSortOrder, &l.Poster,
-			&l.BoxSetsEnabled, &l.BoxSetMinMovies, &l.BoxSetsInSearch, &l.Paths); err != nil {
+			&l.BoxSetsEnabled, &l.BoxSetMinMovies, &l.BoxSetsInSearch, &l.EpisodeOrderProvider, &l.TrickplayGenerate, &l.Paths); err != nil {
 			return err
 		}
 		if len(l.Paths) == 0 {
@@ -574,8 +574,8 @@ func sectionCollectionID(config json.RawMessage) string {
 	return c.ID
 }
 
-// readItemArtwork reads the uploaded images items and seasons show: the
-// slots an admin can upload to.
+// readItemArtwork reads the uploaded images items, seasons and episodes show:
+// the slots an admin can upload to.
 func readItemArtwork(ctx context.Context, tx pgx.Tx) ([]ItemArtworkEntry, error) {
 	var out []ItemArtworkEntry
 	type slot struct{ image, path, source, thumb string }
@@ -642,6 +642,11 @@ func readItemArtwork(ctx context.Context, tx pgx.Tx) ([]ItemArtworkEntry, error)
 		FROM seasons s LEFT JOIN media_items m ON m.content_id = s.series_id WHERE `+where("s", seasonSlots)+` ORDER BY s.content_id`, "season", seasonSlots, true); err != nil {
 		return nil, fmt.Errorf("reading uploaded season artwork: %w", err)
 	}
+	episodeSlots := []slot{{"still", "still_path", "still_source_path", "still_thumbhash"}}
+	if err := read(`SELECT e.content_id, e.series_id, COALESCE(m.title, '') || ' S' || e.season_number || 'E' || e.episode_number, 'episode', `+columns("e", episodeSlots)+`
+		FROM episodes e LEFT JOIN media_items m ON m.content_id = e.series_id WHERE `+where("e", episodeSlots)+` ORDER BY e.content_id`, "episode", episodeSlots, true); err != nil {
+		return nil, fmt.Errorf("reading uploaded episode artwork: %w", err)
+	}
 	return out, nil
 }
 
@@ -704,32 +709,12 @@ func writeTarFile(tw *tar.Writer, name string, data []byte, at time.Time) error 
 // writeBlobPart copies the section blobs after the snapshot closed. A key
 // gone by then is left out; the reader reports it as missing.
 func (b *restoreSetBuild) writeBlobPart(ctx context.Context, tw *tar.Writer, stores blobStores) error {
-	written := map[string]bool{}
-	var result blobCopyResult
+	copies := make([]blobCopy, 0, len(b.blobs))
 	for _, ref := range b.blobs {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		store := stores[ref.store]
-		if store == nil {
-			continue
-		}
-		found, err := copyBlobAs(ctx, tw, store, restoreSetBlobDir+ref.key, ref.key, written, &result)
-		if err != nil {
-			return err
-		}
-		if !found || !ref.ladder {
-			continue
-		}
-		siblings, err := ladderSiblings(ctx, store, ref.key)
-		if err != nil {
-			return err
-		}
-		for _, key := range siblings {
-			if _, err := copyBlobAs(ctx, tw, store, restoreSetBlobDir+key, key, written, &result); err != nil {
-				return err
-			}
+		if store := stores[ref.store]; store != nil {
+			copies = append(copies, blobCopy{ref: ref, store: store, dir: restoreSetBlobDir})
 		}
 	}
-	return nil
+	var result blobCopyResult
+	return copyBlobs(ctx, tw, copies, blobReadAheadBytes, &result, func(blobRef) {})
 }

@@ -47,6 +47,12 @@ type TMDBCertificationClient interface {
 	GetCertification(ctx context.Context, mediaType string, id int) (string, error)
 }
 
+// TMDBSeriesCastClient returns a series' cast across its whole run. Detected
+// by type assertion on the service's TMDBClient, like TMDBExternalIDClient.
+type TMDBSeriesCastClient interface {
+	GetSeriesCast(ctx context.Context, id int) ([]tmdb.MediaCastMember, error)
+}
+
 const externalIDHydrationConcurrency = 4
 
 const certificationHydrationConcurrency = 8
@@ -743,18 +749,6 @@ func (s *Service) GetDetail(ctx context.Context, viewer Viewer, mediaType MediaT
 		tvdb := raw.TVDBID
 		detail.TVDBID = &tvdb
 	}
-	if len(raw.Cast) > 0 {
-		detail.Cast = make([]MediaCastMember, 0, len(raw.Cast))
-		for _, member := range raw.Cast {
-			detail.Cast = append(detail.Cast, MediaCastMember{
-				Name:        member.Name,
-				Character:   member.Character,
-				ProfilePath: member.ProfilePath,
-				Order:       member.Order,
-			})
-		}
-	}
-
 	if len(raw.Recommendations) > 0 {
 		recPage := &tmdb.MediaPage{Results: raw.Recommendations}
 		enriched, err := s.enrichPageWithCeiling(ctx, viewer, recPage, ceiling)
@@ -762,6 +756,26 @@ func (s *Service) GetDetail(ctx context.Context, viewer Viewer, mediaType MediaT
 			return nil, err
 		}
 		detail.Recommendations = enriched.Results
+	}
+
+	cast := raw.Cast
+	if mediaType == MediaTypeSeries {
+		// TMDB's plain credits list only a series' latest season, which
+		// leaves a long-running series with no cast.
+		if wholeRun := s.seriesCast(ctx, raw.ID); len(wholeRun) > 0 {
+			cast = wholeRun
+		}
+	}
+	if len(cast) > 0 {
+		detail.Cast = make([]MediaCastMember, 0, len(cast))
+		for _, member := range cast {
+			detail.Cast = append(detail.Cast, MediaCastMember{
+				Name:        member.Name,
+				Character:   member.Character,
+				ProfilePath: member.ProfilePath,
+				Order:       member.Order,
+			})
+		}
 	}
 
 	return detail, nil
@@ -789,6 +803,10 @@ func (s *Service) CreateRequest(ctx context.Context, viewer Viewer, input Create
 	}
 	tvdbLookupFailed := s.enrichExternalIDs(ctx, &normalized)
 
+	// A stale card must not restore a provider ID that an administrator removed.
+	if normalized.CatalogSeason != nil {
+		ctx = withoutPresenceBackfill(ctx)
+	}
 	matches, err := s.lookupPresence(ctx, normalized.MediaType, []PresenceCandidate{createPresenceCandidate(normalized)})
 	if err != nil {
 		return nil, err
@@ -869,14 +887,15 @@ func (s *Service) CreateRequest(ctx context.Context, viewer Viewer, input Create
 		status = StatusApproved
 	}
 	record := CreateRequestRecord{
-		ID:        id,
-		Input:     normalized,
-		Status:    status,
-		Outcome:   OutcomeActive,
-		IsAnime:   facts.Anime,
-		Facts:     facts,
-		Requester: viewer,
-		Now:       s.now(),
+		ID:            id,
+		Input:         normalized,
+		Status:        status,
+		Outcome:       OutcomeActive,
+		IsAnime:       facts.Anime,
+		Facts:         facts,
+		SeasonDetails: seasonDetails(detail, normalized.Seasons),
+		Requester:     viewer,
+		Now:           s.now(),
 		// Re-requesting a title that failed for this user (e.g. a transient
 		// integration error) replaces their failed row.
 		ReplaceFailed: true,
@@ -1211,6 +1230,12 @@ func (s *Service) ownedRequest(ctx context.Context, viewer Viewer, id string) (*
 	if err := s.ensureViewerMayManage(ctx, viewer, req); err != nil {
 		return nil, err
 	}
+	// The account may manage its household's requests. A connected app
+	// may withdraw only a request this installation made as this profile.
+	if viewer.GrantedAppKeyID != "" && (req.GrantedAppKeyID != viewer.GrantedAppKeyID ||
+		req.RequestedByProfileID != viewer.ProfileID || req.RequestedByUserID != viewer.UserID) {
+		return nil, ErrForbidden
+	}
 	return req, nil
 }
 
@@ -1391,6 +1416,23 @@ func (s *Service) ensureViewerRequestsAllowed(ctx context.Context, viewer Viewer
 		return ErrForbidden
 	}
 	return s.ensureProfileRequestsAllowed(ctx, viewer)
+}
+
+// seriesCast returns a series' whole-run cast, or nil when the TMDB client
+// cannot supply it. The caller then keeps the cast it already has.
+func (s *Service) seriesCast(ctx context.Context, tmdbID int) []tmdb.MediaCastMember {
+	client, ok := s.tmdb.(TMDBSeriesCastClient)
+	if !ok {
+		return nil
+	}
+	cast, err := client.GetSeriesCast(ctx, tmdbID)
+	if err != nil {
+		if ctx.Err() == nil {
+			slog.WarnContext(ctx, "requests: series cast read failed; showing the latest season's cast", "component", "requests", "tmdb_id", tmdbID, "err", err)
+		}
+		return nil
+	}
+	return cast
 }
 
 // ensureDiscoveryAllowed gates request discovery, which browses TMDB rather
@@ -1760,8 +1802,10 @@ func withPolicyCache(ctx context.Context) context.Context {
 // LayeredPolicy is the request policy an account gets, without its usage:
 // the server's settings, then its access group's limits, then its own, a
 // layer set to inherit deferring to the next; allowed is the account's
-// requests switch. Every reader of an account's request authority uses it.
-func LayeredPolicy(settings Settings, allowed bool, group *GroupLimit, limit *UserLimit) EffectivePolicy {
+// requests switch. A server admin is never capped by a quota from any layer,
+// though a block still applies. Every reader of an account's request
+// authority uses it.
+func LayeredPolicy(settings Settings, allowed bool, group *GroupLimit, limit *UserLimit, admin bool) EffectivePolicy {
 	policy := EffectivePolicy{
 		RequestsEnabled: settings.RequestsEnabled,
 		MaxRequests:     settings.GlobalMaxRequests,
@@ -1812,6 +1856,9 @@ func LayeredPolicy(settings Settings, allowed bool, group *GroupLimit, limit *Us
 	case ApprovalModeAuto:
 		policy.AutoApprove = true
 	}
+	if admin {
+		policy.Unlimited = true
+	}
 
 	return policy
 }
@@ -1834,7 +1881,7 @@ func (s *Service) resolvePolicy(ctx context.Context, userID int) (EffectivePolic
 	if viewerAccess.group != nil {
 		group = viewerAccess.group
 	}
-	policy := LayeredPolicy(settings, viewerAccess.allowed, group, limit)
+	policy := LayeredPolicy(settings, viewerAccess.allowed, group, limit, viewerAccess.admin)
 	policy.WindowStart = s.now().AddDate(0, 0, -policy.WindowDays)
 	if !policy.Unlimited {
 		used, err := s.store.CountUserRequestsSince(ctx, userID, policy.WindowStart)
@@ -2565,11 +2612,13 @@ func (s *Service) ensureRoutingFacts(ctx context.Context, req *Request, routes [
 		}
 		return errors.New("could not read the title's details from TMDB to route it")
 	}
-	updated, err := s.store.SetRoutingFacts(ctx, req.ID, s.routingFacts(ctx, detail))
+	// A request created while TMDB was unreachable has no season details
+	// either; the same read gives them.
+	updated, err := s.store.SetRoutingFacts(ctx, req.ID, s.routingFacts(ctx, detail), seasonDetails(detail, req.Seasons))
 	if err != nil {
 		return err
 	}
-	req.RoutingFacts, req.IsAnime = updated.RoutingFacts, updated.IsAnime
+	req.RoutingFacts, req.IsAnime, req.SeasonDetails = updated.RoutingFacts, updated.IsAnime, updated.SeasonDetails
 	// Another API server may have stored its capture first, without what
 	// this one reads (a server not yet upgraded has no series status).
 	return s.recheckCapturedFacts(ctx, req, routes)

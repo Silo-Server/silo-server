@@ -332,12 +332,13 @@ func (r transientFailureResolver) ResolveVanishedFile(ctx context.Context, path,
 // recently-scanned / debounced target (resolved but suppressed).
 type denySuppressor struct{}
 
-func (denySuppressor) ShouldScan(context.Context, string, string, time.Duration) (bool, error) {
-	return false, nil
+func (denySuppressor) ShouldScan(context.Context, suppressClaim, time.Duration) bool {
+	return false
 }
-func (denySuppressor) Release(context.Context, string, string) error { return nil }
+func (denySuppressor) Confirm(context.Context, []suppressClaim) error { return nil }
 
 type recordingQueuer struct {
+	afterEnqueue   func()
 	enqueued       []scantrigger.Target
 	batches        [][]scantrigger.Target
 	autoscanEvents []int64
@@ -366,27 +367,30 @@ func (q *recordingQueuer) EnqueueAutoscanScans(_ context.Context, targets []scan
 	for i := range targets {
 		outcomes[i] = scantrigger.EnqueueOutcome{RunID: "run-" + strconv.Itoa(offset+i), Created: i < created}
 	}
+	if q.afterEnqueue != nil {
+		q.afterEnqueue()
+	}
 	return outcomes, nil
 }
 
 type allowSuppressor struct{}
 
-func (allowSuppressor) ShouldScan(context.Context, string, string, time.Duration) (bool, error) {
-	return true, nil
+func (allowSuppressor) ShouldScan(context.Context, suppressClaim, time.Duration) bool {
+	return true
 }
-func (allowSuppressor) Release(context.Context, string, string) error { return nil }
+func (allowSuppressor) Confirm(context.Context, []suppressClaim) error { return nil }
 
 type recordingSuppressor struct {
-	claimed  []string
-	released []string
+	claimed   []string
+	confirmed []suppressClaim
 }
 
-func (s *recordingSuppressor) ShouldScan(_ context.Context, key, _ string, _ time.Duration) (bool, error) {
-	s.claimed = append(s.claimed, key)
-	return true, nil
+func (s *recordingSuppressor) ShouldScan(_ context.Context, claim suppressClaim, _ time.Duration) bool {
+	s.claimed = append(s.claimed, claim.key)
+	return true
 }
-func (s *recordingSuppressor) Release(_ context.Context, key, _ string) error {
-	s.released = append(s.released, key)
+func (s *recordingSuppressor) Confirm(_ context.Context, claims []suppressClaim) error {
+	s.confirmed = append(s.confirmed, claims...)
 	return nil
 }
 
@@ -399,7 +403,7 @@ func (failingQueuer) EnqueueAutoscanScans(context.Context, []scantrigger.Target,
 	return nil, context.DeadlineExceeded
 }
 
-func newService(store Store, provider ScanSourceProvider, queue Queuer, suppress Suppressor) *Service {
+func newService(store Store, provider ScanSourceProvider, queue Queuer, suppress suppressor) *Service {
 	svc := NewService(store, provider, passthroughConnRes{}, fakeResolver{}, queue, suppress, nil)
 	svc.observe = observeUnchangedFile
 	return svc
@@ -865,7 +869,7 @@ func TestPollOnceProviderErrorKeepsMarker(t *testing.T) {
 	}
 }
 
-func TestPollOnceReleasesClaimOnEnqueueFailure(t *testing.T) {
+func TestPollOnceDoesNotConfirmOnEnqueueFailure(t *testing.T) {
 	store := &fakeStore{
 		settings: Settings{Enabled: true, DefaultPollIntervalSeconds: 600, DebounceSeconds: 60},
 		sources:  []Source{{ID: "s1", PluginID: "silo.autoscan.arr", CapabilityID: "arr", ConnectionID: strptr("c1"), Enabled: true}},
@@ -876,8 +880,8 @@ func TestPollOnceReleasesClaimOnEnqueueFailure(t *testing.T) {
 	if err := svc.PollOnce(context.Background()); err != nil {
 		t.Fatalf("PollOnce: %v", err)
 	}
-	if len(sup.claimed) != 1 || len(sup.released) != 1 || sup.released[0] != sup.claimed[0] {
-		t.Fatalf("expected claimed folder to be released, claimed=%v released=%v", sup.claimed, sup.released)
+	if len(sup.confirmed) != 0 {
+		t.Fatalf("confirmed claims after enqueue failure: %v", sup.confirmed)
 	}
 	if _, ok := store.advanced["s1"]; ok {
 		t.Fatalf("marker must NOT advance when enqueue fails")
@@ -919,5 +923,43 @@ func TestPollNowStillSkipsWhenDisabledAndWebhookSources(t *testing.T) {
 	}
 	if len(webhook.createdEvents) != 0 || len(webhook.advanced) != 0 {
 		t.Fatalf("PollNow must not poll webhook sources")
+	}
+}
+
+// hiddenVanishedResolver answers like the real resolver for a deleted hidden
+// file: the path is missing, and the vanished-file retry rejects it as hidden.
+type hiddenVanishedResolver struct{ fakeResolver }
+
+func (hiddenVanishedResolver) Resolve(context.Context, scantrigger.Request) (*scantrigger.Target, error) {
+	return nil, &scantrigger.RequestError{Status: 400, Code: "bad_request", Message: "Path does not exist", Reason: scantrigger.ReasonPathMissing}
+}
+
+func (hiddenVanishedResolver) ResolveVanishedFile(context.Context, string, string) (*scantrigger.Target, error) {
+	return nil, &scantrigger.RequestError{Status: 400, Code: "bad_request", Message: "Hidden files are not scanned", Reason: scantrigger.ReasonPathIgnored}
+}
+
+func (hiddenVanishedResolver) ResolveVanishedPath(context.Context, string, string) (*scantrigger.Target, error) {
+	return nil, &scantrigger.RequestError{Status: 400, Code: "bad_request", Message: "Hidden files are not scanned", Reason: scantrigger.ReasonPathIgnored}
+}
+
+// A legacy change in a deleted hidden folder is ignored, and its library
+// counts as matched: scans skip hidden folders.
+func TestResolveAndClaimRecordsVanishedHiddenFolderAsIgnored(t *testing.T) {
+	svc := NewService(&fakeStore{}, nil, passthroughConnRes{}, hiddenVanishedResolver{}, nil, nil, nil)
+	records := make([]ChangeRecord, 1)
+	_, _, resolvedAny, _ := svc.resolveAndClaim(t.Context(), []Change{{SourcePath: "/mnt/media/.incoming/Film.mkv", Scope: ChangeScopeAuto}}, records, time.Minute)
+	if !resolvedAny || records[0].Outcome != ChangeOutcomeIgnored || records[0].Reason != string(scantrigger.ReasonPathIgnored) {
+		t.Fatalf("resolvedAny=%v outcome=%q reason=%q, want true ignored/path_ignored", resolvedAny, records[0].Outcome, records[0].Reason)
+	}
+}
+
+// A deleted hidden file is ignored, as it is while it exists, not unresolved.
+func TestResolveChangeRecordsVanishedHiddenFileAsIgnored(t *testing.T) {
+	svc := NewService(&fakeStore{}, nil, passthroughConnRes{}, hiddenVanishedResolver{}, nil, nil, nil)
+	var rec ChangeRecord
+	var stats resolveStats
+	target, _ := svc.resolveChange(t.Context(), Change{SourcePath: "/mnt/media/Film/._Film.mkv", Scope: ChangeScopeFile}, &stats, &rec)
+	if target != nil || rec.Outcome != ChangeOutcomeIgnored || rec.Reason != string(scantrigger.ReasonPathIgnored) {
+		t.Fatalf("target=%v outcome=%q reason=%q, want ignored/path_ignored", target, rec.Outcome, rec.Reason)
 	}
 }

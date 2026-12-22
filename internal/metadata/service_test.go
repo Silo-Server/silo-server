@@ -787,14 +787,6 @@ func (r *fakeFileRepo) UpdateContentIDByObservedRootPath(_ context.Context, fold
 	return updated, replaced, nil
 }
 
-// setRootContent pre-seeds a root path -> content_id mapping for testing.
-func (r *fakeFileRepo) setRootContent(folderID int, rootPath, contentID string) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	key := fmt.Sprintf("%d:%s", folderID, rootPath)
-	r.rootContent[key] = contentID
-}
-
 func (r *fakeFileRepo) setGroupFiles(folderID int, groupKeyVersion int, contentGroupKey string, files ...*models.MediaFile) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -952,14 +944,6 @@ func (r *fakeLibraryRepo) Upsert(_ context.Context, contentID string, folderID i
 	return nil
 }
 
-func (r *fakeLibraryRepo) hasMembership(contentID string, folderID int) bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	key := fmt.Sprintf("%s:%d", contentID, folderID)
-	_, ok := r.memberships[key]
-	return ok
-}
-
 func (r *fakeLibraryRepo) GetFolderIDsForItem(_ context.Context, contentID string) ([]int, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -1024,6 +1008,20 @@ func (r *fakeMetadataFolderRepo) GetByID(_ context.Context, id int) (*models.Med
 		return &cp, nil
 	}
 	return nil, catalog.ErrFolderNotFound
+}
+
+func (r *fakeMetadataFolderRepo) ListByIDs(_ context.Context, ids []int) ([]*models.MediaFolder, error) {
+	var out []*models.MediaFolder
+	for _, id := range ids {
+		if err, ok := r.lookupErrs[id]; ok {
+			return nil, err
+		}
+		if folder, ok := r.folders[id]; ok && folder.Enabled {
+			cp := *folder
+			out = append(out, &cp)
+		}
+	}
+	return out, nil
 }
 
 // fakeRootClaimRepo implements metadataRootClaimRepo.
@@ -1094,11 +1092,8 @@ func (r *fakeGroupClaimRepo) ClaimGroup(_ context.Context, folderID int, groupKe
 	return nil
 }
 
-func (r *fakeGroupClaimRepo) ClaimAndRelinkFiles(_ context.Context, folderID int, groupKeyVersion int, contentGroupKey, contentID string) (int, error) {
-	if err := r.ClaimGroup(context.Background(), folderID, groupKeyVersion, contentGroupKey, contentID); err != nil {
-		return 0, err
-	}
-	return 1, nil
+func (r *fakeGroupClaimRepo) ClaimAndRelinkFiles(ctx context.Context, folderID int, groupKeyVersion int, contentGroupKey, contentID string, _ *models.MediaFile) error {
+	return r.ClaimGroup(ctx, folderID, groupKeyVersion, contentGroupKey, contentID)
 }
 
 // fakeSkippedRootRepo implements metadataSkippedRootRepo.

@@ -234,6 +234,7 @@ export interface JellyfinCompatWebInstallRequest {
 // Profiles
 export interface Profile {
   id: string;
+  sync_id?: string | null;
   name: string;
   avatar: string;
   avatar_url?: string;
@@ -257,6 +258,11 @@ export interface Profile {
    * server that predates the switch, which allows every profile.
    */
   requests_allowed?: boolean;
+  /**
+   * Custom tags whose titles the profile cannot see. Absent on a server that
+   * predates custom tags.
+   */
+  excluded_tags?: string[];
   quality_preference: string;
   language: string;
   preferred_metadata_language?: string;
@@ -444,6 +450,7 @@ export interface HistoryImportRun {
   history_created: number;
   watchlist_added: number;
   favorites_imported: number;
+  ratings_imported: number;
   skipped: number;
   warnings: string[];
   unmatched_samples: HistoryImportUnmatchedSample[];
@@ -493,6 +500,7 @@ export interface CreateHistoryImportRunRequest {
   connect_session_id?: string;
   server_id?: string;
   source_id?: number;
+  emby_base_url?: string;
   username?: string;
   password?: string;
   jellyfin_base_url?: string;
@@ -558,6 +566,7 @@ export interface CreateHistoryImportMappingRequest {
 }
 
 export interface UpdateHistoryImportMappingRequest {
+  expected_profile_name?: string;
   silo_user_id?: number;
   silo_profile_id?: string;
 }
@@ -857,10 +866,16 @@ export interface BoxSetSummary {
   last_year?: number;
 }
 
+export interface CustomOverlayCardEntry {
+  id: string;
+  value?: string;
+  rank?: number;
+}
+
 export interface BrowseItem {
   content_id: string;
   play_content_id?: string;
-  type: "movie" | "series" | "season" | "episode" | "audiobook" | "ebook" | "manga";
+  type: "movie" | "series" | "season" | "episode" | "audiobook" | "ebook" | "manga" | "podcast";
   title: string;
   /** On a Continue Watching or Next Up row's card: in_progress or next_up. */
   item_source?: string;
@@ -880,6 +895,10 @@ export interface BrowseItem {
   advisory_source?: string;
   status: "pending" | "matched" | "unmatched" | "ambiguous";
   show_status?: string;
+  /** "air_date" when the series labels episodes by date; see formatEpisodeLabel. */
+  episode_labels?: string;
+  /** An episode card's air date, sent when episode_labels is air_date. */
+  air_date?: string | null;
   rating_imdb: number | null;
   rating_tmdb?: number | null;
   rating_rt_critic?: number | null;
@@ -897,6 +916,7 @@ export interface BrowseItem {
   last_air_date?: string | null;
   overlay_summary?: OverlaySummary | null;
   availability?: { have: number; total: number } | null;
+  custom_overlays?: CustomOverlayCardEntry[];
   sort_metrics?: BrowseItemSortMetrics | null;
   user_state?: MediaItemUserState;
   /** Audiobook and ebook browse cards: up to three author names in credit order. */
@@ -1154,7 +1174,7 @@ export interface MarkerSegment {
 
 /** Response shape from GET/PUT /markers/{items,files}/{id}. */
 export interface FileMarkersResponse {
-  file_id: number;
+  file_id: string;
   intro: MarkerSegment;
   credits: MarkerSegment;
   recap: MarkerSegment;
@@ -1287,11 +1307,15 @@ export interface ItemDetail {
   studios: string[];
   networks: string[];
   countries: string[];
+  /** A movie's or series' custom tags; sent only to metadata curators. */
+  custom_tags?: string[];
   locked_fields?: number[];
   release_date: string | null;
   first_air_date: string | null;
   // Publication/airing status ("Ongoing", "Completed", "Continuing", "Ended").
   show_status?: string;
+  /** "air_date" when the series (or the series of this season or episode) labels episodes by date. */
+  episode_labels?: string;
   last_air_date: string | null;
   air_time?: string | null;
   air_timezone?: string | null;
@@ -1352,6 +1376,10 @@ export interface ItemDetail {
 
 export interface WatchDetail {
   content_id: string;
+  /** "air_date" when the episode's series labels episodes by date. */
+  episode_labels?: string;
+  /** The episode's air date, sent when episode_labels is air_date. */
+  air_date?: string | null;
   type: string;
   title: string;
   year?: number;
@@ -1426,6 +1454,20 @@ export interface EpisodeListItem {
   machine_translated_fields?: string[];
   /** This profile's language when the episode's description is not in it yet. */
   pending_translation_language?: string;
+  /** The last episode number a multi-episode file's row plays (S01E02-E03 gives 3). */
+  episode_number_end?: number;
+  /** The later episodes a multi-episode row plays, listed here instead of as rows. */
+  spanned_episodes?: SpannedEpisode[];
+}
+
+/** An episode a multi-episode row plays after its first one. */
+export interface SpannedEpisode {
+  content_id: string;
+  episode_number: number;
+  title: string;
+  overview?: string;
+  /** Fields of this episode machine-translated by AI, labeled in its tab. */
+  machine_translated_fields?: string[];
 }
 
 export interface EpisodesResponse {
@@ -2179,6 +2221,7 @@ export interface MediaRequest {
   state?: RequestUserState;
   /** Why the request was declined or cancelled, when a reason was given. */
   outcome_reason?: string;
+  requested_by_app?: string;
   requested_by_user_id?: number;
   requested_by_profile_id?: string;
   is_anime?: boolean;
@@ -2694,6 +2737,11 @@ export interface AdminUser {
    * it off (auth.local_password_login).
    */
   break_glass: boolean;
+  /**
+   * The server lets the account sign in with a local password now, by password
+   * sign-in's server-and-account-state rule: a sign-in link can be made for it.
+   */
+  local_password_allowed: boolean;
   effective_policy: AdminUserEffectivePolicy;
   created_at: string;
   updated_at: string;
@@ -2825,7 +2873,11 @@ export interface AdminSession {
   started_at: string;
   updated_at: string;
   position_seconds: number;
+  /** When position_seconds was observed; absent when the server does not know. */
+  position_updated_at?: string;
   is_paused: boolean;
+  /** Number of the session's last lifecycle transition; absent before lifecycle numbers existed. */
+  lifecycle_seq?: number | null;
   has_playback_control?: boolean;
   client_ip?: string;
   /** Server classification used to select the local or remote stream bitrate policy. */
@@ -3118,6 +3170,18 @@ export interface NotificationReasonFlags {
   reason?: string;
   /** request.fulfilled sent to a profile that followed the title, not requested it. */
   follower?: boolean;
+  // issue.resolved / issue.dismissed / issue.reply: the report it is about.
+  // title, the season and episode, and note are present only while the
+  // recipient can still open the title.
+  activity_id?: string;
+  issue_id?: string;
+  report_id?: string;
+  category?: string;
+  target_kind?: string;
+  season_number?: number;
+  episode_number?: number;
+  episode_title?: string;
+  note?: string;
 }
 
 export interface AppNotification {
@@ -3390,6 +3454,17 @@ export type AdminLogStreamMessage =
   | AdminLogAppendMessage
   | AdminLogErrorMessage;
 
+export interface AdminPlaybackHistorySubtitle {
+  track_id: string;
+  language: string | null;
+  codec: string | null;
+  format: string | null;
+  source: "embedded" | "external" | "downloaded";
+  delivery: "burn_in" | "embedded" | "hls_rendition" | "sidecar";
+  forced: boolean;
+  hearing_impaired: boolean;
+}
+
 export interface AdminPlaybackHistoryItem {
   session_id: string;
   user_id: number;
@@ -3409,9 +3484,54 @@ export interface AdminPlaybackHistoryItem {
   completed: boolean;
   /** Measured watch time; null for a play recorded before it was measured. */
   played_seconds: number | null;
+  measured?: boolean;
+  start_position_seconds?: number | null;
+  paused_seconds?: number | null;
+  measured_since?: string | null;
+  measured_until?: string | null;
+  client_ip?: string | null;
+  device_id?: string | null;
+  device_platform?: string | null;
+  client_name?: string | null;
+  client_version?: string | null;
+  video_decision?: "direct" | "remux" | "transcode" | null;
+  audio_decision?: "direct" | "remux" | "transcode" | null;
+  end_reason?: "stopped" | "terminated" | "expired" | "aborted" | "replaced" | null;
   series_title: string;
   season_number: number | null;
   episode_number: number | null;
+  subtitle?: AdminPlaybackHistorySubtitle | null;
+  target_video_codec?: string | null;
+  target_resolution?: string | null;
+  target_audio_codec?: string | null;
+  target_audio_channels?: number | null;
+  output_container?: string | null;
+  output_protocol?: string | null;
+  target_bitrate_kbps?: number | null;
+  transcode_hw_accel?: string | null;
+  tone_map_mode?: string | null;
+  adaptation_reasons?: string[];
+  reporting_node?: string | null;
+  stream_location?: "local" | "remote" | null;
+  compat_origin?: boolean | null;
+  is_jellyfin_client?: boolean;
+  routing_execution?: string | null;
+  routing_execution_node_id?: number | null;
+  routing_execution_node_name?: string | null;
+  routing_egress?: string | null;
+  routing_egress_node_id?: number | null;
+  routing_egress_node_name?: string | null;
+  route_facts_recorded?: boolean;
+  source_video_codec?: string | null;
+  source_resolution?: string | null;
+  source_audio_codec?: string | null;
+  source_audio_channels?: number | null;
+  source_container?: string | null;
+  source_bitrate_kbps?: number | null;
+  source_hdr?: boolean | null;
+  source_video_range_type?: string | null;
+  library_id?: number | null;
+  library_name?: string | null;
 }
 
 export interface AdminUserProfile {
@@ -3512,6 +3632,8 @@ export interface Library {
   intro_detection_enabled: boolean;
   /** Generate seek-bar previews for the library's video files. Absent from servers without seek previews. */
   trickplay_enabled?: boolean;
+  /** Make previews with FFmpeg for files without a usable sidecar; false imports sidecars only. Absent from servers without sidecar import. */
+  trickplay_generate?: boolean;
   /** The server can generate seek-bar previews (public asset storage is configured). Absent from servers without seek previews. */
   trickplay_supported?: boolean;
   /** Gather movies of one TMDB collection into a box set for movie pages and search. Absent from servers without box sets. */
@@ -3527,6 +3649,8 @@ export interface Library {
    * the server-wide scanner.realtime_monitoring setting is on.
    */
   realtime_monitoring: boolean;
+  /** tvdb, tmdb, or "" to follow the library's provider order for episodes. */
+  episode_order_provider?: string;
   sort_order: number;
   poster_url?: string;
   last_scanned_at: string | null;
@@ -3661,6 +3785,7 @@ export interface StaleMediaID {
 }
 
 export interface CreateLibraryRequest {
+  providers?: SetLibraryChainRequest;
   paths: string[];
   type: string;
   name: string;
@@ -3671,6 +3796,8 @@ export interface CreateLibraryRequest {
   intro_detection_enabled?: boolean;
   /** Sent only when it changes, so a server without seek previews never sees it. */
   trickplay_enabled?: boolean;
+  /** Sent only when it changes, so a server without sidecar import never sees it. */
+  trickplay_generate?: boolean;
   /** The box set settings are sent only when they change, like trickplay_enabled. */
   box_sets_enabled?: boolean;
   box_set_min_movies?: number;
@@ -3678,6 +3805,8 @@ export interface CreateLibraryRequest {
   trailer_kinds?: string[];
   /** Omitted on create means on. */
   realtime_monitoring?: boolean;
+  /** Update only, and sent only when it changes: tvdb, tmdb, or "" for the provider order. */
+  episode_order_provider?: string;
 }
 
 /**
@@ -4350,8 +4479,10 @@ export interface HostGPUStats {
 
 /**
  * A node's most recent resource sample, written by the same health check that
- * writes `active_jobs` — so it is exactly as old as `last_health_check` and
- * never fresher. Absent on a node that reports none, and on every server
+ * writes `active_jobs`, from the answer to the check `last_health_check`
+ * records. That field is when the check was sent, so the sample can be up to
+ * the check's five-second timeout newer than it. Absent on a node that reports
+ * none, and on every server
  * predating resource sampling.
  */
 export interface NodeLastStats {
@@ -4364,6 +4495,31 @@ export interface NodeLastStats {
    * shape as the API's own build info. Absent on a node predating the field.
    */
   build?: NodeBuildInfo | null;
+  /**
+   * The node's last look at the folders its path mappings name. Absent
+   * without mappings, with source access through the API servers, and on a
+   * node predating the field.
+   */
+  path_mappings?: NodePathMappingsCheck | null;
+}
+
+/** How many path mappings a node reads with, and which folders it could not open. */
+export interface NodePathMappingsCheck {
+  count: number;
+  /** Positions in the node's path_mappings of folders that are absent or did not answer. */
+  missing?: number[];
+  /** Positions of folders the node sees but may not read. */
+  denied?: number[];
+  /** Names the list the node checked, without its paths. */
+  fingerprint?: string;
+}
+
+/** Where a transcode node reads a folder of the library. */
+export interface NodePathMapping {
+  /** The folder as the server's library paths name it. */
+  server_path: string;
+  /** The same folder on the node. */
+  node_path: string;
 }
 
 /** A node's build identity as reported on its health response. */
@@ -4509,6 +4665,12 @@ export interface StreamNode {
    */
   source_access?: NodeSourceAccess;
   /**
+   * Where this transcode node reads library folders that it mounts at other
+   * paths than the server. Absent when it has none, on proxies and on older
+   * servers.
+   */
+  path_mappings?: NodePathMapping[];
+  /**
    * Update-body field names the node declares from its own environment. The
    * server refuses a change to any of them, so the editor shows them
    * read-only. Absent on servers that predate node declarations.
@@ -4530,6 +4692,8 @@ export interface CreateNodeRequest {
   max_bandwidth_kbps?: number;
   // Transcode nodes only, with the source_access node capability; absent is local.
   source_access?: NodeSourceAccess;
+  // Transcode nodes only, with the path_mappings node capability.
+  path_mappings?: NodePathMapping[];
 }
 
 export interface UpdateNodeRequest {
@@ -4553,6 +4717,8 @@ export interface UpdateNodeRequest {
   download_artifact_max_bytes_override?: number | null;
   // Transcode nodes only; applies to jobs the node starts after the change.
   source_access?: NodeSourceAccess;
+  // Transcode nodes only; replaces the list, and null or [] removes it.
+  path_mappings?: NodePathMapping[] | null;
 }
 
 export interface CheckNodeResponse {
@@ -4627,6 +4793,10 @@ export interface SectionItem {
   advisory_source?: string;
   status: "pending" | "matched" | "unmatched" | "ambiguous";
   show_status?: string;
+  /** "air_date" when the series labels episodes by date; see formatEpisodeLabel. */
+  episode_labels?: string;
+  /** An episode card's air date, sent when episode_labels is air_date. */
+  air_date?: string | null;
   rating_imdb: number | null;
   rating_tmdb?: number | null;
   rating_rt_critic?: number | null;
@@ -4646,6 +4816,7 @@ export interface SectionItem {
   logo_url: string;
   overlay_summary?: OverlaySummary | null;
   availability?: { have: number; total: number } | null;
+  custom_overlays?: CustomOverlayCardEntry[];
   badges?: string[];
   user_state?: MediaItemUserState;
   upcoming_event?: SectionItemUpcomingEvent | null;
@@ -4698,6 +4869,11 @@ export interface ResolvedSection extends SectionTitleKey {
    * (see homeRowLimit). Absent when false.
    */
   has_more?: boolean;
+  /**
+   * The one library the row's filter names. Home opens the row's cards in it,
+   * so their detail pages honor the "versions from all libraries" setting.
+   */
+  library_id?: number;
 }
 
 export interface SectionsResponse {
@@ -5204,32 +5380,6 @@ export interface AdminPlaybackActivity {
   buckets: AdminPlaybackActivityBucket[];
   reliability: AdminPlaybackReliability;
   profiles_active_24h: number;
-}
-
-// GET /admin/stats/top-activity. Episodes are rolled up to their series, so a
-// title's media_item_id is a series content id for TV.
-export interface AdminTopTitle {
-  media_item_id: string;
-  title: string;
-  media_type: string;
-  plays: number;
-  total_seconds: number;
-}
-
-export interface AdminTopProfile {
-  user_id: string | number; // v2 IDs are opaque strings; bridge fixtures retain numbers.
-  username: string;
-  profile_id: string;
-  profile_name: string;
-  plays: number;
-  total_seconds: number;
-}
-
-export interface AdminTopActivity {
-  days: number;
-  limit: number;
-  titles: AdminTopTitle[];
-  profiles: AdminTopProfile[];
 }
 
 // GET /admin/stats/timeseries. One point per sampled minute; minutes the

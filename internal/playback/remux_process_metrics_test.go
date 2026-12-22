@@ -4,6 +4,8 @@ import (
 	"context"
 	"io"
 	"os/exec"
+	"sort"
+	"strings"
 	"sync"
 	"testing"
 
@@ -93,5 +95,71 @@ func TestRemuxRepeatedCloseReapsAndAccountsOnce(t *testing.T) {
 	}
 	if cmd.ProcessState == nil {
 		t.Fatal("child was not reaped")
+	}
+}
+
+// exportedLabelSets returns the label sets the default registry exports for a
+// metric family, each as "name=value" pairs sorted and joined by commas.
+func exportedLabelSets(t *testing.T, family string) map[string]bool {
+	t.Helper()
+	families, err := prometheus.DefaultGatherer.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sets := map[string]bool{}
+	for _, f := range families {
+		if f.GetName() != family {
+			continue
+		}
+		for _, metric := range f.Metric {
+			pairs := make([]string, 0, len(metric.Label))
+			for _, label := range metric.Label {
+				pairs = append(pairs, label.GetName()+"="+label.GetValue())
+			}
+			sort.Strings(pairs)
+			sets[strings.Join(pairs, ",")] = true
+		}
+	}
+	return sets
+}
+
+// Every label set a route event can produce is exported from the API's start,
+// so rate() and increase() count the first observation after a restart (#5888).
+func TestInitRouteEventMetricsExportsEveryLabelSet(t *testing.T) {
+	InitRouteEventMetrics()
+	clients := []string{"none", "web", "apple", "android", "other"}
+	deliveries := []string{"original_http", "server_remux_progressive", "server_remux_hls", "server_transcode_hls", "unknown"}
+	modes := []string{"never", "ask", "always"}
+	actions := []string{"none", "ignored", "lowered", "restored", "accepted", "kept", "timed_out", "cant_lower"}
+
+	want := map[string]map[string]bool{
+		"silo_playback_first_frame_seconds":     {},
+		"silo_playback_stall_ratio":             {},
+		"silo_playback_buffering_actions_total": {},
+	}
+	for _, client := range clients {
+		want["silo_playback_first_frame_seconds"]["client="+client] = true
+		for _, delivery := range deliveries {
+			want["silo_playback_stall_ratio"]["client="+client+",delivery="+delivery] = true
+		}
+	}
+	for _, mode := range modes {
+		for _, action := range actions {
+			want["silo_playback_buffering_actions_total"]["action="+action+",mode="+mode] = true
+		}
+	}
+
+	for family, wantSets := range want {
+		got := exportedLabelSets(t, family)
+		for set := range wantSets {
+			if !got[set] {
+				t.Errorf("%s{%s} is not exported", family, set)
+			}
+		}
+		for set := range got {
+			if !wantSets[set] {
+				t.Errorf("%s{%s} is exported but is not a label set a route event can produce", family, set)
+			}
+		}
 	}
 }

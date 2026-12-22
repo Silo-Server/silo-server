@@ -139,6 +139,12 @@ func (g *Generator) recordFailure(ctx context.Context, p catalog.PendingFrameSti
 	if errors.Is(err, chapterthumbs.ErrExtractionUnavailable) || ctx.Err() != nil {
 		return err
 	}
+	if errors.Is(err, chapterthumbs.ErrHDRDisabled) {
+		retryAfter := time.Now().Add(retryDelay)
+		slog.InfoContext(ctx, "extra stills: skipping HDR file while HDR thumbnail policy is disabled", append(attrs, "retry_after", retryAfter)...)
+		g.save(ctx, p, "", catalog.StillSourceFrameFailedPrefix+p.FrameKey, "", &retryAfter)
+		return nil
+	}
 	if errors.Is(err, chapterthumbs.ErrUndecodableFile) {
 		slog.WarnContext(ctx, "extra stills: file cannot be decoded; skipped until it changes", append(attrs, "error", err)...)
 		g.save(ctx, p, "", catalog.StillSourceFrameFailedPrefix+p.FrameKey, "", nil)

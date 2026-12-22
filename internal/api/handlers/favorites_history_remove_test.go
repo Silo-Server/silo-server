@@ -80,6 +80,7 @@ func TestRemoveHistoryHidesEpisodesWithoutLibraryFilePostgres(t *testing.T) {
 	series := prefix + "-series"
 	season := prefix + "-season-1"
 	onDisk, providerOnly, neverWatched := prefix+"-s01e01", prefix+"-s01e02", prefix+"-s01e03"
+	partyOnly := prefix + "-s01e04"
 	var folder, userID int
 	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type,name,enabled) VALUES ('series',$1,true) RETURNING id`, prefix).Scan(&folder); err != nil {
 		t.Fatal(err)
@@ -97,8 +98,8 @@ func TestRemoveHistoryHidesEpisodesWithoutLibraryFilePostgres(t *testing.T) {
 	if err := catalog.NewSeasonRepository(pool).Upsert(ctx, &models.Season{ContentID: season, SeriesID: series, SeasonNumber: 1, Title: "Season 1", DefaultMetadataLanguage: "en"}); err != nil {
 		t.Fatal(err)
 	}
-	exec(`INSERT INTO episodes (content_id,series_id,season_id,season_number,episode_number,title) VALUES ($1,$3,$4,1,1,'On disk'), ($2,$3,$4,1,2,'Provider only'), ($5,$3,$4,1,3,'Never watched')`,
-		onDisk, providerOnly, series, season, neverWatched)
+	exec(`INSERT INTO episodes (content_id,series_id,season_id,season_number,episode_number,title) VALUES ($1,$3,$4,1,1,'On disk'), ($2,$3,$4,1,2,'Provider only'), ($5,$3,$4,1,3,'Never watched'), ($6,$3,$4,1,4,'Shared bookmark only')`,
+		onDisk, providerOnly, series, season, neverWatched, partyOnly)
 	exec(`INSERT INTO episode_libraries (episode_id,media_folder_id) VALUES ($1,$2)`, onDisk, folder)
 	profileID := fmt.Sprintf("00000000-0000-4000-8000-%012d", time.Now().UnixNano()%1_000_000_000_000)
 	exec(`INSERT INTO user_profiles (id,user_id,name) VALUES ($1,$2,'History fixture')`, profileID, userID)
@@ -133,16 +134,24 @@ func TestRemoveHistoryHidesEpisodesWithoutLibraryFilePostgres(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		display, err := catalog.ResolveHistoryDisplayEntries(ctx, entries, episodes)
+		display, err := catalog.ResolveHistoryDisplayRows(ctx, entries, episodes)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(display) != 1 || display[0].DisplayID != series {
-			t.Fatalf("%+v: history display = %+v, want one card for the series", target, display)
+		if len(display) != 2 || display[0].DisplayID != series || display[1].DisplayID != series {
+			t.Fatalf("%+v: history display = %+v, want both watches on the series card", target, display)
 		}
 
+		// This profile has a party bookmark even though its personal history
+		// and progress contain no entry for the missing episode.
+		exec(`INSERT INTO watch_together_history(user_id,profile_id,unit_id,group_key,content_id,file_id,duration_seconds,position_seconds,completed,updated_at)
+			VALUES($1,$2,$3,'roster',$4,42,120,30,false,now()-interval '1 minute')`, userID, profileID, series, partyOnly)
 		if err := handler.RemoveHistory(ctx, userID, profileID, catalog.AccessFilter{}, []HistoryRemovalTarget{target}); err != nil {
 			t.Fatalf("%+v: RemoveHistory: %v", target, err)
+		}
+		var retained bool
+		if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT FROM watch_together_history WHERE user_id=$1 AND profile_id=$2 AND content_id=$3)`, userID, profileID, partyOnly).Scan(&retained); err != nil || retained {
+			t.Fatalf("%+v: party bookmark survived removal: retained=%t err=%v", target, retained, err)
 		}
 		entries, err = store.ListHistory(ctx, profileID, 10, 0)
 		if err != nil {
@@ -153,10 +162,47 @@ func TestRemoveHistoryHidesEpisodesWithoutLibraryFilePostgres(t *testing.T) {
 		}
 	}
 	var hiddenUnwatched int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM user_history_hidden_items WHERE user_id=$1 AND media_item_id=$2`, userID, neverWatched).Scan(&hiddenUnwatched); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM user_history_hidden_items WHERE user_id=$1 AND media_item_id IN ($2,$3)`, userID, neverWatched, partyOnly).Scan(&hiddenUnwatched); err != nil {
 		t.Fatal(err)
 	}
 	if hiddenUnwatched != 0 {
 		t.Fatalf("removal hid the unwatched file-less episode; want it left out")
+	}
+}
+
+// A partial stop and a mark-played in one second: the completed play is the
+// card's watch even when the raw page lists the partial row first, and the
+// card stays on the page.
+func TestHistoryPageCardsShowTheCompletedPlayOfASecond(t *testing.T) {
+	ctx := t.Context()
+	store := newHouseholdTestStore(t)
+	if err := store.CreateProfile(ctx, userstore.Profile{ID: "p1", Name: "p1"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range []userstore.WatchHistoryEntry{
+		{ID: "a-completed", Completed: true},
+		{ID: "z-partial"},
+	} {
+		e.ProfileID, e.MediaItemID, e.WatchedAt = "p1", "movie", "2026-01-05T00:00:00Z"
+		if err := store.AddHistory(ctx, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	handler := NewPersonalDataHandler(testUserStoreProvider{store: store}, &fakeHistoryItemRepo{
+		items: map[string]*models.MediaItem{"movie": {ContentID: "movie", Type: "movie", Title: "Movie"}},
+	})
+	entries, err := handler.HistoryPage(ctx, 1, "p1", nil, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 2 || entries[0].ID != "z-partial" {
+		t.Fatalf("raw page = %+v, want the partial row first", entries)
+	}
+	cards, err := handler.HistoryPageCards(ctx, SectionViewer{Access: catalog.AccessFilter{UserID: 1, ProfileID: "p1"}}, entries)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cards) != 1 || cards[0].Entry.ID != "a-completed" {
+		t.Fatalf("cards = %+v, want one card with the completed play", cards)
 	}
 }

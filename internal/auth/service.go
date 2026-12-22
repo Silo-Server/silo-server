@@ -10,11 +10,11 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/Silo-Server/silo-server/internal/auditmutation"
 	"github.com/Silo-Server/silo-server/internal/auth/passwordhash"
 	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/demomode"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/google/uuid"
@@ -46,6 +46,12 @@ var (
 	// ErrSignupSessionStart reports a signup whose account was created but
 	// whose sign-in failed: repeating the signup cannot succeed.
 	ErrSignupSessionStart = errors.New("account created but login failed")
+	// ErrDemoLoginDisabled reports a demo sign-in while demo mode is off: the
+	// server is not a public demo.
+	ErrDemoLoginDisabled = errors.New("demo login is not enabled")
+	// ErrDemoLoginNotConfigured reports a demo sign-in on a public demo whose
+	// demo.username names no account that a visitor may be signed in to.
+	ErrDemoLoginNotConfigured = errors.New("demo login is not configured")
 )
 
 // SessionCheckRetryAfterSeconds is the Retry-After of every answer to a
@@ -62,7 +68,7 @@ func sessionCheckUnavailable(op string, err error) error {
 }
 
 const (
-	MinimumPasswordLength = 8
+	MinimumPasswordLength = config.PasswordMinLengthFloor
 	MaximumPasswordBytes  = 72
 )
 
@@ -73,9 +79,13 @@ type TokenPair struct {
 	ExpiresIn    int // seconds until access token expires
 	// SessionID is the login session the pair authenticates.
 	SessionID string
-	// User is the account read while an OAuth completion opens its session.
-	// Other token-pair paths return their account separately.
+	// User is the account read while an OAuth completion opens its session,
+	// or while Refresh checks the session. Other token-pair paths return
+	// their account separately.
 	User *models.User
+	// GrantedApp marks a refreshed session another app's key opened (a key
+	// enrolled through a grant), set by Refresh.
+	GrantedApp bool
 }
 
 // SettingsGetter retrieves server settings by key.
@@ -123,10 +133,16 @@ type Service struct {
 	// signInAttempts bounds password attempts per sign-in name; nil allows
 	// every attempt (SetSignInAttempts).
 	signInAttempts SignInAttemptLimiter
+	// signInFolds remembers how the database folded sign-in names.
+	signInFolds signInFoldCache
 	// sessionsRevoked runs after a password change signed the account out
 	// of its other sessions; see OnSessionsRevoked.
-	sessionsRevoked      func(ctx context.Context, userID int)
+	sessionsRevoked      func(ctx context.Context, userID int, keptSessionID string)
 	authProvidersChanged func(context.Context)
+	// withdrawer withdraws the direct-connection entries of a key session
+	// that renewal ended because the app key switch is off, after that
+	// commits; nil until SetSessionWithdrawer.
+	withdrawer SessionWithdrawer
 }
 
 // PluginProviderSource supplies the current auth-plugin providers. The
@@ -194,8 +210,86 @@ func NewService(
 
 // Login authenticates the user with the given credentials and creates a new
 // session. Returns a TokenPair containing the access and refresh tokens.
+//
+// It spends no sign-in attempt budget: its callers (signup, invitation
+// acceptance, a completed password reset) sign in with a password they have
+// just set. A success still makes the request's address one the account is
+// known to sign in from (SignInAttemptLimiter.Trust).
 func (s *Service) Login(ctx context.Context, username, password, deviceName, ip string) (*TokenPair, *models.User, error) {
-	return s.loginWithProvider(ctx, LocalProviderID, username, password, deviceName, ip, false)
+	pair, user, err := s.loginWithProvider(ctx, LocalProviderID, username, password, deviceName, ip, false)
+	if err == nil {
+		s.trustSignInSource(ctx, user)
+	}
+	return pair, user, err
+}
+
+// DemoLogin signs a visitor in to the public demo account: the account
+// demo.username names while demo.enabled is on. The session records that
+// demo sign-in opened it (models.SessionOpenedDemo): demo mode restricts it
+// as it restricts a visitor who typed the account's password, and, since the
+// visitor presented no credential, it can never create lasting access to the
+// account, during the demo or after it (SessionOrigin.Allows). It returns
+// ErrDemoLoginDisabled while demo mode is off, and ErrDemoLoginNotConfigured
+// when demo.username is empty or names an account that is missing, disabled,
+// an administrator, or holding a temporary password.
+func (s *Service) DemoLogin(ctx context.Context, deviceName, ip string) (*TokenPair, *models.User, error) {
+	if s.settings == nil || s.users == nil || s.sessions == nil {
+		return nil, nil, ErrDemoLoginDisabled
+	}
+	username, on, err := demomode.DemoAccount(ctx, s.settings)
+	if err != nil {
+		return nil, nil, fmt.Errorf("reading demo login settings: %w", err)
+	}
+	if !on {
+		return nil, nil, ErrDemoLoginDisabled
+	}
+	if username == "" {
+		return nil, nil, ErrDemoLoginNotConfigured
+	}
+	candidate, err := s.users.GetByUsername(ctx, username)
+	if IsNotFound(err) {
+		return nil, nil, ErrDemoLoginNotConfigured
+	}
+	if err != nil {
+		return nil, nil, fmt.Errorf("looking up demo account: %w", err)
+	}
+	sessionID := uuid.New().String()
+	var user *models.User
+	// Account changes hold this row lock, so a promotion, disable or rename
+	// that commits first refuses the sign-in instead of missing its session.
+	err = pgx.BeginFunc(ctx, s.users.pool, func(tx pgx.Tx) error {
+		current, err := lockUser(ctx, tx, candidate.ID)
+		if IsNotFound(err) {
+			return ErrDemoLoginNotConfigured
+		}
+		if err != nil {
+			return err
+		}
+		if !current.Enabled || current.Role == models.RoleAdmin || current.PasswordChangeRequired ||
+			!strings.EqualFold(current.Username, username) {
+			return ErrDemoLoginNotConfigured
+		}
+		user = current
+		return s.sessions.createWithQuerier(ctx, tx, models.AuthSession{
+			ID:         sessionID,
+			UserID:     current.ID,
+			DeviceName: deviceName,
+			IPAddress:  ip,
+			ExpiresAt:  time.Now().Add(s.jwt.RefreshExpiry()),
+			OpenedVia:  models.SessionOpenedDemo,
+		})
+	})
+	if errors.Is(err, ErrDemoLoginNotConfigured) {
+		return nil, nil, err
+	}
+	if err != nil {
+		return nil, nil, fmt.Errorf("creating demo session: %w", err)
+	}
+	pair, err := s.generateTokenPair(Claims{UserID: user.ID, Role: user.Role, SessionID: sessionID})
+	if err != nil {
+		return nil, nil, err
+	}
+	return pair, user, nil
 }
 
 // CompatLogin is Login for sign-in surfaces that cannot run the forced
@@ -225,21 +319,27 @@ func (s *Service) CompatLogin(ctx context.Context, username, password, deviceNam
 // username when budgetName is empty: a caller that resolved username from
 // what was typed by looking accounts up passes a name that depends only on
 // the typed text, so the budget cannot tell a stranger what the lookup
-// found. A success clears the same budget.
+// found. A success clears the same budget, unless budgetName names another
+// account than the one that signed in.
 func (s *Service) CompatLoginWithLocalFallback(ctx context.Context, username, password, fallback, deviceName, ip, budgetName string) (pair *TokenPair, user *models.User, usedFallback bool, err error) {
 	if budgetName == "" {
 		budgetName = username
 	}
-	if err = s.reserveSignIn(ctx, budgetName); err != nil {
+	spend := s.newSignInSpend(ctx, budgetName, username)
+	if err = s.reserveSignIn(ctx, spend, s.signInAttemptID(spend, signInPasswordRole, "", password)); err != nil {
+		logRefusedSignIn(ctx, nil, err)
 		return nil, nil, false, err
 	}
-	defer func() { s.finishSignIn(ctx, budgetName, err) }()
+	defer func() {
+		logRefusedSignIn(ctx, user, err)
+		s.finishSignIn(ctx, spend, user, err)
+	}()
 	if fallback != "" {
 		// A fallback is a second password that may be checked, so it spends a
 		// second attempt up front, for every name: charging it only where the
 		// fallback runs (local accounts) would tell names apart by how soon
 		// they lock.
-		if err = s.reserveSignIn(ctx, budgetName); err != nil {
+		if err = s.reserveSignIn(ctx, spend, s.signInAttemptID(spend, signInFallbackRole, LocalProviderID, fallback)); err != nil {
 			return nil, nil, false, err
 		}
 	}
@@ -284,10 +384,15 @@ func (s *Service) LoginWithProvider(
 	deviceName string,
 	ip string,
 ) (pair *TokenPair, user *models.User, err error) {
-	if err = s.reserveSignIn(ctx, username); err != nil {
+	spend := s.newSignInSpend(ctx, username, "")
+	if err = s.reserveSignIn(ctx, spend, s.signInAttemptID(spend, signInPasswordRole, providerID, password)); err != nil {
+		logRefusedSignIn(ctx, nil, err)
 		return nil, nil, err
 	}
-	defer func() { s.finishSignIn(ctx, username, err) }()
+	defer func() {
+		logRefusedSignIn(ctx, user, err)
+		s.finishSignIn(ctx, spend, user, err)
+	}()
 	if providerID == "" {
 		routed, err := s.routePasswordLogin(ctx, username)
 		if err != nil {
@@ -377,7 +482,7 @@ func (s *Service) PasswordSignInFor(ctx context.Context, userID int) (PasswordSi
 	if hasDirectory {
 		directoryID = directory.Info.ID
 	}
-	if passwordRoute(user, directoryID) == LocalProviderID && user.LocalPasswordLoginEnabled && user.PasswordHash != "" {
+	if passwordRoute(user, directoryID) == LocalProviderID && user.HasLocalPassword() {
 		err = localPasswordPolicy(ctx, s.users.pool, user)
 		if err == nil {
 			return PasswordSignIn{Local: true}, nil
@@ -484,10 +589,15 @@ func (s *Service) SetPluginProviderSource(src PluginProviderSource) {
 	s.pluginSource = src
 }
 
+// SetSessionWithdrawer wires what runs for a key session that renewal ended
+// because the app key switch is off, once that has committed.
+func (s *Service) SetSessionWithdrawer(w SessionWithdrawer) { s.withdrawer = w }
+
 // OnSessionsRevoked registers fn to run after ChangePassword signed the
 // account out of its other sessions, so every replica drops the
-// Jellyfin-compatible sessions it holds in memory.
-func (s *Service) OnSessionsRevoked(fn func(ctx context.Context, userID int)) {
+// Jellyfin-compatible sessions it holds in memory. fn receives the login
+// session that made the change, the one session that stays signed in.
+func (s *Service) OnSessionsRevoked(fn func(ctx context.Context, userID int, keptSessionID string)) {
 	s.sessionsRevoked = fn
 }
 
@@ -660,6 +770,7 @@ func (s *Service) OpenIdentitySession(ctx context.Context, db OAuthSessionDB, c 
 		IPAddress:  c.IP,
 		ExpiresAt:  time.Now().Add(s.jwt.RefreshExpiry()),
 		IdentityID: identityRef(c.IdentityID),
+		OpenedVia:  models.SessionOpenedProvider,
 	}
 	if err := s.sessions.createWithQuerier(ctx, db, session); err != nil {
 		return nil, fmt.Errorf("creating session: %w", err)
@@ -707,9 +818,9 @@ func lockOAuthIdentity(ctx context.Context, db OAuthSessionDB, userID int, ident
 	// lock held here, and it ended the account's sessions: this one must not
 	// open after it.
 	var refused bool
-	err = db.QueryRow(ctx, `SELECT last_check_status = ANY($4) OR pending_refusal = ANY($4) FROM plugin_auth_identities
-		WHERE id = $1 AND user_id = $2 AND plugin_installation_id = $3 FOR UPDATE`,
-		identityID, userID, installationID, refusalStatuses).Scan(&refused)
+	err = db.QueryRow(ctx, `SELECT `+identityRefusedSQL("i")+` FROM plugin_auth_identities i
+		WHERE i.id = $1 AND i.user_id = $2 AND i.plugin_installation_id = $3 FOR UPDATE`,
+		identityID, userID, installationID).Scan(&refused)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, ErrNotPermitted
 	}
@@ -857,7 +968,7 @@ func (s *Service) loginWithProvider(
 ) (*TokenPair, *models.User, error) {
 	provider := s.passwordProviderByID(providerID)
 	if provider == nil {
-		return nil, nil, ErrInvalidCredentials
+		return nil, nil, &signInRefusalError{err: ErrInvalidCredentials, reason: "unknown or turned-off sign-in provider"}
 	}
 
 	creds := Credentials{Username: username, Password: password}
@@ -883,7 +994,9 @@ func (s *Service) loginWithProvider(
 		return nil, nil, err
 	}
 	if refusePasswordChange && user.PasswordChangeRequired {
-		return nil, nil, ErrPasswordChangeRequired
+		// The account lets the caller's sign-in budget tell whose password
+		// matched (finishSignIn); callers check the error first.
+		return nil, user, ErrPasswordChangeRequired
 	}
 
 	// Create a new session with a pre-generated ID to avoid the race condition
@@ -895,6 +1008,7 @@ func (s *Service) loginWithProvider(
 		DeviceName: deviceName,
 		IPAddress:  ip,
 		ExpiresAt:  time.Now().Add(s.jwt.RefreshExpiry()),
+		OpenedVia:  models.SessionOpenedPassword,
 	}
 
 	if providerID == LocalProviderID {
@@ -992,7 +1106,7 @@ func (s *Service) SetupInitialUser(
 	defaultProfileName string,
 	deviceName, ip string,
 ) (*TokenPair, *models.User, error) {
-	if err := ValidateNewPassword(password); err != nil {
+	if err := CheckNewPassword(ctx, s.settings, password); err != nil {
 		return nil, nil, err
 	}
 
@@ -1024,6 +1138,7 @@ func (s *Service) SetupInitialUser(
 			DeviceName: deviceName,
 			IPAddress:  ip,
 			ExpiresAt:  time.Now().Add(s.jwt.RefreshExpiry()),
+			OpenedVia:  models.SessionOpenedPassword,
 		}
 		if err := s.sessions.createWithQuerier(ctx, tx, session); err != nil {
 			return err
@@ -1057,7 +1172,7 @@ func (s *Service) Signup(
 	defaultProfileName string,
 	deviceName, ip string,
 ) (*TokenPair, *models.User, error) {
-	if err := ValidateNewPassword(password); err != nil {
+	if err := CheckNewPassword(ctx, s.settings, password); err != nil {
 		return nil, nil, err
 	}
 	// Check global signup toggle.
@@ -1227,6 +1342,7 @@ func (s *Service) StartImpersonation(ctx context.Context, adminUserID, targetUse
 		ExpiresAt:              startedAt.Add(s.jwt.RefreshExpiry()),
 		ImpersonatorUserID:     &impersonatorUserID,
 		ImpersonationStartedAt: &startedAt,
+		OpenedVia:              models.SessionOpenedImpersonation,
 	}
 
 	if err := s.sessions.createWithQuerier(ctx, tx, session); err != nil {
@@ -1326,7 +1442,26 @@ func (s *Service) Refresh(ctx context.Context, refreshToken string) (*TokenPair,
 	if session.IsRemotePlayback() {
 		refreshed = remotePlaybackClaims(refreshed, session)
 	}
-	return s.generateTokenPair(refreshed)
+	grantedApp, err := s.sessions.OpenedByGrantedApp(ctx, session)
+	if err != nil {
+		return nil, sessionCheckUnavailable("reading the session's key", err)
+	}
+	if grantedApp {
+		refreshed.SessionKind = SessionKindGrantedApp
+	}
+	pair, err := s.generateTokenPair(refreshed)
+	if err == nil {
+		pair.User, pair.GrantedApp = user, grantedApp
+	}
+	if err == nil && session.ImpersonatorUserID == nil && !session.IsRemotePlayback() {
+		// A device that keeps its session refreshed shows where the account
+		// signs in from, so a new device there is not locked out with
+		// strangers while someone else spends the name's attempt budget. An
+		// impersonating administrator and a device handed one playback
+		// session are elsewhere.
+		s.trustSignInSource(ctx, user)
+	}
+	return pair, err
 }
 
 // sessionStanding is what checkSessionStanding establishes about a login
@@ -1343,7 +1478,8 @@ type sessionStanding struct {
 
 // checkSessionStanding applies the checks a login session must pass before
 // tokens are issued from it: the session and account are live, an
-// impersonating administrator still holds the role, and a session opened
+// impersonating administrator still holds the role, a session a key opened
+// finds the app key switch on (AppKeySwitchOn), and a session opened
 // through an external provider passes the provider re-check under its outage
 // policy. Errors follow Refresh's contract.
 func (s *Service) checkSessionStanding(ctx context.Context, sessionID string) (*sessionStanding, error) {
@@ -1379,28 +1515,67 @@ func (s *Service) checkSessionStanding(ctx context.Context, sessionID string) (*
 		}
 		return nil, sessionCheckUnavailable("checking impersonator", err)
 	}
+	if session.DeviceKeyID != nil {
+		// A session a key opened lives only while the switch is on. Turning
+		// it off ends these sessions in the same transaction; one a
+		// database written by hand left live is ended here, at its next
+		// renewal, so it neither refreshes on nor returns with the switch.
+		ended, err := endKeySessionIfSwitchOff(ctx, s.sessions.pool, session.ID)
+		if err != nil {
+			return nil, sessionCheckUnavailable("ending a key session with the switch off", err)
+		}
+		if ended {
+			withdrawEndedSessions(ctx, s.withdrawer, session.UserID, []string{session.ID})
+			return nil, ErrSessionRevoked
+		}
+	}
 
-	now := time.Now()
+	newExpiry, rechecked, err := s.providerExpiry(ctx, session, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	// A session with an absolute end (a remote-playback handoff) never
+	// slides past it; the database trigger holds the same limit for every
+	// other writer.
+	if session.AbsoluteExpiresAt != nil && session.AbsoluteExpiresAt.Before(newExpiry) {
+		newExpiry = *session.AbsoluteExpiresAt
+	}
+	return &sessionStanding{session: session, user: user, expiry: newExpiry, rechecked: rechecked}, nil
+}
+
+// errProviderChainEnded is the ErrSessionRevoked of a session past its
+// absolute age: the provider can't re-check it and last vouched more than
+// refresh_token_expiry ago. Opening a session by app key tells it apart from
+// a refusal.
+var errProviderChainEnded = fmt.Errorf("%w: the provider has not vouched for the person recently enough", ErrSessionRevoked)
+
+// providerExpiry is the furthest session may run under its provider chain,
+// from now: refresh_token_expiry for a session the provider vouches for or
+// that has none, and at most refresh_token_expiry after the provider last
+// vouched (providerAnchor) for one the provider can no longer re-check. A
+// session opened through an external provider is re-checked with the
+// provider once its identity's last answer is older than the re-check
+// interval (docs/architecture/external-sign-in.md); one whose identity is
+// gone (unlinked, plugin removed) can no longer be re-checked at all. It
+// answers ErrSessionRevoked for a session that can no longer refresh and
+// reports whether the provider was consulted. Refresh and opening a session
+// by app key (keyProviderExpiry) both decide with it.
+func (s *Service) providerExpiry(ctx context.Context, session *models.AuthSession, now time.Time) (time.Time, bool, error) {
 	newExpiry := now.Add(s.jwt.RefreshExpiry())
-
-	// A session opened through an external provider is re-checked with the
-	// provider once its identity's last answer is older than the re-check
-	// interval (docs/architecture/external-sign-in.md). One whose identity is
-	// gone (unlinked, plugin removed) can no longer be re-checked at all.
 	absoluteAge := session.IdentityID == nil && session.ProviderSince != nil && session.ImpersonatorUserID == nil
 	rechecked := session.IdentityID != nil && session.ImpersonatorUserID == nil && s.recheck != nil
 	if rechecked {
 		verdict, err := s.recheck.check(ctx, session)
 		if err != nil {
 			if errors.Is(err, ErrSessionRevoked) || errors.Is(err, ErrProviderUnavailable) {
-				return nil, err
+				return time.Time{}, rechecked, err
 			}
 			if errors.Is(err, errAnswerNotApplied) {
 				// Not an outage: retrying would ask the provider again and
 				// fail the same way, so the token is refused as before.
-				return nil, fmt.Errorf("re-checking provider identity: %w", err)
+				return time.Time{}, rechecked, fmt.Errorf("re-checking provider identity: %w", err)
 			}
-			return nil, sessionCheckUnavailable("re-checking provider identity", err)
+			return time.Time{}, rechecked, sessionCheckUnavailable("re-checking provider identity", err)
 		}
 		absoluteAge = verdict == verdictAbsoluteAge
 	}
@@ -1410,20 +1585,14 @@ func (s *Service) checkSessionStanding(ctx context.Context, sessionID string) (*
 		// did, and refresh no longer slides it.
 		limit := providerAnchor(session).Add(s.jwt.RefreshExpiry())
 		if !limit.After(now) {
-			return nil, ErrSessionRevoked
+			return time.Time{}, rechecked, errProviderChainEnded
 		}
 		newExpiry = limit
-		if session.ExpiresAt.Before(limit) {
+		if !session.ExpiresAt.IsZero() && session.ExpiresAt.Before(limit) {
 			newExpiry = session.ExpiresAt
 		}
 	}
-	// A session with an absolute end (a remote-playback handoff) never
-	// slides past it; the database trigger holds the same limit for every
-	// other writer.
-	if session.AbsoluteExpiresAt != nil && session.AbsoluteExpiresAt.Before(newExpiry) {
-		newExpiry = *session.AbsoluteExpiresAt
-	}
-	return &sessionStanding{session: session, user: user, expiry: newExpiry, rechecked: rechecked}, nil
+	return newExpiry, rechecked, nil
 }
 
 // RenewPluginAccess re-issues a plugin access token from claims, a valid
@@ -1496,7 +1665,7 @@ func (s *Service) PasswordChangeAvailable(ctx context.Context, userID int) (bool
 	if err != nil {
 		return false, fmt.Errorf("getting user: %w", err)
 	}
-	return user.LocalPasswordLoginEnabled && user.PasswordHash != "", nil
+	return user.HasLocalPassword(), nil
 }
 
 // ChangePassword verifies the existing local credential before replacing it.
@@ -1511,7 +1680,11 @@ func (s *Service) ChangePassword(ctx context.Context, userID int, sessionID, cur
 	if err != nil {
 		return fmt.Errorf("getting user: %w", err)
 	}
-	if err := validatePasswordChange(ctx, user, currentPassword, newPassword); err != nil {
+	policy, err := s.PasswordPolicy(ctx)
+	if err != nil {
+		return err
+	}
+	if err := validatePasswordChange(ctx, user, policy, currentPassword, newPassword); err != nil {
 		return err
 	}
 
@@ -1527,15 +1700,15 @@ func (s *Service) ChangePassword(ctx context.Context, userID int, sessionID, cur
 		return fmt.Errorf("updating password: %w", err)
 	}
 	if signOutOtherSessions && s.sessionsRevoked != nil {
-		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
-		defer cancel()
-		s.sessionsRevoked(cleanupCtx, userID)
+		RunSessionCleanup(ctx, userID, func(ctx context.Context, id int) {
+			s.sessionsRevoked(ctx, id, sessionID)
+		})
 	}
 	return nil
 }
 
-func validatePasswordChange(ctx context.Context, user *models.User, currentPassword, newPassword string) error {
-	if !user.LocalPasswordLoginEnabled || user.PasswordHash == "" {
+func validatePasswordChange(ctx context.Context, user *models.User, policy PasswordPolicy, currentPassword, newPassword string) error {
+	if !user.HasLocalPassword() {
 		return ErrPasswordLoginDisabled
 	}
 	ok, err := CheckPassword(ctx, user, currentPassword)
@@ -1545,7 +1718,7 @@ func validatePasswordChange(ctx context.Context, user *models.User, currentPassw
 	if !ok {
 		return ErrCurrentPasswordInvalid
 	}
-	if err := ValidateNewPassword(newPassword); err != nil {
+	if err := policy.Check(newPassword); err != nil {
 		return err
 	}
 	if user.PasswordChangeRequired && newPassword == currentPassword {
@@ -1554,17 +1727,9 @@ func validatePasswordChange(ctx context.Context, user *models.User, currentPassw
 	return nil
 }
 
-// ValidateNewPassword applies the shared local credential policy before a new
-// account or password is persisted. The minimum counts characters; bcrypt
-// limits the UTF-8 encoding to 72 bytes.
-func ValidateNewPassword(password string) error {
-	if utf8.RuneCountInString(password) < MinimumPasswordLength {
-		return ErrPasswordTooShort
-	}
-	if len(password) > MaximumPasswordBytes {
-		return ErrPasswordTooLong
-	}
-	return nil
+// PasswordPolicy reads the server's current password policy.
+func (s *Service) PasswordPolicy(ctx context.Context) (PasswordPolicy, error) {
+	return LoadPasswordPolicy(ctx, s.settings)
 }
 
 // GetSessionsPage returns one keyset page of the user's live sessions; see
@@ -1576,14 +1741,7 @@ func (s *Service) GetSessionsPage(ctx context.Context, userID int, after *Sessio
 // CurrentLoginSession returns the caller's live session independently of the
 // page position, so an older current session need not be paged into view.
 func (s *Service) CurrentLoginSession(ctx context.Context, userID int, sessionID string) (*models.AuthSession, error) {
-	session, err := s.sessions.GetByID(ctx, sessionID)
-	if err != nil {
-		return nil, err
-	}
-	if session.UserID != userID || session.RevokedAt != nil || !session.ExpiresAt.After(time.Now()) {
-		return nil, ErrSessionNotFound
-	}
-	return session, nil
+	return s.sessions.LiveSession(ctx, userID, sessionID)
 }
 
 // LoginSessionActive reports whether a login session is live: not revoked
@@ -1595,11 +1753,37 @@ func (s *Service) LoginSessionActive(ctx context.Context, sessionID string) (boo
 // RevokeSession revokes a specific session. It verifies the session belongs
 // to the given user before revoking.
 func (s *Service) RevokeSession(ctx context.Context, sessionID string, userID int) error {
+	return s.revokeSession(ctx, sessionID, userID, func(*models.AuthSession) error { return nil })
+}
+
+// RevokeSessionChecked is RevokeSessionFrom with a further check on the
+// loaded session, run after the ownership and reach checks in the same
+// transaction. An error from check leaves the session live and is returned
+// unchanged.
+func (s *Service) RevokeSessionChecked(ctx context.Context, callerSessionID, sessionID string, userID int, check func(*models.AuthSession) error) error {
+	limited, err := s.SessionLimitedToItself(ctx, callerSessionID)
+	if err != nil {
+		return err
+	}
+	return s.revokeSession(ctx, sessionID, userID, func(session *models.AuthSession) error {
+		if limited && session.ID != callerSessionID {
+			return ErrSessionOutOfReach
+		}
+		if check != nil {
+			return check(session)
+		}
+		return nil
+	})
+}
+
+// revokeSession revokes one of userID's sessions; a session of another
+// account is ErrSessionNotFound before reach judges the locked session.
+func (s *Service) revokeSession(ctx context.Context, sessionID string, userID int, reach func(*models.AuthSession) error) error {
 	return s.sessions.revokeChecked(ctx, sessionID, func(session *models.AuthSession) error {
 		if session.UserID != userID {
 			return ErrSessionNotFound
 		}
-		return nil
+		return reach(session)
 	}, func(tx pgx.Tx, session *models.AuthSession) (*auditmutation.Entry, error) {
 		return auditmutation.RecordMutation(ctx, tx, auditmutation.ActionLoginSessionRevoked, auditmutation.TargetUser,
 			strconv.Itoa(session.UserID), http.StatusNoContent, auditmutation.Removed(auditFieldLoginSession, session.ID))

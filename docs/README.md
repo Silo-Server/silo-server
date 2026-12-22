@@ -28,6 +28,7 @@ Client apps:
 - [ebooks-api.md](ebooks-api.md): ebook reader progress.
 - [settings-api.md](settings-api.md): user preferences from the settings contract.
 - [notifications-api.md](notifications-api.md): the notification inbox.
+- [issues-api.md](issues-api.md): issues people report with titles, their admin queue, and issue tracker connections.
 - [notifications-push-api.md](notifications-push-api.md): APNs, FCM, and web push.
 - [realtime-api.md](realtime-api.md): event subscriptions and the socket handshake.
 - [invitations-api.md](invitations-api.md): invitations and signup.

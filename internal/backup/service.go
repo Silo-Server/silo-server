@@ -17,6 +17,7 @@ import (
 	"path"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -305,41 +306,6 @@ func (s *Service) RunTask(ctx context.Context, progress func(float64, string)) (
 	ctx, cancel := withLost(ctx, held)
 	defer cancel()
 	return s.backupWith(ctx, held, kind, id, run.slot, progress, nil, nil)
-}
-
-// lockScheduled takes the lock for a run the task manager started: a
-// manual one, or the nightly one, which skips when the lock is held or
-// another server already backed up its slot. A nil run is a skip or an
-// error.
-func (s *Service) lockScheduled(ctx context.Context) (*pendingRun, RunResult, error) {
-	kind := KindNightly
-	if taskmanager.StartedManually(ctx) {
-		kind = KindManual
-	}
-	held, err := s.opts.Locker.TryLock(ctx)
-	if errors.Is(err, ErrBusy) {
-		return nil, RunResult{Skipped: SkippedBusy}, nil
-	}
-	if err != nil {
-		return nil, RunResult{}, err
-	}
-	var slot time.Time
-	if kind == KindNightly {
-		// Every API server fires the trigger; under the lock, the first to
-		// finish the slot's backup leaves the others nothing to do. The run
-		// records this slot, so moving backup.time while it runs cannot leave
-		// tonight open for a second copy.
-		slot = nightlySlot(s.opts.Now(), s.backupTime(ctx), s.opts.Location)
-		done, err := s.slotBackedUp(ctx, slot)
-		if err != nil || done {
-			held.Release(context.WithoutCancel(ctx))
-			if err != nil {
-				return nil, RunResult{}, err
-			}
-			return nil, RunResult{Skipped: SkippedAlreadyDone}, nil
-		}
-	}
-	return &pendingRun{held: held, kind: kind, slot: slot}, RunResult{}, nil
 }
 
 // Backup takes one backup under held, the subsystem lock the caller holds; a
@@ -729,18 +695,29 @@ func (s *Service) writeBlobs(ctx context.Context, t target, key string, refs []b
 	pr, pw := io.Pipe()
 	var copied blobCopyResult
 	done := make(chan error, 1)
+	copyCtx, stopCopy := context.WithCancel(ctx)
+	defer stopCopy()
+	var copyFailed atomic.Bool
 	go func() {
-		result, err := writeBlobTar(ctx, pw, s.stores, refs)
+		result, err := writeBlobTar(copyCtx, pw, s.stores, refs)
 		copied = result
+		copyFailed.Store(err != nil)
 		_ = pw.CloseWithError(err)
 		done <- err
 	}()
 	entry, putErr := t.put(ctx, key, pr)
+	// A copy that failed first closed the pipe with its error, which ended
+	// the upload. Otherwise the destination failed: stop the reads now, since
+	// the copy may be waiting on the store, not on a write that would see
+	// the closed pipe.
+	uploadFailed := putErr != nil && !copyFailed.Load()
+	if uploadFailed {
+		stopCopy()
+	}
 	_ = pr.CloseWithError(errBlobUploadEnded)
 	copyErr := <-done
 	switch {
-	case putErr != nil && (copyErr == nil || errors.Is(copyErr, errBlobUploadEnded)):
-		// The destination failed first and the copy only saw the closed pipe.
+	case uploadFailed:
 		return ObjectEntry{}, copied, fmt.Errorf("writing blobs.tar: %w", putErr)
 	case copyErr != nil:
 		return ObjectEntry{}, copied, fmt.Errorf("copying blobs: %w", copyErr)
@@ -789,9 +766,19 @@ func (s *Service) writeRestoreSet(ctx context.Context, t target, tx pgx.Tx, clos
 	pr, pw := io.Pipe()
 	var entry ObjectEntry
 	putDone := make(chan error, 1)
+	// An upload that fails before the writer does stops the blob reads, as
+	// in writeBlobs.
+	copyCtx, stopCopy := context.WithCancel(ctx)
+	defer stopCopy()
+	var writeFailed atomic.Bool
+	var uploadFailed bool
 	go func() {
 		var err error
 		entry, err = t.put(ctx, key, pr)
+		if err != nil && !writeFailed.Load() {
+			uploadFailed = true
+			stopCopy()
+		}
 		_ = pr.CloseWithError(errors.New("restore set upload ended"))
 		putDone <- err
 	}()
@@ -799,13 +786,17 @@ func (s *Service) writeRestoreSet(ctx context.Context, t target, tx pgx.Tx, clos
 	err = build.writeSnapshotPart(ctx, tw, tx)
 	closeSnapshot()
 	if err == nil {
-		err = build.writeBlobPart(ctx, tw, s.stores)
+		err = build.writeBlobPart(copyCtx, tw, s.stores)
 	}
 	if err == nil {
 		err = tw.Close()
 	}
+	writeFailed.Store(err != nil)
 	_ = pw.CloseWithError(err)
 	putErr := <-putDone
+	if uploadFailed {
+		return ObjectEntry{}, nil, fmt.Errorf("writing %s: %w", RestoreSetName, putErr)
+	}
 	if err != nil {
 		return ObjectEntry{}, nil, fmt.Errorf("writing the restore set: %w", err)
 	}

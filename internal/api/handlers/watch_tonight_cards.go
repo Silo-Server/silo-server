@@ -64,6 +64,10 @@ const (
 	maxCastPerCard      = 4
 	discoverMinPoolSize = 120
 	discoverMaxPoolSize = 500
+	// discoverGenreOverfetch and discoverMaxGenreFetch widen the taste read
+	// when genres are selected; see discoverTasteFetchSize.
+	discoverGenreOverfetch = 5
+	discoverMaxGenreFetch  = 2000
 )
 
 // discoverCardsRepo is the part of *recommendations.Repo discover-mode
@@ -88,9 +92,9 @@ var knownGenres = map[string]struct{}{
 
 // WatchTonightCards is the swipe-card seam. mode is "continue" or
 // "discover", genres are already validated against KnownWatchTonightGenres,
-// excludeIDs is already bounded, and limit is within 1..swipeMaxLimit. A
-// candidate source that fails degrades to a shorter page; a failed item
-// lookup is an error, since the page would look empty.
+// excludeIDs is already bounded, and limit is within 1..swipeMaxLimit.
+// A failed progress or item lookup returns an error so the client can
+// retry the page instead of treating a partial result as the last page.
 //
 // Cast members carry their headshot, which the frozen v1 route never has.
 func (h *RecommendationsHandler) WatchTonightCards(ctx context.Context, userID int, profileID string, filter catalog.AccessFilter, mode string, genres []string, excludeIDs map[string]struct{}, limit int) (WatchTonightCardsView, error) {
@@ -151,18 +155,18 @@ func (h *RecommendationsHandler) resolveCastPhotos(ctx context.Context, cards []
 func (h *RecommendationsHandler) watchTonightCards(ctx context.Context, userID int, profileID string, filter catalog.AccessFilter, mode string, genres []string, excludeIDs map[string]struct{}, limit int, emptyOnFetchError bool) (WatchTonightCardsView, error) {
 	var merged []mergedItem
 	var isCold bool
+	var err error
 
 	if mode == "continue" {
-		merged, isCold = h.buildContinueCards(ctx, userID, profileID, filter, excludeIDs, limit)
+		merged, isCold, err = h.buildContinueCards(ctx, userID, profileID, filter, excludeIDs, limit)
 	} else {
-		var err error
 		merged, isCold, err = h.buildDiscoverCards(ctx, userID, profileID, filter, genres, excludeIDs, limit)
-		if err != nil {
-			if emptyOnFetchError {
-				return swipeCardsPageResponse{Cards: []swipeCardResponse{}, IsCold: isCold}, nil
-			}
-			return WatchTonightCardsView{}, err
+	}
+	if err != nil {
+		if emptyOnFetchError {
+			return swipeCardsPageResponse{Cards: []swipeCardResponse{}, IsCold: isCold}, nil
 		}
+		return WatchTonightCardsView{}, err
 	}
 
 	resp := swipeCardsPageResponse{
@@ -320,11 +324,12 @@ func (h *RecommendationsHandler) swipeCards(ctx context.Context, candidates []me
 }
 
 // buildContinueCards returns CW + Next Up items as swipe cards.
-func (h *RecommendationsHandler) buildContinueCards(ctx context.Context, userID int, profileID string, filter catalog.AccessFilter, excludeIDs map[string]struct{}, limit int) ([]mergedItem, bool) {
-	cwItems, nextUpItems, err := h.fetchLiveCWAndNextUp(ctx, userID, profileID, filter, limit+len(excludeIDs))
+func (h *RecommendationsHandler) buildContinueCards(ctx context.Context, userID int, profileID string, filter catalog.AccessFilter, excludeIDs map[string]struct{}, limit int) ([]mergedItem, bool, error) {
+	// Keep one extra playable candidate so exclusions cannot hide the next page.
+	cwItems, nextUpItems, err := h.fetchLiveCWAndNextUp(ctx, userID, profileID, filter, limit+len(excludeIDs)+1, true)
 	if err != nil {
 		slog.WarnContext(ctx, "WatchTonightCards: CW/NextUp fetch failed", "component", "api", "user_id", userID, "error", err)
-		return nil, false
+		return nil, false, recommendationsUnavailable("Failed to fetch recommendations")
 	}
 
 	merged := make([]mergedItem, 0, len(cwItems)+len(nextUpItems))
@@ -364,7 +369,7 @@ func (h *RecommendationsHandler) buildContinueCards(ctx context.Context, userID 
 	})
 
 	isCold := len(merged) == 0
-	return merged, isCold
+	return merged, isCold, nil
 }
 
 // buildDiscoverCards returns recommendation candidates for discover mode.
@@ -403,7 +408,7 @@ func (h *RecommendationsHandler) buildDiscoverCards(ctx context.Context, userID 
 			embedding,
 			mapKeys(excludeIDs),
 			genres,
-			poolSize,
+			discoverTasteFetchSize(poolSize, len(genres)),
 			filter,
 		)
 		if err != nil {
@@ -436,8 +441,14 @@ func (h *RecommendationsHandler) buildDiscoverCards(ctx context.Context, userID 
 
 	candidates = h.filterRecommendations(ctx, userID, profileID, candidates)
 	candidates = recommendations.FilterAndRankGenreMatches(candidates, genres, genreMap)
-
-	return recommendationCardItems(candidates, excludeIDs), isCold, nil
+	// The pool is cut after the titles the client already showed leave it:
+	// the cold-start rows are not filtered for them, and cut first they would
+	// take the places of titles the page can still show.
+	items := recommendationCardItems(candidates, excludeIDs)
+	if len(items) > poolSize {
+		items = items[:poolSize]
+	}
+	return items, isCold, nil
 }
 
 // withProfileExclusions returns excludeIDs, the titles the client already
@@ -582,6 +593,20 @@ func buildCastSlice(castMap map[string][]models.ItemPerson, lookupID string) []s
 		}
 	}
 	return cast
+}
+
+// discoverTasteFetchSize is how many taste candidates the cards read for a
+// pool of poolSize. The taste query returns the nearest titles sharing a
+// selected genre in distance order, so with genres selected the cards read
+// discoverGenreOverfetch times the pool, up to discoverMaxGenreFetch, and
+// FilterAndRankGenreMatches then keeps the pool's worth that match the most
+// selected genres: a title matching every selected genre a little further
+// out still beats a nearer one matching only one.
+func discoverTasteFetchSize(poolSize int, genreCount int) int {
+	if genreCount == 0 {
+		return poolSize
+	}
+	return max(poolSize, min(poolSize*discoverGenreOverfetch, discoverMaxGenreFetch))
 }
 
 func discoverCandidatePoolSize(limit int, genreCount int) int {

@@ -3,12 +3,14 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"io/fs"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -21,6 +23,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/database"
 	"github.com/Silo-Server/silo-server/internal/secret"
 	"github.com/Silo-Server/silo-server/internal/serveridentity"
+	"github.com/Silo-Server/silo-server/internal/taskmanager"
 	"github.com/Silo-Server/silo-server/migrations"
 )
 
@@ -284,5 +287,69 @@ func TestEnvBackupSettingsOverlayStored(t *testing.T) {
 		if got, _ := settings.Get(t.Context(), key); got != want {
 			t.Errorf("%s = %q, want %q", key, got, want)
 		}
+	}
+}
+
+// flakySettings fails its first failures reads, as a database error at
+// startup would, then reads values.
+type flakySettings struct {
+	mu       sync.Mutex
+	failures int
+	values   map[string]string
+}
+
+func (f *flakySettings) Get(_ context.Context, key string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.failures > 0 {
+		f.failures--
+		return "", errors.New("connection reset")
+	}
+	return f.values[key], nil
+}
+
+// scheduleRecorder is a backup.ScheduleManager that reports each trigger
+// update.
+type scheduleRecorder struct {
+	mu       sync.Mutex
+	triggers []taskmanager.TriggerConfig
+	updates  chan []taskmanager.TriggerConfig
+}
+
+func (r *scheduleRecorder) GetTaskInfo(string) taskmanager.TaskInfo {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return taskmanager.TaskInfo{Triggers: r.triggers}
+}
+
+func (r *scheduleRecorder) UpdateTriggers(_ string, triggers []taskmanager.TriggerConfig) error {
+	r.mu.Lock()
+	r.triggers = triggers
+	r.mu.Unlock()
+	r.updates <- triggers
+	return nil
+}
+
+// TestSyncBackupScheduleRetriesAnUnreadableBackupTime: when backup.time
+// cannot be read at startup, the schedule sync runs again on its own and
+// installs the configured time, without waiting for a settings change.
+func TestSyncBackupScheduleRetriesAnUnreadableBackupTime(t *testing.T) {
+	retry, limit := backupScheduleRetry, backupScheduleRetryLimit
+	backupScheduleRetry, backupScheduleRetryLimit = time.Millisecond, 4*time.Millisecond
+	t.Cleanup(func() { backupScheduleRetry, backupScheduleRetryLimit = retry, limit })
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	settings := &flakySettings{failures: 2, values: map[string]string{config.BackupTimeSettingKey: "22:00"}}
+	mgr := &scheduleRecorder{updates: make(chan []taskmanager.TriggerConfig, 4)}
+	syncBackupSchedule(ctx, backup.New(backup.Options{Settings: settings}), mgr, nil, nil)
+
+	select {
+	case triggers := <-mgr.updates:
+		if len(triggers) != 1 || triggers[0].TimeOfDay != "22:00" {
+			t.Fatalf("backup triggers = %+v, want daily at 22:00", triggers)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the backup schedule was never installed after backup.time became readable")
 	}
 }

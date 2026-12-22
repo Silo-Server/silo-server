@@ -36,6 +36,15 @@ function mount(initial = source) {
   return { client, rerender: (row: AutoscanSource) => mounted.rerender(view(row)) };
 }
 setupAutoscanAdmin();
+/** The URL shows in the read-only input. */
+function expectUrl(url: string) {
+  expect(screen.getByLabelText("Webhook delivery URL")).toHaveValue(url);
+}
+/** A notice replaces the URL as wrapping text, and no input is left to clip it. */
+function expectNotice(notice: string) {
+  expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+  expect(screen.getByRole("status", { name: "Webhook delivery URL" })).toHaveTextContent(notice);
+}
 it("rotation confirmation keeps its original source and uses returned current URL instead of cached old URL", async () => {
   let release!: (r: Response) => void;
   const fetchMock = vi.fn(
@@ -51,9 +60,9 @@ it("rotation confirmation keeps its original source and uses returned current UR
   fireEvent.click(screen.getByRole("button", { name: "Rotate" }));
   await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
   expect(String(fetchMock.mock.calls[0]?.[0])).toContain("/sources/source-a/webhook/rotate");
-  expect(screen.getByLabelText("Webhook delivery URL")).not.toHaveValue(
-    `${window.location.origin}/api/v2/autoscan/webhooks/old-synthetic`,
-  );
+  expect(
+    screen.queryByDisplayValue(`${window.location.origin}/api/v2/autoscan/webhooks/old-synthetic`),
+  ).not.toBeInTheDocument();
   await act(async () =>
     release(
       new Response(
@@ -67,9 +76,11 @@ it("rotation confirmation keeps its original source and uses returned current UR
   );
   // The receipt belongs to source-a, never to a replacement row.
   await waitFor(() =>
-    expect(screen.getByLabelText("Webhook delivery URL")).not.toHaveValue(
-      `${window.location.origin}/api/v2/autoscan/webhooks/new-synthetic`,
-    ),
+    expect(
+      screen.queryByDisplayValue(
+        `${window.location.origin}/api/v2/autoscan/webhooks/new-synthetic`,
+      ),
+    ).not.toBeInTheDocument(),
   );
 });
 it("successful rotation shows current readback when parent cache remains old", async () => {
@@ -98,11 +109,7 @@ it("uncertain rotation hides old secret and disables copying and replacement", a
   mount();
   fireEvent.click(screen.getByRole("button", { name: "Rotate webhook URL" }));
   fireEvent.click(screen.getByRole("button", { name: "Rotate" }));
-  await waitFor(() =>
-    expect(screen.getByLabelText("Webhook delivery URL")).toHaveValue(
-      "Reload this page before using or replacing this URL",
-    ),
-  );
+  await waitFor(() => expectNotice("Reload this page before using or replacing this URL"));
   expect(screen.getByRole("button", { name: "Copy webhook URL" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Rotate webhook URL" })).toBeDisabled();
 });
@@ -114,11 +121,7 @@ it("confirmation opened under an old PIN cannot send or reveal the old secret", 
   act(() => setProfileToken("pin-b"));
   view.rerender(source);
   fireEvent.click(screen.getByRole("button", { name: "Rotate" }));
-  await waitFor(() =>
-    expect(screen.getByLabelText("Webhook delivery URL")).toHaveValue(
-      "Select the original administrator profile to view this URL",
-    ),
-  );
+  await waitFor(() => expectNotice("Select the original administrator profile to view this URL"));
   expect(fetchMock).not.toHaveBeenCalled();
 });
 it("actual generate action displays returned URL without waiting for parent refresh", async () => {
@@ -179,28 +182,22 @@ it.each(["rotation", "deletion", "reveal recovery"])(
     }
     const oldRead = reader();
     await waitFor(() => expect(finishOld).toBeTypeOf("function"));
+    const expectRotated = () =>
+      change === "reveal recovery"
+        ? expectNotice("… (URL unavailable)")
+        : expectUrl(`${window.location.origin}/api/v2/autoscan/webhooks/local-synthetic`);
     const view = mount();
     fireEvent.click(screen.getByRole("button", { name: "Rotate webhook URL" }));
     fireEvent.click(screen.getByRole("button", { name: "Rotate" }));
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Rotate webhook URL" })).toBeEnabled(),
     );
-    await waitFor(() =>
-      expect(screen.getByLabelText("Webhook delivery URL")).toHaveValue(
-        change === "reveal recovery"
-          ? "… (URL unavailable)"
-          : `${window.location.origin}/api/v2/autoscan/webhooks/local-synthetic`,
-      ),
-    );
+    await waitFor(expectRotated);
     // This read started before the mutation, even though it finishes afterward.
     await act(async () => finishOld(reply({ items: [source], page: { has_more: false } })));
     await waitFor(() => expect(oldRead.result.current.isSuccess).toBe(true));
     view.rerender(oldRead.result.current.data![0]!);
-    expect(screen.getByLabelText("Webhook delivery URL")).toHaveValue(
-      change === "reveal recovery"
-        ? "… (URL unavailable)"
-        : `${window.location.origin}/api/v2/autoscan/webhooks/local-synthetic`,
-    );
+    expectRotated();
     nextRead =
       change === "deletion"
         ? { ...source, webhook_configured: false, webhook_url: undefined }

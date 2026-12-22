@@ -1,0 +1,87 @@
+{
+ "items": {
+  "tm": "H. G. Wells/The Time Machine",
+  "bk1": "Arthur Conan Doyle/Sherlock Holmes/1 - The Adventures of Sherlock Holmes"
+ },
+ "calls": [
+  {
+   "name": "PATCH tm progress",
+   "method": "PATCH",
+   "path": "/api/me/progress/{tm}",
+   "body": {
+    "currentTime": 2000.25,
+    "duration": "{tm_dur}",
+    "progress": 0.1466,
+    "isFinished": false
+   }
+  },
+  {
+   "name": "GET tm progress",
+   "method": "GET",
+   "path": "/api/me/progress/{tm}",
+   "capture": {
+    "pid": "id"
+   }
+  },
+  {
+   "name": "items-in-progress",
+   "method": "GET",
+   "path": "/api/me/items-in-progress"
+  },
+  {
+   "name": "me mediaProgress",
+   "method": "GET",
+   "path": "/api/me"
+  },
+  {
+   "name": "item tm include=progress",
+   "method": "GET",
+   "path": "/api/items/{tm}?include=progress"
+  },
+  {
+   "name": "personalized with progress",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/personalized"
+  },
+  {
+   "name": "listening-sessions page",
+   "method": "GET",
+   "path": "/api/me/listening-sessions?itemsPerPage=2&page=0"
+  },
+  {
+   "name": "item listening-sessions (AudioBooth)",
+   "method": "GET",
+   "path": "/api/me/item/listening-sessions/{tm}"
+  },
+  {
+   "name": "remove-from-continue-listening by progress id",
+   "method": "GET",
+   "path": "/api/me/progress/{pid}/remove-from-continue-listening"
+  },
+  {
+   "name": "items-in-progress after hide",
+   "method": "GET",
+   "path": "/api/me/items-in-progress"
+  },
+  {
+   "name": "DELETE progress by progress id",
+   "method": "DELETE",
+   "path": "/api/me/progress/{pid}"
+  },
+  {
+   "name": "GET tm progress after delete",
+   "method": "GET",
+   "path": "/api/me/progress/{tm}"
+  },
+  {
+   "name": "search limit=100 (AudioBooth)",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/search?q=the&limit=100"
+  },
+  {
+   "name": "search limit=3",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/search?q=the&limit=3"
+  }
+ ]
+}

@@ -37,30 +37,6 @@ function audioScore(codec: string): number {
   return -1;
 }
 
-/**
- * Edition preference for the no-history comparison across cuts: 0 for the
- * unnamed or standard cut, 1 for a theatrical cut, 2 for anything else.
- */
-function editionPreference(key: string, raw?: string): number {
-  if (!key) return 0;
-  const values = [key, raw]
-    .map((value) => value?.trim().toLowerCase())
-    .filter((value): value is string => Boolean(value));
-  if (
-    values.some(
-      (value) =>
-        value === "standard" ||
-        value === "default" ||
-        value.startsWith("standard ") ||
-        value.endsWith(" standard"),
-    )
-  ) {
-    return 0;
-  }
-  if (values.some((value) => value.includes("theatrical"))) return 1;
-  return 2;
-}
-
 export function pickBestAttributes(
   versions: FileVersion[],
   qualityPreference?: string | null,
@@ -158,31 +134,23 @@ function bestAttributes(
   };
 }
 
-/** The server's version order (sortFileVersions): rank, then HDR, then larger file. */
-function compareServerOrder(a: FileVersion, b: FileVersion): number {
-  return (
-    resolutionScore(b.resolution) - resolutionScore(a.resolution) ||
-    Number(b.hdr) - Number(a.hdr) ||
-    (b.file_size ?? 0) - (a.file_size ?? 0)
-  );
-}
-
 /**
- * The file Version Auto plays among one edition's first-part files. An
- * unmeasured file is a last resort, never evidence that it fits the cap.
+ * The file Version Auto plays among one edition's server-ordered first-part
+ * files. The server owns file preference order; the client applies only its
+ * local resolution cap. An unmeasured file is a last resort, never evidence
+ * that it fits the cap.
  */
 export function selectDefaultVersion(
   versions: FileVersion[],
   qualityPreference?: string | null,
 ): FileVersion | null {
-  const ordered = [...versions].sort(compareServerOrder);
-  const known = ordered.filter((v) => resolutionScore(v.resolution) >= 0);
-  if (known.length === 0) return ordered[0] ?? null;
+  const known = versions.filter((v) => resolutionScore(v.resolution) >= 0);
+  if (known.length === 0) return versions[0] ?? null;
   const cap = resolutionScore(qualityPreference ?? "auto");
   if (cap < 0) return known[0] ?? null;
   const fits = known.find((v) => resolutionScore(v.resolution) <= cap);
   if (fits) return fits;
-  // Nothing fits: the closest file above the cap, the lowest rank in server order.
+  // Nothing fits: the closest file above the cap, keeping server order on ties.
   const lowest = Math.min(...known.map((v) => resolutionScore(v.resolution)));
   return known.find((v) => resolutionScore(v.resolution) === lowest) ?? null;
 }
@@ -196,15 +164,24 @@ export interface PlaybackEdition {
 
 /**
  * One cut can have several presentations. Only their first parts start
- * playback. Editions come in preference order, then the server's order, and a
- * merged cut's first parts keep the top-level `versions` (server) order, so a
- * complete tie goes to the file the server lists first.
+ * playback. Editions follow the server's `playback_variants` order (or first
+ * appearance in `versions` when no variants are supplied), and each edition's
+ * first-part versions preserve server preference order.
  */
 export function playbackEditions(
   versions: FileVersion[],
   variants?: PlaybackVariant[],
 ): PlaybackEdition[] {
   const editions = new Map<string, PlaybackEdition>();
+  const serverIndex = new Map<number, number>();
+  versions.forEach((version, index) => {
+    if (!serverIndex.has(version.file_id)) {
+      serverIndex.set(version.file_id, index);
+    }
+  });
+  const byServerOrder = (a: FileVersion, b: FileVersion): number =>
+    (serverIndex.get(a.file_id) ?? Number.MAX_SAFE_INTEGER) -
+    (serverIndex.get(b.file_id) ?? Number.MAX_SAFE_INTEGER);
   const add = (key: string, raw: string | undefined, first: FileVersion[], all: FileVersion[]) => {
     const edition = editions.get(key) ?? { key, raw, versions: [], allVersions: [] };
     edition.versions.push(...first);
@@ -222,66 +199,31 @@ export function playbackEditions(
         parts.flatMap((p) => p.versions),
       );
     }
-    const order = new Map(versions.map((v, i) => [v.file_id, i]));
-    const position = (v: FileVersion) => order.get(v.file_id) ?? Number.MAX_SAFE_INTEGER;
+    // When multiple presentations share one edition (e.g., multipart plus a
+    // single file), restore the server's top-level `versions` order across the
+    // merged list without re-ranking on the client.
     for (const edition of editions.values()) {
-      edition.versions.sort((a, b) => position(a) - position(b));
+      if (edition.versions.length > 1) {
+        edition.versions.sort(byServerOrder);
+      }
+      if (edition.allVersions.length > 1) {
+        edition.allVersions.sort(byServerOrder);
+      }
     }
   } else {
     for (const version of versions) {
       add(version.edition_key?.trim() ?? "", version.edition_raw, [version], [version]);
     }
   }
-  return [...editions.values()]
-    .map((edition, index) => ({ edition, index }))
-    .sort(
-      (a, b) =>
-        editionPreference(a.edition.key, a.edition.raw) -
-          editionPreference(b.edition.key, b.edition.raw) || a.index - b.index,
-    )
-    .map(({ edition }) => edition);
-}
-
-/**
- * With no edition picked or remembered, the cut is chosen by name first: only
- * the cuts in the most preferred editionPreference class compete, so a
- * standard cut is never passed over for a longer one in better quality. Among
- * those, each cut's Auto file competes: a file within the cap (or any file
- * without one) beats one above it, which beats an unmeasured one. Within the
- * cap the higher resolution wins, above it the lower; then HDR, then server
- * order. File size is not compared across cuts.
- */
-function bestEditionAuto(
-  editions: PlaybackEdition[],
-  qualityPreference?: string | null,
-): FileVersion | null {
-  const cap = resolutionScore(qualityPreference ?? "auto");
-  // editions come in preference order, so the first holds the best class.
-  const bestClass = editions[0] ? editionPreference(editions[0].key, editions[0].raw) : 0;
-  const preferred = editions.filter((e) => editionPreference(e.key, e.raw) === bestClass);
-  const ranked = preferred.flatMap((edition) => {
-    const file = selectDefaultVersion(edition.versions, qualityPreference);
-    if (!file) return [];
-    const rank = resolutionScore(file.resolution);
-    const fitClass = rank < 0 ? 2 : cap < 0 || rank <= cap ? 0 : 1;
-    return [{ file, rank, fitClass }];
-  });
-  // editions already come in server order within a class; sort is stable.
-  ranked.sort(
-    (a, b) =>
-      a.fitClass - b.fitClass ||
-      (a.fitClass === 0 ? b.rank - a.rank : a.rank - b.rank) ||
-      Number(b.file.hdr) - Number(a.file.hdr),
-  );
-  return ranked[0]?.file ?? null;
+  return [...editions.values()];
 }
 
 /**
  * The file the detail page shows and plays when no version is pinned: Auto
- * within the current edition (picked, remembered, or the edition of the last
- * played file), or the best cut when there is no history. While the item has
- * a resume point, a last played file that is a later part of a presentation in
- * the current edition is resumed as is; otherwise playback starts at part 1.
+ * within the current edition (picked, remembered, or the server's recommended
+ * `playback_variants[0]`). While the item has a resume point, a last played
+ * file that is a later part of a presentation in the current edition is
+ * resumed as is; otherwise playback starts at part 1.
  */
 export function selectDefaultPlaybackVariantVersion(
   versions: FileVersion[],
@@ -295,8 +237,9 @@ export function selectDefaultPlaybackVariantVersion(
   const edition =
     editions.find((e) => e.key === preferredEditionKey?.trim()) ??
     editions.find((e) => e.key === userData?.last_edition_key?.trim()) ??
-    editions.find((e) => e.allVersions.some((v) => v.file_id === lastFileId));
-  if (!edition) return bestEditionAuto(editions, qualityPreference);
+    editions.find((e) => e.allVersions.some((v) => v.file_id === lastFileId)) ??
+    editions[0];
+  if (!edition) return null;
   // Finishing resets the position to 0; a rewatch keeps played set while it has one.
   const resumable = (userData?.position_seconds ?? 0) > 0;
   const laterPart = resumable

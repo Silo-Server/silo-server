@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -287,6 +288,10 @@ func (s *Service) ProcessWebhookBounded(ctx context.Context, secret string, r *h
 		return s.failWebhook(ctx, conn.ID, result, err, "Provider configuration failed")
 	}
 	event, err := provider.ParseWebhook(s.localNetwork.Context(ctx, conn.UserID), conn, r)
+	foreign := event != nil && event.ForeignServer
+	if err == nil && event != nil && !event.storableIDs() {
+		err = errUnstorableID
+	}
 	if err != nil {
 		result.Outcome = OutcomeRejected
 		result.Summary = "Rejected invalid " + conn.Provider + " webhook payload"
@@ -295,7 +300,9 @@ func (s *Service) ProcessWebhookBounded(ctx context.Context, secret string, r *h
 			message = refused
 		}
 		result.ErrorMessage = message
-		_ = s.repo.MarkWebhookError(ctx, conn.ID, message)
+		if !foreign {
+			_ = s.repo.MarkWebhookError(ctx, conn.ID, message)
+		}
 		return result, err
 	}
 	if event != nil {
@@ -306,10 +313,12 @@ func (s *Service) ProcessWebhookBounded(ctx context.Context, secret string, r *h
 		result.ExternalItemID = event.ExternalItemID
 		result.MediaKind = event.MediaKind
 	}
-	if err := s.repo.MarkWebhookReceived(ctx, conn.ID); err != nil {
-		slog.WarnContext(ctx, "webhook sync: failed to mark receipt", "component", "webhooksync", "connection_id", conn.ID, "error", err)
+	if !foreign {
+		if err := s.repo.MarkWebhookReceived(ctx, conn.ID); err != nil {
+			slog.WarnContext(ctx, "webhook sync: failed to mark receipt", "component", "webhooksync", "connection_id", conn.ID, "error", err)
+		}
 	}
-	if event == nil || !event.Apply {
+	if foreign || event == nil || !event.Apply {
 		result.Outcome = OutcomeIgnored
 		result.Summary = webhookResultSummary(event, "Ignored unsupported webhook event")
 		return result, nil
@@ -539,6 +548,29 @@ func (s *Service) failWebhook(ctx context.Context, connectionID string, result *
 	result.ErrorMessage = err.Error()
 	_ = s.repo.MarkWebhookError(ctx, connectionID, err.Error())
 	return result, err
+}
+
+// errUnstorableID rejects a delivery whose user, item or catalog provider ID
+// Postgres would refuse. IDs are lookup keys, so unlike a user name they are
+// not rewritten into text Postgres accepts.
+var errUnstorableID = fmt.Errorf("%w: user, item or provider ID holds a NUL byte or invalid UTF-8", ErrWebhookBody)
+
+// storableIDs reports whether every ID the event is looked up by, including
+// the catalog provider IDs the matcher sends to Postgres, passes storableID.
+func (e *CanonicalEvent) storableIDs() bool {
+	r := e.Record
+	for _, id := range []string{e.UserID, e.ExternalItemID, r.IMDbID, r.TMDBID, r.TVDBID, r.SeriesIMDbID, r.SeriesTMDBID, r.SeriesTVDBID} {
+		if !storableID(id) {
+			return false
+		}
+	}
+	return true
+}
+
+// storableID reports whether an external ID can be stored and looked up in
+// Postgres, which refuses NUL bytes and invalid UTF-8 in text.
+func storableID(id string) bool {
+	return utf8.ValidString(id) && !strings.ContainsRune(id, 0)
 }
 
 func webhookResultSummary(event *CanonicalEvent, fallback string) string {

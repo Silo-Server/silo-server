@@ -9,6 +9,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/fspath"
 )
 
 // Exercise both discovery pipelines with an instance-local reader: no global
@@ -56,7 +58,8 @@ func TestWalkDirectoryReadRetries(t *testing.T) {
 					}
 					failures = scan.walkFailures
 				} else {
-					err = walkLogicalTree(ctx, root, root, walkModeFor(kind), make(map[string]struct{}), nil, &files, &failures, nil, readDir)
+					read := func(path string, _ int, _ func() error) ([]os.DirEntry, error) { return readDir(path) }
+					err = walkLogicalTree(ctx, root, root, walkModeFor(kind), make(map[string]struct{}), nil, &files, &failures, nil, read)
 				}
 				if outcome == "canceled" {
 					if !errors.Is(err, context.Canceled) || attempts != 1 || len(failures) != 0 {
@@ -117,5 +120,81 @@ func TestDirectoryReadCancellationInterruptsBackoff(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("cancellation did not interrupt backoff")
+	}
+}
+
+// A symlink alias that sorts first must keep its logical path even when a
+// parallel worker claims the shared directory through the later path first.
+func TestWalkSymlinkAliasKeepsDepthFirstPath(t *testing.T) {
+	for _, names := range [][2]string{{"a", "z"}, {"\xd8ystein", "星"}} {
+		t.Run(fspath.Display(fspath.Encode(names[0])), func(t *testing.T) {
+			testWalkSymlinkAlias(t, names[0], names[1])
+		})
+	}
+}
+
+func testWalkSymlinkAlias(t *testing.T, first, second string) {
+	t.Helper()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(root, second, "real")
+	if err := os.MkdirAll(target, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"movie.mkv", "movie.nfo", "movie.bif"} {
+		if err := os.WriteFile(filepath.Join(target, name), []byte("media"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Mkdir(filepath.Join(target, "movie.trickplay"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(root, first), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Join(root, first, "link")); err != nil {
+		t.Fatal(err)
+	}
+
+	// Hold the first directory until the target has been listed, so
+	// the later logical path wins the parallel claim.
+	realListed := make(chan struct{})
+	var once sync.Once
+	readDir := func(path string, _ int, beforeMore func() error) ([]os.DirEntry, error) {
+		switch path {
+		case target:
+			once.Do(func() { close(realListed) })
+		case fspath.Encode(filepath.Join(root, first)):
+			select {
+			case <-realListed:
+			case <-time.After(10 * time.Second):
+				return nil, errors.New("target was never listed")
+			}
+		}
+		return fspath.ReadDirBatched(path, 1, beforeMore)
+	}
+	var files, failures []string
+	sidecars := newWalkSidecars()
+	err = walkLogicalTree(context.Background(), root, root, walkModeVideo, make(map[string]struct{}), nil, &files, &failures, sidecars, readDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{fspath.Encode(filepath.Join(root, first, "link", "movie.mkv"))}
+	if !reflect.DeepEqual(files, want) || len(failures) != 0 {
+		t.Fatalf("files=%v failures=%v; want %v and no failures", files, failures, want)
+	}
+	winner := filepath.Dir(want[0])
+	if got := sidecars.metadata[winner]; !reflect.DeepEqual(got, []string{"movie.nfo"}) {
+		t.Fatalf("metadata sidecars under the winning alias: %v", got)
+	}
+	if got := sidecars.trickplay[winner]; !reflect.DeepEqual(got, []string{"movie.bif", "movie.trickplay", "movie.mkv"}) {
+		t.Fatalf("trickplay sidecars and BIF owner under the winning alias: %v", got)
+	}
+	_, metadata := sidecars.metadata[target]
+	_, trickplay := sidecars.trickplay[target]
+	if metadata || trickplay {
+		t.Fatalf("sidecars recorded the losing alias %s", target)
 	}
 }

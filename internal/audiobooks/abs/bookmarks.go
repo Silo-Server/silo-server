@@ -7,19 +7,23 @@ import (
 
 // BookmarkStore is the narrow slice of the abs_bookmarks table the
 // bookmarks handlers need. Implemented by ABSBookmarkStore in
-// internal/audiobooks/abs_bookmark_store.go.
+// internal/audiobooks/abs_bookmark_store.go. A bookmark is keyed by
+// (user, profile, item, time); times match exactly, as real ABS compares
+// them with ==.
 type BookmarkStore interface {
-	// List returns all bookmarks for (user, profile, item) ordered by
-	// time ASC. Returns an empty slice (never nil) when none exist.
-	List(ctx context.Context, userID, profileID, itemID string) ([]Bookmark, error)
+	// ListForUser returns every bookmark of (user, profile), oldest first.
+	// Returns an empty slice (never nil) when none exist.
+	ListForUser(ctx context.Context, userID, profileID string) ([]Bookmark, error)
 	// Upsert inserts a bookmark or updates the title at the exact
-	// (user, profile, item, time) tuple. ID is generated on insert and
-	// preserved on update. Returns the resulting row.
+	// (user, profile, item, time) tuple. ID and CreatedAt are kept on
+	// update. Returns the resulting row.
 	Upsert(ctx context.Context, userID, profileID, itemID string, timeSeconds float64, title string) (Bookmark, error)
-	// Delete removes the bookmark at (user, profile, item, time).
-	// Returns nil when no row matched — DELETE is idempotent (a UX
-	// convenience, not a 404 surface). See spec §6.
-	Delete(ctx context.Context, userID, profileID, itemID string, timeSeconds float64) error
+	// Update sets the title of the bookmark at (user, profile, item, time)
+	// and returns it, or ErrNotFound when there is none.
+	Update(ctx context.Context, userID, profileID, itemID string, timeSeconds float64, title string) (Bookmark, error)
+	// Delete removes the bookmark at (user, profile, item, time) and
+	// returns it, or ErrNotFound when there is none.
+	Delete(ctx context.Context, userID, profileID, itemID string, timeSeconds float64) (Bookmark, error)
 	// CountByUser returns a map of library_item_id -> bookmark count
 	// for the given (user, profile). Empty map (never nil) when none.
 	// Used by the smart-collection items evaluator to hydrate the
@@ -28,8 +32,7 @@ type BookmarkStore interface {
 }
 
 // Bookmark is the in-memory representation of an abs_bookmarks row as
-// the handlers use it. Intentionally narrow — only the fields the wire
-// format cares about.
+// the handlers use it.
 type Bookmark struct {
 	ID            string // ULID
 	LibraryItemID string
@@ -39,16 +42,21 @@ type Bookmark struct {
 	UpdatedAt     time.Time
 }
 
-// bookmarkToABS shapes a Bookmark into the ABS wire format the Android
-// and iOS clients expect. All six keys are always present (no
-// omitempty), camelCase, with timestamps as JS-epoch milliseconds.
-func bookmarkToABS(b Bookmark) map[string]any {
-	return map[string]any{
-		"id":            b.ID,
-		"libraryItemId": b.LibraryItemID,
-		"time":          b.Time,
-		"title":         b.Title,
-		"createdAt":     b.CreatedAt.UnixMilli(),
-		"updatedAt":     b.UpdatedAt.UnixMilli(),
+// absBookmark is real ABS's bookmark object (AudioBookmarkObject): no ID, and
+// createdAt in JS-epoch milliseconds.
+type absBookmark struct {
+	LibraryItemID string  `json:"libraryItemId"`
+	Time          float64 `json:"time"`
+	Title         string  `json:"title"`
+	CreatedAt     int64   `json:"createdAt"`
+}
+
+// bookmarkToABS shapes a Bookmark into the ABS wire format.
+func bookmarkToABS(b Bookmark) absBookmark {
+	return absBookmark{
+		LibraryItemID: b.LibraryItemID,
+		Time:          b.Time,
+		Title:         b.Title,
+		CreatedAt:     b.CreatedAt.UnixMilli(),
 	}
 }

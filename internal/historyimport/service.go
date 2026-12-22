@@ -64,13 +64,15 @@ type Service struct {
 	// seriesDrops and nextUp run the pass hiding the shows a source hid from
 	// its Continue Watching (see SetContinueWatchingStores).
 	seriesDrops SeriesDropStore
-	nextUp      NextUpLister
+	nextUp      NextUpEligibility
 	// now dates the drops that pass writes; nil means time.Now.
 	now func() time.Time
 
 	// signals hears once per run that the profile's signals changed. Nil
 	// reports nothing.
 	signals SignalsChangedNotifier
+	// ratings writes imported ratings (see SetRatingsWriter).
+	ratings RatingsWriter
 }
 
 func NewService(bgContext context.Context, repo *Repository, storeProvider userstore.UserStoreProvider) *Service {
@@ -127,11 +129,11 @@ func (s *Service) notifySignalsChanged(ctx context.Context, userID int, profileI
 
 // runChangedSignals reports whether a run should report that it changed the
 // profile's recommendation signals: every completed run, and a failed run
-// that had already written progress, history, favorites or watchlist entries,
-// since records are written one by one.
+// that had already written progress, history, favorites, ratings or watchlist
+// entries, since records are written one by one.
 func runChangedSignals(completed bool, summary ExecutionSummary) bool {
 	return completed || summary.ProgressUpdated > 0 || summary.HistoryCreated > 0 ||
-		summary.FavoritesImported > 0 || summary.WatchlistAdded > 0
+		summary.FavoritesImported > 0 || summary.RatingsImported > 0 || summary.WatchlistAdded > 0
 }
 
 func (s *Service) SetStableIdentityResolver(identity *watchstate.StableIdentityResolver) {
@@ -285,7 +287,7 @@ func toPlexServerPublicList(servers []PlexServer) []PlexServerPublic {
 
 func (s *Service) CreateRun(ctx context.Context, userID int, input CreateRunInput) (*Run, error) {
 	if input.ProfileID == "" {
-		return nil, fmt.Errorf("profile_id is required")
+		return nil, fmt.Errorf("%w: profile_id is required", ErrInvalidInput)
 	}
 
 	exists, err := s.repo.ProfileExistsForUser(ctx, userID, input.ProfileID)
@@ -480,6 +482,7 @@ func (s *Service) executeRunWithClaim(run *Run, provider Provider, claim RunClai
 		"progress_updated", summary.ProgressUpdated,
 		"history_created", summary.HistoryCreated,
 		"favorites_imported", summary.FavoritesImported,
+		"ratings_imported", summary.RatingsImported,
 		"skipped", summary.Skipped,
 		"warnings", len(summary.Warnings),
 	)
@@ -663,6 +666,9 @@ func (a *runApplier) applyRecord(ctx context.Context, record Record, match *Matc
 			summary.FavoritesImported++
 		}
 	}
+	if record.Rating > 0 {
+		a.applyRating(ctx, record, match)
+	}
 	// Watchlist entries carry no watch state: the matched item joins the
 	// importing profile's watchlist and the progress pipeline is skipped.
 	if record.Watchlisted {
@@ -674,7 +680,7 @@ func (a *runApplier) applyRecord(ctx context.Context, record Record, match *Matc
 		}
 		return
 	}
-	if record.FavoriteOnly {
+	if record.NoWatchState {
 		return
 	}
 
@@ -821,7 +827,8 @@ func userFacingRunError(summary ExecutionSummary, err error) string {
 	if errors.Is(err, ErrUpstreamResponseTooLarge) {
 		return RunErrorSourceTooLarge
 	}
-	if summary.Fetched > 0 || summary.Matched > 0 || summary.ProgressUpdated > 0 || summary.HistoryCreated > 0 || summary.FavoritesImported > 0 {
+	if summary.Fetched > 0 || summary.Matched > 0 || summary.ProgressUpdated > 0 || summary.HistoryCreated > 0 ||
+		summary.FavoritesImported > 0 || summary.RatingsImported > 0 {
 		return RunErrorStoppedEarly
 	}
 	return RunErrorNotCompleted
@@ -881,18 +888,20 @@ func (s *Service) CreateSource(ctx context.Context, input CreateSourceInput) (*S
 }
 
 func resolveConnectionMode(input CreateRunInput) (string, error) {
-	if input.ServerURL != "" {
-		return "", fmt.Errorf("direct server_url imports are no longer supported")
+	var modes []string
+	if input.ConnectSessionID != "" {
+		modes = append(modes, ConnectionModeConnect)
 	}
-	hasConnect := input.ConnectSessionID != ""
-	hasSource := input.SourceID > 0
-	if hasConnect == hasSource {
-		return "", fmt.Errorf("exactly one of connect_session_id or source_id is required")
+	if input.SourceID > 0 {
+		modes = append(modes, ConnectionModePredefined)
 	}
-	if hasConnect {
-		return ConnectionModeConnect, nil
+	if strings.TrimSpace(input.ServerURL) != "" {
+		modes = append(modes, ConnectionModeCustom)
 	}
-	return ConnectionModePredefined, nil
+	if len(modes) != 1 {
+		return "", fmt.Errorf("%w: choose one Emby connection method: Emby Connect, a server URL, or a saved server", ErrInvalidInput)
+	}
+	return modes[0], nil
 }
 
 func recordTitle(record Record) string {

@@ -1,18 +1,12 @@
 import type { AdminSession } from "@/api/types";
 import { Badge } from "@/components/ui/badge";
-import { useT, type Translate } from "@/i18n";
+import { useLivePlaybackPosition } from "@/hooks/admin/useLivePlaybackPosition";
+import { useT } from "@/i18n";
 import { classifyActivityMethod } from "@/pages/adminActivityPresentation";
 
-import { episodeCode, formatPlayMethod } from "../format";
+import { formatPlayMethod } from "../format";
 import { DetailCard, ListRow, ProgressBar } from "../ui";
-
-function sessionTitle(t: Translate, session: AdminSession): string {
-  if (session.series_title) {
-    const code = episodeCode(session.season_number, session.episode_number);
-    return code ? `${session.series_title} · ${code}` : session.series_title;
-  }
-  return session.media_title || t("web.admin.users.detail.common.unknownTitle");
-}
+import { playRowTitle } from "./playRowTitle";
 
 function minutes(seconds: number | null | undefined) {
   return Math.max(0, Math.floor((seconds ?? 0) / 60));
@@ -36,43 +30,45 @@ export function WatchingNowCard({ sessions }: { sessions: AdminSession[] }) {
         ) : null
       }
     >
-      {sessions.map((session) => {
-        const duration = session.file_duration;
-        const meta = [
-          session.profile_name
-            ? t("web.admin.users.detail.overview.watching.profile", { name: session.profile_name })
-            : "",
-          session.client_label || session.client_name || "",
-          session.client_ip ?? "",
-        ]
-          .filter(Boolean)
-          .join(" · ");
-        return (
-          <ListRow
-            key={session.session_id}
-            title={sessionTitle(t, session)}
-            meta={
-              <>
-                {meta}
-                {duration ? (
-                  <ProgressBar
-                    className="mt-1.5 max-w-52"
-                    value={session.position_seconds / duration}
-                  />
-                ) : null}
-              </>
-            }
-            trailing={
-              duration
-                ? t("web.admin.users.detail.overview.watching.position", {
-                    position: minutes(session.position_seconds),
-                    duration: Math.round(duration / 60),
-                  })
-                : undefined
-            }
-          />
-        );
-      })}
+      {sessions.map((session) => (
+        <WatchingNowRow key={session.session_id} session={session} />
+      ))}
     </DetailCard>
+  );
+}
+
+function WatchingNowRow({ session }: { session: AdminSession }) {
+  const t = useT();
+  const position = useLivePlaybackPosition(session);
+  const duration = session.file_duration;
+  const meta = [
+    session.profile_name
+      ? t("web.admin.users.detail.overview.watching.profile", { name: session.profile_name })
+      : "",
+    session.client_label || session.client_name || "",
+    session.client_ip ?? "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <ListRow
+      {...playRowTitle(t, session)}
+      meta={
+        <>
+          {meta}
+          {duration ? (
+            <ProgressBar className="mt-1.5 max-w-52" value={position / duration} />
+          ) : null}
+        </>
+      }
+      trailing={
+        duration
+          ? t("web.admin.users.detail.overview.watching.position", {
+              position: minutes(position),
+              duration: Math.round(duration / 60),
+            })
+          : undefined
+      }
+    />
   );
 }

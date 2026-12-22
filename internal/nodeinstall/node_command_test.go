@@ -104,6 +104,14 @@ func TestMergeNodeInstallFlags(t *testing.T) {
 			}
 		})
 	}
+
+	// A pairing without a pin drops the pin of an earlier pairing with the
+	// same server, so the node does not insist on TLS the server never offered.
+	pinned := nodeInstallSettings{server: stored.server, key: "stored-key", port: 8200, spki: "earlier-pin"}
+	paired := nodeInstallSettings{server: stored.server, key: "paired-key", port: 8100, pairedServer: true}
+	if got := mergeNodeInstall(pinned, paired); got.spki != "" {
+		t.Fatalf("a pairing without a pin kept %q", got.spki)
+	}
 }
 
 // The plist's paths survive XML escaping, and launchd waits for the drain

@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
-	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/metadata/tmdb"
 )
 
@@ -254,18 +253,4 @@ func TestRunFillsNothingWhenTheFallbackIsOff(t *testing.T) {
 	if stored := store.collections[1241]; !slices.Equal(client.languages[1241], []string{"de"}) || stored.Overview != "" {
 		t.Fatalf("asked in %q, stored overview %q; want only de and no overview", client.languages[1241], stored.Overview)
 	}
-}
-
-type fakeCacher struct {
-	requests []metadata.CacheImageRequest
-	fail     bool
-}
-
-func (c *fakeCacher) CacheImage(_ context.Context, req metadata.CacheImageRequest) (*metadata.CacheImageResult, error) {
-	c.requests = append(c.requests, req)
-	if c.fail {
-		return nil, errors.New("store down")
-	}
-	base := "tmdb/collections/" + req.ContentID + "/" + map[metadata.ImageType]string{metadata.ImagePoster: "poster", metadata.ImageBackdrop: "backdrop"}[req.ImageType]
-	return &metadata.CacheImageResult{BasePath: base, Revision: "abc", Ext: ".webp", Thumbhash: "th-" + req.ContentID}, nil
 }

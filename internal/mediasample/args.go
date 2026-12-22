@@ -22,6 +22,10 @@ const logLevel = "repeat+info"
 // errorLogLevel logs only errors, for runs that read nothing from the log.
 const errorLogLevel = "error"
 
+// stereoDownmixFilter downmixes audio to stereo ahead of a filter that
+// should measure the downmix (SilenceParams.Stereo).
+const stereoDownmixFilter = "aformat=channel_layouts=stereo"
+
 const (
 	mapStreamOption        = "-map"
 	firstVideoStream       = "0:V:0"
@@ -84,7 +88,7 @@ func buildArgs(req Request, attempt Attempt, hw hardwareDecode, inputStart float
 		return buildSamplesArgs(req, attempt, hw, append(args, decode...), inputStart)
 	}
 	if req.Window.KeyframesOnly {
-		args = append(args, skipFrameOption, keyframeSkipFrame)
+		args = append(args, skipFrameArgs(keyframeSkipFrame, attempt)...)
 	}
 	args = append(args, decode...)
 	args = append(args,
@@ -103,8 +107,14 @@ func buildArgs(req Request, attempt Attempt, hw hardwareDecode, inputStart float
 	if audio := req.Audio; req.hasAudioOutput() {
 		args = append(args, "-t", duration, "-vn", disableSubtitlesOption, disableDataOption)
 		if audio.Silence != nil {
-			args = append(args, "-af", fmt.Sprintf("silencedetect=noise=%ddB:duration=%s",
-				audio.Silence.NoiseDB, formatSeconds(audio.Silence.MinSeconds)))
+			filter := fmt.Sprintf("silencedetect=noise=%ddB:duration=%s",
+				audio.Silence.NoiseDB, formatSeconds(audio.Silence.MinSeconds))
+			if audio.Silence.Stereo {
+				// The same downmix "-ac 2" applies for the fingerprint, so
+				// its points do not change.
+				filter = stereoDownmixFilter + "," + filter
+			}
+			args = append(args, "-af", filter)
 		}
 		if audio.Fingerprint {
 			// The chromaprint muxer takes only mono or stereo audio.
@@ -150,7 +160,7 @@ func buildSamplesArgs(req Request, attempt Attempt, hw hardwareDecode, args []st
 	if err != nil {
 		return nil, nil, err
 	}
-	args = append(args, listInputArgs(req.Input)...)
+	args = append(args, listInputArgs(req.Input, attempt)...)
 	args = append(args, "-i", concatListInput,
 		mapStreamOption, firstVideoStream, disableAudioOption, disableSubtitlesOption, disableDataOption,
 		videoFilterOption, req.statsGraph(attempt, hw.Accel).filter,
@@ -187,8 +197,11 @@ func buildSheetsArgs(req Request, attempt Attempt, hw hardwareDecode, entries []
 			return nil, nil, err
 		}
 		args = append(args, decode...)
-		args = append(args, req.keyframeInputArgs(list.skip)...)
+		args = append(args, req.keyframeInputArgs(list.skip, attempt)...)
 		args = append(args, listDemuxerArgs(req.Input)...)
+		if list.passPackets {
+			args = append(args, passPacketsArgs...)
+		}
 		args = append(args, "-i", concatListInput)
 		return append(args, sheetsOutputArgs(graph)...), concat, nil
 	}
@@ -201,7 +214,7 @@ func buildSheetsArgs(req Request, attempt Attempt, hw hardwareDecode, entries []
 		// graph still sees just the keyframes a keyframes-only read gives.
 		skip, graph = exactSkipFrame, "select=key,"+graph
 	}
-	args = append(args, req.keyframeInputArgs(skip)...)
+	args = append(args, req.keyframeInputArgs(skip, attempt)...)
 	args = append(args, decode...)
 	// AVI packets carry a DTS but no PTS. Without one, a decoder that holds
 	// keyframes back for reordering, such as H.264 or MPEG-2 with B-frames,

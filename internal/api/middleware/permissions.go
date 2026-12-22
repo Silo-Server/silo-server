@@ -57,55 +57,16 @@ func NewPermissionMiddleware(
 // explicitly-assigned-permission bar as everyone else.
 func (m *PermissionMiddleware) RequireMetadataCurationForItem(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		claims := GetClaims(r.Context())
-		if claims == nil {
-			writeUnauthorized(w, "Authentication required", ReasonAuthenticationRequired)
+		curator, ok := m.authorizeCurator(w, r, true)
+		if !ok {
 			return
 		}
-		if claims.Role == "admin" {
-			var checkPrimary PrimaryProfileChecker
-			var household HouseholdProfileRequirement
-			if m != nil {
-				checkPrimary, household = m.checkPrimary, m.household
-			}
-			actingAdmin, err := actingAdminAllowed(r, claims, checkPrimary, household)
-			if err != nil {
-				writePermissionError(w, http.StatusInternalServerError, "internal_error", "Failed to verify active profile")
-				return
-			}
-			if actingAdmin {
-				next.ServeHTTP(w, r.WithContext(access.WithMetadataCurationAuthorizer(r.Context(), func(ctx context.Context, _ []int) error { return ctx.Err() })))
-				return
-			}
-		}
-		if m == nil || m.users == nil || m.libraries == nil {
-			writeForbidden(w, "Metadata curation permission required")
+		if curator.actingAdmin {
+			next.ServeHTTP(w, r.WithContext(access.WithMetadataCurationAuthorizer(r.Context(), func(ctx context.Context, _ []int) error { return ctx.Err() })))
 			return
 		}
-
 		contentID := chi.URLParam(r, "id")
-		if contentID == "" {
-			writePermissionErrorReason(w, http.StatusBadRequest, "bad_request", itemIDRequiredMsg, ReasonItemIDRequired)
-			return
-		}
-
-		user, err := m.users.GetByID(r.Context(), claims.UserID)
-		if err != nil || user == nil || !user.Enabled {
-			writeForbidden(w, "Metadata curation permission required")
-			return
-		}
-		// Resolve through the inherit/override policy so the access group's
-		// permission mask and inherited library list apply. A failed lookup
-		// fails closed, matching the PDP-backed gate. An admin reaching this
-		// point was refused the acting-admin bypass (non-primary profile
-		// declared, or no profile on a household that requires one), so only
-		// an explicitly assigned permission counts (groups never mask admins).
-		effective, err := access.EffectivePolicyForUser(r.Context(), user, m.groups)
-		if err != nil || !slices.Contains(auth.PolicyPermissions(effective), string(auth.PermissionMetadataCuration)) {
-			writeForbidden(w, "Metadata curation permission required")
-			return
-		}
-
+		effective := curator.effective
 		targetLibraries, err := m.libraries.ResolveMetadataTargetLibraryIDs(r.Context(), contentID)
 		if err != nil {
 			writePermissionError(w, http.StatusInternalServerError, "internal_error", "Failed to resolve item libraries")
@@ -126,6 +87,64 @@ func (m *PermissionMiddleware) RequireMetadataCurationForItem(next http.Handler)
 	})
 }
 
+// authorizeCurator admits an acting admin or an account holding
+// metadata_curation, before any library check; see the policy-backed twin.
+func (m *PermissionMiddleware) authorizeCurator(w http.ResponseWriter, r *http.Request, needItem bool) (curatorCheck, bool) {
+	claims := GetClaims(r.Context())
+	if claims == nil {
+		writeUnauthorized(w, "Authentication required", ReasonAuthenticationRequired)
+		return curatorCheck{}, false
+	}
+	if claims.Role == models.RoleAdmin {
+		var checkPrimary PrimaryProfileChecker
+		var household HouseholdProfileRequirement
+		if m != nil {
+			checkPrimary, household = m.checkPrimary, m.household
+		}
+		actingAdmin, err := actingAdminAllowed(r, claims, checkPrimary, household)
+		if err != nil {
+			writePermissionError(w, http.StatusInternalServerError, "internal_error", "Failed to verify active profile")
+			return curatorCheck{}, false
+		}
+		if actingAdmin {
+			return curatorCheck{actingAdmin: true}, true
+		}
+	}
+	if m == nil || m.users == nil || needItem && m.libraries == nil {
+		writeForbidden(w, "Metadata curation permission required")
+		return curatorCheck{}, false
+	}
+
+	if needItem && chi.URLParam(r, "id") == "" {
+		writePermissionErrorReason(w, http.StatusBadRequest, "bad_request", itemIDRequiredMsg, ReasonItemIDRequired)
+		return curatorCheck{}, false
+	}
+
+	user, err := m.users.GetByID(r.Context(), claims.UserID)
+	if err != nil || user == nil || !user.Enabled {
+		writeForbidden(w, "Metadata curation permission required")
+		return curatorCheck{}, false
+	}
+	// Resolve through the inherit/override policy so the access group's
+	// permission mask and inherited library list apply. A failed lookup
+	// fails closed, matching the PDP-backed gate. An admin reaching this
+	// point was refused the acting-admin bypass (non-primary profile
+	// declared, or no profile on a household that requires one), so only
+	// an explicitly assigned permission counts (groups never mask admins).
+	effective, err := access.EffectivePolicyForUser(r.Context(), user, m.groups)
+	if err != nil || !slices.Contains(auth.PolicyPermissions(effective), string(auth.PermissionMetadataCuration)) {
+		writeForbidden(w, "Metadata curation permission required")
+		return curatorCheck{}, false
+	}
+	return curatorCheck{user: user, effective: effective}, true
+}
+
+// RequireMetadataCurationLibraries is the legacy twin of the policy-backed
+// listing gate.
+func (m *PermissionMiddleware) RequireMetadataCurationLibraries(next http.Handler) http.Handler {
+	return curationLibrariesGate(m.authorizeCurator, next)
+}
+
 // RequireMarkerEdit allows an acting admin or an enabled account with an
 // explicit, group-allowed marker_edit grant. Production uses the PDP gate.
 func (m *PermissionMiddleware) RequireMarkerEdit(next http.Handler) http.Handler {
@@ -144,7 +163,7 @@ func (m *PermissionMiddleware) RequireMarkerEdit(next http.Handler) http.Handler
 			writeForbidden(w, "Marker editing permission required")
 			return
 		}
-		if claims.Role == "admin" {
+		if claims.Role == models.RoleAdmin {
 			actingAdmin, err := actingAdminAllowed(r, claims, m.checkPrimary, m.household)
 			if err != nil {
 				writePermissionError(w, http.StatusInternalServerError, "internal_error", "Failed to verify active profile")

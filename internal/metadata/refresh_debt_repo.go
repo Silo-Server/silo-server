@@ -4,21 +4,26 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
-	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 var ErrRefreshDebtNotFound = errors.New("metadata refresh debt not found")
 
 const metadataRefreshDebtColumns = `target_type, content_id, priority, reason_mask, next_refresh_at,
-	claimed_at, lease_expires_at, last_attempt_at, last_success_at, attempt_count, last_error, updated_at`
+	claimed_at, lease_expires_at, last_attempt_at, last_success_at, attempt_count, last_error, updated_at,
+	COALESCE(match_folder_id, 0), COALESCE(match_request_id::text, '')`
 
 const metadataRefreshDebtReturningColumns = `d.target_type, d.content_id, d.priority, d.reason_mask, d.next_refresh_at,
-	d.claimed_at, d.lease_expires_at, d.last_attempt_at, d.last_success_at, d.attempt_count, d.last_error, d.updated_at`
+	d.claimed_at, d.lease_expires_at, d.last_attempt_at, d.last_success_at, d.attempt_count, d.last_error, d.updated_at,
+	COALESCE(d.match_folder_id, 0), COALESCE(d.match_request_id::text, '')`
 
 // RefreshDebtLeaseDuration is how long a claim on a due refresh debt row lasts.
 // A row whose lease expires unsettled can be claimed again by any node.
@@ -69,6 +74,11 @@ const metadataRefreshDebtEnabledAccessPredicate = `(
 		))
 	)`
 
+const matchFolderAvailable = `(d.match_folder_id IS NULL OR EXISTS (
+	SELECT 1 FROM media_item_libraries l JOIN media_folders f ON f.id=l.media_folder_id
+	WHERE l.content_id=d.content_id AND l.media_folder_id=d.match_folder_id AND f.enabled
+))`
+
 type RefreshDebtRepository struct {
 	pool *pgxpool.Pool
 }
@@ -99,6 +109,8 @@ func scanRefreshDebt(row pgx.Row) (*models.MetadataRefreshDebt, error) {
 		&debt.AttemptCount,
 		&debt.LastError,
 		&debt.UpdatedAt,
+		&debt.MatchFolderID,
+		&debt.MatchRequestID,
 	); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrRefreshDebtNotFound
@@ -151,6 +163,62 @@ func (r *RefreshDebtRepository) UpsertDebt(ctx context.Context, contentID string
 	return r.UpsertTargetDebt(ctx, RefreshTargetItem, contentID, priority, reasonMask, nextRefreshAt)
 }
 
+// ErrMatchRefreshPending protects a different library's unresolved match
+// on the same destination. Its providers must still be able to finish.
+var ErrMatchRefreshPending = errors.New("another library has an outstanding match on this series")
+
+// RecordMatchRefreshTx gives an admin's split a durable recovery path if
+// the server stops before Identify finishes. A successful Identify settles
+// the debt. A delegated curator's work must never become automatic work.
+func RecordMatchRefreshTx(ctx context.Context, tx pgx.Tx, contentID string, folderID int) error {
+	if _, delegated := access.MetadataCurationScopeFrom(ctx); delegated {
+		return nil
+	}
+	const recoveryDelay = 5 * time.Minute
+	requestID := matchRefreshID(ctx)
+	if requestID == nil {
+		return errors.New("missing match refresh request ID")
+	}
+	mask := refreshDebtReasonSavedMatch
+	tag, err := tx.Exec(ctx, upsertTargetDebtSQL, RefreshTargetItem, contentID, refreshDebtPriority(mask), mask, time.Now().UTC().Add(recoveryDelay), folderID, requestID)
+	if err == nil && tag.RowsAffected() == 0 {
+		return ErrMatchRefreshPending
+	}
+	return err
+}
+
+const upsertTargetDebtSQL = `
+		INSERT INTO metadata_refresh_debt (
+			target_type,
+			content_id,
+			priority,
+			reason_mask,
+			next_refresh_at,
+			match_folder_id,
+			match_request_id,
+			updated_at
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
+		ON CONFLICT (target_type, content_id) DO UPDATE SET
+			match_folder_id = COALESCE(EXCLUDED.match_folder_id, metadata_refresh_debt.match_folder_id),
+			match_request_id = COALESCE(EXCLUDED.match_request_id, metadata_refresh_debt.match_request_id),
+			priority = GREATEST(metadata_refresh_debt.priority, EXCLUDED.priority),
+			reason_mask = metadata_refresh_debt.reason_mask | EXCLUDED.reason_mask,
+			-- A new choice supersedes the previous claim. Give its synchronous
+			-- Identify time to finish before a worker can take the new request.
+			claimed_at = CASE WHEN EXCLUDED.match_request_id IS NULL THEN metadata_refresh_debt.claimed_at END,
+			lease_expires_at = CASE WHEN EXCLUDED.match_request_id IS NULL THEN metadata_refresh_debt.lease_expires_at END,
+			next_refresh_at = CASE WHEN EXCLUDED.match_request_id IS NOT NULL THEN EXCLUDED.next_refresh_at
+				ELSE LEAST(metadata_refresh_debt.next_refresh_at, EXCLUDED.next_refresh_at) END,
+			updated_at = NOW()
+		WHERE EXCLUDED.match_folder_id IS NULL OR metadata_refresh_debt.match_folder_id IS NULL
+		   OR metadata_refresh_debt.match_folder_id = EXCLUDED.match_folder_id
+		   OR NOT EXISTS (
+				SELECT 1 FROM media_item_libraries l JOIN media_folders f ON f.id=l.media_folder_id
+				WHERE l.content_id=metadata_refresh_debt.content_id
+				  AND l.media_folder_id=metadata_refresh_debt.match_folder_id AND f.enabled
+		   )
+	`
+
 func (r *RefreshDebtRepository) UpsertTargetDebt(ctx context.Context, targetType, contentID string, priority int, reasonMask int64, nextRefreshAt time.Time) error {
 	if err := r.requireConfigured(); err != nil {
 		return err
@@ -161,21 +229,7 @@ func (r *RefreshDebtRepository) UpsertTargetDebt(ctx context.Context, targetType
 		return nil
 	}
 
-	_, err := r.pool.Exec(ctx, `
-		INSERT INTO metadata_refresh_debt (
-			target_type,
-			content_id,
-			priority,
-			reason_mask,
-			next_refresh_at,
-			updated_at
-		) VALUES ($1, $2, $3, $4, $5, NOW())
-		ON CONFLICT (target_type, content_id) DO UPDATE SET
-			priority = GREATEST(metadata_refresh_debt.priority, EXCLUDED.priority),
-			reason_mask = metadata_refresh_debt.reason_mask | EXCLUDED.reason_mask,
-			next_refresh_at = LEAST(metadata_refresh_debt.next_refresh_at, EXCLUDED.next_refresh_at),
-			updated_at = NOW()
-	`, targetType, contentID, priority, reasonMask, nextRefreshAt.UTC())
+	_, err := r.pool.Exec(ctx, upsertTargetDebtSQL, targetType, contentID, priority, reasonMask, nextRefreshAt.UTC(), nil, nil)
 	if err != nil {
 		return fmt.Errorf("upserting metadata refresh debt: %w", err)
 	}
@@ -271,6 +325,7 @@ func (r *RefreshDebtRepository) ClaimDue(ctx context.Context, limit int) ([]*mod
 			WHERE d.next_refresh_at <= NOW()
 			  AND (d.lease_expires_at IS NULL OR d.lease_expires_at < NOW())
 			  AND `+metadataRefreshDebtEnabledAccessPredicate+`
+			  AND `+matchFolderAvailable+`
 			ORDER BY d.priority DESC, d.next_refresh_at ASC, d.updated_at ASC
 			LIMIT $1
 			FOR UPDATE SKIP LOCKED
@@ -330,10 +385,19 @@ func (r *RefreshDebtRepository) PruneDisabledLibraryDebt(ctx context.Context) er
 		return err
 	}
 
+	// Losing the library that requested a match must not erase unrelated
+	// debt for another enabled library. The two writes affect disjoint rows.
 	if _, err := r.pool.Exec(ctx, `
+		WITH retained AS (
+			UPDATE metadata_refresh_debt d
+			SET match_folder_id=NULL, match_request_id=NULL, reason_mask=reason_mask & ~$1::bigint, updated_at=NOW()
+			WHERE NOT `+matchFolderAvailable+`
+			  AND d.reason_mask <> $1 AND `+metadataRefreshDebtEnabledAccessPredicate+`
+		)
 		DELETE FROM metadata_refresh_debt d
 		WHERE NOT `+metadataRefreshDebtEnabledAccessPredicate+`
-	`); err != nil {
+		   OR (d.reason_mask = $1 AND NOT `+matchFolderAvailable+`)
+	`, refreshDebtReasonSavedMatch); err != nil {
 		return fmt.Errorf("pruning disabled-library metadata refresh debt: %w", err)
 	}
 	return nil
@@ -356,7 +420,8 @@ func (r *RefreshDebtRepository) DeleteTargetDebt(ctx context.Context, targetType
 	_, err := r.pool.Exec(ctx, `
 		DELETE FROM metadata_refresh_debt
 		WHERE target_type = $1 AND content_id = $2
-	`, targetType, contentID)
+		  AND (match_request_id IS NULL OR match_request_id = $3)
+	`, targetType, contentID, matchRefreshID(ctx))
 	if err != nil {
 		return fmt.Errorf("deleting metadata refresh debt: %w", err)
 	}
@@ -497,6 +562,24 @@ func (r *RefreshDebtRepository) MarkTargetFailure(
 		return nil
 	}
 
+	// A failed match retries the same request. Its failure is not another
+	// reason to refresh through a different library if this one disappears.
+	// Keep the original reasons, including any independent work, and never
+	// recreate a request that was settled or replaced during the lookup.
+	if id := matchRefreshID(ctx); id != nil && targetType == RefreshTargetItem {
+		_, err := r.pool.Exec(ctx, `
+			UPDATE metadata_refresh_debt
+			SET next_refresh_at=$4, claimed_at=NULL, lease_expires_at=NULL,
+			    last_attempt_at=NOW(), attempt_count=GREATEST(attempt_count, $5),
+			    last_error=$6, updated_at=NOW()
+			WHERE target_type=$1 AND content_id=$2 AND match_request_id=$3`,
+			targetType, contentID, id, nextRefreshAt.UTC(), attemptCount, strings.TrimSpace(lastError))
+		if err != nil {
+			return fmt.Errorf("rescheduling saved match: %w", err)
+		}
+		return nil
+	}
+
 	_, err := r.pool.Exec(ctx, `
 		INSERT INTO metadata_refresh_debt (
 			target_type,
@@ -521,6 +604,7 @@ func (r *RefreshDebtRepository) MarkTargetFailure(
 			attempt_count = GREATEST(metadata_refresh_debt.attempt_count, EXCLUDED.attempt_count),
 			last_error = EXCLUDED.last_error,
 			updated_at = NOW()
+		WHERE metadata_refresh_debt.match_request_id IS NULL
 	`, targetType, contentID, priority, reasonMask, nextRefreshAt.UTC(), attemptCount, strings.TrimSpace(lastError))
 	if err != nil {
 		return fmt.Errorf("marking metadata refresh debt failure: %w", err)
@@ -578,9 +662,155 @@ func (r *RefreshDebtRepository) MarkTargetSuccess(
 			claimed_at = NULL,
 			lease_expires_at = NULL,
 			last_success_at = NOW(),
+			match_folder_id = NULL,
+			match_request_id = NULL,
 			last_error = '',
 			updated_at = NOW()
-	`, targetType, contentID, priority, reasonMask, nextRefreshAt.UTC())
+		WHERE metadata_refresh_debt.match_request_id IS NULL OR metadata_refresh_debt.match_request_id = $6
+	`, targetType, contentID, priority, reasonMask, nextRefreshAt.UTC(), matchRefreshID(ctx))
+	if err != nil {
+		return fmt.Errorf("marking metadata refresh debt success: %w", err)
+	}
+	return nil
+}
+
+// RefreshDebtSuccess is one target's debt state for MarkTargetSuccessMany.
+type RefreshDebtSuccess struct {
+	ContentID     string
+	Priority      int
+	ReasonMask    int64
+	NextRefreshAt time.Time
+}
+
+// refreshDebtBatchSize bounds how many targets one batched debt statement
+// names, so a series with a very long episode list still sends bounded
+// arrays.
+const refreshDebtBatchSize = 1000
+
+// GetTargetAttemptCounts returns the attempt count of each listed target that
+// has a debt row; targets without one are absent from the map. It is the
+// batched form of reading GetTarget for each content ID, one statement per
+// refreshDebtBatchSize targets.
+func (r *RefreshDebtRepository) GetTargetAttemptCounts(ctx context.Context, targetType string, contentIDs []string) (map[string]int, error) {
+	if err := r.requireConfigured(); err != nil {
+		return nil, err
+	}
+	targetType = NormalizeRefreshTargetType(targetType)
+	counts := make(map[string]int, len(contentIDs))
+	if targetType == "" || len(contentIDs) == 0 {
+		return counts, nil
+	}
+	for chunk := range slices.Chunk(contentIDs, refreshDebtBatchSize) {
+		if err := r.readTargetAttemptCounts(ctx, targetType, chunk, counts); err != nil {
+			return nil, err
+		}
+	}
+	return counts, nil
+}
+
+func (r *RefreshDebtRepository) readTargetAttemptCounts(ctx context.Context, targetType string, contentIDs []string, counts map[string]int) error {
+	rows, err := r.pool.Query(ctx, `
+		SELECT content_id, attempt_count
+		FROM metadata_refresh_debt
+		WHERE target_type = $1 AND content_id = ANY($2::text[])
+	`, targetType, contentIDs)
+	if err != nil {
+		return fmt.Errorf("reading metadata refresh debt attempt counts: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var attempts int
+		if err := rows.Scan(&id, &attempts); err != nil {
+			return fmt.Errorf("scanning metadata refresh debt attempt count: %w", err)
+		}
+		counts[id] = attempts
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("iterating metadata refresh debt attempt counts: %w", err)
+	}
+	return nil
+}
+
+// MarkTargetSuccessMany is MarkTargetSuccess for several targets of one type,
+// in one statement per refreshDebtBatchSize targets. Entries with a blank content ID or no reason are skipped
+// (MarkTargetSuccess would delete a no-reason row; callers delete those
+// through DeleteEpisodeDebts or DeleteTargetDebt). A content ID listed twice
+// keeps its last entry.
+func (r *RefreshDebtRepository) MarkTargetSuccessMany(ctx context.Context, targetType string, entries []RefreshDebtSuccess) error {
+	if err := r.requireConfigured(); err != nil {
+		return err
+	}
+	targetType = NormalizeRefreshTargetType(targetType)
+	if targetType == "" || len(entries) == 0 {
+		return nil
+	}
+	last := make(map[string]int, len(entries))
+	for i, entry := range entries {
+		id := strings.TrimSpace(entry.ContentID)
+		if id == "" || entry.ReasonMask == 0 {
+			continue
+		}
+		last[id] = i
+	}
+	if len(last) == 0 {
+		return nil
+	}
+	ids := make([]string, 0, len(last))
+	priorities := make([]int64, 0, len(last))
+	reasonMasks := make([]int64, 0, len(last))
+	nextRefreshAts := make([]time.Time, 0, len(last))
+	for i, entry := range entries {
+		id := strings.TrimSpace(entry.ContentID)
+		if idx, ok := last[id]; !ok || idx != i {
+			continue
+		}
+		ids = append(ids, id)
+		priorities = append(priorities, int64(entry.Priority))
+		reasonMasks = append(reasonMasks, entry.ReasonMask)
+		nextRefreshAts = append(nextRefreshAts, entry.NextRefreshAt.UTC())
+	}
+
+	for start := 0; start < len(ids); start += refreshDebtBatchSize {
+		end := min(start+refreshDebtBatchSize, len(ids))
+		if err := r.markTargetSuccessBatch(ctx, targetType,
+			ids[start:end], priorities[start:end], reasonMasks[start:end], nextRefreshAts[start:end]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (r *RefreshDebtRepository) markTargetSuccessBatch(ctx context.Context, targetType string, ids []string, priorities, reasonMasks []int64, nextRefreshAts []time.Time) error {
+	_, err := r.pool.Exec(ctx, `
+		INSERT INTO metadata_refresh_debt (
+			target_type,
+			content_id,
+			priority,
+			reason_mask,
+			next_refresh_at,
+			claimed_at,
+			lease_expires_at,
+			last_success_at,
+			last_error,
+			updated_at
+		)
+		SELECT $1, v.content_id, v.priority::integer, v.reason_mask, v.next_refresh_at, NULL, NULL, NOW(), '', NOW()
+		FROM unnest($2::text[], $3::bigint[], $4::bigint[], $5::timestamptz[])
+			AS v(content_id, priority, reason_mask, next_refresh_at)
+		ON CONFLICT (target_type, content_id) DO UPDATE SET
+			priority = EXCLUDED.priority,
+			reason_mask = EXCLUDED.reason_mask,
+			next_refresh_at = EXCLUDED.next_refresh_at,
+			claimed_at = NULL,
+			lease_expires_at = NULL,
+			last_success_at = NOW(),
+			match_folder_id = NULL,
+			match_request_id = NULL,
+			last_error = '',
+			updated_at = NOW()
+		WHERE metadata_refresh_debt.match_request_id IS NULL
+	`, targetType, ids, priorities, reasonMasks, nextRefreshAts)
 	if err != nil {
 		return fmt.Errorf("marking metadata refresh debt success: %w", err)
 	}

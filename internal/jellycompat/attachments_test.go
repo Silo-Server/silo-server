@@ -43,7 +43,7 @@ func TestAttachmentServesActualFontAndRejectsWrongRoute(t *testing.T) {
 	if output, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("fixture: %v %s", err, output)
 	}
-	bundle, err := playback.ExtractAttachedSubtitleFonts(t.Context(), mediaPath, ffmpeg)
+	bundle, err := playback.ExtractAttachedSubtitleFonts(t.Context(), mediaPath, ffmpeg, 0, nil)
 	if err != nil || len(bundle) != 2 || !bytes.Equal(bundle[0].Data, font) || !bytes.Equal(bundle[1].Data, secondFont) || bundle[0].StreamIndex != 2 || bundle[1].StreamIndex != 3 {
 		t.Fatalf("real bundle framing: %d fonts, %v", len(bundle), err)
 	}
@@ -81,6 +81,17 @@ func TestAttachmentServesActualFontAndRejectsWrongRoute(t *testing.T) {
 	router.ServeHTTP(delivered, httptest.NewRequest("GET", attachment["DeliveryUrl"].(string), nil))
 	if delivered.Code != 200 || !bytes.Equal(delivered.Body.Bytes(), font) {
 		t.Fatalf("discovered font: %d %d bytes", delivered.Code, delivered.Body.Len())
+	}
+	// The URL is per play session: revalidate, don't keep the font for a month.
+	if cc := delivered.Header().Get("Cache-Control"); cc != "private, no-cache" {
+		t.Fatalf("attachment Cache-Control = %q, want private, no-cache", cc)
+	}
+	revalReq := httptest.NewRequest("GET", attachment["DeliveryUrl"].(string), nil)
+	revalReq.Header.Set("If-None-Match", delivered.Header().Get("ETag"))
+	reval := httptest.NewRecorder()
+	router.ServeHTTP(reval, revalReq)
+	if reval.Code != 304 || reval.Body.Len() != 0 {
+		t.Fatalf("attachment If-None-Match = %d len=%d, want 304 empty", reval.Code, reval.Body.Len())
 	}
 	second := response.MediaSources[0].MediaAttachments[1]
 	delivered = httptest.NewRecorder()

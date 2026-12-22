@@ -34,13 +34,15 @@ type Library struct {
 	ChapterThumbnailsEnabled   bool     `json:"chapter_thumbnails_enabled" example:"false"`
 	ChapterThumbnailsSupported bool     `json:"chapter_thumbnails_supported" doc:"Whether the server can produce chapter thumbnails (public asset storage is configured)" example:"true"`
 	IntroDetectionEnabled      bool     `json:"intro_detection_enabled" example:"false"`
-	TrickplayEnabled           bool     `json:"trickplay_enabled" doc:"Generate seek-bar preview images for the library's video files" example:"false"`
+	TrickplayEnabled           bool     `json:"trickplay_enabled" doc:"Seek-bar preview images for the library's video files" example:"false"`
+	TrickplayGenerate          bool     `json:"trickplay_generate" doc:"Make seek-bar previews with FFmpeg for files without a usable sidecar (a Jellyfin .trickplay folder or an Emby/Roku .bif file beside the video); false imports sidecars only" example:"true"`
 	TrickplaySupported         bool     `json:"trickplay_supported" doc:"Whether the server can produce seek-bar previews (public asset storage is configured)" example:"true"`
 	BoxSetsEnabled             bool     `json:"box_sets_enabled" doc:"Gather the movies TMDB lists in one collection (a franchise such as Harry Potter) into a box set, shown on movie pages and, when box_sets_in_search is true, in search; library browse still lists each movie. Movie and mixed libraries only" example:"false"`
 	BoxSetMinMovies            int      `json:"box_set_min_movies" doc:"The fewest of a collection's movies the library must hold for them to form a box set" example:"2"`
 	BoxSetsInSearch            bool     `json:"box_sets_in_search" doc:"List matching box sets of this library in search, ahead of their movies" example:"true"`
 	TrailerKinds               []string `json:"trailer_kinds" doc:"Remote video kinds fetched during metadata refresh; empty disables them" example:"[\"trailer\"]"`
 	RealtimeMonitoring         bool     `json:"realtime_monitoring" doc:"Scan automatically when files in the library's folders change. Takes effect only while the server-wide scanner.realtime_monitoring setting is on." example:"true"`
+	EpisodeOrderProvider       string   `json:"episode_order_provider" pattern:"^(?:tvdb|tmdb)?$" doc:"Metadata provider whose seasons and episode numbers the library's shows follow: tvdb or tmdb. Empty follows the library's provider order for episodes (TVDB first on a default install). A show the provider has no episodes for falls back to the other enabled provider" example:"tvdb"`
 	SortOrder                  int      `json:"sort_order" doc:"Position among libraries, lowest first" example:"0"`
 	PosterURL                  string   `json:"poster_url,omitempty" format:"uri-reference" doc:"Presigned poster URL; absent when the library has no poster"`
 	LastScannedAt              *Instant `json:"last_scanned_at,omitempty" doc:"Absent until the first scan completes"`
@@ -51,13 +53,16 @@ type Library struct {
 
 // LibraryCreate is the createLibrary body.
 type LibraryCreate struct {
+	Providers *LibraryProvidersSet `json:"providers,omitempty" nullable:"false" doc:"Initial metadata provider chains, saved before scanning. Omit to use the defaults for this library type."`
+
 	Paths                    []string `json:"paths" minItems:"1" doc:"Root directories the library scans" example:"[\"/media/movies\"]"`
 	Type                     string   `json:"type" minLength:"1" doc:"Library kind (movies, series, mixed, audiobooks, ebooks, podcasts, manga)" example:"movies"`
 	Name                     string   `json:"name" minLength:"1" example:"Movies"`
 	MetadataLanguage         string   `json:"metadata_language,omitempty" pattern:"^(?:[a-z]{2})?$" doc:"Lowercase ISO 639-1 code from the supported list; empty or omitted means en" example:"en"`
 	ChapterThumbnailsEnabled bool     `json:"chapter_thumbnails_enabled,omitempty" doc:"Requires public asset storage" example:"false"`
 	IntroDetectionEnabled    bool     `json:"intro_detection_enabled,omitempty" example:"false"`
-	TrickplayEnabled         bool     `json:"trickplay_enabled,omitempty" doc:"Generate seek-bar preview images; requires public asset storage" example:"false"`
+	TrickplayEnabled         bool     `json:"trickplay_enabled,omitempty" doc:"Seek-bar preview images; requires public asset storage" example:"false"`
+	TrickplayGenerate        *bool    `json:"trickplay_generate,omitempty" doc:"Make seek-bar previews with FFmpeg for files without a usable sidecar; omitted means true, false imports sidecars only" example:"true"`
 	BoxSetsEnabled           bool     `json:"box_sets_enabled,omitempty" doc:"Group movies of one TMDB collection into a box set; movie and mixed libraries only" example:"false"`
 	BoxSetMinMovies          int      `json:"box_set_min_movies,omitempty" minimum:"2" maximum:"10" doc:"The fewest of a collection's movies that form a box set; default 2" example:"2"`
 	BoxSetsInSearch          *bool    `json:"box_sets_in_search,omitempty" doc:"List matching box sets in search; omitted means true" example:"true"`
@@ -76,12 +81,14 @@ type LibraryUpdate struct {
 	AutoTranslateMetadata    *bool     `json:"auto_translate_metadata,omitempty" nullable:"false" example:"false"`
 	ChapterThumbnailsEnabled *bool     `json:"chapter_thumbnails_enabled,omitempty" nullable:"false" example:"false"`
 	IntroDetectionEnabled    *bool     `json:"intro_detection_enabled,omitempty" nullable:"false" example:"false"`
-	TrickplayEnabled         *bool     `json:"trickplay_enabled,omitempty" nullable:"false" doc:"Generate seek-bar preview images; turning it off deletes the library's previews" example:"false"`
+	TrickplayEnabled         *bool     `json:"trickplay_enabled,omitempty" nullable:"false" doc:"Seek-bar preview images; turning it off deletes the library's previews" example:"false"`
+	TrickplayGenerate        *bool     `json:"trickplay_generate,omitempty" nullable:"false" doc:"Make seek-bar previews with FFmpeg for files without a usable sidecar; false imports sidecars only and keeps previews FFmpeg already made" example:"true"`
 	BoxSetsEnabled           *bool     `json:"box_sets_enabled,omitempty" nullable:"false" doc:"Group movies of one TMDB collection into a box set; movie and mixed libraries only. Turning it on looks up the collections of the library's movies in the background" example:"true"`
 	BoxSetMinMovies          *int      `json:"box_set_min_movies,omitempty" nullable:"false" minimum:"2" maximum:"10" doc:"The fewest of a collection's movies that form a box set" example:"2"`
 	BoxSetsInSearch          *bool     `json:"box_sets_in_search,omitempty" nullable:"false" doc:"List matching box sets in search" example:"true"`
 	TrailerKinds             *[]string `json:"trailer_kinds,omitempty" nullable:"false" doc:"Replaces the allow-list; empty disables remote videos" example:"[\"trailer\"]"`
 	RealtimeMonitoring       *bool     `json:"realtime_monitoring,omitempty" nullable:"false" doc:"Scan automatically when files in the library's folders change. Takes effect only while the server-wide scanner.realtime_monitoring setting is on." example:"true"`
+	EpisodeOrderProvider     *string   `json:"episode_order_provider,omitempty" nullable:"false" pattern:"^(?:tvdb|tmdb)?$" doc:"tvdb, tmdb, or empty for the library's provider order; a change queues a full metadata refresh that renumbers the library's shows" example:"tmdb"`
 }
 
 // LibraryCreateInput is the createLibrary request.
@@ -254,8 +261,8 @@ type LibraryRoot struct {
 	SampleFilePath    string          `json:"sample_file_path,omitempty" example:"/media/movies/Heat (1995)/Heat.mkv"`
 	Evidence          json.RawMessage `json:"evidence_json,omitempty" doc:"The scanner's inference evidence, as recorded"`
 	OverrideSource    string          `json:"override_source,omitempty" doc:"Where the active identity came from when overridden"`
-	FirstSeenAt       Instant         `json:"first_seen_at" example:"2026-01-02T03:04:05.678Z"`
-	LastSeenAt        Instant         `json:"last_seen_at" example:"2026-01-02T03:04:05.678Z"`
+	FirstSeenAt       Instant         `json:"first_seen_at" doc:"When a scan first created this group's row; a scan that changes the group keeps it, and a group that a scan removed and a later scan records again gets a new row and a new time; for rows recorded before this release, the oldest sighting still stored" example:"2026-01-02T03:04:05.678Z"`
+	LastSeenAt        Instant         `json:"last_seen_at" doc:"When a scan last changed what it records for this group; a scan that finds it unchanged leaves it alone, except that a full scan can rewrite a group with files under two separate library paths; for rows unchanged since before this release, the last sighting" example:"2026-01-02T03:04:05.678Z"`
 	ActiveOverride    *RootOverride   `json:"active_override,omitempty" doc:"Absent when no operator override applies"`
 	ContentID         string          `json:"content_id,omitempty" doc:"The catalog item this root matched; absent when unmatched"`
 }
@@ -389,6 +396,27 @@ type UnmatchedItemListInput struct {
 // unignoreUnmatchedItem act on.
 type UnmatchedItemIgnoreInput struct {
 	ContentID string `path:"content_id" minLength:"1" doc:"The catalog item" example:"local-ad5847acdd9590cc9d353da12446"`
+}
+
+// PatchUnmatchedItemsIgnoreInput sets and/or clears ignore marks for up to 100
+// unmatched items in one atomic transaction.
+type PatchUnmatchedItemsIgnoreInput struct {
+	Body struct {
+		Ignore   []ID `json:"ignore,omitempty" maxItems:"100" doc:"Unmatched, pending or ambiguous movie/series content IDs to ignore (up to 100 combined with unignore)"`
+		Unignore []ID `json:"unignore,omitempty" maxItems:"100" doc:"Content IDs whose ignore mark to clear (up to 100 combined with ignore)"`
+	}
+}
+
+// PatchUnmatchedItemsIgnoreResult reports how many items transitioned.
+type PatchUnmatchedItemsIgnoreResult struct {
+	Ignored   int `json:"ignored" doc:"Items newly marked intentionally unmatched"`
+	Unignored int `json:"unignored" doc:"Items whose intentionally-unmatched mark was cleared"`
+	Unchanged int `json:"unchanged" doc:"Items already in the requested state"`
+}
+
+// PatchUnmatchedItemsIgnoreOutput is the patchUnmatchedItemsIgnore response.
+type PatchUnmatchedItemsIgnoreOutput struct {
+	Body PatchUnmatchedItemsIgnoreResult
 }
 
 // UnmatchedItemCollection is the named envelope the contract carries, with
@@ -571,30 +599,31 @@ type offsetPosition struct {
 const sortStore = "store"
 
 const (
-	opUpdateLibrary            = "updateLibrary"
-	opRematchStaleId           = "rematchStaleId"
-	opSetLibraryProviders      = "setLibraryProviders"
-	opConfirmEmptyRootCleanup  = "confirmEmptyRootCleanup"
-	opRetryMetadataMatchQueue  = "retryMetadataMatchQueue"
-	opDeleteLibraryPoster      = "deleteLibraryPoster"
-	opDeleteLibrary            = "deleteLibrary"
-	opReorderLibraries         = "reorderLibraries"
-	opSetRootOverride          = "setRootOverride"
-	opDeleteRootOverride       = "deleteRootOverride"
-	opCreateLibrary            = "createLibrary"
-	opCancelMetadataMatchQueue = "cancelMetadataMatchQueue"
-	opCheckLibraryMount        = "checkLibraryMount"
-	opRefreshLibraryMetadata   = "refreshLibraryMetadata"
-	opListLibraryRoots         = "listLibraryRoots"
-	opListUnmatchedItems       = "listUnmatchedItems"
-	opIgnoreUnmatchedItem      = "ignoreUnmatchedItem"
-	opUnignoreUnmatchedItem    = "unignoreUnmatchedItem"
-	opListStaleIDs             = "listStaleIds"
-	opListSkippedRoots         = "listSkippedRoots"
-	tiebreakerContentID        = "content_id"
-	locationBodyLibraryID      = locationBody + ".library_id"
-	locationQueryLibraryID     = "query.library_id"
-	detailNotLibraryID         = "not a library identifier"
+	opUpdateLibrary             = "updateLibrary"
+	opRematchStaleId            = "rematchStaleId"
+	opSetLibraryProviders       = "setLibraryProviders"
+	opConfirmEmptyRootCleanup   = "confirmEmptyRootCleanup"
+	opRetryMetadataMatchQueue   = "retryMetadataMatchQueue"
+	opDeleteLibraryPoster       = "deleteLibraryPoster"
+	opDeleteLibrary             = "deleteLibrary"
+	opReorderLibraries          = "reorderLibraries"
+	opSetRootOverride           = "setRootOverride"
+	opDeleteRootOverride        = "deleteRootOverride"
+	opCreateLibrary             = "createLibrary"
+	opCancelMetadataMatchQueue  = "cancelMetadataMatchQueue"
+	opCheckLibraryMount         = "checkLibraryMount"
+	opRefreshLibraryMetadata    = "refreshLibraryMetadata"
+	opListLibraryRoots          = "listLibraryRoots"
+	opListUnmatchedItems        = "listUnmatchedItems"
+	opIgnoreUnmatchedItem       = "ignoreUnmatchedItem"
+	opUnignoreUnmatchedItem     = "unignoreUnmatchedItem"
+	opPatchUnmatchedItemsIgnore = "patchUnmatchedItemsIgnore"
+	opListStaleIDs              = "listStaleIds"
+	opListSkippedRoots          = "listSkippedRoots"
+	tiebreakerContentID         = "content_id"
+	locationBodyLibraryID       = locationBody + ".library_id"
+	locationQueryLibraryID      = "query.library_id"
+	detailNotLibraryID          = "not a library identifier"
 )
 
 func registerLibraries(reg *Registry) {
@@ -605,7 +634,7 @@ func registerLibraries(reg *Registry) {
 		case opCreateLibrary, opUpdateLibrary, opRematchStaleId, opSetLibraryProviders,
 			opConfirmEmptyRootCleanup, opRetryMetadataMatchQueue, opCancelMetadataMatchQueue, opDeleteLibraryPoster, opDeleteRootOverride, opSetRootOverride:
 			operation.RetrySafety = RetrySafetyNonRetryable
-		case opDeleteLibrary, opCheckLibraryMount, opReorderLibraries, opIgnoreUnmatchedItem, opUnignoreUnmatchedItem:
+		case opDeleteLibrary, opCheckLibraryMount, opReorderLibraries, opIgnoreUnmatchedItem, opUnignoreUnmatchedItem, opPatchUnmatchedItemsIgnore:
 			operation.RetrySafety = RetrySafetyNaturalIdempotent
 		case opRefreshLibraryMetadata:
 			operation.RetrySafety = RetrySafetyCoalescing
@@ -691,6 +720,11 @@ func registerLibraries(reg *Registry) {
 	unignore.DefaultStatus = http.StatusNoContent
 	unignore.Errors = []int{http.StatusNotFound}
 	Register(reg, admin(unignore), reg.unignoreUnmatchedItem)
+
+	batchIgnore := humaOp(http.MethodPatch, Prefix+"/libraries/unmatched-items/ignore", opPatchUnmatchedItemsIgnore, "libraries",
+		"Atomically mark up to 100 unmatched, pending or ambiguous movies/series as intentionally unmatched and/or clear existing ignore marks in one transaction. Missing items fail atomically with 404; non-ignorable items in ignore fail atomically with 409 before any write. Matcher queues update only for items whose state changed.")
+	batchIgnore.Errors = []int{http.StatusNotFound, http.StatusConflict}
+	Register(reg, admin(batchIgnore), reg.patchUnmatchedItemsIgnore)
 
 	Register(reg, admin(humaOp(http.MethodPost, Prefix+"/libraries/{id}/confirm-empty-root-cleanup", opConfirmEmptyRootCleanup, "libraries",
 		"Arm the library's next scan to clean up an empty root once instead of treating it as a lost mount.")), reg.confirmEmptyRootCleanup)
@@ -930,22 +964,9 @@ func (reg *Registry) setLibraryProviders(ctx context.Context, in *LibraryProvide
 	if p != nil {
 		return nil, p
 	}
-	levels := make(map[string][]handlers.ProviderChainEntryInput, len(in.Body.Levels))
-	for i, level := range in.Body.Levels {
-		if _, dup := levels[level.ContentLevel]; dup {
-			return nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
-				WithErrors(ProblemError{Location: "body.levels[" + strconv.Itoa(i) + "].content_level", Code: codeInvalid, Detail: "content level listed more than once"})
-		}
-		entries := make([]handlers.ProviderChainEntryInput, 0, len(level.Entries))
-		for j, e := range level.Entries {
-			installation, err := intOfID(e.PluginInstallationID)
-			if err != nil || installation <= 0 {
-				return nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
-					WithErrors(ProblemError{Location: "body.levels[" + strconv.Itoa(i) + "].entries[" + strconv.Itoa(j) + "].plugin_installation_id", Code: codeInvalid, Detail: "expected a plugin installation identifier"})
-			}
-			entries = append(entries, handlers.ProviderChainEntryInput{PluginInstallationID: installation, CapabilityID: e.CapabilityID, Priority: e.Priority, Enabled: e.Enabled})
-		}
-		levels[level.ContentLevel] = entries
+	levels, p := in.Body.inputs("body.levels")
+	if p != nil {
+		return nil, p
 	}
 	// The seam replaces every row of the library, and getLibraryProviders
 	// hides the legacy level, so carry the legacy rows across unchanged:
@@ -1087,7 +1108,15 @@ func (reg *Registry) createLibrary(ctx context.Context, in *LibraryCreateInput) 
 	if p != nil {
 		return nil, p
 	}
+	var providers map[string][]handlers.ProviderChainEntryInput
+	if in.Body.Providers != nil {
+		providers, p = in.Body.Providers.inputs("body.providers.levels")
+		if p != nil {
+			return nil, p
+		}
+	}
 	view, err := svc.CreateLibrary(ctx, handlers.LibraryCreateRequest{
+		Providers:                providers,
 		Paths:                    in.Body.Paths,
 		Type:                     in.Body.Type,
 		Name:                     in.Body.Name,
@@ -1097,6 +1126,7 @@ func (reg *Registry) createLibrary(ctx context.Context, in *LibraryCreateInput) 
 		TrailerKinds:             in.Body.TrailerKinds,
 		RealtimeMonitoring:       in.Body.RealtimeMonitoring,
 		TrickplayEnabled:         in.Body.TrickplayEnabled,
+		TrickplayGenerate:        in.Body.TrickplayGenerate,
 		BoxSetsEnabled:           in.Body.BoxSetsEnabled,
 		BoxSetMinMovies:          in.Body.BoxSetMinMovies,
 		BoxSetsInSearch:          in.Body.BoxSetsInSearch,
@@ -1136,9 +1166,11 @@ func (reg *Registry) updateLibrary(ctx context.Context, in *LibraryUpdateInput) 
 		TrailerKinds:             in.Body.TrailerKinds,
 		RealtimeMonitoring:       in.Body.RealtimeMonitoring,
 		TrickplayEnabled:         in.Body.TrickplayEnabled,
+		TrickplayGenerate:        in.Body.TrickplayGenerate,
 		BoxSetsEnabled:           in.Body.BoxSetsEnabled,
 		BoxSetMinMovies:          in.Body.BoxSetMinMovies,
 		BoxSetsInSearch:          in.Body.BoxSetsInSearch,
+		EpisodeOrderProvider:     in.Body.EpisodeOrderProvider,
 	})
 	if err != nil {
 		return nil, libraryProblem(err)
@@ -1474,6 +1506,79 @@ func (reg *Registry) setUnmatchedItemIgnored(ctx context.Context, contentID stri
 	return nil, nil
 }
 
+func (reg *Registry) patchUnmatchedItemsIgnore(ctx context.Context, in *PatchUnmatchedItemsIgnoreInput) (*PatchUnmatchedItemsIgnoreOutput, error) {
+	svc, p := reg.libraryAdmin()
+	if p != nil {
+		return nil, p
+	}
+	ignoreIDs, unignoreIDs, valErr := validateUnmatchedIgnoreDelta(in.Body.Ignore, in.Body.Unignore)
+	if valErr != nil {
+		return nil, valErr
+	}
+	res, err := svc.PatchUnmatchedItemsIgnored(ctx, ignoreIDs, unignoreIDs)
+	if err != nil {
+		return nil, libraryProblem(err)
+	}
+	return &PatchUnmatchedItemsIgnoreOutput{Body: PatchUnmatchedItemsIgnoreResult{
+		Ignored:   res.Ignored,
+		Unignored: res.Unignored,
+		Unchanged: res.Unchanged,
+	}}, nil
+}
+
+func validateUnmatchedIgnoreDelta(ignore, unignore []ID) ([]string, []string, *Problem) {
+	total := len(ignore) + len(unignore)
+	if total == 0 {
+		return nil, nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
+			WithErrors(ProblemError{Location: locationBody, Code: codeInvalid, Detail: "Provide at least one item in ignore or unignore."})
+	}
+	if total > handlers.MaxUnmatchedIgnoreBatchItems {
+		return nil, nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
+			WithErrors(ProblemError{Location: locationBody, Code: codeInvalid, Detail: "Combined ignore and unignore items must not exceed 100."})
+	}
+	var errs []ProblemError
+	ignoreSet := make(map[string]struct{}, len(ignore))
+	ignoreOut := make([]string, 0, len(ignore))
+	for i, raw := range ignore {
+		id := strings.TrimSpace(string(raw))
+		loc := "body.ignore[" + strconv.Itoa(i) + "]"
+		if id == "" {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: "Content ID must not be empty."})
+			continue
+		}
+		if _, dup := ignoreSet[id]; dup {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: "Duplicate content ID in ignore."})
+			continue
+		}
+		ignoreSet[id] = struct{}{}
+		ignoreOut = append(ignoreOut, id)
+	}
+	unignoreSet := make(map[string]struct{}, len(unignore))
+	unignoreOut := make([]string, 0, len(unignore))
+	for i, raw := range unignore {
+		id := strings.TrimSpace(string(raw))
+		loc := "body.unignore[" + strconv.Itoa(i) + "]"
+		if id == "" {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: "Content ID must not be empty."})
+			continue
+		}
+		if _, dup := unignoreSet[id]; dup {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: "Duplicate content ID in unignore."})
+			continue
+		}
+		if _, overlap := ignoreSet[id]; overlap {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: "Content ID cannot appear in both ignore and unignore."})
+			continue
+		}
+		unignoreSet[id] = struct{}{}
+		unignoreOut = append(unignoreOut, id)
+	}
+	if len(errs) > 0 {
+		return nil, nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").WithErrors(errs...)
+	}
+	return ignoreOut, unignoreOut, nil
+}
+
 func (reg *Registry) listUnmatchedItems(ctx context.Context, cursors *Cursors, in *UnmatchedItemListInput) (*UnmatchedItemCollectionOutput, error) {
 	svc, p := reg.libraryAdmin()
 	if p != nil {
@@ -1564,12 +1669,14 @@ func libraryOf(v handlers.LibraryView) Library {
 		ChapterThumbnailsSupported: v.ChapterThumbnailsSupported,
 		IntroDetectionEnabled:      v.IntroDetectionEnabled,
 		TrickplayEnabled:           v.TrickplayEnabled,
+		TrickplayGenerate:          v.TrickplayGenerate,
 		TrickplaySupported:         v.TrickplaySupported,
 		BoxSetsEnabled:             v.BoxSetsEnabled,
 		BoxSetMinMovies:            v.BoxSetMinMovies,
 		BoxSetsInSearch:            v.BoxSetsInSearch,
 		TrailerKinds:               NonNil(v.TrailerKinds),
 		RealtimeMonitoring:         v.RealtimeMonitoring,
+		EpisodeOrderProvider:       v.EpisodeOrderProvider,
 		SortOrder:                  v.SortOrder,
 		PosterURL:                  v.PosterURL,
 		LastScannedAt:              instantPtr(v.LastScannedAt),

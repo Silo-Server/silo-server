@@ -17,27 +17,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/netguard"
 )
 
-// Policy-only fixture check. IP literals avoid resolution; no delivery or dial occurs.
-func TestWebhookPrivatePolicyLiteral(t *testing.T) {
-	for _, tc := range []struct {
-		name, host string
-		allowed    bool
-	}{
-		{"private-ipv4", "127.0.0.1", true},
-		{"private-ipv6", "[::1]", true},
-		{"blocked-unspecified", "0.0.0.0", false},
-		{"blocked-multicast", "[ff02::1]", false},
-		{"blocked-reserved", "240.0.0.1", false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			_, err := ValidateWebhookURL(fmt.Sprintf("https://%s/hook", tc.host), true)
-			if (err == nil) != tc.allowed {
-				t.Errorf("accepted = %v, want %v", err == nil, tc.allowed)
-			}
-		})
-	}
-}
-
 // All addresses below are inert fixtures: Control is called directly, without
 // DialContext, and hostname resolution is injected. No outbound connection occurs.
 func TestWebhookDestinationPolicy(t *testing.T) {

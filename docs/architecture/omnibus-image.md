@@ -7,10 +7,9 @@ optional Redis and Meilisearch, in one container supervised by
 installs that want one container instead of the Compose stack: a main server
 with its own PostgreSQL, and proxy and transcode nodes that use it (see
 [Nodes](#nodes)). Its source is `omnibus/`; `docker-compose.yml` runs a
-main server, a transcode node when `.env` sets `MODE`, `SILO_CORE_URL` and
-`SILO_NODE_KEY`, or a proxy node when it sets `MODE`, `DATABASE_URL`,
-`REDIS_URL`, and `SILO_NODE_URL` (or `NODE_URL`). Hardware transcoding and node access are commented
-out in it.
+main server, or a proxy or transcode node when `.env` sets `MODE`,
+`SILO_CORE_URL` and `SILO_NODE_KEY`. Hardware transcoding and node access are
+commented out in it.
 `docker-compose.advanced.yml` is the earlier multi-container file, kept for
 installs that stay on that layout; it runs the same image, whose bundled
 services stay off because `DATABASE_URL` and `REDIS_URL` name its own.
@@ -87,10 +86,9 @@ order:
    ending, where `FILE__` removes every trailing newline. Only the container's
    environment counts here: the `.env` in `/config/silo` is read by Silo after
    the init has chosen its services. With the bundled
-   PostgreSQL it defaults `POSTGRES_TUNE` to `auto` with a 50% memory budget;
+   PostgreSQL it defaults `POSTGRES_TUNE` to `auto` with a 25% memory budget;
    a deployment's own database keeps Silo's default, tuning off. A proxy or
-   transcode `MODE` turns them all off; a proxy `MODE` also requires both
-   URLs, directly or as `_FILE` variants.
+   transcode `MODE` turns them all off and requires neither URL.
 4. `init-postgres` creates the cluster on first start and writes the image's
    settings and `pg_hba.conf` on every start; `svc-postgres` runs it;
    `init-postgres-db` creates the `silo` database and rebuilds
@@ -217,9 +215,12 @@ Silo's later `ALTER SYSTEM` writes the same values, so no restart is pending.
 An existing cluster whose `postgresql.auto.conf` holds an older value runs
 with that value until the restart after Silo rewrites it. Of the settings in
 this file, `shared_buffers` is a quarter of the memory budget, up to a fixed
-2GB when the budget is detected, and `max_worker_processes` follows a
-detected CPU count of at most 16. `POSTGRES_TUNE_MEMORY` and
-`POSTGRES_TUNE_CPUS` are used as given, so an explicit
+512MB when the budget is detected, and `max_worker_processes` follows a
+detected CPU count of at most 8. The tuner caps `autovacuum_work_mem` at 64MB,
+and under a detected budget also caps `work_mem` at 16MB,
+`maintenance_work_mem` at 256MB, and WAL size at 256MB–2GB.
+`POSTGRES_TUNE_MEMORY` and `POSTGRES_TUNE_CPUS` are used as given (explicit
+budgets above 2GB also use the 2GB–8GB WAL tier), so an explicit
 `POSTGRES_TUNE_MEMORY` is the way to a larger `shared_buffers`: the tuner's
 `postgresql.auto.conf` loads after `conf.d`, so a local file cannot raise it.
 The ceiling is fixed, not sized from the database, because this file is
@@ -270,14 +271,20 @@ working.
 Meilisearch's own default lets indexing take two thirds of the memory it
 sees, which in this image it shares with PostgreSQL, Redis, Silo, and ffmpeg;
 a full rebuild of a large catalog holds that much for hours. So
-`svc-meilisearch` sets `MEILI_MAX_INDEXING_MEMORY` to a quarter of the
-container's memory, at least 512 MiB, in bytes. It reads the memory from
-`silo memory-limit`, which detects it as `POSTGRES_TUNE_MEMORY=auto` does: a
-finite cgroup limit, else `/host/proc/meminfo`, else `/proc/meminfo`. When
-that fails, Meilisearch keeps its default and the script logs a warning.
-Indexing threads stay at Meilisearch's default of half the CPUs it sees. A
-`MEILI_MAX_INDEXING_MEMORY` or `MEILI_MAX_INDEXING_THREADS` set on the
-container overrides either.
+`svc-meilisearch` sets `MEILI_MAX_INDEXING_MEMORY` to an eighth of the
+container's memory, clamped between 256 MiB and 512 MiB, in bytes. It reads
+the memory from `silo memory-limit`, which detects it as
+`POSTGRES_TUNE_MEMORY=auto` does: a finite cgroup limit, else
+`/host/proc/meminfo`, else `/proc/meminfo`. When that fails, the script logs a
+warning and falls back to 512 MiB. `MEILI_MAX_INDEXING_THREADS`
+defaults to 2 (1 on a single-CPU host), and `MIMALLOC_ARENA_EAGER_COMMIT=0`
+with `MIMALLOC_PURGE_DELAY=10` returns freed indexing memory promptly. When
+the container sees more than 4 CPUs and `MEILI_MAX_INDEXING_THREADS` is at most
+4 (including the default), the script also caps Meilisearch's affinity to 4 of
+the container's online allowed CPUs so its HTTP and scheduler pools do not spawn
+dozens of idle threads on many-core hosts. Setting `MEILI_MAX_INDEXING_MEMORY`,
+`MEILI_MAX_INDEXING_THREADS`, or `MIMALLOC_*` on the container overrides these
+defaults.
 
 ## Nodes
 
@@ -286,52 +293,40 @@ The same image runs a proxy or transcode node. With either `MODE`,
 `ENABLE_MEILISEARCH`, and `ENABLE_NODE_ACCESS` with a warning. `/config` holds
 the node's own state.
 
-With `MODE=transcode`, Silo branches before it loads the bootstrap: the node
-needs only `SILO_CORE_URL`, the main server's URL, and `SILO_NODE_KEY`, the key
-an administrator issued it or the main server's `SILO_TRANSCODE_NODES` declares
-for it ([declared nodes](transcode-nodes.md#declared-nodes)), and Silo refuses
-to start without a well-formed
-key. It opens no database or Redis and holds no `SECRET_KEY`: it reads its
-configuration from the main server and ignores `DATABASE_URL`, `REDIS_URL`,
-`SECRET_KEY`, `NODE_URL` and `NODE_NAME` with one warning, so a `.env` copied
-from the main server keeps working. `init-config` requires nothing of it.
-[Transcode nodes](transcode-nodes.md) describes what the node takes from the
-main server and what it needs from the network.
+With `MODE=transcode` or `MODE=proxy`, Silo branches before it loads the
+bootstrap: the node needs only `SILO_CORE_URL`, the main server's URL, and
+`SILO_NODE_KEY`, the key an administrator issued it (or, for a transcode
+node, the one the main server's `SILO_TRANSCODE_NODES` declares for it;
+[declared nodes](transcode-nodes.md#declared-nodes)), and Silo refuses to
+start without a well-formed key. It opens no database or Redis and holds no
+`SECRET_KEY`: it reads its configuration from the main server and ignores
+`DATABASE_URL`, `REDIS_URL`, `SECRET_KEY`, `NODE_URL` and `NODE_NAME` with one
+warning, so a `.env` copied from the main server keeps working. `init-config`
+requires nothing of it. [Transcode nodes](transcode-nodes.md) and
+[proxy nodes](proxy-nodes.md#running-a-proxy) describe what each takes from
+the main server and what it needs from the network.
 
-With `MODE=proxy`, `init-config` requires `DATABASE_URL` and `REDIS_URL`. Silo
-already keeps migrations and `POSTGRES_TUNE` to the primary modes
-(`integrated`, `api`), so a proxy never changes the shared database's schema or
-settings. Silo itself refuses to start a proxy without `SILO_NODE_URL` (or
-`NODE_URL`), its identity. With `SILO_NODE_REGISTER=true`, a proxy that
-matches no row on the main server registers itself at that URL; an
-administrator can instead register it at another URL, which the main server checks its health at and which can differ
-from `SILO_NODE_URL` (see
-[Proxy origins by access path](../admin-api.md#proxy-origins-by-access-path)).
-
-A main server shares its bundled services with proxies when `.env` sets
-`ENABLE_NODE_ACCESS=true` and the two commented port lines in
-`docker-compose.yml` are uncommented to publish 5432 and 6379 on
-`NODE_ACCESS_HOST`:
+A main server can share its bundled PostgreSQL and Redis with a Silo server
+on another host that reads them when `.env` sets `ENABLE_NODE_ACCESS=true`
+and the two commented port lines in `docker-compose.yml` are uncommented to
+publish 5432 and 6379 on `NODE_ACCESS_HOST`. Proxy and transcode nodes need
+neither port:
 
 - PostgreSQL also listens on every interface (`conf.d/01-node-access.conf`),
   and `pg_hba.conf` gains `host silo silo all scram-sha-256`.
   `init-postgres-db` sets the `silo` role's password to `POSTGRES_PASSWORD` on
   every start, passing it to `psql` through the environment.
-- Redis starts even without `ENABLE_REDIS`, since proxies need the Redis the
-  main server uses. It binds every interface and requires `REDIS_PASSWORD`, which
-  `init-config` writes to a file only the `redis` account and root read; the
-  readiness check signs in from it. The password is limited to characters that
-  need no escaping in a URL, because Silo's own `REDIS_URL` carries it.
+- Redis starts even without `ENABLE_REDIS`. It binds every interface and
+  requires `REDIS_PASSWORD`, which `init-config` writes to a file only the
+  `redis` account and root read; the readiness check signs in from it. The
+  password is limited to characters that need no escaping in a URL, because
+  Silo's own `REDIS_URL` carries it.
 - Silo on the main server still uses the socket and loopback.
 
 Turning node access off removes the listener and the network rule, clears the
-role's password, and puts Redis back on loopback. Proxies sign in as `silo`,
-the cluster's superuser, as they did with the multi-container stack, and
-neither connection is encrypted, so the ports belong on a trusted network only.
-Reusing `POSTGRES_PASSWORD` means a main server moved from that stack keeps the
-`DATABASE_URL` its proxies already have, as long as that stack ran with the
-default `POSTGRES_USER=silo`; proxies that sign in as another user are refused
-until their `DATABASE_URL` names `silo`. Their `REDIS_URL` gains the password.
+role's password, and puts Redis back on loopback. A remote server signs in as
+`silo`, the cluster's superuser, and neither connection is encrypted, so the
+ports belong on a trusted network only.
 
 ## Moving from the multi-container stack
 
@@ -437,8 +432,6 @@ here. It refuses, before anything is moved into place, when:
   its largest collation-dependent index twice over (the index and its WAL) plus
   1 GiB, or for copying a Silo directory that cannot be hard-linked while
   keeping that room for the database's first start.
-- The copy has enabled proxy nodes and node access is off: they reached the
-  old services on published ports.
 
 How it stays safe to repeat and to roll back:
 

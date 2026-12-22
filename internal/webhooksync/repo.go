@@ -269,7 +269,7 @@ func (r *Repository) UpsertSeenUser(ctx context.Context, connectionID, externalU
 			external_user_name = EXCLUDED.external_user_name,
 			last_seen_at = NOW(),
 			updated_at = NOW()`,
-		connectionID, externalUserID, externalUserName,
+		connectionID, externalUserID, storableText(externalUserName),
 	)
 	if err != nil {
 		return fmt.Errorf("upserting seen external user: %w", err)
@@ -337,7 +337,7 @@ func (r *Repository) MarkWebhookError(ctx context.Context, connectionID, message
 	_, err := r.pool.Exec(ctx, `
 		UPDATE webhook_sync_connections
 		SET last_webhook_error_at = NOW(), last_webhook_error_message = $2, updated_at = NOW()
-		WHERE id = $1`, connectionID, message)
+		WHERE id = $1`, connectionID, storableText(message))
 	if err != nil {
 		return fmt.Errorf("marking webhook error: %w", err)
 	}

@@ -17,43 +17,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
-type countingCompatImageResolver struct {
-	singleCalls int
-	batchCalls  int
-	variants    []string
-	paths       []string
-}
-
-func (r *countingCompatImageResolver) ResolveImageURL(_ context.Context, path string, variant string) string {
-	r.singleCalls++
-	return "single:" + variant + ":" + path
-}
-
-func (r *countingCompatImageResolver) ResolveImageURLs(_ context.Context, paths []string, variant string) map[string]string {
-	resolved := r.ResolveImageURLsWithExpiry(context.Background(), paths, variant)
-	urls := make(map[string]string, len(resolved))
-	for path, value := range resolved {
-		urls[path] = value.URL
-	}
-	return urls
-}
-
-func (r *countingCompatImageResolver) ResolveImageURLWithExpiry(_ context.Context, path string, variant string) catalog.ResolvedImageURL {
-	r.singleCalls++
-	return catalog.ResolvedImageURL{URL: "single:" + variant + ":" + path}
-}
-
-func (r *countingCompatImageResolver) ResolveImageURLsWithExpiry(_ context.Context, paths []string, variant string) map[string]catalog.ResolvedImageURL {
-	r.batchCalls++
-	r.variants = append(r.variants, variant)
-	r.paths = append(r.paths, paths...)
-	resolved := make(map[string]catalog.ResolvedImageURL, len(paths))
-	for _, path := range paths {
-		resolved[path] = catalog.ResolvedImageURL{URL: "batch:" + variant + ":" + path}
-	}
-	return resolved
-}
-
 // progressCountingStoreProvider is a test double that records calls to
 // ForUser and ListProgressByMediaItems. Used to assert that BrowseItems
 // does not duplicate the handler-level user-data fetch.
@@ -378,4 +341,38 @@ func (s *progressCountingStore) LatestHistoryIDs(context.Context, string, map[st
 
 func (s *seriesRollupCountingStore) SeriesLatestViewedAt(context.Context, string, []string) (map[string]string, error) {
 	return map[string]string{}, nil
+}
+
+// TestCompatDetailBatchOptionsKeepRequestedFields pins which detail parts a
+// Jellyfin Fields list keeps: a part the client asked for must not be skipped.
+func TestCompatDetailBatchOptionsKeepRequestedFields(t *testing.T) {
+	always := catalog.ItemDetailBatchOptions{SkipFolderPaths: true, SkipMarkers: true, SkipRatingSources: true}
+	with := func(edit func(*catalog.ItemDetailBatchOptions)) catalog.ItemDetailBatchOptions {
+		o := always
+		edit(&o)
+		return o
+	}
+	for _, tc := range []struct {
+		name string
+		opts detailBatchOptions
+		want catalog.ItemDetailBatchOptions
+	}{
+		{"all fields", detailBatchOptions{}, with(func(o *catalog.ItemDetailBatchOptions) { o.SkipSubtitleDefaults = true })},
+		{"media sources and people", detailBatchOptions{Fields: parseRequestedFields("MediaSources,People")}, with(func(o *catalog.ItemDetailBatchOptions) {
+			o.SkipSubtitleDefaults, o.SkipPlaybackPreviews, o.SkipChapters = true, true, true
+		})},
+		{"media streams, chapters and trickplay with subtitle defaults", detailBatchOptions{Fields: parseRequestedFields("MediaStreams,Chapters,Trickplay"), SubtitleDefaults: true}, with(func(o *catalog.ItemDetailBatchOptions) {
+			o.SkipCredits = true
+		})},
+		{"overview only", detailBatchOptions{Fields: parseRequestedFields("Overview")}, with(func(o *catalog.ItemDetailBatchOptions) {
+			o.SkipCredits, o.SkipSubtitleDefaults, o.SkipPlaybackPreviews, o.SkipChapters, o.SkipAudioPreferences = true, true, true, true, true
+		})},
+		{"overview with subtitle defaults", detailBatchOptions{Fields: parseRequestedFields("Overview"), SubtitleDefaults: true}, with(func(o *catalog.ItemDetailBatchOptions) {
+			o.SkipCredits, o.SkipPlaybackPreviews, o.SkipChapters = true, true, true
+		})},
+	} {
+		if got := compatDetailBatchOptions(tc.opts); got != tc.want {
+			t.Errorf("%s: options = %+v, want %+v", tc.name, got, tc.want)
+		}
+	}
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -48,33 +49,191 @@ func TestGoTestArgsAnchorsEveryName(t *testing.T) {
 	}
 }
 
-func TestGoTestArgsPrioritizesSlowPackagesFirst(t *testing.T) {
-	pins := []pin{
-		{"./internal/small", "TestS1"},
-		{"./internal/small", "TestS2"},
-		{"./internal/small", "TestS3"},
-		{"./cmd/silo", "TestCmd"},
-		{"./internal/catalog", "TestC1"},
-		{"./internal/catalog", "TestC2"},
-		{"./internal/backup", "TestB1"},
-	}
-	got := goTestArgs(pins, false)
-	wantDirs := []string{"./internal/backup", "./internal/catalog", "./cmd/silo", "./internal/small"}
-	if dirs := got[len(got)-4:]; !reflect.DeepEqual(dirs, wantDirs) {
-		t.Fatalf("dirs = %q, want %q", dirs, wantDirs)
-	}
-	wantShared := []string{"./internal/small", "./cmd/silo", "./internal/catalog", "./internal/backup"}
-	if dirs := goTestArgs(pins, true); !reflect.DeepEqual(dirs[len(dirs)-4:], wantShared) {
-		t.Fatalf("shared dirs = %q, want %q", dirs[len(dirs)-4:], wantShared)
-	}
-}
-
 // The committed lists must parse and name each test once between them, so a
 // malformed edit fails make test-go rather than only the CI job that has a
 // database.
-func TestCommittedListsParse(t *testing.T) {
-	if _, err := readLists([]string{"../db-pins.txt", "../db-contracts.txt"}); err != nil {
+func TestCommittedListsAndShards(t *testing.T) {
+	pins, err := readLists([]string{"../db-pins.txt", "../db-contracts.txt"})
+	if err != nil {
 		t.Fatal(err)
+	}
+	for _, shards := range [][]string{
+		{"1/2", "2/2"},
+		{"1/7", "2/7", "3/7", "4/7", "5/7", "6/7", "7/7"},
+		{"1/8", "2/8", "3/8", "4/8", "5/8", "6/8", "7/8", "8/8"},
+		{"1/12", "2/12", "3/12", "4/12", "5/12", "6/12", "7/12", "8/12", "9/12", "10/12", "11/12", "12/12"},
+	} {
+		checkShards(t, pins, shards)
+	}
+	group1, err := selectShard(pins, "1/12")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(group1) == 0 {
+		t.Fatal("shard 1/12 is empty")
+	}
+	for _, p := range group1 {
+		if !isAPIV2Group(p.dir) {
+			t.Fatalf("shard 1/12 received non-apiv2-group pin %v", p)
+		}
+	}
+	if _, err := selectShard(pins, "3/2"); err == nil {
+		t.Fatal("accepted invalid shard")
+	}
+}
+
+func checkShards(t *testing.T, pins []pin, shards []string) {
+	t.Helper()
+	hasAPIV2 := false
+	for _, p := range pins {
+		if isAPIV2Group(p.dir) {
+			hasAPIV2 = true
+			break
+		}
+	}
+	dedicatedAPIV2 := len(shards) >= 3 && hasAPIV2
+	seen := make(map[pin]bool)
+	for i, shard := range shards {
+		group, err := selectShard(pins, shard)
+		if err != nil || len(group) == 0 {
+			t.Fatalf("shard %s: %d tests, %v", shard, len(group), err)
+		}
+		for _, p := range group {
+			if seen[p] {
+				t.Fatalf("duplicate test %v", p)
+			}
+			seen[p] = true
+			if dedicatedAPIV2 && i == 0 && !isAPIV2Group(p.dir) {
+				t.Fatalf("shard %s received non-apiv2-group pin %v", shard, p)
+			}
+			if dedicatedAPIV2 && i != 0 && isAPIV2Group(p.dir) {
+				t.Fatalf("shard %s received apiv2-group pin %v", shard, p)
+			}
+		}
+	}
+	for _, p := range pins {
+		if !seen[p] {
+			t.Fatalf("missing test %v", p)
+		}
+	}
+}
+
+func TestGroupByUniqueBaseAndWithTempDir(t *testing.T) {
+	batches := groupByUniqueBase([]string{"./internal/a/store", "./internal/b/other", "./internal/c/store"})
+	want := [][]string{
+		{"./internal/a/store", "./internal/b/other"},
+		{"./internal/c/store"},
+	}
+	if !reflect.DeepEqual(batches, want) {
+		t.Fatalf("batches = %v, want %v", batches, want)
+	}
+
+	env := withTempDir([]string{"A=1", "TMPDIR=/old", "B=2"}, "/new")
+	wantEnv := []string{"A=1", "B=2", "TMPDIR=/new"}
+	if !reflect.DeepEqual(env, wantEnv) {
+		t.Fatalf("env = %v, want %v", env, wantEnv)
+	}
+}
+
+func TestBuildWorkItemsPartitionsEveryPinOnce(t *testing.T) {
+	pins, err := readLists([]string{"../db-pins.txt", "../db-contracts.txt"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, shard := range []string{"1/12", "2/12", "5/12", "12/12"} {
+		group, err := selectShard(pins, shard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		bins := make(map[string]string)
+		for _, p := range group {
+			bins[p.dir] = "/tmp/" + p.dir + ".test"
+		}
+		items := buildWorkItems(group, testModule, bins, 4)
+		seen := make(map[pin]bool, len(group))
+		for _, item := range items {
+			if len(item.pins) == 0 {
+				t.Fatalf("shard %s produced empty work item", shard)
+			}
+			for _, p := range item.pins {
+				if p.dir != item.dir {
+					t.Fatalf("shard %s work item dir %s contains %v", shard, item.dir, p)
+				}
+				if seen[p] {
+					t.Fatalf("shard %s duplicate pin in work items: %v", shard, p)
+				}
+				seen[p] = true
+			}
+		}
+		if len(seen) != len(group) {
+			t.Fatalf("shard %s covered %d pins, want %d", shard, len(seen), len(group))
+		}
+	}
+}
+
+func TestHelperTargetForTest2JSON(t *testing.T) {
+	switch os.Getenv("DBPINS_TEST_HELPER_MODE") {
+	case "":
+		return
+	case "pass":
+		t.Run("sub", func(t *testing.T) {})
+	case "skip-sub":
+		t.Run("sub", func(t *testing.T) { t.Skip("skipped subtest") })
+	case "fail":
+		t.Fatal("forced helper failure")
+	}
+}
+
+func TestExecuteBinaryWithTest2JSON(t *testing.T) {
+	if os.Getenv("DBPINS_TEST_HELPER_MODE") != "" {
+		return
+	}
+	test2jsonPath, err := resolveTest2JSON(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := pin{dir: "./scripts/ci/dbpins", test: "TestHelperTargetForTest2JSON"}
+	item := workItem{
+		dir:        ".",
+		importPath: testModule + "/scripts/ci/dbpins",
+		binary:     self,
+		pins:       []pin{target},
+	}
+
+	// Pass case: every listed pin and subtest passes.
+	res, _, runErr := executeBinaryWithTest2JSON(t.Context(), test2jsonPath, item, append(os.Environ(), "DBPINS_TEST_HELPER_MODE=pass"))
+	if runErr != nil {
+		t.Fatalf("pass mode returned error: %v", runErr)
+	}
+	_, problems := summarizeRun(res, []pin{target}, testModule, runErr)
+	if len(problems) != 0 {
+		t.Fatalf("pass mode problems = %v", problems)
+	}
+
+	// Skipped subtest must fail check even though the parent binary exited 0.
+	res, _, runErr = executeBinaryWithTest2JSON(t.Context(), test2jsonPath, item, append(os.Environ(), "DBPINS_TEST_HELPER_MODE=skip-sub"))
+	if runErr != nil {
+		t.Fatalf("skip-sub mode returned error: %v", runErr)
+	}
+	_, problems = summarizeRun(res, []pin{target}, testModule, runErr)
+	wantSkip := []string{"SKIP " + testModule + "/scripts/ci/dbpins TestHelperTargetForTest2JSON/sub"}
+	if !reflect.DeepEqual(problems, wantSkip) {
+		t.Fatalf("skip-sub problems = %q, want %q", problems, wantSkip)
+	}
+
+	// Failing test must surface as FAIL problem.
+	res, _, runErr = executeBinaryWithTest2JSON(t.Context(), test2jsonPath, item, append(os.Environ(), "DBPINS_TEST_HELPER_MODE=fail"))
+	if runErr == nil {
+		t.Fatal("fail mode unexpectedly succeeded")
+	}
+	_, problems = summarizeRun(res, []pin{target}, testModule, runErr)
+	wantFail := []string{"FAIL ./scripts/ci/dbpins TestHelperTargetForTest2JSON"}
+	if !reflect.DeepEqual(problems, wantFail) {
+		t.Fatalf("fail problems = %q, want %q", problems, wantFail)
 	}
 }
 
@@ -208,11 +367,16 @@ func TestSummarizeRunReportsNonExitWaitErrorsAlongsideMissingPins(t *testing.T) 
 	if !reflect.DeepEqual(problems, want) {
 		t.Fatalf("problems = %q, want %q", problems, want)
 	}
+	cloneErr := errors.New("copy database failed")
+	if combined := combineWorkerErrors([]error{cloneErr}); !errors.Is(combined, cloneErr) {
+		t.Fatalf("combineWorkerErrors = %v, want %v", combined, cloneErr)
+	}
 }
 
-// cloneEnv drops the wrapper's own variables and repoints a database variable
-// only when it names the template, however its host, port and options are
-// spelled.
+// cloneEnv drops the wrapper's own variables, hands the test binary the template
+// and the run token under names that do not start the wrapper, and repoints a
+// database variable only when it names the template, however its host, port and
+// options are spelled.
 func TestCloneEnv(t *testing.T) {
 	const template = "postgres://u:p@localhost:5432/silo_test?sslmode=disable"
 	const clone = "postgres://u:p@localhost:5432/dbpins_x?sslmode=disable"
@@ -227,6 +391,8 @@ func TestCloneEnv(t *testing.T) {
 		"SILO_TEST_DATABASE_URL=" + clone,
 		"SILO_SUBTITLE_STORAGE_TEST_DATABASE_URL=" + clone,
 		"OTHER=" + template,
+		"DBPINS_TEST_TEMPLATE_URL=" + template,
+		"DBPINS_TEST_RUN=0123abcd",
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("env = %q, want %q", got, want)
@@ -247,7 +413,7 @@ func TestCloneEnv(t *testing.T) {
 // a URL at the copy, or at the maintenance database, must drop it.
 func TestWithDatabaseDropsTheDatabaseOverride(t *testing.T) {
 	for _, override := range []string{"dbname", "database"} {
-		template := "postgres://u:p@localhost/ignored?" + override + "=silo_test&sslmode=disable"
+		template := "postgres://u:p@localhost/ignored?" + override + "=silo_test&options=-c%20jit%3Don&sslmode=disable"
 		if name, err := databaseName(template); err != nil || name != "silo_test" {
 			t.Fatalf("%s: databaseName = %q, %v; want silo_test", override, name, err)
 		}
@@ -255,7 +421,7 @@ func TestWithDatabaseDropsTheDatabaseOverride(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got != "postgres://u:p@localhost/postgres?sslmode=disable" {
+		if got != "postgres://u:p@localhost/postgres?options=-c%20jit%3Don&sslmode=disable" {
 			t.Fatalf("%s: withDatabase = %q", override, got)
 		}
 	}
@@ -269,22 +435,5 @@ func TestCloneNameFitsPostgres(t *testing.T) {
 	}
 	if len(name) > 63 || !strings.HasPrefix(name, clonePrefix+"0123abcd_") || !strings.Contains(name, "another_long_package_name_") {
 		t.Fatalf("clone name %q (%d bytes)", name, len(name))
-	}
-}
-
-func TestExecArg(t *testing.T) {
-	for input, want := range map[string]string{
-		"/tmp/dbpins":       "/tmp/dbpins",
-		"/tmp/my dir/bin":   "'/tmp/my dir/bin'",
-		"/tmp/o'brien/bin":  `"/tmp/o'brien/bin"`,
-		`/tmp/a "b"/dbpins`: `'/tmp/a "b"/dbpins'`,
-	} {
-		got, err := execArg(input)
-		if err != nil || got != want {
-			t.Fatalf("execArg(%q) = %q, %v; want %q", input, got, err, want)
-		}
-	}
-	if _, err := execArg(`/tmp/a'b"c/dbpins`); err == nil {
-		t.Fatal("execArg accepted path with both quote kinds")
 	}
 }

@@ -93,8 +93,7 @@ func (m *mapper) viewFromLibrary(library upstreamUserLibrary) baseItemDTO {
 	routeID := m.codec.EncodeIntID(EncodedIDLibrary, int64(library.ID))
 	if library.PosterPath != "" {
 		imgTags["Primary"] = m.imageTagSigner.Tag(
-			imageTagSeed(routeID, "Primary", compatCardImageSize, library.PosterPath, "", time.Time{}),
-			library.PosterURL,
+			imageTagSeed(routeID, "Primary", library.PosterPath),
 		)
 	}
 
@@ -183,27 +182,26 @@ func (m *mapper) itemFromList(item upstreamListItem, isFavorite bool, progress *
 		}
 		dto.SeasonCount = seasonCount
 	}
-	primaryPath, primaryThumbhash := listItemPrimaryImageSeedParts(item)
-	if tags := imageTagsWithSeed(m.imageTagSigner,
-		imageTagSeed(item.ContentID, "Primary", compatCardImageSize, primaryPath, primaryThumbhash, item.UpdatedAt),
-		item.PosterURL,
-	); tags != nil {
-		dto.ImageTags = tags
+	// Each tag names the stored path of the image it offers (itemImageTag), so
+	// it is the same in every response that offers that image. An image with a
+	// URL but no stored path (a provider URL) gets no tag.
+	if item.PosterURL != "" {
+		if tag := itemImageTag(m.imageTagSigner, item.ContentID, "Primary", listItemPrimaryImagePath(item)); tag != "" {
+			dto.ImageTags["Primary"] = tag
+		}
 	}
-	if tags := backdropTagsWithSeed(m.imageTagSigner,
-		imageTagSeed(item.ContentID, "Backdrop", compatCardImageSize, item.BackdropPath, item.BackdropThumbhash, item.UpdatedAt),
-		item.BackdropURL,
-	); tags != nil {
-		dto.BackdropImageTags = tags
+	if item.BackdropURL != "" {
+		if tag := itemImageTag(m.imageTagSigner, item.ContentID, "Backdrop", item.BackdropPath); tag != "" {
+			dto.BackdropImageTags = []string{tag}
+		}
 	}
 	// Advertise the logo as Jellyfin does, so clients that check ImageTags
 	// know it exists. Episodes carry no logo of their own; applySeriesImages
 	// points their ParentLogoItemId at the series instead.
 	if item.LogoURL != "" && item.Type != "episode" {
-		dto.ImageTags["Logo"] = m.imageTagSigner.Tag(
-			imageTagSeed(item.ContentID, "Logo", compatCardImageSize, item.LogoPath, "", item.UpdatedAt),
-			item.LogoURL,
-		)
+		if tag := itemImageTag(m.imageTagSigner, item.ContentID, "Logo", item.LogoPath); tag != "" {
+			dto.ImageTags["Logo"] = tag
+		}
 	}
 	m.applyExtraImageTags(&dto, item)
 	if ratio := primaryAspectRatio(item.Type); ratio != nil {
@@ -304,46 +302,58 @@ func (m *mapper) itemFromDetailWithFields(item upstreamItemDetail, isFavorite bo
 		return allFields || requestedFields[name]
 	}
 
+	// An episode detail's poster is its still (buildEpisodeDetail), the image
+	// the episode's Primary route shows, so its Primary tag names the still.
+	stillPath := ""
+	if item.Type == compatEpisodeType {
+		stillPath = item.PosterPath
+	}
+	listFields := requestedFields
+	if allFields {
+		listFields = allDetailFields
+	}
 	dto := m.itemFromList(upstreamListItem{
-		ContentID:         item.ContentID,
-		Type:              item.Type,
-		Title:             item.Title,
-		SortTitle:         item.SortTitle,
-		OriginalLanguage:  item.OriginalLanguage,
-		Year:              item.Year,
-		Genres:            item.Genres,
-		ContentRating:     item.ContentRating,
-		RatingIMDB:        item.RatingIMDB,
-		RatingRTCritic:    item.RatingRTCritic,
-		Overview:          item.Overview,
-		PosterURL:         item.PosterURL,
-		BackdropURL:       item.BackdropURL,
-		PosterPath:        item.PosterPath,
-		PosterThumbhash:   item.PosterThumbhash,
-		BackdropPath:      item.BackdropPath,
-		BackdropThumbhash: item.BackdropThumbhash,
-		LogoURL:           item.LogoURL,
-		LogoPath:          item.LogoPath,
-		UpdatedAt:         item.UpdatedAt,
-		SeasonCount:       item.SeasonCount,
-		SeriesID:          item.SeriesID,
-		SeriesTitle:       item.SeriesTitle,
-		SeasonNumber:      item.SeasonNumber,
-		EpisodeNumber:     item.EpisodeNumber,
-		EpisodeCount:      item.EpisodeCount,
-		Runtime:           item.Runtime,
-		AirDate:           derefString(item.AirDate),
-		ImdbID:            item.ImdbID,
-		TmdbID:            item.TmdbID,
-		TvdbID:            item.TvdbID,
-		UserData:          item.UserData,
+		ContentID:        item.ContentID,
+		Type:             item.Type,
+		Title:            item.Title,
+		SortTitle:        item.SortTitle,
+		OriginalLanguage: item.OriginalLanguage,
+		Year:             item.Year,
+		Genres:           item.Genres,
+		ContentRating:    item.ContentRating,
+		RatingIMDB:       item.RatingIMDB,
+		RatingRTCritic:   item.RatingRTCritic,
+		Overview:         item.Overview,
+		PosterURL:        item.PosterURL,
+		BackdropURL:      item.BackdropURL,
+		PosterPath:       item.PosterPath,
+		StillPath:        stillPath,
+		BackdropPath:     item.BackdropPath,
+		LogoURL:          item.LogoURL,
+		LogoPath:         item.LogoPath,
+		UpdatedAt:        item.UpdatedAt,
+		SeasonCount:      item.SeasonCount,
+		SeriesID:         item.SeriesID,
+		SeriesTitle:      item.SeriesTitle,
+		SeasonNumber:     item.SeasonNumber,
+		EpisodeNumber:    item.EpisodeNumber,
+		EpisodeCount:     item.EpisodeCount,
+		Runtime:          item.Runtime,
+		AirDate:          derefString(item.AirDate),
+		Studios:          item.Studios,
+		Countries:        item.Countries,
+		Tagline:          item.Tagline,
+		ImdbID:           item.ImdbID,
+		TmdbID:           item.TmdbID,
+		TvdbID:           item.TvdbID,
+		UserData:         item.UserData,
 		// Cached artwork paths that seed the image tags.
 		BannerPath:         item.BannerPath,
 		ThumbPath:          item.ThumbPath,
 		ClearArtPath:       item.ClearArtPath,
 		DiscPath:           item.DiscPath,
 		ExtraBackdropPaths: item.ExtraBackdropPaths,
-	}, isFavorite, progress, allDetailFields)
+	}, isFavorite, progress, listFields)
 
 	if wantField("people") {
 		dto.People = make([]personDTO, 0, len(item.Cast)+len(item.Crew))
@@ -378,10 +388,30 @@ func (m *mapper) itemFromDetailWithFields(item upstreamItemDetail, isFavorite bo
 			})
 		}
 	}
-	// Remote provider trailers and local extras counts. The itemFromList base
-	// stamped RemoteTrailers as an empty slice; override with real data here
-	// on the detail path.
-	dto.RemoteTrailers = remoteTrailerDTOs(item.Videos)
+	// Remote provider trailers and local extras counts. Gate optional detail
+	// fields on wantField so list callers asking for a single detail field (for
+	// example Fields=MediaSources) do not receive unrequested metadata.
+	if wantField("remotetrailers") {
+		dto.RemoteTrailers = remoteTrailerDTOs(item.Videos)
+	}
+	if wantField("externalurls") && dto.ExternalURLs == nil {
+		dto.ExternalURLs = []map[string]any{}
+	}
+	if wantField("settings") && dto.LockedFields == nil {
+		dto.LockedFields = []string{}
+	}
+	if wantField("displaypreferencesid") {
+		dto.DisplayPreferencesID = m.codec.EncodeStringID(EncodedIDItem, item.ContentID)
+	}
+	if wantField("playaccess") {
+		dto.PlayAccess = "Full"
+	}
+	if wantField("enablemediasourcedisplay") {
+		dto.EnableMediaSourceDisplay = true
+	}
+	if wantField("imageblurhashes") && dto.ImageBlurHashes == nil {
+		dto.ImageBlurHashes = map[string]map[string]string{}
+	}
 	localTrailers, specialFeatures := countLocalExtras(item.Extras)
 	dto.LocalTrailerCount = localTrailers
 	dto.SpecialFeatureCount = specialFeatures
@@ -394,13 +424,12 @@ func (m *mapper) itemFromDetailWithFields(item upstreamItemDetail, isFavorite bo
 	}
 	dto.ServerID = m.serverID
 	dto.CanDelete = false
-	dto.OriginalTitle = firstNonEmpty(item.OriginalTitle, item.Title)
-	dto.SortName = firstNonEmpty(item.SortTitle, item.OriginalTitle, item.Title)
-	dto.ForcedSortName = dto.SortName
-	dto.Studios = m.namePairs(item.Studios, EncodedIDStudio)
-	dto.ProductionLocations = append([]string{}, lang.UniqueCountries(item.Countries)...)
-	if item.Tagline != "" {
-		dto.Taglines = []string{item.Tagline}
+	if wantField("originaltitle") {
+		dto.OriginalTitle = firstNonEmpty(item.OriginalTitle, item.Title)
+	}
+	if wantField("sortname") {
+		dto.SortName = detailSortName(&item)
+		dto.ForcedSortName = dto.SortName
 	}
 	if item.AirDate != nil {
 		dto.PremiereDate = ensureRFC3339(*item.AirDate)
@@ -413,7 +442,9 @@ func (m *mapper) itemFromDetailWithFields(item upstreamItemDetail, isFavorite bo
 		if firstVersion.Duration > 0 {
 			dto.RunTimeTicks = secondsToTicks(float64(firstVersion.Duration))
 		}
-		dto.DateCreated = formatCompatTime(firstVersion.AddedAt)
+		if wantField("datecreated") {
+			dto.DateCreated = formatCompatTime(firstVersion.AddedAt)
+		}
 		// CanDownload is load-bearing for Infuse: it refuses Direct Play
 		// (Static=true streaming) of items it believes it cannot download.
 		// The flag is backed by the /Items/{id}/Download route (streams.go).
@@ -422,7 +453,9 @@ func (m *mapper) itemFromDetailWithFields(item upstreamItemDetail, isFavorite bo
 		dto.SupportsSync = false
 		dto.Container = strings.ToLower(firstVersion.Container)
 		applyPlayableLocation(&dto, true)
-		dto.Path = compatMediaPath(firstVersion)
+		if wantField("path") {
+			dto.Path = compatMediaPath(firstVersion)
+		}
 		if len(firstVersion.VideoTracks) > 0 {
 			dto.Width = firstVersion.VideoTracks[0].Width
 			dto.Height = firstVersion.VideoTracks[0].Height
@@ -458,66 +491,25 @@ func (m *mapper) itemFromDetailWithFields(item upstreamItemDetail, isFavorite bo
 		// itemFromList with Jellyfin's Virtual contract.
 		applyPlayableLocation(&dto, false)
 	}
-	// A requested MediaSources on a playable item without a present version
-	// is [], as in Jellyfin; series and seasons have no media sources.
-	if wantField("mediasources") && isPlayableItemType(item.Type) && dto.MediaSources == nil {
-		dto.MediaSources = []mediaSourceDTO{}
-	}
-	if !allFields {
-		dropUnrequestedEmptyLists(&dto, wantField)
+	// A requested MediaSources/MediaStreams/Chapters on a playable item without
+	// a present version is [], as in Jellyfin; series and seasons have none.
+	if isPlayableItemType(item.Type) {
+		if wantField("mediasources") && dto.MediaSources == nil {
+			dto.MediaSources = []mediaSourceDTO{}
+		}
+		if wantField("mediastreams") && dto.MediaStreams == nil {
+			dto.MediaStreams = []mediaStreamDTO{}
+		}
+		if wantField("chapters") && dto.Chapters == nil {
+			dto.Chapters = []map[string]any{}
+		}
 	}
 	return dto
 }
 
-// dropUnrequestedEmptyLists leaves an empty list field out of a list
-// response unless Fields asked for it. The detail mapping fills every list
-// field, and an empty one would otherwise be sent as [], which Jellyfin sends
-// only for requested fields. Non-empty values are left as they were.
-func dropUnrequestedEmptyLists(dto *baseItemDTO, wantField func(string) bool) {
-	if !wantField("genres") {
-		dto.Genres = nilIfEmpty(dto.Genres)
-		dto.GenreItems = nilIfEmpty(dto.GenreItems)
-	}
-	if !wantField("studios") {
-		dto.Studios = nilIfEmpty(dto.Studios)
-	}
-	if !wantField("tags") {
-		dto.Tags = nilIfEmpty(dto.Tags)
-	}
-	if !wantField("taglines") {
-		dto.Taglines = nilIfEmpty(dto.Taglines)
-	}
-	if !wantField("productionlocations") {
-		dto.ProductionLocations = nilIfEmpty(dto.ProductionLocations)
-	}
-	if !wantField("externalurls") {
-		dto.ExternalURLs = nilIfEmpty(dto.ExternalURLs)
-	}
-	if !wantField("remotetrailers") {
-		dto.RemoteTrailers = nilIfEmpty(dto.RemoteTrailers)
-	}
-	if !wantField("settings") {
-		dto.LockedFields = nilIfEmpty(dto.LockedFields)
-	}
-	if !wantField("people") {
-		dto.People = nilIfEmpty(dto.People)
-	}
-	if !wantField("chapters") {
-		dto.Chapters = nilIfEmpty(dto.Chapters)
-	}
-	if !wantField("mediasources") {
-		dto.MediaSources = nilIfEmpty(dto.MediaSources)
-	}
-	if !wantField("mediastreams") {
-		dto.MediaStreams = nilIfEmpty(dto.MediaStreams)
-	}
-}
-
-func nilIfEmpty[T any](values []T) []T {
-	if len(values) == 0 {
-		return nil
-	}
-	return values
+// detailSortName is an item's Jellyfin SortName.
+func detailSortName(item *upstreamItemDetail) string {
+	return firstNonEmpty(item.SortTitle, item.OriginalTitle, item.Title)
 }
 
 func (m *mapper) seasonFromUpstream(season upstreamSeason, seriesID string, isFavorite bool) baseItemDTO {
@@ -535,30 +527,34 @@ func (m *mapper) seasonFromUpstream(season upstreamSeason, seriesID string, isFa
 		RecursiveItemCount: season.EpisodeCount,
 	}
 	dto.IndexNumber = &season.SeasonNumber
-	if tags := imageTagsWithSeed(m.imageTagSigner,
-		imageTagSeed(season.ContentID, "Primary", compatCardImageSize, season.PosterPath, season.PosterThumbhash, season.UpdatedAt),
-		season.PosterURL,
-	); tags != nil {
-		dto.ImageTags = tags
+	if season.PosterURL != "" {
+		if tag := itemImageTag(m.imageTagSigner, season.ContentID, "Primary", season.PosterPath); tag != "" {
+			dto.ImageTags["Primary"] = tag
+		}
 	}
 	return dto
 }
 
-func (m *mapper) episodeFromUpstream(ep upstreamEpisode, isFavorite bool, progress *upstreamProgress) baseItemDTO {
+func (m *mapper) episodeFromUpstream(ep upstreamEpisode, isFavorite bool, progress *upstreamProgress, fields map[string]bool) baseItemDTO {
+	_, allFields := fields["*"]
 	dto := baseItemDTO{
 		ID:           m.codec.EncodeStringID(EncodedIDItem, ep.ContentID),
 		Type:         "Episode",
 		MediaType:    "Video",
 		Name:         ep.Title,
 		ServerID:     m.serverID,
-		Overview:     ep.Overview,
 		RunTimeTicks: runtimeTicks(ep.DurationSeconds, ep.Runtime),
 		ImageTags:    map[string]string{},
 		SeriesName:   ep.SeriesTitle,
 		UserData:     userDataDTO(m.codec.EncodeStringID(EncodedIDItem, ep.ContentID), false, ep.UserData, isFavorite, progress),
 	}
 	applyPlayableLocation(&dto, ep.HasMediaFiles == nil || *ep.HasMediaFiles)
-	dto.ProviderIDs = providerIDMap(ep.ImdbID, ep.TmdbID, ep.TvdbID)
+	if allFields || fields["overview"] {
+		dto.Overview = ep.Overview
+	}
+	if allFields || fields["providerids"] {
+		dto.ProviderIDs = providerIDMap(ep.ImdbID, ep.TmdbID, ep.TvdbID)
+	}
 	dto.IndexNumber = &ep.EpisodeNumber
 	dto.ParentIndexNumber = &ep.SeasonNumber
 	if ep.SeriesID != "" {
@@ -568,26 +564,25 @@ func (m *mapper) episodeFromUpstream(ep upstreamEpisode, isFavorite bool, progre
 		dto.SeasonID = m.codec.EncodeStringID(EncodedIDSeason, ep.SeasonID)
 		dto.ParentID = m.codec.EncodeStringID(EncodedIDSeason, ep.SeasonID)
 	}
-	if tags := imageTagsWithSeed(m.imageTagSigner,
-		imageTagSeed(ep.ContentID, "Primary", compatCardImageSize, ep.StillPath, ep.StillThumbhash, ep.UpdatedAt),
-		ep.StillURL,
-	); tags != nil {
-		dto.ImageTags = tags
+	if ep.StillURL != "" {
+		if tag := itemImageTag(m.imageTagSigner, ep.ContentID, "Primary", ep.StillPath); tag != "" {
+			dto.ImageTags["Primary"] = tag
+		}
 	}
 	return dto
 }
 
 type seriesImageSet struct {
-	ContentID         string
-	PosterURL         string
-	PosterPath        string
-	PosterThumbhash   string
-	BackdropURL       string
-	BackdropPath      string
-	BackdropThumbhash string
-	LogoURL           string
-	LogoPath          string
-	UpdatedAt         time.Time
+	ContentID    string
+	PosterURL    string
+	PosterPath   string
+	BackdropURL  string
+	BackdropPath string
+	LogoURL      string
+	LogoPath     string
+	// ThumbPath is the series' own thumb. The series' Thumb image is this
+	// path, else its backdrop (see imageSlotChain's Thumb row in the route).
+	ThumbPath string
 }
 
 // applySeriesImages sets series/parent image tags on an episode DTO so clients
@@ -598,34 +593,39 @@ func (m *mapper) applySeriesImages(dto *baseItemDTO, series seriesImageSet) {
 	if dto.SeriesID == "" {
 		return
 	}
+	// Each tag is the series' own tag for the same image, so the parent fields
+	// and the series' ImageTags name one cached image.
 	if series.PosterURL != "" {
-		dto.SeriesPrimaryImageTag = m.imageTagSigner.Tag(
-			imageTagSeed(series.ContentID, "Primary", compatCardImageSize, series.PosterPath, series.PosterThumbhash, series.UpdatedAt),
-			series.PosterURL,
-		)
-		if dto.ParentPrimaryImageItemID == "" {
-			dto.ParentPrimaryImageItemID = dto.SeriesID
-			dto.ParentPrimaryImageTag = dto.SeriesPrimaryImageTag
+		if tag := itemImageTag(m.imageTagSigner, series.ContentID, "Primary", series.PosterPath); tag != "" {
+			dto.SeriesPrimaryImageTag = tag
+			if dto.ParentPrimaryImageItemID == "" {
+				dto.ParentPrimaryImageItemID = dto.SeriesID
+				dto.ParentPrimaryImageTag = tag
+			}
 		}
 	}
 	if series.BackdropURL != "" {
-		tag := m.imageTagSigner.Tag(
-			imageTagSeed(series.ContentID, "Backdrop", compatCardImageSize, series.BackdropPath, series.BackdropThumbhash, series.UpdatedAt),
-			series.BackdropURL,
-		)
-		dto.ParentBackdropImageTags = []string{tag}
-		dto.ParentBackdropItemID = dto.SeriesID
+		if tag := itemImageTag(m.imageTagSigner, series.ContentID, "Backdrop", series.BackdropPath); tag != "" {
+			dto.ParentBackdropImageTags = []string{tag}
+			dto.ParentBackdropItemID = dto.SeriesID
+		}
+	}
+	// The series' Thumb route serves its thumb, else its backdrop, so the tag
+	// names that image under the Thumb type. A backdrop stands in only when it
+	// resolved, as for the backdrop tags above.
+	thumbPath := series.ThumbPath
+	if thumbPath == "" && series.BackdropURL != "" {
+		thumbPath = series.BackdropPath
+	}
+	if tag := itemImageTag(m.imageTagSigner, series.ContentID, compatImageThumb, thumbPath); tag != "" {
 		dto.ParentThumbImageTag = tag
 		dto.ParentThumbItemID = dto.SeriesID
 	}
 	if series.LogoURL != "" {
-		// Seeded as the series' own ImageTags["Logo"] is, so both name one
-		// cached image.
-		dto.ParentLogoItemID = dto.SeriesID
-		dto.ParentLogoImageTag = m.imageTagSigner.Tag(
-			imageTagSeed(series.ContentID, "Logo", compatCardImageSize, series.LogoPath, "", series.UpdatedAt),
-			series.LogoURL,
-		)
+		if tag := itemImageTag(m.imageTagSigner, series.ContentID, "Logo", series.LogoPath); tag != "" {
+			dto.ParentLogoItemID = dto.SeriesID
+			dto.ParentLogoImageTag = tag
+		}
 	}
 }
 
@@ -637,11 +637,12 @@ func (m *mapper) applySeasonPrimaryImage(dto *baseItemDTO, season seriesImageSet
 	if season.ContentID == "" || season.PosterURL == "" {
 		return
 	}
+	tag := itemImageTag(m.imageTagSigner, season.ContentID, "Primary", season.PosterPath)
+	if tag == "" {
+		return
+	}
 	dto.ParentPrimaryImageItemID = m.codec.EncodeStringID(EncodedIDSeason, season.ContentID)
-	dto.ParentPrimaryImageTag = m.imageTagSigner.Tag(
-		imageTagSeed(season.ContentID, "Primary", compatCardImageSize, season.PosterPath, season.PosterThumbhash, season.UpdatedAt),
-		season.PosterURL,
-	)
+	dto.ParentPrimaryImageTag = tag
 }
 
 func userDataDTO(itemID string, isFolder bool, data *catalog.SeasonUserData, isFavorite bool, progress *upstreamProgress) *itemUserDataDTO {
@@ -911,48 +912,35 @@ func clampResumeSeconds(position, duration float64) float64 {
 	return position
 }
 
-func imageTagsWithSeed(signer *imageTagSigner, seed, imageURL string) map[string]string {
-	if imageURL == "" {
-		return nil
+// listItemPrimaryImagePath is the stored path of the image a list row offers
+// as its Primary. For an episode it is the image the episode's Primary route
+// shows, its own still and else its series' backdrop, never the season or
+// series poster the catalog gives an episode row; for anything else, the row's
+// poster, else its still.
+func listItemPrimaryImagePath(item upstreamListItem) string {
+	if item.Type == compatEpisodeType {
+		return firstNonEmpty(item.StillPath, item.BackdropPath)
 	}
-	return map[string]string{"Primary": signer.Tag(seed, imageURL)}
+	return firstNonEmpty(item.PosterPath, item.StillPath)
 }
 
-func backdropTags(imageURL string) []string {
-	return backdropTagsWithSeed(nil, "", imageURL)
-}
-
-func backdropTagsWithSeed(signer *imageTagSigner, seed, imageURL string) []string {
-	if imageURL == "" {
-		return nil
-	}
-	return []string{signer.Tag(seed, imageURL)}
-}
-
-func listItemPrimaryImageSeedParts(item upstreamListItem) (string, string) {
-	if item.Type == "episode" && item.StillPath != "" {
-		return item.StillPath, item.StillThumbhash
-	}
-	return firstNonEmpty(item.PosterPath, item.StillPath), item.PosterThumbhash
-}
-
-func imageTagSeed(routeID, imageType, size, rawPath, thumbhash string, updatedAt time.Time) string {
+// imageTagSeed is the signed-tag seed of a library tile, a BoxSet image, a
+// collage or the Collections tile: the route, the image type and the stored
+// path, or the name of the generated image. The card size and the empty field
+// after the path stay from when the seed also named a size and a thumbhash, so
+// the tags clients already hold keep verifying.
+func imageTagSeed(routeID, imageType, rawPath string) string {
 	rawPath = strings.TrimSpace(rawPath)
-	thumbhash = strings.TrimSpace(thumbhash)
-	if rawPath == "" && thumbhash == "" && updatedAt.IsZero() {
+	if rawPath == "" {
 		return ""
 	}
-	parts := []string{
+	return strings.Join([]string{
 		strings.TrimSpace(routeID),
 		strings.ToLower(strings.TrimSpace(imageType)),
-		normalizeImageCacheSize(size),
+		compatCardImageSize,
 		rawPath,
-		thumbhash,
-	}
-	if !updatedAt.IsZero() {
-		parts = append(parts, updatedAt.UTC().Format(time.RFC3339Nano))
-	}
-	return strings.Join(parts, "\x00")
+		"",
+	}, "\x00")
 }
 
 // personImageTagSeed is the signed-tag seed for a person headshot. Tags built
@@ -972,7 +960,7 @@ func personImageTagSeed(routeID, photoPath, thumbhash string) string {
 }
 
 func personPrimaryImageTag(signer *imageTagSigner, routeID, photoPath, thumbhash string) string {
-	return signer.Tag(personImageTagSeed(routeID, photoPath, thumbhash), "")
+	return signer.Tag(personImageTagSeed(routeID, photoPath, thumbhash))
 }
 
 func tagValue(raw string) string {
@@ -1152,10 +1140,7 @@ func (m *mapper) applyExtraImageTags(dto *baseItemDTO, item upstreamListItem) {
 		if art.path == "" {
 			continue
 		}
-		dto.ImageTags[art.imageType] = m.imageTagSigner.Tag(
-			imageTagSeed(item.ContentID, art.imageType, compatCardImageSize, art.path, "", item.UpdatedAt),
-			"",
-		)
+		dto.ImageTags[art.imageType] = itemImageTag(m.imageTagSigner, item.ContentID, art.imageType, art.path)
 	}
 	// Without a primary there is no Backdrop/0, so the extra indexes would
 	// name the wrong images.
@@ -1163,9 +1148,7 @@ func (m *mapper) applyExtraImageTags(dto *baseItemDTO, item upstreamListItem) {
 		return
 	}
 	for i, path := range item.ExtraBackdropPaths {
-		dto.BackdropImageTags = append(dto.BackdropImageTags, m.imageTagSigner.Tag(
-			imageTagSeed(item.ContentID, compatBackdropImageType+"/"+strconv.Itoa(i+1), compatCardImageSize, path, "", item.UpdatedAt),
-			"",
-		))
+		dto.BackdropImageTags = append(dto.BackdropImageTags,
+			itemImageTag(m.imageTagSigner, item.ContentID, compatBackdropImageType+"/"+strconv.Itoa(i+1), path))
 	}
 }

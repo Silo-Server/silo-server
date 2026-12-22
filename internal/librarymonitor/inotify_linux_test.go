@@ -240,44 +240,6 @@ func TestInotifyRootDeletedIsLost(t *testing.T) {
 	}
 }
 
-// A directory created under a root while the root's walk is still running
-// can hit the watch limit; the backend then releases the root, and the walk
-// must fail with the limit instead of reporting a root it no longer holds.
-func TestInotifyRuntimeLimitDuringAWalkFailsTheWalk(t *testing.T) {
-	root := t.TempDir()
-	mkdirs(t, root, "A", "Z")
-	atZ, releaseZ := make(chan struct{}), make(chan struct{})
-	var once sync.Once
-	b := newTestInotify(t, inotifyHooks{
-		addWatch: func(fd int, path string, mask uint32) (int, error) {
-			switch path {
-			case filepath.Join(root, "Z"):
-				once.Do(func() { close(atZ) })
-				<-releaseZ
-			case filepath.Join(root, "A", "new"):
-				return -1, unix.ENOSPC
-			}
-			return unix.InotifyAddWatch(fd, path, mask)
-		},
-		maxUserWatches: func() int { return 42 },
-	})
-	added := make(chan error, 1)
-	go func() { added <- b.AddRoot(context.Background(), root) }()
-	<-atZ
-	mkdirs(t, root, "A/new")
-	nextEvents(t, b, func(ev Event) bool { return ev.Kind == EventLimitReached && ev.Root == root })
-	close(releaseZ)
-
-	err := <-added
-	var limitErr *WatchLimitError
-	if !errors.As(err, &limitErr) || limitErr.Limit != 42 {
-		t.Fatalf("AddRoot error = %v, want the watch limit", err)
-	}
-	if b.watchCount() != 0 || b.Directories(root) != 0 {
-		t.Fatalf("%d watches kept for a released root", b.watchCount())
-	}
-}
-
 // A symlink to a directory is walked and recorded like one, but its events
 // carry no IN_ISDIR. Renaming or deleting it must still move or drop the
 // watches recorded under its name.

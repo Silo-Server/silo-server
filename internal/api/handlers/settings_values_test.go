@@ -16,8 +16,6 @@ import (
 
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/auth"
-	"github.com/Silo-Server/silo-server/internal/catalog"
-	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/settingscontract"
 	"github.com/Silo-Server/silo-server/internal/settingskeys"
 	"github.com/Silo-Server/silo-server/internal/userdb"
@@ -84,21 +82,6 @@ func (s *synchronizedShortcutStore) CompareAndSetSettingValue(
 	s.casMu.Lock()
 	defer s.casMu.Unlock()
 	return s.cas.CompareAndSetSettingValue(ctx, id, value, expectedRevision)
-}
-
-type settingValuesLibraryLookup struct {
-	existing map[int]bool
-	err      error
-}
-
-func (l settingValuesLibraryLookup) GetByID(_ context.Context, id int) (*models.MediaFolder, error) {
-	if l.err != nil {
-		return nil, l.err
-	}
-	if !l.existing[id] {
-		return nil, catalog.ErrFolderNotFound
-	}
-	return &models.MediaFolder{ID: id}, nil
 }
 
 // storedDeviceIDFor reports the device a profile_device row was written for, or
@@ -182,20 +165,6 @@ func captureAuditLogs(t *testing.T) func() []map[string]any {
 		}
 		return records
 	}
-}
-
-type recordingLanguageSuggestionSource struct {
-	filters  catalog.BrowseFilters
-	original []string
-	calls    int
-}
-
-func (s *recordingLanguageSuggestionSource) ListOriginalLanguages(
-	_ context.Context, filters catalog.BrowseFilters,
-) ([]string, error) {
-	s.filters = filters
-	s.calls++
-	return s.original, nil
 }
 
 func TestNavigationShortcutCollectionLibraryIDValidationCannotMutateExistingTargets(t *testing.T) {

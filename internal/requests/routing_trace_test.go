@@ -178,12 +178,3 @@ func TestRatingCeilingUsesEachRatingsOwnAge(t *testing.T) {
 		}
 	}
 }
-
-type certsTMDB struct {
-	certTMDB
-	all map[string][]string
-}
-
-func (c *certsTMDB) GetCertifications(context.Context, string, int) (map[string][]string, error) {
-	return c.all, c.err
-}

@@ -32,6 +32,7 @@ import (
 	"github.com/aws/smithy-go/middleware"
 	"golang.org/x/sync/semaphore"
 
+	"github.com/Silo-Server/silo-server/internal/artworkkey"
 	"github.com/Silo-Server/silo-server/internal/telemetry"
 )
 
@@ -227,13 +228,54 @@ func (c *Client) GetObjectStreamInfo(ctx context.Context, bucket, key string) (i
 	return out.Body, ObjectInfo{Key: key, SizeBytes: aws.ToInt64(out.ContentLength), LastModified: out.LastModified, ETag: aws.ToString(out.ETag)}, nil
 }
 
+// PutOptions are the optional properties of an uploaded object.
+type PutOptions struct {
+	// CacheControl is stored as the object's Cache-Control metadata when it is
+	// not empty.
+	CacheControl string
+}
+
+// apply sets the options on a PutObject request.
+func (o PutOptions) apply(input *s3.PutObjectInput) {
+	if o.CacheControl != "" {
+		input.CacheControl = aws.String(o.CacheControl)
+	}
+}
+
 // PutObject uploads data to the given key, inferring Content-Type from the
 // file extension so that CDNs and browsers serve files with the correct MIME type.
 func (c *Client) PutObject(ctx context.Context, bucket, key string, data []byte) error {
+	return c.PutObjectWith(ctx, bucket, key, data, PutOptions{})
+}
+
+// PutObjectWith is PutObject with options.
+func (c *Client) PutObjectWith(ctx context.Context, bucket, key string, data []byte, opts PutOptions) error {
+	return c.putObject(ctx, bucket, key, data, opts, nil)
+}
+
+// PutObjectChecked is PutObjectWith with a guard: after taking the client's
+// mutation semaphore it runs check once, before it sends the request. A check
+// error writes nothing and comes back unchanged. A request already sent, an
+// SDK retry of it included, is not covered.
+func (c *Client) PutObjectChecked(ctx context.Context, bucket, key string, data []byte, opts PutOptions, check func(context.Context) error) error {
+	if check == nil {
+		return errors.New("s3 PutObjectChecked: no check")
+	}
+	return c.putObject(ctx, bucket, key, data, opts, check)
+}
+
+// putObject uploads data to key. A non-nil check runs after the mutation
+// semaphore is taken, before the request is sent.
+func (c *Client) putObject(ctx context.Context, bucket, key string, data []byte, opts PutOptions, check func(context.Context) error) error {
 	if err := c.mutations.Acquire(ctx, 1); err != nil {
 		return err
 	}
 	defer c.mutations.Release(1)
+	if check != nil {
+		if err := check(ctx); err != nil {
+			return err
+		}
+	}
 	body := newBytesReadSeeker(data)
 	objectKey := c.prefixedKey(key)
 
@@ -248,6 +290,7 @@ func (c *Client) PutObject(ctx context.Context, bucket, key string, data []byte)
 	if ct := contentTypeFromKey(key); ct != "" {
 		input.ContentType = aws.String(ct)
 	}
+	opts.apply(input)
 
 	_, err := c.s3Client.PutObject(ctx, input)
 	if err != nil {
@@ -271,6 +314,11 @@ var ErrConditionalWriteUnsupported = errors.New("s3: conditional writes are not 
 // conditional write), and ErrConditionalWriteUnsupported when the backend
 // rejects the header (501, or a 400 naming it).
 func (c *Client) PutObjectIfAbsent(ctx context.Context, bucket, key string, data []byte) error {
+	return c.PutObjectIfAbsentWith(ctx, bucket, key, data, PutOptions{})
+}
+
+// PutObjectIfAbsentWith is PutObjectIfAbsent with options.
+func (c *Client) PutObjectIfAbsentWith(ctx context.Context, bucket, key string, data []byte, opts PutOptions) error {
 	if err := c.mutations.Acquire(ctx, 1); err != nil {
 		return err
 	}
@@ -285,6 +333,7 @@ func (c *Client) PutObjectIfAbsent(ctx context.Context, bucket, key string, data
 	if ct := contentTypeFromKey(key); ct != "" {
 		input.ContentType = aws.String(ct)
 	}
+	opts.apply(input)
 	_, err := c.s3Client.PutObject(ctx, input)
 	switch {
 	case err == nil:
@@ -329,6 +378,13 @@ const MaxUploadParts = 10_000
 // holds one part in memory at a time, and an object can be at most
 // MaxUploadParts parts. A partSize below the default uses the default.
 func (c *Client) PutObjectStreamParts(ctx context.Context, bucket, key string, r io.Reader, contentType string, partSize int64) error {
+	return c.PutObjectStreamPartsWith(ctx, bucket, key, r, contentType, partSize, PutOptions{})
+}
+
+// PutObjectStreamPartsWith is PutObjectStreamParts with options. The uploader
+// sends the options on the request that creates the object, whether it is one
+// PutObject or a multipart upload.
+func (c *Client) PutObjectStreamPartsWith(ctx context.Context, bucket, key string, r io.Reader, contentType string, partSize int64, opts PutOptions) error {
 	partSize = max(partSize, streamUploadPartSize)
 	if err := c.mutations.Acquire(ctx, 1); err != nil {
 		return err
@@ -346,6 +402,7 @@ func (c *Client) PutObjectStreamParts(ctx context.Context, bucket, key string, r
 	} else if ct := contentTypeFromKey(key); ct != "" {
 		input.ContentType = aws.String(ct)
 	}
+	opts.apply(input)
 
 	uploader := manager.NewUploader(c.s3Client, func(u *manager.Uploader) {
 		u.PartSize = partSize
@@ -429,17 +486,25 @@ func (c *Client) PresignGetURL(ctx context.Context, bucket, key string, expiry t
 // keep hitting. A zero window issues a fresh URL, as PresignGetURL does.
 //
 // A presigned URL is signed at the window start and stays valid for window
-// plus expiry, so it outlives now by at least expiry; SigV4's seven-day limit
-// shortens the window, never the expiry. The WAF rule fixes a Cloudflare
-// token's lifetime from its timestamp, so the window is capped to a quarter of
-// the token TTL and the URL stays valid for at least three quarters of it.
+// plus expiry, so it outlives now by at least expiry; for a window that holds
+// a link for the 72-hour Window, expiry is first capped by
+// artworkkey.WindowGrace. SigV4's seven-day limit shortens the window, never
+// the expiry. The WAF rule fixes a Cloudflare
+// token's lifetime from its timestamp, so the window is capped to the larger
+// of the token TTL minus expiry and a quarter of the token TTL, so a token URL
+// stays valid for at least the smaller of expiry and three quarters of the
+// token TTL.
 func (c *Client) PresignGetURLAt(ctx context.Context, bucket, key string, now time.Time, expiry, window time.Duration) (string, time.Time, error) {
 	objectKey := c.prefixedKey(key)
 	if c.publicEndpoint != "" {
 		switch c.urlAuth {
 		case URLAuthCloudflareToken:
 			tokenTTL := time.Duration(c.tokenTTL) * time.Second
-			issued := now.Truncate(min(window, tokenTTL/4))
+			// The window is the larger of the token lifetime minus the expiry the
+			// caller needs and a quarter of the lifetime, so a link keeps the
+			// expiry when the token lifetime allows it and the window does not
+			// collapse just above that lifetime. A zero window issues at now.
+			issued := now.Truncate(min(window, max(tokenTTL-c.EffectivePresignTTL(expiry), tokenTTL/4)))
 			return c.cloudflareTokenURL(objectKey, issued), issued.Add(tokenTTL), nil
 		case URLAuthPublic:
 			u, err := c.PublicURL(bucket, key)
@@ -450,6 +515,8 @@ func (c *Client) PresignGetURLAt(ctx context.Context, bucket, key string, now ti
 		}
 	}
 
+	// A link held for the Window ends within the retention of replaced art.
+	expiry = artworkkey.WindowGrace(window, expiry)
 	window = max(0, min(window, maxPresignLifetime-expiry))
 	issued := now.Truncate(window)
 	lifetime := window + expiry
@@ -526,6 +593,14 @@ func (c *Client) UsesExternalAuth() bool {
 // without its endpoint still falls back to standard S3 presigning.
 func (c *Client) UsesExternalDelivery() bool {
 	return c.publicEndpoint != "" && c.UsesExternalAuth()
+}
+
+// UsesTokenDelivery reports whether generated read URLs are Cloudflare-token
+// URLs: the URL auth mode is the token mode and its public endpoint is set. A
+// token mode without its endpoint falls back to standard S3 presigning, so it
+// reports false.
+func (c *Client) UsesTokenDelivery() bool {
+	return c.publicEndpoint != "" && c.urlAuth == URLAuthCloudflareToken
 }
 
 // PublicURL returns the deterministic public URL for an object based on the
@@ -757,7 +832,7 @@ func (c *Client) DeletePrefix(ctx context.Context, bucket, prefix string) (int, 
 	if len(keys) == 0 {
 		return 0, nil
 	}
-	return c.deleteObjects(ctx, bucket, keys)
+	return c.deleteObjects(ctx, bucket, keys, nil)
 }
 
 // DeleteObjects deletes the given keys in batches of up to 1000 (the S3 API
@@ -769,10 +844,29 @@ func (c *Client) DeleteObjects(ctx context.Context, bucket string, keys []string
 		return 0, err
 	}
 	defer c.mutations.Release(1)
-	return c.deleteObjects(ctx, bucket, keys)
+	return c.deleteObjects(ctx, bucket, keys, nil)
 }
 
-func (c *Client) deleteObjects(ctx context.Context, bucket string, keys []string) (int, error) {
+// DeleteObjectsChecked is DeleteObjects with a guard: after taking the
+// client's mutation semaphore it runs check before each DeleteObjects request
+// (one per 1000 keys) and before each single-key request of the fallback for a
+// backend without batch delete. A check error stops the deletion before that
+// request and comes back unchanged with the count already deleted. A request
+// already sent, an SDK retry of it included, is not covered.
+func (c *Client) DeleteObjectsChecked(ctx context.Context, bucket string, keys []string, check func(context.Context) error) (int, error) {
+	if check == nil {
+		return 0, errors.New("s3 DeleteObjectsChecked: no check")
+	}
+	if err := c.mutations.Acquire(ctx, 1); err != nil {
+		return 0, err
+	}
+	defer c.mutations.Release(1)
+	return c.deleteObjects(ctx, bucket, keys, check)
+}
+
+// deleteObjects deletes keys in batches. A non-nil check runs before every
+// request it sends.
+func (c *Client) deleteObjects(ctx context.Context, bucket string, keys []string, check func(context.Context) error) (int, error) {
 	const batchSize = 1000
 	deleted := 0
 	failed := 0
@@ -793,6 +887,11 @@ func (c *Client) deleteObjects(ctx context.Context, bucket string, keys []string
 			end = len(keys)
 		}
 		batch := keys[i:end]
+		if check != nil {
+			if err := check(ctx); err != nil {
+				return deleted, err
+			}
+		}
 
 		objects := make([]s3types.ObjectIdentifier, len(batch))
 		for j, key := range batch {
@@ -816,19 +915,24 @@ func (c *Client) deleteObjects(ctx context.Context, bucket string, keys []string
 				code := s3ErrorCode(err)
 				slog.WarnContext(ctx, "s3 DeleteObjects: batch request failed", "component", "s3client",
 					"keys", len(batch), "code", code)
-				return deleted, fmt.Errorf("s3 DeleteObjects %s: %s", bucket, code)
+				return deleted, withThrottle(fmt.Errorf("s3 DeleteObjects %s: %s", bucket, code), err)
 			}
 			// Fall back to individual deletes if batch is not supported.
 			for _, key := range batch {
 				if ctxErr := ctx.Err(); ctxErr != nil {
 					return deleted, ctxErr
 				}
+				if check != nil {
+					if err := check(ctx); err != nil {
+						return deleted, err
+					}
+				}
 				if delErr := c.deleteObject(ctx, bucket, key); delErr != nil {
 					if ctxErr := ctx.Err(); ctxErr != nil {
 						return deleted, ctxErr
 					}
 					slog.WarnContext(ctx, "s3 DeleteObjects fallback: failed to delete", "component", "s3client", "key", key, "code", s3ErrorCode(delErr))
-					recordFailure(fmt.Errorf("s3 DeleteObjects %s/%s: %s", bucket, key, s3ErrorCode(delErr)))
+					recordFailure(withThrottle(fmt.Errorf("s3 DeleteObjects %s/%s: %s", bucket, key, s3ErrorCode(delErr)), delErr))
 					continue
 				}
 				deleted++
@@ -868,6 +972,17 @@ func (c *Client) deleteObjects(ctx context.Context, bucket string, keys []string
 		return deleted, fmt.Errorf("s3 DeleteObjects %s: %d of %d objects not deleted: %w", bucket, failed, len(keys), firstErr)
 	}
 	return deleted, nil
+}
+
+// withThrottle returns err with ErrThrottled in its chain when cause is a
+// provider rate limit that outlasted every SDK retry. Only the sentinel is
+// attached, not cause: the SDK error carries the backend's free-form message,
+// which deleteObjects keeps out of what it returns.
+func withThrottle(err, cause error) error {
+	if errors.Is(cause, ErrThrottled) {
+		return fmt.Errorf("%w: %w", err, ErrThrottled)
+	}
+	return err
 }
 
 // ErrorCode returns the backend's error code for err, such as "AccessDenied"

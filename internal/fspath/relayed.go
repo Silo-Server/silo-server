@@ -106,10 +106,14 @@ func isProbe(binary string) bool {
 	return strings.Contains(strings.ToLower(filepath.Base(binary)), "ffprobe")
 }
 
-// guardArgs restricts the relayed inputs of a launch of binary.
-func guardArgs(binary string, args []string) []string {
+// guardArgs restricts relayed and local media inputs of a launch of binary,
+// reporting whether any relayed input was guarded.
+func guardArgs(binary string, args []string) ([]string, bool) {
+	relayed := false
 	if r := relayedSources(); r != nil {
-		return r.GuardArgs(isProbe(binary), args)
+		rewritten := r.GuardArgs(isProbe(binary), args)
+		relayed = len(rewritten) != len(args)
+		args = rewritten
 	}
-	return args
+	return guardLocalMediaArgs(binary, args), relayed
 }

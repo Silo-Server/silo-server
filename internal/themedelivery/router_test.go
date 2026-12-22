@@ -205,33 +205,3 @@ func TestRoutingPolicyBoundaries(t *testing.T) {
 		t.Fatalf("zero router result = %+v err=%v", result, err)
 	}
 }
-
-type listingPlanner struct {
-	fakePlanner
-}
-
-func (p *listingPlanner) ProxyNodeURLs() []string { return urls(p.proxies) }
-func (p *listingPlanner) ProxyNodeByURL(u string) (*nodepool.Node, bool) {
-	return byURL(p.proxies, u)
-}
-func (p *listingPlanner) TranscodeNodeURLs() []string { return urls(p.transcodes) }
-func (p *listingPlanner) TranscodeNodeByURL(u string) (*nodepool.Node, bool) {
-	return byURL(p.transcodes, u)
-}
-
-func urls(nodes []*nodepool.Node) []string {
-	out := make([]string, 0, len(nodes))
-	for _, n := range nodes {
-		out = append(out, n.URL)
-	}
-	return out
-}
-
-func byURL(nodes []*nodepool.Node, u string) (*nodepool.Node, bool) {
-	for _, n := range nodes {
-		if n.URL == u {
-			return n, true
-		}
-	}
-	return nil, false
-}

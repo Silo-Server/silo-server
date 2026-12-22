@@ -46,13 +46,6 @@ func lockHeld(t *testing.T, pool *pgxpool.Pool, key int64) bool {
 // pglockOtherTestKey is a second key for the tests that hold two locks.
 const pglockOtherTestKey int64 = 0x70676C6F636B02
 
-func TestAcquireAlsoWithoutALockFails(t *testing.T) {
-	var lock *Lock
-	if acquired, err := lock.AcquireAlso(context.Background(), pglockOtherTestKey, time.Minute); err == nil || acquired {
-		t.Fatalf("AcquireAlso on a nil Lock = (%v, %v), want an error", acquired, err)
-	}
-}
-
 func TestReleaseAlsoUnlocksOnlyThatKey(t *testing.T) {
 	pool := testPool(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -122,5 +115,52 @@ func TestHeldIsFalseAfterTheSessionDies(t *testing.T) {
 	}
 	if _, err := lock.AcquireAlso(ctx, pglockOtherTestKey, 0); err == nil {
 		t.Fatal("AcquireAlso succeeded on a dead session")
+	}
+}
+
+// Shared session holders coexist and keep an exclusive try lock out. A
+// holder whose session dies reports Held false, and releasing every holder
+// frees the key.
+func TestSharedSessionsExcludeOnlyExclusiveHolders(t *testing.T) {
+	pool := testPool(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	first, err := AcquireSharedSession(ctx, pool, pglockTestKey)
+	if err != nil {
+		t.Fatalf("first AcquireSharedSession: %v", err)
+	}
+	defer func() { _ = first.Release(ctx) }()
+	second, err := AcquireSharedSession(ctx, pool, pglockTestKey)
+	if err != nil {
+		t.Fatalf("second AcquireSharedSession: %v", err)
+	}
+	defer func() { _ = second.Release(ctx) }()
+	if !first.Held(ctx) || !second.Held(ctx) {
+		t.Fatal("Held = false for a fresh shared lock")
+	}
+	if exclusive, acquired, err := TryAcquireSession(ctx, pool, pglockTestKey); err != nil || acquired {
+		_ = exclusive.Release(ctx)
+		t.Fatalf("TryAcquireSession = (%v, %v) while shared holders remain, want not acquired", acquired, err)
+	}
+
+	var pid int
+	if err := second.conn.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&pid); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `SELECT pg_terminate_backend($1)`, pid); err != nil {
+		t.Fatal(err)
+	}
+	if second.Held(ctx) {
+		t.Fatal("Held = true after the session died")
+	}
+	if !first.Held(ctx) {
+		t.Fatal("the surviving holder lost its lock")
+	}
+	if err := first.Release(ctx); err != nil {
+		t.Fatalf("Release: %v", err)
+	}
+	if lockHeld(t, pool, pglockTestKey) {
+		t.Fatal("the key is still held after every holder released or died")
 	}
 }

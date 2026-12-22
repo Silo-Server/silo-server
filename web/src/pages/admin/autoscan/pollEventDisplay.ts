@@ -74,7 +74,7 @@ export function eventStatusTone(status: AutoscanEventStatus): {
       return {
         label: "web.admin.autoscan.activity.pollStatus.success",
         icon: CheckCircle2,
-        className: "border-emerald-500/30 bg-emerald-500/10 text-emerald-500",
+        className: "border-success/30 bg-success/10 text-success-label",
       };
     case "running":
       return {
@@ -86,7 +86,7 @@ export function eventStatusTone(status: AutoscanEventStatus): {
       return {
         label: "web.admin.autoscan.activity.pollStatus.unresolved",
         icon: AlertTriangle,
-        className: "border-amber-500/30 bg-amber-500/10 text-amber-500",
+        className: "border-warning/30 bg-warning/10 text-warning-label",
       };
     case "error":
       return {
@@ -102,15 +102,15 @@ export function scanStatusClass(
 ): string {
   switch (status) {
     case "completed":
-      return "border-emerald-500/30 bg-emerald-500/10 text-emerald-500";
+      return "border-success/30 bg-success/10 text-success-label";
     case "failed":
       return "border-destructive/30 bg-destructive/10 text-destructive-label";
     case "running":
-      return "border-sky-500/30 bg-sky-500/10 text-sky-500";
+      return "border-info/30 bg-info/10 text-info-label";
     case "accepted":
       return "border-muted-foreground/25 bg-muted/60 text-muted-foreground";
     case "cancelled":
-      return "border-amber-500/30 bg-amber-500/10 text-amber-500";
+      return "border-warning/30 bg-warning/10 text-warning-label";
   }
 }
 
@@ -258,11 +258,11 @@ export const CHANGE_OUTCOME_TONES: Record<
 > = {
   queued: {
     label: "web.admin.autoscan.activity.outcome.queued",
-    className: "border-emerald-500/30 bg-emerald-500/10 text-emerald-500",
+    className: "border-success/30 bg-success/10 text-success-label",
   },
   joined: {
     label: "web.admin.autoscan.activity.outcome.joined",
-    className: "border-sky-500/30 bg-sky-500/10 text-sky-500",
+    className: "border-info/30 bg-info/10 text-info-label",
   },
   suppressed: {
     label: "web.admin.autoscan.activity.outcome.suppressed",
@@ -270,7 +270,7 @@ export const CHANGE_OUTCOME_TONES: Record<
   },
   unresolved: {
     label: "web.admin.autoscan.activity.outcome.unresolved",
-    className: "border-amber-500/30 bg-amber-500/10 text-amber-500",
+    className: "border-warning/30 bg-warning/10 text-warning-label",
   },
   ignored: {
     label: "web.admin.autoscan.activity.outcome.ignored",

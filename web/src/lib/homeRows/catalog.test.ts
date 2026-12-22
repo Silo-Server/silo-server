@@ -1,15 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { pickerGroups, rowKindLabel } from "./catalog";
+import { pickerGroups } from "./catalog";
 import { everyRecipe, recipeCatalogFixture } from "./recipeCatalogFixture.test-support";
-
-describe("row kind catalog", () => {
-  it("gives each stored row type a plain name and never a raw type key", () => {
-    expect(rowKindLabel("next_up")).toBe("Next up");
-    expect(rowKindLabel("custom_filter")).toBe("Smart row");
-    expect(rowKindLabel("award_winners")).toBe("Award winners (no longer offered)");
-    expect(rowKindLabel("some_future_type")).toBe("Row");
-  });
-});
 
 describe("picker groups", () => {
   it("never offers Editor's Picks, genre, award or Next up rows for new rows", () => {

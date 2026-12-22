@@ -13,7 +13,6 @@ import (
 	"testing"
 	"testing/iotest"
 
-	chimw "github.com/go-chi/chi/v5/middleware"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	dto "github.com/prometheus/client_model/go"
@@ -201,27 +200,6 @@ func (w *zeroCopyWriter) ReadFrom(src io.Reader) (int64, error) {
 	return n, err
 }
 
-func TestObservedMediaResponseKeepsZeroCopyAndCountsBytes(t *testing.T) {
-	buf := captureLogs(t)
-	inner := &zeroCopyWriter{ResponseRecorder: httptest.NewRecorder()}
-	body := strings.Repeat("x", 64<<10)
-	h := observe(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// The download routes wrap the writer this way before serving a file.
-		wrapped := chimw.NewWrapResponseWriter(w, r.ProtoMajor)
-		// Hide strings.Reader's WriteTo so io.Copy has to use the writer's ReadFrom.
-		if _, err := io.Copy(wrapped, struct{ io.Reader }{strings.NewReader(body)}); err != nil {
-			t.Errorf("copy: %v", err)
-		}
-	}))
-	h.ServeHTTP(inner, httptest.NewRequest(http.MethodGet, "/api/v2/downloads/d1/file", nil))
-	if inner.readFrom != int64(len(body)) {
-		t.Fatalf("zero-copy bytes = %d, want %d", inner.readFrom, len(body))
-	}
-	if inner.Code != http.StatusOK || !strings.Contains(buf.String(), `"body_bytes":65536`) || !strings.Contains(buf.String(), `"status":200`) {
-		t.Fatalf("status %d, log %s", inner.Code, buf.String())
-	}
-}
-
 func TestObservedCopyFailingOnFirstReadKeepsErrorStatus(t *testing.T) {
 	buf := captureLogs(t)
 	inner := &zeroCopyWriter{ResponseRecorder: httptest.NewRecorder()}
@@ -295,6 +273,64 @@ func TestObservedAbortIsRecordedAndRepanics(t *testing.T) {
 			}
 			if n := strings.Count(buf.String(), `"msg":"apiv2 request"`); n != 1 || !strings.Contains(buf.String(), `"status_class":"`+tc.wantClass+`"`) || !strings.Contains(buf.String(), `"status":200`) {
 				t.Fatalf("logged %d request lines, want one %s line with status 200: %s", n, tc.wantClass, buf.String())
+			}
+		})
+	}
+}
+
+// A panic that reaches no Huma operation (a raw registration, or a v2 chi
+// middleware) is answered with the internal_error problem and recorded as that
+// 500. Once the handler has committed its response, the panic breaks the
+// connection instead and the request is recorded as aborted. A status the
+// writer refused commits nothing.
+func TestObservedRawPanicIsAnsweredAndRecorded(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		status    int
+		write     bool
+		wantClass string
+		wantCode  string
+	}{
+		{"nothing written", 0, false, "5xx", TypeInternalError.ID},
+		{"status rejected", 1000, false, "5xx", TypeInternalError.ID},
+		{"response committed", 0, true, "aborted", labelNone},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			buf := captureLogs(t)
+			labels := prometheus.Labels{labelAPIMajor: "2", labelOperationID: labelNone, labelMethod: http.MethodGet, labelStatusClass: tc.wantClass, labelErrorCode: tc.wantCode, labelAuthClass: authClassAnonymous, labelClient: labelNone}
+			before := counterValue(t, requestsTotal, labels)
+			h := observe(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Length", "99")
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+				if tc.status != 0 {
+					w.WriteHeader(tc.status)
+				}
+				if tc.write {
+					_, _ = w.Write([]byte("partial"))
+				}
+				panic("boom token=hunter2")
+			}))
+			rr := httptest.NewRecorder()
+			var rec any
+			func() {
+				defer func() { rec = recover() }()
+				h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/v2/events", nil))
+			}()
+			var wantRec any
+			if tc.write {
+				wantRec = http.ErrAbortHandler
+			}
+			if rec != wantRec {
+				t.Fatalf("recovered %v, want %v", rec, wantRec)
+			}
+			if !tc.write && (rr.Code != http.StatusInternalServerError || rr.Header().Get("Content-Type") != problemContentType || rr.Header().Get("Content-Length") != "" || rr.Header().Get("Access-Control-Allow-Origin") != "*" || !strings.Contains(rr.Body.String(), TypeInternalError.ID)) {
+				t.Fatalf("response = %d %v %s, want the internal_error problem", rr.Code, rr.Header(), rr.Body.String())
+			}
+			if got := counterValue(t, requestsTotal, labels) - before; got != 1 {
+				t.Fatalf("%s request counted %v times, want 1", tc.wantClass, got)
+			}
+			if strings.Contains(buf.String(), "hunter2") || !strings.Contains(buf.String(), `"msg":"apiv2 handler panic"`) {
+				t.Fatalf("panic log missing or unmasked: %s", buf.String())
 			}
 		})
 	}

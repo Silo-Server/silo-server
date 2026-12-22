@@ -12,7 +12,9 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
-	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
+	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/scanner"
 )
 
@@ -61,13 +63,41 @@ func newTwoVersionPlaybackInfoHandler(t *testing.T) (*PlaybackHandler, *recordin
 	return handler, content
 }
 
-type mediaSourceFiles map[int]*models.MediaFile
+func TestPlaybackInfoKeepsSDRVersionWhileHDRProbeIsPending(t *testing.T) {
+	h, content := newTwoVersionPlaybackInfoHandler(t)
+	hdr := &content.detail.Versions[0]
+	hdr.HDR = true
+	hdr.CodecVideo, hdr.VideoTracks[0].Codec = "hevc", "hevc"
+	hdr.VideoTracks[0].VideoRangeType = "HDR10"
+	h.SettingsRepo = stubSettingsReader{values: map[string]string{
+		config.PlaybackTranscodeHardwareToneMapSettingKey: "true",
+		config.PlaybackTranscodeSoftwareToneMapSettingKey: "false",
+	}}
+	// A cold worker can time out before any tone map conversion succeeds.
+	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("X-Silo-Tone-Map-Probe-Timeout", "pq")
+		writeJSON(w, http.StatusOK, playback.HWAccelInfo{})
+	}))
+	defer node.Close()
+	h.NodeKeys = nodeauthtest.SameKey("secret")
+	h.NodePlanner = compatToneMapInventoryPlanner{urls: []string{node.URL}}
+	requireCompatWorkerRouting(h)
 
-func (files mediaSourceFiles) GetByID(_ context.Context, id int) (*models.MediaFile, error) {
-	if file := files[id]; file != nil {
-		return file, nil
+	const body = `{"EnableDirectPlay":false,"EnableDirectStream":false,"AllowVideoStreamCopy":false}`
+	hdrID := h.codec.EncodeIntID(EncodedIDMediaSource, 42)
+	if rec := servePlaybackInfo(h, hdrID, body); rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("requested HDR version: status %d, want 503", rec.Code)
 	}
-	return nil, scanner.ErrFileNotFound
+	itemID := h.codec.EncodeStringID(EncodedIDItem, "movie-1")
+	resp := postPlaybackInfo(t, h, itemID, body)
+	sdrID := h.codec.EncodeIntID(EncodedIDMediaSource, 43)
+	if source := resp.MediaSources[0]; source.ID != sdrID || source.TranscodingURL == "" {
+		t.Fatalf("expected a transcode of the SDR version, got %q with URL %q", source.ID, source.TranscodingURL)
+	}
+	play, ok := h.playbackStore.Get(resp.PlaySessionID)
+	if !ok || !playbackSessionAcceptsSource(play, sdrID) || playbackSessionAcceptsSource(play, hdrID) {
+		t.Fatal("the negotiated session must grant only the playable SDR version")
+	}
 }
 
 // TestMediaSourceRouteMissingVersionIsNotFound: when the route names a version
@@ -192,5 +222,30 @@ func TestHandlePlaybackInfoMediaSourceOwnerFollowsFileRow(t *testing.T) {
 	}
 	if want := []string{"movie-1", "movie-2"}; strings.Join(content.requested, ",") != strings.Join(want, ",") {
 		t.Fatalf("resolved content ids = %v, want %v", content.requested, want)
+	}
+}
+
+// Infuse echoes a body MediaSourceId cut at its first dash (#4491), so it could
+// only name the version it picked once media-source ids carry no dashes. The
+// dashed form clients stored earlier still selects its version.
+func TestPlaybackInfoBodyMediaSourceIDSelectsVersion(t *testing.T) {
+	handler, _ := newTwoVersionPlaybackInfoHandler(t)
+	itemID := handler.codec.EncodeStringID(EncodedIDItem, "movie-1")
+	rec := servePlaybackInfo(handler, itemID, `{}`)
+	var all playbackInfoResponseDTO
+	if err := json.Unmarshal(rec.Body.Bytes(), &all); rec.Code != http.StatusOK || err != nil || len(all.MediaSources) != 2 {
+		t.Fatalf("status = %d, err = %v, body = %s", rec.Code, err, rec.Body.String())
+	}
+	for _, source := range all.MediaSources {
+		if strings.Contains(source.ID, "-") {
+			t.Fatalf("media source id %q has a dash, which Infuse cuts at", source.ID)
+		}
+	}
+	dashed := EncodeNumericID(EncodedIDMediaSource, 43).String()
+	for _, sent := range []string{all.MediaSources[1].ID, dashed} {
+		resp := postPlaybackInfo(t, handler, itemID, `{"MediaSourceId":"`+sent+`"}`)
+		if !mediaSourceIDsEqual(resp.MediaSources[0].ID, dashed) {
+			t.Fatalf("body MediaSourceId %q selected %q, want file 43", sent, resp.MediaSources[0].ID)
+		}
 	}
 }

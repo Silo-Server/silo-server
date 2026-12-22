@@ -5,8 +5,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 func (s *PostgresUserStore) setJellycompatProgress(ctx context.Context, tx pgx.Tx, profileID, itemID string, position, duration float64, completed bool, date time.Time) error {
@@ -14,11 +15,11 @@ func (s *PostgresUserStore) setJellycompatProgress(ctx context.Context, tx pgx.T
 		return err
 	}
 	_, err := tx.Exec(ctx, `INSERT INTO user_watch_progress
- (user_id, profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at, event_at)
- SELECT $1,$2,$3,$4,$5,$6,GREATEST(clock_timestamp(), COALESCE((SELECT hidden_before + interval '1 second' FROM user_history_hidden_items WHERE user_id=$1 AND profile_id=$2 AND media_item_id=$3), clock_timestamp())),$7
+ (user_id, profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at, event_at, resume_at)
+ SELECT $1,$2,$3,$4,$5,$6,GREATEST(statement_timestamp(), COALESCE((SELECT hidden_before + interval '1 second' FROM user_history_hidden_items WHERE user_id=$1 AND profile_id=$2 AND media_item_id=$3), statement_timestamp())),$7,statement_timestamp()
  ON CONFLICT(user_id,profile_id,media_item_id) DO UPDATE SET
  position_seconds=excluded.position_seconds, duration_seconds=excluded.duration_seconds,
- completed=excluded.completed, updated_at=excluded.updated_at, event_at=excluded.event_at`,
+ completed=excluded.completed, resume_at=clock_timestamp(), resume_session_id=NULL, updated_at=excluded.updated_at, event_at=excluded.event_at`,
 		s.userID, profileID, itemID, position, duration, completed, date.UTC())
 	if err != nil {
 		return err
@@ -76,7 +77,7 @@ func (s *PostgresUserStore) ApplyJellycompatProgress(ctx context.Context, profil
 		entry := *edit.History
 		entry.ProfileID, entry.MediaItemID = profileID, edit.MediaItemID
 		target := userstore.MarkWatchedTarget{MediaItemID: edit.MediaItemID, DurationSeconds: edit.DurationSeconds, EventAt: &edit.EventAt}
-		if _, err := s.markWatchedBatchTx(ctx, tx, profileID, []userstore.MarkWatchedTarget{target}, []userstore.WatchHistoryEntry{entry}); err != nil {
+		if _, err := s.markWatchedBatchTx(ctx, tx, profileID, []userstore.MarkWatchedTarget{target}, []userstore.WatchHistoryEntry{entry}, nil); err != nil {
 			return err
 		}
 	}

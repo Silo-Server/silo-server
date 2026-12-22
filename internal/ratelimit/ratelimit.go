@@ -102,12 +102,25 @@ func DefaultConfig() Config {
 		IPBurst:        120,
 		AuthEndpoints: map[string]AuthEndpointConfig{
 			"login":           {RequestsPerMinute: 20, Burst: 10},
+			"demo_login":      {RequestsPerMinute: 20, Burst: 10},
 			"signup":          {RequestsPerMinute: 10, Burst: 6},
 			"setup":           {RequestsPerMinute: 10, Burst: 6},
 			"password_change": {RequestsPerMinute: 10, Burst: 5},
 			"device_start":    {RequestsPerMinute: 20, Burst: 10},
 			"device_lookup":   {RequestsPerMinute: 60, Burst: 20},
 			"device_poll":     {RequestsPerMinute: 120, Burst: 30},
+			// The three OAuth sign-in starts. Each costs a plugin call and a
+			// stored flow, and one sign-in can spend two: a form post bounces
+			// to the GET start, and a native start off the public origin
+			// resumes there. Hence twice device_start.
+			"oauth_start": {RequestsPerMinute: 40, Burst: 20},
+			// App key sign-in. Every signed request is on a challenge, and a
+			// device waiting for an administrator's approval asks again every
+			// five seconds (12 a minute), so both allow a few such devices
+			// behind one address.
+			"key_challenge": {RequestsPerMinute: 60, Burst: 20},
+			"key_sign_in":   {RequestsPerMinute: 60, Burst: 20},
+			"profile_set":   {RequestsPerMinute: 20, Burst: 10},
 			// A dashboard can request several hundred posters when it opens.
 			ItemPosterBucket: {RequestsPerMinute: 600, Burst: 400},
 			// Invitation claim lookups and accepts: single-use tokens with
@@ -123,12 +136,21 @@ func DefaultConfig() Config {
 			// Public autoscan webhook intake. Generous: arr fires one delivery
 			// per imported file, so season packs are legitimate bursts.
 			"autoscan_webhook": {RequestsPerMinute: 60, Burst: 30},
+			// Pairing a Mac as a transcode node: the binary download and the
+			// redeem. The pairing's 128-bit ID and 256-bit secret are the
+			// guard (and a pairing closes after ten wrong secrets); this is
+			// anti-probe hygiene.
+			"node_pairing": {RequestsPerMinute: 20, Burst: 10},
 			// Session-less Apple push retirement. The 256-bit installation
 			// key is the guard; this is anti-probe hygiene.
 			"apple_push_retire": {RequestsPerMinute: 20, Burst: 10},
 			// Session-less Android push retirement. The 256-bit installation
 			// key is the guard; this is anti-probe hygiene.
 			"android_push_retire": {RequestsPerMinute: 20, Burst: 10},
+			// Direct-connection registration and netmap long polls. The limit
+			// is per client IP, so it fits a household of devices behind one
+			// NAT: each device registers every 30 s and holds a netmap poll.
+			"direct_signaling": {RequestsPerMinute: 240, Burst: 60},
 		},
 		// Sized from production traffic: the busiest first-party sessions
 		// stayed under 20,000 in an hour and rarely above 10,000, while a
