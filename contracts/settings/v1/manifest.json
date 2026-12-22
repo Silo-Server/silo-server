@@ -1711,7 +1711,7 @@
       "default_value": true,
       "category": "requests",
       "label": "Request titles I add to my watchlist",
-      "description": "When you add a title that is not in the library, or is there only above your playback quality, to your watchlist, also request it.",
+      "description": "When you add a title that is not in the library to your watchlist, also request it. A title that is there only above your playback quality is requested when you add it from Discover or search.",
       "recommended_control": "switch",
       "notes": "Profile scope because each household member decides whether their own watchlist adds become requests. It applies only while the server-wide watchlist_requests request setting is on and the profile may request at all; a client shows it only then (GET /api/v2/requests/status reports the effective value as watchlist_requests). Request limits, approval and routing apply exactly as for the Request button. Turning it off never cancels an existing request."
     },
