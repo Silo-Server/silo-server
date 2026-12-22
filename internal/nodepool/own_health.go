@@ -183,15 +183,18 @@ func (hc *HealthChecker) recheckContestedNode(ctx context.Context, c contestedNo
 				return
 			}
 			report := hc.checkNode(ctx, n)
+			if ctx.Err() != nil {
+				return // This server is stopping; the check says nothing about the node.
+			}
 			if report.Healthy || !c.storedHealthy {
 				hc.publishHealth(ctx, n, report, applyHealth, applyCapabilities)
 				return
 			}
 			// Said once per outage. A node that was already unhealthy when this
 			// process first checked it has no other warning, and the admin node
-			// list shows the other server's result.
+			// list shows the stored result.
 			if warned, _ := hc.contestedWarned.Swap(n.ID, n.URL); warned != n.URL {
-				slog.WarnContext(ctx, "stream node unhealthy for this server while another server reaches it", "component", "nodepool",
+				slog.WarnContext(ctx, "stream node unhealthy for this server while its stored result is healthy", "component", "nodepool",
 					"id", n.ID, "name", n.Name, "url", n.URL, "reason", report.Reason, "detail", unhealthyDetail(report.Reason))
 			}
 			return

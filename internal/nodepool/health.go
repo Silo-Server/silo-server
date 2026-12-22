@@ -483,7 +483,7 @@ type HealthChecker struct {
 	// started yet; see recheckContestedNode.
 	contestedWaiting sync.Map
 	// contestedWarned holds, by node id, the URL this process has warned it
-	// cannot reach while another server can; a healthy result clears it.
+	// cannot reach although the stored result is healthy; a healthy result clears it.
 	contestedWarned sync.Map
 
 	// nodeChecks holds one lock per node id; see lockNodeCheck.

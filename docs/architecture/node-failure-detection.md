@@ -198,8 +198,8 @@ cannot queue up and hold back the sweep:
 The admin node list shows the row. While one server cannot reach a node, the
 list can show it as unhealthy for a few seconds after each of that server's
 sweeps, and as healthy the rest of the time. The server that cannot reach it logs
-a `stream node unhealthy` warning with the reason when the node first fails there,
-and `stream node unhealthy for this server while another server reaches it` once
+a `stream node unhealthy` warning with the reason when a check takes the node out,
+and `stream node unhealthy for this server while its stored result is healthy` once
 per outage, so look for either rather than for a warning on every sweep.
 
 ## Known gaps
