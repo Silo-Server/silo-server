@@ -207,7 +207,28 @@ func IntelOpenCLToneMapFilter(filter string, kind SourceKind, height int) string
 // encode only QSVInteropFilter may follow it, and before a VAAPI encode no
 // VAAPI filter may.
 func IntelOpenCLReturnFilter() string {
-	return "hwmap=derive_device=vaapi:mode=write:reverse=1:extra_hw_frames=16,format=vaapi"
+	return intelOpenCLReturnFilter("hwmap", "write")
+}
+
+// IntelOpenCLSubtitleMap names the writable output mapping so failures
+// can be distinguished from the input map used by both subtitle paths.
+const IntelOpenCLSubtitleMap = "hwmap@silo_subtitle_output"
+
+// IntelOpenCLSubtitleReturnFilter lets the text compositor read and write
+// the area it blends on the VAAPI surface supplied to the tone mapper.
+func IntelOpenCLSubtitleReturnFilter() string {
+	return intelOpenCLReturnFilter(IntelOpenCLSubtitleMap, "read+write")
+}
+
+func intelOpenCLReturnFilter(name, mode string) string {
+	return name + "=derive_device=vaapi:mode=" + mode + ":reverse=1:extra_hw_frames=16,format=vaapi"
+}
+
+// VulkanSize keeps the VAAPI output separate from the final render
+// height. Zero VAAPI dimensions leave sizing to the ordinary graph.
+type VulkanSize struct {
+	VAAPIWidth, VAAPIHeight int
+	Height                  int
 }
 
 // VulkanFilter builds the HDR-to-SDR conversion graph VAAPI uses on an AMD
@@ -217,15 +238,26 @@ func IntelOpenCLReturnFilter() string {
 // surfaces for the encoder. SDR base layers only need color conversion and
 // keep VAAPIFilter; VulkanToneMaps tells the two apart.
 func VulkanFilter(kind SourceKind, height int) string {
-	return vulkanToneMapFilter(kind, height) + ",format=vulkan,hwmap=derive_device=vaapi,format=vaapi"
+	return VulkanPlaybackFilter(kind, VulkanSize{Height: height}, false)
+}
+
+const vulkanReturnToVAAPI = ",format=vulkan,hwmap=derive_device=vaapi,format=vaapi"
+
+// VulkanPlaybackFilter overlaps rendering only for a verified queue attempt.
+func VulkanPlaybackFilter(kind SourceKind, size VulkanSize, queued bool) string {
+	graph := vulkanToneMapFilter(kind, size)
+	if queued {
+		graph += ":silo_amd_queue=1"
+	}
+	return graph + vulkanReturnToVAAPI
 }
 
 // VulkanDownloadFilter is VulkanFilter ending in system memory, for graphs
 // that render subtitles on the CPU after tone mapping.
-func VulkanDownloadFilter(kind SourceKind, height int) string {
+func VulkanDownloadFilter(kind SourceKind, size VulkanSize) string {
 	// Let libplacebo write NV12 into a software frame. An explicit hwdownload
 	// forces it to allocate a Vulkan output surface and copy it back first.
-	return vulkanToneMapFilter(kind, height) + ",format=" + pixelFormatNV12
+	return vulkanToneMapFilter(kind, size) + ",format=" + pixelFormatNV12
 }
 
 // vulkanToneMapFilter ends with the tone-mapped frame on the Vulkan device as
@@ -239,11 +271,15 @@ func VulkanDownloadFilter(kind SourceKind, height int) string {
 // Scaling on VAAPI first is the faster order, but SourceDolbyVision stays at
 // source resolution until libplacebo has applied the RPU and scales there, as
 // the silo_tonemap filters do.
-func vulkanToneMapFilter(kind SourceKind, height int) string {
+func vulkanToneMapFilter(kind SourceKind, size VulkanSize) string {
+	height := size.Height
 	vaapiSize, vulkanSize := "", ""
+	if size.VAAPIWidth > 0 && size.VAAPIHeight > 0 {
+		vaapiSize = "w=" + strconv.Itoa(size.VAAPIWidth) + ":h=" + strconv.Itoa(size.VAAPIHeight) + ":"
+	}
 	if height > 0 && kind == SourceDolbyVision {
 		vulkanSize = "w=round(iw*" + strconv.Itoa(height) + "/ih/2)*2:h=" + strconv.Itoa(height) + ":"
-	} else if height > 0 {
+	} else if height > 0 && vaapiSize == "" {
 		vaapiSize = "w=-2:h=" + strconv.Itoa(height) + ":"
 	}
 	return SourceParameters(kind) +
