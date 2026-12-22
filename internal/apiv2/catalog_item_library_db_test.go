@@ -2,6 +2,7 @@ package apiv2
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -58,7 +59,7 @@ func TestItemReadsIgnoreLibraryWithoutTheItemDB(t *testing.T) {
 	if err := seasonRepo.Upsert(ctx, &models.Season{ContentID: season, SeriesID: series, SeasonNumber: 1, Title: "Season 1"}); err != nil {
 		t.Fatalf("seed season: %v", err)
 	}
-	mustExec(t, pool, `INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title) VALUES ($1, $2, $3, 1, 1, 'Pilot')`, episode, series, season)
+	mustExec(t, pool, `INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title, rating_imdb, rating_tmdb) VALUES ($1, $2, $3, 1, 1, 'Pilot', 7.5, 8.25)`, episode, series, season)
 	mustExec(t, pool, `INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2)`, episode, tvLib)
 	mustExec(t, pool, `INSERT INTO media_files (media_folder_id, file_path, content_id, container, resolution, duration, file_size) VALUES ($1, $2, $3, 'mkv', '1080p', 600, 1024)`, movieLib, "/media/cross/"+movie+".mkv", movie)
 	mustExec(t, pool, `INSERT INTO media_files (media_folder_id, file_path, episode_id, container, resolution, duration, file_size) VALUES ($1, $2, $3, 'mkv', '1080p', 600, 1024)`, tvLib, "/media/cross/"+episode+".mkv", episode)
@@ -102,9 +103,22 @@ func TestItemReadsIgnoreLibraryWithoutTheItemDB(t *testing.T) {
 		}
 	}
 
+	checkBatch := func(want ...string) {
+		t.Helper()
+		body := fmt.Sprintf(`{"library_id":"%d","ids":["%s","%s","%s","%s"]}`, tvLib, movie, series, season, episode)
+		rec := do(t, h, http.MethodPost, Prefix+"/catalog/items/batch", body, viewerHeaders())
+		var batch CatalogItemsBatchResult
+		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &batch) != nil {
+			t.Fatalf("batch status %d: %s", rec.Code, rec.Body)
+		}
+		checkLibraryBatchCards(t, batch, want, episode)
+	}
+	checkBatch(movie, series, season, episode)
+
 	// A viewer who may open only the movie library sees the movie under
 	// either library and the series under none.
 	access.allowed = []int{movieLib}
+	checkBatch(movie)
 	for _, path := range reads[:3] {
 		if got := status(path, tvLib); got != http.StatusOK {
 			t.Errorf("movie-library viewer, %s in the TV library: status %d, want 200", path, got)
@@ -114,6 +128,31 @@ func TestItemReadsIgnoreLibraryWithoutTheItemDB(t *testing.T) {
 		for _, library := range []int{0, movieLib, tvLib} {
 			if got := status(path, library); got != http.StatusNotFound {
 				t.Errorf("movie-library viewer, %s in library %d: status %d, want 404", path, library, got)
+			}
+		}
+	}
+}
+
+func checkLibraryBatchCards(t *testing.T, batch CatalogItemsBatchResult, want []string, episode string) {
+	t.Helper()
+	if len(batch.Items) != len(want) || len(batch.MissingIDs) != 4-len(want) {
+		t.Errorf("batch returned %d items, missing %v, want %v", len(batch.Items), batch.MissingIDs, want)
+		return
+	}
+	for i, id := range want {
+		card := batch.Items[i]
+		if card.ContentID != id {
+			t.Errorf("card %d = %v, want %s", i, card.ContentID, id)
+		}
+
+		switch card.Type {
+		case "series", "season":
+			if card.PlayContentID != episode {
+				t.Errorf("%s play_content_id = %q, want %q", card.Type, card.PlayContentID, episode)
+			}
+		case "episode":
+			if card.RatingIMDB == nil || *card.RatingIMDB != 7.5 || card.RatingTMDB == nil || *card.RatingTMDB != 8.25 {
+				t.Errorf("episode ratings: IMDb=%v TMDB=%v, want 7.5 and 8.25", card.RatingIMDB, card.RatingTMDB)
 			}
 		}
 	}
