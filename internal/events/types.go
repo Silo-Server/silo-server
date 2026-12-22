@@ -107,6 +107,10 @@ type Envelope struct {
 	// plugin (and only if it is already a subscriber). Used by
 	// RuntimeHostServer.PublishEventTo.
 	TargetPluginID string `json:"target_plugin_id,omitempty"`
+	// TargetInstallationID, when non-zero, restricts dispatch to that plugin
+	// installation (and only if it is already a subscriber). Used by
+	// RuntimeHostServer.PublishEventToInstallation.
+	TargetInstallationID int64 `json:"target_installation_id,omitempty"`
 	// EpisodeFileItem supplies the local plugin dispatcher with the file's
 	// catalog item. The socket and the cross-node relay use Data.
 	EpisodeFileItem *PlaybackFileItem `json:"-"`
