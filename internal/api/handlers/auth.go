@@ -291,27 +291,24 @@ func externalSignInError(err error) *APIError {
 
 // Logout revokes the caller's login session. v1 POST /auth/logout and v2
 // logout both call it.
+// For a phone a setup code signed in, the same transaction also ends the
+// TVs it approved within the last day and the handoffs it started
+// (auth.Service.LogoutTied); each is announced after the commit.
 func (h *AuthHandler) Logout(ctx context.Context, claims *auth.Claims) error {
-	if err := h.service.Logout(ctx, claims.SessionID); err != nil {
+	tied, err := h.service.LogoutTied(ctx, claims.SessionID)
+	if err != nil {
 		return apiError(http.StatusInternalServerError, "internal_error", "An unexpected error occurred")
 	}
 	h.sessionEnded(ctx, claims.UserID, claims.SessionID)
-	h.endTiedSessions(ctx, claims.UserID, claims.SessionID)
+	h.tiedSessionsEnded(ctx, claims.UserID, tied)
 	return nil
 }
 
-// endTiedSessions ends and announces what is still tied to a session that
-// was just ended: for a phone a setup code signed in, the TVs it approved
-// within the last day and the handoffs it started (auth.Service.EndSessionsTiedTo).
-// The session itself is already over, so a failure here is logged, not
-// answered.
-func (h *AuthHandler) endTiedSessions(ctx context.Context, userID int, sessionID string) {
-	ended, err := h.service.EndSessionsTiedTo(ctx, userID, sessionID)
-	for _, id := range ended {
+// tiedSessionsEnded announces the sessions that ended with a phone a setup
+// code signed in.
+func (h *AuthHandler) tiedSessionsEnded(ctx context.Context, userID int, tied []string) {
+	for _, id := range tied {
 		h.sessionEnded(ctx, userID, id)
-	}
-	if err != nil {
-		slog.WarnContext(ctx, "ending the sessions tied to an ended session failed", "component", "auth", "user_id", userID, "error", err)
 	}
 }
 

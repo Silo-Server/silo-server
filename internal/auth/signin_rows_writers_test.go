@@ -140,7 +140,7 @@ var signInRowWriters = map[string]string{
 	"internal/auth/admin_users.go:MutateAdminAccountIn":                        identitiesFirst,
 	"internal/auth/password_reset.go:revokeSignInsInTransaction":               identitiesFirst,
 	"internal/auth/device_login.go:withdrawDeviceSignInApprovalsInTransaction": identitiesFirst,
-	"internal/auth/session.go:RevokeAsAdmin":                                   identitiesFirst,
+	"internal/auth/session.go:RevokeAsAdminTied":                               identitiesFirst,
 	"internal/auth/repository.go:ReplaceTemporaryPassword":                     identitiesFirst,
 	"internal/auth/provider_recheck.go:applyAnswer":                            identitiesFirst,
 	"internal/auth/identity_repository.go:deleteIdentity":                      identitiesFirst,
@@ -157,9 +157,11 @@ var signInRowWriters = map[string]string{
 	// themselves.
 	"internal/auth/app_key_repository.go:endDeviceKeySessions": identitiesFirst,
 	// Ending a setup code's session and what is still tied to it ("Not you?
-	// Remove it", or EndSessionsTiedTo after a sign-out): both callers take
-	// the account row, then the account's identities, then the sessions.
+	// Remove it", signing it out, Signed-in sessions or an administrator):
+	// every caller takes the account row, then the account's identities,
+	// then the sessions in id order (lockTiedSessionsTx).
 	"internal/auth/setup_code_ties.go:endTiedSessionsTx":       identitiesFirst,
+	"internal/auth/setup_code_ties.go:endSessionAndTied":       identitiesFirst,
 	"internal/auth/app_key_repository.go:revokeAccountKeysTx":  identitiesFirst,
 	"internal/auth/app_key_repository.go:revokeIdentityKeysTx": identitiesFirst,
 	// Promotion: under the account lock, after revokeAccountKeysTx has taken

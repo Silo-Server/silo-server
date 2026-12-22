@@ -313,12 +313,18 @@ func (r *SessionRepository) Revoke(ctx context.Context, id string) error {
 // check judges the locked session and may refuse it; an unknown session is
 // ErrSessionNotFound. Revoking a revoked session succeeds and keeps its
 // original revocation time. audit records the domain action only when the
-// session was still live, so a repeated revocation records nothing.
+// session was still live, so a repeated revocation records nothing. For a
+// session a setup code opened or let in, the same transaction also ends the
+// sessions still tied to it (endTiedSessionsTx), which it answers.
 func (r *SessionRepository) revokeChecked(ctx context.Context, id string, check func(*models.AuthSession) error,
-	audit func(pgx.Tx, *models.AuthSession) (*auditmutation.Entry, error)) error {
+	audit func(pgx.Tx, *models.AuthSession) (*auditmutation.Entry, error)) ([]string, error) {
+	owner, tied, err := r.setupCodeTie(ctx, id)
+	if err != nil {
+		return nil, err
+	}
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
-		return fmt.Errorf("beginning session revocation: %w", err)
+		return nil, fmt.Errorf("beginning session revocation: %w", err)
 	}
 	defer func() {
 		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
@@ -326,34 +332,49 @@ func (r *SessionRepository) revokeChecked(ctx context.Context, id string, check 
 		_ = tx.Rollback(cleanupCtx)
 	}()
 	// The audit row's account locks come before the session lock, the order
-	// RevokeAsAdmin takes them in.
-	if err := auditmutation.LockActors(ctx, tx); err != nil {
-		return err
+	// RevokeAsAdmin takes them in. Ending tied sessions also takes the
+	// owner's account row, which a device collecting an approval takes too,
+	// then the identities and every tied session in id order.
+	if tied {
+		if err := auditmutation.LockAccountWithActors(ctx, tx, owner, auditmutation.AccountNoKeyUpdate); err != nil {
+			return nil, err
+		}
+		if err := lockTiedSessionsTx(ctx, tx, owner, id); err != nil {
+			return nil, err
+		}
+	} else if err := auditmutation.LockActors(ctx, tx); err != nil {
+		return nil, err
 	}
 	session, err := scanSession(tx.QueryRow(ctx, `SELECT `+sessionColumns+` FROM auth_sessions WHERE id = $1 FOR UPDATE`, id))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := check(session); err != nil {
-		return err
+		return nil, err
 	}
 	// Expiry is judged on the database clock, as RevokeAsAdmin judges it.
 	var unexpired bool
 	if err := tx.QueryRow(ctx, `UPDATE auth_sessions SET revoked_at = COALESCE(revoked_at, NOW()) WHERE id = $1
 		RETURNING expires_at > NOW()`, id).Scan(&unexpired); err != nil {
-		return fmt.Errorf("revoking session: %w", err)
+		return nil, fmt.Errorf("revoking session: %w", err)
+	}
+	var ended []string
+	if tied && session.UserID == owner {
+		if ended, err = endTiedSessionsTx(ctx, tx, owner, id); err != nil {
+			return nil, err
+		}
 	}
 	var entry *auditmutation.Entry
 	if session.RevokedAt == nil && unexpired {
 		if entry, err = audit(tx, session); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("committing session revocation: %w", err)
+		return nil, fmt.Errorf("committing session revocation: %w", err)
 	}
 	auditmutation.CommitMutation(ctx, entry)
-	return nil
+	return ended, nil
 }
 
 // RevokeAllByUser sets revoked_at to NOW() for all active sessions owned by a user.
@@ -537,11 +558,29 @@ func (r *SessionRepository) UpdateLastSeen(ctx context.Context, id string, obser
 // transfers, so a transfer cannot race the owner-protection check. A nil
 // sessionID revokes all live login sessions held by or impersonated from the
 // target account and its Audiobookshelf- and Jellyfin-compatible sessions, and
-// withdraws its uncollected device sign-in approvals.
+// withdraws its uncollected device sign-in approvals. One session a setup
+// code opened or let in ends in the same transaction as the sessions still
+// tied to it (endTiedSessionsTx); RevokeAsAdminTied also answers those by
+// id, so the caller can withdraw their direct connections.
 func (r *SessionRepository) RevokeAsAdmin(ctx context.Context, actorID, userID int, sessionID *string) (int, error) {
+	n, _, err := r.RevokeAsAdminTied(ctx, actorID, userID, sessionID)
+	return n, err
+}
+
+// RevokeAsAdminTied is RevokeAsAdmin that also answers the sessions it
+// ended because they were tied to the one session named.
+func (r *SessionRepository) RevokeAsAdminTied(ctx context.Context, actorID, userID int, sessionID *string) (int, []string, error) {
+	var tiedRoot bool
+	if sessionID != nil {
+		owner, tied, err := r.setupCodeTie(ctx, *sessionID)
+		if err != nil {
+			return 0, nil, err
+		}
+		tiedRoot = tied && owner == userID
+	}
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	defer func() {
 		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
@@ -550,7 +589,7 @@ func (r *SessionRepository) RevokeAsAdmin(ctx context.Context, actorID, userID i
 	}()
 	// The audit row's accounts, an impersonator included, join that id order.
 	if err := lockAdminActorAndTarget(ctx, tx, actorID, userID); err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	// Sign out everywhere takes the account's identities, then its sessions
 	// in id order (lockSessionsInOrder), then withdraws its device sign-in
@@ -565,40 +604,47 @@ func (r *SessionRepository) RevokeAsAdmin(ctx context.Context, actorID, userID i
 	var wasLive bool
 	if sessionID == nil {
 		if err := lockIdentitiesBeforeSessions(ctx, tx, userID, false); err != nil {
-			return 0, err
+			return 0, nil, err
 		}
 		if err := lockSessionsInOrder(ctx, tx, `(s.user_id = $1 OR s.impersonator_user_id = $1)
 			AND s.revoked_at IS NULL AND s.expires_at > NOW()`, userID); err != nil {
-			return 0, err
+			return 0, nil, err
 		}
 		query = `UPDATE auth_sessions SET revoked_at = NOW()
 			WHERE (user_id = $1 OR impersonator_user_id = $1)
 			AND revoked_at IS NULL AND expires_at > NOW()`
 	} else {
+		// A session a setup code let in takes the identities and every
+		// session still tied to it, in id order, before its own row.
+		if tiedRoot {
+			if err := lockTiedSessionsTx(ctx, tx, userID, *sessionID); err != nil {
+				return 0, nil, err
+			}
+		}
 		err := tx.QueryRow(ctx, `SELECT revoked_at IS NULL AND expires_at > NOW() FROM auth_sessions
 			WHERE user_id = $1 AND id = $2 FOR UPDATE`, userID, *sessionID).Scan(&wasLive)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return 0, ErrSessionNotFound
+			return 0, nil, ErrSessionNotFound
 		}
 		if err != nil {
-			return 0, err
+			return 0, nil, err
 		}
 		query = `UPDATE auth_sessions SET revoked_at = COALESCE(revoked_at, NOW()) WHERE user_id = $1 AND id = $2`
 		args = append(args, *sessionID)
 	}
 	tag, err := tx.Exec(ctx, query, args...)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	if sessionID != nil && tag.RowsAffected() == 0 {
-		return 0, ErrSessionNotFound
+		return 0, nil, ErrSessionNotFound
 	}
 	if sessionID == nil {
 		if withdrawn, err = withdrawDeviceSignInApprovalsInTransaction(ctx, tx, []int{userID}); err != nil {
-			return 0, err
+			return 0, nil, err
 		}
 		if err := EndSignInLinksTx(ctx, tx, userID); err != nil {
-			return 0, err
+			return 0, nil, err
 		}
 	}
 	// Sign out everywhere also ends the account's other sign-ins; ending any
@@ -610,9 +656,15 @@ func (r *SessionRepository) RevokeAsAdmin(ctx context.Context, actorID, userID i
 		} {
 			n, err := revoke(ctx, tx, []int{userID})
 			if err != nil {
-				return 0, err
+				return 0, nil, err
 			}
 			ended += n
+		}
+	}
+	var tied []string
+	if tiedRoot {
+		if tied, err = endTiedSessionsTx(ctx, tx, userID, *sessionID); err != nil {
+			return 0, nil, err
 		}
 	}
 	var audit *auditmutation.Entry
@@ -625,23 +677,13 @@ func (r *SessionRepository) RevokeAsAdmin(ctx context.Context, actorID, userID i
 			strconv.Itoa(userID), http.StatusOK, auditmutation.Created(auditFieldRevokedLoginSessions, tag.RowsAffected()))
 	}
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	auditmutation.CommitMutation(ctx, audit)
-	revoked := int(tag.RowsAffected())
-	// One session ended this way also ends what is still tied to it, as
-	// signing it out would (EndSessionsTiedTo).
-	if sessionID != nil {
-		tied, err := r.EndSessionsTiedTo(ctx, userID, *sessionID)
-		if err != nil {
-			return revoked, err
-		}
-		revoked += len(tied)
-	}
-	return revoked, nil
+	return int(tag.RowsAffected()) + len(tied), tied, nil
 }
 
 // auditFieldRevokedLoginSessions counts the login sessions one sign-out

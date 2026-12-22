@@ -1262,19 +1262,29 @@ func (s *Service) LocalPasswordLoginAllowed(ctx context.Context) (bool, error) {
 
 // Logout revokes the session identified by sessionID.
 func (s *Service) Logout(ctx context.Context, sessionID string) error {
-	return s.sessions.Revoke(ctx, sessionID)
+	_, err := s.LogoutTied(ctx, sessionID)
+	return err
 }
 
-// EndSessionsTiedTo ends what is still tied to sessionID, a session of
-// userID that was just ended (SessionRepository.EndSessionsTiedTo): for a
-// session a setup code opened or let in, the devices it approved within the
-// last day and the playback handoffs it started. It withdraws their
-// direct-connection entries and answers them, so the caller can announce
-// each.
-func (s *Service) EndSessionsTiedTo(ctx context.Context, userID int, sessionID string) ([]string, error) {
-	ended, err := s.sessions.EndSessionsTiedTo(ctx, userID, sessionID)
-	withdrawEndedSessions(ctx, s.withdrawer, userID, ended)
-	return ended, err
+// LogoutTied revokes sessionID and, for a session a setup code opened or let
+// in, in the same transaction every session still tied to it: the devices it
+// approved within the last day and the playback handoffs it started, and on
+// from those (endTiedSessionsTx). It withdraws the tied sessions' direct-
+// connection entries and answers them, so the caller can announce each.
+func (s *Service) LogoutTied(ctx context.Context, sessionID string) ([]string, error) {
+	owner, tied, err := s.sessions.setupCodeTie(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	if !tied {
+		return nil, s.sessions.Revoke(ctx, sessionID)
+	}
+	ended, err := s.sessions.endSessionAndTied(ctx, owner, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	withdrawEndedSessions(ctx, s.withdrawer, owner, ended)
+	return ended, nil
 }
 
 // StartImpersonation creates a new target-user session with admin provenance.
@@ -1392,7 +1402,7 @@ const auditFieldLoginSession = "login_session_id"
 
 // EndImpersonation revokes an impersonated session without affecting the original admin session.
 func (s *Service) EndImpersonation(ctx context.Context, sessionID string, impersonatorUserID int) error {
-	return s.sessions.revokeChecked(ctx, sessionID, func(session *models.AuthSession) error {
+	_, err := s.sessions.revokeChecked(ctx, sessionID, func(session *models.AuthSession) error {
 		if session.ImpersonatorUserID == nil {
 			return ErrNotImpersonating
 		}
@@ -1404,6 +1414,7 @@ func (s *Service) EndImpersonation(ctx context.Context, sessionID string, impers
 		return auditmutation.RecordMutation(ctx, tx, auditmutation.ActionImpersonationEnded, auditmutation.TargetUser,
 			strconv.Itoa(session.UserID), http.StatusNoContent, auditmutation.Removed(auditFieldImpersonationSession, session.ID))
 	})
+	return err
 }
 
 // Refresh validates the refresh token, checks that the associated session is
@@ -1768,7 +1779,8 @@ func (s *Service) LoginSessionActive(ctx context.Context, sessionID string) (boo
 // RevokeSession revokes a specific session. It verifies the session belongs
 // to the given user before revoking.
 func (s *Service) RevokeSession(ctx context.Context, sessionID string, userID int) error {
-	return s.revokeSession(ctx, sessionID, userID, func(*models.AuthSession) error { return nil })
+	_, err := s.revokeSession(ctx, sessionID, userID, func(*models.AuthSession) error { return nil })
+	return err
 }
 
 // RevokeSessionChecked is RevokeSessionFrom with a further check on the
@@ -1776,9 +1788,18 @@ func (s *Service) RevokeSession(ctx context.Context, sessionID string, userID in
 // transaction. An error from check leaves the session live and is returned
 // unchanged.
 func (s *Service) RevokeSessionChecked(ctx context.Context, callerSessionID, sessionID string, userID int, check func(*models.AuthSession) error) error {
+	_, err := s.RevokeSessionCheckedTied(ctx, callerSessionID, sessionID, userID, check)
+	return err
+}
+
+// RevokeSessionCheckedTied is RevokeSessionChecked that, for a session a
+// setup code opened or let in, also ends every session still tied to it in
+// the same transaction. It withdraws their direct-connection entries and
+// answers them, so the caller can announce each.
+func (s *Service) RevokeSessionCheckedTied(ctx context.Context, callerSessionID, sessionID string, userID int, check func(*models.AuthSession) error) ([]string, error) {
 	limited, err := s.SessionLimitedToItself(ctx, callerSessionID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	// The refusal is read now: inside the revocation, which holds a
 	// connection and the session's row lock, a second read from the pool
@@ -1787,7 +1808,7 @@ func (s *Service) RevokeSessionChecked(ctx context.Context, callerSessionID, ses
 	if limited {
 		refusal = s.outOfReach(ctx, callerSessionID)
 	}
-	return s.revokeSession(ctx, sessionID, userID, func(session *models.AuthSession) error {
+	tied, err := s.revokeSession(ctx, sessionID, userID, func(session *models.AuthSession) error {
 		if limited && session.ID != callerSessionID {
 			return refusal
 		}
@@ -1796,6 +1817,11 @@ func (s *Service) RevokeSessionChecked(ctx context.Context, callerSessionID, ses
 		}
 		return nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	withdrawEndedSessions(ctx, s.withdrawer, userID, tied)
+	return tied, nil
 }
 
 // outOfReach is the refusal a session limited to itself gets for another
@@ -1811,7 +1837,7 @@ func (s *Service) outOfReach(ctx context.Context, callerSessionID string) error 
 
 // revokeSession revokes one of userID's sessions; a session of another
 // account is ErrSessionNotFound before reach judges the locked session.
-func (s *Service) revokeSession(ctx context.Context, sessionID string, userID int, reach func(*models.AuthSession) error) error {
+func (s *Service) revokeSession(ctx context.Context, sessionID string, userID int, reach func(*models.AuthSession) error) ([]string, error) {
 	return s.sessions.revokeChecked(ctx, sessionID, func(session *models.AuthSession) error {
 		if session.UserID != userID {
 			return ErrSessionNotFound

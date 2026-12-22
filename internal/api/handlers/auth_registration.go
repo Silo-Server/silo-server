@@ -191,7 +191,8 @@ func (h *AuthHandler) RevokeSessionChecked(ctx context.Context, sessionID string
 	if claims := apimw.GetClaims(ctx); claims != nil {
 		callerSessionID = claims.SessionID
 	}
-	if err := h.service.RevokeSessionChecked(ctx, callerSessionID, sessionID, userID, check); err != nil {
+	tied, err := h.service.RevokeSessionCheckedTied(ctx, callerSessionID, sessionID, userID, check)
+	if err != nil {
 		if auth.IsSessionNotFound(err) {
 			return apiError(http.StatusNotFound, "not_found", "Session not found")
 		}
@@ -204,7 +205,7 @@ func (h *AuthHandler) RevokeSessionChecked(ctx context.Context, sessionID string
 		return apiError(http.StatusInternalServerError, "internal_error", "An unexpected error occurred")
 	}
 	h.sessionEnded(ctx, userID, sessionID)
-	h.endTiedSessions(ctx, userID, sessionID)
+	h.tiedSessionsEnded(ctx, userID, tied)
 	return nil
 }
 

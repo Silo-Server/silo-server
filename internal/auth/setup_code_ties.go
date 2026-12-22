@@ -76,33 +76,59 @@ func endSetupCodeSessionTx(ctx context.Context, tx pgx.Tx, userID int, sessionID
 	return endTiedSessionsTx(ctx, tx, userID, sessionID)
 }
 
-// EndSessionsTiedTo ends the sessions still tied to sessionID, a session of
-// userID that was just ended some other way (signed out, or ended from
-// Signed-in sessions): a device it approved within sessionTieWindow, a
-// playback handoff it started, and on from those. It does so only for a
-// session a setup code opened or let in; every other session's approvals
-// stand on their own. It runs in its own transaction, after the one that
-// ended sessionID, so it can take the account lock before the session rows
-// as the approval and collection paths do. It answers the sessions it ended.
-func (r *SessionRepository) EndSessionsTiedTo(ctx context.Context, userID int, sessionID string) ([]string, error) {
-	var ended []string
+// setupCodeTie reads, before any lock, the account that owns session id and
+// whether ending the session must also end the sessions tied to it: whether
+// a setup code opened it or let it in (fromSetupCodeSQL). A session's
+// ancestry is fixed when it is created, so the unlocked read holds. An
+// unknown session answers tied false, so the caller's own path reports it.
+func (r *SessionRepository) setupCodeTie(ctx context.Context, id string) (owner int, tied bool, err error) {
+	err = r.pool.QueryRow(ctx, `SELECT user_id FROM auth_sessions WHERE id = $1`, id).Scan(&owner)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, fmt.Errorf("reading the session's account: %w", err)
+	}
+	if err := r.pool.QueryRow(ctx, fromSetupCodeSQL, id, owner).Scan(&tied); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return 0, false, fmt.Errorf("reading whether a setup code let the session in: %w", err)
+	}
+	return owner, tied, nil
+}
+
+// lockTiedSessionsTx takes, in tx, which already holds userID's account row,
+// the provider identities and then session id and every session tied to it
+// in id order: the order every path that ends sessions takes them in, so
+// ending a phone and its TVs together can't deadlock with another of them.
+func lockTiedSessionsTx(ctx context.Context, tx pgx.Tx, userID int, id string) error {
+	if err := lockIdentitiesBeforeSessions(ctx, tx, userID, false); err != nil {
+		return err
+	}
+	return lockSessionsInOrder(ctx, tx, `s.id IN (`+tiedSessionsSQL+`)`, id, userID, sessionTieWindow.Seconds())
+}
+
+// endSessionAndTied ends session id of userID, which a setup code opened or
+// let in, together with every session still tied to it, in one
+// transaction: the account row, the identities, then the sessions in id
+// order. It answers the tied sessions it ended, not id itself; an unknown
+// session is ErrSessionNotFound.
+func (r *SessionRepository) endSessionAndTied(ctx context.Context, userID int, id string) ([]string, error) {
+	var tied []string
 	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		if _, err := lockUser(ctx, tx, userID); err != nil {
 			return err
 		}
-		var fromSetupCode bool
-		err := tx.QueryRow(ctx, fromSetupCodeSQL, sessionID, userID).Scan(&fromSetupCode)
-		if errors.Is(err, pgx.ErrNoRows) || (err == nil && !fromSetupCode) {
-			return nil
-		}
-		if err != nil {
-			return fmt.Errorf("reading whether a setup code let the session in: %w", err)
-		}
-		if err := lockIdentitiesBeforeSessions(ctx, tx, userID, false); err != nil {
+		if err := lockTiedSessionsTx(ctx, tx, userID, id); err != nil {
 			return err
 		}
-		ended, err = endTiedSessionsTx(ctx, tx, userID, sessionID)
+		tag, err := tx.Exec(ctx, `UPDATE auth_sessions SET revoked_at = NOW() WHERE id = $1 AND user_id = $2`, id, userID)
+		if err != nil {
+			return fmt.Errorf("revoking session: %w", err)
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrSessionNotFound
+		}
+		tied, err = endTiedSessionsTx(ctx, tx, userID, id)
 		return err
 	})
-	return ended, err
+	return tied, err
 }
