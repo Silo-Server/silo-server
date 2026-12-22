@@ -646,6 +646,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 	if deps.ObserveRoutes != nil {
 		deps.ObserveRoutes(routeSnapshot)
 	}
+	if fromSnapshot {
+		releaseDocs(api.OpenAPI())
+	}
 
 	return r
 }
