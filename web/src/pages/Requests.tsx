@@ -119,7 +119,7 @@ function BlockedProfileRequests() {
   const mine = useMyMediaRequests({ limit: 100 });
   return (
     <div className="pb-10">
-      <header className={cn(PAGE_GUTTER, "pt-6 pb-4")}>
+      <header className={cn(PAGE_GUTTER, "pt-6 pb-4 lg:pt-14")}>
         <h1 className="text-foreground text-2xl font-bold tracking-tight sm:text-3xl">
           {t("web.requests.title")}
         </h1>
@@ -154,7 +154,7 @@ function RequestsTabs() {
 
   return (
     <div className="pb-10">
-      <header className={cn(PAGE_GUTTER, "clear-activity-button pt-6 pb-4")}>
+      <header className={cn(PAGE_GUTTER, "clear-activity-button pt-6 pb-4 lg:pt-14")}>
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h1 className="text-foreground text-2xl font-bold tracking-tight sm:text-3xl">
