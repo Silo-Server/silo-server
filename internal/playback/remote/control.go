@@ -200,19 +200,6 @@ func canonical(id string) bool {
 	return err == nil && v != uuid.Nil && v.String() == id
 }
 
-func (r *room) groupMembers(src *device) []string {
-	ids := []string{src.ID}
-	if src.GroupID != "" {
-		for _, d := range r.Devices {
-			if d.GroupID == src.GroupID && d.ID != src.ID {
-				ids = append(ids, d.ID)
-			}
-		}
-	}
-	slices.Sort(ids)
-	return ids
-}
-
 func (r *room) saveGroup(req OperationRequest) error {
 	idx := slices.IndexFunc(r.Groups, func(g RemoteGroup) bool { return g.ID == req.GroupID })
 	if idx < 0 && (req.GroupID != "" || req.Action == actionDeleteGroup) {
@@ -579,25 +566,6 @@ func (r *room) owes(id string) bool {
 	return transport(pending) || pending == commandStop || r.waits(id)
 }
 
-// passLead gives the lead to a screen that carried out a control its leader
-// missed. The others would follow the leader back.
-func (r *room) passLead(op *operation, id string, now int64) {
-	d := r.Devices[id]
-	if d == nil || !d.Leader {
-		return
-	}
-	state := op.Playback
-	state.elapse(op.At, now)
-	for _, other := range r.groupMembers(d) {
-		m := r.Devices[other]
-		if m != d && !r.owes(other) && inStep(r.commanded(m, now), state) {
-			d.Leader, m.Leader = false, true
-			r.preferTV(d.GroupID, now)
-			return
-		}
-	}
-}
-
 // expireControl gives up on the screens that did not answer. A control that
 // still waits for an earlier one is sent once that is settled.
 func (r *room) expireControl(op *operation, now int64) {
@@ -940,103 +908,5 @@ func (r *room) restoreSource(op *operation, now int64) bool {
 	}
 	r.skip(op, op.Request.TargetIDs[0], "")
 	r.dispatch(op, commandRestore, []string{src.ID}, now)
-	return true
-}
-
-func (r *room) detach(d *device, now int64) {
-	group, was := d.GroupID, r.commanded(d, now)
-	d.RemotePlayback = RemotePlayback{}
-	d.Duration, d.Unconfirmed = 0, false
-	d.GroupID = ""
-	d.Leader = false
-	if group == "" {
-		return
-	}
-	var remaining []*device
-	for _, other := range r.Devices {
-		if other.GroupID == group {
-			remaining = append(remaining, other)
-		}
-	}
-	if len(remaining) == 1 {
-		remaining[0].GroupID = ""
-		remaining[0].Leader = false
-	}
-	slices.SortFunc(remaining, func(a, b *device) int { return strings.Compare(a.ID, b.ID) })
-	if len(remaining) > 1 && !slices.ContainsFunc(remaining, func(m *device) bool { return m.Leader }) {
-		// One that had not caught up would take the others back.
-		next := slices.IndexFunc(remaining, func(m *device) bool { return inStep(r.commanded(m, now), was) })
-		remaining[max(next, 0)].Leader = true
-	}
-	r.preferTV(group, now)
-	// Screens still joining follow one that keeps playing the same title.
-	next := slices.IndexFunc(remaining, func(m *device) bool { return m.ContentID == was.ContentID })
-	if next < 0 {
-		return
-	}
-	for _, op := range r.Operations {
-		if id, _ := op.source(); op.State.Status == statusPending && op.Request.Action == actionAdd && id == d.ID {
-			op.From = &origin{remaining[next].ID, remaining[next].SessionID}
-		}
-	}
-}
-
-func (d *device) isTV() bool {
-	return d.Platform == platformTVOS || d.Platform == platformAndroidTV || d.Platform == platformRoku
-}
-
-func inStep(a, b RemotePlayback) bool {
-	return a.ContentID == b.ContentID && a.Paused == b.Paused && math.Abs(a.Position-b.Position) < inStepSeconds
-}
-
-// preferTV gives the group a TV to follow. A phone can change its speed by
-// amounts nobody hears, and most TVs cannot, so the phone adjusts to the TV.
-// A TV that just started, or has yet to seek, has to catch up first. The
-// others would follow it back.
-func (r *room) preferTV(group string, now int64) bool {
-	if group == "" {
-		return false
-	}
-	var lead, tv *device
-	for _, d := range r.Devices {
-		if d.GroupID == group && d.Leader {
-			lead = d
-		}
-	}
-	if lead == nil || lead.isTV() {
-		return false
-	}
-	at := r.commanded(lead, now)
-	for _, d := range r.Devices {
-		if d.GroupID == group && d.isTV() && !r.owes(d.ID) && inStep(r.commanded(d, now), at) && (tv == nil || d.ID < tv.ID) {
-			tv = d
-		}
-	}
-	if tv == nil {
-		return false
-	}
-	lead.Leader, tv.Leader = false, true
-	return true
-}
-
-// A destination can present while the source changes titles. Acknowledge
-// that frame and track it independently, without attaching the new title.
-func (r *room) join(op *operation, d *device, now int64) bool {
-	src := r.playing(op)
-	if src == nil || src.ContentID != d.ContentID {
-		op.State.Reason = reasonSourceChanged
-		return false
-	}
-	if src.GroupID == "" {
-		group := cmp.Or(op.Group, op.Request.ID)
-		if was := src.Was; was != nil && was.Until > now && was.ContentID == src.ContentID {
-			// A screen of its last group may still return to it.
-			group = was.GroupID
-		}
-		src.GroupID, src.Leader = group, true
-	}
-	d.GroupID = src.GroupID
-	d.Leader = false
-	r.preferTV(d.GroupID, now)
 	return true
 }
