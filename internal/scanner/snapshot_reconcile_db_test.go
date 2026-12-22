@@ -857,6 +857,24 @@ func snapshotReconcileRootRows(t *testing.T, pool *pgxpool.Pool, folderID int, p
 	return rows
 }
 
+// snapshotReconcileFileIDs returns the IDs of the files stored under root and
+// requires want of them.
+func snapshotReconcileFileIDs(t *testing.T, scan *Scanner, folderID int, root string, want int) []int {
+	t.Helper()
+	files, err := scan.fileRepo.GetByFolderAndPathPrefix(t.Context(), folderID, root)
+	if err != nil {
+		t.Fatalf("read files under %s: %v", root, err)
+	}
+	if len(files) != want {
+		t.Fatalf("files under %s = %d, want %d", root, len(files), want)
+	}
+	ids := make([]int, 0, len(files))
+	for _, file := range files {
+		ids = append(ids, file.ID)
+	}
+	return ids
+}
+
 func snapshotReconcileCheckFirstSeen(t *testing.T, before, after map[string]snapshotReconcileRow) {
 	t.Helper()
 	for table, previous := range before {
@@ -1363,7 +1381,8 @@ func TestSnapshotUpsertStampsOneTimePerStatementDB(t *testing.T) {
 // TestLibraryPathReplacementPrunesRemovedPathSnapshotsDB: a complete scan deletes
 // the snapshots under a library path the admin removed and keeps those under an
 // offline root; a scan that loaded the paths before an edit deletes nothing, so
-// it cannot remove the snapshots the scan of the edit wrote under the new path.
+// it cannot remove the files or snapshots the scan of the edit wrote under the
+// new path.
 // The root names sort differently in byte order (B-root, Z-root, a-root) and in
 // en_US order (a-root, B-root, Z-root), so a sweep that compared the paths in the
 // database's own order could find equal sets unequal and delete nothing.
@@ -1483,12 +1502,44 @@ func TestLibraryPathReplacementPrunesRemovedPathSnapshotsDB(t *testing.T) {
 		// The scan the edit enqueued writes the new path's snapshots.
 		snapshotReconcileScan(t, scan, folder)
 		cBefore := snapshotReconcileRead(t, pool, folder.ID, c, 3)
+		cIDs := snapshotReconcileFileIDs(t, scan, folder.ID, cRoot, 1)
 		// The old scan reaches its sweep.
 		snapshotReconcileScan(t, scan, &stale)
 		cAfter := snapshotReconcileRead(t, pool, folder.ID, c, 3)
 		for _, table := range []string{"group", "location", "group_location"} {
 			snapshotReconcileCheckUnchanged(t, table, cBefore, cAfter)
 		}
+		if ids := snapshotReconcileFileIDs(t, scan, folder.ID, cRoot, 1); !slices.Equal(ids, cIDs) {
+			t.Errorf("new path file ids = %v, want %v", ids, cIDs)
+		}
+		// The old scan indexed the removed path again. The next one cleans it up.
+		snapshotReconcileFileIDs(t, scan, folder.ID, bRoot, 1)
+		snapshotReconcileScan(t, scan, folder)
+		snapshotReconcileFileIDs(t, scan, folder.ID, bRoot, 0)
+	})
+
+	t.Run("path_restored_before_delete_keeps_files", func(t *testing.T) {
+		aRoot, bRoot, _ := roots()
+		snapshotReconcileMovie(t, aRoot, "Alpha (2020)", 1)
+		snapshotReconcileMovie(t, bRoot, "Beta (2021)", 2)
+		pool, folder, scan := snapshotReconcileLibrary(t, aRoot, bRoot)
+		snapshotReconcileScan(t, scan, folder)
+		snapshotReconcileSetPaths(t, pool, folder, []string{aRoot})
+		loaded := folder.Paths
+		listed, err := scan.fileRepo.listIDsOutsideRoots(t.Context(), folder.ID, loaded, loaded)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := snapshotReconcileFileIDs(t, scan, folder.ID, bRoot, 1); !slices.Equal(listed, want) {
+			t.Fatalf("listed files outside the library = %v, want %v", listed, want)
+		}
+		// The edit commits after the scan listed the files, before it deletes them.
+		snapshotReconcileSetPaths(t, pool, folder, []string{aRoot, bRoot})
+		deleted, err := scan.fileRepo.deleteOutsideRoots(t.Context(), folder.ID, listed, loaded, loaded)
+		if err != nil || deleted != 0 {
+			t.Fatalf("deleted = %d, %v, want 0", deleted, err)
+		}
+		snapshotReconcileFileIDs(t, scan, folder.ID, bRoot, 1)
 	})
 
 	t.Run("empty_roots_refused", func(t *testing.T) {

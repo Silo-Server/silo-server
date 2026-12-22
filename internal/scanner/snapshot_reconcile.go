@@ -386,6 +386,24 @@ func (tb snapshotTable[T]) reconcile(ctx context.Context, pool *pgxpool.Pool, fo
 	return nil
 }
 
+// loadedPathsCurrentSQL holds while the committed library paths of folder $1
+// equal $2, the set a scan loaded when it started (loadedPathsArg). Every delete
+// of rows outside the library's paths requires it. An edit that replaced the
+// paths while the scan ran makes them differ, and the delete then removes
+// nothing: the scan the edit enqueued does the cleanup, and the rows another scan
+// wrote under a path the stale scan never knew stay. The check shares the
+// delete's snapshot, so a path edit commits before it or after it, never between
+// the check and the delete.
+const loadedPathsCurrentSQL = `(SELECT array_agg(p.path ORDER BY p.path COLLATE "C") FROM media_folder_paths p WHERE p.media_folder_id = $1) = $2::text[]`
+
+// loadedPathsArg returns the $2 of loadedPathsCurrentSQL. The committed side
+// sorts bytewise (COLLATE "C"), which is sort.Strings' order.
+func loadedPathsArg(loadedPaths []string) []string {
+	sorted := append([]string{}, loadedPaths...)
+	sort.Strings(sorted)
+	return sorted
+}
+
 // deleteOutsideRoots deletes the stored rows of folderID whose path lies outside
 // every one of roots and that no kept file of the folder backs, in one batch: the
 // folder lock, then the delete. A scan that infers a root above its library path
@@ -393,25 +411,17 @@ func (tb snapshotTable[T]) reconcile(ctx context.Context, pool *pgxpool.Pool, fo
 // roots; the media file at the row's key inside roots keeps the row, marked
 // missing or not: a file the scan could not reach keeps its row. The key columns
 // of every table this sweeps are media_files columns of the same name.
-// The delete also requires the folder's committed library paths to equal
-// loadedPaths, the set the scan loaded when it started. An edit that replaced the
-// paths while the scan ran makes them differ, and the delete then removes
-// nothing: the scan the edit enqueued does the cleanup, and the rows that scan
-// wrote under a path the stale scan never knew stay. Both reads share the
-// delete's snapshot, so a path edit commits before it or after it, never between
-// the check and the delete.
+// The delete also requires loadedPathsCurrentSQL, so a scan whose library paths
+// were replaced while it ran removes nothing.
 // roots is never empty: an empty list would put every row outside it.
 func (tb snapshotTable[T]) deleteOutsideRoots(ctx context.Context, pool *pgxpool.Pool, folderID int, roots, loadedPaths []string) error {
 	if len(roots) == 0 {
 		return fmt.Errorf("deleting %s outside roots: no configured roots", tb.name)
 	}
-	// The committed side sorts bytewise (COLLATE "C"), which is sort.Strings' order.
-	sorted := append([]string{}, loadedPaths...)
-	sort.Strings(sorted)
 	clauses, rootArgs := pathscope.CoverageClauses("t."+tb.scopeColumn, roots, 3)
 	// The same placeholders bind the file path's clauses: only the column differs.
 	fileClauses, _ := pathscope.CoverageClauses("f.file_path", roots, 3)
-	args := append([]any{folderID, sorted}, rootArgs...)
+	args := append([]any{folderID, loadedPathsArg(loadedPaths)}, rootArgs...)
 	batch := &pgx.Batch{}
 	batch.Queue(snapshotFolderLockSQL(tb.name), snapshotFolderLockArg(folderID))
 	batch.Queue("DELETE FROM "+tb.name+" t\n"+
@@ -420,7 +430,7 @@ func (tb snapshotTable[T]) deleteOutsideRoots(ctx context.Context, pool *pgxpool
 		"  AND NOT EXISTS (SELECT 1 FROM media_files f\n"+
 		"                  WHERE f.media_folder_id = $1 AND "+snapshotJoin(tb.keySpecs(), " AND ", func(c snapshotColumnSpec) string { return "f." + c.name + " = t." + c.name })+"\n"+
 		"                    AND ("+strings.Join(fileClauses, " OR ")+"))\n"+
-		"  AND (SELECT array_agg(p.path ORDER BY p.path COLLATE \"C\") FROM media_folder_paths p WHERE p.media_folder_id = $1) = $2::text[]", args...)
+		"  AND "+loadedPathsCurrentSQL, args...)
 	if err := sendSnapshotBatch(ctx, pool, batch); err != nil {
 		return fmt.Errorf("deleting %s outside roots: %w", tb.name, err)
 	}
