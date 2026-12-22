@@ -1601,10 +1601,10 @@ func (h *PlaybackHandler) recordStopHistory(ctx context.Context, session *playba
 }
 
 // publishClientOwnedStop announces the end of a play whose client saves its
-// own progress, as audiobook players do through progress sync. Those saves look
-// the same whether the play goes on or not, and persistStopAndHistory writes
-// and announces nothing for such a session, so other clients would show the
-// last position only at their ordinary progress interval. Only a native stop
+// own progress, as audiobook players do through progress sync. A sync event
+// never says that the play stopped, and persistStopAndHistory writes and
+// announces nothing for such a session, so other clients would refresh Home
+// only at their ordinary progress interval. Only a native stop
 // counts: an Audiobookshelf session also keeps its own progress, and its close
 // announces itself.
 func (h *PlaybackHandler) publishClientOwnedStop(ctx context.Context, session *playback.Session) {
