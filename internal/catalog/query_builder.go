@@ -94,6 +94,12 @@ func (qb *QueryBuilder) WithCollectionMemberFiles(fileLibraryIDs, disabledLibrar
 	return qb
 }
 
+// readsSeasonMembers reports whether alias can hold a season row, which only a
+// stored collection's mixed members relation does.
+func (qb *QueryBuilder) readsSeasonMembers() bool {
+	return qb.collectionMembers && !isEpisodeCatalogScope(qb.mediaScope)
+}
+
 // fileLibraryIDs are the libraries whose files file rules and sorts read.
 func (qb *QueryBuilder) fileLibraryIDs() []int {
 	if qb.collectionMembers {
@@ -251,11 +257,11 @@ func (qb *QueryBuilder) UserHistoryCTEArgs() []any {
 // 2026-05-01 §3.1 Pattern B).
 //
 // Watch history is recorded against episodes, so each episode row also counts
-// for its series and its season: a show's or a season's last_watched is its
-// most recently finished episode (a season stands as an item in a collection
-// synced from an MDBList list of seasons). The hidden-item check runs on the
-// episode itself, before the rollup, because that is the item a history
-// removal names.
+// for its series: a show's last_watched is its most recently finished episode.
+// With seasons it counts for its season too, for a query that can list one (a
+// collection synced from an MDBList list of seasons); any other query would
+// group those rows for nothing. The hidden-item check runs on the episode
+// itself, before the rollup, because that is the item a history removal names.
 //
 // NULL handling: each UNION ALL branch sets exactly one of (uwh_at, uwp_at);
 // the other column is NULL. Postgres GREATEST and LEAST IGNORE NULL inputs
@@ -267,7 +273,11 @@ func (qb *QueryBuilder) UserHistoryCTEArgs() []any {
 // sources. Do NOT wrap in COALESCE — that would mask future schema changes
 // that could legitimately produce two non-NULL values per row.
 // See https://www.postgresql.org/docs/current/functions-conditional.html#FUNCTIONS-GREATEST-LEAST
-func UserHistoryCTESQL(argIdx int) string {
+func UserHistoryCTESQL(argIdx int, seasons bool) string {
+	credited := "(src.media_item_id), (ep.series_id)"
+	if seasons {
+		credited += ", (ep.season_id)"
+	}
 	return fmt.Sprintf(`user_last_watched AS (
 	SELECT watched.media_item_id, MAX(GREATEST(src.uwh_at, src.uwp_at)) AS last_watched
 	FROM (
@@ -286,7 +296,7 @@ func UserHistoryCTESQL(argIdx int) string {
 		WHERE erp.user_id = $%d AND erp.profile_id = $%d AND erp.progress >= %s
 	) src
 	LEFT JOIN episodes ep ON ep.content_id = src.media_item_id
-	CROSS JOIN LATERAL (VALUES (src.media_item_id), (ep.series_id), (ep.season_id)) AS watched(media_item_id)
+	CROSS JOIN LATERAL (VALUES %s) AS watched(media_item_id)
 	WHERE watched.media_item_id IS NOT NULL
 	  AND NOT EXISTS (
 		SELECT 1 FROM user_history_hidden_items hhi
@@ -295,7 +305,7 @@ func UserHistoryCTESQL(argIdx int) string {
 		  AND COALESCE(src.uwh_at, src.uwp_at) <= hhi.hidden_before
 	)
 	GROUP BY watched.media_item_id
-)`, argIdx, argIdx+1, argIdx, argIdx+1, argIdx, argIdx+1, EbookFinishedProgressThresholdSQL, argIdx, argIdx+1)
+)`, argIdx, argIdx+1, argIdx, argIdx+1, argIdx, argIdx+1, EbookFinishedProgressThresholdSQL, credited, argIdx, argIdx+1)
 }
 
 func (qb *QueryBuilder) BuildSortClause(sortConfig QuerySort) (string, []any, error) {
@@ -1956,7 +1966,7 @@ func (qb *QueryBuilder) ebookProgressSortPlan() (string, []string, []any) {
 // its series, as user_last_watched does for the last_watched rule (#4638). The
 // hidden-item check runs on the episode, the item a history removal names.
 func (qb *QueryBuilder) dateViewedSortPlan() (string, []string, []any) {
-	if qb.collectionMembers && !isEpisodeCatalogScope(qb.mediaScope) {
+	if qb.readsSeasonMembers() {
 		// The collection mixes direct plays with their season and series.
 		// Share the last_watched rollup, keeping unseen dates NULL for paging.
 		qb.requireUserHistoryCTE = true

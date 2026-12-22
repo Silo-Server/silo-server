@@ -676,7 +676,7 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		for i := range ctes {
 			ctes[i] = rebindSQLPlaceholders(ctes[i], cteShift)
 		}
-		ctes = append([]string{UserHistoryCTESQL(1)}, ctes...)
+		ctes = append([]string{UserHistoryCTESQL(1, builder.readsSeasonMembers())}, ctes...)
 
 		fromClausePaged = rebindSQLPlaceholders(fromClausePaged, cteShift)
 		fromClauseCount = rebindSQLPlaceholders(fromClauseCount, cteShift)
