@@ -999,9 +999,9 @@ func (r *Runner) executeCatalogExport(job *models.AdminJob) {
 	defer cancel()
 
 	// The heartbeat outlives ctx: recovery must not count a slow upload as a lost worker.
-	heartbeatStop := make(chan struct{})
-	defer close(heartbeatStop)
-	go r.heartbeatLoop(r.executionContext(), job.ID, heartbeatStop)
+	heartbeatCtx, stopHeartbeat := context.WithCancel(r.executionContext())
+	defer stopHeartbeat()
+	go r.heartbeatLoop(heartbeatCtx, job.ID, nil)
 
 	if err := r.repo.UpdateProgress(ctx, job.ID, 0, 0, "Exporting catalog"); err != nil {
 		slog.Warn("admin jobs: failed to update initial export progress", "job_id", job.ID, "error", err)
