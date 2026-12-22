@@ -284,6 +284,7 @@ export type HomeLayoutSkipReason =
   | "unknown_recipe"
   | "custom_disabled"
   | "library"
+  | "library_choice"
   | "collection"
   | "profile";
 
@@ -291,6 +292,7 @@ export const HOME_LAYOUT_SKIP_REASON_LABELS: Record<HomeLayoutSkipReason, Messag
   unknown_recipe: "web.home.layout.transfer.skip.unknownRecipe",
   custom_disabled: "web.home.layout.transfer.skip.customDisabled",
   library: "web.home.layout.transfer.skip.library",
+  library_choice: "web.home.layout.transfer.skip.libraryChoice",
   collection: "web.home.layout.transfer.skip.collection",
   profile: "web.home.layout.transfer.skip.profile",
 };
@@ -302,6 +304,8 @@ export interface HomeLayoutImportTarget {
   recipes: ReadonlyMap<string, { adminOnly: boolean }>;
   /** The importing account is an admin, so admin-only kinds (Editor's picks) may be added. */
   allowAdminOnlyRecipes: boolean;
+  /** The server reads a row's library_choice; one that doesn't would drop or refuse it. */
+  supportsLibraryChoice: boolean;
   /** Personal collections the importing profile can see. */
   personalCollectionIds: ReadonlySet<string>;
   /** The importing account's profiles. */
@@ -437,6 +441,13 @@ function effectiveConfig(override: SectionOverrideWrite): Record<string, unknown
   return override.user_config ?? override.config ?? {};
 }
 
+function hasUnsupportedChoice(
+  config: Record<string, unknown> | undefined,
+  target: HomeLayoutImportTarget,
+): boolean {
+  return !target.supportsLibraryChoice && config?.library_choice !== undefined;
+}
+
 function nonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.trim() !== "";
 }
@@ -458,6 +469,7 @@ function sectionSkipReason(
   if (recipe?.adminOnly && !target.allowAdminOnlyRecipes) return "custom_disabled";
 
   const config = effectiveConfig(override);
+  if (hasUnsupportedChoice(config, target)) return "library_choice";
   if (sameServer) return sameServerReferenceProblem(config, target, libraries);
   if (
     nonEmptyString(config.library_collection_id) ||
@@ -602,7 +614,15 @@ export function planHomeLayoutImport(
         // The editor saves an admin section's config with the profile's other
         // changes. One the importing profile can't use is dropped, so the
         // section falls back to the admin's own config.
-        if (write.config && sameServerReferenceProblem(write.config, target, libraries)) {
+        if (hasUnsupportedChoice(write.config, target)) {
+          // The row's other changes still apply.
+          delete write.config;
+          plan.skippedSections.push({
+            page: sourceLabel,
+            title: sectionTitle(override),
+            reason: "library_choice",
+          });
+        } else if (write.config && sameServerReferenceProblem(write.config, target, libraries)) {
           delete write.config;
         }
         planned.overrides.push(write);
@@ -619,6 +639,8 @@ export function planHomeLayoutImport(
         plan.skippedSections.push({ page: sourceLabel, title: sectionTitle(override), reason });
         continue;
       }
+      // The server never reads the config beside user_config, so it goes quietly.
+      if (hasUnsupportedChoice(write.config, target)) delete write.config;
       write.id = newId();
       planned.overrides.push(write);
     }

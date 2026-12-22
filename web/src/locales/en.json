@@ -126183,6 +126183,12 @@
       "value": "Uses a library this profile doesn't have here"
     }
   ],
+  "web.home.layout.transfer.skip.libraryChoice": [
+    {
+      "type": 0,
+      "value": "Its library choice needs a newer version of Silo on this server"
+    }
+  ],
   "web.home.layout.transfer.skip.profile": [
     {
       "type": 0,

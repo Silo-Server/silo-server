@@ -178,4 +178,37 @@ describe("HomeLayoutImportDialog", () => {
       ],
     });
   });
+
+  it.each([
+    ["has library choices", async () => ({ library_choice: true }), true],
+    ["can't say", async () => Promise.reject(new Error("Not found")), false],
+  ])("sends a row's library choice only where the server %s", async (_case, answer, sent) => {
+    const fallback = mocks.request.getMockImplementation()!;
+    mocks.request.mockImplementation(async (operation: string, args?: unknown) =>
+      operation === "GET /api/v2/home/capabilities" ? answer() : fallback(operation, args),
+    );
+    renderDialog();
+    const config = { library_choice: { mode: "all" } };
+    fireEvent.change(screen.getByLabelText("Layout file"), {
+      target: {
+        value: JSON.stringify({
+          format: "silo-home-layout",
+          version: 1,
+          exported_at: "2026-12-20T00:00:00.000Z",
+          server_id: "srv-1",
+          libraries: [],
+          pages: [{ scope: "home", overrides: [{ section_id: "s-1", hidden: true, config }] }],
+        }),
+      },
+    });
+
+    const importButton = await screen.findByRole("button", { name: "Import" });
+    await waitFor(() => expect(importButton).toBeEnabled());
+    fireEvent.click(importButton);
+    await waitFor(() => expect(mocks.savedPuts).toHaveLength(1));
+    const [saved] = (mocks.savedPuts[0]?.body as { overrides: unknown[] }).overrides;
+    expect(saved).toMatchObject({ section_id: "s-1", hidden: true });
+    if (sent) expect(saved).toMatchObject({ config });
+    else expect(saved).not.toHaveProperty("config");
+  });
 });

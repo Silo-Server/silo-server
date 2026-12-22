@@ -71,6 +71,7 @@ function target(overrides: Partial<HomeLayoutImportTarget> = {}): HomeLayoutImpo
       ["admin_curated_list", { adminOnly: true }],
     ]),
     allowAdminOnlyRecipes: true,
+    supportsLibraryChoice: true,
     personalCollectionIds: new Set(["mine"]),
     profileIds: new Set(["p-sibling"]),
     ...overrides,
@@ -492,6 +493,49 @@ describe("planHomeLayoutImport with library choices", () => {
       ["Except gone", { library_choice: { mode: "all" } }],
     ]);
     expect(plan.skippedSections).toMatchObject([{ title: "Gone", reason: "library" }]);
+  });
+
+  it("sends no choice to a server that can't read one, and says which rows it skipped", () => {
+    const user_section_type = "recently_added";
+    const plan = planHomeLayoutImport(
+      layoutFile({
+        pages: [
+          {
+            scope: "home",
+            overrides: [
+              {
+                section_id: "admin-1",
+                title: "Server row",
+                hidden: true,
+                config: choice("only", 1),
+              },
+              { user_section_type, user_title: "Except", user_config: choice("except", 1) },
+              {
+                user_section_type,
+                user_title: "Older keys",
+                user_config: { filter_library_ids: [1] },
+                config: choice("only", 1),
+              },
+            ],
+          },
+        ],
+      }),
+      target({ supportsLibraryChoice: false }),
+      sequentialIds(),
+    );
+    expect(plan.pages[0]?.overrides).toEqual([
+      { section_id: "admin-1", title: "Server row", hidden: true },
+      {
+        id: "new-1",
+        user_section_type,
+        user_title: "Older keys",
+        user_config: { filter_library_ids: [1] },
+      },
+    ]);
+    expect(plan.skippedSections).toEqual([
+      { page: "Home", title: "Server row", reason: "library_choice" },
+      { page: "Home", title: "Except", reason: "library_choice" },
+    ]);
   });
 
   it("goes by the choice, not the older keys beside it, on the same server", () => {

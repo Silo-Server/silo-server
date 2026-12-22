@@ -21,6 +21,7 @@ import {
   layoutProblemMessage as problemMessage,
   readInBatches,
 } from "@/hooks/queries/homeRows/useHomeLayoutExport";
+import { useHomeCapabilities } from "@/hooks/queries/sections";
 import { sectionKeys } from "@/hooks/queries/keys";
 import { invalidateSettingValueQueries } from "@/hooks/queries/settingValues";
 import { useOptionalAuth } from "@/hooks/useAuth";
@@ -145,6 +146,9 @@ export function HomeLayoutImportDialog({ onClose, libraries }: HomeLayoutImportD
     staleTime: 5 * 60 * 1000,
   });
   const recipeCatalog = recipeCatalogQuery.data;
+  // A server that can't answer doesn't have library choices, so only the wait blocks the plan.
+  const { data: homeCapabilities, isPending: capabilitiesPending } = useHomeCapabilities();
+  const supportsLibraryChoice = homeCapabilities?.library_choice === true;
   // Only an admin adds new rows of an admin-only kind (Editor's picks).
   const allowAdminOnlyRecipes = useOptionalAuth()?.user?.role === "admin";
 
@@ -154,7 +158,8 @@ export function HomeLayoutImportDialog({ onClose, libraries }: HomeLayoutImportD
       !identityQuery.data ||
       !personalCollectionIds ||
       !profileIds ||
-      !recipeCatalog
+      !recipeCatalog ||
+      capabilitiesPending
     ) {
       return null;
     }
@@ -169,6 +174,7 @@ export function HomeLayoutImportDialog({ onClose, libraries }: HomeLayoutImportD
         libraries,
         recipes,
         allowAdminOnlyRecipes,
+        supportsLibraryChoice,
         personalCollectionIds,
         profileIds,
       },
@@ -182,6 +188,8 @@ export function HomeLayoutImportDialog({ onClose, libraries }: HomeLayoutImportD
     recipeCatalog,
     libraries,
     allowAdminOnlyRecipes,
+    capabilitiesPending,
+    supportsLibraryChoice,
   ]);
 
   // Only pages whose export recorded the server's rows can tell which rows
@@ -225,7 +233,12 @@ export function HomeLayoutImportDialog({ onClose, libraries }: HomeLayoutImportD
 
   const baselinesReady = !needsBaselines || Boolean(baselinesQuery.data);
   const targetReady = Boolean(
-    identityQuery.data && personalCollectionIds && profileIds && recipeCatalog && baselinesReady,
+    identityQuery.data &&
+    personalCollectionIds &&
+    profileIds &&
+    recipeCatalog &&
+    !capabilitiesPending &&
+    baselinesReady,
   );
   const targetError =
     identityQuery.isError ||
