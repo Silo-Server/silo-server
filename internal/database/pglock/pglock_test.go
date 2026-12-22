@@ -27,6 +27,20 @@ func testPool(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
+// terminateBackend ends the backend pid and waits until it has exited. Plain
+// pg_terminate_backend only sends the signal: until the backend is gone its
+// session can still answer a query and pg_locks still lists its locks.
+func terminateBackend(t *testing.T, pool *pgxpool.Pool, pid int) {
+	t.Helper()
+	var gone bool
+	if err := pool.QueryRow(context.Background(), `SELECT pg_terminate_backend($1, 10000)`, pid).Scan(&gone); err != nil {
+		t.Fatalf("terminating backend %d: %v", pid, err)
+	}
+	if !gone {
+		t.Fatalf("backend %d did not exit within 10 s", pid)
+	}
+}
+
 func lockHeld(t *testing.T, pool *pgxpool.Pool, key int64) bool {
 	t.Helper()
 	var held bool
@@ -104,9 +118,7 @@ func TestHeldIsFalseAfterTheSessionDies(t *testing.T) {
 	if err := lock.conn.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&pid); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `SELECT pg_terminate_backend($1)`, pid); err != nil {
-		t.Fatal(err)
-	}
+	terminateBackend(t, pool, pid)
 	if err := lock.Check(ctx); err == nil {
 		t.Fatal("Check succeeded on a dead session")
 	}
@@ -148,9 +160,7 @@ func TestSharedSessionsExcludeOnlyExclusiveHolders(t *testing.T) {
 	if err := second.conn.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&pid); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `SELECT pg_terminate_backend($1)`, pid); err != nil {
-		t.Fatal(err)
-	}
+	terminateBackend(t, pool, pid)
 	if second.Held(ctx) {
 		t.Fatal("Held = true after the session died")
 	}
