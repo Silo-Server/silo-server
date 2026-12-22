@@ -622,6 +622,11 @@ func (s *Service) exportList(ctx context.Context, conn Connection, cfg ServerCon
 	if err := s.repo.UpsertListItemStates(ctx, states); err != nil {
 		return result, err
 	}
+	// The upsert marked every item read above as listed, over any removal made
+	// since that read.
+	if items, err = s.dropLeftListItems(ctx, conn, b, items); err != nil {
+		return result, err
+	}
 	for {
 		pending, err := s.repo.ListPendingListItemExports(ctx, conn.ID, b.kind, 100)
 		if err != nil {

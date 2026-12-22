@@ -669,7 +669,8 @@
 
 # User-initiated favorite and watchlist removals durably mark watch_provider_list_items
 # in the same PostgreSQL write without inferring removal from absence across catalog
-# reattribution or clobbering concurrent re-adds.
+# reattribution or clobbering concurrent re-adds. An export or added event that
+# overlaps a removal does not undo it, with the list in PostgreSQL or SQLite.
 ./internal/watchsync TestMissedLocalListRemovalDB
 
 # A list export the run can't send leaves the pending set, so a sync ends

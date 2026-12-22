@@ -62,22 +62,9 @@ func (s *Service) processLocalListEvent(ctx context.Context, event LocalListEven
 				s.recordLocalWatchEventError(ctx, conn, err)
 			}
 		case ListChangeRemoved:
-			items, err := s.stillAbsentLocally(ctx, conn, b, event.Items)
-			if err != nil {
-				return err
-			}
-			if len(items) == 0 {
-				continue
-			}
 			now := s.now()
-			for _, item := range items {
-				if err := s.repo.MarkListItemLocalRemoved(ctx, conn.ID, b.kind, item.MediaItemID, now); err != nil {
-					return err
-				}
-			}
-			// An item can be re-added after the first check. One re-added after
-			// this check can still be removed from the provider.
-			items, err = s.undoReAddedListItems(ctx, conn, b, items, now)
+			// An item re-added after this can still be removed from the provider.
+			items, err := s.markAbsentListItems(ctx, conn, b, event.Items, now)
 			if err != nil {
 				return err
 			}
@@ -147,6 +134,59 @@ func (s *Service) stillAbsentLocally(ctx context.Context, conn Connection, b lis
 	return absent, nil
 }
 
+// markAbsentListItems marks the items off the local list as removed, and
+// returns them. An item added back before the mark was written is not marked.
+func (s *Service) markAbsentListItems(ctx context.Context, conn Connection, b listBinding, items []LocalFavorite, at time.Time) ([]LocalFavorite, error) {
+	absent, err := s.stillAbsentLocally(ctx, conn, b, items)
+	if err != nil {
+		return nil, err
+	}
+	for _, item := range absent {
+		if err := s.repo.MarkListItemLocalRemoved(ctx, conn.ID, b.kind, item.MediaItemID, at); err != nil {
+			return nil, err
+		}
+	}
+	return s.undoReAddedListItems(ctx, conn, b, absent, at)
+}
+
+// dropLeftListItems returns the exports without the library items that have
+// left the local list, and marks those as removed. An export's upsert marks its
+// items as listed, which overwrites a removal made just before it, and the next
+// import would then add the item back.
+func (s *Service) dropLeftListItems(ctx context.Context, conn Connection, b listBinding, items []LocalFavorite) ([]LocalFavorite, error) {
+	left, err := s.markAbsentListItems(ctx, conn, b, s.checkableListItems(b, items), s.now())
+	if err != nil {
+		return nil, err
+	}
+	return withoutListItems(items, left), nil
+}
+
+// checkableListItems returns the items whose place on the local list can be
+// looked up, for callers that must not take an unknown item for an absent one.
+func (s *Service) checkableListItems(b listBinding, items []LocalFavorite) []LocalFavorite {
+	if s.storeProvider == nil || b.localPresent == nil {
+		return nil
+	}
+	library := make([]LocalFavorite, 0, len(items))
+	for _, item := range items {
+		if _, isTitle := watchlistTitleFromListItemID(item.MediaItemID); !isTitle {
+			library = append(library, item)
+		}
+	}
+	return library
+}
+
+func withoutListItems(items, drop []LocalFavorite) []LocalFavorite {
+	dropped := listItemIDs(drop)
+	kept := make([]LocalFavorite, 0, len(items))
+	for _, item := range items {
+		if !dropped[item.MediaItemID] {
+			kept = append(kept, item)
+		}
+	}
+	return kept
+}
+
 // undoReAddedListItems reverts the removal marks made at markedAt for the items
 // back on the local list, and returns the items still off it. A mark left on a
 // listed item would have the next scheduled run remove it from the provider.
@@ -179,12 +219,16 @@ func (s *Service) settleUnsendableListItems(ctx context.Context, conn Connection
 	}
 	off := listItemIDs(absent)
 	reason := string(b.kind) + " item could not be exported"
+	now := s.now()
 	for _, item := range items {
-		if err := s.repo.SettleUnsendableListItemExport(ctx, conn.ID, b.kind, item.MediaItemID, !off[item.MediaItemID], s.now(), reason); err != nil {
+		if err := s.repo.SettleUnsendableListItemExport(ctx, conn.ID, b.kind, item.MediaItemID, !off[item.MediaItemID], now, reason); err != nil {
 			return err
 		}
 	}
-	return nil
+	// An item added back meanwhile is pending again, and its next pass finds it
+	// listed. Left marked, its own export would make it a pending removal.
+	_, err = s.undoReAddedListItems(ctx, conn, b, absent, now)
+	return err
 }
 
 func listItemIDs(items []LocalFavorite) map[string]bool {
@@ -216,7 +260,19 @@ func (s *Service) listItemsReleasedLocally(ctx context.Context, conn Connection,
 	return released, nil
 }
 
+// exportLocalListItems sends added items to the provider. An item can leave the
+// local list at any point meanwhile, so presence is checked before anything is
+// written, after the upsert that marks the items as listed, and after the
+// provider call. A failed check ends the export.
 func (s *Service) exportLocalListItems(ctx context.Context, conn Connection, cfg ServerConfig, provider Provider, b listBinding, items []LocalFavorite) error {
+	left, err := s.stillAbsentLocally(ctx, conn, b, s.checkableListItems(b, items))
+	if err != nil {
+		return err
+	}
+	items = withoutListItems(items, left)
+	if len(items) == 0 {
+		return nil
+	}
 	states := make([]ListItemState, 0, len(items))
 	// toSend carries the normalized items (with a computed ProviderItemKey) so
 	// the provider receives the same keys we record in shadow state.
@@ -249,6 +305,13 @@ func (s *Service) exportLocalListItems(ctx context.Context, conn Connection, cfg
 	if err := s.repo.UpsertListItemStates(ctx, states); err != nil {
 		return err
 	}
+	toSend, err = s.dropLeftListItems(ctx, conn, b, toSend)
+	if err != nil {
+		return err
+	}
+	if len(toSend) == 0 {
+		return nil
+	}
 	result, ok, err := b.exportItems(ctx, cfg, conn, provider, toSend)
 	if !ok {
 		return nil
@@ -263,6 +326,12 @@ func (s *Service) exportLocalListItems(ctx context.Context, conn Connection, cfg
 				return err
 			}
 		}
+	}
+	// A provider can date the listing when it receives it, which is after a
+	// removal made during the call. Marking that removal again dates it later,
+	// so the next import doesn't take the listing for a newer add.
+	if _, err := s.dropLeftListItems(ctx, conn, b, toSend); err != nil {
+		return err
 	}
 	update := flowSucceeded(now)
 	b.setLastSync(&update, now)

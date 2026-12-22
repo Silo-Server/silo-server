@@ -639,6 +639,16 @@ func (r *serviceFakeRepo) markListItem(connectionID string, kind ListKind, media
 	}
 }
 
+func (r *serviceFakeRepo) MarkListItemExported(_ context.Context, connectionID string, kind ListKind, mediaItemID string, exportedAt time.Time) error {
+	// Mirror Postgres: successful transitions clear last_error.
+	r.markListItem(connectionID, kind, mediaItemID, func(s *ListItemState) {
+		s.RemotePresent = true
+		s.LastExportedAt = &exportedAt
+		s.LastError = ""
+	})
+	return nil
+}
+
 func (r *serviceFakeRepo) MarkListItemRemoteRemoved(_ context.Context, connectionID string, kind ListKind, mediaItemID string, removedAt time.Time) error {
 	r.markListItem(connectionID, kind, mediaItemID, func(s *ListItemState) {
 		s.RemotePresent = false

@@ -1805,10 +1805,11 @@ func (r *PostgresRepository) ListListItemsWithSharedKeyHeld(ctx context.Context,
 	return held, nil
 }
 
+// MarkListItemExported leaves local_present alone: the export's upsert set it,
+// and a removal made while the provider call ran has cleared it since.
 func (r *PostgresRepository) MarkListItemExported(ctx context.Context, connectionID string, kind ListKind, mediaItemID string, exportedAt time.Time) error {
 	return r.updateListItemState(ctx, connectionID, kind, mediaItemID, `
 		remote_present = true,
-		local_present = true,
 		last_exported_at = $4,
 		last_seen_remote_at = COALESCE(last_seen_remote_at, $4),
 		last_error = ''

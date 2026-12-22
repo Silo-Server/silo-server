@@ -2,7 +2,7 @@ package watchsync
 
 import (
 	"context"
-	"sync"
+	"errors"
 	"testing"
 	"time"
 
@@ -52,25 +52,35 @@ func testExportOfListedItemSQLiteDB(t *testing.T, kind ListKind) {
 	h.wantExported(t, conn, kind, listed)
 }
 
-// markHookRepo runs hooks around the first local removal mark, which follows
-// the removal event's first presence check.
-type markHookRepo struct {
+// hookRepo runs each hook once, right beside the write it is named for. A test
+// changes the list there, between a presence check and that write.
+type hookRepo struct {
 	*PostgresRepository
-	once          sync.Once
-	before, after func()
+	beforeMark, afterMark, beforeUpsert, beforeSettle func()
 }
 
-func (r *markHookRepo) MarkListItemLocalRemoved(ctx context.Context, connectionID string, kind ListKind, mediaItemID string, at time.Time) error {
-	first := false
-	r.once.Do(func() { first = true })
-	if first && r.before != nil {
-		r.before()
+func runOnce(hook *func()) {
+	if run := *hook; run != nil {
+		*hook = nil
+		run()
 	}
+}
+
+func (r *hookRepo) MarkListItemLocalRemoved(ctx context.Context, connectionID string, kind ListKind, mediaItemID string, at time.Time) error {
+	runOnce(&r.beforeMark)
 	err := r.PostgresRepository.MarkListItemLocalRemoved(ctx, connectionID, kind, mediaItemID, at)
-	if first && r.after != nil {
-		r.after()
-	}
+	runOnce(&r.afterMark)
 	return err
+}
+
+func (r *hookRepo) UpsertListItemStates(ctx context.Context, states []ListItemState) error {
+	runOnce(&r.beforeUpsert)
+	return r.PostgresRepository.UpsertListItemStates(ctx, states)
+}
+
+func (r *hookRepo) SettleUnsendableListItemExport(ctx context.Context, connectionID string, kind ListKind, mediaItemID string, listed bool, at time.Time, reason string) error {
+	runOnce(&r.beforeSettle)
+	return r.PostgresRepository.SettleUnsendableListItemExport(ctx, connectionID, kind, mediaItemID, listed, at, reason)
 }
 
 // testReaddDuringRemovalEventDB re-adds an item after its removal event found
@@ -90,11 +100,11 @@ func testReaddDuringRemovalEventDB(t *testing.T, sqlite, uncommitted bool) {
 	if sqlite {
 		store = userdb.NewSQLiteUserStore(openUserDB(t))
 	}
-	repo := &markHookRepo{PostgresRepository: h.repo}
+	repo := &hookRepo{PostgresRepository: h.repo}
 	if uncommitted {
-		repo.before = func() { h.readdCommittingUnderMark(t, id) }
+		repo.beforeMark = func() { h.readdCommittingUnderMark(t, id) }
 	} else {
-		repo.after = func() { addToList(t, store, h.profileID, kind, id) }
+		repo.afterMark = func() { addToList(t, store, h.profileID, kind, id) }
 	}
 	svc := NewService(repo, registryWith(t, account)).
 		WithMatcher(byKeyMatcher{byTMDB: map[string]string{"801": id}}).
@@ -164,4 +174,165 @@ func (h *pgListRemovalHarness) readdCommittingUnderMark(t *testing.T, id string)
 			t.Errorf("commit the re-add: %v", err)
 		}
 	}()
+}
+
+// removalRace is one listed movie on a connection with every favorites flow
+// on, whose list lives in PostgreSQL or SQLite.
+type removalRace struct {
+	*pgListRemovalHarness
+	id      string
+	list    userstore.UserStore
+	sqlite  bool
+	repo    *hookRepo
+	svc     *Service
+	conn    Connection
+	account *listAccountStub
+}
+
+func newRemovalRace(t *testing.T, sqlite bool) *removalRace {
+	t.Helper()
+	h := newPGListRemovalHarness(t)
+	r := &removalRace{pgListRemovalHarness: h, id: "movie:race-" + uuid.NewString(), list: h.store, sqlite: sqlite}
+	r.repo = &hookRepo{PostgresRepository: h.repo}
+	r.account = &listAccountStub{key: "plugin:4:list", listed: map[string]time.Time{}}
+	h.seedMovie(t, r.id, "Removed Again")
+	h.setTMDBID(t, r.id, "801")
+	if sqlite {
+		r.list = userdb.NewSQLiteUserStore(openUserDB(t))
+	}
+	addToList(t, r.list, h.profileID, ListKindFavorites, r.id)
+	r.conn = h.newConnection(t, listConnection(r.account.key, ListKindFavorites))
+	r.svc = NewService(r.repo, registryWith(t, r.account)).
+		WithMatcher(byKeyMatcher{byTMDB: map[string]string{"801": r.id}}).
+		WithUserStoreProvider(staticStoreProvider{store: r.list})
+	return r
+}
+
+func (r *removalRace) event(t *testing.T, change ListChange) {
+	t.Helper()
+	if err := r.svc.processLocalListEvent(t.Context(), LocalListEvent{
+		List: ListKindFavorites, Change: change, UserID: r.userID, ProfileID: r.profileID,
+		Items: []LocalFavorite{{MediaItemID: r.id, Kind: historyimport.KindMovie, TMDBID: "801", FavoritedAt: time.Now().UTC()}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// remove takes the movie off the list. PostgreSQL records that in the same
+// write; with SQLite only the removal event does.
+func (r *removalRace) remove(t *testing.T) {
+	t.Helper()
+	if removed, err := r.list.RemoveFavorite(t.Context(), r.profileID, r.id); err != nil || !removed {
+		t.Fatalf("RemoveFavorite = (%v, %v), want (true, nil)", removed, err)
+	}
+	if r.sqlite {
+		r.event(t, ListChangeRemoved)
+	}
+}
+
+// wantGone checks after two syncs that the movie is on neither list.
+func (r *removalRace) wantGone(t *testing.T) {
+	t.Helper()
+	for range 2 {
+		syncWithin(t, r.svc, r.conn)
+	}
+	if listed, err := r.list.IsFavorite(t.Context(), r.profileID, r.id); err != nil || listed {
+		t.Errorf("IsFavorite = (%v, %v), want (false, nil)", listed, err)
+	}
+	if len(r.account.listed) != 0 {
+		t.Errorf("provider still lists %v", r.account.listed)
+	}
+}
+
+func testRemovalDuringExportDB(t *testing.T, sqlite, fromEvent bool) {
+	r := newRemovalRace(t, sqlite)
+	r.account.beforeExport = func(items []LocalFavorite) error {
+		r.account.beforeExport = nil
+		r.remove(t)
+		// The provider dates the listing when it receives it.
+		items[0].FavoritedAt = time.Now().UTC()
+		return nil
+	}
+	if fromEvent {
+		r.event(t, ListChangeAdded)
+	} else {
+		syncWithin(t, r.svc, r.conn)
+	}
+	if r.account.beforeExport != nil {
+		t.Fatal("nothing was exported; the case needs a removal during an export")
+	}
+	if st := r.shadowState(t, r.conn.ID, ListKindFavorites, r.id); st.LocalPresent {
+		t.Errorf("shadow = %+v, want local_present=false", st)
+	}
+	r.wantGone(t)
+}
+
+// The movie leaves the list before the added event runs, or between the list
+// read and the upsert that marks it listed.
+func testRemovalBeforeExportDB(t *testing.T, sqlite, fromEvent, beforeUpsert bool) {
+	r := newRemovalRace(t, sqlite)
+	r.seedPendingExport(t, r.conn, ListKindFavorites, r.id)
+	r.account.beforeExport = func([]LocalFavorite) error {
+		t.Error("a movie off the list was exported")
+		return nil
+	}
+	if beforeUpsert {
+		r.repo.beforeUpsert = func() { r.remove(t) }
+	} else {
+		r.remove(t)
+	}
+	if fromEvent {
+		r.event(t, ListChangeAdded)
+	} else {
+		syncWithin(t, r.svc, r.conn)
+	}
+	if r.repo.beforeUpsert != nil {
+		t.Fatal("no row was upserted; the case needs a removal before the upsert")
+	}
+	if st := r.shadowState(t, r.conn.ID, ListKindFavorites, r.id); st.LocalPresent {
+		t.Errorf("shadow = %+v, want local_present=false", st)
+	}
+	r.wantGone(t)
+}
+
+type failingPresenceStore struct{ userstore.UserStore }
+
+func (failingPresenceStore) ListFavoritesByMediaItems(context.Context, string, []string) (map[string]bool, error) {
+	return nil, errors.New("store unavailable")
+}
+
+// A presence check that fails says nothing about the item: the added event
+// neither exports it nor records it as listed or removed.
+func testAddedEventPresenceFailsDB(t *testing.T) {
+	r := newRemovalRace(t, false)
+	r.seedPendingExport(t, r.conn, ListKindFavorites, r.id)
+	before := r.shadowState(t, r.conn.ID, ListKindFavorites, r.id)
+	r.svc.WithUserStoreProvider(staticStoreProvider{store: failingPresenceStore{r.list}})
+	r.event(t, ListChangeAdded)
+	if len(r.account.listed) != 0 {
+		t.Errorf("provider lists %v, want nothing exported", r.account.listed)
+	}
+	after := r.shadowState(t, r.conn.ID, ListKindFavorites, r.id)
+	if !after.LocalPresent || after.RemotePresent || after.LastError != before.LastError {
+		t.Errorf("shadow = %+v, want it unchanged from %+v", after, before)
+	}
+}
+
+// The item joins the SQLite list after the run found it off the list, and
+// before the run settles its row. A row left marked as removed would turn the
+// item's own export into a pending removal.
+func testReaddWhileSettlingSQLiteDB(t *testing.T) {
+	h, _, conn, account := exportOnlySync(t, ListKindFavorites)
+	store := userdb.NewSQLiteUserStore(openUserDB(t))
+	id := "movie:settle-" + uuid.NewString()
+	h.seedMovie(t, id, "Back While Settling")
+	h.seedPendingExport(t, conn, ListKindFavorites, id)
+	repo := &hookRepo{PostgresRepository: h.repo}
+	repo.beforeSettle = func() { addToList(t, store, h.profileID, ListKindFavorites, id) }
+	svc := NewService(repo, registryWith(t, account)).
+		WithMatcher(byKeyMatcher{}).
+		WithUserStoreProvider(staticStoreProvider{store: store})
+
+	syncWithin(t, svc, conn)
+	h.wantHeldOut(t, conn, ListKindFavorites, id)
 }

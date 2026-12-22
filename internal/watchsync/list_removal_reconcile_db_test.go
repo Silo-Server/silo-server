@@ -187,6 +187,18 @@ func TestMissedLocalListRemovalDB(t *testing.T) {
 	t.Run("readd during the removal event", func(t *testing.T) { testReaddDuringRemovalEventDB(t, false, false) })
 	t.Run("readd committing during the removal event", func(t *testing.T) { testReaddDuringRemovalEventDB(t, false, true) })
 	t.Run("sqlite readd during the removal event", func(t *testing.T) { testReaddDuringRemovalEventDB(t, true, false) })
+	for _, sqlite := range []bool{false, true} {
+		store := "postgres"
+		if sqlite {
+			store = "sqlite"
+		}
+		t.Run(store+" removal during a sync export", func(t *testing.T) { testRemovalDuringExportDB(t, sqlite, false) })
+		t.Run(store+" removal during an event export", func(t *testing.T) { testRemovalDuringExportDB(t, sqlite, true) })
+		t.Run(store+" removal before a delayed added event", func(t *testing.T) { testRemovalBeforeExportDB(t, sqlite, true, false) })
+		t.Run(store+" removal after the added event's check", func(t *testing.T) { testRemovalBeforeExportDB(t, sqlite, true, true) })
+		t.Run(store+" removal after the sync read the list", func(t *testing.T) { testRemovalBeforeExportDB(t, sqlite, false, true) })
+	}
+	t.Run("failed presence check exports nothing", testAddedEventPresenceFailsDB)
 }
 
 func testMissedFavoriteRemovalDB(t *testing.T) {
@@ -681,6 +693,7 @@ func TestUnsendableListExportEndsAndRecoversDB(t *testing.T) {
 	t.Run("item off the local list is a local removal", testExportOfItemOffLocalListDB)
 	t.Run("favorite listed in SQLite", func(t *testing.T) { testExportOfListedItemSQLiteDB(t, ListKindFavorites) })
 	t.Run("watchlist item listed in SQLite", func(t *testing.T) { testExportOfListedItemSQLiteDB(t, ListKindWatchlist) })
+	t.Run("item added to SQLite while its row settles", testReaddWhileSettlingSQLiteDB)
 }
 
 // exportOnlySync connects an account that lists nothing, with import off: what
