@@ -518,7 +518,7 @@ func listLibraryCollectionsSQL(libraryID *int, opts ListLibraryCollectionsOption
 			SELECT lci.collection_id, COUNT(*) AS items
 			FROM library_collection_items lci
 			WHERE lci.collection_id IN (SELECT lc.id FROM library_collections lc WHERE %s)
-			  AND EXISTS (SELECT 1 FROM media_item_libraries in_library WHERE in_library.content_id = lci.media_item_id)
+			  AND %s
 			GROUP BY lci.collection_id
 		)
 		SELECT %s
@@ -527,7 +527,7 @@ func listLibraryCollectionsSQL(libraryID *int, opts ListLibraryCollectionsOption
 		LEFT JOIN members ON members.collection_id = lc.id
 		WHERE %s
 		ORDER BY lc.featured DESC, COALESCE(scope_lcl.sort_order, lc.sort_order) ASC, lc.title ASC, lc.id ASC
-	`, counted, libraryCollectionColumnsToCount+"COALESCE(members.items, 0)"+libraryCollectionColumnsFromCount,
+	`, counted, libraryCollectionMemberInLibrary, libraryCollectionColumnsToCount+"COALESCE(members.items, 0)"+libraryCollectionColumnsFromCount,
 		scopeJoin, strings.Join(conditions, " AND ")), args
 }
 

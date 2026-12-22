@@ -2804,6 +2804,7 @@
 ./internal/catalog TestPatchCustomTagsBatchDB
 ./internal/catalog TestDetailServiceGetItemCardsByIDsDB
 ./internal/catalog TestLibraryCollectionManualBatchOpsDB
+./internal/catalog TestLibraryCollectionManualBatchRemovesEpisodesAndSeasonsDB
 ./internal/catalog TestRatingsRepoPatchBatchDB
 ./internal/notifications TestDeliveryRepositoryMarkReadBatchDB
 ./internal/notifications TestInterestTrackingStoreUpdateWatchlistBatchForgetsPromotionsDB

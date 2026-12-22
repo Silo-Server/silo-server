@@ -121,7 +121,7 @@ func (r *LibraryCollectionRepository) ReplaceManualItems(ctx context.Context, co
 		if _, err := tx.Exec(ctx, `
 			SELECT 1 FROM library_collection_items
 			WHERE collection_id = $1
-			ORDER BY media_item_id
+			ORDER BY member_id
 			FOR UPDATE
 		`, collectionID); err != nil {
 			return fmt.Errorf("locking collection items: %w", err)
@@ -138,6 +138,10 @@ func (r *LibraryCollectionRepository) ReplaceManualItems(ctx context.Context, co
 			return ErrLibraryCollectionItemNotFound
 		}
 
+		// A synced collection converted to manual can hold episodes and seasons.
+		if err := AllowCollectionMemberDeletes(ctx, tx); err != nil {
+			return err
+		}
 		deleted, err := tx.Exec(ctx, `
 			DELETE FROM library_collection_items t
 			WHERE t.collection_id = $1
@@ -166,7 +170,7 @@ func (r *LibraryCollectionRepository) ReplaceManualItems(ctx context.Context, co
 			SELECT $1, desired.media_item_id, desired.position, 0
 			FROM unnest($2::text[], $3::int[]) AS desired(media_item_id, position)
 			JOIN media_items mi ON mi.content_id = desired.media_item_id
-			ON CONFLICT (collection_id, media_item_id) DO NOTHING
+			ON CONFLICT DO NOTHING -- no target, as in replaceItemsWithCounts
 		`, collectionID, eligibleIDs, eligiblePositions)
 		if err != nil {
 			return fmt.Errorf("inserting collection items: %w", err)
@@ -222,9 +226,12 @@ func (r *LibraryCollectionRepository) PatchManualItems(ctx context.Context, coll
 
 		var removedCount int64
 		if len(removeIDs) > 0 {
+			if err := AllowCollectionMemberDeletes(ctx, tx); err != nil {
+				return err
+			}
 			tag, err := tx.Exec(ctx, `
 				DELETE FROM library_collection_items
-				WHERE collection_id = $1 AND media_item_id = ANY($2::text[])
+				WHERE collection_id = $1 AND member_id = ANY($2::text[])
 			`, collectionID, removeIDs)
 			if err != nil {
 				return fmt.Errorf("removing manual collection items: %w", err)
@@ -262,7 +269,7 @@ func (r *LibraryCollectionRepository) PatchManualItems(ctx context.Context, coll
 					INSERT INTO library_collection_items (collection_id, media_item_id, position, source_rank)
 					SELECT $1, ti.id, base.last + row_number() OVER (ORDER BY ti.ord), 0
 					FROM to_insert ti CROSS JOIN base
-					ON CONFLICT (collection_id, media_item_id) DO NOTHING
+					ON CONFLICT DO NOTHING -- no target, as in replaceItemsWithCounts
 					RETURNING 1
 				)
 				SELECT
@@ -304,8 +311,8 @@ func lockPatchedMembers(ctx context.Context, tx pgx.Tx, collectionID string, ids
 	}
 	if _, err := tx.Exec(ctx, `
         SELECT 1 FROM library_collection_items
-        WHERE collection_id = $1 AND media_item_id = ANY($2::text[])
-        ORDER BY media_item_id
+        WHERE collection_id = $1 AND member_id = ANY($2::text[])
+        ORDER BY member_id
         FOR UPDATE
     `, collectionID, ids); err != nil {
 		return fmt.Errorf("locking patched collection items: %w", err)

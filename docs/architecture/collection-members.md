@@ -38,8 +38,8 @@ works; the client contract is in
   members stay until an upgraded server syncs it. Deletes cascading from an
   episode, season or collection run nested in another trigger and go through.
   Every statement in this release that can directly delete an episode or
-  season member (`ReplaceItems`, `RemoveManualItem`, and the episode and season merge
-  dedupe in `reattribute`) calls `AllowCollectionMemberDeletes` first; a new
+  season member (`ReplaceItems`, `RemoveManualItem`, `ReplaceManualItems`,
+  `PatchManualItems`, and the episode and season merge dedupe in `reattribute`) calls `AllowCollectionMemberDeletes` first; a new
   one that doesn't fails on those members. `TestPreviousReleaseReplaceKeepsEpisodeAndSeasonMembersDB` runs the
   old replace against them. Once upgrades from title-only servers are no longer supported, a later
   release can remove the guard and the old title order and continuation

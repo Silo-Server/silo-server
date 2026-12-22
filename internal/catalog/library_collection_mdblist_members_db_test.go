@@ -181,6 +181,13 @@ func TestLibraryCollectionCardIncludesEpisodeAndSeasonMembersDB(t *testing.T) {
 	if stored.ItemCount != 3 {
 		t.Errorf("stored count = %d, want 3 (the season with no episode on disk left out)", stored.ItemCount)
 	}
+	listed, err := repo.ListAll(ctx, &tv, ListLibraryCollectionsOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(listed) != 1 || listed[0].ItemCount != 3 {
+		t.Errorf("listed collections = %+v, want one with 3 items", listed)
+	}
 	counts, err := repo.ViewerCollectionCounts(ctx, []*models.LibraryCollection{stored}, AccessFilter{AllowedLibraryIDs: []int{tv}})
 	if err != nil {
 		t.Fatal(err)
