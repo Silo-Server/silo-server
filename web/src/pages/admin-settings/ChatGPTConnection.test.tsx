@@ -257,7 +257,7 @@ describe("ChatGPTConnection", () => {
       view.rerender(<ChatGPTConnection />);
     });
     expect(
-      screen.getByRole("heading", { name: "You’re using your ChatGPT plan" }),
+      screen.getByRole("heading", { name: "Your ChatGPT plan is connected" }),
     ).toBeInTheDocument();
     expect(mocks.success).toHaveBeenCalledWith(expect.stringContaining("ChatGPT connected"));
     expect(mocks.success).toHaveBeenCalledOnce();
@@ -299,7 +299,7 @@ describe("ChatGPTConnection", () => {
     expect(mocks.success).toHaveBeenCalledOnce();
     expect(mocks.error).not.toHaveBeenCalled();
     expect(
-      screen.getByRole("heading", { name: "You’re using your ChatGPT plan" }),
+      screen.getByRole("heading", { name: "Your ChatGPT plan is connected" }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Final browser URL" })).not.toBeInTheDocument();
   });
@@ -382,7 +382,7 @@ describe("ChatGPTConnection", () => {
       expect(mocks.success).not.toHaveBeenCalled();
       expect(mocks.error).not.toHaveBeenCalled();
       expect(
-        screen.queryByRole("heading", { name: "You’re using your ChatGPT plan" }),
+        screen.queryByRole("heading", { name: "Your ChatGPT plan is connected" }),
       ).not.toBeInTheDocument();
     },
   );
@@ -402,7 +402,7 @@ describe("ChatGPTConnection", () => {
     });
     expect(mocks.success).toHaveBeenCalledWith(expect.stringContaining("ChatGPT connected"));
     expect(
-      screen.queryByRole("heading", { name: "You’re using your ChatGPT plan" }),
+      screen.queryByRole("heading", { name: "Your ChatGPT plan is connected" }),
     ).not.toBeInTheDocument();
   });
 
@@ -418,7 +418,7 @@ describe("ChatGPTConnection", () => {
     await userEvent.click(screen.getByRole("combobox", { name: "ChatGPT account" }));
     await userEvent.click(screen.getByRole("option", { name: "admin@example.test · 1" }));
     expect(
-      screen.getByRole("heading", { name: "You’re using your ChatGPT plan" }),
+      screen.getByRole("heading", { name: "Your ChatGPT plan is connected" }),
     ).toBeInTheDocument();
     expect(acceptTransition).toHaveBeenCalledExactlyOnceWith(change);
     view.unmount();
@@ -427,7 +427,7 @@ describe("ChatGPTConnection", () => {
     await userEvent.click(screen.getByRole("combobox", { name: "ChatGPT account" }));
     await userEvent.click(screen.getByRole("option", { name: "admin@example.test · 1" }));
     expect(
-      screen.queryByRole("heading", { name: "You’re using your ChatGPT plan" }),
+      screen.queryByRole("heading", { name: "Your ChatGPT plan is connected" }),
     ).not.toBeInTheDocument();
   });
 
@@ -448,7 +448,7 @@ describe("ChatGPTConnection", () => {
     });
     expect(acceptTransition).not.toHaveBeenCalled();
     expect(
-      screen.queryByRole("heading", { name: "You’re using your ChatGPT plan" }),
+      screen.queryByRole("heading", { name: "Your ChatGPT plan is connected" }),
     ).not.toBeInTheDocument();
   });
 
@@ -471,7 +471,7 @@ describe("ChatGPTConnection", () => {
     expect(mocks.success).toHaveBeenCalledWith(expect.stringContaining("ChatGPT connected"));
     expect(mocks.error).not.toHaveBeenCalled();
     expect(
-      screen.getByRole("heading", { name: "You’re using your ChatGPT plan" }),
+      screen.getByRole("heading", { name: "Your ChatGPT plan is connected" }),
     ).toBeInTheDocument();
   });
 
@@ -628,7 +628,7 @@ describe("ChatGPTConnection", () => {
     );
     expect(mocks.success).not.toHaveBeenCalled();
     expect(
-      screen.queryByRole("heading", { name: "You’re using your ChatGPT plan" }),
+      screen.queryByRole("heading", { name: "Your ChatGPT plan is connected" }),
     ).not.toBeInTheDocument();
   });
 

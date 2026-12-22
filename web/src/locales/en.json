@@ -67955,13 +67955,13 @@
   "web.admin.settings.ai.chatgptConnection.welcomeDescription": [
     {
       "type": 0,
-      "value": "Eligible text AI requests in Silo use your ChatGPT plan. You can manage Silo’s access and usage limits in ChatGPT settings."
+      "value": "Silo uses it for eligible text AI requests when ChatGPT plan is the saved Text model provider. You can manage Silo’s access and usage limits in ChatGPT settings."
     }
   ],
   "web.admin.settings.ai.chatgptConnection.welcomeTitle": [
     {
       "type": 0,
-      "value": "You’re using your ChatGPT plan"
+      "value": "Your ChatGPT plan is connected"
     }
   ],
   "web.admin.settings.ai.chatgptRow.chatOnly": [
