@@ -104,6 +104,9 @@ func TestPlanPlaybackV3WebNativeOnlyHEVC(t *testing.T) {
 			if result.Plan == nil || result.Plan.Delivery != tc.want || result.Plan.EffectiveRecipe.VideoCodec != "hevc" {
 				t.Fatalf("want %s with the HEVC video, got %s", tc.want, ExplainPlannerResultV3(result))
 			}
+			if slices.Contains(result.AdaptationReasons, AdaptationAudioTrackSelection) != tc.secondTrack {
+				t.Fatalf("adaptation reasons = %v", result.AdaptationReasons)
+			}
 		})
 	}
 }

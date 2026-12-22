@@ -1541,9 +1541,11 @@ func untouchedOriginalPlaysAudioV3(file *models.MediaFile, audioIndex int, reque
 }
 
 // originalPlaysAudioV3 adds the clients that select the planned track in the
-// original themselves.
-func originalPlaysAudioV3(file *models.MediaFile, audioIndex int, request StartRequestV3) bool {
-	return untouchedOriginalPlaysAudioV3(file, audioIndex, request) || clientSelectsOriginalAudioTrackV3(request)
+// original themselves. The web engine cannot do so for a video that only the
+// browser's media element decodes.
+func originalPlaysAudioV3(file *models.MediaFile, source SourceDescriptorV3, audioIndex int, request StartRequestV3) bool {
+	return untouchedOriginalPlaysAudioV3(file, audioIndex, request) ||
+		clientSelectsOriginalAudioTrackV3(request) && !webNativeOnlyVideoV3(source, request)
 }
 
 // playedAudioIndexV3 is the audio ordinal a plan selecting audioIndex plays:

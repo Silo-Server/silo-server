@@ -1,6 +1,7 @@
 package playback
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -75,6 +76,53 @@ func TestPreferUnconvertedAudioTrackV3FollowsThePlanner(t *testing.T) {
 			}
 			if got := PreferUnconvertedAudioTrackV3(file, 0, outcome); got != test.want {
 				t.Fatalf("PreferUnconvertedAudioTrackV3 = %d, want %d (outcomes %+v, %+v)", got, test.want, outcome(0), outcome(1))
+			}
+		})
+	}
+}
+
+// Browsers do not agree on playing a default track that is not the first, so an
+// original must not reach a web player that cannot select it.
+func TestPlanPlaybackV3WebOriginalNeedsDefaultAudioTrackFirst(t *testing.T) {
+	video := detailedFixtureFileV3()
+	video.VideoTracks[0].VideoRange, video.VideoTracks[0].VideoRangeType = "SDR", "SDR"
+	for name, tc := range map[string]struct {
+		file         *models.MediaFile
+		platform     string
+		defaultTrack int
+		claims       bool
+		want         DeliveryV3
+	}{
+		"web, second default":                 {video, "web", 1, false, DeliveryRemuxProgressiveV3},
+		"web, second default, selects tracks": {video, "web", 1, true, DeliveryOriginalHTTPV3},
+		"web, first default":                  {video, "web", 0, false, DeliveryOriginalHTTPV3},
+		"web audio-only, second default":      {audioOnlyFixtureFileV3(), "web", 1, false, DeliveryRemuxProgressiveV3},
+		"android, second default":             {video, "android", 1, false, DeliveryOriginalHTTPV3},
+	} {
+		t.Run(name, func(t *testing.T) {
+			file := *tc.file
+			track := file.AudioTracks[0]
+			file.AudioTracks = []models.AudioTrack{track, track}
+			file.AudioTracks[tc.defaultTrack].Default = true
+			req := validStartRequestV3()
+			req.FileID = file.ID
+			req.Capabilities.VideoDecode = hevcMain10DecodeV3()
+			req.Capabilities.Containers = []string{"mkv", "mp4"}
+			req.ClientPlaybackContext.Device.Platform = tc.platform
+			if tc.claims {
+				original := req.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3]
+				original.ValidatedClaims = []string{ClaimClientSelectedAudioTrackV3}
+				req.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3] = original
+			}
+			result := PlanPlaybackV3(PlannerInputV3{Request: req, RequestedFile: &file, EffectiveFile: &file, AudioTrackIndex: tc.defaultTrack, Settings: PlannerSettingsV3{TranscodeEnabled: true, Allow4KTranscode: true}, Registry: testTransformationRegistryV3()})
+			if result.Plan == nil || result.Plan.Delivery != tc.want {
+				t.Fatalf("want %s, got %s", tc.want, ExplainPlannerResultV3(result))
+			}
+			if audio := result.Plan.SelectedTracks.Audio; audio == nil || audio.Index == nil || *audio.Index != tc.defaultTrack {
+				t.Fatalf("selected audio = %#v, want %d", audio, tc.defaultTrack)
+			}
+			if remuxed := tc.want == DeliveryRemuxProgressiveV3; slices.Contains(result.AdaptationReasons, AdaptationAudioTrackSelection) != remuxed {
+				t.Fatalf("adaptation reasons = %v", result.AdaptationReasons)
 			}
 		})
 	}

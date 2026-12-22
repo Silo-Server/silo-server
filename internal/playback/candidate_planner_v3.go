@@ -303,7 +303,7 @@ func (p *candidatePlannerV3) planAudioOnly() PlannerResultV3 {
 	convert := forced || !deliverySupportsPlanV3(request, DeliveryClassProgressiveV3, remux)
 	candidates := []candidateV3{{route: candidateRemuxV3, delivery: candidateProgressiveV3, audio: audioOpV3(convert)}}
 	if audioOK && !capExceeded && containsFoldV3(request.Capabilities.Containers, source.Container) &&
-		originalPlaysAudioV3(p.file, p.input.AudioTrackIndex, request) {
+		originalPlaysAudioV3(p.file, p.source, p.input.AudioTrackIndex, request) {
 		candidates = append(candidates, candidateV3{route: candidateOriginalV3})
 	}
 	sortCandidatesV3(candidates)
