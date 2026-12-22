@@ -287,7 +287,8 @@ Transcoding and delivery changes remain available for that file. If it cannot
 play, the server returns an adaptation refusal instead of substituting another
 version with a potentially different timeline. Omitted or `true` retains the
 existing alternate-version behavior. The choice is persisted with the attempt
-and cannot be relaxed by a replan.
+and cannot be relaxed by a replan. A multipart resume can open another part of the
+same version ([multipart video](progress-api.md#multipart-video)).
 
 When an administrator sets a positive bitrate limit for the stream's location
 (local or remote), a new start allows the original file only when its probed
@@ -390,7 +391,10 @@ The server persists an applied sample from the live session when this replica
 holds it and from the attempt row otherwise. It checks for a newer sequence
 after writing. A replay retries persistence in case the first write failed,
 using the original acceptance time. Retrying an older heartbeat therefore
-cannot replace a newer seek or completion from another device. An idle or
+cannot replace a newer seek or completion from another device. A late stop
+doesn't either
+([which session keeps the resume point](progress-api.md#which-session-keeps-the-resume-point)).
+An idle or
 paused session that expires without reporting progress leaves the resume
 point alone. The exception is an expiry whose attempt row is missing or
 cannot be read: the server then records the play from its own copy, which
@@ -399,7 +403,8 @@ records no resume position; multi-part audiobooks use it and report their
 global position through `POST /api/v2/sync/progress`.
 
 For multipart movies and split episodes, list `multipart_item_timeline_v1` in
-`client_features` at start to save progress and history for the whole item.
+`client_features` at start and leave out `start_position` to resume. The server
+opens the right part and saves progress and history for the whole item.
 Report positions within the playing file, including the final sample on stop.
 See [multipart video](progress-api.md#multipart-video) for resume and completion.
 
