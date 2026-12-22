@@ -112,6 +112,9 @@
 ./internal/scanner TestHDR10PlusBackfillWaitsADayAfterANoFrameReadDB
 ./internal/scanner TestAttachmentBitrateBackfillRecomputesFontHeavyFilesOnceDB
 ./internal/scanner TestAttachmentBitrateBackfillResumesAfterStorageStallDB
+./internal/scanner TestRescanKeepsProbeWhenOnlySidecarsChangeDB
+./internal/scanner TestScanFileRechecksSidecarWriteAfterConcurrentScanDB
+./internal/scanner TestSidecarRescanRepairsLegacyVideoTracksDB
 ./internal/scanner TestRescanKeepsSidecarsItCouldNotListDB
 ./internal/scanner TestScanStateCarriesProbeRejectionDB
 ./internal/scanner TestRescanKeepsProbeFactsOfARejectedUnchangedFileDB
@@ -483,6 +486,9 @@
 ./internal/auth TestExistingAppKeysDB
 ./internal/auth TestPersonKeyRecoveryAfterEnrollmentStopsDB
 ./internal/auth TestPendingKeyApproveDB
+./internal/auth TestPasskeyApprovalDB
+./internal/auth TestPasskeyApprovalRecheckDB
+./internal/auth TestPasskeyBindingDB
 ./internal/auth TestPendingKeyDenyDB
 ./internal/auth TestAdminAppKeyAuthorityDB
 ./internal/auth TestAdminRevokeDeviceKeyEndsItsSessionDB
@@ -1268,6 +1274,7 @@
 ./internal/auth TestSessionRevocationQueuesBehindAccountLockDB
 ./internal/auth TestImpersonatedWritesQueueBehindOwnershipTransferDB
 ./internal/userstore/pgstore TestAdminAllowanceWriteQueuesBehindOwnershipTransferDB
+./internal/userstore/pgstore TestAllowanceWriteDuringProfilePolicyUpdateDB
 ./internal/auth TestAPIKeyAuditDB
 ./internal/passwordreset TestPasswordResetAuditDB
 ./internal/userstore/pgstore TestPostgresDeleteProfileAuditedSeesConcurrentUpdate
@@ -1778,6 +1785,9 @@
 # An admin's exact-path file request that joins an automatic run is owed as a
 # follow-up, so it keeps the ignore-file bypass (issue #4157).
 ./internal/scanqueue TestExplicitFileRequestJoinsActiveRunAsFollowUpDB
+
+# Membership removals remain visible even when the trash sweep fails.
+./internal/scanqueue TestFailedTrashSweepReportsRemovalsDB
 
 # A scan cut short by shutdown goes back to the queue with its owed follow-up;
 # an admin cancel still ends it cancelled, and a late requeue never takes back
@@ -2631,6 +2641,29 @@
 
 # Open media responses end when the login session behind them is revoked or expires.
 ./internal/auth TestLiveSessionsDB
+
+# Native /api/v2 batch and bulk endpoints: atomic updates, concurrency locking,
+# authorization, library scoping, and watcher/notification side effects.
+./internal/api/handlers TestAdminCollectionBatchServiceValidationAndSyncDB
+./internal/api/handlers TestPatchFavoritesDB
+./internal/api/handlers TestPatchUnmatchedItemsIgnoredDB
+./internal/api/handlers TestPatchNotInterestedDB
+./internal/api/handlers TestApplyWatchedBatchDB
+./internal/catalog TestLookupAdminCatalogItemsDB
+./internal/catalog TestPatchCustomTagsBatchDB
+./internal/catalog TestDetailServiceGetItemCardsByIDsDB
+./internal/catalog TestLibraryCollectionManualBatchOpsDB
+./internal/catalog TestRatingsRepoPatchBatchDB
+./internal/notifications TestDeliveryRepositoryMarkReadBatchDB
+./internal/notifications TestInterestTrackingStoreUpdateWatchlistBatchForgetsPromotionsDB
+./internal/notifications TestWatchlistArrivalAfterSQLiteBatchRemovalDB
+./internal/notifications TestWatchlistArrivalRetriesOnlyUnreadableProfileDB
+./internal/userstore/pgstore TestTitleAllowancesPatchBatchDB
+./internal/userstore/pgstore TestPostgresCollectionPatchDB
+./internal/userstore/pgstore TestPostgresUpdateFavoritesBatchAtomicAndConcurrent
+./internal/userstore/pgstore TestPostgresUpdateNotInterestedBatchAtomicAndConcurrent
+./internal/userstore/pgstore TestPostgresApplyWatchedBatchAtomicAndConcurrent
+./internal/userstore/pgstore TestPostgresUpdateWatchlistBatchAtomicAndConcurrent
 
 # Custom card overlays: CRUD/ETag isolation, diff-only explicit item sync,
 # external ID resolution, live collection badges, and viewer access scoping.

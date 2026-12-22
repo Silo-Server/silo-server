@@ -112,21 +112,28 @@ func (e Envelope) VerifySignature(purpose Purpose, key PublicKey) ([]byte, error
 // Check the signature even when the commitment differs. Unknown key IDs
 // take the same verification path through DecoyVerify.
 func verifyRawSignature(key PublicKey, msg []byte, encodedSig string) bool {
+	signer, ok := signatureCommitment(msg, encodedSig)
+	return ok && signer == key
+}
+
+// signatureCommitment verifies the included verification key and signature.
+// Its result identifies the signer and carries no authority on its own.
+func signatureCommitment(msg []byte, encodedSig string) (PublicKey, bool) {
 	if len(encodedSig) != encoding.EncodedLen(SignatureSize) {
-		return false
+		return PublicKey{}, false
 	}
 	proof, err := decodeB64(encodedSig)
 	if err != nil || len(proof) != SignatureSize {
-		return false
+		return PublicKey{}, false
 	}
 	params := mldsa.MLDSA44()
 	encodedKey := proof[:params.PublicKeySize()]
 	vk, err := mldsa.NewPublicKey(params, encodedKey)
 	if err != nil {
-		return false
+		return PublicKey{}, false
 	}
 	commitment := sha256.Sum256(encodedKey)
-	return mldsa.Verify(vk, msg, proof[len(encodedKey):], nil) == nil && commitment == key.raw
+	return PublicKey{raw: commitment}, mldsa.Verify(vk, msg, proof[len(encodedKey):], nil) == nil
 }
 
 // Verify runs every check of a signed message for one purpose, in the
