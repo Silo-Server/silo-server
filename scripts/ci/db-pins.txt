@@ -486,3 +486,8 @@
 # it skips by agrees with the writes it saves.
 ./internal/watchsync TestImportWatchedAgainReadBudgetDB
 ./internal/userstore/pgstore TestPostgresCheckImportedWatchesAgreesWithTheWritesDB
+
+# First scans: claiming a title reads what it leases instead of the backlog, and
+# a large import refreshes the planner statistics its matching depends on.
+./internal/metadata TestMatchClaimReadsOnlyWhatItLeasesDB
+./internal/scanner TestLargeImportRefreshesPlannerStatisticsDB
