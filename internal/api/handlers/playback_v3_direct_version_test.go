@@ -15,103 +15,120 @@ import (
 )
 
 func TestPlanStartV3PrefersDirectPlayVersion(t *testing.T) {
-	type versions struct{ source, sibling *models.MediaFile }
-	for _, tt := range []struct {
-		name   string
-		change func(*playback.StartRequestV3, versions)
-		// want is how the requested file plays; empty means the sibling plays directly.
-		want playback.PlayMethod
-	}{
+	runDirectVersionCasesV3(t, []directVersionCaseV3{
 		{name: "video conversion"},
-		{name: "only the audio is converted", want: playback.PlayRemux, change: func(_ *playback.StartRequestV3, v versions) {
+		{name: "only the audio is converted", want: playback.PlayRemux, change: func(_ *playback.StartRequestV3, v versionPairV3) {
 			v.source.Bitrate, v.source.VideoTracks[0].Bitrate = 8_000, 8_000
 			v.source.CodecAudio, v.source.AudioTracks[0].Codec = "ac3", "ac3"
 		}},
-		{name: "explicit quality", want: playback.PlayTranscode, change: func(req *playback.StartRequestV3, _ versions) {
+		{name: "explicit quality", want: playback.PlayTranscode, change: func(req *playback.StartRequestV3, _ versionPairV3) {
 			req.QualityPreference = "1080p"
 		}},
-		{name: "explicit version", want: playback.PlayTranscode, change: func(req *playback.StartRequestV3, _ versions) {
+		{name: "explicit version", want: playback.PlayTranscode, change: func(req *playback.StartRequestV3, _ versionPairV3) {
 			req.AllowAlternateVersions = new(false)
 		}},
-		{name: "inaccessible sibling", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versions) {
+		{name: "inaccessible sibling", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versionPairV3) {
 			v.sibling.MediaFolderID = 2
 		}},
-		{name: "another presentation part", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versions) {
+		{name: "another presentation part", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versionPairV3) {
 			v.sibling.PresentationPartIndex, v.sibling.PresentationPartTotal = 2, 2
 		}},
-		{name: "different runtime", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versions) {
+		{name: "different runtime", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versionPairV3) {
 			v.sibling.Duration = v.source.Duration - 6
 		}},
-		{name: "unknown runtimes", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versions) {
+		{name: "unknown runtimes", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versionPairV3) {
 			v.source.Duration, v.sibling.Duration = 0, 0
 		}},
-		{name: "much lower bitrate", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versions) {
+		{name: "much lower bitrate", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versionPairV3) {
 			v.sibling.Bitrate, v.sibling.VideoTracks[0].Bitrate = 1_500, 1_500
 		}},
-		{name: "within the bandwidth budget", change: func(req *playback.StartRequestV3, _ versions) {
+		{name: "within the bandwidth budget", change: func(req *playback.StartRequestV3, _ versionPairV3) {
 			req.BandwidthEstimateKbps = new(12_000)
 		}},
-		{name: "over the bandwidth budget", want: playback.PlayTranscode, change: func(req *playback.StartRequestV3, _ versions) {
+		{name: "over the bandwidth budget", want: playback.PlayTranscode, change: func(req *playback.StartRequestV3, _ versionPairV3) {
 			req.BandwidthEstimateKbps = new(9_000)
 		}},
-		{name: "sibling needs a remux", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versions) {
+		{name: "sibling needs a remux", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versionPairV3) {
 			v.sibling.Container = "mkv"
 		}},
 		// The start fixture fails the test if planning this one probes tone mapping.
-		{name: "HDR sibling the client can't play", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versions) {
+		{name: "HDR sibling the client can't play", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versionPairV3) {
 			v.sibling.CodecVideo = "hevc"
 			track := &v.sibling.VideoTracks[0]
 			track.Codec, track.Profile, track.Level, track.BitDepth = "hevc", "main 10", 120, 10
 			track.VideoRange, track.VideoRangeType = "HDR", "HDR10"
 		}},
-		{name: "fewer channels than the conversion", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versions) {
+		{name: "fewer channels than the conversion", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versionPairV3) {
 			v.source.AudioTracks[0].Channels, v.source.AudioTracks[0].Layout = 6, "5.1"
 		}},
-		{name: "another regional language", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versions) {
+	})
+}
+
+func TestPlanStartV3PrefersDirectVersionKeepingTracks(t *testing.T) {
+	runDirectVersionCasesV3(t, []directVersionCaseV3{
+		{name: "another regional language", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versionPairV3) {
 			v.source.AudioTracks[0].Language, v.sibling.AudioTracks[0].Language = "es-419", "es-ES"
 		}},
-		{name: "regional language beside a bare one", change: func(_ *playback.StartRequestV3, v versions) {
+		{name: "regional language beside a bare one", change: func(_ *playback.StartRequestV3, v versionPairV3) {
 			v.source.AudioTracks[0].Language = "en-US"
 		}},
-		{name: "audio languages unknown", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versions) {
+		{name: "audio languages unknown", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versionPairV3) {
 			v.source.AudioTracks[0].Language, v.sibling.AudioTracks[0].Language = "", ""
 		}},
-		{name: "only audio description on the sibling", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versions) {
+		{name: "only audio description on the sibling", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versionPairV3) {
 			v.sibling.AudioTracks[0].Title = "English Audio Description"
 		}},
-		{name: "same commentary", change: func(_ *playback.StartRequestV3, v versions) {
+		{name: "same commentary", change: func(_ *playback.StartRequestV3, v versionPairV3) {
 			v.source.AudioTracks[0].Title, v.sibling.AudioTracks[0].Title = "Director Commentary", "Director Commentary"
 		}},
-		{name: "another commentary", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versions) {
+		{name: "another commentary", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versionPairV3) {
 			v.source.AudioTracks[0].Title, v.sibling.AudioTracks[0].Title = "Director Commentary", "Cast Commentary"
 		}},
-		{name: "selected subtitle only for the hard of hearing", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versions) {
+		{name: "selected subtitle only for the hard of hearing", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versionPairV3) {
 			v.sibling.ExternalSubtitles = []models.ExternalSubtitle{{Language: "eng", Format: "vtt", HearingImpaired: true}}
 		}},
-		{name: "selected subtitle needs burn-in", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versions) {
+		{name: "selected subtitle needs burn-in", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versionPairV3) {
 			v.sibling.ExternalSubtitles = nil
 			v.sibling.SubtitleTracks = []models.SubtitleTrack{{Language: "eng", Codec: "hdmv_pgs_subtitle"}}
 		}},
-		{name: "subtitles off and none on the sibling", want: playback.PlayTranscode, change: func(req *playback.StartRequestV3, v versions) {
+		{name: "subtitles off and none on the sibling", want: playback.PlayTranscode, change: func(req *playback.StartRequestV3, v versionPairV3) {
 			req.SubtitleTrackIndex, v.sibling.ExternalSubtitles = nil, nil
 		}},
-		{name: "subtitles off and only forced on the sibling", want: playback.PlayTranscode, change: func(req *playback.StartRequestV3, v versions) {
+		{name: "subtitles off and only forced on the sibling", want: playback.PlayTranscode, change: func(req *playback.StartRequestV3, v versionPairV3) {
 			req.SubtitleTrackIndex = nil
 			v.sibling.ExternalSubtitles = []models.ExternalSubtitle{{Language: "eng", Format: "vtt", Forced: true}}
 		}},
-		{name: "unselected forced subtitle missing", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versions) {
+		{name: "unselected forced subtitle missing", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versionPairV3) {
 			v.source.ExternalSubtitles = append(v.source.ExternalSubtitles, models.ExternalSubtitle{Language: "eng", Format: "vtt", Forced: true})
 		}},
-		{name: "unplayable forced subtitle missing", change: func(_ *playback.StartRequestV3, v versions) {
+		{name: "unplayable forced subtitle missing", change: func(_ *playback.StartRequestV3, v versionPairV3) {
 			v.source.SubtitleTracks = []models.SubtitleTrack{{Language: "eng", Codec: "arib_caption", Forced: true}}
 		}},
-		{name: "subtitles in other languages missing", change: func(_ *playback.StartRequestV3, v versions) {
+		{name: "subtitles in other languages missing", change: func(_ *playback.StartRequestV3, v versionPairV3) {
 			v.source.SubtitleTracks = []models.SubtitleTrack{{Language: "fre", Codec: "subrip"}, {Language: "ger", Codec: "subrip", Forced: true}, {Codec: "subrip", Forced: true}}
 		}},
-		{name: "unselected audio language missing", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versions) {
+		{name: "unselected audio language missing", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versionPairV3) {
 			v.source.AudioTracks = append(v.source.AudioTracks, models.AudioTrack{Language: "de", Codec: "aac", Channels: 2, Layout: "stereo"})
 		}},
-	} {
+	})
+}
+
+// versionPairV3 is the requested file, whose video the client needs converted,
+// and an 8 Mbps sibling the client plays directly.
+type versionPairV3 struct{ source, sibling *models.MediaFile }
+
+type directVersionCaseV3 struct {
+	name   string
+	change func(*playback.StartRequestV3, versionPairV3)
+	// want is how the requested file plays; empty means the sibling plays directly.
+	want playback.PlayMethod
+}
+
+// runDirectVersionCasesV3 plans an Auto start of each case's pair, with the
+// only audio track and an external subtitle selected.
+func runDirectVersionCasesV3(t *testing.T, cases []directVersionCaseV3) {
+	t.Helper()
+	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
 			source, sibling := videoConversionVersionsV3(t)
 			sibling.Duration -= 3
@@ -122,7 +139,7 @@ func TestPlanStartV3PrefersDirectPlayVersion(t *testing.T) {
 			handler, req := videoConversionStartV3(t, source, sibling)
 			req.AudioTrackIndex, req.SubtitleTrackIndex = new(0), new(0)
 			if tt.change != nil {
-				tt.change(&req, versions{source, sibling})
+				tt.change(&req, versionPairV3{source, sibling})
 			}
 			ctx := access.SetScope(t.Context(), access.Scope{AllowedLibraryIDs: []int{1}})
 			planned := planVideoConversionStartV3(t, ctx, handler, req, source)
