@@ -86,11 +86,13 @@ interface ReportMediaProgressVars {
 // The mutation cache keeps a report's variables after it settles. The captured
 // session holds tokens that must not stay there, so it is kept beside them.
 const reportContexts = new WeakMap<ReportMediaProgressVars, ProfileRequestContextSnapshot>();
+const reportFailures = new WeakMap<ReportMediaProgressVars, () => void>();
 
 /**
  * Returns a function that saves a position for the profile that listened,
  * captured with the position. Null, when no session can carry it, refuses the
- * write: it must not go out as whoever is active when it is sent.
+ * write: it must not go out as whoever is active when it is sent. onFailed runs
+ * when the save fails, also after a later one was sent.
  */
 export function useReportMediaProgress() {
   const queryClient = useQueryClient();
@@ -123,6 +125,7 @@ export function useReportMediaProgress() {
       if (failed?.status === "failure") throw new Error(failed.failure.detail);
       return result;
     },
+    onError: (_error, variables) => reportFailures.get(variables)?.(),
     onSuccess: (_data, variables) => {
       // Progress genuinely changed → refresh progress-derived surfaces
       // (continue-watching etc.). Scope the catalog invalidation to THIS item's
@@ -137,7 +140,12 @@ export function useReportMediaProgress() {
     },
   });
   return useCallback(
-    (report: ReportMediaProgressVars, profileContext: ProfileRequestContextSnapshot | null) => {
+    (
+      report: ReportMediaProgressVars,
+      profileContext: ProfileRequestContextSnapshot | null,
+      onFailed?: () => void,
+    ) => {
+      if (onFailed) reportFailures.set(report, onFailed);
       if (profileContext) reportContexts.set(report, profileContext);
       mutate(report);
     },

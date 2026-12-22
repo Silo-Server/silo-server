@@ -394,6 +394,25 @@ describe("useAudiobookPlayback", () => {
     for (const save of saves.slice(2)) expect(save).not.toHaveProperty("periodic");
   });
 
+  // The failed save can have held a seek, or been refused for its mark.
+  it("leaves the timer save after a failed one unmarked", async () => {
+    serverFeatures.current = ["periodic_progress_v1"];
+    onTestFinished(() => void (serverFeatures.current = []));
+    const { result } = renderAudiobookPlayback();
+    const audio = attachAudio(result);
+    await flushAsyncWork();
+    act(() => void fireEvent.play(audio));
+    reportBookProgress.mockClear();
+    act(() => void vi.advanceTimersByTime(20_000));
+    const failed = reportBookProgress.mock.lastCall;
+    expect(failed?.[0]).toHaveProperty("periodic", true);
+    failed?.[2]();
+    act(() => void vi.advanceTimersByTime(20_000));
+    const [next, later] = reportBookProgress.mock.calls.slice(2).map(([save]) => save);
+    expect(next).not.toHaveProperty("periodic");
+    expect(later).toHaveProperty("periodic", true);
+  });
+
   it("persists the final book position once before stopping a started session", async () => {
     const { result, unmount } = renderAudiobookPlayback();
     attachAudio(result);
@@ -408,6 +427,7 @@ describe("useAudiobookPlayback", () => {
     expect(reportBookProgress).toHaveBeenCalledExactlyOnceWith(
       { contentId: "c", positionSeconds: 42, durationSeconds: 600 },
       null,
+      expect.any(Function),
     );
     const progressCalls = vi
       .mocked(fetch)

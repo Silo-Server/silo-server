@@ -281,9 +281,11 @@ export function useAudiobookPlayback({
   const reportRef = useRef<(pos: number, final?: boolean, periodic?: boolean) => void>(() => {});
   // Whether the server accepts a mark on timer saves (periodic_progress_v1).
   const marksPeriodicRef = useRef(false);
-  // Whether this start has saved the book yet. Its first save can hold a newly
-  // chosen position, so it isn't marked even when the timer makes it.
-  const savedSinceStartRef = useRef(false);
+  // Whether the next timer save may be marked. Not a start's first save, which
+  // can hold a newly chosen position, nor the save after a failed one: the
+  // failed save can have held a seek, or been refused for its mark by a server
+  // still on an older version.
+  const canMarkNextRef = useRef(false);
   const reportSessionRef = useRef<(pos: number, isPaused: boolean, keepalive?: boolean) => void>(
     () => {},
   );
@@ -502,18 +504,22 @@ export function useAudiobookPlayback({
       // Unmounting for a profile switch reports after the next profile is
       // active, so name the profile the player belongs to.
       const profileId = config.getProfileId();
+      const marked = periodic && marksPeriodicRef.current && canMarkNextRef.current;
+      canMarkNextRef.current = true;
       reportProgress(
         {
           contentId,
           positionSeconds: Math.floor(safeNumber(posSeconds)),
           durationSeconds: Math.floor(safeNumber(duration)),
-          ...(periodic && marksPeriodicRef.current && savedSinceStartRef.current && { periodic }),
+          ...(marked && { periodic: true }),
         },
         profileId
           ? captureProfileRequestContextAs(profileId, config.getProfileToken?.() ?? null)
           : null,
+        () => {
+          canMarkNextRef.current = false;
+        },
       );
-      savedSinceStartRef.current = true;
       reportSessionRef.current(posSeconds, final || (audioRef.current?.paused ?? true), final);
     };
   }, [config, contentId, duration, reportProgress]);
@@ -599,7 +605,7 @@ export function useAudiobookPlayback({
 
     const playbackAttemptId = randomUUID();
     playbackAttemptIdRef.current = playbackAttemptId;
-    savedSinceStartRef.current = false;
+    canMarkNextRef.current = false;
     planRef.current = null;
     attemptedPlanKeysRef.current = [];
     attemptCountRef.current = 1;
