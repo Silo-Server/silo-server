@@ -111,18 +111,22 @@ function draftForType(type: AIProviderType, capability: AICapability): AIProvide
 export function AIProvidersList({
   providers,
   types,
+  expanded,
+  onExpandedChange,
   leading,
   onChooseChatGPT,
 }: {
   providers: AIProvider[];
   types: AIProviderType[];
+  /** The id of the provider whose panel is open. */
+  expanded: string | null;
+  onExpandedChange: (id: string | null) => void;
   /** Rows shown before the stored providers, e.g. the ChatGPT plan. */
   leading?: ReactNode;
   /** Offers the ChatGPT plan among the types to add; it is set up elsewhere. */
   onChooseChatGPT?: () => void;
 }) {
   const t = useT();
-  const [expanded, setExpanded] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
 
   return (
@@ -134,8 +138,8 @@ export function AIProvidersList({
           provider={provider}
           types={types}
           expanded={expanded === provider.id}
-          onExpand={() => setExpanded(provider.id)}
-          onCollapse={() => setExpanded(null)}
+          onExpand={() => onExpandedChange(provider.id)}
+          onCollapse={() => onExpandedChange(null)}
         />
       ))}
       <div className="py-3.5">

@@ -1,7 +1,7 @@
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render as renderUI, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useAIProviders, type AIProvider } from "@/hooks/queries/admin/aiProviders";
@@ -49,8 +49,20 @@ const types = [
   },
 ];
 
+function ProvidersList({ shown }: { shown: AIProvider }) {
+  const [expanded, setExpanded] = useState<string | null>(null);
+  return (
+    <AIProvidersList
+      providers={[shown]}
+      types={types}
+      expanded={expanded}
+      onExpandedChange={setExpanded}
+    />
+  );
+}
+
 async function openProvider(user: ReturnType<typeof userEvent.setup>, shown = provider) {
-  render(<AIProvidersList providers={[shown]} types={types} />);
+  render(<ProvidersList shown={shown} />);
   await user.click(screen.getByRole("button", { name: "Manage" }));
   return screen.getByRole("group", { name: "OpenAI" });
 }

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -80,7 +80,23 @@ vi.mock("@/hooks/queries/admin/chatgpt", () => ({
 }));
 vi.mock("@/hooks/useRestartKeys", () => ({ useRestartKeys: () => ({ has: () => false }) }));
 vi.mock("./AIProviders", () => ({
-  AIProvidersList: ({ leading }: { leading?: ReactNode }) => leading ?? null,
+  AIProvidersList: ({
+    leading,
+    expanded,
+    onExpandedChange,
+  }: {
+    leading?: ReactNode;
+    expanded: string | null;
+    onExpandedChange: (id: string | null) => void;
+  }) => (
+    <>
+      {leading}
+      <button type="button" onClick={() => onExpandedChange("oa")}>
+        Open OpenAI
+      </button>
+      <div data-testid="open-provider">{expanded}</div>
+    </>
+  ),
 }));
 vi.mock("./ChatGPTConnection", () => ({
   ChatGPTConnection: ({ inUse }: { inUse?: boolean }) => (
@@ -266,6 +282,57 @@ describe("The ChatGPT plan in the provider list", () => {
     expect(screen.getByText("1 unsaved change")).toBeInTheDocument();
     await userEvent.click(screen.getAllByRole("button", { name: "Manage" })[0]!);
     expect(screen.getByTestId("chatgpt-account")).toHaveAttribute("data-in-use", "false");
+  });
+});
+
+describe("The ChatGPT plan's provider row", () => {
+  const row = () => within(screen.getByRole("group", { name: "ChatGPT plan" }));
+
+  beforeEach(() => {
+    chatGPTStatus.current = {
+      accounts: [
+        { client_id: "client", email: "admin@example.com", connected: true, needs_login: false },
+      ],
+      active_client_id: "client",
+      attempt_id: "",
+      login_pending: false,
+      login_result: "idle",
+    };
+  });
+  afterEach(() => {
+    chatGPTStatus.current = undefined;
+  });
+
+  it.each([
+    { saved: "api_key", choice: "ChatGPT plan", shown: "Idle", hidden: "In use" },
+    { saved: "chatgpt", choice: "Other", shown: "In use", hidden: "Idle" },
+  ])(
+    "shows $shown until a switch to $choice is saved",
+    async ({ saved, choice, shown, hidden }) => {
+      settings.current = { "ai.auth_mode": saved, "ai.text_provider_id": "oa" };
+      render(page);
+      const tile = within(screen.getByRole("group", { name: "Text model" }));
+      await userEvent.click(tile.getByRole("button", { name: /^(Manage|Set up)$/ }));
+      await pick("Provider", choice);
+
+      expect(row().getByText(shown)).toBeInTheDocument();
+      expect(row().queryByText(hidden)).not.toBeInTheDocument();
+    },
+  );
+
+  it("shares one open panel with the API providers' rows", async () => {
+    settings.current = { "ai.auth_mode": "api_key", "ai.text_provider_id": "oa" };
+    render(page);
+    await userEvent.click(screen.getByRole("button", { name: "Open OpenAI" }));
+    expect(screen.getByTestId("open-provider")).toHaveTextContent("oa");
+
+    await userEvent.click(row().getByRole("button", { name: "Manage" }));
+    expect(screen.getByTestId("chatgpt-account")).toBeInTheDocument();
+    expect(screen.getByTestId("open-provider")).toBeEmptyDOMElement();
+
+    await userEvent.click(screen.getByRole("button", { name: "Open OpenAI" }));
+    expect(screen.getByTestId("open-provider")).toHaveTextContent("oa");
+    expect(screen.queryByTestId("chatgpt-account")).not.toBeInTheDocument();
   });
 });
 

@@ -592,7 +592,6 @@ function EmbeddingsSummaryRow({ provider, model }: { provider?: AIProvider; mode
 function ChatGPTProviderRow({
   email,
   inUse,
-  savedInUse,
   expanded,
   onExpand,
   onCollapse,
@@ -600,9 +599,8 @@ function ChatGPTProviderRow({
   onSettingsTransitionStarted,
 }: {
   email: string | undefined;
-  inUse: boolean;
   /** The saved settings use the plan, whatever the form has selected. */
-  savedInUse: boolean;
+  inUse: boolean;
   expanded: boolean;
   onExpand: () => void;
   onCollapse: () => void;
@@ -644,7 +642,7 @@ function ChatGPTProviderRow({
       {expanded ? (
         <>
           <ChatGPTConnection
-            inUse={savedInUse}
+            inUse={inUse}
             onConnectionConfirmed={onConnectionConfirmed}
             onSettingsTransitionStarted={onSettingsTransitionStarted}
           />
@@ -672,6 +670,7 @@ export default function AISettings() {
   const [textResult, setTextResult] = useState<AITestState | undefined>(undefined);
   const [speechResult, setSpeechResult] = useState<AITestState | undefined>(undefined);
   const [expandedTile, setExpandedTile] = useState<string | null>(null);
+  const [expandedProvider, setExpandedProvider] = useState<string | null>(null);
 
   const authMode = form.getValue("ai.auth_mode") || "api_key";
   const chatModelEdited = form.isDirty("ai.chat_model");
@@ -752,15 +751,17 @@ export default function AISettings() {
   const signedInAccounts = (connection.data?.accounts ?? []).filter(
     (account) => !account.needs_login,
   );
-  const listedAccount =
-    authMode === "chatgpt"
-      ? authenticatedAccount
-      : (signedInAccounts.find(
-          (account) => account.client_id === connection.data?.active_client_id,
-        ) ?? signedInAccounts[0]);
+  const planServesText = form.getPersistedValue("ai.auth_mode") === "chatgpt";
+  const listedAccount = planServesText
+    ? authenticatedAccount
+    : (signedInAccounts.find(
+        (account) => account.client_id === connection.data?.active_client_id,
+      ) ?? signedInAccounts[0]);
   // Choosing the plan under Add provider opens its row for the first sign-in.
   const showChatGPTRow =
-    authMode === "chatgpt" || (chatGPTSupported && (!!listedAccount || expandedTile === "chatgpt"));
+    planServesText ||
+    authMode === "chatgpt" ||
+    (chatGPTSupported && (!!listedAccount || expandedTile === "chatgpt"));
   const chatModel = currentModel;
   const textProviderID = value("ai.text_provider_id");
   const speechProviderID = value("ai.speech_provider_id");
@@ -821,9 +822,16 @@ export default function AISettings() {
     setValue("ai.text_provider_id", next === NO_PROVIDER ? "" : next);
   }
 
-  // The plan's sign-in lives in its own provider row.
+  // The plan's sign-in lives in its own provider row. It and the API
+  // providers' rows share one open panel.
   function openChatGPTSetup() {
     setExpandedTile("chatgpt");
+    setExpandedProvider(null);
+  }
+
+  function expandProvider(id: string | null) {
+    setExpandedProvider(id);
+    if (id) setExpandedTile((current) => (current === "chatgpt" ? null : current));
   }
 
   async function checkTextConnection() {
@@ -962,13 +970,14 @@ export default function AISettings() {
             <AIProvidersList
               providers={providers}
               types={providerTypes}
+              expanded={expandedProvider}
+              onExpandedChange={expandProvider}
               onChooseChatGPT={chatGPTSupported ? openChatGPTSetup : undefined}
               leading={
                 showChatGPTRow ? (
                   <ChatGPTProviderRow
                     email={listedAccount?.email}
-                    inUse={authMode === "chatgpt"}
-                    savedInUse={form.getPersistedValue("ai.auth_mode") === "chatgpt"}
+                    inUse={planServesText}
                     expanded={expandedTile === "chatgpt"}
                     onExpand={openChatGPTSetup}
                     onCollapse={() => setExpandedTile(null)}
