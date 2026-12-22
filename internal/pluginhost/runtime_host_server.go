@@ -2,7 +2,6 @@ package pluginhost
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -13,6 +12,7 @@ import (
 	"golang.org/x/time/rate"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/structpb"
 
 	"github.com/Silo-Server/silo-server/internal/events"
 )
@@ -144,7 +144,7 @@ type RuntimeHostOptions struct {
 	InstanceState      InstanceStateStore
 	NetworkAccess      NetworkAccessBroker
 	Logger             hclog.Logger
-	// EventRatePerSec caps PublishEvent; <= 0 takes DefaultPublishEventRatePerSec.
+	// EventRatePerSec caps the publish RPCs together; <= 0 takes DefaultPublishEventRatePerSec.
 	EventRatePerSec int
 
 	PluginID       string
@@ -237,40 +237,12 @@ func NewRuntimeHostServerWithServices(
 // is server-stamped (not taken from the request) so plugins cannot forge
 // core event names by crafting a malicious event_name.
 func (s *RuntimeHostServer) PublishEvent(ctx context.Context, req *pluginv1.PublishEventRequest) (*pluginv1.PublishEventResponse, error) {
-	if s.limiter != nil && !s.limiter.Allow() {
-		return nil, fmt.Errorf("rate limit exceeded for plugin %q", s.pluginID)
+	name, err := s.admitEvent(req.GetEventName())
+	if err != nil {
+		return nil, err
 	}
-	name := strings.TrimSpace(req.GetEventName())
-	if name == "" {
-		return nil, fmt.Errorf("event_name is required")
-	}
-	if s.pluginID == "" {
-		return nil, fmt.Errorf("server: plugin id not bound")
-	}
-	if s.publisher == nil {
-		return nil, fmt.Errorf("server: event publisher not configured")
-	}
-
-	prefixed := "plugin." + s.pluginID + "." + name
-	if !s.wantsEvent(prefixed) {
-		return &pluginv1.PublishEventResponse{}, nil
-	}
-	var payload json.RawMessage
-	if p := req.GetPayload(); p != nil {
-		raw, err := p.MarshalJSON()
-		if err != nil {
-			return nil, fmt.Errorf("encode payload: %w", err)
-		}
-		payload = raw
-	}
-
-	env := events.Envelope{
-		Channel: events.ChannelPlugins,
-		Event:   prefixed,
-		Data:    payload,
-	}
-	if err := s.publisher.Publish(ctx, env); err != nil {
-		return nil, fmt.Errorf("publish: %w", err)
+	if err := s.publishEvent(ctx, name, req.GetPayload(), events.Envelope{}); err != nil {
+		return nil, err
 	}
 	return &pluginv1.PublishEventResponse{}, nil
 }
@@ -278,47 +250,76 @@ func (s *RuntimeHostServer) PublishEvent(ctx context.Context, req *pluginv1.Publ
 // PublishEventTo is like PublishEvent but restricts delivery to subscribers
 // belonging to the target plugin_id.
 func (s *RuntimeHostServer) PublishEventTo(ctx context.Context, req *pluginv1.PublishEventToRequest) (*pluginv1.PublishEventToResponse, error) {
-	if s.limiter != nil && !s.limiter.Allow() {
-		return nil, fmt.Errorf("rate limit exceeded for plugin %q", s.pluginID)
-	}
-	name := strings.TrimSpace(req.GetEventName())
-	if name == "" {
-		return nil, fmt.Errorf("event_name is required")
+	name, err := s.admitEvent(req.GetEventName())
+	if err != nil {
+		return nil, err
 	}
 	targetPluginID := strings.TrimSpace(req.GetTargetPluginId())
 	if targetPluginID == "" {
-		return nil, fmt.Errorf("target_plugin_id is required")
+		return nil, errors.New("target_plugin_id is required")
 	}
-	if s.pluginID == "" {
-		return nil, fmt.Errorf("server: plugin id not bound")
-	}
-	if s.publisher == nil {
-		return nil, fmt.Errorf("server: event publisher not configured")
-	}
-
-	prefixed := "plugin." + s.pluginID + "." + name
-	if !s.wantsEvent(prefixed) {
-		return &pluginv1.PublishEventToResponse{}, nil
-	}
-	var payload json.RawMessage
-	if p := req.GetPayload(); p != nil {
-		raw, err := p.MarshalJSON()
-		if err != nil {
-			return nil, fmt.Errorf("encode payload: %w", err)
-		}
-		payload = raw
-	}
-
-	env := events.Envelope{
-		Channel:        events.ChannelPlugins,
-		Event:          prefixed,
-		Data:           payload,
-		TargetPluginID: targetPluginID,
-	}
-	if err := s.publisher.Publish(ctx, env); err != nil {
-		return nil, fmt.Errorf("publish: %w", err)
+	if err := s.publishEvent(ctx, name, req.GetPayload(), events.Envelope{TargetPluginID: targetPluginID}); err != nil {
+		return nil, err
 	}
 	return &pluginv1.PublishEventToResponse{}, nil
+}
+
+// PublishEventToInstallation is like PublishEvent but restricts delivery to
+// the target installation. As with PublishEventTo, the call succeeds whether or
+// not the target is installed, enabled and subscribed.
+func (s *RuntimeHostServer) PublishEventToInstallation(ctx context.Context, req *pluginv1.PublishEventToInstallationRequest) (*pluginv1.PublishEventToInstallationResponse, error) {
+	name, err := s.admitEvent(req.GetEventName())
+	if err != nil {
+		return nil, err
+	}
+	targetInstallationID := req.GetTargetInstallationId()
+	if targetInstallationID <= 0 {
+		return nil, errors.New("target_installation_id is required")
+	}
+	if err := s.publishEvent(ctx, name, req.GetPayload(), events.Envelope{TargetInstallationID: targetInstallationID}); err != nil {
+		return nil, err
+	}
+	return &pluginv1.PublishEventToInstallationResponse{}, nil
+}
+
+// admitEvent counts a publish against the plugin's rate limit, which every
+// publish RPC shares, and returns the trimmed event name.
+func (s *RuntimeHostServer) admitEvent(eventName string) (string, error) {
+	if s.limiter != nil && !s.limiter.Allow() {
+		return "", fmt.Errorf("rate limit exceeded for plugin %q", s.pluginID)
+	}
+	name := strings.TrimSpace(eventName)
+	if name == "" {
+		return "", errors.New("event_name is required")
+	}
+	return name, nil
+}
+
+// publishEvent publishes env, which carries only the event's target, if any,
+// as this plugin's event called name.
+func (s *RuntimeHostServer) publishEvent(ctx context.Context, name string, payload *structpb.Struct, env events.Envelope) error {
+	if s.pluginID == "" {
+		return errors.New("server: plugin id not bound")
+	}
+	if s.publisher == nil {
+		return errors.New("server: event publisher not configured")
+	}
+	env.Channel = events.ChannelPlugins
+	env.Event = "plugin." + s.pluginID + "." + name
+	if !s.wantsEvent(env.Event) {
+		return nil
+	}
+	if payload != nil {
+		raw, err := payload.MarshalJSON()
+		if err != nil {
+			return fmt.Errorf("encode payload: %w", err)
+		}
+		env.Data = raw
+	}
+	if err := s.publisher.Publish(ctx, env); err != nil {
+		return fmt.Errorf("publish: %w", err)
+	}
+	return nil
 }
 
 // ListLibraries delegates to the LibraryLister, mapping the userID from the

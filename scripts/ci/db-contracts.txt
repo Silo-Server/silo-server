@@ -1633,6 +1633,13 @@
 ./internal/adminjob TestLibraryRefreshSkipsIgnoredItemsDB
 ./internal/adminjob TestLibraryDeleteRetryPublishesAfterCommitDB
 
+# An admin job that keeps losing its worker fails instead of being requeued
+# forever; storage transitions, yielding image cleanups and canceled jobs do not.
+# An export that is still uploading keeps its heartbeat, so it is not counted as lost.
+./internal/adminjob TestStaleRecoveryStopsAJobThatKeepsLosingItsWorkerDB
+./internal/adminjob TestCatalogExportHeartbeatsDuringUploadDB
+./internal/adminjob TestLibraryRefreshStopsOnceRecoveryFailedItsJobDB
+
 # A played mark later in the same second as a history removal stays visible.
 ./internal/userstore/pgstore TestImportedWritesAfterSameSecondRemovalDB
 ./internal/webhooksync TestProcessWebhookPlayedInSameSecondAsUnplayedDB
@@ -1640,6 +1647,15 @@
 # A webhook delivery whose text carries a NUL byte or invalid UTF-8 still gets
 # its delivery-log row, and the connection's last error still updates.
 ./internal/webhooksync TestWebhookSyncStoresTextPostgresRefusesDB
+
+# Webhook deliveries for one item that two API nodes handle at once keep the
+# newest event, without starving a small pool or waiting forever on a held item.
+./internal/webhooksync TestConcurrentWebhookDeliveriesKeepNewestEventDB
+./internal/webhooksync TestWebhookDeliveryBurstOnSmallPoolsDB
+./internal/webhooksync TestWebhookDeliveryAppliesOnLastFreeConnectionDB
+./internal/webhooksync TestWebhookDeliveryGivesUpOnHeldItemDB
+./internal/webhooksync TestItemStateKeepsNewerEventDB
+./internal/webhooksync TestPlaybackStartReopensOnlyOlderCompletionDB
 
 # Admin edits and runs use the reviewed destination.
 ./internal/apiv2 TestAdminImportDestinationGuardsDB
@@ -2573,7 +2589,8 @@
 # library path, except those of an offline root and those a media file inside the
 # library paths backs, missing or not. A scan that loaded the library
 # paths before an edit deletes nothing for the removed path, so it cannot take
-# the snapshots the scan of the edit wrote under the new one. A full scan writes
+# the files or snapshots the scan of the edit wrote under the new one, even when
+# the edit commits after the scan listed the files to delete. A full scan writes
 # the root and group snapshots it inferred above its library folder, a subtree
 # scan leaves the root and group snapshots above its scope alone, and one
 # Reconcile stamps all its rows with one time.

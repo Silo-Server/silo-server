@@ -233,6 +233,12 @@ type PutOptions struct {
 	// CacheControl is stored as the object's Cache-Control metadata when it is
 	// not empty.
 	CacheControl string
+	// Concurrency is how many parts a streaming upload sends at once; zero
+	// or one sends them one at a time, as does an upload the provider starts
+	// to rate limit. An upload of a body that cannot seek holds up to
+	// max(1, Concurrency)+2 parts in memory, so set it only for a trusted
+	// stream whose caller has sized its parts. PutObject ignores it.
+	Concurrency int
 }
 
 // apply sets the options on a PutObject request.
@@ -374,9 +380,9 @@ func (c *Client) PutObjectStream(ctx context.Context, bucket, key string, r io.R
 const MaxUploadParts = 10_000
 
 // PutObjectStreamParts is PutObjectStream with partSize-byte parts, for
-// objects that may be larger than 10,000 default parts: the multipart upload
-// holds one part in memory at a time, and an object can be at most
-// MaxUploadParts parts. A partSize below the default uses the default.
+// objects that may be larger than 10,000 default parts: an object can be at
+// most MaxUploadParts parts. Parts are sent one at a time. A partSize below
+// the default uses the default.
 func (c *Client) PutObjectStreamParts(ctx context.Context, bucket, key string, r io.Reader, contentType string, partSize int64) error {
 	return c.PutObjectStreamPartsWith(ctx, bucket, key, r, contentType, partSize, PutOptions{})
 }
@@ -406,7 +412,10 @@ func (c *Client) PutObjectStreamPartsWith(ctx context.Context, bucket, key strin
 
 	uploader := manager.NewUploader(c.s3Client, func(u *manager.Uploader) {
 		u.PartSize = partSize
-		u.Concurrency = 1
+		u.Concurrency = max(1, opts.Concurrency)
+		if u.Concurrency > 1 {
+			u.S3 = &parallelParts{UploadAPIClient: u.S3}
+		}
 	})
 	if _, err := uploader.Upload(ctx, input); err != nil {
 		return fmt.Errorf("s3 PutObject stream %s/%s: %w", bucket, key, err)

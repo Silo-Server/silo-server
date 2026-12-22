@@ -272,6 +272,10 @@ playback-quality ceiling) before answering `source_unreadable`.
 Season episode listings mark such files with `unreadable: true` (see
 [Catalog API](catalog-api.md#episode-files)).
 
+A start whose requested file can't be found because its storage may be offline
+tries the other versions in the same way, and answers `404` when none of them
+plays. Listings don't mark these files.
+
 The web player retries an interrupted START with the identical body, including
 when response headers arrived but reading the body failed. Its 60-second retry
 budget includes backoff and response-body reads; each request gets at most
