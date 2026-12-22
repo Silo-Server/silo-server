@@ -2028,7 +2028,8 @@ html[data-navigation-direction]::view-transition-new(main-content) {
     transition:
       background var(--duration-normal) var(--ease-default),
       backdrop-filter var(--duration-normal) var(--ease-default),
-      border-color var(--duration-normal) var(--ease-default);
+      border-color var(--duration-normal) var(--ease-default),
+      padding-inline-end var(--duration-normal) var(--ease-default);
   }
   @media (min-width: 1024px) {
     .library-marquee-header {
@@ -2970,5 +2971,38 @@ html[data-navigation-direction]::view-transition-new(main-content) {
   :lang(ar),
   [data-cursive] {
     letter-spacing: normal !important;
+  }
+}
+
+/* The desktop activity button floats in the top corner (Layout): 1.25rem from
+   the edge and 2.25rem wide. While it shows, a header whose controls end in
+   that corner keeps 1.125rem between them and the button. Put
+   `clear-activity-button` on the header row. A row that already ends short of
+   the window's edge says how far in `--activity-inset`; the default is the
+   layout's `--page-gutter`. Unlayered, so it beats the row's own padding. */
+@media (min-width: 64rem) {
+  .clear-activity-button,
+  .first-row-clears-activity-button > :first-child .carousel-header,
+  .page-header-clears-activity-button .page-header {
+    transition: padding-inline-end var(--duration-normal) var(--ease-default);
+  }
+  :root[data-activity-button]
+    :is(
+      .clear-activity-button,
+      .first-row-clears-activity-button > :first-child .carousel-header,
+      .page-header-clears-activity-button .page-header
+    ) {
+    padding-inline-end: max(0px, 4.625rem - var(--activity-inset, var(--page-gutter, 0px)));
+  }
+  /* The two-column A–Z rail already keeps more room than this free. */
+  :root[data-activity-button] .library-marquee-header:not(:has(~ * [data-letter-bar-columns="2"])) {
+    padding-inline-end: 4.625rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .clear-activity-button,
+  .first-row-clears-activity-button > :first-child .carousel-header,
+  .page-header-clears-activity-button .page-header {
+    transition: none;
   }
 }

@@ -235,7 +235,7 @@ export default function Collections() {
   return (
     <div className={cn("py-4 sm:py-6", narrow && "pb-24")}>
       <PageHeader
-        className="mb-5"
+        className="clear-activity-button mb-5"
         title={t("web.collections.page.title")}
         subtitle={
           multiProfile

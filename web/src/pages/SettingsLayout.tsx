@@ -15,6 +15,7 @@ import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useT } from "@/i18n";
 import { useUserSettingsGroups } from "@/hooks/useUserSettingsGroups";
+import { cn } from "@/lib/utils";
 import { resolveSettingsDocumentTitle } from "@/lib/documentTitle";
 import { userSettingsHref, type UserSettingsNavGroup } from "@/lib/userSettingsNav";
 
@@ -62,7 +63,17 @@ export default function SettingsLayout() {
         {t("web.settings.layout.allSettings")}
       </Link>
       <PageFrame>
-        <PageColumn width={wideSetting ? "full" : "settings"}>
+        {/* A page header's buttons keep clear of the activity button. The
+            narrower column (70rem, beside the 260px sidebar) stops short of
+            that corner in a wide window. */}
+        <PageColumn
+          width={wideSetting ? "full" : "settings"}
+          className={cn(
+            "page-header-clears-activity-button",
+            !wideSetting &&
+              "[--activity-inset:max(var(--page-gutter),100vw_-_260px_-_var(--page-gutter)_-_70rem)]",
+          )}
+        >
           <Outlet />
         </PageColumn>
       </PageFrame>
