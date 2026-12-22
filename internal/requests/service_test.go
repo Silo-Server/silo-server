@@ -1738,6 +1738,19 @@ func (f *fakeStore) DeleteTarget(_ context.Context, requestID string, id int64, 
 	return ErrNotFound
 }
 
+func (f *fakeStore) DeleteUnwantedTargets(_ context.Context, requestID string, wanted []Quality) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	req := f.lookupLocked(requestID)
+	if req == nil || req.Outcome != OutcomeActive || (req.Status != StatusQueued && req.Status != StatusDownloading) {
+		return nil
+	}
+	f.targets[requestID] = slices.DeleteFunc(f.targets[requestID], func(t Target) bool {
+		return t.Status == StatusFailed && !slices.Contains(wanted, t.Quality)
+	})
+	return nil
+}
+
 // UpdateTargetStatus mirrors the repository: it writes only a queued or
 // downloading target and answers ErrInvalidState for a finished one.
 func (f *fakeStore) UpdateTargetStatus(_ context.Context, targetID int64, status Status, externalID, externalStatus, lastErr string, _ Viewer) (*Request, error) {
