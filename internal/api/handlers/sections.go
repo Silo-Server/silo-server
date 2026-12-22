@@ -511,8 +511,6 @@ func (h *SectionHandler) loadResolvedHomeSections(ctx context.Context, web bool,
 		return nil, nil, catalog.AccessFilter{}, profileID, err
 	}
 
-	resolved := sections.Resolve(adminSections, overrides)
-
 	var libraryIDs []int
 	accessFilter := catalog.AccessFilter{}
 	if scope, ok := access.GetScope(ctx); ok {
@@ -545,7 +543,8 @@ func (h *SectionHandler) loadResolvedHomeSections(ctx context.Context, web bool,
 		}
 	}
 
-	resolved = filterResolvedSectionsByAccess(resolved, accessFilter)
+	adminSections = withoutUnreachableChoices(adminSections, overrides, accessFilter)
+	resolved := filterResolvedSectionsByAccess(sections.Resolve(adminSections, overrides), accessFilter)
 	// Next Up's choice and the rows' scopes share one read.
 	allLibraries := sync.OnceValues(func() (map[int]catalog.FolderKind, error) { return h.listLibraryKinds(ctx) })
 	homeExcluded := h.homeExcludedLibraries(ctx, userID, profileID)
@@ -564,7 +563,7 @@ func (h *SectionHandler) loadResolvedHomeSections(ctx context.Context, web bool,
 	resolved = sections.ForClient(resolved, web)
 	nextUpStart := time.Now()
 	resolved = h.maybeInjectNextUp(ctx, resolved, userID, func() json.RawMessage {
-		return sections.ContinueWatchingChoiceConfig(adminSections, overrides, accessFilter, allLibraries)
+		return sections.ContinueWatchingChoiceConfig(adminSections, overrides, homeExcluded, accessFilter, allLibraries)
 	})
 	if i := slices.IndexFunc(resolved, func(s sections.ResolvedSection) bool { return s.ID == nextUpSectionID }); i >= 0 {
 		nextUp, err := scopeRows(resolved[i : i+1])
@@ -1143,6 +1142,7 @@ func (h *SectionHandler) resolveProfileSectionSettings(ctx context.Context, user
 		}
 	}
 
+	adminSections = withoutUnreachableChoices(adminSections, overrides, filter)
 	resolved := sections.ResolveForSettings(adminSections, overrides)
 	return settingsRowsByAccess(resolved, adminSections, filter), nil
 }
@@ -1173,6 +1173,13 @@ func settingsRowsByAccess(resolved []sections.ResolvedSection, admin []*sections
 		}
 	}
 	return out
+}
+
+// withoutUnreachableChoices is sections.WithoutUnreachableChoices for a viewer.
+func withoutUnreachableChoices(admin []*sections.PageSection, overrides []sections.ProfileSectionOverride, filter catalog.AccessFilter) []*sections.PageSection {
+	return sections.WithoutUnreachableChoices(admin, overrides, func(s *sections.PageSection) bool {
+		return sectionAllowedByAccess(sections.ResolvedSection{Config: s.Config}, filter)
+	})
 }
 
 func filterResolvedSectionsByAccess(resolved []sections.ResolvedSection, filter catalog.AccessFilter) []sections.ResolvedSection {

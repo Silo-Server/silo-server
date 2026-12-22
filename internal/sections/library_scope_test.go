@@ -43,6 +43,8 @@ func TestScopeHomeRows(t *testing.T) {
 		{name: "a disabled library keeps no title for a restricted viewer", config: `{"library_choice":{"mode":"except","library_ids":[1]}}`, disabled: 3,
 			viewer: catalog.AccessFilter{AllowedLibraryIDs: everyLibrary}, want: []int{2}},
 		{name: "a disabled library keeps no row", config: `{"library_choice":{"mode":"only","library_ids":[3]}}`, disabled: 3, dropped: true},
+		{name: "only every library, one of them disabled", config: `{"library_choice":{"mode":"only","library_ids":[1,2,3]}}`, disabled: 3, want: []int{1, 2}},
+		{name: "a choice extended by a later version", config: `{"library_choice":{"mode":"except","library_ids":[1],"new":true}}`, want: []int{2, 3}},
 		{name: "leaving out a disabled library", config: `{}`, homeExcluded: []int{3}, disabled: 3, want: []int{1, 2}},
 		{name: "nothing left out beside a disabled library", config: `{"filter_library_ids":[1]}`, disabled: 3},
 		{name: "deleted libraries leave nothing out", config: `{"library_choice":{"mode":"except","library_ids":[9]}}`, homeExcluded: []int{8}},

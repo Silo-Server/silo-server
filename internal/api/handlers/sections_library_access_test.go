@@ -153,14 +153,17 @@ func TestProfileSettingsKeepRowsTheProfileLimitedItself(t *testing.T) {
 		return &sections.PageSection{ID: id, Scope: "home", SectionType: sections.SectionRecentlyAdded, Title: id, Enabled: true, Config: json.RawMessage(config)}
 	}
 	open, chosen, private, both := admin("open", `{}`), admin("chosen", `{}`), admin("private", `{"filter_library_ids":[9]}`), admin("private-chosen", `{"filter_library_ids":[9]}`)
+	// A choice of every library must not bring the row back with library 9's id.
+	widened := admin("private-widened", `{"filter_library_ids":[9]}`)
 	open.Position, open.Featured = 1, true
 	store := newAccountProfileStore(t, "limited", profileID)
-	h := &SectionHandler{sectionLister: &stubSectionScopeLister{all: []*sections.PageSection{chosen, open, private, both}}, StoreProvider: accountStores{1: store}}
+	h := &SectionHandler{sectionLister: &stubSectionScopeLister{all: []*sections.PageSection{chosen, open, private, both, widened}}, StoreProvider: accountStores{1: store}}
 	const onlyNine = `{"library_choice":{"mode":"only","library_ids":[9]}}`
 	yes, two, three := true, 2, 3
 	if err := store.SaveSectionOverrides(t.Context(), profileID, "home", "", nil, []userstore.SectionOverride{
 		{ID: "o-chosen", SectionID: "chosen", Featured: &yes, Config: onlyNine},
 		{ID: "o-both", SectionID: "private-chosen", Config: onlyNine},
+		{ID: "o-widened", SectionID: "private-widened", Config: `{"library_choice":{"mode":"all"}}`},
 		{ID: "own", Position: &two, IsUserAdded: true, UserSectionType: string(sections.SectionRecentlyAdded), UserTitle: "Own", UserConfig: onlyNine},
 		{ID: "own-older", Position: &three, IsUserAdded: true, UserSectionType: string(sections.SectionRecentlyAdded), UserTitle: "Older", UserConfig: `{"filter_library_ids":[9]}`},
 	}); err != nil {

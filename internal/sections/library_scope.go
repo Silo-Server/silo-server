@@ -39,15 +39,8 @@ func EffectiveOverrideConfig(base *PageSection, override json.RawMessage) json.R
 	if trimmed := bytes.TrimSpace(override); len(trimmed) == 0 || string(trimmed) == jsonNullLiteral {
 		return admin
 	}
-	if !bytes.Contains(override, []byte(catalog.LibraryChoiceKey)) {
-		return override
-	}
-	var doc map[string]json.RawMessage
-	if json.Unmarshal(override, &doc) != nil {
-		return override
-	}
-	choice, ok := doc[catalog.LibraryChoiceKey]
-	if !ok || len(doc) != 1 {
+	choice, ok := loneLibraryChoice(override)
+	if !ok {
 		return pageConfig(base.Scope, override)
 	}
 	if base.Scope == scopeLibrary {
@@ -66,6 +59,37 @@ func EffectiveOverrideConfig(base *PageSection, override json.RawMessage) json.R
 		return admin
 	}
 	return out
+}
+
+// loneLibraryChoice is the raw library choice of an override config that holds
+// nothing else.
+func loneLibraryChoice(override json.RawMessage) (json.RawMessage, bool) {
+	if !bytes.Contains(override, []byte(catalog.LibraryChoiceKey)) {
+		return nil, false
+	}
+	var doc map[string]json.RawMessage
+	if json.Unmarshal(override, &doc) != nil {
+		return nil, false
+	}
+	choice, ok := doc[catalog.LibraryChoiceKey]
+	return choice, ok && len(doc) == 1
+}
+
+// WithoutUnreachableChoices is a page's admin rows, less the ones out of the
+// viewer's reach whose override only lays a library choice over them. Such a
+// row still follows the administrator's config, so the choice must not bring
+// back a row the administrator limited to libraries the viewer cannot open.
+func WithoutUnreachableChoices(admin []*PageSection, overrides []ProfileSectionOverride, reachable func(*PageSection) bool) []*PageSection {
+	chosen := map[string]bool{}
+	for _, o := range overrides {
+		if _, ok := loneLibraryChoice(o.Config); ok && o.SectionID != "" {
+			chosen[o.SectionID] = true
+		}
+	}
+	if len(chosen) == 0 {
+		return admin
+	}
+	return slices.DeleteFunc(slices.Clone(admin), func(s *PageSection) bool { return chosen[s.ID] && !reachable(s) })
 }
 
 // pageConfig is a row's stored config as its page reads it: a library page
@@ -90,11 +114,11 @@ func pageConfig(scope string, config json.RawMessage) json.RawMessage {
 // the library choice of the page's first Continue Watching row, or nil when it
 // has none. The profile's hidden and removed rows count, so hiding Continue
 // Watching does not change what Next Up shows. A row that shows only libraries
-// the viewer has none of is passed over: Home never shows it, so nobody could
-// tell why Next Up is gone. A row that leaves libraries out always counts, as
-// passing it over would bring those back. viewer and allLibraries are as in
-// ScopeHomeRows.
-func ContinueWatchingChoiceConfig(admin []*PageSection, overrides []ProfileSectionOverride, viewer catalog.AccessFilter, allLibraries func() (map[int]catalog.FolderKind, error)) json.RawMessage {
+// the viewer has none of, or left out of Home, is passed over: Home never shows
+// it, so nobody could tell why Next Up is gone. A row that leaves libraries out
+// always counts, as passing it over would bring those back. The other arguments
+// are as in ScopeHomeRows.
+func ContinueWatchingChoiceConfig(admin []*PageSection, overrides []ProfileSectionOverride, homeExcluded []int, viewer catalog.AccessFilter, allLibraries func() (map[int]catalog.FolderKind, error)) json.RawMessage {
 	shown := slices.Clone(overrides)
 	for i := range shown {
 		shown[i].Hidden, shown[i].Removed = false, false
@@ -103,13 +127,13 @@ func ContinueWatchingChoiceConfig(admin []*PageSection, overrides []ProfileSecti
 		if row.SectionType != SectionContinueWatching || ContinueTypeFromConfig(row.Config) != ContinueTypeWatching {
 			continue
 		}
-		choice, _ := catalog.ParseLibraryChoice(row.Config)
+		choice := catalog.ReadLibraryChoice(row.Config)
 		if choice == nil {
 			return nil
 		}
 		// A failed read keeps the choice; scoping Next Up by it then fails the page.
 		if choice.Mode == catalog.LibraryChoiceOnly {
-			if left, err := ScopeHomeRows([]ResolvedSection{row}, nil, viewer, allLibraries); err == nil && len(left) == 0 {
+			if left, err := ScopeHomeRows([]ResolvedSection{row}, homeExcluded, viewer, allLibraries); err == nil && len(left) == 0 {
 				continue
 			}
 		}
@@ -137,11 +161,12 @@ func ContinueWatchingChoiceConfig(admin []*PageSection, overrides []ProfileSecti
 // and only when a row needs it.
 func ScopeHomeRows(rows []ResolvedSection, homeExcluded []int, viewer catalog.AccessFilter, allLibraries func() (map[int]catalog.FolderKind, error)) ([]ResolvedSection, error) {
 	var kinds map[int]catalog.FolderKind
-	// accessible counts disabled libraries, so leaving one out narrows a row.
+	// accessible counts disabled libraries, so leaving one out narrows a row. An
+	// "only" choice always does, or a disabled library it names would show.
 	var accessible []int
 	out := make([]ResolvedSection, 0, len(rows))
 	for _, row := range rows {
-		choice, _ := catalog.ParseLibraryChoice(row.Config)
+		choice := catalog.ReadLibraryChoice(row.Config)
 		narrows := len(homeExcluded) > 0 || (choice != nil && choice.Mode != catalog.LibraryChoiceAll)
 		if HoldsCollections(row.SectionType) || !narrows {
 			out = append(out, row)
@@ -163,7 +188,7 @@ func ScopeHomeRows(rows []ResolvedSection, homeExcluded []int, viewer catalog.Ac
 			scope = narrowLibraryScope(scope, include)
 		}
 		// Ids of deleted or inaccessible libraries leave nothing out.
-		narrowed := len(scope) < len(accessible)
+		narrowed := len(scope) < len(accessible) || (choice != nil && choice.Mode == catalog.LibraryChoiceOnly)
 		scope = slices.DeleteFunc(scope, func(id int) bool { return !kinds[id].Enabled })
 		itemTypes := rowItemTypes(row)
 		if !slices.ContainsFunc(scope, func(id int) bool { return itemTypes == nil || libraryMayHold(kinds[id].Type, itemTypes) }) {

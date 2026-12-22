@@ -33,10 +33,22 @@ type LibraryChoice struct {
 	LibraryIDs []int  `json:"library_ids,omitempty"`
 }
 
-// ParseLibraryChoice reads the library choice of a section config, or nil when
-// the config holds none. The error describes a choice no row may be saved
-// with; a reader of a stored config ignores such a choice.
+// ParseLibraryChoice reads the library choice of a section config that is about
+// to be saved, or nil when the config holds none. The error describes a choice
+// no row may be saved with.
 func ParseLibraryChoice(config json.RawMessage) (*LibraryChoice, error) {
+	return parseLibraryChoice(config, false)
+}
+
+// ReadLibraryChoice is the library choice of a stored section config, or nil
+// when the config holds none it can use. It ignores members it does not know,
+// so a choice a later version extends still leaves the same libraries out.
+func ReadLibraryChoice(config json.RawMessage) *LibraryChoice {
+	choice, _ := parseLibraryChoice(config, true)
+	return choice
+}
+
+func parseLibraryChoice(config json.RawMessage, allowUnknown bool) (*LibraryChoice, error) {
 	// Most configs hold no choice, and this runs for every row of every read.
 	if !bytes.Contains(config, []byte(LibraryChoiceKey)) {
 		return nil, nil //nolint:nilnil // a config without a choice is not an error
@@ -49,7 +61,7 @@ func ParseLibraryChoice(config json.RawMessage) (*LibraryChoice, error) {
 	if !ok {
 		return nil, nil //nolint:nilnil // the key's text was inside a value
 	}
-	choice := decodeLibraryChoice(raw)
+	choice := decodeLibraryChoice(raw, allowUnknown)
 	if choice == nil {
 		return nil, errors.New("library_choice must be an object with only mode and a library_ids array")
 	}
@@ -81,7 +93,7 @@ func ParseLibraryChoice(config json.RawMessage) (*LibraryChoice, error) {
 // decodeLibraryChoice decodes a choice by its exact member names, which other
 // readers of the config look up, or answers nil. encoding/json would also take
 // "MODE", or null for the array.
-func decodeLibraryChoice(raw json.RawMessage) *LibraryChoice {
+func decodeLibraryChoice(raw json.RawMessage, allowUnknown bool) *LibraryChoice {
 	var members map[string]json.RawMessage
 	if json.Unmarshal(raw, &members) != nil || members == nil {
 		return nil
@@ -97,7 +109,9 @@ func decodeLibraryChoice(raw json.RawMessage) *LibraryChoice {
 				return nil
 			}
 		default:
-			return nil
+			if !allowUnknown {
+				return nil
+			}
 		}
 		if err != nil {
 			return nil

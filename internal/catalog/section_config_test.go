@@ -89,6 +89,14 @@ func TestSectionConfigLibraryChoice(t *testing.T) {
 	if got := ParseSectionConfigScope(legacy); !slices.Equal(got.LibraryIDs, []int{2}) || got.MediaScope != "movie" {
 		t.Errorf("scope of an older config = %+v, want library 2 and movies", got)
 	}
+	// A later version's extra member keeps the choice; only a save refuses it.
+	extended := json.RawMessage(`{"library_choice":{"mode":"only","library_ids":[2],"extra":1}}`)
+	if got := ReadLibraryChoice(extended); got == nil || !slices.Equal(got.LibraryIDs, []int{2}) {
+		t.Errorf("stored choice with an unknown member = %+v, want library 2", got)
+	}
+	if got := ParseSectionConfigScope(extended).LibraryIDs; !slices.Equal(got, []int{2}) {
+		t.Errorf("scope of a choice with an unknown member = %v, want library 2", got)
+	}
 	for _, choice := range []string{
 		`null`, `{"mode":"none"}`, `{"mode":"all","library_ids":[1]}`, `{"mode":"only"}`,
 		`{"mode":"only","library_ids":[1,1]}`, `{"mode":"only","library_ids":[0]}`, `{"mode":"all","extra":1}`,

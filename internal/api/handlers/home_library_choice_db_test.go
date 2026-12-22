@@ -220,6 +220,7 @@ func TestHomeLibraryChoiceDB(t *testing.T) {
 		{name: "a copy in a disabled library, unrestricted viewer", homeExcluded: []int{f.a}, bDisabled: true, alsoInOther: onlyA[0], want: onlyA[:1]},
 		{name: "a copy in a disabled library, restricted viewer", choice: choiceConfig("except", f.a), allowed: []int{f.a, f.b}, bDisabled: true},
 		{name: "a disabled library with nothing left out", bDisabled: true, want: f.ids},
+		{name: "only every library in reach, one of them disabled", choice: choiceConfig("only", f.a, f.b), allowed: []int{f.a, f.b}, bDisabled: true, want: inA},
 		{name: "every copy left out", choice: choiceConfig("only", f.a), homeExcluded: []int{f.a}},
 		{name: "only does not widen access", choice: choiceConfig("only", f.a, f.b), allowed: []int{f.a}, want: inA},
 	} {
@@ -352,7 +353,6 @@ func TestHomeLibraryChoiceEpisodesDB(t *testing.T) {
 	movieB := f.ids[0]
 	watch(movieB, 400, false)
 
-	const nextUp = "system-next-up"
 	exceptA := choiceConfig("except", f.a)
 	all := func(m map[int]string) []string { return []string{m[f.a], m[f.b]} }
 	for _, tc := range []struct {
@@ -376,6 +376,8 @@ func TestHomeLibraryChoiceEpisodesDB(t *testing.T) {
 		{name: "Continue Watching chose a library out of reach", mode: "separate", override: userstore.SectionOverride{Config: choiceConfig("only", f.b)}, allowed: []int{f.a}, nextUp: []string{next[f.a]}},
 		{name: "Continue Watching left out every library in reach", mode: "separate", override: userstore.SectionOverride{Config: exceptA}, allowed: []int{f.a}},
 		{name: "the next Continue Watching row's choice", mode: "separate", override: userstore.SectionOverride{Config: choiceConfig("only", 1<<31-1)}, second: exceptA, nextUp: []string{next[f.b]}},
+		{name: "the next row's choice once the first is left out of Home", mode: "separate", override: userstore.SectionOverride{Config: choiceConfig("only", f.b)}, homeExcluded: []int{f.b},
+			second: choiceConfig("all"), nextUp: []string{next[f.a]}},
 		{name: "home-wide", mode: "separate", homeExcluded: []int{f.b}, watching: []string{started[f.a]}, nextUp: []string{next[f.a]}},
 		{name: "only a movie library left", mode: "separate", allowed: []int{f.a, f.b}, aType: "movies", homeExcluded: []int{f.b}, watching: []string{started[f.a]}},
 	} {
@@ -390,7 +392,7 @@ func TestHomeLibraryChoiceEpisodesDB(t *testing.T) {
 				rows = append(rows, userstore.SectionOverride{ID: admin.ID + "-second", IsUserAdded: true, UserSectionType: "continue_watching", UserTitle: "Second", UserConfig: tc.second})
 			}
 			f.saveRows(t, "home", "", rows...)
-			for row, want := range map[string][]string{admin.ID: tc.watching, nextUp: tc.nextUp} {
+			for row, want := range map[string][]string{admin.ID: tc.watching, nextUpSectionID: tc.nextUp} {
 				got, shown := f.titles(t, row)
 				want = slices.Sorted(slices.Values(want))
 				if shown != (len(want) > 0) || !slices.Equal(got, want) {

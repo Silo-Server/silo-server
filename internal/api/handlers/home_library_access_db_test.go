@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/Silo-Server/silo-server/internal/sections"
 	"github.com/Silo-Server/silo-server/internal/userdb"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -65,6 +66,27 @@ func (f *homeLibraryFixture) previewed(t *testing.T, req AdminSectionPreviewRequ
 	}
 	slices.Sort(ids)
 	return ids
+}
+
+// A profile's library choice doesn't bring back a row the administrator limited
+// to a library the viewer cannot open.
+func TestPrivateAdminRowStaysOutDB(t *testing.T) {
+	f := newHomeLibraryFixture(t)
+	repo := sections.NewRepository(f.pool)
+	admin, err := repo.Create(t.Context(), &sections.PageSection{Scope: "home", SectionType: sections.SectionRecentlyAdded, Title: "Private",
+		ItemLimit: 20, Enabled: true, Position: -1000, Config: json.RawMessage(fmt.Sprintf(`{"filter_library_ids":[%d]}`, f.b))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = repo.Delete(context.Background(), admin.ID) })
+	f.saveRows(t, "home", "", userstore.SectionOverride{ID: "private", SectionID: admin.ID, Config: choiceConfig("all")})
+	if _, shown := f.titles(t, admin.ID); !shown {
+		t.Error("a viewer of the library doesn't get the row")
+	}
+	f.allowed = []int{f.a}
+	if got, shown := f.titles(t, admin.ID); shown {
+		t.Errorf("the row is on Home with %v", got)
+	}
 }
 
 // A row's own libraries only narrow the viewer's. One the viewer can no longer

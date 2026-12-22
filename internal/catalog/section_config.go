@@ -40,7 +40,7 @@ func ParseSectionConfigScope(config json.RawMessage) SectionConfigScope {
 			scope.LibraryIDs = append([]int(nil), def.LibraryIDs...)
 		}
 	}
-	if choice, _ := ParseLibraryChoice(config); choice != nil {
+	if choice := ReadLibraryChoice(config); choice != nil {
 		scope.LibraryIDs = choice.included()
 	}
 	scope.MediaScope = strings.ToLower(strings.TrimSpace(scope.MediaScope))
@@ -57,7 +57,7 @@ func ParseSectionQueryDefinition(config json.RawMessage) (QueryDefinition, error
 	if err != nil {
 		return def, err
 	}
-	if choice, _ := ParseLibraryChoice(config); choice != nil {
+	if choice := ReadLibraryChoice(config); choice != nil {
 		def.LibraryIDs = normalizeLibraryIDs(choice.included())
 	}
 	return def, nil

@@ -71,7 +71,7 @@ func sectionConfigLibraries(config json.RawMessage) []int {
 			out = append(out, int(n))
 		}
 	}
-	choice, _ := catalog.ParseLibraryChoice(config)
+	choice := catalog.ReadLibraryChoice(config)
 	keys := sectionConfigLibraryKeys
 	if choice == nil {
 		keys = append(slices.Clone(sectionConfigIncludeKeys), keys...)

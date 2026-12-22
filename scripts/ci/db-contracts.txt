@@ -2699,6 +2699,7 @@
 ./internal/api/handlers TestHomeLibraryChoiceDB
 ./internal/api/handlers TestHomeLibraryChoiceEpisodesDB
 ./internal/api/handlers TestHomeRowLibrariesStayWithinAccessDB
+./internal/api/handlers TestPrivateAdminRowStaysOutDB
 ./internal/api/handlers TestLeftOutTitlesDontFillTheProgressScanDB
 ./internal/api/handlers TestNextUpFollowsTheClientsRowsDB
 ./internal/catalog TestLookupAdminCatalogItemsDB
