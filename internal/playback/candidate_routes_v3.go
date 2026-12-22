@@ -424,6 +424,11 @@ func (p *candidatePlannerV3) sizeTranscode(setup *transcodeSetupV3, registry *Tr
 			setup.hevc.BitrateKbps = min(setup.hevc.BitrateKbps, sourceKbps)
 		}
 		if hlsHEVCOutputSupportedV3(in.Request, setup.hevc, source) {
+			setup.hevc = fitSilo7WidthV3(source, setup.hevc, func(width int) bool {
+				wider := setup.hevc
+				wider.Width = width
+				return hlsHEVCOutputSupportedV3(in.Request, wider, source)
+			})
 			setup.useHEVC, chosen = true, setup.hevc
 		}
 	}

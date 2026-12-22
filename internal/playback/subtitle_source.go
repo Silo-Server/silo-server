@@ -64,7 +64,9 @@ type EmbeddedSubtitleSource interface {
 	// Window returns the packets that show at any time in [from, to) on
 	// the playback timeline, which starts at the source's start time:
 	// from the kept copy, or read through the source's index.
-	// embeddedsub.WholeFrom and WholeTo leave a side open.
+	// embeddedsub.WholeFrom and WholeTo leave a side open. A PGS window can
+	// start with earlier packets its first screen needs
+	// (embeddedsub.ReadPackets).
 	Window(ctx context.Context, path string, ref EmbeddedSubtitleRef, from, to time.Duration) (*SubtitlePacketInput, error)
 	// DemuxCopy says how a demux of the whole source copies the track for
 	// KeepDemuxed: the FFmpeg muxer, and the source's start time, which the
