@@ -1604,9 +1604,12 @@ func (h *PlaybackHandler) recordStopHistory(ctx context.Context, session *playba
 // own progress, as audiobook players do through progress sync. Those saves look
 // the same whether the play goes on or not, and persistStopAndHistory writes
 // and announces nothing for such a session, so other clients would show the
-// last position only at their ordinary progress interval.
+// last position only at their ordinary progress interval. Only a native stop
+// counts: an Audiobookshelf session also keeps its own progress, and its close
+// announces itself.
 func (h *PlaybackHandler) publishClientOwnedStop(ctx context.Context, session *playback.Session) {
-	if !session.DisableProgressPersistence || session.IsJellyfinCompat || h.EventsHub == nil || h.fileResolver == nil {
+	if nativeStopFromContext(ctx).historyID == "" || !session.DisableProgressPersistence || session.IsJellyfinCompat ||
+		h.EventsHub == nil || h.fileResolver == nil {
 		return
 	}
 	file, err := h.loadFileByPreferredID(ctx, requestedMediaFileID(session), session.MediaFileID)

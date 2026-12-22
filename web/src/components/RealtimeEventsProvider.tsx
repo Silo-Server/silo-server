@@ -617,6 +617,7 @@ function handleUserStateEvent(
             payload.change === "progress" &&
             isRepeatedPositionReport(
               queryClient,
+              payload.profile_id,
               payload.content_id,
               Boolean(payload.playback_stopped || payload.played),
             ),

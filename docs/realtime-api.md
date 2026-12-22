@@ -215,11 +215,12 @@ Home after being away.
 
 ### Progress sync events
 
-When a progress sync saves anything, each item it processed publishes
-`user_state.changed` with `change: "progress"`. A playing client can report
-every few seconds, so refresh lists for repeated reports at an interval rather
-than for each one. A single report can also be one edit, such as a cleared
-resume position, so refresh for the first one promptly.
+Each item a progress sync accepts publishes `user_state.changed` with `change:
+"progress"`, including one that changed nothing, such as an offline position
+older than the saved one. A playing client can report every few seconds, so
+refresh lists for repeated reports at an interval rather than for each one. A
+single report can also be one edit, such as a cleared resume position, so
+refresh for the first one promptly.
 
 `played: true` is present when the write turned the item watched; refresh
 watched marks and lists for it promptly. It is absent on every other sync
