@@ -32,8 +32,8 @@ func TestDroppedActivityBatchSurvivesQuietPrefix(t *testing.T) {
 	inner := slog.NewTextHandler(&console, &slog.HandlerOptions{Level: slog.LevelError})
 	slog.SetDefault(slog.New(logfilter.New(inner, "activity log")))
 
-	ch := make(chan LogEntry, 1)
-	ch <- LogEntry{Method: "GET"}
+	ch := make(chan *LogEntry, 1)
+	ch <- &LogEntry{Method: "GET"}
 	close(ch)
 	NewConsumer(pool, nil).Run(t.Context(), ch)
 	if !strings.Contains(console.String(), "entries dropped") {
