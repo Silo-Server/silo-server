@@ -15,7 +15,15 @@ import (
 // WebDAV in #6428, reading a long styled track takes longer than one start's
 // staging budget. The start falls back, but the read must finish so the user
 // picking the track again gets it staged.
+// keepStagedSource makes every test path read as unchanged since its index.
+func keepStagedSource(t *testing.T) {
+	restore := stagedSourceMatches
+	t.Cleanup(func() { stagedSourceMatches = restore })
+	stagedSourceMatches = func(string, *embeddedsub.Index) bool { return true }
+}
+
 func TestStagedTrackReadOutlastsTheStartThatBeganIt(t *testing.T) {
+	keepStagedSource(t)
 	synctest.Test(t, func(t *testing.T) {
 		const readTakes = 30 * time.Second
 		var reads atomic.Int32
@@ -242,6 +250,75 @@ func TestStagedTrackReadStopsAskingForASlotOnceNoStartWaits(t *testing.T) {
 		synctest.Wait()
 		if n := reads.Load(); n != 1 {
 			t.Fatalf("%d attempts in all, want 1: the read kept asking for a slot after its start left", n)
+		}
+	})
+}
+
+// Kept packets are used only while the source is the version they were read
+// from: a file replaced after its index was read is read again.
+func TestStagedTrackReadSkipsKeptPacketsOfAChangedSource(t *testing.T) {
+	var reads atomic.Int32
+	changed := false
+	restoreRead, restoreCache, restoreSource := readStagedSubtitleTrack, stagedSubtitlePackets, stagedSourceMatches
+	t.Cleanup(func() {
+		readStagedSubtitleTrack, stagedSubtitlePackets, stagedSourceMatches = restoreRead, restoreCache, restoreSource
+	})
+	stagedSubtitlePackets = newStagedPacketCache(stagedPacketsMaxBytes, stagedPacketsTTL, time.Now)
+	stagedSourceMatches = func(string, *embeddedsub.Index) bool { return !changed }
+	readStagedSubtitleTrack = func(context.Context, string, *embeddedsub.Index, uint64) ([]embeddedsub.Packet, error) {
+		reads.Add(1)
+		return []embeddedsub.Packet{{Data: []byte("line")}}, nil
+	}
+	idx := &embeddedsub.Index{Size: 1 << 30, ModTime: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)}
+	for range 2 {
+		if _, err := readStagedSubtitlePackets(t.Context(), "/media/show/S01E06.mkv", idx, 3); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := reads.Load(); n != 1 {
+		t.Fatalf("unchanged source read %d times, want once", n)
+	}
+	changed = true
+	if _, err := readStagedSubtitlePackets(t.Context(), "/media/show/S01E06.mkv", idx, 3); err != nil {
+		t.Fatal(err)
+	}
+	if n := reads.Load(); n != 2 {
+		t.Fatalf("source read %d times in all, want the changed source read again", n)
+	}
+}
+
+// A start that joins a shared read whose own start's budget runs out while
+// every slot is busy asks again within its own budget, instead of taking the
+// other start's busy answer.
+func TestStagedTrackReadJoinerKeepsItsOwnBudget(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		restoreRead, restoreCache := readStagedSubtitleTrack, stagedSubtitlePackets
+		t.Cleanup(func() { readStagedSubtitleTrack, stagedSubtitlePackets = restoreRead, restoreCache })
+		stagedSubtitlePackets = newStagedPacketCache(stagedPacketsMaxBytes, stagedPacketsTTL, time.Now)
+		slotFrees := time.Now().Add(3 * time.Second)
+		readStagedSubtitleTrack = func(context.Context, string, *embeddedsub.Index, uint64) ([]embeddedsub.Packet, error) {
+			if time.Now().Before(slotFrees) {
+				return nil, embeddedsub.ErrReadBusy
+			}
+			return []embeddedsub.Packet{{Data: []byte("line")}}, nil
+		}
+		idx := &embeddedsub.Index{Size: 1 << 30, ModTime: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)}
+		short, cancelShort := context.WithTimeout(t.Context(), time.Second)
+		defer cancelShort()
+		first := make(chan error, 1)
+		go func() {
+			_, err := readStagedSubtitlePackets(short, "/media/show/S01E07.mkv", idx, 3)
+			first <- err
+		}()
+		synctest.Wait()
+		long, cancelLong := context.WithTimeout(t.Context(), 10*time.Second)
+		defer cancelLong()
+		got, err := readStagedSubtitlePackets(long, "/media/show/S01E07.mkv", idx, 3)
+		if err != nil || len(got) != 1 {
+			t.Fatalf("joining start = %d packets, %v; want the read once a slot frees", len(got), err)
+		}
+		if err := <-first; err == nil {
+			t.Fatal("the short start staged a track past its budget")
 		}
 	})
 }

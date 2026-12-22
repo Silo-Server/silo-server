@@ -228,23 +228,59 @@ func stagedSubtitleReadWanted(key string) bool {
 // get its packets.
 func readStagedSubtitlePackets(ctx context.Context, path string, idx *embeddedsub.Index, number uint64) ([]embeddedsub.Packet, error) {
 	key := fmt.Sprintf("%s\x00%d\x00%d\x00%d", path, idx.Size, idx.ModTime.UnixNano(), number)
-	if packets, ok := stagedSubtitlePackets.get(key); ok {
+	if packets, ok := cachedStagedPackets(key, path, idx); ok {
 		return packets, nil
 	}
 	leave := waitForStagedSubtitleRead(key)
 	defer leave()
+	// A start can join a shared read that another start's budget ends: that
+	// read answers busy, and this start asks again while its own budget lasts.
+	admitBy := stagedReadAdmitBy(ctx)
+	for {
+		packets, err := joinStagedSubtitleRead(ctx, key, path, idx, number, admitBy)
+		if !errors.Is(err, embeddedsub.ErrReadBusy) || ctx.Err() != nil || !time.Now().Before(admitBy) {
+			return packets, err
+		}
+	}
+}
+
+// stagedReadAdmitBy is when a start stops waiting for a read slot: the end
+// of its own budget, or the staging timeout when it has no deadline.
+func stagedReadAdmitBy(ctx context.Context) time.Time {
+	admitBy := time.Now().Add(stageSubtitleTimeout)
+	if deadline, ok := ctx.Deadline(); ok && deadline.Before(admitBy) {
+		admitBy = deadline
+	}
+	return admitBy
+}
+
+// stagedSourceMatches reports whether the source on disk is still the
+// version the index read. A kept read is keyed by that version, but the file
+// can change after the index checked it, and the read itself would refuse it.
+var stagedSourceMatches = func(path string, idx *embeddedsub.Index) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.Size() == idx.Size && info.ModTime().UnixNano() == idx.ModTime.UnixNano()
+}
+
+// cachedStagedPackets returns the packets a finished read kept, while the
+// source is still the version they were read from.
+func cachedStagedPackets(key, path string, idx *embeddedsub.Index) ([]embeddedsub.Packet, bool) {
+	packets, ok := stagedSubtitlePackets.get(key)
+	if !ok || !stagedSourceMatches(path, idx) {
+		return nil, false
+	}
+	return packets, true
+}
+
+func joinStagedSubtitleRead(ctx context.Context, key, path string, idx *embeddedsub.Index, number uint64, admitBy time.Time) ([]embeddedsub.Packet, error) {
 	read := stagedSubtitleReads.DoChan(key, func() (any, error) {
 		// A read that finished after the check above has kept its packets.
-		if packets, ok := stagedSubtitlePackets.get(key); ok {
+		if packets, ok := cachedStagedPackets(key, path, idx); ok {
 			return packets, nil
 		}
 		// Waiting for a read slot keeps what is left of the start's own
 		// budget: only a read that got a slot runs to the longer deadline,
 		// so a busy process isn't left with retries no start waits for.
-		admitBy := time.Now().Add(stageSubtitleTimeout)
-		if deadline, ok := ctx.Deadline(); ok && deadline.Before(admitBy) {
-			admitBy = deadline
-		}
 		detached := context.WithoutCancel(ctx)
 		// Every attempt, the first one too, starts only within the budget
 		// and while a start still waits: the shared read can begin after
