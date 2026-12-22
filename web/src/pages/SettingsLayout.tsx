@@ -15,7 +15,6 @@ import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useT } from "@/i18n";
 import { useUserSettingsGroups } from "@/hooks/useUserSettingsGroups";
-import { cn } from "@/lib/utils";
 import { resolveSettingsDocumentTitle } from "@/lib/documentTitle";
 import { userSettingsHref, type UserSettingsNavGroup } from "@/lib/userSettingsNav";
 
@@ -54,7 +53,7 @@ export default function SettingsLayout() {
   const wideSetting = WIDE_SETTINGS_PAGES.has(activeSegment);
 
   return (
-    <div className="lg:pt-8">
+    <div className="lg:pt-6">
       <Link
         to="/settings"
         className="text-muted-foreground hover:text-foreground focus-visible:ring-ring mb-5 inline-flex w-fit items-center gap-1.5 rounded-lg pe-2 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none lg:hidden"
@@ -63,17 +62,7 @@ export default function SettingsLayout() {
         {t("web.settings.layout.allSettings")}
       </Link>
       <PageFrame>
-        {/* A page header's buttons keep clear of the activity button. The
-            narrower column (70rem, beside the 260px sidebar) stops short of
-            that corner in a wide window. */}
-        <PageColumn
-          width={wideSetting ? "full" : "settings"}
-          className={cn(
-            "page-header-clears-activity-button",
-            !wideSetting &&
-              "[--activity-inset:max(var(--page-gutter),100vw_-_260px_-_var(--page-gutter)_-_70rem)]",
-          )}
-        >
+        <PageColumn width={wideSetting ? "full" : "settings"}>
           <Outlet />
         </PageColumn>
       </PageFrame>
