@@ -12,7 +12,7 @@ import {
 import { MIN_LINK_LIFE_MS } from "@/components/appKeys/SetupLinkCode";
 import { useAppKeyCapability } from "@/hooks/queries/appKeys";
 import { useT } from "@/i18n";
-import { continueInAppOffered, endContinueInAppOffer } from "@/lib/continueInAppOffer";
+import { endContinueInAppOffer } from "@/lib/continueInAppOffer";
 import { parseSetupLink } from "@/lib/setupLink";
 import { openSetupLink } from "@/lib/setupLinkOpen";
 
@@ -22,15 +22,10 @@ import { openSetupLink } from "@/lib/setupLinkOpen";
  * "Stay in the browser". It makes a setup code for this account and opens
  * its setup link, so the app signs in without a password. Where the server
  * gives no setup link (an administrator, links turned off, setup codes off)
- * nothing is offered. The offer shows once.
+ * nothing is offered. The offer shows once. App.tsx mounts it only while the
+ * offer waits (continueInAppOffered).
  */
-export function ContinueInAppOffer() {
-  // Read once: every other visit to Home makes no request for the offer.
-  const [offered] = useState(continueInAppOffered);
-  return offered ? <Offer /> : null;
-}
-
-function Offer() {
+export default function ContinueInAppOffer() {
   const t = useT();
   const capability = useAppKeyCapability();
   const [link, setLink] = useState<{ href: string; expiresAt: number } | null>(null);

@@ -1,5 +1,4 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
-import { ContinueInAppOffer } from "@/components/appKeys/ContinueInAppOffer";
 import {
   createBrowserRouter,
   createRoutesFromElements,
@@ -33,6 +32,7 @@ import { ThemeProvider } from "@/hooks/useTheme";
 import { DateTimeFormatProvider, useDateTimeFormat } from "@/hooks/useDateTimeFormat";
 import { LocaleProvider } from "@/hooks/useAppLocale";
 import { ensureExtraMessages, lazyWithExtraMessages, useT } from "@/i18n";
+import { continueInAppOffered } from "@/lib/continueInAppOffer";
 import { BrandingProvider } from "@/contexts/BrandingProvider";
 import { UICustomizationProvider } from "@/contexts/UICustomizationProvider";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
@@ -100,6 +100,9 @@ const Login = lazy(() => import("@/pages/Login"));
 const OAuthComplete = lazy(() => import("@/pages/OAuthComplete"));
 const ActivateDevice = lazy(() => import("@/pages/ActivateDevice"));
 const SetupWizard = lazyWithExtraMessages(() => import("@/pages/SetupWizard"));
+const ContinueInAppOffer = lazyWithExtraMessages(
+  () => import("@/components/appKeys/ContinueInAppOffer"),
+);
 const Profiles = lazyWithExtraMessages(() => import("@/pages/Profiles"));
 const Catalog = lazyWithExtraMessages(importCatalog);
 const LibraryPage = lazyWithExtraMessages(importLibraryPage);
@@ -233,6 +236,20 @@ const HOT_ROUTE_CHUNKS: readonly RouteChunkImport[] = [
 ];
 
 /** Announces route changes to screen readers via an aria-live region. */
+/**
+ * Loads "Continue in the Silo App" only when a phone or tablet just created
+ * an account or accepted an invitation, so no other visit to Home loads it.
+ */
+function ContinueInAppOfferGate() {
+  const [offered] = useState(continueInAppOffered);
+  if (!offered) return null;
+  return (
+    <Suspense fallback={null}>
+      <ContinueInAppOffer />
+    </Suspense>
+  );
+}
+
 function RouteAnnouncer() {
   const t = useT();
   const location = useLocation();
@@ -776,7 +793,7 @@ function AppRoutes() {
                             element={
                               <OnboardingGate>
                                 <Home />
-                                <ContinueInAppOffer />
+                                <ContinueInAppOfferGate />
                               </OnboardingGate>
                             }
                           />

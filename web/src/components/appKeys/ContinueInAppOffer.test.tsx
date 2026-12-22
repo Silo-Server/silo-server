@@ -1,9 +1,13 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { CONTINUE_IN_APP_OFFER_KEY, offerContinueInApp } from "@/lib/continueInAppOffer";
+import {
+  CONTINUE_IN_APP_OFFER_KEY,
+  continueInAppOffered,
+  offerContinueInApp,
+} from "@/lib/continueInAppOffer";
 import vectors from "@/lib/setupLink.vectors.json";
-import { ContinueInAppOffer } from "./ContinueInAppOffer";
+import ContinueInAppOffer from "./ContinueInAppOffer";
 
 const state = vi.hoisted(() => ({
   handheld: true,
@@ -42,12 +46,10 @@ it("offers the setup link on a phone after sign-up, and Stay ends the offer", as
   expect(sessionStorage.getItem(CONTINUE_IN_APP_OFFER_KEY)).toBeNull();
 });
 
-it("offers nothing on a computer", () => {
+it("leaves no offer waiting on a computer", () => {
   state.handheld = false;
   offerContinueInApp();
-  render(<ContinueInAppOffer />);
-  expect(state.createSessionAppCode).not.toHaveBeenCalled();
-  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(continueInAppOffered()).toBe(false);
 });
 
 it.each([
