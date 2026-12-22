@@ -10,7 +10,7 @@ import (
 )
 
 // The credits a person page lists come from TMDB's combined credits: one
-// card per title, with every role the person had on it, newest first. They
+// card per title, with every role the person had on it. They
 // follow the credits the library keeps for a title (the TMDB plugin's top 20
 // billed cast, directing, writing and production crew, and series creators),
 // so a requested title shows up under In library once it arrives. An
@@ -65,12 +65,13 @@ func TestPersonCreditsListsTheTitlesThePersonWorkedOn(t *testing.T) {
 	for _, c := range credits {
 		got = append(got, row{c.ID, c.MediaType, c.Title, c.Year, c.Roles})
 	}
+	slices.SortFunc(got, func(a, b row) int { return a.ID - b.ID })
 	want := []row{
-		{9999, "movie", "Directed Film", 2022, []string{"Director"}},
-		{2222, "series", "Created Show", 2019, []string{"Creator"}},
 		{1234, "movie", "Terminator Genisys", 2015, []string{"Sarah Connor", "Producer"}},
 		{1399, "series", "Game of Thrones", 2011, []string{"Daenerys Targaryen"}},
+		{2222, "series", "Created Show", 2019, []string{"Creator"}},
 		{5555, "movie", "Untitled Project", 0, []string{"Lead"}},
+		{9999, "movie", "Directed Film", 2022, []string{"Director"}},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("credits =\n%+v\nwant\n%+v", got, want)

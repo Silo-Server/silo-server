@@ -1,7 +1,6 @@
 package tmdb
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -65,10 +64,10 @@ type personCreditsResponse struct {
 }
 
 // PersonCredits lists the movies and series a TMDB person is credited on,
-// one entry per title, newest first and undated titles last. Only the
-// credits the library keeps for a title count (see libraryCastLimit), and
-// appearances as themselves or in archive footage are left out. Results are
-// cached for the response cache TTL.
+// one entry per title, in no particular order. Only the credits the library
+// keeps for a title count (see libraryCastLimit), and appearances as
+// themselves or in archive footage are left out. Results are cached for the
+// response cache TTL.
 func (c *Client) PersonCredits(ctx context.Context, personID int) ([]PersonCredit, error) {
 	if personID <= 0 {
 		return nil, fmt.Errorf("tmdb: person id must be > 0 (got %d)", personID)
@@ -180,19 +179,6 @@ func normalizePersonCredits(resp personCreditsResponse) []PersonCredit {
 		}
 		add(entry, entry.Job)
 	}
-	slices.SortStableFunc(out, func(a, b PersonCredit) int {
-		// Undated titles (announced, in development) sort last.
-		if (a.ReleaseDate == "") != (b.ReleaseDate == "") {
-			if a.ReleaseDate == "" {
-				return 1
-			}
-			return -1
-		}
-		if c := cmp.Compare(b.ReleaseDate, a.ReleaseDate); c != 0 {
-			return c
-		}
-		return cmp.Compare(b.Popularity, a.Popularity)
-	})
 	return out
 }
 
