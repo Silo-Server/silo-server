@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 	"time"
 
@@ -147,5 +148,58 @@ func TestHandleLogout_DemoModeRevokesPresentedRefreshToken(t *testing.T) {
 				t.Fatal("another visitor's tokens were revoked")
 			}
 		})
+	}
+}
+
+// familyPerToken puts each token in a sign-in family of its own.
+type familyPerToken struct {
+	*memTokenStore
+	SignInFamilyStore
+}
+
+func (s familyPerToken) RevokeTokenFamilyByJTI(ctx context.Context, _, _, jti string) (string, error) {
+	return jti, s.RevokeTokenByJTI(ctx, jti)
+}
+
+// closeWatcher records the closed families and calls onClose for each.
+type closeWatcher struct {
+	*closingSessionStore
+	closed  []string
+	onClose func()
+}
+
+func (c *closeWatcher) CloseOpenSessionsForFamilyReturning(_ context.Context, _, _, familyID string) ([]ABSPlaybackSession, error) {
+	c.onClose()
+	c.closed = append(c.closed, familyID)
+	return nil, nil
+}
+
+// TestHandleLogout_DemoModeRevokesEverythingBeforeClosingSessions: a demo
+// sign-out can carry an access token and a refresh token of two sign-ins.
+// Catches slow session cleanup for the first running out the time limit and
+// leaving the second signed in.
+func TestHandleLogout_DemoModeRevokesEverythingBeforeClosingSessions(t *testing.T) {
+	h, store, cfg := newRefreshTestHandler(t)
+	h.deps.DemoSettings = demoSetting{on: true}
+	h.deps.TokenStore = familyPerToken{memTokenStore: store}
+	access := mintAndPersistAccess(t, store, cfg, "1", "sign-in-a")
+	refresh := persistRefresh(t, store, cfg, "1", "sign-in-b")
+	sessions := &closeWatcher{closingSessionStore: &closingSessionStore{}}
+	sessions.onClose = func() {
+		for _, jti := range []string{"sign-in-a", "sign-in-b"} {
+			if tok, err := store.GetTokenByJTI(t.Context(), jti); err != nil || tok.RevokedAt == nil {
+				t.Errorf("%s is still live while sessions are being closed (err=%v)", jti, err)
+			}
+		}
+	}
+	h.deps.PlaybackSessionStore = sessions
+
+	req := httptest.NewRequest(http.MethodPost, "/logout", nil)
+	req.Header.Set("Authorization", "Bearer "+access)
+	req.Header.Set("x-refresh-token", refresh)
+	h.handleLogout(httptest.NewRecorder(), req)
+
+	if want := []string{"sign-in-a", "sign-in-b"}; !slices.Equal(sessions.closed, want) {
+		t.Fatalf("closed families = %v, want %v", sessions.closed, want)
 	}
 }
