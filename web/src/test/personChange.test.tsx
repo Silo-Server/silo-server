@@ -147,7 +147,10 @@ async function press(name: string) {
   await quiet();
 }
 
-/** The app's modules, lazy routes included, so settle() has only requests to wait for. */
+/**
+ * The app's modules, lazy routes and their text included, so settle() has only
+ * requests to wait for.
+ */
 function importApp() {
   return Promise.all([
     import("@/App"),
@@ -155,6 +158,7 @@ function importApp() {
     import("@/pages/Login"),
     import("@/pages/Profiles"),
     import("@/pages/Signup"),
+    import("@/i18n").then(({ ensureExtraMessages }) => ensureExtraMessages()),
   ]);
 }
 
