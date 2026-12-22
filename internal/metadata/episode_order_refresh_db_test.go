@@ -399,11 +399,14 @@ func TestRefreshReportsUnfinishedFileNumberingDB(t *testing.T) {
 	f.service.fileRepo = scanner.NewFileRepository(pool)
 	pause := &pauseAfterEpisodeInsert{f.service.episodeRepo, make(chan struct{}), make(chan struct{})}
 	f.service.episodeRepo = pause
+	images := &recordingImageCacheJobEnqueuer{}
+	f.service.SetAutoCacheImages(true)
+	f.service.SetImageCacheJobEnqueuer(images)
 	ctx = withEpisodeStructure(ctx, episodeStructure{provider: "tvdb", fileNumbers: true})
 	targets := []EpisodeResult{{SeasonNumber: 1, EpisodeNumber: 2, Title: "Second", ProviderIDs: map[string]string{"tvdb": tvdb}, ProviderSeasonNumber: 2, ProviderEpisodeNumber: 1, FileNumbered: true, FileSeasonNumber: 1, FileEpisodeNumber: 5},
 		{SeasonNumber: 1, EpisodeNumber: 3, Title: "Third", FileNumbered: true, FileSeasonNumber: 1, FileEpisodeNumber: 3}}
 	refresh := func() error {
-		_, err := f.service.mergeAndPersist(ctx, ProcessRequest{ContentID: series, Mode: ModeManualRefresh, Language: "en"}, &MetadataResult{HasMetadata: true, Title: item.Title, ProviderIDs: map[string]string{"tvdb": tvdb}}, nil, []SeasonResult{{SeasonNumber: 1}}, targets, "series")
+		_, err := f.service.mergeAndPersist(ctx, ProcessRequest{ContentID: series, Mode: ModeManualRefresh, Language: "en"}, &MetadataResult{HasMetadata: true, Title: item.Title, ProviderIDs: map[string]string{"tvdb": tvdb}}, nil, []SeasonResult{{SeasonNumber: 1, PosterPath: "https://image.example/season.jpg"}}, targets, "series")
 		return err
 	}
 	done := make(chan error, 1)
@@ -451,6 +454,10 @@ func TestRefreshReportsUnfinishedFileNumberingDB(t *testing.T) {
 	}
 	if err := <-done; err == nil {
 		t.Fatal("refresh reported success without finishing the relink")
+	}
+	// The season row is stored, so its poster job must not wait for the retry.
+	if len(images.inputs) != 1 || images.inputs[0].TargetType != ImageCacheTargetSeason {
+		t.Errorf("image jobs after unfinished numbering: %+v, want the season poster", images.inputs)
 	}
 	if ep, err := f.episodes.GetBySeriesAndFileNumber(ctx, series, 1, 3); err != nil || ep.EpisodeNumber != 3 {
 		t.Errorf("default-order episode unavailable after interrupted refresh: %v, %v", ep, err)

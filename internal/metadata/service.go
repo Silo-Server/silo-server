@@ -6922,8 +6922,8 @@ func (s *MetadataService) persistSeasonsAndEpisodes(
 
 // persistSeasonAndEpisodeRows writes provider seasons and episodes and queues
 // their images without the series-wide link and debt passes. It reports false
-// when there is no series to write to or file numbering failed and callers
-// must skip relinking. It returns an error when the renumber a full
+// when there is no series to write to, or when file numbering failed after the
+// rows were written and callers must skip relinking. It returns an error when the renumber a full
 // refresh needed failed, in which case it wrote the seasons but no episodes,
 // or when it could not read whether the refresh's episode order is still the
 // series', in which case it wrote neither. The rows the write created from a
@@ -7710,6 +7710,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 	// The episodes this write created, which a localization pass marks
 	// (unlistCreatedEpisodes).
 	var createdIDs []string
+	var fileNumberErr error
 
 	// Phase 3: Prefetch the requested episode rows, including provider-only rows
 	// without episode_libraries membership, then persist the prepared models as
@@ -8070,8 +8071,10 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		// did not exist during the first pass.
 		if renumbered && episodeStructureOf(ctx).fileNumbers {
 			if err := s.storeEpisodeFileNumbers(ctx, seriesID, episodes, created); err != nil {
-				// The relink did not finish. Leave the series passes for a retry.
-				return seriesChildWrites{}, false, fmt.Errorf("storing episode file numbers: %w", err)
+				// The relink did not finish, so the caller must leave the link
+				// passes for a retry. The rows are stored: finish their
+				// listing, images and artwork observations.
+				fileNumberErr = fmt.Errorf("storing episode file numbers: %w", err)
 			}
 		}
 	}
@@ -8112,21 +8115,21 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		// they were; the caller fails and the next write or the scan's reconcile
 		// decides again.
 		if queueErr != nil {
-			return seriesChildWrites{}, true, errors.Join(renumberErr, artworkWriteErr, fmt.Errorf("queueing child artwork: %w", queueErr))
+			return seriesChildWrites{}, fileNumberErr == nil, errors.Join(renumberErr, fileNumberErr, artworkWriteErr, fmt.Errorf("queueing child artwork: %w", queueErr))
 		}
 		// A shared child whose row was not written (its upsert failed, or its
 		// artwork-only write) is no child this write applied: the caller must
 		// not advance its fingerprint, and no observation records a decision
 		// its row does not show.
 		if unwritten := childArt.unwritten(); len(unwritten) > 0 {
-			return seriesChildWrites{}, true, errors.Join(renumberErr, artworkWriteErr, fmt.Errorf("writing the rows of shared children %s failed", strings.Join(unwritten, ", ")))
+			return seriesChildWrites{}, fileNumberErr == nil, errors.Join(renumberErr, fileNumberErr, artworkWriteErr, fmt.Errorf("writing the rows of shared children %s failed", strings.Join(unwritten, ", ")))
 		}
 		if err := childArt.commit(ctx); err != nil {
-			return seriesChildWrites{}, true, errors.Join(renumberErr, fmt.Errorf("storing child artwork observations: %w", err))
+			return seriesChildWrites{}, fileNumberErr == nil, errors.Join(renumberErr, fileNumberErr, fmt.Errorf("storing child artwork observations: %w", err))
 		}
 	}
-	if renumberErr != nil {
-		return seriesChildWrites{}, true, renumberErr
+	if err := errors.Join(renumberErr, fileNumberErr); err != nil {
+		return seriesChildWrites{}, fileNumberErr == nil, err
 	}
 	return createdChildren, true, nil
 }
