@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"github.com/jackc/pgx/v5"
 
@@ -23,12 +24,17 @@ import (
 func keepsServerCopies(target userdata.Target) bool { return target.SameServer && !target.Untrusted }
 
 // exportSectionFreeze returns the profile's freeze record, nil when it has
-// none. One the reader would refuse is left out: it would make the whole
-// document unreadable.
+// none. One the reader would refuse is left out, with a warning: it would make
+// the whole document unreadable.
 func exportSectionFreeze(ctx context.Context, tx pgx.Tx, owner userdata.Owner) (*userstore.SectionFreeze, error) {
-	freeze, _, err := storedSectionFreeze(ctx, tx, owner)
-	if err != nil || freeze == nil || userdata.CheckBounds(freeze) != nil || validateSectionFreeze(freeze) != nil {
+	freeze, exists, err := storedSectionFreeze(ctx, tx, owner)
+	if err != nil || !exists {
 		return nil, err
+	}
+	if freeze == nil || userdata.CheckBounds(freeze) != nil || validateSectionFreeze(freeze) != nil {
+		slog.WarnContext(ctx, "left a profile's kept pages out of its backup: they cannot be read", "component", "backup",
+			"user_id", owner.UserID, "profile_id", owner.ProfileID)
+		return nil, nil //nolint:nilnil // the document then has no freeze
 	}
 	return freeze, nil
 }

@@ -1,9 +1,11 @@
 package pgstore
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"reflect"
 	"strconv"
 	"strings"
@@ -209,10 +211,32 @@ func TestFreezeTravelsOnlyInAServerBackupDB(t *testing.T) {
 		t.Errorf("restored freeze = %q, want %q", got, want)
 	}
 
-	// A record an import could not read must not make the backup unreadable.
-	f.freeze(t, `{"version":99}`)
-	if doc := string(f.export(t, userdata.Keep{})); strings.Contains(doc, "section_freeze") {
-		t.Errorf("exported an unreadable freeze: %s", doc)
+}
+
+// A freeze record an import could not read must not make the backup unreadable.
+// It is left out, and the log says for whom without what it held.
+func TestBackupWarnsOfAnUnreadableFreezeDB(t *testing.T) {
+	f := newSectionBackupFixture(t)
+	var logged bytes.Buffer
+	before := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, nil)))
+	t.Cleanup(func() { slog.SetDefault(before) })
+
+	f.export(t, userdata.Keep{})
+	f.freeze(t, freezeOf(t, map[string][]userstore.FrozenSection{"home": {frozenRow("secret-row", `{}`)}}))
+	f.export(t, userdata.Keep{})
+	if logged.Len() != 0 {
+		t.Errorf("warned about no freeze or a good one: %s", logged.String())
+	}
+	for _, record := range []string{`{"version":99,"pages":{"home":[{"id":"secret-row"}]}}`, `{"secret-row`} {
+		logged.Reset()
+		f.freeze(t, record)
+		if doc := string(f.export(t, userdata.Keep{})); strings.Contains(doc, "section_freeze") {
+			t.Errorf("exported an unreadable freeze: %s", doc)
+		}
+		if line := logged.String(); !strings.Contains(line, "level=WARN") || !strings.Contains(line, f.src) || strings.Contains(line, "secret-row") {
+			t.Errorf("record %s logged %q, want a warning that names only the profile", record, line)
+		}
 	}
 }
 
