@@ -2458,7 +2458,7 @@ func (s *Service) scrobble(ctx context.Context, event ScrobbleEvent, action stri
 		if connAction == scrobbleActionStart {
 			writeErr = s.repo.UpsertScrobbleSession(ctx, event, conn.ID, connAction)
 		} else if !confirm {
-			writeErr = s.repo.UpdateScrobbleSession(ctx, event.PlaybackSessionID, conn.ID, connAction, event.PositionSeconds, event.HistoryID, "", nil)
+			writeErr = s.repo.UpdateScrobbleSession(ctx, event.PlaybackSessionID, conn.ID, connAction, event.PositionSeconds, event.Completed, event.HistoryID, "", nil)
 		}
 		if errors.Is(writeErr, errScrobbleSuperseded) {
 			continue
@@ -2559,7 +2559,7 @@ func (s *Service) dispatchScrobbleAsync(provider Provider, scrobbler Scrobbler, 
 		if err != nil {
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 			defer cancel()
-			_ = s.repo.UpdateScrobbleSession(ctx, event.PlaybackSessionID, conn.ID, action, event.PositionSeconds, event.HistoryID, err.Error(), nil)
+			_ = s.repo.UpdateScrobbleSession(ctx, event.PlaybackSessionID, conn.ID, action, event.PositionSeconds, event.Completed, event.HistoryID, err.Error(), nil)
 			return
 		}
 		if refreshed.ProviderAccountID != conn.ProviderAccountID {
@@ -2697,7 +2697,7 @@ func (s *Service) dispatchScrobble(ctx context.Context, scrobbler Scrobbler, cfg
 				event.PositionSeconds, event.HistoryID, *confirmedClaim, err.Error(),
 			)
 		} else {
-			_ = s.repo.UpdateScrobbleSession(ctx, event.PlaybackSessionID, conn.ID, action, event.PositionSeconds, event.HistoryID, err.Error(), nil)
+			_ = s.repo.UpdateScrobbleSession(ctx, event.PlaybackSessionID, conn.ID, action, event.PositionSeconds, event.Completed, event.HistoryID, err.Error(), nil)
 		}
 		return errors.Join(err, persistErr)
 	}
@@ -2710,7 +2710,7 @@ func (s *Service) dispatchScrobble(ctx context.Context, scrobbler Scrobbler, cfg
 			); err != nil {
 				return err
 			}
-		} else if err := s.repo.UpdateScrobbleSession(ctx, event.PlaybackSessionID, conn.ID, action, event.PositionSeconds, event.HistoryID, "", &stopSentAt); err != nil {
+		} else if err := s.repo.UpdateScrobbleSession(ctx, event.PlaybackSessionID, conn.ID, action, event.PositionSeconds, event.Completed, event.HistoryID, "", &stopSentAt); err != nil {
 			return err
 		}
 		if event.Completed && event.HistoryID != "" {

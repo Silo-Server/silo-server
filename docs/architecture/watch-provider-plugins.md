@@ -340,7 +340,10 @@ rather than a stop, and nothing when they already have it. They file an event
 when they receive it, so the sweep takes only plays whose lifecycle row
 ([playback lifecycle](playback-lifecycle.md)) says they ended between two and a
 half minutes and an hour ago, and skips one whose title was started again since.
-An older open session stays open and nothing is sent for it.
+An older open session stays open and nothing is sent for it. The exception is
+the undelivered stop of a finished play on a connection with watched export
+off: nothing else would report that watch, so it is sent however old, and once
+any newer play of the title has ended. The provider files it when it arrives.
 
 Any other plugin provider may show live sessions and drop one only on its stop,
 so it gets a stop for every ended session, however old. The event's
@@ -349,7 +352,8 @@ so it gets a stop for every ended session, however old. The event's
 and a failed attempt does not change it. When the title was started again on the
 connection, the stop waits until that newer play has ended, then carries the
 profile's saved position: a provider that keys by title would otherwise end its
-current session or go back to the old position.
+current session or go back to the old position. A finished play is still sent as
+finished.
 
 A play cut off without a final event is reported at the profile's saved position,
 or at its own last known one once an hour has passed.

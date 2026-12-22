@@ -1385,11 +1385,13 @@
 
 # The scrobble sweep takes only plays that have ended, holds a play back while
 # a newer one of its title is live, keeps the play's date across failed
-# attempts, and runs on one server at a time.
+# attempts, delivers a finished play as finished, and runs on one server at a time.
 ./internal/watchsync TestListEndedScrobblesDB
 ./internal/watchsync TestScrobbleSweepKeepsThePlaysDateDB
 ./internal/watchsync TestScrobbleSweepWaitsForANewerPlayDB
 ./internal/watchsync TestScrobbleSweepRunsOnOneServerDB
+./internal/watchsync TestScrobbleSweepDeliversAFinishedPlayDB
+./internal/watchsync TestScrobbleSweepSkipsAPlayRepeatedMeanwhileDB
 
 # Plugin event deliveries: a claim takes at most its limit, never shares a row,
 # and only the latest claim records the outcome.

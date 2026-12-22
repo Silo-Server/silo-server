@@ -59,20 +59,28 @@ func (f sweepDBFixture) addPlay(t *testing.T, item, action, state string, endedA
 	return id
 }
 
-type sweepMirror struct {
+// sweepKeeper keeps the pause of an ended session.
+type sweepKeeper struct {
 	keyedScrobblerStub
 	onStop func(ScrobbleEvent) error
 }
 
-func (sweepMirror) stopsEndedSessions() {}
-func (sweepMirror) AuthMethod() string  { return AuthMethodAPIKey }
+func (sweepKeeper) AuthMethod() string { return AuthMethodAPIKey }
 
-func (p sweepMirror) Stop(_ context.Context, _ ServerConfig, _ Connection, event ScrobbleEvent) error {
+func (p sweepKeeper) Stop(_ context.Context, _ ServerConfig, _ Connection, event ScrobbleEvent) error {
 	return p.onStop(event)
 }
 
+type sweepMirror struct{ sweepKeeper }
+
+func (sweepMirror) stopsEndedSessions() {}
+
+func (f sweepDBFixture) keeper(onStop func(ScrobbleEvent) error) sweepKeeper {
+	return sweepKeeper{keyedScrobblerStub{key: f.conn.Provider}, onStop}
+}
+
 func (f sweepDBFixture) mirror(onStop func(ScrobbleEvent) error) sweepMirror {
-	return sweepMirror{keyedScrobblerStub{key: f.conn.Provider}, onStop}
+	return sweepMirror{f.keeper(onStop)}
 }
 
 // The sweep runs at every server start. For a provider that keeps the pause it
@@ -179,6 +187,101 @@ func TestScrobbleSweepKeepsThePlaysDateDB(t *testing.T) {
 			t.Errorf("the provider's copy filed at %v matches none of %v", filedAt, stops)
 		}
 	}
+	// Servers before the sweep kept the play's end wrote updated_at for other
+	// reasons too, always after the stop. A rewatch near that time is new.
+	rewatched := time.Now().Add(24 * time.Hour)
+	f.exec(t, `UPDATE watch_provider_scrobble_sessions SET updated_at=$2 WHERE playback_session_id=$1`, id, rewatched)
+	if stops, err = f.repo.ListScrobbleStops(ctx, f.conn.ID, []string{testMovieMediaID}); err != nil {
+		t.Fatal(err)
+	}
+	if playNear(stops[testMovieMediaID], rewatched, importedWatchSamePlayWindow) {
+		t.Errorf("a later write to the row counts as a stop: %v", stops)
+	}
+}
+
+// A finished play whose stop failed is the viewer's only record of it at a
+// provider without watched export. It must arrive as finished, however late
+// and even when the title was started again since.
+func TestScrobbleSweepDeliversAFinishedPlayDB(t *testing.T) {
+	for _, tt := range []struct {
+		name          string
+		mirror        bool
+		exportWatched bool
+		want          int
+	}{
+		{name: "provider that mirrors sessions", mirror: true, want: 1},
+		{name: "provider that keeps the pause", want: 1},
+		{name: "watched export carries it", exportWatched: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := t.Context()
+			f := newSweepDBFixture(t)
+			f.exec(t, `UPDATE watch_provider_connections SET export_watched_enabled=$2 WHERE id=$1`, f.conn.ID, tt.exportWatched)
+			failure := errors.New("provider is down")
+			sent := make(chan ScrobbleEvent, 2)
+			onStop := func(event ScrobbleEvent) error {
+				sent <- event
+				return failure
+			}
+			var provider Provider = f.keeper(onStop)
+			if tt.mirror {
+				provider = f.mirror(onStop)
+			}
+			store := userdb.NewSQLiteUserStore(openUserDB(t))
+			service := NewService(f.repo, registryWith(t, provider)).WithUserStoreProvider(staticStoreProvider{store: store})
+			finished := f.addPlay(t, testMovieMediaID, "start", "stopped", 5*time.Hour)
+			if err := service.ScrobbleStop(ctx, ScrobbleEvent{
+				PlaybackSessionID: finished, UserID: f.conn.UserID, ProfileID: f.conn.ProfileID, MediaItemID: testMovieMediaID,
+				HistoryID: "history-1", PositionSeconds: 6900, DurationSeconds: 7200, Completed: true, OccurredAt: time.Now(),
+			}); err != nil {
+				t.Fatal(err)
+			}
+			<-sent
+			waitForScrobbleQueues(t, service)
+			f.exec(t, `UPDATE watch_provider_scrobble_sessions SET updated_at=now()-interval '5 hours' WHERE playback_session_id=$1`, finished)
+			// The viewer then watched ten minutes of it again.
+			f.addPlay(t, testMovieMediaID, "stop", "stopped", 20*time.Minute)
+			f.exec(t, `UPDATE watch_provider_scrobble_sessions SET stop_sent_at=updated_at WHERE connection_id=$1 AND playback_session_id<>$2`, f.conn.ID, finished)
+			if err := store.SetProgressAt(ctx, f.conn.ProfileID, testMovieMediaID, 600, 7200, false, time.Now()); err != nil {
+				t.Fatal(err)
+			}
+			failure = nil
+			if err := service.SweepOpenScrobbles(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if len(sent) != tt.want {
+				t.Fatalf("sent %d stops, want %d", len(sent), tt.want)
+			}
+			if tt.want == 0 {
+				return
+			}
+			if event := <-sent; event.PlaybackSessionID != finished || !event.Completed || event.PositionSeconds != 6900 {
+				t.Fatalf("sent %+v, want the finished play", event)
+			}
+		})
+	}
+}
+
+// Slow providers can keep a sweep busy long enough for the viewer to play one
+// of its later titles again. The old position must not follow the new one.
+func TestScrobbleSweepSkipsAPlayRepeatedMeanwhileDB(t *testing.T) {
+	ctx := t.Context()
+	f := newSweepDBFixture(t)
+	f.addPlay(t, "movie-first", "stop", "stopped", 40*time.Minute)
+	f.addPlay(t, "movie-second", "stop", "stopped", 30*time.Minute)
+	var sent []string
+	service := NewService(f.repo, registryWith(t, f.keeper(func(event ScrobbleEvent) error {
+		sent = append(sent, event.MediaItemID)
+		again := f.addPlay(t, "movie-second", "stop", "stopped", 5*time.Minute)
+		f.exec(t, `UPDATE watch_provider_scrobble_sessions SET stop_sent_at=updated_at,started_at=now()-interval '10 minutes' WHERE playback_session_id=$1`, again)
+		return nil
+	})))
+	if err := service.SweepOpenScrobbles(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(sent, []string{"movie-first"}) {
+		t.Fatalf("sent %v, want only movie-first", sent)
+	}
 }
 
 // A provider that keys by title would end its current session, or go back to
@@ -191,7 +294,7 @@ func TestScrobbleSweepWaitsForANewerPlayDB(t *testing.T) {
 	old := f.addPlay(t, testMovieMediaID, "stop", "stopped", 5*time.Hour)
 	newer := f.addPlay(t, testMovieMediaID, "start", "playing", time.Hour)
 	store := userdb.NewSQLiteUserStore(openUserDB(t))
-	if err := store.SetProgressAt(ctx, f.conn.ProfileID, testMovieMediaID, 4000, 7200, false, time.Now()); err != nil {
+	if err := store.SetProgressAt(ctx, f.conn.ProfileID, testMovieMediaID, 4000, 9000, false, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	var sent []ScrobbleEvent
@@ -211,8 +314,8 @@ func TestScrobbleSweepWaitsForANewerPlayDB(t *testing.T) {
 	if err := service.SweepOpenScrobbles(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if len(sent) != 1 || sent[0].PlaybackSessionID != old || sent[0].PositionSeconds != 4000 {
-		t.Fatalf("sent %+v, want one stop of the old play at the saved position", sent)
+	if len(sent) != 1 || sent[0].PlaybackSessionID != old || sent[0].PositionSeconds != 4000 || sent[0].DurationSeconds != 9000 {
+		t.Fatalf("sent %+v, want one stop of the old play at the saved position and its duration", sent)
 	}
 }
 

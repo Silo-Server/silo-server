@@ -1056,7 +1056,7 @@ func (r *serviceFakeRepo) FailConfirmedScrobbleStop(_ context.Context, playbackS
 	return nil
 }
 
-func (r *serviceFakeRepo) UpdateScrobbleSession(ctx context.Context, playbackSessionID string, connectionID string, action string, positionSeconds float64, historyID string, lastError string, stopSentAt *time.Time) error {
+func (r *serviceFakeRepo) UpdateScrobbleSession(ctx context.Context, playbackSessionID string, connectionID string, action string, positionSeconds float64, _ bool, historyID string, lastError string, stopSentAt *time.Time) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -1083,12 +1083,12 @@ func (r *serviceFakeRepo) withScrobbleSweepLock(ctx context.Context, fn func(con
 	return fn(ctx)
 }
 
-func (r *serviceFakeRepo) canSweepScrobble(context.Context, ScrobbleSession, Connection) (bool, error) {
+func (r *serviceFakeRepo) canSweepScrobble(context.Context, ScrobbleSession, Connection, bool) (bool, error) {
 	return true, nil
 }
 
 func (r *serviceFakeRepo) recordSweptScrobble(ctx context.Context, session ScrobbleSession, action, lastError string, stopSentAt *time.Time) error {
-	return r.UpdateScrobbleSession(ctx, session.PlaybackSessionID, session.ConnectionID, action, session.LastProgress, session.HistoryID, lastError, stopSentAt)
+	return r.UpdateScrobbleSession(ctx, session.PlaybackSessionID, session.ConnectionID, action, session.LastProgress, session.Completed, session.HistoryID, lastError, stopSentAt)
 }
 
 func (r *serviceFakeRepo) listEndedScrobbles(context.Context, []string, []string) ([]ScrobbleSession, error) {

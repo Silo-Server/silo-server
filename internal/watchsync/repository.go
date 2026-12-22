@@ -80,7 +80,7 @@ type Repository interface {
 	PrepareConfirmedScrobbleStop(ctx context.Context, event ScrobbleEvent, connectionID string, staleBefore time.Time) (confirmedStopPreparation, time.Time, error)
 	CompleteConfirmedScrobbleStop(ctx context.Context, playbackSessionID string, connectionID string, progress float64, historyID string, claimVersion time.Time, stopSentAt time.Time) error
 	FailConfirmedScrobbleStop(ctx context.Context, playbackSessionID string, connectionID string, progress float64, historyID string, claimVersion time.Time, lastError string) error
-	UpdateScrobbleSession(ctx context.Context, playbackSessionID string, connectionID string, action string, progress float64, historyID string, lastError string, stopSentAt *time.Time) error
+	UpdateScrobbleSession(ctx context.Context, playbackSessionID string, connectionID string, action string, progress float64, completed bool, historyID string, lastError string, stopSentAt *time.Time) error
 	scrobbleSweepStore
 	ListPendingScrobbleReconciliations(ctx context.Context) ([]ScrobbleSession, error)
 	MarkScrobbleHistoryReconciled(ctx context.Context, playbackSessionID, connectionID string, reconciledAt time.Time) error
@@ -1857,7 +1857,7 @@ func (r *PostgresRepository) UpsertScrobbleSession(ctx context.Context, event Sc
 	return nil
 }
 
-func (r *PostgresRepository) UpdateScrobbleSession(ctx context.Context, playbackSessionID string, connectionID string, action string, progress float64, historyID string, lastError string, stopSentAt *time.Time) error {
+func (r *PostgresRepository) UpdateScrobbleSession(ctx context.Context, playbackSessionID string, connectionID string, action string, progress float64, completed bool, historyID string, lastError string, stopSentAt *time.Time) error {
 	tag, err := r.pool.Exec(ctx, `
 		UPDATE watch_provider_scrobble_sessions
 		SET last_action = $3,
@@ -1865,10 +1865,11 @@ func (r *PostgresRepository) UpdateScrobbleSession(ctx context.Context, playback
 			history_id = COALESCE(NULLIF($5, ''), history_id),
 			last_error = $6,
 			stop_sent_at = COALESCE($7, stop_sent_at),
+			completed = completed OR $8,
 			updated_at = now()
 		WHERE playback_session_id = $1 AND connection_id = $2::uuid
 			AND last_action NOT IN (`+reservedScrobbleActions+`)
-	`, playbackSessionID, connectionID, action, progress, historyID, lastError, stopSentAt)
+	`, playbackSessionID, connectionID, action, progress, historyID, lastError, stopSentAt, completed)
 	if err != nil {
 		return fmt.Errorf("update scrobble session: %w", err)
 	}
@@ -2057,7 +2058,7 @@ func (r *PostgresRepository) ListPendingScrobbleReconciliations(ctx context.Cont
 // hold its copy before stop_sent_at is written, and a stop it never received
 // left no copy to match. A stop the sweep sent counts at the play's end too,
 // which updated_at holds: the event is dated so, and the provider may file it
-// under either time.
+// under either time. An updated_at after the stop is a later write to the row.
 func (r *PostgresRepository) ListScrobbleStops(ctx context.Context, connectionID string, mediaItemIDs []string) (map[string][]time.Time, error) {
 	stops := make(map[string][]time.Time)
 	if len(mediaItemIDs) == 0 {
@@ -2080,7 +2081,9 @@ func (r *PostgresRepository) ListScrobbleStops(ctx context.Context, connectionID
 		if err := rows.Scan(&mediaItemID, &stopSentAt, &updatedAt); err != nil {
 			return nil, fmt.Errorf("scan scrobble stop: %w", err)
 		}
-		stops[mediaItemID] = append(stops[mediaItemID], updatedAt)
+		if stopSentAt == nil || updatedAt.Before(*stopSentAt) {
+			stops[mediaItemID] = append(stops[mediaItemID], updatedAt)
+		}
 		if stopSentAt != nil {
 			stops[mediaItemID] = append(stops[mediaItemID], *stopSentAt)
 		}

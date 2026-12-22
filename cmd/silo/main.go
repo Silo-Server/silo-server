@@ -3005,11 +3005,14 @@ func main() {
 					slog.WarnContext(ctx, "failed to sweep open watch provider scrobbles", "component", "app", "error", err)
 				}
 			}
+			// Plays this restart cut off have not ended yet. The delay counts
+			// from here, so a slow first sweep does not hold them past the
+			// window in which they may still be sent.
+			resweep := time.After(watchsync.OpenScrobbleResweepDelay)
 			sweep()
-			// Plays this restart cut off have not ended yet.
 			go func() {
 				select {
-				case <-time.After(watchsync.OpenScrobbleResweepDelay):
+				case <-resweep:
 					sweep()
 				case <-ctx.Done():
 				}
