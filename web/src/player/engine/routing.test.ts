@@ -67,6 +67,23 @@ describe("resolveOriginalPlaybackRoute", () => {
     expect(resolveOriginalPlaybackRoute(input).kind).toBe("native");
   });
 
+  it("gives the media element only a default audio track that is also the first", () => {
+    const routeOf = (audioIndex: number, defaults: boolean[]) =>
+      resolveOriginalPlaybackRoute({
+        plan: originalPlan({ audioIndex }),
+        streamUrl: "/file",
+        native,
+        engine,
+        audioTracks: defaults.map((isDefault, index) => ({ index, default: isDefault })),
+      });
+    expect(routeOf(0, [true, false]).kind).toBe("native");
+    expect(routeOf(0, [false, false]).kind).toBe("native");
+    expect(routeOf(1, [false, true])).toMatchObject({
+      kind: "engine",
+      source: { audio: { ordinal: 1 } },
+    });
+  });
+
   it("keeps a proven Dolby Vision base on the extended output without claiming native DV", () => {
     const plan = originalPlan({
       source: {

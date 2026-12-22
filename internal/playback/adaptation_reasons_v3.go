@@ -234,7 +234,7 @@ func (p *candidatePlannerV3) audioOnlyAdaptationReasonsV3(result PlannerResultV3
 	// The original delivery's own channel ceiling can rule it out while the
 	// remux copies the audio.
 	reasons.add(AdaptationAudioChannelsUnsupported, deliveryExceedsMaxChannelsV3(request, DeliveryClassOriginalHTTPV3, source.AudioCodec, source.AudioChannels))
-	reasons.add(AdaptationAudioTrackSelection, !audioSelectionUsesContainerDefaultV3(p.file, p.input.AudioTrackIndex) && !clientSelectsOriginalAudioTrackV3(request))
+	reasons.add(AdaptationAudioTrackSelection, !originalPlaysAudioV3(p.file, p.input.AudioTrackIndex, request))
 	reasons.add(AdaptationContainerUnsupported, !containsFoldV3(request.Capabilities.Containers, source.Container) ||
 		!deliveryAvailableV3(request, DeliveryClassOriginalHTTPV3))
 	p.attemptedOriginalV3(reasons)

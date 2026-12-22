@@ -16,6 +16,7 @@ import { usePlayerConfig } from "@/player/context/PlayerConfigContext";
 import { replanV2 } from "@/player/lifecycle-v2";
 import { sendSessionProgress, stopSequencedSession } from "@/player/session-mutations";
 import { startPlaybackV2 } from "@/player/start-v2";
+import { keepNativeAudioTrack } from "@/player/utils/nativeAudioTrack";
 import { randomUUID } from "@/lib/uuid";
 import { describePlanTerminal } from "@/player/playback-errors";
 import {
@@ -326,6 +327,14 @@ export function useAudiobookPlayback({
     },
     [config],
   );
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    const plan = planRef.current;
+    const ordinal = plan?.selected_tracks.audio?.index;
+    if (!audio || plan?.delivery !== "original_http" || ordinal == null) return;
+    return keepNativeAudioTrack(audio, ordinal);
+  }, [sessionState.streamUrl]);
 
   const adoptPlan = useCallback(
     (decision: DecisionResponseV3, playbackAttemptId: string): string | null => {

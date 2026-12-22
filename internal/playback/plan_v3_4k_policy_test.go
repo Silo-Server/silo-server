@@ -59,13 +59,14 @@ func TestPlanPlaybackV3WebHigh10UsesOnlyCapableDeliveries(t *testing.T) {
 func TestPlanPlaybackV3WebNativeOnlyHEVC(t *testing.T) {
 	for _, tc := range []struct {
 		name, container, audio string
-		secondTrack            bool
+		secondTrack, flagged   bool
 		want                   DeliveryV3
 	}{
-		{"native file", "mp4", "aac", false, DeliveryOriginalHTTPV3},
-		{"engine container", "mkv", "aac", false, DeliveryRemuxProgressiveV3},
-		{"engine audio", "mp4", "truehd", false, DeliveryRemuxProgressiveV3},
-		{"engine track selection", "mp4", "aac", true, DeliveryRemuxProgressiveV3},
+		{"native file", "mp4", "aac", false, false, DeliveryOriginalHTTPV3},
+		{"engine container", "mkv", "aac", false, false, DeliveryRemuxProgressiveV3},
+		{"engine audio", "mp4", "truehd", false, false, DeliveryRemuxProgressiveV3},
+		{"engine track selection", "mp4", "aac", true, false, DeliveryRemuxProgressiveV3},
+		{"default track after the first", "mp4", "aac", true, true, DeliveryRemuxProgressiveV3},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			file := detailedFixtureFileV3()
@@ -76,7 +77,7 @@ func TestPlanPlaybackV3WebNativeOnlyHEVC(t *testing.T) {
 			audioIndex := 0
 			if tc.secondTrack {
 				second := file.AudioTracks[0]
-				second.Default = false
+				second.Default = tc.flagged
 				file.AudioTracks = append(file.AudioTracks, second)
 				audioIndex = 1
 			}

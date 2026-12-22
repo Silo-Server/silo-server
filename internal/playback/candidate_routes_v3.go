@@ -67,7 +67,7 @@ func (p *candidatePlannerV3) originalCandidate(c candidateV3) *PlannerResultV3 {
 	// A media element that decodes the video alone cannot borrow the engine's
 	// MKV demuxer, audio decoders or track selector. Use the native playback probes.
 	if webNativeOnlyVideoV3(p.source, request) &&
-		(!audioSelectionUsesContainerDefaultV3(p.file, p.input.AudioTrackIndex) || !deliverySupportsPlanV3(request, DeliveryClassProgressiveV3, plan)) {
+		(!untouchedOriginalPlaysAudioV3(p.file, p.input.AudioTrackIndex, request) || !deliverySupportsPlanV3(request, DeliveryClassProgressiveV3, plan)) {
 		return nil
 	}
 	sub := f.subtitle

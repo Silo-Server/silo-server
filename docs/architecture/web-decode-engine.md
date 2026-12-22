@@ -67,9 +67,12 @@ through a successful decode query alone.
 
 1. The media element, when it plays the container, video codec and audio codec
    natively, the plan's dynamic range is SDR or HDR that the plan's
-   `claims.video` validated for this display, and the selected audio track is the container
-   default (the first track flagged default, else the first, as the server
-   computes it). Hardware decode and the browser's own A/V sync win whenever
+   `claims.video` validated for this display, and the selected audio track is both the
+   container default (the first track flagged default, else the first, as the
+   server computes it) and the first audio track. Browsers disagree about a
+   default that comes later. WebKit picks an MP4's track by the user's
+   language instead, so the player also enables the planned track through
+   `audioTracks` where the browser has it (`utils/nativeAudioTrack.ts`). Hardware decode and the browser's own A/V sync win whenever
    they can. A plan marked `client_managed_dynamic_range` always uses the
    engine. If a plan requires native Dolby Vision and the media element cannot
    play the selected tracks together, the player requests a new route.

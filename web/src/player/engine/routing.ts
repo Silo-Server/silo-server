@@ -23,8 +23,8 @@ function lower(value: string | undefined | null): string {
   return (value ?? "").trim().toLowerCase();
 }
 
-/** The audio ordinal a media element plays when it is not told otherwise. */
-export function containerDefaultAudioOrdinal(audioTracks: readonly PlayerAudioTrack[]): number {
+/** The audio ordinal the container marks as its default: the first flagged track, else the first. */
+function containerDefaultAudioOrdinal(audioTracks: readonly PlayerAudioTrack[]): number {
   const index = audioTracks.findIndex((track) => track.default === true);
   return index >= 0 ? index : 0;
 }
@@ -190,7 +190,10 @@ export function resolveOriginalPlaybackRoute(input: {
     (!high10 || native.h264High10) &&
     nativeRange &&
     (audioCodec === "" || native.audioCodecs.includes(audioCodec)) &&
-    audioOrdinal === defaultOrdinal;
+    // Chromium ignores the default flag in Matroska and WebM, and Firefox
+    // everywhere, so only a default track that is also the first is certain.
+    audioOrdinal === defaultOrdinal &&
+    audioOrdinal === 0;
   if (nativePlays) return { kind: "native" };
 
   if (claims.dolby_vision) {
