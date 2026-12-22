@@ -58,8 +58,25 @@ export function SessionCodeStep(
     setup?: boolean;
   },
 ) {
+  // The code a tap on its nearly expired setup link replaced: the code that
+  // follows says to tap again.
+  const [tapReplaced, setTapReplaced] = useState<string | null>(null);
+  const { onRenew } = props;
   // A renewed code starts afresh, with its own deadline.
-  return <SessionCode key={props.appCode.code} {...props} />;
+  return (
+    <SessionCode
+      key={props.appCode.code}
+      {...props}
+      renewedByTap={tapReplaced !== null && tapReplaced !== props.appCode.code}
+      onTapRenew={
+        onRenew &&
+        (() => {
+          setTapReplaced(props.appCode.code);
+          onRenew();
+        })
+      }
+    />
+  );
 }
 
 function SessionCode({
@@ -69,9 +86,15 @@ function SessionCode({
   expiresAt,
   expiredNote,
   setup = false,
+  renewedByTap = false,
+  onTapRenew,
 }: StepProps<SessionAppCode> & {
   /** The Set up a phone or tablet panel's wording: scan it with the Silo app. */
   setup?: boolean;
+  /** This code replaced one whose setup link was tapped too close to its end. */
+  renewedByTap?: boolean;
+  /** Replaces the code after such a tap. */
+  onTapRenew?: () => void;
 }) {
   const t = useT();
   // A setup code the server may put in a link travels in its setup link;
@@ -100,8 +123,9 @@ function SessionCode({
           appCode={appCode}
           link={setupLink}
           expiresAt={deadline}
-          onRenew={onRenew}
+          onRenew={onTapRenew}
           renewing={renewing ?? false}
+          renewedByTap={renewedByTap}
         />
       ) : (
         <CodeToType appCode={appCode} setup={setup} />

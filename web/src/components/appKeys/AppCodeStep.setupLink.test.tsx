@@ -65,4 +65,6 @@ it("lets the renewed code's link open on the next tap", () => {
   // fireEvent returns false when the default (following the link) was prevented.
   expect(fireEvent.click(next)).toBe(true);
   expect(onRenew).toHaveBeenCalledTimes(1);
+  // The new code says the next tap opens Silo, for a screen reader too.
+  expect(screen.getByText("Tap again to open Silo").getAttribute("role")).toBe("status");
 });

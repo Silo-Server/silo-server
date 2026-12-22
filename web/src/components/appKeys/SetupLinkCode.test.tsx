@@ -66,6 +66,10 @@ it("on a phone or tablet, shows one Continue button and no QR code", () => {
   expect(screen.queryByRole("img", { name: "Setup link QR code" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Copy link" })).toBeNull();
   expect(continueLink().getAttribute("href")).toBe(link);
+  // For when the button doesn't open Silo: the address and code to paste.
+  fireEvent.click(screen.getByText("Use a code instead"));
+  expect(screen.getByText(vector.code!)).toBeTruthy();
+  expect(screen.getByText("Server address").nextElementSibling?.textContent).toBe(vector.address);
 });
 
 it("opens a link with life left by itself, without a new code", () => {

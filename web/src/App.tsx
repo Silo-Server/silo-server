@@ -32,7 +32,7 @@ import { ThemeProvider } from "@/hooks/useTheme";
 import { DateTimeFormatProvider, useDateTimeFormat } from "@/hooks/useDateTimeFormat";
 import { LocaleProvider } from "@/hooks/useAppLocale";
 import { ensureExtraMessages, lazyWithExtraMessages, useT } from "@/i18n";
-import { useContinueInAppOffered } from "@/lib/continueInAppOffer";
+import { endContinueInAppOffer, useContinueInAppOffer } from "@/lib/continueInAppOffer";
 import { BrandingProvider } from "@/contexts/BrandingProvider";
 import { UICustomizationProvider } from "@/contexts/UICustomizationProvider";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
@@ -241,7 +241,14 @@ const HOT_ROUTE_CHUNKS: readonly RouteChunkImport[] = [
  * an account or accepted an invitation, so no other visit to Home loads it.
  */
 function ContinueInAppOfferGate() {
-  if (!useContinueInAppOffered()) return null;
+  const { user } = useAuth();
+  const { offered, stale } = useContinueInAppOffer(user?.id);
+  // An offer for another account or server (one left from before a sign-out
+  // this tab didn't see) goes when Home opens.
+  useEffect(() => {
+    if (stale) endContinueInAppOffer();
+  }, [stale]);
+  if (!offered) return null;
   return (
     <Suspense fallback={null}>
       <ContinueInAppOffer />

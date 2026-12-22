@@ -156,8 +156,8 @@ export default function Signup() {
     }
     setSubmitting(true);
     try {
-      await signup(username, email, password, inviteCode);
-      offerContinueInApp();
+      const account = await signup(username, email, password, inviteCode);
+      offerContinueInApp(account.id);
       if (redirectTarget) {
         navigate(redirectTarget, { replace: true });
         return;

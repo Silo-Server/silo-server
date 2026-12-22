@@ -42,6 +42,7 @@ import {
   saveStoredImpersonationAdminSession,
   type StoredImpersonationAdminSession,
 } from "@/lib/impersonationSession";
+import { endContinueInAppOffer } from "@/lib/continueInAppOffer";
 
 /** One sign-in option the server offers, as the v2 listAuthProviders operation describes it. */
 export type AuthProviderOption = V2Result<"GET /api/v2/auth/providers">["items"][number];
@@ -83,7 +84,8 @@ interface AuthState {
   refreshAccount: () => Promise<void>;
   completeLogin: (data: LoginResponse) => void;
   setupInitialUser: (username: string, email: string, password: string) => Promise<void>;
-  signup: (username: string, email: string, password: string, inviteCode: string) => Promise<void>;
+  /** Creates the account and signs it in; answers the new account. */
+  signup: (username: string, email: string, password: string, inviteCode: string) => Promise<User>;
   beginImpersonation: (data: LoginResponse, returnPath: string) => void;
   /** Resolves false when a sign-out or another sign-in overtook it, leaving that session alone. */
   endImpersonation: () => Promise<boolean>;
@@ -411,6 +413,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const clearAuthState = useCallback(() => {
     clearActiveAuthState();
     clearStoredImpersonationAdminSession();
+    // A Continue in the Silo App offer is for the account that signed up.
+    endContinueInAppOffer();
   }, [clearActiveAuthState]);
 
   // Bumped by each boot restore run; a run whose number is no longer current
@@ -888,7 +892,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const tokens = await v2("POST /api/v2/auth/signup", {
         body: { username, email, password, invite_code: inviteCode, create_default_profile: true },
       });
-      applyAuthenticatedUser(sessionFromTokenPair(tokens));
+      const session = sessionFromTokenPair(tokens);
+      applyAuthenticatedUser(session);
+      return session.user;
     },
     [applyAuthenticatedUser],
   );

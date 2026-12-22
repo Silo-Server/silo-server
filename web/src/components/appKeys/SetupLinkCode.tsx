@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Copy } from "lucide-react";
 import type { AppCode } from "@/api/v2/appCodes";
 import { ManualCode, ScanCodeImage } from "@/components/appKeys/AppCodeStep";
+import { PathText } from "@/components/PathText";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
 import { copyTextToClipboard } from "@/lib/clipboard";
@@ -25,6 +26,8 @@ type Props = {
   /** Makes a new code; the panel then shows it with its own link. */
   onRenew?: () => void;
   renewing: boolean;
+  /** This code replaced one whose link was tapped too close to its end. */
+  renewedByTap?: boolean;
 };
 
 /**
@@ -36,7 +39,14 @@ type Props = {
  * way of opening it makes sure the code has life left: a tap on one about to
  * expire replaces it, and the next tap opens the new one.
  */
-export function SetupLinkCode({ appCode, link, expiresAt, onRenew, renewing }: Props) {
+export function SetupLinkCode({
+  appCode,
+  link,
+  expiresAt,
+  onRenew,
+  renewing,
+  renewedByTap = false,
+}: Props) {
   const t = useT();
   const [handheld] = useState(() => isHandheldDevice());
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
@@ -49,6 +59,18 @@ export function SetupLinkCode({ appCode, link, expiresAt, onRenew, renewing }: P
     setReplacing(true);
     onRenew();
   };
+
+  // Always in the page, so a screen reader announces each change: the new
+  // code being made, then that the next tap opens Silo.
+  const renewalStatus = (
+    <p role="status" className="text-muted-foreground text-center text-sm empty:hidden">
+      {replacing && renewing
+        ? t("web.settings.setupDevice.opening")
+        : renewedByTap
+          ? t("web.settings.setupDevice.tapAgain")
+          : null}
+    </p>
+  );
 
   const continueLink = (className: string) => (
     <a href={link} onClick={open} className={className}>
@@ -73,11 +95,25 @@ export function SetupLinkCode({ appCode, link, expiresAt, onRenew, renewing }: P
             {t("web.settings.setupDevice.continueInApp")}
           </a>
         </Button>
-        {replacing && renewing ? (
-          <p role="status" className="text-muted-foreground text-sm">
-            {t("web.settings.setupDevice.opening")}
-          </p>
-        ) : null}
+        {renewalStatus}
+        {/* For when the button doesn't open Silo: the address and code to
+            paste into the app. */}
+        <details className="space-y-2">
+          <summary className="text-muted-foreground cursor-pointer py-2 text-center text-sm">
+            {t("web.settings.setupDevice.useCodeInstead")}
+          </summary>
+          <dl>
+            <div>
+              <dt className="text-muted-foreground text-xs">
+                {t("web.auth.appCode.serverAddress")}
+              </dt>
+              <dd dir="ltr" className="font-mono text-sm break-all select-all">
+                <PathText path={appCode.server_address} />
+              </dd>
+            </div>
+          </dl>
+          <ManualCode appCode={appCode} />
+        </details>
       </div>
     );
   }
@@ -117,11 +153,7 @@ export function SetupLinkCode({ appCode, link, expiresAt, onRenew, renewing }: P
         <span>{t("web.settings.setupDevice.alreadyOnDevice")}</span>
         {continueLink("text-foreground font-medium underline underline-offset-2")}
       </p>
-      {replacing && renewing ? (
-        <p role="status" className="text-muted-foreground text-center text-sm">
-          {t("web.settings.setupDevice.opening")}
-        </p>
-      ) : null}
+      {renewalStatus}
       <details className="space-y-2">
         <summary className="cursor-pointer py-2 text-center text-sm font-medium">
           {t("web.auth.appCode.manual")}

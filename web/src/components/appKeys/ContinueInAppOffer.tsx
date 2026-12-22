@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createSessionAppCode } from "@/api/v2/appCodes";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,15 +16,6 @@ import { useT } from "@/i18n";
 import { endContinueInAppOffer } from "@/lib/continueInAppOffer";
 import { parseSetupLink } from "@/lib/setupLink";
 
-/**
- * Right after a person creates an account or accepts an invitation on a phone
- * or tablet (offerContinueInApp), offers "Continue in the Silo App" with
- * "Stay in the browser". It makes a setup code for this account and opens
- * its setup link, so the app signs in without a password. Where the server
- * gives no setup link (an administrator, links turned off, setup codes off)
- * nothing is offered. The offer shows once. App.tsx mounts it only while the
- * offer waits (continueInAppOffered).
- */
 type SetupLink = { href: string; expiresAt: number };
 
 /** A new setup code's setup link, or null where the server gives none. */
@@ -39,6 +30,15 @@ async function setupLink(signal?: AbortSignal): Promise<SetupLink | null> {
   }
 }
 
+/**
+ * Right after a person creates an account or accepts an invitation on a phone
+ * or tablet (offerContinueInApp), offers "Continue in the Silo App" with
+ * "Stay in the browser". It makes a setup code for this account; tapping the
+ * button opens its setup link, so the app signs in without a password. Where
+ * the server gives no setup link (links turned off, setup codes off) and for
+ * an administrator, nothing is offered. The offer shows once. App.tsx mounts
+ * it only while the offer waits for this account on this server.
+ */
 export default function ContinueInAppOffer() {
   const t = useT();
   const capability = useAppKeyCapability();
@@ -46,8 +46,16 @@ export default function ContinueInAppOffer() {
   // A setup code never signs in an administrator: nothing to offer.
   const admin = user?.role === "admin";
   const [link, setLink] = useState<SetupLink | null>(null);
-  const [renewing, setRenewing] = useState(false);
+  const [renewal, setRenewal] = useState<"idle" | "renewing" | "renewed">("idle");
   const setupCodes = capability.data?.setup_codes === true;
+  // An answer that arrives after this offer is gone must not end a newer one.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (capability.isPending) return;
@@ -55,12 +63,17 @@ export default function ContinueInAppOffer() {
       endContinueInAppOffer();
       return;
     }
+    let current = true;
     const controller = new AbortController();
     void setupLink(controller.signal).then((fresh) => {
+      if (!current) return;
       if (fresh) setLink(fresh);
       else endContinueInAppOffer();
     });
-    return () => controller.abort();
+    return () => {
+      current = false;
+      controller.abort();
+    };
   }, [capability.isPending, setupCodes, admin]);
 
   if (!link) return null;
@@ -83,6 +96,7 @@ export default function ContinueInAppOffer() {
           <Button asChild size="lg" className="h-auto min-h-11 w-full gap-3 whitespace-normal">
             <a
               href={link.href}
+              aria-busy={renewal === "renewing"}
               onClick={(event) => {
                 if (link.expiresAt - Date.now() >= MIN_LINK_LIFE_MS) {
                   endContinueInAppOffer(); // the link's own navigation opens the app
@@ -91,12 +105,16 @@ export default function ContinueInAppOffer() {
                 // The code is about to expire: this tap gets a fresh one, whose
                 // button takes the next tap (only a tapped link opens the app).
                 event.preventDefault();
-                if (renewing) return;
-                setRenewing(true);
+                if (renewal === "renewing") return;
+                setRenewal("renewing");
                 void setupLink().then((fresh) => {
-                  setRenewing(false);
-                  if (fresh) setLink(fresh);
-                  else endContinueInAppOffer();
+                  if (!mounted.current) return;
+                  if (!fresh) {
+                    endContinueInAppOffer();
+                    return;
+                  }
+                  setLink(fresh);
+                  setRenewal("renewed");
                 });
               }}
             >
@@ -109,6 +127,14 @@ export default function ContinueInAppOffer() {
               {t("web.settings.setupDevice.continueInApp")}
             </a>
           </Button>
+          {/* Always in the page, so a screen reader announces each change. */}
+          <p role="status" className="text-muted-foreground text-center text-sm empty:hidden">
+            {renewal === "renewing"
+              ? t("web.settings.setupDevice.opening")
+              : renewal === "renewed"
+                ? t("web.settings.setupDevice.tapAgain")
+                : null}
+          </p>
           <Button
             type="button"
             variant="ghost"

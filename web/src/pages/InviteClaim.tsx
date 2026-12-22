@@ -260,7 +260,7 @@ function ClaimForm({ token }: { token: string }) {
       // No await between the expected-identity check and synchronous installation.
       if (controller.signal.aborted || !isSessionIdentityCurrent(identity)) return;
       completeLogin(session);
-      offerContinueInApp();
+      offerContinueInApp(session.user.id);
       setAccepted(true);
       setPassword("");
       setConfirmPassword("");
