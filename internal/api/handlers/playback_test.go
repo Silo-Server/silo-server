@@ -483,7 +483,8 @@ func writePlaybackToneMapFFprobe(t *testing.T, ffmpegPath string, track models.V
 		t.Fatal(err)
 	}
 	path := mediaprobe.FFprobePathFromFFmpeg(ffmpegPath)
-	script := "#!/bin/sh\nprintf '%s' '" + strings.ReplaceAll(string(output), "'", "'\\''") + "'\n"
+	script := "#!/bin/sh\ncase \"$*\" in *format=format_name*) echo matroska,webm; exit 0;; esac\n" +
+		"printf '%s' '" + strings.ReplaceAll(string(output), "'", "'\\''") + "'\n"
 	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}

@@ -1316,6 +1316,20 @@ func hdrToneMapPresetCases(vtFFmpeg string) []hdrToneMapCase {
 			forbid: []string{"-preset p7", "-preset p1", "-tf_level", "+unsafe_output", "-threads 1", "-forced_idr"},
 		},
 		{
+			name: "QSV full size 4K HEVC overlaps two frames after OpenCL tone mapping",
+			opts: TranscodeOpts{
+				InputPath: "/media/hdr.mkv", OutputDir: "/tmp/out", SessionID: "hdr-qsv-4k",
+				SourceVideoCodec: "hevc", SourceVideoProfile: "Main 10", SourceVideoBitDepth: 10,
+				SourceVideoWidth: 3840, SourceVideoHeight: 2160, SourceVideoProgressive: true, SourceFrameRate: 24000.0 / 1001,
+				TargetCodecVideo: "hevc", TargetCodecAudio: "aac", TargetResolution: "2160p",
+				TargetBitrateKbps: 20000, SegmentDuration: 2, HWAccel: transcodeHWQSV,
+				ToneMapPolicy: tonemap.PolicyHardwareOnly, ToneMapMode: tonemap.ModeHardware,
+				ToneMapSourceKind: tonemap.SourcePQ, ToneMapFilter: tonemap.HardwareFilterSiloOpenCL,
+			},
+			want:   []string{"-c:v hevc_qsv -preset veryfast -async_depth 2 -bf 0", "-g 48 -keyint_min 48 -forced_idr 1"},
+			forbid: []string{"-low_power"},
+		},
+		{
 			name: "QSV hardware tone-map keeps veryfast low-latency flags",
 			opts: TranscodeOpts{
 				InputPath: "/media/hdr.mkv", OutputDir: "/tmp/out", SessionID: "hdr-qsv",

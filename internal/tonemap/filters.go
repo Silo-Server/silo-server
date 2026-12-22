@@ -207,7 +207,21 @@ func IntelOpenCLToneMapFilter(filter string, kind SourceKind, height int) string
 // encode only QSVInteropFilter may follow it, and before a VAAPI encode no
 // VAAPI filter may.
 func IntelOpenCLReturnFilter() string {
-	return "hwmap=derive_device=vaapi:mode=write:reverse=1:extra_hw_frames=16,format=vaapi"
+	return intelOpenCLReturnFilter("hwmap", "write")
+}
+
+// IntelOpenCLSubtitleMap names the writable output mapping so failures
+// can be distinguished from the input map used by both subtitle paths.
+const IntelOpenCLSubtitleMap = "hwmap@silo_subtitle_output"
+
+// IntelOpenCLSubtitleReturnFilter lets the text compositor read and write
+// the area it blends on the VAAPI surface supplied to the tone mapper.
+func IntelOpenCLSubtitleReturnFilter() string {
+	return intelOpenCLReturnFilter(IntelOpenCLSubtitleMap, "read+write")
+}
+
+func intelOpenCLReturnFilter(name, mode string) string {
+	return name + "=derive_device=vaapi:mode=" + mode + ":reverse=1:extra_hw_frames=16,format=vaapi"
 }
 
 // VulkanFilter builds the HDR-to-SDR conversion graph VAAPI uses on an AMD

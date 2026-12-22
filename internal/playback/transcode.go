@@ -214,8 +214,7 @@ type TranscodeOpts struct {
 	// and appendVideoFilterArgs always agree within a single command build.
 	nvencOverlayCUDAState uint8
 	// gpuTextSubtitleState snapshots whether this command build renders text
-	// subtitles directly on GPU surfaces via silo_subtitles_cuda or
-	// silo_subtitles_vt (0 = unset, 1 = disabled, 2 = enabled) so
+	// subtitles on CUDA, OpenCL or VideoToolbox surfaces (0 = unset, 1 = disabled, 2 = enabled) so
 	// appendHWAccelArgs, appendVideoArgs, and appendVideoFilterArgs agree.
 	gpuTextSubtitleState uint8
 	// bitmapFitResolved and bitmapFit record, once per start, whether bitmap
@@ -1327,6 +1326,12 @@ func buildFFmpegArgs(opts TranscodeOpts) []string {
 		"-loglevel", "error",
 	}
 
+	if qsvGPUTextSubtitleActive(opts) {
+		// The compositor may encounter its first cue after the player
+		// starts. Publish only complete fragments if it fails.
+		args = append(args, "-abort_on", "partial_hls")
+	}
+
 	// Hardware acceleration — skip when copying video (no encoding needed).
 	if !isVideoCopy {
 		args = appendHWAccelArgs(args, opts)
@@ -2115,6 +2120,24 @@ func appendToneMapVideoToolboxRateControl(args []string, opts TranscodeOpts) []s
 	)
 }
 
+// qsvUHDToneMap checks the QSV input and output bounds. Smaller rungs
+// still need the full visible picture before OpenCL scales it.
+func qsvUHDToneMap(opts TranscodeOpts) bool {
+	height, _ := scaleTargetHeight(opts.TargetResolution)
+	cropped := opts.SourceVideoHeight >= 1440 && opts.SourceVideoHeight < 2160 && opts.SourceVideoHeight%2 == 0 &&
+		opts.ToneMapSourceKind == tonemap.SourcePQ && sourceIsHEVCMain10(opts)
+	return opts.HWAccel == transcodeHWQSV && opts.ToneMapMode == tonemap.ModeHardware &&
+		opts.ToneMapFilter == tonemap.HardwareFilterSiloOpenCL && !tonemap.IsSDRSource(opts.ToneMapSourceKind) &&
+		!opts.SoftwareVideoDecode && !opts.gpuDecodeFailed && !opts.softwareEncode && !opts.preparedFileEncode &&
+		opts.SourceVideoProgressive && opts.SourceVideoWidth == 3840 && (opts.SourceVideoHeight == 2160 || cropped) &&
+		opts.TargetBitrateKbps > 0 && (height > 0 && height <= opts.SourceVideoHeight || opts.TargetResolution == "")
+}
+
+// Only native HEVC output uses the deeper queue and optional GPU text.
+func qsvFullSizeHDR(opts TranscodeOpts) bool {
+	return qsvUHDToneMap(opts) && normalizeCodecV3(opts.TargetCodecVideo) == transcodeCodecHEVC && !sourceNeedsScale(opts)
+}
+
 func appendToneMapHWVideoArgs(args []string, opts TranscodeOpts, codec string, hasBitrateCap bool) ([]string, bool) {
 	preset := toneMapVideoPreset(opts, opts.HWAccel)
 	switch {
@@ -2130,7 +2153,13 @@ func appendToneMapHWVideoArgs(args []string, opts TranscodeOpts, codec string, h
 	case opts.HWAccel == transcodeHWQSV && codec == transcodeCodecHEVC:
 		args = append(args, "-c:v", "hevc_qsv", "-preset", preset)
 		if !opts.preparedFileEncode {
-			args = append(args, "-async_depth", "1", "-bf", "0")
+			depth := "1"
+			// At 4K the next tone map can overlap a long HEVC encode.
+			// Keep one frame in flight for smaller live outputs.
+			if qsvFullSizeHDR(opts) && (!opts.SubtitleBurnIn || qsvGPUTextSubtitleActive(opts)) && hwDeviceActiveCount(opts.HWDevice) <= 1 {
+				depth = "2"
+			}
+			args = append(args, "-async_depth", depth, "-bf", "0")
 		}
 		if hasBitrateCap {
 			return appendToneMapCappedVBRArgs(args, opts.TargetBitrateKbps), true
@@ -2971,22 +3000,32 @@ func toneMapGraphOutputsHardwareSurface(opts TranscodeOpts) bool {
 }
 
 func appendToneMapExecutorFilterArgs(args []string, opts TranscodeOpts) []string {
+	var filter string
 	switch {
 	case bitmapBurnInActive(opts):
 		return appendToneMappedBitmapSubtitleArgs(args, opts)
 	case opts.SubtitleBurnIn && opts.SubtitleTrackIndex >= 0:
-		filter := toneMappedTextSubtitleFilter(opts)
-		if filter == "" {
-			return args
-		}
-		return append(args, "-vf", filter)
+		filter = toneMappedTextSubtitleFilter(opts)
 	default:
-		filter := toneMapScaleFilter(opts)
-		if filter == "" {
-			return args
-		}
-		return append(args, "-vf", filter)
+		filter = toneMapScaleFilter(opts)
 	}
+	if filter == "" {
+		return args
+	}
+	if opts.SourceVideoHeight < 2160 && qsvUHDToneMap(opts) {
+		// VAAPI can leave a top crop on the surface. Apply it before
+		// OpenCL derives the aspect ratio. Matched surfaces pass through.
+		filter = fmt.Sprintf("scale_vaapi=w=%d:h=%d,", opts.SourceVideoWidth, opts.SourceVideoHeight) + filter
+		if sourceNeedsScale(opts) {
+			// OpenCL uses the VAAPI link aspect ratio when resizing.
+			// Declare the visible ratio, retaining anamorphic pixels.
+			filter = fmt.Sprintf("setdar=sar*%d/%d:max=100000,", opts.SourceVideoWidth, opts.SourceVideoHeight) + filter
+		}
+		// The fixed VAAPI target also handles size changes. FFmpeg's
+		// automatic software scaler cannot read the QSV output.
+		args = append(args, "-noautoscale")
+	}
+	return append(args, videoFilterOption, filter)
 }
 
 // softwareToneMapScaledFilter returns the software tone-map graph scaled to
@@ -3073,6 +3112,10 @@ func toneMappedTextSubtitleFilter(opts TranscodeOpts) string {
 	}
 	switch opts.HWAccel {
 	case transcodeHWQSV:
+		if qsvGPUTextSubtitleActive(opts) {
+			height, _ := scaleTargetHeight(opts.TargetResolution)
+			return qsvOpenCLSubtitleGraph(opts.ToneMapSourceKind, height, namedTextSubtitleFilter(siloSubtitlesOpenCLFilterName, opts))
+		}
 		return softwareToneMapUploadFilter(opts) + intelTextSubtitleFilter(opts.ToneMapFilter, opts.ToneMapSourceKind, opts.TargetResolution) + ",hwdownload,format=nv12," + subFilter + ",format=nv12,hwupload,hwmap=derive_device=qsv:mode=read+write,format=qsv," + tonemap.HDRMetadataRemovalFilter()
 	case transcodeHWVAAPI:
 		if vaapiVulkanToneMap(opts) {
@@ -3638,11 +3681,16 @@ const (
 )
 
 // resolveGPUTextSubtitleContext decides once per start whether text subtitle
-// burn-in composites directly on CUDA (silo_subtitles_cuda) or VideoToolbox
-// Metal (silo_subtitles_vt). Mirrors resolveNVENCOverlayCUDAContext.
+// burn-in runs on CUDA, OpenCL or VideoToolbox surfaces.
 func resolveGPUTextSubtitleContext(ctx context.Context, opts TranscodeOpts) (TranscodeOpts, error) {
 	opts.gpuTextSubtitleState = gpuTextSubtitleDisabled
 	switch {
+	case qsvGPUTextSubtitleEligible(opts):
+		// On shorter frames the extra probe delays startup on integrated GPUs.
+		if (opts.SourceVideoHeight == 2160 || isArcA310(opts.HWDevice)) && supportsSiloSubtitlesOpenCL(ctx, ResolveFFmpegPath(opts.FFmpegPath), opts.HWDevice) {
+			opts.gpuTextSubtitleState = gpuTextSubtitleEnabled
+		}
+		return opts, ctx.Err()
 	case nvencGPUTextSubtitleEligible(opts):
 		supported := siloSubtitlesCUDASupported(ctx, ResolveFFmpegPath(opts.FFmpegPath), opts.HWDevice)
 		if err := ctx.Err(); err != nil {
@@ -3676,7 +3724,24 @@ func resolveGPUTextSubtitle(opts TranscodeOpts) TranscodeOpts {
 }
 
 func gpuTextSubtitleActive(opts TranscodeOpts) bool {
-	return nvencGPUTextSubtitleActive(opts) || vtGPUTextSubtitleActive(opts)
+	return nvencGPUTextSubtitleActive(opts) || vtGPUTextSubtitleActive(opts) || qsvGPUTextSubtitleActive(opts)
+}
+
+func qsvGPUTextSubtitleEligible(opts TranscodeOpts) bool {
+	// A late cue can fail after the first manifest. A worker without the
+	// local exit monitor could then wait forever for an unlisted segment.
+	return !opts.Reconstructed && opts.ExecutionMode != "transcode_node" &&
+		qsvFullSizeHDR(opts) && !opts.gpuCompositeFailed && textSubtitleBurnInActive(opts) &&
+		(IsASS(opts.SubtitleCodec) || IsSubRip(opts.SubtitleCodec))
+}
+
+func qsvGPUTextSubtitleActive(opts TranscodeOpts) bool {
+	return opts.gpuTextSubtitleState == gpuTextSubtitleEnabled && qsvGPUTextSubtitleEligible(opts)
+}
+
+func qsvOpenCLSubtitleGraph(kind tonemap.SourceKind, height int, subtitles string) string {
+	return joinFilters(tonemap.IntelOpenCLToneMapFilter(tonemap.HardwareFilterSiloOpenCL, kind, height),
+		subtitles, tonemap.IntelOpenCLSubtitleReturnFilter(), tonemap.QSVInteropFilter(), tonemap.HDRMetadataRemovalFilter())
 }
 
 func nvencGPUTextSubtitleActive(opts TranscodeOpts) bool {
@@ -6147,15 +6212,15 @@ func (s *TranscodeSession) gpuDecodeFailedFilterSetupLocked() bool {
 		return false
 	}
 	stderr := s.stderr.String()
-	return strings.Contains(stderr, ffmpegFilterSetupFailure) ||
-		strings.Contains(stderr, ffmpegAV1HardwareDecodeUnavailable)
+	// A failed subtitle transfer can also trigger a generic graph error.
+	// Keep the decoder when changing the compositor can fix the failure.
+	return strings.Contains(stderr, ffmpegAV1HardwareDecodeUnavailable) ||
+		(strings.Contains(stderr, ffmpegFilterSetupFailure) && !gpuCompositeFailure(s.opts, stderr))
 }
 
-// gpuCompositeFailedLocked reports whether the last generation composited
-// bitmap subtitles with overlay_cuda and exited by itself because FFmpeg could
-// not configure its filter graph. The same command fails the same way, so the
-// restart moves the subtitle to the CPU composite and keeps hardware decode
-// and NVENC. The caller holds s.mu.
+// gpuCompositeFailedLocked reports a GPU subtitle failure. A restart can
+// composite on the CPU and retain hardware decode and encode. The caller
+// holds s.mu.
 func (s *TranscodeSession) gpuCompositeFailedLocked() bool {
 	if s.running || s.waitErr == nil || s.stderr == nil {
 		return false
@@ -6216,8 +6281,8 @@ func (s *TranscodeSession) restart(
 	s.restarting = flight
 	opts := s.opts
 	scaleFailed := s.gpuSubtitleScaleFailedLocked()
-	decodeOnCPU := !scaleFailed && s.gpuDecodeFailedFilterSetupLocked()
 	compositeOnCPU := !scaleFailed && s.gpuCompositeFailedLocked()
+	decodeOnCPU := !scaleFailed && s.gpuDecodeFailedFilterSetupLocked()
 	cancelCurrent := s.cancel
 	done := s.done
 	s.mu.Unlock()
@@ -6361,6 +6426,9 @@ func (s *TranscodeSession) restart(
 	// Recheck device load after reserving the replacement. Another
 	// viewer may have joined or left since the previous generation.
 	if opts.HWAccel == transcodeHWQSV {
+		if qsvGPUTextSubtitleEligible(opts) {
+			opts, _ = resolveGPUTextSubtitleContext(context.WithoutCancel(ctx), opts)
+		}
 		opts.sdrCaps.qsvDecodeAhead = sdrCapFlag(qsvDecodeAhead(opts, effectiveTargetVideoCodec(opts)))
 		opts.sdrCaps.qsvSubtitleScale, opts.sdrCaps.qsvOneThread, opts.sdrCaps.qsvImages = qsvSubtitleScaleCapability(context.WithoutCancel(ctx), ResolveFFmpegPath(opts.FFmpegPath), opts)
 	}
