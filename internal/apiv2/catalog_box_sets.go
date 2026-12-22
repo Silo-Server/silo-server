@@ -30,7 +30,7 @@ const (
 type BoxSetService interface {
 	SearchBoxSets(ctx context.Context, v handlers.ItemViewer, query string, libraryID, limit int) ([]handlers.BoxSetView, error)
 	BoxSet(ctx context.Context, v handlers.ItemViewer, collectionID int64, libraryID int) (handlers.BoxSetDetailView, error)
-	ItemBoxSet(ctx context.Context, v handlers.ItemViewer, contentID string, libraryID int) (*handlers.BoxSetDetailView, error)
+	ItemBoxSet(ctx context.Context, v handlers.ItemViewer, contentID string) (*handlers.BoxSetDetailView, error)
 }
 
 // CatalogBoxSet is a box set as one viewer sees it in one library.
@@ -77,7 +77,7 @@ type CatalogBoxSetInput struct {
 // CatalogItemBoxSetInput names the movie whose box set a page shows.
 type CatalogItemBoxSetInput struct {
 	ID        string `path:"id" doc:"Content id of the movie" example:"movie:heat-1995"`
-	LibraryID ID     `query:"library_id" doc:"The library the movie is being viewed in; only its box set is returned. Absent uses the first of the movie's libraries with box sets on" example:"1"`
+	LibraryID ID     `query:"library_id" doc:"The library the movie is being viewed in; only its box set is returned. Absent, or a library that does not hold the movie, uses the first of the movie's libraries with box sets on" example:"1"`
 	ArtworkQuery
 }
 
@@ -180,13 +180,7 @@ func (reg *Registry) getCatalogItemBoxSet(ctx context.Context, in *CatalogItemBo
 	if p != nil {
 		return nil, p
 	}
-	libraryID := 0
-	if in.LibraryID != "" {
-		if libraryID, p = in.LibraryID.positive("query.library_id"); p != nil {
-			return nil, p
-		}
-	}
-	view, err := svc.ItemBoxSet(ctx, viewer, in.ID, libraryID)
+	view, err := svc.ItemBoxSet(ctx, viewer, in.ID)
 	if err != nil {
 		return nil, serviceProblem(err)
 	}

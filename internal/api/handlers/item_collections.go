@@ -71,6 +71,10 @@ func (s *ItemCollections) ItemCollections(ctx context.Context, v ItemViewer, use
 		}
 		return ItemCollectionsView{}, fmt.Errorf("checking title access: %w", err)
 	}
+	var err error
+	if v.Access, err = s.Items.PresentationFilter(ctx, contentID, v.Access); err != nil {
+		return ItemCollectionsView{}, fmt.Errorf("checking the title's library: %w", err)
+	}
 	cards, err := s.cards(ctx, v, userID, contentID)
 	if err != nil {
 		return ItemCollectionsView{}, err

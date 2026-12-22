@@ -2,6 +2,7 @@ package watchtogether
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/access"
@@ -31,7 +32,19 @@ func (r *CatalogSelectionResolver) ResolveSelection(
 		return nil, ErrInvalidSelection
 	}
 
+	// The library picks how the title is presented, not whether it may play.
+	// One the host cannot open, or that does not hold the title, selects as if
+	// none were sent, and the room then records no library.
+	if input.LibraryID != nil {
+		if _, none := viewerFilter(ctx, userID, profileID).LibraryScope([]int{*input.LibraryID}); none {
+			input.LibraryID = nil
+		}
+	}
 	detail, err := r.watchDetail(ctx, userID, profileID, input)
+	if input.LibraryID != nil && errors.Is(err, catalog.ErrItemNotFound) {
+		input.LibraryID = nil
+		detail, err = r.watchDetail(ctx, userID, profileID, input)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -127,7 +140,8 @@ func roomFallbackBetter(a, b catalog.FileVersion) bool {
 	return roomVersionBetter(a, b)
 }
 
-func (r *CatalogSelectionResolver) watchDetail(ctx context.Context, userID int, profileID string, input SelectItemInput) (*catalog.WatchDetail, error) {
+// viewerFilter is what the profile may see in a room, with no library named.
+func viewerFilter(ctx context.Context, userID int, profileID string) catalog.AccessFilter {
 	filter := catalog.AccessFilter{
 		UserID:           userID,
 		ProfileID:        profileID,
@@ -140,6 +154,13 @@ func (r *CatalogSelectionResolver) watchDetail(ctx context.Context, userID int, 
 		filter.MaturityLimits = scope.MaturityLimits
 		filter.MaxPlaybackQuality = scope.MaxPlaybackQuality
 	}
+	return filter
+}
+
+// watchDetail reads the title strictly in input's library: a title the library
+// does not hold is catalog.ErrItemNotFound.
+func (r *CatalogSelectionResolver) watchDetail(ctx context.Context, userID int, profileID string, input SelectItemInput) (*catalog.WatchDetail, error) {
+	filter := viewerFilter(ctx, userID, profileID)
 	if input.LibraryID != nil && *input.LibraryID > 0 {
 		filter.PresentationLibraryID = input.LibraryID
 	}

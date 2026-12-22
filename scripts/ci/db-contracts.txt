@@ -19,6 +19,7 @@
 ./internal/api/handlers TestExistingMatchOwnerDB
 ./internal/catalog/filesplit TestMoveSpannedEpisodeStateByFileNumbersDB
 ./internal/apiv2 TestItemReadsIgnoreLibraryWithoutTheItemDB
+./internal/apiv2 TestBoxSetReadsIgnoreLibraryWithoutTheMovieDB
 ./internal/api/handlers TestListProfileLibrariesAppliesHiddenLibrariesDB
 ./internal/catalog TestCatalogQueryRequestedLibraryOutsideAccessDB
 ./internal/catalog TestBrowseLibraryAllowanceListsEachTitleOnceDB

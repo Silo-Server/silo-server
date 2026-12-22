@@ -1492,7 +1492,8 @@ movies themselves; clients show matching box sets ahead of them.
 
 `GET /api/v2/catalog/items/{id}/box-set?library_id=` (`getCatalogItemBoxSet`)
 answers the box set a movie's page shows, as `getCatalogBoxSet` would answer
-it: from `library_id`, or else the first of the movie's libraries with box sets
+it: from `library_id`, or else (also when `library_id` does not hold the movie or
+the viewer cannot open it) the first of the movie's libraries with box sets
 on, when the viewer can see the movie and at least `box_set_min_movies` of the
 collection's movies there. `box_set` is absent when there is none, including
 for a title that is not a movie (a series or an audiobook); like the
@@ -1541,7 +1542,8 @@ several collections `preview_items` is empty and the page shows every card. `pre
 empty, never null.
 
 `library_id` is the library the page was opened from; it only picks the box set, as on
-`getCatalogItemBoxSet`. A title that is missing or that the viewer cannot see answers `404`, whatever collections hold it, and so does an
+`getCatalogItemBoxSet`, including for a library that does not hold the title or that the viewer
+cannot open. A title that is missing or that the viewer cannot see answers `404`, whatever collections hold it, and so does an
 episode or season ID. The Jellyfin surface's `GET /Items/{id}/Collections` lists server
 collections only (see the Jellyfin compatibility notes).
 

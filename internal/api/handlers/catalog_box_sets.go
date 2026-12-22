@@ -166,12 +166,13 @@ func (h *CatalogHandler) BoxSet(ctx context.Context, v ItemViewer, collectionID 
 }
 
 // ItemBoxSet returns the box set a movie's page shows: the movie's box set
-// as the viewer sees it, in libraryID or, when it is 0, the first of the
-// movie's libraries with box sets on. It is nil when the item has none, and
+// as the viewer sees it, in the presentation library or, when none is named or
+// the named one does not hold the movie, the first of the movie's libraries
+// with box sets on. It is nil when the item has none, and
 // a 404 only when the item is missing, hidden from the viewer, or not a
 // catalog title (episodes and seasons are not in media_items), so a page
 // asking for every movie does not read as probing (issue #952).
-func (h *CatalogHandler) ItemBoxSet(ctx context.Context, v ItemViewer, contentID string, libraryID int) (*BoxSetDetailView, error) {
+func (h *CatalogHandler) ItemBoxSet(ctx context.Context, v ItemViewer, contentID string) (*BoxSetDetailView, error) {
 	if h == nil || h.boxSets == nil || h.resolver == nil || h.itemsH == nil {
 		return nil, apiError(http.StatusInternalServerError, "internal_error", "Box sets are not configured")
 	}
@@ -180,6 +181,14 @@ func (h *CatalogHandler) ItemBoxSet(ctx context.Context, v ItemViewer, contentID
 			return nil, apiError(http.StatusNotFound, "not_found", "Item not found")
 		}
 		return nil, boxSetError(ctx, err)
+	}
+	var err error
+	if v.Access, err = h.itemsH.itemRepo.PresentationFilter(ctx, contentID, v.Access); err != nil {
+		return nil, boxSetError(ctx, err)
+	}
+	libraryID := 0
+	if v.Access.PresentationLibraryID != nil {
+		libraryID = *v.Access.PresentationLibraryID
 	}
 	found, ok, err := h.resolver.MovieBoxSet(ctx, contentID, libraryID, v.Access)
 	if err != nil {
