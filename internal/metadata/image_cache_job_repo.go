@@ -1481,7 +1481,7 @@ func ladderMissingRungSQL(pathColumn, rungPattern string) string {
 					FROM artwork_revision_gc_candidates m
 					WHERE m.original_path = %s
 					  AND EXISTS (
-						  SELECT 1 FROM unnest(m.object_keys) k WHERE k LIKE %s
+						  SELECT 1 FROM unnest(m.object_keys || m.published_keys) k WHERE k LIKE %s
 					  )
 				)`, pathColumn, rungPattern)
 }
