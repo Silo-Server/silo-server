@@ -1276,6 +1276,17 @@ const getRecommendationCacheQuery = `
 		  AND  expires_at     > NOW()
 		  AND  `
 
+// listRecommendationCacheQuery is getRecommendationCacheQuery for several rec
+// types at once.
+const listRecommendationCacheQuery = `
+		SELECT rec_type, items
+		FROM   recommendation_cache
+		WHERE  profile_id     = $1
+		  AND  rec_type       = ANY($2)
+		  AND  source_item_id = ''
+		  AND  expires_at     > NOW()
+		  AND  `
+
 // recommendationCacheLookup builds the read for one cache row. Global rows are
 // matched with user_id IS NULL and account rows with user_id = $4; both keep
 // the identity index usable, which IS NOT DISTINCT FROM would not.
@@ -1378,6 +1389,43 @@ func (r *Repo) GetRecommendationCache(ctx context.Context, userID int, profileID
 		return nil, fmt.Errorf("unmarshaling cached items: %w", err)
 	}
 	return items, nil
+}
+
+// ListRecommendationCache retrieves a profile's cached rows of recTypes that
+// have no source item, or the global ones when userID is GlobalCacheUserID,
+// keyed by rec type. A row that was never cached, or has expired, is missing
+// from the map; one cached empty holds an empty list.
+func (r *Repo) ListRecommendationCache(ctx context.Context, userID int, profileID string, recTypes []string) (map[string][]ScoredItem, error) {
+	query, args := listRecommendationCacheQuery, []any{profileID, recTypes}
+	if userID == GlobalCacheUserID {
+		query += "user_id IS NULL"
+	} else {
+		query += "user_id = $3"
+		args = append(args, userID)
+	}
+	rows, err := r.pool.Query(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list recommendation cache: %w", err)
+	}
+	defer rows.Close()
+
+	cached := make(map[string][]ScoredItem, len(recTypes))
+	for rows.Next() {
+		var recType string
+		var itemsJSON []byte
+		if err := rows.Scan(&recType, &itemsJSON); err != nil {
+			return nil, fmt.Errorf("scan recommendation cache: %w", err)
+		}
+		var items []ScoredItem
+		if err := json.Unmarshal(itemsJSON, &items); err != nil {
+			return nil, fmt.Errorf("unmarshaling cached items: %w", err)
+		}
+		cached[recType] = items
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate recommendation cache: %w", err)
+	}
+	return cached, nil
 }
 
 // listCachedGenreSamplersQuery reads the global (user_id NULL) genre samplers.

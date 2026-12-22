@@ -339,6 +339,9 @@
 # not in a read per candidate pool.
 ./internal/recommendations TestProfileRefreshStatementBudgetPostgres
 
+# Home: the recommendation rows of one render share their reads.
+./internal/recommendations TestHomeRecommendationRowsShareTheirReadsPostgres
+
 # Seek preview workers stop after a library or file becomes ineligible.
 ./internal/trickplay TestLibraryTypeChangeFencesWorkerProgressDB
 ./internal/trickplay TestLibraryTypeChangeRetiresFinishedAndExpiredWorkDB
