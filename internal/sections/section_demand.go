@@ -3,14 +3,18 @@ package sections
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
+	"strconv"
+	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
-type adminSectionLister interface {
-	ListEnabledSections(context.Context, SectionType) ([]*PageSection, error)
+type serverPagesReader interface {
+	ReadServerPages(context.Context) (*ServerPages, error)
 }
 
 // SectionDemandLister finds the effective configs of every enabled section of
@@ -19,14 +23,14 @@ type adminSectionLister interface {
 // reads current state on every scheduled run so missed save-time refreshes
 // recover without a separate demand index.
 type SectionDemandLister struct {
-	admin  adminSectionLister
+	server serverPagesReader
 	users  userstore.UserLister
 	stores userstore.UserStoreProvider
 	logger *slog.Logger
 }
 
-func NewSectionDemandLister(admin adminSectionLister, users userstore.UserLister, stores userstore.UserStoreProvider) *SectionDemandLister {
-	return &SectionDemandLister{admin: admin, users: users, stores: stores, logger: slog.Default().With("component", "sections.section_demand")}
+func NewSectionDemandLister(server serverPagesReader, users userstore.UserLister, stores userstore.UserStoreProvider) *SectionDemandLister {
+	return &SectionDemandLister{server: server, users: users, stores: stores, logger: slog.Default().With("component", "sections.section_demand")}
 }
 
 // ListTrendingDiscoverConfigs lists the effective trending_discover configs.
@@ -39,19 +43,28 @@ func (l *SectionDemandLister) ListSeasonalConfigs(ctx context.Context) ([]json.R
 	return l.ListConfigs(ctx, SectionSeasonalThemed)
 }
 
-// ListConfigs returns the effective config of every enabled section of
-// sectionType: server sections, profile overrides of them, and sections a
-// profile added itself.
+// ListConfigs returns the effective config of every section of sectionType a
+// page shows: the enabled server sections, and the pages of every profile that
+// changed or froze one, whose rows the server may no longer have.
 func (l *SectionDemandLister) ListConfigs(ctx context.Context, sectionType SectionType) ([]json.RawMessage, error) {
-	adminSections, err := l.admin.ListEnabledSections(ctx, sectionType)
+	pages, err := l.server.ReadServerPages(ctx)
 	if err != nil {
 		return nil, err
 	}
-	configs := make([]json.RawMessage, 0, len(adminSections))
-	adminByID := make(map[string]*PageSection, len(adminSections))
-	for _, section := range adminSections {
-		configs = append(configs, section.Config)
-		adminByID[section.ID] = section
+	var configs []json.RawMessage
+	seen := map[string]bool{}
+	add := func(config json.RawMessage) {
+		if !seen[string(config)] {
+			seen[string(config)] = true
+			configs = append(configs, config)
+		}
+	}
+	for _, rows := range pages.stored {
+		for _, row := range rows {
+			if row.Enabled && row.SectionType == sectionType {
+				add(row.Config)
+			}
+		}
 	}
 	if l.users == nil || l.stores == nil {
 		return configs, nil
@@ -62,56 +75,106 @@ func (l *SectionDemandLister) ListConfigs(ctx context.Context, sectionType Secti
 		return nil, fmt.Errorf("listing users for section demand: %w", err)
 	}
 	for _, user := range users {
-		store, err := l.stores.ForUser(ctx, user.ID)
+		overrides, freezes, err := savedSections(ctx, l.stores, user.ID)
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
-			l.logger.WarnContext(ctx, "section demand: skipping unavailable user store", "user_id", user.ID, "error", err)
+			l.logger.WarnContext(ctx, "section demand: skipping unreadable account", "user_id", user.ID, "error", err)
 			continue
 		}
-		enumerator, ok := store.(userstore.SectionOverrideEnumerator)
-		if !ok {
-			l.logger.WarnContext(ctx, "section demand: skipping user store without override enumeration", "user_id", user.ID)
-			continue
-		}
-		overrides, err := enumerator.ListAllSectionOverrides(ctx)
-		if err != nil {
-			if ctx.Err() != nil {
-				return nil, ctx.Err()
-			}
-			l.logger.WarnContext(ctx, "section demand: skipping unreadable section overrides", "user_id", user.ID, "error", err)
-			continue
-		}
-		for _, override := range overrides {
-			if override.Hidden || override.Removed {
-				continue
-			}
-			if override.SectionID != "" {
-				base := adminByID[override.SectionID]
-				if base == nil {
-					continue
+		for page, rows := range l.savedPages(ctx, pages, overrides, freezes) {
+			saved := overrides[page]
+			for _, row := range Resolve(ApplyLocks(rows, saved), OverridesOf(saved)) {
+				if row.SectionType == sectionType {
+					add(row.Config)
 				}
-				if override.Config != "" && override.Config != jsonNullLiteral {
-					configs = append(configs, EffectiveOverrideConfig(base, json.RawMessage(override.Config)))
-				}
-				continue
-			}
-
-			overrideType := override.SectionType
-			config := override.Config
-			if override.IsUserAdded || override.SectionID == "" {
-				if override.UserSectionType != "" {
-					overrideType = override.UserSectionType
-				}
-				if override.UserConfig != "" {
-					config = override.UserConfig
-				}
-			}
-			if overrideType == string(sectionType) {
-				configs = append(configs, json.RawMessage(config))
 			}
 		}
 	}
 	return configs, nil
+}
+
+// savedPage is one page of one profile. scope and libraryID are as stored.
+type savedPage struct{ profileID, scope, libraryID string }
+
+// savedSections reads an account's overrides, by page, and its freeze records,
+// by profile.
+func savedSections(ctx context.Context, stores userstore.UserStoreProvider, userID int) (map[savedPage][]userstore.SectionOverride, map[string]string, error) {
+	store, err := stores.ForUser(ctx, userID)
+	if err != nil {
+		return nil, nil, err
+	}
+	enumerator, ok := store.(userstore.SectionOverrideEnumerator)
+	if !ok {
+		return nil, nil, errors.New("section override enumeration is not supported")
+	}
+	all, err := enumerator.ListAllSectionOverrides(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	overrides := map[savedPage][]userstore.SectionOverride{}
+	for _, o := range all {
+		page := savedPage{o.ProfileID, o.Scope, o.LibraryID}
+		overrides[page] = append(overrides[page], o)
+	}
+	freezes, err := enumerator.ListSectionFreezes(ctx)
+	return overrides, freezes, err
+}
+
+// savedPages returns the server rows, live or frozen, of every page a profile
+// of the account customized or froze.
+func (l *SectionDemandLister) savedPages(ctx context.Context, live *ServerPages, overrides map[savedPage][]userstore.SectionOverride, freezes map[string]string) map[savedPage][]*PageSection {
+	out := map[savedPage][]*PageSection{}
+	for page := range overrides {
+		var libraryID *int
+		if page.scope == scopeLibrary {
+			id, err := strconv.Atoi(page.libraryID)
+			if err != nil {
+				continue // no reader ever asks for this page
+			}
+			libraryID = &id
+		}
+		out[page] = live.Page(page.scope, libraryID).Rows
+	}
+	for profileID, record := range freezes {
+		frozen, err := allFrozenPages(profileID, record)
+		if err != nil {
+			l.logger.WarnContext(ctx, "section demand: skipping an unreadable freeze", "profile_id", profileID, "error", err)
+			continue
+		}
+		maps.Copy(out, frozen)
+	}
+	return out
+}
+
+// ProfilesKeepCollection reports whether a freeze or a locked row of any
+// profile may still show the library collection. An account that cannot be read
+// is an error: its rows are unknown.
+func ProfilesKeepCollection(ctx context.Context, users userstore.UserLister, stores userstore.UserStoreProvider, collectionID string) (bool, error) {
+	accounts, err := users.List(ctx)
+	if err != nil {
+		return false, fmt.Errorf("listing accounts for collection use: %w", err)
+	}
+	for _, account := range accounts {
+		overrides, freezes, err := savedSections(ctx, stores, account.ID)
+		if err != nil {
+			return false, fmt.Errorf("reading account %d for collection use: %w", account.ID, err)
+		}
+		// The id anywhere in a record counts: keeping an unused collection is
+		// harmless.
+		for _, record := range freezes {
+			if strings.Contains(record, collectionID) {
+				return true, nil
+			}
+		}
+		for _, page := range overrides {
+			for _, o := range page {
+				if o.Lock != nil && o.Lock.Base != nil && strings.Contains(string(o.Lock.Base.Config), collectionID) {
+					return true, nil
+				}
+			}
+		}
+	}
+	return false, nil
 }

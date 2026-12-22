@@ -19,6 +19,8 @@ type UserStoreProvider interface {
 // Both production user-store implementations provide it.
 type SectionOverrideEnumerator interface {
 	ListAllSectionOverrides(ctx context.Context) ([]SectionOverride, error)
+	// ListSectionFreezes returns every freeze record of the account by profile.
+	ListSectionFreezes(ctx context.Context) (map[string]string, error)
 }
 
 // SectionProfileResetProvider reports whether every account's section overrides

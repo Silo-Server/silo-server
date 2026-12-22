@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -44,6 +45,24 @@ func (s *PostgresUserStore) ListAllSectionOverrides(ctx context.Context) ([]user
 		result = append(result, overrides...)
 	}
 	return result, rows.Err()
+}
+
+// ListSectionFreezes returns the account's freeze records by profile.
+func (s *PostgresUserStore) ListSectionFreezes(ctx context.Context) (map[string]string, error) {
+	rows, err := s.pool.Query(ctx, "SELECT key, value FROM user_settings WHERE user_id = $1 AND starts_with(key, $2)", s.userID, userstore.SectionFreezePrefix)
+	if err != nil {
+		return nil, fmt.Errorf("listing section freezes: %w", err)
+	}
+	freezes := map[string]string{}
+	var key, value string
+	_, err = pgx.ForEachRow(rows, []any{&key, &value}, func() error {
+		freezes[strings.TrimPrefix(key, userstore.SectionFreezePrefix)] = value
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("listing section freezes: %w", err)
+	}
+	return freezes, nil
 }
 
 // ReadSectionPage reads both settings in one query: every read of a Home or

@@ -8,6 +8,7 @@ import (
 	"maps"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -102,6 +103,30 @@ func FrozenPage(record, scope string, libraryID *int) (rows []*PageSection, froz
 		return nil, false, err
 	}
 	return f.page(scope, libraryID)
+}
+
+// allFrozenPages returns the rows of every page of a freeze record.
+func allFrozenPages(profileID, record string) (map[savedPage][]*PageSection, error) {
+	f, err := parseFreeze(record)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[savedPage][]*PageSection, len(f.Pages))
+	for key := range f.Pages {
+		page := savedPage{profileID: profileID, scope: scopeHome}
+		var libraryID *int
+		if library, ok := strings.CutPrefix(key, scopeLibrary+":"); ok {
+			id, err := strconv.Atoi(library)
+			if err != nil {
+				return nil, fmt.Errorf("section freeze names page %q", key)
+			}
+			page.scope, page.libraryID, libraryID = scopeLibrary, library, &id
+		}
+		if out[page], _, err = f.page(page.scope, libraryID); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 // FrozenAt is when a freeze record was made.

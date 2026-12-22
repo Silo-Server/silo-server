@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -70,6 +71,24 @@ func ListAllSectionOverrides(ctx context.Context, db sqlQueryer) ([]userstore.Se
 		return nil, err
 	}
 	return scanSectionOverrides(rows)
+}
+
+// ListSectionFreezes returns the account's freeze records by profile.
+func (s *SQLiteUserStore) ListSectionFreezes(ctx context.Context) (map[string]string, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT key, value FROM user_settings WHERE substr(key, 1, length(?1)) = ?1", userstore.SectionFreezePrefix)
+	if err != nil {
+		return nil, fmt.Errorf("listing section freezes: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	freezes := map[string]string{}
+	for rows.Next() {
+		var key, value string
+		if err := rows.Scan(&key, &value); err != nil {
+			return nil, fmt.Errorf("listing section freezes: %w", err)
+		}
+		freezes[strings.TrimPrefix(key, userstore.SectionFreezePrefix)] = value
+	}
+	return freezes, rows.Err()
 }
 
 // ReadSectionPage implements userstore.UserStore. The two reads need no

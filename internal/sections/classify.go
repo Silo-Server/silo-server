@@ -55,7 +55,6 @@ func classifyAccount(ctx context.Context, repo *Repository, store userstore.User
 	if err != nil {
 		return pages, err
 	}
-	type savedPage struct{ profileID, scope, libraryID string }
 	done := map[savedPage]bool{}
 	for _, o := range overrides {
 		page := savedPage{o.ProfileID, o.Scope, o.LibraryID}

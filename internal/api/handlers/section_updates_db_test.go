@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -10,6 +11,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/sections"
@@ -431,6 +433,46 @@ func TestServerVersionFollowsAccessDB(t *testing.T) {
 		f.allowed = []int{f.a}
 		if got := f.settings(t, 0)[row.ID]; got.Title != "Open" || got.ServerVersion != nil {
 			t.Errorf("without access: row %+v, server version %+v; want the locked row and no server version", got, got.ServerVersion)
+		}
+	})
+}
+
+// Deleting a row also deletes the collection the server made for it, unless a
+// profile froze or locked the row and still shows it.
+func TestManagedCollectionOutlivesItsFrozenRowDB(t *testing.T) {
+	eachSectionStore(t, func(t *testing.T, f *sectionUpdatesFixture) {
+		f.handler.UserRepo = auth.NewUserRepository(f.pool)
+		f.handler.CollectionRepo = catalog.NewLibraryCollectionRepository(f.pool)
+		for name, tc := range map[string]struct {
+			hold func(*sections.PageSection)
+			kept bool
+		}{
+			"unused": {func(*sections.PageSection) {}, false},
+			"frozen": {func(*sections.PageSection) { f.toggle(t, false) }, true},
+			"locked": {func(row *sections.PageSection) {
+				f.save(t, 0, []string{row.ID}, SectionOverrideWrite{SectionID: row.ID, Title: "Mine"})
+			}, true},
+		} {
+			t.Run(name, func(t *testing.T) {
+				collection, err := f.handler.CollectionRepo.Create(t.Context(), catalog.CreateLibraryCollectionInput{
+					LibraryID: f.a, Title: "Managed", CollectionType: "manual", ManagementMode: "section", Visibility: "visible"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				row := f.admin(t, "Collection", 1, 0)
+				f.edit(t, row, func(r *sections.PageSection) {
+					r.SectionType, r.Config = sections.SectionCollection, json.RawMessage(fmt.Sprintf(`{"library_collection_id":%q}`, collection.ID))
+				})
+				tc.hold(row)
+				defer f.toggle(t, true)
+				if err := f.handler.DeleteAdminSection(t.Context(), row.ID); err != nil {
+					t.Fatal(err)
+				}
+				_, err = f.handler.CollectionRepo.GetByID(t.Context(), collection.ID)
+				if kept := err == nil; kept != tc.kept || (err != nil && !errors.Is(err, catalog.ErrLibraryCollectionNotFound)) {
+					t.Errorf("collection kept = %v (%v), want %v", kept, err, tc.kept)
+				}
+			})
 		}
 	})
 }

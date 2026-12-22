@@ -308,9 +308,24 @@ func validateSectionScope(scope string, libraryID *int) (string, bool) {
 
 // --- Admin CRUD endpoints ---
 
+// deleteUnreferencedSectionManagedCollection deletes a collection the server
+// made for a row once no row shows it: no server row, and no row a profile
+// froze or locked. When that is unknown the collection stays.
 func (h *SectionHandler) deleteUnreferencedSectionManagedCollection(ctx context.Context, collectionID string) {
 	if collectionID == "" || h.CollectionRepo == nil {
 		return
+	}
+	if h.StoreProvider != nil {
+		if h.UserRepo == nil {
+			return
+		}
+		kept, err := sections.ProfilesKeepCollection(ctx, h.UserRepo, h.StoreProvider, collectionID)
+		if err != nil {
+			slog.WarnContext(ctx, "keeping a section-managed collection whose use is unknown", "component", "api", "collection_id", collectionID, "error", err)
+		}
+		if kept || err != nil {
+			return
+		}
 	}
 	deleted, err := h.CollectionRepo.DeleteSectionManagedIfUnreferenced(ctx, collectionID)
 	if err != nil {

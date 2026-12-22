@@ -97,6 +97,14 @@ func RunSectionPage(t *testing.T, newStore func(*testing.T) userstore.UserStore)
 	}
 
 	freeze(other, "other record")
+	enumerator, ok := store.(userstore.SectionOverrideEnumerator)
+	if !ok {
+		t.Fatal("the store does not list its account's section state")
+	}
+	freezes, err := enumerator.ListSectionFreezes(ctx)
+	if want := map[string]string{frozen: record, other: "other record"}; err != nil || !reflect.DeepEqual(freezes, want) {
+		t.Errorf("freezes = %v, %v; want %v", freezes, err, want)
+	}
 	if _, err := store.DeleteProfile(ctx, frozen); err != nil {
 		t.Fatal(err)
 	}
