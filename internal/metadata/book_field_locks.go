@@ -9,8 +9,8 @@ import (
 // DropLockedBookFields clears from result the values ebook and manga
 // enrichment would store over a field the item locks. The groups match
 // MergeMetadata, except that a book's authors stay under either the cast or
-// the crew lock. A locked image slot keeps the image it shows; an empty one
-// still fills.
+// the crew lock. FieldImages keeps every image slot as it is, empty ones too. A
+// slot's own lock keeps the image it shows; an empty slot still fills.
 func DropLockedBookFields(result *MetadataResult, locks catalog.ItemFieldLocks) {
 	locked := func(field MetadataField) bool { return slices.Contains(locks.Fields, int(field)) }
 
@@ -37,7 +37,7 @@ func DropLockedBookFields(result *MetadataResult, locks catalog.ItemFieldLocks) 
 	}
 
 	keepsImage := func(slot MetadataField, shown string) bool {
-		return shown != "" && (locked(FieldImages) || locked(slot))
+		return locked(FieldImages) || (shown != "" && locked(slot))
 	}
 	if keepsImage(FieldPoster, locks.PosterPath) {
 		result.PosterPath, result.PosterThumbhash = "", ""

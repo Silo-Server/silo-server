@@ -9,8 +9,8 @@ import (
 )
 
 // ItemFieldLocks is an item's field locks as its row stores them, with the
-// images the row shows: a locked image slot keeps its image, while an empty
-// one may still be filled.
+// images the row shows: a slot with its own lock keeps its image, while an
+// empty one may still be filled.
 type ItemFieldLocks struct {
 	Fields       []int
 	PosterPath   string
