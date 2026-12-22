@@ -1,12 +1,13 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setAccessToken, setProfileId, type ProfileRequestContextSnapshot } from "@/api/client";
 import type { SectionOverride, SettingsSectionEntry } from "@/api/types";
 import { v2Problem } from "@/api/v2/problems.test-support";
+import { sectionKeys } from "@/hooks/queries/keys";
 import type { ProfileSectionUpdates } from "@/hooks/queries/sections";
 import { useSectionRefreshSignal } from "@/pages/homeSurfaceRefresh";
 import HomeScreenSettings from "./HomeScreenSettings";
@@ -212,8 +213,8 @@ it("turns updates off at once and reads the pages again", async () => {
   expect(await updatesSwitch()).not.toBeChecked();
 });
 
-// Home loads each row's titles itself and starts over on the refresh signal;
-// its layout can read the same before and after the save.
+// Home reads its layout, then loads each row's titles itself and starts over on
+// the refresh signal. Both reads can begin before the save and end after it.
 it.each([
   ["a row", "PUT /api/v2/profile/sections", async () => rowSwitch("Beta")],
   ["the updates switch", UPDATES_PUT, updatesSwitch],
@@ -222,15 +223,41 @@ it.each([
   const { user, show } = await open();
   await user.click(await control());
   await waitFor(() => expect(puts(operation)).toHaveLength(1));
-  const signals: unknown[] = [];
+  let server = "old";
+  const layouts: Array<() => void> = [];
+  const rowReads: Array<() => void> = [];
+  const read = (waiting: Array<() => void>) => {
+    const answer = server;
+    return new Promise<string>((resolve) => waiting.push(() => resolve(answer)));
+  };
   function OpenHome() {
-    signals.push(useSectionRefreshSignal().data);
-    return null;
+    const client = useQueryClient();
+    const { data: signal } = useSectionRefreshSignal();
+    const [titles, setTitles] = useState("");
+    const layout = useQuery({
+      queryKey: sectionKeys.homeLayout(),
+      queryFn: () => read(layouts),
+    });
+    useEffect(() => {
+      client
+        .fetchQuery({
+          queryKey: sectionKeys.homeItems("b"),
+          queryFn: () => read(rowReads),
+          staleTime: Number.POSITIVE_INFINITY,
+        })
+        .then(setTitles, () => {});
+    }, [client, signal]);
+    return <p>{`${layout.data} layout, ${titles} titles`}</p>;
   }
   show(<OpenHome />);
-  const before = signals.at(-1);
+  await waitFor(() => expect([layouts.length, rowReads.length]).toEqual([1, 1]));
+  server = "new";
   await release();
-  await waitFor(() => expect(signals.at(-1)).not.toBe(before));
+  await waitFor(() => expect(layouts).toHaveLength(2));
+  await act(async () => [layouts[0]!, rowReads[0]!, layouts[1]!].forEach((answer) => answer()));
+  await waitFor(() => expect(rowReads).toHaveLength(2));
+  await act(async () => rowReads[1]!());
+  expect(await screen.findByText("new layout, new titles")).toBeInTheDocument();
 });
 
 it("sends one change for a quick double click", async () => {

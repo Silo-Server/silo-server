@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { hashKey, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import {
+  hashKey,
+  useQueryClient,
+  type QueryClient,
+  type QueryFilters,
+} from "@tanstack/react-query";
 import { toast } from "sonner";
 import { serverText, t } from "@/i18n";
 import {
@@ -110,18 +115,22 @@ function unlockedRow(row: SettingsSectionEntry): SettingsSectionEntry {
 }
 
 /**
- * Reads the pages again after a save, but after one that landed not what waits
- * while updates are off: a save doesn't change the switch, the server compares
- * every page for that answer, and turning updates on asks for it anew.
+ * Reads the pages again after a save, an open Home or library page included.
+ * What waits while updates are off is read again only if the save may have
+ * failed: a save doesn't change the switch, the server compares every page for
+ * that answer, and turning updates on asks for it anew.
  */
 async function refreshRows(queryClient: QueryClient, landed: boolean) {
   const updates = hashKey(sectionKeys.profileUpdates());
-  await queryClient.invalidateQueries({
+  const filters: QueryFilters = {
     queryKey: sectionKeys.all,
     predicate: ({ queryKey }) => !landed || hashKey(queryKey) !== updates,
-  });
-  // A page opened while the save was under way loads its rows' titles itself,
-  // and its layout may read the same as before.
+  };
+  // An answer from before the save must not land after it and count as fresh.
+  await queryClient.cancelQueries(filters);
+  await queryClient.invalidateQueries(filters);
+  // An open page loads its rows' titles itself, and its layout may read the
+  // same as before.
   bumpHomeRefreshSignal(queryClient);
 }
 
