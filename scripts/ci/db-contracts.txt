@@ -1644,6 +1644,7 @@
 # newest event, without starving a small pool or waiting forever on a held item.
 ./internal/webhooksync TestConcurrentWebhookDeliveriesKeepNewestEventDB
 ./internal/webhooksync TestWebhookDeliveryBurstOnSmallPoolsDB
+./internal/webhooksync TestWebhookDeliveryAppliesOnLastFreeConnectionDB
 ./internal/webhooksync TestWebhookDeliveryGivesUpOnHeldItemDB
 ./internal/webhooksync TestItemStateKeepsNewerEventDB
 ./internal/webhooksync TestPlaybackStartReopensOnlyOlderCompletionDB

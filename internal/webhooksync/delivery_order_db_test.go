@@ -226,12 +226,12 @@ func TestConcurrentWebhookDeliveriesKeepNewestEventDB(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 			defer cancel()
 			pause := pausingStores{once: new(sync.Once), beforeWrite: tc.beforeWrite, paused: make(chan struct{}), resume: make(chan struct{})}
-			olderNode := f.node(t, orderPool(t, 4, nil), func(stores userstore.UserStoreProvider) userstore.UserStoreProvider {
+			olderNode := f.node(t, orderPool(t, 8, nil), func(stores userstore.UserStoreProvider) userstore.UserStoreProvider {
 				pause.UserStoreProvider = stores
 				return pause
 			})
 			tries := &lockTries{tried: make(chan struct{})}
-			newerNode := f.node(t, orderPool(t, 4, tries), nil)
+			newerNode := f.node(t, orderPool(t, 8, tries), nil)
 
 			olderDone, newerDone := make(chan error, 1), make(chan error, 1)
 			go func() { _, err := f.deliver(ctx, olderNode, tc.older); olderDone <- err }()
@@ -265,7 +265,7 @@ func TestWebhookDeliveryBurstOnSmallPoolsDB(t *testing.T) {
 	const movies = 12
 	f := newOrderFixture(t, movies)
 	at := time.Date(2026, 4, 7, 12, 0, 0, 0, time.UTC)
-	for _, maxConns := range []int32{1, 4} {
+	for _, maxConns := range []int32{1, 4, 8} {
 		t.Run(fmt.Sprintf("%d connections", maxConns), func(t *testing.T) {
 			at = at.Add(time.Hour)
 			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
@@ -282,4 +282,25 @@ func TestWebhookDeliveryBurstOnSmallPoolsDB(t *testing.T) {
 			wg.Wait()
 		})
 	}
+}
+
+// Other long-held locks can pin all but one connection of a small pool, as a
+// library refresh does. A delivery still applies on the one that is left.
+func TestWebhookDeliveryAppliesOnLastFreeConnectionDB(t *testing.T) {
+	f := newOrderFixture(t, 1)
+	at := time.Date(2026, 4, 7, 12, 0, 0, 0, time.UTC)
+	pool := orderPool(t, 4, nil)
+	for range 3 {
+		conn, err := pool.Acquire(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(conn.Release)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	if result, err := f.deliver(ctx, f.node(t, pool, nil), f.mark(0, at, true)); err != nil || result.Outcome != OutcomeApplied {
+		t.Fatalf("result %+v, err %v; want applied", result, err)
+	}
+	f.requireState(t, 0, "watched", at)
 }

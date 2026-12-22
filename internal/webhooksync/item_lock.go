@@ -24,9 +24,10 @@ const (
 	itemLockPoll        = 10 * time.Millisecond
 	itemLockSessionPoll = 100 * time.Millisecond
 	// itemLockSmallPool is the pool size below which a lock takes a session
-	// of its own: other long-held locks also pin pooled connections, and
-	// together they could leave the guarded work none.
-	itemLockSmallPool = 4
+	// of its own. Other long-held locks also pin pooled connections: a library
+	// refresh can hold three. In a small pool a pinned item lock could then
+	// leave the guarded work, and everything else, none.
+	itemLockSmallPool = 8
 )
 
 var errItemLockBusy = errors.New("timed out waiting for other webhook deliveries to be applied")

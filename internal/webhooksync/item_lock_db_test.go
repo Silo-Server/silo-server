@@ -17,16 +17,24 @@ import (
 func TestWebhookDeliveryGivesUpOnHeldItemDB(t *testing.T) {
 	f := newOrderFixture(t, 2)
 	at := time.Date(2026, 4, 7, 12, 0, 0, 0, time.UTC)
-	tries := &lockTries{tried: make(chan struct{})}
-	svc := f.node(t, orderPool(t, 4, tries), nil)
-	locks := svc.repo.itemLocks
-	limit := locks.limit
-	for i, holder := range []*Service{f.node(t, f.pool, nil), svc} {
+	for i, sameNode := range []bool{false, true} {
+		// Eight connections leave the node a second slot, so a delivery tries
+		// the lock its own node holds instead of queueing for a slot.
+		tries := &lockTries{tried: make(chan struct{})}
+		svc := f.node(t, orderPool(t, 8, tries), nil)
+		locks := svc.repo.itemLocks
+		limit := locks.limit
+		holder := svc
+		if !sameNode {
+			holder = f.node(t, f.pool, nil)
+		}
 		_, unlock, err := holder.repo.LockItemState(t.Context(), f.connectionID, "external-user", f.item(i))
 		if err != nil {
 			t.Fatal(err)
 		}
-		// The limit runs out once the lock has been tried and found held.
+		// The limit runs out once the delivery has tried the lock and found it
+		// held. The holder's own try, on the same node, does not count.
+		*tries = lockTries{tried: make(chan struct{})}
 		locks.limit = func(ctx context.Context) (context.Context, context.CancelFunc) {
 			ctx, cancel := context.WithCancel(ctx)
 			go func() { <-tries.tried; cancel() }()
