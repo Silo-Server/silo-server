@@ -324,6 +324,8 @@ func (c *EmbyClient) forEachItemsPageWithClient(ctx context.Context, client *htt
 	}
 }
 
+// FetchItemsByIDs looks items up by id, a chunk at a time. The items it returns
+// are charged to the run's retained budget; the caller releases them.
 func (c *EmbyClient) FetchItemsByIDs(ctx context.Context, auth embyLocalAuth, ids []string, includeItemTypes string) ([]embyItem, error) {
 	var items []embyItem
 	for chunk := range slices.Chunk(ids, embyIDChunkSize) {
@@ -338,10 +340,16 @@ func (c *EmbyClient) FetchItemsByIDs(ctx context.Context, auth embyLocalAuth, id
 			query.Set("IncludeItemTypes", includeItemTypes)
 		}
 		payload, err := c.getItems(ctx, c.httpClient, auth, "Items", query, nil)
+		var found []embyItem
+		if err == nil {
+			found = keepRequested(payload.Items, chunk, func(item embyItem) string { return item.ID })
+			err = retainItems(ctx, found)
+		}
 		if err != nil {
+			releaseItems(ctx, items)
 			return nil, fmt.Errorf("fetching Emby items by ids: %w", err)
 		}
-		items = append(items, keepRequested(payload.Items, chunk, func(item embyItem) string { return item.ID })...)
+		items = append(items, found...)
 	}
 	return items, nil
 }

@@ -437,7 +437,9 @@ func (s *Service) executeRunWithClaim(run *Run, provider Provider, claim RunClai
 	}
 	// One budget covers every request the provider makes for this run, so a
 	// source cannot multiply the per-listing limits across lookups or sections.
-	err := provider.Stream(withRunBudget(ctx), from, func(batch RecordBatch) error { return apply.apply(ctx, batch) })
+	// Applying a page draws on it too, for the source ids the run keeps.
+	streamCtx := withRunBudget(ctx)
+	err := provider.Stream(streamCtx, from, func(batch RecordBatch) error { return apply.apply(streamCtx, batch) })
 	if err != nil {
 		if cause := context.Cause(ctx); cause != nil {
 			err = cause
@@ -619,6 +621,10 @@ func (a *runApplier) matchEach(ctx context.Context, records []Record) ([]*Match,
 func (a *runApplier) recordUnmatched(record Record, reason string) {
 	summary := a.summary
 	summary.Unmatched++
+	// The samples and the log queue keep these after the page is gone.
+	record.Kind = boundedText(record.Kind)
+	record.Title = boundedText(record.Title)
+	record.SeriesTitle = boundedText(record.SeriesTitle)
 	if reason != "" {
 		if summary.UnmatchedReasonCounts == nil {
 			summary.UnmatchedReasonCounts = make(map[string]int)

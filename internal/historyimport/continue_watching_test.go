@@ -3,6 +3,8 @@ package historyimport
 import (
 	"context"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -186,5 +188,21 @@ func TestReconcileContinueWatchingKeepsTheProfilesOwnChoices(t *testing.T) {
 	}
 	if got := drops.imported[0]; got.observed == nil || !got.observed.Equal(before) || !got.droppedAt.Equal(reconcileNow) {
 		t.Fatalf("re-drop = %+v, want dated %v replacing the ended drop of %v", got, reconcileNow, before)
+	}
+}
+
+// The source names its series, so their ids count against what a run may keep
+// even though few of them exist.
+func TestImportedShowsStopsAtTheRetainedBudget(t *testing.T) {
+	ctx := withRunBudget(t.Context())
+	runBudgetFrom(ctx).retained = maxRunRetainedBytes - 1<<20
+	drops := &fakeSeriesDrops{seriesOf: map[string]string{"episode": "series"}}
+	shows := newImportedShows()
+	for i := range 100 {
+		id := strconv.Itoa(i) + strings.Repeat("s", 64<<10)
+		shows.add(ctx, drops, []importedEpisode{{itemID: "episode", sourceSeriesID: id}})
+	}
+	if exceededLimit(shows.failed) != "run_retained_bytes" || shows.links >= 100 {
+		t.Fatalf("kept %d series links, failed = %v, want the retained-memory limit", shows.links, shows.failed)
 	}
 }

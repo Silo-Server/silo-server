@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 )
 
 // plexMetadataSweep is the best-effort result of resolving many rating keys.
@@ -16,6 +17,13 @@ type plexMetadataSweep struct {
 	items    map[string]*PlexItem
 	firstErr error
 	aborted  bool
+}
+
+// release ends the run's retained-budget charge for the sweep's items.
+func (s plexMetadataSweep) release(ctx context.Context) {
+	for _, item := range s.items {
+		releaseBytes(ctx, item.retainedSize())
+	}
 }
 
 // plexMetadataFailureStreakLimit ends a sweep after this many consecutive batch
@@ -30,12 +38,15 @@ const plexMetadataFailureStreakLimit = 3
 // cancellation aborts the sweep, and so does a run of systematic batch failures.
 // streak carries that run across calls, since a streamed import looks keys up a
 // page at a time and one page rarely needs enough batches to reach the limit.
+// The items are charged to the run's retained budget until the caller releases
+// the sweep.
 func (c *PlexClient) fetchMetadataByKey(ctx context.Context, baseURL, token string, keys []string, streak *int) (plexMetadataSweep, error) {
 	sweep := plexMetadataSweep{items: make(map[string]*PlexItem, len(keys))}
 	pending := uniqueNonEmpty(keys)
 	noteErr := func(err error, keys []string) {
+		err = errors.New(boundedText(err.Error()))
 		slog.WarnContext(ctx, "plex history import: failed to fetch item metadata",
-			"component", "historyimport", "rating_keys", keys, "error", err)
+			"component", "historyimport", "rating_keys", boundedText(strings.Join(keys, ",")), "error", err)
 		if sweep.firstErr == nil {
 			sweep.firstErr = err
 		}
@@ -44,6 +55,9 @@ func (c *PlexClient) fetchMetadataByKey(ctx context.Context, baseURL, token stri
 	for start := 0; start < len(pending); start += plexMetadataBatchSize {
 		batch := pending[start:min(start+plexMetadataBatchSize, len(pending))]
 		metas, err := c.FetchMetadataBatch(ctx, baseURL, token, batch)
+		if err == nil {
+			err = retainItems(ctx, metas)
+		}
 		if err == nil {
 			*streak = 0
 			for i := range metas {
@@ -85,6 +99,9 @@ func (c *PlexClient) fetchMetadataByKey(ctx context.Context, baseURL, token stri
 		}
 		for _, key := range batch {
 			meta, err := c.FetchMetadata(ctx, baseURL, token, key)
+			if err == nil && meta != nil {
+				err = retainBytes(ctx, meta.retainedSize())
+			}
 			if err != nil {
 				if ctx.Err() != nil {
 					return plexMetadataSweep{}, ctx.Err()
@@ -119,18 +136,29 @@ type plexSeriesLookup struct {
 }
 
 func newPlexSeriesLookup(client *PlexClient, baseURL, token string) *plexSeriesLookup {
-	return &plexSeriesLookup{client: client, baseURL: baseURL, token: token, cache: newLookupCache[*PlexItem](seriesLookupCacheEntries)}
+	return &plexSeriesLookup{client: client, baseURL: baseURL, token: token, cache: newLookupCache(seriesLookupCacheEntries, plexSeriesSize)}
 }
 
+// plexSeriesSize sizes a cached show, which is nil when Plex does not know it.
+func plexSeriesSize(series *PlexItem) int64 {
+	if series == nil {
+		return 0
+	}
+	return series.retainedSize()
+}
+
+// resolve returns the shows for keys. The caller ends the page with the cache's
+// releasePage.
 func (l *plexSeriesLookup) resolve(ctx context.Context, keys []string) (map[string]*PlexItem, error) {
-	result, pending := l.cache.split(keys)
-	if len(pending) == 0 || l.aborted {
-		return result, nil
+	result, pending, err := l.cache.startPage(ctx, keys)
+	if err != nil || len(pending) == 0 || l.aborted {
+		return result, err
 	}
 	sweep, err := l.client.fetchMetadataByKey(ctx, l.baseURL, l.token, pending, &l.failureStreak)
 	if err != nil {
 		return nil, err
 	}
+	defer sweep.release(ctx)
 	l.asked += len(pending)
 	if sweep.firstErr != nil {
 		l.missing += len(pending) - len(sweep.items)
@@ -150,8 +178,9 @@ func (l *plexSeriesLookup) resolve(ctx context.Context, keys []string) (map[stri
 		if ok {
 			meta = &PlexItem{RatingKey: meta.RatingKey, Title: meta.Title, Year: meta.Year, Guid: meta.Guid}
 		}
-		l.cache.put(key, meta)
-		result[key] = meta
+		if err := l.cache.put(ctx, result, key, meta); err != nil {
+			return nil, err
+		}
 	}
 	return result, nil
 }

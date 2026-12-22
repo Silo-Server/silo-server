@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"reflect"
+	"strings"
 	"sync"
 )
 
@@ -36,10 +37,23 @@ const (
 	// one run, so it cannot multiply the listing limit by naming many
 	// sections or series.
 	maxRunBytes int64 = 64 << 30
-	// maxRunRetainedBytes caps what one run holds across pages, which is only
-	// the in-progress lists and the Plex watchlist: roughly 100,000 items with their ids. Watched
-	// history is never held, however long it is.
+	// maxRunRetainedBytes caps what one run holds beyond the page it is reading:
+	// the in-progress lists, the Plex sections and watchlist, looked-up series, and
+	// the ids of tracked shows. That is roughly 100,000 items with their ids; a
+	// full series cache takes a few MiB of it. Watched history is never held,
+	// however long it is.
 	maxRunRetainedBytes int64 = 64 << 20
+	// maxRunTextBytes bounds each piece of source text a run keeps for its
+	// summary without charging it: a warning, a lookup error, or an unmatched
+	// item's title. The run also caps how many it keeps.
+	maxRunTextBytes = 2 << 10
+	// maxProviderIDBytes is far longer than any TMDB, IMDb, or TVDB id. Reasons
+	// repeat a show's ids for each of its episodes, so a longer one would cost a
+	// page many times its size.
+	maxProviderIDBytes = 64
+	// maxRangeItemIDBytes is far longer than any Emby or Jellyfin item id. Each
+	// episode of a multi-episode file gets its own copy of the id.
+	maxRangeItemIDBytes = 256
 	// upstreamErrorBodyBytes caps how much of a non-2xx body is kept for
 	// diagnostics.
 	upstreamErrorBodyBytes = 2048
@@ -142,33 +156,43 @@ type retainedSizer interface {
 // retainItems charges items the run keeps against its retained-memory budget.
 // Callers charge what they keep, after dropping anything they did not ask for.
 func retainItems[T retainedSizer](ctx context.Context, items []T) error {
-	budget := runBudgetFrom(ctx)
-	if budget == nil {
-		return nil
-	}
-	var size int64
-	for i := range items {
-		size += items[i].retainedSize()
-	}
-	budget.mu.Lock()
-	defer budget.mu.Unlock()
-	budget.retained += size
-	if budget.retained > maxRunRetainedBytes {
-		return limitErrorf("run_retained_bytes", "import keeps more than %d bytes of source items", maxRunRetainedBytes)
-	}
-	return nil
+	return retainBytes(ctx, itemsSize(items))
 }
 
 // releaseItems returns the retained-memory charge for items the run charged
 // with retainItems and has since dropped.
 func releaseItems[T retainedSizer](ctx context.Context, items []T) {
-	budget := runBudgetFrom(ctx)
-	if budget == nil {
-		return
-	}
+	releaseBytes(ctx, itemsSize(items))
+}
+
+func itemsSize[T retainedSizer](items []T) int64 {
 	var size int64
 	for i := range items {
 		size += items[i].retainedSize()
+	}
+	return size
+}
+
+// retainBytes charges size to the run's retained-memory budget, or fails
+// without charging it when the run has no room left.
+func retainBytes(ctx context.Context, size int64) error {
+	budget := runBudgetFrom(ctx)
+	if budget == nil {
+		return nil
+	}
+	budget.mu.Lock()
+	defer budget.mu.Unlock()
+	if budget.retained+size > maxRunRetainedBytes {
+		return limitErrorf("run_retained_bytes", "import keeps more than %d bytes of source items", maxRunRetainedBytes)
+	}
+	budget.retained += size
+	return nil
+}
+
+func releaseBytes(ctx context.Context, size int64) {
+	budget := runBudgetFrom(ctx)
+	if budget == nil {
+		return
 	}
 	budget.mu.Lock()
 	budget.retained -= size
@@ -178,6 +202,30 @@ func releaseItems[T retainedSizer](ctx context.Context, items []T) {
 // mapEntryOverhead approximates a map entry's storage beyond its key and
 // value bytes.
 const mapEntryOverhead = 48
+
+// mapKeyBytes estimates what a map entry holds besides its value.
+func mapKeyBytes(key string) int64 {
+	return mapEntryOverhead + sizeOf[string]() + int64(len(key))
+}
+
+// boundedText returns a copy of source text cut to maxRunTextBytes. The copy
+// does not keep the longer original in memory.
+func boundedText(s string) string {
+	if len(s) > maxRunTextBytes {
+		s = strings.ToValidUTF8(s[:maxRunTextBytes], "")
+	}
+	return strings.Clone(s)
+}
+
+// usableProviderID trims a source's provider id, and returns "" for one too long
+// to be real.
+func usableProviderID(id string) string {
+	id = strings.TrimSpace(id)
+	if len(id) > maxProviderIDBytes {
+		return ""
+	}
+	return id
+}
 
 func sizeOf[T any]() int64 {
 	return int64(reflect.TypeFor[T]().Size())
