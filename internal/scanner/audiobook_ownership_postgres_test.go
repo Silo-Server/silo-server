@@ -99,7 +99,7 @@ VALUES ($1,'audiobook','Emma','',2008,'{Provider Genre}'::text[])`, id); err != 
 				t.Fatal(err)
 			}
 			defer func() { _ = tx.Rollback(context.Background()) }()
-			if err := s.upsertAudiobookPresentationTx(ctx, tx, folder, id, dir, canonicalTestPath(t, dir), book, time.Time{}); err != nil {
+			if _, err := s.upsertAudiobookPresentationTx(ctx, tx, folder, id, dir, canonicalTestPath(t, dir), book, time.Time{}); err != nil {
 				t.Fatal(err)
 			}
 			if err := tx.Commit(ctx); err != nil {
@@ -252,7 +252,7 @@ func TestAudiobookRootMovedWhileReadKeepsItsItemDB(t *testing.T) {
 	}
 	s := NewScanner(NewFileRepository(pool), probe("First Book", ""), nil, 1, false, 0)
 	var skipped int64
-	if err := s.reconcileAudiobookFolder(ctx, folder, link, nil, nil, time.Time{}, &skipped, nil, nil); err != nil {
+	if _, err := s.reconcileAudiobookFolder(ctx, folder, link, nil, nil, time.Time{}, false, &skipped, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	// Make the first book's file look changed, so the next scan reads it, and
@@ -261,7 +261,7 @@ func TestAudiobookRootMovedWhileReadKeepsItsItemDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.ffprobePath = probe("Second Book", fmt.Sprintf("ln -sfn '%s' '%s'\n", second, link))
-	if err := s.reconcileAudiobookFolder(ctx, folder, link, nil, nil, time.Time{}, &skipped, nil, nil); err == nil {
+	if _, err := s.reconcileAudiobookFolder(ctx, folder, link, nil, nil, time.Time{}, false, &skipped, nil, nil); err == nil {
 		t.Fatal("scan of a book whose link moved while it was read succeeded")
 	}
 	var titles []string

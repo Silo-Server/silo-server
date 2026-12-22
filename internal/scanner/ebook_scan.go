@@ -24,6 +24,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/idgen"
 	"github.com/Silo-Server/silo-server/internal/imageutil"
+	"github.com/Silo-Server/silo-server/internal/librarykind"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/rootcheck"
 	"github.com/Silo-Server/silo-server/internal/titleutil"
@@ -470,7 +471,7 @@ func (s *Scanner) reconcileEbookScan(ctx context.Context, folder *models.MediaFo
 		return s.setPartialWalkWarning(ctx, folder.ID, walkFailures, true)
 	}
 
-	if err := s.reconcileMissingEbookFiles(ctx, folder, reconcileRoots, inventoryAt, seenPaths, protectedRoots, confirmedCleanup, result); err != nil {
+	if err := s.reconcileMissingEbookFiles(ctx, folder, reconcileRoots, inventoryAt, seenPaths, protectedRoots, confirmedCleanup, fullScan, result); err != nil {
 		return err
 	}
 	if walkFailures > 0 {
@@ -494,7 +495,7 @@ func (s *Scanner) reconcileEbookScan(ctx context.Context, folder *models.MediaFo
 // converge on the newly indexed path instead of leaving a stale duplicate item).
 // It adds the files it newly marked missing and the rows its sweep removed to
 // result.
-func (s *Scanner) reconcileMissingEbookFiles(ctx context.Context, folder *models.MediaFolder, roots []string, inventoryAt time.Time, seenPaths map[string]bool, protectedRoots []string, confirmedCleanup bool, result *ScanResult) error {
+func (s *Scanner) reconcileMissingEbookFiles(ctx context.Context, folder *models.MediaFolder, roots []string, inventoryAt time.Time, seenPaths map[string]bool, protectedRoots []string, confirmedCleanup, fullScan bool, result *ScanResult) error {
 	if s.fileRepo == nil || s.libraryRepo == nil || len(roots) == 0 {
 		return nil
 	}
@@ -539,9 +540,14 @@ func (s *Scanner) reconcileMissingEbookFiles(ctx context.Context, folder *models
 		}
 	}
 
-	// The folder-wide sweep must retain the same protection as the marking
-	// pass, including rows already marked missing before this failed walk.
-	trashed, removedMemberships, deletedItems, err := s.sweepMissingWithProtectedRoots(ctx, folder, protectedRoots)
+	var trashed, removedMemberships, deletedItems int
+	if librarykind.IsEbook(folder.Type) {
+		trashed, removedMemberships, deletedItems, err = s.sweepMissingBooks(ctx, folder, &catalog.BookCleanupScope{
+			Full: fullScan, Roots: roots, SeenPaths: seenPaths, ProtectedRoots: protectedRoots,
+		})
+	} else {
+		trashed, removedMemberships, deletedItems, err = s.sweepMissingWithProtectedRoots(ctx, folder, protectedRoots)
+	}
 	result.FilesDeleted += trashed
 	result.MembershipsRemoved += removedMemberships
 	result.ItemsDeleted += deletedItems

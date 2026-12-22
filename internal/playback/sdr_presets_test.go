@@ -461,7 +461,7 @@ func TestAMDVAAPILiveDecode(t *testing.T) {
 	}
 }
 
-func TestAMDVAAPICaptionThreads(t *testing.T) {
+func TestVAAPIDecodedCaptionThreads(t *testing.T) {
 	withSDRCapabilitySeams(t, func() {
 		isAMDDRMDevice = func(string) bool { return true }
 		isRadeon780M = func(device string) bool { return device == "/dev/dri/renderD129" }
@@ -474,6 +474,14 @@ func TestAMDVAAPICaptionThreads(t *testing.T) {
 	opts.SubtitleBurnIn, opts.SubtitleCodec = true, "ass"
 	args := strings.Join(buildFFmpegArgs(opts), " ")
 	assertTokens(t, args, []string{"-threads:v 1 -filter_threads 4", "hwdownload,format=nv12,format=yuv420p,scale=-2:720,subtitles=", "h264_vaapi"}, nil)
+	hd := opts
+	hd.SourceVideoWidth, hd.SourceVideoHeight, hd.SourceFrameRate = 1920, 1080, 60
+	assertTokens(t, strings.Join(buildFFmpegArgs(hd), " "), []string{"-threads:v 1 -filter_threads 2 "}, nil)
+	hd.HWAccel = transcodeHWQSV
+	assertTokens(t, strings.Join(buildFFmpegArgs(hd), " "), []string{"-threads:v:0 1 -filter_threads 2 "}, nil)
+	// A CPU deinterlacer needs the threads.
+	hd.SourceVideoProgressive = false
+	assertTokens(t, strings.Join(buildFFmpegArgs(hd), " "), nil, []string{"-filter_threads"})
 	for _, change := range []func(*TranscodeOpts){
 		func(o *TranscodeOpts) { o.HWDevice = "/dev/dri/renderD128" },
 		func(o *TranscodeOpts) {
@@ -1339,8 +1347,34 @@ func hdrToneMapPresetCases(vtFFmpeg string) []hdrToneMapCase {
 				ToneMapPolicy: tonemap.PolicyHardwareOnly, ToneMapMode: tonemap.ModeHardware,
 				ToneMapSourceKind: tonemap.SourcePQ, ToneMapFilter: tonemap.HardwareFilterOpenCL,
 			},
-			want:   []string{"-c:v h264_qsv -preset veryfast -async_depth 1 -bf 0 -look_ahead 0 -b:v 5400k -maxrate 6000k -bufsize 12000k", "-g 48 -keyint_min 48 -forced_idr 1"},
+			want:   []string{"-c:v h264_qsv -preset veryfast -async_depth 1 -bf 0 -look_ahead 0 -b:v 5400k -maxrate 6000k -bufsize 12000k", "-g 48 -keyint_min 48 -forced_idr 1", "-hwaccel_output_format vaapi -threads:v:0 1 "},
 			forbid: []string{"-mbbrc 1", "-bf 3", "-preset slower"},
+		},
+		{
+			name: "VAAPI hardware tone-map decodes on one thread",
+			opts: TranscodeOpts{
+				InputPath: "/media/hdr.mkv", OutputDir: "/tmp/out", SessionID: "hdr-vaapi",
+				SourceVideoCodec: "hevc", SourceVideoBitDepth: 10, SourceVideoProgressive: true, SourceFrameRate: 60000.0 / 1001,
+				TargetCodecVideo: "h264", TargetCodecAudio: "aac", TargetResolution: "1080p",
+				TargetBitrateKbps: 6000, SegmentDuration: 2, HWAccel: transcodeHWVAAPI,
+				ToneMapPolicy: tonemap.PolicyHardwareOnly, ToneMapMode: tonemap.ModeHardware,
+				ToneMapSourceKind: tonemap.SourcePQ, ToneMapFilter: tonemap.HardwareFilterVAAPI,
+			},
+			want: []string{"-c:v h264_vaapi", "-hwaccel_output_format vaapi -threads:v 1 "},
+		},
+		{
+			name: "QSV hardware tone-map keeps decoder threads under image subtitles",
+			opts: TranscodeOpts{
+				InputPath: "/media/hdr.mkv", OutputDir: "/tmp/out", SessionID: "hdr-qsv-pgs",
+				SourceVideoCodec: "hevc", SourceVideoBitDepth: 10, SourceVideoProgressive: true, SourceFrameRate: 24000.0 / 1001,
+				TargetCodecVideo: "h264", TargetCodecAudio: "aac", TargetResolution: "1080p",
+				TargetBitrateKbps: 6000, SegmentDuration: 2, HWAccel: transcodeHWQSV,
+				ToneMapPolicy: tonemap.PolicyHardwareOnly, ToneMapMode: tonemap.ModeHardware,
+				ToneMapSourceKind: tonemap.SourcePQ, ToneMapFilter: tonemap.HardwareFilterOpenCL,
+				SubtitleBurnIn: true, SubtitleCodec: "hdmv_pgs_subtitle",
+			},
+			want:   []string{"-c:v h264_qsv", "overlay_opencl"},
+			forbid: []string{"-threads:v"},
 		},
 		{
 			name: "VideoToolbox hardware tone-map keeps base bitrate cap without SDR VBR/B-frames",

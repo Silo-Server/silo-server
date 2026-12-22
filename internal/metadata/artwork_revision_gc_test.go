@@ -124,7 +124,7 @@ func TestArtworkRevisionGCSerializesDeletionWithRetracking(t *testing.T) {
 	var storedKeys []string
 	var nextAttempt time.Time
 	if err := pool.QueryRow(ctx, `
-		SELECT object_keys, next_attempt_at
+		SELECT published_keys, next_attempt_at
 		FROM artwork_revision_gc_candidates
 		WHERE original_path = $1`, originalPath).Scan(&storedKeys, &nextAttempt); err != nil {
 		t.Fatalf("load retracked revision: %v", err)
@@ -321,18 +321,18 @@ func TestArtworkRevisionGCBatchHealPreservesRetrackedRevision(t *testing.T) {
 		t.Fatalf("poster_path = %q, want retracked path %q preserved", posterPath, originalPath)
 	}
 	var deletedAt *time.Time
-	var objectKeys []string
+	var publishedKeys []string
 	if err := pool.QueryRow(ctx, `
-		SELECT deleted_at, object_keys
+		SELECT deleted_at, published_keys
 		FROM artwork_revision_gc_candidates
-		WHERE id = $1`, candidateID).Scan(&deletedAt, &objectKeys); err != nil {
+		WHERE id = $1`, candidateID).Scan(&deletedAt, &publishedKeys); err != nil {
 		t.Fatalf("load retracked candidate: %v", err)
 	}
 	if deletedAt != nil {
 		t.Fatalf("deleted_at = %v, want retracker to clear it", *deletedAt)
 	}
-	if !slices.Equal(objectKeys, newKeys) {
-		t.Fatalf("object_keys = %v, want retracked manifest %v", objectKeys, newKeys)
+	if !slices.Equal(publishedKeys, newKeys) {
+		t.Fatalf("published_keys = %v, want retracked manifest %v", publishedKeys, newKeys)
 	}
 }
 
@@ -425,18 +425,18 @@ func TestArtworkRevisionGCBatchHealRechecksRetrackBetweenSurfaces(t *testing.T) 
 		t.Fatalf("backdrop_path = %q, want retracked path %q preserved", backdropPath, originalPath)
 	}
 	var deletedAt *time.Time
-	var objectKeys []string
+	var publishedKeys []string
 	if err := pool.QueryRow(ctx, `
-		SELECT deleted_at, object_keys
+		SELECT deleted_at, published_keys
 		FROM artwork_revision_gc_candidates
-		WHERE id = $1`, candidateID).Scan(&deletedAt, &objectKeys); err != nil {
+		WHERE id = $1`, candidateID).Scan(&deletedAt, &publishedKeys); err != nil {
 		t.Fatalf("load mid-heal retracked candidate: %v", err)
 	}
 	if deletedAt != nil {
 		t.Fatalf("deleted_at = %v, want retracker to clear it", *deletedAt)
 	}
-	if !slices.Equal(objectKeys, newKeys) {
-		t.Fatalf("object_keys = %v, want retracked manifest %v", objectKeys, newKeys)
+	if !slices.Equal(publishedKeys, newKeys) {
+		t.Fatalf("published_keys = %v, want retracked manifest %v", publishedKeys, newKeys)
 	}
 }
 

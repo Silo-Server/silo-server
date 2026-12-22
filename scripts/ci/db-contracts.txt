@@ -115,6 +115,7 @@
 ./internal/scanner TestHDR10PlusBackfillStopsWhenStorageStallsDB
 ./internal/scanner TestRescanKeepsHDR10PlusWhenTheFrameReadFailsDB
 ./internal/scanner TestHDR10PlusBackfillWaitsADayAfterANoFrameReadDB
+./internal/scanner TestPlaybackProbeRepairPreservesConcurrentBackfillDB
 ./internal/scanner TestAttachmentBitrateBackfillRecomputesFontHeavyFilesOnceDB
 ./internal/scanner TestAttachmentBitrateBackfillResumesAfterStorageStallDB
 ./internal/scanner TestRescanKeepsProbeWhenOnlySidecarsChangeDB
@@ -308,6 +309,20 @@
 # now an empty directory until the operator confirms the cleanup.
 ./internal/scanner TestScanBookFolderKeepsBooksUnderEmptyRootDB
 
+# Partial book scans clean up only covered files. A full scan can still
+# purge old orphans elsewhere in the library once their roots are reachable.
+./internal/scanner TestBookScanCleanupScopeDB
+./internal/scanner TestVanishedEbookFilesRemoveSharedItemDB
+./internal/scanner TestAudiobookDiscFileScanRemovesRelinkedItemDB
+./internal/scanner TestBookScanCleanupUsesRootScopeDB
+./internal/scanner TestBookScanKeepsRestoredFileWhenPublishFailsDB
+./internal/scanner TestAudiobookRejectedFilesCleanupDB
+./internal/scanner TestAudiobookCleanupRetiresPublishedAlternatesDB
+./internal/scanner TestAudiobookCleanupKeepsSeenPathDB
+./internal/scanner TestAudiobookCleanupKeepsRetiredPathOfFailedBookDB
+./internal/scanner TestAudiobookCleanupBoundsFailedBookProtectionDB
+./internal/scanner TestAudiobookVanishedPathAfterWalkDB
+
 # A monitored rename of a book folder keeps the book: the old path is
 # reconciled first, and the removal grace holds the book for the new path.
 ./internal/scanner TestScanSubtreeAudiobookRenameKeepsBookDB
@@ -343,6 +358,9 @@
 ./internal/scanner TestScanFileAudiobookNewerAliasInventoryWinsDB
 ./internal/scanner TestScanFileAudiobookKeepsPartRestoredWhileMarkingDB
 ./internal/scanner TestScanFileAudiobookDiscPartsAgainstConcurrentRowDB
+
+# A content rejection retires the part only if no newer scan has published it.
+./internal/scanner TestAudiobookRejectionRetiresOnlyOldRowsDB
 
 # An ebook or manga library scan does not mark missing a book that a scan of
 # that file indexed after the library scan's walk or while it marked the book,
@@ -797,8 +815,10 @@
 ./internal/notifications TestEmailPrefsAccountKeyMigrationResetsSharedRowsDB
 
 # One server runs the notification interest rebuild at a time, and a rebuild
-# that loses its lock session stops before it completes the checkpoint.
+# that loses its lock session stops before it completes the checkpoint. It
+# writes only the rows that drifted.
 ./internal/notifications TestInterestRebuildRunsOnOneServerAtATimeDB
+./internal/notifications TestInterestRebuildRepairsOnlyDriftDB
 
 # Legacy mobile registration protects account ownership under the installation lock.
 ./internal/notifications TestLegacyMobilePushRefusesForeignAccountDB
@@ -967,6 +987,9 @@
 ./internal/metadata TestArtworkRevisionGCBatchRechecksClaimedState
 ./internal/metadata TestArtworkRevisionGCBatchReferenceGateHealsRaces
 ./internal/metadata TestArtworkRevisionGCRunLocksBatchDuringDeletion
+./internal/metadata TestArtworkKeyListIsStoredOnceDB
+./internal/metadata TestDuplicateKeyListsAreDroppedFromLiveRevisionsDB
+./internal/metadata TestDuplicateKeyListsSkipRevisionsInUseDB
 ./internal/metadata TestArtworkRevisionGCRunRetriesIncompleteBatch
 ./internal/metadata TestArtworkRevisionGCRunHealsReferencePublishedDuringDelete
 ./internal/metadata TestArtworkRevisionGCBatchHealPreservesRetrackedRevision
@@ -1759,10 +1782,13 @@
 ./internal/playback/planstore TestAttemptDesiredTracksRoundTrip
 ./internal/playback/planstore TestAttemptPlanAttributionHistoryDB
 ./internal/playback/planstore TestAttemptPlanIdentitySupersededAcrossReadoptionDB
+./internal/playback/planstore TestLatePlaybackProgressCannotRestoreClearedResumeDB
 ./internal/playback/planstore TestProgressCommitsLifecycleStateDB
 ./internal/playback/planstore TestProgressAcceptTimeFollowsTheLockHolderDB
 ./internal/playback/planstore TestMarkWatchedOrdersAfterBlockedBatchDB
 ./internal/playback/planstore TestReplayedProgressDoesNotWaitOnTheAttemptLockDB
+./internal/playback/planstore TestProgressSurvivesALifecycleChangeDB
+./internal/playback/planstore TestProgressAttemptMatchesTheFullReadDB
 ./internal/playback/planstore TestWatchPartyPreparationDB
 ./internal/playback/planstore TestExpireStalledDB
 ./internal/playback/planstore TestProgressSaveSkipsBusyPlayDB

@@ -115,3 +115,49 @@ func TestLadderBackfillFinalConfirmationCanReopenThePass(t *testing.T) {
 		t.Fatalf("progress messages = %v, want reopened pass reported", progress.messages)
 	}
 }
+
+// A sweep reads the whole catalog, so images that keep failing must not cost
+// one every quarter of an hour. A finished ladder that is reopened is still
+// swept on the next run.
+func TestLadderBackfillBacksOffWhileNothingCanBeQueued(t *testing.T) {
+	runner := &ladderRunner{ladderStats: metadata.ImageCacheRunStats{LadderBlocked: true}}
+	state := &fakeLadderState{}
+	task := NewCacheMetadataImagesTask(runner)
+	task.SetLadderBackfill(state, 2)
+	sweeps := func(sinceLast time.Duration) int {
+		t.Helper()
+		if sinceLast > 0 {
+			state.lastAttempt = time.Now().Add(-sinceLast)
+		}
+		before := runner.ladderCalls
+		if err := task.Execute(t.Context(), &recordingProgress{}); err != nil {
+			t.Fatal(err)
+		}
+		return runner.ladderCalls - before
+	}
+	for i, step := range []struct {
+		sinceLast time.Duration
+		want      int
+	}{
+		{0, 1},
+		{20 * time.Minute, 0},
+		{31 * time.Minute, 1},
+		{45 * time.Minute, 0},
+		{61 * time.Minute, 1},
+		{25 * time.Hour, 1}, {25 * time.Hour, 1}, {25 * time.Hour, 1},
+		{7 * time.Hour, 0},
+		{9 * time.Hour, 1},
+	} {
+		if got := sweeps(step.sinceLast); got != step.want {
+			t.Fatalf("step %d, %v after the last sweep: %d sweeps, want %d", i, step.sinceLast, got, step.want)
+		}
+	}
+	state.lastAttempt = time.Time{}
+	runner.ladderStats.LadderBlocked = false
+	if got := sweeps(0); got != 1 {
+		t.Fatalf("a reopened ladder ran %d sweeps, want 1", got)
+	}
+	if got := sweeps(16 * time.Minute); got != 1 {
+		t.Fatalf("a sweep that queued work backed off: %d sweeps, want 1", got)
+	}
+}
