@@ -138,18 +138,16 @@ func TestPersistStopAndHistoryMultipartItemTimeline(t *testing.T) {
 	})
 }
 
-// Resume maps the episode's whole-item position to the part it falls in, even
-// though the parts share their series' content ID with every other episode.
-func TestMultipartResumeFileV3SplitEpisode(t *testing.T) {
-	files := splitEpisodeParts()
-	handler, _ := newMultipartPersistHandler(t, files)
-	part, local, err := handler.multipartResumeFileV3(context.Background(), files[41], 155, catalog.AccessFilter{})
+// resumeAt resolves a saved whole-item position for a client with the feature.
+func resumeAt(t *testing.T, h *PlaybackHandler, requested *models.MediaFile, position float64) startResumeV3 {
+	t.Helper()
+	r := httptest.NewRequest("POST", "/", nil).WithContext(newAuthorizedPlaybackContext())
+	req := playback.StartRequestV3{ClientFeatures: []string{playback.FeatureMultipartItemTimelineV3}}
+	start, err := h.applyStartResumeV3(r, req, requested, 0, &userstore.WatchProgress{PositionSeconds: position, DurationSeconds: 240})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if part == nil || part.ID != 42 || local != 35 {
-		t.Fatalf("resume = %v at %v, want file 42 at 35", part, local)
-	}
+	return start
 }
 
 type failingPlaybackFileVersionFetcher struct{}
@@ -167,7 +165,7 @@ func (failingPlaybackFileVersionFetcher) GetByEpisodeID(context.Context, string)
 func TestPersistStopAndHistoryMultipartLookupFailureIsRetried(t *testing.T) {
 	handler, _ := newMultipartPersistHandler(t, splitEpisodeParts())
 	handler.FileVersionFetcher = failingPlaybackFileVersionFetcher{}
-	result := handler.persistStopAndHistory(withNativeStop(context.Background(), "session-1", playback.StopReceiptV3{StopID: "stop-1"}), &playback.Session{
+	result := handler.persistStopAndHistory(withNativeStop(context.Background(), nil, "session-1", playback.StopReceiptV3{StopID: "stop-1"}), &playback.Session{
 		ID: "session-1", UserID: 1, ProfileID: "profile-1", MediaFileID: 42, Position: 35,
 	})
 	if result.WatchStateErr == nil {
@@ -263,14 +261,16 @@ func TestMultipartResumeSubtitleOnPlayingPart(t *testing.T) {
 
 func TestMultipartResumeChoosesVersionContainingPosition(t *testing.T) {
 	files := splitEpisodeParts()
+	for _, file := range files {
+		file.FilePath = writePlaybackTestMediaFile(t, fmt.Sprintf("%d.mkv", file.ID))
+	}
 	short := *files[42]
 	short.ID, short.Duration = 40, 60
 	files[40] = &short
 	handler, _ := newMultipartPersistHandler(t, files)
 	for _, id := range []int{41, 40} {
-		part, local, err := handler.multipartResumeFileV3(t.Context(), files[id], 210, catalog.AccessFilter{})
-		if err != nil || part == nil || part.ID != 42 || local != 90 {
-			t.Fatalf("resume at %v (err %v), want 90 on the longer second part", local, err)
+		if start := resumeAt(t, handler, files[id], 210); start.file.ID != 42 || *start.position != 90 {
+			t.Fatalf("resume opened file %d at %v, want 90 on the longer second part", start.file.ID, *start.position)
 		}
 	}
 }
@@ -355,7 +355,7 @@ func TestMultipartResumeLookupFailure(t *testing.T) {
 	r := httptest.NewRequest("POST", "/", nil).WithContext(newAuthorizedPlaybackContext())
 	req := v3HandlerStartRequest()
 	req.ClientFeatures = append(req.ClientFeatures, playback.FeatureMultipartItemTimelineV3)
-	_, _, _, err := h.applyStartResumeV3(r, req, files[41], files[41], 0, new(155.0))
+	_, err := h.applyStartResumeV3(r, req, files[41], 0, &userstore.WatchProgress{PositionSeconds: 155, DurationSeconds: 240})
 	assertPlaybackOperationError(t, err, 503, "unavailable")
 }
 

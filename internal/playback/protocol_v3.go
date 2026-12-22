@@ -931,6 +931,15 @@ type ClientPlaybackContextV3 struct {
 	Deliveries map[string]DeliveryCapabilityV3 `json:"deliveries"`
 }
 
+// MultipartStartV3 is the server's own record of a multipart video start.
+type MultipartStartV3 struct {
+	// PartIndex is the part that plays, which no replan changes.
+	PartIndex int `json:"part_index"`
+	// HoldUntilSeconds is the saved whole-item position this start could not
+	// resume from. The attempt saves no resume point until it passes it.
+	HoldUntilSeconds float64 `json:"hold_until_seconds,omitempty"`
+}
+
 // WatchPartyPreparationV3 identifies an upcoming selection. The server
 // supplies its revision and validates membership and the pinned file.
 type WatchPartyPreparationV3 struct {
@@ -940,6 +949,10 @@ type WatchPartyPreparationV3 struct {
 
 type StartRequestV3 struct {
 	WatchPartyPreparation *WatchPartyPreparationV3 `json:"watch_party_preparation,omitempty"`
+	// MultipartStart is what the server decided when it started a part of a
+	// multipart video. It is kept on the durable request so another replica
+	// sees it, and is never read from a client.
+	MultipartStart *MultipartStartV3 `json:"multipart_start,omitempty"`
 
 	ProtocolVersion   int      `json:"protocol_version"`
 	ClientFeatures    []string `json:"client_features"`

@@ -74,6 +74,7 @@ func (s *PostgresUserStore) WriteSequencedPlaybackProgress(
 	ctx context.Context, sample userstore.PlaybackSample, profileID, mediaItemID string,
 	position, duration float64, thresholds userstore.ProgressThresholds, hints userstore.VersionHints,
 ) (bool, bool, error) {
+	held := sample.Holds(position)
 	position, completed, skip := userstore.ResolveProgressState(position, duration, thresholds)
 	if skip {
 		return false, false, nil
@@ -105,7 +106,7 @@ func (s *PostgresUserStore) WriteSequencedPlaybackProgress(
 			return false, false, err
 		}
 	}
-	written, err := s.updateProgress(ctx, tx.Exec, profileID, mediaItemID, progressWrite{position: position, duration: duration, completed: completed, sample: &sample, hints: &hints})
+	written, err := s.updateProgress(ctx, tx.Exec, profileID, mediaItemID, progressWrite{position: position, duration: duration, completed: completed, sample: &sample, held: held, hints: &hints})
 	if err != nil || (!written && !completed) {
 		return false, false, err
 	}
@@ -170,7 +171,8 @@ func (s *PostgresUserStore) commitStopProgress(ctx context.Context, tx pgx.Tx, s
 	entry := stop.Entry
 	position, completed, _ := userstore.ResolveProgressState(stop.PositionSeconds, entry.DurationSeconds, stop.Thresholds)
 	written, err := s.updateProgress(ctx, tx.Exec, entry.ProfileID, entry.MediaItemID, progressWrite{
-		position: position, duration: entry.DurationSeconds, completed: completed, sample: sample, stop: explicit, hints: &stop.Hints,
+		position: position, duration: entry.DurationSeconds, completed: completed, sample: sample, stop: explicit,
+		held: sample.Holds(stop.PositionSeconds), hints: &stop.Hints,
 	})
 	if err != nil || written || !completed || sample == nil {
 		return err
@@ -207,6 +209,10 @@ type progressWrite struct {
 	// stop marks sample as an explicit stop's. It yields only to another
 	// playback session that saved after this one last played.
 	stop bool
+	// held marks a position short of the saved point its play could not resume
+	// from (see userstore.PlaybackSample.HoldUntil). It leaves that point alone
+	// unless this session has already passed it.
+	held bool
 	// hints name the file that played. Nil keeps the stored ones.
 	hints *userstore.VersionHints
 }
@@ -285,11 +291,12 @@ func (s *PostgresUserStore) updateProgress(ctx context.Context, exec func(contex
 			last_codec_video = CASE WHEN $11 THEN excluded.last_codec_video ELSE user_watch_progress.last_codec_video END,
 			last_edition_key = CASE WHEN $11 THEN excluded.last_edition_key ELSE user_watch_progress.last_edition_key END,
 			last_file_position_seconds = excluded.last_file_position_seconds
-		WHERE $9
+		WHERE (NOT $18::boolean OR user_watch_progress.position_seconds = 0 OR user_watch_progress.resume_session_id = $8::text)
+		  AND ($9
 		   OR ($10 AND NOT (COALESCE(user_watch_progress.resume_session_id <> $8::text, FALSE) AND user_watch_progress.resume_at > $7::timestamptz))
-		   OR (NOT $10 AND COALESCE(user_watch_progress.resume_at, user_watch_progress.updated_at) < $7::timestamptz)`,
+		   OR (NOT $10 AND COALESCE(user_watch_progress.resume_at, user_watch_progress.updated_at) < $7::timestamptz))`,
 		s.userID, profileID, mediaItemID, write.position, write.duration, write.completed, acceptedAt, sessionID, write.sample == nil, write.stop,
-		write.hints != nil, fileID, resolution, hdr, codec, edition, filePosition,
+		write.hints != nil, fileID, resolution, hdr, codec, edition, filePosition, write.held,
 	)
 	if err != nil {
 		return false, fmt.Errorf("updating progress: %w", err)

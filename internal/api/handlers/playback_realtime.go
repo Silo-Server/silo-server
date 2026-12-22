@@ -251,7 +251,9 @@ func (h *PlaybackHandler) realtimeStopHistory(parent context.Context, session *p
 		var frame progressFrame
 		ok := false
 		if result.HistoryID != "" && !session.DisableProgressPersistence {
-			frame, ok = h.sessionProgressFrame(ctx, session, file, session.Position)
+			var frameErr error
+			frame, frameErr = h.sessionProgressFrame(ctx, session, file, session.Position)
+			ok = frameErr == nil
 		}
 		switch {
 		case ok:

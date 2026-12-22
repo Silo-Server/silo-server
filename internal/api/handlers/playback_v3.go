@@ -42,12 +42,14 @@ import (
 	"github.com/Silo-Server/silo-server/internal/nodesource"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/playback/connectionstore"
+	"github.com/Silo-Server/silo-server/internal/playback/parttimeline"
 	"github.com/Silo-Server/silo-server/internal/settingsresolve"
 	"github.com/Silo-Server/silo-server/internal/streamlocation"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
 	"github.com/Silo-Server/silo-server/internal/subtitles"
 	"github.com/Silo-Server/silo-server/internal/tonemap"
 	"github.com/Silo-Server/silo-server/internal/transcodenode"
+	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 const (
@@ -2137,6 +2139,16 @@ func (h *PlaybackHandler) planStartPassV3(r *http.Request, keys keyPassV3, req p
 		pass.storeErr = true
 		return pass
 	}
+	// When admission would refuse audio conversion, try the server's
+	// preference on each candidate before discarding it. Otherwise only
+	// the winning version needs its audio refined.
+	refineAudio := serverAudio && settingsErr == nil
+	if refineAudio && resumeTracks != nil {
+		// A resume moved to another part, whose tracks can differ: refine
+		// the server's choice on the part that plays, as a version switch does.
+		// The comparison without the limit starts from the same track.
+		audioIndex = h.playableStartAudioV3(r.Context(), req, requestedFile, effectiveFile, remapAudioIndexV3(requestedFile, effectiveFile, preferredAudio), settings)
+	}
 	// The start without the limit, planned only when the plan would carry the
 	// limit's label, to check that the limit lowered it. A stall's estimate
 	// goes with the limit; the connection's reading then stands in for it.
@@ -2149,17 +2161,8 @@ func (h *PlaybackHandler) planStartPassV3(r *http.Request, keys keyPassV3, req p
 	}
 	pass.learnedLimit = learnedLimit
 	pass.planning = planningV3{plannerRequestedFile: requestedFile, settings: settings, desired: resumeTracks}
-	// When admission would refuse audio conversion, try the server's
-	// preference on each candidate before discarding it. Otherwise only
-	// the winning version needs its audio refined.
-	refineAudio := serverAudio && settingsErr == nil
 	if refineAudio && settings.ViewerAudioTranscodeDisabled {
 		pass.planning.preferredAudio = &preferredAudio
-	}
-	if refineAudio && resumeTracks != nil {
-		// A resume moved to another part, whose tracks can differ: refine
-		// the server's choice on the part that plays, as a version switch does.
-		audioIndex = h.playableStartAudioV3(r.Context(), req, requestedFile, effectiveFile, remapAudioIndexV3(requestedFile, effectiveFile, preferredAudio), settings)
 	}
 	bufferedBase := effectiveFile
 	effectiveFile, req, audioIndex = h.lowerBufferedVersion(r, req, effectiveFile, effectiveFile, audioIndex, &pass.planning)
@@ -2503,14 +2506,14 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	// Wave 2: overlap saved audio preference, filesystem preflight, and saved
 	// resume position reads while preserving exact error precedence.
 	needAudioPref := req.AudioTrackID == "" && req.AudioTrackIndex == nil
-	needResume := req.StartPosition == nil
+	needSaved := readsSavedPointV3(req, requestedFile)
 	var (
 		prefAudioIndex int
 		prefSaved      bool
 		prefAudioErr   error
 		preflightErr   error
-		resumePos      *float64
-		resumeErr      error
+		saved          *userstore.WatchProgress
+		savedErr       error
 		wave2          sync.WaitGroup
 	)
 	wave2.Add(1)
@@ -2525,11 +2528,11 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 			prefAudioIndex, prefSaved, prefAudioErr = h.preferredAudioTrackIndexV3(r.Context(), userID, profileID, deviceID, requestedFile)
 		}()
 	}
-	if needResume {
+	if needSaved {
 		wave2.Add(1)
 		go func() {
 			defer wave2.Done()
-			resumePos, resumeErr = h.resumePositionV3(r.Context(), userID, profileID, effectiveFile, req.ClientFeatures)
+			saved, savedErr = h.savedProgressV3(r.Context(), userID, profileID, requestedFile)
 		}()
 	}
 	wave2.Wait()
@@ -2563,18 +2566,24 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	if req.SubtitleTrackID != "" || req.SubtitleTrackIndex != nil {
 		intent.subtitle = &playback.TrackIdentityV3{ID: req.SubtitleTrackID, Index: copyOptionalIntV3(req.SubtitleTrackIndex)}
 	}
-	if needResume {
-		if resumeErr != nil {
+	var holdUntil float64
+	if needSaved {
+		if savedErr != nil {
 			return playback.DecisionResponseV3{}, playbackOperationError(http.StatusInternalServerError, "internal_error", "Failed to load saved playback progress")
 		}
-		var opErr error
-		effectiveFile, audioIndex, req.StartPosition, opErr = h.applyStartResumeV3(r, req, requestedFile, effectiveFile, audioIndex, resumePos)
+		start, opErr := h.applyStartResumeV3(r, req, requestedFile, audioIndex, saved)
 		if opErr != nil {
 			return playback.DecisionResponseV3{}, opErr
 		}
+		effectiveFile, audioIndex, req.StartPosition, holdUntil = start.file, start.audioIndex, start.position, start.holdUntil
+	}
+	// Set here and nowhere else: the durable request must not carry a client's.
+	req.MultipartStart = nil
+	if parttimeline.IsVideoPart(effectiveFile) {
+		req.MultipartStart = &playback.MultipartStartV3{PartIndex: effectiveFile.PresentationPartIndex, HoldUntilSeconds: holdUntil}
 	}
 	var resumeTracks *playback.DesiredTracksV3
-	if effectiveFile.ID != requestedFile.ID && isMultipartVideoV3(effectiveFile) {
+	if effectiveFile.ID != requestedFile.ID && parttimeline.IsVideoPart(effectiveFile) {
 		subject := startRefusalSubjectV3{client: clientInfo, mediaItemID: playbackProgressTarget(effectiveFile)}
 		index := trackIdentityIndexV3(intent.subtitle, requestedFile, "subtitle")
 		if intent.subtitle != nil && index < 0 {
@@ -2823,44 +2832,6 @@ func (h *PlaybackHandler) replayExistingStartAttemptV3(ctx context.Context, user
 func (h *PlaybackHandler) hasLiveSessionV3(sessionID string) bool {
 	_, err := h.sessionMgr.GetSession(sessionID)
 	return err == nil
-}
-
-func (h *PlaybackHandler) applyStartResumeV3(r *http.Request, req playback.StartRequestV3, requestedFile, effectiveFile *models.MediaFile, audioIndex int, resumePos *float64) (*models.MediaFile, int, *float64, error) {
-	// Multipart audiobook files share one item progress row, while the
-	// planner starts a single file-local timeline. When the stored resume
-	// point is item-absolute, select the corresponding part and translate
-	// it to that part's local clock. Explicit client positions remain
-	// unchanged.
-	if resumePos == nil || effectiveFile.PresentationPartTotal <= 1 {
-		return effectiveFile, audioIndex, resumePos, nil
-	}
-	target, local, resolveErr := h.multipartResumeFileV3(r.Context(), effectiveFile, *resumePos, requestAccessFilter(r))
-	if resolveErr != nil {
-		// Starting over on a failed read could replace a valid bookmark
-		// as soon as the next progress write succeeds.
-		if sessionKeepsMultipartProgressV3(effectiveFile, req.ClientFeatures) && !isMultipartTimelineIncomplete(resolveErr) {
-			return effectiveFile, audioIndex, nil, playbackStoreOperationError()
-		}
-		// An item-absolute position cannot be projected onto this
-		// file's part-local clock without the complete ordered part
-		// list. Applying it to the requested part would seek that part
-		// far past its end, so start from the beginning instead.
-		slog.DebugContext(r.Context(), "protocol v3 multipart resume mapping unavailable", "component", "api", "file_id", effectiveFile.ID, "error", resolveErr)
-		return effectiveFile, audioIndex, nil, nil
-	}
-	if target == nil {
-		return effectiveFile, audioIndex, nil, nil
-	}
-	if target.ID != requestedFile.ID && !req.AllowsAlternateVersions() {
-		// A fixed-file attempt cannot resume into a different part.
-		return effectiveFile, audioIndex, new(float64(0)), nil
-	}
-	effectiveFile = h.ensurePlaybackProbe(r.Context(), target)
-	audioIndex = remapAudioIndexV3(requestedFile, effectiveFile, audioIndex)
-	if err := preflightPlaybackFile(r.Context(), effectiveFile, h.MissingMarker, h.EventsHub); err != nil {
-		return effectiveFile, audioIndex, nil, playbackPreflightOperationError(err)
-	}
-	return effectiveFile, audioIndex, &local, nil
 }
 
 // startPlannedPlaybackV3 creates a session and transport for an accepted plan.
@@ -4489,39 +4460,6 @@ func (h *PlaybackHandler) identityStreamURLV3(s *playback.Session, file *models.
 	return base + "/stream/direct/" + token, true
 }
 
-// multipartResumeFileV3 maps an item-absolute resume position to the part
-// whose local timeline should be planned. It only returns a mapping when every
-// part is present with a positive duration (multipartPartsV3); guessing across
-// incomplete metadata would seek to the wrong file, so callers retain the
-// existing safe fallback.
-func (h *PlaybackHandler) multipartResumeFileV3(ctx context.Context, file *models.MediaFile, absolute float64, access catalog.AccessFilter) (*models.MediaFile, float64, error) {
-	if file == nil || file.PresentationPartTotal <= 1 || absolute <= 0 {
-		return nil, 0, nil
-	}
-	parts, err := h.multipartPartsV3(ctx, file, access)
-	if err != nil {
-		return nil, 0, err
-	}
-	var offset float64
-	for i, part := range parts {
-		end := offset + part.duration
-		if absolute < end || i == len(parts)-1 {
-			local := max(absolute-offset, 0)
-			if isMultipartVideoV3(file) && local > 0 && local >= float64(part.file.Duration) && local < float64(part.longest.Duration) {
-				return part.longest, local, nil
-			}
-			// The seek is bounded by the file that plays, so its own duration
-			// must be known.
-			if part.file.Duration <= 0 {
-				return nil, 0, errMultipartDuration
-			}
-			return part.file, min(local, float64(part.file.Duration)), nil
-		}
-		offset = end
-	}
-	return nil, 0, nil
-}
-
 // preferredAudioTrackIndexV3 answers what an omitted audio track means: the
 // language this profile has settled on for this series, this library, this
 // device, or generally — the same resolution the catalog performs when it
@@ -4611,21 +4549,14 @@ func (h *PlaybackHandler) playableStartAudioV3(ctx context.Context, req playback
 	})
 }
 
-// resumePositionV3 answers what an omitted `start_position` means: resume where
-// this profile left off. It runs before planning rather than after session
-// creation because the plan's timeline is cut at the start position — a route
-// chosen for zero and then seeked to 40 minutes is a different route.
-//
-// A client that wants to start over sends an explicit `start_position: 0`; only
-// omission asks the server for its resume policy. Multipart progress is stored
-// as one item-level position and is translated to a part-local seek only when
-// the complete ordered part timeline is available.
-func (h *PlaybackHandler) resumePositionV3(ctx context.Context, userID int, profileID string, file *models.MediaFile, features []string) (*float64, error) {
-	if h.StoreProvider == nil {
-		return nil, nil
-	}
+// savedProgressV3 reads the profile's saved row for file's item, or nil when
+// there is none. It is read before planning rather than after session creation
+// because the plan's timeline is cut at the start position: a route chosen for
+// zero and then seeked to 40 minutes is a different route. applyStartResumeV3
+// decides what the row means for a start.
+func (h *PlaybackHandler) savedProgressV3(ctx context.Context, userID int, profileID string, file *models.MediaFile) (*userstore.WatchProgress, error) {
 	targetID := playbackProgressTarget(file)
-	if targetID == "" {
+	if h.StoreProvider == nil || targetID == "" {
 		return nil, nil
 	}
 	store, err := h.StoreProvider.ForUser(ctx, userID)
@@ -4638,16 +4569,7 @@ func (h *PlaybackHandler) resumePositionV3(ctx context.Context, userID int, prof
 		slog.ErrorContext(ctx, "protocol v3 start: resume progress lookup failed", "component", "api", "target", targetID, "error", err)
 		return nil, err
 	}
-	if progress == nil || progress.PositionSeconds <= 0 {
-		return nil, nil
-	}
-	// Watched stays set during a rewatch. A positive multipart position is
-	// still a resume point for a client that understands the item clock.
-	if progress.Completed && (!isMultipartVideoV3(file) || !playback.HasFeatureV3(features, playback.FeatureMultipartItemTimelineV3)) {
-		return nil, nil
-	}
-	position := progress.PositionSeconds
-	return &position, nil
+	return progress, nil
 }
 
 // A copy remux starts at the preceding keyframe selected by the demuxer, not
@@ -6748,9 +6670,11 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 		// preserving the durable requested-edition identity in every new plan.
 		plannerRequestedFile = &models.MediaFile{ID: record.RequestedMediaFileID}
 	}
-	// The original request may name a different part. Without the
-	// playing file there is no way to verify that both clocks match.
-	if isMultipartVideoV3(requestedFile) {
+	// The original request may name a different part, whose clock does not
+	// match the reported position.
+	if parttimeline.IsVideoPart(requestedFile) && (record.NormalizedRequest.MultipartStart == nil ||
+		record.NormalizedRequest.MultipartStart.PartIndex != requestedFile.PresentationPartIndex ||
+		multipartSeekPastEnd(requestedFile, start.StartPosition)) {
 		effectiveFallbackID = 0
 	}
 	currentEffectiveFile, err := h.loadFileByPreferredID(r.Context(), record.EffectiveMediaFileID, effectiveFallbackID)
@@ -6760,7 +6684,7 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 	// An implicit resume can move playback to another part. Keep the
 	// original ID for plan identity, but choose versions and remap tracks
 	// only within the part whose clock the client is reporting.
-	if isMultipartVideoV3(currentEffectiveFile) && (requestedFile.PresentationPartIndex != currentEffectiveFile.PresentationPartIndex ||
+	if parttimeline.IsVideoPart(currentEffectiveFile) && (requestedFile.PresentationPartIndex != currentEffectiveFile.PresentationPartIndex ||
 		multipartSeekPastEnd(requestedFile, start.StartPosition)) {
 		requestedFile = currentEffectiveFile
 		requestedEditionResolved = false
@@ -6795,6 +6719,20 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 			// can be repeated.
 			return playback.DecisionResponseV3{}, *record, nil, subtitleArtifactErrorV3("Downloaded subtitles are temporarily unavailable.", intentErr)
 		}
+	}
+	if currentEffectiveFile.ID != record.EffectiveMediaFileID {
+		// The playing copy's row is gone and another file took over. The plan's
+		// track identities name the missing file, so resolve them again.
+		tracks := desired
+		if tracks == nil {
+			tracks = &playback.DesiredTracksV3{}
+		}
+		dropped, err := h.applyDesiredTracksV3(r.Context(), tracks, currentEffectiveFile, &start)
+		if err != nil {
+			return playback.DecisionResponseV3{}, *record, nil, subtitleArtifactErrorV3("Downloaded subtitles are temporarily unavailable.", err)
+		}
+		subtitleDegraded = subtitleDegraded || dropped
+		currentEffectiveStart = start
 	}
 	if intentChange && !trackChange {
 		// Prefer returning to the requested edition, but a quality/output/track
@@ -6971,7 +6909,7 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 			}
 			// After a multipart resume requestedFile names the playing part.
 			// It can still offer lower qualities even if we cannot return to the original.
-			if requestedEditionResolved || isMultipartVideoV3(requestedFile) {
+			if requestedEditionResolved || parttimeline.IsVideoPart(requestedFile) {
 				passPlanning.lowerVersion = h.lowerVersionV3(r.Context(), pass.start, requestedFile, passPlanning.settings, requestAccessFilter(r))
 			}
 		}

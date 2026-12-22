@@ -460,7 +460,7 @@ func (h *PlaybackHandler) writeProgressSideEffectsV2(ctx context.Context, record
 		}
 		if current, getErr := h.sessionMgr.GetSession(sessionID); getErr == nil && current != nil {
 			h.syncSessionsOnPauseChange(ctx, wasPaused, current.IsPaused)
-			h.persistProgress(ctx, current, sample, acceptedAt)
+			h.persistProgress(ctx, current, sample, acceptedAt, holdUntilV3(record))
 			h.scrobblePauseTransitionV2(ctx, current, wasPaused)
 			return
 		}
@@ -470,7 +470,7 @@ func (h *PlaybackHandler) writeProgressSideEffectsV2(ctx context.Context, record
 		slog.WarnContext(ctx, "skipped progress write for an unreadable played file", "component", "api", "session", sessionID, "error", err)
 		return
 	}
-	h.persistProgress(ctx, session, sample, acceptedAt)
+	h.persistProgress(ctx, session, sample, acceptedAt, holdUntilV3(record))
 }
 
 // progressSideEffectLock serializes progress side effects for one session.
@@ -652,7 +652,7 @@ func (h *PlaybackHandler) finishStop(ctx context.Context, record *playback.Attem
 	}
 	reason := endReasonForStop(sessionID, receipt.StopID)
 	accepted := receipt.Accepted
-	ctx = withNativeStop(ctx, sessionID, receipt)
+	ctx = withNativeStop(ctx, record, sessionID, receipt)
 	h.StreamDeny.Deny(ctx, sessionID)
 	position, paused := 0.0, false
 	if accepted != nil {

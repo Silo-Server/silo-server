@@ -39,6 +39,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/nodesource"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/playback/connectionstore"
+	"github.com/Silo-Server/silo-server/internal/playback/parttimeline"
 	"github.com/Silo-Server/silo-server/internal/settingscontract"
 	"github.com/Silo-Server/silo-server/internal/settingskeys"
 	"github.com/Silo-Server/silo-server/internal/settingsresolve"
@@ -1103,7 +1104,7 @@ func resolvedPlaybackAudioLanguage(ctx context.Context, store userstore.UserStor
 // persistProgress saves the current playback position to the UserStore.
 // It resolves the mediaFileID to a mediaItemID via the file resolver.
 // Errors are logged but do not fail the HTTP request.
-func (h *PlaybackHandler) persistProgress(ctx context.Context, session *playback.Session, sample playback.ProgressSampleV3, acceptedAt time.Time) {
+func (h *PlaybackHandler) persistProgress(ctx context.Context, session *playback.Session, sample playback.ProgressSampleV3, acceptedAt time.Time, holdUntil float64) {
 	if h.StoreProvider == nil || h.fileResolver == nil {
 		return
 	}
@@ -1130,19 +1131,12 @@ func (h *PlaybackHandler) persistProgress(ctx context.Context, session *playback
 		return
 	}
 
-	frame, ok := h.sessionProgressFrame(ctx, session, file, sample.Position)
-	if !ok {
+	frame, err := h.sessionProgressFrame(ctx, session, file, sample.Position)
+	if err != nil {
 		return // a part whose place on the item's timeline is unknown
 	}
-	hints := userstore.VersionHints{
-		FileID:     file.ID,
-		Resolution: file.Resolution,
-		HDR:        file.HDR,
-		CodecVideo: file.CodecVideo,
-		EditionKey: file.EditionKey,
-	}
-	accepted := userstore.PlaybackSample{SessionID: session.ID, Sequence: sample.Sequence, AcceptedAt: acceptedAt}
-	_, completed, err := userstore.WritePlaybackProgress(ctx, store, accepted, session.ProfileID, targetID, frame.position, frame.duration, frame.thresholds, hints)
+	accepted := userstore.PlaybackSample{SessionID: session.ID, Sequence: sample.Sequence, AcceptedAt: acceptedAt, HoldUntil: holdUntil}
+	_, completed, err := userstore.WritePlaybackProgress(ctx, store, accepted, session.ProfileID, targetID, frame.position, frame.duration, frame.thresholds, frame.hints)
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to persist progress", "component", "api", "session", session.ID, "error", err)
 	}
@@ -1173,9 +1167,9 @@ type nativeStop struct {
 
 var nativeStopHistoryNamespace = uuid.MustParse("fd1d7ea1-cd63-4ddd-98af-4b07fe0a5346")
 
-func withNativeStop(ctx context.Context, sessionID string, receipt playback.StopReceiptV3) context.Context {
+func withNativeStop(ctx context.Context, record *playback.AttemptRecordV3, sessionID string, receipt playback.StopReceiptV3) context.Context {
 	stop := nativeStop{historyID: uuid.NewSHA1(nativeStopHistoryNamespace, []byte(sessionID+":"+receipt.StopID)).String()}
-	sample := &userstore.PlaybackSample{SessionID: sessionID, AcceptedAt: receipt.AcceptedSampleAt}
+	sample := &userstore.PlaybackSample{SessionID: sessionID, AcceptedAt: receipt.AcceptedSampleAt, HoldUntil: holdUntilV3(record)}
 	if receipt.Accepted != nil {
 		sample.Sequence = receipt.Accepted.Sequence
 	}
@@ -1216,11 +1210,11 @@ func (h *PlaybackHandler) persistStopAndHistory(ctx context.Context, session *pl
 
 	// A part of a multipart presentation is saved on its item's whole
 	// timeline; one that cannot be placed there is not saved at all.
-	frame, frameErr := h.sessionProgressFrameErr(ctx, session, file, session.Position)
+	frame, frameErr := h.sessionProgressFrame(ctx, session, file, session.Position)
 	if frameErr != nil {
 		// A failed lookup of the part's timeline is retried like a failed
 		// write, so the stop does not finish without its history.
-		if historyID != "" && !session.IsJellyfinCompat && !isMultipartTimelineIncomplete(frameErr) {
+		if historyID != "" && !session.IsJellyfinCompat && !parttimeline.IsError(frameErr) {
 			return watchstate.PlaybackStopResult{WatchStateErr: frameErr}
 		}
 		return watchstate.PlaybackStopResult{}
@@ -1230,13 +1224,7 @@ func (h *PlaybackHandler) persistStopAndHistory(ctx context.Context, session *pl
 		WithStableIdentityResolver(h.StableIdentityResolver).
 		WithCompletionObserver(h.CompletionObserver)
 	stoppedAt := time.Now().UTC()
-	hints := userstore.VersionHints{
-		FileID:     file.ID,
-		Resolution: file.Resolution,
-		HDR:        file.HDR,
-		CodecVideo: file.CodecVideo,
-		EditionKey: file.EditionKey,
-	}
+	hints := frame.hints
 	var result watchstate.PlaybackStopResult
 	if session.IsJellyfinCompat {
 		result, err = watchSvc.RecordPlaybackStopOnce(ctx, session.UserID, session.ProfileID, targetID, duration, position, stoppedAt, hints, thresholds, compatPlayHistoryID(session.ID))
@@ -1844,7 +1832,7 @@ func (h *PlaybackHandler) expireSessionCopy(ctx context.Context, session *playba
 		h.restoreStalledFacts(ctx, session, claim.record)
 	}
 	if claim.leased() {
-		ctx = withNativeStop(ctx, session.ID, claim.receipt)
+		ctx = withNativeStop(ctx, claim.record, session.ID, claim.receipt)
 	}
 	result := h.finalizeSessionStopWithResult(ctx, session, false, "", PlaybackEndExpired)
 	if result.WatchStateErr == nil {
@@ -3000,10 +2988,9 @@ func (h *PlaybackHandler) findAlternateFiles(ctx context.Context, source *models
 		if f.MissingSince != nil || !catalog.FileAllowedByAccess(f, filter) {
 			continue
 		}
-		// A fallback must use the same clock as the file being replaced.
-		if (isMultipartVideoV3(source) || isMultipartVideoV3(f)) &&
-			(f.MediaFolderID != source.MediaFolderID || f.PresentationGroupKey != source.PresentationGroupKey ||
-				f.PresentationPartIndex != source.PresentationPartIndex || f.PresentationPartTotal != source.PresentationPartTotal) {
+		// Only a copy of the same part shares the clock of the file it replaces.
+		// Any library the viewer may use can hold one.
+		if (parttimeline.IsVideoPart(source) || parttimeline.IsVideoPart(f)) && !parttimeline.SamePart(source, f) {
 			continue
 		}
 		if f.EditionKey != source.EditionKey && (sourceIndex < 0 || !aliases.AllowsSubstitution(files[sourceIndex], f)) {

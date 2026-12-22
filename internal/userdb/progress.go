@@ -74,11 +74,13 @@ func resumeOrderNS(at time.Time, sample *userstore.PlaybackSample) int64 {
 // Keep the exact sample time separate from the whole-second visible timestamp.
 // For rows without a sample time, julianday handles fractional Jellyfin writes.
 func setPlaybackProgress(db preferenceSettingsExecutor, profileID, mediaItemID string, position, duration float64, thresholds userstore.ProgressThresholds, order playbackOrder, hints *userstore.VersionHints, at time.Time) (bool, error) {
+	rawPosition := position
 	position, completed, skip := userstore.ResolveProgressState(position, duration, thresholds)
 	if skip {
 		return false, nil
 	}
 	sample := order.sample
+	held := sample.Holds(rawPosition)
 	var sessionID string
 	if sample != nil {
 		sessionID = sample.SessionID
@@ -132,12 +134,15 @@ func setPlaybackProgress(db preferenceSettingsExecutor, profileID, mediaItemID s
 			last_file_position_seconds = excluded.last_file_position_seconds,
 			updated_at = excluded.updated_at,
 			event_at = excluded.updated_at
-		WHERE ` + resumeWriteAllowedSQL
+		-- A held position is short of the saved point its play could not
+		-- resume from. It leaves that point alone until the session passes it.
+		WHERE (NOT ? OR watch_progress.position_seconds = 0 OR watch_progress.resume_session_id = ?)
+		  AND ` + resumeWriteAllowedSQL
 	hasHints := hints != nil
 	args := []any{
 		profileID, mediaItemID, position, duration, completed, resumeNS, sessionID,
 		fileID, resolution, hdr, codec, edition, filePosition, stamp, stamp, profileID, mediaItemID,
-		order.stop, hasHints, hasHints, hasHints, hasHints, hasHints,
+		order.stop, hasHints, hasHints, hasHints, hasHints, hasHints, held, sessionID,
 	}
 	result, err := db.Exec(query, append(args, resumeWriteAllowedArgs(order, at)...)...)
 	if err != nil {

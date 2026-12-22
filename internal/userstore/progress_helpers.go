@@ -16,6 +16,15 @@ type PlaybackSample struct {
 	SessionID  string
 	Sequence   int64
 	AcceptedAt time.Time
+	// HoldUntil protects a saved point the server could not resume from: the
+	// play started over without the viewer asking for it, so it saves nothing
+	// until it passes this position. Zero holds nothing.
+	HoldUntil float64
+}
+
+// Holds reports whether position is still short of the point s protects.
+func (s *PlaybackSample) Holds(position float64) bool {
+	return s != nil && position < s.HoldUntil
 }
 
 // SequencedPlaybackProgressWriter commits an ordered heartbeat and its file

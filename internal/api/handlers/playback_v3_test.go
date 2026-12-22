@@ -3159,14 +3159,14 @@ func (s failingProgressStoreV3) GetProgress(context.Context, string, string) (*u
 	return nil, s.err
 }
 
-func TestResumePositionV3PropagatesProgressReadFailure(t *testing.T) {
+func TestSavedProgressV3PropagatesProgressReadFailure(t *testing.T) {
 	wantErr := errors.New("progress store unavailable")
 	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.StoreProvider = testUserStoreProvider{store: failingProgressStoreV3{err: wantErr}}
 	file := &models.MediaFile{ContentID: "movie-1"}
 
-	if _, err := handler.resumePositionV3(context.Background(), 1, "profile-1", file, nil); !errors.Is(err, wantErr) {
-		t.Fatalf("resumePositionV3 error = %v, want %v", err, wantErr)
+	if _, err := handler.savedProgressV3(context.Background(), 1, "profile-1", file); !errors.Is(err, wantErr) {
+		t.Fatalf("savedProgressV3 error = %v, want %v", err, wantErr)
 	}
 }
 
