@@ -4,12 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/embeddedsub"
+	"github.com/Silo-Server/silo-server/internal/fspath"
 )
 
 // On storage where every read waits on the network, as an rclone mount of
@@ -20,7 +23,7 @@ import (
 func keepStagedSource(t *testing.T) {
 	restore := stagedSourceMatches
 	t.Cleanup(func() { stagedSourceMatches = restore })
-	stagedSourceMatches = func(string, *embeddedsub.Index) bool { return true }
+	stagedSourceMatches = func(context.Context, string, *embeddedsub.Index) bool { return true }
 }
 
 func TestStagedTrackReadOutlastsTheStartThatBeganIt(t *testing.T) {
@@ -265,7 +268,7 @@ func TestStagedTrackReadSkipsKeptPacketsOfAChangedSource(t *testing.T) {
 		readStagedSubtitleTrack, stagedSubtitlePackets, stagedSourceMatches = restoreRead, restoreCache, restoreSource
 	})
 	stagedSubtitlePackets = newStagedPacketCache(stagedPacketsMaxBytes, stagedPacketsTTL, time.Now)
-	stagedSourceMatches = func(string, *embeddedsub.Index) bool { return !changed }
+	stagedSourceMatches = func(context.Context, string, *embeddedsub.Index) bool { return !changed }
 	readStagedSubtitleTrack = func(context.Context, string, *embeddedsub.Index, uint64) ([]embeddedsub.Packet, error) {
 		reads.Add(1)
 		return []embeddedsub.Packet{{Data: []byte("line")}}, nil
@@ -341,7 +344,7 @@ func TestStagedTrackReadLaterJoinerRetriesAReadThatNeverBegan(t *testing.T) {
 		stagedSubtitlePackets.put(fmt.Sprintf("%s\x00%d\x00%d\x00%d", path, idx.Size, idx.ModTime.UnixNano(), 3), []embeddedsub.Packet{{Data: []byte("old")}})
 		var checks atomic.Int32
 		release := make(chan struct{})
-		stagedSourceMatches = func(string, *embeddedsub.Index) bool {
+		stagedSourceMatches = func(context.Context, string, *embeddedsub.Index) bool {
 			if checks.Add(1) == 2 { // the first start's shared read
 				<-release
 			}
@@ -375,6 +378,77 @@ func TestStagedTrackReadLaterJoinerRetriesAReadThatNeverBegan(t *testing.T) {
 		close(release)
 		if err := <-later; err != nil || len(got) != 1 || string(got[0].Data) != "line" {
 			t.Fatalf("later start = %d packets, %v; want the read it asked for", len(got), err)
+		}
+	})
+}
+
+// relayedStagedSource answers for one relayed input the way
+// internal/nodesource does: the URL is no local path, and a stat ends with its
+// context.
+type relayedStagedSource struct {
+	name    string
+	info    os.FileInfo
+	stalled atomic.Bool
+}
+
+func (r *relayedStagedSource) Owns(name string) bool { return name == r.name }
+
+func (r *relayedStagedSource) Stat(ctx context.Context, _ string) (os.FileInfo, error) {
+	if r.stalled.Load() {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	return r.info, nil
+}
+
+func (r *relayedStagedSource) OpenReader(context.Context, string) (fspath.Reader, error) {
+	return nil, fspath.ErrRelayed
+}
+func (r *relayedStagedSource) GuardArgs(_ bool, args []string) []string { return args }
+func (r *relayedStagedSource) Redact(s string) string                   { return s }
+
+// Kept packets of a source read through the core relay are reused, and a
+// source check that stalls ends with the start that asked, so the start can
+// still fall back.
+func TestStagedTrackReadChecksARelayedSourceWithinTheStart(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "S01E09.mkv")
+	if err := os.WriteFile(file, []byte("media"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := &relayedStagedSource{name: "http://127.0.0.1:1/relay/S01E09", info: info}
+	fspath.RegisterRelayedSources(source)
+	t.Cleanup(func() { fspath.RegisterRelayedSources(nil) })
+	idx := &embeddedsub.Index{Size: info.Size(), ModTime: info.ModTime()}
+	synctest.Test(t, func(t *testing.T) {
+		restoreRead, restoreCache := readStagedSubtitleTrack, stagedSubtitlePackets
+		t.Cleanup(func() { readStagedSubtitleTrack, stagedSubtitlePackets = restoreRead, restoreCache })
+		stagedSubtitlePackets = newStagedPacketCache(stagedPacketsMaxBytes, stagedPacketsTTL, time.Now)
+		var reads atomic.Int32
+		readStagedSubtitleTrack = func(context.Context, string, *embeddedsub.Index, uint64) ([]embeddedsub.Packet, error) {
+			reads.Add(1)
+			return []embeddedsub.Packet{{Data: []byte("line")}}, nil
+		}
+		for range 2 {
+			if _, err := readStagedSubtitlePackets(t.Context(), source.name, idx, 3); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if n := reads.Load(); n != 1 {
+			t.Fatalf("relayed source read %d times, want its kept packets reused", n)
+		}
+		source.stalled.Store(true)
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		began := time.Now()
+		if _, err := readStagedSubtitlePackets(ctx, source.name, idx, 3); !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("start on a stalled source = %v, want its own deadline", err)
+		}
+		if took := time.Since(began); took != time.Second {
+			t.Fatalf("start on a stalled source returned after %s, want its 1s budget", took)
 		}
 	})
 }
