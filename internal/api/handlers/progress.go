@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/access"
@@ -326,7 +327,7 @@ func (h *ProgressHandler) SyncProgress(ctx context.Context, userID int, profileI
 		// Only a write that turns the item watched reports the watch: a
 		// retried final snapshot must not take a re-added movie off the
 		// watchlist again.
-		turnsWatched := watched && h.CompletionObserver != nil
+		turnsWatched := watched
 		if turnsWatched {
 			if prior, err := store.GetProgress(ctx, profileID, item.MediaItemID); err == nil && prior != nil && prior.Completed {
 				turnsWatched = false
@@ -372,7 +373,7 @@ func (h *ProgressHandler) SyncProgress(ctx context.Context, userID int, profileI
 		results = append(results, result)
 	}
 	// One report for the batch, so the observer looks up its items together.
-	if len(newlyWatched) > 0 {
+	if len(newlyWatched) > 0 && h.CompletionObserver != nil {
 		h.CompletionObserver.HandleWatchedCompleted(ctx, userID, profileID, newlyWatched)
 	}
 
@@ -393,6 +394,12 @@ func (h *ProgressHandler) SyncProgress(ctx context.Context, userID int, profileI
 		}
 		seriesByEpisode := h.episodeSeries(ctx, published, checked)
 		for _, id := range published {
+			// Clients refresh their lists less often for a moved position than
+			// for a finished item, so the event says which this was.
+			var state userStateEventState
+			if slices.Contains(newlyWatched, id) {
+				state.Played = new(true)
+			}
 			publishUserStateEvent(
 				ctx,
 				h.EventsHub,
@@ -401,7 +408,7 @@ func (h *ProgressHandler) SyncProgress(ctx context.Context, userID int, profileI
 				id,
 				seriesByEpisode[id],
 				userStateChangeProgress,
-				userStateEventState{},
+				state,
 			)
 		}
 	}

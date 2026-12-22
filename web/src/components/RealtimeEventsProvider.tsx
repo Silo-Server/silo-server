@@ -606,6 +606,10 @@ function handleUserStateEvent(
           skipSimilarItems: payload.change !== "not_interested",
           knownRelatedIds,
           progressOnly: payload.change === "progress",
+          // A player reports its position every few seconds. One that
+          // finished the item or ended the play shows at once.
+          deferCatalogViews:
+            payload.change === "progress" && !payload.playback_stopped && !payload.played,
         }
       : { skipSimilarItems: true, progressOnly: payload.change === "progress" },
   );

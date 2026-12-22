@@ -206,6 +206,15 @@ interval. Read the current rows from the Home sections API. Socket delivery is
 best effort, so clients should also re-read when they reconnect or return to
 Home after being away.
 
+### Progress sync events
+
+Each item a progress sync wrote publishes `user_state.changed` with `change:
+"progress"`. A playing client can report every few seconds, so refresh lists
+for these at an interval rather than for each one. `played: true` is present
+when the write turned the item watched; refresh watched marks and lists for it
+promptly. It is absent on every other sync event, including later reports for an
+item already watched, and absence does not mean the item is unwatched.
+
 ### Catalog item changes
 
 On the `catalog` channel, `catalog.item.changed` reports a change to one item.
