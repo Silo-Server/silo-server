@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -1170,7 +1171,14 @@ type nativeStop struct {
 
 var nativeStopHistoryNamespace = uuid.MustParse("fd1d7ea1-cd63-4ddd-98af-4b07fe0a5346")
 
-func withNativeStop(ctx context.Context, record *playback.AttemptRecordV3, sessionID string, receipt playback.StopReceiptV3) context.Context {
+func (h *PlaybackHandler) withNativeStop(ctx context.Context, record *playback.AttemptRecordV3, sessionID string, receipt playback.StopReceiptV3) context.Context {
+	if holdUntilV3(record) > 0 {
+		// A heartbeat can release the hold after record was read. The attempt
+		// is stopped now, so this read is final.
+		if sealed, err := h.PlanStoreV3.GetAttempt(ctx, sessionID); err == nil && sealed != nil {
+			record = sealed
+		}
+	}
 	stop := nativeStop{historyID: uuid.NewSHA1(nativeStopHistoryNamespace, []byte(sessionID+":"+receipt.StopID)).String()}
 	sample := &userstore.PlaybackSample{SessionID: sessionID, AcceptedAt: receipt.AcceptedSampleAt, HoldUntil: holdUntilV3(record)}
 	if receipt.Accepted != nil {
@@ -1249,7 +1257,14 @@ func (h *PlaybackHandler) persistStopAndHistory(ctx context.Context, session *pl
 			result, err = watchSvc.RecordFinalPlaybackStop(ctx, session.UserID, session.ProfileID, targetID, duration, position, stoppedAt, replayUntil, nativeEnd.expiry, nativeEnd.stop, hints, thresholds, historyID, targets)
 		}
 	} else {
-		result, err = watchSvc.RecordPlaybackStop(ctx, session.UserID, session.ProfileID, targetID, duration, position, stoppedAt, hints, thresholds)
+		// The attempt couldn't be read, so nothing says when the session last
+		// played. Its start gives way to any session that saved since.
+		order := &userstore.PlaybackSample{SessionID: session.ID, AcceptedAt: session.StartedAt}
+		if hints.FilePositionSeconds != nil {
+			// Nor does anything say whether a part had passed a saved point.
+			order.HoldUntil = math.MaxFloat64
+		}
+		result, err = watchSvc.RecordPlaybackStop(ctx, session.UserID, session.ProfileID, targetID, duration, position, stoppedAt, order, hints, thresholds)
 	}
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to persist playback stop", "component", "api", "session", session.ID, "error", err)
@@ -1841,7 +1856,7 @@ func (h *PlaybackHandler) expireSessionCopy(ctx context.Context, session *playba
 		h.restoreStalledFacts(ctx, session, claim.record)
 	}
 	if claim.leased() {
-		ctx = withNativeStop(ctx, claim.record, session.ID, claim.receipt)
+		ctx = h.withNativeStop(ctx, claim.record, session.ID, claim.receipt)
 	}
 	result := h.finalizeSessionStopWithResult(ctx, session, false, "", PlaybackEndExpired)
 	if result.WatchStateErr == nil {

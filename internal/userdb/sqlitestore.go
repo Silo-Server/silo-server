@@ -159,7 +159,7 @@ func (s *SQLiteUserStore) WriteSequencedPlaybackProgress(ctx context.Context, sa
 		return false, false, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	written, err := setPlaybackProgress(tx, profileID, mediaItemID, position, duration, thresholds, playbackOrder{sample: &sample, paused: sample.Paused}, &hints, time.Time{})
+	written, err := setPlaybackProgress(tx, profileID, mediaItemID, position, duration, thresholds, playbackOrder{sample: &sample, late: sample.Paused}, &hints, time.Time{})
 	if err != nil || (!written && !completed) {
 		return false, false, err
 	}
@@ -179,7 +179,7 @@ func (s *SQLiteUserStore) WritePlaybackReport(ctx context.Context, report userst
 		return nil
 	}
 	sample := report.Session
-	order := playbackOrder{sample: &sample, stop: (report.Stop || report.Paused) && !sample.AcceptedAt.IsZero(), paused: report.Paused && !report.Stop}
+	order := playbackOrder{sample: &sample, stop: (report.Stop || report.Paused) && !sample.AcceptedAt.IsZero(), late: report.Paused && !report.Stop}
 	if !order.stop {
 		order.always, sample.AcceptedAt = true, time.Time{}
 	}
@@ -264,7 +264,7 @@ func commitStopProgress(ctx context.Context, tx preferenceSettingsExecutor, stop
 		return nil
 	}
 	entry := stop.Entry
-	written, err := setPlaybackProgress(tx, entry.ProfileID, entry.MediaItemID, stop.PositionSeconds, entry.DurationSeconds, stop.Thresholds, playbackOrder{sample: sample, stop: explicit}, &stop.Hints, writtenAt)
+	written, err := setPlaybackProgress(tx, entry.ProfileID, entry.MediaItemID, stop.PositionSeconds, entry.DurationSeconds, stop.Thresholds, playbackOrder{sample: sample, stop: explicit, late: !explicit}, &stop.Hints, writtenAt)
 	if err != nil || written || sample == nil {
 		return err
 	}

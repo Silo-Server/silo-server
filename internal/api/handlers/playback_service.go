@@ -652,7 +652,7 @@ func (h *PlaybackHandler) finishStop(ctx context.Context, record *playback.Attem
 	}
 	reason := endReasonForStop(sessionID, receipt.StopID)
 	accepted := receipt.Accepted
-	ctx = withNativeStop(ctx, record, sessionID, receipt)
+	ctx = h.withNativeStop(ctx, record, sessionID, receipt)
 	h.StreamDeny.Deny(ctx, sessionID)
 	position, paused := 0.0, false
 	if accepted != nil {

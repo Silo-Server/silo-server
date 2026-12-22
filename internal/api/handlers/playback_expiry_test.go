@@ -242,6 +242,29 @@ func TestExpiryLostReplyKeepsAcceptedSeek(t *testing.T) {
 	}
 }
 
+// Nothing says when an unreadable attempt last played, so its expiry records the
+// play but leaves the point of a session that saved since it started.
+func TestExpiryReadFailureKeepsANewerPoint(t *testing.T) {
+	f := newPlaybackServiceFixture(t)
+	store := newPlaybackTestStore(t)
+	f.handler.StoreProvider = testUserStoreProvider{store: store}
+	f.handler.fileResolver = testPlaybackFileResolver{file: &models.MediaFile{ID: 100, ContentID: "movie", Duration: 3600}}
+	f.handler.PlanStoreV3 = &failingReadsPlanStoreV3{MemoryPlanStoreV3: f.handler.PlanStoreV3.(*playback.MemoryPlanStoreV3)}
+	f.session.StartedAt = time.Now().Add(-time.Minute)
+	f.session.Position = 900
+	if _, err := userstore.SavePlaybackReport(f.ctx, store, userstore.PlaybackReport{ProfileID: "profile-1", MediaItemID: "movie", Position: 1200, Duration: 3600,
+		Session: userstore.PlaybackSample{SessionID: "phone"}}); err != nil {
+		t.Fatal(err)
+	}
+	f.handler.expireSessionCopy(f.ctx, f.session)
+	if got, err := store.GetProgress(f.ctx, "profile-1", "movie"); err != nil || got == nil || got.PositionSeconds != 1200 {
+		t.Fatalf("resume point = %+v, %v, want the phone's 1200", got, err)
+	}
+	if history, err := store.ListHistory(f.ctx, "profile-1", 10, 0); err != nil || len(history) != 1 {
+		t.Fatalf("history = %+v, %v, want the expired play", history, err)
+	}
+}
+
 // A failed attempt read stopped nothing, and a play without a lifecycle row
 // has no other end, so the expiry records the play from its own copy.
 func TestExpiryReadFailureRecordsThePlay(t *testing.T) {

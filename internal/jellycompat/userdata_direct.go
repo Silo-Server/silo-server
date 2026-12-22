@@ -533,10 +533,6 @@ func (s *directUserDataService) UpdateUserData(ctx context.Context, session *Ses
 			return fmt.Errorf("watch state service unavailable")
 		}
 		edit := userstore.JellycompatProgressEdit{MediaItemID: contentID, PositionSeconds: position, DurationSeconds: duration, Completed: played, EventAt: date, IsFavorite: req.IsFavorite}
-		var lastFileID *int
-		if existing != nil {
-			lastFileID = existing.LastFileID
-		}
 		switch {
 		case position <= 0:
 		case req.PlaybackPositionTicks != nil || req.PlayedPercentage != nil:
@@ -548,7 +544,7 @@ func (s *directUserDataService) UpdateUserData(ctx context.Context, session *Ses
 			if req.PlaybackPositionTicks != nil {
 				percent = nil
 			}
-			placed, err := editedPosition(files, lastFileID, edit, percent)
+			placed, err := editedPosition(files, existing, edit, percent)
 			if err != nil {
 				// Keep the saved place, and still apply the rest of the edit.
 				placed.PositionSeconds = 0

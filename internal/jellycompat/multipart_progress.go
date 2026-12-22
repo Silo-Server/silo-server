@@ -201,22 +201,30 @@ func playbackVersions(versions []catalog.FileVersion, data *catalog.SeasonUserDa
 }
 
 // editedPosition places the position a client sets for an item without playing
-// it. local counts inside the part last played, or the first part. percent
-// counts on the whole item. A single-file item keeps the plain position. An
-// error means the parts can't be placed now, such as when one is missing.
-func editedPosition(files []*models.MediaFile, lastFileID *int, edit userstore.JellycompatProgressEdit, percent *float64) (userstore.JellycompatProgressEdit, error) {
+// it. The position counts inside the part the client was shown for saved, or the
+// first part when it was shown none. percent counts on the whole item. A
+// single-file item, or one last played as a single file, keeps the plain
+// position. An error means the parts can't be placed now, such as when one is
+// missing.
+func editedPosition(files []*models.MediaFile, saved *upstreamProgress, edit userstore.JellycompatProgressEdit, percent *float64) (userstore.JellycompatProgressEdit, error) {
 	var part *models.MediaFile
-	for _, file := range files {
-		if file == nil || file.MissingSince != nil || !parttimeline.IsVideoPart(file) {
-			continue
+	if saved != nil {
+		if slices.ContainsFunc(files, func(file *models.MediaFile) bool {
+			return saved.LastFileID != nil && file.ID == *saved.LastFileID && !parttimeline.IsVideoPart(file)
+		}) {
+			return edit, nil
 		}
-		if lastFileID != nil && file.ID == *lastFileID {
-			part = file
-			break
-		}
-		if part == nil || file.PresentationPartIndex < part.PresentationPartIndex ||
-			file.PresentationPartIndex == part.PresentationPartIndex && file.ID < part.ID {
-			part = file
+		part, _, _ = savedPart(files, fromUpstreamProgress(*saved))
+	}
+	if part == nil {
+		for _, file := range files {
+			if file.MissingSince != nil || !parttimeline.IsVideoPart(file) {
+				continue
+			}
+			if part == nil || file.PresentationPartIndex < part.PresentationPartIndex ||
+				file.PresentationPartIndex == part.PresentationPartIndex && file.ID < part.ID {
+				part = file
+			}
 		}
 	}
 	if part == nil {
@@ -234,11 +242,11 @@ func editedPosition(files []*models.MediaFile, lastFileID *int, edit userstore.J
 		}
 		local = point.Local
 	}
-	saved, _, err := placePart(files, part.ID, local)
+	placed, _, err := placePart(files, part.ID, local)
 	if err != nil {
 		return edit, err
 	}
-	edit.PositionSeconds, edit.DurationSeconds = saved.Position, saved.Duration
-	edit.FileID, edit.FilePositionSeconds = &part.ID, &saved.Local
+	edit.PositionSeconds, edit.DurationSeconds = placed.Position, placed.Duration
+	edit.FileID, edit.FilePositionSeconds = &part.ID, &placed.Local
 	return edit, nil
 }

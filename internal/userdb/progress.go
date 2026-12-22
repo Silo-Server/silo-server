@@ -39,10 +39,11 @@ type playbackOrder struct {
 	// stop marks sample as an explicit stop's. It yields only to another
 	// playback session that saved after this one last played.
 	stop bool
-	// paused marks a paused client's sample. It makes a stop's order also yield
-	// to a later write without a session, and it can't bring back a row the
-	// viewer cleared after the sample.
-	paused bool
+	// late marks a sample that can arrive long after it was taken: a repeated
+	// pause or an expired session. It can't bring back a row the viewer cleared
+	// since, and it makes a stop's order also yield to a later write without a
+	// session.
+	late bool
 }
 
 // Explicit writes always apply, except a stop against another session that
@@ -64,7 +65,7 @@ func resumeWriteAllowedArgs(order playbackOrder, at time.Time) []any {
 		sessionID, playedNS = order.sample.SessionID, order.sample.AcceptedAt.UnixNano()
 	}
 	return []any{
-		order.sample == nil || order.always, order.stop, sessionID, order.paused, playedNS,
+		order.sample == nil || order.always, order.stop, sessionID, order.late, playedNS,
 		order.sample != nil && !order.sample.AcceptedAt.IsZero(),
 		at.UTC().Format(time.RFC3339Nano), at.UTC().Format(time.RFC3339),
 	}
@@ -120,9 +121,9 @@ func setPlaybackProgress(db preferenceSettingsExecutor, profileID, mediaItemID s
 		}
 	}
 	stamp := at.UTC().Format(time.RFC3339)
-	var pausedSince *string
-	if order.paused && !sample.AcceptedAt.IsZero() {
-		pausedSince = new(sample.AcceptedAt.UTC().Format(time.RFC3339))
+	var lateSince *string
+	if order.late && sample != nil && !sample.AcceptedAt.IsZero() {
+		lateSince = new(sample.AcceptedAt.UTC().Format(time.RFC3339))
 	}
 	query := `
 		INSERT INTO watch_progress (profile_id, media_item_id, position_seconds, duration_seconds, completed, resume_at_ns, resume_session_id,
@@ -132,7 +133,9 @@ func setPlaybackProgress(db preferenceSettingsExecutor, profileID, mediaItemID s
 		LEFT JOIN hidden_history_items hhi
 		  ON hhi.profile_id = ?
 		 AND hhi.media_item_id = ?
-		WHERE COALESCE(hhi.hidden_before < ?, TRUE)
+		-- A restored cutoff can lie ahead of the clock. It says nothing about
+		-- what the viewer did since the sample.
+		WHERE COALESCE(hhi.hidden_before < ? OR hhi.hidden_before > ?, TRUE)
 		   OR EXISTS (SELECT 1 FROM watch_progress WHERE profile_id = ? AND media_item_id = ?)
 		ON CONFLICT(profile_id, media_item_id) DO UPDATE SET
 			position_seconds = excluded.position_seconds,
@@ -154,7 +157,7 @@ func setPlaybackProgress(db preferenceSettingsExecutor, profileID, mediaItemID s
 	args := []any{
 		profileID, mediaItemID, position, duration, completed, resumeNS, sessionID,
 		fileID, resolution, hdr, codec, edition, filePosition, stamp, stamp, profileID, mediaItemID,
-		pausedSince, profileID, mediaItemID, order.stop, hasHints, hasHints, hasHints, hasHints, hasHints,
+		lateSince, time.Now().UTC().Format(time.RFC3339), profileID, mediaItemID, order.stop, hasHints, hasHints, hasHints, hasHints, hasHints,
 	}
 	result, err := db.Exec(query, append(args, resumeWriteAllowedArgs(order, at)...)...)
 	if err != nil {

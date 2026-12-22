@@ -13,13 +13,13 @@ How Silo saves and resumes a movie or episode that is split into several files. 
 | `last_file_id` | A copy of the part that played: the requested file when it resumes at the same point, else the playing file. |
 | `last_file_position_seconds` | The position inside that part. |
 
-A null `last_file_position_seconds` means `position_seconds` counts inside one file. Every
-single-file row has it null. Multipart rows from before the column need no backfill,
-because native clients saved nothing for a part and Jellyfin apps saved the position
-inside the file. Imports, watch providers and sync uploads can save a whole-item position
-too, and their duration can differ from Silo's total. A row with a null column therefore counts
-inside a file only when `duration_seconds` is that file's own length. A new importer must save
-the length of the whole item, so `GetMediaDuration` adds up the parts of a movie.
+`last_file_position_seconds` is null on every single-file row, and on a multipart row whose
+writer didn't know the part. Such a multipart row counts inside a file when `duration_seconds`
+is that file's own length, and on the whole item otherwise. Rows from before the column need no
+backfill: native clients saved nothing for a part, and Jellyfin apps saved the position inside
+the file with the file's length. Imports, watch providers and sync uploads save the whole item,
+and their length can differ from Silo's total. A new importer must save the length of the whole
+item, so `GetMediaDuration` adds up the parts of a movie.
 
 Every writer of the position sets or clears the column. An older server doesn't know it,
 so the `clear_replaced_file_position` trigger clears it when the position, duration or file
@@ -48,9 +48,9 @@ stop or a paused report applies while the row still holds that play's position, 
 other session has saved since the play started. The play's ID and start are shared between
 servers, so any of them can decide.
 
-A paused client repeats an old position. On both APIs it gives way to a change a person made
-since: it doesn't undo marking the item watched, and it doesn't bring back a row that marking the
-item unwatched removed.
+A paused client repeats an old position, and a session can expire long after its last report. On
+both APIs these give way to a change a person made since: they don't undo marking the item
+watched, and they don't bring back a row that marking the item unwatched removed.
 
 ## Starts that can't resume
 

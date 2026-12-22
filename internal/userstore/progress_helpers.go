@@ -20,8 +20,7 @@ type PlaybackSample struct {
 	// play started over without the viewer asking for it, so it saves nothing
 	// until it passes this position. Zero holds nothing.
 	HoldUntil float64
-	// Paused marks a paused client's sample. It can repeat an old position, so
-	// it doesn't bring back a row the viewer cleared since AcceptedAt.
+	// Paused marks a paused client's sample, which can repeat an old position.
 	Paused bool
 }
 

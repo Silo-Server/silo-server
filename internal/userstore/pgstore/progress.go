@@ -106,7 +106,7 @@ func (s *PostgresUserStore) WriteSequencedPlaybackProgress(
 			return false, false, err
 		}
 	}
-	written, err := s.updateProgress(ctx, tx.Exec, profileID, mediaItemID, progressWrite{position: position, duration: duration, completed: completed, sample: &sample, paused: sample.Paused, hints: &hints})
+	written, err := s.updateProgress(ctx, tx.Exec, profileID, mediaItemID, progressWrite{position: position, duration: duration, completed: completed, sample: &sample, late: sample.Paused, hints: &hints})
 	if err != nil || (!written && !completed) {
 		return false, false, err
 	}
@@ -138,7 +138,7 @@ func (s *PostgresUserStore) WritePlaybackReport(ctx context.Context, report user
 	defer func() { _ = tx.Rollback(ctx) }()
 	written, err := s.updateProgress(ctx, tx.Exec, report.ProfileID, report.MediaItemID, progressWrite{
 		position: position, duration: report.Duration, completed: completed,
-		sample: &sample, always: !ordered, stop: ordered, paused: report.Paused && !report.Stop, hints: report.Hints,
+		sample: &sample, always: !ordered, stop: ordered, late: report.Paused && !report.Stop, hints: report.Hints,
 	})
 	if err != nil {
 		return err
@@ -204,7 +204,7 @@ func (s *PostgresUserStore) commitStopProgress(ctx context.Context, tx pgx.Tx, s
 		return nil
 	}
 	written, err := s.updateProgress(ctx, tx.Exec, entry.ProfileID, entry.MediaItemID, progressWrite{
-		position: position, duration: entry.DurationSeconds, completed: completed, sample: sample, stop: explicit, hints: &stop.Hints,
+		position: position, duration: entry.DurationSeconds, completed: completed, sample: sample, stop: explicit, late: !explicit, hints: &stop.Hints,
 	})
 	if err != nil || written || !completed || sample == nil {
 		return err
@@ -244,10 +244,11 @@ type progressWrite struct {
 	// stop marks sample as an explicit stop's. It yields only to another
 	// playback session that saved after this one last played.
 	stop bool
-	// paused marks a paused client's sample. It makes a stop's order also yield
-	// to a later write without a session, and it can't bring back a row the
-	// viewer cleared after the sample.
-	paused bool
+	// late marks a sample that can arrive long after it was taken: a repeated
+	// pause or an expired session. It can't bring back a row the viewer cleared
+	// since, and it makes a stop's order also yield to a later write without a
+	// session.
+	late bool
 	// hints name the file that played. Nil keeps the stored ones.
 	hints *userstore.VersionHints
 }
@@ -307,7 +308,9 @@ func (s *PostgresUserStore) updateProgress(ctx context.Context, exec func(contex
 		       CASE WHEN $10 THEN $7 + interval '1 microsecond' WHEN $9 THEN written_at ELSE COALESCE($7, 'epoch'::timestamptz) END, NULLIF($8::text, ''),
 		       $12::int, $13::text, $14::boolean, $15::text, $16::text, $17::double precision
 		FROM visible
-		WHERE NOT ($18 AND COALESCE(hidden_before > $7::timestamptz, FALSE)
+		-- A restored cutoff can lie ahead of the clock. It says nothing about
+		-- what the viewer did since the sample.
+		WHERE NOT ($18 AND COALESCE(hidden_before > $7::timestamptz AND hidden_before <= clock_timestamp(), FALSE)
 		           AND NOT EXISTS (SELECT 1 FROM user_watch_progress WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3))
 		ON CONFLICT(user_id, profile_id, media_item_id) DO UPDATE SET
 			position_seconds = CASE WHEN excluded.completed THEN 0
@@ -332,7 +335,7 @@ func (s *PostgresUserStore) updateProgress(ctx context.Context, exec func(contex
 		   OR ($10 AND NOT (COALESCE(user_watch_progress.resume_session_id <> $8::text, $18::boolean) AND COALESCE(user_watch_progress.resume_at, user_watch_progress.updated_at) > $7::timestamptz))
 		   OR (NOT $10 AND COALESCE(user_watch_progress.resume_at, user_watch_progress.updated_at) < $7::timestamptz)`,
 		s.userID, profileID, mediaItemID, write.position, write.duration, write.completed, acceptedAt, sessionID, write.sample == nil || write.always, write.stop,
-		write.hints != nil, fileID, resolution, hdr, codec, edition, filePosition, write.paused,
+		write.hints != nil, fileID, resolution, hdr, codec, edition, filePosition, write.late,
 	)
 	if err != nil {
 		return false, fmt.Errorf("updating progress: %w", err)

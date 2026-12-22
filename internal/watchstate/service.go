@@ -121,62 +121,24 @@ func (s *Service) ClearResumePosition(ctx context.Context, userID int, profileID
 	return store.ClearResumePosition(ctx, profileID, mediaItemID, time.Now().UTC())
 }
 
+// RecordPlaybackStop records a stop that no durable receipt identifies, so a
+// repeated one records another play. order places it among other sessions; nil
+// applies it as it arrives.
 func (s *Service) RecordPlaybackStop(
 	ctx context.Context,
 	userID int,
 	profileID, targetID string,
 	duration, position float64,
 	watchedAt time.Time,
+	order *userstore.PlaybackSample,
 	hints userstore.VersionHints,
 	thresholds userstore.ProgressThresholds,
 ) (PlaybackStopResult, error) {
-	result := PlaybackStopResult{
-		MediaItemID:          targetID,
-		DurationSeconds:      duration,
-		FinalPositionSeconds: position,
-	}
-	// Below minimum resume threshold — skip both progress and history.
-	if _, _, skip := userstore.ResolveProgressState(position, duration, thresholds); skip {
-		result.SkippedBelowMinResume = true
-		return result, nil
-	}
-	store, err := s.storeForUser(ctx, userID)
-	if err != nil {
-		return result, err
-	}
+	now := time.Now().UTC()
 	if watchedAt.IsZero() {
-		watchedAt = time.Now().UTC()
+		watchedAt = now
 	}
-	if err := store.SetProgress(ctx, profileID, targetID, position, duration, thresholds); err != nil {
-		return result, err
-	}
-	result.ProgressWritten = true
-	if hints.FileID > 0 {
-		if err := store.UpdateProgressHints(ctx, profileID, targetID, hints); err != nil {
-			return result, err
-		}
-	}
-	historyID := uuid.NewString()
-	entry := userstore.WatchHistoryEntry{
-		ID:              historyID,
-		ProfileID:       profileID,
-		MediaItemID:     targetID,
-		WatchedAt:       formatWatchedAt(watchedAt),
-		DurationSeconds: duration,
-		Completed:       thresholds.Watched(position, duration),
-		Source:          userstore.WatchHistorySourcePlayback,
-	}
-	s.applyStableIdentity(ctx, &entry)
-	entry, err = userstore.AddVisibleHistory(ctx, store, entry)
-	if err != nil {
-		return result, err
-	}
-	result.Completed = entry.Completed
-	result.HistoryID = historyID
-	if entry.Completed {
-		s.notifyWatchedCompleted(ctx, userID, profileID, []string{targetID})
-	}
-	return result, nil
+	return s.RecordFinalPlaybackStop(ctx, userID, profileID, targetID, duration, position, watchedAt, now, nil, order, hints, thresholds, uuid.NewString(), nil)
 }
 
 // RecordFinalPlaybackStop persists the watch state for an arbitrated native

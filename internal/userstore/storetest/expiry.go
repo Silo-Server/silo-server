@@ -24,6 +24,7 @@ func RunExpiryOrder(t *testing.T, store userstore.UserStore) {
 		order         [2]time.Time
 		cutoff        time.Time
 		finishBetween bool
+		unmarked      bool
 	}{
 		{order: [2]time.Time{older, newer}},
 		{order: [2]time.Time{newer, older}},
@@ -31,6 +32,8 @@ func RunExpiryOrder(t *testing.T, store userstore.UserStore) {
 		{order: [2]time.Time{newer, {}}}, // An unstamped sample from before the upgrade.
 		{order: [2]time.Time{older, newer}, cutoff: now.Add(time.Hour)},
 		{order: [2]time.Time{older, newer}, finishBetween: true},
+		// The viewer marked the item unwatched after both plays.
+		{order: [2]time.Time{older, newer}, cutoff: now.Add(-time.Minute), unmarked: true},
 	} {
 		item := uuid.NewString()
 		// A restored history cutoff can move both visible timestamps past
@@ -64,6 +67,12 @@ func RunExpiryOrder(t *testing.T, store userstore.UserStore) {
 			}
 		}
 		progress, err := store.GetProgress(ctx, "p1", item)
+		if tc.unmarked {
+			if err != nil || progress != nil {
+				t.Errorf("expiry %+v: got %+v, %v, want no progress", tc, progress, err)
+			}
+			continue
+		}
 		want := 300.0
 		if tc.finishBetween {
 			want = 0

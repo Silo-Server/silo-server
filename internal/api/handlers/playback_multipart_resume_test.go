@@ -252,6 +252,45 @@ func TestMultipartHoldStaysReleased(t *testing.T) {
 	s.wantSaved("rewinding on the TV, which plays now", 140, false)
 }
 
+// The saved whole-item position can be out of date. A rescan that makes the
+// first part longer moves the point the play has to pass.
+func TestMultipartHoldFollowsARescan(t *testing.T) {
+	one := moviePart(t, 41, 1, 120)
+	one.Resolution = "1440p"
+	s := newPartServer(t, one, moviePart(t, 42, 2, 120))
+	s.bookmarkPartTwo(42)
+	one.Duration = 300
+	started := s.start(41, pinned)
+	wantStart(t, started, 41, 0)
+	s.report(started.SessionID, 1, 200)
+	s.wantSaved("200 seconds into the longer first part", 155, false)
+}
+
+// A heartbeat can release the hold while a stop is on its way. The stop's own
+// read of the attempt is older, but its rewind still counts.
+func TestMultipartStopSeesAReleasedHold(t *testing.T) {
+	one := moviePart(t, 41, 1, 120)
+	s := newPartServer(t, one, moviePart(t, 42, 2, 120), moviePart(t, 43, 2, 120))
+	s.bookmarkPartTwo(43)
+	delete(s.files, 43)
+	s.reloadCatalog()
+	one.MissingSince = new(time.Now())
+	session := s.start(42).SessionID
+	one.MissingSince = nil
+	before, err := s.handler.PlanStoreV3.GetAttempt(t.Context(), session)
+	if err != nil || holdUntilV3(before) != 155 {
+		t.Fatalf("attempt = %+v, %v, want it held until 155", before, err)
+	}
+	s.report(session, 1, 40)
+	attempts := s.handler.PlanStoreV3.(playback.ProgressStoreV3)
+	receipt, _, err := attempts.StopAttempt(t.Context(), session, uuid.NewString(), &playback.ProgressSampleV3{Sequence: 2, Position: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.handler.finalizeStopV2(newAuthorizedPlaybackContext(), attempts, before, session, receipt)
+	s.wantSaved("rewinding and stopping", 140, false)
+}
+
 // A Jellyfin play from before the upgrade saved the position inside its file.
 // Protecting that point has to compare the same clock.
 func TestMultipartHoldPlacesAnOldJellyfinBookmark(t *testing.T) {

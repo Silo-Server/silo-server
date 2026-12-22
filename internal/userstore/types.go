@@ -192,8 +192,9 @@ type WatchProgress struct {
 	LastCodecVideo *string
 	LastEditionKey *string
 	// FilePositionSeconds is the point inside LastFileID's file when
-	// PositionSeconds counts on a multipart item's whole timeline. Nil means
-	// PositionSeconds is already a position inside one file.
+	// PositionSeconds counts on a multipart item's whole timeline. Nil means the
+	// writer didn't know the part, and DurationSeconds tells whether
+	// PositionSeconds counts on one file or the whole item.
 	FilePositionSeconds *float64
 }
 

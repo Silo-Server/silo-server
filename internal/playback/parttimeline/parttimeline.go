@@ -234,21 +234,19 @@ func SavedPoint(files []*models.MediaFile, anchor *models.MediaFile, row usersto
 }
 
 // HoldFor is the whole-item position a play must pass before it may replace row,
-// whose point its start could not open.
+// whose point its start could not open. It counts on today's timeline, which a
+// rescan can have changed since row was saved.
 func HoldFor(files []*models.MediaFile, anchor *models.MediaFile, row userstore.WatchProgress) float64 {
+	if timeline, err := New(files, anchor); err == nil {
+		if point, err := SavedPoint(files, anchor, row); err == nil {
+			return timeline.Offset(point.Index) + point.Local
+		}
+	}
 	if row.FilePositionSeconds != nil {
 		return row.PositionSeconds
 	}
-	timeline, err := New(files, anchor)
-	if err != nil {
-		// Nothing says which clock the row is on. Keep it for the whole play.
-		return math.MaxFloat64
-	}
-	point, err := SavedPoint(files, anchor, row)
-	if err != nil {
-		return math.MaxFloat64
-	}
-	return timeline.Offset(point.Index) + point.Local
+	// Nothing says which clock the row is on. Keep it for the whole play.
+	return math.MaxFloat64
 }
 
 // afterEnd is local inside file's part, or the start of the next part when the

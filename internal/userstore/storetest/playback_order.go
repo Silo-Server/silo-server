@@ -135,7 +135,8 @@ func RunFilePosition(t *testing.T, store userstore.UserStore) {
 		t.Fatalf("saved %+v, want 155 with 35 inside file 2", got)
 	}
 
-	now := time.Now().UTC().Add(time.Second)
+	// Ahead of every save below, however slowly they run.
+	now := time.Now().UTC().Add(time.Minute)
 	for name, replace := range map[string]func(item string) error{
 		"set": func(item string) error {
 			return store.SetProgress(ctx, "p1", item, 90, 240, userstore.ProgressThresholds{})
