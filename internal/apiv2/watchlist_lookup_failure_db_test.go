@@ -111,7 +111,7 @@ func TestDeleteWatchlistTitleWhileTMDBIsDownDB(t *testing.T) {
 					}
 					if tc.request {
 						if req, err := repo.GetRequest(ctx, item); err != nil || req.Outcome != requests.OutcomeCancelled {
-							t.Errorf("request not cancelled: %+v, %v", req, err)
+							t.Errorf("request not canceled: %+v, %v", req, err)
 						}
 					}
 				})
