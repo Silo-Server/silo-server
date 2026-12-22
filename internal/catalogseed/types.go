@@ -193,6 +193,9 @@ type VideoTrackRecord struct {
 	BitDepth        int    `json:"bit_depth,omitempty"`
 	PixelFormat     string `json:"pixel_format,omitempty"`
 	ReferenceFrames int    `json:"reference_frames,omitempty"`
+	// MaxDecPicBuffering keeps probe repair from reprobing a seeded HEVC
+	// level 6 track; see models.VideoTrack.MaxDecPicBuffering.
+	MaxDecPicBuffering *int `json:"max_dec_pic_buffering,omitempty"`
 }
 
 type AudioTrackRecord struct {

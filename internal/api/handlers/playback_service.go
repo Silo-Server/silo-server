@@ -95,7 +95,7 @@ func playbackFileOperationError(err error) error {
 }
 func playbackPreflightOperationError(err error) error {
 	if isPlaybackFileMissing(err) {
-		return playbackOperationError(http.StatusNotFound, "not_found", "Source media file is missing")
+		return playbackOperationError(http.StatusNotFound, "not_found", playbackFileMissingMessage(err))
 	}
 	return playbackOperationError(http.StatusInternalServerError, "internal_error", "Failed to access source media file")
 }
