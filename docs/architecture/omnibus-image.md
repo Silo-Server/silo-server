@@ -216,6 +216,11 @@ another account holds: the kernel would report that account's name for Silo's
 processes, and PostgreSQL's peer authentication maps the process's user name to
 the database role.
 
+`svc-postgres` sets `MALLOC_TRIM_THRESHOLD_` and `MALLOC_MMAP_THRESHOLD_` to
+131072 unless the container sets them. glibc otherwise raises both as a process
+frees large blocks, and each of Silo's long-lived connections keeps memory its
+backend needed once for a large plan or sort.
+
 PostgreSQL listens only on `/run/postgresql`. The `silo` role is the cluster's
 superuser and authenticates by peer, so no database password exists. Silo needs
 the superuser role for `POSTGRES_TUNE`, which uses `ALTER SYSTEM`, and its

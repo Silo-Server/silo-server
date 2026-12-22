@@ -960,6 +960,8 @@ const imageCacheLadderBackfillBatchSize = 200
 // the old rungs, and a job that exhausted its retries is parked out of view. In
 // every one of those cases the artwork still lacks the rung, so the sweep must
 // not call itself done — and next time round, those rows simply match again.
+// The exception is artwork whose job failed for good, which no sweep can help
+// (HasLadderBackfillRemaining).
 //
 // Interrupting it is safe and re-running it is cheap: the cacher skips uploading
 // variants whose objects already match, so a repeated pass costs the source

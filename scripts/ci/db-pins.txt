@@ -253,6 +253,8 @@
 ./internal/sections TestOverlaySummariesOnlyDecodeWinner
 ./internal/sections TestOverlaySummariesRankingMatchesGo
 ./internal/sections TestNextUpModeStatementBudgetPostgres
+# Returning Shows is planned for each profile's history.
+./internal/sections TestReturningShowsPlansEachProfileDB
 
 # Home sections: one statement for a content ID lookup of any length.
 ./internal/sections TestContentIDLookupsKeepOneStatementPostgres
@@ -308,6 +310,10 @@
 # Artwork reference check (revision GC and storage sweep): every sweep surface
 # whose path column has an index uses it under a generic plan.
 ./internal/metadata TestArtworkReferenceChecksUsePathIndexesDB
+
+# The checks that end the artwork ladder backfill look up each left-out image's
+# job, and under the lock each written title's manifests, through an index.
+./internal/metadata TestLadderBackfillChecksUseIndexesDB
 
 ./internal/trickplay TestStaleReconcileCannotDowngradeConcurrentUpgradeDB
 ./internal/api/handlers TestLibraryExplicitTrickplayUpdateAlwaysReconcilesPostgres

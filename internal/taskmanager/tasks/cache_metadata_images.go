@@ -141,9 +141,9 @@ type MetadataImageLadderBackfillState interface {
 
 // ladderBackfillScanInterval paces the sweep. It cannot simply run on every
 // scheduler tick: completion is measured against the artwork itself, so a
-// deployment holding an image that can never be regenerated — a provider that
-// 404s for good, a sidecar deleted off disk — never reaches "done", and its
-// remainder check would otherwise scan the catalog once a minute forever.
+// deployment holding an image that keeps failing is not "done" while its job may
+// still recover, and its remainder check would otherwise scan the catalog once a
+// minute until then.
 const ladderBackfillScanInterval = 15 * time.Minute
 
 // ladderBackfillMaxScanInterval is the longest wait between sweeps. The wait
