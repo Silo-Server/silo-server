@@ -142,7 +142,7 @@ describe("a settings page in the report", () => {
     expect(screen.queryByText(SERVER_TEXT)).toBeNull();
     expect(screen.queryByText("A server note.")).toBeNull();
     screen.getByText("Restored: email.smtp_host, email.smtp_port.");
-    screen.getByText(/were cleared or turned off .*: email\.enabled, email\.smtp_password\.$/);
+    screen.getByText(/cleared or turned off: email\.enabled, email\.smtp_password\./);
     screen.getByText(ONE_STRICTER);
   });
 
