@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pickNearest, type NavBox, type NavDirection } from "./spatialNavigation";
+import { pickNearest, type NavBox, type NavDirection } from "./spatialGeometry";
 
 const box = (left: number, top: number, width = 100, height = 150): NavBox => ({
   left,

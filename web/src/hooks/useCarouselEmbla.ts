@@ -10,7 +10,7 @@ import {
   wheelGesturesForDirection,
 } from "@/lib/carouselEmbla";
 import { prefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
-import { NAV_FOCUS_EVENT } from "@/lib/spatialNavigation";
+import { NAV_FOCUS_EVENT } from "@/lib/spatialTargets";
 
 /** Scrolls the slide holding `target` into view, unless it is or is about to be. */
 function revealSlide(api: EmblaCarouselType, target: Node) {

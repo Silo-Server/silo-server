@@ -2,7 +2,7 @@ import { useEffect } from "react";
 
 import { useViewTransitionNavigate } from "@/hooks/useViewTransition";
 import { hasEarlierEntry } from "@/lib/navigationHistory";
-import { DIALOG } from "@/lib/spatialNavigation";
+import { DIALOG } from "@/lib/spatialTargets";
 
 // Remotes send Back as Escape, Backspace, or GoBack depending on the remote
 // and the browser. BrowserBack is left out: the browser already goes back on it.
