@@ -149,6 +149,28 @@ func TestFactsForAPersonDB(t *testing.T) {
 	}
 }
 
+// A library can hold a title more than once. The one a viewer is sent to has
+// something to play.
+func TestFindForNamesAnItemWithAFileDB(t *testing.T) {
+	w := newWorld(t)
+	movies, title := w.library("movies"), newTitle(mediaMovie)
+	items := []string{w.item(movies, title), w.item(movies, title)}
+	slices.Sort(items)
+	files := []int{w.file(movies, items[0], "1080p"), w.file(movies, items[1], "1080p")}
+	scope, err := ScopeOf(t.Context(), w.pool, w.facts.scopes, w.who)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []string{items[0], items[1], ""} {
+		if got, err := FindFor(t.Context(), w.pool, title, scope); err != nil || got != want {
+			t.Fatalf("with %d of 2 files gone: item %q, %v; want %q of %v", i, got, err, want, items)
+		}
+		if i < len(files) {
+			w.gone(files[i])
+		}
+	}
+}
+
 // A copy that is missing is settling from the moment it is gone until the
 // plugin hears of the loss, unless it was only replaced.
 func TestFactsSettleDB(t *testing.T) {

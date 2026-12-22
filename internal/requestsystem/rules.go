@@ -229,17 +229,18 @@ func (c *commit) decide(ctx context.Context, index int, old, next *stored) error
 	return nil
 }
 
-// start checks the requester's access when the record starts or is opened
-// again, and to what it uses beyond what it did. A record that has not
-// started is checked on every write, so a permission that needs approval by
-// now puts it on the approver's list.
+// start checks the requester's access when the record starts, is approved or
+// is opened again, and to what it uses beyond what it did. A record that has
+// not started is checked on every write, so a permission that needs approval
+// by now puts it on the approver's list.
 func (c *commit) start(ctx context.Context, change *effect, added []string) error {
 	old, next := change.old, change.next
 	started := old.started && old.Approval != approvalPending && next.Phase != phaseWaiting && next.Phase != phaseEnded
 	next.started = started || delivered(next.Phase)
 	reopened := old.Phase == phaseEnded && next.Phase != phaseEnded
+	approved := next.Approval == approvalGranted && old.Approval != approvalGranted
 	mustHold := added
-	if reopened || next.started && !started {
+	if reopened || approved || next.started && !started {
 		mustHold = next.Permissions
 	}
 	if len(mustHold) == 0 && (started || next.Phase == phaseEnded) {

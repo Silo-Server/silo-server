@@ -2717,6 +2717,7 @@
 ./internal/requestsystem TestDeletedPeopleTakeTheirRecordsDB
 ./internal/requestsystem TestRecordsBelongToThePluginDB
 ./internal/requestsystem TestFindRecordsPagesDB
+./internal/requestsystem TestActionsOfAProfileAreBoundedDB
 ./internal/requestsystem TestListsAndTitlesDB
 ./internal/requestsystem TestCommitTakesThePersonFromTheTokenAloneDB
 ./internal/requestsystem TestWithdrawingKeepsTheSlotDB
@@ -2751,6 +2752,7 @@
 ./internal/requestsystem/library TestSweepsTellOnceDB
 ./internal/requestsystem/library TestFactsReportWhatIsThereDB
 ./internal/requestsystem/library TestFactsForAPersonDB
+./internal/requestsystem/library TestFindForNamesAnItemWithAFileDB
 ./internal/requestsystem/library TestFactsSettleDB
 ./internal/requestsystem/library TestFactsQueriesDB
 ./internal/requestsystem/library TestCompleteDB

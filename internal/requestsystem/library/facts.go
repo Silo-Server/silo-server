@@ -173,10 +173,11 @@ func FindFor(ctx context.Context, pool *pgxpool.Pool, title *pluginv1.RequestTit
 	item := ""
 	err := pgx.BeginTxFunc(ctx, pool, snapshot, func(tx pgx.Tx) error {
 		holdings, err := read(ctx, tx, []*pluginv1.RequestTitle{title}, viewer)
-		if err == nil && holdings[0].facts().GetPresent() {
-			item = holdings[0].items[0]
+		if err != nil {
+			return err
 		}
-		return err
+		item = holdings[0].playable
+		return nil
 	})
 	return item, err
 }
@@ -229,6 +230,7 @@ type place struct{ season, episode int32 }
 type holding struct {
 	mediaType string
 	items     []string // the catalog items it was found as, sorted
+	playable  string   // the first of them that has a file
 	// files are a movie's, or a series' that no episode is known for yet.
 	files    []*pluginv1.LibraryFileFacts
 	episodes map[place]*episode
@@ -315,6 +317,9 @@ func read(ctx context.Context, tx pgx.Tx, titles []*pluginv1.RequestTitle, viewe
 		facts := &pluginv1.LibraryFileFacts{Height: file.height, AudioLanguages: file.languages}
 		for _, h := range owners[file.item] {
 			h.copies[file.copyOf()] = true
+			if h.playable == "" || file.item < h.playable {
+				h.playable = file.item
+			}
 			if file.episode == nil {
 				h.files = append(h.files, facts)
 				continue

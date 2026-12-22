@@ -272,6 +272,13 @@ func TestPermissionLostWhileWaitingDB(t *testing.T) {
 	if record = w.must("", updating(with(record, waiting))); record.GetApproval() != pending {
 		t.Fatalf("approval = %v, want pending", record.GetApproval())
 	}
+	// Approving gives nothing the requester has lost, also when the plugin
+	// starts the work later.
+	approver := w.person(grants{"request.approve": {Level: allowed}})
+	w.perms.set(who, basic())
+	if problem := w.refuse(permission, w.act(approver, approve, record), updating(with(record, waiting))); problem.GetPermission() != uhd {
+		t.Fatalf("approving: problem = %v, want the lost permission", problem)
+	}
 
 	// A request under way is not stopped halfway.
 	w.perms.set(who, both)
@@ -284,9 +291,7 @@ func TestPermissionLostWhileWaitingDB(t *testing.T) {
 	w.perms.set(who, grants{"request": {Level: allowed}, "extra": {Level: needsApproval}})
 	running = w.must("", updating(with(running, attention, "extra", uhd)))
 	w.perms.set(who, basic())
-	approver := w.person(grants{"request.approve": {Level: allowed}})
-	running = w.must(w.act(approver, approve, running), updating(with(running, attention)))
-	w.refuse(permission, "", updating(with(running, working)))
+	w.refuse(permission, w.act(approver, approve, running), updating(with(running, attention)))
 
 	// Opening an ended request again is asking for it again.
 	running = w.must("", updating(with(running, ended)))

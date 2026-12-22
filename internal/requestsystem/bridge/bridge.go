@@ -77,7 +77,6 @@ type BuiltIn interface {
 	AvailableRequestedContentIDs(ctx context.Context, userID int, profileID string) ([]string, error)
 	AttachLibrary(ctx context.Context, reqs ...*mediarequests.Request) error
 	RequestsEnabled(ctx context.Context) (bool, error)
-	EffectivePolicy(ctx context.Context, userID int) (mediarequests.EffectivePolicy, error)
 	RequestedBefore(ctx context.Context, viewer mediarequests.Viewer, titles []mediarequests.WatchlistTitle) (map[mediarequests.WatchlistKey]bool, error)
 }
 
@@ -102,9 +101,12 @@ type Service struct {
 	records Records
 }
 
-// New wraps the built-in service.
+// New wraps the built-in service, whose limits then count the requests of
+// whichever system takes them.
 func New(builtIn *mediarequests.Service, system System, records Records) *Service {
-	return &Service{Service: builtIn, builtIn: builtIn, system: system, records: records}
+	s := &Service{Service: builtIn, builtIn: builtIn, system: system, records: records}
+	builtIn.SetUsageElsewhere(s.used)
+	return s
 }
 
 func viewerOf(viewer mediarequests.Viewer) portal.Viewer {
@@ -367,20 +369,15 @@ func (s *Service) GetFeatureStatus(ctx context.Context, viewer mediarequests.Vie
 	return status, nil
 }
 
-// EffectivePolicy reports what the account used of its limit in the system
-// that takes its requests now. Each system counts its own.
-func (s *Service) EffectivePolicy(ctx context.Context, userID int) (mediarequests.EffectivePolicy, error) {
-	policy, err := s.builtIn.EffectivePolicy(ctx, userID)
-	if err != nil || policy.Unlimited {
-		return policy, err
-	}
+// used counts what an account used of its limit in the plugin that takes its
+// requests now. Each system counts its own.
+func (s *Service) used(ctx context.Context, userID, days int) (int, bool, error) {
 	active, err := s.system.Active(ctx)
 	if err != nil || active == nil {
-		return policy, err
+		return 0, false, err
 	}
-	policy.Used, err = s.records.RequestsUsed(ctx, active.Owner, userID, policy.WindowDays)
-	policy.Remaining = max(0, policy.MaxRequests-policy.Used)
-	return policy, err
+	used, err := s.records.RequestsUsed(ctx, active.Owner, userID, days)
+	return used, true, err
 }
 
 // Follow follows a request of the built-in system.

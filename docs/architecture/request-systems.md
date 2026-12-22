@@ -31,7 +31,7 @@ A plugin can apply stricter rules than Silo, never looser ones. Because plugins 
 
 ## How an action runs
 
-After confirming the active plugin is ready, Silo checks whether the client's `submission_id` already has a saved result (retained for 24 hours) and returns it before running permission checks or calling the plugin. Otherwise:
+After confirming the active plugin is ready, Silo checks whether the client's `submission_id` already has a saved result (retained for 24 hours, up to the latest 100 per profile) and returns it before running permission checks or calling the plugin. Otherwise:
 
 1. For a new request, the portal verifies that requests are enabled, the account and profile have access, the title fits the profile's rating limit, and the built-in system has no open request for that title. Clients send only a TMDB ID; the portal resolves the title metadata itself. For actions on an existing record, it verifies the user can view the record and take that offered action, checking the rating limit again if the requester retries or triggers an `OTHER` action.
 2. The portal resolves the user's effective permissions, removes disallowed actions and form options, and validates submitted form values against the form shown to that user.

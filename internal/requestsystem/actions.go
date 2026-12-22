@@ -21,6 +21,10 @@ import (
 // Afterwards the key starts a new action.
 const ActionLifetime = 24 * time.Hour
 
+// keptActions is how many of a profile's latest results are kept, however
+// recent the others are, so nobody can fill the table.
+const keptActions = 100
+
 var (
 	// ErrActionClosed reports a token that belongs to no action of the plugin
 	// still being answered: there is none, it has its answer, its time ran
@@ -170,15 +174,9 @@ func (s *Store) StartAction(ctx context.Context, owner Owner, req *pluginv1.Requ
 	}
 	next.source = source
 	key := req.GetIdempotencyKey()
-	// Bounds the table without a scheduled task, this key first. On its own,
-	// so it holds no lock while the rest waits.
-	if _, err := s.pool.Exec(ctx, `
-		DELETE FROM request_system_actions a USING (
-			SELECT ctid FROM request_system_actions WHERE expires_at <= now()
-			ORDER BY (plugin_id = $1 AND capability_id = $2 AND user_id = $3 AND profile_id = $4 AND idempotency_key = $5) DESC, expires_at
-			LIMIT 100 FOR UPDATE SKIP LOCKED
-		) old WHERE a.ctid = old.ctid`, owner.PluginID, owner.CapabilityID, next.person.AccountID, next.person.ProfileID, key); err != nil {
-		return ActionStart{}, fmt.Errorf("removing expired request actions: %w", err)
+	// On its own, so it holds no lock while the rest waits.
+	if err := s.pruneActions(ctx, owner, next.person, key); err != nil {
+		return ActionStart{}, err
 	}
 
 	tx, err := s.pool.BeginTx(ctx, readCommitted)
@@ -194,6 +192,28 @@ func (s *Store) StartAction(ctx context.Context, owner Owner, req *pluginv1.Requ
 		return ActionStart{}, fmt.Errorf("starting a request action: %w", err)
 	}
 	return start, nil
+}
+
+// pruneActions bounds the table without a scheduled task: it removes expired
+// actions, the one with this key first, and what the person has beyond
+// keptActions.
+func (s *Store) pruneActions(ctx context.Context, owner Owner, person Person, key string) error {
+	if _, err := s.pool.Exec(ctx, `
+		DELETE FROM request_system_actions a USING (
+			SELECT ctid FROM request_system_actions WHERE expires_at <= now()
+			ORDER BY (plugin_id = $1 AND capability_id = $2 AND user_id = $3 AND profile_id = $4 AND idempotency_key = $5) DESC, expires_at
+			LIMIT 100 FOR UPDATE SKIP LOCKED
+		) old WHERE a.ctid = old.ctid`, owner.PluginID, owner.CapabilityID, person.AccountID, person.ProfileID, key); err != nil {
+		return fmt.Errorf("removing expired request actions: %w", err)
+	}
+	if _, err := s.pool.Exec(ctx, `
+		DELETE FROM request_system_actions
+		WHERE user_id = $1 AND profile_id = $2 AND lease_until <= clock_timestamp() AND expires_at <= (
+			SELECT expires_at FROM request_system_actions WHERE user_id = $1 AND profile_id = $2
+			ORDER BY expires_at DESC OFFSET $3 LIMIT 1)`, person.AccountID, person.ProfileID, keptActions); err != nil {
+		return fmt.Errorf("removing a profile's older request actions: %w", err)
+	}
+	return nil
 }
 
 // Answered returns the answer a repeated action already has, or nil. Ask it

@@ -80,9 +80,6 @@ func (b *both) RequestQueuedWatchlistTitles(_ context.Context, _ mediarequests.V
 	return nil
 }
 
-func (b *both) EffectivePolicy(_ context.Context, userID int) (mediarequests.EffectivePolicy, error) {
-	return mediarequests.EffectivePolicy{Unlimited: userID == 9, MaxRequests: 20, WindowDays: 7, Used: 5, Remaining: 15}, nil
-}
 func (b *both) Active(context.Context) (*portal.System, error) {
 	if b.inactive {
 		return nil, nil
@@ -396,20 +393,10 @@ func TestWatchlistNeverUndoesADecision(t *testing.T) {
 }
 
 func TestUsageIsOfTheSystemThatTakesRequests(t *testing.T) {
-	for _, tc := range []struct {
-		name            string
-		inactive        bool
-		account         int
-		used, remaining int
-	}{
-		{name: "built-in", inactive: true, account: 1, used: 5, remaining: 15},
-		{name: "plugin", account: 1, used: 7, remaining: 13},
-		{name: "plugin, over a lowered limit", account: 3, used: 21},
-		{name: "plugin, no limit", account: 9, used: 5, remaining: 15},
-	} {
-		got, err := (&both{inactive: tc.inactive}).service().EffectivePolicy(t.Context(), tc.account)
-		if err != nil || got.Used != tc.used || got.Remaining != tc.remaining {
-			t.Errorf("%s: used %d with %d left, %v; want %d with %d", tc.name, got.Used, got.Remaining, err, tc.used, tc.remaining)
-		}
+	if used, ok, err := (&both{}).service().used(t.Context(), 3, 7); used != 21 || !ok || err != nil {
+		t.Errorf("with a plugin: used %d, %t, %v; want what the plugin was asked for", used, ok, err)
+	}
+	if _, ok, err := (&both{inactive: true}).service().used(t.Context(), 3, 7); ok || err != nil {
+		t.Errorf("without a plugin: %t, %v; want the built-in system to count its own", ok, err)
 	}
 }

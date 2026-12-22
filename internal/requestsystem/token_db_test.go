@@ -2,6 +2,7 @@ package requestsystem_test
 
 import (
 	"context"
+	"strconv"
 	"testing"
 
 	"github.com/google/uuid"
@@ -48,6 +49,45 @@ func TestCommitTakesThePersonFromTheTokenAloneDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.closed(requestsystem.ErrActionClosed, start.Token, approves)
+}
+
+// A profile can send any number of actions, and Silo keeps the latest results
+// for a repeated key. One still being answered is never dropped.
+func TestActionsOfAProfileAreBoundedDB(t *testing.T) {
+	w := newWorld(t)
+	who, other := w.person(basic()), w.person(basic())
+	asks := request(waiting)
+	send := func(who requestsystem.Person, key string) requestsystem.ActionStart {
+		t.Helper()
+		start, err := w.store.StartAction(t.Context(), w.owner, action(who, create, asks, key), requestsystem.Source{}, lease)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return start
+	}
+	refuse := func(who requestsystem.Person, key string) {
+		t.Helper()
+		if _, err := w.store.FinishAction(t.Context(), w.owner, send(who, key).Token, finished("No.")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	refuse(other, "first")
+	send(who, "slow")
+	for i := range 110 {
+		refuse(who, strconv.Itoa(i))
+	}
+	if n := w.count(`SELECT count(*) FROM request_system_actions WHERE user_id = $1`, who.AccountID); n != 102 {
+		t.Errorf("%d actions are kept, want the 100 latest, the newest and the one being answered", n)
+	}
+	for _, tc := range []struct {
+		who  requestsystem.Person
+		key  string
+		want requestsystem.ActionStatus
+	}{{who, "109", requestsystem.ActionAnswered}, {who, "slow", requestsystem.ActionRunning}, {other, "first", requestsystem.ActionAnswered}, {who, "0", requestsystem.ActionRun}} {
+		if got := send(tc.who, tc.key).Status; got != tc.want {
+			t.Errorf("%q again: status %d, want %d", tc.key, got, tc.want)
+		}
+	}
 }
 
 // Retrying a request can replace it with a new one, for the person whose it is.
