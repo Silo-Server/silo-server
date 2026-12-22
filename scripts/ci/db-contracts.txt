@@ -940,6 +940,9 @@
 ./internal/metadata TestArtworkRevisionGCBatchRechecksClaimedState
 ./internal/metadata TestArtworkRevisionGCBatchReferenceGateHealsRaces
 ./internal/metadata TestArtworkRevisionGCRunLocksBatchDuringDeletion
+./internal/metadata TestArtworkKeyListIsStoredOnceDB
+./internal/metadata TestDuplicateKeyListsAreDroppedFromLiveRevisionsDB
+./internal/metadata TestDuplicateKeyListsSkipRevisionsInUseDB
 ./internal/metadata TestArtworkRevisionGCRunRetriesIncompleteBatch
 ./internal/metadata TestArtworkRevisionGCRunHealsReferencePublishedDuringDelete
 ./internal/metadata TestArtworkRevisionGCBatchHealPreservesRetrackedRevision
