@@ -2567,6 +2567,7 @@
 ./internal/metadata TestSeriesRootRepairStaysInClaimedRootDB
 ./internal/metadata TestSeriesRootRescanRetriesFilenameLinksDB
 ./internal/metadata TestSeriesRootRescanRetriesSeasonDirectorySpecialDB
+./internal/metadata TestSeriesRootUnlinkableRepairBacksOffDB
 ./internal/metadata TestProcessSeriesRootRepairsSplitAfterRejectionDB
 
 # A new NFO can resolve a rejected movie. Promoting a local ID keeps

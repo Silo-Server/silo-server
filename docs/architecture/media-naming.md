@@ -170,9 +170,15 @@ keeps its `parked_at` and failure history while the row is pending for link repa
 The worker skips provider matching for that job and restores the parked state on
 success. If the link repair fails, the worker logs the error and schedules
 a retry without cancelling other roots in the batch. A failed queue write
-still stops the batch. A changed input fingerprint or manual retry clears the parked timestamp
+still stops the batch. If a repair ends without an error but a file that
+queue sync finds linkable is still unlinked, the root records the attempt and backs off
+(`DeferRepair`), so unchanged scans don't run it again at once. This happens when the
+grouping check rejects a parked root or the linker declines the file. A parked root stays
+parked during that wait. New files, and files that need an identity match, don't wait
+for it. The row goes once nothing is left to repair. A changed input fingerprint or manual retry clears the parked timestamp
 and allows matching again. See
-`TestSeriesRootRescanRetriesInterruptedEpisodeLinkDB` and `TestSeriesRootRescanRetriesFilenameLinksDB`.
+`TestSeriesRootRescanRetriesInterruptedEpisodeLinkDB`, `TestSeriesRootRescanRetriesFilenameLinksDB` and
+`TestSeriesRootUnlinkableRepairBacksOffDB`.
 
 ## A changed root waits for a rescan
 

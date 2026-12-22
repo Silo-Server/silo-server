@@ -87,6 +87,7 @@ type SeriesRootClaimer interface {
 	Claim(ctx context.Context, limit int) ([]models.SeriesRootMatchJob, error)
 	ClaimByFolderAndPathPrefix(ctx context.Context, folderID int, pathPrefix string, limit int, attemptBefore time.Time) ([]models.SeriesRootMatchJob, error)
 	Delete(ctx context.Context, folderID int, observedRootPath, leaseToken string) error
+	DeferRepair(ctx context.Context, folderID int, observedRootPath, leaseToken string) error
 	UpdateError(ctx context.Context, folderID int, observedRootPath, leaseToken, errText string) error
 	UpdateFailure(ctx context.Context, folderID int, observedRootPath, leaseToken string, failure MatchFailure) error
 	ReleaseLease(ctx context.Context, leaseToken string) (int, error)
@@ -1352,7 +1353,7 @@ func (w *MatchWorker) processSeriesRoot(ctx context.Context, job models.SeriesRo
 		if !overridden {
 			if job.RepairOnly {
 				// Finish the repair lease without changing the parked failure.
-				return 0, w.seriesClaimer.Delete(ctx, job.MediaFolderID, job.ObservedRootPath, job.LeaseToken)
+				return 0, w.finishRootRepair(ctx, job)
 			}
 			return 0, w.seriesClaimer.UpdateFailure(ctx, job.MediaFolderID, job.ObservedRootPath, job.LeaseToken, MatchFailure{
 				Kind:    MatchOutcomeCandidateRejected,
@@ -1365,7 +1366,7 @@ func (w *MatchWorker) processSeriesRoot(ctx context.Context, job models.SeriesRo
 		if err := w.ensureRootEpisodeLinks(ctx, job, groupFiles, "", false); err != nil {
 			return 0, w.recordRootLinkFailure(ctx, job, err)
 		}
-		return 0, w.seriesClaimer.Delete(ctx, job.MediaFolderID, job.ObservedRootPath, job.LeaseToken)
+		return 0, w.finishRootRepair(ctx, job)
 	}
 
 	if !hasUnlinkedGroupFile(groupFiles) {
@@ -1465,7 +1466,7 @@ func (w *MatchWorker) processSeriesRoot(ctx context.Context, job models.SeriesRo
 				return 0, w.recordRootLinkFailure(ctx, job, err)
 			}
 		}
-		if err := w.seriesClaimer.Delete(ctx, job.MediaFolderID, job.ObservedRootPath, job.LeaseToken); err != nil {
+		if err := w.finishRootRepair(ctx, job); err != nil {
 			return 0, err
 		}
 		return len(groupFiles), nil
@@ -1618,6 +1619,23 @@ func (w *MatchWorker) repairSiblingsOnFailure(ctx context.Context, job models.Se
 		}
 	}
 	return nil
+}
+
+// finishRootRepair ends the lease of a root whose link pass returned no error.
+// Queue sync can judge a file linkable that the linker declines, or that the
+// grouping check kept from it. Such a root keeps its row and backs off, or every
+// scan would queue it again at once.
+func (w *MatchWorker) finishRootRepair(ctx context.Context, job models.SeriesRootMatchJob) error {
+	if w.service.dbPool != nil {
+		repairs, err := NewSeriesRootMatchQueueRepository(w.service.dbPool).splitSeriesRepairs(ctx, job)
+		if err != nil {
+			return w.recordRootLinkFailure(ctx, job, fmt.Errorf("listing remaining episode repairs: %w", err))
+		}
+		if len(repairs) > 0 {
+			return w.seriesClaimer.DeferRepair(ctx, job.MediaFolderID, job.ObservedRootPath, job.LeaseToken)
+		}
+	}
+	return w.seriesClaimer.Delete(ctx, job.MediaFolderID, job.ObservedRootPath, job.LeaseToken)
 }
 
 func splitSeriesRoot(files []*models.MediaFile, primary string) bool {

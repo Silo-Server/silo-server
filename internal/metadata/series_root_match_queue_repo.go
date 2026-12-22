@@ -233,13 +233,22 @@ const relistableEpisodeSlotSQL = `
 // A parked identity can share its root with a repair. Keep parked_at and
 // the failure history while the worker repairs only the missing links. A changed
 // fingerprint clears parked_at as usual and requests a fresh identity match.
-const parkedRepairSQL = `series_root_match_queue.state = 'parked' AND EXCLUDED.observed_root_path IN (
+// Parking itself sets a deadline no repair has to wait for: only a repair
+// attempted since then (DeferRepair) backs the root off.
+const parkedRepairSQL = `series_root_match_queue.state = 'parked'
+	AND (series_root_match_queue.available_at <= NOW()
+	     OR series_root_match_queue.last_attempted_at IS NULL
+	     OR series_root_match_queue.last_attempted_at <= series_root_match_queue.parked_at)
+	AND EXCLUDED.observed_root_path IN (
 	SELECT observed_root_path FROM in_scope_roots WHERE has_repair
 )`
 
 // A changed fingerprint requests a fresh match even when the producer
 // only found link repairs. Keep both the lease and the new quiet window
 // in available_at in case the worker never acknowledges the job.
+//
+// A row without a failure kind can only be backed off by DeferRepair. That
+// backoff must not hold up a file that now needs an identity match.
 func seriesRootScheduleSQL(quietWindow string) string {
 	return `state = CASE
 				WHEN series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision THEN 'pending'
@@ -255,6 +264,9 @@ func seriesRootScheduleSQL(quietWindow string) string {
 				WHEN series_root_match_queue.input_fingerprint <> EXCLUDED.input_fingerprint OR series_root_match_queue.matcher_revision <> EXCLUDED.matcher_revision
 				  THEN CASE WHEN series_root_match_queue.lease_token = '' THEN EXCLUDED.available_at
 				            ELSE GREATEST(series_root_match_queue.available_at, NOW() + ` + quietWindow + `::interval) END
+				WHEN series_root_match_queue.lease_token = '' AND series_root_match_queue.failure_kind = ''
+				  AND EXCLUDED.observed_root_path IN (SELECT observed_root_path FROM in_scope_roots WHERE NOT repair_only)
+				  THEN EXCLUDED.available_at
 				ELSE GREATEST(series_root_match_queue.available_at, EXCLUDED.available_at)
 			END`
 }
@@ -934,6 +946,46 @@ func (r *SeriesRootMatchQueueRepository) DeleteByFolder(ctx context.Context, fol
 		return 0, fmt.Errorf("deleting series root queue rows for folder: %w", err)
 	}
 	return int(tag.RowsAffected()), nil
+}
+
+const unlinkedRepairMessage = "files that look linkable matched no episode; the repair will retry"
+
+// DeferRepair ends a lease whose link pass left files unlinked. The row keeps
+// its attempt count and backs off. The match itself did not fail, so unlike
+// UpdateFailure this neither repeats a forced rematch nor counts as a match
+// failure, and a parked root stays parked with its original failure. A rerun
+// requested during the lease keeps its quiet window.
+func (r *SeriesRootMatchQueueRepository) DeferRepair(ctx context.Context, folderID int, observedRootPath, leaseToken string) error {
+	if err := r.requireConfigured(); err != nil {
+		return err
+	}
+	if err := requirePositiveSeriesQueueID("folder id", folderID); err != nil {
+		return err
+	}
+	if strings.TrimSpace(observedRootPath) == "" {
+		return errors.New("observed root path is required")
+	}
+	if strings.TrimSpace(leaseToken) == "" {
+		return errors.New("lease token is required")
+	}
+	_, err := r.pool.Exec(ctx, `
+		UPDATE series_root_match_queue
+		SET state = CASE WHEN parked_at IS NULL THEN 'pending' ELSE 'parked' END,
+			available_at = CASE WHEN rerun_requested THEN updated_at + $4::interval ELSE `+matchQueueBackoffExpr("$5", "$6")+` END,
+			last_error = CASE WHEN rerun_requested OR parked_at IS NOT NULL THEN last_error ELSE $7 END,
+			failure_kind = CASE WHEN rerun_requested OR parked_at IS NOT NULL THEN failure_kind ELSE '' END,
+			failure_detail = CASE WHEN rerun_requested OR parked_at IS NOT NULL THEN failure_detail ELSE '{}'::jsonb END,
+			deterministic_attempt_count = CASE WHEN rerun_requested OR parked_at IS NOT NULL THEN deterministic_attempt_count ELSE 0 END,
+			lease_token = '',
+			lease_forced_rerun = false,
+			updated_at = NOW()
+		WHERE media_folder_id = $1 AND observed_root_path = $2 AND lease_token = $3
+	`, folderID, filepath.Clean(observedRootPath), leaseToken, intervalLiteral(seriesRootQueueQuietWindow),
+		intervalLiteral(seriesRootQueueRetryDelay), intervalLiteral(matchQueueRetryMaxDelay), unlinkedRepairMessage)
+	if err != nil {
+		return fmt.Errorf("deferring series root repair: %w", err)
+	}
+	return nil
 }
 
 func (r *SeriesRootMatchQueueRepository) UpdateError(ctx context.Context, folderID int, observedRootPath, leaseToken, errText string) error {

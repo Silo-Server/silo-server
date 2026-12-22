@@ -128,6 +128,10 @@ func (r *fakeSeriesQueueRepo) Delete(_ context.Context, folderID int, observedRo
 	return nil
 }
 
+func (r *fakeSeriesQueueRepo) DeferRepair(ctx context.Context, folderID int, observedRootPath, leaseToken string) error {
+	return r.UpdateError(ctx, folderID, observedRootPath, leaseToken, unlinkedRepairMessage)
+}
+
 func (r *fakeSeriesQueueRepo) UpdateError(_ context.Context, folderID int, observedRootPath, _ string, errText string) error {
 	r.errors[fmt.Sprintf("%d:%s", folderID, observedRootPath)] = errText
 	return nil

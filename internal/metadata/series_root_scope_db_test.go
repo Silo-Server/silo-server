@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/scanner"
 )
 
@@ -609,9 +610,7 @@ func checkInterruptedSpecials(t *testing.T, pool *pgxpool.Pool, folder int, root
 	}
 }
 
-func episodeRepairProcessor(t *testing.T, pool *pgxpool.Pool, queue *SeriesRootMatchQueueRepository, folder int, root, season string) func(string, int) {
-	t.Helper()
-	ctx := t.Context()
+func seriesRepairWorker(pool *pgxpool.Pool, queue *SeriesRootMatchQueueRepository) *MatchWorker {
 	files := scanner.NewFileRepository(pool)
 	service := NewMetadataService(NewChainRepository(pool), nil, nil,
 		catalog.NewItemRepository(pool), catalog.NewProviderIDRepository(pool),
@@ -620,6 +619,13 @@ func episodeRepairProcessor(t *testing.T, pool *pgxpool.Pool, queue *SeriesRootM
 		nil, files, NewSkippedRootRepository(pool), nil, catalog.NewRootClaimRepository(pool))
 	worker := NewMatchWorker(service, files, 1, 1, 0)
 	worker.SetSeriesRootClaimer(queue, true)
+	return worker
+}
+
+func episodeRepairProcessor(t *testing.T, pool *pgxpool.Pool, queue *SeriesRootMatchQueueRepository, folder int, root, season string) func(string, int) {
+	t.Helper()
+	ctx := t.Context()
+	worker := seriesRepairWorker(pool, queue)
 	return func(episode string, number int) {
 		t.Helper()
 		// An unchanged scan skips the quiet-window flush before claiming.
@@ -690,4 +696,189 @@ func checkUnlistedLibraryOrder(t *testing.T, pool *pgxpool.Pool, queue *SeriesRo
 	}
 	root := "/tv/" + series
 	episodeRepairProcessor(t, pool, queue, folder, root, root+"/Season 01")(episode, 6)
+}
+
+// Queue sync can find a repair that the worker cannot make. The root must back
+// off instead of running again on every scan, yet new files and new identity
+// work must not wait for that backoff.
+func TestSeriesRootUnlinkableRepairBacksOffDB(t *testing.T) {
+	t.Run("parked root with different shows", func(t *testing.T) {
+		f := newUnlinkableRepair(t, "/tv/Incoming-")
+		f.exec(`INSERT INTO media_folder_paths (media_folder_id, path) VALUES ($1, $2)`, f.root)
+		f.addFile("Show.One.S01E01.mkv", 1, 1)
+		f.addFile("Show.Two.S01E02.mkv", 1, 2)
+		f.scan(false)
+		// Park as UpdateFailure does: the last attempt came before parked_at.
+		f.exec(`UPDATE series_root_match_queue SET state = 'parked', parked_at = NOW(), available_at = NOW() + INTERVAL '24 hours',
+			last_attempted_at = NOW() - INTERVAL '1 second', last_error = 'different series', failure_kind = 'candidate_rejected'
+			WHERE media_folder_id = $1`)
+		f.scan(false)
+		f.attempt()
+		f.checkBackedOff("parked", 60)
+		var kept bool
+		if err := f.pool.QueryRow(t.Context(), `SELECT last_error = 'different series' AND failure_kind = 'candidate_rejected' AND parked_at IS NOT NULL
+			FROM series_root_match_queue WHERE media_folder_id = $1`, f.folder).Scan(&kept); err != nil || !kept {
+			t.Fatalf("parked failure was replaced: %v", err)
+		}
+
+		// Once the backoff ends, a scan tries again and the next wait is longer.
+		f.exec(`UPDATE series_root_match_queue SET available_at = NOW() WHERE media_folder_id = $1`)
+		f.scan(false)
+		f.attempt()
+		f.checkBackedOff("parked", 120)
+
+		f.addFile("Show.Two.S01E03.mkv", 1, 3)
+		f.scan(false)
+		if jobs := f.claim(); len(jobs) != 1 || jobs[0].RepairOnly {
+			t.Fatalf("new file waited for the repair backoff: %+v", jobs)
+		}
+		f.exec(`UPDATE series_root_match_queue SET rerun_requested = false, lease_forced_rerun = false WHERE media_folder_id = $1`)
+		f.exec(`UPDATE media_files SET missing_since = NOW() WHERE media_folder_id = $1`)
+		f.scan(false)
+		f.checkGone()
+	})
+
+	t.Run("file the linker declines", func(t *testing.T) {
+		f := newUnlinkableRepair(t, "/tv/")
+		// The stored numbers name an empty special, but the linker rereads
+		// season zero from the filename, which has no number.
+		f.addFile("Behind the Scenes.mkv", 0, 5)
+		f.scan(false)
+		f.attempt()
+		f.checkBackedOff("pending", 60)
+
+		// The file loses its series, so it needs a match.
+		f.exec(`UPDATE media_files SET content_id = NULL WHERE media_folder_id = $1`)
+		f.scan(true)
+		f.checkRow("pending", seriesRootQueueQuietWindow.Seconds())
+		f.exec(`UPDATE media_files SET content_id = $2 WHERE media_folder_id = $1`, f.series)
+
+		f.exec(`UPDATE series_root_match_queue SET available_at = NOW() + INTERVAL '1 day' WHERE media_folder_id = $1`)
+		f.addFile("Orchard.S01E02.mkv", 1, 2)
+		f.scan(false)
+		jobs := f.claim()
+		if len(jobs) != 1 || !jobs[0].RerunRequested {
+			t.Fatalf("new file waited for the repair backoff: %+v", jobs)
+		}
+		// Only the lease holder can defer. The rematch that lease was for
+		// has run, so the retry must not repeat it.
+		for _, token := range []string{jobs[0].LeaseToken, "stale", jobs[0].LeaseToken} {
+			if err := f.queue.DeferRepair(t.Context(), f.folder, f.root, token); err != nil {
+				t.Fatal(err)
+			}
+			f.checkRow("pending", 120)
+		}
+		f.exec(`UPDATE series_root_match_queue SET available_at = NOW() WHERE media_folder_id = $1`)
+		if jobs = f.claim(); len(jobs) != 1 || jobs[0].RerunRequested {
+			t.Fatalf("repair retry repeats the forced rematch: %+v", jobs)
+		}
+
+		// With its numbers cleared the file is no longer a repair, but sync
+		// keeps the row for the worker, which links the other file and
+		// drops the row.
+		f.exec(`UPDATE media_files SET season_number = NULL, episode_number = NULL WHERE media_folder_id = $1 AND season_number = 0`)
+		f.process(jobs[0])
+		f.checkGone()
+	})
+}
+
+type unlinkableRepair struct {
+	t            *testing.T
+	pool         *pgxpool.Pool
+	queue        *SeriesRootMatchQueueRepository
+	worker       *MatchWorker
+	folder       int
+	root, series string
+}
+
+func newUnlinkableRepair(t *testing.T, rootPrefix string) unlinkableRepair {
+	t.Helper()
+	pool := chainBuiltinTestPool(t)
+	series, _, _ := insertRenumberTestSeries(t, pool, 500_000_000, "Orchard")
+	queue := NewSeriesRootMatchQueueRepository(pool)
+	return unlinkableRepair{t, pool, queue, seriesRepairWorker(pool, queue), insertTestFolder(t, pool, "series"), rootPrefix + series, series}
+}
+
+// exec runs sql with the library ID as $1.
+func (f unlinkableRepair) exec(sql string, args ...any) {
+	f.t.Helper()
+	if _, err := f.pool.Exec(f.t.Context(), sql, append([]any{f.folder}, args...)...); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+func (f unlinkableRepair) addFile(name string, season, number int) {
+	f.t.Helper()
+	f.exec(`INSERT INTO media_files (media_folder_id, file_path, observed_root_path, file_size, content_id, season_number, episode_number)
+		VALUES ($1, $2, $3, 1024, $4, $5, $6)`, f.root+"/"+name, f.root, f.series, season, number)
+}
+
+func (f unlinkableRepair) scan(scoped bool) {
+	f.t.Helper()
+	var err error
+	if scoped {
+		err = f.queue.SyncInScope(f.t.Context(), f.folder, f.root)
+	} else {
+		err = f.queue.SyncForFolder(f.t.Context(), f.folder)
+	}
+	if err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+func (f unlinkableRepair) claim() []models.SeriesRootMatchJob {
+	f.t.Helper()
+	jobs, err := f.queue.ClaimByFolderAndPathPrefix(f.t.Context(), f.folder, f.root, 1, time.Time{})
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return jobs
+}
+
+func (f unlinkableRepair) process(job models.SeriesRootMatchJob) {
+	f.t.Helper()
+	if _, err := f.worker.processSeriesRoot(f.t.Context(), job, &sync.Map{}); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+func (f unlinkableRepair) attempt() {
+	f.t.Helper()
+	jobs := f.claim()
+	if len(jobs) != 1 {
+		f.t.Fatalf("claimed %d roots, want one repair", len(jobs))
+	}
+	f.process(jobs[0])
+}
+
+// checkRow compares the released row's state and its remaining wait in seconds.
+func (f unlinkableRepair) checkRow(state string, want float64) {
+	f.t.Helper()
+	var gotState, token string
+	var wait float64
+	if err := f.pool.QueryRow(f.t.Context(), `SELECT state, EXTRACT(EPOCH FROM available_at - NOW())::float8, lease_token
+		FROM series_root_match_queue WHERE media_folder_id = $1`, f.folder).Scan(&gotState, &wait, &token); err != nil {
+		f.t.Fatalf("reading the deferred row: %v", err)
+	}
+	if gotState != state || wait > want || wait < want*0.6 || token != "" {
+		f.t.Fatalf("row is %s, due in %.1fs, lease %q; want %s in at most %.0fs", gotState, wait, token, state, want)
+	}
+}
+
+func (f unlinkableRepair) checkBackedOff(state string, want float64) {
+	f.t.Helper()
+	for _, scoped := range []bool{false, true} {
+		f.scan(scoped)
+		if jobs := f.claim(); len(jobs) != 0 {
+			f.t.Fatal("an unchanged scan ran the failed repair again")
+		}
+		f.checkRow(state, want)
+	}
+}
+
+func (f unlinkableRepair) checkGone() {
+	f.t.Helper()
+	if n, err := f.queue.CountByFolder(f.t.Context(), f.folder); err != nil || n != 0 {
+		f.t.Fatalf("root with nothing left to repair kept %d rows: %v", n, err)
+	}
 }
