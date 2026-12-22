@@ -336,7 +336,6 @@ export function useProfileHomeRows(): ProfileHomeRows {
             : updates?.enabled === false
               ? t("web.home.rowLock.unlockedToastOff", { row })
               : t("web.home.rowLock.unlockedToast", { row }),
-          { id: lockToastId(id) },
         );
         continue;
       }

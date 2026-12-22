@@ -297,6 +297,8 @@ it("tags a hidden row Locked and unlocks it again from the message's Undo", asyn
   await waitFor(() =>
     expect(toastTexts().at(-1)).toBe("“Beta” is unlocked and gets server updates again."),
   );
+  // A shared id would lose this message: Undo is still closing the one that had it.
+  expect(mocks.success.mock.calls.at(-1)![1]).toBeUndefined();
   expect(saved.some((o) => o.section_id === "b")).toBe(false);
   expect(within(rowItem("b")).queryByText("Locked")).toBeNull();
 });

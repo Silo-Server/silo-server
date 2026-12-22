@@ -94,7 +94,12 @@ export function RowLine({
       dimmed={notShowing}
       collapsedText={collapsedRowText(surface, page, pageLabel)}
       collapsedTag={
-        surface === "profile" && origin === "locked" ? <RowOriginBadge origin="locked" /> : null
+        surface === "profile" && origin === "locked" ? (
+          <RowOriginBadge
+            origin="locked"
+            className="max-sm:h-auto max-sm:bg-transparent max-sm:px-0 max-sm:ring-0"
+          />
+        ) : null
       }
       art={<PosterPeek icon={icon ?? GROUP_ICONS[rowKindGroup(row.sectionType)]} request={peek} />}
       tags={
