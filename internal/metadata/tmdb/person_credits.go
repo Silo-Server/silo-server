@@ -183,8 +183,8 @@ func normalizePersonCredits(resp personCreditsResponse) []PersonCredit {
 }
 
 // archiveFootage marks the character of a credit for footage shot for another
-// title, such as "Various Roles (archive footage) (uncredited)".
-const archiveFootage = "(archive footage)"
+// title: "Archive footage", or "Various Roles (archive footage) (uncredited)".
+const archiveFootage = "archive footage"
 
 // isAppearance reports a cast credit where the person plays themselves or is
 // seen only in archive footage.
