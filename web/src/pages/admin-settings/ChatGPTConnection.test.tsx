@@ -733,6 +733,27 @@ describe("ChatGPTConnection", () => {
     expect(mocks.start).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { name: "no active account", active: "" },
+    { name: "an active account whose plan is ineligible", active: "blocked-app" },
+  ])("leaves the account note out with $name", ({ active }) => {
+    status = {
+      ...status,
+      active_client_id: active,
+      accounts: [
+        {
+          client_id: "blocked-app",
+          email: "blocked@example.test",
+          connected: true,
+          plan_ineligible: true,
+        },
+      ],
+    };
+    render(<ChatGPTModelField model="gpt-6.1-sol" onModelChange={vi.fn()} />);
+    expect(screen.queryByRole("combobox", { name: "Model" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Account managed above, under Providers.")).not.toBeInTheDocument();
+  });
+
   it("offers credential renewal for a paused account that needs sign-in and keeps its pause", async () => {
     status = {
       ...status,
