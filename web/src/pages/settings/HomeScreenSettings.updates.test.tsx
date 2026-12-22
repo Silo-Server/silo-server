@@ -1,0 +1,407 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { setAccessToken, setProfileId, type ProfileRequestContextSnapshot } from "@/api/client";
+import type { SectionOverride, SettingsSectionEntry } from "@/api/types";
+import { v2Problem } from "@/api/v2/problems.test-support";
+import type { ProfileSectionUpdates } from "@/hooks/queries/sections";
+import HomeScreenSettings from "./HomeScreenSettings";
+
+const mocks = vi.hoisted(() => ({
+  request: vi.fn(),
+  error: vi.fn(),
+  success: vi.fn(),
+  dismiss: vi.fn(),
+}));
+vi.mock("@/api/v2/request", async () => ({
+  ...(await vi.importActual<typeof import("@/api/v2/request")>("@/api/v2/request")),
+  v2: mocks.request,
+}));
+vi.mock("sonner", () => ({
+  toast: { success: mocks.success, error: mocks.error, dismiss: mocks.dismiss },
+}));
+vi.mock("@/hooks/queries/libraries", () => ({
+  useUserLibraries: () => ({
+    data: [{ id: 1, name: "Movies", type: "movies" }],
+    isPending: false,
+    isError: false,
+  }),
+}));
+vi.mock("@/hooks/queries/homeRows/useRowCollectionOptions", () => ({
+  useProfileRowCollections: () => undefined,
+}));
+
+type Args = {
+  body?: { overrides?: SectionOverride[]; enabled?: boolean };
+  profileContext?: ProfileRequestContextSnapshot;
+};
+
+const PENDING: NonNullable<ProfileSectionUpdates["pending"]> = {
+  pages: [
+    {
+      scope: "home",
+      name: "",
+      new: [pendingRow("Award Winners")],
+      changed: [pendingRow("Top Rated"), pendingRow("Quiet", { hidden: true })],
+      removed: [],
+    },
+    {
+      scope: "library",
+      library_id: "1",
+      name: "Movies",
+      new: [],
+      changed: [],
+      removed: [pendingRow("Old Row")],
+    },
+  ],
+};
+
+function pendingRow(title: string, extra: { hidden?: boolean; locked?: boolean } = {}) {
+  return { id: title, title, section_type: "random", hidden: false, locked: false, ...extra };
+}
+
+/** A small server: it locks a row on any stored difference but the position. */
+let supported: boolean;
+let rows: Array<{ id: string; title: string; featured?: boolean }>;
+let saved: SectionOverride[];
+let updates: ProfileSectionUpdates;
+let calls: Array<{ operation: string; body?: Args["body"]; profile?: string }>;
+let fail: Map<string, unknown>;
+let gates: Map<string, Promise<void>>;
+
+function settings(): SettingsSectionEntry[] {
+  const profilePick = saved.find((o) => o.featured && !o.hidden)?.section_id;
+  return rows
+    .map((row, index): SettingsSectionEntry => {
+      const o = saved.find((entry) => entry.section_id === row.id);
+      const locked = Boolean(o?.hidden || o?.title || o?.item_limit || o?.featured !== undefined);
+      return {
+        id: row.id,
+        section_type: "random",
+        title: o?.title ?? row.title,
+        default_title: row.title,
+        featured: profilePick ? profilePick === row.id : row.featured === true && !o?.hidden,
+        item_limit: o?.item_limit ?? 20,
+        hidden: o?.hidden ?? false,
+        is_custom: false,
+        customized: Boolean(o),
+        position: o?.position ?? index,
+        config: {},
+        ...(locked && {
+          locked,
+          server_version: { title: row.title, item_limit: 40, featured: false, config: {} },
+        }),
+      };
+    })
+    .sort((a, b) => a.position - b.position);
+}
+
+const puts = (operation = "PUT /api/v2/profile/sections") =>
+  calls.filter((call) => call.operation === operation);
+const UPDATES_PUT = "PUT /api/v2/profile/section-updates";
+const UPDATES_GET = "GET /api/v2/profile/section-updates";
+
+function gate(operation: string) {
+  let open = () => {};
+  gates.set(
+    operation,
+    new Promise<void>((resolve) => {
+      open = () => {
+        gates.delete(operation);
+        resolve();
+      };
+    }),
+  );
+  return () => act(async () => open());
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  setAccessToken("token");
+  setProfileId("parent");
+  supported = true;
+  rows = [
+    { id: "a", title: "Alpha", featured: true },
+    { id: "b", title: "Beta" },
+  ];
+  saved = [];
+  updates = { enabled: true };
+  calls = [];
+  fail = new Map();
+  gates = new Map();
+  mocks.request.mockImplementation(async (operation: string, args: Args = {}) => {
+    calls.push({ operation, body: args.body, profile: args.profileContext?.profileId });
+    await gates.get(operation);
+    if (fail.has(operation)) throw fail.get(operation);
+    switch (operation) {
+      case "GET /api/v2/profile/sections/flags":
+        return supported ? { section_updates: true } : {};
+      case "GET /api/v2/profile/sections/settings":
+        return { items: settings() };
+      case "GET /api/v2/profile/sections":
+        return { items: saved };
+      case "PUT /api/v2/profile/sections":
+        saved = args.body!.overrides!;
+        return { items: saved };
+      case UPDATES_GET:
+        return updates;
+      case UPDATES_PUT:
+        updates = args.body!.enabled ? { enabled: true } : { enabled: false, pending: PENDING };
+        return updates;
+      default:
+        return { items: [], categories: {} };
+    }
+  });
+});
+
+afterEach(() => {
+  setProfileId(null);
+  setAccessToken(null);
+});
+
+async function open() {
+  const user = userEvent.setup();
+  const view = render(
+    <MemoryRouter>
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <HomeScreenSettings />
+      </QueryClientProvider>
+    </MemoryRouter>,
+  );
+  await screen.findByRole("button", { name: "More for Alpha" });
+  await waitFor(() => expect(rowSwitch("Alpha")).toBeEnabled());
+  return { user, view };
+}
+
+const updatesSwitch = () => screen.findByRole("switch", { name: "Get updates from the server" });
+const rowSwitch = (title: string) =>
+  screen.getByRole("switch", { name: new RegExp(`Show ${title} on`) });
+const rowItem = (id: string) => document.querySelector(`[data-row-id="${id}"]`) as HTMLElement;
+const toastTexts = () => mocks.success.mock.calls.map(([text]) => text as string);
+const lastUndo = () =>
+  (mocks.success.mock.calls.at(-1)![1] as { action: { onClick: () => void } }).action.onClick;
+
+it("has no switch, tag or note on a server without the capability", async () => {
+  supported = false;
+  const { user } = await open();
+  await waitFor(() => expect(screen.queryByText("Get updates from the server")).toBeNull());
+  expect(calls.some((call) => call.operation === UPDATES_GET)).toBe(false);
+  await user.click(screen.getByRole("button", { name: "More for Beta" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Edit row…" }));
+  await screen.findByRole("dialog");
+  expect(screen.queryByText(/locks this row/)).toBeNull();
+});
+
+it("turns updates off at once and reads the pages again", async () => {
+  const { user } = await open();
+  const reads = puts("GET /api/v2/profile/sections/settings").length;
+  await user.click(await updatesSwitch());
+  await waitFor(() =>
+    expect(toastTexts()).toEqual(["Server updates are off. Your rows stay as they are."]),
+  );
+  expect(puts(UPDATES_PUT).map((call) => call.body)).toEqual([{ enabled: false }]);
+  await waitFor(() =>
+    expect(puts("GET /api/v2/profile/sections/settings").length).toBeGreaterThan(reads),
+  );
+  expect(await updatesSwitch()).not.toBeChecked();
+});
+
+it("sends one change for a quick double click", async () => {
+  const release = gate(UPDATES_PUT);
+  const { user } = await open();
+  await user.dblClick(await updatesSwitch());
+  expect(await updatesSwitch()).toHaveAttribute("aria-disabled", "true");
+  await release();
+  await waitFor(() => expect(mocks.success).toHaveBeenCalledOnce());
+  expect(puts(UPDATES_PUT)).toHaveLength(1);
+  expect(await updatesSwitch()).not.toBeChecked();
+});
+
+it.each([
+  [v2Problem(409, "conflict", "too large"), /too many rows/],
+  [new Error("offline"), /Couldn’t change server updates/],
+])("switches back and says why when turning off fails", async (error, message) => {
+  fail.set(UPDATES_PUT, error);
+  const { user } = await open();
+  await user.click(await updatesSwitch());
+  await waitFor(() => expect(mocks.error).toHaveBeenCalledWith(expect.stringMatching(message)));
+  await waitFor(async () => expect(await updatesSwitch()).toBeChecked());
+});
+
+it("turns updates off only after the changes before it are saved", async () => {
+  const release = gate("PUT /api/v2/profile/sections");
+  const { user } = await open();
+  await user.click(rowSwitch("Beta"));
+  await user.click(await updatesSwitch());
+  expect(puts(UPDATES_PUT)).toHaveLength(0);
+  await release();
+  await waitFor(() => expect(puts(UPDATES_PUT)).toHaveLength(1));
+  expect(saved.find((o) => o.section_id === "b")?.hidden).toBe(true);
+});
+
+it("lists what arrives by page before turning updates back on", async () => {
+  updates = { enabled: false, pending: PENDING };
+  const { user } = await open();
+  await user.click(await updatesSwitch());
+  const dialog = await screen.findByRole("dialog", { name: "Get server updates again?" });
+  expect(within(dialog).getByRole("region", { name: "Home" })).toHaveTextContent(
+    "NewAward WinnersChangedTop RatedQuiet (hidden)",
+  );
+  expect(within(dialog).getByRole("region", { name: "Movies" })).toHaveTextContent(
+    "RemovedOld Row",
+  );
+  await user.click(within(dialog).getByRole("button", { name: "Keep updates off" }));
+  expect(puts(UPDATES_PUT)).toHaveLength(0);
+  await waitFor(async () => expect(await updatesSwitch()).toHaveFocus());
+
+  await user.click(await updatesSwitch());
+  await user.click(await screen.findByRole("button", { name: "Turn on updates" }));
+  await waitFor(() =>
+    expect(toastTexts()).toEqual([
+      "Server updates are on. 1 new row, 2 changed rows, 1 removed row.",
+    ]),
+  );
+});
+
+it("turns updates on without asking when nothing waits", async () => {
+  updates = { enabled: false, pending: { pages: [] } };
+  const { user } = await open();
+  await user.click(await updatesSwitch());
+  await waitFor(() => expect(toastTexts()).toEqual(["Server updates are on."]));
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("stays off when what waits can't be loaded", async () => {
+  updates = { enabled: false, pending: PENDING };
+  const { user } = await open();
+  const control = await updatesSwitch();
+  fail.set(UPDATES_GET, new Error("offline"));
+  await user.click(control);
+  await waitFor(() => expect(mocks.error).toHaveBeenCalledOnce());
+  expect(puts(UPDATES_PUT)).toHaveLength(0);
+  expect(await updatesSwitch()).not.toBeChecked();
+});
+
+it("tags a hidden row Locked and unlocks it again from the message's Undo", async () => {
+  const { user } = await open();
+  await user.click(rowSwitch("Beta"));
+  await waitFor(() =>
+    expect(toastTexts()).toEqual(["“Beta” is locked. Server updates won’t change it."]),
+  );
+  expect(within(rowItem("b")).getByText("Locked")).toBeInTheDocument();
+  await act(async () => lastUndo()());
+  await waitFor(() =>
+    expect(toastTexts().at(-1)).toBe("“Beta” is unlocked and gets server updates again."),
+  );
+  expect(saved.some((o) => o.section_id === "b")).toBe(false);
+  expect(within(rowItem("b")).queryByText("Locked")).toBeNull();
+});
+
+it("gives the banner back to the row that had it when a new hero is undone", async () => {
+  saved = [{ id: "ob", section_id: "b", featured: true }];
+  rows.push({ id: "c", title: "Gamma" });
+  const { user } = await open();
+  await user.click(screen.getByRole("button", { name: "More for Gamma" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Use as hero banner" }));
+  await waitFor(() => expect(saved.find((o) => o.section_id === "c")?.featured).toBe(true));
+  // Beta only lost the banner: no hero choice is stored for it.
+  expect(saved.find((o) => o.section_id === "b")?.featured).toBeUndefined();
+  await waitFor(() => expect(toastTexts()).toContainEqual(expect.stringContaining("Gamma")));
+  const gamma = mocks.success.mock.calls.find(([text]) => (text as string).includes("Gamma"))!;
+  await act(async () => (gamma[1] as { action: { onClick: () => void } }).action.onClick());
+  await waitFor(() => expect(saved.find((o) => o.section_id === "b")?.featured).toBe(true));
+  expect(saved.some((o) => o.section_id === "c")).toBe(false);
+});
+
+it("undoes nothing after a newer change, for another profile or once the page is gone", async () => {
+  const { user, view } = await open();
+  await user.click(rowSwitch("Beta"));
+  await waitFor(() => expect(mocks.success).toHaveBeenCalledOnce());
+  const undoHide = lastUndo();
+  await user.click(rowSwitch("Beta"));
+  expect(mocks.dismiss).toHaveBeenCalledWith("row-lock:b");
+  await waitFor(() => expect(mocks.success).toHaveBeenCalledTimes(2));
+  let count = puts().length;
+  await act(async () => undoHide());
+  expect(puts()).toHaveLength(count);
+
+  await user.click(rowSwitch("Beta"));
+  await waitFor(() => expect(mocks.success).toHaveBeenCalledTimes(3));
+  count = puts().length;
+  setProfileId("child");
+  await act(async () => lastUndo()());
+  expect(puts()).toHaveLength(count);
+
+  setProfileId("parent");
+  await user.click(rowSwitch("Alpha"));
+  await waitFor(() => expect(mocks.success).toHaveBeenCalledTimes(4));
+  count = puts().length;
+  view.unmount();
+  await act(async () => lastUndo()());
+  expect(puts()).toHaveLength(count);
+});
+
+it("drops the switch and says nothing for a profile left mid-save", async () => {
+  const release = gate("PUT /api/v2/profile/sections");
+  const { user } = await open();
+  await user.click(rowSwitch("Beta"));
+  await user.click(await updatesSwitch());
+  setProfileId("child");
+  await release();
+  await waitFor(() => expect(rowSwitch("Alpha")).toBeEnabled());
+  expect(puts(UPDATES_PUT)).toHaveLength(0);
+  expect(mocks.success).not.toHaveBeenCalled();
+});
+
+it("says nothing about locks when the save fails", async () => {
+  fail.set("PUT /api/v2/profile/sections", new Error("offline"));
+  const { user } = await open();
+  await user.click(rowSwitch("Beta"));
+  await waitFor(() => expect(mocks.error).toHaveBeenCalledOnce());
+  expect(mocks.success).not.toHaveBeenCalled();
+  await waitFor(() => expect(rowSwitch("Beta")).toBeChecked());
+});
+
+it("lists what unlocking changes and keeps the row's place", async () => {
+  saved = [
+    { id: "ob", section_id: "b", position: 0, title: "Mine" },
+    { id: "oa", section_id: "a", position: 1 },
+  ];
+  const { user } = await open();
+  await user.click(screen.getByRole("button", { name: "More for Alpha" }));
+  expect(screen.queryByRole("menuitem", { name: /Unlock/ })).toBeNull();
+  await user.keyboard("{Escape}");
+
+  await user.click(screen.getByRole("button", { name: "More for Mine" }));
+  expect(screen.queryByRole("menuitem", { name: "Use the original name" })).toBeNull();
+  await user.click(await screen.findByRole("menuitem", { name: /Unlock and use/ }));
+  const dialog = await screen.findByRole("dialog", { name: "Unlock “Mine”?" });
+  expect(within(dialog).getByText("Mine becomes Beta")).toBeInTheDocument();
+  expect(within(dialog).getByText("20 becomes 40")).toBeInTheDocument();
+  await user.click(within(dialog).getByRole("button", { name: "Unlock row" }));
+  await waitFor(() =>
+    expect(toastTexts()).toEqual(["“Beta” is unlocked and uses the server’s settings."]),
+  );
+  expect(puts().at(-1)!.body!.overrides).toContainEqual({
+    id: "ob",
+    section_id: "b",
+    position: 0,
+  });
+  await waitFor(() => expect(screen.getByRole("button", { name: "More for Beta" })).toHaveFocus());
+});
+
+it("says what an edit does to a server row, before and after it locks", async () => {
+  saved = [{ id: "ob", section_id: "b", title: "Mine" }];
+  const { user } = await open();
+  await user.click(screen.getByRole("button", { name: "More for Alpha" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Edit row…" }));
+  expect(await screen.findByText(/Saving a change locks this row/)).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  await user.click(screen.getByRole("button", { name: "More for Mine" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Edit row…" }));
+  expect(await screen.findByText(/This row is locked/)).toBeInTheDocument();
+});

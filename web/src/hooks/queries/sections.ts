@@ -444,6 +444,33 @@ export function resetProfileSectionOverrides(params: {
   });
 }
 
+export type ProfileSectionUpdates = components["schemas"]["ProfileSectionUpdates"];
+
+/** What this server's profile sections support; an older server answers fewer flags. */
+export function useProfileSectionFlags() {
+  return useQuery({
+    queryKey: ["profile-section-flags"],
+    queryFn: ({ signal }) => v2("GET /api/v2/profile/sections/flags", { signal }),
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
+/** Whether the server's rows still reach this profile and, while they don't, what waits. */
+export function profileSectionUpdatesQuery() {
+  return queryOptions({
+    queryKey: sectionKeys.profileUpdates(),
+    queryFn: ({ signal }) => v2("GET /api/v2/profile/section-updates", { signal }),
+  });
+}
+
+/** Turns the server's rows and edits on or off for one profile, on every page. */
+export function saveProfileSectionUpdates(
+  enabled: boolean,
+  profileContext: ProfileRequestContextSnapshot,
+) {
+  return v2("PUT /api/v2/profile/section-updates", { body: { enabled }, profileContext });
+}
+
 /**
  * Restores one page over its captured version; a 412 there stops before any
  * other page changes. Then restores `alsoLibraryIds` and returns their failures.

@@ -20,6 +20,8 @@ export interface ListRowProps {
   /** Off or hidden: the row shrinks to a dashed line with `collapsedText` after its name. */
   collapsed: boolean;
   collapsedText: ReactNode;
+  /** A tag a collapsed row keeps, at the end of its line. */
+  collapsedTag?: ReactNode;
   /** The art at the start of the row, usually a `PosterPeek`. */
   art: ReactNode;
   /** At most one tag after the name. */
@@ -96,6 +98,7 @@ export function ListRow({
   titleDir,
   collapsed,
   collapsedText,
+  collapsedTag,
   art,
   tags,
   meta,
@@ -159,17 +162,22 @@ export function ListRow({
         {collapsed ? (
           // The name and the words after it are cut in their own boxes, so a
           // name in the other script keeps its start; the words are cut first.
-          <p className={cn(quiet, "flex overflow-hidden text-[0.84375rem] whitespace-pre")}>
-            <b
-              dir={titleDir}
-              className="text-foreground/80 max-w-full shrink-0 truncate font-semibold"
+          <div className="flex items-center gap-2">
+            <p
+              className={cn(quiet, "flex min-w-0 overflow-hidden text-[0.84375rem] whitespace-pre")}
             >
-              {title}
-            </b>
-            {collapsedText ? (
-              <span className="min-w-0 overflow-hidden text-ellipsis">{collapsedText}</span>
-            ) : null}
-          </p>
+              <b
+                dir={titleDir}
+                className="text-foreground/80 max-w-full shrink-0 truncate font-semibold"
+              >
+                {title}
+              </b>
+              {collapsedText ? (
+                <span className="min-w-0 overflow-hidden text-ellipsis">{collapsedText}</span>
+              ) : null}
+            </p>
+            {collapsedTag}
+          </div>
         ) : (
           <>
             <div

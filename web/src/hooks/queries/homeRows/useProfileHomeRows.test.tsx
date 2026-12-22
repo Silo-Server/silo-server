@@ -232,7 +232,7 @@ describe("useProfileHomeRows", () => {
     expect(puts[1]!.overrides.some((o) => o.id === "x")).toBe(false);
   });
 
-  it("makes the hero before it a regular row in the save that picks a new hero", async () => {
+  it("stores nothing for the hero that lost the banner to a newly picked row", async () => {
     pages.home!.rows[0] = entry("a", { featured: true });
     const { result } = await ready();
 
@@ -240,10 +240,11 @@ describe("useProfileHomeRows", () => {
     await waitFor(() => expect(puts).toHaveLength(1));
 
     const featured = Object.fromEntries(puts[0]!.overrides.map((o) => [o.section_id, o.featured]));
-    expect(featured).toMatchObject({ a: false, b: true });
+    expect(featured.b).toBe(true);
+    expect(featured.a).toBeUndefined();
   });
 
-  it("stores a saved hero pin the server resolved away as a regular row", async () => {
+  it("drops a saved hero pin that another row outranks", async () => {
     // Both rows were pinned as the hero; the server shows only b as the hero.
     pages.home!.rows[1] = entry("b", { position: 1, featured: true });
     pages.home!.saved = [
@@ -256,7 +257,8 @@ describe("useProfileHomeRows", () => {
     await waitFor(() => expect(puts).toHaveLength(1));
 
     const featured = Object.fromEntries(puts[0]!.overrides.map((o) => [o.section_id, o.featured]));
-    expect(featured).toMatchObject({ b: true, c: false });
+    expect(featured.b).toBe(true);
+    expect(featured.c).toBeUndefined();
   });
 
   it("keeps a hidden hero's saved choice when the row is shown again", async () => {

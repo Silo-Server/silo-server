@@ -1,4 +1,5 @@
 import { LIBRARY_FILTER_SECTION_TYPES } from "@/lib/sectionLibraryFilter";
+import type { MessageKey } from "@/i18n";
 import { variantOf } from "./variants";
 
 type Config = Record<string, unknown>;
@@ -32,6 +33,56 @@ const FIELD_KEYS: Record<string, { primary?: string[]; more?: string[] }> = {
     ],
   },
 };
+
+export const MEDIA_TYPES: ReadonlyArray<{ value: string; label: MessageKey }> = [
+  { value: "all", label: "web.home.addRow.params.mediaEverything" },
+  { value: "movie", label: "web.home.addRow.params.mediaMovies" },
+  { value: "series", label: "web.home.addRow.params.mediaShows" },
+  { value: "audiobook", label: "web.home.addRow.params.mediaAudiobooks" },
+];
+
+// "default" keeps the list's stored order: provider sync order, newest added first.
+export const LIST_ORDERS: ReadonlyArray<{ value: string; label: MessageKey }> = [
+  { value: "default", label: "web.home.addRow.params.orderList" },
+  { value: "added_at:desc", label: "web.home.addRow.params.orderAddedDesc" },
+  { value: "added_at:asc", label: "web.home.addRow.params.orderAddedAsc" },
+  { value: "title:asc", label: "web.home.addRow.params.orderTitleAsc" },
+  { value: "title:desc", label: "web.home.addRow.params.orderTitleDesc" },
+  { value: "release_date:desc", label: "web.home.addRow.params.orderReleaseDesc" },
+  { value: "release_date:asc", label: "web.home.addRow.params.orderReleaseAsc" },
+  { value: "rating_imdb:desc", label: "web.home.addRow.params.orderImdbDesc" },
+];
+
+export function listOrderValue(config: Config): string {
+  const sort = typeof config.sort === "string" ? config.sort : "";
+  if (!sort) return "default";
+  // The server's per-field default: titles A to Z, everything else descending.
+  const order =
+    typeof config.order === "string" && config.order
+      ? config.order
+      : sort === "title"
+        ? "asc"
+        : "desc";
+  const value = `${sort}:${order}`;
+  return LIST_ORDERS.some((option) => option.value === value) ? value : "default";
+}
+
+export const CADENCES: ReadonlyArray<{ value: string; label: MessageKey }> = [
+  { value: "daily", label: "web.home.addRow.params.everyDay" },
+  { value: "weekly", label: "web.home.addRow.params.everyWeek" },
+  { value: "monthly", label: "web.home.addRow.params.everyMonth" },
+];
+
+/** What the server uses for a whole-number setting left empty. */
+export const NUMBER_DEFAULTS = { lookback_days: 30, max_minutes: 95, milestone_years: 5 } as const;
+
+/**
+ * A spotlight with a pinned subject and no auto_rotate is pinned, as the
+ * server reads it; reading it as rotating would hide the subject.
+ */
+export function spotlightRotates(config: Config): boolean {
+  return typeof config.auto_rotate === "boolean" ? config.auto_rotate : !config.subject;
+}
 
 export function paramFieldKeys(sectionType: string): string[] {
   const keys = FIELD_KEYS[sectionType];

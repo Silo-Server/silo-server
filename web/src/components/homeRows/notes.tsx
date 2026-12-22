@@ -1,4 +1,4 @@
-import { CircleAlert, GripVertical, Info } from "lucide-react";
+import { CircleAlert, GripVertical, Info, Lock } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
@@ -53,6 +53,17 @@ export function ReorderHint() {
           down: (chunks) => <Key label={t("web.home.rows.notes.downArrow")}>{chunks}</Key>,
         })}
       </span>
+    </p>
+  );
+}
+
+/** Edit row on Settings > Home Screen: what saving does to a server row, or did already. */
+export function LockNote({ locked }: { locked: boolean }) {
+  const t = useT();
+  return (
+    <p className="border-warning/30 bg-warning/10 mt-5 flex items-start gap-2.5 rounded-xl border px-3.5 py-3 text-[0.8125rem] leading-relaxed">
+      <Lock aria-hidden className="text-warning mt-0.5 size-4 shrink-0" />
+      {locked ? t("web.home.rowLock.editNoteLocked") : t("web.home.rowLock.editNote")}
     </p>
   );
 }

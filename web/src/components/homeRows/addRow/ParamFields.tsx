@@ -10,9 +10,17 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { useT, type MessageKey } from "@/i18n";
+import { useT } from "@/i18n";
 import { sectionLibraryFilterIds, withSectionLibraryFilterIds } from "@/lib/sectionLibraryFilter";
-import { hasParamFields } from "@/lib/homeRows/paramFields";
+import {
+  CADENCES,
+  LIST_ORDERS,
+  MEDIA_TYPES,
+  NUMBER_DEFAULTS,
+  listOrderValue,
+  spotlightRotates,
+  hasParamFields,
+} from "@/lib/homeRows/paramFields";
 import { variantOf } from "@/lib/homeRows/variants";
 import { Segmented } from "@/components/collections/fields/Segmented";
 import { FamilyNightFields, HolidayFields } from "./SeasonalFields";
@@ -66,39 +74,6 @@ function LibraryFilterField({
       />
     </Field>
   );
-}
-
-const MEDIA_TYPES: ReadonlyArray<{ value: string; label: MessageKey }> = [
-  { value: "all", label: "web.home.addRow.params.mediaEverything" },
-  { value: "movie", label: "web.home.addRow.params.mediaMovies" },
-  { value: "series", label: "web.home.addRow.params.mediaShows" },
-  { value: "audiobook", label: "web.home.addRow.params.mediaAudiobooks" },
-];
-
-// "default" keeps the list's stored order: provider sync order, newest added first.
-const LIST_ORDERS: ReadonlyArray<{ value: string; label: MessageKey }> = [
-  { value: "default", label: "web.home.addRow.params.orderList" },
-  { value: "added_at:desc", label: "web.home.addRow.params.orderAddedDesc" },
-  { value: "added_at:asc", label: "web.home.addRow.params.orderAddedAsc" },
-  { value: "title:asc", label: "web.home.addRow.params.orderTitleAsc" },
-  { value: "title:desc", label: "web.home.addRow.params.orderTitleDesc" },
-  { value: "release_date:desc", label: "web.home.addRow.params.orderReleaseDesc" },
-  { value: "release_date:asc", label: "web.home.addRow.params.orderReleaseAsc" },
-  { value: "rating_imdb:desc", label: "web.home.addRow.params.orderImdbDesc" },
-];
-
-function listOrderValue(config: Config): string {
-  const sort = typeof config.sort === "string" ? config.sort : "";
-  if (!sort) return "default";
-  // The server's per-field default: titles A to Z, everything else descending.
-  const order =
-    typeof config.order === "string" && config.order
-      ? config.order
-      : sort === "title"
-        ? "asc"
-        : "desc";
-  const value = `${sort}:${order}`;
-  return LIST_ORDERS.some((option) => option.value === value) ? value : "default";
 }
 
 function PersonalListFields({
@@ -225,18 +200,10 @@ function GenreField({ config, onChange }: FieldProps) {
   );
 }
 
-const CADENCES: ReadonlyArray<{ value: string; label: MessageKey }> = [
-  { value: "daily", label: "web.home.addRow.params.everyDay" },
-  { value: "weekly", label: "web.home.addRow.params.everyWeek" },
-  { value: "monthly", label: "web.home.addRow.params.everyMonth" },
-];
-
 function SpotlightFields({ config, onChange }: FieldProps) {
   const t = useT();
   const id = useId();
-  // A preset with a pinned subject and no auto_rotate is pinned, as the
-  // server reads it; defaulting the switch on would hide the subject.
-  const rotating = typeof config.auto_rotate === "boolean" ? config.auto_rotate : !config.subject;
+  const rotating = spotlightRotates(config);
   const cadence = typeof config.rotation_cadence === "string" ? config.rotation_cadence : "weekly";
   return (
     <div className="grid gap-4">
@@ -356,7 +323,7 @@ export function ParamFields({
           {...props}
           paramKey="lookback_days"
           label={t("web.home.addRow.params.lookBack")}
-          placeholder={30}
+          placeholder={NUMBER_DEFAULTS.lookback_days}
           hint={t("web.home.addRow.params.lookBackHint")}
         />
       );
@@ -366,7 +333,7 @@ export function ParamFields({
           {...props}
           paramKey="max_minutes"
           label={t("web.home.addRow.params.maxMinutes")}
-          placeholder={95}
+          placeholder={NUMBER_DEFAULTS.max_minutes}
           hint={t("web.home.addRow.params.maxMinutesHint")}
         />
       );
@@ -376,7 +343,7 @@ export function ParamFields({
           {...props}
           paramKey="milestone_years"
           label={t("web.home.addRow.params.milestone")}
-          placeholder={5}
+          placeholder={NUMBER_DEFAULTS.milestone_years}
           hint={t("web.home.addRow.params.milestoneHint")}
         />
       );

@@ -1,7 +1,7 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { t } from "@/i18n";
+import { serverText, t } from "@/i18n";
 import {
   captureProfileRequestContext,
   isCapturedProfileAuthorityActive,
@@ -10,8 +10,11 @@ import {
 import type { SectionOverride, SettingsSectionEntry } from "@/api/types";
 import { sectionKeys } from "@/hooks/queries/keys";
 import {
+  profileSectionSettingsKey,
   replaceProfileSectionOverrides,
   resetProfileSectionOverrides,
+  saveProfileSectionUpdates,
+  type ProfileSectionUpdates,
   useProfileSectionOverrides,
   useProfileSectionSettings,
 } from "@/hooks/queries/sections";
@@ -26,7 +29,9 @@ import {
   sectionSaveErrorMessage,
   type RemovedSystemOverride,
 } from "@/lib/homeRows/profileOverrides";
+import { stableJson } from "@/lib/homeRows/stableJson";
 import type { PageRef } from "@/lib/homeRows/types";
+import { V2ProblemError } from "@/api/v2/request";
 import { invalidateHomeRowCatalogQueries } from "@/pages/homeSurfaceRefresh";
 
 /** One page as the profile edits it: its rows in order and the server rows it removed. */
@@ -43,14 +48,37 @@ type QueueEntry = { page: PageRef; profile: ProfileRequestContextSnapshot } & (
       /** The page as read when the draft was started, which the save compares it to. */
       baseline: SettingsSectionEntry[];
       changedIds: Set<string>;
+      /** Rows this save unlocks. Edits wait for it, so no later change merges into it. */
+      unlocked: Set<string>;
     }
   | { kind: "reset" }
 );
+
+/** The updates switch, waiting for the saves before it. */
+interface UpdatesChange {
+  enabled: boolean;
+  profile: ProfileRequestContextSnapshot;
+  /** The message once it is saved. */
+  done: string;
+}
 
 interface SaveQueue {
   running: boolean;
   /** The newest state not yet sent; a later change replaces it. */
   next: QueueEntry | null;
+  /** Sent once no save is left. */
+  updates: UpdatesChange | null;
+}
+
+/** A server row changed since the queue was last idle, to tell whether that locked or unlocked it. */
+interface TouchedRow {
+  wasLocked: boolean;
+  /** The row before the first of these changes. */
+  before: SettingsSectionEntry;
+  /** The hero it replaced, if any. */
+  replacedHero?: string;
+  /** Unlocked from its menu. */
+  unlocked?: boolean;
 }
 
 const NO_SECTIONS: SettingsSectionEntry[] = [];
@@ -58,6 +86,31 @@ const NO_SECTIONS: SettingsSectionEntry[] = [];
 function idList(ids: string | readonly string[]): readonly string[] {
   return typeof ids === "string" ? [ids] : ids;
 }
+
+/** Whether a row still reads as `other`: nobody changed it since. */
+function sameContent(a: SettingsSectionEntry, b: SettingsSectionEntry): boolean {
+  const content = ({ title, hidden, featured, item_limit, config }: SettingsSectionEntry) =>
+    stableJson({ title, hidden, featured, item_limit, config: config ?? {} });
+  return content(a) === content(b);
+}
+
+/** A locked row as unlocking leaves it, until the page is read again. */
+function unlockedRow(row: SettingsSectionEntry): SettingsSectionEntry {
+  const { server_version: server, ...rest } = row;
+  return {
+    ...rest,
+    ...(server && {
+      ...server,
+      title_key: server.title_key,
+      title_args: server.title_args,
+      config: server.config,
+    }),
+    hidden: false,
+    locked: false,
+  };
+}
+
+const lockToastId = (rowId: string) => `row-lock:${rowId}`;
 
 function pageQuery(page: PageRef) {
   return {
@@ -108,6 +161,17 @@ export interface ProfileHomeRows {
   remove(ids: string | readonly string[]): void;
   /** Drops every override this profile saved for the page. */
   reset(): void;
+  /** Drops the profile's changes to a locked row, which keeps its place. */
+  unlock(id: string): void;
+  /**
+   * Turns the server's updates on or off for every page, after the saves before
+   * it. Ignored while an earlier turn is still on its way.
+   */
+  setUpdates(enabled: boolean, done: string): void;
+  /** What the updates switch is being set to, until the pages are read again. */
+  updatesTarget: boolean | null;
+  /** Resolves once no save is in flight or waiting. */
+  whenIdle(): Promise<void>;
   /** When this tab last saved a change to the row, in ms since the epoch. */
   lastWriteAt(rowId: string): number | undefined;
 }
@@ -125,6 +189,10 @@ export interface ProfileHomeRows {
  * another profile is picked is dropped, and that profile's first change starts
  * from its own rows. The page can't be switched until its saves and the
  * refetch after them land.
+ *
+ * The server decides which rows a save locks, so whether one locked or unlocked
+ * a row is read from the page after it. A message then says so; the Undo on it
+ * unlocks the row again, unless the row, the page or the profile changed since.
  */
 export function useProfileHomeRows(): ProfileHomeRows {
   const queryClient = useQueryClient();
@@ -145,7 +213,12 @@ export function useProfileHomeRows(): ProfileHomeRows {
   // Edits wait for the read after a reset or a failed save: until then they
   // would be built on rows and overrides the server may already have changed.
   const [editsHeld, setEditsHeld] = useState(false);
-  const queue = useRef<SaveQueue>({ running: false, next: null });
+  const queue = useRef<SaveQueue>({ running: false, next: null, updates: null });
+  const idle = useRef<Promise<void>>(Promise.resolve());
+  const [updatesChange, setUpdatesChange] = useState<UpdatesChange | null>(null);
+  const touched = useRef(new Map<string, TouchedRow>());
+  // Rows whose lock message, with its Undo, may still be up.
+  const lockToasts = useRef(new Set<string>());
   // New override IDs for admin rows on this page, reused until the page changes.
   const newOverrideId = useRef(createOverrideIdSource());
   const writes = useRef(new Map<string, number>());
@@ -188,6 +261,7 @@ export function useProfileHomeRows(): ProfileHomeRows {
         baseline: entry.baseline,
         newId: newOverrideId.current,
         listed,
+        unlocked: entry.unlocked,
       });
       await replaceProfileSectionOverrides({
         scope,
@@ -202,12 +276,97 @@ export function useProfileHomeRows(): ProfileHomeRows {
     [queryClient],
   );
 
-  const drain = useCallback(async () => {
+  const sendUpdates = useCallback(
+    async ({ enabled, profile, done }: UpdatesChange) => {
+      if (!isCapturedProfileAuthorityActive(profile)) return;
+      try {
+        const saved = await saveProfileSectionUpdates(enabled, profile);
+        if (!isCapturedProfileAuthorityActive(profile)) return;
+        await queryClient.cancelQueries({ queryKey: sectionKeys.profileUpdates() });
+        queryClient.setQueryData<ProfileSectionUpdates>(sectionKeys.profileUpdates(), saved);
+        toast.success(done);
+      } catch (error) {
+        if (isCapturedProfileAuthorityActive(profile)) {
+          setUpdatesChange(null);
+          toast.error(
+            error instanceof V2ProblemError && error.status === 409
+              ? t("web.home.updates.tooLarge")
+              : t("web.home.updates.saveFailed"),
+          );
+        }
+      }
+      // It covers Home and every library page. A failed one may still have landed.
+      void invalidateHomeRowCatalogQueries(queryClient);
+      void queryClient.invalidateQueries({ queryKey: ["home-row-peek"] });
+      await queryClient.invalidateQueries({ queryKey: sectionKeys.all });
+    },
+    [queryClient],
+  );
+
+  const dismissLockToast = useCallback((rowId: string) => {
+    if (lockToasts.current.delete(rowId)) toast.dismiss(lockToastId(rowId));
+  }, []);
+  const dismissLockToasts = useCallback(() => {
+    for (const rowId of [...lockToasts.current]) dismissLockToast(rowId);
+  }, [dismissLockToast]);
+  // A message outlasts the page; its Undo must not.
+  useEffect(() => dismissLockToasts, [dismissLockToasts]);
+
+  // Undo on a lock message, as the latest render does it.
+  const undoLock = useRef<(landed: SettingsSectionEntry, was: TouchedRow) => boolean>(() => false);
+
+  /** Says which of the rows changed since the last call are locked or unlocked now. */
+  const announceLocks = useCallback(() => {
+    const changes = [...touched.current];
+    touched.current.clear();
+    const profile = draftProfile.current;
+    if (changes.length === 0 || !profile || !isCapturedProfileAuthorityActive(profile)) return;
+    const landed = queryClient.getQueryData<{ sections: SettingsSectionEntry[] }>(
+      profileSectionSettingsKey(scope, libraryId),
+    )?.sections;
+    const updates = queryClient.getQueryData<ProfileSectionUpdates>(sectionKeys.profileUpdates());
+    for (const [id, was] of changes) {
+      const now = landed?.find((s) => s.id === id);
+      if (!now || Boolean(now.locked) === was.wasLocked) continue;
+      const row = serverText(now.title_key, now.title_args, now.title);
+      if (!now.locked) {
+        toast.success(
+          was.unlocked
+            ? t("web.home.rowLock.serverToast", { row })
+            : updates?.enabled === false
+              ? t("web.home.rowLock.unlockedToastOff", { row })
+              : t("web.home.rowLock.unlockedToast", { row }),
+          { id: lockToastId(id) },
+        );
+        continue;
+      }
+      lockToasts.current.add(id);
+      toast.success(t("web.home.rowLock.lockedToast", { row }), {
+        id: lockToastId(id),
+        action: {
+          label: t("web.home.rowLock.undo"),
+          onClick: () => {
+            const current = lockToasts.current.delete(id);
+            if (
+              !current ||
+              !isCapturedProfileAuthorityActive(profile) ||
+              !undoLock.current(now, was)
+            )
+              toast.error(t("web.home.rows.draft.saveFailed"));
+          },
+        },
+      });
+    }
+  }, [libraryId, queryClient, scope]);
+
+  const runQueue = useCallback(async () => {
     const q = queue.current;
-    if (q.running) return;
-    q.running = true;
-    setPending(true);
-    while (q.next) {
+    while (q.next || q.updates) {
+      if (!q.next) {
+        await sendUpdates(q.updates!);
+        q.updates = null;
+        continue;
+      }
       const entry = q.next;
       q.next = null;
       // The cached overrides it builds on now belong to the other profile.
@@ -248,14 +407,28 @@ export function useProfileHomeRows(): ProfileHomeRows {
     q.running = false;
     setDraft(null);
     setEditsHeld(false);
+    setUpdatesChange(null);
     setPending(false);
-  }, [queryClient, send, setDraft]);
+    announceLocks();
+  }, [announceLocks, queryClient, send, sendUpdates, setDraft]);
+
+  const drain = useCallback(() => {
+    if (queue.current.running) return;
+    queue.current.running = true;
+    setPending(true);
+    idle.current = runQueue();
+  }, [runQueue]);
+  const whenIdle = useCallback(() => idle.current, []);
 
   const change = useCallback(
-    (ids: string | readonly string[], edit: (state: PageState) => PageState | null) => {
-      if (!canEdit) return;
+    (
+      ids: string | readonly string[],
+      edit: (state: PageState) => PageState | null,
+      unlocks?: "unlock" | "undo",
+    ): boolean => {
+      if (!canEdit) return false;
       const profile = captureProfileRequestContext();
-      if (!profile) return;
+      if (!profile) return false;
       const current =
         draftProfile.current && isCapturedProfileAuthorityActive(draftProfile.current)
           ? draftRef.current
@@ -266,7 +439,20 @@ export function useProfileHomeRows(): ProfileHomeRows {
         removed: hydrateRemovedSystemSections(savedOverrides),
       };
       const next = edit(base);
-      if (!next) return;
+      if (!next) return false;
+      // Another profile's rows are not this one's to report on.
+      if (draftProfile.current && draftProfile.current.profileId !== profile.profileId)
+        touched.current.clear();
+      const [changedId, ...others] = idList(ids);
+      const before = base.sections.find((s) => s.id === changedId);
+      if (before && !before.is_custom && next.sections.some((s) => s.id === changedId)) {
+        const earlier = touched.current.get(before.id);
+        touched.current.set(before.id, {
+          ...(earlier ?? { wasLocked: Boolean(before.locked), before }),
+          replacedHero: earlier?.replacedHero ?? others[0],
+          unlocked: unlocks === "unlock",
+        });
+      }
       setDraft(next);
       draftProfile.current = profile;
       draftBaseline.current = baseline;
@@ -278,23 +464,29 @@ export function useProfileHomeRows(): ProfileHomeRows {
           : [];
       const changedIds = new Set(queued);
       for (const id of idList(ids)) changedIds.add(id);
-      q.next = { kind: "save", page, profile, state: next, baseline, changedIds };
-      void drain();
+      const unlocked = new Set(unlocks && changedId ? [changedId] : []);
+      q.next = { kind: "save", page, profile, state: next, baseline, changedIds, unlocked };
+      // A change on top of an unlock would be compared with the row as it was locked.
+      if (unlocks) setEditsHeld(true);
+      drain();
+      return true;
     },
     [canEdit, drain, page, savedOverrides, serverSections, setDraft],
   );
 
   const setHidden = useCallback(
-    (id: string, hidden: boolean) =>
+    (id: string, hidden: boolean) => {
+      dismissLockToast(id);
       change(id, (state) => ({
         ...state,
         sections: state.sections.map((s) => (s.id === id ? { ...s, hidden } : s)),
-      })),
-    [change],
+      }));
+    },
+    [change, dismissLockToast],
   );
 
   const move = useCallback(
-    (activeId: string, orderedIds: readonly string[]) =>
+    (activeId: string, orderedIds: readonly string[]) => {
       change(activeId, (state) => {
         const moved = state.sections.find((s) => s.id === activeId);
         const at = orderedIds.indexOf(activeId);
@@ -313,7 +505,8 @@ export function useProfileHomeRows(): ProfileHomeRows {
         const sections = [...rest.slice(0, to), moved, ...rest.slice(to)];
         if (sections.every((s, index) => s === state.sections[index])) return null;
         return { ...state, sections };
-      }),
+      });
+    },
     [change],
   );
 
@@ -322,6 +515,7 @@ export function useProfileHomeRows(): ProfileHomeRows {
       const previousHeroes = section.featured
         ? sections.filter((s) => s.featured && s.id !== section.id).map((s) => s.id)
         : [];
+      for (const id of [section.id, ...previousHeroes]) dismissLockToast(id);
       change([section.id, ...previousHeroes], (state) => {
         const others = section.featured
           ? state.sections.map((s) => (s.featured ? { ...s, featured: false } : s))
@@ -337,7 +531,7 @@ export function useProfileHomeRows(): ProfileHomeRows {
         };
       });
     },
-    [change, sections],
+    [change, dismissLockToast, sections],
   );
 
   // A removed row is not on the page any more, so naming it changes nothing
@@ -345,14 +539,75 @@ export function useProfileHomeRows(): ProfileHomeRows {
   // the server refuses a save that still holds any rule row while rule rows
   // are off, so deleting them one save at a time would never get through.
   const remove = useCallback(
-    (ids: string | readonly string[]) =>
+    (ids: string | readonly string[]) => {
+      for (const id of idList(ids)) dismissLockToast(id);
       change(ids, (state) =>
         idList(ids).reduce<PageState>((current, id) => {
           const next = applySectionDeletion(current.sections, current.removed, id);
           return { sections: next.sections, removed: next.removedSystemSections };
         }, state),
+      );
+    },
+    [change, dismissLockToast],
+  );
+
+  const unlock = useCallback(
+    (id: string) => {
+      dismissLockToast(id);
+      change(
+        id,
+        (state) =>
+          state.sections.some((s) => s.id === id && s.locked)
+            ? {
+                ...state,
+                sections: state.sections.map((s) => (s.id === id ? unlockedRow(s) : s)),
+              }
+            : null,
+        "unlock",
+      );
+    },
+    [change, dismissLockToast],
+  );
+
+  // The row followed the server before the change that locked it, so taking the
+  // change back is unlocking it, and giving the banner back to the hero before it.
+  const undoLockedRow = useCallback(
+    (landed: SettingsSectionEntry, { before, replacedHero }: TouchedRow) =>
+      change(
+        replacedHero ? [landed.id, replacedHero] : landed.id,
+        (state) => {
+          const row = state.sections.find((s) => s.id === landed.id);
+          if (!row || !sameContent(row, landed)) return null;
+          const heroBack = row.featured && !before.featured ? replacedHero : undefined;
+          return {
+            ...state,
+            sections: state.sections.map((s) => {
+              if (s === row) return { ...before, position: s.position, locked: false };
+              return s.id === heroBack ? { ...s, featured: true } : s;
+            }),
+          };
+        },
+        "undo",
       ),
     [change],
+  );
+  useEffect(() => {
+    undoLock.current = undoLockedRow;
+  }, [undoLockedRow]);
+
+  const setUpdates = useCallback(
+    (enabled: boolean, done: string) => {
+      const profile = captureProfileRequestContext();
+      if (!profile || queue.current.updates) return;
+      const next = { enabled, profile, done };
+      queue.current.updates = next;
+      setUpdatesChange(next);
+      // Until the pages are read again, edits would build on rows that may go.
+      setEditsHeld(true);
+      dismissLockToasts();
+      drain();
+    },
+    [dismissLockToasts, drain],
   );
 
   const reset = useCallback(() => {
@@ -362,20 +617,23 @@ export function useProfileHomeRows(): ProfileHomeRows {
     // Edits wait for the reset: until the page refetches they would be built on
     // the overrides it drops and save them again.
     setEditsHeld(true);
+    dismissLockToasts();
+    touched.current.clear();
     queue.current.next = { kind: "reset", page, profile };
-    void drain();
-  }, [canEdit, drain, page]);
+    drain();
+  }, [canEdit, dismissLockToasts, drain, page]);
 
   const setPage = useCallback(
     (ref: PageRef) => {
       if (queue.current.running) return false;
       if (samePage(ref, page)) return true;
       newOverrideId.current = createOverrideIdSource();
+      dismissLockToasts();
       setDraft(null);
       setPageState(ref);
       return true;
     },
-    [page, setDraft],
+    [dismissLockToasts, page, setDraft],
   );
 
   const lastWriteAt = useCallback((rowId: string) => writes.current.get(rowId), []);
@@ -405,6 +663,13 @@ export function useProfileHomeRows(): ProfileHomeRows {
     saveSection,
     remove,
     reset,
+    unlock,
+    setUpdates,
+    updatesTarget:
+      updatesChange && isCapturedProfileAuthorityActive(updatesChange.profile)
+        ? updatesChange.enabled
+        : null,
+    whenIdle,
     lastWriteAt,
   };
 }

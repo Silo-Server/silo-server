@@ -39,6 +39,8 @@ export interface SectionOverrideIds {
    * the page holds is sent.
    */
   listed?: ReadonlySet<string>;
+  /** Locked rows this save unlocks: each stores nothing but its place. */
+  unlocked?: ReadonlySet<string>;
 }
 
 type ServerRowFields = Pick<SectionOverride, "title" | "featured" | "item_limit" | "config">;
@@ -46,13 +48,16 @@ type ServerRowFields = Pick<SectionOverride, "title" | "featured" | "item_limit"
 /**
  * What an override stores for a server row: each field the profile changed
  * since `base` was read, else what its saved override already stores (an
- * earlier save may have pinned it), else nothing, so the row keeps following
- * the server. A name changed back to the server's own clears the rename.
+ * earlier save may have pinned it), else nothing. The server compares the
+ * fields with its own row and locks the row on any difference left, so a field
+ * the profile didn't change must not go out as one. A name changed back to the
+ * server's own clears the rename.
  */
 function serverRowFields(
   s: SettingsSectionEntry,
   base: SettingsSectionEntry | undefined,
   saved: SectionOverride | undefined,
+  heroElsewhere: boolean,
 ): ServerRowFields {
   const fields: ServerRowFields = {};
   if (!base || s.title !== base.title) {
@@ -60,7 +65,9 @@ function serverRowFields(
   } else if (saved?.title) {
     fields.title = saved.title;
   }
-  const featured = storedHero(s, base, saved?.featured);
+  const featured = lostHero(s, base, saved?.featured, heroElsewhere)
+    ? undefined
+    : storedHero(s, base, saved?.featured);
   if (featured !== undefined) fields.featured = featured;
   const itemLimit = !base || s.item_limit !== base.item_limit ? s.item_limit : saved?.item_limit;
   if (itemLimit !== undefined) fields.item_limit = itemLimit;
@@ -77,8 +84,9 @@ function onlyLibraryChoice(config: Record<string, unknown> | undefined): boolean
 
 /**
  * The config an override stores for a server row. A profile that changed only
- * the row's libraries stores only that choice, so the admin's later changes
- * to the rest still reach it; any other change stores the whole config.
+ * the row's libraries stores only that choice, which the server lays over the
+ * row as it was when it locked; any other change stores the whole config.
+ * Either one locks the row.
  */
 function serverRowConfig(
   s: SettingsSectionEntry,
@@ -131,6 +139,22 @@ function storedHero(
   return s.hidden || base.hidden ? saved : s.featured;
 }
 
+/**
+ * Whether a server row stopped being the hero only because another row on the
+ * page took it. That is no choice about this row, so nothing is stored and it
+ * is the hero again once the other row isn't. A row the profile turned off
+ * itself in an earlier save stays off.
+ */
+function lostHero(
+  s: SettingsSectionEntry,
+  base: SettingsSectionEntry | undefined,
+  saved: boolean | undefined,
+  heroElsewhere: boolean,
+): boolean {
+  if (s.featured || !heroElsewhere || saved === false) return false;
+  return saved === true ? !s.hidden && !base?.hidden : base?.featured === true;
+}
+
 /** The ids of `a` in order, keeping only the ids `b` also has. */
 function sharedOrder(a: SettingsSectionEntry[], b: SettingsSectionEntry[]): string[] {
   const ids = new Set(b.map((s) => s.id));
@@ -159,8 +183,8 @@ function movedNewRow(sections: SettingsSectionEntry[], baseline: SettingsSection
  * With a `baseline`, an admin section's override stores only what the
  * profile changed: whether it is hidden, the fields it edited (or an earlier
  * save stored), and positions only once the profile has ordered the page
- * itself. Admin sections it left alone get no override, so an admin's later
- * edit still reaches them. Rows the profile added always store every field.
+ * itself. Admin sections it left alone get no override, so they stay unlocked
+ * and an admin's later edit still reaches them. Rows the profile added always store every field.
  *
  * With `listed`, the save names the rows it covers and the server keeps every
  * other saved override, so the set carries a removal marker only for a listed
@@ -169,7 +193,13 @@ function movedNewRow(sections: SettingsSectionEntry[], baseline: SettingsSection
 export function buildSectionOverrides(
   sections: SettingsSectionEntry[],
   removedSystemSections: RemovedSystemOverride[] = [],
-  { savedOverrides = [], newId = () => randomUUID(), baseline, listed }: SectionOverrideIds = {},
+  {
+    savedOverrides = [],
+    newId = () => randomUUID(),
+    baseline,
+    listed,
+    unlocked,
+  }: SectionOverrideIds = {},
 ): SectionOverride[] {
   // The server resolves the last saved override for a section. One saved
   // without an ID still holds the profile's changes; it gets a new ID below.
@@ -186,6 +216,7 @@ export function buildSectionOverrides(
     savedOverrides.some((o) => o.section_id && o.position !== undefined) ||
     stableJson(sharedOrder(sections, baseline)) !== stableJson(sharedOrder(baseline, sections)) ||
     movedNewRow(sections, baseline);
+  const hero = sections.find((s) => s.featured && !s.hidden);
   const overrides: SectionOverride[] = [];
   for (const [listPosition, s] of sections.entries()) {
     if (s.is_custom) {
@@ -219,7 +250,17 @@ export function buildSectionOverrides(
       });
       continue;
     }
-    const fields = serverRowFields(s, baseById.get(s.id), savedOverride);
+    if (unlocked?.has(s.id)) {
+      // Leaving the override out would give up the row's place too.
+      if (ordered) overrides.push({ section_id: s.id, id, position: listPosition });
+      continue;
+    }
+    const fields = serverRowFields(
+      s,
+      baseById.get(s.id),
+      savedOverride,
+      hero !== undefined && hero !== s,
+    );
     if (!ordered && !savedOverride && !s.hidden && Object.keys(fields).length === 0) continue;
     overrides.push({
       section_id: s.id,

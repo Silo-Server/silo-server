@@ -3,7 +3,8 @@ import { useT } from "@/i18n";
 import { rowKindGroup } from "@/lib/homeRows/catalog";
 import { cn } from "@/lib/utils";
 import { GROUP_ICONS, GROUP_TINTS, KIND_ICONS } from "../rowIcons";
-import { RowOriginBadge, type RowOrigin } from "../RowOriginBadge";
+import type { RowOrigin } from "@/lib/homeRows/rowOrigin";
+import { RowOriginBadge } from "../RowOriginBadge";
 
 /** Edit row's "Shows" line: what the row is, with Change when it may change. */
 export function ShowsSummary({
@@ -62,7 +63,7 @@ export function ShowsSummary({
           </Button>
         ) : null}
       </div>
-      {origin === "server" && !onChange ? (
+      {origin && origin !== "yours" && !onChange ? (
         <p className="text-muted-foreground text-[0.8125rem]">
           {!librariesChangeable
             ? t("web.home.addRow.shows.serverNote")

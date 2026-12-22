@@ -35,7 +35,7 @@ function save(
 }
 
 describe("a library choice on a server row", () => {
-  it("stores only the choice, so the admin's other settings still reach the row", () => {
+  it("stores only the choice; the server locks the row as it was around it", () => {
     const admin = { continue_type: "watching", filter_library_ids: [1] };
     const next = { continue_type: "watching", library_choice: choice };
     expect(save(admin, next)?.config).toEqual({ library_choice: choice });

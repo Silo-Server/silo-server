@@ -1,4 +1,4 @@
-import { Star, type LucideIcon } from "lucide-react";
+import { Lock, Star, type LucideIcon } from "lucide-react";
 import { ListRow, MetaDot, type ListRowProps } from "@/components/calm/ListRow";
 import { PosterPeek } from "@/components/calm/PosterPeek";
 import type { PeekRequest } from "@/components/calm/usePeekLimiter";
@@ -15,6 +15,8 @@ import type { HomeRow, PageRef, Surface } from "@/lib/homeRows/types";
 import { useT } from "@/i18n";
 import { homeRowTitleKey, useHomeRowTitle } from "@/lib/sectionTitle";
 import { GROUP_ICONS } from "./rowIcons";
+import { cn } from "@/lib/utils";
+import { ROW_ORIGIN_LABELS, rowOrigin } from "@/lib/homeRows/rowOrigin";
 import { RowOriginBadge } from "./RowOriginBadge";
 
 export interface RowLineProps extends Pick<
@@ -79,6 +81,7 @@ export function RowLine({
 }: RowLineProps) {
   const t = useT();
   const rowTitle = useHomeRowTitle();
+  const origin = rowOrigin(row);
   const notShowing = libraryNote?.showing === false;
   return (
     <ListRow
@@ -90,6 +93,9 @@ export function RowLine({
       collapsed={!row.shown}
       dimmed={notShowing}
       collapsedText={collapsedRowText(surface, page, pageLabel)}
+      collapsedTag={
+        surface === "profile" && origin === "locked" ? <RowOriginBadge origin="locked" /> : null
+      }
       art={<PosterPeek icon={icon ?? GROUP_ICONS[rowKindGroup(row.sectionType)]} request={peek} />}
       tags={
         <>
@@ -102,7 +108,7 @@ export function RowLine({
             </span>
           ) : null}
           {surface === "profile" ? (
-            <RowOriginBadge origin={row.own ? "yours" : "server"} className="max-sm:hidden" />
+            <RowOriginBadge origin={origin} className="max-sm:hidden" />
           ) : null}
         </>
       }
@@ -122,8 +128,17 @@ export function RowLine({
           {surface === "profile" ? (
             // Phones have no room for the tag next to the name.
             <span className="sm:hidden">
-              <span className={row.own ? "text-info font-semibold" : "text-foreground font-medium"}>
-                {row.own ? t("web.home.rows.line.yours") : t("web.home.rows.line.server")}
+              <span
+                className={cn(
+                  origin === "server" ? "text-foreground font-medium" : "font-semibold",
+                  origin === "yours" && "text-info",
+                  origin === "locked" && "text-warning",
+                )}
+              >
+                {origin === "locked" ? (
+                  <Lock className="me-1 inline size-3 align-[-1px]" aria-hidden />
+                ) : null}
+                {t(ROW_ORIGIN_LABELS[origin])}
               </span>
               <MetaDot />
             </span>

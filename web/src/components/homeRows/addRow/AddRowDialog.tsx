@@ -45,10 +45,12 @@ import {
   type HomeRowsAdapter,
   type RowCollections,
 } from "@/lib/homeRows/types";
+import { rowOrigin } from "@/lib/homeRows/rowOrigin";
 import { showsLabel, variantLocked } from "@/lib/homeRows/variants";
 import type { RecipeCatalogResponse } from "@/lib/recipes";
 import { cn } from "@/lib/utils";
 import type { ParamLibrary } from "./ParamFields";
+import { LockNote } from "../notes";
 import { RowForm, type CollectionChoices } from "./RowForm";
 import { RowPicker } from "./RowPicker";
 
@@ -69,6 +71,8 @@ export interface AddRowDialogProps {
   /** After a row is added or saved, with the ids of new rows. */
   onSaved: (newIds: string[]) => void;
   onDelete?: (session: EditSession) => void;
+  /** Settings > Home Screen: the server locks a row of its own once this profile changes it. */
+  locksRows?: boolean;
   /** The footer's delete button, when "Delete row…" isn't what it does. */
   deleteLabel?: string;
 }
@@ -98,6 +102,7 @@ export function AddRowDialog({
   onClose,
   onSaved,
   onDelete,
+  locksRows = false,
   deleteLabel,
 }: AddRowDialogProps) {
   const t = useT();
@@ -343,8 +348,8 @@ export function AddRowDialog({
         : t("web.home.addRow.pickDescription");
   } else if (editing) {
     title = t("web.home.addRow.editRow");
-    // A profile save stores only the fields that profile changed, so an
-    // admin's edit reaches every profile except in what it changed itself.
+    // A profile that changed the row has it locked, so an admin's edit doesn't
+    // reach it, nor a profile that turned off server updates.
     description =
       adapter.surface === "profile"
         ? t("web.home.addRow.editDescriptionProfile")
@@ -514,11 +519,7 @@ export function AddRowDialog({
                     label: showsLabel(draft.sectionType, draft.config),
                     sentence: sentenceWithoutStop(rowKindSentence(draft.sectionType)),
                     origin:
-                      adapter.surface === "profile" && session
-                        ? session.row.own
-                          ? "yours"
-                          : "server"
-                        : undefined,
+                      adapter.surface === "profile" && session ? rowOrigin(session.row) : undefined,
                     onChange: session?.kindLocked ? undefined : () => setStep("pick"),
                   }
                 : undefined
@@ -532,6 +533,9 @@ export function AddRowDialog({
             webOnlyChoice={adapter.capabilities.webOnlyHero === true}
             libraryChoice={rowLibraries && { ...rowLibraries, problem: libraryProblem }}
           />
+          {locksRows && session && !session.row.own ? (
+            <LockNote locked={session.row.locked === true} />
+          ) : null}
         </div>
       ) : null}
     </StepDialog>

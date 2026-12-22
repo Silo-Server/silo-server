@@ -33,6 +33,7 @@ import type {
 import { fetchRecipeCatalog, type RecipeCatalogResponse } from "@/lib/recipes";
 import { useT } from "@/i18n";
 import { useProfileHomeRows } from "./useProfileHomeRows";
+import { useSectionUpdates, type SectionUpdates } from "./useSectionUpdates";
 import { useProfileRowCollections } from "./useRowCollectionOptions";
 
 const FIVE_MINUTES = 5 * 60 * 1000;
@@ -43,8 +44,12 @@ export interface ProfileHomeRowsAdapter extends HomeRowsAdapter {
   remove(ids: string[]): void;
   /** Drops every change this profile made on this page. */
   reset(): void;
-  /** Gives a renamed server row its server name back, and lets it follow later renames. */
-  restoreOriginalName(id: string): void;
+  /** Drops the profile's changes to a locked row, which keeps its place. */
+  unlock(id: string): void;
+  /** The "Get updates from the server" switch; null on a server without it. */
+  updates: SectionUpdates | null;
+  /** The server locks the rows this profile changes. */
+  locksRows: boolean;
   /** When a save holding this row last went through, if one has. */
   lastWriteAt(rowId: string): number | undefined;
   /** The saved changes failed to load, so editing stays off. */
@@ -72,6 +77,20 @@ export function toHomeRow(section: SettingsSectionEntry): HomeRow {
     hero: section.featured,
     shown: !section.hidden,
     own: section.is_custom,
+    locked: section.locked === true,
+    serverVersion: section.server_version && {
+      title: section.server_version.title,
+      titleKey: section.server_version.title_key
+        ? {
+            title: section.server_version.title,
+            key: section.server_version.title_key,
+            args: section.server_version.title_args,
+          }
+        : undefined,
+      config: section.server_version.config ?? {},
+      itemLimit: section.server_version.item_limit,
+      hero: section.server_version.featured,
+    },
     renamedFrom: renamed ? section.default_title : undefined,
     renamedFromKey:
       renamed && section.default_title_key
@@ -156,6 +175,7 @@ export function useProfileHomeRowsAdapter(): ProfileHomeRowsAdapter {
   const catalog = catalogQuery.data;
   const collections = useProfileRowCollections();
 
+  const updates = useSectionUpdates(homeRows);
   const { sections } = homeRows;
   const rows = useMemo(() => sections.map(toHomeRow), [sections]);
   const { canEdit } = homeRows;
@@ -224,15 +244,6 @@ export function useProfileHomeRowsAdapter(): ProfileHomeRowsAdapter {
     async (id: string, hero: boolean) => {
       const section = sectionFor(id);
       if (section && canEdit) saveSection({ ...section, featured: hero });
-    },
-    [canEdit, saveSection, sectionFor],
-  );
-
-  const restoreOriginalName = useCallback(
-    (id: string) => {
-      const section = sectionFor(id);
-      if (section?.default_title && canEdit)
-        saveSection({ ...section, title: section.default_title });
     },
     [canEdit, saveSection, sectionFor],
   );
@@ -333,7 +344,9 @@ export function useProfileHomeRowsAdapter(): ProfileHomeRowsAdapter {
     collections,
     remove: homeRows.remove,
     reset: homeRows.reset,
-    restoreOriginalName,
+    unlock: homeRows.unlock,
+    updates,
+    locksRows: updates !== null && !updates.checkingSupport,
     lastWriteAt,
     overridesFailed: homeRows.overridesFailed,
     overridesLoading: status === "ready" && !homeRows.ready && !homeRows.overridesFailed,

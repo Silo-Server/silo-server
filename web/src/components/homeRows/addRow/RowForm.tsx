@@ -34,7 +34,7 @@ import { RowPreview } from "./RowPreview";
 import { RuleBuilder, RuleSortField } from "./RuleBuilder";
 import { ShowsSummary } from "./ShowsSummary";
 import { VariantChoice } from "./VariantChoice";
-import type { RowOrigin } from "../RowOriginBadge";
+import type { RowOrigin } from "@/lib/homeRows/rowOrigin";
 
 export interface ShowsLine {
   label: string;
