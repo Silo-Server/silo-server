@@ -32,9 +32,13 @@ type fakeAppKeys struct {
 	// setupCodesNotIssued answers SetupCodesIssued false, as a server of the
 	// first release does.
 	setupCodesNotIssued bool
-	enabled             bool
-	err                 error
-	grantErr            error
+	// setupLinksOff answers SetupLinksAllowed false (auth.setup_links off).
+	setupLinksOff bool
+	// setupLinksErr fails the auth.setup_links read.
+	setupLinksErr error
+	enabled       bool
+	err           error
+	grantErr      error
 	// credentialErr answers SessionMayIssueCredential.
 	credentialErr error
 	answer        *handlers.AppKeyAnswer
@@ -111,6 +115,10 @@ func (f *fakeAppKeys) AppKeyEnrollmentEnabled() bool { return !f.existingOnly }
 func (f *fakeAppKeys) SetupCodesIssued() bool        { return !f.setupCodesNotIssued }
 
 func (f *fakeAppKeys) AppKeySignInEnabled(context.Context) (bool, error) { return f.enabled, nil }
+
+func (f *fakeAppKeys) SetupLinksAllowed(context.Context) (bool, error) {
+	return !f.setupLinksOff, f.setupLinksErr
+}
 
 func (f *fakeAppKeys) IssueKeyChallenge(context.Context) (string, int64, error) {
 	f.calls++

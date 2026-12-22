@@ -44831,7 +44831,7 @@ export interface components {
     SetupLinks: {
       /**
        * Format: uri
-       * @description The Silo listing on Google Play with an install referrer carrying v=1, the server address and this code (url-encoded v=1&server=<server address>&code=<code>, under 1 KB), which Play hands only to the installed Silo app on its first launch. Google Play sees the referrer, the server address and the code, private addresses included: it is present for every server_address a phone could reach, and absent only for one that names the device it is used on (the loopback host name or a name under it, or a loopback, unspecified or multicast IP), for a referrer that would pass 1 KB, and when link_allowed is false
+       * @description The Silo listing on Google Play with an install referrer carrying v=1, the server address and this code (url-encoded v=1&server=<server address>&code=<code>, under 1 KB), which Play hands only to the installed Silo app on its first launch. Google Play sees the referrer, the server address and the code, private addresses included: it is present for every server_address a phone could reach, and absent only for one that names the device it is used on (the loopback host name or a name under it, or a loopback, unspecified or multicast IP), for a referrer that would pass 1 KB, when link_allowed is false, and while the auth.setup_links setting (Allow setup links) is off
        * @example https://play.google.com/store/apps/details?id=org.siloserver.silo&referrer=code%3D8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA%26server%3Dhttps%253A%252F%252Fmedia.example.com%26v%3D1
        */
       play_store_url?: string;
@@ -44840,6 +44840,12 @@ export interface components {
        * @example silo://connect?server=https%3A%2F%2Fmedia.example.com
        */
       scheme_link: string;
+      /**
+       * Format: uri
+       * @description https://connect.siloserver.org/setup#v1.<unpadded base64url of server_address>.<code>: opens the Silo app, its App Clip or Google Play with this server and code. They ride in the fragment, so the connect site never receives them. Present for every server_address a phone could reach, private ones included, while the auth.setup_links setting is on; absent otherwise, and when link_allowed is false. Built and parsed as the setup link vectors in contracts/setup-links/v1/vectors.json say
+       * @example https://connect.siloserver.org/setup#v1.aHR0cHM6Ly9tZWRpYS5leGFtcGxlLmNvbQ.8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA
+       */
+      universal_link?: string;
     };
     SetupServerInputBody: {
       /**

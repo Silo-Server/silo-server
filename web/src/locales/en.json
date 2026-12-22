@@ -86244,6 +86244,24 @@
       "value": "Public signups"
     }
   ],
+  "web.admin.settings.signIn.page.setupLinksDescription": [
+    {
+      "type": 0,
+      "value": "Lets setup codes travel in links that open the Silo app on a phone or tablet. Silo doesn't receive the server address or code from these links. Google Play does, when Android installs the app through one. Off, people set up a phone or tablet with the QR code in the Silo app instead."
+    }
+  ],
+  "web.admin.settings.signIn.page.setupLinksGroup": [
+    {
+      "type": 0,
+      "value": "Phones and tablets"
+    }
+  ],
+  "web.admin.settings.signIn.page.setupLinksLabel": [
+    {
+      "type": 0,
+      "value": "Allow setup links"
+    }
+  ],
   "web.admin.settings.signIn.page.ssoDescription": [
     {
       "type": 0,
@@ -118909,6 +118927,24 @@
     {
       "type": 0,
       "value": "Add..."
+    }
+  ],
+  "web.continueInApp.body": [
+    {
+      "type": 0,
+      "value": "Continue in the Silo App to sign in on this phone or tablet without a password. If it isn't installed yet, you can get it first."
+    }
+  ],
+  "web.continueInApp.stay": [
+    {
+      "type": 0,
+      "value": "Stay in the browser"
+    }
+  ],
+  "web.continueInApp.title": [
+    {
+      "type": 0,
+      "value": "Watch in the Silo app"
     }
   ],
   "web.detail.actions.addToCollection": [
@@ -155605,6 +155641,12 @@
       "value": "Setup codes can’t sign in an administrator’s account. Sign in to the Silo app on your phone or tablet instead."
     }
   ],
+  "web.settings.setupDevice.alreadyOnDevice": [
+    {
+      "type": 0,
+      "value": "Already on your phone or tablet?"
+    }
+  ],
   "web.settings.setupDevice.another": [
     {
       "type": 0,
@@ -155629,10 +155671,34 @@
       "value": "Scan this with your phone or tablet"
     }
   ],
+  "web.settings.setupDevice.continueInApp": [
+    {
+      "type": 0,
+      "value": "Continue in the Silo App"
+    }
+  ],
+  "web.settings.setupDevice.copyLink": [
+    {
+      "type": 0,
+      "value": "Copy link"
+    }
+  ],
   "web.settings.setupDevice.description": [
     {
       "type": 0,
       "value": "Show a code, then scan it with the Silo app on your phone or tablet. It signs in as you, with no password."
+    }
+  ],
+  "web.settings.setupDevice.handheldInstructions": [
+    {
+      "type": 0,
+      "value": "Open this server in the Silo app on this phone or tablet. It signs in as you, with no password."
+    }
+  ],
+  "web.settings.setupDevice.handheldTitle": [
+    {
+      "type": 0,
+      "value": "Sign in on this phone or tablet"
     }
   ],
   "web.settings.setupDevice.keyReplaced": [
@@ -155641,10 +155707,34 @@
       "value": "Your account key changed after that device signed in. Remove any devices you don't recognize below, and ask your server's administrator to reset your account key."
     }
   ],
+  "web.settings.setupDevice.linkCopied": [
+    {
+      "type": 0,
+      "value": "Link copied."
+    }
+  ],
+  "web.settings.setupDevice.linkInstructions": [
+    {
+      "type": 0,
+      "value": "Scan this with the camera on your phone or tablet. It opens the Silo app, or helps you install it. Only scan it with your own device."
+    }
+  ],
+  "web.settings.setupDevice.linkLabel": [
+    {
+      "type": 0,
+      "value": "Setup link QR code"
+    }
+  ],
   "web.settings.setupDevice.notYou": [
     {
       "type": 0,
       "value": "Not you? Remove it"
+    }
+  ],
+  "web.settings.setupDevice.opening": [
+    {
+      "type": 0,
+      "value": "Getting a new code…"
     }
   ],
   "web.settings.setupDevice.removeFailed": [
@@ -155705,6 +155795,12 @@
       "value": "."
     }
   ],
+  "web.settings.setupDevice.tapAgain": [
+    {
+      "type": 0,
+      "value": "Tap again to open Silo"
+    }
+  ],
   "web.settings.setupDevice.title": [
     {
       "type": 0,
@@ -155721,6 +155817,12 @@
     {
       "type": 0,
       "value": "Your phone or tablet"
+    }
+  ],
+  "web.settings.setupDevice.useCodeInstead": [
+    {
+      "type": 0,
+      "value": "Use a code instead"
     }
   ],
   "web.settings.setupDevice.usedBy": [

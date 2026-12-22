@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { offerContinueInApp } from "@/lib/continueInAppOffer";
 import type { ChangeEvent, FormEvent } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -155,7 +156,8 @@ export default function Signup() {
     }
     setSubmitting(true);
     try {
-      await signup(username, email, password, inviteCode);
+      const account = await signup(username, email, password, inviteCode);
+      offerContinueInApp(account.id);
       if (redirectTarget) {
         navigate(redirectTarget, { replace: true });
         return;

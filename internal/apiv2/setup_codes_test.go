@@ -2,12 +2,14 @@ package apiv2
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/appkeys"
 	"github.com/Silo-Server/silo-server/internal/auth"
 )
 
@@ -111,7 +113,7 @@ func TestSetupLinksForEveryReachableAddress(t *testing.T) {
 		"http://silo.localhost:8096":          false,
 		"not a url":                           false,
 	} {
-		links := setupLinksFor(addr, testAppCode)
+		links := setupLinksFor(addr, testAppCode, true)
 		if got := links.PlayStoreURL != ""; got != reachable {
 			t.Errorf("%s: play link = %q, want one %v", addr, links.PlayStoreURL, reachable)
 			continue
@@ -127,6 +129,23 @@ func TestSetupLinksForEveryReachableAddress(t *testing.T) {
 		if err != nil || ref.Get("v") != "1" || ref.Get("server") != addr || ref.Get("code") != testAppCode || len(u.Query().Get("referrer")) > 1024 {
 			t.Errorf("%s: referrer = %v", addr, ref)
 		}
+		// The setup link carries the same canonical address and code in its
+		// fragment.
+		if canonical, err := appkeys.CanonicalServerAddress(addr); err == nil && canonical == addr {
+			link, err := appkeys.ParseSetupLink(links.UniversalLink)
+			if err != nil || link.Address != addr || link.AppCode != testAppCode {
+				t.Errorf("%s: setup link %q = %+v, %v", addr, links.UniversalLink, link, err)
+			}
+		}
+	}
+}
+
+// With auth.setup_links off a setup code travels in no link: no setup link
+// and no Play link, only the code-free silo:// link.
+func TestSetupLinksOff(t *testing.T) {
+	links := setupLinksFor("https://media.example.com", testAppCode, false)
+	if links.UniversalLink != "" || links.PlayStoreURL != "" || links.SchemeLink == "" || strings.Contains(links.SchemeLink, testAppCode) {
+		t.Fatalf("links = %+v", links)
 	}
 }
 
@@ -134,7 +153,7 @@ func TestSetupLinksForEveryReachableAddress(t *testing.T) {
 // no Play link; the code-free scheme link stays.
 func TestSetupLinksOmitOversizedReferrer(t *testing.T) {
 	long := "https://media.example.com/" + strings.Repeat("a", 1000)
-	links := setupLinksFor(long, testAppCode)
+	links := setupLinksFor(long, testAppCode, true)
 	if links.PlayStoreURL != "" || links.SchemeLink == "" {
 		t.Fatalf("links = %+v", links)
 	}
@@ -157,5 +176,39 @@ func TestSetupCodesAcceptedButNotIssued(t *testing.T) {
 	}
 	if keys.calls != 0 {
 		t.Errorf("issued %d codes; want none", keys.calls)
+	}
+}
+
+// A failed auth.setup_links read answers an error before any code exists, so
+// no live code is left behind an error.
+func TestCreateSetupCodeIssuesNothingWhenTheSettingCantBeRead(t *testing.T) {
+	keys := &fakeAppKeys{existingOnly: true, setupLinksErr: errors.New("settings store down")}
+	rec := do(t, NewHandler(appKeyDeps(keys)), http.MethodPost, Prefix+"/auth/app-codes", `{"purpose":"setup"}`, mainProfile(memberToken))
+	if rec.Code < 500 || keys.calls != 0 {
+		t.Fatalf("status %d, issue calls %d: want a 5xx and no code issued", rec.Code, keys.calls)
+	}
+}
+
+// createAppCode answers a setup code's links from the auth.setup_links
+// setting: on, the setup link holds this server and code; off, there is no
+// setup link and no Play link.
+func TestCreateSetupCodeFollowsTheSetupLinksSetting(t *testing.T) {
+	for _, off := range []bool{false, true} {
+		keys := &fakeAppKeys{existingOnly: true, setupLinksOff: off}
+		rec := do(t, NewHandler(appKeyDeps(keys)), http.MethodPost, Prefix+"/auth/app-codes", `{"purpose":"setup"}`, mainProfile(memberToken))
+		var got AppCode
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusOK || got.Setup == nil {
+			t.Fatalf("setup links off %v: %d %s", off, rec.Code, rec.Body)
+		}
+		if off {
+			if got.Setup.UniversalLink != "" || got.Setup.PlayStoreURL != "" {
+				t.Errorf("setup links off: setup = %+v, want no links that carry the code", got.Setup)
+			}
+			continue
+		}
+		link, err := appkeys.ParseSetupLink(got.Setup.UniversalLink)
+		if err != nil || link.Address != got.ServerAddress || link.AppCode != got.Code {
+			t.Errorf("setup link %q = %+v, %v; want %s and the code", got.Setup.UniversalLink, link, err, got.ServerAddress)
+		}
 	}
 }

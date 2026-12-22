@@ -21,6 +21,8 @@ type AppKeyService interface {
 	SetupCodesIssued() bool
 	// AppKeySignInEnabled reads the auth.app_key_sign_in server setting.
 	AppKeySignInEnabled(context.Context) (bool, error)
+	// SetupLinksAllowed reads the auth.setup_links server setting.
+	SetupLinksAllowed(context.Context) (bool, error)
 	// IssueKeyChallenge stores a challenge and answers it with the
 	// server's clock in Unix seconds.
 	IssueKeyChallenge(context.Context) (string, int64, error)

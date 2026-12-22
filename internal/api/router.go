@@ -566,12 +566,12 @@ func (deps Dependencies) streamDeny() *playback.StreamDeny {
 // unexported constructor, and nothing else may call newChiRouter. A test that
 // needs to walk the tree calls newChiRouter directly.
 // setupCodeIssuance is whether this release issues setup codes. The first
-// release with setup codes accepts them but issues none, so every server of
-// a rolling upgrade to the release that issues them already understands them
-// (docs/architecture/app-keys.md, "Setup codes in two releases"). Only the
-// release after it turns this on; TestSetupCodesNotIssuedInThisReleaseDB
-// holds it off here.
-const setupCodeIssuance = false
+// release with setup codes accepted them but issued none, so every server of
+// a rolling upgrade to this one already understands them
+// (docs/architecture/app-keys.md, "Setup codes in two releases"). This
+// release, which adds setup links, issues them; it must not ship in the same
+// release as the first. TestSetupCodesIssuedDB holds it on.
+const setupCodeIssuance = true
 
 func NewRouter(deps Dependencies) http.Handler {
 	return sealedHandler{h: newChiRouter(deps)}

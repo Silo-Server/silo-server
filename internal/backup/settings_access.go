@@ -33,6 +33,7 @@ var accessSettings = func() map[string]widerFunc {
 		"auth.email_auto_match":           on,
 		config.AuthUserAPIKeysSettingKey:  on,
 		config.AuthAppKeySignInSettingKey: on,
+		config.AuthSetupLinksSettingKey:   on,
 		// What a new password must contain: a weaker policy grants more.
 		config.AuthPasswordMinLengthSettingKey:        shorterPasswordMinimum,
 		config.AuthPasswordRequireUppercaseSettingKey: off,

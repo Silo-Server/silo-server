@@ -5,8 +5,11 @@ import QRCode from "react-qr-code";
 import type { AppCode, JoinAppCode, SessionAppCode } from "@/api/v2/appCodes";
 import { PathText } from "@/components/PathText";
 import { Button } from "@/components/ui/button";
+import { SetupLinkCode } from "@/components/appKeys/SetupLinkCode";
 import { copyTextToClipboard } from "@/lib/clipboard";
-import { scanCode as scanCodeFor, scanCodeLayout } from "@/lib/scanCode";
+import { isHandheldDevice } from "@/lib/handheld";
+import { parseSetupLink } from "@/lib/setupLink";
+import { MAX_QR_TEXT_BYTES, scanCode as scanCodeFor, scanCodeLayout } from "@/lib/scanCode";
 import { useT } from "@/i18n";
 
 type StepProps<Code extends AppCode> = {
@@ -49,29 +52,87 @@ export function JoinCodeStep({ appCode, onRenew, renewing }: StepProps<JoinAppCo
  * account. The scan code is not such a link: it is text for the Silo app's
  * scanner, which any QR reader can read and nothing opens.
  */
-export function SessionCodeStep({
+export function SessionCodeStep(
+  props: StepProps<SessionAppCode> & {
+    /** The Set up a phone or tablet panel's wording: scan it with the Silo app. */
+    setup?: boolean;
+    /**
+     * Replaces the code after a tap on its nearly expired setup link; onRenew
+     * when not given. The caller that issues codes keeps whether a tap did,
+     * since each new code may mount a new step.
+     */
+    onTapRenew?: () => void;
+    /** This code replaced one whose setup link was tapped too close to its end. */
+    renewedByTap?: boolean;
+  },
+) {
+  // A renewed code starts afresh, with its own deadline.
+  return (
+    <SessionCode
+      key={props.appCode.code}
+      {...props}
+      onTapRenew={props.onTapRenew ?? props.onRenew}
+    />
+  );
+}
+
+function SessionCode({
   appCode,
   onRenew,
   renewing,
   expiresAt,
   expiredNote,
   setup = false,
+  renewedByTap = false,
+  onTapRenew,
 }: StepProps<SessionAppCode> & {
   /** The Set up a phone or tablet panel's wording: scan it with the Silo app. */
   setup?: boolean;
+  /** This code replaced one whose setup link was tapped too close to its end. */
+  renewedByTap?: boolean;
+  /** Replaces the code after such a tap. */
+  onTapRenew?: () => void;
 }) {
   const t = useT();
+  // A setup code the server may put in a link travels in its setup link;
+  // anything else (an administrator's code, links turned off, an older
+  // server) is the scan code to type or scan in the app.
+  const link = setup ? appCode.setup?.universal_link : undefined;
+  const [handheld] = useState(isHandheldDevice);
+  // On a computer the QR code holds the link; one too long to draw (a very
+  // long server address) gives way to the address and the code to type. A
+  // phone or tablet draws no QR code: its button opens any link.
+  const setupLink =
+    link && parseSetupLink(link) && (handheld || link.length <= MAX_QR_TEXT_BYTES)
+      ? link
+      : undefined;
+  const [deadline] = useState(() => expiresAt ?? Date.now() + appCode.expires_in * 1000);
+  const title = !setup
+    ? "web.settings.openInSilo.codeTitle"
+    : setupLink && handheld
+      ? "web.settings.setupDevice.handheldTitle"
+      : "web.settings.setupDevice.codeTitle";
   return (
     <AppCodeStep
-      key={appCode.code}
       appCode={appCode}
       onRenew={onRenew}
       renewing={renewing}
-      expiresAt={expiresAt}
+      expiresAt={deadline}
       expiredNote={expiredNote}
-      title={t(setup ? "web.settings.setupDevice.codeTitle" : "web.settings.openInSilo.codeTitle")}
+      title={t(title)}
     >
-      <CodeToType appCode={appCode} setup={setup} />
+      {setupLink ? (
+        <SetupLinkCode
+          appCode={appCode}
+          link={setupLink}
+          expiresAt={deadline}
+          onRenew={onTapRenew}
+          renewing={renewing ?? false}
+          renewedByTap={renewedByTap}
+        />
+      ) : (
+        <CodeToType appCode={appCode} setup={setup} />
+      )}
     </AppCodeStep>
   );
 }
@@ -143,7 +204,7 @@ function CodeToType({
   );
 }
 
-function ManualCode({ appCode }: { appCode: AppCode }) {
+export function ManualCode({ appCode }: { appCode: AppCode }) {
   const t = useT();
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
 
@@ -191,7 +252,7 @@ function ManualCode({ appCode }: { appCode: AppCode }) {
  * The scan code's QR code in its white box: the margin is the quiet zone.
  * Centered; wider than a narrow column, it reaches into the card's padding.
  */
-function ScanCodeImage({ text, label }: { text: string; label: string }) {
+export function ScanCodeImage({ text, label }: { text: string; label: string }) {
   const { pixels, margin } = scanCodeLayout(text);
   return (
     <div className="flex justify-center">

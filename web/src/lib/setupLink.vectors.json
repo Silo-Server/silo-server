@@ -1,0 +1,127 @@
+{
+  "description": "Setup links: https://connect.siloserver.org/setup#v1.<unpadded base64url of the canonical server address>.<43-character app code>. Nothing goes in the path or query, so the connect site never receives the address or code. A valid case gives the address and code a parser must return, and String() of those must give the link back. An invalid case gives the error code a parser must answer (appkeys.ParseSetupLink: prefix, parts, version, address, app_code). Shared by the server (internal/appkeys), the web panel (web/src/lib/setupLink.vectors.json, a byte-for-byte copy), the Silo apps and the connect site.",
+  "format": "setup-link-v1",
+  "cases": [
+    {
+      "name": "public HTTPS name",
+      "valid": true,
+      "link": "https://connect.siloserver.org/setup#v1.aHR0cHM6Ly9tZWRpYS5leGFtcGxlLmNvbQ.8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA",
+      "address": "https://media.example.com",
+      "code": "8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA"
+    },
+    {
+      "name": "port and path",
+      "valid": true,
+      "link": "https://connect.siloserver.org/setup#v1.aHR0cHM6Ly9tZWRpYS5leGFtcGxlLmNvbTo4NDQzL3NpbG8.8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA",
+      "address": "https://media.example.com:8443/silo",
+      "code": "8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA"
+    },
+    {
+      "name": "private IPv4 with port",
+      "valid": true,
+      "link": "https://connect.siloserver.org/setup#v1.aHR0cDovLzE5Mi4xNjguMS4yMDo4MDk2.8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA",
+      "address": "http://192.168.1.20:8096",
+      "code": "8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA"
+    },
+    {
+      "name": "unique-local IPv6",
+      "valid": true,
+      "link": "https://connect.siloserver.org/setup#v1.aHR0cDovL1tmZDEyOjM0NTY6Nzg5YTo6MjBdOjgwOTY.8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA",
+      "address": "http://[fd12:3456:789a::20]:8096",
+      "code": "8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA"
+    },
+    {
+      "name": "local name",
+      "valid": true,
+      "link": "https://connect.siloserver.org/setup#v1.aHR0cDovL3NpbG8ubG9jYWw6ODA5Ng.8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA",
+      "address": "http://silo.local:8096",
+      "code": "8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA"
+    },
+    {
+      "name": "tailnet name",
+      "valid": true,
+      "link": "https://connect.siloserver.org/setup#v1.aHR0cHM6Ly9ib3gudGFpbDEyMzQudHMubmV0.8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA",
+      "address": "https://box.tail1234.ts.net",
+      "code": "8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA"
+    },
+    {
+      "name": "single-label name",
+      "valid": true,
+      "link": "https://connect.siloserver.org/setup#v1.aHR0cDovL3NpbG86ODA5Ng.8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA",
+      "address": "http://silo:8096",
+      "code": "8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA"
+    },
+    {
+      "name": "the join link prefix",
+      "valid": false,
+      "link": "https://siloserver.org/join#v1.aHR0cHM6Ly9tZWRpYS5leGFtcGxlLmNvbQ.8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA",
+      "error": "prefix"
+    },
+    {
+      "name": "a silo scheme link",
+      "valid": false,
+      "link": "silo://setup#v1.aHR0cHM6Ly9tZWRpYS5leGFtcGxlLmNvbQ.8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA",
+      "error": "prefix"
+    },
+    {
+      "name": "the address in the query, not the fragment",
+      "valid": false,
+      "link": "https://connect.siloserver.org/setup?v1.aHR0cHM6Ly9tZWRpYS5leGFtcGxlLmNvbQ.8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA",
+      "error": "prefix"
+    },
+    {
+      "name": "two parts",
+      "valid": false,
+      "link": "https://connect.siloserver.org/setup#v1.aHR0cHM6Ly9tZWRpYS5leGFtcGxlLmNvbQ",
+      "error": "parts"
+    },
+    {
+      "name": "four parts",
+      "valid": false,
+      "link": "https://connect.siloserver.org/setup#v1.aHR0cHM6Ly9tZWRpYS5leGFtcGxlLmNvbQ.8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA.x",
+      "error": "parts"
+    },
+    {
+      "name": "another version",
+      "valid": false,
+      "link": "https://connect.siloserver.org/setup#v2.aHR0cHM6Ly9tZWRpYS5leGFtcGxlLmNvbQ.8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA",
+      "error": "version"
+    },
+    {
+      "name": "a padded address",
+      "valid": false,
+      "link": "https://connect.siloserver.org/setup#v1.aHR0cHM6Ly9tZWRpYS5leGFtcGxlLmNvbS8=.8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA",
+      "error": "address"
+    },
+    {
+      "name": "an address that is not canonical (trailing slash)",
+      "valid": false,
+      "link": "https://connect.siloserver.org/setup#v1.aHR0cHM6Ly9tZWRpYS5leGFtcGxlLmNvbS8.8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA",
+      "error": "address"
+    },
+    {
+      "name": "an address that is not canonical (upper-case host)",
+      "valid": false,
+      "link": "https://connect.siloserver.org/setup#v1.aHR0cHM6Ly9NZWRpYS5FeGFtcGxlLmNvbQ.8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA",
+      "error": "address"
+    },
+    {
+      "name": "an address that is not http or https",
+      "valid": false,
+      "link": "https://connect.siloserver.org/setup#v1.ZnRwOi8vbWVkaWEuZXhhbXBsZS5jb20.8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA",
+      "error": "address"
+    },
+    {
+      "name": "a short code",
+      "valid": false,
+      "link": "https://connect.siloserver.org/setup#v1.aHR0cHM6Ly9tZWRpYS5leGFtcGxlLmNvbQ.8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49V",
+      "error": "app_code"
+    },
+    {
+      "name": "a code with a character outside base64url",
+      "valid": false,
+      "link": "https://connect.siloserver.org/setup#v1.aHR0cHM6Ly9tZWRpYS5leGFtcGxlLmNvbQ.8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49V+",
+      "error": "app_code"
+    }
+  ]
+}

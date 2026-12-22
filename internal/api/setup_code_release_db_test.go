@@ -16,12 +16,12 @@ import (
 	"github.com/Silo-Server/silo-server/internal/secret"
 )
 
-// Setup codes ship in two releases: this one accepts them but issues none, so
-// every server of a rolling upgrade to the release that issues them already
-// understands them. On the real wiring the capability says so: setup codes
-// are accepted (setup_code_sign_in) but not made (setup_codes). Only the PR
-// that turns issuing on changes this test.
-func TestSetupCodesNotIssuedInThisReleaseDB(t *testing.T) {
+// Setup codes ship in two releases: the first accepted them but issued none,
+// so every server of a rolling upgrade to this one already understands them.
+// This release, which adds setup links, issues them: on the real wiring the
+// capability says setup codes are both accepted (setup_code_sign_in) and made
+// (setup_codes).
+func TestSetupCodesIssuedDB(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("SILO_TEST_DATABASE_URL is not set")
@@ -50,7 +50,7 @@ func TestSetupCodesNotIssuedInThisReleaseDB(t *testing.T) {
 	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &caps) != nil {
 		t.Fatalf("status %d, body %s", rec.Code, rec.Body)
 	}
-	if caps.SetupCodes || !caps.SetupCodeSignIn {
-		t.Fatalf("setup_codes %v, setup_code_sign_in %v; want false and true in this release", caps.SetupCodes, caps.SetupCodeSignIn)
+	if !caps.SetupCodes || !caps.SetupCodeSignIn {
+		t.Fatalf("setup_codes %v, setup_code_sign_in %v; want both true in this release", caps.SetupCodes, caps.SetupCodeSignIn)
 	}
 }

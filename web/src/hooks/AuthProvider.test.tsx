@@ -9,6 +9,7 @@ import { queryClient } from "@/lib/query-client";
 import { wasSignedOut } from "@/lib/externalSignIn";
 import { keepOwnResult, keptReadingCurrent } from "@/player/bandwidth-readings";
 import { AuthProvider, useAuth } from "./useAuth";
+import { CONTINUE_IN_APP_OFFER_KEY } from "@/lib/continueInAppOffer";
 
 const apiMock = vi.hoisted(() => vi.fn());
 const bootstrapAccessTokenMock = vi.hoisted(() => vi.fn());
@@ -430,6 +431,26 @@ describe("AuthProvider", () => {
     // or in the page's own copy.
     expect(storage.get(storage.KEYS.BANDWIDTH_ESTIMATE)).toBeNull();
     expect(keptReadingCurrent()).toBe(false);
+  });
+
+  // A Continue in the Silo App offer is for the account that signed up:
+  // signing out ends it, so nobody who signs in next in this tab gets it.
+  it("ends a waiting Continue in the Silo App offer on sign-out", async () => {
+    window.sessionStorage.clear();
+    getAccessTokenMock.mockReturnValue("access-1");
+    renderWithAuthProvider(<SignOutProbe />);
+    await waitFor(() => expect(screen.getByTestId("signed-in-user")).toHaveTextContent("none"));
+    await act(async () => {
+      screen.getByRole("button", { name: "Sign in as laura" }).click();
+    });
+    window.sessionStorage.setItem(
+      CONTINUE_IN_APP_OFFER_KEY,
+      JSON.stringify({ user: 1, server: window.location.origin }),
+    );
+    await act(async () => {
+      screen.getByRole("button", { name: "Sign out" }).click();
+    });
+    expect(window.sessionStorage.getItem(CONTINUE_IN_APP_OFFER_KEY)).toBeNull();
   });
 
   it("signs out of the provider too, except when switching account, and marks the tab", async () => {

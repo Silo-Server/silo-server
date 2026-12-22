@@ -14,11 +14,13 @@ import InviteClaim from "./InviteClaim";
 import { expectNoLinkCarrying } from "@/components/appKeys/codeLinkGuard.test-support";
 import accepted from "../../../contracts/api/v2/fixtures/invitation_accepted.json";
 import policyFixture from "../../../contracts/api/v2/fixtures/get_password_policy_ok.json";
+import { continueInAppOffered } from "@/lib/continueInAppOffer";
 const auth = vi.hoisted(() => ({ completeLogin: vi.fn() }));
 vi.mock("@/hooks/useAuth", () => ({
   useAuth: () => ({ user: null, loading: false, completeLogin: auth.completeLogin }),
 }));
 vi.mock("@/components/auth/AuthBackground", () => ({ AuthBackground: () => null }));
+vi.mock("@/lib/handheld", () => ({ isHandheldDevice: () => true }));
 vi.mock("react-qr-code", async () =>
   (await import("@/components/appKeys/codeLinkGuard.test-support")).qrCodeMock(),
 );
@@ -135,7 +137,8 @@ it("installs the nested v2 session and continues household setup", async () => {
       access_token: accepted.tokens.access_token,
       user: expect.objectContaining({ id: Number(accepted.tokens.user.id) }),
     }),
-  );
+  ); // On a phone, Home then offers Continue in the Silo App to this account.
+  expect(continueInAppOffered(Number(accepted.tokens.user.id))).toBe(true);
 });
 it("treats sign-in-required as committed, clears passwords, and offers ordinary login", async () => {
   submit = async () =>
