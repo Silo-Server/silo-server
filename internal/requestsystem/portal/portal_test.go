@@ -33,11 +33,13 @@ const (
 type desk struct {
 	system  *portal.System
 	records []*pluginv1.RequestRecord
-	holds   map[int][]string // permission keys by account
-	refuse  error            // Silo's own check
-	above   error            // the rating limit on a title
-	alone   bool             // the profile sees only its own requests
-	app     string           // the connected app that made every record
+	holds   map[int][]string                    // permission keys by account
+	refuse  error                               // Silo's own check
+	above   error                               // the rating limit on a title
+	within  map[mediarequests.WatchlistKey]bool // titles within the limit, instead of above
+	alone   bool                                // the profile sees only its own requests
+	paged   bool                                // lists give one record at a time
+	app     string                              // the connected app that made every record
 	form    *pluginv1.RequestForm
 	// acted are the calls that would have changed something, asked the ones
 	// that only looked.
@@ -57,6 +59,9 @@ func (d *desk) CheckTitleAccess(context.Context, mediarequests.Viewer, mediarequ
 	return errors.Join(d.refuse, d.above)
 }
 func (d *desk) WithinRatingLimits(_ context.Context, _ mediarequests.Viewer, titles []mediarequests.WatchlistKey) (map[mediarequests.WatchlistKey]bool, error) {
+	if d.within != nil {
+		return d.within, nil
+	}
 	out := map[mediarequests.WatchlistKey]bool{}
 	for _, title := range titles {
 		out[title] = d.above == nil
@@ -99,7 +104,17 @@ func (d *desk) GetRecords(_ context.Context, _ requestsystem.Owner, ids []string
 func (d *desk) TitleRecords(_ context.Context, _ requestsystem.Owner, titles []*pluginv1.RequestTitle) ([][]*pluginv1.RequestRecord, error) {
 	return slices.Repeat([][]*pluginv1.RequestRecord{d.records}, len(titles)), nil
 }
-func (d *desk) ListRecords(_ context.Context, _ requestsystem.Owner, filter requestsystem.ListFilter, _ *requestsystem.Cursor, _ int) ([]*pluginv1.RequestRecord, *requestsystem.Cursor, error) {
+func (d *desk) ListRecords(_ context.Context, _ requestsystem.Owner, filter requestsystem.ListFilter, after *requestsystem.Cursor, _ int) ([]*pluginv1.RequestRecord, *requestsystem.Cursor, error) {
+	if d.paged {
+		at := 0
+		if after != nil {
+			at = 1 + slices.IndexFunc(d.records, func(r *pluginv1.RequestRecord) bool { return r.GetId() == after.ID })
+		}
+		if at == len(d.records)-1 {
+			return d.records[at:], nil, nil
+		}
+		return d.records[at : at+1], &requestsystem.Cursor{ID: d.records[at].GetId()}, nil
+	}
 	return slices.DeleteFunc(slices.Clone(d.records), func(r *pluginv1.RequestRecord) bool {
 		return filter.ProfileID != "" && r.GetProfileId() != filter.ProfileID
 	}), nil, nil
@@ -391,6 +406,22 @@ func TestLimitedApproverSeesOnlyWithinTheLimit(t *testing.T) {
 	}
 	if len(d.acted) != 2 {
 		t.Fatalf("forwarded %v, want the two allowed approvals", d.acted)
+	}
+}
+
+// A page of the queue can hold nothing a limited approver may see.
+func TestLimitedApproverCountsBeyondHiddenRequests(t *testing.T) {
+	d, s := newDesk()
+	d.alone, d.paged = true, true
+	d.records = nil
+	for _, tmdb := range []string{"1", "2", "3"} {
+		d.records = append(d.records, &pluginv1.RequestRecord{Id: "r" + tmdb, AccountId: "1", ProfileId: "one", Title: &pluginv1.RequestTitle{
+			MediaType: "movie", ExternalIds: map[string]string{"tmdb": tmdb},
+		}})
+	}
+	d.within = map[mediarequests.WatchlistKey]bool{{MediaType: "movie", TMDBID: 2}: true, {MediaType: "movie", TMDBID: 3}: true}
+	if status, err := s.Status(t.Context(), viewer(approver, "one")); err != nil || status.Waiting != 2 {
+		t.Fatalf("Status = %+v, %v; want 2 waiting", status, err)
 	}
 }
 

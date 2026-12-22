@@ -296,7 +296,15 @@ func TestPluginDownForDaysDB(t *testing.T) {
 	if err := events.NewOutbox(w.pool).KeepOnly(t.Context(), &w.owner); err != nil || w.waiting() != 1 {
 		t.Fatalf("the active plugin has %d events, %v; want 1", w.waiting(), err)
 	}
-	if err := events.NewOutbox(w.pool).KeepOnly(t.Context(), &requestsystem.Owner{PluginID: "another", CapabilityID: "requests"}); err != nil || w.waiting() != 0 {
+	another := &requestsystem.Owner{PluginID: "another", CapabilityID: "requests"}
+	// A server that still takes the last plugin for the active one.
+	w.exec(`UPDATE request_system_settings SET plugin_id = $1, capability_id = $2`, w.owner.PluginID, w.owner.CapabilityID)
+	t.Cleanup(func() { w.exec(`UPDATE request_system_settings SET plugin_id = NULL, capability_id = NULL`) })
+	if err := events.NewOutbox(w.pool).KeepOnly(t.Context(), another); err != nil || w.waiting() != 1 {
+		t.Fatalf("the plugin that just took over has %d events, %v; want 1", w.waiting(), err)
+	}
+	w.exec(`UPDATE request_system_settings SET plugin_id = NULL, capability_id = NULL`)
+	if err := events.NewOutbox(w.pool).KeepOnly(t.Context(), another); err != nil || w.waiting() != 0 {
 		t.Fatalf("a plugin that is no longer active has %d events, %v; want none", w.waiting(), err)
 	}
 }

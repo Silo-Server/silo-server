@@ -133,7 +133,8 @@ func NewOutbox(pool *pgxpool.Pool) *Outbox { return &Outbox{pool: pool} }
 // told what is there then. That a person was removed or took a title off their
 // watchlist is told only once, so it waits until the plugin is back. nil means
 // no plugin runs requests. Call it before each delivery pass, but not when the
-// active plugin could not be determined.
+// active plugin could not be determined. A server that has not noticed a switch
+// yet leaves the new plugin's rows alone.
 func (o *Outbox) KeepOnly(ctx context.Context, active *requestsystem.Owner) error {
 	var owner requestsystem.Owner // names no plugin
 	if active != nil {
@@ -149,7 +150,9 @@ func (o *Outbox) KeepOnly(ctx context.Context, active *requestsystem.Owner) erro
 		// A locked row belongs to someone who is about to be done with it.
 		if _, err := o.pool.Exec(ctx, `
 			DELETE FROM `+forget.table+` t USING (
-				SELECT ctid FROM `+forget.table+` WHERE `+forget.rows+` AND (plugin_id, capability_id) <> ($1, $2) FOR UPDATE SKIP LOCKED
+				SELECT ctid FROM `+forget.table+` WHERE `+forget.rows+` AND (plugin_id, capability_id) <> ($1, $2)
+					AND (plugin_id, capability_id) NOT IN (SELECT plugin_id, capability_id FROM request_system_settings WHERE plugin_id IS NOT NULL)
+				FOR UPDATE SKIP LOCKED
 			) old WHERE t.ctid = old.ctid`,
 			owner.PluginID, owner.CapabilityID); err != nil {
 			return fmt.Errorf("forgetting events of inactive request plugins: %w", err)

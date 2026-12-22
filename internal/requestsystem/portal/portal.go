@@ -300,21 +300,29 @@ func (s *Service) Status(ctx context.Context, viewer Viewer) (*Status, error) {
 }
 
 // waiting counts what the queue shows the approver. With a rating limit that
-// takes looking at the requests, and it counts no more than one page of them.
+// takes looking at the requests.
 func (s *Service) waiting(ctx context.Context, system *System, viewer Viewer, grants held) (int, error) {
 	own, err := s.reach(ctx, system, viewer, grants)
 	if err != nil {
 		return 0, err
 	}
-	if !own.household && !viewer.IsAdmin {
-		shown, _, err := s.List(ctx, viewer, ViewQueue, nil, requestsystem.MaxPage)
-		return len(shown), err
+	if own.household || viewer.IsAdmin {
+		filter, err := s.filter(ctx, system, viewer, grants, ViewQueue)
+		if err != nil {
+			return 0, err
+		}
+		return s.records.CountRecords(ctx, system.Owner, filter)
 	}
-	filter, err := s.filter(ctx, system, viewer, grants, ViewQueue)
-	if err != nil {
-		return 0, err
+	waiting := 0
+	var after *requestsystem.Cursor
+	for {
+		shown, next, err := s.List(ctx, viewer, ViewQueue, after, requestsystem.MaxPage)
+		waiting += len(shown)
+		if err != nil || next == nil {
+			return waiting, err
+		}
+		after = next
 	}
-	return s.records.CountRecords(ctx, system.Owner, filter)
 }
 
 // Active returns the active system, nil while the built-in one runs.
