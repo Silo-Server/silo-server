@@ -426,16 +426,13 @@ func watchlistRefusalReason(err error) string {
 	}
 }
 
-// WithdrawWatchlistRequest undoes watchlist requests for a title leaving the
-// viewer's watchlist: it cancels the viewer's open request for it when the
-// watchlist created that request and nothing has been sent for it yet, then
-// drops the viewer's follows. Any other request is left alone.
-func (s *Service) WithdrawWatchlistRequest(ctx context.Context, viewer Viewer, mediaType MediaType, tmdbID int) error {
-	return s.WithdrawWatchlistRequests(ctx, viewer, mediaType, []int{tmdbID}, nil)
-}
-
-// WithdrawWatchlistRequests snapshots every candidate before checking whether
-// a concurrent add restored the title. A later request has a different ID.
+// WithdrawWatchlistRequests undoes watchlist requests for a title leaving the
+// viewer's watchlist, under each of its TMDB IDs: it cancels the viewer's open
+// request when the watchlist created it and nothing has been sent for it yet,
+// then drops the viewer's follows. Any other request is left alone. It
+// snapshots every candidate before asking stillListed, when set, whether the
+// title is on the watchlist by another add, and then leaves everything alone.
+// A request made after the snapshot has a different ID.
 func (s *Service) WithdrawWatchlistRequests(ctx context.Context, viewer Viewer, mediaType MediaType, ids []int, stillListed func() (bool, error)) error {
 	if err := validateViewer(viewer); err != nil {
 		return err

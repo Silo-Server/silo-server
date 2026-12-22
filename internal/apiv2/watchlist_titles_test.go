@@ -116,6 +116,10 @@ func (f *fakeWatchlistTitles) ObserveWatchlistTitle(_ context.Context, _ handler
 	return &watchlist.Observation{Title: *known, EntryVersion: "1"}, nil
 }
 
+func (f *fakeWatchlistTitles) WatchlistTitleChanged(context.Context, handlers.PersonalListViewer, *watchlist.Observation) (bool, error) {
+	return false, nil
+}
+
 func (f *fakeWatchlistTitles) RemoveWatchlistTitle(_ context.Context, viewer handlers.PersonalListViewer, mediaType string, tmdbID int, observed *watchlist.Observation) error {
 	if observed == nil {
 		return nil
@@ -204,14 +208,14 @@ func (f *fakeWatchlistRequests) WithdrawWatchlistRequests(ctx context.Context, v
 		}
 	}
 	for _, id := range ids {
-		if err := f.WithdrawWatchlistRequest(ctx, viewer, mediaType, id); err != nil {
+		if err := f.withdraw(id); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (f *fakeWatchlistRequests) WithdrawWatchlistRequest(_ context.Context, _ mediarequests.Viewer, _ mediarequests.MediaType, tmdbID int) error {
+func (f *fakeWatchlistRequests) withdraw(tmdbID int) error {
 	f.withdrawn = append(f.withdrawn, tmdbID)
 	delete(f.open, tmdbID)
 	if f.requestAfterWithdraw == tmdbID {
@@ -514,7 +518,7 @@ func (f *fakeWatchlistRequests) WithdrawLibraryWatchlistRequests(ctx context.Con
 	if !open {
 		return nil
 	}
-	return f.WithdrawWatchlistRequest(ctx, viewer, mediarequests.MediaType(key.MediaType), key.TMDBID)
+	return f.withdraw(key.TMDBID)
 }
 
 // TestWatchlistTitleForAnotherAppMakesNoRequest: a session another app's key

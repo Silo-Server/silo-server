@@ -314,10 +314,16 @@ func (s *Titles) Remove(ctx context.Context, v Viewer, mediaType string, tmdbID 
 // EntryVersion is empty when only other profiles have the title. It is
 // valid only for the duration of the current removal request.
 type Observation struct {
-	Title          Title
-	EntryVersion   string
-	LibraryItemID  string
-	LibraryVersion string
+	Title        Title
+	EntryVersion string
+	// Library is the viewer's library watchlist entry for the title, or nil.
+	Library *userstore.WatchlistEntry
+}
+
+// Listed reports whether the title was on the viewer's watchlist in either
+// form.
+func (o *Observation) Listed() bool {
+	return o != nil && (o.EntryVersion != "" || o.Library != nil)
 }
 
 // PromotionSource identifies the library entry created from this exact title

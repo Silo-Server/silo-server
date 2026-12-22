@@ -2,6 +2,8 @@ package handlers
 
 import (
 	"context"
+	"errors"
+	"net/http"
 	"strconv"
 	"testing"
 	"time"
@@ -132,8 +134,11 @@ func TestWatchlistTitleLibraryRemovalDB(t *testing.T) {
 						}
 						add()
 					}
-					if err := h.RemoveWatchlistTitle(ctx, viewer, "movie", id, observed); err != nil {
-						t.Fatal(err)
+					err = h.RemoveWatchlistTitle(ctx, viewer, "movie", id, observed)
+					// Postgres cannot tell this same-dated replacement from a reorder.
+					ambiguous := name == "postgres" && tc.library && tc.replace
+					if apiErr, ok := errors.AsType[*APIError](err); ambiguous != (ok && apiErr.Status == http.StatusConflict) || !ambiguous && err != nil {
+						t.Fatalf("remove = %v, want conflict %v", err, ambiguous)
 					}
 					entry, err := store.GetWatchlistEntry(ctx, profile, item)
 					if err != nil || (entry == nil) != tc.wantRemoved {

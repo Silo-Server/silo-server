@@ -500,7 +500,7 @@ with `requestable: false` and the reason. The call never fails because of it,
 so the entry stays on the watchlist. Repeating the add is a no-op once the
 request or follow exists.
 
-Removing the title from the watchlist calls `WithdrawWatchlistRequest`. It
+Removing the title from the watchlist calls `WithdrawWatchlistRequests`. It
 cancels the viewer's open request only when that request's source is
 `watchlist` and nothing has been sent for it yet (`guardWithdrawable`, pending,
 or approved with no target sent, checked under the row lock), with the outcome

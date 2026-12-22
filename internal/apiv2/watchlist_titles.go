@@ -42,7 +42,12 @@ type WatchlistTitleService interface {
 	AddWatchlistTitle(ctx context.Context, viewer handlers.PersonalListViewer, snap watchlist.Snapshot) (handlers.WatchlistTitleAdded, error)
 	// ObserveWatchlistTitle reads the shared title and this viewer's entry.
 	ObserveWatchlistTitle(ctx context.Context, viewer handlers.PersonalListViewer, mediaType string, tmdbID int) (*watchlist.Observation, error)
-	// RemoveWatchlistTitle removes the observed entry and matching library item.
+	// WatchlistTitleChanged answers whether an observed entry, in either form,
+	// has been removed or replaced since.
+	WatchlistTitleChanged(ctx context.Context, viewer handlers.PersonalListViewer, observed *watchlist.Observation) (bool, error)
+	// RemoveWatchlistTitle removes the observed entry and matching library
+	// item. It answers a 409 APIError when it cannot tell whether the library
+	// entry was reordered or replaced.
 	RemoveWatchlistTitle(ctx context.Context, viewer handlers.PersonalListViewer, mediaType string, tmdbID int, observed *watchlist.Observation) error
 	// WatchlistMembership answers which titles (by any TMDB ID they have
 	// held) and which library items are on the viewer's watchlist.
@@ -67,7 +72,6 @@ type WatchlistRequestService interface {
 	WatchlistTitleDetail(ctx context.Context, viewer mediarequests.Viewer, mediaType mediarequests.MediaType, tmdbID int) (*tmdb.MediaDetail, error)
 	RequestFromWatchlist(ctx context.Context, viewer mediarequests.Viewer, title mediarequests.WatchlistTitle) (mediarequests.RequestState, error)
 	WithdrawLibraryWatchlistRequests(ctx context.Context, viewer mediarequests.Viewer, itemID string, stillListed func() (bool, error)) error
-	WithdrawWatchlistRequest(ctx context.Context, viewer mediarequests.Viewer, mediaType mediarequests.MediaType, tmdbID int) error
 	WithdrawWatchlistRequests(ctx context.Context, viewer mediarequests.Viewer, mediaType mediarequests.MediaType, ids []int, stillListed func() (bool, error)) error
 	WatchlistRequestStates(ctx context.Context, viewer mediarequests.Viewer, titles []mediarequests.WatchlistTitle) (map[mediarequests.WatchlistKey]mediarequests.RequestState, error)
 }
@@ -153,7 +157,7 @@ func registerWatchlistTitles(reg *Registry) {
 	Register(reg, Operation{Operation: add, Class: ClassProfileScoped, ServiceBacked: true, DemoRestricted: true, RetrySafety: RetrySafetyNonRetryable, Origins: grantedWatchlistTitle}, reg.addWatchlistTitle)
 
 	remove := humaOp(http.MethodDelete, Prefix+"/watchlist/titles/{media_type}/{tmdb_id}", opDeleteWatchlistTitle, "watchlist",
-		"Remove a title from the acting profile's watchlist by its current or a former TMDB ID, from the library watchlist too, and withdraw the request the watchlist made for it while nothing has been sent. An absent entry succeeds, but automatic retries can repeat provider and refresh effects.")
+		"Remove a title from the acting profile's watchlist by its current or a former TMDB ID, from the library watchlist too, and withdraw the request the watchlist made for it while nothing has been sent. An absent entry succeeds, but automatic retries can repeat provider and refresh effects. If the server cannot distinguish a reorder from a new library watchlist entry with the same added time, it keeps the entry and returns 409 conflict. The request may already have been withdrawn. Refresh the watchlist and retry only if the viewer still wants to remove the title.")
 	remove.DefaultStatus = http.StatusNoContent
 	remove.Errors = []int{http.StatusConflict}
 	Register(reg, Operation{Operation: remove, Class: ClassProfileScoped, ServiceBacked: true, DemoRestricted: true, RetrySafety: RetrySafetyNonRetryable, Origins: grantedWatchlistTitle}, reg.deleteWatchlistTitle)
@@ -419,7 +423,8 @@ func (reg *Registry) watchlistTitleSnapshot(ctx context.Context, rv mediarequest
 // title is still off the watchlist. A request keeps the ID it was made under.
 // The first withdrawal runs before the removal because removing the last
 // entry drops the title and its former IDs: a failure part way leaves the
-// entry, so a retry still knows every ID. The second catches a request an
+// entry, so a retry still knows every ID. It is skipped when the entry this
+// delete observed was replaced meanwhile, whose request is wanted. The second catches a request an
 // overlapping add made after the first; it is skipped when a re-add already
 // put the title back, whose request is wanted. The add rechecks its own entry
 // after requesting for the other order.
@@ -448,15 +453,22 @@ func (reg *Registry) deleteWatchlistTitle(ctx context.Context, in *WatchlistTitl
 		}
 		return nil, nil
 	}
-	if err := reg.withdrawWatchlistRequests(ctx, rv, in.MediaType, ids, nil); err != nil {
+	stillListed := func() (bool, error) {
+		off, err := reg.deps.WatchlistTitles.WatchlistTitleOff(ctx, viewer, snap)
+		return !off, err
+	}
+	// With nothing observed, any entry seen now is a newer add's.
+	changed := stillListed
+	if observed.Listed() {
+		changed = func() (bool, error) {
+			return reg.deps.WatchlistTitles.WatchlistTitleChanged(ctx, viewer, observed)
+		}
+	}
+	if err := reg.withdrawWatchlistRequests(ctx, rv, in.MediaType, ids, changed); err != nil {
 		return nil, requestProblem(err)
 	}
 	if err := reg.deps.WatchlistTitles.RemoveWatchlistTitle(ctx, viewer, in.MediaType, in.TMDBID, observed); err != nil {
 		return nil, serviceProblem(err)
-	}
-	stillListed := func() (bool, error) {
-		off, err := reg.deps.WatchlistTitles.WatchlistTitleOff(ctx, viewer, snap)
-		return !off, err
 	}
 	if err := reg.withdrawWatchlistRequests(ctx, rv, in.MediaType, ids, stillListed); err != nil {
 		return nil, requestProblem(err)

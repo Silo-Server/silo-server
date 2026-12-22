@@ -337,7 +337,10 @@ kept. Promotion on library reads does not depend on that gate.
 - `DELETE /api/v2/watchlist/titles/{media_type}/{tmdb_id}`
   (`deleteWatchlistTitle`): finds the title by a current or former TMDB ID and
   first withdraws the watchlist's request under every TMDB ID the title has
-  had, since a request keeps the ID it was made under. Only then does it remove
+  had, since a request keeps the ID it was made under. That withdrawal reads
+  its candidates, then rechecks the entry the delete observed: once another
+  call removed or replaced it, the request may be the replacement's and is left
+  alone. Only then does it remove
   the library watchlist entry of the one visible library item that has the
   title (matched by every ID while the entry still stands), then the entry, and
   that library watchlist entry once more for a promotion that moved the entry
@@ -351,7 +354,8 @@ kept. Promotion on library reads does not depend on that gate.
   both forms: no entry outside the library and no library watchlist entry for
   its library copy. A title promotion moved while an add was requesting, or
   one a re-add put back, is on the watchlist and keeps its request. An absent
-  entry succeeds with 204.
+  entry succeeds with 204. A library entry that may have been reordered or
+  replaced meanwhile stays, with `409 conflict`, as when removing the item.
 
 Both mutations are `non_retryable`: an add can create or follow a request and a removal can
 cancel a watchlist-made request. The library watchlist mutations they reuse are

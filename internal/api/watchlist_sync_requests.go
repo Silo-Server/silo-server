@@ -39,10 +39,8 @@ func (r watchlistSyncRequests) RequestWatchlistTitle(ctx context.Context, userID
 
 func (r watchlistSyncRequests) WithdrawWatchlistTitle(ctx context.Context, userID int, profileID string, mediaType string, tmdbIDs []int) error {
 	viewer := mediarequests.Viewer{UserID: userID, ProfileID: profileID}
-	for _, id := range tmdbIDs {
-		if err := r.requests.WithdrawWatchlistRequest(ctx, viewer, mediarequests.MediaType(mediaType), id); err != nil {
-			return fmt.Errorf("withdraw the watchlist request for %s %d: %w", mediaType, id, err)
-		}
+	if err := r.requests.WithdrawWatchlistRequests(ctx, viewer, mediarequests.MediaType(mediaType), tmdbIDs, nil); err != nil {
+		return fmt.Errorf("withdraw the watchlist request for %s %v: %w", mediaType, tmdbIDs, err)
 	}
 	return nil
 }

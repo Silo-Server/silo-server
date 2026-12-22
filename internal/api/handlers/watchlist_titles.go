@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/watchlist"
 	"github.com/Silo-Server/silo-server/internal/watchsync"
 )
@@ -182,11 +183,39 @@ func (h *PersonalDataHandler) ObserveWatchlistTitle(ctx context.Context, viewer 
 		// A promotion may already have removed the last shared title.
 		entry = &watchlist.Observation{Title: watchlist.Title{MediaType: mediaType, TMDBID: tmdbID}}
 	}
-	entry.LibraryItemID = itemID
-	if library != nil {
-		entry.LibraryVersion = library.Version
-	}
+	entry.Library = library
 	return entry, nil
+}
+
+// WatchlistTitleChanged reports whether an entry the observation saw, in
+// either form, has been removed or replaced since. A request found after that
+// may belong to the replacement.
+func (h *PersonalDataHandler) WatchlistTitleChanged(ctx context.Context, viewer PersonalListViewer, observed *watchlist.Observation) (bool, error) {
+	if observed.Library != nil {
+		store, err := h.storeProvider.ForUser(ctx, viewer.UserID)
+		if err != nil {
+			return false, apiError(http.StatusInternalServerError, "internal_error", "Failed to access user store")
+		}
+		changed, err := userstore.WatchlistEntryChanged(ctx, store, viewer.ProfileID, observed.Library)
+		if err != nil {
+			return false, apiError(http.StatusInternalServerError, "internal_error", "Failed to check watchlist")
+		}
+		if changed {
+			return true, nil
+		}
+	}
+	if observed.EntryVersion == "" {
+		return false, nil
+	}
+	titles, err := h.titlesOrError()
+	if err != nil {
+		return false, err
+	}
+	current, err := titles.Observe(ctx, viewer.watchlistViewer(), observed.Title.MediaType, observed.Title.TMDBID)
+	if err != nil {
+		return false, apiError(http.StatusInternalServerError, "internal_error", "Failed to look up the watchlist title")
+	}
+	return current == nil || current.EntryVersion != observed.EntryVersion, nil
 }
 
 // RemoveWatchlistTitle removes the observed library row before the title can
@@ -196,8 +225,8 @@ func (h *PersonalDataHandler) RemoveWatchlistTitle(ctx context.Context, viewer P
 	if observed == nil {
 		return nil
 	}
-	if observed.LibraryVersion != "" {
-		if err := h.removeWatchlistEntry(ctx, viewer, observed.LibraryItemID, observed.LibraryVersion); err != nil {
+	if observed.Library != nil {
+		if err := h.removeWatchlistEntry(ctx, viewer, observed.Library); err != nil {
 			return err
 		}
 	}
@@ -217,7 +246,7 @@ func (h *PersonalDataHandler) RemoveWatchlistTitle(ctx context.Context, viewer P
 	if err != nil || itemID == "" {
 		return err
 	}
-	return h.removeWatchlistEntry(ctx, viewer, itemID, observed.PromotionSource())
+	return h.removeWatchlistEntry(ctx, viewer, &userstore.WatchlistEntry{MediaItemID: itemID, Version: observed.PromotionSource()})
 }
 
 func (h *PersonalDataHandler) observedLibraryItem(ctx context.Context, viewer PersonalListViewer, titles *watchlist.Titles, mediaType string, tmdbID int, entry *watchlist.Observation) (string, error) {
@@ -234,13 +263,23 @@ func (h *PersonalDataHandler) observedLibraryItem(ctx context.Context, viewer Pe
 	return h.accessibleLibraryItem(ctx, viewer, titles, mediaType, tmdbIDs, imdbID, tvdbID)
 }
 
-// A title deletion supplies the version observed before request withdrawal.
-func (h *PersonalDataHandler) removeWatchlistEntry(ctx context.Context, viewer PersonalListViewer, itemID, version string) error {
+// removeWatchlistEntry removes the library entry a title deletion observed
+// before request withdrawal.
+func (h *PersonalDataHandler) removeWatchlistEntry(ctx context.Context, viewer PersonalListViewer, observed *userstore.WatchlistEntry) error {
 	store, err := h.storeProvider.ForUser(ctx, viewer.UserID)
 	if err != nil {
 		return apiError(http.StatusInternalServerError, "internal_error", "Failed to access user store")
 	}
-	removed, err := store.RemoveObservedWatchlistEntry(ctx, viewer.ProfileID, itemID, version)
+	removed, err := userstore.RemoveObservedWatchlistItem(ctx, store, viewer.ProfileID, observed)
+	return h.watchlistRemoved(ctx, viewer, observed.MediaItemID, removed, err)
+}
+
+// watchlistRemoved ends the removal of a library entry: it answers the
+// removal's error as the API does and announces an entry that was removed.
+func (h *PersonalDataHandler) watchlistRemoved(ctx context.Context, viewer PersonalListViewer, itemID string, removed bool, err error) error {
+	if errors.Is(err, userstore.ErrWatchlistChanged) {
+		return apiError(http.StatusConflict, "conflict", "The watchlist changed. Refresh and try again.")
+	}
 	if err != nil {
 		return apiError(http.StatusInternalServerError, "internal_error", "Failed to remove from watchlist")
 	}

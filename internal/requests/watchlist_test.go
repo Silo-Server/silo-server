@@ -33,8 +33,8 @@ func TestWatchlistRemoveCancelsOnlyUnsentWatchlistRequests(t *testing.T) {
 	other.RequestedByProfileID = "another-profile"
 
 	for tmdbID := 1; tmdbID <= 4; tmdbID++ {
-		if err := svc.WithdrawWatchlistRequest(context.Background(), viewer, MediaTypeMovie, tmdbID); err != nil {
-			t.Fatalf("WithdrawWatchlistRequest(%d): %v", tmdbID, err)
+		if err := svc.WithdrawWatchlistRequests(context.Background(), viewer, MediaTypeMovie, []int{tmdbID}, nil); err != nil {
+			t.Fatalf("WithdrawWatchlistRequests(%d): %v", tmdbID, err)
 		}
 	}
 	if pending.Outcome != OutcomeCancelled || pending.OutcomeReason != withdrawnFromWatchlist {

@@ -591,16 +591,7 @@ func (h *PersonalDataHandler) RemoveFromWatchlist(ctx context.Context, viewer Pe
 		return false, apiError(http.StatusInternalServerError, "internal_error", "Failed to access user store")
 	}
 	removed, err := userstore.RemoveWatchlistItem(ctx, store, viewer.ProfileID, itemID, withdraw)
-	if errors.Is(err, userstore.ErrWatchlistChanged) {
-		return false, apiError(http.StatusConflict, "conflict", "The watchlist changed. Refresh and try again.")
-	}
-	if err != nil {
-		return false, apiError(http.StatusInternalServerError, "internal_error", "Failed to remove from watchlist")
-	}
-	if removed {
-		h.notifyListChange(ctx, watchsync.ListKindWatchlist, watchsync.ListChangeRemoved, viewer, itemID)
-	}
-	return removed, nil
+	return removed, h.watchlistRemoved(ctx, viewer, itemID, removed, err)
 }
 
 // --- History ---

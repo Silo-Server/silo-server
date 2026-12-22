@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -22,6 +23,17 @@ import (
 type readdAfterRemoval struct {
 	*handlers.PersonalDataHandler
 	onAbsent func()
+	// afterObserve runs once a title delete has read the entry it removes.
+	afterObserve func()
+}
+
+func (h *readdAfterRemoval) ObserveWatchlistTitle(ctx context.Context, viewer handlers.PersonalListViewer, mediaType string, tmdbID int) (*watchlist.Observation, error) {
+	observed, err := h.PersonalDataHandler.ObserveWatchlistTitle(ctx, viewer, mediaType, tmdbID)
+	if replace := h.afterObserve; replace != nil {
+		h.afterObserve = nil
+		replace()
+	}
+	return observed, err
 }
 
 func (h *readdAfterRemoval) WatchlistMembership(ctx context.Context, viewer handlers.PersonalListViewer, keys []watchlist.TitleKey, ids []string) (map[watchlist.TitleKey]bool, map[string]bool, error) {
@@ -83,7 +95,7 @@ func TestLibraryWatchlistWithdrawalDB(t *testing.T) {
 			reg := Registry{deps: Dependencies{PersonalLists: h.PersonalDataHandler, WatchlistTitles: h, WatchlistRequests: requests.NewService(withHook, nil, nil)}}
 			folder := seedLibrary(t, pool, "withdraw-"+suffix)
 			viewer := requests.Viewer{UserID: user, ProfileID: "viewer"}
-			for i, scenario := range []string{"imdb", "follow", "readd", "card-readd", "replace-before-delete", "reorder", "same-import-time", "conflict"} {
+			for i, scenario := range []string{"imdb", "follow", "readd", "card-readd", "replace-before-delete", "reorder", "same-import-time", "conflict", "card-reorder", "card-replace-before-withdrawal"} {
 				t.Run(scenario, func(t *testing.T) {
 					item := "movie:" + suffix + scenario
 					id := 760000000 + user*10 + i
@@ -127,7 +139,23 @@ func TestLibraryWatchlistWithdrawalDB(t *testing.T) {
 						// Finish a new add before returning that absence to the caller.
 						h.onAbsent = func() { add(); create(item + "-new") }
 					}
-					if scenario == "reorder" {
+					if scenario == "card-replace-before-withdrawal" {
+						// Another delete finishes and the title is added again
+						// between this delete's read and its first withdrawal.
+						readded = true
+						h.afterObserve = func() {
+							if _, err := store.RemoveFromWatchlist(ctx, "viewer", item); err != nil {
+								t.Fatal(err)
+							}
+							if _, err := repo.SetOutcome(ctx, item, requests.StateGuard{Statuses: []requests.Status{requests.StatusPending}, Outcomes: []requests.Outcome{requests.OutcomeActive}}, requests.OutcomeCancelled, viewer, ""); err != nil {
+								t.Fatal(err)
+							}
+							addedAt = addedAt.Add(time.Millisecond)
+							add()
+							create(item + "-new")
+						}
+					}
+					if scenario == "reorder" || scenario == "card-reorder" {
 						withHook.afterWithdrawal = func() {
 							if err := store.ReplaceWatchlistOrder(ctx, "viewer", []string{item}); err != nil {
 								t.Fatal(err)
@@ -160,21 +188,23 @@ func TestLibraryWatchlistWithdrawalDB(t *testing.T) {
 
 func deleteDuringWithdrawal(t *testing.T, ctx context.Context, reg *Registry, backend, scenario, item string, id int) {
 	t.Helper()
-	var err error
-	input := &WatchlistItemInput{ItemID: ID(item)}
-	if scenario == "card-readd" {
-		_, err = reg.deleteWatchlistTitle(ctx, &WatchlistTitleInput{MediaType: "movie", TMDBID: id})
-	} else {
-		_, err = reg.deleteWatchlistEntry(ctx, input)
+	remove := func() (err error) {
+		if strings.HasPrefix(scenario, "card-") {
+			_, err = reg.deleteWatchlistTitle(ctx, &WatchlistTitleInput{MediaType: "movie", TMDBID: id})
+		} else {
+			_, err = reg.deleteWatchlistEntry(ctx, &WatchlistItemInput{ItemID: ID(item)})
+		}
+		return err
 	}
-	if backend == "postgres" && (scenario == "reorder" || scenario == "same-import-time") {
+	err := remove()
+	if backend == "postgres" && (strings.HasSuffix(scenario, "reorder") || scenario == "same-import-time") {
 		if problem, ok := errors.AsType[*Problem](err); !ok || problem.Status != TypeConflict.Status {
 			t.Fatalf("ambiguous change returned %v, want conflict", err)
 		}
 		if scenario == "same-import-time" {
 			return
 		}
-		_, err = reg.deleteWatchlistEntry(ctx, input)
+		err = remove()
 	}
 	if err != nil {
 		t.Fatal(err)
