@@ -401,6 +401,19 @@ func (s *directContentService) accessibleLibraryIDs(ctx context.Context, filter 
 	return ids, nil
 }
 
+// localizedModels returns items in the viewer's metadata language, or items
+// themselves when they cannot be localized.
+func (s *directContentService) localizedModels(ctx context.Context, items []*models.MediaItem, filter catalog.AccessFilter) []*models.MediaItem {
+	if s.detailSvc == nil {
+		return items
+	}
+	localized, err := s.detailSvc.LocalizeItemModels(ctx, items, filter)
+	if err != nil || localized == nil {
+		return items
+	}
+	return localized
+}
+
 func (s *directContentService) BrowseItems(ctx context.Context, session *Session, params url.Values) (*upstreamBrowseResponse, error) {
 	filter := s.resolveFilter(ctx, session)
 	isPlayedFilter := params.Get("is_played") // "", "true", or "false"
@@ -493,12 +506,7 @@ func (s *directContentService) BrowseItems(ctx context.Context, session *Session
 			if err != nil {
 				return nil, false, err
 			}
-			localized := result.Items
-			if s.detailSvc != nil {
-				if models, err := s.detailSvc.LocalizeItemModels(ctx, result.Items, filter); err == nil && models != nil {
-					localized = models
-				}
-			}
+			localized := s.localizedModels(ctx, result.Items, filter)
 			items := make([]upstreamListItem, 0, len(localized))
 			for _, item := range localized {
 				items = append(items, mediaItemToListItem(item))
