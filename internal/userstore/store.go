@@ -13,6 +13,10 @@ import (
 
 var ErrCollectionGroupNotFound = errors.New("collection group not found")
 
+// ErrProgressLibrariesUnsupported reports a store that cannot list progress by
+// library.
+var ErrProgressLibrariesUnsupported = errors.New("listing progress by library is unsupported")
+
 // PreferenceSettingsReader reads track identity and canonical overrides from
 // one committed snapshot so an atomic preference update cannot be torn apart.
 type PreferenceSettingsReader interface {
@@ -136,7 +140,8 @@ type UserStore interface {
 	ListProgress(ctx context.Context, profileID, status string, limit, offset int) ([]WatchProgress, error)
 	// ListInProgressInLibraries is ListProgress "in_progress" for the movies,
 	// audiobooks and episodes that are themselves in one of libraryIDs. It is a
-	// coarse pre-filter: callers still check each title's access and files.
+	// coarse pre-filter: callers still check each title's access and files. A
+	// store without catalog tables returns ErrProgressLibrariesUnsupported.
 	ListInProgressInLibraries(ctx context.Context, profileID string, libraryIDs []int, limit, offset int) ([]WatchProgress, error)
 	// ListProgressPage is the keyset form of ListProgress: the same status
 	// predicate and hidden-item exclusion, ordered by (updated_at DESC,

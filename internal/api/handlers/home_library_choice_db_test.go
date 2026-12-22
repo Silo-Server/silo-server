@@ -38,7 +38,13 @@ func newHomeLibraryFixture(t *testing.T) *homeLibraryFixture {
 	f := &homeLibraryFixture{pagingIntegrationFixture: newPagingIntegrationFixture(t)}
 	f.a, f.b = f.library, f.hidden
 	f.profile = f.ids[0] + "-home"
-	provider := pgstore.NewPostgresProvider(f.pool)
+	f.useStore(t, pgstore.NewPostgresProvider(f.pool))
+	return f
+}
+
+// useStore makes provider hold f's profile and its settings and progress.
+func (f *homeLibraryFixture) useStore(t *testing.T, provider userstore.UserStoreProvider) {
+	t.Helper()
 	store, err := provider.ForUser(t.Context(), f.account)
 	if err != nil {
 		t.Fatal(err)
@@ -56,7 +62,6 @@ func newHomeLibraryFixture(t *testing.T) *homeLibraryFixture {
 	f.handler.FolderRepo = catalog.NewFolderRepository(f.pool)
 	f.resolver = catalog.NewCatalogResolver(catalog.NewBrowseRepository(f.pool), catalog.NewItemRepository(f.pool)).
 		WithUserStoreProvider(provider).WithSectionResolver(f.handler)
-	return f
 }
 
 func (f *homeLibraryFixture) set(t *testing.T, key, value string) {

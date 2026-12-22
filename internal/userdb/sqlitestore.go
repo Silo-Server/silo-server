@@ -313,10 +313,10 @@ func (s *SQLiteUserStore) ListProgressPage(_ context.Context, profileID, status 
 	return ListProgressPage(s.db, profileID, status, after, limit)
 }
 
-// ListInProgressInLibraries returns every in-progress entry: as for
-// ListProgressFiltered below, library membership lives in Postgres.
-func (s *SQLiteUserStore) ListInProgressInLibraries(_ context.Context, profileID string, _ []int, limit, offset int) ([]userstore.WatchProgress, error) {
-	return ListProgress(s.db, profileID, "in_progress", limit, offset)
+// ListInProgressInLibraries is unsupported: library membership lives in
+// Postgres.
+func (s *SQLiteUserStore) ListInProgressInLibraries(context.Context, string, []int, int, int) ([]userstore.WatchProgress, error) {
+	return nil, userstore.ErrProgressLibrariesUnsupported
 }
 
 // ListProgressFiltered cannot push the type/library predicate down: the

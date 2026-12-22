@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/Silo-Server/silo-server/internal/userdb"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -147,14 +148,39 @@ func TestLeftOutTitlesDontFillTheProgressScanDB(t *testing.T) {
 		f.account, f.profile, prefix+"-b-ebook", f.b)
 
 	const rowID = "home-library-scan"
-	for continueType, titles := range want {
-		t.Run(continueType, func(t *testing.T) {
-			f.saveRows(t, "home", "", userstore.SectionOverride{ID: rowID, IsUserAdded: true, UserSectionType: "continue_watching", UserTitle: "Row",
-				UserConfig: fmt.Sprintf(`{"continue_type":%q,"library_choice":{"mode":"except","library_ids":[%d]}}`, continueType, f.b)})
-			slices.Sort(titles)
-			if got, _ := f.titles(t, rowID); !slices.Equal(got, titles) {
-				t.Errorf("titles = %v, want %v", got, titles)
-			}
-		})
+	check := func(store string) {
+		for continueType, titles := range want {
+			t.Run(store+" "+continueType, func(t *testing.T) {
+				f.saveRows(t, "home", "", userstore.SectionOverride{ID: rowID, IsUserAdded: true, UserSectionType: "continue_watching", UserTitle: "Row",
+					UserConfig: fmt.Sprintf(`{"continue_type":%q,"library_choice":{"mode":"except","library_ids":[%d]}}`, continueType, f.b)})
+				slices.Sort(titles)
+				if got, _ := f.titles(t, rowID); !slices.Equal(got, titles) {
+					t.Errorf("titles = %v, want %v", got, titles)
+				}
+			})
+		}
 	}
+	check("Postgres")
+
+	// SQLite holds the same progress, but no libraries to filter it by.
+	entries, err := f.store.ListProgress(t.Context(), f.profile, "in_progress", 5000, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool := userdb.NewUserDBPool(userdb.PoolConfig{DataDir: t.TempDir()})
+	t.Cleanup(func() { _ = pool.Close() })
+	f.useStore(t, userdb.NewSQLiteProvider(pool))
+	db, err := pool.Get(t.Context(), f.account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := json.Marshal(entries)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.DB.ExecContext(t.Context(), `INSERT INTO watch_progress (profile_id,media_item_id,position_seconds,duration_seconds,updated_at)
+		SELECT ?,json_extract(value,'$.MediaItemID'),400,1000,json_extract(value,'$.UpdatedAt') FROM json_each(?)`, f.profile, string(rows)); err != nil {
+		t.Fatal(err)
+	}
+	check("SQLite")
 }

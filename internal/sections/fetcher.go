@@ -620,19 +620,7 @@ func (f *Fetcher) fetchContinueWatchingSection(ctx context.Context, resolved Res
 		dropped = f.activeDroppedSeries(ctx, userID, profileID)
 	}
 	orderedItems, err = f.collectContinueProgressItems(ctx, store, profileID, dismissals, dropped, continueType, effectiveLibID, effectiveLibraryIDs, filter, limit, collapseSeries, orderedItems, itemMeta, completedCache,
-		func(pageLimit, offset int) ([]userstore.WatchProgress, error) {
-			var entries []userstore.WatchProgress
-			var err error
-			if len(scanLibraryIDs) > 0 {
-				entries, err = store.ListInProgressInLibraries(ctx, profileID, scanLibraryIDs, pageLimit, offset)
-			} else {
-				entries, err = store.ListProgress(ctx, profileID, "in_progress", pageLimit, offset)
-			}
-			if err != nil {
-				return nil, fmt.Errorf("listing progress: %w", err)
-			}
-			return entries, nil
-		})
+		f.inProgressPages(ctx, store, profileID, scanLibraryIDs))
 	if err != nil {
 		return SectionWithItems{}, err
 	}
