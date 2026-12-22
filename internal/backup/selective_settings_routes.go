@@ -132,7 +132,10 @@ func (c *settingCounts) writes() int { return c.differs + c.cleared }
 // for each reason.
 func (c *settingCounts) notes() []string {
 	var notes []string
-	if c.needsKey > 0 {
+	switch {
+	case c.needsKey == 1:
+		notes = append(notes, "1 encrypted setting on this page was encrypted with another SECRET_KEY and is left out.")
+	case c.needsKey > 1:
 		notes = append(notes, fmt.Sprintf("%d encrypted settings on this page were encrypted with another SECRET_KEY and are left out.", c.needsKey))
 	}
 	if c.stricter > 0 {

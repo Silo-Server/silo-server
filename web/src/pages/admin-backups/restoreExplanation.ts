@@ -113,9 +113,13 @@ export function reportExplanation(item: RestoreReportItem): string[] {
   return lines;
 }
 
-/** Whether a settings page's settings are kept back for more than one reason. */
+/**
+ * Whether a settings page's settings are kept back for more than one reason. A status this
+ * build doesn't know may be another reason, so it counts as one.
+ */
 export function hasMixedReasons(item: RestoreItem): boolean {
-  return settingNotes(item.settings ?? []).length > 1;
+  const settings = item.settings ?? [];
+  return !knowsStatuses(settings) || settingNotes(settings).length > 1;
 }
 
 /** What a chosen item leaves out or needs afterwards, for review's "Left out" list. */

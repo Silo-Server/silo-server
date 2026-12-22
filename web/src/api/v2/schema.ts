@@ -19018,7 +19018,7 @@ export interface components {
     AdminBackupRestoreReportSetting: {
       key: string;
       /**
-       * @description restored: written from the backup; cleared: a service secret cleared, or its switch turned off, because the service's address changed and the backup has no secret this server can read for it; any other status: left out, as in the preview
+       * @description restored: the setting has the backup's value; cleared: a service secret cleared, or its switch turned off, because the service's address changed and the backup is missing a secret this server can read for it; any other status: left out, as in the preview
        * @enum {string}
        */
       status:

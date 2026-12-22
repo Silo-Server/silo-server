@@ -236,7 +236,7 @@ type AdminBackupRestoreReportItem struct {
 // AdminBackupRestoreReportSetting is what a restore did with one setting.
 type AdminBackupRestoreReportSetting struct {
 	Key    string `json:"key"`
-	Status string `json:"status" enum:"restored,cleared,needs_another_key,kept_stricter,unverified_backup,managed_by_environment" doc:"restored: written from the backup; cleared: a service secret cleared, or its switch turned off, because the service's address changed and the backup has no secret this server can read for it; any other status: left out, as in the preview"`
+	Status string `json:"status" enum:"restored,cleared,needs_another_key,kept_stricter,unverified_backup,managed_by_environment" doc:"restored: the setting has the backup's value; cleared: a service secret cleared, or its switch turned off, because the service's address changed and the backup is missing a secret this server can read for it; any other status: left out, as in the preview"`
 }
 
 // AdminBackupRestoreReportAccount is a restored account's outcome.
