@@ -817,11 +817,15 @@ func (h *StreamHandler) abortPlaybackSession(ctx context.Context, session *playb
 	}
 	// The play ends even if its client hangs up: a teardown without a recorded
 	// end would leave other servers an attempt whose transcode is gone.
-	ctx = context.WithoutCancel(ctx)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pausedTimeoutTeardownTimeout)
+	defer cancel()
 	// session is from the start of the request. A replan holds the lifecycle
 	// lock until it has moved the play to its new transcode, so wait for one
 	// and reload: that transcode is the one to tear down.
-	unlock := h.TM.LockSessionLifecycle(session.ID)
+	unlock := func() {}
+	if h.TM != nil {
+		unlock = h.TM.LockSessionLifecycle(session.ID)
+	}
 	if live, err := h.sessionMgr.GetSession(session.ID); err == nil {
 		session = live
 	}
