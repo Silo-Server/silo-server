@@ -2,8 +2,10 @@ package metadata
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -38,6 +40,30 @@ func (r *childReset) apply(ctx context.Context, s *MetadataService, keepText boo
 		return s.episodeRepo.ResetEdits(ctx, r.contentID, keepText)
 	}
 	return s.seasonRepo.ResetEdits(ctx, r.contentID, keepText)
+}
+
+// checkLanguage fails a reset in the row's own language when another refresh
+// gave the row text in a different one during the provider lookups. The write
+// that follows wouldn't replace that text, so emptying it would lose it.
+func (r *childReset) checkLanguage(ctx context.Context, s *MetadataService) error {
+	var language string
+	if r.episode {
+		episode, err := s.episodeRepo.GetByID(ctx, r.contentID)
+		if err != nil {
+			return err
+		}
+		language = episode.DefaultMetadataLanguage
+	} else {
+		season, err := s.seasonRepo.GetByID(ctx, r.contentID)
+		if err != nil {
+			return err
+		}
+		language = season.DefaultMetadataLanguage
+	}
+	if !strings.EqualFold(language, r.language) {
+		return errors.New("metadata: reset to provider: another refresh changed this title's language, so try again")
+	}
+	return nil
 }
 
 // hasTextIn reports whether the providers' answer has text for the reset row,

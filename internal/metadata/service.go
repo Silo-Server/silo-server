@@ -5709,6 +5709,11 @@ func (s *MetadataService) refreshSeriesChildTarget(
 				return err
 			}
 		}
+		if ownText && !canonical && resets {
+			if err := reset.checkLanguage(ctx, s); err != nil {
+				return err
+			}
+		}
 		if resets {
 			if err := reset.apply(ctx, s, !canonical && !ownText); err != nil {
 				return err
