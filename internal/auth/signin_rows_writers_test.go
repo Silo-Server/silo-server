@@ -76,9 +76,6 @@ var installationRowLockers = map[string]string{
 	// Provider selection uses FOR SHARE NOWAIT, outside the settings write path.
 	"internal/metadata/identify_choice.go:SeriesProviderExclusiveTx": beforeSettings,
 	"internal/metadata/identify_choice.go:defaultSeriesProvidersTx":  beforeSettings,
-	// Episode listing reconciliation locks installations in ID order and
-	// never takes the server settings lock.
-	"internal/metadata/default_order_listing.go:fallbackChainCurrent": beforeSettings,
 	// CreateRequest takes installation rows in ID order with FOR SHARE NOWAIT
 	// and never takes the server settings lock.
 	"internal/requests/repository.go:lockSeasonOrderSources": beforeSettings,

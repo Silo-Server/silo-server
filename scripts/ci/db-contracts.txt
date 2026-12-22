@@ -2393,8 +2393,9 @@
 # does not answer keeps its episodes.
 ./internal/metadata TestDefaultOrderSeriesMergesProvidersByNumberDB
 ./internal/metadata TestDefaultOrderTranslationWithoutPluginIDDB
-./internal/metadata TestDefaultOrderFallbackChecksChainDB
+./internal/metadata TestDefaultOrderArtworkPluginDoesNotNumberDB
 ./internal/metadata TestDefaultOrderFallbackDoesNotFollowMergeDB
+./internal/metadata TestDefaultOrderFallbackNeedsItsProviderIDDB
 ./internal/metadata TestDefaultOrderFallbackRequiresCompleteRefreshDB
 ./internal/metadata TestDefaultOrderRefreshUnlistsStaleSecondaryEpisodesDB
 ./internal/metadata TestDefaultOrderListingNeedsTheProvidersSeasonsDB

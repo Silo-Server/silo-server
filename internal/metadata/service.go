@@ -2498,7 +2498,6 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 
 	isSeries := contentType == matchContentTypeSeries
 	var seasonChain, episodeChain []Provider
-	var pluginVersions map[int]string
 	var childCtx seriesChildLocalContext
 	var episodeOrder episodeOrderSettings
 	var seasonProviders []EpisodeProvider
@@ -2522,17 +2521,6 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		episodeOrder, err = s.seriesEpisodeOrder(ctx, req.ContentID)
 		if err != nil {
 			return nil, err
-		}
-		if s.dbPool != nil && !episodeOrder.Override {
-			for _, p := range seasonChain {
-				if plugin, ok := p.(*PluginProvider); ok && !isEpisodeOrderProvider(plugin.Slug()) {
-					pluginVersions, err = readPluginVersions(ctx, s.dbPool)
-					if err != nil {
-						return nil, fmt.Errorf("reading episode plugin versions: %w", err)
-					}
-					break
-				}
-			}
 		}
 		seasonProviders, seasonReqs = seasonFetches(seasonChain, skipLocalProvider, episodeOrder, SeasonsRequest{
 			ProviderIDs:          accumulatedIDs,
@@ -2847,15 +2835,11 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 				}
 				preferred := firstRemoteEpisodeProvider(chain)
 				structure.defaultOrder, structure.defaultListing = defaultOrderMarking(structures, preferred)
-				if structures.emptyPlugin(preferred) {
+				if structures.artworkPlugin(preferred) {
 					// A numbering plugin may have no translations. Only the
 					// canonical write can adopt another provider's listing.
 					fallback := structures.fallbackProvider(chain, seasonChain, episodeChain)
 					_, structure.canonicalFallback = defaultOrderMarking(structures, fallback)
-					if listing := structure.canonicalFallback; listing != nil {
-						listing.fallbackChain = episodePluginKeys(chain)
-						listing.pluginVersions = pluginVersions
-					}
 				}
 			}
 		}
@@ -3830,11 +3814,12 @@ func (s *MetadataService) mergeAndPersist(
 	// A merge (including conflict recovery during persistence) can change
 	// which library leads the survivor's chain. Only a full refresh of that
 	// series can choose its fallback. A plain ID rename keeps the same chain.
-	if mergedIntoExisting || persistedContentID != contentID {
-		if structure := episodeStructureOf(ctx); structure.canonicalFallback != nil {
-			structure.canonicalFallback = nil
-			ctx = withEpisodeStructure(ctx, structure)
-		}
+	// Recovery can also leave the fallback provider's ID with another title,
+	// whose episodes the listing then holds.
+	if structure := episodeStructureOf(ctx); structure.canonicalFallback != nil &&
+		(mergedIntoExisting || persistedContentID != contentID || accumulator.ProviderIDs[structure.canonicalFallback.provider] == "") {
+		structure.canonicalFallback = nil
+		ctx = withEpisodeStructure(ctx, structure)
 	}
 	contentID = persistedContentID
 	item.ContentID = contentID
@@ -6385,6 +6370,9 @@ func accumulateEpisodeResults(accumulator map[episodeResultKey]*EpisodeResult, e
 		existing := accumulator[key]
 		if existing == nil {
 			cp := episode
+			// Later providers add their IDs; the provider's own answer must
+			// not gain them (artworkOnly).
+			cp.ProviderIDs = maps.Clone(episode.ProviderIDs)
 			accumulator[key] = &cp
 			continue
 		}
@@ -7614,7 +7602,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 	// the refresh that save queued applies it.
 	structureKey := episodeStructureOf(ctx).provider
 	renumbered := false
-	var orderErr error
+	var renumberErr error
 	if isCanonicalWrite && len(episodes) > 0 && structureKey != "" {
 		switch err := s.renumberSeriesEpisodes(ctx, seriesID, seasons, episodes, structureKey); {
 		case errors.Is(err, errEpisodeOrderSuperseded):
@@ -7624,7 +7612,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		case err != nil:
 			slog.WarnContext(ctx, "metadata: renumbering episodes failed; episodes left as stored", "component", "metadata",
 				"series_id", seriesID, "error", err)
-			episodes, orderErr = nil, fmt.Errorf("renumbering episodes: %w", err)
+			episodes, renumberErr = nil, fmt.Errorf("renumbering episodes: %w", err)
 		default:
 			renumbered = true
 		}
@@ -7980,9 +7968,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		case !isCanonicalWrite:
 			err = s.unlistCreatedEpisodes(ctx, seriesID, createdIDs, structure.defaultListing)
 		case structure.canonicalFallback != nil:
-			if err := s.reconcileDefaultOrderListing(ctx, seriesID, *structure.canonicalFallback, false); err != nil {
-				orderErr = fmt.Errorf("applying default-order fallback: %w", err)
-			}
+			err = s.reconcileDefaultOrderListing(ctx, seriesID, *structure.canonicalFallback, false)
 		case structure.defaultListing != nil:
 			err = s.reconcileDefaultOrderListing(ctx, seriesID, *structure.defaultListing, false)
 		}
@@ -8012,21 +7998,21 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		// they were; the caller fails and the next write or the scan's reconcile
 		// decides again.
 		if queueErr != nil {
-			return seriesChildWrites{}, true, errors.Join(orderErr, artworkWriteErr, fmt.Errorf("queueing child artwork: %w", queueErr))
+			return seriesChildWrites{}, true, errors.Join(renumberErr, artworkWriteErr, fmt.Errorf("queueing child artwork: %w", queueErr))
 		}
 		// A shared child whose row was not written (its upsert failed, or its
 		// artwork-only write) is no child this write applied: the caller must
 		// not advance its fingerprint, and no observation records a decision
 		// its row does not show.
 		if unwritten := childArt.unwritten(); len(unwritten) > 0 {
-			return seriesChildWrites{}, true, errors.Join(orderErr, artworkWriteErr, fmt.Errorf("writing the rows of shared children %s failed", strings.Join(unwritten, ", ")))
+			return seriesChildWrites{}, true, errors.Join(renumberErr, artworkWriteErr, fmt.Errorf("writing the rows of shared children %s failed", strings.Join(unwritten, ", ")))
 		}
 		if err := childArt.commit(ctx); err != nil {
-			return seriesChildWrites{}, true, errors.Join(orderErr, fmt.Errorf("storing child artwork observations: %w", err))
+			return seriesChildWrites{}, true, errors.Join(renumberErr, fmt.Errorf("storing child artwork observations: %w", err))
 		}
 	}
-	if orderErr != nil {
-		return seriesChildWrites{}, true, orderErr
+	if renumberErr != nil {
+		return seriesChildWrites{}, true, renumberErr
 	}
 	return createdChildren, true, nil
 }

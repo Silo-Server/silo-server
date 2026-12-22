@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/contentid"
@@ -50,8 +49,11 @@ func tvdbAt(t *testing.T, f *identifyLockFixture, series string, n int) string {
 	return episode.TvdbID
 }
 
-func shortLockTimeoutPool(t *testing.T) *pgxpool.Pool {
-	t.Helper()
+// A renumber that fails (here a row lock it cannot take in time) leaves the
+// episodes as stored and fails the refresh, so the job reports it instead of
+// succeeding with the old order still shown.
+func TestRefreshReportsAFailedRenumberDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
 	config, err := pgxpool.ParseConfig(os.Getenv("SILO_TEST_DATABASE_URL"))
 	if err != nil {
 		t.Fatal(err)
@@ -62,15 +64,6 @@ func shortLockTimeoutPool(t *testing.T) *pgxpool.Pool {
 		t.Fatal(err)
 	}
 	t.Cleanup(impatient.Close)
-	return impatient
-}
-
-// A renumber that fails (here a row lock it cannot take in time) leaves the
-// episodes as stored and fails the refresh, so the job reports it instead of
-// succeeding with the old order still shown.
-func TestRefreshReportsAFailedRenumberDB(t *testing.T) {
-	pool := chainBuiltinTestPool(t)
-	impatient := shortLockTimeoutPool(t)
 	f := newIdentifyLockFixture(impatient)
 	series, tvdbID, _ := insertRenumberTestSeries(t, pool, 640_000_000, "Locked show")
 	if err := f.providerIDs.ReplaceByContentID(t.Context(), series, map[string]string{"tvdb": tvdbID}); err != nil {
@@ -539,130 +532,6 @@ func seedDefaultOrderFallback(t *testing.T, pool *pgxpool.Pool, f *identifyLockF
 	return fx, tvdb
 }
 
-func checkFallbackLocks(t *testing.T, pool *pgxpool.Pool, series string, art int, listing defaultOrderListing) {
-	t.Helper()
-	ctx := t.Context()
-	other := insertTestFolder(t, pool, "series")
-	disabled := insertTestInstallation(t, pool, "plugin", false)
-	insertTestCapability(t, pool, disabled, "disabled", "{}")
-	impatient := shortLockTimeoutPool(t)
-
-	tx, err := pool.Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	if ok, err := fallbackChainCurrent(ctx, tx, series, listing); err != nil || !ok {
-		t.Fatalf("initial chain = %v, %v", ok, err)
-	}
-	assertBlocked := func(query string, args ...any) {
-		t.Helper()
-		writer, err := impatient.Begin(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() { _ = writer.Rollback(ctx) }()
-		_, err = writer.Exec(ctx, query, args...)
-		var pgErr *pgconn.PgError
-		if !errors.As(err, &pgErr) || pgErr.Code != "55P03" {
-			t.Errorf("expected lock timeout on %s, got %v", query, err)
-		}
-	}
-	assertBlocked("INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)", series, other)
-	assertBlocked("UPDATE plugin_installations SET enabled = NOT enabled WHERE id = $1", art)
-	assertBlocked("UPDATE plugin_installations SET enabled = NOT enabled WHERE id = $1", disabled)
-}
-
-func TestDefaultOrderFallbackChecksChainDB(t *testing.T) {
-	pool := chainBuiltinTestPool(t)
-	f := newIdentifyLockFixture(pool)
-	fx, _ := seedDefaultOrderFallback(t, pool, f)
-	ctx := t.Context()
-	var folder int
-	if err := pool.QueryRow(ctx, "SELECT media_folder_id FROM media_item_libraries WHERE content_id = $1", fx.series).Scan(&folder); err != nil {
-		t.Fatal(err)
-	}
-	art := insertTestInstallation(t, pool, "plugin", true)
-	tvdb := insertTestInstallation(t, pool, "plugin", true)
-	tmdb := insertTestInstallation(t, pool, "plugin", true)
-	entries := []ChainEntry{
-		{PluginInstallationID: art, CapabilityID: "artwork", ContentLevel: "episode", Enabled: true, Priority: 1},
-		{PluginInstallationID: tvdb, CapabilityID: "tvdb", ContentLevel: "episode", Enabled: true, Priority: 2},
-		{PluginInstallationID: tmdb, CapabilityID: "tmdb", ContentLevel: "episode", Enabled: true, Priority: 3},
-	}
-	repo := NewChainRepository(pool)
-	if err := repo.SetChain(ctx, folder, entries); err != nil {
-		t.Fatal(err)
-	}
-	chain, err := ResolveChain(ctx, folder, "episode", repo, stubMetadataResolver{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	versions, err := readPluginVersions(ctx, pool)
-	if err != nil {
-		t.Fatal(err)
-	}
-	listing := defaultOrderListing{
-		pluginVersions: versions,
-		fallbackChain:  episodePluginKeys(chain),
-		listed:         []EpisodeResult{{SeasonNumber: 1, EpisodeNumber: 1}},
-		loadedSeasons:  []int32{1},
-	}
-	t.Run("concurrent edits", func(t *testing.T) {
-		checkFallbackLocks(t, pool, fx.series, art, listing)
-	})
-	t.Run("replacement", func(t *testing.T) {
-		tx, err := pool.Begin(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() { _ = tx.Rollback(ctx) }()
-		if _, err := tx.Exec(ctx, "UPDATE plugin_installations SET version = '2' WHERE id = $1", art); err != nil {
-			t.Fatal(err)
-		}
-		if ok, err := fallbackChainCurrent(ctx, tx, fx.series, listing); err != nil || ok {
-			t.Fatalf("accepted replaced plugin = %v, %v", ok, err)
-		}
-	})
-	t.Run("no library", func(t *testing.T) {
-		insertTestCapability(t, pool, art, "artwork", "{}")
-		insertTestCapability(t, pool, tvdb, "tvdb", "{}")
-		all, err := ResolveChain(ctx, 0, "episode", repo, stubMetadataResolver{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		tx, err := pool.Begin(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() { _ = tx.Rollback(ctx) }()
-		if _, err := tx.Exec(ctx, "DELETE FROM media_item_libraries WHERE content_id = $1", fx.series); err != nil {
-			t.Fatal(err)
-		}
-		if ok, err := fallbackChainCurrent(ctx, tx, fx.series, defaultOrderListing{fallbackChain: episodePluginKeys(all), pluginVersions: versions}); err != nil || !ok {
-			t.Fatalf("library-less chain = %v, %v", ok, err)
-		}
-	})
-	// Move TMDB ahead of TVDB after selection, then restore the original chain.
-	for _, wantHidden := range []bool{false, true} {
-		entries[1], entries[2] = entries[2], entries[1]
-		entries[1].Priority, entries[2].Priority = 2, 3
-		if err := repo.SetChain(ctx, folder, entries); err != nil {
-			t.Fatal(err)
-		}
-		if err := f.service.reconcileDefaultOrderListing(ctx, fx.series, listing, true); err != nil {
-			t.Fatal(err)
-		}
-		var hidden bool
-		if err := pool.QueryRow(ctx, "SELECT unlisted FROM episodes WHERE content_id = $1", fx.epS1E2Ghost).Scan(&hidden); err != nil {
-			t.Fatal(err)
-		}
-		if hidden != wantHidden {
-			t.Fatalf("unlisted = %v, want %v with %s second", hidden, wantHidden, entries[1].CapabilityID)
-		}
-	}
-}
-
 // Identify can merge two series after the source library selected a
 // fallback. That listing has no authority over the survivor's other rows.
 func TestDefaultOrderFallbackDoesNotFollowMergeDB(t *testing.T) {
@@ -696,11 +565,56 @@ func TestDefaultOrderFallbackDoesNotFollowMergeDB(t *testing.T) {
 	}
 }
 
-// Only a confirmed empty result can hand the listing to TVDB. A lock on
-// the stale episode then forces the listing update to fail after child writes.
+// AURA returns the seasons and episodes it has a poster or titlecard for, with
+// no text, dates or IDs. Those images don't number the series: TVDB's listing
+// decides, and a later season refresh must not hide the episodes without one.
+func TestDefaultOrderArtworkPluginDoesNotNumberDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	f := newIdentifyLockFixture(pool)
+	ctx := t.Context()
+	for _, tc := range []struct {
+		name     string
+		episodes []EpisodeResult
+	}{
+		{"season poster", nil},
+		{"season poster and one titlecard", []EpisodeResult{{SeasonNumber: 1, EpisodeNumber: 1, StillPath: "aura://still", ProviderIDs: map[string]string{}}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fx, tvdb := seedDefaultOrderFallback(t, pool, f)
+			tvdb.episodes["en"] = append(tvdb.episodes["en"], EpisodeResult{SeasonNumber: 1, EpisodeNumber: 9, Title: "Announced", AirDate: "2099-01-01"})
+			art := &languageTextProvider{slug: "artwork", types: []string{"series"},
+				seasons:  map[string][]SeasonResult{"en": {{SeasonNumber: 1, PosterPath: "aura://poster"}}},
+				episodes: map[string][]EpisodeResult{"en": tc.episodes},
+			}
+			check := func(after string) {
+				t.Helper()
+				var stale, announced bool
+				if err := pool.QueryRow(ctx, `SELECT
+					(SELECT unlisted FROM episodes WHERE content_id = $1),
+					(SELECT unlisted FROM episodes WHERE series_id = $2 AND season_number = 1 AND episode_number = 9)`,
+					fx.epS1E2Ghost, fx.series).Scan(&stale, &announced); err != nil {
+					t.Fatal(err)
+				}
+				if !stale || announced {
+					t.Errorf("after the %s refresh: dropped S1E2 unlisted = %v, want true; TVDB's S1E9 unlisted = %v, want false", after, stale, announced)
+				}
+			}
+			refreshSeriesWith(t, f, fx.series, art, tvdb)
+			check("full")
+			cacheSeriesChains(t, pool, f, fx.series, art, tvdb)
+			season, _ := contentid.ForSeason(fx.series, 1)
+			if err := f.service.RefreshScheduledTarget(ctx, RefreshTargetSeason, season); err != nil {
+				t.Fatal(err)
+			}
+			check("season")
+		})
+	}
+}
+
+// Only a plugin that answered every call can hand the listing to TVDB.
 func TestDefaultOrderFallbackRequiresCompleteRefreshDB(t *testing.T) {
 	pool := chainBuiltinTestPool(t)
-	f := newIdentifyLockFixture(shortLockTimeoutPool(t))
+	f := newIdentifyLockFixture(pool)
 	ctx := t.Context()
 	art := &languageTextProvider{slug: "artwork", types: []string{"series"}}
 	for _, tc := range []struct {
@@ -722,18 +636,50 @@ func TestDefaultOrderFallbackRequiresCompleteRefreshDB(t *testing.T) {
 			}
 		})
 	}
+}
+
+// When the fallback provider's ID turns out to be another title's, the refresh
+// drops it, so that provider's episodes can't decide this series' listing.
+func TestDefaultOrderFallbackNeedsItsProviderIDDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	f := newIdentifyLockFixture(pool)
+	ctx := t.Context()
 	fx, tvdb := seedDefaultOrderFallback(t, pool, f)
-	holder, err := pool.Begin(ctx)
+	owner, ownerTVDB, _ := insertRenumberTestSeries(t, pool, 630_000_000, "Another show")
+	disputed := "9" + ownerTVDB
+	if err := f.providerIDs.ReplaceByContentID(ctx, owner, map[string]string{"tvdb": ownerTVDB, "tmdb": disputed}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.providerIDs.ReplaceByContentID(ctx, fx.series, map[string]string{"tvdb": fx.tvdbID}); err != nil {
+		t.Fatal(err)
+	}
+	art := &languageTextProvider{slug: "artwork", types: []string{"series"}}
+	tvdb.items["en"].ProviderIDs["tmdb"] = disputed
+	tmdb := &languageTextProvider{slug: "tmdb", types: []string{"series"}, seasons: tvdb.seasons, episodes: map[string][]EpisodeResult{
+		"en": {{SeasonNumber: 1, EpisodeNumber: 1, Title: "Another show's pilot"}},
+	}}
+	req, err := f.service.prepareProcessRequest(ctx, ProcessRequest{ContentID: fx.series, Language: "en", Mode: ModeScheduledRefresh})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = holder.Rollback(context.Background()) }()
-	if _, err := holder.Exec(ctx, "SELECT 1 FROM episodes WHERE content_id = $1 FOR UPDATE", fx.epS1E2Ghost); err != nil {
+	if _, err := f.service.processInternal(ctx, req, func(kind string) ([]Provider, error) {
+		if kind == "season" || kind == "episode" {
+			return []Provider{art, tmdb}, nil
+		}
+		return []Provider{tvdb}, nil
+	}); err != nil {
 		t.Fatal(err)
 	}
-	_, err = f.service.ProcessWithProviders(ctx, ProcessRequest{ContentID: fx.series, Language: "en", Mode: ModeScheduledRefresh}, []Provider{art, tvdb})
-	if err == nil || !strings.Contains(err.Error(), "default-order") {
-		t.Errorf("refresh error = %v, want the failed default-order listing", err)
+	var hidden, kept bool
+	if err := pool.QueryRow(ctx, `SELECT unlisted, EXISTS (SELECT 1 FROM media_item_provider_ids p WHERE p.content_id = series_id AND p.provider = 'tmdb')
+		FROM episodes WHERE content_id = $1`, fx.epS1E2Ghost).Scan(&hidden, &kept); err != nil {
+		t.Fatal(err)
+	}
+	if kept {
+		t.Fatal("the series kept the disputed TMDB ID")
+	}
+	if hidden {
+		t.Error("another show's episodes decided the listing")
 	}
 }
 
