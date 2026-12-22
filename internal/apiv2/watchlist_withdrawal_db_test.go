@@ -144,12 +144,7 @@ func TestLibraryWatchlistWithdrawalDB(t *testing.T) {
 						// between this delete's read and its first withdrawal.
 						readded = true
 						h.afterObserve = func() {
-							if _, err := store.RemoveFromWatchlist(ctx, "viewer", item); err != nil {
-								t.Fatal(err)
-							}
-							if _, err := repo.SetOutcome(ctx, item, requests.StateGuard{Statuses: []requests.Status{requests.StatusPending}, Outcomes: []requests.Outcome{requests.OutcomeActive}}, requests.OutcomeCancelled, viewer, ""); err != nil {
-								t.Fatal(err)
-							}
+							finishOtherDelete(t, repo, store, viewer, item)
 							addedAt = addedAt.Add(time.Millisecond)
 							add()
 							create(item + "-new")
@@ -183,6 +178,19 @@ func TestLibraryWatchlistWithdrawalDB(t *testing.T) {
 				})
 			}
 		})
+	}
+}
+
+// finishOtherDelete takes the item off the watchlist and cancels its request,
+// as a delete running alongside the tested one would.
+func finishOtherDelete(t *testing.T, repo *requests.Repository, store userstore.UserStore, viewer requests.Viewer, item string) {
+	t.Helper()
+	if _, err := store.RemoveFromWatchlist(t.Context(), viewer.ProfileID, item); err != nil {
+		t.Fatal(err)
+	}
+	pending := requests.StateGuard{Statuses: []requests.Status{requests.StatusPending}, Outcomes: []requests.Outcome{requests.OutcomeActive}}
+	if _, err := repo.SetOutcome(t.Context(), item, pending, requests.OutcomeCancelled, viewer, ""); err != nil {
+		t.Fatal(err)
 	}
 }
 

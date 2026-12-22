@@ -2610,12 +2610,8 @@ func (s *Service) submitClaimed(ctx context.Context, req Request, actor Viewer, 
 	if needsSeasonRouter {
 		// Check only a backend that will receive a submission. A retry
 		// can finish by dropping a failed tier that is no longer wanted.
-		ok, err := s.routerSupportsSeasons(ctx, fc, installationID, capabilityID)
-		if err != nil {
+		if err := s.requireSeasonRouter(ctx, fc, installationID, capabilityID, "The request backend"); err != nil {
 			return nil, err
-		}
-		if !ok {
-			return nil, errMissingSeasonsUnsupported("The request backend")
 		}
 	}
 	s.populateRequesterIdentity(ctx, &req)
@@ -2704,14 +2700,12 @@ func (s *Service) submitRouted(ctx context.Context, req Request, actor Viewer, f
 		if needsSeasonRouter {
 			// Routing facts read after the claim can choose a server
 			// missingSeasonsDeliverable did not check.
-			ok, err := s.routerSupportsSeasons(ctx, fc, installationID, capabilityID)
-			if err == nil && !ok {
-				err = errMissingSeasonsUnsupported(fmt.Sprintf("%q (route %q)", integrationName(fc, conn.ID), decision.RouteName))
+			server := fmt.Sprintf("%q (route %q)", integrationName(fc, conn.ID), decision.RouteName)
+			err := s.requireSeasonRouter(ctx, fc, installationID, capabilityID, server)
+			if err != nil && len(targets) == 0 {
+				return nil, err
 			}
 			if err != nil {
-				if len(targets) == 0 {
-					return nil, err
-				}
 				failures[q] = err.Error()
 				continue
 			}
