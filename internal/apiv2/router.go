@@ -38,6 +38,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/sections"
 	"github.com/Silo-Server/silo-server/internal/sections/recipes"
 	"github.com/Silo-Server/silo-server/internal/streamtelemetry"
+	"github.com/Silo-Server/silo-server/internal/subtitlefont"
 	"github.com/Silo-Server/silo-server/internal/usercollections"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -115,6 +116,7 @@ type Dependencies struct {
 	AdminJellyfinCompatSettings     AdminJellyfinCompatSettingsService
 	OrderedAndroidPush              OrderedAndroidPushService
 	AndroidPushRetirement           AndroidPushRetirementService
+	AndroidPushReset                AndroidPushResetService
 	WatchTogetherSuggestionDelete   WatchTogetherSuggestionDeleteService
 	WatchTogetherClose              WatchTogetherCloseService
 	WatchTogetherRoomRead           WatchTogetherRoomReadService
@@ -315,6 +317,9 @@ type Dependencies struct {
 	SubtitleAICreate      SubtitleAICreateService
 	Playback              PlaybackService
 	PlaybackMedia         *PlaybackMediaHandlers
+	// SubtitleFonts is the installed font collection subtitle clients may read;
+	// nil serves none.
+	SubtitleFonts *subtitlefont.CJK
 	// Auth is the bearer/API-key gate shared with the v1 router.
 	Auth *apimw.AuthMiddleware
 	// ViewerAccess resolves the declared profile into a viewer scope.
@@ -641,6 +646,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 	r.MethodNotAllowed(reg.methodNotAllowed)
 	if deps.ObserveRoutes != nil {
 		deps.ObserveRoutes(routeSnapshot)
+	}
+	if fromSnapshot {
+		releaseDocs(api.OpenAPI())
 	}
 
 	return r

@@ -414,7 +414,7 @@ func (s *Scanner) ScanSubtree(ctx context.Context, folder *models.MediaFolder, s
 		if err != nil {
 			return nil, err
 		}
-		result, err := s.scanAudiobookPaths(watchCtx, folder, []string{scanRoot}, false, true, "")
+		result, err := s.scanAudiobookPaths(watchCtx, folder, []string{scanRoot}, false, true, "", "")
 		if err != nil {
 			return nil, err
 		}
@@ -1989,7 +1989,9 @@ func (s *Scanner) scanFolderByRoots(
 	}
 	result.MembershipsRemoved = removedMemberships
 	result.ItemsDeleted = deletedItems
-	staleOutsideRoots, err := s.fileRepo.ListIDsOutsideRoots(ctx, folder.ID, roots)
+	// Files outside every configured root belong to a path removed from the
+	// library, but only while the library's paths are the ones this scan loaded.
+	staleOutsideRoots, err := s.fileRepo.listIDsOutsideRoots(ctx, folder.ID, roots, folder.Paths)
 	if err != nil {
 		return nil, fmt.Errorf("listing stale files outside configured roots for folder %d: %w", folder.ID, err)
 	}
@@ -2011,7 +2013,7 @@ func (s *Scanner) scanFolderByRoots(
 		result.FilesDeleted += trashed
 	}
 
-	deletedOutsideRoots, err := s.fileRepo.DeleteByIDs(ctx, staleOutsideRoots)
+	deletedOutsideRoots, err := s.fileRepo.deleteOutsideRoots(ctx, folder.ID, staleOutsideRoots, roots, folder.Paths)
 	if err != nil {
 		return nil, fmt.Errorf("deleting stale files outside configured roots for folder %d: %w", folder.ID, err)
 	}
@@ -3189,20 +3191,29 @@ func (s *Scanner) ScanFile(ctx context.Context, filePath string, folder *models.
 			return err
 		}
 		honorIgnores, admit := audiobookFileScanIgnores(ctx, cleanFile, folder.Paths)
-		if handled, err := s.reconcileVanishedFileIfNeeded(ctx, folder, cleanFile); handled {
-			if err != nil {
-				return err
-			}
-			if info, statErr := fspath.Stat(scanRoot); statErr == nil && info.IsDir() {
-				if _, err := s.scanAudiobookPaths(ctx, folder, []string{scanRoot}, false, honorIgnores, admit); err != nil {
-					return err
-				}
-			} else if statErr != nil && !errors.Is(statErr, os.ErrNotExist) {
-				return fmt.Errorf("stat audiobook directory %s: %w", scanRoot, statErr)
-			}
-			return s.syncFolderScopedAudioLibraryState(ctx, folder.ID)
+		gone, err := mediaFileGone(cleanFile)
+		if err != nil {
+			return err
 		}
-		if _, err := s.scanAudiobookPaths(ctx, folder, []string{scanRoot}, false, honorIgnores, admit); err != nil {
+		var vanishedPath string
+		if gone {
+			info, statErr := fspath.Stat(scanRoot)
+			switch {
+			case statErr == nil && info.IsDir():
+				// Let the book walk protect any restored sibling part before
+				// using the exact-path evidence from this file scan.
+				vanishedPath = cleanFile
+			case statErr != nil && !errors.Is(statErr, os.ErrNotExist):
+				return fmt.Errorf("stat audiobook directory %s: %w", scanRoot, statErr)
+			default:
+				if handled, err := s.reconcileVanishedFileIfNeeded(ctx, folder, cleanFile); err != nil {
+					return err
+				} else if handled {
+					return s.syncFolderScopedAudioLibraryState(ctx, folder.ID)
+				}
+			}
+		}
+		if _, err := s.scanAudiobookPaths(ctx, folder, []string{scanRoot}, false, honorIgnores, admit, vanishedPath); err != nil {
 			return err
 		}
 		return s.syncFolderScopedAudioLibraryState(ctx, folder.ID)
@@ -3385,13 +3396,7 @@ func (s *Scanner) reconcileRetiredNoVideoFile(ctx context.Context, folder *model
 }
 
 func (s *Scanner) reconcileVanishedFileIfNeeded(ctx context.Context, folder *models.MediaFolder, filePath string) (bool, error) {
-	if gone, err := mediaFileGone(filePath); err != nil || !gone {
-		return err != nil, err
-	}
-	if s == nil || s.fileRepo == nil || folder == nil {
-		return true, fmt.Errorf("reconcile vanished file: scanner repositories not configured")
-	}
-	outcome, err := s.markVanishedFile(ctx, folder, filePath)
+	outcome, err := s.markVanishedFileIfNeeded(ctx, folder, filePath)
 	switch {
 	case err != nil:
 		return true, err
@@ -3400,7 +3405,16 @@ func (s *Scanner) reconcileVanishedFileIfNeeded(ctx context.Context, folder *mod
 	case outcome == vanishedFileUncataloged || outcome == vanishedFileMovePending:
 		return true, nil
 	}
-	if _, _, _, err := s.sweepMissingAndReconcile(ctx, folder, false); err != nil {
+	protectedRoots, err := s.sweepProtectedRoots(ctx, folder, false, nil)
+	if err != nil {
+		return true, err
+	}
+	if librarykind.IsAudiobook(folder.Type) || librarykind.IsEbook(folder.Type) {
+		err = s.sweepVanishedBookFile(ctx, folder, filePath, protectedRoots)
+	} else {
+		_, _, _, err = s.sweepMissingWithProtectedRoots(ctx, folder, protectedRoots)
+	}
+	if err != nil {
 		return true, err
 	}
 	if librarykind.IsManga(folder.Type) {
@@ -3412,6 +3426,16 @@ func (s *Scanner) reconcileVanishedFileIfNeeded(ctx context.Context, folder *mod
 		s.reconcileMissingEbookEnrichment(ctx, folder.ID)
 	}
 	return true, nil
+}
+
+func (s *Scanner) markVanishedFileIfNeeded(ctx context.Context, folder *models.MediaFolder, filePath string) (vanishedFileOutcome, error) {
+	if gone, err := mediaFileGone(filePath); err != nil || !gone {
+		return vanishedFileRestored, err
+	}
+	if s == nil || s.fileRepo == nil || folder == nil {
+		return vanishedFileNeedsSweep, errors.New("reconcile vanished file: scanner repositories not configured")
+	}
+	return s.markVanishedFile(ctx, folder, filePath)
 }
 
 // mediaFileGone reports whether no file exists at filePath.
@@ -3445,9 +3469,21 @@ const (
 // unmarked, so the check runs once more with a new time: a file still gone
 // is then marked. If the row is written again before that mark too, the scan
 // fails rather than report success with the file still listed.
+//
+// Under a library root that is unreachable or empty the check says
+// nothing about the file, so a present row stays listed and the scan fails.
+// The next scan that finds the root back settles the file. A root emptied on
+// purpose looks the same: a library scan reports it, and an administrator
+// confirms the cleanup.
 func (s *Scanner) markVanishedFile(ctx context.Context, folder *models.MediaFolder, filePath string) (vanishedFileOutcome, error) {
 	const attempts = 2
 	for attempt := 1; attempt <= attempts; attempt++ {
+		// The caller found the file gone before this check. Look for it again
+		// after, so a root that comes back in between shows the file present.
+		offlineRoots, err := s.offlineRootsOf(ctx, folder, filePath)
+		if err != nil {
+			return vanishedFileNeedsSweep, fmt.Errorf("reconcile vanished file: %w", err)
+		}
 		checkedAt, err := s.scanInventoryTime(ctx)
 		if err != nil {
 			return vanishedFileNeedsSweep, fmt.Errorf("reconcile vanished file: %w", err)
@@ -3471,6 +3507,10 @@ func (s *Scanner) markVanishedFile(ctx context.Context, folder *models.MediaFold
 			return vanishedFileMovePending, nil
 		}
 		if file.MissingSince == nil {
+			if len(offlineRoots) > 0 {
+				return vanishedFileNeedsSweep, fmt.Errorf("media file %s not found, but its library root is unreachable or empty (lost mount?): %s; the file stays listed until the root is back, or until its cleanup is confirmed after a library scan",
+					filePath, strings.Join(offlineRoots, ", "))
+			}
 			err = s.fileRepo.MarkMissingWrittenBefore(ctx, file.ID, file.FilePath, time.Now().UTC(), checkedAt)
 			if errors.Is(err, ErrFileNotFound) {
 				continue
@@ -3491,6 +3531,35 @@ func (s *Scanner) markVanishedFile(ctx context.Context, folder *models.MediaFold
 		return vanishedFileNeedsSweep, reconcileDepartedSnapshot(ctx, s.fileRepo.Pool(), folder, previous)
 	}
 	return vanishedFileNeedsSweep, fmt.Errorf("marking vanished media file %s missing: its row changed during each of %d attempts", filePath, attempts)
+}
+
+// offlineRootsOf returns the configured library roots holding filePath that
+// are unreachable or empty. It is for a file with a row in the catalog, so an
+// empty root is suspect without asking the catalog.
+func (s *Scanner) offlineRootsOf(ctx context.Context, folder *models.MediaFolder, filePath string) ([]string, error) {
+	configuredPaths, err := s.configuredFolderPaths(ctx, folder)
+	if err != nil {
+		return nil, err
+	}
+	var holding, offline []string
+	for _, root := range cleanScanRoots(configuredPaths) {
+		if pathWithinAnyRoot(filePath, []string{root}) {
+			holding = append(holding, root)
+		}
+	}
+	// Callers share a probe in progress, so the first can be one that began
+	// listing the root before its mount was lost. The second cannot.
+	for range 2 {
+		for i, probe := range rootcheck.ProbeRoots(ctx, holding) {
+			if !probe.Reachable || probe.Empty {
+				offline = append(offline, holding[i])
+			}
+		}
+		if len(offline) > 0 {
+			break
+		}
+	}
+	return offline, nil
 }
 
 func (s *Scanner) syncVanishedVideoQueues(ctx context.Context, folderID int, filePath string) error {
@@ -4860,6 +4929,7 @@ func applyProbeData(mf *models.MediaFile, probe *ProbeData, probeSource string) 
 			BitDepth:            vt.BitDepth,
 			PixelFormat:         vt.PixelFormat,
 			ReferenceFrames:     vt.ReferenceFrames,
+			MaxDecPicBuffering:  vt.MaxDecPicBuffering,
 			HDR10PlusUnchecked:  vt.HDR10PlusUnchecked,
 		}
 	}

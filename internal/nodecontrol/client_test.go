@@ -241,9 +241,9 @@ func TestShipLogsKeepsABatchAnOldCoreChargedTwice(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	queued := make(chan opslog.Entry, len(entries))
-	for _, entry := range entries {
-		queued <- entry
+	queued := make(chan *opslog.Entry, len(entries))
+	for i := range entries {
+		queued <- &entries[i]
 	}
 	stopped, stop := context.WithCancel(t.Context())
 	stop()

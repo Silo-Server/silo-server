@@ -716,20 +716,21 @@ func (s *System) RebuildInterest(ctx context.Context, progress func(percent int,
 	return nil
 }
 
-// rebuildProfileInterest recomputes every series the profile has watched
-// (progress, completed watch history), plus every series that already has
-// interest rows in Postgres — rows whose sources were all removed must be
-// recomputed too, or the drift-repair pass would keep them forever. Favorites
-// and the watchlist give no interest of their own: only Next Up notifies.
+// rebuildProfileInterest recomputes the drifted series (driftedSeries) among
+// those the profile has watched (progress, completed watch history) and those
+// that already have interest rows in Postgres — rows whose sources were all
+// removed must be checked too, or the drift-repair pass would keep them
+// forever. Favorites and the watchlist give no interest of their own: only
+// Next Up notifies.
 func (s *System) rebuildProfileInterest(ctx context.Context, store userstore.UserStore, userID int, profileID string) error {
-	itemIDs := make(map[string]struct{}, 64)
+	watched := make(map[string]struct{}, 64)
 
 	progress, err := store.ListProgressItemIDs(ctx, profileID)
 	if err != nil {
 		return fmt.Errorf("list progress: %w", err)
 	}
 	for _, id := range progress {
-		itemIDs[id] = struct{}{}
+		watched[id] = struct{}{}
 	}
 	// History imports (watch providers, history import runs) may record
 	// watched episodes without any progress row; they are watch relationships
@@ -738,22 +739,21 @@ func (s *System) rebuildProfileInterest(ctx context.Context, store userstore.Use
 	if err != nil {
 		return fmt.Errorf("list completed history: %w", err)
 	}
+	completed := make(map[string]struct{}, len(history))
 	for _, item := range history {
-		itemIDs[item.MediaItemID] = struct{}{}
+		watched[item.MediaItemID] = struct{}{}
+		completed[item.MediaItemID] = struct{}{}
 	}
 
-	seriesIDs, err := s.batchResolveSeries(ctx, itemIDs)
+	seriesIDs, err := s.batchResolveSeries(ctx, watched)
 	if err != nil {
 		return err
 	}
-	existing, err := s.Interests.ListSeriesForProfile(ctx, userID, profileID)
+	drifted, err := s.Interest.driftedSeries(ctx, store, userID, profileID, seriesIDs, watched, completed)
 	if err != nil {
 		return err
 	}
-	for _, seriesID := range existing {
-		seriesIDs[seriesID] = struct{}{}
-	}
-	for seriesID := range seriesIDs {
+	for _, seriesID := range drifted {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}

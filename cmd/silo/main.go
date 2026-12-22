@@ -73,6 +73,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/database"
 	"github.com/Silo-Server/silo-server/internal/database/pglock"
 	"github.com/Silo-Server/silo-server/internal/database/queryattr"
+	"github.com/Silo-Server/silo-server/internal/debugserver"
 	"github.com/Silo-Server/silo-server/internal/demomode"
 	"github.com/Silo-Server/silo-server/internal/diagnostics"
 	"github.com/Silo-Server/silo-server/internal/directconn"
@@ -822,6 +823,9 @@ func addRedisBootstrapSettings(redisURL, redisURLVar string, configured map[stri
 
 // main starts the Silo server or a requested maintenance command.
 func main() {
+	// The listener may also be set in .env, which is read later; starting it
+	// turns sampling on then.
+	debugserver.SetMemoryProfiling(os.Getenv(debugserver.ListenEnv) != "")
 	// A node build has no image processing or web app, so it runs no
 	// subcommand but its own; flags still reach the transcode node.
 	if nodebuild.Node && len(os.Args) > 1 && os.Args[1] != "node" && !strings.HasPrefix(os.Args[1], "-") {
@@ -1636,7 +1640,9 @@ func main() {
 	// One deny marker store and one registry of responses in flight for the
 	// native, Jellyfin-compatible and node-control serve paths, so a stop on
 	// any of them, or on another server, ends this process's open responses.
-	deps.StreamDeny, deps.OpenStreams = newStreamRevocation(appCtx, apiRedisClient)
+	var closeStreamDenyRedis func()
+	deps.StreamDeny, deps.OpenStreams, closeStreamDenyRedis = newStreamRevocation(appCtx, cfg.Redis)
+	defer closeStreamDenyRedis()
 	accessGroupStore := access.NewGroupStore(pool)
 	audiobooksService := audiobooks.New(&audiobooksSettingsAdapter{repo: settingsRepo})
 	absCompatEnabled, err := audiobooksService.ABSCompatEnabled(appCtx)
@@ -3048,6 +3054,9 @@ func main() {
 				update.ExpectedFile = file
 				return deps.FileRepo.UpsertMarkers(ctx, file.ID, update)
 			},
+			Current: func(file *models.MediaFile, result markers.Result) bool {
+				return scanner.MarkersCurrent(file, scanner.MarkerUpdateFromPayload(markers.BuildUpdatePayload(result)))
+			},
 			Notify: func(ctx context.Context, file *models.MediaFile) {
 				if chapterThumbService != nil {
 					chapterThumbService.PrepareMarkerFile(ctx, file)
@@ -3646,12 +3655,13 @@ func main() {
 			taskMgr.Register(tasks.NewBackfillAttachmentBitrateTask(deps.DB, scanner.NewAttachmentBitrateBackfiller(deps.FileRepo, scanner.FFprobePathFromFFmpeg(cfg.Playback.FFmpegPath))))
 		}
 		taskMgr.Register(tasks.NewRefreshSeriesAirDatesTask(catalog.NewEpisodeRepository(deps.DB)))
-		boxSetSyncer := boxsets.NewSyncer(catalog.NewBoxSetRepository(deps.DB), tmdbClient)
+		boxSetRepo := catalog.NewBoxSetRepository(deps.DB)
+		boxSetSyncer := boxsets.NewSyncer(boxSetRepo, tmdbClient)
 		if metadataService != nil {
 			boxSetSyncer.WithImages(metadataService.AutoImageCacher).WithFallbackLanguage(metadataService.FallbackLanguage)
 		}
 		taskMgr.Register(tasks.NewSyncMovieBoxSetsTask(deps.DB, boxSetSyncer))
-		go boxsets.Watch(appCtx, deps.EventsHub, func() {
+		go boxsets.Watch(appCtx, deps.EventsHub, boxSetRepo, func() {
 			if _, err := taskMgr.StartTask(tasks.SyncMovieBoxSetsTaskKey); err != nil {
 				slog.Debug("box set sync not started", "component", "app", "error", err)
 			}

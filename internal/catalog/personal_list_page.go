@@ -32,11 +32,11 @@ type PersonalListRow struct {
 // list that the viewer may see, ordered by (added_at DESC, media_item_id
 // DESC) strictly after the key (nil = from the newest). An entry is visible
 // when it names a catalog item the filter admits, or an episode whose
-// series the filter admits: the rule the list cards follow. The filter is
-// applied in the page query with the predicates EnsureAccessibleIDs uses, so
-// one index-ordered read answers a page however many hidden entries come
-// before it, and the last row, which a cursor is built from, is always
-// visible.
+// series the filter admits (the rule the list cards follow), and that item or
+// series is in a library. The filter is applied in the page query with the
+// predicates EnsureAccessibleIDs uses, so one index-ordered read answers a
+// page however many hidden entries come before it, and the last row, which a
+// cursor is built from, is always visible.
 //
 // The lists live in the user store; this reads them from the catalog side
 // because only a PostgreSQL user store keeps them beside the catalog.
@@ -88,10 +88,12 @@ func personalListPageSQL(list PersonalList, userID int, profileID string, filter
 		argIdx += 2
 	}
 	// visibleItemSQL is the EnsureAccessibleIDs predicate set over one
-	// media_items alias.
+	// media_items alias, plus the listing rule that an item is in some
+	// library: one held only by the file removal grace is left out, as its
+	// library pages leave it out (see InSomeLibraryWhere).
 	visibleItemSQL := func(alias string) string {
 		var conds []string
-		appendLibraryAccessConditions(alias+".content_id", filter, &conds, &args, &argIdx)
+		appendListedLibraryAccessConditions(alias+".content_id", filter, &conds, &args, &argIdx)
 		applyAccessFilter(alias, AccessFilter{MaturityLimits: filter.MaturityLimits, ExcludedMediaTypes: filter.ExcludedMediaTypes}, &conds, &args, &argIdx)
 		if len(conds) == 0 {
 			return ""

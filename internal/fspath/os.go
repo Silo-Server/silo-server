@@ -53,8 +53,8 @@ func Stat(name string) (os.FileInfo, error) {
 // osStat is os.Stat; tests swap it to simulate a stat that never returns.
 var osStat = os.Stat
 
-// statCall is one in-flight stat that StatContext or StatOpenContext callers
-// for a path share.
+// statCall is one in-flight stat that StatContext, LstatContext or
+// StatOpenContext callers for a path share.
 type statCall struct {
 	done chan struct{}
 	info os.FileInfo
@@ -62,10 +62,11 @@ type statCall struct {
 }
 
 // statCallKey names one shared call: the same path is shared separately by
-// StatContext and StatOpenContext, which can fail differently.
+// StatContext, LstatContext and StatOpenContext, which can answer differently.
 type statCallKey struct {
 	revision bool
 	name     string
+	link     bool
 	open     bool
 }
 
@@ -81,6 +82,11 @@ var (
 // however many requests give up on it.
 func StatContext(ctx context.Context, name string) (os.FileInfo, error) {
 	return sharedStat(ctx, statCallKey{name: name}, Stat, nil)
+}
+
+// LstatContext is Lstat that returns at the end of ctx as StatContext does.
+func LstatContext(ctx context.Context, name string) (os.FileInfo, error) {
+	return sharedStat(ctx, statCallKey{name: name, link: true}, Lstat, nil)
 }
 
 // StatOpenContext is StatContext through an open: it opens name, stats the
@@ -297,13 +303,15 @@ func Readlink(name string) (string, error) {
 // A launch with a relayed input also runs without the HTTP proxy variables
 // of this process, as a second guard behind the -http_proxy the restriction
 // sets: a relay URL is a loopback capability that must not reach a proxy.
-// Every other launch inherits the environment as before.
+// A launch that opens an OpenCL device sleeps while it waits for the GPU (see
+// openCLWaitEnv). Every other launch inherits the environment as before.
 func CommandContext(ctx context.Context, name string, args ...string) *exec.Cmd {
 	guarded, relayed := guardArgs(name, args)
 	cmd := procgroup.CommandContext(ctx, name, DecodeAll(guarded)...)
 	if relayed {
 		cmd.Env = withoutProxy(os.Environ())
 	}
+	sleepOnOpenCLWait(cmd)
 	return cmd
 }
 

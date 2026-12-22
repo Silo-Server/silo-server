@@ -74,8 +74,11 @@ type PopulationOptions struct {
 	// revisions before a lookup and before its result is applied.
 	RefreshProviders func(context.Context) error
 	// Write must guard the expected file identity and preserve manual segments.
-	Write  func(context.Context, *models.MediaFile, Result) (bool, error)
-	Notify func(context.Context, *models.MediaFile)
+	Write func(context.Context, *models.MediaFile, Result) (bool, error)
+	// Current reports, without writing, whether Write would leave the loaded
+	// file as it is. Without it every stored-mode read runs a full pass.
+	Current func(*models.MediaFile, Result) bool
+	Notify  func(context.Context, *models.MediaFile)
 }
 
 type cachedMarkerResult struct {
@@ -102,17 +105,6 @@ func NewPopulationService(opts PopulationOptions) *PopulationService {
 	return &PopulationService{opts: opts, slots: make(chan struct{}, 4), memory: make(map[string]cachedMarkerResult), holds: make(map[string]time.Time)}
 }
 
-func (s *PopulationService) OnlineStorage(ctx context.Context) (OnlineStorage, error) {
-	if s == nil || s.opts.Settings == nil {
-		return OnlineStorageStored, nil
-	}
-	raw, err := s.opts.Settings.Get(ctx, SettingOnlineStorage)
-	if err != nil {
-		return "", err
-	}
-	return ParseOnlineStorage(raw)
-}
-
 // ParseOnlineStorage reads a stored markers.online_storage value. An unset
 // value means stored.
 func ParseOnlineStorage(raw string) (OnlineStorage, error) {
@@ -132,26 +124,64 @@ const (
 	SyncSkipNoProviders     = "no_providers"
 )
 
-func (s *PopulationService) enabled(ctx context.Context) (bool, error) {
-	reason, err := s.disabledReason(ctx)
-	return reason == "" && err == nil, err
+// populationPolicy is what the marker settings allow a lookup to do.
+type populationPolicy struct {
+	enabled bool
+	// offReason is why lookups are off, or "" when enabled.
+	offReason string
+	storage   OnlineStorage
+	// lazy allows a viewer's read, not only a sync or an explicit refresh, to
+	// look a file up in stored mode.
+	lazy bool
 }
 
-// disabledReason is why online lookups are off, or "" when they are on.
-func (s *PopulationService) disabledReason(ctx context.Context) (string, error) {
+const settingSetupCompleted = "setup.completed"
+
+var populationSettingKeys = []string{SettingMode, settingSetupCompleted, SettingOnlineStorage, SettingLazyPlayback}
+
+// settings reads the population settings, in one query when the reader can.
+func (s *PopulationService) settings(ctx context.Context) (map[string]string, error) {
+	if batch, ok := s.opts.Settings.(interface {
+		GetMany(context.Context, ...string) (map[string]string, error)
+	}); ok {
+		return batch.GetMany(ctx, populationSettingKeys...)
+	}
+	values := make(map[string]string, len(populationSettingKeys))
+	for _, key := range populationSettingKeys {
+		value, err := s.opts.Settings.Get(ctx, key)
+		if err != nil {
+			return nil, err
+		}
+		values[key] = value
+	}
+	return values, nil
+}
+
+func (s *PopulationService) policy(ctx context.Context) (populationPolicy, error) {
 	if s == nil || s.opts.Registry == nil || s.opts.Resolver == nil || s.opts.Store == nil || s.opts.Settings == nil {
-		return SyncSkipUnavailable, nil
+		return populationPolicy{offReason: SyncSkipUnavailable, storage: OnlineStorageStored}, nil
 	}
-	raw, err := s.opts.Settings.Get(ctx, SettingMode)
+	values, err := s.settings(ctx)
 	if err != nil {
-		return "", err
+		return populationPolicy{}, err
 	}
-	if mode := NormalizeMode(raw); mode != ModeOnline && mode != ModeBoth {
-		return SyncSkipDisabled, nil
+	offReason := s.lookupsOffReason(ctx, values[SettingMode], values[settingSetupCompleted])
+	enabled := offReason == ""
+	storage, err := ParseOnlineStorage(values[SettingOnlineStorage])
+	if err != nil && enabled {
+		return populationPolicy{}, err
 	}
-	complete, err := s.opts.Settings.Get(ctx, "setup.completed")
-	if err != nil {
-		return "", err
+	return populationPolicy{
+		enabled: enabled, offReason: offReason, storage: storage,
+		lazy: strings.TrimSpace(values[SettingLazyPlayback]) == settingEnabled,
+	}, nil
+}
+
+// lookupsOffReason is why the mode and setup settings turn online lookups off,
+// or "" when they allow them.
+func (s *PopulationService) lookupsOffReason(ctx context.Context, rawMode, complete string) string {
+	if mode := NormalizeMode(rawMode); mode != ModeOnline && mode != ModeBoth {
+		return SyncSkipDisabled
 	}
 	if strings.TrimSpace(complete) != settingEnabled {
 		// Online lookups wait for the setup wizard, which lets the admin turn
@@ -161,27 +191,24 @@ func (s *PopulationService) disabledReason(ctx context.Context) (string, error) 
 		if s.setupWaitLogged.CompareAndSwap(false, true) {
 			s.opts.Registry.log().WarnContext(ctx,
 				"online markers: lookups are paused until the setup wizard is finished",
-				"setting", "setup.completed", "value", complete)
+				"setting", settingSetupCompleted, "value", complete)
 		}
-		return SyncSkipSetupIncomplete, nil
+		return SyncSkipSetupIncomplete
 	}
-	return "", nil
+	return ""
 }
 
 // syncSkipReason is why a sync run would do nothing, or "" when it can run.
 func (s *PopulationService) syncSkipReason(ctx context.Context) (string, error) {
-	reason, err := s.disabledReason(ctx)
-	if err != nil || reason != "" {
-		return reason, err
-	}
-	storage, err := s.OnlineStorage(ctx)
-	if err != nil {
+	policy, err := s.policy(ctx)
+	switch {
+	case err != nil:
 		return "", err
-	}
-	if storage != OnlineStorageStored {
+	case !policy.enabled:
+		return policy.offReason, nil
+	case policy.storage != OnlineStorageStored:
 		return SyncSkipNotStored, nil
-	}
-	if s.opts.LoadFile == nil {
+	case s.opts.LoadFile == nil:
 		return SyncSkipUnavailable, nil
 	}
 	return "", nil
@@ -205,20 +232,15 @@ func (s *PopulationService) SyncCanRun(ctx context.Context) (bool, error) {
 // persists the selected result; on-demand mode overlays it on a copy only. The
 // boolean reports a persisted change or an available on-demand overlay.
 func (s *PopulationService) Populate(ctx context.Context, file *models.MediaFile) (*models.MediaFile, bool, error) {
-	if s != nil && s.opts.Settings != nil {
-		storage, err := s.OnlineStorage(ctx)
-		if err != nil {
-			return file, false, err
-		}
-		if storage == OnlineStorageStored {
-			lazy, err := s.opts.Settings.Get(ctx, SettingLazyPlayback)
-			if err != nil {
-				return file, false, err
-			}
-			if strings.TrimSpace(lazy) != settingEnabled {
-				return file, false, nil
-			}
-		}
+	policy, err := s.policy(ctx)
+	if err != nil {
+		return file, false, err
+	}
+	if policy.storage == OnlineStorageStored && !policy.lazy {
+		return file, false, nil
+	}
+	if policy.enabled && policy.storage == OnlineStorageStored && s.settled(ctx, file) {
+		return file, false, nil
 	}
 	return s.populate(ctx, file, false, true)
 }
@@ -229,12 +251,11 @@ func (s *PopulationService) Populate(ctx context.Context, file *models.MediaFile
 // caches in its own memory and drops, so no replica can tell later which
 // provider marker a player was shown.
 func (s *PopulationService) ShowsStoredMarkers(ctx context.Context) (bool, error) {
-	enabled, err := s.enabled(ctx)
-	if err != nil || !enabled {
+	policy, err := s.policy(ctx)
+	if err != nil || !policy.enabled {
 		return err == nil, err
 	}
-	storage, err := s.OnlineStorage(ctx)
-	return err == nil && storage == OnlineStorageStored, err
+	return policy.storage == OnlineStorageStored, nil
 }
 
 // Refresh bypasses successful cached results for an explicit refresh.
@@ -247,14 +268,11 @@ func (s *PopulationService) populate(ctx context.Context, file *models.MediaFile
 	if file == nil || file.ID <= 0 {
 		return file, false, nil
 	}
-	enabled, err := s.enabled(ctx)
-	if err != nil || !enabled {
+	policy, err := s.policy(ctx)
+	if err != nil || !policy.enabled {
 		return file, false, err
 	}
-	storage, err := s.OnlineStorage(ctx)
-	if err != nil {
-		return file, false, err
-	}
+	storage := policy.storage
 	if s.opts.RefreshProviders != nil {
 		if err := s.opts.RefreshProviders(ctx); err != nil {
 			return file, false, err
@@ -303,7 +321,7 @@ func (s *PopulationService) populate(ctx context.Context, file *models.MediaFile
 	if err != nil {
 		return file, false, err
 	}
-	if !ids.HasAnyID() || (ids.Kind == ItemKindEpisode && (ids.SeasonNumber < 0 || ids.EpisodeNumber <= 0)) {
+	if !lookupPossible(ids) {
 		return file, false, nil
 	}
 	identity := populationIdentity(file, ids, entries)
@@ -435,15 +453,14 @@ func (s *PopulationService) populate(ctx context.Context, file *models.MediaFile
 	// the caller has gone.
 	saveCtx, cancelSave := context.WithDeadline(context.WithoutCancel(ctx), saveDeadline(ctx))
 	defer cancelSave()
-	stillEnabled, settingsErr := s.enabled(saveCtx)
-	currentStorage, storageErr := s.OnlineStorage(saveCtx)
-	if settingsErr != nil || storageErr != nil || !stillEnabled || currentStorage != storage {
+	currentPolicy, settingsErr := s.policy(saveCtx)
+	if settingsErr != nil || !currentPolicy.enabled || currentPolicy.storage != storage {
 		for _, fetch := range pending {
 			if err := s.complete(saveCtx, fetch.claim, FetchCompletion{Outcome: markerFetchError, RetryAt: time.Now().Add(time.Minute), Error: "marker settings changed"}); err != nil {
 				failures = append(failures, err)
 			}
 		}
-		return file, false, errors.Join(append(failures, settingsErr, storageErr)...)
+		return file, false, errors.Join(append(failures, settingsErr)...)
 	}
 	current, checkErr := s.checkIdentity(saveCtx, file, identity)
 	file = current
@@ -496,6 +513,53 @@ func (s *PopulationService) populate(ctx context.Context, file *models.MediaFile
 		}
 	}
 	return file, wrote, errors.Join(failures...)
+}
+
+// settled reports whether a full pass would leave a stored-mode file exactly
+// as loaded: no provider is due, no other pass holds the file, and the stored
+// markers are already what the cached answers merge to under the current
+// provider settings. Most reads of a file find it settled, and need neither
+// the file's lease nor a second look at everything the pass checks. Any doubt,
+// a failed read included, answers false and leaves the file to the pass. A
+// sync always runs the pass, which records that it checked the file.
+func (s *PopulationService) settled(ctx context.Context, file *models.MediaFile) bool {
+	if s.opts.Current == nil || file == nil || file.ID <= 0 {
+		return false
+	}
+	if s.opts.RefreshProviders != nil && s.opts.RefreshProviders(ctx) != nil {
+		return false
+	}
+	entries := s.opts.Registry.fetchEntries()
+	if len(entries) == 0 {
+		return true
+	}
+	ids, err := s.opts.Resolver.ResolveForFile(ctx, file)
+	if err != nil {
+		return false
+	}
+	if !lookupPossible(ids) {
+		return true
+	}
+	providers := make(map[string]string, len(entries))
+	for _, entry := range entries {
+		providers[entry.provider.ID()] = providerRevision(entry.provider)
+	}
+	cached, settled, err := s.opts.Store.Settled(ctx, file.ID, populationIdentity(file, ids, entries), providers)
+	if err != nil || !settled {
+		return false
+	}
+	results := make([]providerResult, 0, len(entries))
+	for _, entry := range entries {
+		if result, ok := cached[entry.provider.ID()]; ok {
+			results = append(results, providerResult{entry: entry, result: result})
+		}
+	}
+	return len(results) == 0 || s.opts.Current(file, s.selectResults(file, results))
+}
+
+// lookupPossible reports whether ids name a title a marker provider can find.
+func lookupPossible(ids ExternalIDs) bool {
+	return ids.HasAnyID() && (ids.Kind != ItemKindEpisode || (ids.SeasonNumber >= 0 && ids.EpisodeNumber > 0))
 }
 
 func (s *PopulationService) recordFetchFailure(ctx context.Context, provider Provider, request Request, claim FetchClaim, fetchErr error) []error {
