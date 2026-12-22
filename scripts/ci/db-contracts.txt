@@ -138,7 +138,7 @@
 ./internal/scanner TestScanIndexesFileWithNonUTF8Name
 ./migrations TestScanRunForeignKeysHaveLeadingIndexesDB
 
-# Item, season and episode edits survive refreshes and seed imports; locked child fields also follow a change of show.
+# Item edits survive refreshes. Season and episode edits survive refreshes and seed imports; locked fields also follow a change of show.
 ./internal/catalog TestItemLockedFieldsSurviveUpsertDB
 ./internal/catalog TestSeasonEpisodeLockedFieldsSurviveUpsertsDB
 ./internal/catalog TestSeasonEpisodeEditsKeepTitleDetailsDB
