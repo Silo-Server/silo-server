@@ -3511,6 +3511,15 @@ func main() {
 		// window combos beyond the calendar's fixed feed), a snapshot repo, an
 		// item repo (external-ID matching), and the TMDB fetcher.
 		sectionDemand := sections.NewSectionDemandLister(sectionRepo, auth.NewUserRepository(deps.DB), userStoreProvider)
+		if userStoreProvider != nil {
+			// Compares the page changes profiles saved before the upgrade that
+			// added row locks with the pages as they are now.
+			go func() {
+				if err := sections.ClassifySavedOverrides(ctx, sectionRepo, auth.NewUserRepository(deps.DB), userStoreProvider); err != nil && ctx.Err() == nil {
+					slog.WarnContext(ctx, "comparing saved section overrides failed", "error", err)
+				}
+			}()
+		}
 		trendingRefresher = sections.NewTrendingRefresher(
 			sectionDemand,
 			sections.NewTrendingSnapshotRepository(pool),
