@@ -307,7 +307,6 @@ type UserStore interface {
 	// result under the same rules; an empty result deletes it. It writes
 	// nothing for a profile the account does not have.
 	UpdateSectionFreeze(ctx context.Context, profileID string, update func(freeze string) (string, error)) error
-	ResetSectionOverrides(ctx context.Context, profileID, scope, libraryID string) error
 	// RenameCollectionRows retitles the account's profile-built rows for one
 	// collection (kind is CollectionKindLibrary or CollectionKindUser) whose
 	// title still equals oldTitle; rows with any other title keep it. When

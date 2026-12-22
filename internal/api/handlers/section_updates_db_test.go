@@ -599,11 +599,6 @@ func (s beforeWriteStore) UpdateSectionOverrides(ctx context.Context, profileID,
 	return s.UserStore.UpdateSectionOverrides(ctx, profileID, scope, libraryID, update)
 }
 
-func (s beforeWriteStore) ResetSectionOverrides(ctx context.Context, profileID, scope, libraryID string) error {
-	s.hook(ctx)
-	return s.UserStore.ResetSectionOverrides(ctx, profileID, scope, libraryID)
-}
-
 func (s beforeWriteStore) UpdateSectionFreeze(ctx context.Context, profileID string, update func(string) (string, error)) error {
 	s.hook(ctx)
 	return s.UserStore.UpdateSectionFreeze(ctx, profileID, update)
@@ -643,6 +638,27 @@ func TestResetFetchesTheListOfThePageItResetsDB(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Error("the list the row now shows was not fetched")
 	}
+}
+
+// A reset that fails is reported and not tried again: the profile may have
+// saved something since.
+func TestFailedResetKeepsTheChangesDB(t *testing.T) {
+	eachSectionStore(t, func(t *testing.T, f *sectionUpdatesFixture) {
+		row := f.admin(t, "Row", 1, 0)
+		f.save(t, 0, []string{row.ID}, SectionOverrideWrite{SectionID: row.ID, Title: "Mine"})
+		ctx, _ := f.context(t)
+		ctx, cancel := context.WithCancel(ctx)
+		stores := f.handler.StoreProvider
+		f.handler.StoreProvider = beforeWriteStores{stores, func(context.Context) { cancel() }}
+		err := f.handler.ResetProfileOverrides(ctx, f.query(0))
+		f.handler.StoreProvider = stores
+		if err == nil {
+			t.Error("the failed reset was reported as done")
+		}
+		if got := f.settings(t, 0)[row.ID].Title; got != "Mine" {
+			t.Errorf("title = %q after a failed reset, want the profile's", got)
+		}
+	})
 }
 
 // A write that read a row before it was deleted ends before the row's

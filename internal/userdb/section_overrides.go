@@ -223,15 +223,6 @@ func insertSectionOverride(ctx context.Context, db sqlExecer, profileID, scope, 
 	return err
 }
 
-// ResetSectionOverrides deletes all overrides for a profile+scope+library.
-func ResetSectionOverrides(db *sql.DB, profileID, scope, libraryID string) error {
-	_, err := db.Exec(
-		`DELETE FROM profile_section_overrides WHERE profile_id = ? AND scope = ? AND COALESCE(library_id,'') = ?`,
-		profileID, scope, libraryID,
-	)
-	return err
-}
-
 // RenameCollectionRows retitles the profile-built rows for one collection
 // that still carry its old name (see userstore.RenameCollectionRowTitle), in
 // one transaction. Each write checks the row still holds what was read, so a

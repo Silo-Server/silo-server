@@ -603,10 +603,6 @@ func (s *SQLiteUserStore) RenameCollectionRows(ctx context.Context, kind, collec
 	return RenameCollectionRows(ctx, s.db, kind, collectionID, oldTitle, newTitle, visibleTo)
 }
 
-func (s *SQLiteUserStore) ResetSectionOverrides(_ context.Context, profileID, scope, libraryID string) error {
-	return ResetSectionOverrides(s.db, profileID, scope, libraryID)
-}
-
 // --- Settings & Preferences ---
 
 func (s *SQLiteUserStore) GetSetting(_ context.Context, key string) (string, error) {

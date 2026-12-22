@@ -931,8 +931,8 @@ func (h *SectionHandler) resetProfileOverrides(ctx context.Context, q SectionOve
 	if err != nil {
 		return apiError(http.StatusInternalServerError, "internal_error", "Failed to access user store")
 	}
-	// The lists the page's locked rows show once it is reset are fetched. A page
-	// that cannot be read is still reset, and leaves them to the scheduled refresh.
+	// The lists the page's locked rows show once it is reset are fetched. A server
+	// page that cannot be read leaves them to the scheduled refresh.
 	save := &sectionSave{q: q, libraryID: pageLibrary(q)}
 	live, liveErr := h.livePage(ctx, q.Scope, save.libraryID)
 	err = store.UpdateSectionOverrides(ctx, q.ProfileID, q.Scope, q.LibraryID, func(saved userstore.SectionPage) ([]userstore.SectionOverride, error) {
@@ -942,9 +942,6 @@ func (h *SectionHandler) resetProfileOverrides(ctx context.Context, q SectionOve
 		}
 		return nil, nil
 	})
-	if err != nil {
-		err = store.ResetSectionOverrides(ctx, q.ProfileID, q.Scope, q.LibraryID)
-	}
 	if err != nil {
 		return apiError(http.StatusInternalServerError, "internal_error", "Failed to reset overrides")
 	}
