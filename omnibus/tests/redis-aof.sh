@@ -63,7 +63,7 @@ start() {
 }
 for scenario in presync pendinglink pendingfile nulmanifest zeros postsync dangling \
   unterminated duplicate unsafe linked transaction repeat interrupted healthy middle \
-  mixed earlier custom inside partial empty large extended symlink copy syncfail base rdb; do
+  mixed earlier custom inside partial broken swallowed terminator empty large extended symlink copy syncfail base rdb; do
   echo "Testing $scenario"
   mkdir -p "$dir"
   manifest=$dir/appendonly.aof.manifest
@@ -107,6 +107,11 @@ SH
       ;;
     inside) cat multi delete >> "$last" ;;
     partial) head -c 12 multi >> "$last" ;;
+    broken) cat multi delete >> "$last"; printf 'bad\r\n' >> "$last"; cat delete >> "$last" ;;
+    # A corrupt length makes the later DEL look like part of the SET value.
+    swallowed) printf '%s' $'*3\r\n$3\r\nSET\r\n$1\r\nx\r\n$300\r\ny\r\n' >> "$last"; cat delete >> "$last" ;;
+    # Redis applies a final command that lost only its line ending.
+    terminator) head -c 18 delete >> "$last"; head -c 2 zeros >> "$last" ;;
     empty) : > "$last" ;;
     large) head -c 131072 /dev/zero >> "$last" ;;
     interrupted) mkdir "$stage"; ln "$first" "$stage/${first##*/}" ;;
@@ -115,7 +120,7 @@ SH
     linked) ln "$last" "$backup" ;;
     symlink) mv "$last" target; ln -s ../../target "$last" ;;
   esac
-  case $scenario in healthy|middle|pendinglink) ;; *) cat zeros >> "$last" ;; esac
+  case $scenario in healthy|middle|pendinglink|terminator) ;; *) cat zeros >> "$last" ;; esac
   chmod 0640 "$last"
   if [[ $scenario == symlink ]]; then cp target snapshot; fi
   cp -R redis original
@@ -140,7 +145,7 @@ SH
   start
   rm -f ln
   case $scenario in
-    zeros|postsync|linked|transaction|repeat|interrupted|empty|large|extended|copy|base|rdb)
+    zeros|postsync|linked|transaction|inside|partial|repeat|interrupted|empty|large|extended|copy|base|rdb)
       if [[ $scenario == empty ]]; then test ! -s "$last"; else cmp prefix "$last"; fi
       cmp "original/${last#redis/}" "$backup"
       test -n "$(find "$last" -perm 0640)"

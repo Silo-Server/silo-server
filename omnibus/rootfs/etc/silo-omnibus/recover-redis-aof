@@ -82,26 +82,50 @@ cp -p "$incr" "$stage/$incr"
   fail "checker could not repair the staged copy of $incr"
 
 # Redis stops at the first error, which could precede valid revocations.
-# Compare the entire proposed deletion with zeros or an empty MULTI followed
-# by zeros. Never discard a command from inside a transaction.
+# Never discard a command that Redis would have applied.
 size=$(wc -c < "$incr")
 keep=$(wc -c < "$stage/$incr")
 drop=$((size - keep))
 (( drop > 0 )) || fail "checker found no removable tail in $incr"
-# Reconstruct the original to check the retained prefix as well.
-matches_original() {
-  local opener=$1
-  (( drop > ${#opener} )) || return 1
-  {
-    cat "$stage/$incr" &&
-      printf '%s' "$opener" &&
-      head -c "$((drop - ${#opener}))" /dev/zero
-  } | cmp -s - "$incr"
-}
-if ! matches_original ''; then
-  multi=$'*1\r\n$5\r\nMULTI\r\n'
-  matches_original "$multi" || fail "refusing to discard non-padding data in $incr"
-fi
+head -c "$keep" "$incr" | cmp -s - "$stage/$incr" || fail "checker changed the retained part of $incr"
+
+# Without its zeros, the deletion must be empty or a single command or
+# transaction that stops early. Exit 1 on a complete command outside MULTI, an
+# EXEC, or malformed data. A corrupt length can make later commands look like
+# one unfinished value, so also refuse a value that contains a command header.
+# Redis ignores the two bytes after a value. It loads and applies a final
+# command that lost only those, so leave that file alone.
+# shellcheck disable=SC2016 # Perl expands its own variables.
+interrupted_write='
+  my $end = my $size = length;
+  $end-- while $end && substr($_, $end - 1, 1) eq "\0";
+  $_ = substr $_, 0, $end;
+  my $multi = 0;
+  while ((pos() // 0) < $end) {
+    /\G\*([1-9][0-9]*)\r\n/gc or exit !/\G\*(?:[1-9][0-9]*\r?)?\z/;
+    my ($count, $name) = $1;
+    for my $i (1 .. $count) {
+      /\G\$([0-9]+)\r\n/gc or exit !/\G(?:\$(?:[0-9]+\r?)?)?\z/;
+      my ($length, $start) = ($1, pos);
+      my $value = substr $_, $start, $length;
+      $name = uc $value if $i == 1;
+      if ($start + $length + 2 > $end) {
+        exit 1 if $i == $count && $start + $length + 2 == $size &&
+          ($i > 1 || length $value == $length) &&
+          ($multi ? $name eq "EXEC" : $name ne "MULTI");
+        exit 1 if $value =~ /\r\n\*[0-9]+\r\n\$/;
+        exit !(substr($_, $start + length $value) =~ /\A\r?\z/);
+      }
+      exit 1 if substr($_, $start + $length, 2) ne "\r\n";
+      pos = $start + $length + 2;
+    }
+    exit 1 if $multi ? $name =~ /\A(?:MULTI|EXEC|DISCARD)\z/ : $name ne "MULTI";
+    $multi = 1;
+  }
+  exit 0;
+'
+tail -c "$drop" "$incr" | perl -0777 -ne "$interrupted_write" ||
+  fail "refusing to discard more than an interrupted write in $incr"
 
 # The manifest check is read-only. Fall back to copies on volumes without links.
 stage_original() {

@@ -124,9 +124,12 @@ After a power loss, Redis can reject an incremental file padded with zeros,
 as [@enrico1203 reported in #6494](https://github.com/Silo-Server/silo-server/issues/6494).
 With the default configuration, `svc-redis` runs the offline checker as
 `redis` on a copy of the last incremental segment. It accepts a repair
-only if the removed bytes are all zeros, optionally preceded by the exact `MULTI`
-opener, and the full manifest passes validation. An earlier error could
-otherwise discard later revocations.
+only if the removed bytes are zeros, optionally preceded by one command or
+transaction that stops early, and the full manifest passes validation. Redis
+never applies an unfinished transaction. Any other damage is left for manual
+recovery, because an earlier error could otherwise discard later revocations.
+Removing only the zeros is not enough: Redis would load the file but append
+new writes inside the open transaction, then drop them at the next start.
 
 After s6 starts the readiness monitor, the daemon locks `/config/.redis.lock`
 for recovery and the lifetime of Redis, including with a custom configuration.
