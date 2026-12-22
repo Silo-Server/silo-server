@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/sections"
@@ -146,12 +147,13 @@ func (s *sectionSave) apply(ctx context.Context, saved userstore.SectionPage) ([
 	}
 
 	written := s.storedWrites()
-	s.collectRefreshes(page, existingByID, savedByRow, written)
 	next, err := userstore.MergeSectionOverrides(saved.Overrides, s.listed, written)
 	if err != nil {
 		return nil, err
 	}
-	return sections.NormalizeOverrides(page, saved.Overrides, next, len(next)-len(written)), nil
+	result := sections.NormalizeOverrides(page, saved.Overrides, next, len(next)-len(written))
+	s.collectRefreshes(page, existingByID, savedByRow, written, result)
+	return result, nil
 }
 
 func (s *sectionSave) storedWrites() []userstore.SectionOverride {
@@ -182,10 +184,22 @@ func (s *sectionSave) storedWrites() []userstore.SectionOverride {
 
 // collectRefreshes notes the trending and seasonal lists the written rows
 // show, so they are fetched now and not on the next scheduled refresh. A
-// trending list the same saved row already showed is left out.
-func (s *sectionSave) collectRefreshes(page sections.SelectedPage, existingByID, savedByRow map[string]userstore.SectionOverride, written []userstore.SectionOverride) {
+// trending list the same saved row already showed is left out. result is the
+// page's overrides after the save: a row that is no longer locked shows the
+// server's version, also when the save left its override out.
+func (s *sectionSave) collectRefreshes(page sections.SelectedPage, existingByID, savedByRow map[string]userstore.SectionOverride, written, result []userstore.SectionOverride) {
 	s.trendingConfigs, s.seasonalConfigs = map[string]json.RawMessage{}, nil
-	shown := func(o userstore.SectionOverride) (sections.SectionType, json.RawMessage) {
+	resultByRow := make(map[string]userstore.SectionOverride, len(result))
+	for _, o := range result {
+		resultByRow[o.SectionID] = o
+	}
+	rows := slices.Clone(written)
+	for id, o := range savedByRow {
+		if _, stays := resultByRow[id]; id != "" && !stays && o.Lock != nil && o.Lock.Base != nil {
+			rows = append(rows, userstore.SectionOverride{ID: o.ID, SectionID: id, Scope: o.Scope})
+		}
+	}
+	shown := func(o userstore.SectionOverride, byRow map[string]userstore.SectionOverride) (sections.SectionType, json.RawMessage) {
 		if o.Hidden || o.Removed {
 			return "", nil
 		}
@@ -196,19 +210,19 @@ func (s *sectionSave) collectRefreshes(page sections.SelectedPage, existingByID,
 		if row := page.Row(o.SectionID); row == nil || !row.Enabled {
 			return "", nil
 		}
-		o.Lock = savedByRow[o.SectionID].Lock
+		o.Lock = byRow[o.SectionID].Lock
 		base := page.OverrideBase(o)
 		return base.SectionType, sections.EffectiveOverrideConfig(base, json.RawMessage(o.Config))
 	}
-	for _, o := range written {
-		rowType, config := shown(o)
+	for _, o := range rows {
+		rowType, config := shown(o, resultByRow)
 		switch rowType {
 		case sections.SectionSeasonalThemed:
 			s.seasonalConfigs = append(s.seasonalConfigs, config)
 		case sections.SectionTrendingDiscover:
 			key := sections.CanonicalTrendingConfigKey(config)
 			if old, ok := existingByID[o.ID]; ok {
-				if oldType, oldConfig := shown(old); oldType == rowType && sections.CanonicalTrendingConfigKey(oldConfig) == key {
+				if oldType, oldConfig := shown(old, savedByRow); oldType == rowType && sections.CanonicalTrendingConfigKey(oldConfig) == key {
 					continue
 				}
 			}

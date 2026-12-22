@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -518,6 +519,46 @@ func TestServerVersionFollowsAccessDB(t *testing.T) {
 	f.allowed = []int{f.a}
 	if got := f.settings(t, 0)[row.ID]; got.Title != "Open" || got.ServerVersion != nil {
 		t.Errorf("without access: row %+v, server version %+v; want the locked row and no server version", got, got.ServerVersion)
+	}
+}
+
+// sentConfigs collects the configs a save asks a list refresher to fetch.
+type sentConfigs chan string
+
+func (c sentConfigs) RefreshConfig(_ context.Context, config json.RawMessage) { c <- string(config) }
+
+// Unlocking a row fetches the list it then shows, which with updates off may be
+// one that nothing else asks for.
+func TestUnlockRefreshesTheServersListDB(t *testing.T) {
+	f := newSectionUpdatesFixture(t)
+	for name, unlock := range map[string]func(id string) []SectionOverrideWrite{
+		"with its position": func(id string) []SectionOverrideWrite {
+			return []SectionOverrideWrite{{SectionID: id, Position: new(1)}}
+		},
+		"left out": func(string) []SectionOverrideWrite { return nil },
+	} {
+		t.Run(name, func(t *testing.T) {
+			row := f.admin(t, "Trending", 1, 0)
+			f.edit(t, row, func(r *sections.PageSection) {
+				r.SectionType, r.Config = sections.SectionTrendingDiscover, json.RawMessage(`{"source":"tmdb","window":"day"}`)
+			})
+			f.save(t, 0, []string{row.ID}, SectionOverrideWrite{SectionID: row.ID, Title: "Mine"})
+			f.edit(t, row, func(r *sections.PageSection) { r.Config = json.RawMessage(`{"source":"tmdb","window":"week"}`) })
+			f.toggle(t, false)
+			defer f.toggle(t, true)
+
+			sent := make(sentConfigs, 8)
+			f.handler.TrendingRefresher = sent
+			f.save(t, 0, []string{row.ID}, unlock(row.ID)...)
+			select {
+			case config := <-sent:
+				if !strings.Contains(config, "week") {
+					t.Errorf("fetched %s, want the list of the kept page", config)
+				}
+			case <-time.After(5 * time.Second):
+				t.Error("the list the row now shows was not fetched")
+			}
+		})
 	}
 }
 
