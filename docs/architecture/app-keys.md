@@ -1073,16 +1073,23 @@ invitation or session can no longer be used, is `app_code_invalid` (404). Of
 two redemptions of one code, on any API processes, exactly one succeeds.
 
 **Retention.** The hourly step that clears challenges deletes codes past their
-expiry, spent or not. Codes are left out of backups.
+expiry, spent or not. Spending a session or setup code moves its expiry to an
+hour after the redeem (`AppCodeStatusRetention`), so its status and undo last
+at least that hour and end at the first hourly run after it, up to two hours
+after the redeem. Nothing reads a spent row as redeemable: every redeem and
+preview wants `redeemed_at` null. Codes are left out of backups.
 
 ### Setup codes
 
 The Set up a phone or tablet panel (Settings → Signed-in sessions, and the Silo
 app section of Settings → Account; the planned Welcome page after signup will
-use it too) issues a session code with `{"purpose": "setup"}`. It is the same
-code as Open in Silo: one use, ten minutes, bound to the issuing session, and it
-signs the app in to the existing account without creating one. Four things are
-different.
+use it too) asks for one with `{"purpose": "setup"}`. A setup code is its own
+kind (`auth_app_codes.kind = 'setup'`), so a server of the release before it,
+whose redeem refuses a kind it doesn't know, never enrolls app keys with one
+([Setup codes during a rolling upgrade](#setup-codes-during-a-rolling-upgrade)).
+Otherwise it is the same code as Open in Silo's session code: one use, ten
+minutes, bound to the issuing session, and it signs the app in to the
+existing account without creating one. Four things are different.
 
 **It may travel in a link.** Onboarding decision D1 lets a code that lives on a
 screen for minutes ride in a setup link, provided only a verified Silo app can
@@ -1129,9 +1136,10 @@ other caller. The redeem records the device key it enrolled
 (`redeemed_device_key_id`, with no reference constraint), or the login session
 a sign-in with the code opened (`redeemed_session_id`, below), so the panel can
 say "Alex's iPhone is set up" and offer to remove it. The hourly cleanup
-deletes an unredeemed row after its expiry, as before, and a redeemed session
-code's row an hour after its redeem (`AppCodeStatusRetention`), so a code used
-near the end of its ten minutes keeps its status and undo for that hour. The
+deletes an unredeemed row after its expiry, as before. The redeem moves a
+session or setup code's expiry to an hour after it (`AppCodeStatusRetention`),
+so a code used near the end of its ten minutes keeps its status and undo for
+at least that hour, until the cleanup after it ([Retention](#app-codes)). The
 read then answers `app_code_invalid`, which the panel treats as expired.
 
 
@@ -1151,9 +1159,10 @@ while signed in, so whatever it set up stays: another device it introduced or
 approved (when the account's own person key vouched for it), an API key,
 another app's grant, an app code it issued. The panel says so after a
 removal and links to Your Devices and the signed-in sessions, where the
-person reviews and removes the rest. A device that signed in with the code
-for a session instead (`signInWithAppCode`) can create none of those, so
-ending its session leaves nothing behind. The undo revokes the key rows
+person reviews and removes the rest. A device that signed in with a setup code
+for a session instead (`signInWithAppCode`) can create none of those. It may
+approve a TV sign-in or a playback handoff, which is tied to it and ended with
+it (below), so ending its session leaves nothing behind. The undo revokes the key rows
 first and then ends all their sessions with one ender in id order, as every
 path that ends several sessions must. The redeem records the person key the
 device enrolled under (`redeemed_person_key_id`, and
@@ -1176,8 +1185,8 @@ key between the report and the reset, the reset revokes that one. That is the
 reset's existing meaning, and why the panel asks for a check rather than a
 reset.
 
-During a rolling deploy, a replica of the previous release can redeem a setup
-code without recording the keys it enrolled. The status read still answers
+During a rolling deploy, a replica of the previous release can redeem an Open
+in Silo code without recording the keys it enrolled (a setup code it refuses). The status read still answers
 `used`, with no device, and the undo refuses the code; so does a code the
 hourly cleanup has deleted. The panel then sends the person to the device
 list. Removing the device there doesn't revoke a person key that redeem
@@ -1271,8 +1280,8 @@ records the device the app reported (`X-Silo-Device-*`, else the User-Agent as
 the name), and `auth_sessions.opened_via` is `setup_code`. The code's row
 records it in `redeemed_session_id`, which the status read returns as
 `session: {id, device_name, platform}` while it is live. Audited as
-`user.app_code_redeemed` with `app_code_kind` `session`, `app_code_purpose`
-`setup`, `app_code_redeem` `session` and the new session's `login_session_id`;
+`user.app_code_redeemed` with `app_code_kind` `setup`, `app_code_redeem`
+`session` and the new session's `login_session_id`;
 the undo as `user.app_code_setup_undone` with the ended
 `ended_login_session_id`. Never the code or its hash. The sign-in doesn't
 trust the request's address for the account's password guesses, as a
@@ -1307,17 +1316,21 @@ A device stays tied to the session that approved it for 24 hours
 the phone's session in that time ends what is still tied to it, and on from
 those, and denies any approval among them that no device has collected yet,
 under the account lock, which a TV collecting its approval also takes. "Not
-you? Remove it" does it in the undo's own transaction. Ending the phone from
-Signed-in sessions, by the admin's single-session revoke or by signing it out
-does it right after, in a second transaction that takes the account lock
-before the session rows, as the approval paths do
-(`SessionRepository.EndSessionsTiedTo`). Only a session a setup code opened
+you? Remove it", ending the phone from Signed-in sessions, the admin's
+single-session revoke and signing it out each do it in the same transaction
+that ends the phone, taking the account row, then its identities, then every
+session involved in id order (`lockTiedSessionsTx`), so a failure leaves
+nothing half done and the 24 hours are judged once. The ended sessions are
+announced and their direct connections withdrawn after the commit. Only a session a setup code opened
 or let in ties what it approved; every other session's approvals stand on
 their own. After 24 hours the TV stands on its own and is ended by name. The
 ended sessions are announced, so their streams stop. A session the phone let in,
 directly or through another, keeps the phone's limits
-(`SessionOrigin.FromSetupCode`, read by following `approved_by_session_id`
-up the chain): it may approve a device sign-in, which is traced the same way,
+(`SessionOrigin.FromSetupCode`). The session records it when the device
+collects the approval (`auth_sessions.setup_code_limited`), so it holds after
+the phone's row is deleted: nothing references that row, and an expired
+session's row goes in the hourly cleanup. Such a session's refusals are
+`setup_code_session_not_allowed` too. It may approve a device sign-in, which is traced the same way,
 and nothing else that would outlive Remove, such as linking a provider or
 creating an API key. Remove is offered while the code's row is kept, an hour
 after the redeem; after that, ending the phone from Signed-in sessions has
@@ -1327,6 +1340,12 @@ session (`ended_login_session_id`) and the others
 as in any session. `getAppKeySessionAccess` answers `sign_in_again` for it
 when a fresh sign-in would pass.
 
+The phone continues the provider sign-in of the session that showed the code,
+as a TV continues the session that approved it: its `provider_since`, and the
+provider limits counted from it, are the issuing session's, not the
+identity's latest provider sign-in on another device, so the phone never
+outlives that session's provider limit.
+
 A server that doesn't know `setup_code` must refuse such a session
 everything, or it would let it issue a credential, approve a device sign-in or
 see the other sessions, during a rolling deploy or after a rollback. So the
@@ -1335,7 +1354,59 @@ fail-closed session origin change (#6475), which makes every server refuse a
 session whose `opened_via` it doesn't know. The previous release a rolling
 deploy runs beside then already refuses `setup_code` sessions. Rolling the
 migration back revokes every `setup_code` session as well, so a build from
-before #6475 never meets one; the app signs in again.
+before #6475 never meets one; the app signs in again. This stays a
+requirement although what is stored now makes an older server refuse setup
+codes and leave their approvals alone (below): an owner who puts the older
+program back without rolling the migration back keeps live `setup_code`
+sessions, and only a build with #6475 refuses them.
+
+### Setup codes during a rolling upgrade
+
+A server of the release before setup codes may run beside this one during a
+rolling upgrade, or again after its program is put back. What is stored makes
+it refuse setup codes and leave their approvals alone, whenever it runs, with
+no check of which servers are live:
+
+- **Its redeem refuses a setup code.** It switches on the code's kind and
+  refuses one it doesn't know (`setup`) with `app_code_invalid`, without
+  spending it, so it never enrolls app keys with a setup code. Its preview
+  doesn't read setup codes either.
+- **Its cleanup keeps a spent code.** It deletes codes by expiry alone; the
+  redeem moved a spent setup or session code's expiry to the end of its status
+  and undo ([Retention](#app-codes)), so the row stays for Remove.
+- **Its poll leaves a setup approval waiting.** A device sign-in approved by a
+  `setup_code` session, or one it let in, keeps status `pending` and records the
+  approval in `device_login_requests.setup_approved_at`. The older poll answers
+  a pending request as still waiting, with the request's own expiry, so only a
+  server of this release collects it, tying the TV to the phone and recording
+  its limits. A new status would have been answered with an error there. The
+  phone's own lookup shows the request approved, and ending the phone withdraws
+  it. If someone approves the same code on the older server meanwhile, that
+  approval sets status `approved` and every approval column but the tie and the
+  mark; it replaces the setup approval, and the TV collects it with the later
+  approver's account, identity binding and key flag, untied and unlimited.
+  Leaving the tie off is safe because the older server, with #6475, refuses a
+  `setup_code` session, so the later approval came from a session it may
+  trust.
+- **A repair ends what its sign-out leaves.** The older server ends a phone's
+  session without ending what is tied to it. Every server of this release runs
+  `RepairSetupCodeTies` every two minutes: it finds a session a setup code
+  opened or let in that ended in the last week while a session it approved
+  within 24 hours before it ended (or a handoff), or an approval no device
+  collected, lives on, and ends those in one transaction per session, judging
+  the 24 hours by when the phone ended. A partial index
+  (`idx_auth_sessions_setup_ended`) keeps the look to those rows.
+
+Accepted: a phone whose sign-in reaches an older server is told the code
+doesn't work (404 `app_code_invalid`) and falls back to normal sign-in; the
+code stays good, so a retry may reach a new server. The panel's status read
+and undo may also answer `app_code_invalid` from an older server.
+
+Tested against the older code itself: main's redeem, poll and cleanup at
+`d953ad32f`, and #6475's approve, run against rows this release wrote into its
+schema. Main's approve and sign-out statements are quoted in
+`internal/auth/setup_code_mixed_db_test.go` for the replacement and repair
+tests.
 
 ### Accounts with no password
 
