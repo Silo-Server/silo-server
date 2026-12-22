@@ -443,6 +443,9 @@ type TranscodeSession struct {
 	// changes opts before it restarts FFmpeg. Only encoded sessions use it. mu
 	// guards it.
 	segmentAudioRecipe string
+	// audioSwitchGeneration is the segmentGeneration of the last audio switch
+	// that removed segments, or 0. mu guards it.
+	audioSwitchGeneration uint64
 	// dv81Converted maps each media segment a DV7ToDV81BitstreamFilter
 	// session has rewritten to the segmentGeneration it was rewritten in, so
 	// a repeat request does not re-read it. dv81Mu guards it and serializes
@@ -6166,12 +6169,35 @@ func (s *TranscodeSession) cleanSegmentsForAudioSwitch(next TranscodeOpts) bool 
 	s.mu.Lock()
 	previous := s.segmentAudioRecipe
 	s.segmentAudioRecipe = current
+	switched := previous != "" && previous != current && !strings.EqualFold(next.TargetCodecVideo, "copy")
+	if switched {
+		s.audioSwitchGeneration = s.segmentGeneration
+	}
 	s.mu.Unlock()
-	if previous == "" || previous == current || strings.EqualFold(next.TargetCodecVideo, "copy") {
+	if switched {
+		s.cleanStaleSegments(0)
+	}
+	return switched
+}
+
+// errSegmentRemovedByAudioSwitch is ErrSegmentNotFound for a request that was
+// waiting when an audio switch removed its segment and started FFmpeg past it.
+// The running FFmpeg never writes that segment, so waiting longer is useless.
+var errSegmentRemovedByAudioSwitch = fmt.Errorf("%w: an audio switch started past it", ErrSegmentNotFound)
+
+// audioSwitchSkippedLocked reports whether the running FFmpeg is an audio
+// switch's and starts past the named segment. The caller holds s.mu.
+//
+// The switch's run is the one that removed the old segments or the next: a
+// recovery that restarts FFmpeg between the switch setting its options and
+// restarting removes them for it.
+func (s *TranscodeSession) audioSwitchSkippedLocked(name string) bool {
+	if s.audioSwitchGeneration == 0 || s.segmentGeneration > s.audioSwitchGeneration+1 ||
+		s.restarting != nil || !s.running || s.audioSwitchPendingLocked() {
 		return false
 	}
-	s.cleanStaleSegments(0)
-	return true
+	segNum, err := ParseSegmentNumber(name)
+	return err == nil && segNum < s.opts.StartSegmentNumber
 }
 
 // Restart kills the current ffmpeg process and starts a new one seeking to
@@ -6736,8 +6762,12 @@ func (s *TranscodeSession) WaitForOpenSegmentContext(ctx context.Context, name s
 		restarting := s.restarting != nil
 		waitErr := s.waitErr
 		closing := s.closing
+		skipped := s.audioSwitchSkippedLocked(name)
 		s.mu.Unlock()
 
+		if skipped {
+			return nil, errSegmentRemovedByAudioSwitch
+		}
 		if restarting {
 			select {
 			case <-ctx.Done():
