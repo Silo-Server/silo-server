@@ -86,25 +86,8 @@ func RunSectionPage(t *testing.T, newStore func(*testing.T) userstore.UserStore)
 		t.Errorf("a refused update left %+v, want %+v", after, saved)
 	}
 
-	settings, err := store.ListSettings(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, s := range settings {
-		if strings.HasPrefix(s.Key, userstore.SectionFreezePrefix) {
-			t.Errorf("the settings list shows %s", s.Key)
-		}
-	}
-
 	freeze(other, "other record")
-	enumerator, ok := store.(userstore.SectionOverrideEnumerator)
-	if !ok {
-		t.Fatal("the store does not list its account's section state")
-	}
-	freezes, err := enumerator.ListSectionFreezes(ctx)
-	if want := map[string]string{frozen: record, other: "other record"}; err != nil || !reflect.DeepEqual(freezes, want) {
-		t.Errorf("freezes = %v, %v; want %v", freezes, err, want)
-	}
+	checkSectionFreezes(t, store, map[string]string{frozen: record, other: "other record"})
 	if _, err := store.DeleteProfile(ctx, frozen); err != nil {
 		t.Fatal(err)
 	}
@@ -122,5 +105,27 @@ func RunSectionPage(t *testing.T, newStore func(*testing.T) userstore.UserStore)
 	freeze(other, "")
 	if page := read(other, ""); page.Freeze != "" {
 		t.Errorf("a removed freeze still reads %q", page.Freeze)
+	}
+}
+
+// checkSectionFreezes checks the account's freeze records, which only their
+// own reads show.
+func checkSectionFreezes(t *testing.T, store userstore.UserStore, want map[string]string) {
+	t.Helper()
+	enumerator, ok := store.(userstore.SectionOverrideEnumerator)
+	if !ok {
+		t.Fatal("the store does not list its account's section state")
+	}
+	if freezes, err := enumerator.ListSectionFreezes(t.Context()); err != nil || !reflect.DeepEqual(freezes, want) {
+		t.Errorf("freezes = %v, %v; want %v", freezes, err, want)
+	}
+	settings, err := store.ListSettings(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range settings {
+		if strings.HasPrefix(s.Key, userstore.SectionFreezePrefix) {
+			t.Errorf("the settings list shows %s", s.Key)
+		}
 	}
 }

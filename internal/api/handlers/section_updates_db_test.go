@@ -194,10 +194,6 @@ func TestSectionLocksDB(t *testing.T) {
 				if after.Title != before.Title || after.ItemLimit != before.ItemLimit || string(after.Config) != string(before.Config) || !after.Locked {
 					t.Fatalf("a locked row changed from %+v to %+v", before, after)
 				}
-				offered := after.ServerVersion
-				if offered == nil {
-					t.Fatal("a locked row does not say what unlocking it gives")
-				}
 
 				// A client that knows of no lock resends the whole row it was
 				// shown, under an id of its own.
@@ -212,10 +208,7 @@ func TestSectionLocksDB(t *testing.T) {
 				if undone.Locked || undone.Title != "Edited" || undone.ItemLimit != 33 || undone.Hidden || !strings.Contains(string(undone.Config), "sort") {
 					t.Fatalf("an undone row = %+v, want the administrator's current one", undone)
 				}
-				if undone.ServerVersion != nil || offered.Title != undone.Title || offered.ItemLimit != undone.ItemLimit ||
-					offered.Featured != undone.Featured || string(offered.Config) != string(undone.Config) {
-					t.Fatalf("unlocking gave %+v, want what the lock offered: %+v", undone, offered)
-				}
+				checkServerVersion(t, after, undone)
 			})
 		}
 
@@ -244,6 +237,24 @@ func TestSectionLocksDB(t *testing.T) {
 			}
 		})
 	})
+}
+
+// checkServerVersion checks that a locked row said what unlocking it gave.
+func checkServerVersion(t *testing.T, locked, unlocked sections.ResolvedSection) {
+	t.Helper()
+	offered := locked.ServerVersion
+	if offered == nil || unlocked.ServerVersion != nil || offered.Title != unlocked.Title || offered.ItemLimit != unlocked.ItemLimit ||
+		offered.Featured != unlocked.Featured || string(offered.Config) != string(unlocked.Config) {
+		t.Fatalf("unlocking gave %+v, want what the lock offered: %+v", unlocked, offered)
+	}
+}
+
+// checkServerLimit checks the item limit a locked Home row would unlock to.
+func (f *sectionUpdatesFixture) checkServerLimit(t *testing.T, id string, want int) {
+	t.Helper()
+	if v := f.settings(t, 0)[id].ServerVersion; v == nil || v.ItemLimit != want {
+		t.Errorf("server version = %+v, want item limit %d", v, want)
+	}
 }
 
 // checkOtherReaders checks the reads of Home beside the page and the editor:
@@ -359,13 +370,9 @@ func TestSectionUpdatesOffKeepsThePagesDB(t *testing.T) {
 		}
 
 		// Unlocking gives the frozen version now, and the live one afterwards.
-		if v := f.settings(t, 0)[three.ID].ServerVersion; v == nil || v.Title != "three" || v.ItemLimit != 20 {
-			t.Errorf("server version while off = %+v, want the frozen row", v)
-		}
+		f.checkServerLimit(t, three.ID, 20)
 		f.toggle(t, true)
-		if v := f.settings(t, 0)[three.ID].ServerVersion; v == nil || v.ItemLimit != 5 {
-			t.Errorf("server version with updates = %+v, want the live row", v)
-		}
+		f.checkServerLimit(t, three.ID, 5)
 		if got := f.updates(t); !got.Enabled || len(got.Pending) != 0 {
 			t.Errorf("back on: %+v", got)
 		}

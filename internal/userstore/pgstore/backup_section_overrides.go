@@ -458,15 +458,9 @@ func mapSectionOverride(ctx context.Context, tx pgx.Tx, target userdata.Target, 
 		return o, page, true, nil
 	}
 	if keepsServerCopies(target) && e.Lock != nil {
-		lock := *e.Lock
-		if lock.Base != nil {
-			base := *lock.Base
-			config, ok, err := remapConfig(ctx, string(base.Config), target)
-			if err != nil || !ok {
-				return userstore.SectionOverride{}, page, false, err
-			}
-			base.Config = json.RawMessage(config)
-			lock.Base = &base
+		lock, ok, err := remapLock(ctx, *e.Lock, target)
+		if err != nil || !ok {
+			return userstore.SectionOverride{}, page, false, err
 		}
 		o.Lock = &lock
 		// A frozen row keeps its id (mapSectionFreeze), also when the server
@@ -488,6 +482,18 @@ func mapSectionOverride(ctx context.Context, tx pgx.Tx, target userdata.Target, 
 		return userstore.SectionOverride{}, page, false, nil
 	}
 	return o, page, true, nil
+}
+
+// remapLock maps what the server's row behind a lock names, as remapConfig.
+func remapLock(ctx context.Context, lock userstore.SectionLock, target userdata.Target) (userstore.SectionLock, bool, error) {
+	if lock.Base == nil {
+		return lock, true, nil
+	}
+	base := *lock.Base
+	config, ok, err := remapConfig(ctx, string(base.Config), target)
+	base.Config = json.RawMessage(config)
+	lock.Base = &base
+	return lock, ok, err
 }
 
 // remapConfig maps the libraries and collections a configuration names;

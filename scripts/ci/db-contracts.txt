@@ -2673,3 +2673,21 @@
 # external ID resolution, live collection badges, and viewer access scoping.
 ./internal/overlays TestCustomOverlayCRUDAndItemsSyncDB
 ./internal/overlays TestCustomOverlayCollectionSourceDB
+
+# Locked rows and server updates: what locks and unlocks a row, what a profile
+# that turned off updates keeps, access to both, concurrent saves, the upgrade
+# of older overrides, and what backups carry.
+./internal/api/handlers TestSectionLocksDB
+./internal/api/handlers TestSectionUpdatesOffKeepsThePagesDB
+./internal/api/handlers TestFrozenRowsFollowRevokedAccessDB
+./internal/api/handlers TestServerVersionFollowsAccessDB
+./internal/api/handlers TestManagedCollectionOutlivesItsFrozenRowDB
+./internal/api/handlers TestWidenedRowFollowsItsServerLibraryDB
+./internal/api/handlers TestProfileResetKeepsFrozenPagesDB
+./internal/api/handlers TestUnreadableFreezeFailsClosedDB
+./internal/api/handlers TestClassifySavedOverridesDB
+./internal/api/handlers TestSectionSaveRacesTheUpdatesSwitchDB
+./internal/userstore/pgstore TestBackupKeepsSectionLocksAndFreezeDB
+./internal/userstore/pgstore TestFreezeTravelsOnlyInAServerBackupDB
+./internal/userstore/pgstore TestLayoutWithoutLocksKeepsMatchingOnesDB
+./internal/userstore/pgstore TestPostgresSectionPage

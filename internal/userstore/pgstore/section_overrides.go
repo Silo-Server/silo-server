@@ -53,16 +53,16 @@ func (s *PostgresUserStore) ListSectionFreezes(ctx context.Context) (map[string]
 	if err != nil {
 		return nil, fmt.Errorf("listing section freezes: %w", err)
 	}
+	defer rows.Close()
 	freezes := map[string]string{}
-	var key, value string
-	_, err = pgx.ForEachRow(rows, []any{&key, &value}, func() error {
+	for rows.Next() {
+		var key, value string
+		if err := rows.Scan(&key, &value); err != nil {
+			return nil, fmt.Errorf("listing section freezes: %w", err)
+		}
 		freezes[strings.TrimPrefix(key, userstore.SectionFreezePrefix)] = value
-		return nil
-	})
-	if err != nil {
-		return nil, fmt.Errorf("listing section freezes: %w", err)
 	}
-	return freezes, nil
+	return freezes, rows.Err()
 }
 
 // ReadSectionPage reads both settings in one query: every read of a Home or
