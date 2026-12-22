@@ -1338,6 +1338,8 @@ func (s *Service) ReconcileRequests(ctx context.Context, limit int) (ReconcileRe
 	if limit <= 0 || limit > 500 {
 		limit = 100
 	}
+	// Every check of the pass shares one read of each requester's ceiling.
+	ctx = withPolicyCache(ctx)
 	candidates, err := s.store.ListReconciliationCandidates(ctx, limit)
 	if err != nil {
 		return ReconcileResult{}, err

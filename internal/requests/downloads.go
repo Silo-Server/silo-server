@@ -52,6 +52,8 @@ func (s *Service) RefreshDownloads(ctx context.Context, limit int, budget time.D
 		checkCtx, cancel = context.WithTimeout(ctx, budget)
 		defer cancel()
 	}
+	// Reported completions share one read of each requester's ceiling.
+	ctx = withPolicyCache(ctx)
 	reqs, err := s.store.ListDownloadingRequests(ctx, limit)
 	if err != nil || len(reqs) == 0 {
 		return DownloadRefreshResult{}, err
