@@ -62,6 +62,45 @@ func TestPluginListsKeepWorkingWithAnInvalidIdentityRowDB(t *testing.T) {
 	}
 }
 
+func TestPluginSettingsSkipLegacyRouteDB(t *testing.T) {
+	pool, h := newPluginHandlerDB(t)
+	seed := func(path string) string {
+		t.Helper()
+		id := fmt.Sprintf("test.route-%d", time.Now().UnixNano())
+		dir := t.TempDir()
+		manifest := fmt.Sprintf(`{"pluginId":%q,"version":"1.0.0","checksum":"0","siloApiVersion":"v1",
+			"supportedPlatforms":[{"os":"linux","arch":"amd64"}],
+			"capabilities":[{"type":"metadata_provider.v1","id":"fixture"}],
+			"httpRoutes":[{"method":"GET","path":%q,"access":"authenticated","navigable":true,"navigationKind":"user"}]}`, id, path)
+		if err := os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(manifest), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(t.Context(), `INSERT INTO plugin_installations (plugin_id, version, install_path, enabled, update_policy)
+			VALUES ($1, '1.0.0', $2, true, 'manual')`, id, filepath.Join(dir, "plugin")); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			_, _ = pool.Exec(context.Background(), `DELETE FROM plugin_installations WHERE plugin_id = $1`, id)
+		})
+		return id
+	}
+	legacy, valid := seed("/lists/"), seed("/lists")
+	settings, err := h.ListUserPluginSettings(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, view := range settings {
+		if view.PluginID == legacy {
+			t.Error("listed a route that cannot be served")
+		}
+		found = found || view.PluginID == valid
+	}
+	if !found {
+		t.Error("valid plugin missing from settings")
+	}
+}
+
 // An enabled plugin whose stored archive no longer opens, on a host whose
 // plugin cache is empty, never loads. The admin list keeps it, marked failed
 // with the reason, the user settings list leaves it out, and turning it off

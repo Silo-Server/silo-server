@@ -112,6 +112,39 @@ func TestHealthAskedBeforeUnreachableMarkDoesNotRestoreNode(t *testing.T) {
 	}
 }
 
+// A rejected health answer must also stay rejected in this server's remembered
+// verdict, so a healthy stored row still asks the server to check for recovery.
+func TestRejectedHealthAnswerDoesNotBecomeOwnHealthVerdict(t *testing.T) {
+	nodeURL := newStatsHealthNodeFunc(t, func() string {
+		return `{"status":"ok","node_control_version":1,"node_key_auth":true}`
+	})
+	pool := newKeyedTranscodePool()
+	checker := NewHealthChecker(NewProxyPool(), pool, nil)
+	askedAt := time.Now()
+	pool.SetNodes(storedNode(NodeTypeTranscode, nodeURL, true, askedAt))
+	checker.checkAll(context.Background())
+
+	if !pool.MarkUnreachable(nodeURL) {
+		t.Fatal("connection failure did not mark the node unreachable")
+	}
+	pool.SetNodes(storedNode(NodeTypeTranscode, nodeURL, true, askedAt))
+	if pool.Acquire() != nil {
+		t.Fatal("a previously remembered healthy verdict bypassed the newer mark")
+	}
+
+	pool.ApplyHealthReport(1, nodeURL, HealthReport{Healthy: true}, askedAt)
+	if pool.Acquire() != nil {
+		t.Fatal("a stale health answer bypassed the newer mark")
+	}
+
+	checker.watchStoredVerdicts(context.Background())
+	pool.SetNodes(storedNode(NodeTypeTranscode, nodeURL, true, time.Now()))
+	checker.rechecks.Wait()
+	if pool.Acquire() == nil {
+		t.Fatal("a healthy stored row did not prompt a fresh local check and recovery")
+	}
+}
+
 // Two rows may name the same endpoint. Recovering one row must not discard the
 // timestamp that still fences an older in-flight result for the other row.
 func TestFreshHealthForDuplicateURLDoesNotUnfenceOtherNode(t *testing.T) {

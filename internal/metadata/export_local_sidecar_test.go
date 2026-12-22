@@ -181,7 +181,59 @@ func (f *fakeLocalSidecarStore) ContentIDOfFile(_ context.Context, folderID int,
 	return "", nil
 }
 
-func (f *fakeLocalSidecarStore) LockItem(context.Context, int, string) (func(), bool, error) {
+// The fake holds no artwork observations: every title reads as held by one
+// library with none stored, so writes take today's path.
+func (f *fakeLocalSidecarStore) ItemArtworkState(context.Context, string) ([]int, bool, error) {
+	return nil, false, nil
+}
+
+func (f *fakeLocalSidecarStore) ArtworkObservations(context.Context, string, string) ([]localArtworkObservation, error) {
+	return nil, nil
+}
+
+func (f *fakeLocalSidecarStore) CommitArtworkObservations(context.Context, artworkCommit) error {
+	return nil
+}
+
+func (f *fakeLocalSidecarStore) ChildArtworkState(context.Context, string) (map[childArtworkKey][]int, error) {
+	return nil, nil
+}
+
+func (f *fakeLocalSidecarStore) ChildArtworkObservations(context.Context, string) (map[childArtworkKey]map[int]LocalArtworkView, error) {
+	return nil, nil
+}
+
+func (f *fakeLocalSidecarStore) CommitArtworkObservationBatch(context.Context, []artworkCommit) error {
+	return nil
+}
+
+// The fake finds nothing to reconcile, so a scan check changes nothing beyond
+// its fingerprints.
+func (f *fakeLocalSidecarStore) ReconcileMayFindTargets(context.Context, int) (bool, error) {
+	return false, nil
+}
+
+func (f *fakeLocalSidecarStore) MarkArtworkObserved(context.Context, int, string, string, []string) error {
+	return nil
+}
+
+func (f *fakeLocalSidecarStore) ReconcileTargets(context.Context, reconcileQuery) ([]reconcileTarget, error) {
+	return nil, nil
+}
+
+func (f *fakeLocalSidecarStore) WriteSeasonArtwork(context.Context, []childArtworkRow) error {
+	return nil
+}
+
+func (f *fakeLocalSidecarStore) WriteEpisodeArtwork(context.Context, []childArtworkRow) error {
+	return nil
+}
+
+func (f *fakeLocalSidecarStore) TryLockItem(ctx context.Context, contentID string) (func(), bool, error) {
+	return f.LockItem(ctx, contentID)
+}
+
+func (f *fakeLocalSidecarStore) LockItem(context.Context, string) (func(), bool, error) {
 	f.mu.Lock()
 	onLock, busy := f.onLock, f.busy
 	f.onLock = nil
@@ -220,7 +272,10 @@ func (x *NFOSeriesHarness) UseLocalSidecars(folderID int, chain ...Provider) {
 	if s.chainCache == nil {
 		s.chainCache = make(map[string]chainCacheEntry)
 	}
-	for _, level := range []string{"movie", "series", "season", "episode"} {
+	// Every level a library can have: with no local provider, the check for
+	// one walks them all, and a level left out would reach the service's
+	// chain repository, which the harness does not set.
+	for _, level := range ContentLevelsForLibraryType("mixed") {
 		s.chainCache[chainCacheKeyForTest(folderID, level)] = chainCacheEntry{
 			providers: chain,
 			expiresAt: time.Now().Add(time.Hour),
@@ -251,6 +306,15 @@ func (x *NFOSeriesHarness) LocalSidecarFingerprint(folderID int, targetType, con
 	store.mu.Lock()
 	defer store.mu.Unlock()
 	return store.records[localSidecarRecordKey(folderID, targetType, contentID)].Fingerprint
+}
+
+// ItemFolderDigest returns the folder digest stored for an item in a library,
+// or "" when it has none.
+func (x *NFOSeriesHarness) ItemFolderDigest(folderID int, contentID string) string {
+	store := x.h.service.localSidecars.(*fakeLocalSidecarStore)
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	return store.records[localSidecarRecordKey(folderID, RefreshTargetItem, contentID)].FolderDigest
 }
 
 // ForgetLocalSidecar drops a target's stored record, as if the target had
@@ -336,6 +400,95 @@ func (x *NFOSeriesHarness) SeedMatchedItem(item models.MediaItem) error {
 		}
 	}
 	return x.h.itemRepo.Upsert(context.Background(), &item)
+}
+
+// SeedPendingItem seeds an item as the scanner's skeleton stores it, with
+// status "pending", which an initial match turns into a matched item.
+func (x *NFOSeriesHarness) SeedPendingItem(contentID, title, contentType string) error {
+	return x.h.itemRepo.Upsert(context.Background(), &models.MediaItem{
+		ContentID: contentID,
+		Type:      contentType,
+		Title:     title,
+		Status:    "pending",
+		Studios:   []string{},
+		Networks:  []string{},
+		Countries: []string{},
+		Genres:    []string{},
+	})
+}
+
+// UseEpisodeLinker lets the match synthesize fallback episodes from
+// the files already seeded in the harness.
+func (x *NFOSeriesHarness) UseEpisodeLinker() {
+	linker := newFakeEpisodeLinkerFileRepo()
+	linker.groupFiles = x.h.fileRepo.groupFiles
+	linker.contentIDs = x.h.fileRepo.contentIDs
+	for _, files := range linker.groupFiles {
+		for _, file := range files {
+			linker.addFile(file)
+		}
+	}
+	x.h.fileRepo = &linker.fakeFileRepo
+	x.h.service.fileRepo = linker
+}
+
+// SeedFallbackEpisode seeds an episode row a failed earlier match left, with
+// the filename title the fallback gives it.
+func (x *NFOSeriesHarness) SeedFallbackEpisode(seriesID, contentID string, season, number int, title string) error {
+	return x.episodes.Upsert(context.Background(), &models.Episode{
+		ContentID:     contentID,
+		SeriesID:      seriesID,
+		SeasonNumber:  season,
+		EpisodeNumber: number,
+		Title:         title,
+	})
+}
+
+// RemoveEpisode removes an episode row, as a scan sees a series whose episode
+// the match has not written yet.
+func (x *NFOSeriesHarness) RemoveEpisode(seriesID string, season, number int) {
+	x.episodes.mu.Lock()
+	defer x.episodes.mu.Unlock()
+	delete(x.episodes.episodes, episodeKey(seriesID, season, number))
+}
+
+// BeforeNextEpisodeWrite runs fn once, just before the next episode row is
+// written, which is after the series' seasons were written.
+func (x *NFOSeriesHarness) BeforeNextEpisodeWrite(fn func()) {
+	x.episodes.mu.Lock()
+	defer x.episodes.mu.Unlock()
+	x.episodes.beforeFirstWrite = fn
+}
+
+// MatchSidecarStage names a point of an initial match's sidecar record.
+type MatchSidecarStage = matchSidecarStage
+
+const (
+	// AfterFirstMatchStamp is right after the first stamp, before the match
+	// reads any file.
+	AfterFirstMatchStamp = matchSidecarFirstStamp
+	// BeforeSecondMatchStamp is after the match's last provider read.
+	BeforeSecondMatchStamp = matchSidecarBeforeSecondStamp
+	// AfterMatchItemCommit is after the item's transaction committed.
+	AfterMatchItemCommit = matchSidecarItemCommitted
+	// BeforeMatchChildWrite is before the seasons' and episodes' records are
+	// stored.
+	BeforeMatchChildWrite = matchSidecarBeforeChildWrite
+)
+
+// AtMatchSidecarStage runs fn each time an initial match reaches stage. Hooks
+// for different stages stack.
+func (x *NFOSeriesHarness) AtMatchSidecarStage(stage MatchSidecarStage, fn func()) {
+	hooks := &x.h.service.hooks
+	previous := hooks.matchSidecarStage
+	hooks.matchSidecarStage = func(ctx context.Context, got matchSidecarStage) {
+		if previous != nil {
+			previous(ctx, got)
+		}
+		if got == stage {
+			fn()
+		}
+	}
 }
 
 // RecordProcess replaces the metadata pipeline with a recorder, so a test can
@@ -460,4 +613,30 @@ func (x *NFOSeriesHarness) MarkIdentityChosen(contentID string) {
 		x.h.service.itemRepo = repo
 	}
 	repo.chosen[contentID] = true
+}
+
+// ErrLocalSidecarBusyForTest is the error a write returns when another check
+// holds the title's lock.
+var ErrLocalSidecarBusyForTest = errLocalSidecarBusy
+
+// SetChainForTest makes chain the provider chain of every content level of a
+// library on a service built from real repositories.
+func SetChainForTest(s *MetadataService, folderID int, chain ...Provider) {
+	s.chainCacheMu.Lock()
+	defer s.chainCacheMu.Unlock()
+	if s.chainCache == nil {
+		s.chainCache = make(map[string]chainCacheEntry)
+	}
+	for _, level := range []string{"movie", "series", "season", "episode"} {
+		s.chainCache[chainCacheKeyForTest(folderID, level)] = chainCacheEntry{
+			providers: chain,
+			expiresAt: time.Now().Add(time.Hour),
+		}
+	}
+}
+
+// SetLockWaitForTest bounds how long the repository's LockItem waits for a
+// title another holder has.
+func SetLockWaitForTest(r *LocalSidecarRepository, wait time.Duration) {
+	r.lockWait = wait
 }

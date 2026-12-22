@@ -275,3 +275,33 @@ func TestResolveTranscodeStartMovesATailStartToTheLastVideoSegment(t *testing.T)
 		})
 	}
 }
+
+// A replacement can preserve both length and mtime but change the keyframe
+// preceding a resume. Its first packet determines the reported stream origin.
+func TestResolveCopySeekAnchorRefreshesReplacedInput(t *testing.T) {
+	dir := t.TempDir()
+	input := filepath.Join(dir, "episode.mkv")
+	ffmpeg := filepath.Join(dir, "ffmpeg")
+	// The fixture files carry the framecrc output for that version.
+	if err := os.WriteFile(ffmpeg, []byte("#!/bin/sh\nwhile [ \"$#\" -gt 1 ] && [ \"$1\" != -i ]; do shift; done\nexec cat \"$2\"\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	stamp := time.Unix(1770000000, 0)
+	for _, want := range []int{4, 3} {
+		next := input + ".new"
+		data := fmt.Sprintf("#tb 0: 1/1000\n0, %d000, %d000, 100, 53, 0\n", want, want)
+		if err := os.WriteFile(next, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(next, stamp, stamp); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(next, input); err != nil {
+			t.Fatal(err)
+		}
+		origin, segment, err := ResolveCopySeekAnchor(t.Context(), ffmpeg, input, 5.37, 2)
+		if err != nil || origin != float64(want) || segment != want/2 {
+			t.Fatalf("origin %v, segment %d, error %v, want %d and %d", origin, segment, err, want, want/2)
+		}
+	}
+}

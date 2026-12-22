@@ -28,11 +28,12 @@ import { catalogKeys, collectionKeys } from "./keys";
 
 const collectionMutationMessage = PERSONAL_SCOPE.errorMessage;
 
-export function useCollections() {
+export function useCollections(enabled = true) {
   return useQuery({
     queryKey: PERSONAL_SCOPE.keys.list,
     queryFn: PERSONAL_SCOPE.fetchList,
     select: (data) => data.collections,
+    enabled,
   });
 }
 

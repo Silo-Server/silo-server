@@ -63,3 +63,72 @@ func TestCarryDropsAProfileKeyItCannotBindDB(t *testing.T) {
 		})
 	}
 }
+
+// Restoring a backup taken before abs_rss_feeds gained collection/series columns
+// must succeed both when carrying live rows (dropping collection/series feeds
+// whose library_item_id is NULL) and during the empty-live fallback.
+func TestCarryRSSFeedsPreExpansionSchemaDB(t *testing.T) {
+	i := slices.IndexFunc(secretTables, func(s secretTable) bool { return s.name == "abs_rss_feeds" })
+	if i < 0 {
+		t.Fatal("abs_rss_feeds missing from secretTables")
+	}
+	live := `[
+		{"id": "book-feed", "user_id": 1, "slug": "book", "library_item_id": "book-1", "entity_type": "libraryItem", "entity_id": "book-1"},
+		{"id": "col-feed", "user_id": 1, "slug": "col", "library_item_id": null, "entity_type": "collection", "entity_id": "c1", "collection_user_id": 1, "collection_id": "c1"},
+		{"id": "ser-feed", "user_id": 1, "slug": "ser", "library_item_id": null, "entity_type": "series", "entity_id": "s1"}
+	]`
+	for name, tc := range map[string]struct {
+		live        string
+		want        []string
+		wantDropped int
+	}{
+		"carry live into pre-expansion schema": {live: live, want: []string{"book-feed"}, wantDropped: 2},
+		"empty-live fallback":                  {live: "[]", want: nil, wantDropped: 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			pool, dsn := testDB(t)
+			ctx := t.Context()
+			conn, err := pgx.Connect(ctx, createDatabase(t, pool, dsn))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
+			tx, err := conn.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+			if _, err = tx.Exec(ctx, `
+				CREATE TABLE abs_rss_feeds (
+					id text PRIMARY KEY,
+					user_id integer NOT NULL,
+					slug text NOT NULL,
+					library_item_id text NOT NULL,
+					profile_id uuid
+				);
+				CREATE TABLE media_items (content_id text PRIMARY KEY);
+				CREATE TABLE user_profiles (id text, user_id integer);
+				CREATE TEMP TABLE carried_owners (id bigint);
+				INSERT INTO media_items VALUES ('book-1');
+				INSERT INTO carried_owners VALUES (1);
+				INSERT INTO abs_rss_feeds VALUES ('old-backup-feed', 1, 'old', 'book-1', NULL)`); err != nil {
+				t.Fatal(err)
+			}
+			result := CarriedCredentials{Kept: map[string]int{}}
+			if err = secretTables[i].carryInto(ctx, tx, tc.live, &result); err != nil {
+				t.Fatalf("carryInto failed on pre-expansion abs_rss_feeds schema: %v", err)
+			}
+			rows, err := tx.Query(ctx, `SELECT id FROM abs_rss_feeds ORDER BY id`)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := pgx.CollectRows(rows, pgx.RowTo[string])
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(got, tc.want) || len(result.Dropped) != tc.wantDropped {
+				t.Fatalf("carried %v (want %v), dropped %v (want %d)", got, tc.want, result.Dropped, tc.wantDropped)
+			}
+		})
+	}
+}

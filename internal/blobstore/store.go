@@ -41,11 +41,21 @@ const BackupNamespace = "backups"
 // a root with artwork, so the artwork route must refuse them by name.
 var UnservedNamespaces = []string{BackupNamespace, "diagnostics", "catalog-seeds"}
 
-// Unserved reports whether key is under an UnservedNamespaces prefix.
+// CollectionImageNamespace and UserCollectionImageNamespace hold admin and
+// personal collection images: uploads with no source to fetch again, next to
+// generated collages.
+const (
+	CollectionImageNamespace     = "collection-images"
+	UserCollectionImageNamespace = "user-collection-images"
+)
+
+// Unserved reports whether key is under an UnservedNamespaces prefix. The
+// match ignores letter case: a local backend on a case-insensitive volume opens
+// "Backups/x" as the backups directory.
 func Unserved(key string) bool {
 	top, _, _ := strings.Cut(strings.TrimPrefix(key, "/"), "/")
 	for _, ns := range UnservedNamespaces {
-		if top == ns {
+		if strings.EqualFold(top, ns) {
 			return true
 		}
 	}

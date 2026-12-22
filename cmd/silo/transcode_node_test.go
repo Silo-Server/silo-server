@@ -295,3 +295,36 @@ func TestTranscodeNodeShipsItsLogsToTheCore(t *testing.T) {
 		t.Fatal("a record below the capture level was shipped")
 	}
 }
+
+// A node reports a changed address again, backing off, until an answer shows
+// the core holds it, and without an address of its own only while its
+// pairing waits, which lets the core check a pinned pairing's URL.
+func TestAddressReportsSchedule(t *testing.T) {
+	start := time.Unix(0, 0)
+	r := addressReports{pending: true}
+	if !r.due("", start) {
+		t.Fatal("a waiting pairing without an address is not reported")
+	}
+	r.sent("", nodecontrol.AddressState{State: nodepool.PairingConfirmed}, start)
+	if r.due("", start.Add(time.Hour)) {
+		t.Fatal("a confirmed node without an address is reported")
+	}
+
+	const first, moved = "http://192.168.1.20:8100", "http://192.168.1.21:8100"
+	r.sent(first, nodecontrol.AddressState{State: "ok"}, start)
+	if r.due(first, start.Add(addressResendInterval-time.Second)) || !r.due(moved, start) {
+		t.Fatal("an unchanged address is reported before the resend interval, or a changed one is not reported at once")
+	}
+	at := start
+	for _, wait := range []time.Duration{time.Minute, 2 * time.Minute, 4 * time.Minute, 8 * time.Minute, addressResendInterval} {
+		r.sent(moved, nodecontrol.AddressState{State: "ok", Checked: true}, at)
+		if r.due(moved, at.Add(wait-time.Second)) || !r.due(moved, at.Add(wait)) {
+			t.Fatalf("while the core checks the changed address, the next report is not due after %v", wait)
+		}
+		at = at.Add(wait)
+	}
+	r.sent(moved, nodecontrol.AddressState{State: "ok"}, at)
+	if r.due(moved, at.Add(addressResendInterval-time.Second)) {
+		t.Fatal("an address the core holds is reported before the resend interval")
+	}
+}

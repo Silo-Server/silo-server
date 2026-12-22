@@ -81,7 +81,7 @@ export function useCreateIssueReport() {
 }
 
 type IssueAction =
-  | { action: "comment"; body: string }
+  | { action: "comment"; body: string; sharingShown?: boolean }
   | { action: "resolve" }
   | { action: "reopen" }
   | { action: "withdraw" };
@@ -98,7 +98,7 @@ export function useIssueReportAction(id: string) {
     mutationFn: async (input: IssueAction): Promise<IssueReport | "refetch" | null> => {
       switch (input.action) {
         case "comment":
-          await addIssueReportComment(id, input.body);
+          await addIssueReportComment(id, input.body, input.sharingShown);
           return "refetch";
         case "resolve":
           return resolveIssueReport(id);

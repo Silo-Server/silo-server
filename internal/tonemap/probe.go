@@ -3,11 +3,9 @@ package tonemap
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"log/slog"
-	"os"
 	"regexp"
 	"slices"
 	"strconv"
@@ -29,6 +27,9 @@ const (
 	// pipeline is fully supported once initialized.
 	nvencProbeCommandTimeout = 30 * time.Second
 	probeNegativeTTL         = 15 * time.Second
+	// Keep the same upper bound as a worker's normal capability snapshot.
+	// Only a partial Vulkan result can serve starts during a retry.
+	vulkanSnapshotTTL = 15 * time.Minute
 	// probeUnsettledDolbyVisionTTL retries a Dolby Vision smoke that failed
 	// for a reason other than a refused apply_dovi option. It is longer than
 	// probeNegativeTTL because an RPU path that keeps failing that way would
@@ -45,34 +46,18 @@ const (
 	probeRequestSlack  = 5 * time.Second
 )
 
-// One deterministic 256x256 HEVC Main 10 frame. Keeping the compressed fixture
-// in the binary lets production probes exercise the real decoder without
-// depending on a media mount or generating source files with an encoder whose
-// availability is itself under test. The dimensions deliberately exceed the
-// 144x144 minimum reported by Pascal-generation NVIDIA NVDEC; a 64x64 fixture
-// produced a false negative on otherwise capable GPUs such as the GeForce GTX
-// 1050 Ti.
-//
-// The SPS must signal general_profile_idc 2 (Main 10). The 256x256 fixture
-// that replaced the 64x64 one was encoded as profile_idc 4 (Rext, format
-// range extensions) even though its pixel format was yuv420p10le, and every
-// Intel VAAPI/QSV hardware decoder refused it with "No support for codec hevc
-// profile 4", so no Intel node advertised hardware tone mapping. Software
-// decoding accepts Rext and hid the regression from the software smoke.
-// TestDecodeProbeFixtureIsMain10 pins the profile.
-const decodeProbeFixtureBitDepth = 10
-
-const decodeProbeFixtureBase64 = "AAAAAUABDAH//wIgAAADALAAAAMAAAMAPAjAkAAAAAFCAQECIAAAAwCwAAADAAADADygCAgEBNiAjuRZFL/y5/E/rAWoEBAQBAAAAAFEAcBy8FMkAAAAAU4BBTJHVkrcXExDP5TvxRE80UOoAQAAAwABAwAAAwABAgADX/8LAAADAAADAAErEAwDkSsBDf////+AAAAAASgBrxAgmwzKq+iGPv/9kz4R2XADPFSQkYVLvPxAuVCAAuhvgvlhUQRRzuAARkAHHgAADpgAAAMAATcAAAMADvgAAAMAY0A="
-
 // CommandRunner executes a bounded external command and returns its combined
 // output. Tests inject it to model individual FFmpeg capabilities and failures.
 type CommandRunner func(context.Context, string, ...string) ([]byte, error)
 
-// probeCacheEntry stores either a permanent complete capability result or a
-// short-lived incomplete result that is eligible for retry.
+// retryAt schedules a new probe. Only a Vulkan timeout leaves verified
+// routes available to callers during that retry, bounded by serveUntil.
 type probeCacheEntry struct {
-	capabilities Capabilities
-	expiresAt    time.Time
+	result     ProbeResult
+	retryAt    time.Time
+	serveUntil time.Time
+	refreshing bool
+	refreshErr error
 }
 
 var probeCache = struct {
@@ -87,21 +72,67 @@ var probeCache = struct {
 	generation uint64
 }{entries: make(map[string]probeCacheEntry)}
 
+type probeOptions struct {
+	checkDeviceAccess bool
+	servePartial      bool
+}
+
 // Probe returns the cached, smoke-tested tone-map capabilities for an FFmpeg
 // binary and hardware configuration.
-func Probe(ctx context.Context, ffmpegPath, hardwareBackend, hardwareDevice string) (Capabilities, error) {
-	return probeCached(ctx, ffmpegPath, hardwareBackend, hardwareDevice, runCommand, time.Now)
+func Probe(ctx context.Context, ffmpegPath, hardwareBackend, hardwareDevice string) (ProbeResult, error) {
+	return probeCachedWithAccess(ctx, ffmpegPath, hardwareBackend, hardwareDevice, runCommand, time.Now, probeOptions{checkDeviceAccess: true})
+}
+
+// ProbeAvailable returns validated routes while a timed out Vulkan
+// conversion is being retried. Use Probe to build a fresh worker snapshot.
+func ProbeAvailable(ctx context.Context, ffmpegPath, hardwareBackend, hardwareDevice string) (ProbeResult, error) {
+	if err := ctx.Err(); err != nil {
+		return ProbeResult{}, err
+	}
+	return probeCachedWithAccess(ctx, ffmpegPath, hardwareBackend, hardwareDevice, runCommand, time.Now, probeOptions{checkDeviceAccess: true, servePartial: true})
 }
 
 // probeCached coalesces identical probes without allowing one caller's
 // cancellation to abort the shared work needed by other playback requests.
-func probeCached(ctx context.Context, ffmpegPath, hardwareBackend, hardwareDevice string, run CommandRunner, now func() time.Time) (Capabilities, error) {
+func probeCached(ctx context.Context, ffmpegPath, hardwareBackend, hardwareDevice string, run CommandRunner, now func() time.Time) (ProbeResult, error) {
+	return probeCachedWithAccess(ctx, ffmpegPath, hardwareBackend, hardwareDevice, run, now, probeOptions{})
+}
+
+func probeCachedWithAccess(
+	ctx context.Context,
+	ffmpegPath, hardwareBackend, hardwareDevice string,
+	run CommandRunner,
+	now func() time.Time,
+	opts probeOptions,
+) (ProbeResult, error) {
+	var available *ProbeResult
 	probeCache.Lock()
 	key := probeCacheKey(probeCache.generation, ffmpegPath, hardwareBackend, hardwareDevice)
-	if cached, ok := probeCache.entries[key]; ok && probeCacheEntryCurrent(cached, now()) {
-		result := append(Capabilities(nil), cached.capabilities...)
+	cached, ok := probeCache.entries[key]
+	at := now()
+	// The caller may have canceled while waiting for the lock or reading
+	// device identities. Don't serve a route or start a retry on its behalf.
+	if opts.servePartial && ctx.Err() != nil {
 		probeCache.Unlock()
-		return result, nil
+		return ProbeResult{}, ctx.Err()
+	}
+	if ok && probeCacheEntryCurrent(cached, at) {
+		probeCache.Unlock()
+		if !opts.servePartial && cached.refreshErr != nil {
+			return ProbeResult{}, cached.refreshErr
+		}
+		return cached.result.Clone(), nil
+	}
+	if opts.servePartial && at.Before(cached.serveUntil) {
+		available = &cached.result
+		if cached.refreshing {
+			probeCache.Unlock()
+			return available.Clone(), nil
+		}
+		// Only the first reader needs a background waiter. A worker
+		// building a fresh report joins the same flight below.
+		cached.refreshing = true
+		probeCache.entries[key] = cached
 	}
 	probeCache.Unlock()
 
@@ -117,104 +148,174 @@ func probeCached(ctx context.Context, ffmpegPath, hardwareBackend, hardwareDevic
 		cached, ok := probeCache.entries[key]
 		probeCache.Unlock()
 		if ok && probeCacheEntryCurrent(cached, now()) {
-			return append(Capabilities(nil), cached.capabilities...), nil
+			return cached.result.Clone(), cached.refreshErr
 		}
 		probeCtx, cancel := context.WithTimeout(context.Background(), ProbeTotalTimeout(hardwareBackend, hardwareDevice))
 		defer cancel()
-		result, verdict, dolbyVisionUnsettled, err := probeWithRunner(probeCtx, ffmpegPath, hardwareBackend, hardwareDevice, run)
+		result, verdict, dolbyVisionUnsettled, err := probeWithRunner(probeCtx, ffmpegPath, hardwareBackend, hardwareDevice, run, opts.checkDeviceAccess)
 		if err != nil {
+			backoffVulkanRetry(key, now(), err)
 			logProbeUnfinished(probeCtx, key, ffmpegPath, hardwareBackend, hardwareDevice, verdict, err)
 			return nil, err
 		}
 		logProbeResult(probeCtx, key, ffmpegPath, hardwareBackend, hardwareDevice, result, verdict)
-		entry := probeCacheEntry{capabilities: append(Capabilities(nil), result...)}
+		entry := probeCacheEntry{result: result.Clone()}
+		completed := now()
 		switch {
-		case !probeCapabilitiesComplete(result, hardwareBackend):
-			entry.expiresAt = now().Add(probeNegativeTTL)
+		case result.VulkanTimedOut():
+			entry.retryAt = completed.Add(probeNegativeTTL)
+			entry.serveUntil = completed.Add(vulkanSnapshotTTL)
+		case !CapabilitiesComplete(result.Capabilities, hardwareBackend):
+			entry.retryAt = completed.Add(probeNegativeTTL)
 		case dolbyVisionUnsettled:
-			entry.expiresAt = now().Add(probeUnsettledDolbyVisionTTL)
+			entry.retryAt = completed.Add(probeUnsettledDolbyVisionTTL)
 		}
 		probeCache.Lock()
 		probeCache.entries[key] = entry
 		probeCache.Unlock()
 		return result, nil
 	})
+	// A detached probe still owns its GPU claim until the flight ends.
+	releaseAfterProbe := func() {
+		<-resultCh
+		probesInFlight.Add(-1)
+	}
+	if available != nil {
+		go releaseAfterProbe()
+		return available.Clone(), nil
+	}
 	select {
 	case <-ctx.Done():
-		// The flight outlives this caller by design — its probe context is
-		// rooted at Background so a canceled request cannot kill work another
-		// request is waiting on — so the claim goes with the flight, not with us.
-		go func() {
-			<-resultCh
-			probesInFlight.Add(-1)
-		}()
-		return nil, ctx.Err()
+		go releaseAfterProbe()
+		return ProbeResult{}, ctx.Err()
 	case result := <-resultCh:
 		probesInFlight.Add(-1)
 		if result.Err != nil {
-			return nil, result.Err
+			return ProbeResult{}, result.Err
 		}
-		capabilities, ok := result.Val.(Capabilities)
+		inventory, ok := result.Val.(ProbeResult)
 		if !ok {
-			return nil, errors.New("invalid shared tone-map probe result")
+			return ProbeResult{}, errors.New("invalid shared tone-map probe result")
 		}
-		return append(Capabilities(nil), capabilities...), nil
+		return inventory.Clone(), nil
 	}
 }
 
-// probeWithRunner preserves deadline and cancellation failures from any
-// bounded FFmpeg command. Ordinary FFmpeg failures still mean the executor is
-// genuinely unsupported and produce a completed empty inventory. The Dolby
-// Vision kind is outside that inventory, so its smoke counts as a settled
-// refusal only when FFmpeg rejects the apply_dovi option; any other failure,
-// such as a busy device, is reported as unsettled so the result is retried
-// after probeUnsettledDolbyVisionTTL.
+// A failed retry cannot renew a worker report. Keep its previous working
+// routes for playback only, without extending their original expiry.
+func backoffVulkanRetry(key string, now time.Time, err error) {
+	probeCache.Lock()
+	defer probeCache.Unlock()
+	cached := probeCache.entries[key]
+	if !now.Before(cached.serveUntil) {
+		delete(probeCache.entries, key)
+		return
+	}
+	cached.refreshing = false
+	cached.refreshErr = err
+	cached.retryAt = now.Add(probeNegativeTTL)
+	if cached.retryAt.After(cached.serveUntil) {
+		cached.retryAt = cached.serveUntil
+	}
+	probeCache.entries[key] = cached
+}
+
+// probeWithRunner keeps validated capabilities when a Vulkan or Dolby Vision
+// conversion hits its own deadline. Cancellation or expiry of the whole
+// probe discards the result.
 func probeWithRunner(
 	ctx context.Context,
 	ffmpegPath, hardwareBackend, hardwareDevice string,
 	run CommandRunner,
-) (Capabilities, hardwareProbeVerdict, bool, error) {
-	var transientErr error
-	timedOut := ""
-	dolbyVisionUnsettled := false
-	trackingRunner := func(commandCtx context.Context, name string, args ...string) ([]byte, error) {
-		output, err := run(commandCtx, name, args...)
-		// The Dolby Vision smoke is optional, so while the whole probe still
-		// has time, its own deadline is just another unsettled failure; it
-		// must not discard the standard kinds that already passed.
-		if err != nil && dolbyVisionSmokeCommand(args) && ctx.Err() == nil {
-			if !hasToken(output, "option 'apply_dovi'") {
-				dolbyVisionUnsettled = true
-			}
-			return output, err
+	checkDeviceAccess bool,
+) (ProbeResult, hardwareProbeVerdict, bool, error) {
+	commands := &inventoryRunner{run: run}
+	capabilities, verdict, err := probeInventory(ctx, ffmpegPath, hardwareBackend, hardwareDevice, commands, checkDeviceAccess)
+	if err := errors.Join(commands.unfinished, ctx.Err()); err != nil {
+		verdict.timedOut = commands.timedOut
+		if verdict.timedOut == "" {
+			verdict.timedOut = "the probe as a whole"
 		}
-		commandErr := commandCtx.Err()
+		return ProbeResult{}, verdict, false, err
+	}
+	if err != nil {
+		return ProbeResult{}, verdict, false, err
+	}
+	for _, check := range commands.sharedSDR {
+		if check.deadline != nil {
+			verdict.timedOut = "hardware test conversion"
+			return ProbeResult{}, verdict, false, check.deadline
+		}
+	}
+	result := ProbeResult{Capabilities: capabilities}
+	if len(commands.vulkanTimeouts) > 0 {
+		// With a listed fallback, an opening PQ timeout skips the rest
+		// of the Vulkan checks. They need a retry too. A conversion that
+		// actually ran and was refused has a definitive answer.
+		for _, kind := range smokeKindsForFilter(HardwareFilterLibplacebo) {
+			if slices.Contains(commands.vulkanTimeouts, kind) || !slices.Contains(commands.vulkanTried, kind) {
+				result.MarkVulkanTimeout(kind)
+			}
+		}
+	}
+	return result, verdict, commands.dolbyVisionUnsettled, nil
+}
+
+// inventoryRunner records the outcome of one probe. Listing commands have
+// no source kind. Only the two AMD filters share SDR checks.
+type inventoryRunner struct {
+	canGroup                    bool
+	run                         CommandRunner
+	unfinished                  error
+	timedOut                    string
+	dolbyVisionUnsettled        bool
+	vulkanTried, vulkanTimeouts []SourceKind
+	sharedSDR                   []sdrCheck
+}
+
+func (r *inventoryRunner) forKind(kind SourceKind) CommandRunner {
+	return func(ctx context.Context, name string, args ...string) ([]byte, error) {
+		var check *sdrCheck
+		if r.sharedSDR != nil && IsSDRSource(kind) {
+			check = r.sdrCheck(args)
+			if check.passed {
+				return nil, ctx.Err()
+			}
+		}
+		output, err := r.run(ctx, name, args...)
+		commandErr := ctx.Err()
 		if commandErr == nil && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
 			commandErr = err
 		}
+		if check != nil && commandErr == nil && err == nil {
+			check.passed = true
+			check.deadline = nil
+		}
+		if slices.Contains(args, vulkanDeviceArg) {
+			r.vulkanTried = append(r.vulkanTried, kind)
+			if errors.Is(commandErr, context.DeadlineExceeded) {
+				r.vulkanTimeouts = append(r.vulkanTimeouts, kind)
+				return output, commandErr
+			}
+		}
+		if check != nil && errors.Is(commandErr, context.DeadlineExceeded) {
+			check.deadline = commandErr
+			return output, commandErr
+		}
+		if err != nil && kind == SourceDolbyVision {
+			if !hasToken(output, "option 'apply_dovi'") && !hasToken(output, "option 'apply_dolbyvision'") {
+				r.dolbyVisionUnsettled = true
+			}
+			return output, err
+		}
 		if commandErr != nil {
-			transientErr = errors.Join(transientErr, commandErr)
-			if timedOut == "" {
-				timedOut = probeCommandKind(args)
+			r.unfinished = errors.Join(r.unfinished, commandErr)
+			if r.timedOut == "" {
+				r.timedOut = probeCommandKind(args)
 			}
 		}
 		return output, err
 	}
-	capabilities, verdict := probeInventory(ctx, ffmpegPath, hardwareBackend, hardwareDevice, trackingRunner)
-	transientErr = errors.Join(transientErr, ctx.Err())
-	if transientErr != nil {
-		if timedOut == "" {
-			timedOut = "the probe as a whole"
-		}
-		return nil, hardwareProbeVerdict{filter: verdict.filter, timedOut: timedOut}, false, transientErr
-	}
-	return capabilities, verdict, dolbyVisionUnsettled, nil
-}
-
-// dolbyVisionSmokeCommand reports whether a probe command smoke-tests RPU
-// reshaping, which only the Dolby Vision kind's filter graphs request.
-func dolbyVisionSmokeCommand(args []string) bool {
-	return slices.ContainsFunc(args, func(arg string) bool { return strings.Contains(arg, "apply_dovi=1") })
 }
 
 // probeCacheKey binds reusable capabilities to the resolved FFmpeg binary and
@@ -244,7 +345,7 @@ func probeCacheKey(generation uint64, ffmpegPath, hardwareBackend, hardwareDevic
 // InvalidateProbeCache drops every cached tone-map inventory so the next probe
 // re-runs its listings and single-frame conversions.
 //
-// A non-empty inventory is cached permanently (see probeCacheEntryCurrent),
+// A settled inventory is cached permanently (see probeCacheEntryCurrent),
 // which is right for playback and wrong for an operator who just upgraded a
 // driver or an FFmpeg build in place: the binary's identity key only changes
 // when the file does, and a driver has no key at all. This is the seam an
@@ -297,11 +398,25 @@ func ProbesInFlight() int {
 // probeCacheEntryCurrent reports whether a complete result or unexpired
 // incomplete result may be reused.
 func probeCacheEntryCurrent(entry probeCacheEntry, now time.Time) bool {
-	return entry.expiresAt.IsZero() || now.Before(entry.expiresAt)
+	return entry.retryAt.IsZero() || now.Before(entry.retryAt)
 }
 
-// probeCapabilitiesComplete reports whether discovery found a reusable result
-// for every executor class it was asked to inspect. A software capability does
+// ProbeRetryAt reports when Probe will rerun checks for an incomplete
+// inventory, a Vulkan timeout or a transient Dolby Vision failure.
+// ok is false for a settled result or none.
+func ProbeRetryAt(ffmpegPath, hardwareBackend, hardwareDevice string) (time.Time, bool) {
+	probeCache.Lock()
+	defer probeCache.Unlock()
+	entry, ok := probeCache.entries[probeCacheKey(probeCache.generation, ffmpegPath, hardwareBackend, hardwareDevice)]
+	if !ok || entry.retryAt.IsZero() {
+		return time.Time{}, false
+	}
+	return entry.retryAt, true
+}
+
+// CapabilitiesComplete reports whether discovery found a reusable result for
+// every executor class it was asked to inspect. A complete fallback can
+// still be due for a retry (see ProbeRetryAt). A software capability does
 // not make a missing configured hardware executor permanent: temporary device
 // contention must be retried after the negative-cache interval.
 //
@@ -311,7 +426,7 @@ func probeCacheEntryCurrent(entry probeCacheEntry, now time.Time) bool {
 // genuine answer for that build, and executors that cannot apply an RPU never
 // run it; counting it would re-probe those devices every negative-cache
 // interval for good.
-func probeCapabilitiesComplete(capabilities Capabilities, hardwareBackend string) bool {
+func CapabilitiesComplete(capabilities Capabilities, hardwareBackend string) bool {
 	if !capabilityCoversAllSourceKinds(capabilities, ModeSoftware, BackendSoftware) {
 		return false
 	}
@@ -337,29 +452,43 @@ func capabilityCoversAllSourceKinds(capabilities Capabilities, mode Mode, backen
 }
 
 // ProbeTotalTimeout budgets one bounded deadline for every listing and smoke
-// command the selected backend and device set can execute. The software filter
-// is only known after the listing, so its full-range PQ and Dolby Vision smokes
-// are always counted.
+// command the selected backend and device set can execute, including partial-
+// coverage fallbacks across preferred and legacy filter candidates.
 func ProbeTotalTimeout(hardwareBackend, hardwareDevice string) time.Duration {
-	total := time.Duration(2+len(AllSourceKinds())) * probeCommandTimeout
+	total := time.Duration(2+softwareCommandBudget()) * probeCommandTimeout
 	backend := strings.ToLower(strings.TrimSpace(hardwareBackend))
 	switch backend {
 	case BackendQSV, BackendVAAPI, BackendNVENC, BackendVideoToolbox:
-		hardwareCommandCount := len(smokeKindBudget(backend)) * len(probeDevices(hardwareDevice, backend))
+		hardwareCommandCount := hardwareCommandBudgetPerDevice(backend) * len(probeDevices(hardwareDevice, backend))
 		total += time.Duration(hardwareCommandCount) * hardwareProbeCommandTimeout(backend)
 	}
 	return total + probeTimeoutSlack
 }
 
-// smokeKindBudget is the most source kinds a backend's smoke matrix can test on
-// one device. It doesn't read the host's devices, because a server also prices
-// a remote node's probe with it: VAAPI counts the smokes of the OpenCL path it
-// runs on Intel, which include Dolby Vision.
-func smokeKindBudget(backend string) []SourceKind {
-	if backend == BackendVAAPI {
-		return smokeKindsForFilter(HardwareFilterOpenCL)
+// softwareCommandBudget is the maximum number of software smoke commands a
+// probe can execute across the ordered software candidates (silo_tonemap,
+// tonemapx, tonemap).
+func softwareCommandBudget() int {
+	return len(smokeKindsForFilter(SoftwareFilterSilo)) +
+		len(smokeKindsForFilter(SoftwareFilterBT2390)) +
+		len(smokeKindsForFilter(SoftwareFilterHable))
+}
+
+// hardwareCommandBudgetPerDevice is the maximum number of hardware smoke
+// commands a probe can execute per configured device across a backend's
+// preferred and fallback filters. It doesn't read the host's devices, because
+// a server also prices a remote node's probe with it.
+func hardwareCommandBudgetPerDevice(backend string) int {
+	switch backend {
+	case BackendNVENC:
+		return len(smokeKindsForFilter(HardwareFilterSiloCUDA)) + len(smokeKindsForFilter(HardwareFilterCUDA))
+	case BackendQSV, BackendVAAPI:
+		return len(smokeKindsForFilter(HardwareFilterSiloOpenCL)) + len(smokeKindsForFilter(HardwareFilterOpenCL))
+	case BackendVideoToolbox:
+		return len(smokeKindsForFilter(HardwareFilterSiloVideoToolbox)) + len(smokeKindsForFilter(HardwareFilterVideoToolbox))
+	default:
+		return len(smokeKindsForFilter(hardwareFilter(backend, "")))
 	}
-	return smokeKindsForFilter(hardwareFilter(backend, ""))
 }
 
 // ProbeEndpointTimeout includes auto-backend discovery and response overhead
@@ -413,8 +542,8 @@ func ProbeWithRunner(
 	ffmpegPath, hardwareBackend, hardwareDevice string,
 	run CommandRunner,
 ) Capabilities {
-	capabilities, _ := probeInventory(ctx, ffmpegPath, hardwareBackend, hardwareDevice, run)
-	return capabilities
+	result, _, _, _ := probeWithRunner(ctx, ffmpegPath, hardwareBackend, hardwareDevice, run, false)
+	return result.Capabilities
 }
 
 // hardwareProbeVerdict says why a configured hardware executor did or did not
@@ -447,68 +576,292 @@ func probeCommandKind(args []string) string {
 func probeInventory(
 	ctx context.Context,
 	ffmpegPath, hardwareBackend, hardwareDevice string,
-	run CommandRunner,
-) (Capabilities, hardwareProbeVerdict) {
+	run *inventoryRunner,
+	checkDeviceAccess bool,
+) (Capabilities, hardwareProbeVerdict, error) {
 	if strings.TrimSpace(ffmpegPath) == "" {
 		ffmpegPath = "ffmpeg"
 	}
 	backend := strings.ToLower(strings.TrimSpace(hardwareBackend))
-	verdict := hardwareProbeVerdict{filter: hardwareFilter(backend, hardwareDevice)}
-	filters, filterErr := runBounded(ctx, run, ffmpegPath, ffmpegHideBannerArg, "-filters")
-	encoders, encoderErr := runBounded(ctx, run, ffmpegPath, ffmpegHideBannerArg, "-encoders")
+	devices := probeDevicesForHost(hardwareDevice, backend, checkDeviceAccess)
+	verdict := hardwareProbeVerdict{filter: hardwareFilterForDevices(backend, devices)}
+	filters, filterErr := runBounded(ctx, run.forKind(""), ffmpegPath, ffmpegHideBannerArg, "-filters")
+	encoders, encoderErr := runBounded(ctx, run.forKind(""), ffmpegPath, ffmpegHideBannerArg, "-encoders")
 	if filterErr != nil || encoderErr != nil {
-		verdict.failure = "could not list FFmpeg filters and encoders"
-		return Capabilities{}, verdict
+		return nil, verdict, fmt.Errorf("list FFmpeg filters and encoders: %w", errors.Join(filterErr, encoderErr))
 	}
 	fixturePath, cleanupFixture, fixtureErr := writeDecodeProbeFixture()
 	if fixtureErr != nil {
-		verdict.failure = "could not write the probe's test frame"
-		return Capabilities{}, verdict
+		return nil, verdict, fmt.Errorf("write tone-map test frame: %w", fixtureErr)
 	}
 	defer cleanupFixture()
 
+	// Keep multi-device checks independent. Older or reduced builds may
+	// lack the graph filters needed to test several conversions at once.
+	run.canGroup = len(devices) <= 1 && FilterListingHas(filters, "split") && FilterListingHas(filters, "concat") && FilterListingHas(filters, "setpts")
 	capabilities := make(Capabilities, 0, 2)
-	softwareFilter := ""
-	if selected, _ := SelectSoftwareFilter(filters); hasToken(filters, "sidedata") {
-		softwareFilter = selected
+	if swCap, ok := probeSoftwareCapability(ctx, run, ffmpegPath, fixturePath, filters, encoders); ok {
+		capabilities = append(capabilities, swCap)
 	}
-	if softwareFilter != "" && hasToken(encoders, "libx264") {
-		kinds, _ := smokeSourceKinds(ctx, run, ffmpegPath, probeCommandTimeout, smokeKindsForFilter(softwareFilter), func(kind SourceKind) []string {
-			return softwareSmokeArgs(fixturePath, kind, softwareFilter)
-		})
-		if len(kinds) > 0 {
-			capabilities = append(capabilities, Capability{Mode: ModeSoftware, Backend: BackendSoftware, Filter: softwareFilter, SourceKinds: kinds})
-		}
+	var hwCap Capability
+	var hwOK bool
+	hwCap, verdict, hwOK = probeHardwareCapability(ctx, run, ffmpegPath, fixturePath, backend, devices, filters, encoders, verdict)
+	if hwOK {
+		capabilities = append(capabilities, hwCap)
 	}
+	return capabilities, verdict, nil
+}
 
-	filter := verdict.filter
-	if hardwareProbeAvailable(backend, filter, filters, encoders) {
-		verdict.listed = true
-		kinds, failure := hardwareSmokeSourceKinds(ctx, run, ffmpegPath, fixturePath, backend, filter, hardwareDevice)
-		verdict.failure = failure
-		if len(kinds) > 0 {
-			capabilities = append(capabilities, Capability{Mode: ModeHardware, Backend: backend, Filter: filter, SourceKinds: kinds})
+func probeSoftwareCapability(
+	ctx context.Context,
+	run *inventoryRunner,
+	ffmpegPath, fixturePath string,
+	filters, encoders []byte,
+) (Capability, bool) {
+	candidates := softwareFilterCandidates(filters)
+	if len(candidates) == 0 || !hasToken(encoders, "libx264") {
+		return Capability{}, false
+	}
+	selectedFilter := ""
+	var selectedKinds []SourceKind
+	for i, candidate := range candidates {
+		smokeKinds := smokeKindsForFilter(candidate)
+		if selectedFilter != "" && !betterProbeCandidate(selectedFilter, selectedKinds, candidate, smokeKinds) {
+			continue
+		}
+		hasFallback := i+1 < len(candidates)
+		kinds, _ := smokeSourceKinds(ctx, run, ffmpegPath, probeCommandTimeout, smokeKinds, hasFallback, func(kind SourceKind) smokeConversion {
+			return softwareSmoke(fixturePath, kind, candidate)
+		})
+		if betterProbeCandidate(selectedFilter, selectedKinds, candidate, kinds) {
+			selectedFilter = candidate
+			selectedKinds = kinds
+		}
+		if len(kinds) == len(smokeKinds) {
+			break
 		}
 	}
-	return capabilities, verdict
+	if len(selectedKinds) == 0 {
+		return Capability{}, false
+	}
+	return Capability{Mode: ModeSoftware, Backend: BackendSoftware, Filter: selectedFilter, SourceKinds: selectedKinds}, true
+}
+
+func probeHardwareCapability(
+	ctx context.Context,
+	run *inventoryRunner,
+	ffmpegPath, fixturePath, backend string,
+	devices []string,
+	filters, encoders []byte,
+	verdict hardwareProbeVerdict,
+) (Capability, hardwareProbeVerdict, bool) {
+	var listed []string
+	for _, candidate := range hardwareFilterCandidates(backend, devices) {
+		if hardwareProbeAvailable(backend, candidate, filters, encoders) {
+			listed = append(listed, candidate)
+		}
+	}
+	if len(listed) == 0 {
+		return Capability{}, verdict, false
+	}
+	shareSDR := len(listed) == 2 && IsVulkanFilter(listed[0]) && listed[1] == HardwareFilterVAAPI
+	if shareSDR {
+		run.sharedSDR = make([]sdrCheck, 0, 2*len(devices))
+	}
+	verdict.listed = true
+	selectedFilter := ""
+	var selectedKinds []SourceKind
+	selectedFailure := ""
+	for i, candidate := range listed {
+		smokeKinds := smokeKindsForFilter(candidate)
+		if selectedFilter != "" && !betterProbeCandidate(selectedFilter, selectedKinds, candidate, smokeKinds) {
+			continue
+		}
+		hasFallback := i+1 < len(listed)
+		kinds, failure := hardwareSmokeSourceKinds(ctx, run, ffmpegPath, fixturePath, backend, candidate, devices, hasFallback)
+		// The fallback reuses passing SDR checks. Credit libplacebo
+		// with any SDR kinds the fallback finished validating too.
+		if shareSDR && candidate == HardwareFilterVAAPI {
+			selectedKinds = withValidatedSDR(selectedKinds, kinds)
+		}
+		if betterProbeCandidate(selectedFilter, selectedKinds, candidate, kinds) {
+			selectedFilter = candidate
+			selectedKinds = kinds
+			selectedFailure = failure
+		}
+		if len(kinds) == len(smokeKinds) {
+			break
+		}
+	}
+	verdict.filter = selectedFilter
+	verdict.failure = selectedFailure
+	if len(selectedKinds) == 0 {
+		return Capability{}, verdict, false
+	}
+	return Capability{Mode: ModeHardware, Backend: backend, Filter: selectedFilter, SourceKinds: selectedKinds}, verdict, true
+}
+
+// The arguments identify both the device and the graph. Only a successful
+// repeat of the identical command can settle an earlier SDR deadline.
+type sdrCheck struct {
+	args     []string
+	passed   bool
+	deadline error
+}
+
+func (r *inventoryRunner) sdrCheck(args []string) *sdrCheck {
+	for i := range r.sharedSDR {
+		if slices.Equal(r.sharedSDR[i].args, args) {
+			return &r.sharedSDR[i]
+		}
+	}
+	r.sharedSDR = append(r.sharedSDR, sdrCheck{args: args})
+	return &r.sharedSDR[len(r.sharedSDR)-1]
+}
+
+func withValidatedSDR(kinds, other []SourceKind) []SourceKind {
+	for _, kind := range other {
+		if IsSDRSource(kind) && !slices.Contains(kinds, kind) {
+			kinds = append(kinds, kind)
+		}
+	}
+	return kinds
+}
+
+// softwareFilterCandidates returns the listed software tone-map filters in
+// preference order: silo_tonemap > tonemapx > tonemap.
+func softwareFilterCandidates(filters []byte) []string {
+	if !FilterListingHas(filters, "sidedata") {
+		return nil
+	}
+	var candidates []string
+	if FilterListingHas(filters, SoftwareFilterSilo) {
+		candidates = append(candidates, SoftwareFilterSilo)
+	}
+	if FilterListingHas(filters, "zscale") {
+		if FilterListingHas(filters, SoftwareFilterBT2390) {
+			candidates = append(candidates, SoftwareFilterBT2390)
+		}
+		if FilterListingHas(filters, SoftwareFilterHable) {
+			candidates = append(candidates, SoftwareFilterHable)
+		}
+	}
+	return candidates
+}
+
+// hardwareFilterCandidates returns the hardware tone-map filters a backend can
+// run on devices, in preference order (Silo FFmpeg filter first, then Jellyfin /
+// stock FFmpeg fallback).
+func hardwareFilterCandidates(backend string, devices []string) []string {
+	switch backend {
+	case BackendQSV:
+		return []string{HardwareFilterSiloOpenCL, HardwareFilterOpenCL}
+	case BackendNVENC:
+		return []string{HardwareFilterSiloCUDA, HardwareFilterCUDA}
+	case BackendVideoToolbox:
+		return []string{HardwareFilterSiloVideoToolbox, HardwareFilterVideoToolbox}
+	case BackendVAAPI:
+		return vaapiFilterCandidates(devices)
+	default:
+		return nil
+	}
+}
+
+// betterProbeCandidate reports whether candidate's passing kinds beat the best
+// filter found so far. Candidates are ranked by standard HDR coverage first
+// (so software-fallback SDR smokes on legacy NVENC can never displace working
+// hardware HDR), then total standard-kind coverage, then Dolby Vision support,
+// then total source-kind count, then completeness against their own required
+// source kinds; ties keep the earlier (preferred) filter.
+func betterProbeCandidate(bestFilter string, bestKinds []SourceKind, candFilter string, candKinds []SourceKind) bool {
+	if bestFilter == "" {
+		return true
+	}
+	if candHDR, bestHDR := countStandardHDRSourceKinds(candKinds), countStandardHDRSourceKinds(bestKinds); candHDR != bestHDR {
+		return candHDR > bestHDR
+	}
+	if candStd, bestStd := countStandardSourceKinds(candKinds), countStandardSourceKinds(bestKinds); candStd != bestStd {
+		return candStd > bestStd
+	}
+	if candDV, bestDV := slices.Contains(candKinds, SourceDolbyVision), slices.Contains(bestKinds, SourceDolbyVision); candDV != bestDV {
+		return candDV
+	}
+	if len(candKinds) != len(bestKinds) {
+		return len(candKinds) > len(bestKinds)
+	}
+	candComplete := coversAllRequiredKinds(candFilter, candKinds)
+	bestComplete := coversAllRequiredKinds(bestFilter, bestKinds)
+	return candComplete && !bestComplete
+}
+
+func countStandardHDRSourceKinds(kinds []SourceKind) int {
+	count := 0
+	for _, standard := range StandardSourceKinds() {
+		if !IsSDRSource(standard) && slices.Contains(kinds, standard) {
+			count++
+		}
+	}
+	return count
+}
+
+func countStandardSourceKinds(kinds []SourceKind) int {
+	count := 0
+	for _, standard := range StandardSourceKinds() {
+		if slices.Contains(kinds, standard) {
+			count++
+		}
+	}
+	return count
+}
+
+func coversAllRequiredKinds(filter string, kinds []SourceKind) bool {
+	return !slices.ContainsFunc(requiredSourceKinds(filter), func(kind SourceKind) bool {
+		return !slices.Contains(kinds, kind)
+	})
+}
+
+func warnIfDRMVendorUnreadable(ctx context.Context, filter, device string) {
+	if filter == HardwareFilterVAAPI && drmVendorUnreadable(device) {
+		if _, warned := unreadableVendorWarned.LoadOrStore(device, true); !warned {
+			slog.WarnContext(ctx, "could not read the VAAPI device's GPU vendor, so HDR is tone mapped with tonemap_vaapi, which gives wrong colors on Intel GPUs",
+				"component", "tonemap", "device", device)
+		}
+	}
 }
 
 // hardwareSmokeSourceKinds returns only source kinds converted successfully on
-// every configured device so the advertised union is safe for later selection,
-// and the first failed conversion's error line.
-func hardwareSmokeSourceKinds(ctx context.Context, run CommandRunner, ffmpegPath, fixturePath, backend, filter, hardwareDevice string) ([]SourceKind, string) {
-	firstFailure := ""
-	devices := probeDevices(hardwareDevice, backend)
+// every configured device accessible to this process so the advertised union
+// is safe for later selection, and the first failed conversion's error line.
+func hardwareSmokeSourceKinds(ctx context.Context, run *inventoryRunner, ffmpegPath, fixturePath, backend, filter string, devices []string, shortCircuitOnFirstFailure bool) ([]SourceKind, string) {
+	if len(devices) == 0 {
+		return nil, "configured hardware device is not accessible on this node"
+	}
 	validated := smokeKindsForFilter(filter)
-	for _, device := range devices {
-		if filter == HardwareFilterVAAPI && drmVendorUnreadable(device) {
-			if _, warned := unreadableVendorWarned.LoadOrStore(device, true); !warned {
-				slog.WarnContext(ctx, "could not read the VAAPI device's GPU vendor, so HDR is tone mapped with tonemap_vaapi, which gives wrong colors on Intel GPUs",
-					"component", "tonemap", "device", device)
+	if shortCircuitOnFirstFailure && len(devices) > 1 && len(validated) > 0 {
+		// Test the opening SourcePQ kind across every device first so a mixed
+		// multi-GPU node short-circuits to the fallback in at most len(devices)
+		// commands instead of smoking the whole matrix on earlier devices first.
+		opening := validated[0]
+		for _, device := range devices {
+			warnIfDRMVendorUnreadable(ctx, filter, device)
+			args := hardwareSmokeArgs(fixturePath, backend, filter, device, opening)
+			output, err := runBoundedWithTimeout(ctx, hardwareProbeCommandTimeout(backend), run.forKind(opening), ffmpegPath, args...)
+			if err != nil {
+				return nil, smokeFailureLine(output, err)
 			}
 		}
-		supported, failure := smokeSourceKinds(ctx, run, ffmpegPath, hardwareProbeCommandTimeout(backend), validated, func(kind SourceKind) []string {
-			return hardwareSmokeArgs(fixturePath, backend, filter, device, kind)
+		remaining, firstFailure := hardwareSmokeAcrossDevices(ctx, run, ffmpegPath, fixturePath, backend, filter, devices, validated[1:], false)
+		return append([]SourceKind{opening}, remaining...), firstFailure
+	}
+	return hardwareSmokeAcrossDevices(ctx, run, ffmpegPath, fixturePath, backend, filter, devices, validated, shortCircuitOnFirstFailure)
+}
+
+func hardwareSmokeAcrossDevices(ctx context.Context, run *inventoryRunner, ffmpegPath, fixturePath, backend, filter string, devices []string, validated []SourceKind, shortCircuitOnFirstFailure bool) ([]SourceKind, string) {
+	firstFailure := ""
+	for _, device := range devices {
+		warnIfDRMVendorUnreadable(ctx, filter, device)
+		supported, failure := smokeSourceKinds(ctx, run, ffmpegPath, hardwareProbeCommandTimeout(backend), validated, shortCircuitOnFirstFailure, func(kind SourceKind) smokeConversion {
+			return hardwareSmoke(fixturePath, backend, filter, device, kind)
 		})
 		if firstFailure == "" {
 			firstFailure = failure
@@ -590,6 +943,10 @@ func intersectSourceKinds(left, right []SourceKind) []SourceKind {
 // hardwareFilter returns the FFmpeg tone-map filter a backend uses on the
 // configured devices.
 func hardwareFilter(backend, hardwareDevice string) string {
+	return hardwareFilterForDevices(backend, probeDevices(hardwareDevice, backend))
+}
+
+func hardwareFilterForDevices(backend string, devices []string) string {
 	switch backend {
 	case BackendQSV:
 		return HardwareFilterOpenCL
@@ -598,7 +955,7 @@ func hardwareFilter(backend, hardwareDevice string) string {
 	case BackendVideoToolbox:
 		return HardwareFilterVideoToolbox
 	case BackendVAAPI:
-		return vaapiFilter(hardwareDevice)
+		return vaapiFilterForDevices(devices)
 	default:
 		return HardwareFilterVAAPI
 	}
@@ -631,19 +988,25 @@ func hasToken(output []byte, token string) bool {
 
 // hardwareProbeAvailable performs the cheap listing gate before device smoke
 // tests are attempted for a configured backend and its tone-map filter.
+// Filter checks use FilterListingHas so a filter name like "silo_tonemap_cuda"
+// cannot match "tonemap_cuda" by substring.
 func hardwareProbeAvailable(backend, filter string, filters, encoders []byte) bool {
 	switch backend {
 	case BackendQSV:
-		return intelOpenCLFiltersListed(filters) && hasToken(encoders, "h264_qsv")
+		return intelOpenCLFiltersListed(filter, filters) && hasToken(encoders, "h264_qsv")
 	case BackendVAAPI:
-		if filter == HardwareFilterOpenCL {
-			return intelOpenCLFiltersListed(filters) && hasToken(encoders, "h264_vaapi")
+		if IsOpenCLFilter(filter) {
+			return intelOpenCLFiltersListed(filter, filters) && hasToken(encoders, "h264_vaapi")
 		}
-		return hasToken(filters, HardwareFilterVAAPI) && hasToken(filters, "scale_vaapi") && hasToken(encoders, "h264_vaapi")
+		if IsVulkanFilter(filter) {
+			return FilterListingHas(filters, filter) && FilterListingHas(filters, "hwmap") && FilterListingHas(filters, "hwupload") &&
+				FilterListingHas(filters, "hwdownload") && FilterListingHas(filters, "scale_vaapi") && hasToken(encoders, "h264_vaapi")
+		}
+		return FilterListingHas(filters, HardwareFilterVAAPI) && FilterListingHas(filters, "scale_vaapi") && hasToken(encoders, "h264_vaapi")
 	case BackendNVENC:
-		return hasToken(filters, HardwareFilterCUDA) && hasToken(filters, "scale_cuda") && hasToken(encoders, "h264_nvenc")
+		return IsCUDAFilter(filter) && FilterListingHas(filters, filter) && FilterListingHas(filters, "scale_cuda") && hasToken(encoders, "h264_nvenc")
 	case BackendVideoToolbox:
-		return hasToken(filters, HardwareFilterVideoToolbox) && hasToken(filters, "hwdownload") && hasToken(filters, "sidedata") && hasToken(encoders, "h264_videotoolbox")
+		return IsVideoToolboxFilter(filter) && FilterListingHas(filters, filter) && FilterListingHas(filters, "hwdownload") && FilterListingHas(filters, "sidedata") && hasToken(encoders, "h264_videotoolbox")
 	default:
 		return false
 	}
@@ -654,9 +1017,9 @@ func hardwareProbeAvailable(backend, filter string, filters, encoders []byte) bo
 // HDR sources composites and scales on OpenCL, so a build without those
 // filters falls back to software tone mapping instead of failing at transcode
 // start.
-func intelOpenCLFiltersListed(filters []byte) bool {
-	return hasToken(filters, HardwareFilterOpenCL) && hasToken(filters, "hwmap") && hasToken(filters, "scale_vaapi") &&
-		hasToken(filters, "overlay_opencl") && hasToken(filters, "scale_opencl")
+func intelOpenCLFiltersListed(filter string, filters []byte) bool {
+	return IsOpenCLFilter(filter) && FilterListingHas(filters, filter) && FilterListingHas(filters, "hwmap") && FilterListingHas(filters, "scale_vaapi") &&
+		FilterListingHas(filters, "overlay_opencl") && FilterListingHas(filters, "scale_opencl")
 }
 
 // smokeKindsForFilter lists the source kinds worth smoke testing on an
@@ -676,7 +1039,7 @@ func smokeKindsForFilter(filter string) []SourceKind {
 }
 
 // requiredSourceKinds lists the kinds a complete inventory for filter must
-// contain; see probeCapabilitiesComplete.
+// contain; see CapabilitiesComplete.
 func requiredSourceKinds(filter string) []SourceKind {
 	kinds := StandardSourceKinds()
 	if FilterConvertsFullRange(filter) {
@@ -685,25 +1048,47 @@ func requiredSourceKinds(filter string) []SourceKind {
 	return kinds
 }
 
-// smokeSourceKinds runs one bounded conversion per source kind and returns only
+// smokeSourceKinds checks each source kind and returns only
 // the kinds whose command completed successfully, and the first failure's
-// error line.
+// error line. When shortCircuitOnFirstFailure is set (a preferred filter that
+// has a listed fallback), failing the opening SourcePQ smoke stops immediately
+// so fallback probing does not multiply the command budget.
 func smokeSourceKinds(
 	ctx context.Context,
-	run CommandRunner,
+	run *inventoryRunner,
 	ffmpegPath string,
 	commandTimeout time.Duration,
 	candidates []SourceKind,
-	argsFor func(SourceKind) []string,
+	shortCircuitOnFirstFailure bool,
+	conversion func(SourceKind) smokeConversion,
 ) ([]SourceKind, string) {
 	kinds := make([]SourceKind, 0, len(candidates))
 	firstFailure := ""
-	for _, kind := range candidates {
-		output, err := runBoundedWithTimeout(ctx, commandTimeout, run, ffmpegPath, argsFor(kind)...)
+	var verified []SourceKind
+	// Spend only what is left of the opening check's deadline on the group.
+	// An incomplete result leaves the rest of the individual checks intact.
+	deadline := time.Now().Add(commandTimeout)
+	for i, kind := range candidates {
+		if slices.Contains(verified, kind) {
+			kinds = append(kinds, kind)
+			continue
+		}
+		current := conversion(kind)
+		output, err := runBoundedWithTimeout(ctx, commandTimeout, run.forKind(kind), ffmpegPath, current.args()...)
 		if err == nil {
 			kinds = append(kinds, kind)
-		} else if firstFailure == "" {
-			firstFailure = smokeFailureLine(output, err)
+			if i == 0 && run.canGroup && current.groupable && len(candidates) > 2 {
+				groupCtx, cancel := context.WithDeadline(ctx, deadline)
+				verified = smokeTogether(groupCtx, run.run, ffmpegPath, current, candidates[1:], conversion)
+				cancel()
+			}
+		} else {
+			if firstFailure == "" {
+				firstFailure = smokeFailureLine(output, err)
+			}
+			if shortCircuitOnFirstFailure && i == 0 {
+				return nil, firstFailure
+			}
 		}
 	}
 	return kinds, firstFailure
@@ -752,7 +1137,8 @@ var probeResultLogged sync.Map
 // logProbeResult records which tone-map executors validated. Without it an
 // operator whose GPU fails the hardware smoke sees only software transcodes,
 // or a refused HDR playback, and nothing saying why.
-func logProbeResult(ctx context.Context, cacheKey, ffmpegPath, hardwareBackend, hardwareDevice string, capabilities Capabilities, verdict hardwareProbeVerdict) {
+func logProbeResult(ctx context.Context, cacheKey, ffmpegPath, hardwareBackend, hardwareDevice string, result ProbeResult, verdict hardwareProbeVerdict) {
+	capabilities := result.Capabilities
 	backend := strings.ToLower(strings.TrimSpace(hardwareBackend))
 	device := strings.TrimSpace(hardwareDevice)
 	attrs := []any{"component", "tonemap", "ffmpeg", ffmpegPath}
@@ -766,6 +1152,9 @@ func logProbeResult(ctx context.Context, cacheKey, ffmpegPath, hardwareBackend, 
 		attrs = append(attrs,
 			"hardware_backend", backend, "hardware_device", device,
 			"hardware_filter", verdict.filter, "hardware_kinds", joinSourceKinds(hardware.SourceKinds))
+		if result.VulkanTimedOut() {
+			attrs = append(attrs, "timed_out", "Vulkan test conversion")
+		}
 		if len(hardware.SourceKinds) == 0 {
 			switch {
 			case verdict.listed:
@@ -791,9 +1180,8 @@ func logProbeResult(ctx context.Context, cacheKey, ffmpegPath, hardwareBackend, 
 	slog.InfoContext(ctx, "tone-map probe finished", attrs...)
 }
 
-// logProbeUnfinished records a probe that ran out of time. Nothing is cached
-// then, so the next request that needs tone mapping probes again; the line is
-// logged once per distinct failure for the same reason logProbeResult is.
+// logProbeUnfinished records each distinct setup failure or deadline once.
+// An incomplete probe cannot replace a verified inventory.
 func logProbeUnfinished(ctx context.Context, cacheKey, ffmpegPath, hardwareBackend, hardwareDevice string, verdict hardwareProbeVerdict, err error) {
 	backend := strings.ToLower(strings.TrimSpace(hardwareBackend))
 	device := strings.TrimSpace(hardwareDevice)
@@ -804,7 +1192,7 @@ func logProbeUnfinished(ctx context.Context, cacheKey, ffmpegPath, hardwareBacke
 	if previous, loaded := probeResultLogged.Swap(cacheKey+"\x00unfinished", summary); loaded && previous == summary {
 		return
 	}
-	slog.WarnContext(ctx, "tone-map probe did not finish in time, so it runs again on the next request that needs tone mapping",
+	slog.WarnContext(ctx, "tone-map probe did not finish",
 		"component", "tonemap", "ffmpeg", ffmpegPath, "hardware_backend", backend, "hardware_device", device,
 		"hardware_filter", verdict.filter, "timed_out", verdict.timedOut, "error", errText)
 }
@@ -838,121 +1226,4 @@ func joinSourceKinds(kinds []SourceKind) string {
 		names[i] = string(kind)
 	}
 	return strings.Join(names, ",")
-}
-
-// softwareSmokeArgs builds a single-frame software conversion command for the
-// embedded decoder fixture and selected filter.
-func softwareSmokeArgs(fixturePath string, kind SourceKind, filterName string) []string {
-	return []string{
-		ffmpegHideBannerArg, ffmpegLogLevelArg, ffmpegErrorLogLevel,
-		"-f", codecHEVC, "-i", fixturePath,
-		"-vf", SoftwareFilter(kind, filterName),
-		"-frames:v", "1", "-c:v", "libx264", "-f", "null", "-",
-	}
-}
-
-// hardwareSmokeArgs builds a single-frame decode, conversion, and encode
-// command for one hardware backend, device, and source kind.
-func hardwareSmokeArgs(fixturePath, backend, filter, hardwareDevice string, kind SourceKind) []string {
-	device := firstDevice(hardwareDevice)
-	if device == "" && backend != BackendNVENC && backend != BackendVideoToolbox {
-		device = defaultDRIRenderDevice
-	}
-	base := []string{ffmpegHideBannerArg, ffmpegLogLevelArg, ffmpegErrorLogLevel}
-	switch backend {
-	case BackendQSV:
-		base = append(base, QSVInitDeviceArgs(device)...)
-		base = append(base,
-			"-init_hw_device", "opencl=ocl@va",
-			"-filter_hw_device", "va",
-			"-hwaccel", BackendVAAPI, "-hwaccel_output_format", BackendVAAPI,
-		)
-	case BackendVAAPI:
-		base = append(base, VAAPIInitDeviceArgs("va", device)...)
-		base = append(base, VAAPIOpenCLInitArgs("va", filter, kind)...)
-		base = append(base, "-filter_hw_device", "va", "-hwaccel", BackendVAAPI, "-hwaccel_output_format", BackendVAAPI)
-	case BackendNVENC:
-		cudaDevice := device
-		if cudaDevice == "" {
-			cudaDevice = "0"
-		}
-		base = append(base, "-init_hw_device", "cuda=cu:"+cudaDevice, "-filter_hw_device", "cu", "-hwaccel", "cuda", "-hwaccel_output_format", "cuda")
-	case BackendVideoToolbox:
-		base = append(base, "-hwaccel", BackendVideoToolbox, "-hwaccel_output_format", "videotoolbox_vld")
-	}
-	base = append(base,
-		"-f", codecHEVC, "-i", fixturePath,
-		"-vf", hardwareSmokeFilter(backend, filter, kind, decodeProbeFixtureBitDepth),
-		"-frames:v", "1", "-c:v", hardwareEncoder(backend), "-f", "null", "-",
-	)
-	return base
-}
-
-// hardwareSmokeFilter builds the backend-specific graph used to validate both
-// HDR and already-SDR Dolby Vision base layers.
-func hardwareSmokeFilter(backend, filter string, kind SourceKind, sourceVideoBitDepth int) string {
-	if backend == BackendVideoToolbox {
-		return SourceParameters(kind) + "," + VideoToolboxFilter("iw", "ih") + "," + VideoToolboxDownloadFilter(sourceVideoBitDepth) + "," + HDRMetadataRemovalFilter()
-	}
-	if backend == BackendNVENC {
-		if IsSDRSource(kind) {
-			return "hwdownload,format=" + NVENCSoftwareFallbackPixelFormat(sourceVideoBitDepth) + "," + SoftwareFilter(kind, "") + ",format=nv12,hwupload_cuda"
-		}
-		return SourceParameters(kind) + "," + CUDAFilter(kind) + "," + HDRMetadataRemovalFilter()
-	}
-	switch {
-	case backend == BackendQSV:
-		return IntelFilter(kind, 0) + "," + QSVInteropFilter() + "," + HDRMetadataRemovalFilter()
-	case filter == HardwareFilterOpenCL:
-		return IntelFilter(kind, 0) + "," + HDRMetadataRemovalFilter()
-	default:
-		return VAAPIFilter(kind) + "," + HDRMetadataRemovalFilter()
-	}
-}
-
-// writeDecodeProbeFixture materializes the embedded HEVC frame and returns an
-// idempotent cleanup function for the caller.
-func writeDecodeProbeFixture() (string, func(), error) {
-	data, err := base64.StdEncoding.DecodeString(decodeProbeFixtureBase64)
-	if err != nil {
-		return "", func() {}, err
-	}
-	file, err := os.CreateTemp("", "silo-tonemap-probe-*.hevc")
-	if err != nil {
-		return "", func() {}, err
-	}
-	path := file.Name()
-	cleanup := func() { _ = os.Remove(path) }
-	if _, err := file.Write(data); err != nil {
-		_ = file.Close()
-		cleanup()
-		return "", func() {}, err
-	}
-	if err := file.Close(); err != nil {
-		cleanup()
-		return "", func() {}, err
-	}
-	return path, cleanup, nil
-}
-
-// hardwareEncoder returns the H.264 encoder paired with a probed backend.
-func hardwareEncoder(backend string) string {
-	switch backend {
-	case BackendQSV:
-		return "h264_qsv"
-	case BackendVAAPI:
-		return "h264_vaapi"
-	case BackendVideoToolbox:
-		return "h264_videotoolbox"
-	default:
-		return "h264_nvenc"
-	}
-}
-
-// firstDevice extracts the first configured device for a single FFmpeg command.
-func firstDevice(value string) string {
-	if i := strings.IndexByte(value, ','); i >= 0 {
-		value = value[:i]
-	}
-	return strings.TrimSpace(value)
 }

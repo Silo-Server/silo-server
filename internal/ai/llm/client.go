@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/ai/reasoning"
+	"github.com/Silo-Server/silo-server/internal/ai/usage"
 )
 
 // Config holds the connection settings for the shared OpenAI-compatible
@@ -40,9 +41,13 @@ type Config struct {
 	// Production text requests resolve provider settings and the registration
 	// together. Draft checks and transcription retain their supplied config.
 	TextConfigSource func(context.Context) (Config, error)
-	BaseURL          string // e.g. "https://api.openai.com" (no trailing /v1)
-	APIKey           string // empty for keyless local servers
-	ChatModel        string // chat-completions model used for translation
+	// ProviderID and ASRProviderID name the AI provider registry entries
+	// chat and transcription use; usage is filed under them.
+	ProviderID    string
+	ASRProviderID string
+	BaseURL       string // e.g. "https://api.openai.com" (no trailing /v1)
+	APIKey        string // empty for keyless local servers
+	ChatModel     string // chat-completions model used for translation
 
 	ASRBaseURL string // empty when no speech-to-text provider is chosen
 	ASRAPIKey  string // empty for keyless local servers
@@ -76,6 +81,7 @@ type Client struct {
 	// (sized to the chunk duration), which a client timeout would silently cap.
 	chatHTTP *http.Client
 	asrHTTP  *http.Client
+	usage    usage.Recorder
 }
 
 // NewClient builds a client from the endpoint config.
@@ -168,7 +174,7 @@ func (c *Client) Chat(ctx context.Context, messages []Message, jsonObject bool) 
 	url := endpointURL(cfg.BaseURL, "chat/completions")
 
 	var content string
-	err = c.doWithRetry(ctx, c.chatHTTP, "chat API",
+	err = c.doWithRetry(ctx, c.chatHTTP, "chat API", textMeter(ctx, cfg),
 		func() (*http.Request, error) {
 			httpReq, reqErr := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
 			if reqErr != nil {
@@ -238,17 +244,20 @@ type HTTPError struct {
 func (e *HTTPError) Error() string { return e.message }
 
 // doWithRetry runs the shared request/retry loop: build constructs a fresh
-// request per attempt, parse consumes a 200 body. Transport errors, read
+// request per attempt, parse consumes a 200 body, and each 200 attempt is
+// filed as usage under m (see record). Transport errors, read
 // errors, 429 (honoring Retry-After), 5xx, and retryable parse errors back
 // off and retry; other 4xx and permanentError parse failures return at once.
-func (c *Client) doWithRetry(ctx context.Context, httpClient *http.Client, label string,
+func (c *Client) doWithRetry(ctx context.Context, httpClient *http.Client, label string, m meter,
 	build func() (*http.Request, error), parse func(body []byte) error) error {
 	return c.doReaderWithRetry(ctx, httpClient, label, build, func(body io.Reader) error {
 		data, err := io.ReadAll(body)
 		if err != nil {
 			return fmt.Errorf("read %s response: %w", label, err)
 		}
-		return parse(data)
+		parseErr := parse(data)
+		c.recordBody(ctx, m, data, parseErr)
+		return parseErr
 	})
 }
 

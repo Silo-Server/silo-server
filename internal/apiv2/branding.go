@@ -7,15 +7,19 @@ import (
 	"net/url"
 	"strconv"
 
-	"github.com/Silo-Server/silo-server/internal/branding"
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/go-chi/chi/v5"
+
+	"github.com/Silo-Server/silo-server/internal/artworkkey"
+	"github.com/Silo-Server/silo-server/internal/branding"
 )
 
 type BrandingService interface {
 	HasStorage() bool
 	Load(context.Context) branding.Snapshot
-	GetAsset(context.Context, branding.AssetKind) ([]byte, string, string, error)
+	AssetRef(context.Context, branding.AssetKind) (ref, contentType string, err error)
+	AssetSize(ctx context.Context, kind branding.AssetKind, ref string) (int64, error)
+	AssetData(ctx context.Context, kind branding.AssetKind, ref string) ([]byte, error)
 }
 type BrandingConfiguration struct {
 	ServerName       string `json:"server_name"`
@@ -110,16 +114,12 @@ func (reg *Registry) serveBrandingAsset(w http.ResponseWriter, r *http.Request) 
 		writeProblem(w, r, unavailable("branding assets"))
 		return
 	}
-	data, media, ref, err := reg.deps.Branding.GetAsset(r.Context(), branding.AssetKind(kind))
-	switch {
-	case errors.Is(err, branding.ErrAssetNotConfigured):
-		writeProblem(w, r, NewProblem(TypeNotFound, "No custom branding asset configured."))
-		return
-	case errors.Is(err, branding.ErrStorageUnavailable):
-		writeProblem(w, r, unavailable("branding assets"))
-		return
-	case err != nil:
-		writeProblem(w, r, serviceProblem(err))
+	assetKind := branding.AssetKind(kind)
+	// One settings read decides the version, the validators and the object;
+	// a 304, 412 or stale version touches no storage.
+	ref, media, err := reg.deps.Branding.AssetRef(r.Context(), assetKind)
+	if err != nil {
+		writeBrandingAssetError(w, r, err)
 		return
 	}
 	version := r.URL.Query().Get("v")
@@ -128,28 +128,58 @@ func (reg *Registry) serveBrandingAsset(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	tag := EntityTag{Opaque: ref}
-	// Immutable caching is safe only for an exact content-version request.
-	w.Header().Set("Cache-Control", "public, no-cache")
-	if version != "" {
-		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-	}
-	w.Header().Set("ETag", tag.String())
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Content-Security-Policy", branding.AssetContentSecurityPolicy)
 	if matched, p := EvaluateReadPreconditions(r.Header.Get("If-Match"), r.Header.Get("If-None-Match"), tag); p != nil {
+		setBrandingAssetHeaders(w, version, tag)
 		w.Header().Set("Cache-Control", "no-store")
 		writeProblem(w, r, p)
 		return
 	} else if matched {
+		setBrandingAssetHeaders(w, version, tag)
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
+	// HEAD needs only the length: a cold cache stats the object.
+	var data []byte
+	var size int64
+	if r.Method == http.MethodHead {
+		size, err = reg.deps.Branding.AssetSize(r.Context(), assetKind, ref)
+	} else {
+		data, err = reg.deps.Branding.AssetData(r.Context(), assetKind, ref)
+		size = int64(len(data))
+	}
+	if err != nil {
+		writeBrandingAssetError(w, r, err)
+		return
+	}
+	setBrandingAssetHeaders(w, version, tag)
 	w.Header().Set("Content-Type", media)
-	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+	w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
 	w.WriteHeader(http.StatusOK)
 	if r.Method != http.MethodHead {
 		_, _ = w.Write(data)
 	}
+}
+
+func writeBrandingAssetError(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case errors.Is(err, branding.ErrAssetNotConfigured):
+		writeProblem(w, r, NewProblem(TypeNotFound, "No custom branding asset configured."))
+	case errors.Is(err, branding.ErrStorageUnavailable):
+		writeProblem(w, r, unavailable("branding assets"))
+	default:
+		writeProblem(w, r, serviceProblem(err))
+	}
+}
+
+func setBrandingAssetHeaders(w http.ResponseWriter, version string, tag EntityTag) {
+	// Immutable caching is safe only for an exact content-version request.
+	w.Header().Set("Cache-Control", "public, no-cache")
+	if version != "" {
+		w.Header().Set("Cache-Control", artworkkey.CacheMonth)
+	}
+	w.Header().Set("ETag", tag.String())
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", branding.AssetContentSecurityPolicy)
 }
 
 func (c BrandingCapabilitiesOutputBody) capabilityState() string {

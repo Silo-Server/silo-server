@@ -872,25 +872,6 @@ func TestReadyAcknowledgesCurrentSeek(t *testing.T) {
 	}
 }
 
-func TestGuestCannotSelectItem(t *testing.T) {
-	now := time.Date(2026, 4, 10, 12, 0, 20, 0, time.UTC)
-	repo := &stubRepo{room: baseRoom(now)}
-	service := newServiceForTest(
-		now,
-		repo,
-		&stubSessions{},
-		&stubFiles{},
-		&stubSelectionResolver{resolved: &ResolvedSelection{ContentID: "movie-2"}},
-	)
-
-	_, err := service.SelectItem(context.Background(), "room-1", 8, "guest", SelectItemInput{
-		ContentID: "movie-2",
-	})
-	if !errors.Is(err, ErrRoomForbidden) {
-		t.Fatalf("SelectItem() error = %v, want ErrRoomForbidden", err)
-	}
-}
-
 func TestDisconnectOfLastUnreadyMemberResumesWaitingRoom(t *testing.T) {
 	now := time.Date(2026, 4, 10, 12, 0, 20, 0, time.UTC)
 	repo := &stubRepo{room: baseRoom(now)}

@@ -138,6 +138,7 @@ func (s *Store) setStatusTx(ctx context.Context, tx pgx.Tx, ch statusChange) (Is
 			desired_status_gen = desired_status_gen + CASE WHEN $7::boolean THEN 1 ELSE 0 END,
 			next_tracker_at = CASE $8::text WHEN 'now' THEN now() WHEN 'clear' THEN NULL ELSE next_tracker_at END,
 			tracker_attempts = CASE WHEN $11::boolean THEN 0 ELSE tracker_attempts END,
+			last_tracker_error = CASE WHEN $6::text = 'none' THEN '' ELSE last_tracker_error END,
 			remote_status_seen = CASE WHEN $9::boolean THEN $10::text ELSE remote_status_seen END,
 			revision = revision + 1, updated_at = now()
 		WHERE id = $1`,
@@ -211,7 +212,7 @@ func trackerAfterStatus(f trackerFacts, to string) trackerChange {
 		c.bumpDesired, c.schedule = true, scheduleNow
 	case TrackerPending, TrackerUnsupported:
 		if to != StatusOpen && !f.createAttempted && !f.leased {
-			c.state, c.schedule = TrackerNone, scheduleClear
+			c.state, c.schedule, c.resetAttempts = TrackerNone, scheduleClear, true
 		} else {
 			c.bumpDesired, c.schedule = true, scheduleNow
 		}

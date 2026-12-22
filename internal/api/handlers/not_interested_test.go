@@ -41,6 +41,16 @@ func (r markItemRepo) GetByIDs(_ context.Context, ids []string) ([]*models.Media
 	return out, nil
 }
 
+func (r markItemRepo) ListSeriesIDs(_ context.Context, ids []string) ([]string, error) {
+	var out []string
+	for _, id := range ids {
+		if item, ok := r.items[id]; ok && item.Type == "series" {
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
+
 func (r markItemRepo) EnsureAccessible(_ context.Context, id string, _ catalog.AccessFilter) error {
 	if _, ok := r.items[id]; ok {
 		return nil
@@ -54,27 +64,6 @@ func (r markItemRepo) EnsureAccessibleIDs(ctx context.Context, ids []string, fil
 		out[id] = r.EnsureAccessible(ctx, id, filter) == nil
 	}
 	return out, nil
-}
-
-// failingItemRepo is a markItemRepo whose access check or item lookup fails
-// with the given error instead of answering.
-type failingItemRepo struct {
-	markItemRepo
-	accessErr, getErr error
-}
-
-func (r failingItemRepo) EnsureAccessible(ctx context.Context, id string, filter catalog.AccessFilter) error {
-	if r.accessErr != nil {
-		return r.accessErr
-	}
-	return r.markItemRepo.EnsureAccessible(ctx, id, filter)
-}
-
-func (r failingItemRepo) GetByID(ctx context.Context, id string) (*models.MediaItem, error) {
-	if r.getErr != nil {
-		return nil, r.getErr
-	}
-	return r.markItemRepo.GetByID(ctx, id)
 }
 
 // Favorites and the watchlist can hold episodes, and an episode gets a card

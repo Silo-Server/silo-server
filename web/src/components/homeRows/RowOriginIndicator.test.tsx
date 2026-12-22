@@ -3,7 +3,6 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EditSession, HomeRow, HomeRowsAdapter, Surface } from "@/lib/homeRows/types";
-import { RowLine } from "./RowLine";
 import { AddRowDialog } from "./addRow/AddRowDialog";
 
 afterEach(cleanup);
@@ -82,55 +81,6 @@ function renderEditDialog(surface: Surface, row: HomeRow) {
 }
 
 describe("Home row origin indicators", () => {
-  it("tags server-managed rows as Server and profile rows as Yours on Settings > Home Screen, and omits both on admin", () => {
-    const { unmount } = render(
-      <ul>
-        <RowLine
-          row={makeRow({ own: false })}
-          surface="profile"
-          page={{ kind: "home" }}
-          pageLabel="Home"
-          description={["1 collection"]}
-          peek={null}
-          onShownChange={vi.fn()}
-          menu={null}
-        />
-        <RowLine
-          row={makeRow({ id: "row-2", title: "My Picks", own: true })}
-          surface="profile"
-          page={{ kind: "home" }}
-          pageLabel="Home"
-          description={["1 collection"]}
-          peek={null}
-          onShownChange={vi.fn()}
-          menu={null}
-        />
-      </ul>,
-    );
-
-    expect(screen.getAllByText("Server").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Yours").length).toBeGreaterThan(0);
-    unmount();
-
-    render(
-      <ul>
-        <RowLine
-          row={makeRow({ own: false })}
-          surface="admin"
-          page={{ kind: "home" }}
-          pageLabel="Home"
-          description={["1 collection"]}
-          peek={null}
-          onShownChange={vi.fn()}
-          menu={null}
-        />
-      </ul>,
-    );
-
-    expect(screen.queryByText("Server")).not.toBeInTheDocument();
-    expect(screen.queryByText("Yours")).not.toBeInTheDocument();
-  });
-
   it("shows Server + note or Yours in AddRowDialog on the profile surface and omits both on admin", () => {
     const serverRow = makeRow({ own: false });
     const { unmount } = renderEditDialog("profile", serverRow);

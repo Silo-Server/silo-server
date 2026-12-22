@@ -361,7 +361,7 @@ export function WatchlistAction({
       )}
     >
       <Icon
-        className={cn(mediaItemMenuIconClassName("poster"), inWatchlist && "fill-primary/20")}
+        className={cn(mediaItemMenuIconClassName("poster"), inWatchlist && "fill-current/20")}
         aria-hidden
       />
     </button>

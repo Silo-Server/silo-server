@@ -88,7 +88,7 @@ func buildArgs(req Request, attempt Attempt, hw hardwareDecode, inputStart float
 		return buildSamplesArgs(req, attempt, hw, append(args, decode...), inputStart)
 	}
 	if req.Window.KeyframesOnly {
-		args = append(args, skipFrameOption, keyframeSkipFrame)
+		args = append(args, skipFrameArgs(keyframeSkipFrame, attempt)...)
 	}
 	args = append(args, decode...)
 	args = append(args,
@@ -160,7 +160,7 @@ func buildSamplesArgs(req Request, attempt Attempt, hw hardwareDecode, args []st
 	if err != nil {
 		return nil, nil, err
 	}
-	args = append(args, listInputArgs(req.Input)...)
+	args = append(args, listInputArgs(req.Input, attempt)...)
 	args = append(args, "-i", concatListInput,
 		mapStreamOption, firstVideoStream, disableAudioOption, disableSubtitlesOption, disableDataOption,
 		videoFilterOption, req.statsGraph(attempt, hw.Accel).filter,
@@ -197,8 +197,11 @@ func buildSheetsArgs(req Request, attempt Attempt, hw hardwareDecode, entries []
 			return nil, nil, err
 		}
 		args = append(args, decode...)
-		args = append(args, req.keyframeInputArgs(list.skip)...)
+		args = append(args, req.keyframeInputArgs(list.skip, attempt)...)
 		args = append(args, listDemuxerArgs(req.Input)...)
+		if list.passPackets {
+			args = append(args, passPacketsArgs...)
+		}
 		args = append(args, "-i", concatListInput)
 		return append(args, sheetsOutputArgs(graph)...), concat, nil
 	}
@@ -211,7 +214,7 @@ func buildSheetsArgs(req Request, attempt Attempt, hw hardwareDecode, entries []
 		// graph still sees just the keyframes a keyframes-only read gives.
 		skip, graph = exactSkipFrame, "select=key,"+graph
 	}
-	args = append(args, req.keyframeInputArgs(skip)...)
+	args = append(args, req.keyframeInputArgs(skip, attempt)...)
 	args = append(args, decode...)
 	// AVI packets carry a DTS but no PTS. Without one, a decoder that holds
 	// keyframes back for reordering, such as H.264 or MPEG-2 with B-frames,

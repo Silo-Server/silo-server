@@ -44,6 +44,8 @@ func (f *fakeMatchFolderLookup) GetFolderIDsForItem(_ context.Context, contentID
 }
 
 type fakeMatchMetadataService struct {
+	retryID       string
+	splitChoice   *metadata.SeriesMatchTarget
 	searchResults []metadata.MatchCandidate
 	searchErr     error
 	processResult *metadata.ProcessResult
@@ -60,23 +62,13 @@ func (f *fakeMatchMetadataService) Process(_ context.Context, req metadata.Proce
 	return f.processResult, f.processErr
 }
 
-// --- Helpers ---
-
-// --- Tests ---
-
-// capturingMetadataService wraps a fake to capture the query passed to SearchAndNormalize.
-type capturingMetadataService struct {
-	inner        *fakeMatchMetadataService
-	lastQuery    metadata.SearchQuery
-	lastFolderID int
+func (f *fakeMatchMetadataService) PrepareSeriesMatch(_ context.Context, _ *models.MediaItem, _ int, _ []int, ids map[string]string) (*metadata.SeriesMatchTarget, error) {
+	if ids["meta"] != "" {
+		return f.splitChoice, nil
+	}
+	return nil, nil
 }
 
-func (c *capturingMetadataService) SearchAndNormalize(ctx context.Context, query metadata.SearchQuery, folderID int) ([]metadata.MatchCandidate, error) {
-	c.lastQuery = query
-	c.lastFolderID = folderID
-	return c.inner.SearchAndNormalize(ctx, query, folderID)
-}
-
-func (c *capturingMetadataService) Process(ctx context.Context, req metadata.ProcessRequest) (*metadata.ProcessResult, error) {
-	return c.inner.Process(ctx, req)
+func (f *fakeMatchMetadataService) RequestMatchRefresh(_ context.Context, id string, _ int) {
+	f.retryID = id
 }

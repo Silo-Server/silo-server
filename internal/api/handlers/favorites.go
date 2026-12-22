@@ -26,6 +26,7 @@ import (
 type personalDataItemRepository interface {
 	GetByID(ctx context.Context, contentID string) (*models.MediaItem, error)
 	GetByIDs(ctx context.Context, contentIDs []string) ([]*models.MediaItem, error)
+	ListSeriesIDs(ctx context.Context, contentIDs []string) ([]string, error)
 	EnsureAccessible(ctx context.Context, contentID string, filter catalog.AccessFilter) error
 	EnsureAccessibleIDs(ctx context.Context, contentIDs []string, filter catalog.AccessFilter) (map[string]bool, error)
 }
@@ -585,18 +586,7 @@ func (h *PersonalDataHandler) AddToWatchlist(ctx context.Context, viewer Persona
 // runs: the item may have left the viewer's scope since it was added, and
 // the profile must still be able to drop it.
 func (h *PersonalDataHandler) RemoveFromWatchlist(ctx context.Context, viewer PersonalListViewer, itemID string) error {
-	store, err := h.storeProvider.ForUser(ctx, viewer.UserID)
-	if err != nil {
-		return apiError(http.StatusInternalServerError, "internal_error", "Failed to access user store")
-	}
-	removed, err := store.RemoveFromWatchlist(ctx, viewer.ProfileID, itemID)
-	if err != nil {
-		return apiError(http.StatusInternalServerError, "internal_error", "Failed to remove from watchlist")
-	}
-	if removed {
-		h.notifyListChange(ctx, watchsync.ListKindWatchlist, watchsync.ListChangeRemoved, viewer, itemID)
-	}
-	return nil
+	return h.removeWatchlistEntry(ctx, viewer, itemID, "")
 }
 
 // --- History ---
@@ -724,9 +714,11 @@ func (h *PersonalDataHandler) RemoveHistory(ctx context.Context, userID int, pro
 	if err != nil {
 		return apiError(http.StatusInternalServerError, "internal_error", "Failed to remove history")
 	}
+	// Include every targeted missing episode in the party cleanup. Only
+	// episodes with personal progress or plays need a personal cutoff.
+	partyIDs := append(filelessIDs, mediaItemIDs...)
 	addMediaItems(watchedFileless)
-
-	if err := store.RemoveHistoryItems(ctx, profileID, mediaItemIDs, time.Now().UTC()); err != nil {
+	if err := store.RemoveHistoryWithBookmarks(ctx, profileID, mediaItemIDs, partyIDs, time.Now().UTC()); err != nil {
 		return apiError(http.StatusInternalServerError, "internal_error", "Failed to remove history")
 	}
 

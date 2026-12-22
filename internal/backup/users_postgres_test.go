@@ -423,6 +423,15 @@ func TestUserRestoreDB(t *testing.T) {
 	if after := counts(); !slices.Equal(before, after) {
 		t.Fatalf("restoring again changed row counts %v -> %v", before, after)
 	}
+
+	// An avatar the backup names by its version folder (the flat avatar of
+	// Alice above is the legacy shape).
+	t.Run("versioned avatar restored", testVersionedAvatarRestored)
+	t.Run("tampered w256 dropped", testTamperedAvatarDropped)
+	t.Run("w256 of 300 px dropped", testWrongSizeAvatarDropped)
+	t.Run("w256 over 2 MiB dropped", testOversizedAvatarDropped)
+	t.Run("refused file fails the account item", testRefusedAvatarFails)
+	t.Run("account_delete_race", testAccountDeleteRace)
 }
 
 // checkUsersPreview checks the preview after the loss and returns Bob's
@@ -980,7 +989,8 @@ func TestUserRestoreSameServerDB(t *testing.T) {
 	testProfile(t, f.pool, account, gone, "Gone", false, fakeHash("pin"))
 	// The child profile's ceiling hides the R-rated movie, though it once
 	// watched it: a restore gives it no data about a title it may not see.
-	dbExec(t, f.pool, `UPDATE user_profiles SET is_child = true, max_content_rating = 'PG' WHERE user_id = $1 AND id = $2`, account, gone)
+	// Its excluded tags come back with it.
+	dbExec(t, f.pool, `UPDATE user_profiles SET is_child = true, max_content_rating = 'PG', excluded_tags = '{gore}' WHERE user_id = $1 AND id = $2`, account, gone)
 	for _, p := range []string{keep, gone} {
 		for _, m := range []string{movie, mature} {
 			dbExec(t, f.pool, `INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, updated_at) VALUES ($1, $2, $3, 30, 300, now())`, account, p, m)
@@ -1011,7 +1021,7 @@ func TestUserRestoreSameServerDB(t *testing.T) {
 		t.Fatalf("same-server restore = %+v %+v", restored, restored.Account)
 	}
 	newGone := restored.Account.Profiles[1].LocalID
-	if newGone == gone || countRows(t, f.pool, `SELECT count(*) FROM user_profiles WHERE user_id = $1 AND id = $2 AND pin_hash = $3`, account, newGone, fakeHash("pin")) != 1 ||
+	if newGone == gone || countRows(t, f.pool, `SELECT count(*) FROM user_profiles WHERE user_id = $1 AND id = $2 AND pin_hash = $3 AND excluded_tags = '{gore}'`, account, newGone, fakeHash("pin")) != 1 ||
 		countRows(t, f.pool, `SELECT count(*) FROM user_watch_progress WHERE user_id = $1`, account) != 3 ||
 		countRows(t, f.pool, `SELECT count(*) FROM user_watch_progress WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3`, account, newGone, mature) != 0 {
 		t.Fatalf("restored profile %s: its progress is missing, or it gained the R-rated movie", newGone)

@@ -26,6 +26,8 @@ type TranscodePool struct {
 	// credential registry's HasKey). Without it each node's KeyIssued stands
 	// in, which only a pool reload updates.
 	keyCheck atomic.Pointer[func(nodeID int) bool]
+	// own keeps this process's health verdicts across SetNodes.
+	own ownHealth
 }
 
 type unreachableIdentity struct {
@@ -45,15 +47,24 @@ func NewTranscodePool() *TranscodePool {
 	return &TranscodePool{}
 }
 
-// SetNodes replaces the node list. Node URLs are normalized (trailing slashes
+// SetNodes replaces the node list. The rows carry whichever API server's health
+// verdict was stored last; a node this process has checked keeps this process's
+// own (see ownHealth). Node URLs are normalized (trailing slashes
 // trimmed) at the storage boundary so every consumer compares them
 // consistently, including TranscodeNodeHealthy and remote-start adoption.
 // Physical GPU identities are derived here too, so the planner's shared-GPU
 // accounting works from the stored capability report immediately after a
 // restart, before any node has advertised a changed hash.
 func (p *TranscodePool) SetNodes(nodes []*Node) {
+	recheck, contested := p.setNodes(nodes)
+	recheckContested(recheck, contested)
+}
+
+func (p *TranscodePool) setNodes(nodes []*Node) (func(contestedNode), []contestedNode) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	// Keep this server's last check, then apply any newer unreachable mark.
+	contested := p.own.keep(p.nodes, nodes)
 	present := make(map[unreachableIdentity]struct{}, len(nodes))
 	for _, n := range nodes {
 		if n != nil {
@@ -87,6 +98,7 @@ func (p *TranscodePool) SetNodes(nodes []*Node) {
 		}
 	}
 	p.nodes = nodes
+	return p.own.recheck, contested
 }
 
 // SetKeyCheck makes the pool ask hasKey whether a node can be signed for.
@@ -179,7 +191,9 @@ func (p *TranscodePool) ApplyHealth(id int, checkedURL string, healthy bool, act
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	healthy = p.acceptHealthLocked(id, checkedURL, healthy, checkedAt)
-	applyNodeHealth(p.nodes, id, checkedURL, healthy, activeJobs, egressKbps, advertisedHash, lastStats, networkAccess, nil, checkedAt)
+	if applyNodeHealth(p.nodes, id, checkedURL, healthy, activeJobs, egressKbps, advertisedHash, lastStats, networkAccess, nil, checkedAt) {
+		p.own.record(id, checkedURL, healthy)
+	}
 }
 
 // ApplyHealthReport is ApplyHealth for a whole report, drain state included.
@@ -188,7 +202,9 @@ func (p *TranscodePool) ApplyHealthReport(id int, checkedURL string, report Heal
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	report.Healthy = p.acceptHealthLocked(id, checkedURL, report.Healthy, checkedAt)
-	applyNodeHealth(p.nodes, id, checkedURL, report.Healthy, report.ActiveJobs, report.EgressKbps, report.CapabilitiesHash, report.LastStats, report.NetworkAccess, &drainState, checkedAt)
+	if applyNodeHealth(p.nodes, id, checkedURL, report.Healthy, report.ActiveJobs, report.EgressKbps, report.CapabilitiesHash, report.LastStats, report.NetworkAccess, &drainState, checkedAt) {
+		p.own.record(id, checkedURL, report.Healthy)
+	}
 }
 
 // acceptHealthLocked keeps a healthy result from lifting a newer unreachable
@@ -275,8 +291,9 @@ func sameNodeURL(a, b string) bool {
 // transcode admission reads — onto the replacement, and the database fence
 // downstream cannot undo that. The pool would stay wrong until a later sweep.
 //
-// A nil drainState leaves the node's drain state as it was.
-func applyNodeHealth(nodes []*Node, id int, checkedURL string, healthy bool, activeJobs, egressKbps int, advertisedHash string, lastStats []byte, networkAccess netaccess.NodeNetworkAccess, drainState *DrainState, checkedAt time.Time) {
+// A nil drainState leaves the node's drain state as it was. Reports whether a
+// node was updated.
+func applyNodeHealth(nodes []*Node, id int, checkedURL string, healthy bool, activeJobs, egressKbps int, advertisedHash string, lastStats []byte, networkAccess netaccess.NodeNetworkAccess, drainState *DrainState, checkedAt time.Time) bool {
 	for i, n := range nodes {
 		if n.ID != id || !sameNodeURL(n.URL, checkedURL) {
 			continue
@@ -307,8 +324,9 @@ func applyNodeHealth(nodes []*Node, id int, checkedURL string, healthy bool, act
 			clone.DrainState = *drainState
 		}
 		nodes[i] = &clone
-		return
+		return true
 	}
+	return false
 }
 
 // applyNodeCapabilities replaces the slice entry for id with a copy carrying

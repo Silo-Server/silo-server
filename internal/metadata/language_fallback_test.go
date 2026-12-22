@@ -35,12 +35,6 @@ func (p *languageTextProvider) record(language string) error {
 	return nil
 }
 
-func (p *languageTextProvider) askedFor(language string) bool {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return slices.Contains(p.requested, language)
-}
-
 func (p *languageTextProvider) GetMetadata(_ context.Context, req MetadataRequest) (*MetadataResult, error) {
 	if err := p.record(req.Language); err != nil {
 		return nil, err

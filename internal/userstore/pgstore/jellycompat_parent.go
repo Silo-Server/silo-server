@@ -14,7 +14,7 @@ func (s *PostgresUserStore) ApplyJellycompatParent(ctx context.Context, profileI
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	if edit.Played {
-		if _, err := s.markWatchedBatchTx(ctx, tx, profileID, edit.Targets, edit.History); err != nil {
+		if _, err := s.markWatchedBatchTx(ctx, tx, profileID, edit.Targets, edit.History, nil); err != nil {
 			return err
 		}
 	} else if len(edit.Targets) > 0 {

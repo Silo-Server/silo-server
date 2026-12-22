@@ -51,40 +51,12 @@ for both live routers and deterministic contract generation, even when its runti
 service is unavailable. An unavailable service supplies a handler that fails closed;
 it does not omit the operation.
 
-## WebSocket origin behind a reverse proxy
+## WebSocket origin
 
-The v2 events, playback-control, watch-together and admin-log sockets share a
-strict browser Origin check (`socketOriginAllowed`). It accepts an `http` or `https`
-Origin only on an exact scheme and host match against any of:
-
-- the admin-configured Silo public URL, which must identify this deployment;
-- the request's own scheme and Host (including port), so a browser that loaded the
-  web UI from a LAN address or IP:port can open that page's sockets while the public
-  URL names a different, proxied hostname;
-- the overlay origins of connected network access providers
-  ([network-access.md](network-access.md)).
-
-A browser always sends the origin of the page it loaded, so a cross-site page
-cannot make its Origin match the Host it connects to. Every socket also requires
-a single-use ticket minted by an authenticated request, and native clients
-without Origin still need that ticket.
-
-An opaque Origin (`null`) or one with a non-web scheme (`file://`, an app scheme)
-is treated like no Origin. Packaged TV and desktop apps load their pages from the
-device and cannot choose the header. The ticket, not the Origin, is what stops
-cross-site use: its mint answer is not readable cross-origin, so a hostile page
-that sends `null` from a sandboxed frame has no ticket to offer.
-
-For the request's own origin, the check uses the request Host and its
-transport scheme. A TLS-terminating proxy can supply a single `X-Forwarded-Proto`
-value of `http` or `https` when its transport address is trusted by the existing
-`clientip.trusted_proxies` / `SILO_TRUSTED_PROXIES` configuration. Trust is evaluated
-before client-IP middleware replaces RemoteAddr. Repeated, list-valued or invalid
-scheme headers from a trusted proxy refuse the request's own origin; the public URL
-and overlay origins are still accepted.
-
-The proxy must preserve the browser-facing Host and port and overwrite incoming
-`X-Forwarded-Proto`, rather than append to or pass through client-supplied values.
-Use only trusted ingress addresses in the proxy configuration. Forwarded host
-headers are not used for this check; a proxy that rewrites Host needs the explicit
-public origin. Headers from untrusted peers cannot change the expected origin.
+The v2 events, playback-control, watch-together and admin-log sockets accept a handshake
+from any `Origin` (`acceptAnyOrigin` as gorilla's `CheckOrigin`; a nil check would restore its
+same-host rule). What authorizes a socket is the single-use ticket in its subprotocols, minted
+by an authenticated request. A cookie never does, so a page on another origin gains nothing it
+could not already do over HTTP with its own credential: the native API answers every origin
+([api-contract](api-contract.md#browser-origins)). Packaged TV and desktop apps open sockets
+from `file://` pages, app schemes and host names of their own.

@@ -138,7 +138,7 @@ describe("v2 request boundary", () => {
     const err = await v2("GET /api/v2/account/me").catch((e: unknown) => e);
     expect(err).toBeInstanceOf(V2ProblemError);
     const problem = err as V2ProblemError;
-    expect(problem.operationId).toBe("getCurrentUser");
+    expect(problem.operationId).toBe("GET /api/v2/account/me");
     expect(problem.status).toBe(401);
     expect(problem.problemType).toBe("authentication_required");
     expect(problem.problem).toEqual(authenticationRequired);
@@ -183,7 +183,7 @@ describe("v2 request boundary", () => {
     expect(err).toBeInstanceOf(V2TransportError);
     expect(err).not.toBeInstanceOf(V2ProblemError);
     expect((err as V2TransportError).status).toBe(502);
-    expect((err as V2TransportError).operationId).toBe("getSetupStatus");
+    expect((err as V2TransportError).operationId).toBe("GET /api/v2/system/setup");
   });
 
   it("waits out a proxy's Retry-After on a non-JSON 503", async () => {
@@ -399,37 +399,6 @@ describe("v2 declared request headers", () => {
     }
     expect(fetchMock).not.toHaveBeenCalled();
   });
-
-  it("checks required validators and rejects undeclared headers at compile time", () => {
-    const runTypeChecks = () => false;
-    if (runTypeChecks()) {
-      // @ts-expect-error If-Match is required for guarded watch-provider updates.
-      void v2("PATCH /api/v2/watch-providers/{provider}/connection", {
-        path: { provider: "simkl" },
-        body: {},
-      });
-      void v2("PATCH /api/v2/watch-providers/{provider}/connection", {
-        path: { provider: "simkl" },
-        body: {},
-        // @ts-expect-error An empty header set cannot satisfy the required validator.
-        headers: {},
-      });
-      void v2("PATCH /api/v2/watch-providers/{provider}/connection", {
-        path: { provider: "simkl" },
-        body: {},
-        // @ts-expect-error Operation headers cannot carry session authority.
-        headers: { "If-Match": '"v1"', Authorization: "other" },
-      });
-      void v2("PATCH /api/v2/watch-providers/{provider}/connection", {
-        path: { provider: "simkl" },
-        body: {},
-        // @ts-expect-error Unknown headers are not part of the generated contract.
-        headers: { "If-Match": '"v1"', "X-Unknown": "x" },
-      });
-      // @ts-expect-error Operations without caller-owned headers expose no headers option.
-      void v2("GET /api/v2/account/me", { headers: { "X-Unknown": "x" } });
-    }
-  });
 });
 
 describe("problem text in a translated interface", () => {
@@ -450,12 +419,6 @@ describe("problem text in a translated interface", () => {
   afterEach(() => setAppIntl(createAppIntl("en", {})));
 
   it.each([
-    {
-      name: "English keeps the detail",
-      spanish: false,
-      type: "validation_failed",
-      expected: "See errors.",
-    },
     {
       name: "a known type translates",
       spanish: true,

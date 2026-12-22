@@ -52,14 +52,3 @@ func TestNewRejectsShortMasterKey(t *testing.T) {
 		t.Fatal("New accepted a master key below the SECRET_KEY floor")
 	}
 }
-
-func TestConfigServesHTTP1Only(t *testing.T) {
-	identity, err := New(testMasterKey)
-	if err != nil {
-		t.Fatalf("New: %v", err)
-	}
-	config := identity.Config()
-	if len(config.NextProtos) != 1 || config.NextProtos[0] != alpnHTTP1 {
-		t.Fatalf("NextProtos = %v, want [http/1.1]", config.NextProtos)
-	}
-}

@@ -7,11 +7,15 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/watchsync"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -795,6 +799,194 @@ func TestDurableCompatPlaybackStoreRetiresUpstreamSessionAcrossReplicas(t *testi
 	}
 }
 
+// A play offered because its playback stalled is judged by the progress every
+// server saves on its lifecycle row, so a client repeating a paused position no
+// longer keeps it and one server's stale copy cannot end a play another is
+// progressing. A contact candidate may have an old grant timestamp while
+// another server accepts progress reports for an already buffered stream.
+func TestClaimNativeSessionExpiryJudgesStalledPlaysByProgressPostgres(t *testing.T) {
+	pool := newCompatTestPool(t)
+	ctx := context.Background()
+	const limit = playback.NoProgressSessionGrace + playback.SharedProgressMargin
+	now := time.Now()
+	clock := now
+	store := NewDurableCompatPlaybackStore(pool, time.Hour, func() time.Time { return clock })
+	var account int
+	if err := pool.QueryRow(ctx, `INSERT INTO users(username,role) VALUES($1,'user') RETURNING id`, t.Name()+uuid.NewString()).Scan(&account); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id=$1`, account) })
+	owner := PseudoUserID(account, "profile").String()
+	cases := []struct {
+		name                   string
+		contactAge             time.Duration
+		progressAge, resumeAge time.Duration // zero progressAge: none saved
+		state                  string        // empty: no lifecycle row
+		byProgress, want       bool
+	}{
+		{"stale progress, fresh contact", 0, limit + time.Minute, 2 * time.Hour, "playing", true, true},
+		{"stale progress, paused", 0, limit + time.Minute, time.Minute, "paused", true, true},
+		{"stale progress, just resumed", 0, limit + time.Minute, time.Minute, "playing", true, true},
+		{"progress within the margin", 0, limit - time.Second*30, 2 * time.Hour, "playing", true, false},
+		{"progress 22 minutes ago", 0, 22 * time.Minute, 2 * time.Hour, "playing", true, false},
+		{"unknown progress", 10 * time.Minute, 0, 2 * time.Hour, "playing", true, false},
+		{"no lifecycle row", 10 * time.Minute, 0, 0, "", true, false},
+		{"contact candidate, fresh contact", 0, limit + time.Minute, 2 * time.Hour, "playing", false, false},
+		{"contact candidate, recent progress elsewhere", time.Minute, time.Second, 2 * time.Minute, "playing", false, false},
+		{"contact candidate, progress within save margin", 2 * time.Minute, 50 * time.Second, 2 * time.Minute, "playing", false, false},
+		{"contact candidate, progress older than margin", 3 * time.Minute, 2 * time.Minute, 2 * time.Minute, "playing", false, true},
+		{"contact candidate, just resumed elsewhere", 4 * time.Minute, 4 * time.Minute, time.Second, "playing", false, false},
+		{"contact candidate, recent pause elsewhere", 3 * time.Minute, 3 * time.Minute, 2 * time.Minute, "paused", false, false},
+		{"contact candidate, abandoned pause", 40 * time.Minute, 40 * time.Minute, 40 * time.Minute, "paused", false, true},
+		{"contact candidate, unknown progress", 2 * time.Minute, 0, 2 * time.Minute, "playing", false, true},
+		{"contact candidate, stopped", time.Minute, time.Second, time.Second, "stopped", false, true},
+		{"contact candidate, no lifecycle row", time.Minute, 0, 0, "", false, true},
+	}
+	candidates := make([]playback.SessionExpiryCandidate, 0, len(cases)+1)
+	for _, c := range cases {
+		id := uuid.NewString()
+		play := PlaybackSession{ID: id, CompatToken: t.Name(), UserID: owner, UpstreamSessionID: id, UpstreamPlayMethod: "transcode"}
+		clock = now.Add(-c.contactAge)
+		store.Put(play)
+		clock = now
+		t.Cleanup(func() { store.Delete(id) })
+		if c.state != "" {
+			if _, err := pool.Exec(ctx, `INSERT INTO playback_session_lifecycle
+				(session_id, frontend, state, seq, user_id, profile_id, media_file_id, requested_media_file_id, started_at, updated_at, activity_at, end_reason)
+				VALUES ($1, 'jellyfin', $2, nextval('playback_session_lifecycle_seq'), $3, 'profile', 1, 1, NOW() - interval '3 hours',
+					NOW() - make_interval(secs => $4), CASE WHEN $5::float8 > 0 THEN NOW() - make_interval(secs => $5) END,
+					CASE WHEN $2='stopped' THEN 'stopped' END)`,
+				id, c.state, account, c.resumeAge.Seconds(), c.progressAge.Seconds()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		candidates = append(candidates, playback.SessionExpiryCandidate{
+			Session:        playback.Session{ID: id, UserID: account, ProfileID: "profile"},
+			InactiveBefore: now.Add(-playback.DefaultActiveSessionGrace),
+			ByProgress:     c.byProgress,
+		})
+	}
+	claimed, err := store.ClaimNativeSessionExpiry(ctx, append(candidates, playback.SessionExpiryCandidate{
+		Session: playback.Session{ID: "not-a-uuid", UserID: account, ProfileID: "profile"}, ByProgress: true,
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, c := range cases {
+		if claimed[candidates[i].ID] != c.want {
+			t.Errorf("%s: claimed = %v, want %v", c.name, claimed[candidates[i].ID], c.want)
+		}
+	}
+}
+
+// stalledCompatPlay is a Jellyfin play that made progress two hours ago, and
+// the candidate a server offers it as.
+func stalledCompatPlay(t *testing.T, pool *pgxpool.Pool, store *DurableCompatPlaybackStore) playback.SessionExpiryCandidate {
+	t.Helper()
+	ctx := t.Context()
+	var account int
+	if err := pool.QueryRow(ctx, `INSERT INTO users(username,role) VALUES($1,'user') RETURNING id`, t.Name()+uuid.NewString()).Scan(&account); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id=$1`, account) })
+	id := uuid.NewString()
+	store.Put(PlaybackSession{ID: id, CompatToken: t.Name(), UserID: PseudoUserID(account, "profile").String(), UpstreamSessionID: id, UpstreamPlayMethod: "transcode"})
+	t.Cleanup(func() { store.Delete(id) })
+	if _, err := pool.Exec(ctx, `INSERT INTO playback_session_lifecycle
+		(session_id, frontend, state, seq, user_id, profile_id, media_file_id, requested_media_file_id, started_at, updated_at, activity_at)
+		VALUES ($1, 'jellyfin', 'paused', nextval('playback_session_lifecycle_seq'), $2, 'profile', 1, 1,
+			NOW() - interval '3 hours', NOW() - interval '2 hours', NOW() - interval '2 hours')`, id, account); err != nil {
+		t.Fatal(err)
+	}
+	return playback.SessionExpiryCandidate{Session: playback.Session{ID: id, UserID: account, ProfileID: "profile"}, ByProgress: true}
+}
+
+// TestStalledClaimSkipsALockedProgressRowPostgres pins that a play whose
+// progress row another writer holds is refused without waiting, so the claim's
+// short deadline does not refuse the rest of the batch with it.
+func TestStalledClaimSkipsALockedProgressRowPostgres(t *testing.T) {
+	pool := newCompatTestPool(t)
+	store := NewDurableCompatPlaybackStore(pool, time.Hour, nil)
+	busy, idle := stalledCompatPlay(t, pool, store), stalledCompatPlay(t, pool, store)
+	holder, err := pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Rollback(context.Background()) }()
+	if _, err := holder.Exec(t.Context(), `UPDATE playback_session_lifecycle SET watch='{}' WHERE session_id=$1`, busy.ID); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	claimed, err := store.ClaimNativeSessionExpiry(ctx, []playback.SessionExpiryCandidate{busy, idle})
+	if err != nil || claimed[busy.ID] || !claimed[idle.ID] {
+		t.Fatalf("claimed = %v, %v; want only %s", claimed, err, idle.ID)
+	}
+	busy.ByProgress = false
+	busy.InactiveBefore = time.Now()
+	claimed, err = store.ClaimNativeSessionExpiry(ctx, []playback.SessionExpiryCandidate{busy})
+	if err != nil || claimed[busy.ID] {
+		t.Fatalf("idle claim with locked progress = %v, %v; want no claim", claimed, err)
+	}
+}
+
+// TestStalledClaimSeesMediaItWaitedForPostgres pins that the claim judges a
+// stalled play's progress after it has the play's row lock. Media saved while
+// it waited keeps the play.
+func TestStalledClaimSeesMediaItWaitedForPostgres(t *testing.T) {
+	pool := newCompatTestPool(t)
+	ctx := t.Context()
+	store := NewDurableCompatPlaybackStore(pool, time.Hour, nil)
+	candidate := stalledCompatPlay(t, pool, store)
+	id := candidate.ID
+	holder, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Rollback(context.Background()) }()
+	var holderPID int
+	if err := holder.QueryRow(ctx, `SELECT pg_backend_pid() FROM jellycompat_playback_sessions WHERE id=$1 FOR UPDATE`, id).Scan(&holderPID); err != nil {
+		t.Fatal(err)
+	}
+	type result struct {
+		claimed map[string]bool
+		err     error
+	}
+	done := make(chan result, 1)
+	go func() {
+		claimed, err := store.ClaimNativeSessionExpiry(ctx, []playback.SessionExpiryCandidate{candidate})
+		done <- result{claimed, err}
+	}()
+	deadline := time.Now().Add(5 * time.Second)
+	for waiting := false; !waiting; {
+		if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))`, holderPID).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if !waiting && time.Now().After(deadline) {
+			t.Fatal("the claim never waited for the play's row")
+		}
+	}
+	if _, err := pool.Exec(ctx, `UPDATE playback_session_lifecycle SET activity_at=NOW() WHERE session_id=$1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := holder.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-done; got.err != nil || got.claimed[id] {
+		t.Fatalf("claimed = %v, %v; want the play with new media kept", got.claimed, got.err)
+	}
+}
+
+type afterPlaybackRead func()
+
+func (afterPlaybackRead) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryStartData) context.Context {
+	return ctx
+}
+
+func (after afterPlaybackRead) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {
+	after()
+}
+
 // TestDurableCompatPlaybackStoreRetireLeavesMovedPlay: a replica whose cached
 // copy still names an upstream session, and still owes the row an unrelated
 // write, must not retire the play from that copy once another replica has
@@ -836,6 +1028,250 @@ func TestDurableCompatPlaybackStoreRetireLeavesMovedPlay(t *testing.T) {
 			}
 			if got, ok := stale.Get(id); !ok || got.UpstreamSessionID != newUpstream || got.UpstreamPlayMethod != method {
 				t.Fatalf("stale replica reads %+v, %v; want the row's new upstream session", got, ok)
+			}
+		})
+	}
+
+	t.Run("retired grant still accepts the owner final report offline", func(t *testing.T) {
+		id, old := t.Name(), uuid.NewString()
+		session := playback.Session{ID: old, UserID: 1, ProfileID: "profile", IsJellyfinCompat: true}
+		stale.Put(PlaybackSession{ID: id, CompatToken: id, UserID: PseudoUserID(session.UserID, session.ProfileID).String(),
+			UpstreamSessionID: old, UpstreamPlayMethod: "direct"})
+		t.Cleanup(func() { stale.Delete(id) })
+		// Negotiations hold this read lock during database I/O. The
+		// claim runs under the session manager lock and cannot wait for one.
+		stale.cacheMutationMu.RLock()
+		done := make(chan error, 1)
+		go func() {
+			claimed, err := stale.ClaimNativeSessionExpiry(t.Context(), []playback.SessionExpiryCandidate{{Session: session, InactiveBefore: time.Now()}})
+			if err == nil && !claimed[old] {
+				err = errors.New("retirement refused")
+			}
+			done <- err
+		}()
+		select {
+		case err := <-done:
+			stale.cacheMutationMu.RUnlock()
+			if err != nil {
+				t.Fatal(err)
+			}
+		case <-time.After(3 * time.Second):
+			stale.cacheMutationMu.RUnlock()
+			<-done
+			t.Fatal("claim waited for an unrelated negotiation")
+		}
+		stale.ExpireUpstreamSession(old)
+		stale.pool = newUnreachableCompatPool(t)
+		defer func() { stale.pool = pool }()
+		if _, ok := stale.Get(id); ok {
+			t.Fatal("retired play still routes")
+		}
+		if _, ok := stale.GetFinalizable(id, "other"); ok {
+			t.Fatal("wrong owner can finalize")
+		}
+		if play, ok := stale.GetFinalizable(id, id); !ok || !play.Terminal || play.UpstreamSessionID != old {
+			t.Fatal("lost the retired play during a database outage")
+		}
+	})
+
+	t.Run("expiry hook after direct play moved", func(t *testing.T) {
+		id, old, next := t.Name(), uuid.NewString(), uuid.NewString()
+		session := playback.Session{ID: old, UserID: 1, ProfileID: "profile", IsJellyfinCompat: true}
+		stale.Put(PlaybackSession{ID: id, CompatToken: id, UserID: PseudoUserID(session.UserID, session.ProfileID).String(),
+			StaticSourceID: "source"})
+		t.Cleanup(func() { stale.Delete(id) })
+		// The initial insert committed but the reply was lost. The later
+		// successful attach proves the grant exists on both replicas.
+		stale.markUnpersisted(id)
+		if err := stale.Update(id, func(play *PlaybackSession) error {
+			play.UpstreamSessionID, play.UpstreamPlayMethod = old, "direct"
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := mover.Update(id, func(play *PlaybackSession) error {
+			play.UpstreamSessionID = next
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		claimed, err := stale.ClaimNativeSessionExpiry(t.Context(), []playback.SessionExpiryCandidate{{Session: session, InactiveBefore: time.Now()}})
+		if err != nil || !claimed[old] {
+			t.Fatalf("old session should expire locally: %v, %v", claimed, err)
+		}
+		handler := PlaybackHandler{playbackStore: stale}
+		// The claim succeeded, but Postgres is unreachable during the hook.
+		stale.pool = newUnreachableCompatPool(t)
+		handler.handleExpiredSession(&session)
+		stale.pool = pool
+		if row, ok, err := mover.load(id); err != nil || !ok || row.Terminal || row.UpstreamSessionID != next {
+			t.Fatal("expiry hook retired the moved play")
+		}
+		if play, ok := stale.Get(id); !ok || play.UpstreamSessionID != next {
+			t.Fatal("expired replica did not adopt the new binding")
+		}
+	})
+
+	for _, path := range []string{"lookup", "finalizable", "alias", "lookup old snapshot", "finalizable old snapshot"} {
+		t.Run(path+" during expiry of the old binding", func(t *testing.T) {
+			id, old, next := t.Name(), uuid.NewString(), uuid.NewString()
+			play := PlaybackSession{ID: id, CompatToken: id, UpstreamSessionID: old, UpstreamPlayMethod: "direct", RouteItemID: "movie"}
+			if path == "alias" {
+				play.ClientPlaySessionID = "client"
+			}
+			stale.Put(play)
+			t.Cleanup(func() { stale.Delete(id) })
+			move := func() {
+				if err := mover.Update(id, func(play *PlaybackSession) error {
+					play.UpstreamSessionID = next
+					return nil
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			cfg := pool.Config()
+			if strings.HasSuffix(path, "old snapshot") {
+				// The query already read the old binding when the move committed.
+				cfg.ConnConfig.Tracer = afterPlaybackRead(sync.OnceFunc(func() {
+					move()
+					stale.ExpireUpstreamSession(old)
+				}))
+			} else {
+				move()
+				// The query will see the new binding after the eviction.
+				cfg.PrepareConn = func(context.Context, *pgx.Conn) (bool, error) {
+					stale.ExpireUpstreamSession(old)
+					return true, nil
+				}
+			}
+			reader, err := pgxpool.NewWithConfig(t.Context(), cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer reader.Close()
+			stale.invalidateValidation(id, id)
+			stale.pool = reader
+			var got *PlaybackSession
+			var ok bool
+			switch path {
+			case "lookup", "lookup old snapshot":
+				got, ok, err = stale.Lookup(id)
+			case "finalizable", "finalizable old snapshot":
+				got, ok = stale.GetFinalizable(id, id)
+			case "alias":
+				got, ok = stale.FindFinalizableByClientPlaySessionID(id, "client", "movie", "")
+			}
+			stale.pool = pool
+			if err != nil || !ok || got.UpstreamSessionID != next {
+				t.Fatalf("lookup lost a moved play during eviction: %v, %v", ok, err)
+			}
+		})
+	}
+
+	t.Run("alias refresh cannot undo a failed delete", func(t *testing.T) {
+		id := t.Name()
+		stale.Put(PlaybackSession{ID: id, CompatToken: id, ClientPlaySessionID: "client", UpstreamSessionID: id + "-up"})
+		t.Cleanup(func() { stale.Delete(id) })
+		unavailable := newUnreachableCompatPool(t)
+		cfg := pool.Config()
+		cfg.ConnConfig.Tracer = afterPlaybackRead(sync.OnceFunc(func() {
+			reader := stale.pool
+			stale.pool = unavailable
+			stale.Delete(id)
+			stale.pool = reader
+		}))
+		reader, err := pgxpool.NewWithConfig(t.Context(), cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer reader.Close()
+		stale.pool = reader
+		defer func() { stale.pool = pool }()
+		stale.invalidateValidation(id, id)
+		if _, ok := stale.FindByClientPlaySessionID(id, "client"); ok {
+			t.Fatal("alias refresh restored a locally deleted play")
+		}
+	})
+
+	t.Run("cold route lookup uses a concurrent refresh", func(t *testing.T) {
+		id := t.Name()
+		mover.Put(PlaybackSession{ID: id, CompatToken: id, RouteItemID: "movie", ClientPlaySessionID: "client"})
+		t.Cleanup(func() { mover.Delete(id) })
+		cfg := pool.Config()
+		// Let another request populate the same cold cache after the first
+		// query completes but before the store applies its snapshot.
+		cfg.ConnConfig.Tracer = afterPlaybackRead(sync.OnceFunc(func() {
+			reader := stale.pool
+			stale.pool = pool
+			defer func() { stale.pool = reader }()
+			if play, _, ok, err := stale.LookupByRoute(id, "movie"); err != nil || !ok || play.ID != id {
+				t.Fatalf("winning lookup: %v, %v", ok, err)
+			}
+		}))
+		reader, err := pgxpool.NewWithConfig(t.Context(), cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer reader.Close()
+		stale.pool = reader
+		defer func() { stale.pool = pool }()
+		if play, _, ok, err := stale.LookupByRoute(id, "movie"); err != nil || !ok || play.ID != id {
+			t.Fatalf("lost the concurrent refresh: %v, %v", ok, err)
+		}
+	})
+
+	t.Run("expired attach cannot replay", func(t *testing.T) {
+		id, old, current := t.Name(), uuid.NewString(), uuid.NewString()
+		stale.Put(PlaybackSession{ID: id, CompatToken: id, UpstreamSessionID: current, UpstreamPlayMethod: "direct"})
+		t.Cleanup(func() { stale.Delete(id) })
+		attach := func(play *PlaybackSession) error {
+			if play.UpstreamSessionID != current {
+				return ErrSessionNotFound
+			}
+			play.UpstreamSessionID = old
+			return nil
+		}
+		if err := stale.mem.Update(id, attach); err != nil {
+			t.Fatal(err)
+		}
+		stale.appendPendingUpdate(id, id, attach)
+		stale.ExpireUpstreamSession(old)
+		if err := stale.Update(id, func(*PlaybackSession) error { return nil }); err != nil {
+			t.Fatal(err)
+		}
+		if row, ok, err := mover.load(id); err != nil || !ok || row.UpstreamSessionID != current {
+			t.Fatal("an owed attach restored the expired upstream")
+		}
+	})
+
+	for _, action := range []string{"stop", "hide"} {
+		t.Run(action+" after expiry evicted the old binding", func(t *testing.T) {
+			id, old, next := t.Name(), uuid.NewString(), uuid.NewString()
+			stale.Put(PlaybackSession{ID: id, CompatToken: id, UpstreamSessionID: old, UpstreamPlayMethod: "direct"})
+			t.Cleanup(func() { stale.Delete(id) })
+			if err := mover.Update(id, func(play *PlaybackSession) error {
+				play.UpstreamSessionID = next
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			stale.ExpireUpstreamSession(old)
+			stop := func(token string) error {
+				if action == "hide" {
+					return stale.HideFromRouting(id, token)
+				}
+				_, err := stale.StageTerminal(id, token, watchsync.ScrobbleEvent{PlaybackSessionID: old}, true)
+				return err
+			}
+			if err := stop("wrong owner"); !errors.Is(err, ErrSessionNotFound) {
+				t.Fatalf("wrong owner: %v", err)
+			}
+			if err := stop(id); err != nil {
+				t.Fatalf("lost %s after eviction: %v", action, err)
+			}
+			row, ok, err := mover.load(id)
+			if err != nil || !ok || !row.Terminal || row.UpstreamSessionID != next || row.TerminalAuthoritative != (action == "stop") {
+				t.Fatal("terminal action did not reach the moved play")
 			}
 		})
 	}

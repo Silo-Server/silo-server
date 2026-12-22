@@ -12,24 +12,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/playback/connectionstore"
 )
 
-// deliveryLookupStore answers the optional plan delivery lookup the route
-// event writer uses to label summary metrics, and signals each write it starts.
-type deliveryLookupStore struct {
-	playback.PlanStoreV3
-	delivery string
-	err      error
-	writes   chan struct{}
-}
-
-func (s deliveryLookupStore) PlanDelivery(context.Context, string, string) (string, error) {
-	return s.delivery, s.err
-}
-
-func (s deliveryLookupStore) RecordRouteEvent(ctx context.Context, event playback.RouteEventRecordV3) (bool, error) {
-	s.writes <- struct{}{}
-	return s.PlanStoreV3.RecordRouteEvent(ctx, event)
-}
-
 // stalledDeliveryStore answers the plan delivery lookup only when its context
 // ends, as a lookup stuck behind a loaded database would.
 type stalledDeliveryStore struct{ playback.PlanStoreV3 }

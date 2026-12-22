@@ -8,8 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
+
+	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/playback"
@@ -164,6 +167,7 @@ func (s Snapshot) AccessContentID() string {
 // VersionSnapshot names one version (file) of a movie or episode.
 type VersionSnapshot struct {
 	FileID     int    `json:"file_id"`
+	FilePath   string `json:"file_path,omitempty"`
 	EditionKey string `json:"edition_key,omitempty"`
 	EditionRaw string `json:"edition_raw,omitempty"`
 	Resolution string `json:"resolution,omitempty"`
@@ -174,6 +178,43 @@ type VersionSnapshot struct {
 	FileSize   int64  `json:"file_size,omitempty"`
 	PartIndex  int    `json:"part_index,omitempty"`
 	PartTotal  int    `json:"part_total,omitempty"`
+	// Width, Height and DynamicRange come from the primary video track;
+	// DynamicRange is a tonemap label ("sdr", "hdr10", "hdr10_plus", "hlg",
+	// "dolby_vision") or empty when unknown. Snapshots taken before they
+	// were recorded leave them empty.
+	Width        int    `json:"width,omitempty"`
+	Height       int    `json:"height,omitempty"`
+	DynamicRange string `json:"dynamic_range,omitempty"`
+	// LibraryID and LibraryName are the library the file was in when the
+	// issue was reported, for a tracker plugin that routes by library.
+	// LibraryRoot is the library folder (one of the library's configured
+	// paths) that held the file, for one that routes by folder. Snapshots
+	// taken before it was recorded leave it empty; filing fills it from the
+	// file then.
+	LibraryID   int    `json:"library_id,omitempty"`
+	LibraryName string `json:"library_name,omitempty"`
+	LibraryRoot string `json:"library_root,omitempty"`
+}
+
+// trackerVersion is what a tracker that routes by quality is told about the
+// version.
+func (v *VersionSnapshot) trackerVersion() *pluginv1.TrackerVersion {
+	if v == nil {
+		return nil
+	}
+	edition := strings.TrimSpace(v.EditionRaw)
+	if edition == "" {
+		edition = v.EditionKey
+	}
+	out := &pluginv1.TrackerVersion{
+		Resolution: strings.ToLower(strings.TrimSpace(v.Resolution)), Width: int32Of(v.Width), Height: int32Of(v.Height),
+		DynamicRange: v.DynamicRange, VideoCodec: strings.ToLower(v.VideoCodec), Edition: edition,
+		LibraryName: v.LibraryName, LibraryRoot: v.LibraryRoot,
+	}
+	if v.LibraryID > 0 {
+		out.LibraryId = strconv.Itoa(v.LibraryID)
+	}
+	return out
 }
 
 // Label names the version for people and trackers, such as
@@ -269,18 +310,20 @@ func (o *ClientObservations) validate() error {
 type Issue struct {
 	ID string
 	Snapshot
-	MediaFileID      *int
-	Version          *VersionSnapshot
-	Category         string
-	Status           string
-	ResolutionNote   string
-	ResolvedByUserID *int
-	ResolvedAt       *time.Time
-	Revision         int64
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
-	ReportCount      int
-	Tracker          TrackerLink
+	MediaFileID       *int
+	Version           *VersionSnapshot
+	Category          string
+	Status            string
+	ResolutionNote    string
+	ResolvedByUserID  *int
+	ResolvedAt        *time.Time
+	Revision          int64
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+	ReportCount       int
+	PosterPath        string
+	LatestDescription string
+	Tracker           TrackerLink
 }
 
 // TrackerLink is an issue's mirroring state.
@@ -291,6 +334,9 @@ type TrackerLink struct {
 	ExternalURL  string
 	LastError    string
 	SyncedAt     *time.Time
+	// SharesComments says comments on the issue go to its tracker: it
+	// mirrors to a connection that shares comments.
+	SharesComments bool
 }
 
 // Report is one person's submission about an issue.
@@ -306,6 +352,10 @@ type Report struct {
 	ClientObservations *ClientObservations
 	CreatedAt          time.Time
 	ReporterName       string
+	// RelayState is the state of the copy of the report's words queued for
+	// the tracker (a report that joined a filed issue), or empty.
+	// Administrators only.
+	RelayState string
 }
 
 // Activity is one timeline entry.
@@ -323,6 +373,10 @@ type Activity struct {
 	StatusFrom      string
 	StatusTo        string
 	CreatedAt       time.Time
+	// RelayState is the state of the copy queued for the tracker
+	// (OutboxPending, OutboxSent, OutboxFailed, OutboxCanceled), or empty
+	// when the entry was never shared. Administrators only.
+	RelayState string
 }
 
 // ReportView is a reporter's view of their report: the report, the issue's
@@ -415,11 +469,19 @@ type Counts struct {
 	Dismissed int
 }
 
-// IssueDetail is an issue with its reports and full timeline, for admins.
+// IssueFile is one media file behind an issue, for administrators.
+type IssueFile struct {
+	VersionSnapshot
+	Present bool
+}
+
+// IssueDetail is an issue with its files, reports and full timeline, for admins.
 type IssueDetail struct {
-	Issue    Issue
-	Reports  []Report
-	Activity []Activity
+	Issue       Issue
+	Files       []IssueFile
+	FolderPaths []string
+	Reports     []Report
+	Activity    []Activity
 }
 
 // ViewerFilter selects the viewer's reports.
@@ -436,4 +498,9 @@ type Settings struct {
 	Enabled                   bool
 	ActiveTrackerConnectionID string
 	Revision                  int64
+	// ActiveTrackerSharesComments and ActiveTrackerCategories describe the
+	// active connection (read only): whether it shares comments, and the
+	// categories it takes (nil for every one).
+	ActiveTrackerSharesComments bool
+	ActiveTrackerCategories     []string
 }

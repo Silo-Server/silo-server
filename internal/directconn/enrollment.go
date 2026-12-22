@@ -1,6 +1,7 @@
 package directconn
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -15,9 +16,9 @@ import (
 )
 
 const (
-	// enrollmentLease is how long one enrollment, and the ticket that names it,
+	// EnrollmentLease is how long one enrollment, and the ticket that names it,
 	// stays valid. Clients renew at half of it.
-	enrollmentLease = 10 * time.Minute
+	EnrollmentLease = 10 * time.Minute
 	// maxDirectDevicesPerAccount counts only unexpired leases. The store refuses
 	// a new device over the cap instead of evicting an old one.
 	maxDirectDevicesPerAccount = 32
@@ -205,16 +206,22 @@ func (c *Coordination) Enroll(ctx context.Context, req EnrollRequest) (Enrollmen
 	carried := previous == req.NodeKey && policyAudited(stored.Policy)
 	written := devicePolicy{ConnectionPath: req.ConnectionPath, ProfileID: req.ProfileID, SessionID: req.SessionID, Revision: rand.Text(), Audited: carried}
 	policy := marshalPolicy(written)
+	// A write that displaces another node key stores this policy instead: the
+	// audit marker read above belongs to the displaced key, so the replacing
+	// entry never stands marked as audited.
+	unaudited := written
+	unaudited.Audited = false
+	replacing := marshalPolicy(unaudited)
 	now := c.clock()
 	// The ticket carries whole seconds, so the lease end is cut to match: the
 	// ticket, the reported expiry and the stored lease then end together.
-	expires := now.Add(enrollmentLease).Truncate(time.Second)
+	expires := now.Add(EnrollmentLease).Truncate(time.Second)
 	if ref.Account == "" || ref.Device == "" || req.NodeKey.IsZero() || !now.Before(expires) {
 		return Enrollment{}, fmt.Errorf("%w: enrollment identity or deadline", protocol.ErrInvalid)
 	}
 	// The write returns the key it replaced, which a concurrent enrollment may
 	// have stored after the read above.
-	replaced, err := c.cfg.Store.PutDeviceReplacing(ctx, server.Device{Ref: ref, NodeKey: req.NodeKey, Policy: policy, LeaseExpires: expires}, maxDirectDevicesPerAccount, now)
+	replaced, err := c.cfg.Store.PutDeviceReplacing(ctx, server.Device{Ref: ref, NodeKey: req.NodeKey, Policy: policy, LeaseExpires: expires}, replacing, maxDirectDevicesPerAccount, now)
 	if err != nil {
 		if errors.Is(err, server.ErrDeviceLimit) {
 			c.log.WarnContext(ctx, "direct connections: device limit reached")
@@ -227,7 +234,13 @@ func (c *Coordination) Enroll(ctx context.Context, req EnrollRequest) (Enrollmen
 		// replaced. If the store cannot take the withdrawal either, the entry lapses
 		// at its lease end.
 		if errors.Is(err, server.ErrUnavailable) {
+			// The caller cannot know which bytes the write stored: its own policy,
+			// or the replacing one when it displaced a key. Each carries this
+			// request's revision, so the withdrawal still matches only this request.
 			c.withdrawWritten(ctx, ref, req.NodeKey, policy)
+			if !bytes.Equal(policy, replacing) {
+				c.withdrawWritten(ctx, ref, req.NodeKey, replacing)
+			}
 		}
 		return Enrollment{}, fmt.Errorf("enroll device: %w", err)
 	}
@@ -236,22 +249,13 @@ func (c *Coordination) Enroll(ctx context.Context, req EnrollRequest) (Enrollmen
 		c.log.InfoContext(ctx, "direct connections: enrollment replaced")
 		c.removed(replaced, req.NodeKey)
 		// The audit marker read before the write belongs to the key that write
-		// displaced, so this enrollment is a key replacement and audits. The entry
-		// the write stored still holds that marker, and no audit row stands behind
-		// it: it is cleared now, so that no request takes the entry for an audited
-		// one until this enrollment's audit commits (markAudited). The write that
-		// reported the displaced key is the first point that knows to clear it, so
-		// the entry is marked for one store round trip.
+		// displaced, so this enrollment is a key replacement and audits. The store
+		// kept the replacing policy in the same write, so the entry already stands
+		// unaudited and no request takes it for an audited one until this
+		// enrollment's audit commits (markAudited). The compare-before-write calls
+		// below match the bytes the store holds.
 		carried = false
-		if written.Audited {
-			unaudited := written
-			unaudited.Audited = false
-			if _, err := c.cfg.Store.SwapDevicePolicy(ctx, ref, req.NodeKey, policy, marshalPolicy(unaudited), c.clock()); err != nil {
-				c.withdrawWritten(ctx, ref, req.NodeKey, policy)
-				return Enrollment{}, fmt.Errorf("clear the audit marker of a replaced key: %w", err)
-			}
-			written, policy = unaudited, marshalPolicy(unaudited)
-		}
+		written, policy = unaudited, replacing
 	}
 	// A revocation of the login session lists entries after it commits. A write
 	// that this check sees as live therefore came before that commit, and the
@@ -412,18 +416,52 @@ func (c *Coordination) removed(old, current protocol.NodeKey) {
 }
 
 // Withdraw deletes the device's entry. Withdrawing a device with no entry
-// succeeds.
+// succeeds and invalidates nothing. It deletes only the entry it read: when a
+// concurrent enrollment replaces or renews the entry first, it reads again and
+// deletes that one. It invalidates the key of every entry it read and left
+// behind, as well as the key of the entry it removed. A read that fails with
+// any other error, and a delete the store cannot take, return the error
+// wrapped, so a store outage reads as server.ErrUnavailable. An entry that
+// keeps changing past revokeAttempts returns errEntryChanging, wrapped to match
+// server.ErrUnavailable as well. A delete that the store applied but whose
+// reply was lost can come back from the client's own retry as not removed; the
+// reread then finds either no entry, and Withdraw succeeds, or a later
+// enrollment's entry, and Withdraw deletes that one too. Either way the key it
+// read first is invalidated.
 func (c *Coordination) Withdraw(ctx context.Context, userID int, deviceID string) error {
 	ref := deviceRef(userID, deviceID)
-	var key protocol.NodeKey
-	if d, err := c.cfg.Store.Device(ctx, ref, c.clock()); err == nil {
-		key = d.NodeKey
+	d, err := c.cfg.Store.Device(ctx, ref, c.clock())
+	if errors.Is(err, server.ErrNotFound) {
+		return nil
 	}
-	if err := c.srv.Withdraw(ctx, ref); err != nil {
-		return err
+	if err != nil {
+		return fmt.Errorf("read enrolled device: %w", err)
 	}
-	c.removed(key, protocol.NodeKey{})
-	return nil
+	for range revokeAttempts {
+		removed, err := c.cfg.Store.DeleteDeviceIf(ctx, ref, d.NodeKey, d.Policy, c.clock())
+		if err != nil {
+			return fmt.Errorf("withdraw enrolled device: %w", err)
+		}
+		if !removed {
+			var next server.Device
+			next, err = c.cfg.Store.Device(ctx, ref, c.clock())
+			if err == nil {
+				// The delete may have applied with its reply lost, and the entry
+				// now read may be a later enrollment's, so the key read before
+				// is invalidated now rather than dropped with d.
+				c.removed(d.NodeKey, next.NodeKey)
+				d = next
+				continue
+			}
+			if !errors.Is(err, server.ErrNotFound) {
+				return fmt.Errorf("read changed enrolled device: %w", err)
+			}
+		}
+		c.srv.Wake(ref)
+		c.removed(d.NodeKey, protocol.NodeKey{})
+		return nil
+	}
+	return fmt.Errorf("%w: %w", errEntryChanging, server.ErrUnavailable)
 }
 
 // Authorize checks a ticket and the store entry it names. The entry must also
@@ -468,6 +506,47 @@ func (c *Coordination) RevokeSession(ctx context.Context, userID int, sessionID 
 		return
 	}
 	c.revokeOwned(ctx, userID, func(d server.Device) bool { return policyOwnedBy(d.Policy, sessionID) })
+}
+
+// RevokeSessions withdraws every entry of the account that one of the login
+// sessions last enrolled or renewed, from one listing of the account's
+// entries. Empty session IDs select nothing. It is not a RevokeSession call
+// per session. An entry that keeps changing under it is skipped, to lapse at
+// its lease end, and the walk goes on to the later entries, the same
+// session's included, where RevokeSession stops at that entry. A
+// store failure ends the call for every session at once, where separate
+// calls would each try on their own. Unlike the other revocations it stops
+// when ctx ends: its caller runs it after the request, under one budget for
+// every account a change reached (the app key switch-off's withdrawal), and
+// cleanupTimeout still bounds a single call.
+func (c *Coordination) RevokeSessions(ctx context.Context, userID int, sessionIDs []string) {
+	ending := make(map[string]bool, len(sessionIDs))
+	for _, id := range sessionIDs {
+		if id != "" {
+			ending[id] = true
+		}
+	}
+	if len(ending) == 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, cleanupTimeout)
+	defer cancel()
+	withdraw := c.withdrawOwned(func(d server.Device) bool {
+		var p devicePolicy
+		return json.Unmarshal(d.Policy, &p) == nil && ending[p.SessionID]
+	})
+	changing := false
+	c.revokeListed(ctx, userID, func(ctx context.Context, d server.Device) error {
+		err := withdraw(ctx, d)
+		if errors.Is(err, errEntryChanging) {
+			changing = true
+			return nil
+		}
+		return err
+	})
+	if changing {
+		c.log.WarnContext(ctx, "direct connections: revocation failed", "reason", "entry_changing")
+	}
 }
 
 // RevokeProfileDevice withdraws the account's entry for one device when it
@@ -530,7 +609,12 @@ func (c *Coordination) revoke(ctx context.Context, userID int, selected func(ser
 // the entry changed, it is read again and judged again, so an entry that a
 // surviving session has renewed stays and one the ending session still owns goes.
 func (c *Coordination) revokeOwned(ctx context.Context, userID int, selected func(server.Device) bool) {
-	c.revokeEach(ctx, userID, func(ctx context.Context, d server.Device) error {
+	c.revokeEach(ctx, userID, c.withdrawOwned(selected))
+}
+
+// withdrawOwned is revokeOwned's withdrawal of one listed entry.
+func (c *Coordination) withdrawOwned(selected func(server.Device) bool) func(context.Context, server.Device) error {
+	return func(ctx context.Context, d server.Device) error {
 		for range revokeAttempts {
 			if !selected(d) {
 				return nil
@@ -559,7 +643,7 @@ func (c *Coordination) revokeOwned(ctx context.Context, userID int, selected fun
 			return nil
 		}
 		return errEntryChanging
-	})
+	}
 }
 
 // revokeEach lists the account's entries from the store, never from a peer
@@ -571,6 +655,12 @@ func (c *Coordination) revokeOwned(ctx context.Context, userID int, selected fun
 func (c *Coordination) revokeEach(ctx context.Context, userID int, withdraw func(context.Context, server.Device) error) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
 	defer cancel()
+	c.revokeListed(ctx, userID, withdraw)
+}
+
+// revokeListed is revokeEach within ctx as given: it lists the account's
+// entries from the store, runs withdraw for each, and logs a failure once.
+func (c *Coordination) revokeListed(ctx context.Context, userID int, withdraw func(context.Context, server.Device) error) {
 	devices, err := c.cfg.Store.ListDevices(ctx, accountID(userID), c.clock())
 	for i := 0; err == nil && i < len(devices); i++ {
 		err = withdraw(ctx, devices[i])

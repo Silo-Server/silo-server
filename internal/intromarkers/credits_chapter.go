@@ -3,7 +3,6 @@ package intromarkers
 import (
 	"regexp"
 	"sort"
-	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -31,6 +30,10 @@ var (
 	// namedCreditsPattern matches titles that name the credits outright,
 	// unlike "Ending" or "Outro", which can also name the story's final scene.
 	namedCreditsPattern = regexp.MustCompile(`(?i)(^|\s)(credits?|end\s+titles?)(\s|:|$)`)
+	// openingWordPattern matches a title that holds the word opening in any
+	// sense. Such a title is never end credits, even when it does not name
+	// the intro, as in "Opening a Line of Credit".
+	openingWordPattern = regexp.MustCompile(`(?i)(^|\s)opening(\s|:|$)`)
 )
 
 // maximumAmbiguousCreditsChapterSeconds bounds a chapter that counts as
@@ -59,7 +62,7 @@ func DetectChapterCredits(chapters []models.MediaChapter, duration float64, isMo
 	sorted := append([]models.MediaChapter(nil), chapters...)
 	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].StartSeconds < sorted[j].StartSeconds })
 	isCredits := func(i int) bool {
-		title := sorted[i].Title
+		title := normalizeChapterTitle(sorted[i].Title)
 		if !isCreditsChapterTitle(title, isMovie) {
 			return false
 		}
@@ -122,15 +125,13 @@ func chapterSpan(sorted []models.MediaChapter, i int, duration float64) float64 
 // ambiguousCreditsTitle reports whether a credits chapter title names the
 // credits only by "Ending" or "Outro". Anime "ED" tags are not ambiguous.
 func ambiguousCreditsTitle(title string) bool {
-	title = strings.TrimSpace(title)
 	return !explicitEDChapterPattern.MatchString(title) && !namedCreditsPattern.MatchString(title)
 }
 
-// isCreditsChapterTitle reports whether a chapter title names end credits.
+// isCreditsChapterTitle reports whether a normalized title names end credits.
 func isCreditsChapterTitle(title string, isMovie bool) bool {
-	title = strings.TrimSpace(title)
 	if title == "" || generatedChapterPattern.MatchString(title) || isIntroChapterTitle(title) ||
-		aroundCreditsPattern.MatchString(title) {
+		openingWordPattern.MatchString(title) || aroundCreditsPattern.MatchString(title) {
 		return false
 	}
 	explicitED := explicitEDChapterPattern.MatchString(title)

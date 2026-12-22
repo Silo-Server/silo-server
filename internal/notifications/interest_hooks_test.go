@@ -3,13 +3,12 @@ package notifications
 import (
 	"context"
 	"database/sql"
-	"fmt"
+	"testing"
+	"time"
+
 	"github.com/Silo-Server/silo-server/internal/userdb"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/watchstate"
-	"github.com/jackc/pgx/v5/pgxpool"
-	"testing"
-	"time"
 )
 
 // openUserDB opens an in-memory SQLite user database with the user schema,
@@ -36,50 +35,6 @@ func (p preferenceTransactionTestProvider) ForUser(context.Context, int) (userst
 }
 
 func (preferenceTransactionTestProvider) Close() error { return nil }
-
-// storeWithoutBatchWriter wraps a UserStore and hides the WatchedBatchWriter
-// capability, standing in for a backend that has not implemented it.
-type storeWithoutBatchWriter struct {
-	userstore.UserStore
-}
-
-// rollupCapableStore is a UserStore that also implements the series rollup,
-// standing in for the Postgres backend.
-type rollupCapableStore struct {
-	userstore.UserStore
-	called bool
-}
-
-func (s *rollupCapableStore) SeriesEpisodeWatchCounts(_ context.Context, _ string, seriesIDs []string) (map[string]userstore.SeriesWatchCounts, error) {
-	s.called = true
-	counts := make(map[string]userstore.SeriesWatchCounts, len(seriesIDs))
-	for _, seriesID := range seriesIDs {
-		counts[seriesID] = userstore.SeriesWatchCounts{TotalEpisodes: 3, WatchedCount: 2}
-	}
-	return counts, nil
-}
-
-func (s *rollupCapableStore) SeriesSeasonWatchCounts(context.Context, string, string) (map[int]userstore.SeriesWatchCounts, error) {
-	return map[int]userstore.SeriesWatchCounts{}, nil
-}
-
-func (s *rollupCapableStore) SeasonEpisodeWatchCounts(context.Context, string, []string) (map[string]userstore.SeriesWatchCounts, error) {
-	return map[string]userstore.SeriesWatchCounts{}, nil
-}
-
-// completionCapableStore records both completion entry points so the decorator
-// test exercises the production capability assertion and argument forwarding.
-type completionCapableStore struct {
-	call func(context.Context, string, string, []string) (map[string]bool, error)
-}
-
-func (s completionCapableStore) SeriesCompletion(ctx context.Context, profileID string, ids []string) (map[string]bool, error) {
-	return s.call(ctx, "series", profileID, ids)
-}
-
-func (s completionCapableStore) SeasonCompletion(ctx context.Context, profileID string, ids []string) (map[string]bool, error) {
-	return s.call(ctx, "season", profileID, ids)
-}
 
 type atomicProgressObserver struct{ calls int }
 
@@ -132,12 +87,4 @@ func TestAtomicJellycompatProgressNotifiesOnlyAfterCommit(t *testing.T) {
 	if err != nil || len(history) != 1 {
 		t.Fatalf("failed edit changed history: %+v %v", history, err)
 	}
-}
-
-type catalogProgressRelationCapableStore struct {
-	userstore.UserStore
-}
-
-func (catalogProgressRelationCapableStore) CatalogProgressRelation(_ *pgxpool.Pool, userID int, profileID string, firstArg int) (string, []any, bool) {
-	return fmt.Sprintf("progress_$%d", firstArg), []any{userID, profileID}, true
 }

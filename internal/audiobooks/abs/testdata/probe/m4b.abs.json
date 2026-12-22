@@ -1,0 +1,25 @@
+{
+  "format": "QuickTime / MOV",
+  "bitRate": 97419,
+  "codec": "aac",
+  "timeBase": "1/48000",
+  "channels": 2,
+  "channelLayout": "stereo",
+  "language": "und",
+  "embeddedCoverArt": "mjpeg",
+  "trackNumFromMeta": null,
+  "discNumFromMeta": null,
+  "trackNumFromFilename": null,
+  "discNumFromFilename": null,
+  "metaTags": {
+    "tagAlbum": "The Chaptered Book",
+    "tagArtist": "Ada Lab",
+    "tagGenre": "Science Fiction",
+    "tagTitle": "The Chaptered Book",
+    "tagGrouping": "Lab Saga #1",
+    "tagDate": "2001",
+    "tagComposer": "Noah Reader",
+    "tagComment": "A single-file audiobook with chapters and embedded cover art.",
+    "tagEncoder": "Lavf60.16.100"
+  }
+}

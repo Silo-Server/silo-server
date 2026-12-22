@@ -178,7 +178,7 @@ func TestReportersStayPrivateDB(t *testing.T) {
 	if va.Issue.ID != vb.Issue.ID {
 		t.Fatalf("issues differ")
 	}
-	if _, err := f.svc.Comment(ctx, b, vb.Report.ID, "Only on my TV."); err != nil {
+	if _, err := f.svc.Comment(ctx, b, vb.Report.ID, "Only on my TV.", false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.svc.AdminReply(ctx, Admin{UserID: a.UserID}, va.Issue.ID, "", "Looking into it."); err != nil {
@@ -403,7 +403,7 @@ func TestReceiptAndWithdrawDB(t *testing.T) {
 	if list, err := f.svc.List(ctx, v, ViewerFilter{ContentID: f.movieID}); err != nil || len(list) != 0 {
 		t.Fatalf("filtering by a hidden title = %d rows, %v; want none", len(list), err)
 	}
-	if _, err := f.svc.Comment(ctx, v, view.Report.ID, "still broken"); !errors.Is(err, ErrNotFound) {
+	if _, err := f.svc.Comment(ctx, v, view.Report.ID, "still broken", false); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("comment after losing access = %v, want not found", err)
 	}
 	if err := f.svc.Withdraw(ctx, v, view.Report.ID); err != nil {
@@ -564,7 +564,7 @@ func TestCommentLimitDB(t *testing.T) {
 		FROM generate_series(1, $3::integer) n`, view.Report.ID, view.Issue.ID, MaxCommentsPerReport); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.svc.Comment(ctx, v, view.Report.ID, "One more."); !errors.Is(err, ErrCommentLimit) {
+	if _, err := f.svc.Comment(ctx, v, view.Report.ID, "One more.", false); !errors.Is(err, ErrCommentLimit) {
 		t.Fatalf("comment past the limit = %v, want ErrCommentLimit", err)
 	}
 	t.Cleanup(func() {
@@ -575,7 +575,7 @@ func TestCommentLimitDB(t *testing.T) {
 	if _, err := f.svc.UpdateSettings(ctx, SettingsUpdate{Enabled: &off}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.svc.Comment(ctx, v, view.Report.ID, "Hello?"); !errors.Is(err, ErrDisabled) {
+	if _, err := f.svc.Comment(ctx, v, view.Report.ID, "Hello?", false); !errors.Is(err, ErrDisabled) {
 		t.Fatalf("comment with reporting off = %v, want ErrDisabled", err)
 	}
 	// Turning it off takes the reporter side away entirely, reads included.
@@ -606,7 +606,7 @@ func TestDailyReporterLimitDB(t *testing.T) {
 		FROM generate_series(1, $4::integer) n`, view.Report.ID, view.Issue.ID, v.UserID, MaxDailyReporterWrites-1); err != nil {
 		t.Fatal(err)
 	}
-	_, err = f.svc.Comment(ctx, v, view.Report.ID, "One more.")
+	_, err = f.svc.Comment(ctx, v, view.Report.ID, "One more.", false)
 	limit, ok := errors.AsType[*DailyLimitError](err)
 	if !ok || limit.RetryAfter <= 0 || limit.RetryAfter > 24*time.Hour {
 		t.Fatalf("comment past the daily limit = %v, want ErrDailyLimit with the time until the oldest write ages out", err)
@@ -691,4 +691,117 @@ func TestSyntheticSeasonReportDB(t *testing.T) {
 	if !listed(first.Report.ID).Receipt {
 		t.Fatal("synthetic season with no episodes left listed as openable")
 	}
+}
+
+func TestAdminGetFilesAndFoldersDB(t *testing.T) {
+	f := newFixture(t, 2)
+	v := f.viewer(t, "files")
+	assertAdminMovieFiles(t, f, v)
+	assertAdminSeriesAndSeasonFolders(t, f, v)
+}
+
+func assertAdminMovieFiles(t *testing.T, f *fixture, v Viewer) {
+	t.Helper()
+	ctx := t.Context()
+
+	// 1. All-versions report on a multi-version movie returns every present file.
+	allRep, err := f.svc.Create(ctx, v, f.report(CategoryVersion))
+	if err != nil {
+		t.Fatal(err)
+	}
+	allDetail, err := f.svc.AdminGet(ctx, allRep.Issue.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(allDetail.Files) != 2 {
+		t.Fatalf("all-versions files = %d, want 2", len(allDetail.Files))
+	}
+	for i, file := range allDetail.Files {
+		if !file.Present || file.FilePath == "" || file.LibraryName == "" {
+			t.Fatalf("file[%d] = %+v, want present with path and library name", i, file)
+		}
+	}
+
+	// 2. Specific-version report returns that file, and falls back to its snapshotted path after deletion.
+	specific := f.report(CategoryVideo)
+	fid := f.fileIDs[0]
+	specific.MediaFileID = &fid
+	specRep, err := f.svc.Create(ctx, v, specific)
+	if err != nil {
+		t.Fatal(err)
+	}
+	specDetail, err := f.svc.AdminGet(ctx, specRep.Issue.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(specDetail.Files) != 1 || specDetail.Files[0].FileID != fid || !specDetail.Files[0].Present {
+		t.Fatalf("specific files before delete = %+v", specDetail.Files)
+	}
+	origPath := specDetail.Files[0].FilePath
+	if _, err := f.pool.Exec(ctx, `DELETE FROM media_files WHERE id = $1`, fid); err != nil {
+		t.Fatal(err)
+	}
+	afterDelete, err := f.svc.AdminGet(ctx, specRep.Issue.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(afterDelete.Files) != 1 || afterDelete.Files[0].FilePath != origPath || afterDelete.Files[0].Present {
+		t.Fatalf("specific files after delete = %+v, want snapshotted path %q with Present=false", afterDelete.Files, origPath)
+	}
+}
+
+func assertAdminSeriesAndSeasonFolders(t *testing.T, f *fixture, v Viewer) {
+	t.Helper()
+	ctx := t.Context()
+
+	suffix := strconv.FormatInt(time.Now().UnixNano(), 10)
+	seriesID := "issue-series-folders-" + suffix
+	var folderID int
+	if err := f.pool.QueryRow(ctx, `INSERT INTO media_folders (type, name) VALUES ('series', $1) RETURNING id`, "tv-"+suffix).Scan(&folderID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `INSERT INTO media_items (content_id, type, title) VALUES ($1, 'series', 'Severance')`, seriesID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, file_season_number, file_episode_number)
+		VALUES ($1, $2, 1, 1, 1, 1), ($3, $2, 1, 2, 1, 2), ($4, $2, 0, 1, 2, 1), ($5, $2, 2, 1, 2, 2)`,
+		seriesID+"-e1", seriesID, seriesID+"-e2", seriesID+"-s0e1", seriesID+"-s2e1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `INSERT INTO media_files (media_folder_id, file_path, content_id, episode_id, observed_root_path, multi_episode_start, multi_episode_end)
+		VALUES ($1, '/tv/Severance /Season 01/S01E01.mkv', $2, $3, '/tv/Severance ', NULL, NULL),
+		       ($1, '/tv/Severance /Season 01/S01E02.mkv', $2, $4, '/tv/Severance ', NULL, NULL),
+		       ($1, 'C:/S02E01-E02.mkv', $2, $5, '/tv/Severance ', 1, 2)`,
+		folderID, seriesID, seriesID+"-e1", seriesID+"-e2", seriesID+"-s0e1"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = f.pool.Exec(bg, `DELETE FROM media_issues WHERE target_content_id = $1 OR series_content_id = $1`, seriesID)
+		_, _ = f.pool.Exec(bg, `DELETE FROM media_files WHERE content_id = $1`, seriesID)
+		_, _ = f.pool.Exec(bg, `DELETE FROM episodes WHERE series_id = $1`, seriesID)
+		_, _ = f.pool.Exec(bg, `DELETE FROM media_items WHERE content_id = $1`, seriesID)
+		_, _ = f.pool.Exec(bg, `DELETE FROM media_folders WHERE id = $1`, folderID)
+	})
+
+	checkFolders := func(cat string, target Target, want string) {
+		t.Helper()
+		in := f.report(cat)
+		in.Target = target
+		rep, err := f.svc.Create(ctx, v, in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		detail, err := f.svc.AdminGet(ctx, rep.Issue.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(detail.FolderPaths) != 1 || detail.FolderPaths[0] != want {
+			t.Fatalf("%s FolderPaths = %q, want [%q]", target.Kind, detail.FolderPaths, want)
+		}
+	}
+	checkFolders(CategoryMetadata, Target{Kind: KindSeries, ContentID: seriesID}, "/tv/Severance ")
+	checkFolders(CategorySubtitles, Target{Kind: KindSeason, ContentID: seriesID + "-S01"}, "/tv/Severance /Season 01")
+	// Season 2 is served only by a multi-episode file anchored in Specials at a Windows drive root.
+	checkFolders(CategoryAudio, Target{Kind: KindSeason, ContentID: seriesID + "-S02"}, "C:/")
 }

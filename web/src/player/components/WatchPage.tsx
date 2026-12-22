@@ -1,6 +1,5 @@
 import { CircleAlert } from "lucide-react";
 import "@/styles/player-hud.css";
-import { isTransientV2Error } from "@/api/v2/request";
 import { isSourceFallbackReason } from "@/api/v2/watchTogetherSourceFallback";
 import { readWatchTogetherCapabilities } from "@/api/v2/watchTogetherCapabilities";
 import { playbackCapabilitiesV2 } from "../start-v2";
@@ -17,10 +16,11 @@ import { resolvePlayableSubtitles } from "../utils/playableSubtitles";
 import { patchVersionMarkers, resolveActiveVersionMarkers } from "../utils/watchPageMarkers";
 import { VideoPlayer } from "./VideoPlayer";
 import { PlayerLoadingCover } from "./PlayerLoadingCover";
+import { usePartyUpgrades } from "@/components/watchtogether/usePartyUpgrades";
+import { RoomPlayer, type BoundPageProps } from "./RoomPlayer";
 import { fetchWatchDetail } from "@/hooks/queries/items";
-import { useWatchTrickplay } from "@/hooks/queries/trickplay";
+import { useDeferredWatchTrickplay } from "../hooks/useDeferredTrickplayReady";
 import { itemKeys } from "@/hooks/queries/keys";
-import { useWatchPlaybackController } from "@/playback/watchPlaybackContext";
 import { useWatchTogetherRoomConnection } from "../hooks/useWatchTogetherRoomConnection";
 import { useTrackChoicePersistence } from "../hooks/useTrackChoicePersistence";
 import { toast } from "sonner";
@@ -73,7 +73,25 @@ export function WatchPage(props: WatchPageProps) {
       {...props}
     />
   ) : (
-    <WatchPagePlayer {...props} />
+    <ConnectedPlayer {...props} />
+  );
+}
+
+function ConnectedPlayer(props: WatchPageProps) {
+  const partyUpgrades = usePartyUpgrades(!!props.watchTogetherRoomId);
+  const watchTogetherConnection = useWatchTogetherRoomConnection({
+    roomId: props.watchTogetherRoomId,
+    roomToken: props.watchTogetherRoomToken,
+    partyUpgrades,
+  });
+  return props.watchTogetherRoomId ? (
+    <RoomPlayer
+      {...props}
+      watchTogetherConnection={watchTogetherConnection}
+      Player={WatchPagePlayer}
+    />
+  ) : (
+    <WatchPagePlayer {...props} watchTogetherConnection={watchTogetherConnection} />
   );
 }
 
@@ -121,7 +139,7 @@ function WatchPartyPlaybackGate(props: WatchPageProps) {
     };
   }, [config, attempt]);
 
-  if (status === "supported") return <WatchPagePlayer {...props} />;
+  if (status === "supported" && props.watchTogetherRoomToken) return <ConnectedPlayer {...props} />;
   return (
     <div className="hud fixed inset-0 z-50 flex items-center justify-center bg-black px-6">
       <div className="hud-card flex w-full max-w-md flex-col items-center gap-4 px-8 py-8 text-center">
@@ -210,21 +228,27 @@ function WatchPagePlayer({
   onReturnFromPostRoll,
   watchTogetherRoomId,
   watchTogetherRoomToken,
-}: WatchPageProps) {
+  watchTogetherConnection,
+}: BoundPageProps) {
   const t = useT();
   const config = usePlayerConfig();
   const queryClient = useQueryClient();
-  const playbackController = useWatchPlaybackController();
   const chapterRefreshAttemptsRef = useRef<Set<number>>(new Set());
-  const handledSelectionRevisionRef = useRef<number | null>(null);
   const [playbackVersions, setPlaybackVersions] = useState(versions);
   const [realtimeConnectionState, setRealtimeConnectionState] = useState<
     "disconnected" | "connecting" | "connected"
   >("disconnected");
-  const watchTogetherConnection = useWatchTogetherRoomConnection({
-    roomId: watchTogetherRoomId,
-    roomToken: watchTogetherRoomToken,
-  });
+  const transitionId = watchTogetherConnection.room?.up_next?.transition_id;
+  // The server may schedule Play while the start response is still in flight.
+  // Remember the intent for this selection so a late mount still must activate.
+  const [partyPrepared] = useState(!!transitionId);
+  const preparation = useMemo(
+    () =>
+      watchTogetherRoomId && transitionId
+        ? { room_id: watchTogetherRoomId, transition_id: transitionId }
+        : undefined,
+    [watchTogetherRoomId, transitionId],
+  );
 
   useEffect(() => {
     setPlaybackVersions(versions);
@@ -248,6 +272,7 @@ function WatchPagePlayer({
     bufferingMode,
     versionPicked,
     networkTier,
+    preparation,
   );
 
   const fallbackHandledRef = useRef<string | null>(null);
@@ -347,17 +372,16 @@ function WatchPagePlayer({
     session.versionPinned(),
   );
   const trickplayAvailable = activePlaybackVersion?.trickplay_available === true;
-  const trickplayQuery = useWatchTrickplay(
+  const {
+    query: trickplayQuery,
+    trickplay,
+    markReady: markTrickplayReady,
+  } = useDeferredWatchTrickplay(
     contentId,
     session.mediaFileId ?? undefined,
+    session.sessionId,
     trickplayAvailable,
   );
-  // A failed refresh retains query data. A terminal response withdraws the
-  // cached previews; transient failures keep them until the query recovers.
-  const trickplay =
-    trickplayAvailable && (!trickplayQuery.isError || isTransientV2Error(trickplayQuery.error))
-      ? (trickplayQuery.data ?? null)
-      : null;
   const refetchTrickplay = trickplayQuery.refetch;
   const lastTrickplayRefresh = useRef<{ fileId: number | null; at: number } | null>(null);
   const trickplayRefreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -433,62 +457,16 @@ function WatchPagePlayer({
   const updatePlaybackState = session.updatePlaybackState;
   const handlePlaybackStateChange = useCallback(
     (state: PlayerPlaybackStateChange) => {
+      if (state.playing) markTrickplayReady();
       updatePlaybackState(state.currentTime, state.playing);
       onPlaybackStateChange?.(state);
     },
-    [onPlaybackStateChange, updatePlaybackState],
+    [markTrickplayReady, onPlaybackStateChange, updatePlaybackState],
   );
 
   useEffect(() => {
     chapterRefreshAttemptsRef.current.clear();
   }, [contentId, playbackRequestKey]);
-
-  useEffect(() => {
-    if (watchTogetherConnection.replacementReason) return;
-    const room = watchTogetherConnection.room;
-    if (!watchTogetherRoomId || !watchTogetherRoomToken || !room) {
-      handledSelectionRevisionRef.current = null;
-      return;
-    }
-
-    const sameSelection =
-      room.selected_content_id === contentId &&
-      room.selected_file_id === fileId &&
-      room.selected_library_id === libraryId;
-    if (sameSelection) {
-      handledSelectionRevisionRef.current = room.selection_revision;
-      return;
-    }
-    if (room.phase !== "playing" || !room.selected_content_id) {
-      return;
-    }
-    if (handledSelectionRevisionRef.current === room.selection_revision) {
-      return;
-    }
-
-    handledSelectionRevisionRef.current = room.selection_revision;
-    // The room changed its selection; this viewer did not press Play.
-    playbackController.startPlayback(
-      {
-        contentId: room.selected_content_id,
-        fileId: room.selected_file_id,
-        libraryId: room.selected_library_id,
-        roomId: watchTogetherRoomId,
-        roomToken: watchTogetherRoomToken,
-        restart: true,
-      },
-      "automatic",
-    );
-  }, [
-    contentId,
-    fileId,
-    libraryId,
-    playbackController,
-    watchTogetherConnection.room,
-    watchTogetherConnection.replacementReason,
-    watchTogetherRoomId,
-    watchTogetherRoomToken,
-  ]);
 
   useEffect(() => {
     if (!session.sessionId || !session.mediaFileId || session.loading || session.replacing) {
@@ -498,7 +476,8 @@ function WatchPagePlayer({
     const activeVersion = playbackVersions.find(
       (version) => version.file_id === session.mediaFileId,
     );
-    if (!activeVersion || (activeVersion.chapters?.length ?? 0) > 0) {
+    // Only refetch when chapter data is absent (explicit [] means none exist).
+    if (!activeVersion || activeVersion.chapters != null) {
       return;
     }
 
@@ -750,6 +729,7 @@ function WatchPagePlayer({
           keepalive: pageEnding,
         })
       }
+      planSummaryFlushRef={session.planSummaryFlushRef}
       credits={activeMarkers.credits}
       recap={activeMarkers.recap}
       autoSkipRecap={autoSkipRecap}
@@ -784,14 +764,15 @@ function WatchPagePlayer({
       onRealtimeEvent={handleRealtimeEvent}
       onRealtimeConnectionStateChange={setRealtimeConnectionState}
       onExit={onExit}
-      onMinimize={onMinimize}
-      onEnded={handleEnded}
+      onMinimize={watchTogetherRoomId ? undefined : onMinimize}
+      onEnded={watchTogetherRoomId ? undefined : handleEnded}
       onRefreshSubtitles={session.refreshSubtitles}
       audioTracks={audioTracks}
       activeAudioIndex={session.audioTrackIndex}
       onAudioSelect={handleSwitchAudio}
       onSubtitleChanged={saveSubtitleChoice}
       onReturnFromPostRoll={onReturnFromPostRoll}
+      partyPrepared={partyPrepared}
       watchTogetherRoomId={watchTogetherRoomId}
       watchTogetherConnection={watchTogetherConnection}
     />

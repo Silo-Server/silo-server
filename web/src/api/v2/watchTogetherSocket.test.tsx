@@ -1,6 +1,14 @@
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, renderHook, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import {
   captureProfileRequestContext,
   fetchWithSession,
@@ -13,6 +21,7 @@ import { mintRoomSocketTicket } from "./watchTogetherSocket";
 import { useWatchTogetherRoomConnection } from "@/player/hooks/useWatchTogetherRoomConnection";
 import {
   getWatchTogetherRoom,
+  startWatchTogetherRoomPlayback,
   listWatchTogetherSuggestions,
   voteWatchTogetherSuggestion,
   unvoteWatchTogetherSuggestion,
@@ -28,6 +37,7 @@ vi.mock("@/lib/watchTogether", async (importOriginal) => ({
     room_access_token: "room-proof",
   })),
   listWatchTogetherSuggestions: vi.fn(async () => ({ suggestions: [] })),
+  startWatchTogetherRoomPlayback: vi.fn(),
   voteWatchTogetherSuggestion: vi.fn(),
   unvoteWatchTogetherSuggestion: vi.fn(),
 }));
@@ -810,4 +820,160 @@ it("keeps personalized HTTP votes when common socket rows change tallies or sugg
   expect(view.result.current.suggestions[0]).toMatchObject({ vote_count: 3, voted_by_me: true });
   act(() => socket.message({ type: "suggestions_update", suggestions: [] }));
   expect(view.result.current.suggestions).toEqual([]);
+});
+
+it("negotiates preparation on each socket and ignores duplicate activity after reconnect", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => ticket()),
+  );
+  const view = renderHook(
+    ({ proof }) =>
+      useWatchTogetherRoomConnection({ roomId: "room", roomToken: proof, partyUpgrades: true }),
+    { initialProps: { proof: "first" } },
+  );
+  const event = { type: "room_activity", event_id: "a", action: "pause", actor_name: "Maya" };
+  for (const index of [0, 1]) {
+    if (index) view.rerender({ proof: "second" });
+    await waitFor(() => expect(RoomSocket.all.length).toBe(index + 1));
+    const socket = RoomSocket.all[index]!;
+    act(() => socket.open());
+    expect(socket.send).toHaveBeenCalledWith(
+      JSON.stringify({ type: "party_features", preparation: true }),
+    );
+    const snapshot = (phase: string, generation: number, preparation_pending = false) =>
+      act(() =>
+        socket.message({
+          type: "snapshot",
+          room: { room_id: "room", phase, generation, preparation_pending },
+        }),
+      );
+    snapshot("lobby", 2, true);
+    expect(view.result.current.room?.phase).toBe(index ? "playing" : undefined);
+    snapshot("playing", 2);
+    expect(view.result.current.room?.phase).toBe("playing");
+    if (index) {
+      snapshot("lobby", 3);
+      expect(view.result.current.room?.phase).toBe("lobby");
+    }
+    act(() => socket.message(event));
+    expect(view.result.current.activities?.map((a) => a.event_id)).toEqual(["a"]);
+  }
+});
+
+it("negotiates preparation before an already mounted player reattaches", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => ticket()),
+  );
+  function PreparedPlayer({
+    connection,
+  }: {
+    connection: ReturnType<typeof useWatchTogetherRoomConnection>;
+  }) {
+    const { connectionState, sendRoomMessage } = connection;
+    useEffect(() => {
+      if (connectionState === "connected")
+        sendRoomMessage({ type: "attach_session", session_id: "prepared" });
+    }, [connectionState, sendRoomMessage]);
+    return null;
+  }
+  function RejoiningRoom() {
+    const connection = useWatchTogetherRoomConnection({
+      roomId: "room",
+      roomToken: "proof",
+      partyUpgrades: true,
+    });
+    return <PreparedPlayer connection={connection} />;
+  }
+  render(<RejoiningRoom />);
+  await waitFor(() => expect(RoomSocket.all).toHaveLength(1));
+  const socket = RoomSocket.all[0]!;
+  act(() => socket.open());
+  expect(
+    socket.send.mock.calls
+      .map(([frame]) => JSON.parse(frame).type)
+      .filter((type) => type !== "ping"),
+  ).toEqual(["party_features", "attach_session"]);
+});
+
+it("shows the compatibility lobby until this client negotiates preparation on the same socket", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => ticket()),
+  );
+  const view = renderHook(
+    ({ enabled }) =>
+      useWatchTogetherRoomConnection({
+        roomId: "room",
+        roomToken: "proof",
+        partyUpgrades: enabled,
+      }),
+    { initialProps: { enabled: false } },
+  );
+  await waitFor(() => expect(RoomSocket.all).toHaveLength(1));
+  const socket = RoomSocket.all[0]!;
+  act(() => socket.open());
+  const pending = {
+    type: "snapshot",
+    room: { room_id: "room", generation: 2, phase: "lobby", preparation_pending: true },
+  };
+  act(() => socket.message(pending));
+  expect(view.result.current.room?.phase).toBe("lobby");
+  view.rerender({ enabled: true });
+  act(() =>
+    socket.message({
+      type: "snapshot",
+      room: { room_id: "room", generation: 2, phase: "playing" },
+    }),
+  );
+  act(() => socket.message(pending));
+  expect(view.result.current.room?.phase).toBe("playing");
+  vi.mocked(startWatchTogetherRoomPlayback).mockResolvedValueOnce({
+    room: pending.room as WatchTogetherRoomSnapshot,
+    room_access_token: "room-proof",
+  });
+  await act(async () => {
+    await view.result.current.startPlayback();
+  });
+  expect(view.result.current.room?.phase).toBe("playing");
+  expect(RoomSocket.all).toHaveLength(1);
+});
+
+it("matches private picker writes to their own receipt and reconciles an interrupted write", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => ticket()),
+  );
+  const view = renderHook(() =>
+    useWatchTogetherRoomConnection({
+      roomId: "room",
+      roomToken: "room-proof",
+      partyUpgrades: true,
+    }),
+  );
+  await waitFor(() => expect(RoomSocket.all.length).toBe(1));
+  const socket = RoomSocket.all[0]!;
+  act(() => socket.open());
+  const write = () => view.result.current.setPickerHidden!("hide_personal", "episode", true);
+  const first = write();
+  const sent = JSON.parse(socket.send.mock.lastCall![0]);
+  expect(sent).toMatchObject({
+    type: "hide_personal",
+    content_id: "episode",
+    hidden: true,
+    request_id: expect.any(String),
+  });
+  const reply = { type: "party_result", action: sent.type, request_id: sent.request_id, ok: true };
+  socket.message({ ...reply, request_id: "earlier" });
+  socket.message({ ...reply, action: "hide_together" });
+  socket.message({ ...reply, ok: false });
+  await expect(first).resolves.toBe(false);
+  const second = write();
+  socket.message({ ...reply, request_id: JSON.parse(socket.send.mock.lastCall![0]).request_id });
+  await expect(second).resolves.toBe(true);
+  const lost = write();
+  act(() => socket.close());
+  await expect(lost).resolves.toBeNull();
+  await expect(write()).resolves.toBe(false);
 });

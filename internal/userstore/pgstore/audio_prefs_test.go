@@ -57,9 +57,9 @@ func TestListAudioPreferencesMatchesGet(t *testing.T) {
 	}
 
 	ids := []string{"movie-a", "series-b", "movie-c"}
-	got, err := store.ListAudioPreferences(ctx, "main", ids)
-	if err != nil {
-		t.Fatalf("ListAudioPreferences: %v", err)
+	got, ok, err := store.ListAudioPreferences(ctx, "main", ids)
+	if err != nil || !ok {
+		t.Fatalf("ListAudioPreferences: ok=%v, %v", ok, err)
 	}
 	if len(got) != 2 {
 		t.Fatalf("ListAudioPreferences returned %d preferences, want 2: %+v", len(got), got)

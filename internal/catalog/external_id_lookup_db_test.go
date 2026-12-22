@@ -3,8 +3,11 @@ package catalog
 import (
 	"context"
 	"fmt"
+	"os"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // TestExternalIDLookupSkipsItemsWithAnotherTMDBIDDB pins that a TVDB or IMDb
@@ -92,5 +95,46 @@ func TestExternalIDLookupSkipsItemsWithAnotherTMDBIDDB(t *testing.T) {
 				t.Fatalf("matched %+v, want title %q", rows, tc.wantTitle)
 			}
 		})
+	}
+}
+
+// TestGetByExternalIDsPlansEachLookupDB pins that the batched external-ID
+// lookup behind seasonal rows, trending snapshots and collection sync leaves
+// no named statement on its connection. A named statement switches to a
+// generic plan after five runs, and for a list of a thousand IDs per provider
+// that plan scans every title of the type: seconds per run on a large catalog
+// where a plan for the run's own IDs takes milliseconds.
+func TestGetByExternalIDsPlansEachLookupDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	config, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	config.MaxConns = 1 // the statement check below sees the lookup's connection
+	pool, err := pgxpool.NewWithConfig(t.Context(), config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+
+	suffix := time.Now().UnixNano()
+	contentID, tmdb := fmt.Sprintf("external-id-plan-%d", suffix), fmt.Sprintf("9%d", suffix)
+	batchEquivExec(t, pool, `INSERT INTO media_items (content_id, type, title, tmdb_id) VALUES ($1, 'movie', 'Plan', $2)`, contentID, tmdb)
+	t.Cleanup(func() { batchEquivExec(t, pool, `DELETE FROM media_items WHERE content_id = $1`, contentID) })
+
+	lookup, err := NewItemRepository(pool).GetByExternalIDs(t.Context(), ExternalIDBatch{TMDBIDs: []string{tmdb}}, "movie")
+	if err != nil || lookup.ByTMDB[tmdb] != contentID {
+		t.Fatalf("GetByExternalIDs = %+v, %v; want %s", lookup, err, contentID)
+	}
+	var named int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM pg_prepared_statements
+		WHERE statement LIKE '%FROM media_item_provider_ids mip%' AND statement NOT LIKE '%pg_prepared_statements%'`).Scan(&named); err != nil {
+		t.Fatal(err)
+	}
+	if named != 0 {
+		t.Fatalf("the external-ID lookup left %d named statements, which switch to a generic plan", named)
 	}
 }

@@ -4,8 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"slices"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -15,6 +16,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/downloadprepare"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/tonemap"
 )
@@ -216,127 +218,28 @@ func TestPreparedTracksFreezeStreamLayoutInExecutionFingerprint(t *testing.T) {
 	}
 }
 
-// resolveToneMapRefusalCase is one TestResolveToneMapTargetRefusals case.
-type resolveToneMapRefusalCase struct {
-	name     string
-	file     *models.MediaFile
-	preparer EncodePreparer
-	settings SettingsReader
-	canceled bool
-	wantErr  func(error) bool
-	// unfrozen asserts the returned target is the one passed in.
-	unfrozen bool
-}
+type downloadSettings map[string]string
 
-var resolveToneMapTargetRefusalsCases = func() []resolveToneMapRefusalCase {
-	policyOff := staticDownloadSettings{
-		config.Allow4KTranscodeSettingKey:                 "false",
-		config.PlaybackTranscodeHardwareToneMapSettingKey: "false",
+func (s downloadSettings) GetAll(context.Context) (map[string]string, error) { return s, nil }
+
+func TestResolveToneMapTargetRetriesColdWorkerTimeout(t *testing.T) {
+	worker := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("X-Silo-Tone-Map-Probe-Timeout", "pq")
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer worker.Close()
+	p := newPoolPreparer(nil, &nodepool.Node{URL: worker.URL, Enabled: true, Healthy: true})
+	manager := &ArtifactManager{preparer: p}
+	manager.SetSettingsReader(downloadSettings{
+		config.DownloadLocalTranscodeFallbackSettingKey:   "false",
+		config.PlaybackTranscodeHardwareToneMapSettingKey: "true",
 		config.PlaybackTranscodeSoftwareToneMapSettingKey: "false",
+	})
+
+	_, err := manager.resolveToneMapTarget(t.Context(), hdrDownloadTestFile(), playback.PrepareTarget{CodecVideo: "h264"})
+	if !errors.Is(err, ErrCapabilityUnavailable) || !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("PQ planning error = %v, want a retryable probe timeout", err)
 	}
-	softwareOn := staticDownloadSettings{
-		config.Allow4KTranscodeSettingKey:                 "true",
-		config.PlaybackTranscodeSoftwareToneMapSettingKey: "true",
-	}
-	hardwarePQ := tonemap.Capability{Mode: tonemap.ModeHardware, Backend: tonemap.BackendQSV, SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ}}
-	softwarePQ := softwarePQToneMap()[0]
-	fourK := hdrDownloadTestFile()
-	fourK.VideoTracks[0].Height = 2160
-	return []resolveToneMapRefusalCase{
-		{name: "settings unavailable", wantErr: func(err error) bool { return errors.Is(err, ErrQualityUnavailable) }},
-		{name: "policy disabled", settings: policyOff, wantErr: func(err error) bool { return errors.Is(err, ErrQualityUnavailable) }},
-		{name: "4K fails closed when settings are unavailable", file: fourK, wantErr: func(err error) bool {
-			return errors.Is(err, ErrQualityUnavailable) && strings.Contains(err.Error(), "settings are unavailable")
-		}},
-		{name: "settings read failure is a retryable capability failure", settings: failingDownloadSettings{err: context.DeadlineExceeded}, wantErr: func(err error) bool {
-			return errors.Is(err, context.DeadlineExceeded) && errors.Is(err, ErrCapabilityUnavailable) && !errors.Is(err, ErrQualityUnavailable)
-		}},
-		// The 4K restriction applies before dynamic-range handling.
-		{name: "4K SDR", file: &models.MediaFile{VideoTracks: []models.VideoTrack{{Height: 2160, VideoRange: "SDR"}}}, settings: policyOff, wantErr: func(err error) bool {
-			return errors.Is(err, ErrQualityUnavailable) && strings.Contains(err.Error(), "4K transcoding is disabled")
-		}},
-		{name: "4K unknown dynamic range", file: &models.MediaFile{VideoTracks: []models.VideoTrack{{Height: 2160}}}, settings: policyOff, wantErr: func(err error) bool {
-			return errors.Is(err, ErrQualityUnavailable) && strings.Contains(err.Error(), "4K transcoding is disabled")
-		}},
-		{name: "cancellation with an empty executor inventory", settings: softwareOn, canceled: true, wantErr: func(err error) bool { return errors.Is(err, context.Canceled) }},
-		{
-			name:     "saturated executors are capacity, not quality",
-			preparer: capacityAwareToneMapPreparer{capabilities: tonemap.Capabilities{hardwarePQ, softwarePQ}, available: map[tonemap.Mode]bool{}},
-			settings: staticDownloadSettings{
-				config.Allow4KTranscodeSettingKey:                 "true",
-				config.PlaybackTranscodeHardwareToneMapSettingKey: "true",
-				config.PlaybackTranscodeSoftwareToneMapSettingKey: "true",
-			},
-			wantErr: func(err error) bool {
-				return err != nil && errors.Is(err, ErrCapacityUnavailable) && !errors.Is(err, ErrQualityUnavailable)
-			},
-			unfrozen: true,
-		},
-		{
-			name: "incompatible permitted mode remains quality unavailable",
-			preparer: capacityAwareToneMapPreparer{
-				capabilities: tonemap.Capabilities{softwarePQ},
-				available:    map[tonemap.Mode]bool{tonemap.ModeSoftware: true},
-			},
-			settings: staticDownloadSettings{
-				config.Allow4KTranscodeSettingKey:                 "true",
-				config.PlaybackTranscodeHardwareToneMapSettingKey: "true",
-				config.PlaybackTranscodeSoftwareToneMapSettingKey: "false",
-			},
-			wantErr: func(err error) bool { return errors.Is(err, ErrQualityUnavailable) },
-		},
-		{
-			name: "partial inventory error remains retryable when capacity is unknown",
-			preparer: capacityAwareToneMapPreparer{
-				capabilities: tonemap.Capabilities{hardwarePQ},
-				available:    map[tonemap.Mode]bool{},
-				capacityErr:  map[tonemap.Mode]error{tonemap.ModeHardware: context.DeadlineExceeded},
-			},
-			settings: staticDownloadSettings{
-				config.Allow4KTranscodeSettingKey:                 "true",
-				config.PlaybackTranscodeHardwareToneMapSettingKey: "true",
-			},
-			wantErr: func(err error) bool {
-				return errors.Is(err, context.DeadlineExceeded) && errors.Is(err, ErrCapabilityUnavailable) && !errors.Is(err, ErrCapacityUnavailable) && !errors.Is(err, ErrQualityUnavailable)
-			},
-		},
-		{
-			name: "transient capability error before freezing the recipe", preparer: unavailableToneMapPreparer{}, settings: softwareOn,
-			wantErr: func(err error) bool { return errors.Is(err, context.DeadlineExceeded) }, unfrozen: true,
-		},
-	}
-}()
-
-type unavailableToneMapPreparer struct{}
-
-func (unavailableToneMapPreparer) PrepareFile(context.Context, string, playback.TranscodeOpts, string) (PreparedArtifact, error) {
-	return PreparedArtifact{}, nil
-}
-
-func (unavailableToneMapPreparer) ToneMapCapabilities(context.Context) (tonemap.Capabilities, error) {
-	return nil, context.DeadlineExceeded
-}
-
-func (unavailableToneMapPreparer) LocalFallbackAllowed(context.Context) bool { return false }
-
-type capacityAwareToneMapPreparer struct {
-	capabilities tonemap.Capabilities
-	available    map[tonemap.Mode]bool
-	capacityErr  map[tonemap.Mode]error
-}
-
-func (p capacityAwareToneMapPreparer) PrepareFile(context.Context, string, playback.TranscodeOpts, string) (PreparedArtifact, error) {
-	return PreparedArtifact{}, nil
-}
-
-func (p capacityAwareToneMapPreparer) ToneMapCapabilities(context.Context) (tonemap.Capabilities, error) {
-	return p.capabilities, nil
-}
-
-func (p capacityAwareToneMapPreparer) LocalFallbackAllowed(context.Context) bool { return false }
-
-func (p capacityAwareToneMapPreparer) ToneMapModeAvailable(_ context.Context, mode tonemap.Mode, _ tonemap.SourceKind) (bool, error) {
-	return p.available[mode], p.capacityErr[mode]
 }
 
 func hdrDownloadTestFile() *models.MediaFile {

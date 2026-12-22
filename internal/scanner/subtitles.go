@@ -37,10 +37,10 @@ var subtitleDirLabels = map[string]bool{
 
 // IsSubtitleSidecar reports whether path names a file subtitle discovery
 // reads: a text subtitle, or a VobSub .idx, which decides whether the .sub
-// beside it is read.
+// beside it is read. A hidden file (SkippedFileName) is never one.
 func IsSubtitleSidecar(path string) bool {
 	ext := strings.ToLower(filepath.Ext(path))
-	return subtitleExtensions[ext] || ext == ".idx"
+	return (subtitleExtensions[ext] || ext == ".idx") && !SkippedFileName(path)
 }
 
 // SubtitleFolderOwner returns the directory whose videos read the subtitles
@@ -70,6 +70,7 @@ const externalSubtitleDirCacheSize = 512
 // season of episodes costs one read of the season folder and of each subtitle
 // folder in it. A directory that has dropped out is read again when asked for.
 type externalSubtitleDirCache struct {
+	walk       *walkListings
 	folderType string
 	size       int
 
@@ -132,7 +133,7 @@ func (c *externalSubtitleDirCache) listing(dir string) (externalSubtitleDirListi
 	listing, ok := c.cached(dir)
 	c.mu.Unlock()
 	if !ok {
-		entries, err := fspath.ReadDir(dir)
+		entries, err := c.walk.read(dir)
 		listing = newExternalSubtitleDirListing(dir, entries, librarykind.IsMovie(c.folderType))
 		listing.err = err
 		c.mu.Lock()
@@ -243,10 +244,16 @@ func newExternalSubtitleDirListing(dir string, entries []os.DirEntry, movies boo
 	for _, entry := range entries {
 		name := entry.Name()
 		if entry.IsDir() {
+			if SkippedDirName(name) {
+				continue
+			}
 			listing.childDirs = append(listing.childDirs, name)
 			if subtitleDirLabels[normalizeScannerDirLabel(name)] {
 				listing.subtitleDirs = append(listing.subtitleDirs, name)
 			}
+			continue
+		}
+		if SkippedFileName(name) {
 			continue
 		}
 		path := filepath.Join(dir, name)

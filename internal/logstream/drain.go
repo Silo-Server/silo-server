@@ -52,6 +52,11 @@ type Drain[T any] struct {
 	Insert func(ctx context.Context, batch []T) error
 	// Failed, when set, is told about every failed attempt.
 	Failed func(ctx context.Context, failure InsertFailure)
+	// StopTimeout, when set, is how long the caller waits for Run to return
+	// once the Run context ends. The attempts Run makes after it sees that end
+	// share one deadline, StopTimeout later, so an Insert can tell how long it
+	// has left.
+	StopTimeout time.Duration
 }
 
 // Run hands entries from ch to Insert until ch is closed, or until ctx ends
@@ -66,6 +71,15 @@ type Drain[T any] struct {
 // attempt, so shutdown stays bounded.
 func (d Drain[T]) Run(ctx context.Context, ch <-chan T) {
 	flushCtx := context.WithoutCancel(ctx)
+	var stopAt time.Time
+	// stopDeadline is zero while ctx is live and, once it has ended,
+	// StopTimeout past the first attempt after that.
+	stopDeadline := func() time.Time {
+		if stopAt.IsZero() && d.StopTimeout > 0 && ctx.Err() != nil {
+			stopAt = time.Now().Add(d.StopTimeout)
+		}
+		return stopAt
+	}
 	ticker := time.NewTicker(d.Interval)
 	defer ticker.Stop()
 
@@ -73,7 +87,7 @@ func (d Drain[T]) Run(ctx context.Context, ch <-chan T) {
 	stopping := false
 	flushPending := func() {
 		if len(batch) > 0 {
-			d.persist(ctx, flushCtx, batch, stopping)
+			d.persist(ctx, flushCtx, stopDeadline, batch, stopping)
 			batch = batch[:0]
 		}
 	}
@@ -113,11 +127,12 @@ func (d Drain[T]) Run(ctx context.Context, ch <-chan T) {
 }
 
 // persist inserts batch, retrying transient failures until it succeeds, live
-// ends, or the error says a retry cannot help.
-func (d Drain[T]) persist(live, ctx context.Context, batch []T, stopping bool) {
+// ends, or the error says a retry cannot help. Each attempt runs under ctx and
+// the deadline stopDeadline returns, when it returns one.
+func (d Drain[T]) persist(live, ctx context.Context, stopDeadline func() time.Time, batch []T, stopping bool) {
 	backoff := retryMinBackoff
 	for attempt := 1; ; attempt++ {
-		err := d.attempt(ctx, batch)
+		err := d.attempt(ctx, batch, stopDeadline())
 		if err == nil {
 			return
 		}
@@ -126,7 +141,7 @@ func (d Drain[T]) persist(live, ctx context.Context, batch []T, stopping bool) {
 			// a time so the others are kept; each rejected row is reported
 			// and counted on its own.
 			for i := range batch {
-				d.persist(live, ctx, batch[i:i+1], stopping)
+				d.persist(live, ctx, stopDeadline, batch[i:i+1], stopping)
 			}
 			return
 		}
@@ -151,8 +166,14 @@ func (d Drain[T]) persist(live, ctx context.Context, batch []T, stopping bool) {
 	}
 }
 
-func (d Drain[T]) attempt(ctx context.Context, batch []T) error {
-	ctx, cancel := context.WithTimeout(ctx, insertTimeout)
+// attempt runs Insert once, under insertTimeout, or under stopDeadline when
+// that is set and comes sooner.
+func (d Drain[T]) attempt(ctx context.Context, batch []T, stopDeadline time.Time) error {
+	deadline := time.Now().Add(insertTimeout)
+	if !stopDeadline.IsZero() && stopDeadline.Before(deadline) {
+		deadline = stopDeadline
+	}
+	ctx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
 	return d.Insert(queryattr.Quiet(ctx), batch)
 }

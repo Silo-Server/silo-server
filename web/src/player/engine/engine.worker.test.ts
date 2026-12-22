@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PageToWorkerMessage, WorkerToPageMessage } from "./protocol";
+import type { EngineSourceSpec } from "./source";
 
 interface Packet {
   timestamp: number;
@@ -21,8 +22,23 @@ const closedGop: Packet[] = Array.from({ length: 12 }, (_, second) => ({
 const file = vi.hoisted(() => ({
   packets: [] as Packet[],
   description: undefined as Uint8Array | undefined,
+  transfer: undefined as string | undefined,
+  firstFrame: null as VideoFrame | null,
+  flushFrame: null as VideoFrame | null,
+  secondVideo: false,
+  avc: null as [number, number] | null,
+  hevc: null as [number, number] | null,
+  audio: null as { codec: string | null; id?: string; packets?: Packet[] } | null,
   keyLookups: [] as number[],
+  /** Holds the next key lookup until the range reader's seek rejects it. */
+  holdNextLookup: false,
+  held: null as ((error: unknown) => void) | null,
+  lookupErrors: [] as unknown[],
+  /** The options of the latest `CustomSource` the worker built. */
+  customSourceOptions: null as Record<string, unknown> | null,
 }));
+/** The range reader's cancellation error, shared by the fake reader and the assertions. */
+const READ_CANCELLED = vi.hoisted(() => new Error("The read was cancelled by a seek"));
 
 /** One length-prefixed (4-byte) access unit from NAL units. */
 function accessUnit(...nals: number[][]): Uint8Array {
@@ -60,17 +76,39 @@ const openGop: Packet[] = (() => {
 
 vi.mock("mediabunny", () => {
   class Input {
-    async getPrimaryVideoTrack() {
-      return {
-        getDecoderConfig: async () => ({ codec: "avc1.640028", description: file.description }),
-        getCodec: async () => "avc",
-        getCodedWidth: async () => 320,
-        getCodedHeight: async () => 180,
+    async getVideoTracks() {
+      const first = {
+        getDecoderConfig: async () => ({
+          codec: file.hevc ? "hvc1.1.6.L90.B0" : "avc1.640028",
+          description: file.hevc ? new Uint8Array(23) : file.description,
+          colorSpace: { transfer: file.transfer },
+        }),
+        getCodec: async () => (file.hevc ? "hevc" : "avc"),
+        getInternalCodecId: async () => (file.hevc ? "hvc1" : "avc1"),
+        getCodedWidth: async () => file.hevc?.[0] ?? file.avc?.[0] ?? 320,
+        getCodedHeight: async () => file.hevc?.[1] ?? file.avc?.[1] ?? 180,
         getDisplayWidth: async () => 320,
         getDisplayHeight: async () => 180,
         getRotation: async () => 0,
         getFlip: async () => false,
       };
+      return file.secondVideo ? [first, { ...first, getCodedWidth: async () => 640 }] : [first];
+    }
+    async getPrimaryVideoTrack() {
+      return (await this.getVideoTracks()).at(-1);
+    }
+    async getAudioTracks() {
+      if (!file.audio) return [];
+      const audio = file.audio;
+      return [
+        {
+          getCodec: async () => audio.codec,
+          getInternalCodecId: async () => audio.id,
+          getSampleRate: async () => (audio.id === "mlpa" ? 48_000 / 65_536 : 48_000),
+          getNumberOfChannels: async () => 6,
+          audio: true,
+        },
+      ];
     }
     async getFirstTimestamp() {
       return FIRST_TIMESTAMP;
@@ -80,8 +118,25 @@ vi.mock("mediabunny", () => {
     }
   }
   class EncodedPacketSink {
+    constructor(private track: { audio?: boolean }) {}
+
+    async getPacket() {
+      return file.audio?.packets?.[0];
+    }
+    async getFirstPacket() {
+      return file.audio?.packets?.[0] ?? null;
+    }
     async getKeyPacket(timestamp: number, options?: { verifyKeyPackets?: boolean }) {
       file.keyLookups.push(timestamp);
+      if (file.holdNextLookup) {
+        file.holdNextLookup = false;
+        try {
+          await new Promise((_, reject) => (file.held = reject));
+        } catch (error) {
+          file.lookupErrors.push(error);
+          throw error;
+        }
+      }
       // On Chromium, Mediabunny verifies only IDR slices as H.264 keys.
       const verified = options?.verifyKeyPackets === true && file.description !== undefined;
       return (
@@ -109,21 +164,62 @@ vi.mock("mediabunny", () => {
       return keys[keys.indexOf(after) + 1] ?? null;
     }
     async *packets(start: Packet) {
-      yield* file.packets.slice(file.packets.indexOf(start));
+      const packets = this.track.audio ? file.audio!.packets! : file.packets;
+      yield* packets.slice(packets.indexOf(start));
     }
   }
-  return { ALL_FORMATS: [], Input, EncodedPacketSink, UrlSource: class {} };
+  return {
+    ALL_FORMATS: [],
+    Input,
+    EncodedPacketSink,
+    UrlSource: class {},
+    CustomSource: class {
+      constructor(options: Record<string, unknown>) {
+        file.customSourceOptions = options;
+      }
+    },
+  };
 });
+/**
+ * A reader that opens ranged and, as the real one errors its streams, rejects the held read at
+ * `seek()` with its cancellation error, then resolves one macrotask later.
+ */
+vi.mock("./rangeReader", () => ({
+  READ_CANCELLED,
+  RangeReader: class {
+    async open() {
+      return { mode: "ranged", size: 1 };
+    }
+    seek() {
+      file.held?.(READ_CANCELLED);
+      file.held = null;
+      return new Promise<void>((resolve) => setTimeout(resolve, 0));
+    }
+    dispose() {}
+  },
+}));
 vi.mock("./wasm/silo-audio-decoders.wasm?url", () => ({ default: "" }));
 
 describe("engine worker", () => {
   beforeEach(() => {
     file.packets = closedGop;
     file.description = undefined;
+    file.transfer = undefined;
+    file.firstFrame = null;
+    file.flushFrame = null;
+    file.secondVideo = false;
+    file.avc = null;
+    file.hevc = null;
+    file.audio = null;
     file.keyLookups = [];
+    file.holdNextLookup = false;
+    file.held = null;
+    file.lookupErrors = [];
+    file.customSourceOptions = null;
   });
 
   afterEach(() => {
+    if (file.audio || file.hevc) vi.resetModules();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
@@ -147,7 +243,7 @@ describe("engine worker", () => {
         private chunks: number[] = [];
         constructor(
           private init: {
-            output: (frame: { timestamp: number; duration: number; close(): void }) => void;
+            output: (frame: { timestamp: number; duration: number | null; close(): void }) => void;
             error: (error: Error) => void;
           },
         ) {
@@ -157,6 +253,7 @@ describe("engine worker", () => {
         addEventListener() {}
         decode(chunk: { timestamp: number }) {
           this.chunks.push(chunk.timestamp / 1e6);
+          if (this.chunks.length === 1 && file.firstFrame) this.init.output(file.firstFrame);
           if (throwFirst && this.chunks.length === 1 && this.chunks[0] === rejectFrom) {
             throw new DOMException("Not a key frame.", "DataError");
           }
@@ -168,7 +265,9 @@ describe("engine worker", () => {
             this.init.error(new Error("Decoding error."));
           }
         }
-        flush = async () => {};
+        flush = async () => {
+          if (file.flushFrame) this.init.output(file.flushFrame);
+        };
         close() {}
       },
     );
@@ -184,7 +283,7 @@ describe("engine worker", () => {
     return decoded;
   }
 
-  async function openWorker() {
+  async function openWorker(spec: Partial<EngineSourceSpec> = {}) {
     const posted: WorkerToPageMessage[] = [];
     vi.spyOn(self, "postMessage").mockImplementation((message) =>
       posted.push(message as WorkerToPageMessage),
@@ -203,11 +302,201 @@ describe("engine worker", () => {
         startSeconds: 0,
         video: { codec: "h264", width: 320, height: 180, transfer: "sdr", stripDolbyVision: false },
         audio: null,
+        ...spec,
       },
     });
-    await vi.waitFor(() => expect(posted.some((m) => m.type === "ready")).toBe(true));
+    await vi.waitFor(() =>
+      expect(posted.some((m) => m.type === "ready" || m.type === "error")).toBe(true),
+    );
     return { posted, send };
   }
+
+  it("uses the planned first stream even when a larger secondary stream ranks higher", async () => {
+    file.secondVideo = true;
+    stubDecoder();
+    const { posted } = await openWorker();
+    expect(posted.find((m) => m.type === "ready")).toMatchObject({
+      info: { video: { codedWidth: 320 } },
+    });
+  });
+
+  it.each([
+    ["h264", 1080],
+    ["hevc", 1080],
+    ["h264", 1088],
+  ] as const)(
+    "checks the decoded crop of a padded %s track with %i visible rows",
+    async (codec, rows) => {
+      file.secondVideo = true;
+      if (codec === "hevc") file.hevc = [1920, 1088];
+      else file.avc = [1920, 1088];
+      const close = vi.fn();
+      file.firstFrame = {
+        timestamp: 0,
+        duration: 1_000_000,
+        visibleRect: { width: 1920, height: rows },
+        displayWidth: 1920,
+        displayHeight: 1080,
+        close,
+      } as unknown as VideoFrame;
+      stubDecoder();
+      const { posted, send } = await openWorker({
+        video: { codec, width: 1920, height: 1080, transfer: "sdr", stripDolbyVision: false },
+      });
+      expect(posted.some((m) => m.type === "ready")).toBe(true);
+      send({ type: "start", generation: 1, position: 0 });
+      if (rows === 1080) {
+        await vi.waitFor(() => expect(posted.some((m) => m.type === "video-ended")).toBe(true));
+        expect(posted.find((m) => m.type === "frame")?.frame).toBe(file.firstFrame);
+      } else {
+        await vi.waitFor(() =>
+          expect(posted.find((m) => m.type === "error")).toMatchObject({
+            classification: "browser_engine_video_unsupported",
+          }),
+        );
+        expect(posted.some((m) => m.type === "frame")).toBe(false);
+        expect(close).toHaveBeenCalledOnce();
+      }
+    },
+  );
+
+  it("rejects an unexpected base codec instead of stripping Dolby Vision from the wrong track", async () => {
+    stubDecoder();
+    const { posted } = await openWorker({
+      video: { codec: "hevc", width: 320, height: 180, transfer: "pq", stripDolbyVision: true },
+    });
+    expect(posted.find((m) => m.type === "error")).toMatchObject({
+      classification: "browser_engine_video_unsupported",
+    });
+  });
+
+  it("recovers HLG from the track before retagging an unknown HDR transfer", async () => {
+    file.transfer = "hlg";
+    stubDecoder();
+    const { posted } = await openWorker({
+      video: {
+        codec: "h264",
+        width: 320,
+        height: 180,
+        transfer: "pq",
+        transferUnknown: true,
+        stripDolbyVision: false,
+      },
+    });
+    expect(posted.find((m) => m.type === "ready")).toMatchObject({
+      info: { video: { transfer: "hlg" } },
+    });
+  });
+
+  it("does not guess PQ for HDR output when neither the plan nor the stream identifies it", async () => {
+    stubDecoder();
+    const { posted } = await openWorker({
+      video: {
+        codec: "h264",
+        width: 320,
+        height: 180,
+        transfer: "pq",
+        transferUnknown: true,
+        output: "hdr",
+        stripDolbyVision: false,
+      },
+    });
+    expect(posted.find((m) => m.type === "error")).toMatchObject({
+      classification: "browser_engine_video_unsupported",
+    });
+  });
+
+  it.each([0.99, 2])("drains only the last WebCodecs picture at %s s", async (position) => {
+    stubDecoder();
+    const early = { timestamp: 0, duration: 500_000, close: vi.fn() } as unknown as VideoFrame;
+    const last = { timestamp: 500_000, duration: 500_000, close: vi.fn() } as unknown as VideoFrame;
+    file.firstFrame = early;
+    const { posted, send } = await openWorker();
+    file.flushFrame = last;
+    send({ type: "start", generation: 1, position });
+    await vi.waitFor(() => expect(posted).toContainEqual({ type: "video-ended", generation: 1 }));
+    expect(posted.filter((m) => m.type === "frame").map((m) => m.frame)).toEqual([last]);
+    expect(early.close).toHaveBeenCalledOnce();
+    expect(last.close).not.toHaveBeenCalled();
+  });
+
+  it("releases WebCodecs preroll on a seek during a suspended packet read", async () => {
+    const { EncodedPacketSink } = await import("mediabunny");
+    let resume!: () => void;
+    const reading = new Promise<void>((resolve) => (resume = resolve));
+    const waiting = vi.fn();
+    vi.spyOn(EncodedPacketSink.prototype, "packets").mockImplementationOnce(
+      async function* (start) {
+        yield start!;
+        waiting();
+        await reading;
+      },
+    );
+    stubDecoder();
+    const old = { timestamp: 0, duration: 500_000, close: vi.fn() } as unknown as VideoFrame;
+    file.firstFrame = old;
+    const { posted, send } = await openWorker();
+    send({ type: "start", generation: 1, position: 2 });
+    await vi.waitFor(() => expect(waiting).toHaveBeenCalled());
+    expect.soft(old.close).not.toHaveBeenCalled();
+    const current = { timestamp: 0, duration: 500_000, close: vi.fn() } as unknown as VideoFrame;
+    file.firstFrame = current;
+    send({ type: "start", generation: 2, position: 0 });
+    expect.soft(old.close).toHaveBeenCalledOnce();
+    resume();
+    await vi.waitFor(() => expect(posted).toContainEqual({ type: "video-ended", generation: 2 }));
+    expect(old.close).toHaveBeenCalledOnce();
+    expect(posted.filter((m) => m.type === "frame").map((m) => m.frame)).toEqual([current]);
+  });
+
+  it("keeps the full-range flag with the original high-bit-depth planes", async () => {
+    file.firstFrame = {
+      format: "I420P10",
+      visibleRect: { width: 5, height: 3 },
+      colorSpace: { fullRange: true },
+      timestamp: 0,
+      copyTo: async () => [],
+      close() {},
+    } as unknown as VideoFrame;
+    stubDecoder();
+    const { posted, send } = await openWorker({
+      video: { codec: "h264", width: 320, height: 180, transfer: "pq", stripDolbyVision: false },
+    });
+    send({ type: "start", generation: 0, position: 0 });
+    await vi.waitFor(() => expect(posted.some((m) => m.type === "video-ended")).toBe(true));
+    expect(posted.find((m) => m.type === "planes")).toMatchObject({
+      planes: { fullRange: true, bitDepth: 10, chromaWidth: 3, chromaHeight: 2 },
+    });
+  });
+
+  it("recognizes TrueHD in MP4 when the demuxer exposes only the mlpa sample entry", async () => {
+    file.audio = { codec: null, id: "mlpa" };
+    stubDecoder();
+    const { posted } = await openWorker({
+      container: "mp4",
+      audio: { ordinal: 0, codec: "truehd", channels: 6 },
+    });
+    expect(posted.find((m) => m.type === "ready")).toMatchObject({
+      info: { audio: { channels: 6, sampleRate: 48_000 } },
+    });
+  });
+
+  it("fails over when selected audio packets yield no playable PCM", async () => {
+    file.audio = { codec: "pcm-s16", packets: [closedGop[0]!] };
+    stubDecoder();
+    const { posted, send } = await openWorker({
+      audio: { ordinal: 0, codec: "pcm_s16le", channels: 6 },
+    });
+    const port = { postMessage: vi.fn() } as unknown as MessagePort;
+    send({ type: "audio-output", port, channels: 6, sampleRate: 48_000 });
+    send({ type: "start", generation: 0, position: 0 });
+    await vi.waitFor(() =>
+      expect(posted.some((m) => m.type === "audio-ended" || m.type === "error")).toBe(true),
+    );
+    expect(posted.find((m) => m.type === "error")).toMatchObject({
+      classification: "browser_engine_audio_decode_failed",
+    });
+  });
 
   it("plays a file that starts after zero from its first packet at position 0", async () => {
     const decoded = stubDecoder();
@@ -441,5 +730,62 @@ describe("engine worker", () => {
     );
     expect(posted.some((m) => m.type === "error")).toBe(false);
     expect(decoded[0]?.[0]).toBe(2);
+  });
+
+  it("drops the read a seek on the range reader cancels and starts the new run", async () => {
+    // A fresh worker, so that this open's first start is its first.
+    vi.resetModules();
+    stubDecoder();
+    const { posted, send } = await openWorker({ parallelRangeUrl: "/stripe" });
+    // Mediabunny's cache off and no prefetch, so every read reaches the reader.
+    expect(file.customSourceOptions).toMatchObject({ prefetchProfile: "none", maxCacheSize: 0 });
+
+    file.holdNextLookup = true;
+    send({ type: "start", generation: 20, position: 1 });
+    await vi.waitFor(() => expect(file.held).not.toBeNull());
+    send({ type: "start", generation: 21, position: 1 });
+    await vi.waitFor(() =>
+      expect(posted.some((m) => m.type === "video-ended" && m.generation === 21)).toBe(true),
+    );
+    expect(file.lookupErrors).toEqual([READ_CANCELLED]);
+    expect(posted.filter((m) => m.type === "error")).toEqual([]);
+  });
+
+  it("starts only the newer of two seeks on the range reader in one task", async () => {
+    vi.resetModules();
+    stubDecoder();
+    const { posted, send } = await openWorker({ parallelRangeUrl: "/stripe" });
+
+    send({ type: "start", generation: 20, position: 1 });
+    await vi.waitFor(() =>
+      expect(posted.some((m) => m.type === "video-ended" && m.generation === 20)).toBe(true),
+    );
+    const lookups = file.keyLookups.length;
+    send({ type: "start", generation: 21, position: 1 });
+    send({ type: "start", generation: 22, position: 1 });
+    await vi.waitFor(() =>
+      expect(posted.some((m) => m.type === "video-ended" && m.generation === 22)).toBe(true),
+    );
+    expect(posted.some((m) => m.type === "video-ended" && m.generation === 21)).toBe(false);
+    expect(file.keyLookups.length - lookups).toBe(1);
+  });
+
+  // In a real worker, a throw out of the message handler reaches the page's `worker.onerror`.
+  it.each([
+    ["the stock source", {}],
+    ["the range reader", { parallelRangeUrl: "/stripe" }],
+  ])("throws a failed start out of the message handler on %s", async (_, spec) => {
+    vi.resetModules();
+    stubDecoder();
+    const { posted, send } = await openWorker(spec);
+
+    send({ type: "start", generation: 30, position: 1 });
+    await vi.waitFor(() =>
+      expect(posted.some((m) => m.type === "video-ended" && m.generation === 30)).toBe(true),
+    );
+    vi.spyOn(VideoDecoder.prototype, "close").mockImplementation(() => {
+      throw new Error("close boom");
+    });
+    expect(() => send({ type: "start", generation: 31, position: 1 })).toThrow("close boom");
   });
 });

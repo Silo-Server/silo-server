@@ -33,7 +33,7 @@ func (hiddenGemsRecipe) Validate(raw json.RawMessage) error {
 		return nil
 	}
 	var p HiddenGemsParams
-	return json.Unmarshal(raw, &p)
+	return decodeParams("hidden_gems", raw, &p)
 }
 func (hiddenGemsRecipe) Definition() RecipeDefinition {
 	return RecipeDefinition{
@@ -72,7 +72,7 @@ func (criticallyAcclaimedRecipe) Validate(raw json.RawMessage) error {
 		return nil
 	}
 	var p CriticallyAcclaimedParams
-	return json.Unmarshal(raw, &p)
+	return decodeParams("critically_acclaimed", raw, &p)
 }
 func (criticallyAcclaimedRecipe) Definition() RecipeDefinition {
 	return RecipeDefinition{
@@ -110,7 +110,7 @@ func (awardWinnersRecipe) Validate(raw json.RawMessage) error {
 		return nil
 	}
 	var p AwardWinnersParams
-	return json.Unmarshal(raw, &p)
+	return decodeParams("award_winners", raw, &p)
 }
 func (awardWinnersRecipe) Definition() RecipeDefinition {
 	return RecipeDefinition{
@@ -165,7 +165,7 @@ func (forgottenFavoritesRecipe) Validate(raw json.RawMessage) error {
 		return nil
 	}
 	var p ForgottenFavoritesParams
-	return json.Unmarshal(raw, &p)
+	return decodeParams("forgotten_favorites", raw, &p)
 }
 func (forgottenFavoritesRecipe) Definition() RecipeDefinition {
 	return RecipeDefinition{
@@ -203,7 +203,7 @@ func (formatShowcaseRecipe) Validate(raw json.RawMessage) error {
 		return nil
 	}
 	var p FormatShowcaseParams
-	if err := json.Unmarshal(raw, &p); err != nil {
+	if err := decodeParams("format_showcase", raw, &p); err != nil {
 		return err
 	}
 	if err := oneOf("format_showcase: format", p.Format, "", "4k", "dolby_vision", "hdr"); err != nil {

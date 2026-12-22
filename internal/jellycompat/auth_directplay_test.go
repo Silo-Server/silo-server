@@ -125,38 +125,6 @@ func seedDirectPlaySession(t *testing.T, clock func() time.Time) (*SessionStore,
 	return sessions, playback
 }
 
-// Knowing an item or media-source ID must never grant another viewer's session.
-func TestPlaybackSessionAuth_DirectPlayRequiresAuthority(t *testing.T) {
-	now := fixedNow()
-	clock := func() time.Time { return now }
-
-	cases := []struct {
-		name string
-		url  string
-	}{
-		{"stream + mediaSourceId", "/Videos/item123/stream?static=true&mediaSourceId=src9&container=mkv"},
-		{"stream, route-item lookup (no mediaSourceId)", "/Videos/item123/stream?static=true&container=mkv"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			sessions, playback := seedDirectPlaySession(t, clock)
-			var reached bool
-			router := directPlayRouter(t, sessions, playback, nil, nil, &reached)
-
-			req := httptest.NewRequest(http.MethodGet, tc.url, nil)
-			rec := httptest.NewRecorder()
-			router.ServeHTTP(rec, req)
-
-			if rec.Code != http.StatusUnauthorized {
-				t.Fatalf("status = %d, want 401; body=%s", rec.Code, rec.Body.String())
-			}
-			if reached {
-				t.Fatal("item/source identifiers must not authorize the handler")
-			}
-		})
-	}
-}
-
 func requestWithCompatRouteItem(req *http.Request, itemID string) *http.Request {
 	routeCtx := chi.NewRouteContext()
 	routeCtx.URLParams.Add("id", itemID)

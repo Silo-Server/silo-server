@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -25,7 +26,32 @@ type ABSProgressStore struct {
 	Pool *pgxpool.Pool
 }
 
-var _ abs.ProgressStore = (*ABSProgressStore)(nil)
+var (
+	_ abs.ProgressStore              = (*ABSProgressStore)(nil)
+	_ abs.FinishedProgressRangeStore = (*ABSProgressStore)(nil)
+)
+
+// progressSelect reads one progress row as scanProgress expects it.
+const progressSelect = `
+		SELECT media_item_id, position_seconds, duration_seconds, completed,
+		       updated_at, COALESCE(hide_from_continue, FALSE)
+		FROM user_watch_progress
+		WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3`
+
+// scanProgress scans a progressSelect row; (nil, nil) when there is none.
+// The caller sets UserID and ProfileID.
+func scanProgress(row pgx.Row) (*abs.ProgressRow, error) {
+	var p abs.ProgressRow
+	err := row.Scan(&p.ContentID, &p.CurrentSeconds, &p.DurationSeconds, &p.IsFinished, &p.UpdatedAt, &p.HideFromContinue)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("abs_progress_store: get progress: %w", err)
+	}
+	p.ProgressPct = progressFraction(p.CurrentSeconds, p.DurationSeconds, p.IsFinished)
+	return &p, nil
+}
 
 // GetProgress returns the progress row for (userID, profileID, contentID).
 // Returns (nil, nil) when no row exists.
@@ -34,45 +60,11 @@ func (s *ABSProgressStore) GetProgress(ctx context.Context, userID, profileID, c
 	if err != nil {
 		return nil, fmt.Errorf("abs_progress_store: invalid user_id %q: %w", userID, err)
 	}
-	var row abs.ProgressRow
-	var updatedAt time.Time
-	var positionSeconds, durationSeconds float64
-	var completed bool
-	var progressPct *float64
-
-	// Completed rows store position_seconds = 0 (no resume point), so the
-	// percentage must come from the completed flag, not the position.
-	dbRow := s.Pool.QueryRow(ctx, `
-		SELECT media_item_id, position_seconds, duration_seconds, completed,
-		       CASE WHEN completed THEN 1.0
-		            WHEN duration_seconds > 0 THEN position_seconds / duration_seconds
-		            ELSE 0 END AS progress_pct,
-		       updated_at, COALESCE(hide_from_continue, FALSE)
-		FROM user_watch_progress
-		WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3`,
-		uid, profileID, contentID,
-	)
-	err = dbRow.Scan(
-		&row.ContentID, &positionSeconds, &durationSeconds, &completed,
-		&progressPct, &updatedAt, &row.HideFromContinue,
-	)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
+	row, err := scanProgress(s.Pool.QueryRow(ctx, progressSelect, uid, profileID, contentID))
+	if row != nil {
+		row.UserID, row.ProfileID = userID, profileID
 	}
-	if err != nil {
-		return nil, fmt.Errorf("abs_progress_store: get progress: %w", err)
-	}
-
-	row.UserID = userID
-	row.ProfileID = profileID
-	row.CurrentSeconds = positionSeconds
-	row.DurationSeconds = durationSeconds
-	row.IsFinished = completed
-	if progressPct != nil {
-		row.ProgressPct = *progressPct
-	}
-	row.UpdatedAt = updatedAt
-	return &row, nil
+	return row, err
 }
 
 // ListProgressForAudiobooks returns all progress rows for (userID, profileID)
@@ -92,9 +84,6 @@ func (s *ABSProgressStore) ListProgressForAudiobooks(ctx context.Context, userID
 		       wp.position_seconds,
 		       wp.duration_seconds,
 		       wp.completed,
-		       CASE WHEN wp.completed THEN 1.0
-		            WHEN wp.duration_seconds > 0 THEN wp.position_seconds / wp.duration_seconds
-		            ELSE 0 END,
 		       wp.updated_at,
 		       COALESCE(wp.hide_from_continue, FALSE)
 		FROM user_watch_progress wp
@@ -121,7 +110,6 @@ func (s *ABSProgressStore) ListProgressForAudiobooks(ctx context.Context, userID
 			&p.CurrentSeconds,
 			&p.DurationSeconds,
 			&p.IsFinished,
-			&p.ProgressPct,
 			&updatedAt,
 			&p.HideFromContinue,
 		); err != nil {
@@ -130,6 +118,7 @@ func (s *ABSProgressStore) ListProgressForAudiobooks(ctx context.Context, userID
 		p.UserID = userID
 		p.ProfileID = profileID
 		p.UpdatedAt = updatedAt
+		p.ProgressPct = progressFraction(p.CurrentSeconds, p.DurationSeconds, p.IsFinished)
 		result = append(result, p)
 	}
 	if err := rows.Err(); err != nil {
@@ -138,92 +127,207 @@ func (s *ABSProgressStore) ListProgressForAudiobooks(ctx context.Context, userID
 	return result, nil
 }
 
-// UpsertProgress inserts or updates a user_watch_progress row. Conflict
-// updates merge monotonically so concurrent writes cannot un-finish an item or
-// rewind progress with a stale position.
-func (s *ABSProgressStore) UpsertProgress(ctx context.Context, row abs.ProgressRow) error {
-	uid, err := strconv.Atoi(row.UserID)
-	if err != nil {
-		return fmt.Errorf("abs_progress_store: invalid user_id %q: %w", row.UserID, err)
-	}
-	updatedAt := row.UpdatedAt
-	if updatedAt.IsZero() {
-		updatedAt = time.Now().UTC()
-	}
-	// Completed rows hold no resume point (position_seconds = 0) — the same
-	// invariant as the userstore write paths — so finished books can't leak
-	// into position-based continue-watching/listening queries. A later
-	// non-finished report (re-listen) moves position forward from 0 while
-	// the completed latch stays.
-	position := row.CurrentSeconds
-	if row.IsFinished {
-		position = 0
-	}
-	// A reset can cover a future-dated imported play. New reports must be
-	// newer than its cutoff to remain visible to native progress reads.
-	tx, err := s.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
-	if err != nil {
-		return fmt.Errorf("abs_progress_store: begin progress report: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	if err := pgstore.LockHistoryCutoff(ctx, tx, uid, row.ProfileID); err != nil {
-		return fmt.Errorf("abs_progress_store: lock progress cutoff: %w", err)
-	}
-	_, err = tx.Exec(ctx, `
-		INSERT INTO user_watch_progress
-		  (user_id, profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, GREATEST($7::timestamptz, (
-		  SELECT hidden_before + interval '1 second'
-		  FROM user_history_hidden_items
-		  WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3
-		)))
-		ON CONFLICT (user_id, profile_id, media_item_id) DO UPDATE SET
-		  position_seconds = CASE WHEN EXCLUDED.completed THEN 0
-		      ELSE GREATEST(user_watch_progress.position_seconds, EXCLUDED.position_seconds) END,
-		  duration_seconds = GREATEST(user_watch_progress.duration_seconds, EXCLUDED.duration_seconds),
-		  completed        = user_watch_progress.completed OR EXCLUDED.completed,
-		  updated_at       = GREATEST(user_watch_progress.updated_at, EXCLUDED.updated_at)`,
-		uid, row.ProfileID, row.ContentID,
-		position, row.DurationSeconds, row.IsFinished, updatedAt,
-	)
-	if err != nil {
-		return fmt.Errorf("abs_progress_store: upsert progress: %w", err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("abs_progress_store: commit progress report: %w", err)
-	}
-	return nil
-}
-
-// UpdateProgressPosition advances the resume cursor from a session-sync tick.
-// It is monotonic and finish-preserving: position only moves forward
-// (GREATEST) and a completed row is never moved or un-finished. Without the
-// GREATEST guard an out-of-order tick or a second device rewound the saved
-// position. It deliberately stays UPDATE-only (no row created when none
-// exists): the row is created by the explicit progress-report path, so a stray
-// sync tick can't resurrect progress the user just cleared, nor create a
-// zero-duration row.
-func (s *ABSProgressStore) UpdateProgressPosition(ctx context.Context, userID, profileID, contentID string, positionSeconds float64) error {
+// ListFinishedProgressInRange returns all finished audiobook progress rows for
+// (userID, profileID) whose updated_at falls in [from, before), without the
+// default row cap.
+func (s *ABSProgressStore) ListFinishedProgressInRange(ctx context.Context, userID, profileID string, from, before time.Time) ([]abs.ProgressRow, error) {
 	uid, err := strconv.Atoi(userID)
 	if err != nil {
-		return fmt.Errorf("abs_progress_store: invalid user_id %q: %w", userID, err)
+		return nil, fmt.Errorf("abs_progress_store: invalid user_id %q: %w", userID, err)
 	}
-	_, err = s.Pool.Exec(ctx, `
-		UPDATE user_watch_progress
-		SET position_seconds = GREATEST(position_seconds, $4),
-		    updated_at       = GREATEST(updated_at, now(), (
-		      SELECT hidden_before + interval '1 second'
-		      FROM user_history_hidden_items
-		      WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3
-		    ))
-		WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3
-		  AND NOT completed`,
-		uid, profileID, contentID, positionSeconds,
+	rows, err := s.Pool.Query(ctx, `
+		SELECT wp.media_item_id,
+		       wp.position_seconds,
+		       wp.duration_seconds,
+		       wp.completed,
+		       wp.updated_at,
+		       COALESCE(wp.hide_from_continue, FALSE)
+		FROM user_watch_progress wp
+		JOIN media_items mi ON mi.content_id = wp.media_item_id
+		WHERE wp.user_id = $1
+		  AND wp.profile_id = $2
+		  AND mi.type = 'audiobook'
+		  AND wp.completed = TRUE
+		  AND wp.updated_at >= $3
+		  AND wp.updated_at < $4
+		  AND `+catalog.InSomeLibraryWhere("mi.content_id")+`
+		ORDER BY wp.updated_at DESC`,
+		uid, profileID, from, before,
 	)
 	if err != nil {
-		return fmt.Errorf("abs_progress_store: update progress position: %w", err)
+		return nil, fmt.Errorf("abs_progress_store: list finished progress in range: %w", err)
 	}
-	return nil
+	defer rows.Close()
+	var result []abs.ProgressRow
+	for rows.Next() {
+		var p abs.ProgressRow
+		var updatedAt time.Time
+		if err := rows.Scan(&p.ContentID, &p.CurrentSeconds, &p.DurationSeconds, &p.IsFinished, &updatedAt, &p.HideFromContinue); err != nil {
+			return nil, fmt.Errorf("abs_progress_store: scan finished progress row: %w", err)
+		}
+		p.UserID = userID
+		p.ProfileID = profileID
+		p.UpdatedAt = updatedAt
+		p.ProgressPct = progressFraction(p.CurrentSeconds, p.DurationSeconds, p.IsFinished)
+		result = append(result, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("abs_progress_store: iterate finished progress rows: %w", err)
+	}
+	return result, nil
+}
+
+// ApplyProgress applies one Audiobookshelf progress update
+// (abs.ApplyProgressPatch) and returns the row it leaves, or nil when a guard
+// in the patch skipped it. It runs under the profile's history-cutoff lock,
+// which a reset also takes, so concurrent updates (two first syncs on
+// different servers) and a concurrent reset apply one after the other.
+func (s *ABSProgressStore) ApplyProgress(ctx context.Context, p abs.ProgressPatch) (*abs.ProgressRow, error) {
+	uid, err := strconv.Atoi(p.UserID)
+	if err != nil {
+		return nil, fmt.Errorf("abs_progress_store: invalid user_id %q: %w", p.UserID, err)
+	}
+	tx, err := s.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+	if err != nil {
+		return nil, fmt.Errorf("abs_progress_store: begin progress update: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := pgstore.LockHistoryCutoff(ctx, tx, uid, p.ProfileID); err != nil {
+		return nil, fmt.Errorf("abs_progress_store: lock progress cutoff: %w", err)
+	}
+	// hidden_before is how far native reads hide this book's progress;
+	// updated_at is when the latest reset or hide raised it.
+	var hiddenBefore, resetAt *time.Time
+	err = tx.QueryRow(ctx, `
+		SELECT hidden_before, updated_at FROM user_history_hidden_items
+		WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3`,
+		uid, p.ProfileID, p.ContentID,
+	).Scan(&hiddenBefore, &resetAt)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, fmt.Errorf("abs_progress_store: read progress cutoff: %w", err)
+	}
+	if !p.NotResetSince.IsZero() && resetAt != nil && !resetAt.Before(p.NotResetSince) {
+		return nil, nil
+	}
+	if p.RequireOpenSessionID != "" {
+		var isOpen bool
+		err := tx.QueryRow(ctx, `
+			SELECT closed_at IS NULL
+			FROM abs_playback_sessions
+			WHERE id = $1 AND user_id = $2 AND profile_id = $3
+			FOR SHARE`, p.RequireOpenSessionID, uid, p.ProfileID).Scan(&isOpen)
+		if errors.Is(err, pgx.ErrNoRows) || (err == nil && !isOpen) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, fmt.Errorf("abs_progress_store: check open session: %w", err)
+		}
+	}
+	cur, err := scanProgress(tx.QueryRow(ctx, progressSelect+` FOR UPDATE`, uid, p.ProfileID, p.ContentID))
+	if err != nil {
+		return nil, err
+	}
+	if cur != nil {
+		cur.UserID, cur.ProfileID = p.UserID, p.ProfileID
+	}
+	if p.SkipIfStoredNewer && cur != nil && !p.LastUpdate.IsZero() && cur.UpdatedAt.After(p.LastUpdate) {
+		return nil, nil
+	}
+	next := abs.ApplyProgressPatch(cur, p)
+	// Finished rows hold no resume point (position_seconds = 0), the same
+	// invariant as the native write paths, so a finished book never shows
+	// up in a position-based Continue Watching read.
+	if next.IsFinished {
+		next.CurrentSeconds = 0
+	}
+	// Preserve a valid client LastUpdate even on initial creation so an
+	// earlier offline session uploaded first does not stamp time.Now() and
+	// block a newer offline session uploaded next. Clamp to now so clients
+	// cannot poison future updates with far-future timestamps.
+	now := time.Now()
+	next.UpdatedAt = p.LastUpdate
+	if next.UpdatedAt.IsZero() || next.UpdatedAt.After(now) {
+		next.UpdatedAt = now
+	}
+	// A reset can cover an imported play; advance by Postgres timestamptz
+	// resolution (1µs) rather than 1s so immediate post-reset updates are not
+	// rejected as older by SkipIfStoredNewer.
+	if hiddenBefore != nil && !next.UpdatedAt.After(*hiddenBefore) {
+		next.UpdatedAt = hiddenBefore.Add(time.Microsecond)
+	}
+	next.ProgressPct = progressFraction(next.CurrentSeconds, next.DurationSeconds, next.IsFinished)
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO user_watch_progress
+		  (user_id, profile_id, media_item_id, position_seconds, duration_seconds, completed,
+		   hide_from_continue, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		ON CONFLICT (user_id, profile_id, media_item_id) DO UPDATE SET
+		  position_seconds   = EXCLUDED.position_seconds,
+		  duration_seconds   = EXCLUDED.duration_seconds,
+		  completed          = EXCLUDED.completed,
+		  hide_from_continue = EXCLUDED.hide_from_continue,
+		  updated_at         = EXCLUDED.updated_at`,
+		uid, p.ProfileID, p.ContentID, next.CurrentSeconds, next.DurationSeconds, next.IsFinished,
+		next.HideFromContinue, next.UpdatedAt,
+	); err != nil {
+		return nil, fmt.Errorf("abs_progress_store: write progress: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("abs_progress_store: commit progress update: %w", err)
+	}
+	return &next, nil
+}
+
+// progressFraction is a row's progress between 0 and 1. A finished row is 1:
+// it stores no position.
+func progressFraction(position, duration float64, finished bool) float64 {
+	switch {
+	case finished:
+		return 1
+	case duration > 0:
+		return min(max(position/duration, 0), 1)
+	default:
+		return 0
+	}
+}
+
+// isUUID reports whether s is a UUID, as every mediaProgress id is.
+func isUUID(s string) bool {
+	return uuid.Validate(s) == nil
+}
+
+// ResolveProgressID returns the book whose progress row has the
+// Audiobookshelf mediaProgress id (abs.ProgressID) id, or "" when the profile
+// has no such row. The id is a hash of the row's key, so it is matched
+// against the profile's audiobook rows.
+func (s *ABSProgressStore) ResolveProgressID(ctx context.Context, userID, profileID, id string) (string, error) {
+	if !isUUID(id) {
+		return "", nil
+	}
+	uid, err := strconv.Atoi(userID)
+	if err != nil {
+		return "", fmt.Errorf("abs_progress_store: invalid user_id %q: %w", userID, err)
+	}
+	rows, err := s.Pool.Query(ctx, `
+		SELECT wp.media_item_id
+		FROM user_watch_progress wp
+		JOIN media_items mi ON mi.content_id = wp.media_item_id
+		WHERE wp.user_id = $1 AND wp.profile_id = $2 AND mi.type = 'audiobook'`,
+		uid, profileID,
+	)
+	if err != nil {
+		return "", fmt.Errorf("abs_progress_store: resolve progress id: %w", err)
+	}
+	contentIDs, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return "", fmt.Errorf("abs_progress_store: resolve progress id: %w", err)
+	}
+	for _, contentID := range contentIDs {
+		if abs.ProgressID(userID, profileID, contentID) == id {
+			return contentID, nil
+		}
+	}
+	return "", nil
 }
 
 // DeleteProgress clears progress and completion without deleting history.
@@ -260,4 +364,46 @@ func (s *ABSProgressStore) SetHideFromContinue(ctx context.Context, userID, prof
 		return fmt.Errorf("abs_progress_store: set hide_from_continue: %w", err)
 	}
 	return nil
+}
+
+// SetSeriesHiddenFromContinue adds the series to, or removes it from, the
+// profile's series hidden from Audiobookshelf's Continue Series shelf. It
+// reports whether the set changed.
+func (s *ABSProgressStore) SetSeriesHiddenFromContinue(ctx context.Context, userID, profileID, seriesID string, hide bool) (bool, error) {
+	uid, err := strconv.Atoi(userID)
+	if err != nil {
+		return false, fmt.Errorf("abs_progress_store: invalid user id %q: %w", userID, err)
+	}
+	query := `INSERT INTO abs_hidden_continue_series (user_id, profile_id, series_id)
+		VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`
+	if !hide {
+		query = `DELETE FROM abs_hidden_continue_series
+		WHERE user_id = $1 AND profile_id = $2 AND series_id = $3`
+	}
+	tag, err := s.Pool.Exec(ctx, query, uid, profileID, seriesID)
+	if err != nil {
+		return false, fmt.Errorf("abs_progress_store: set series hidden from continue: %w", err)
+	}
+	return tag.RowsAffected() > 0, nil
+}
+
+// ListSeriesHiddenFromContinue returns the series ids the profile removed
+// from the Continue Series shelf, oldest first.
+func (s *ABSProgressStore) ListSeriesHiddenFromContinue(ctx context.Context, userID, profileID string) ([]string, error) {
+	uid, err := strconv.Atoi(userID)
+	if err != nil {
+		return nil, fmt.Errorf("abs_progress_store: invalid user id %q: %w", userID, err)
+	}
+	rows, err := s.Pool.Query(ctx, `
+		SELECT series_id FROM abs_hidden_continue_series
+		WHERE user_id = $1 AND profile_id = $2
+		ORDER BY hidden_at, series_id`, uid, profileID)
+	if err != nil {
+		return nil, fmt.Errorf("abs_progress_store: list series hidden from continue: %w", err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("abs_progress_store: list series hidden from continue: %w", err)
+	}
+	return ids, nil
 }

@@ -49,6 +49,7 @@ const (
 	templateBundleApplyTimeout = 2 * time.Hour
 	storageTransitionTimeout   = 7 * 24 * time.Hour
 	jobTimeoutLong             = 2 * time.Hour // catalog_export, catalog_import
+	exportUploadTimeout        = 30 * time.Minute
 )
 
 type Runner struct {
@@ -829,7 +830,8 @@ func (r *Runner) executeLibraryRefresh(job *models.AdminJob) {
 				return
 			case <-ticker.C:
 				current, err := r.repo.GetByID(ctx, job.ID)
-				if err == nil && (current.CancelRequested || current.ClaimGeneration != job.ClaimGeneration) {
+				// Recovery can also fail the job for good, without a later claim.
+				if err == nil && (current.CancelRequested || current.ClaimGeneration != job.ClaimGeneration || current.Status == StatusFailed) {
 					cancel()
 					return
 				}
@@ -962,7 +964,17 @@ func (r *Runner) requeueStaleJobs() {
 	ctx, cancel := context.WithTimeout(r.executionContext(), 30*time.Second)
 	defer cancel()
 
-	if requeued, err := r.repo.RequeueStaleRunning(ctx, time.Now().UTC().Add(-r.staleAfter)); err != nil {
+	failed, err := r.repo.FailStaleAtClaimLimit(ctx, r.staleAfter, time.Now().UTC().Add(r.retention))
+	if err != nil {
+		// Other jobs can still be recovered: requeueing leaves a job at its limit alone.
+		slog.Warn("admin jobs: failed to stop repeatedly interrupted jobs", "error", err)
+	}
+	for _, job := range failed {
+		slog.Error("admin jobs: job failed after repeated interruptions", "job_id", job.ID, "job_type", job.JobType, "claims", job.ClaimGeneration)
+		r.publishJob(ctx, notifications.TypeJobFailed, job)
+	}
+
+	if requeued, err := r.repo.RequeueStaleRunning(ctx, r.staleAfter); err != nil {
 		slog.Warn("admin jobs: failed to requeue stale jobs", "error", err)
 	} else if requeued > 0 {
 		slog.Info("admin jobs: requeued stale jobs", "count", requeued)
@@ -986,8 +998,10 @@ func (r *Runner) executeCatalogExport(job *models.AdminJob) {
 	ctx, cancel := context.WithTimeout(r.executionContext(), jobTimeoutLong)
 	defer cancel()
 
-	heartbeatStop := make(chan struct{})
-	go r.heartbeatLoop(ctx, job.ID, heartbeatStop)
+	// The heartbeat outlives ctx: recovery must not count a slow upload as a lost worker.
+	heartbeatCtx, stopHeartbeat := context.WithTimeout(r.executionContext(), jobTimeoutLong+exportUploadTimeout)
+	defer stopHeartbeat()
+	go r.heartbeatLoop(heartbeatCtx, job.ID, nil)
 
 	if err := r.repo.UpdateProgress(ctx, job.ID, 0, 0, "Exporting catalog"); err != nil {
 		slog.Warn("admin jobs: failed to update initial export progress", "job_id", job.ID, "error", err)
@@ -1019,7 +1033,6 @@ func (r *Runner) executeCatalogExport(job *models.AdminJob) {
 		}
 		r.publishJobByID(ctx, notifications.TypeJobProgress, job.ID)
 	})
-	close(heartbeatStop)
 	if err := tempFile.Close(); err != nil && exportErr == nil {
 		exportErr = fmt.Errorf("closing temp export file: %w", err)
 	}
@@ -1036,7 +1049,7 @@ func (r *Runner) executeCatalogExport(job *models.AdminJob) {
 		job.ID+".json.gz",
 	))
 
-	uploadCtx, uploadCancel := context.WithTimeout(r.executionContext(), 30*time.Minute)
+	uploadCtx, uploadCancel := context.WithTimeout(r.executionContext(), exportUploadTimeout)
 	defer uploadCancel()
 	if err := r.repo.UpdateProgress(uploadCtx, job.ID, lastProgress.Total, lastProgress.Total, "Uploading catalog export"); err != nil {
 		slog.Warn("admin jobs: failed to mark upload phase", "job_id", job.ID, "error", err)
@@ -1206,6 +1219,7 @@ func (r *Runner) executeItemRefresh(job *models.AdminJob) {
 	// fourth), so the failure and completion totals track what it published
 	// rather than a hard-coded 3 that would make progress jump backwards.
 	progressTotal := 3
+	req.JobID = job.ID
 	result, err := r.itemRefresh.Execute(ctx, req, func(current, total int, message string) {
 		if total > 0 {
 			progressTotal = total

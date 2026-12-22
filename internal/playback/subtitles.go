@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -12,8 +13,11 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/fspath"
+	"github.com/Silo-Server/silo-server/internal/httpetag"
+	"github.com/Silo-Server/silo-server/internal/httpstream"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/subtitles"
 )
@@ -205,52 +209,86 @@ func ParseSubtitleTrackParam(param string) (int, string, error) {
 	return index, format, nil
 }
 
-// ServeSubtitle writes subtitle data to the HTTP response with the appropriate
-// content type for the given format. It always states Content-Length: without
-// it net/http sends a body over its 2 KiB buffer chunked, and Infuse drops a
-// chunked external subtitle. The native API and jellycompat both answer
-// through it.
-func ServeSubtitle(w http.ResponseWriter, data []byte, format string) {
+// ServeSubtitle writes a whole subtitle document with the content type for
+// its format: ASS/SSA, SRT, or else WebVTT. See ServeSubtitleBytes.
+func ServeSubtitle(w http.ResponseWriter, r *http.Request, data []byte, format string) {
+	contentType := "text/vtt; charset=utf-8"
 	switch strings.ToLower(format) {
 	case "ass", "ssa":
-		w.Header().Set("Content-Type", "text/x-ssa; charset=utf-8")
+		contentType = "text/x-ssa; charset=utf-8"
 	case "srt", "subrip":
-		w.Header().Set("Content-Type", "application/x-subrip; charset=utf-8")
-	default:
-		w.Header().Set("Content-Type", "text/vtt; charset=utf-8")
+		contentType = "application/x-subrip; charset=utf-8"
 	}
-	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
-	w.WriteHeader(http.StatusOK)
-	w.Write(data) //nolint:errcheck
+	ServeSubtitleBytes(w, r, contentType, data)
+}
+
+// ServeSubtitleBytes writes a whole subtitle document with a weak ETag of its
+// bytes, answering a matching If-None-Match with 304 and a Range with 206. It
+// always states Content-Length: without it net/http sends a body over its
+// 2 KiB buffer chunked, and Infuse drops a chunked external subtitle. The
+// native API and jellycompat both answer through it.
+//
+// The tag is weak because the API's compressor may encode the body after it
+// is set. The compressor varies the 200 on Accept-Encoding but cannot mark the
+// 304, so both carry it here.
+func ServeSubtitleBytes(w http.ResponseWriter, r *http.Request, contentType string, data []byte) {
+	h := w.Header()
+	h.Set("Content-Type", contentType)
+	h.Set("ETag", httpetag.WeakContentTag(data).String())
+	httpstream.AddVary(h, "Accept-Encoding")
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(data))
+}
+
+// KeepSubtitleLength is the compressor's skipResponse rule (see
+// httpstream.CompressWithExclusions) on each listener that encodes subtitles.
+// A subtitle longer than the compressor holds stays identity-encoded so it
+// keeps its Content-Length: encoded, it would go out without one, and Infuse
+// and AetherEngine's ranged reader on Apple platforms can't open a
+// length-less subtitle.
+func KeepSubtitleLength(_ *http.Request, h http.Header) bool {
+	mediaType, _, _ := strings.Cut(h.Get("Content-Type"), ";")
+	switch strings.ToLower(strings.TrimSpace(mediaType)) {
+	case "text/vtt", "text/x-ssa", "application/x-subrip":
+		return httpstream.ExceedsHeldLength(h)
+	}
+	return false
 }
 
 // LoadExternalSubtitleAsVTT reads a sidecar subtitle file as UTF-8
 // (subtitles.DecodeText) and converts it to WebVTT for player consumption.
 func LoadExternalSubtitleAsVTT(ctx context.Context, sub models.ExternalSubtitle, ffmpegPath ...string) ([]byte, error) {
-	switch strings.ToLower(sub.Format) {
+	switch strings.ToLower(strings.TrimSpace(sub.Format)) {
 	case "srt", "vtt", "webvtt":
 		data, err := fspath.ReadFile(sub.Path)
 		if err != nil {
 			return nil, fmt.Errorf("read external subtitle: %w", err)
 		}
 		return ConvertToVTT(subtitles.DecodeText(subtitles.SubtitleFormat(sub.Format), sub.Language, data), sub.Format)
-	default:
+	case string(subtitles.FormatSUB):
+		raw, err := readBoundedExternalSubtitle(sub.Path, subtitles.MaxUploadSize)
+		if err != nil {
+			return nil, fmt.Errorf("read external subtitle: %w", err)
+		}
+		decoded := subtitles.DecodeText(subtitles.FormatSUB, sub.Language, raw)
+		return ConvertToVTTWithFFmpeg(ctx, decoded, sub.Format, firstFFmpegPath(ffmpegPath))
+	case "ass", "ssa":
 		input := sub.Path
 		if tmp := decodedSubtitleCopy(ctx, sub); tmp != "" {
 			defer os.Remove(tmp) //nolint:errcheck // a leftover temp file is harmless
 			input = tmp
 		}
+		// Restrict FFmpeg to the file protocol and the ass demuxer so a
+		// non-ASS file saved as .ass/.ssa (such as a DASH manifest) cannot be
+		// content-sniffed into another demuxer.
 		args := []string{
+			ffmpegProtocolWhitelistArg, ffmpegProtocolFile,
+			ffmpegFormatWhitelistArg, "ass",
 			"-i", input,
 			"-f", "webvtt",
 			"pipe:1",
 		}
 
-		ffmpeg := "ffmpeg"
-		if len(ffmpegPath) > 0 && ffmpegPath[0] != "" {
-			ffmpeg = ffmpegPath[0]
-		}
-		cmd := fspath.CommandContext(ctx, ffmpeg, args...)
+		cmd := fspath.CommandContext(ctx, firstFFmpegPath(ffmpegPath), args...)
 
 		var stdout bytes.Buffer
 		var stderr bytes.Buffer
@@ -268,7 +306,32 @@ func LoadExternalSubtitleAsVTT(ctx context.Context, sub models.ExternalSubtitle,
 		}
 
 		return data, nil
+	default:
+		return nil, fmt.Errorf("unsupported external subtitle format: %q", sub.Format)
 	}
+}
+
+func readBoundedExternalSubtitle(path string, maxBytes int64) ([]byte, error) {
+	f, err := fspath.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if info.Size() > maxBytes {
+		return nil, fmt.Errorf("external subtitle exceeds %d byte text limit", maxBytes)
+	}
+	data, err := io.ReadAll(io.LimitReader(f, maxBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > maxBytes {
+		return nil, fmt.Errorf("external subtitle exceeds %d byte text limit", maxBytes)
+	}
+	return data, nil
 }
 
 // decodedSubtitleCopy writes a sidecar that DecodeText re-encodes to a temp
@@ -327,21 +390,22 @@ func ConvertToVTTWithFFmpeg(ctx context.Context, input []byte, fromFormat, ffmpe
 	}
 	inputFormat := strings.ToLower(strings.TrimSpace(fromFormat))
 	switch inputFormat {
-	case "ssa":
+	case "ass", "ssa":
 		inputFormat = "ass"
 	case string(subtitles.FormatSUB):
 		if inputFormat = subtitles.SUBDemuxer(input); inputFormat == "" {
 			return nil, errors.New("sub subtitle is neither MicroDVD nor SubViewer text")
 		}
-	}
-	if inputFormat == "" {
-		return nil, errors.New("subtitle format is required")
+	default:
+		return nil, fmt.Errorf("unsupported subtitle format for VTT conversion: %s", fromFormat)
 	}
 	if strings.TrimSpace(ffmpegPath) == "" {
 		ffmpegPath = "ffmpeg"
 	}
 	cmd := fspath.CommandContext(ctx, ffmpegPath,
 		"-hide_banner", "-loglevel", "error",
+		ffmpegProtocolWhitelistArg, ffmpegProtocolPipe,
+		ffmpegFormatWhitelistArg, inputFormat,
 		"-f", inputFormat, "-i", "pipe:0",
 		"-f", "webvtt", "pipe:1",
 	)

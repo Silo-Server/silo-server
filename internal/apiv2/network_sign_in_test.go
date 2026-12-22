@@ -74,7 +74,7 @@ func TestSignInWithNetworkIdentityRefusals(t *testing.T) {
 }
 
 func TestListAuthProvidersOffersNetworkProviderToOverlayPeers(t *testing.T) {
-	rec := do(t, newTestHandler(t, networkSignInDeps(&fakeSessionService{networkPeer: true})), http.MethodGet, Prefix+"/auth/providers", "", nil)
+	rec := do(t, throughOverlay(newTestHandler(t, networkSignInDeps(&fakeSessionService{networkPeer: true}))), http.MethodGet, Prefix+"/auth/providers", "", nil)
 	var out AuthProviderCollection
 	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &out) != nil {
 		t.Fatal(rec.Code, rec.Body.String())

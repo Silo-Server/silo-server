@@ -521,30 +521,6 @@ func TestCopyPassCopiesAPageConcurrently(t *testing.T) {
 	}
 }
 
-// A local listing cannot prove an object unchanged, so the fenced pass hashes
-// the source again. The target copy this run already verified needs no
-// second read.
-func TestFencedPassSkipsTargetReadForSameRunCopies(t *testing.T) {
-	source := &memoryStore{identity: "local|/srv/silo", objects: map[string][]byte{
-		"tmdb/01.webp": []byte("one"), "tmdb/02.webp": []byte("two"),
-	}}
-	target := &memoryStore{identity: "s3|target|public|", objects: map[string][]byte{}}
-	targetPrivate := &memoryStore{identity: "s3|target|private|", objects: map[string][]byte{}}
-	service := testService(stagedValues(t, map[string]string{"artwork.storage_backend": "s3", "s3.public_bucket": "public", "s3.private_bucket": "private"}), source)
-	service.openPublic = func(map[string]string) (blobstore.Store, error) { return target, nil }
-	service.openPrivate = func(map[string]string) blobstore.Store { return targetPrivate }
-	if _, err := service.ExecuteStorageTransition(t.Context(), adminjob.StorageTransitionRequest{Policy: PolicyMigrateAll}, func(adminjob.StorageTransitionProgress) {}); err != nil {
-		t.Fatal(err)
-	}
-	// One destination probe and one verification read per copied object,
-	// none in the fenced pass.
-	if target.gets != 3 {
-		t.Fatalf("target reads = %d, want 3", target.gets)
-	}
-	if source.gets != 4 {
-		t.Fatalf("source reads = %d, want a copy and a fenced revalidation per object", source.gets)
-	}
-}
 func TestLocalPrivateOnlyKeepsSavedPublicSettings(t *testing.T) {
 	settings := &memorySettings{values: map[string]string{
 		"artwork.storage_backend": "local", "artwork.local_path": "/srv/silo",

@@ -3,6 +3,7 @@ package worker
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"slices"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/cache"
@@ -77,9 +79,12 @@ type SessionSync struct {
 	// is measured on when that is more than the session's file, such as a
 	// whole multi-file audiobook; zero means the file's own duration.
 	TimelineDurationSeconds float64
-	IsPaused                bool
-	HasWebSocket            bool
-	IsJellyfinCompat        bool
+	// PositionUpdatedAt is when PositionSeconds was observed or the pause
+	// state last changed; zero when unknown.
+	PositionUpdatedAt time.Time
+	IsPaused          bool
+	HasWebSocket      bool
+	IsJellyfinCompat  bool
 	// Watch is the session's watch-time measurement (playback.WatchTime as
 	// JSON), saved on its lifecycle row rather than the sync row: the sync
 	// row goes when this node shuts down, and the measurement must outlive
@@ -127,7 +132,7 @@ type Reconciler struct {
 }
 
 // NewReconciler creates a new Reconciler with sensible defaults. The default
-// reconciliation interval is 30 seconds. The sessionProvider may be nil if
+// reconciliation interval is 15 seconds. The sessionProvider may be nil if
 // session sync is not needed (e.g. in tests).
 func NewReconciler(pool *pgxpool.Pool, nodeName string, sp SessionSyncProvider) *Reconciler {
 	return &Reconciler{
@@ -145,6 +150,13 @@ func NewReconciler(pool *pgxpool.Pool, nodeName string, sp SessionSyncProvider) 
 func (r *Reconciler) ReconcileSessions(ctx context.Context, sessions []SessionSync) error {
 	if len(sessions) == 0 {
 		return nil
+	}
+
+	// A local snapshot normally belongs to one node. Keep its input order
+	// without copying every session into a second slice.
+	node := sessions[0].ReportingNode
+	if !slices.ContainsFunc(sessions[1:], func(s SessionSync) bool { return s.ReportingNode != node }) {
+		return r.ReconcileNodeSessions(ctx, node, sessions)
 	}
 
 	grouped := make(map[string][]SessionSync)
@@ -195,26 +207,20 @@ func (r *Reconciler) ReconcileNodeSessions(ctx context.Context, reportingNode st
 	liveSessions := make([]SessionSync, 0, len(sessions))
 	for _, session := range sessions {
 		if existing[session.UserID] {
+			if strings.TrimSpace(session.ReportingNode) == "" {
+				session.ReportingNode = reportingNode
+			}
 			liveSessions = append(liveSessions, session)
 		}
 	}
 	sessions = liveSessions
 
-	currentSessions, err := loadNodeSessionsSnapshot(ctx, tx, reportingNode)
+	currentSessions, err := loadNodeSessionsSnapshot(ctx, tx, reportingNode, len(sessions))
 	if err != nil {
 		return fmt.Errorf("loading existing sessions for node %s: %w", reportingNode, err)
 	}
-	normalizedIncoming := normalizeSessionSyncs(reportingNode, sessions)
-	changed := !sessionSnapshotsEqual(currentSessions, normalizedIncoming)
 
-	sessionIDs := make([]string, 0, len(sessions))
-	for _, s := range sessions {
-		sessionIDs = append(sessionIDs, s.SessionID)
-		sessionNode := strings.TrimSpace(s.ReportingNode)
-		if sessionNode == "" {
-			sessionNode = reportingNode
-		}
-		_, err := tx.Exec(ctx, `
+	const upsertSession = `
 			INSERT INTO playback_sessions_sync
 				(session_id, user_id, profile_id, media_file_id, requested_media_file_id, play_method,
 				 reporting_node, started_at, updated_at, last_sync_at, client_ip,
@@ -227,8 +233,8 @@ func (r *Reconciler) ReconcileNodeSessions(ctx context.Context, reportingNode st
 				 routing_egress, routing_egress_node_id, routing_egress_node_url,
 				 position_seconds, is_paused, has_websocket, compat_origin, routing_network_provider,
 				 output_container, output_protocol, stream_location, device_id, device_platform, timeline_duration_seconds,
-				 adaptation_reasons, subtitle, plan_id)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), $10::inet, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45, $46, $47)
+				 adaptation_reasons, subtitle, plan_id, position_updated_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), $10::inet, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45, $46, $47, $48)
 			ON CONFLICT (session_id) DO UPDATE SET
 				user_id             = EXCLUDED.user_id,
 				profile_id          = EXCLUDED.profile_id,
@@ -276,10 +282,33 @@ func (r *Reconciler) ReconcileNodeSessions(ctx context.Context, reportingNode st
 				adaptation_reasons  = EXCLUDED.adaptation_reasons,
 				subtitle            = EXCLUDED.subtitle,
 				plan_id             = EXCLUDED.plan_id,
+				position_updated_at = EXCLUDED.position_updated_at,
 				last_sync_at        = NOW()
-		`, sessionSyncValues(s, sessionNode)...)
-		if err != nil {
-			return fmt.Errorf("upserting session %s: %w", s.SessionID, err)
+		`
+	// Keep the account locks and all writes in this transaction. Send
+	// ordered batches to bound memory and avoid a round trip per session.
+	sessionIDs := make([]string, 0, len(sessions))
+	for group := range slices.Chunk(sessions, 128) {
+		batch := &pgx.Batch{}
+		for _, s := range group {
+			sessionIDs = append(sessionIDs, s.SessionID)
+			batch.Queue(upsertSession, sessionSyncValues(s, strings.TrimSpace(s.ReportingNode))...)
+		}
+		results := tx.SendBatch(ctx, batch)
+		for _, s := range group {
+			if _, err := results.Exec(); err != nil {
+				_ = results.Close()
+				// pgx can fail to encode any row before it returns the
+				// first result. Name a session only for its own SQL error.
+				_, preparing := errors.AsType[pgx.ErrPreprocessingBatch](err)
+				if _, sqlError := errors.AsType[*pgconn.PgError](err); sqlError && !preparing {
+					return fmt.Errorf("upserting session %s: %w", s.SessionID, err)
+				}
+				return fmt.Errorf("upserting sessions for node %s: %w", reportingNode, err)
+			}
+		}
+		if err := results.Close(); err != nil {
+			return fmt.Errorf("upserting sessions for node %s: %w", reportingNode, err)
 		}
 	}
 
@@ -305,6 +334,15 @@ func (r *Reconciler) ReconcileNodeSessions(ctx context.Context, reportingNode st
 	}
 	if err := r.saveWatch(ctx, sessions); err != nil {
 		log.Printf("reconciler: failed to save watch time for node %s: %v", reportingNode, err)
+	}
+	// Sort the private copy after the writes, outside the transaction.
+	// A repeated session ID must still be updated in input order.
+	changed := len(currentSessions) != len(sessions)
+	if !changed {
+		sort.Slice(sessions, func(i, j int) bool {
+			return sessions[i].SessionID < sessions[j].SessionID
+		})
+		changed = !sessionSnapshotsEqual(currentSessions, sessions)
 	}
 	// The two publishes serve different consumers and are not alternatives:
 	// the events hub pushes "sessions.replaced" to connected admin clients,
@@ -340,7 +378,8 @@ func (r *Reconciler) ReconcileNodeSessions(ctx context.Context, reportingNode st
 // carries on from it. It runs outside the sync transaction and leaves
 // updated_at alone, which the idle sweep reads as activity. A measurement
 // older than the saved one, from a copy that stopped receiving reports,
-// never replaces it.
+// never replaces it. It locks the rows in session order, as the other
+// statements that lock several of them do, so two of them cannot deadlock.
 func (r *Reconciler) saveWatch(ctx context.Context, sessions []SessionSync) error {
 	type row struct {
 		SessionID string          `json:"session_id"`
@@ -363,10 +402,18 @@ func (r *Reconciler) saveWatch(ctx context.Context, sessions []SessionSync) erro
 	if err != nil {
 		return err
 	}
+	// Keep the live index predicate on the lock step alone. After a burst
+	// of starts, stale statistics can otherwise make the update scan v
+	// once for every live session. State is never null.
 	_, err = r.pool.Exec(ctx, `
+		WITH v AS MATERIALIZED (
+			SELECT lc.session_id, v.watch FROM playback_session_lifecycle lc
+			JOIN jsonb_to_recordset($1::jsonb) AS v(session_id uuid, watch jsonb) ON lc.session_id = v.session_id
+			WHERE lc.state <> 'stopped' AND lc.watch IS DISTINCT FROM v.watch
+			ORDER BY lc.session_id FOR UPDATE OF lc
+		)
 		UPDATE playback_session_lifecycle lc SET watch = v.watch
-		FROM jsonb_to_recordset($1::jsonb) AS v(session_id uuid, watch jsonb)
-		WHERE lc.session_id = v.session_id AND lc.state <> 'stopped'
+		FROM v WHERE lc.session_id = v.session_id AND lc.state IS DISTINCT FROM 'stopped'
 		  AND lc.watch IS DISTINCT FROM v.watch
 		  AND (lc.watch IS NULL OR (lc.watch->>'until')::timestamptz <= (v.watch->>'until')::timestamptz)`, string(data))
 	return err
@@ -382,9 +429,7 @@ func (r *Reconciler) SaveWatch(ctx context.Context) error {
 	return r.saveWatch(ctx, r.sessionProvider())
 }
 
-// loadNodeSessionsSnapshot loads the normalized live-session view for one node.
-func loadNodeSessionsSnapshot(ctx context.Context, tx pgx.Tx, reportingNode string) ([]SessionSync, error) {
-	rows, err := tx.Query(ctx, `
+const nodeSessionsSnapshotSQL = `
 		SELECT
 			session_id,
 			user_id,
@@ -432,19 +477,27 @@ func loadNodeSessionsSnapshot(ctx context.Context, tx pgx.Tx, reportingNode stri
 			COALESCE(timeline_duration_seconds, 0),
 			COALESCE(adaptation_reasons, '{}'),
 			subtitle,
-			COALESCE(plan_id, '')
+			COALESCE(plan_id, ''),
+			position_updated_at
 		FROM playback_sessions_sync
 		WHERE COALESCE(reporting_node, '') = $1
 		ORDER BY session_id
-	`, reportingNode)
+	`
+
+// loadNodeSessionsSnapshot loads the normalized live-session view for one node.
+func loadNodeSessionsSnapshot(ctx context.Context, tx pgx.Tx, reportingNode string, expected int) ([]SessionSync, error) {
+	rows, err := tx.Query(ctx, nodeSessionsSnapshotSQL, reportingNode)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	var sessions []SessionSync
+	// Most snapshots have about as many rows as the previous one.
+	sessions := make([]SessionSync, 0, expected)
 	for rows.Next() {
-		var s SessionSync
+		sessions = append(sessions, SessionSync{})
+		s := &sessions[len(sessions)-1]
+		var positionUpdatedAt *time.Time
 		if err := rows.Scan(
 			&s.SessionID,
 			&s.UserID,
@@ -493,30 +546,18 @@ func loadNodeSessionsSnapshot(ctx context.Context, tx pgx.Tx, reportingNode stri
 			&s.AdaptationReasons,
 			&s.Subtitle,
 			&s.PlanID,
+			&positionUpdatedAt,
 		); err != nil {
 			return nil, err
 		}
-		sessions = append(sessions, s)
+		if positionUpdatedAt != nil {
+			s.PositionUpdatedAt = *positionUpdatedAt
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	return sessions, nil
-}
-
-func normalizeSessionSyncs(reportingNode string, sessions []SessionSync) []SessionSync {
-	normalized := make([]SessionSync, len(sessions))
-	for i, s := range sessions {
-		cp := s
-		if strings.TrimSpace(cp.ReportingNode) == "" {
-			cp.ReportingNode = reportingNode
-		}
-		normalized[i] = cp
-	}
-	sort.Slice(normalized, func(i, j int) bool {
-		return normalized[i].SessionID < normalized[j].SessionID
-	})
-	return normalized
 }
 
 // sessionSnapshotsEqual reports whether two normalized live-session views match.
@@ -574,6 +615,7 @@ func sessionSnapshotsEqual(left, right []SessionSync) bool {
 	return slices.EqualFunc(left, right, func(l, r SessionSync) bool {
 		return l.PlanID == r.PlanID &&
 			l.TimelineDurationSeconds == r.TimelineDurationSeconds &&
+			l.PositionUpdatedAt.Equal(r.PositionUpdatedAt) &&
 			slices.Equal(nullableStrings(l.AdaptationReasons), nullableStrings(r.AdaptationReasons)) &&
 			equalSubtitle(l.Subtitle, r.Subtitle)
 	})
@@ -610,7 +652,7 @@ var sessionSyncColumns = []string{
 	"routing_egress", "routing_egress_node_id", "routing_egress_node_url",
 	"position_seconds", "is_paused", "has_websocket", "compat_origin", "routing_network_provider",
 	"output_container", "output_protocol", "stream_location", "device_id", "device_platform",
-	"timeline_duration_seconds", "adaptation_reasons", "subtitle", "plan_id",
+	"timeline_duration_seconds", "adaptation_reasons", "subtitle", "plan_id", "position_updated_at",
 }
 
 // sessionSyncValues is one session as a sync stores it, in
@@ -630,7 +672,8 @@ func sessionSyncValues(s SessionSync, sessionNode string) []any {
 		s.IsPaused, s.HasWebSocket, s.IsJellyfinCompat, s.RoutingNetworkProvider,
 		nullableString(s.OutputContainer), nullableString(s.OutputProtocol), s.StreamLocation,
 		nullableString(s.DeviceID), nullableString(s.DevicePlatform),
-		nullableTimelineDuration(s.TimelineDurationSeconds), nullableStrings(s.AdaptationReasons), s.Subtitle, nullableString(s.PlanID)}
+		nullableTimelineDuration(s.TimelineDurationSeconds), nullableStrings(s.AdaptationReasons), s.Subtitle, nullableString(s.PlanID),
+		nullableTime(s.PositionUpdatedAt)}
 }
 
 // nullableStrings stores an empty list as NULL, as the other optional
@@ -671,6 +714,13 @@ func nullableIP(ip string) any {
 		return nil
 	}
 	return ip
+}
+
+func nullableTime(value time.Time) any {
+	if value.IsZero() {
+		return nil
+	}
+	return value
 }
 
 func nullableInt(value int) any {

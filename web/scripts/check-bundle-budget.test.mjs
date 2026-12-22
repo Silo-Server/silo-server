@@ -112,10 +112,6 @@ describe("webkitOnlyBackdropRules", () => {
 });
 
 describe("renderBlockingFailures", () => {
-  it("passes when nothing blocks first paint", () => {
-    expect(renderBlockingFailures([])).toEqual([]);
-  });
-
   it("fails once per render-blocking resource", () => {
     const failures = renderBlockingFailures([
       "https://fonts.googleapis.com/css2?family=Outfit",

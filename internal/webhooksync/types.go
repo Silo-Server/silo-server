@@ -100,6 +100,9 @@ type UpdateProfileMapping struct {
 }
 
 type CanonicalEvent struct {
+	// A delivery for a different server belongs in the log but cannot
+	// establish or clear the configured server's connection health.
+	ForeignServer  bool
 	Provider       string
 	ServerName     string
 	OccurredAt     time.Time

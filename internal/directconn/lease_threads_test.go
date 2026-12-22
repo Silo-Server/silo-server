@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -15,7 +16,7 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/darthShadow/shunpike/engine"
-	"github.com/darthShadow/shunpike/engine/n4"
+	"github.com/darthShadow/shunpike/engine/peerhttp3"
 	"github.com/redis/go-redis/v9"
 
 	"github.com/Silo-Server/silo-server/internal/cache"
@@ -145,7 +146,7 @@ func newThreadRig(t *testing.T, o rigOptions) *threadRig {
 	cfg.recheckInterval = -1
 	cfg.RequireRedis = o.requireOnly
 	cfg.newEngine = r.newEngine
-	cfg.newServer = func(engineHandle, n4.Policy) engineServer {
+	cfg.newServer = func(engineHandle, peerhttp3.Policy) engineServer {
 		return &rigServer{rig: r, stopped: make(chan struct{})}
 	}
 	if o.redis {
@@ -924,5 +925,31 @@ func TestFenceClosesOnGrantChange(t *testing.T) {
 		}
 		close(raw.reads)
 		synctest.Wait()
+	})
+}
+
+// A save that changes only the announced list reaches the running engine
+// through its announcer: the engine is neither closed nor built again.
+func TestListOnlySaveKeepsTheEngine(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newThreadRig(t, rigOptions{redis: true, enabled: true})
+		defer shutdownService(t, r.svc)
+		r.apply()
+		r.sleep(engineLeaseTTL)
+		r.engineIs("running", stateOn, "")
+		if r.calls.Load() != 1 {
+			t.Fatalf("engine starts before the save = %d, want 1", r.calls.Load())
+		}
+		r.store.set("direct_connections.announced_endpoints", "203.0.113.7:50000")
+		r.apply()
+		if r.calls.Load() != 1 || r.closes.Load() != 0 {
+			t.Fatalf("after a list-only save: engine starts = %d, closes = %d, want 1 and 0", r.calls.Load(), r.closes.Load())
+		}
+		r.mu.Lock()
+		running := r.engines[0]
+		r.mu.Unlock()
+		if got, want := running.staticList(), addrPorts("203.0.113.7:50000"); !slices.Equal(got, want) {
+			t.Fatalf("the running engine's static list = %v, want %v", got, want)
+		}
 	})
 }

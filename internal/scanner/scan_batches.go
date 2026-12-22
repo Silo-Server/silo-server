@@ -2,12 +2,20 @@ package scanner
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/Silo-Server/silo-server/internal/fspath"
+	"github.com/Silo-Server/silo-server/internal/librarykind"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -41,6 +49,7 @@ type scanJob struct {
 // scopeRun is the state one scope's file processing shares across batches: the
 // root and group tallies that span the whole scope, and the counters.
 type scopeRun struct {
+	conflicts      scanWriteConflicts
 	folder         *models.MediaFolder
 	scope          string
 	totalFiles     int
@@ -71,6 +80,8 @@ func (s *Scanner) newScopeRun(
 	if err != nil {
 		return nil, fmt.Errorf("loading group overrides: %w", err)
 	}
+	subtitleCache := newExternalSubtitleDirCache(folder.Type)
+	subtitleCache.walk = scanWalkListings(ctx)
 	return &scopeRun{
 		folder:         folder,
 		scope:          firstScope(reconcileRoots),
@@ -78,7 +89,7 @@ func (s *Scanner) newScopeRun(
 		roots:          newScanRootInference(folder.Type, folder.ID, rootOverrides, folder.Paths...),
 		groups:         newScanGroupInference(folder.Type, folder.ID, identityOverrides),
 		groupOverrides: groupOverrides,
-		subtitleCache:  newExternalSubtitleDirCache(folder.Type),
+		subtitleCache:  subtitleCache,
 	}, nil
 }
 
@@ -109,6 +120,9 @@ func (run *scopeRun) progress(phase, message string) ProgressUpdate {
 // walk order and a batch at a time. Each batch's scan state is read just
 // before its files are processed and dropped once they are done.
 func (s *Scanner) processPrimaryPaths(ctx context.Context, run *scopeRun, primaryPaths []string) error {
+	ctx, stopWrites := s.batchScanWrites(ctx)
+	defer stopWrites()
+	ctx, flushSeries := s.batchSeriesQueue(ctx, run.folder, run.scope)
 	var wg sync.WaitGroup
 	jobs := make(chan scanJob, s.workerCount())
 	for range s.workerCount() {
@@ -152,7 +166,137 @@ func (s *Scanner) processPrimaryPaths(ctx context.Context, run *scopeRun, primar
 	close(jobs)
 	wg.Wait()
 	stopProgress()
-	return loadErr
+	return errors.Join(loadErr, flushSeries())
+}
+
+type seriesQueueBatchKey struct{}
+
+// batchSeriesQueue lets one scope sync its series queue from the rows the
+// workers committed. Each series fingerprint then sees the whole inventory
+// for the scope, with a single queue write per root even for season packs.
+func (s *Scanner) batchSeriesQueue(ctx context.Context, folder *models.MediaFolder, scope string) (context.Context, func() error) {
+	if s.seriesQueueSyncer == nil || !librarykind.IsTV(folder.Type) || scope == "" {
+		return ctx, func() error { return nil }
+	}
+	dirty := new(atomic.Bool)
+	return context.WithValue(ctx, seriesQueueBatchKey{}, dirty), func() error {
+		if !dirty.Load() {
+			return nil
+		}
+		// A canceled scan can still have committed file rows. Publish their
+		// work so it can be picked up without another filesystem event.
+		queueCtx := ctx
+		if ctx.Err() != nil {
+			var cancel context.CancelFunc
+			queueCtx, cancel = context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			defer cancel()
+		}
+		if err := s.seriesQueueSyncer.SyncInScope(queueCtx, folder.ID, scope); err != nil {
+			return fmt.Errorf("syncing queued series roots in scope %q: %w", scope, err)
+		}
+		return nil
+	}
+}
+
+type scanWritesKey struct{}
+
+type scanFileWrite struct {
+	path string
+	args []any
+	done chan scanWriteResult
+}
+
+type scanWriteResult struct {
+	file *models.MediaFile
+	err  error
+}
+
+// batchScanWrites combines writes that are ready together while scanner
+// workers probe other files. It never waits for a batch to fill.
+func (s *Scanner) batchScanWrites(ctx context.Context) (context.Context, func()) {
+	limit := min(s.workerCount(), 32)
+	if limit < 2 {
+		return ctx, func() {}
+	}
+	requests := make(chan scanFileWrite, limit)
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		batch := make([]scanFileWrite, 0, limit)
+		queries := make(map[int]string)
+		for first := range requests {
+			batch = append(batch[:0], first)
+			for len(batch) < limit && len(requests) > 0 {
+				batch = append(batch, <-requests)
+			}
+			slices.SortFunc(batch, func(a, b scanFileWrite) int { return strings.Compare(a.path, b.path) })
+			s.writeScanBatch(ctx, batch, queries)
+			clear(batch)
+		}
+	}()
+	return context.WithValue(ctx, scanWritesKey{}, requests), func() {
+		close(requests)
+		<-stopped
+	}
+}
+
+func (s *Scanner) writeScanBatch(ctx context.Context, batch []scanFileWrite, queries map[int]string) {
+	fields := len(batch[0].args)
+	query := queries[len(batch)]
+	if query == "" {
+		query = scanFileUpsertSQL(len(batch), fields)
+		queries[len(batch)] = query
+	}
+	args := make([]any, 0, len(batch)*fields)
+	for _, request := range batch {
+		args = append(args, request.args...)
+	}
+	files, err := s.fileRepo.upsertScannedFiles(ctx, query, args)
+	if _, rejected := errors.AsType[*pgconn.PgError](err); len(batch) > 1 && rejected && ctx.Err() == nil {
+		// Postgres rejected the entire statement. Retry one file at a time
+		// so a stale row or duplicate path cannot discard unrelated files.
+		for _, request := range batch {
+			s.writeScanBatch(ctx, []scanFileWrite{request}, queries)
+		}
+		return
+	}
+	for _, request := range batch {
+		request.done <- scannedWriteResult(files, request.path, err)
+	}
+}
+
+func scannedWriteResult(files map[string]*models.MediaFile, path string, err error) scanWriteResult {
+	file := files[path]
+	if err == nil && file == nil {
+		err = errScanIdentityChanged
+	}
+	return scanWriteResult{file: file, err: err}
+}
+
+func (s *Scanner) upsertScannedFile(ctx context.Context, file models.MediaFile, previous *scanStateFile) (*models.MediaFile, error) {
+	args, err := fileUpsertArgs(ctx, file)
+	if err != nil {
+		return nil, err
+	}
+	// An insert with no previous row must not replace a concurrent import.
+	if previous == nil {
+		previous = &scanStateFile{}
+	}
+	args = append(args, previous.ownerFolderID(file.MediaFolderID), previous.ID, previous.GroupKeyVersion, previous.ContentGroupKey, previous.IdentityJSON)
+	requests, ok := ctx.Value(scanWritesKey{}).(chan scanFileWrite)
+	if !ok {
+		files, err := s.fileRepo.upsertScannedFiles(ctx, scanFileUpsertSQL(1, len(args)), args)
+		result := scannedWriteResult(files, file.FilePath, err)
+		return result.file, result.err
+	}
+	request := scanFileWrite{path: file.FilePath, args: args, done: make(chan scanWriteResult, 1)}
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case requests <- request:
+		result := <-request.done
+		return result.file, result.err
+	}
 }
 
 // loadScanBatch infers the roots and groups of one batch of files, adding them
@@ -184,9 +328,10 @@ func (s *Scanner) loadScanBatch(ctx context.Context, run *scopeRun, paths []stri
 
 func (s *Scanner) processScanJob(ctx context.Context, run *scopeRun, job scanJob) {
 	path, batch := job.path, job.batch
-	action, updateReasons, processErr := s.processFile(ctx, path, run.folder, batch.existingByPath, batch.contentStatuses, batch.rootAssignments[path], batch.groupAssignments[path], run.subtitleCache)
+	action, updateReasons, processErr := s.processFileWithRetry(ctx, path, run.folder, batch.existingByPath, batch.contentStatuses, batch.rootAssignments[path], batch.groupAssignments[path], run.subtitleCache, "")
 	if processErr != nil {
 		slog.ErrorContext(ctx, "scanner: file processing failed", "component", "scanner", "path", path, "error", processErr)
+		run.conflicts.record(processErr, batch.rootAssignments[path].RootPath, batch.groupAssignments[path])
 		run.errorCount.Add(1)
 		return
 	}
@@ -234,8 +379,8 @@ func (s *Scanner) processScopeExtras(
 	ctx context.Context,
 	folder *models.MediaFolder,
 	extras []extraCandidate,
-	sidecars SidecarListing,
 	result *ScanResult,
+	deferred *deferredAttachment,
 ) error {
 	if scanCanceled(ctx) {
 		return nil
@@ -249,11 +394,8 @@ func (s *Scanner) processScopeExtras(
 	if scanCanceled(ctx) {
 		return nil
 	}
-	stats := s.processExtraFiles(ctx, folder, extras, existingByPath, sidecars)
-	result.New += stats.New
-	result.Updated += stats.Updated
-	result.Unchanged += stats.Unchanged
-	result.Errors += stats.Errors
+	stats := s.processExtraFiles(ctx, folder, extras, existingByPath, result.Sidecars, deferred)
+	stats.addTo(result)
 	return nil
 }
 
@@ -294,4 +436,73 @@ func (s *Scanner) loadExtraScanState(ctx context.Context, folderID int, extras [
 		}
 	}
 	return existingByPath, nil
+}
+
+func (stats extrasScanStats) log(ctx context.Context, folderID int) {
+	if stats.New+stats.Updated+len(stats.Deferred)+stats.Errors > 0 {
+		slog.InfoContext(ctx, "scanner: processed extras", "component", "scanner",
+			"folder_id", folderID,
+			"new", stats.New,
+			"updated", stats.Updated,
+			"unchanged", stats.Unchanged,
+			"deferred", len(stats.Deferred),
+			"errors", stats.Errors,
+		)
+	}
+}
+
+func (s *Scanner) prepareExtraFile(ctx context.Context, lookup extraParentLookup, info os.FileInfo, extraID string, existing *scanStateFile) *models.MediaFile {
+	modified := normalizeFileModifiedAt(info.ModTime())
+	file := &models.MediaFile{
+		MediaFolderID: lookup.folderID, FilePath: lookup.candidate.Path, FileSize: info.Size(),
+		FileModifiedAt: &modified, ExtraID: extraID,
+	}
+	s.probeExtraFile(ctx, file, existing)
+	return file
+}
+
+func (s *Scanner) reloadExtraFile(ctx context.Context, lookup extraParentLookup, parentID string) (*models.MediaFile, error) {
+	state, err := s.loadExtraScanState(ctx, lookup.folderID, []extraCandidate{lookup.candidate})
+	if err != nil {
+		return nil, err
+	}
+	path := lookup.candidate.Path
+	info, err := fspath.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	return s.prepareExtraFile(ctx, lookup, info, extraContentID(path, parentID, state[path]), state[path]), nil
+}
+
+// unclaimedExtras counts the unresolved paths no other pending movie job
+// carries. A sibling or second version still matching attaches the rest when
+// it finishes, so they must not park this movie's job. A job whose file is
+// gone or became an extra will be dropped without attaching, and one beneath
+// a skipped series root will never run, so neither carries anything. Two
+// jobs that have both matched can finish at once, so only the one with the
+// lower file ID leaves the path to the other and one retries.
+func (s *Scanner) unclaimedExtras(ctx context.Context, batch models.MovieExtraBatch, deferred []extraCandidate) (int, error) {
+	if len(deferred) == 0 {
+		return 0, nil
+	}
+	paths := make([]string, len(deferred))
+	for i, extra := range deferred {
+		paths[i] = extra.Path
+	}
+	var claimed int
+	err := s.fileRepo.pool.QueryRow(ctx, `
+		SELECT count(DISTINCT path)
+		FROM movie_match_queue q
+		JOIN media_files mf ON mf.id = q.media_file_id AND mf.missing_since IS NULL AND mf.extra_id IS NULL
+		LEFT JOIN media_items mi ON mi.content_id = mf.content_id
+		CROSS JOIN unnest(q.deferred_extra_paths) AS path
+		WHERE q.media_folder_id = $1 AND q.media_file_id <> $2 AND q.state = 'pending'
+		  AND `+notUnderSkippedSeries+`
+		  AND (q.media_file_id > $2 OR NULLIF(mf.content_id, '') IS NULL
+		       OR lower(trim(COALESCE(mi.status, ''))) IN ('pending', 'unmatched', 'ambiguous'))
+		  AND path = ANY($3::text[])`, batch.FolderID, batch.FileID, paths).Scan(&claimed)
+	if err != nil {
+		return 0, fmt.Errorf("checking other movie jobs for extras: %w", err)
+	}
+	return len(paths) - claimed, nil
 }

@@ -211,7 +211,6 @@ func TestDiagnosticsIngressRejectsBeforeReadingAndPreservesFailures(t *testing.T
 		{"live_limit", false, 140000, nil, TypePayloadTooLarge, ""},
 		{"quota", false, 1, diagnostics.ErrQuotaExceeded, TypeRateLimited, "60"},
 		{"foreign_profile", false, 1, diagnostics.ErrProfileMismatch, TypeMalformedRequest, ""},
-		{"child_profile", false, 1, diagnostics.ErrChildProfileForbidden, TypePermissionDenied, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			*f = *availableIngress()

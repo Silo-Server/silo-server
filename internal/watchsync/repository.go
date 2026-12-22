@@ -73,7 +73,9 @@ type Repository interface {
 	UpsertDroppedSyncStates(ctx context.Context, states []DroppedSyncState) error
 	DeleteDroppedSyncStates(ctx context.Context, connectionID, providerAccountID string, seriesIDs []string) error
 	ClearDroppedSyncStates(ctx context.Context, connectionID, keepAccountID string) error
-	ListScrobbleConnections(ctx context.Context, userID int, profileID string) ([]Connection, error)
+	// Wrappers embedding Repository forward the optional durable party store.
+	partyStore() partyScrobbleStore
+	ListScrobbleConnections(ctx context.Context, event ScrobbleEvent, confirm bool) ([]Connection, error)
 	UpsertScrobbleSession(ctx context.Context, event ScrobbleEvent, connectionID string, action string) error
 	PrepareConfirmedScrobbleStop(ctx context.Context, event ScrobbleEvent, connectionID string, staleBefore time.Time) (confirmedStopPreparation, time.Time, error)
 	CompleteConfirmedScrobbleStop(ctx context.Context, playbackSessionID string, connectionID string, progress float64, historyID string, claimVersion time.Time, stopSentAt time.Time) error
@@ -89,6 +91,8 @@ type confirmedStopPreparation uint8
 
 const (
 	confirmedStopPrepared confirmedStopPreparation = iota
+	confirmedPartyStopPrepared
+	confirmedPartyStartInProgress
 	confirmedStopAlreadySent
 	confirmedStopInProgress
 )
@@ -158,6 +162,8 @@ type PostgresRepository struct {
 	// tokenRefreshLock serializes a connection's token refresh; see
 	// WithTokenRefreshLock.
 	tokenRefreshLock connectionLock
+	// Only the session cap is needed here. Row locks order party starts.
+	partyStartLock connectionLock
 }
 
 // connectionLock is one class of cluster-wide advisory lock keyed by
@@ -442,7 +448,7 @@ func (r *PostgresRepository) UpdateConnectionSyncState(ctx context.Context, id s
 		    END,
 		    sync_cursors = sync_cursors || $10::jsonb,
 		    updated_at = GREATEST(clock_timestamp(), updated_at + interval '1 microsecond')
-		WHERE id = $1::uuid
+		WHERE id = $1::uuid AND ($11::text IS NULL OR provider_account_id=$11)
 	`,
 		id,
 		update.LastInboundSyncAt,
@@ -454,6 +460,7 @@ func (r *PostgresRepository) UpdateConnectionSyncState(ctx context.Context, id s
 		update.RateLimitedUntil,
 		update.ClearRateLimitBy,
 		encodeSyncCursors(mergeSyncCursors(nil, update.SyncCursors)),
+		update.ExpectedProviderAccountID,
 	); err != nil {
 		return fmt.Errorf("update watch provider connection sync state: %w", err)
 	}
@@ -1337,27 +1344,93 @@ const mediaDurationQuery = `
 	`
 
 func (r *PostgresRepository) UpsertHistoryExports(ctx context.Context, exports []HistoryExport) error {
-	for _, export := range exports {
-		_, err := r.pool.Exec(ctx, `
-			INSERT INTO watch_provider_history_exports (
-				connection_id, history_id, media_item_id, watched_at, provider_item_key, status,
-				attempt_count, last_attempt_at, last_error
-			)
-			VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9)
-			ON CONFLICT (connection_id, history_id) DO UPDATE SET
-				provider_item_key = EXCLUDED.provider_item_key,
-				status = CASE
-					WHEN watch_provider_history_exports.status IN ('sent', 'satisfied_by_scrobble', 'not_found')
-						OR watch_provider_history_exports.attempt_count >= 5
-					THEN watch_provider_history_exports.status
-					ELSE EXCLUDED.status
-				END,
-				updated_at = now()
-		`, export.ConnectionID, export.HistoryID, export.MediaItemID, export.WatchedAt, export.ProviderItemKey,
-			export.Status, export.AttemptCount, export.LastAttemptAt, export.LastError)
-		if err != nil {
-			return fmt.Errorf("upsert history export: %w", err)
+	for len(exports) > 0 {
+		n := historyExportUpsertBatchLen(exports)
+		if err := r.upsertHistoryExportBatch(ctx, exports[:n]); err != nil {
+			return err
 		}
+		exports = exports[n:]
+	}
+	return nil
+}
+
+// upsertHistoryExportBatch upserts exports in one statement. No two may share
+// a connection and history ID; see historyExportUpsertBatchLen.
+//
+// A sync offers every completed play each time, and nearly all keep both their
+// key and their status. The join drops those before the insert: ON CONFLICT
+// locks every row it meets, which writes to it even when its WHERE skips the
+// update. An export that can still change status goes through even when it would
+// not, so this waits for a status write in progress and the pending list read
+// next has its result. The conflict branch applies the status rule again, to the
+// row as it is then, because another writer may have settled the export since
+// the join read it.
+func (r *PostgresRepository) upsertHistoryExportBatch(ctx context.Context, exports []HistoryExport) error {
+	n := len(exports)
+	connectionIDs := make([]string, n)
+	historyIDs := make([]string, n)
+	mediaItemIDs := make([]string, n)
+	watchedAts := make([]time.Time, n)
+	providerItemKeys := make([]string, n)
+	statuses := make([]string, n)
+	attemptCounts := make([]int, n)
+	lastAttemptAts := make([]*time.Time, n)
+	lastErrors := make([]string, n)
+	for i, export := range exports {
+		connectionIDs[i] = export.ConnectionID
+		historyIDs[i] = export.HistoryID
+		mediaItemIDs[i] = export.MediaItemID
+		watchedAts[i] = export.WatchedAt
+		providerItemKeys[i] = export.ProviderItemKey
+		statuses[i] = export.Status
+		attemptCounts[i] = export.AttemptCount
+		lastAttemptAts[i] = export.LastAttemptAt
+		lastErrors[i] = export.LastError
+	}
+	// A disconnect locks the connection and then its exports. The count makes this
+	// lock the connection first too, before the sort hands the insert its first
+	// row. The insert's foreign key check would otherwise lock it last, and the two
+	// could deadlock.
+	//
+	// Sorted so two syncs of one connection, or a sync and a title merge, lock rows
+	// in the same order.
+	if _, err := r.pool.Exec(ctx, `
+		WITH locked_connections AS (
+			SELECT id FROM watch_provider_connections WHERE id = ANY($1::uuid[]) ORDER BY id FOR KEY SHARE
+		)
+		INSERT INTO watch_provider_history_exports (
+			connection_id, history_id, media_item_id, watched_at, provider_item_key, status,
+			attempt_count, last_attempt_at, last_error
+		)
+		SELECT incoming.connection_id, incoming.history_id, incoming.media_item_id, incoming.watched_at,
+			incoming.provider_item_key, incoming.status, incoming.attempt_count, incoming.last_attempt_at,
+			incoming.last_error
+		FROM unnest(
+			$1::uuid[], $2::text[], $3::text[], $4::timestamptz[], $5::text[], $6::text[],
+			$7::int[], $8::timestamptz[], $9::text[]
+		) AS incoming(
+			connection_id, history_id, media_item_id, watched_at, provider_item_key, status,
+			attempt_count, last_attempt_at, last_error
+		)
+		LEFT JOIN watch_provider_history_exports stored
+			ON stored.connection_id = incoming.connection_id
+			AND stored.history_id = incoming.history_id
+		WHERE (SELECT count(*) FROM locked_connections) >= 0
+			AND (stored.id IS NULL
+				OR stored.provider_item_key <> incoming.provider_item_key
+				OR NOT `+historyExportKeepsStatusSQL("stored")+`)
+		ORDER BY incoming.connection_id, incoming.history_id
+		ON CONFLICT (connection_id, history_id) DO UPDATE SET
+			provider_item_key = EXCLUDED.provider_item_key,
+			status = CASE
+				WHEN `+historyExportKeepsStatusSQL("watch_provider_history_exports")+`
+				THEN watch_provider_history_exports.status
+				ELSE EXCLUDED.status
+			END,
+			updated_at = now()
+	`, connectionIDs, historyIDs, mediaItemIDs, watchedAts, providerItemKeys, statuses,
+		attemptCounts, lastAttemptAts, lastErrors); err != nil {
+		return fmt.Errorf("upsert history exports: %w", err)
 	}
 	return nil
 }
@@ -1439,7 +1512,8 @@ func (r *PostgresRepository) ListPendingHistoryExportsByHistoryIDs(
 		  AND history_id = ANY($2::text[])
 		  AND status IN ('pending', 'failed')
 		  AND attempt_count < 5
-		ORDER BY watched_at ASC
+		-- Plays marked together share a time; keep the caller's order.
+		ORDER BY watched_at ASC, array_position($2::text[], history_id)
 		LIMIT $3
 	`, connectionID, historyIDs, limit)
 	if err != nil {
@@ -1745,14 +1819,24 @@ func (r *PostgresRepository) updateListItemState(ctx context.Context, connection
 	return nil
 }
 
-func (r *PostgresRepository) ListScrobbleConnections(ctx context.Context, userID int, profileID string) ([]Connection, error) {
+func (r *PostgresRepository) ListScrobbleConnections(ctx context.Context, event ScrobbleEvent, confirm bool) ([]Connection, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT `+connectionColumns+`
-		FROM watch_provider_connections
+		FROM watch_provider_connections c
 		WHERE user_id = $1 AND profile_id = $2 AND scrobble_enabled = true
 			AND (rate_limited_until IS NULL OR rate_limited_until <= now())
+			-- A reconnect may reuse the connection ID. Never route later
+			-- playback to a different account, or overwrite an active lease
+			-- with an asynchronous pause or resume.
+			AND NOT EXISTS (
+				SELECT 1 FROM watch_provider_scrobble_sessions p
+				WHERE p.playback_session_id=$3 AND p.connection_id=c.id AND (
+					p.party_provider_account_id<>c.provider_account_id OR p.last_action='party_stop_abandoned'
+					OR (NOT $4 AND p.last_action IN (`+reservedScrobbleActions+`))
+				)
+			)
 		ORDER BY provider
-	`, userID, profileID)
+	`, event.UserID, event.ProfileID, event.PlaybackSessionID, confirm)
 	if err != nil {
 		return nil, fmt.Errorf("list scrobble connections: %w", err)
 	}
@@ -1771,8 +1855,28 @@ func (r *PostgresRepository) ListScrobbleConnections(ctx context.Context, userID
 	return conns, nil
 }
 
+// A target list may predate another worker's claim. Check the row again
+// in both writes so a late event cannot erase a lease or a terminal receipt.
+const reservedScrobbleActions = `'stop_confirming','stop_retry','stop_confirmed',
+	'party_start_pending','party_start_sending','party_stop_pending','party_stop_sending','party_stop_abandoned'`
+
+var errScrobbleSuperseded = errors.New("scrobble superseded by a pending or completed operation")
+
+func (r *PostgresRepository) canDispatchScrobble(ctx context.Context, sessionID string, conn Connection) (bool, error) {
+	var current bool
+	err := r.pool.QueryRow(ctx, `SELECT EXISTS (
+		SELECT 1 FROM watch_provider_connections c
+		LEFT JOIN watch_provider_scrobble_sessions p ON p.connection_id=c.id AND p.playback_session_id=$1
+		WHERE c.id=$2 AND c.provider_account_id=$3 AND c.scrobble_enabled
+		  AND (c.rate_limited_until IS NULL OR c.rate_limited_until<=now())
+		  AND (p.party_provider_account_id IS NULL OR p.party_provider_account_id=c.provider_account_id)
+		  AND (p.last_action IS NULL OR p.last_action NOT IN (`+reservedScrobbleActions+`))
+	)`, sessionID, conn.ID, conn.ProviderAccountID).Scan(&current)
+	return current, err
+}
+
 func (r *PostgresRepository) UpsertScrobbleSession(ctx context.Context, event ScrobbleEvent, connectionID string, action string) error {
-	_, err := r.pool.Exec(ctx, `
+	tag, err := r.pool.Exec(ctx, `
 		INSERT INTO watch_provider_scrobble_sessions (
 			playback_session_id, connection_id, media_item_id, provider_item_key, kind,
 			imdb_id, tmdb_id, tvdb_id, series_imdb_id, series_tmdb_id, series_tvdb_id,
@@ -1802,6 +1906,7 @@ func (r *PostgresRepository) UpsertScrobbleSession(ctx context.Context, event Sc
 			last_action = EXCLUDED.last_action,
 			last_error = '',
 			updated_at = now()
+		WHERE watch_provider_scrobble_sessions.last_action NOT IN (`+reservedScrobbleActions+`)
 	`, event.PlaybackSessionID, connectionID, event.MediaItemID, event.ProviderItemKey, event.Kind,
 		event.IMDbID, event.TMDBID, event.TVDBID, event.SeriesIMDbID, event.SeriesTMDBID,
 		event.SeriesTVDBID, event.SeasonNumber, event.EpisodeNumber, event.HistoryID,
@@ -1809,11 +1914,14 @@ func (r *PostgresRepository) UpsertScrobbleSession(ctx context.Context, event Sc
 	if err != nil {
 		return fmt.Errorf("upsert scrobble session: %w", err)
 	}
+	if tag.RowsAffected() == 0 {
+		return errScrobbleSuperseded
+	}
 	return nil
 }
 
 func (r *PostgresRepository) UpdateScrobbleSession(ctx context.Context, playbackSessionID string, connectionID string, action string, progress float64, historyID string, lastError string, stopSentAt *time.Time) error {
-	_, err := r.pool.Exec(ctx, `
+	tag, err := r.pool.Exec(ctx, `
 		UPDATE watch_provider_scrobble_sessions
 		SET last_action = $3,
 			last_progress = $4,
@@ -1822,9 +1930,22 @@ func (r *PostgresRepository) UpdateScrobbleSession(ctx context.Context, playback
 			stop_sent_at = COALESCE($7, stop_sent_at),
 			updated_at = now()
 		WHERE playback_session_id = $1 AND connection_id = $2::uuid
+			AND last_action NOT IN (`+reservedScrobbleActions+`)
 	`, playbackSessionID, connectionID, action, progress, historyID, lastError, stopSentAt)
 	if err != nil {
 		return fmt.Errorf("update scrobble session: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		// Some clients only report a final event. Preserve delivery when
+		// no Start exists, but never send over a reserved operation.
+		var exists bool
+		if err := r.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM watch_provider_scrobble_sessions
+			WHERE playback_session_id=$1 AND connection_id=$2::uuid)`, playbackSessionID, connectionID).Scan(&exists); err != nil {
+			return fmt.Errorf("check scrobble session: %w", err)
+		}
+		if exists {
+			return errScrobbleSuperseded
+		}
 	}
 	return nil
 }
@@ -1855,33 +1976,49 @@ func (r *PostgresRepository) PrepareConfirmedScrobbleStop(ctx context.Context, e
 		return confirmedStopInProgress, time.Time{}, fmt.Errorf("insert confirmed scrobble stop: %w", err)
 	}
 
+	var lastAction string
 	err = r.pool.QueryRow(ctx, `
-		UPDATE watch_provider_scrobble_sessions
-		SET last_action = 'stop_confirming',
+		UPDATE watch_provider_scrobble_sessions s
+		SET last_action = CASE
+				WHEN s.party_provider_account_id IS NULL AND s.last_action NOT IN
+					('party_start_pending','party_start_sending','party_stop_pending','party_stop_sending') THEN 'stop_confirming'
+				WHEN c.provider_account_id<>'' AND c.provider_account_id=s.party_provider_account_id THEN 'party_stop_sending'
+				ELSE 'party_stop_abandoned'
+			END,
 			last_progress = $3,
 			history_id = COALESCE(NULLIF($4, ''), history_id),
 			duration_seconds = $5,
 			completed = $6,
 			last_error = '',
 			stop_sent_at = NULL,
+			party_start_uncertain = false,
 			updated_at = now()
-		WHERE playback_session_id = $1 AND connection_id = $2::uuid
+		FROM watch_provider_connections c
+		WHERE s.playback_session_id = $1 AND s.connection_id = $2::uuid AND c.id=s.connection_id
 			-- A non-null stop_sent_at can be the provisional ActiveEncodings
 			-- fallback. Confirmed delivery must replace it with the later
 			-- authoritative Stopped position, so last_action owns deduplication.
-			AND last_action IS DISTINCT FROM 'stop_confirmed'
-			AND (last_action IS DISTINCT FROM 'stop_confirming' OR updated_at <= $7)
-		RETURNING updated_at
+			AND s.last_action NOT IN ('stop_confirmed', 'party_stop_abandoned')
+			AND (s.updated_at <= $7 OR (
+				s.last_action NOT IN ('stop_confirming', 'party_stop_sending', 'party_start_sending')
+				AND NOT (s.party_start_uncertain AND s.last_action IN ('party_stop_pending','party_start_pending'))
+			))
+		RETURNING s.updated_at,s.last_action
 	`, event.PlaybackSessionID, connectionID, event.PositionSeconds, event.HistoryID,
-		event.DurationSeconds, event.Completed, staleBefore).Scan(&claimVersion)
+		event.DurationSeconds, event.Completed, staleBefore).Scan(&claimVersion, &lastAction)
 	if err == nil {
+		switch lastAction {
+		case "party_stop_abandoned":
+			return confirmedStopAlreadySent, time.Time{}, nil
+		case "party_stop_sending":
+			return confirmedPartyStopPrepared, claimVersion, nil
+		}
 		return confirmedStopPrepared, claimVersion, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return confirmedStopInProgress, time.Time{}, fmt.Errorf("prepare confirmed scrobble stop: %w", err)
 	}
 
-	var lastAction string
 	if err := r.pool.QueryRow(ctx, `
 		SELECT last_action
 		FROM watch_provider_scrobble_sessions
@@ -1889,7 +2026,10 @@ func (r *PostgresRepository) PrepareConfirmedScrobbleStop(ctx context.Context, e
 	`, event.PlaybackSessionID, connectionID).Scan(&lastAction); err != nil {
 		return confirmedStopInProgress, time.Time{}, fmt.Errorf("read confirmed scrobble stop state: %w", err)
 	}
-	if lastAction == "stop_confirmed" {
+	if lastAction == "party_stop_pending" || lastAction == "party_start_sending" || lastAction == "party_start_pending" {
+		return confirmedPartyStartInProgress, time.Time{}, nil
+	}
+	if lastAction == "stop_confirmed" || lastAction == "party_stop_abandoned" {
 		return confirmedStopAlreadySent, time.Time{}, nil
 	}
 	return confirmedStopInProgress, time.Time{}, nil
@@ -1905,7 +2045,7 @@ func (r *PostgresRepository) CompleteConfirmedScrobbleStop(ctx context.Context, 
 			stop_sent_at = $5,
 			updated_at = now()
 		WHERE playback_session_id = $1 AND connection_id = $2::uuid
-			AND last_action = 'stop_confirming' AND updated_at = $6
+			AND last_action IN ('stop_confirming', 'party_stop_sending') AND updated_at = $6
 	`, playbackSessionID, connectionID, progress, historyID, stopSentAt, claimVersion)
 	if err != nil {
 		return fmt.Errorf("complete confirmed scrobble stop: %w", err)
@@ -1919,13 +2059,13 @@ func (r *PostgresRepository) CompleteConfirmedScrobbleStop(ctx context.Context, 
 func (r *PostgresRepository) FailConfirmedScrobbleStop(ctx context.Context, playbackSessionID string, connectionID string, progress float64, historyID string, claimVersion time.Time, lastError string) error {
 	tag, err := r.pool.Exec(ctx, `
 		UPDATE watch_provider_scrobble_sessions
-		SET last_action = 'stop_retry',
+		SET last_action = CASE WHEN last_action = 'party_stop_sending' THEN 'party_stop_pending' ELSE 'stop_retry' END,
 			last_progress = $3,
 			history_id = COALESCE(NULLIF($4, ''), history_id),
 			last_error = $6,
 			updated_at = now()
 		WHERE playback_session_id = $1 AND connection_id = $2::uuid
-			AND last_action = 'stop_confirming' AND updated_at = $5
+			AND last_action IN ('stop_confirming', 'party_stop_sending') AND updated_at = $5
 	`, playbackSessionID, connectionID, progress, historyID, claimVersion, lastError)
 	if err != nil {
 		return fmt.Errorf("fail confirmed scrobble stop: %w", err)
@@ -1941,10 +2081,11 @@ func (r *PostgresRepository) ListOpenScrobbleSessions(ctx context.Context) ([]Sc
 		SELECT playback_session_id, connection_id::text, media_item_id, provider_item_key, kind,
 			imdb_id, tmdb_id, tvdb_id, series_imdb_id, series_tmdb_id, series_tvdb_id,
 			season_number, episode_number, history_id, started_at, last_progress,
-			duration_seconds, completed, last_action, stop_sent_at, last_error
+			duration_seconds, completed, last_action, stop_sent_at, last_error, party_provider_account_id
 		FROM watch_provider_scrobble_sessions
 		WHERE stop_sent_at IS NULL
-			AND last_action NOT IN ('stop_confirming', 'stop_retry')
+			AND last_action NOT IN ('stop_confirming', 'stop_retry', 'party_start_pending', 'party_start_sending',
+			                        'party_stop_pending', 'party_stop_sending', 'party_stop_abandoned')
 		ORDER BY started_at ASC
 	`)
 	if err != nil {
@@ -1976,6 +2117,7 @@ func (r *PostgresRepository) ListOpenScrobbleSessions(ctx context.Context) ([]Sc
 			&session.LastAction,
 			&session.StopSentAt,
 			&session.LastError,
+			&session.PartyProviderAccountID,
 		); err != nil {
 			return nil, fmt.Errorf("scan open scrobble session: %w", err)
 		}

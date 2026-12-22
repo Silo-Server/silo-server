@@ -184,12 +184,6 @@ func (rig *oauthTestRig) serveWebStart(w http.ResponseWriter, r *http.Request, i
 	rig.h.ServeStart(w, r, OAuthStartRequest{InstallID: installID, Prefix: oauthV2Prefix, Next: next}, bounce, http.StatusTemporaryRedirect)
 }
 
-// complete redeems a web completion code as the browser holding the given
-// completion cookie value ("" for none).
-func (rig *oauthTestRig) complete(code, browser string) (OAuthCompletion, error) {
-	return rig.h.Complete(context.Background(), code, "", browser)
-}
-
 // callback answers the provider redirect with the given cookie.
 func (rig *oauthTestRig) callback(t *testing.T, installID, query string, cookie *http.Cookie) *httptest.ResponseRecorder {
 	t.Helper()
@@ -502,17 +496,6 @@ func (rig *oauthTestRig) serveStartVia(resolver *clientip.Resolver, r *http.Requ
 		rig.h.ServeStart(w, r, req, "", 0)
 	})).ServeHTTP(w, r)
 	return w
-}
-
-// nativeStartOn runs a native start that arrives on origin with app_state
-// appState (and a link ticket when ticket is not empty).
-func (rig *oauthTestRig) nativeStartOn(origin, appState, ticket string) *httptest.ResponseRecorder {
-	query := "code_challenge=" + nativeChallenge + "&code_challenge_method=S256&app_state=" + appState
-	if ticket != "" {
-		query += "&link_ticket=" + ticket
-	}
-	return rig.serveStart(httptest.NewRequest(http.MethodGet, origin+"/api/v2/auth/oauth/42/native/start?"+query, nil),
-		OAuthStartRequest{InstallID: 42, Prefix: "/api/v2", Native: true, CodeChallenge: nativeChallenge, AppState: appState, LinkTicket: ticket})
 }
 
 // resumeNative opens a parked native start on the public origin.
