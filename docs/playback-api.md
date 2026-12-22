@@ -665,7 +665,9 @@ denied" lookup in process for two seconds and keeps a denial. When Redis is
 unavailable or takes over a second to answer, the check fails open with a
 warning. An answer that arrives later still refuses the next request. A stop
 waits at most two seconds for a marker that does not land, so while Redis stalls other servers
-can serve the session until it lands. A deployment without Redis keeps the
+can serve the session until it lands. Every 15 seconds each API server also compares
+the recent stops recorded in PostgreSQL with their markers, refuses a
+session whose marker is missing, and writes it again. A deployment without Redis keeps the
 token TTL as its bound.
 
 A direct-play or progressive response that is already being written when the

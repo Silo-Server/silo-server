@@ -3274,8 +3274,9 @@ server waits at most two seconds for that write, then dispatches the dismissal
 on the session's realtime control lane, whether or not the key is written yet,
 and doesn't wait for an acknowledgement. While Redis stalls, the write is retried
 in the background for up to 30 seconds, and other replicas can serve the session
-until it lands. If it never lands, they can until the session's stream tokens
-expire. Terminates for one session are serialized, so a
+until it lands. If it never lands, each replica finds the recorded end in
+PostgreSQL at a check it makes every 15 seconds, and refuses the session (the
+restart-resilient playback document lists the exceptions). Terminates for one session are serialized, so a
 repeat observes the first outcome instead of racing it. With several API
 replicas, the terminate runs on the replica that holds the session's lane, which
 ends its live session and notifies the player. When no replica holds a lane, or

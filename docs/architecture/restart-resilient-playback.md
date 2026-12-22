@@ -399,14 +399,35 @@ without Redis keeps the token TTL as its only bound.
 **A stop while Redis stalls.** The server that ends a session refuses it at
 once. The stop waits up to two seconds for the marker, and the write is retried for
 up to 30, through a graceful shutdown too. Until it lands, the other servers
-can serve the session. If it fails, they can until its tokens expire.
+can serve the session.
+
+**A marker that never lands.** The server can die before its write does. The end
+is still in PostgreSQL: a native stop is recorded on its attempt row, or, if that
+write fails, an administrator's end on its lifecycle row. So every API server
+compares recent ends with their markers every 15 seconds
+(`playback_stop_markers.go`): stopped native attempts, and native and Jellyfin
+plays an administrator ended. For each missing marker it refuses the session and writes
+the marker again. While Redis cannot be read, it refuses them from the database
+alone. One pass refuses at most the newest 4,096 and writes at most 512. Once
+those are written, the next pass takes older ones; while Redis fails, it takes the
+same ones again. A pass covers the ends since the last one that found every
+marker; the first pass after a start covers a token's whole life.
+
+Three gaps remain:
+
+- A Jellyfin play that an administrator ended is found only if its end reached
+  the admin history. One ended before it made any progress records none.
+- Markers that Redis loses after a complete pass come back only when an API
+  server restarts.
+- While Redis cannot be read, a proxy's revocation sync still fails, so only the
+  API servers refuse these sessions.
 
 **Why this shape.** It keeps token-carried reconstruction's single-box and
 verify-anywhere properties and adds revocation with no client coordination (G12)
 and essentially no steady-state cost — the marker is written only on a
-session-ending event, never on a timer, and the only periodic read is each API
-server's two-second recheck of the markers behind its open responses, which
-reads nothing while none is open. It is, in effect, **TR-24 plus a single
+session-ending event, or when one is found missing, and the periodic reads are
+each API server's two-second recheck of the markers behind its open responses,
+which reads nothing while none is open, and its 15-second look at recent stops. It is, in effect, **TR-24 plus a single
 session-scoped kill switch**.
 
 ---
