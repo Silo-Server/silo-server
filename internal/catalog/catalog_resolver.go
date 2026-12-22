@@ -705,9 +705,11 @@ func (r *CatalogResolver) resolveRecentTVSectionSource(
 	}
 
 	seriesIDs := make([]string, 0, len(targets))
+	episodeIDs := make([]string, 0, len(targets))
 	episodeRows := make([]episodeCatalogEntryPageRow, 0, len(targets))
 	for _, target := range targets {
 		if target.Type == recentTVTypeEpisode {
+			episodeIDs = append(episodeIDs, target.ContentID)
 			episodeRows = append(episodeRows, episodeCatalogEntryPageRow{
 				episodeID: target.ContentID,
 				addedAt:   target.AddedAt,
@@ -723,6 +725,13 @@ func (r *CatalogResolver) resolveRecentTVSectionSource(
 	episodeItems, err := r.queryExecutorForScope(recentTVTypeEpisode, &snapshot).hydrateEpisodeCatalogEntryPage(ctx, episodeRows)
 	if err != nil {
 		return nil, true, err
+	}
+	cardContexts, err := NewEpisodeRepository(r.itemRepo.pool).ListCardContexts(ctx, episodeIDs)
+	if err != nil {
+		return nil, true, err
+	}
+	for _, item := range episodeItems {
+		UseSeriesPoster(item, cardContexts[item.ContentID].ParentArtwork)
 	}
 
 	itemByKey := make(map[string]*models.MediaItem, len(seriesItems)+len(episodeItems))

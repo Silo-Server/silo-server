@@ -933,7 +933,10 @@ hours. A group with one episode returns an `episode` card; a larger group
 returns the `series` card, ordered by its newest arrival. When several groups
 produce the same series card, Home and the section catalog keep the newest
 group and its playback target before counting and paging. Single episodes
-keep their own cards. Grouping ignores
+keep their own cards. An `episode` card made by this grouping has the series
+poster as its `poster_url`, on Home, library sections and the section catalog,
+and the season poster only when the series has none; `season_poster_url` still
+carries the season's. Grouping ignores
 how the files were scanned: one scan per imported episode, as arr webhooks
 produce, groups the same way as one library scan. On the home row, the
 section's `total_count` is a lower bound: it exceeds `item_limit` when more

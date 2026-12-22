@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/librarykind"
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 const (
@@ -1111,6 +1112,17 @@ func buildRecentTVResultQuery(totalColumn, fromClause string) string {
 	) play_target ON true
 	ORDER BY page.added_at DESC, page.target_type ASC, page.target_id ASC, page.event_start ASC NULLS FIRST
 	`, totalColumn, fromClause, recentTVEventIDSQL("page.event_start"))
+}
+
+// UseSeriesPoster puts the series poster on the card of a single-episode
+// arrival, so every Recently Added TV card shows its show's poster. An episode
+// card's own poster is its season's first; it stays when the series has none.
+// The thumbhash moves with the path so the placeholder matches the image.
+func UseSeriesPoster(item *models.MediaItem, parent models.EpisodeParentArtwork) {
+	if parent.SeriesPosterPath == "" {
+		return
+	}
+	item.PosterPath, item.PosterThumbhash = parent.SeriesPosterPath, parent.SeriesPosterThumbhash
 }
 
 func appendAllowedContentCondition(column string, allowed []string, conditions *[]string, args *[]any, argIdx *int) {

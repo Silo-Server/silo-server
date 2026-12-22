@@ -55,6 +55,7 @@
 ./internal/sections TestExpiredEpisodeRowUsesEpisodeMembershipDB
 ./internal/sections TestExpiredCustomRowUsesLibraryIntersectionDB
 ./internal/sections TestMediaScopeRowsMatchSeeAllPostgres
+./internal/sections TestRecentlyAddedEpisodeCardsShowSeriesPosterPostgres
 ./internal/sections TestCustomRowHiddenRatingSortMatchesSeeAllPostgres
 ./internal/sections TestCustomRowHiddenRatingSortKeepsLibraryDateAddedPostgres
 ./internal/sections TestCustomRowHiddenRatingSortRefusesStoreWithoutCatalogSQLPostgres
