@@ -326,6 +326,8 @@ func TestHomeLibraryChoiceEpisodesDB(t *testing.T) {
 		name         string
 		mode         string
 		override     userstore.SectionOverride
+		second       string // config of a second Continue Watching row, if any
+		allowed      []int
 		aType        string // a's library type, else mixed
 		homeExcluded []int
 		watching     []string // nil: hidden
@@ -338,6 +340,8 @@ func TestHomeLibraryChoiceEpisodesDB(t *testing.T) {
 		{name: "Continue Watching removed", mode: "separate", override: userstore.SectionOverride{Config: exceptA, Removed: true}, nextUp: []string{next[f.b]}},
 		{name: "home-wide wins over only", mode: "separate", override: userstore.SectionOverride{Config: choiceConfig("only", f.a, f.b)}, homeExcluded: []int{f.b},
 			watching: []string{started[f.a]}, nextUp: []string{next[f.a]}},
+		{name: "Continue Watching chose a library out of reach", mode: "separate", override: userstore.SectionOverride{Config: choiceConfig("only", f.b)}, allowed: []int{f.a}, nextUp: []string{next[f.a]}},
+		{name: "the next Continue Watching row's choice", mode: "separate", override: userstore.SectionOverride{Config: choiceConfig("only", 1<<31-1)}, second: exceptA, nextUp: []string{next[f.b]}},
 		{name: "home-wide", mode: "separate", homeExcluded: []int{f.b}, watching: []string{started[f.a]}, nextUp: []string{next[f.a]}},
 		{name: "only a movie library left", mode: "separate", aType: "movies", homeExcluded: []int{f.b}, watching: []string{started[f.a]}},
 	} {
@@ -345,8 +349,13 @@ func TestHomeLibraryChoiceEpisodesDB(t *testing.T) {
 			f.exec(t, `UPDATE media_folders SET type=$1 WHERE id=$2`, cmp.Or(tc.aType, "mixed"), f.a)
 			f.set(t, settingskeys.UiNextUpMode, `"`+tc.mode+`"`)
 			f.leaveOutOfHome(t, tc.homeExcluded...)
+			f.allowed = tc.allowed
 			tc.override.ID, tc.override.SectionID = admin.ID+"-o", admin.ID
-			f.saveRows(t, "home", "", tc.override)
+			rows := []userstore.SectionOverride{tc.override}
+			if tc.second != "" {
+				rows = append(rows, userstore.SectionOverride{ID: admin.ID + "-second", IsUserAdded: true, UserSectionType: "continue_watching", UserTitle: "Second", UserConfig: tc.second})
+			}
+			f.saveRows(t, "home", "", rows...)
 			for row, want := range map[string][]string{admin.ID: tc.watching, nextUp: tc.nextUp} {
 				got, shown := f.titles(t, row)
 				want = slices.Sorted(slices.Values(want))

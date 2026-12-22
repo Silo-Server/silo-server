@@ -546,13 +546,15 @@ func (h *SectionHandler) loadResolvedHomeSections(ctx context.Context, nextUpTim
 
 	resolved = filterResolvedSectionsByAccess(resolved, accessFilter)
 	nextUpStart := time.Now()
+	// Next Up's choice and the rows' scopes share one read.
+	allLibraries := sync.OnceValues(func() (map[int]catalog.FolderKind, error) { return h.listLibraryKinds(ctx) })
 	resolved = h.maybeInjectNextUp(ctx, resolved, userID, func() json.RawMessage {
-		return sections.ContinueWatchingChoiceConfig(adminSections, overrides)
+		return sections.ContinueWatchingChoiceConfig(adminSections, overrides, accessFilter, allLibraries)
 	})
 	if nextUpTime != nil {
 		*nextUpTime = time.Since(nextUpStart)
 	}
-	resolved, err = h.scopeHomeRows(ctx, resolved, h.homeExcludedLibraries(ctx, userID, profileID), accessFilter)
+	resolved, err = sections.ScopeHomeRows(resolved, h.homeExcludedLibraries(ctx, userID, profileID), accessFilter, allLibraries)
 	if err != nil {
 		slog.ErrorContext(ctx, "resolving home row libraries", "component", "api", "error", err)
 		return nil, nil, catalog.AccessFilter{}, profileID, err
@@ -563,12 +565,14 @@ func (h *SectionHandler) loadResolvedHomeSections(ctx context.Context, nextUpTim
 
 // scopeHomeRows is sections.ScopeHomeRows over the server's libraries.
 func (h *SectionHandler) scopeHomeRows(ctx context.Context, rows []sections.ResolvedSection, homeExcluded []int, viewer catalog.AccessFilter) ([]sections.ResolvedSection, error) {
-	return sections.ScopeHomeRows(rows, homeExcluded, viewer, func() (map[int]catalog.FolderKind, error) {
-		if h.FolderRepo == nil {
-			return nil, errors.New("library repository not configured")
-		}
-		return h.FolderRepo.ListKinds(ctx)
-	})
+	return sections.ScopeHomeRows(rows, homeExcluded, viewer, func() (map[int]catalog.FolderKind, error) { return h.listLibraryKinds(ctx) })
+}
+
+func (h *SectionHandler) listLibraryKinds(ctx context.Context) (map[int]catalog.FolderKind, error) {
+	if h.FolderRepo == nil {
+		return nil, errors.New("library repository not configured")
+	}
+	return h.FolderRepo.ListKinds(ctx)
 }
 
 // homeExcludedLibraries is sections.HomeExcludedLibraries for a profile of the
