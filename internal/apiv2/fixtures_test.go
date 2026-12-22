@@ -1828,6 +1828,7 @@ func fixtureCases() []fixtureCase {
 		headers: with(bearer(householdToken), "X-Profile-Id", "p-kid"),
 		status:  http.StatusForbidden, assertHeaders: []string{"Content-Type"}, schema: "#/components/schemas/Problem"})
 	cases = append(cases, remotePlaybackFixtureCases()...)
+	cases = append(cases, adminDeviceAccountFixtureCases()...)
 	return cases
 }
 

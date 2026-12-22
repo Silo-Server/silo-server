@@ -372,6 +372,35 @@ func TestImportWatchedSeriesMarkerStaysInTheProfilesLibrariesDB(t *testing.T) {
 	}
 }
 
+// A kept watch is matched later by the IDs saved with it, and a marker is
+// applied again when the episodes it covers differ from the saved ones. A
+// provider that corrects either keeps the watch's key and time, so a save must
+// not take the watch for one it already holds.
+func TestSavePendingWatchesReplacesACorrectedWatchDB(t *testing.T) {
+	ctx := t.Context()
+	repo, conn, _ := newSyncStateTestConnection(t)
+	at := time.Date(2026, 9, 6, 3, 21, 0, 0, time.UTC)
+	first := PendingWatch{AppliedEpisodes: "none", Watch: RemoteWatch{
+		Provider: conn.Provider, ProviderItemKey: "show:1", Kind: historyimport.KindSeries, Title: "The Odyssey", PlayCount: 1, LastWatchedAt: &at,
+	}}
+	identified := first
+	identified.Watch.TVDBID = "81189"
+	reapplied := identified
+	reapplied.AppliedEpisodes = "pilot"
+	for i, want := range []PendingWatch{first, identified, reapplied} {
+		if err := repo.SavePendingWatches(ctx, conn.ID, conn.ProviderAccountID, []PendingWatch{want}); err != nil {
+			t.Fatal(err)
+		}
+		kept, err := repo.ListPendingWatches(ctx, conn.ID, conn.ProviderAccountID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(kept) != 1 || kept[0].Watch.TVDBID != want.Watch.TVDBID || kept[0].AppliedEpisodes != want.AppliedEpisodes {
+			t.Fatalf("save %d kept %+v, want %+v", i, kept, want)
+		}
+	}
+}
+
 // A connection keeps at most maxPendingWatches; past it the oldest go.
 func TestSavePendingWatchesKeepsTheNewestDB(t *testing.T) {
 	ctx := t.Context()

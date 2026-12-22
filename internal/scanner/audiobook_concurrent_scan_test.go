@@ -2,6 +2,7 @@ package scanner
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -138,6 +139,100 @@ func (f *concurrentBookFixture) requireParts(t *testing.T, want ...string) {
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("present files:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestAudiobookRejectionRetiresOnlyOldRowsDB(t *testing.T) {
+	for _, tc := range []struct {
+		name, rewrite string
+		partial       bool
+	}{
+		{name: "newer inventory aborts all-rejected retire", rewrite: "canonical"},
+		{name: "newer unbound row survives all-rejected retire", rewrite: "unbound"},
+		{name: "part unchanged since inventory"},
+		{name: "newer inventory aborts partly-rejected publish", rewrite: "canonical", partial: true},
+		{name: "newer unbound row survives partly-rejected publish", rewrite: "unbound", partial: true},
+		{name: "partly-rejected publish retires old part", partial: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newConcurrentBookFixture(t)
+			if err := f.copyPart("01.mp3"); err != nil {
+				t.Fatal(err)
+			}
+			if tc.partial {
+				if err := f.copyPart("02.mp3"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			part := filepath.Join(f.bookDir, "01.mp3")
+			good := NewScanner(NewFileRepository(f.pool), f.ffprobe, nil, 1, false, time.Hour)
+			if err := good.ScanFile(t.Context(), part, f.folder); err != nil {
+				t.Fatal(err)
+			}
+			var contentID string
+			if err := f.pool.QueryRow(t.Context(), `SELECT content_id FROM media_files WHERE file_path = $1`, part).Scan(&contentID); err != nil {
+				t.Fatal(err)
+			}
+			ctx := WithAudiobookTagReread(t.Context(), contentID)
+			rejectingProbe := filepath.Join(t.TempDir(), "ffprobe")
+			writeFakeTool(t, rejectingProbe, fmt.Sprintf(`#!/bin/sh
+for arg do
+	case "$arg" in */01.mp3) exit 1 ;; esac
+done
+exec %q "$@"
+`, f.ffprobe))
+			var rewriteErr error
+			rewrote := false
+			s := newHookedScanner(t, rejectingProbe, audiobookSkipCheckSQL, func() {
+				switch tc.rewrite {
+				case "canonical":
+					rewriteErr = good.ScanFile(WithAudiobookTagReread(t.Context(), contentID), part, f.folder)
+					rewrote = true
+				case "unbound":
+					// A newer write to a legacy row belongs to a different
+					// canonical root, so the inventory check cannot see it.
+					_, rewriteErr = f.pool.Exec(t.Context(), `
+						UPDATE media_files SET canonical_root_path = $2, updated_at = now()
+						WHERE file_path = $1
+					`, part, filepath.Join(f.root, "Legacy root"))
+					rewrote = true
+				}
+			})
+			err := s.ScanFile(ctx, part, f.folder)
+			if tc.partial || tc.rewrite == "canonical" {
+				if err != nil {
+					t.Fatalf("expected publish or stale-inventory skip, got %v", err)
+				}
+			} else if _, rejected := errors.AsType[*noReadableAudiobookPartError](err); !rejected {
+				t.Fatalf("expected a probe rejection, got %v", err)
+			}
+			wantPresent := tc.rewrite != ""
+			if rewrote != wantPresent || rewriteErr != nil {
+				t.Fatalf("concurrent rewrite ran = %v, want %v, error %v", rewrote, wantPresent, rewriteErr)
+			}
+			var present bool
+			if err := f.pool.QueryRow(t.Context(), `SELECT missing_since IS NULL FROM media_files WHERE file_path = $1`, part).Scan(&present); err != nil {
+				t.Fatal(err)
+			}
+			if present != wantPresent {
+				t.Errorf("rejected part present = %v, want %v", present, wantPresent)
+			}
+			if tc.partial {
+				wantParts := 0
+				if tc.rewrite == "canonical" {
+					wantParts = 2 // The stale scan must leave the presentation alone.
+				}
+				var partCount int
+				if err := f.pool.QueryRow(t.Context(), `
+					SELECT COALESCE(presentation_part_total, 0) FROM media_files WHERE file_path = $1
+				`, filepath.Join(f.bookDir, "02.mp3")).Scan(&partCount); err != nil {
+					t.Fatal(err)
+				}
+				if partCount != wantParts {
+					t.Errorf("readable part's presentation count = %d, want %d", partCount, wantParts)
+				}
+			}
+		})
 	}
 }
 

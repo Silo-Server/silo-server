@@ -73,6 +73,7 @@
 ./internal/catalog TestSearchLeavesOutItemsInNoLibraryPostgres
 ./internal/api/handlers TestUnmatchedItemsLeaveOutItemsInNoLibraryDB
 ./internal/api/handlers TestPersonalListPagesKeepVisibleEpisodesDB
+./internal/api/handlers TestPersonalListPagesLeaveOutHeldItemsDB
 ./internal/catalog TestPersonalListPageFollowsAccessDB
 ./internal/catalog TestWatchlistSkipsHiddenSavedSortDB
 ./internal/audiobooks TestABSListsLeaveOutBooksInNoLibraryDB
@@ -112,6 +113,7 @@
 ./internal/scanner TestHDR10PlusBackfillRecordsFrameStatusDB
 ./internal/scanner TestHDR10PlusBackfillLeavesARowRewrittenDuringTheReadDB
 ./internal/scanner TestHDR10PlusBackfillStopsWhenStorageStallsDB
+./internal/scanner TestHDR10PlusBackfillSettlesFilesBesideAHungShareDB
 ./internal/scanner TestRescanKeepsHDR10PlusWhenTheFrameReadFailsDB
 ./internal/scanner TestHDR10PlusBackfillWaitsADayAfterANoFrameReadDB
 ./internal/scanner TestPlaybackProbeRepairPreservesConcurrentBackfillDB
@@ -308,6 +310,20 @@
 # now an empty directory until the operator confirms the cleanup.
 ./internal/scanner TestScanBookFolderKeepsBooksUnderEmptyRootDB
 
+# Partial book scans clean up only covered files. A full scan can still
+# purge old orphans elsewhere in the library once their roots are reachable.
+./internal/scanner TestBookScanCleanupScopeDB
+./internal/scanner TestVanishedEbookFilesRemoveSharedItemDB
+./internal/scanner TestAudiobookDiscFileScanRemovesRelinkedItemDB
+./internal/scanner TestBookScanCleanupUsesRootScopeDB
+./internal/scanner TestBookScanKeepsRestoredFileWhenPublishFailsDB
+./internal/scanner TestAudiobookRejectedFilesCleanupDB
+./internal/scanner TestAudiobookCleanupRetiresPublishedAlternatesDB
+./internal/scanner TestAudiobookCleanupKeepsSeenPathDB
+./internal/scanner TestAudiobookCleanupKeepsRetiredPathOfFailedBookDB
+./internal/scanner TestAudiobookCleanupBoundsFailedBookProtectionDB
+./internal/scanner TestAudiobookVanishedPathAfterWalkDB
+
 # A monitored rename of a book folder keeps the book: the old path is
 # reconciled first, and the removal grace holds the book for the new path.
 ./internal/scanner TestScanSubtreeAudiobookRenameKeepsBookDB
@@ -344,6 +360,9 @@
 ./internal/scanner TestScanFileAudiobookKeepsPartRestoredWhileMarkingDB
 ./internal/scanner TestScanFileAudiobookDiscPartsAgainstConcurrentRowDB
 
+# A content rejection retires the part only if no newer scan has published it.
+./internal/scanner TestAudiobookRejectionRetiresOnlyOldRowsDB
+
 # An ebook or manga library scan does not mark missing a book that a scan of
 # that file indexed after the library scan's walk or while it marked the book,
 # or saw unchanged after it was restored with its old modification time. The
@@ -353,6 +372,15 @@
 ./internal/scanner TestScanBookFolderKeepsBookIndexedByConcurrentScanDB
 ./internal/scanner TestScanAudiobookFolderKeepsBookRestoredUnchangedDB
 ./internal/scanner TestScanFileReconcilesVanishedBookDB
+
+# An ebook whose file goes missing is held for the removal grace with its
+# reader progress, settings and annotations, outside every listing; it comes
+# back as the same item at its path and is deleted after the grace.
+./internal/scanner TestEbookWithMissingFileIsHeldForRemovalGraceDB
+./internal/catalog TestBookListingsLeaveOutHeldEbookDB
+# A manga chapter left without its chapter link by an interrupted scan is not
+# held as an ebook; it is deleted when its file vanishes.
+./internal/scanner TestMangaChapterWithoutChapterLinkIsNotHeldDB
 
 # A rescan of a retagged, unmatched ebook keeps the fields and author credits an
 # admin locked, including locked fields left empty.
@@ -1377,7 +1405,9 @@
 ./internal/watchsync TestSavePendingWatchesWaitsForARebindDB
 
 # A connection keeps a bounded number of pending watches; past it the oldest go.
+# A watch the provider corrected replaces the kept one.
 ./internal/watchsync TestSavePendingWatchesKeepsTheNewestDB
+./internal/watchsync TestSavePendingWatchesReplacesACorrectedWatchDB
 
 # At the cap, a sync that imports a kept watch and keeps a new one drops no
 # older kept watch.
@@ -1534,6 +1564,7 @@
 ./internal/recommendations TestMarkProfilesStaleForItemsPostgres
 ./internal/recommendations TestProfileAccessFilterMatchesTheResolverPostgres
 ./internal/recommendations TestRecentCompletedItemIDsSkipDeletedItemsPostgres
+./internal/recommendations TestRecentCompletedItemIDsReadPastLongRunsPostgres
 ./internal/recommendations TestRecommendationJobRunsOnOneServerPostgres
 ./internal/recommendations TestEmbedMissingNowDuringARunEmbedsAgainPostgres
 ./internal/recommendations TestJobLocksShareOneConnectionPostgres
@@ -2352,10 +2383,18 @@
 ./internal/catalog TestSeparateBookWorkIDsMigrationDB
 ./internal/audiobooks TestAudiobookMatchStoresWorkClaimDB
 ./internal/ebooks TestEbookEnrichmentStoresWorkClaimsDB
+# Scheduled ebook enrichment neither counts nor claims the job of an ebook in
+# no library, and a claim it already holds is released with its retry state.
+./internal/ebooks TestEnrichmentQueueSkipsEbookInNoLibraryDB
 ./internal/metadata TestEbookRefreshStoresWorkClaimsDB
 ./internal/metadata TestEbookRefreshDropsWorkClaimsOfAContradictingAnswerDB
 ./internal/metadata TestEbookIdentifyClearsOldWorkClaimsDB
 ./internal/literaryworks TestCandidatesIncludeEditionsSharingOnlyAWorkIDDB
+
+# Literary matching leaves out an edition in no library (held by the file
+# removal grace) and rechecks membership when it persists an automatic link.
+./internal/literaryworks TestMatchingLeavesOutHeldEditionsDB
+./internal/literaryworks TestAutoLinkItemsSkipsAnchorHeldSinceSelectionDB
 
 # Provisioning rolls back an entire conflicting declaration, fences a second
 # writer on a dedicated session, and preserves generations on identical input.

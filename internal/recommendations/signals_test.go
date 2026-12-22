@@ -364,3 +364,37 @@ func TestWatchProgressReadsTheRepoUnlessTheStoreIsOutsidePostgres(t *testing.T) 
 		}
 	}
 }
+
+// profileSignalRepo answers each read with what only that profile has.
+type profileSignalRepo struct{ fakeSignalRepo }
+
+func (*profileSignalRepo) GetWatchedItemIDSet(_ context.Context, userID int, profileID string) (map[string]struct{}, error) {
+	return map[string]struct{}{fmt.Sprintf("watched-%d-%s", userID, profileID): {}}, nil
+}
+
+func (*profileSignalRepo) GetNotInterestedMarks(_ context.Context, userID int, profileID string) ([]NotInterestedMark, error) {
+	return []NotInterestedMark{{MediaItemID: fmt.Sprintf("marked-%d-%s", userID, profileID)}}, nil
+}
+
+// What one profile watched or marked never filters another's rows, on the same
+// account or a different one, when one request reads for both.
+func TestSignalMemoKeepsProfilesApart(t *testing.T) {
+	ctx := WithSignalMemo(t.Context())
+	reader := NewSignalReader(&profileSignalRepo{}, nil)
+	for range 2 { // The second round is answered from the memo.
+		for _, viewer := range []struct {
+			userID    int
+			profileID string
+		}{{1, "a"}, {1, "b"}, {2, "a"}} {
+			own := fmt.Sprintf("%d-%s", viewer.userID, viewer.profileID)
+			watched, err := reader.WatchedItemIDSet(ctx, viewer.userID, viewer.profileID)
+			if _, ok := watched["watched-"+own]; err != nil || !ok || len(watched) != 1 {
+				t.Errorf("profile %s: watched = %v, %v, want its own", own, watched, err)
+			}
+			marks, err := reader.NotInterestedMarks(ctx, viewer.userID, viewer.profileID)
+			if err != nil || len(marks) != 1 || marks[0].MediaItemID != "marked-"+own {
+				t.Errorf("profile %s: marks = %v, %v, want its own", own, marks, err)
+			}
+		}
+	}
+}

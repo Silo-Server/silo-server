@@ -3220,10 +3220,16 @@ func (r *FileRepository) markMissingWrittenBefore(ctx context.Context, id int, f
 // completes it.
 // Returns the number of rows deleted.
 func (r *FileRepository) DeleteMissingByFolder(ctx context.Context, folderID int, gracePeriod time.Duration, protectedRoots []string) (int, error) {
-	return r.deleteMissingByFolder(ctx, folderID, gracePeriod, protectedRoots, time.Time{})
+	return deleteMissingFiles(ctx, r.pool, folderID, gracePeriod, protectedRoots, time.Time{}, nil)
 }
 
 func (r *FileRepository) deleteMissingByFolder(ctx context.Context, folderID int, gracePeriod time.Duration, protectedRoots []string, inventoryAt time.Time) (int, error) {
+	return deleteMissingFiles(ctx, r.pool, folderID, gracePeriod, protectedRoots, inventoryAt, nil)
+}
+
+// deleteMissingFiles deletes the folder's trashed rows. A book scope replaces
+// protectedRoots with its own and limits the sweep to the paths it covers.
+func deleteMissingFiles(ctx context.Context, db fileQueryer, folderID int, gracePeriod time.Duration, protectedRoots []string, inventoryAt time.Time, scope *catalog.BookCleanupScope) (int, error) {
 	cutoff := time.Now().UTC().Add(-gracePeriod)
 	query := `WITH deleted AS (
 		DELETE FROM media_files mf
@@ -3245,7 +3251,11 @@ func (r *FileRepository) deleteMissingByFolder(ctx context.Context, folderID int
 		query += " AND (NOT (mf.identity_json ? 'pending_move') OR mf.updated_at < $3)"
 		args = append(args, inventoryAt)
 	}
-	if clauses, clauseArgs := rootCoverageClauses(protectedRoots, len(args)+1); len(clauses) > 0 {
+	if scope != nil {
+		eligible, eligibleArgs := scope.EligibleFilesSQL(len(args) + 1)
+		query += eligible
+		args = append(args, eligibleArgs...)
+	} else if clauses, clauseArgs := rootCoverageClauses(protectedRoots, len(args)+1); len(clauses) > 0 {
 		query += " AND NOT (" + strings.Join(clauses, " OR ") + ")"
 		args = append(args, clauseArgs...)
 	}
@@ -3254,7 +3264,7 @@ func (r *FileRepository) deleteMissingByFolder(ctx context.Context, folderID int
 	)` + catalog.ClearEmptiedExtraStillsCTE + `
 	SELECT count(*) FROM deleted`
 	var deleted int
-	if err := r.pool.QueryRow(ctx, query, args...).Scan(&deleted); err != nil {
+	if err := db.QueryRow(ctx, query, args...).Scan(&deleted); err != nil {
 		return 0, fmt.Errorf("deleting missing files for folder %d: %w", folderID, err)
 	}
 	return deleted, nil
