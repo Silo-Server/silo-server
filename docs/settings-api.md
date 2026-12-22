@@ -574,11 +574,12 @@ read or write, or a playback start). They are absent when it reported none.
 The list preserves descending activity order, followed by username, device name,
 and device ID; account ID resolves ties. Signed cursors bind this position to the
 actor, selected profile and page size. This is a live list: registration or
-settings changes can reorder entries between pages. Each page still enumerates
-all account stores using the existing concurrency limit of eight. Response paging
-does not imply a database-bounded query or a snapshot. The web collects up to
-100 pages of 100 records and rejects missing/repeated continuations or overflow
-without publishing a partial list.
+settings changes can reorder entries between pages. Each page reads every
+account's devices: with the Postgres user store in a fixed number of statements,
+with SQLite from each account's store, eight at a time. Response paging does not
+imply a database-bounded query or a snapshot. The web collects up to 100 pages of
+200 records and rejects missing/repeated continuations or overflow without
+publishing a partial list.
 
 Device summaries merge registrations, legacy settings and canonical settings,
 deduplicating mirrored keys. Detail's `settings` array retains legacy compatibility

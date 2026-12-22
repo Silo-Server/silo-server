@@ -28,7 +28,7 @@ export async function listAdminDevices(
     requireAdminUserAuthority(context);
     const result = await v2("GET /api/v2/admin/devices", {
       profileContext: context,
-      query: { limit: 100, cursor },
+      query: { limit: 200, cursor },
     });
     requireAdminUserAuthority(context);
     if (!result.page || typeof result.page.has_more !== "boolean")
