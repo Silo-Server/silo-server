@@ -443,3 +443,9 @@
 
 # Custom card overlays: hot-path card badge lookup uses a composite index on custom_overlay_items.
 ./internal/overlays TestCustomOverlayBadgeLookupUsesCompositeIndexDB
+
+# A watched import skips the history a provider returned before: a few
+# statements whatever its length, no kept watch written again, and the check
+# it skips by agrees with the writes it saves.
+./internal/watchsync TestImportWatchedAgainReadBudgetDB
+./internal/userstore/pgstore TestPostgresCheckImportedWatchesAgreesWithTheWritesDB
