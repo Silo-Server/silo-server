@@ -1157,6 +1157,10 @@ func (s *PostgresUserStore) CatalogProgressRelation(pool *pgxpool.Pool, userID i
 }
 
 func (s *PostgresUserStore) ListProgressByMediaItems(ctx context.Context, profileID string, mediaItemIDs []string) (map[string]userstore.WatchProgress, error) {
+	return (watchedBatchReader{db: s.pool, userID: s.userID}).ListProgressByMediaItems(ctx, profileID, mediaItemIDs)
+}
+
+func (s watchedBatchReader) ListProgressByMediaItems(ctx context.Context, profileID string, mediaItemIDs []string) (map[string]userstore.WatchProgress, error) {
 	result := make(map[string]userstore.WatchProgress, len(mediaItemIDs))
 	if len(mediaItemIDs) == 0 {
 		return result, nil
@@ -1165,7 +1169,7 @@ func (s *PostgresUserStore) ListProgressByMediaItems(ctx context.Context, profil
 	// Keep one statement shape for every batch size. Expanding IDs into IN
 	// parameters can make a reused plan scan all profile progress and compare
 	// each row against thousands of parameters instead of using the item index.
-	rows, err := s.pool.Query(ctx, `
+	rows, err := s.db.Query(ctx, `
 		SELECT profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at,
 		       last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key
 		FROM user_watch_progress

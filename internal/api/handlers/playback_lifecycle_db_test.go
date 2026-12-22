@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/playback/planstore"
@@ -102,6 +103,15 @@ func TestPlaybackLifecycleTransitionsDB(t *testing.T) {
 	}
 }
 
+type recordedStartSession struct {
+	session *AdminPlaybackSessionView
+}
+
+func (e *recordedStartSession) EncodePlaybackLifecycleEvent(view PlaybackLifecycleEventView) any {
+	e.session = view.Session
+	return view.Transition
+}
+
 // TestNativeSessionsListLifecycleDB pins the native list's lifecycle
 // projection: a row takes its pause state and number from the lifecycle row
 // together, a session the lifecycle says stopped is left out, and a native
@@ -119,7 +129,12 @@ func TestNativeSessionsListLifecycleDB(t *testing.T) {
 	}
 	synced, ended, unheld := uuid.NewString(), uuid.NewString(), uuid.NewString()
 	resumed, cycled, steady := uuid.NewString(), uuid.NewString(), uuid.NewString()
-	syncedPaused := map[string]bool{synced: false, ended: false, resumed: true, cycled: false, steady: false}
+	// The start below sorts after another live session.
+	later := uuid.NewString()
+	if later < synced {
+		later, synced = synced, later
+	}
+	syncedPaused := map[string]bool{later: false, synced: false, ended: false, resumed: true, cycled: false, steady: false}
 	for id, paused := range syncedPaused {
 		if _, err := pool.Exec(ctx, `INSERT INTO playback_sessions_sync (session_id, user_id, profile_id, media_file_id, play_method, reporting_node, started_at, updated_at, last_sync_at, is_paused, position_updated_at)
 			VALUES ($1, $2, 'p-1', $3, 'direct_play', 'node-1', NOW(), NOW(), NOW(), $4, NOW() - interval '1 minute')`, id, account, file, paused); err != nil {
@@ -164,6 +179,17 @@ func TestNativeSessionsListLifecycleDB(t *testing.T) {
 	}
 
 	admin := &AdminHandler{pool: pool}
+	// When the server could not render a detached row, the start event
+	// should still carry this session's synced row.
+	event := &recordedStartSession{}
+	h := &PlaybackHandler{
+		AdminStore: NewPGPlaybackAdminStore(pool, nil), EventsHub: evt.NewHub("test", nil),
+		LifecycleViews: admin, LifecycleEncoder: event,
+	}
+	h.SessionStarted(ctx, &playback.Session{ID: later, UserID: account, ProfileID: "p-1", MediaFileID: file, StartedAt: time.Now()}, LifecycleFrontendNative)
+	if event.session == nil || event.session.SessionID != later {
+		t.Errorf("start event session = %+v, want %s", event.session, later)
+	}
 	rows, err := admin.ReadAdminPlaybackSessions(ctx, PlaybackSessionsQuery{UserID: account}, "", 50)
 	if err != nil {
 		t.Fatal(err)
