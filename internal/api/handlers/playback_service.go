@@ -331,9 +331,15 @@ func (h *PlaybackHandler) StartPlaybackV2(ctx context.Context, caller PlaybackCa
 	if err != nil {
 		return playback.DecisionResponseV3{}, playbackOperationError(http.StatusBadRequest, "bad_request", "Invalid playback request")
 	}
-	response, err := h.startPlaybackWithRetryV3(playbackCallerRequest(ctx, caller), body)
+	start := playbackCallerRequest(ctx, caller)
+	response, err := h.startPlaybackWithRetryV3(start, body)
 	if err == nil && response.Outcome == playback.OutcomePlayableV3 {
-		h.recordStartingDevice(ctx, caller.UserID, caller.ProfileID, caller.DeclaredDevice)
+		// The app identity the session recorded: the declared headers, with
+		// the start body filling in what they left out.
+		client := playbackClientInfoForStartV3(start, request.ClientPlaybackContext)
+		start.Header.Set("X-Silo-Client-Version", client.Version)
+		start.Header.Set("X-Silo-Client-Build", client.Build)
+		h.recordStartingDevice(WithClientHeaders(ctx, start.Header), caller.UserID, caller.ProfileID, caller.DeclaredDevice)
 	}
 	return withNativeServerFeaturesV3(response), err
 }

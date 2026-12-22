@@ -96,6 +96,7 @@ type AdminPlaybackHistoryRow struct {
 	// unknown, which includes every row written before they were recorded.
 	DeviceID, DevicePlatform     *string
 	ClientName, ClientVersion    *string
+	ClientBuild                  *string
 	VideoDecision, AudioDecision *string
 	EndReason                    *string
 	// LifecycleSeq is the sequence number of the end the row records; nil
@@ -322,6 +323,7 @@ func adminPlaybackHistorySelectSQL(outsidePostgres bool) string {
 		h.device_platform,
 		h.client_name,
 		h.client_version,
+		h.client_build,
 		h.video_decision,
 		h.audio_decision,
 		h.end_reason,
@@ -405,7 +407,7 @@ func scanAdminPlaybackHistoryRow(rows pgx.Rows) (AdminPlaybackHistoryRow, error)
 		&row.StartedAt, &row.EndedAt, &row.EndPositionSeconds, &row.DurationSeconds, &row.Completed,
 		&row.PlayedSeconds, &row.Measured, &row.StartPositionSeconds, &row.PausedSeconds,
 		&row.MeasuredSince, &row.MeasuredUntil, &row.ClientIP,
-		&row.DeviceID, &row.DevicePlatform, &row.ClientName, &row.ClientVersion,
+		&row.DeviceID, &row.DevicePlatform, &row.ClientName, &row.ClientVersion, &row.ClientBuild,
 		&row.VideoDecision, &row.AudioDecision, &row.EndReason, &row.LifecycleSeq,
 		&row.SeriesTitle, &row.SeasonNumber, &row.EpisodeNumber, &row.Subtitle,
 		&row.TargetVideoCodec, &row.TargetResolution, &row.TargetAudioCodec,
