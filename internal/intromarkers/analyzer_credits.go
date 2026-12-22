@@ -19,7 +19,9 @@ import (
 func (a *Analyzer) processCreditsChapters(ctx context.Context, candidates []Candidate) (RunSummary, map[int]struct{}) {
 	summary := RunSummary{}
 	sources := map[string][]chapterSourceMarker{}
-	var unresolved []Candidate
+	// unresolved are the indexes of the files whose own chapters mark no
+	// credits.
+	unresolved := make([]int, 0, len(candidates))
 	withdrawn := map[int]struct{}{}
 	withdraw := func(candidate Candidate) {
 		if a.withdrawChapterCredits(ctx, candidate, &summary) {
@@ -27,7 +29,7 @@ func (a *Analyzer) processCreditsChapters(ctx context.Context, candidates []Cand
 		}
 	}
 
-	for _, candidate := range candidates {
+	for i, candidate := range candidates {
 		if err := ctx.Err(); err != nil {
 			summary.Errors = append(summary.Errors, err.Error())
 			return summary, withdrawn
@@ -36,7 +38,7 @@ func (a *Analyzer) processCreditsChapters(ctx context.Context, candidates []Cand
 		segment, ok := DetectChapterCredits(candidate.Chapters, candidate.DurationSeconds, false)
 		if !ok {
 			if owned {
-				unresolved = append(unresolved, candidate)
+				unresolved = append(unresolved, i)
 			}
 			continue
 		}
@@ -49,7 +51,8 @@ func (a *Analyzer) processCreditsChapters(ctx context.Context, candidates []Cand
 		}
 	}
 
-	for _, candidate := range unresolved {
+	for _, index := range unresolved {
+		candidate := candidates[index]
 		if err := ctx.Err(); err != nil {
 			summary.Errors = append(summary.Errors, err.Error())
 			return summary, withdrawn

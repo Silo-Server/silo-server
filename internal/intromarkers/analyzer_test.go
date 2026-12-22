@@ -638,7 +638,7 @@ func coldOpenFingerprints(season []Candidate, cfg Config) map[int]*Fingerprint {
 // settledIntroState is a complete intro analysis of season's one group that
 // still stands for its files.
 func settledIntroState(season []Candidate) *SeasonState {
-	group := groupCandidates(season, kindIntro, 2)[0]
+	group := groupCandidates(seasonGroupFiles(season), kindIntro, 2)[0]
 	return &SeasonState{SeasonID: group.SeasonID, MediaFolderID: group.MediaFolderID, AnalysisGroupKey: group.AnalysisGroupKey,
 		InputSignature: groupInputSignature(group), Status: seasonStatusComplete}
 }

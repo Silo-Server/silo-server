@@ -559,7 +559,7 @@ func TestChapterFallbackAfterProbePostgres(t *testing.T) {
 	}
 	// A scheduled chapter pass can also replace a correction when the
 	// chapter duration has changed since the original match.
-	_, summary, _, _ := a.processChapterCandidates(ctx, []Candidate{before}, chapterProcessingOptions{})
+	summary, _, _ := a.processChapterCandidates(ctx, []Candidate{before}, chapterProcessingOptions{})
 	if len(summary.Errors) == 0 || summary.ChapterMarkersWritten != 0 {
 		t.Fatalf("scheduled scan accepted a stale chapter: wrote=%d, errors=%v", summary.ChapterMarkersWritten, summary.Errors)
 	}
@@ -623,7 +623,7 @@ func TestChapterCopyAfterSourceCorrectionPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, summary, _, _ := a.processChapterCandidates(ctx, files, chapterProcessingOptions{allowEpisodeCopy: true})
+	summary, _, _ := a.processChapterCandidates(ctx, files, chapterProcessingOptions{allowEpisodeCopy: true})
 	var start float64
 	if err := pool.QueryRow(ctx, "SELECT intro_start FROM media_files WHERE id=$1", files[1].FileID).Scan(&start); err != nil || start != 11 {
 		t.Fatalf("copy of new chapter: start=%v, err=%v, errors=%v", start, err, summary.Errors)

@@ -1,7 +1,6 @@
 package intromarkers
 
 import (
-	"encoding/json"
 	"testing"
 	"time"
 
@@ -13,12 +12,11 @@ import (
 // lists, as scanning its row does.
 func setSubtitles(tb testing.TB, c *Candidate, tracks, external string) {
 	tb.Helper()
-	if err := json.Unmarshal([]byte(tracks), &c.SubtitleTracks); err != nil {
+	row := candidateRow{subtitles: []byte(tracks), sidecars: []byte(external)}
+	if err := row.decode(); err != nil {
 		tb.Fatal(err)
 	}
-	if err := json.Unmarshal([]byte(external), &c.ExternalSubtitles); err != nil {
-		tb.Fatal(err)
-	}
+	c.SubtitleInventory = row.candidate.SubtitleInventory
 }
 
 // signatureSeason is a season whose files take every branch of the season
