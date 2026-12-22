@@ -129,7 +129,7 @@ export default function Calendar() {
   return (
     <div className="space-y-2 py-4 pb-10 lg:py-8">
       {/* Same horizontal rhythm as Recommendations: one page gutter; MediaCarousel row padding aligns with it */}
-      <div className="px-4 pt-4 pb-4 sm:px-6 sm:pt-6 lg:px-10 xl:px-12">
+      <div className="clear-activity-button px-4 pt-4 pb-4 sm:px-6 sm:pt-6 lg:px-10 xl:px-12">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
             {t("web.calendar.title")}

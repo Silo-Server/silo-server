@@ -328,7 +328,7 @@ export default function MediaCarousel({
       }
     >
       <div
-        className={`${headerGap} flex flex-wrap items-end justify-end gap-x-4 gap-y-2${headerPadX}`}
+        className={`carousel-header ${headerGap} flex flex-wrap items-end justify-end gap-x-4 gap-y-2${headerPadX}`}
       >
         {/* Inline flow puts the actions right after the heading's last word, or
             at the start of the next line when they don't fit; in a flex row, a
