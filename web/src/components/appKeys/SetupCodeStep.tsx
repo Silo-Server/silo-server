@@ -24,6 +24,10 @@ type Props = {
   /** Shows a new code: after expiry, or "Set up another device" once used. */
   onRenew: () => void;
   renewing: boolean;
+  /** Replaces the code after a tap on its nearly expired setup link. */
+  onTapRenew?: () => void;
+  /** This code replaced one whose setup link was tapped too close to its end. */
+  renewedByTap?: boolean;
 };
 
 /**
@@ -34,7 +38,14 @@ type Props = {
  * short grace after its deadline, so a code never refreshes itself on an
  * unattended screen.
  */
-export function SetupCodeStep({ appCode, expiresAt, onRenew, renewing }: Props) {
+export function SetupCodeStep({
+  appCode,
+  expiresAt,
+  onRenew,
+  renewing,
+  onTapRenew,
+  renewedByTap,
+}: Props) {
   const t = useT();
   const client = useQueryClient();
   const id = appCode.id;
@@ -98,6 +109,8 @@ export function SetupCodeStep({ appCode, expiresAt, onRenew, renewing }: Props) 
           expiresAt={ended ? 0 : expiresAt}
           onRenew={onRenew}
           renewing={renewing}
+          onTapRenew={onTapRenew}
+          renewedByTap={renewedByTap}
           setup
         />
         {!polling && !gone && (

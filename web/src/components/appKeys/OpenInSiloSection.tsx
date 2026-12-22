@@ -66,6 +66,10 @@ function AccountCode({
   // Session access can fail and recover while this code is still held.
   const [issued, setIssued] = useState<{ appCode: SessionAppCode; expiresAt: number } | null>(null);
   const [pending, setPending] = useState(false);
+  // Whether the code shown replaced one whose setup link was tapped too close
+  // to its end, so the panel says the next tap opens Silo. Kept here: each new
+  // code mounts a new step.
+  const [renewedByTap, setRenewedByTap] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const [askPin, setAskPin] = useState(false);
   const pinPrompt = useRef<AbortController | null>(null);
@@ -138,7 +142,15 @@ function AccountCode({
       <SetupCodeStep
         key={issued.appCode.id}
         {...issued}
-        onRenew={() => void issue()}
+        onRenew={() => {
+          setRenewedByTap(false);
+          void issue();
+        }}
+        onTapRenew={() => {
+          setRenewedByTap(true);
+          void issue();
+        }}
+        renewedByTap={renewedByTap}
         renewing={pending}
       />
     );

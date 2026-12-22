@@ -59,7 +59,10 @@ it("lets the renewed code's link open on the next tap", () => {
   fireEvent.click(screen.getByRole("link", { name: "Continue in the Silo App" }));
   expect(onRenew).toHaveBeenCalledTimes(1);
 
-  view.rerender(<SessionCodeStep appCode={setupCode(second, 600)} setup onRenew={onRenew} />);
+  // The caller that issues codes says this one replaced a tapped one.
+  view.rerender(
+    <SessionCodeStep appCode={setupCode(second, 600)} setup onRenew={onRenew} renewedByTap />,
+  );
   const next = screen.getByRole("link", { name: "Continue in the Silo App" });
   expect(next.getAttribute("href")).toBe(second.link);
   // fireEvent returns false when the default (following the link) was prevented.

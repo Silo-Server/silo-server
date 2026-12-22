@@ -56,25 +56,22 @@ export function SessionCodeStep(
   props: StepProps<SessionAppCode> & {
     /** The Set up a phone or tablet panel's wording: scan it with the Silo app. */
     setup?: boolean;
+    /**
+     * Replaces the code after a tap on its nearly expired setup link; onRenew
+     * when not given. The caller that issues codes keeps whether a tap did,
+     * since each new code may mount a new step.
+     */
+    onTapRenew?: () => void;
+    /** This code replaced one whose setup link was tapped too close to its end. */
+    renewedByTap?: boolean;
   },
 ) {
-  // The code a tap on its nearly expired setup link replaced: the code that
-  // follows says to tap again.
-  const [tapReplaced, setTapReplaced] = useState<string | null>(null);
-  const { onRenew } = props;
   // A renewed code starts afresh, with its own deadline.
   return (
     <SessionCode
       key={props.appCode.code}
       {...props}
-      renewedByTap={tapReplaced !== null && tapReplaced !== props.appCode.code}
-      onTapRenew={
-        onRenew &&
-        (() => {
-          setTapReplaced(props.appCode.code);
-          onRenew();
-        })
-      }
+      onTapRenew={props.onTapRenew ?? props.onRenew}
     />
   );
 }
