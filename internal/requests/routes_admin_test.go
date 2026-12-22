@@ -11,7 +11,10 @@ import (
 var routeAdmin = Viewer{UserID: 1, IsAdmin: true}
 
 // fakeRouteStore adds the route writes the administration calls make.
-type fakeRouteStore struct{ *fakeStore }
+type fakeRouteStore struct {
+	*fakeStore
+	RouteStore
+}
 
 func (f fakeRouteStore) GetRoute(_ context.Context, id string) (*Route, error) {
 	for _, route := range f.routes {
@@ -25,10 +28,6 @@ func (f fakeRouteStore) GetRoute(_ context.Context, id string) (*Route, error) {
 func (f fakeRouteStore) SaveRouteConditional(_ context.Context, route Route, _ int64) (*Route, error) {
 	return &route, nil
 }
-
-func (f fakeRouteStore) DeleteRouteConditional(context.Context, string, int64) error { return nil }
-
-func (f fakeRouteStore) ReorderRoutes(context.Context, MediaType, []string) error { return nil }
 
 func TestRouteAdministrationRequiresAdmin(t *testing.T) {
 	svc := newTestService(newFakeStore())
@@ -70,7 +69,7 @@ func TestRoutesSendEitherVersionToSelfRoutedServers(t *testing.T) {
 	seerr.SupportedMediaTypes = []string{"movie"}
 	store.integrations = append(store.integrations, seerr)
 	svc := newTestService(store)
-	svc.store = fakeRouteStore{store}
+	svc.store = fakeRouteStore{fakeStore: store}
 
 	route := Route{MediaType: MediaTypeMovie, Name: "Anime", Enabled: true,
 		Conditions: RouteConditions{Anime: boolPtr(true)},
@@ -80,9 +79,8 @@ func TestRoutesSendEitherVersionToSelfRoutedServers(t *testing.T) {
 	}
 }
 
-// Routing facts hold networks for series and studios for movies, so the other
-// pairs are refused, except one a saved rule already has: switching that rule
-// off sends its conditions back.
+// A saved rule keeps a condition its media type can't have; adding or changing
+// one is refused.
 func TestRouteConditionsFitTheMediaType(t *testing.T) {
 	const saved = "saved"
 	for _, tc := range []struct {
@@ -103,18 +101,18 @@ func TestRouteConditionsFitTheMediaType(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			store := routingStore(RoutingFacts{})
 			store.routes = append(store.routes, Route{ID: saved, MediaType: MediaTypeMovie, Name: "HBO", Enabled: true,
-				SkipUHD: true, Conditions: RouteConditions{NetworkIDs: []int{49, 213}}, Revision: 1},
+				SkipUHD: true, Conditions: RouteConditions{NetworkIDs: []int{49, 213}}},
 				Route{ID: FallbackRouteID(MediaTypeSeries), MediaType: MediaTypeSeries, Name: "Everything else", Enabled: true,
 					IsFallback: true, HD: RouteDestination{IntegrationID: "sonarr-hd"}})
 			svc := newTestService(store)
-			svc.store = fakeRouteStore{store}
+			svc.store = fakeRouteStore{fakeStore: store}
 
 			route := Route{ID: tc.id, MediaType: tc.mediaType, Name: "HBO", SkipUHD: true, Conditions: tc.conditions}
 			var err error
 			if tc.id == "" {
 				_, err = svc.CreateRoute(context.Background(), routeAdmin, route)
 			} else {
-				_, err = svc.UpdateRouteConditional(context.Background(), routeAdmin, route, 1)
+				_, err = svc.UpdateRouteConditional(context.Background(), routeAdmin, route, 0)
 			}
 			if tc.refused == "" {
 				if err != nil {
