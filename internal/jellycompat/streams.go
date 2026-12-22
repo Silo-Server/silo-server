@@ -4043,6 +4043,14 @@ func (h *PlaybackHandler) restartCompatTranscodeForAudioSelection(
 		return false, nil
 	}
 
+	// Segment N of an encoded stream starts at exactly N segment lengths, so
+	// FFmpeg starts there, not at the position within it. Copied video keeps
+	// the position: its segments start at the source's keyframes.
+	if !compatHLSCopiesVideo(source) {
+		segmentDuration := float64(h.compatSegmentDuration())
+		positionSeconds = math.Floor(positionSeconds/segmentDuration) * segmentDuration
+	}
+
 	if transcodeSession := h.tm.GetTranscodeSession(playSession.UpstreamSessionID); transcodeSession != nil {
 		sourceAudioChannels := compatHLSRecipeSourceAudioChannels(source)
 		if err := h.requireLocalAudioDownmixCapability(ctx, sourceAudioChannels); err != nil {
