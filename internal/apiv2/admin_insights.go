@@ -62,7 +62,7 @@ type AdminInsightsPeopleInput struct {
 	ToDate    string `query:"to_date" format:"date" doc:"Inclusive local end date (YYYY-MM-DD in tz), required when range=custom"`
 	TZ        string `query:"tz" maxLength:"128" default:"UTC" doc:"IANA timezone identifier"`
 	LibraryID ID     `query:"library_id" doc:"Restrict people stats to media belonging to this library"`
-	Search    string `query:"search" maxLength:"128" doc:"Case-insensitive search across account usernames and household profile names"`
+	Search    string `query:"search" maxLength:"128" doc:"Case-insensitive search across account usernames and household profile names (current or latest recorded, or the profile id when none was recorded)"`
 	Sort      string `query:"sort" enum:"watch_time,plays,direct_pct,completion_pct,last_seen" default:"watch_time" doc:"Sort column for accounts"`
 	Dir       string `query:"dir" enum:"asc,desc" default:"desc" doc:"Sort direction"`
 	Limit     int    `query:"limit" minimum:"1" maximum:"100" default:"50" doc:"Maximum accounts to return"`
@@ -201,7 +201,7 @@ type AdminInsightsActivityOutput struct {
 
 type AdminInsightsPersonProfile struct {
 	ProfileID        ID              `json:"profile_id"`
-	ProfileName      string          `json:"profile_name"`
+	ProfileName      string          `json:"profile_name" doc:"Current display name of the profile; its latest recorded name, or the profile id, when the current name is unavailable"`
 	IsLive           bool            `json:"is_live"`
 	Plays            int64           `json:"plays"`
 	Sessions         int64           `json:"sessions"`
@@ -256,7 +256,7 @@ type AdminInsightsTopProfile struct {
 	UserID       ID     `json:"user_id"`
 	Username     string `json:"username"`
 	ProfileID    ID     `json:"profile_id"`
-	ProfileName  string `json:"profile_name"`
+	ProfileName  string `json:"profile_name" doc:"Current display name of the profile; its latest recorded name, or the profile id, when the current name is unavailable"`
 	Plays        int64  `json:"plays"`
 	WatchSeconds int64  `json:"watch_seconds"`
 }
@@ -475,7 +475,7 @@ type AdminInsightsTitleViewer struct {
 	UserID                  ID                       `json:"user_id"`
 	Username                string                   `json:"username"`
 	ProfileID               string                   `json:"profile_id"`
-	ProfileName             string                   `json:"profile_name"`
+	ProfileName             string                   `json:"profile_name" doc:"Current display name of the profile; its latest recorded name, or the profile id, when the current name is unavailable"`
 	Plays                   int64                    `json:"plays"`
 	CompletedPlays          int64                    `json:"completed_plays"`
 	WatchSeconds            int64                    `json:"watch_seconds"`

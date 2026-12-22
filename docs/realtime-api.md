@@ -279,9 +279,10 @@ server sends them. Each event's `data` is:
   recorded, as `GET /api/v2/admin/playback-history` returns it. Its figures are the
   stored ones, so a later history read agrees with the event. Its `profile_name` is
   resolved when the entry is read for the event, as that endpoint resolves it: the
-  profile's current display name, or the stored name when the current one is
-  unavailable. A history read after a later rename can return a different name for
-  the same entry; `profile_id` does not change.
+  profile's current display name, the stored name when the current one is
+  unavailable, or the profile ID when neither is known. A history read after a
+  later rename can return a different name for the same entry; `profile_id` does
+  not change.
 
 The envelope's `event_id` is `playback-lifecycle:<seq>`.
 

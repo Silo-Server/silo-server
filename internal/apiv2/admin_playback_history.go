@@ -33,7 +33,7 @@ type AdminPlaybackHistoryListInput struct {
 	EndedBefore      string `query:"ended_before" format:"date-time" doc:"Only attempts that ended strictly before this instant (exclusive), so windows that share a bound never list an attempt twice"`
 	StartedAfter     string `query:"started_after" format:"date-time" doc:"Only attempts that started at or after this instant (inclusive)"`
 	StartedBefore    string `query:"started_before" format:"date-time" doc:"Only attempts that started strictly before this instant (exclusive)"`
-	Search           string `query:"search" maxLength:"256" doc:"Case-insensitive search across media title, series title, account, profile (its current name or the name recorded at playback), client, platform, client IP, or session ID"`
+	Search           string `query:"search" maxLength:"256" doc:"Case-insensitive search across media title, series title, account, profile (profile_name as listed, or the name recorded at playback), client, platform, client IP, or session ID"`
 	PlayMethod       string `query:"play_method" enum:"all,direct,remux,transcode" default:"all" doc:"Filter by finalized play method"`
 	DevicePlatform   string `query:"device_platform" maxLength:"128" doc:"Filter by reported device platform (case-insensitive; 'unknown' matches rows without a platform)"`
 	ClientName       string `query:"client_name" maxLength:"256" doc:"Filter by reported client name (case-insensitive; 'unknown' matches rows without a client name)"`

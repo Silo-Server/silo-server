@@ -232,6 +232,10 @@ func assertPlayGroupingTitleDetailDB(t *testing.T, h *AdminHandler, s playGroupi
 	}
 	alice := playGroupingWeekFor(s.alice)
 	alice.ProfileID = "p-a"
+	// The plays recorded "Alice" before the profile was renamed (#3450).
+	if _, err := h.pool.Exec(ctx, `UPDATE admin_playback_history SET profile_name = 'Alice' WHERE user_id = $1 AND profile_id = 'p-a'`, s.alice); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := h.pool.Exec(ctx, `INSERT INTO user_profiles (id, user_id, name) VALUES ('p-a', $1, 'Alicia')`, s.alice); err != nil {
 		t.Fatal(err)
 	}

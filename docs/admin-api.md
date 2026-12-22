@@ -2446,8 +2446,8 @@ read the live log. Account and file identifiers are strings, instants are RFC 33
 lists with an empty `username`; an item no longer in the catalog lists with an empty
 `media_title` and `media_type`. `profile_name` is the profile's current display name, so
 renaming a profile renames it on the attempts recorded before the rename, and `search`
-matches that name and the one recorded at playback, so an old name still finds its
-plays. History keeps the name it recorded when it first stored the
+matches the listed `profile_name` and the name recorded at playback, so an old name
+still finds its plays. History keeps the name it recorded when it first stored the
 attempt, even if the session resumes and ends again. For deleted profiles and
 `userdb.backend=sqlite`, History shows that recorded name or the profile ID if the
 name is missing.
