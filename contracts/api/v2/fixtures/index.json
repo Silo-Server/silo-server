@@ -9524,6 +9524,27 @@
       "body_file": "get_profile_section_settings_ok.json"
     },
     {
+      "name": "get_profile_section_updates_ok",
+      "operation_id": "getProfileSectionUpdates",
+      "scenario": "A profile that gets the server's page updates: nothing waits, so frozen_at and pending are absent.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/profile/section-updates",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/ProfileSectionUpdates",
+      "body_file": "get_profile_section_updates_ok.json"
+    },
+    {
       "name": "get_profile_set_never_taken",
       "operation_id": "getProfileSet",
       "scenario": "An account that never took a set: version 0, no items, and every profile in local_only, which is how an app tells a server to bring profiles from.",
@@ -16444,6 +16465,28 @@
       "response_media_type": "application/problem+json",
       "schema": "#/components/schemas/Problem",
       "body_file": "set_library_providers_duplicate_level.json"
+    },
+    {
+      "name": "set_profile_section_updates_ok",
+      "operation_id": "setProfileSectionUpdates",
+      "scenario": "Updates turned off: the pages stay as they were at frozen_at, and pending lists what turning them back on brings.",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v2/profile/section-updates",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        },
+        "body": "{\"enabled\":false}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/ProfileSectionUpdates",
+      "body_file": "set_profile_section_updates_ok.json"
     },
     {
       "name": "set_rating_out_of_range",

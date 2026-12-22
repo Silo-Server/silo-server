@@ -136,6 +136,7 @@ type ProfileSectionSetting struct {
 	Hidden           bool              `json:"hidden" doc:"Hidden by the profile" example:"false"`
 	IsCustom         bool              `json:"is_custom" doc:"Built by the profile rather than defined by an administrator" example:"false"`
 	Customized       bool              `json:"customized" doc:"An admin section the profile has changed" example:"true"`
+	Locked           bool              `json:"locked,omitempty" doc:"Whether the profile's changes to this admin section keep the administrator's later edits of it away: any change but a move locks it, and undoing every change unlocks it. A locked section shows the administrator's version from when it was locked, with the profile's changes, and default_title is that version's title. Saving it with only id, section_id and position unlocks it. A section the profile only moved is customized but not locked, and one the profile built is never locked. Absent when false" example:"false"`
 	Position         int               `json:"position" example:"0"`
 	Config           SectionConfig     `json:"config,omitzero" doc:"The recipe's effective config; absent when none, {} when explicitly empty"`
 	SectionTitleKey
@@ -156,6 +157,7 @@ type ProfileSectionFlags struct {
 	AllowProfileCustomSections bool `json:"allow_profile_custom_sections" doc:"Deprecated; always true. Profiles may always add rule rows (custom_filter). Whether a profile that is not an admin may add a new row of a recipe is that recipe's admin_only in listSectionRecipes; follow it instead of this flag. Kept for clients that still read it." example:"true" deprecated:"true"`
 	HomeLayoutBaseline         bool `json:"home_layout_baseline" doc:"True when this server serves getProfileSectionBaseline, so a home layout export can record the server's rows and an import on this server can offer to hide rows added since." example:"true"`
 	ScopedOverrideReplace      bool `json:"scoped_override_replace" doc:"Always true. This server accepts listed_ids on replaceProfileSectionOverrides and replaceAdminUserProfileSectionOverrides, which replaces only the listed and named rows." example:"true"`
+	SectionUpdates             bool `json:"section_updates,omitempty" doc:"Always true; absent on a server without it. This server locks an admin section a profile changes, reports it as locked on getProfileSectionSettings and getAdminUserProfileSectionSettings, and serves getProfileSectionUpdates and setProfileSectionUpdates." example:"true"`
 }
 
 // ProfileSectionFlagsOutput is the getProfileSectionFlags response.
@@ -259,6 +261,8 @@ func registerProfileSections(reg *Registry) {
 		Class:   ClassProfileScoped,
 		Origins: grantedHomeRead,
 	}, reg.getProfileSectionFlags)
+
+	reg.registerProfileSectionUpdates()
 }
 
 // overridesQuery reduces the addressed page to the store's key: scope and
@@ -427,6 +431,7 @@ func profileSectionSettingsOf(resolved []sections.ResolvedSection) (*ProfileSect
 			Hidden:           s.Hidden,
 			IsCustom:         s.IsCustom,
 			Customized:       s.Customized,
+			Locked:           s.Locked,
 			Position:         s.Position,
 			Config:           config,
 			// Describes title: absent under a title override of the profile's own.
@@ -444,6 +449,7 @@ func (reg *Registry) getProfileSectionFlags(context.Context, *struct{}) (*Profil
 		AllowProfileCustomSections: true,
 		HomeLayoutBaseline:         reg.deps.ProfileSections != nil && len(reg.deps.CursorSecret) > 0,
 		ScopedOverrideReplace:      true,
+		SectionUpdates:             true,
 	}}, nil
 }
 

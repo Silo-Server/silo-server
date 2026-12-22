@@ -14044,6 +14044,24 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/profile/section-updates": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get whether the acting profile gets the server's page updates, and what waits while it does not. */
+    get: operations["getProfileSectionUpdates"];
+    /** Turn the server's page updates on or off for the acting profile. */
+    put: operations["setProfileSectionUpdates"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/profile/sections": {
     parameters: {
       query?: never;
@@ -27567,6 +27585,11 @@ export interface components {
        */
       item_limit: number;
       /**
+       * @description Whether the profile's changes to this admin section keep the administrator's later edits of it away: any change but a move locks it, and undoing every change unlocks it. A locked section shows the administrator's version from when it was locked, with the profile's changes, and default_title is that version's title. Saving it with only id, section_id and position unlocks it. A section the profile only moved is customized but not locked, and one the profile built is never locked. Absent when false
+       * @example false
+       */
+      locked?: boolean;
+      /**
        * Format: int64
        * @example 0
        */
@@ -40151,6 +40174,71 @@ export interface components {
       /** @description Device keys waiting for approval, oldest first, each with status pending; a key past its 24 hours is left out */
       items: components["schemas"]["AppDeviceKey"][];
     };
+    PendingSectionPage: {
+      /** @description Sections the administrator edited or moved, described as they would become */
+      changed: components["schemas"]["PendingSectionUpdate"][];
+      /**
+       * @description The library; absent for home
+       * @example 3
+       */
+      library_id?: string;
+      /**
+       * @description The library's name; empty for home, which a client names itself
+       * @example Movies
+       */
+      name: string;
+      /** @description Sections the profile would get */
+      new: components["schemas"]["PendingSectionUpdate"][];
+      /** @description Sections that would go, locked ones included */
+      removed: components["schemas"]["PendingSectionUpdate"][];
+      /**
+       * @description The page: home or library
+       * @example library
+       */
+      scope: string;
+    };
+    PendingSectionUpdate: {
+      /**
+       * @description Hidden by the profile, so the change does not show on the page
+       * @example false
+       */
+      hidden: boolean;
+      /** @example s-continue-watching */
+      id: string;
+      /**
+       * @description Locked by the profile's changes
+       * @example false
+       */
+      locked: boolean;
+      /**
+       * @description The recipe; the set is extensible
+       * @example continue_watching
+       */
+      section_type: string;
+      /**
+       * @description The title this profile would see, or sees now for a removed section
+       * @example Continue Watching
+       */
+      title: string;
+      /**
+       * @description Values of the title_key message's placeholders by name, such as library for a generated library row; present only with title_key, and absent when the message has none
+       * @example {
+       *       "library": "Movies"
+       *     }
+       */
+      title_args?: {
+        [key: string]: string;
+      };
+      /**
+       * @description Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or the profile typed the title, except that upgrading keyed existing titles identical to a built-in name, and a profile title equal to the administrator's keeps the key. A client acts on title_key whenever it is present
+       * @example home.section.recentlyAddedIn
+       */
+      title_key?: string;
+    };
+    PendingSectionUpdates: {
+      /** @description Home first, then libraries in display order; only pages with changes, and empty when nothing waits */
+      pages: components["schemas"]["PendingSectionPage"][];
+    };
     Person: {
       bio?: string;
       /**
@@ -42211,6 +42299,11 @@ export interface components {
        * @example true
        */
       scoped_override_replace: boolean;
+      /**
+       * @description Always true; absent on a server without it. This server locks an admin section a profile changes, reports it as locked on getProfileSectionSettings and getAdminUserProfileSectionSettings, and serves getProfileSectionUpdates and setProfileSectionUpdates.
+       * @example true
+       */
+      section_updates?: boolean;
     };
     ProfileSectionSetting: {
       /** @description The recipe's effective config; absent when none, {} when explicitly empty */
@@ -42261,6 +42354,11 @@ export interface components {
        */
       item_limit: number;
       /**
+       * @description Whether the profile's changes to this admin section keep the administrator's later edits of it away: any change but a move locks it, and undoing every change unlocks it. A locked section shows the administrator's version from when it was locked, with the profile's changes, and default_title is that version's title. Saving it with only id, section_id and position unlocks it. A section the profile only moved is customized but not locked, and one the profile built is never locked. Absent when false
+       * @example false
+       */
+      locked?: boolean;
+      /**
        * Format: int64
        * @example 0
        */
@@ -42295,6 +42393,28 @@ export interface components {
       items: components["schemas"]["ProfileSectionSetting"][];
       /** @description Cursor state; absent for bounded unpaginated collections */
       page?: components["schemas"]["PageInfo"];
+    };
+    ProfileSectionUpdates: {
+      /**
+       * @description Whether the administrator's changes to Home and the library pages reach this profile. False keeps every page as the server defined it at frozen_at; what the rows show still refreshes, library access still applies, and a library added later has a live page
+       * @example true
+       */
+      enabled: boolean;
+      /**
+       * Format: date-time
+       * @description When updates were turned off; present only while enabled is false
+       * @example 2026-01-02T03:04:05.000Z
+       */
+      frozen_at?: string;
+      /** @description What turning updates on would change; present only while enabled is false */
+      pending?: components["schemas"]["PendingSectionUpdates"];
+    };
+    ProfileSectionUpdatesWrite: {
+      /**
+       * @description True deletes the kept pages and brings every waiting change; locked sections, moves and the profile's own sections stay. False keeps the pages as they are now, and changes nothing when updates are already off
+       * @example false
+       */
+      enabled: boolean;
     };
     ProfileSetApplied: {
       /** @description Child profiles with library limits and no libraries yet, waiting for the person to pick them */
@@ -170556,6 +170676,258 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ProfileImportResult"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getProfileSectionUpdates: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProfileSectionUpdates"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  setProfileSectionUpdates: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ProfileSectionUpdatesWrite"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProfileSectionUpdates"];
         };
       };
       /** @description Bad Request */

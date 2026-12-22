@@ -1,0 +1,534 @@
+package handlers
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/sections"
+	"github.com/Silo-Server/silo-server/internal/userdb"
+	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/storetest"
+)
+
+// sectionUpdatesFixture is a profile customizing server rows that an
+// administrator then edits. Home may hold rows of other tests; the reads
+// answer only this fixture's.
+type sectionUpdatesFixture struct {
+	*homeLibraryFixture
+	repo *sections.Repository
+	rows map[string]string // row id to its name in the test
+}
+
+// eachSectionStore runs fn with the profile's data in each user store.
+func eachSectionStore(t *testing.T, fn func(*testing.T, *sectionUpdatesFixture)) {
+	for _, store := range []string{"Postgres", "SQLite"} {
+		t.Run(store, func(t *testing.T) {
+			f := &sectionUpdatesFixture{homeLibraryFixture: newHomeLibraryFixture(t), rows: map[string]string{}}
+			f.repo = f.handler.repo
+			if store == "SQLite" {
+				pool := userdb.NewUserDBPool(userdb.PoolConfig{DataDir: t.TempDir()})
+				t.Cleanup(func() { _ = pool.Close() })
+				f.useStore(t, userdb.NewSQLiteProvider(pool))
+			}
+			fn(t, f)
+		})
+	}
+}
+
+// admin creates a server row, on Home or on library's page.
+func (f *sectionUpdatesFixture) admin(t *testing.T, name string, position, library int) *sections.PageSection {
+	t.Helper()
+	row := &sections.PageSection{Scope: "home", Position: position, SectionType: sections.SectionRecentlyAdded, Title: name, ItemLimit: 20,
+		Enabled: true, Config: json.RawMessage(`{"filter_type":"movie"}`)}
+	if library != 0 {
+		row.Scope, row.LibraryID = "library", &library
+	}
+	created, err := f.repo.Create(t.Context(), row)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = f.repo.Delete(context.Background(), created.ID) })
+	f.rows[created.ID] = name
+	return created
+}
+
+func (f *sectionUpdatesFixture) edit(t *testing.T, row *sections.PageSection, change func(*sections.PageSection)) {
+	t.Helper()
+	change(row)
+	if err := f.repo.Update(t.Context(), row); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (f *sectionUpdatesFixture) save(t *testing.T, library int, listed []string, writes ...SectionOverrideWrite) {
+	t.Helper()
+	ctx, _ := f.context(t)
+	if err := f.handler.SaveProfileOverrides(ctx, f.query(library), listed, writes); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (f *sectionUpdatesFixture) query(library int) SectionOverridesQuery {
+	q := SectionOverridesQuery{UserID: f.account, ProfileID: f.profile, Scope: "home"}
+	if library != 0 {
+		q.Scope, q.LibraryID = "library", strconv.Itoa(library)
+	}
+	return q
+}
+
+func (f *sectionUpdatesFixture) toggle(t *testing.T, on bool) {
+	t.Helper()
+	if err := f.handler.SetSectionUpdates(t.Context(), f.account, f.profile, on); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (f *sectionUpdatesFixture) updates(t *testing.T) SectionUpdates {
+	t.Helper()
+	_, viewer := f.context(t)
+	got, err := f.handler.GetSectionUpdates(t.Context(), f.account, f.profile, viewer.Access)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+// settings answers the editor's rows, by id.
+func (f *sectionUpdatesFixture) settings(t *testing.T, library int) map[string]sections.ResolvedSection {
+	t.Helper()
+	ctx, viewer := f.context(t)
+	rows, err := f.handler.ResolveProfileSectionSettings(ctx, f.account, f.profile, f.query(library).Scope, pageLibrary(f.query(library)), viewer.Access)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]sections.ResolvedSection{}
+	for _, row := range rows {
+		out[row.ID] = row
+	}
+	return out
+}
+
+// shown answers the names of the fixture's rows on the rendered page, in order.
+func (f *sectionUpdatesFixture) shown(t *testing.T, library int) []string {
+	t.Helper()
+	ctx, viewer := f.context(t)
+	names := []string{}
+	add := func(id string) {
+		if name, ok := f.rows[id]; ok {
+			names = append(names, name)
+		}
+	}
+	if library == 0 {
+		layout, err := f.handler.HomeLayoutWithItems(ctx, viewer, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range layout.Layout.Sections {
+			add(s.ID)
+		}
+		return names
+	}
+	layout, err := f.handler.LibraryLayout(ctx, library, viewer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range layout.Sections {
+		add(s.ID)
+	}
+	return names
+}
+
+func wantRows(t *testing.T, what string, got []string, want ...string) {
+	t.Helper()
+	if !slices.Equal(got, want) {
+		t.Fatalf("%s = %v, want %v", what, got, want)
+	}
+}
+
+// Every change but a move locks a row: the administrator's edits, a filter
+// edit included, stop reaching it. Undoing the change brings in the server's
+// row of that moment, also when the administrator edited the same field.
+func TestSectionLocksDB(t *testing.T) {
+	eachSectionStore(t, func(t *testing.T, f *sectionUpdatesFixture) {
+		for name, tc := range map[string]struct {
+			write  SectionOverrideWrite
+			locked bool
+		}{
+			"rename":         {SectionOverrideWrite{Title: "Mine"}, true},
+			"limit":          {SectionOverrideWrite{ItemLimit: new(12)}, true},
+			"config":         {SectionOverrideWrite{Config: json.RawMessage(`{"filter_type":"series"}`)}, true},
+			"library choice": {SectionOverrideWrite{Config: json.RawMessage(choiceConfig("only", f.a))}, true},
+			"hide":           {SectionOverrideWrite{Hidden: true}, true},
+			"hero":           {SectionOverrideWrite{Featured: new(true)}, true},
+			"move":           {SectionOverrideWrite{Position: new(40)}, false},
+		} {
+			t.Run(name, func(t *testing.T) {
+				row := f.admin(t, "Server", 10, 0)
+				tc.write.SectionID = row.ID
+				f.save(t, 0, []string{row.ID}, tc.write)
+				before := f.settings(t, 0)[row.ID]
+				if before.Locked != tc.locked {
+					t.Fatalf("locked = %v, want %v", before.Locked, tc.locked)
+				}
+
+				f.edit(t, row, func(r *sections.PageSection) {
+					r.Title, r.ItemLimit, r.Config = "Edited", 33, json.RawMessage(`{"filter_type":"movie","sort":"title"}`)
+				})
+				after := f.settings(t, 0)[row.ID]
+				if !tc.locked {
+					if after.Title != "Edited" || after.ItemLimit != 33 || after.Position != 40 || !strings.Contains(string(after.Config), "sort") {
+						t.Fatalf("a moved row = %+v, want the administrator's edit in its own place", after)
+					}
+					return
+				}
+				if after.Title != before.Title || after.ItemLimit != before.ItemLimit || string(after.Config) != string(before.Config) || !after.Locked {
+					t.Fatalf("a locked row changed from %+v to %+v", before, after)
+				}
+
+				// A client that knows of no lock resends the whole row it was
+				// shown, under an id of its own.
+				f.save(t, 0, []string{row.ID}, SectionOverrideWrite{SectionID: row.ID, Position: new(after.Position), Hidden: after.Hidden,
+					Title: after.Title, ItemLimit: new(after.ItemLimit), Config: after.Config, Featured: new(after.Featured)})
+				if resent := f.settings(t, 0)[row.ID]; !resent.Locked || resent.Title != before.Title || resent.ItemLimit != before.ItemLimit {
+					t.Fatalf("a full resend left %+v, want %+v still locked", resent, before)
+				}
+
+				f.save(t, 0, []string{row.ID}, SectionOverrideWrite{SectionID: row.ID, Position: new(after.Position)})
+				undone := f.settings(t, 0)[row.ID]
+				if undone.Locked || undone.Title != "Edited" || undone.ItemLimit != 33 || undone.Hidden || !strings.Contains(string(undone.Config), "sort") {
+					t.Fatalf("an undone row = %+v, want the administrator's current one", undone)
+				}
+			})
+		}
+
+		t.Run("a row the administrator removes is gone, locked or not", func(t *testing.T) {
+			deleted, disabled := f.admin(t, "Deleted", 1, 0), f.admin(t, "Disabled", 2, 0)
+			f.save(t, 0, []string{deleted.ID, disabled.ID},
+				SectionOverrideWrite{SectionID: deleted.ID, Title: "Mine"}, SectionOverrideWrite{SectionID: disabled.ID, Title: "Mine"})
+			if err := f.repo.Delete(t.Context(), deleted.ID); err != nil {
+				t.Fatal(err)
+			}
+			f.edit(t, disabled, func(r *sections.PageSection) { r.Enabled = false })
+			for _, id := range []string{deleted.ID, disabled.ID} {
+				if row, ok := f.settings(t, 0)[id]; ok {
+					t.Errorf("the editor still lists %+v", row)
+				}
+			}
+			for _, name := range f.shown(t, 0) {
+				if name == "Deleted" || name == "Disabled" {
+					t.Errorf("Home still shows %s", name)
+				}
+			}
+			// Back on the page, it is the row the profile locked.
+			f.edit(t, disabled, func(r *sections.PageSection) { r.Enabled, r.ItemLimit = true, 5 })
+			if row := f.settings(t, 0)[disabled.ID]; !row.Locked || row.ItemLimit != 20 || row.Title != "Mine" {
+				t.Errorf("a row enabled again = %+v, want the locked one", row)
+			}
+		})
+	})
+}
+
+// checkOtherReaders checks the reads of Home beside the page and the editor:
+// Explore all of each row in onPage, the baseline, and an administrator
+// customizing the profile, the last two by their rows' titles.
+func (f *sectionUpdatesFixture) checkOtherReaders(t *testing.T, onPage map[string]bool, baselineTitles, adminTitles []string) {
+	t.Helper()
+	ctx, viewer := f.context(t)
+	for id, want := range onPage {
+		_, err := f.resolver.Resolve(ctx, catalog.CatalogRequest{Source: catalog.CatalogSourceSection, Scope: "home", SectionID: id, CursorPaging: true, Limit: 5}, viewer.Access)
+		if (err == nil) != want {
+			t.Errorf("Explore all of %s = %v, want it on the page: %v", f.rows[id], err, want)
+		}
+	}
+	titles := func(rows []sections.ResolvedSection) (out []string) {
+		for _, row := range rows {
+			if f.rows[row.ID] != "" {
+				out = append(out, row.Title)
+			}
+		}
+		return out
+	}
+	baseline, err := f.handler.GetProfileSectionBaseline(ctx, f.account, f.profile, "home", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantRows(t, "baseline", titles(baseline.VisibleSections), baselineTitles...)
+	asAdmin, err := f.handler.ResolveAccountProfileSectionSettings(ctx, f.query(0), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantRows(t, "an administrator's editor", titles(asAdmin), adminTitles...)
+}
+
+// With updates off the profile keeps Home and every library page as they were.
+// A library added later has a live page and no Home row. Turning updates on
+// brings everything in and keeps locks and the profile's own rows.
+func TestSectionUpdatesOffKeepsThePagesDB(t *testing.T) {
+	eachSectionStore(t, func(t *testing.T, f *sectionUpdatesFixture) {
+		one, two, three := f.admin(t, "one", 1, 0), f.admin(t, "two", 2, 0), f.admin(t, "three", 3, 0)
+		// Library a has a row of its own; b shows the default rows.
+		inA := f.admin(t, "in a", 0, f.a)
+		ctx, viewer := f.context(t)
+		defaults, err := f.handler.LibraryLayout(ctx, f.b, viewer)
+		if err != nil || len(defaults.Sections) == 0 {
+			t.Fatalf("default page = %+v, %v", defaults, err)
+		}
+		f.save(t, 0, []string{three.ID},
+			SectionOverrideWrite{SectionID: three.ID, Title: "Mine"},
+			SectionOverrideWrite{ID: f.profile + "-own", UserSectionType: "recently_added", UserTitle: "Own", UserConfig: json.RawMessage(`{}`), Position: new(90)})
+		f.rows[f.profile+"-own"] = "own"
+
+		if got := f.updates(t); !got.Enabled {
+			t.Fatalf("updates start as %+v, want on", got)
+		}
+		f.toggle(t, false)
+		if got := f.updates(t); got.Enabled || got.FrozenAt.IsZero() || len(got.Pending) != 0 {
+			t.Fatalf("right after turning off: %+v", got)
+		}
+
+		f.edit(t, two, func(r *sections.PageSection) { r.Title, r.Position = "two edited", 0 })
+		if err := f.repo.Delete(t.Context(), one.ID); err != nil {
+			t.Fatal(err)
+		}
+		f.edit(t, three, func(r *sections.PageSection) { r.ItemLimit = 5 })
+		added := f.admin(t, "added", 4, 0)
+		f.edit(t, inA, func(r *sections.PageSection) { r.Title = "in a edited" })
+		f.admin(t, "in a too", 1, f.a)
+		f.admin(t, "in b", 0, f.b)
+		later := f.otherLibrary(t)
+		f.admin(t, "in later", 0, later)
+
+		wantRows(t, "frozen Home", f.shown(t, 0), "one", "two", "three", "own")
+		wantRows(t, "frozen a", f.shown(t, f.a), "in a")
+		wantRows(t, "frozen b", f.shown(t, f.b))
+		wantRows(t, "a later library", f.shown(t, later), "in later")
+		if got := f.settings(t, 0)[two.ID].Title + "/" + f.settings(t, f.a)[inA.ID].Title; got != "two/in a" {
+			t.Errorf("frozen titles = %s", got)
+		}
+		if frozen, err := f.handler.LibraryLayout(ctx, f.b, viewer); err != nil || len(frozen.Sections) != len(defaults.Sections) || frozen.Sections[0].ID != defaults.Sections[0].ID {
+			t.Errorf("a frozen default page = %+v, %v; want %+v", frozen, err, defaults)
+		}
+		if _, err := f.handler.HomeSectionItems(ctx, added.ID, viewer); err == nil {
+			t.Error("a row added after the freeze opens")
+		}
+
+		f.checkOtherReaders(t, map[string]bool{one.ID: true, added.ID: false}, []string{"one", "two", "three"}, []string{"one", "two", "Mine", "Own"})
+
+		// A row customized meanwhile is compared with the frozen page.
+		f.save(t, 0, []string{two.ID}, SectionOverrideWrite{SectionID: two.ID, Title: "two", Position: new(2)})
+		if f.settings(t, 0)[two.ID].Locked {
+			t.Error("saving a frozen row's own title locked it")
+		}
+
+		// Turning off again keeps the first freeze.
+		first := f.updates(t)
+		f.toggle(t, false)
+		if again := f.updates(t); !again.FrozenAt.Equal(first.FrozenAt) {
+			t.Errorf("a second switch off moved the freeze from %v to %v", first.FrozenAt, again.FrozenAt)
+		}
+		pending := map[string]string{}
+		for _, page := range first.Pending {
+			for kind, rows := range map[string][]sections.ResolvedSection{"new": page.New, "changed": page.Changed, "removed": page.Removed} {
+				for _, row := range rows {
+					if name := f.rows[row.ID]; name != "" {
+						pending[name] = page.Scope + " " + kind
+					}
+				}
+			}
+		}
+		if want := "map[added:home new in a:library changed in a too:library new in b:library new one:home removed two:home changed]"; fmt.Sprint(pending) != want {
+			t.Errorf("pending = %v\nwant      %v", pending, want)
+		}
+
+		f.toggle(t, true)
+		if got := f.updates(t); !got.Enabled || len(got.Pending) != 0 {
+			t.Errorf("back on: %+v", got)
+		}
+		wantRows(t, "Home with updates", f.shown(t, 0), "two", "three", "added", "own")
+		wantRows(t, "a with updates", f.shown(t, f.a), "in a", "in a too")
+		wantRows(t, "b with updates", f.shown(t, f.b), "in b")
+		home := f.settings(t, 0)
+		if home[two.ID].Title != "two edited" || home[three.ID].Title != "Mine" || home[three.ID].ItemLimit != 20 || !home[three.ID].Locked {
+			t.Errorf("rows with updates: two %+v, three %+v", home[two.ID], home[three.ID])
+		}
+	})
+}
+
+// A frozen page stays subject to the profile's access of the moment, and the
+// editor, the pending changes and errors name nothing it may not see.
+func TestFrozenRowsFollowRevokedAccessDB(t *testing.T) {
+	eachSectionStore(t, func(t *testing.T, f *sectionUpdatesFixture) {
+		// Rows limited to b, one of them customized by the profile.
+		secret, locked := f.admin(t, "Secret", 1, 0), f.admin(t, "Secret locked", 2, 0)
+		limited := func(title string) func(*sections.PageSection) {
+			return func(r *sections.PageSection) {
+				r.Title, r.Config = title, json.RawMessage(fmt.Sprintf(`{"filter_library_ids":[%d]}`, f.b))
+			}
+		}
+		f.edit(t, secret, limited("Secret"))
+		f.edit(t, locked, limited("Secret locked"))
+		inB := f.admin(t, "Secret in b", 0, f.b)
+		f.save(t, 0, []string{locked.ID}, SectionOverrideWrite{SectionID: locked.ID, ItemLimit: new(7)})
+		f.toggle(t, false)
+		f.edit(t, secret, func(r *sections.PageSection) { r.Title = "Secret edited" })
+		f.edit(t, inB, func(r *sections.PageSection) { r.Title = "Secret b edited" })
+		if got := f.updates(t); len(got.Pending) != 2 {
+			t.Fatalf("with access, pending = %+v, want Home and b", got.Pending)
+		}
+
+		f.allowed = []int{f.a}
+		wantRows(t, "Home after losing b", f.shown(t, 0))
+		ctx, viewer := f.context(t)
+		_, itemsErr := f.handler.HomeSectionItems(ctx, secret.ID, viewer)
+		if itemsErr == nil {
+			t.Fatal("a frozen row opens after losing its library")
+		}
+		seen, err := json.Marshal([]any{f.settings(t, 0), f.updates(t).Pending, itemsErr.Error()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(seen), "Secret") {
+			t.Errorf("a revoked library's names are still served: %s", seen)
+		}
+	})
+}
+
+// An unreadable freeze stops the page instead of showing the live one, and
+// turning updates on gets out of it.
+func TestUnreadableFreezeFailsClosedDB(t *testing.T) {
+	eachSectionStore(t, func(t *testing.T, f *sectionUpdatesFixture) {
+		if err := f.store.UpdateSectionFreeze(t.Context(), f.profile, func(string) (string, error) { return "{", nil }); err != nil {
+			t.Fatal(err)
+		}
+		ctx, viewer := f.context(t)
+		if _, err := f.handler.HomeSections(ctx, viewer); err == nil {
+			t.Error("Home shows the live page")
+		}
+		if err := f.handler.SaveProfileOverrides(ctx, f.query(0), nil, nil); err == nil {
+			t.Error("a save went through")
+		}
+		f.toggle(t, true)
+		if _, err := f.handler.HomeSections(ctx, viewer); err != nil {
+			t.Errorf("Home after turning updates on: %v", err)
+		}
+	})
+}
+
+type oneAccount int
+
+func (a oneAccount) List(context.Context) ([]*models.User, error) {
+	return []*models.User{{ID: int(a)}}, nil
+}
+
+// Clients pinned every field of a row they only moved. Those entries let go of
+// the server's values once; entries that differ lock.
+func TestClassifySavedOverridesDB(t *testing.T) {
+	eachSectionStore(t, func(t *testing.T, f *sectionUpdatesFixture) {
+		same, renamed := f.admin(t, "Same", 1, 0), f.admin(t, "Renamed", 2, 0)
+		pin := func(row *sections.PageSection, title string) userstore.SectionOverride {
+			return userstore.SectionOverride{SectionID: row.ID, Position: new(row.Position), Title: title, ItemLimit: new(20), Featured: new(false), Config: string(row.Config)}
+		}
+		if err := storetest.SaveSectionOverrides(t.Context(), f.store, f.profile, "home", "", nil,
+			[]userstore.SectionOverride{pin(same, "Same"), pin(renamed, "Mine")}); err != nil {
+			t.Fatal(err)
+		}
+		classify := func() {
+			t.Helper()
+			if err := sections.ClassifySavedOverrides(t.Context(), f.repo, oneAccount(f.account), f.handler.StoreProvider); err != nil {
+				t.Fatal(err)
+			}
+		}
+		saved := func() []userstore.SectionOverride {
+			t.Helper()
+			rows, err := f.store.ListSectionOverrides(t.Context(), f.profile, "home", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			return rows
+		}
+		// Reads agree with the comparison before it is stored.
+		if rows := f.settings(t, 0); rows[same.ID].Locked || !rows[renamed.ID].Locked {
+			t.Errorf("before: same locked %v, renamed locked %v", rows[same.ID].Locked, rows[renamed.ID].Locked)
+		}
+		classify()
+		first := saved()
+		for _, o := range first {
+			if o.Lock == nil {
+				t.Fatalf("%+v was not compared", o)
+			}
+		}
+		for _, row := range []*sections.PageSection{same, renamed} {
+			f.edit(t, row, func(r *sections.PageSection) { r.Title, r.ItemLimit = "Mine", 9 })
+		}
+		classify()
+		if again := saved(); !equalOverrides(first, again) {
+			t.Errorf("a second run changed %+v to %+v", first, again)
+		}
+		rows := f.settings(t, 0)
+		if rows[same.ID].ItemLimit != 9 || rows[same.ID].Locked || rows[renamed.ID].ItemLimit != 20 || !rows[renamed.ID].Locked {
+			t.Errorf("after an edit: same %+v, renamed %+v", rows[same.ID], rows[renamed.ID])
+		}
+	})
+}
+
+func equalOverrides(a, b []userstore.SectionOverride) bool {
+	left, _ := json.Marshal(a)
+	right, _ := json.Marshal(b)
+	return string(left) == string(right)
+}
+
+// A save racing the switch and another save ends as if they ran one after the
+// other: no write is lost and the lock's base is a page the profile had.
+func TestSectionSaveRacesTheUpdatesSwitchDB(t *testing.T) {
+	eachSectionStore(t, func(t *testing.T, f *sectionUpdatesFixture) {
+		row, other := f.admin(t, "row", 1, 0), f.admin(t, "other", 2, 0)
+		ctx, viewer := f.context(t)
+		for i := range 12 {
+			on := i%2 == 1
+			f.toggle(t, true)
+			f.save(t, 0, nil)
+			f.edit(t, row, func(r *sections.PageSection) { r.ItemLimit = 20 })
+			if on {
+				f.toggle(t, false)
+				f.edit(t, row, func(r *sections.PageSection) { r.ItemLimit = 30 })
+			}
+			errs := make([]error, 3)
+			var wg sync.WaitGroup
+			wg.Go(func() { errs[0] = f.handler.SetSectionUpdates(ctx, f.account, f.profile, on) })
+			for n, id := range []string{row.ID, other.ID} {
+				wg.Go(func() {
+					errs[n+1] = f.handler.SaveProfileOverrides(ctx, f.query(0), []string{id}, []SectionOverrideWrite{{SectionID: id, Title: "Mine"}})
+				})
+			}
+			wg.Wait()
+			for _, err := range errs {
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := f.updates(t); got.Enabled != on {
+				t.Fatalf("round %d: updates on = %v, want %v", i, got.Enabled, on)
+			}
+			rows := f.settings(t, 0)
+			for _, id := range []string{row.ID, other.ID} {
+				if got := rows[id]; got.Title != "Mine" || !got.Locked {
+					t.Fatalf("round %d: %s = %+v, want the saved title, locked", i, f.rows[id], got)
+				}
+			}
+			if limit := rows[row.ID].ItemLimit; limit != 20 && (!on || limit != 30) {
+				t.Fatalf("round %d: locked at limit %d, which was never on the profile's page", i, limit)
+			}
+			if _, err := f.handler.HomeLayoutWithItems(ctx, viewer, 0); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+}

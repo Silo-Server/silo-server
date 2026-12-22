@@ -991,6 +991,8 @@ type ProfileSectionService interface {
 	ResetProfileOverrides(ctx context.Context, q handlers.SectionOverridesQuery) error
 	ResolveProfileSectionSettings(ctx context.Context, userID int, profileID, scope string, libraryID *int, filter mediacatalog.AccessFilter) ([]sections.ResolvedSection, error)
 	GetProfileSectionBaseline(ctx context.Context, userID int, profileID, scope string, libraryID *int) (handlers.ProfileSectionBaseline, error)
+	GetSectionUpdates(ctx context.Context, userID int, profileID string, filter mediacatalog.AccessFilter) (handlers.SectionUpdates, error)
+	SetSectionUpdates(ctx context.Context, userID int, profileID string, enabled bool) error
 }
 
 // LibraryService is the slice of *catalog.FolderRepository updateProfile
