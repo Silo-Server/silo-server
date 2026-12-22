@@ -1224,7 +1224,8 @@ Tizen AVPlay.
 
 - The playlists the server builds itself (the synthetic VOD playlist of an
   encoded transcode and the complete keyframe playlist of a copy remux) use
-  `silo_query` once the saving reaches 64 KiB.
+  `silo_query` only when the saving is at least 64 bytes per URI and the
+  per-URI saving multiplied by the segment count is at least 64 KiB.
 - The playlists it rewrites, FFmpeg's real copy or sliding playlist
   (`silo_query`) and a transcode node's playlist relayed by the API
   (`silo_st`, the token the API adds), decide by the value alone (each URI
@@ -1239,7 +1240,9 @@ attempt-sticky client features, it is fixed at start: a replan's hls delivery
 features can neither add nor drop it, because a reused HLS transport keeps
 serving the form it was built with. It changes playlist text only, so it is
 not part of plan identity. It rides the stream token and recipe card (the
-`hvs` claim), so the relay and a restarted server keep the negotiated form.
+`hvs` claim), so the relay and a restarted server keep the negotiated form. A
+start on a transcode node carries it as `hls_variable_substitution`, since the
+node builds its playlists before it reads a recipe.
 
 A playlist served larger than 3.5 MiB is logged with its session id.
 

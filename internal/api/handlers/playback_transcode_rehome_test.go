@@ -942,6 +942,15 @@ func TestRelayMoveKeepsTheSubtitleRendition(t *testing.T) {
 	}
 }
 
+// A moved transport keeps the client's hls_variable_substitution_v1 opt-in:
+// without it the new node would write the query on every segment URI again.
+func TestRelayMoveKeepsTheVariableSubstitutionOptIn(t *testing.T) {
+	card := playback.RecipeCard{HLSVariableSubstitution: true}
+	if req := rehomeStartRequestV3(card, "transport", "", -1); !req.HLSVariableSubstitution {
+		t.Fatal("rehome start request dropped hls_variable_substitution_v1")
+	}
+}
+
 // predicateEnumeratingNodePlannerV3 lists its nodes and accepts an eligibility
 // predicate, the seam transcodeEligibilityV3 builds its filter for.
 type predicateEnumeratingNodePlannerV3 struct{ enumeratingNodePlannerV3 }

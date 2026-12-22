@@ -182,6 +182,15 @@ so a node that predates the echo never serves fMP4 under a plan that promises
 MPEG-TS. Recipe cards and signed reconstruction claims (`cvts`) carry the flag,
 so reconstruction, seek restarts, and rehoming keep it.
 
+## Playlist variable substitution
+
+`hls_variable_substitution: true` on `POST /transcode/start` says the client
+listed `hls_variable_substitution_v1`, so the node's playlists may name a long
+request query once through `EXT-X-DEFINE`. Without it the node keeps the query
+on every URI. Recipe cards and signed reconstruction claims (`hvs`) carry the
+flag, and a move to another node sends it again, so a restart or a move keeps
+the playlist form. There is no echo: both forms resolve to the same URLs.
+
 ## Copied audio codec
 
 `copy_audio_codec` on `POST /transcode/start` names the source codec of the
