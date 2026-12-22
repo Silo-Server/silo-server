@@ -186,7 +186,10 @@ restore report described in [backups-api.md](backups-api.md#restore): each
 chosen item restored, unchanged, left out with a reason, or failed with its
 error, kept when the job is canceled or interrupted. A restore is never
 requeued: a worker that stops heartbeating leaves the job failed with
-`interrupted: true` in its report.
+`interrupted: true` in its report. Library refreshes and deletions, item
+refreshes, catalog imports and exports, and template bundles are requeued, but
+fail once five workers have stopped during the same job, so a job that crashes
+its server does not run forever. Server restarts count too.
 
 The existing `POST /api/v2/library-jobs/{job_id}/cancel` contract remains intact.
 `POST /api/v2/admin/jobs/{id}/cancel` (`cancelAdminJob`) requests cancellation
