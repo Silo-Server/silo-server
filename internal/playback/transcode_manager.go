@@ -501,6 +501,7 @@ func (m *TranscodeManager) RestartSegmentLocked(
 	err := m.restartSessionLocked(sessionID, ts, func() error {
 		var restartErr error
 		target, ok, restartErr = ts.RestartSegmentSince(ctx, segNum, seenGeneration)
+		target.run = ts.currentRun()
 		return restartErr
 	})
 	return target, ok, err

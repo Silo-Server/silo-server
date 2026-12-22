@@ -52,16 +52,19 @@ func OpenSegmentWithRecovery(
 	segmentName string,
 	opts SegmentRecoveryOptions,
 ) (*SegmentLease, error) {
+	var overtakenBy uint64
 	for {
-		lease, err := openSegmentWithRecovery(ctx, session, segmentName, opts)
-		if !errors.Is(err, errAudioSwitched) {
+		lease, err := openSegmentWithRecovery(withOvertakenBy(ctx, overtakenBy), session, segmentName, opts)
+		switched, ok := errors.AsType[*audioSwitchedError](err)
+		if !ok {
 			return lease, err
 		}
+		overtakenBy = switched.generation
 	}
 }
 
 // openSegmentWithRecovery is one decision of OpenSegmentWithRecovery. It
-// returns errAudioSwitched when an audio switch overtook it.
+// returns an audioSwitchedError when an audio switch overtook it.
 func openSegmentWithRecovery(
 	ctx context.Context,
 	session *TranscodeSession,
@@ -118,7 +121,7 @@ func openSegmentWithRecovery(
 
 	if decision.Wait {
 		decisionLogger.InfoContext(ctx, "transcode segment wait")
-		lease, err = session.WaitForOpenSegmentContext(ctx, segmentName, decision.WaitTimeout)
+		lease, err = session.waitForOpenSegment(ctx, segmentName, decision.WaitTimeout, decision.Progress.run)
 		if !errors.Is(err, ErrSegmentNotFound) {
 			return lease, err
 		}
@@ -166,7 +169,7 @@ func openSegmentWithRecovery(
 	}
 
 	// Throttler + exit monitor re-arm via the session's restart hook.
-	lease, err = session.WaitForOpenSegmentContext(ctx, segmentName, postRestartSegmentWaitTimeout)
+	lease, err = session.waitForOpenSegment(ctx, segmentName, postRestartSegmentWaitTimeout, target.run)
 	if errors.Is(err, ErrSegmentNotFound) && session.pastEndOfStream(segNum) {
 		// The restart started past the media's end, read nothing and
 		// finished: a seek into the playlist's tail before any FFmpeg of the

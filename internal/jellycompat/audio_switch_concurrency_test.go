@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -210,16 +211,105 @@ func TestRequestDuringAudioSwitchIsServed(t *testing.T) {
 			switched := make(chan error, 1)
 			go func() { switched <- f.switchAudio(t.Context(), 130) }() // segment 65
 			f.waitFor(t, "the switch to restart FFmpeg", f.restarting)
-			_, result := f.request(t.Context(), segment)
+			restarts, result := f.request(t.Context(), segment)
 			if err := <-switched; err != nil {
 				t.Fatal(err)
 			}
+			if f.onDisk(number) && restarts.Load() == 0 {
+				t.Fatal("the switch left the old track's segment on disk")
+			}
 			requireServedWithin(t, result, 8*time.Second)
+			if restarts.Load() == 0 {
+				t.Fatal("the segment was served without restarting FFmpeg for it")
+			}
 			if track := f.session.Opts().AudioTrackIndex; track != 1 {
 				t.Fatalf("FFmpeg runs audio track %d, want 1", track)
 			}
 		})
 	}
+}
+
+// A request the switch overtook decides again, but the viewer may seek before
+// that restart gets the lifecycle lock. The seek is newer, so it must keep
+// FFmpeg.
+func TestSeekDuringAudioSwitchIsNotUndoneByAnOvertakenRequest(t *testing.T) {
+	f := newAudioSwitchFixture(t, true)
+	switched := make(chan error, 1)
+	go func() { switched <- f.switchAudio(t.Context(), 130) }() // segment 65
+	f.waitFor(t, "the switch to restart FFmpeg", f.restarting)
+	decided, sought, older := make(chan struct{}, 1), make(chan struct{}), make(chan error, 1)
+	go func() {
+		_, err := playback.OpenSegmentWithRecovery(t.Context(), f.session, audioSwitchSegment(40), playback.SegmentRecoveryOptions{
+			Restart: func(ctx context.Context, segNum int, seen time.Time) (playback.SegmentRecoveryTarget, bool, error) {
+				decided <- struct{}{}
+				<-sought
+				return f.handler.tm.RestartSegmentLocked(ctx, "upstream-1", f.session, segNum, seen)
+			},
+		})
+		older <- err
+	}()
+	if err := <-switched; err != nil {
+		t.Fatal(err)
+	}
+	<-decided
+	if _, _, err := f.handler.tm.RestartSegmentLocked(t.Context(), "upstream-1", f.session, 500, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	close(sought)
+	if err := <-older; !errors.Is(err, playback.ErrSegmentNotFound) {
+		t.Errorf("overtaken request = %v, want ErrSegmentNotFound", err)
+	}
+	if start := f.session.Opts().StartSegmentNumber; start != 500 {
+		t.Fatalf("FFmpeg runs from segment %d after the seek to 500", start)
+	}
+}
+
+// holdLogHandler blocks the goroutine that logs message until release closes.
+type holdLogHandler struct {
+	slog.Handler
+	message string
+	reached chan struct{}
+	release <-chan struct{}
+}
+
+func (h holdLogHandler) Enabled(context.Context, slog.Level) bool { return true }
+
+func (h holdLogHandler) Handle(ctx context.Context, record slog.Record) error {
+	if record.Message == h.message {
+		select {
+		case h.reached <- struct{}{}:
+		default:
+		}
+		<-h.release
+	}
+	return h.Handler.Handle(ctx, record)
+}
+
+func (h holdLogHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
+	h.Handler = h.Handler.WithAttrs(attrs)
+	return h
+}
+
+// A request can decide to wait for a switch that finishes before the wait
+// begins. It must notice that too, not wait 12 seconds for a segment the
+// switch removed. The log line between the two holds the request there.
+func TestRequestDecidedDuringAudioSwitchNoticesItFinished(t *testing.T) {
+	f := newAudioSwitchFixture(t, true)
+	reached, release := make(chan struct{}, 1), make(chan struct{})
+	previous := slog.Default()
+	slog.SetDefault(slog.New(holdLogHandler{Handler: slog.DiscardHandler, message: "transcode segment wait", reached: reached, release: release}))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	switched := make(chan error, 1)
+	go func() { switched <- f.switchAudio(t.Context(), 130) }() // segment 65
+	f.waitFor(t, "the switch to restart FFmpeg", f.restarting)
+	_, result := f.request(t.Context(), audioSwitchSegment(40))
+	<-reached
+	if err := <-switched; err != nil {
+		t.Fatal(err)
+	}
+	close(release)
+	requireServedWithin(t, result, 8*time.Second)
 }
 
 // updateSignalStore reports each update of the play once it is saved.
@@ -288,6 +378,12 @@ func TestFailedAudioSwitchLeavesTheStreamPlayable(t *testing.T) {
 	handler, _, _, store, source := newManifestToneMapFailoverHandler(t, "http://unused.invalid", true)
 	useLocalToneMapFFmpeg(t, handler, source, "", testPQSoftwareToneMap)
 	source.SelectedAudioStreamIndex = intPtr(len(source.Version.VideoTracks))
+	if err := store.Update("play-1", func(play *PlaybackSession) error {
+		play.MediaSources[0].SelectedAudioStreamIndex = source.SelectedAudioStreamIndex
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 	session, err := handler.ensureTranscodeSessionWithToneMapMode(t.Context(), "play-1", "upstream-1", source, tonemap.ModeSoftware)
 	if err != nil {
 		t.Fatal(err)
@@ -297,8 +393,12 @@ func TestFailedAudioSwitchLeavesTheStreamPlayable(t *testing.T) {
 
 	unlock := handler.tm.LockSessionLifecycle("upstream-1") // as the recovery holds it
 	switched := make(chan error, 1)
-	go func() { switched <- f.switchAudio(t.Context(), 0) }()
-	// Give a switch that changes the options before it has the lock time to.
+	go func() {
+		playSession, _ := store.Get("play-1")
+		_, _, _, err := handler.applyCompatAudioSelection(t.Context(), playSession, source.ID, *f.otherTrack().SelectedAudioStreamIndex, 0)
+		switched <- err
+	}()
+	// Let the switch reach the lock.
 	select {
 	case err := <-switched:
 		t.Fatalf("the switch did not wait for the recovery: %v", err)
@@ -317,6 +417,13 @@ func TestFailedAudioSwitchLeavesTheStreamPlayable(t *testing.T) {
 	}
 	if err := os.Rename(input+".gone", input); err != nil {
 		t.Fatal(err)
+	}
+	playSession, ok := store.Get("play-1")
+	if !ok || handler.tm.GetTranscodeSession("upstream-1") != session {
+		t.Fatal("the failed switch ended the play")
+	}
+	if live, err := handler.liveCompatTranscode("play-1", "upstream-1", playSession.MediaSources[0]); live != session || err != nil {
+		t.Fatalf("the play's selection does not match its transcode: %v", err)
 	}
 	if err := os.WriteFile(filepath.Join(session.Opts().OutputDir, "init.mp4"), []byte("init"), 0o600); err != nil {
 		t.Fatal(err)
