@@ -42942,7 +42942,7 @@ export interface components {
       position_ms: number;
       /**
        * Format: date-time
-       * @description Client event time of an offline-queued write; the server clamps it to now and merges last-write-wins on it
+       * @description Client event time of an offline-queued write; the server clamps it to now and merges the position last-write-wins on it. An older completion can still mark the item watched
        * @example 2026-01-02T03:04:05.000Z
        */
       updated_at?: string;
