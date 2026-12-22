@@ -86,8 +86,10 @@ func TestPartNamedEpisodeJoinsItsSeasonGroupPostgres(t *testing.T) {
 		}
 		t.Fatalf("season split into %d comparison groups %v, want one holding every file", len(groups), keys)
 	}
-	if ids := candidateIDs(groups[0].Candidates); len(ids) != len(want) {
-		t.Fatalf("comparison group files = %v, want %v", ids, want)
+	grouped := candidateIDs(groups[0].Candidates)
+	slices.Sort(grouped)
+	if !slices.Equal(grouped, want) {
+		t.Fatalf("comparison group files = %v, want %v", grouped, want)
 	}
 
 	// A single-group reload (as a retry or one file's analysis does) finds the
@@ -97,7 +99,9 @@ func TestPartNamedEpisodeJoinsItsSeasonGroupPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ids := candidateIDs(reloaded); len(ids) != len(want) {
-		t.Fatalf("group reload for the part-named file = %v, want %v", ids, want)
+	reloadedIDs := candidateIDs(reloaded)
+	slices.Sort(reloadedIDs)
+	if !slices.Equal(reloadedIDs, want) {
+		t.Fatalf("group reload for the part-named file = %v, want %v", reloadedIDs, want)
 	}
 }
