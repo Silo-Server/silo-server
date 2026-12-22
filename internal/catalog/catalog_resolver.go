@@ -417,6 +417,11 @@ func (r *CatalogResolver) resolveDirectSearchSource(ctx context.Context, req Cat
 		// scope would drop the episodes the search scope asked for.
 		definition.MediaScope = ""
 	}
+	var excludedTypes []string
+	definition, excludedTypes = extractSearchExcludedMediaTypes(definition)
+	if len(access.ExcludedMediaTypes) > 0 || len(excludedTypes) > 0 {
+		searchAccess.ExcludedMediaTypes = mergeSearchExcludedMediaTypes(access.ExcludedMediaTypes, excludedTypes)
+	}
 	result, err := provider.Search(ctx, CatalogSearchRequest{
 		Definition:   definition,
 		CursorPaging: req.CursorPaging, GroupByWork: req.GroupByWork,
@@ -449,6 +454,99 @@ func (r *CatalogResolver) resolveDirectSearchSource(ctx context.Context, req Cat
 		FallbackReason:     result.FallbackReason,
 		IndexPendingEvents: result.IndexPendingEvents,
 	}, nil
+}
+
+const (
+	queryMatchAny = "any"
+	ruleOpIsNot   = "is_not"
+)
+
+// extractSearchExcludedMediaTypes pulls top-level ANDed `type is_not <type>`
+// rules out of def into an excluded-type list so both PostgreSQL and
+// Meilisearch apply them before ranking and skip unused episode branches.
+// ORed groups or rules stay untouched because they do not universally exclude
+// the type.
+func extractSearchExcludedMediaTypes(def QueryDefinition) (QueryDefinition, []string) {
+	if len(def.Groups) == 0 || (normalizeMatch(def.Match) == queryMatchAny && len(def.Groups) > 1) {
+		return def, nil
+	}
+	var excluded []string
+	keptGroups := make([]QueryGroup, 0, len(def.Groups))
+	changed := false
+	for _, group := range def.Groups {
+		if normalizeMatch(group.Match) == queryMatchAny && len(group.Rules) > 1 {
+			keptGroups = append(keptGroups, group)
+			continue
+		}
+		keptRules, groupExcluded := splitExcludedTypeRules(group.Rules)
+		if len(groupExcluded) == 0 {
+			keptGroups = append(keptGroups, group)
+			continue
+		}
+		changed = true
+		excluded = append(excluded, groupExcluded...)
+		if len(keptRules) > 0 {
+			group.Rules = keptRules
+			keptGroups = append(keptGroups, group)
+		}
+	}
+	if !changed {
+		return def, nil
+	}
+	def.Groups = keptGroups
+	return def, excluded
+}
+
+func splitExcludedTypeRules(rules []QueryRule) (kept []QueryRule, excluded []string) {
+	for _, rule := range rules {
+		if value, ok := excludedTypeRuleValue(rule); ok {
+			excluded = append(excluded, value)
+			continue
+		}
+		kept = append(kept, rule)
+	}
+	return kept, excluded
+}
+
+func excludedTypeRuleValue(rule QueryRule) (string, bool) {
+	if strings.ToLower(strings.TrimSpace(rule.Field)) != displayFilterFieldType ||
+		strings.ToLower(strings.TrimSpace(rule.Op)) != ruleOpIsNot {
+		return "", false
+	}
+	raw, ok := rule.Value.(string)
+	if !ok || !isExtractableSearchMediaType(raw) {
+		return "", false
+	}
+	return raw, true
+}
+
+// isExtractableSearchMediaType restricts hoisted exclusions to known concrete
+// catalog media types so arbitrary user-supplied rule strings remain on
+// parameterized SQL rather than entering search-provider filter expressions.
+func isExtractableSearchMediaType(value string) bool {
+	if value == "" || value == MediaScopeVideo {
+		return false
+	}
+	return IsValidMediaScope(value) || value == "season" || value == "podcast"
+}
+
+func mergeSearchExcludedMediaTypes(existing, added []string) []string {
+	merged := slices.Clone(existing)
+	for _, itemType := range added {
+		if !excludesSearchMediaType(merged, itemType) {
+			merged = append(merged, itemType)
+		}
+	}
+	return merged
+}
+
+func excludesSearchMediaType(excluded []string, target string) bool {
+	for _, itemType := range excluded {
+		if strings.EqualFold(strings.TrimSpace(itemType), target) {
+			return true
+		}
+	}
+	return false
 }
 
 func (r *CatalogResolver) previewQuerySource(ctx context.Context, req CatalogRequest, access AccessFilter) (*CatalogResult, error) {
