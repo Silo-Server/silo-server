@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 )
 
@@ -48,11 +49,9 @@ func ParseLibraryChoice(config json.RawMessage) (*LibraryChoice, error) {
 	if !ok {
 		return nil, nil //nolint:nilnil // the key's text was inside a value
 	}
-	var choice *LibraryChoice
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
-	if dec.Decode(&choice) != nil || choice == nil {
-		return nil, errors.New("library_choice must be an object with mode and library_ids")
+	choice := decodeLibraryChoice(raw)
+	if choice == nil {
+		return nil, errors.New("library_choice must be an object with only mode and a library_ids array")
 	}
 	switch choice.Mode {
 	case LibraryChoiceAll:
@@ -71,12 +70,40 @@ func ParseLibraryChoice(config json.RawMessage) (*LibraryChoice, error) {
 	}
 	seen := make(map[int]struct{}, len(choice.LibraryIDs))
 	for _, id := range choice.LibraryIDs {
-		if _, dup := seen[id]; dup || id <= 0 {
+		if _, dup := seen[id]; dup || id <= 0 || id > math.MaxInt32 {
 			return nil, errors.New("library_choice.library_ids must be unique positive library IDs")
 		}
 		seen[id] = struct{}{}
 	}
 	return choice, nil
+}
+
+// decodeLibraryChoice decodes a choice by its exact member names, which other
+// readers of the config look up, or answers nil. encoding/json would also take
+// "MODE", or null for the array.
+func decodeLibraryChoice(raw json.RawMessage) *LibraryChoice {
+	var members map[string]json.RawMessage
+	if json.Unmarshal(raw, &members) != nil || members == nil {
+		return nil
+	}
+	choice := &LibraryChoice{}
+	for name, value := range members {
+		var err error
+		switch name {
+		case "mode":
+			err = json.Unmarshal(value, &choice.Mode)
+		case "library_ids":
+			if err = json.Unmarshal(value, &choice.LibraryIDs); choice.LibraryIDs == nil {
+				return nil
+			}
+		default:
+			return nil
+		}
+		if err != nil {
+			return nil
+		}
+	}
+	return choice
 }
 
 // included is the choice as an include list: the libraries of an "only"

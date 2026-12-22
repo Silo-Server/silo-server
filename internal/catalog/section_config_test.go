@@ -92,6 +92,8 @@ func TestSectionConfigLibraryChoice(t *testing.T) {
 	for _, choice := range []string{
 		`null`, `{"mode":"none"}`, `{"mode":"all","library_ids":[1]}`, `{"mode":"only"}`,
 		`{"mode":"only","library_ids":[1,1]}`, `{"mode":"only","library_ids":[0]}`, `{"mode":"all","extra":1}`,
+		`{"MODE":"only","LIBRARY_IDS":[1]}`, `{"mode":"only","Library_ids":[1]}`, `{"mode":"all","library_ids":null}`,
+		`{"mode":"only","library_ids":[null]}`, `{"mode":"only","library_ids":[2147483648]}`,
 	} {
 		if got, err := ParseLibraryChoice(json.RawMessage(`{"library_choice":` + choice + `}`)); err == nil {
 			t.Errorf("library_choice %s accepted as %+v", choice, got)
