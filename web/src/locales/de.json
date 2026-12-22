@@ -149558,6 +149558,12 @@
       "value": "Als Titelbanner verwenden"
     }
   ],
+  "web.settings.homeScreen.useOriginalName": [
+    {
+      "type": 0,
+      "value": "Ursprünglichen Namen verwenden"
+    }
+  ],
   "web.settings.index.ariaLabel": [
     {
       "type": 0,

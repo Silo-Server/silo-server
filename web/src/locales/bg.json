@@ -150661,6 +150661,12 @@
       "value": "Използване като основен банер"
     }
   ],
+  "web.settings.homeScreen.useOriginalName": [
+    {
+      "type": 0,
+      "value": "Използване на оригиналното име"
+    }
+  ],
   "web.settings.index.ariaLabel": [
     {
       "type": 0,

@@ -150417,6 +150417,12 @@
       "value": "Käytä pääbannerina"
     }
   ],
+  "web.settings.homeScreen.useOriginalName": [
+    {
+      "type": 0,
+      "value": "Käytä alkuperäistä nimeä"
+    }
+  ],
   "web.settings.index.ariaLabel": [
     {
       "type": 0,

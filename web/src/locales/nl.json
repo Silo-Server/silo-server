@@ -149291,6 +149291,12 @@
       "value": "Als hoofdbanner gebruiken"
     }
   ],
+  "web.settings.homeScreen.useOriginalName": [
+    {
+      "type": 0,
+      "value": "Oorspronkelijke naam gebruiken"
+    }
+  ],
   "web.settings.index.ariaLabel": [
     {
       "type": 0,

@@ -149941,6 +149941,12 @@
       "value": "Brug som topbanner"
     }
   ],
+  "web.settings.homeScreen.useOriginalName": [
+    {
+      "type": 0,
+      "value": "Brug det oprindelige navn"
+    }
+  ],
   "web.settings.index.ariaLabel": [
     {
       "type": 0,

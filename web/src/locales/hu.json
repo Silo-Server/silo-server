@@ -149661,6 +149661,12 @@
       "value": "Beállítás kiemelt bannerként"
     }
   ],
+  "web.settings.homeScreen.useOriginalName": [
+    {
+      "type": 0,
+      "value": "Eredeti név használata"
+    }
+  ],
   "web.settings.index.ariaLabel": [
     {
       "type": 0,

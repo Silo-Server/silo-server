@@ -148457,6 +148457,12 @@
       "value": "Büyük banner olarak kullan"
     }
   ],
+  "web.settings.homeScreen.useOriginalName": [
+    {
+      "type": 0,
+      "value": "Orijinal adı kullan"
+    }
+  ],
   "web.settings.index.ariaLabel": [
     {
       "type": 0,

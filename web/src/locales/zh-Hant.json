@@ -139121,6 +139121,12 @@
       "value": "用作主視覺橫幅"
     }
   ],
+  "web.settings.homeScreen.useOriginalName": [
+    {
+      "type": 0,
+      "value": "使用原始名稱"
+    }
+  ],
   "web.settings.index.ariaLabel": [
     {
       "type": 0,

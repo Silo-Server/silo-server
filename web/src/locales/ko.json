@@ -138331,6 +138331,12 @@
       "value": "히어로 배너로 사용"
     }
   ],
+  "web.settings.homeScreen.useOriginalName": [
+    {
+      "type": 0,
+      "value": "원래 이름 사용"
+    }
+  ],
   "web.settings.index.ariaLabel": [
     {
       "type": 0,

@@ -162967,6 +162967,12 @@
       "value": "Koristi kao glavni banner"
     }
   ],
+  "web.settings.homeScreen.useOriginalName": [
+    {
+      "type": 0,
+      "value": "Koristi izvorni naziv"
+    }
+  ],
   "web.settings.index.ariaLabel": [
     {
       "type": 0,

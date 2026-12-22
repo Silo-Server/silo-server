@@ -177028,6 +177028,12 @@
       "value": "Использовать как главный баннер"
     }
   ],
+  "web.settings.homeScreen.useOriginalName": [
+    {
+      "type": 0,
+      "value": "Использовать исходное название"
+    }
+  ],
   "web.settings.index.ariaLabel": [
     {
       "type": 0,

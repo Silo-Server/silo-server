@@ -196899,6 +196899,12 @@
       "value": "استخدام كلافتة بارزة"
     }
   ],
+  "web.settings.homeScreen.useOriginalName": [
+    {
+      "type": 0,
+      "value": "استخدام الاسم الأصلي"
+    }
+  ],
   "web.settings.index.ariaLabel": [
     {
       "type": 0,

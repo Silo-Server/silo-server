@@ -165074,6 +165074,12 @@
       "value": "Izmantot kā lielo baneri"
     }
   ],
+  "web.settings.homeScreen.useOriginalName": [
+    {
+      "type": 0,
+      "value": "Izmantot sākotnējo nosaukumu"
+    }
+  ],
   "web.settings.index.ariaLabel": [
     {
       "type": 0,

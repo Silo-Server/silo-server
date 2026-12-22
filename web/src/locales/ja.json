@@ -137123,6 +137123,12 @@
       "value": "ヒーローバナーとして使用"
     }
   ],
+  "web.settings.homeScreen.useOriginalName": [
+    {
+      "type": 0,
+      "value": "元の名前を使用"
+    }
+  ],
   "web.settings.index.ariaLabel": [
     {
       "type": 0,

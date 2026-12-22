@@ -150839,6 +150839,12 @@
       "value": "Χρήση ως κεντρικό banner"
     }
   ],
+  "web.settings.homeScreen.useOriginalName": [
+    {
+      "type": 0,
+      "value": "Χρήση του αρχικού ονόματος"
+    }
+  ],
   "web.settings.index.ariaLabel": [
     {
       "type": 0,

@@ -151167,6 +151167,12 @@
       "value": "Use as hero banner"
     }
   ],
+  "web.settings.homeScreen.useOriginalName": [
+    {
+      "type": 0,
+      "value": "Use the original name"
+    }
+  ],
   "web.settings.index.ariaLabel": [
     {
       "type": 0,

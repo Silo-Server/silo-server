@@ -162637,6 +162637,12 @@
       "value": "Usar como banner principal"
     }
   ],
+  "web.settings.homeScreen.useOriginalName": [
+    {
+      "type": 0,
+      "value": "Usar el nombre original"
+    }
+  ],
   "web.settings.index.ariaLabel": [
     {
       "type": 0,

@@ -175578,6 +175578,12 @@
       "value": "Використовувати як великий банер"
     }
   ],
+  "web.settings.homeScreen.useOriginalName": [
+    {
+      "type": 0,
+      "value": "Використовувати початкову назву"
+    }
+  ],
   "web.settings.index.ariaLabel": [
     {
       "type": 0,

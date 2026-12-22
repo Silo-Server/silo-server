@@ -176321,6 +176321,12 @@
       "value": "Użyj jako dużego banera"
     }
   ],
+  "web.settings.homeScreen.useOriginalName": [
+    {
+      "type": 0,
+      "value": "Przywróć oryginalną nazwę"
+    }
+  ],
   "web.settings.index.ariaLabel": [
     {
       "type": 0,

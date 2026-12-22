@@ -139199,6 +139199,12 @@
       "value": "ใช้เป็นแบนเนอร์หลัก"
     }
   ],
+  "web.settings.homeScreen.useOriginalName": [
+    {
+      "type": 0,
+      "value": "ใช้ชื่อเดิม"
+    }
+  ],
   "web.settings.index.ariaLabel": [
     {
       "type": 0,

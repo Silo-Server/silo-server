@@ -175629,6 +175629,12 @@
       "value": "Uporabi kot glavno pasico"
     }
   ],
+  "web.settings.homeScreen.useOriginalName": [
+    {
+      "type": 0,
+      "value": "Uporabi izvirno ime"
+    }
+  ],
   "web.settings.index.ariaLabel": [
     {
       "type": 0,

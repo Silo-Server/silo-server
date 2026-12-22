@@ -162200,6 +162200,12 @@
       "value": "Utiliser comme bannière principale"
     }
   ],
+  "web.settings.homeScreen.useOriginalName": [
+    {
+      "type": 0,
+      "value": "Utiliser le nom d’origine"
+    }
+  ],
   "web.settings.index.ariaLabel": [
     {
       "type": 0,

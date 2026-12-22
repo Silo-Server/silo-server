@@ -151099,6 +151099,12 @@
       "value": "Kasuta päisbännerina"
     }
   ],
+  "web.settings.homeScreen.useOriginalName": [
+    {
+      "type": 0,
+      "value": "Kasuta algset nime"
+    }
+  ],
   "web.settings.index.ariaLabel": [
     {
       "type": 0,

@@ -163062,6 +163062,12 @@
       "value": "Utilitza-la com a bàner principal"
     }
   ],
+  "web.settings.homeScreen.useOriginalName": [
+    {
+      "type": 0,
+      "value": "Utilitza el nom original"
+    }
+  ],
   "web.settings.index.ariaLabel": [
     {
       "type": 0,
