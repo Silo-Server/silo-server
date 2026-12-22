@@ -299,19 +299,45 @@ func TestStreamDenyLookupManyOutlivesItsCaller(t *testing.T) {
 	})
 }
 
-// Requests of one session share a read, but one that arrives after a stop does
-// not take the answer of a read that began before it.
-func TestStreamDenyLookupIsNoOlderThanItsRequest(t *testing.T) {
+// Requests of one session share a read. A stop that lands while it is under way
+// is noticed within the cache window of the read's start, not of its answer.
+func TestStreamDenyLookupAgesFromItsStart(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		deny, client, _, _ := newTestStreamDeny(t)
-		client.readStall = 400 * time.Millisecond
-		go deny.Denied(t.Context(), "sid-1")
-		<-time.After(200 * time.Millisecond)
+		client := newFakeStreamDenyClient()
+		deny := newStreamDeny(client, time.Now)
+		client.readStall = 600 * time.Millisecond
+		if deny.Denied(t.Context(), "sid-1") {
+			t.Fatal("unmarked session reported as denied")
+		}
 		client.mu.Lock()
 		client.keys[StreamDenyKey("sid-1")] = fakeStreamDenyKey{value: streamDenyValue}
 		client.mu.Unlock()
+		<-time.After(streamDenyCacheTTL - client.readStall)
 		if !deny.Denied(t.Context(), "sid-1") {
-			t.Fatal("a request after the stop took an answer read before it")
+			t.Fatal("an answer was used longer than the cache window after it was read")
+		}
+	})
+}
+
+// A long list is read in batches at once: a proxy's sync that takes several
+// still answers within the time one slow reply needs.
+func TestStreamDenyLookupManyReadsBatchesAtOnce(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		deny, client, _, _ := newTestStreamDeny(t)
+		client.readStall = 2 * time.Second
+		ids := make([]string, 2*streamDenyRecheckBatch+1)
+		for i := range ids {
+			ids[i] = fmt.Sprintf("sid-%d", i)
+		}
+		last := ids[len(ids)-1]
+		client.keys[StreamDenyKey(last)] = fakeStreamDenyKey{value: streamDenyValue}
+		start := time.Now()
+		denied, err := deny.LookupMany(t.Context(), ids)
+		if err != nil || len(denied) != 1 || denied[0] != last {
+			t.Fatalf("LookupMany = %v, %v; want %s", denied, err, last)
+		}
+		if waited := time.Since(start); waited != client.readStall {
+			t.Fatalf("three batches took %s, want one reply's %s", waited, client.readStall)
 		}
 	})
 }

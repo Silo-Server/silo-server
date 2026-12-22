@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
 	"github.com/redis/go-redis/v9"
+	"golang.org/x/sync/errgroup"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -264,14 +266,14 @@ func (d *StreamDeny) Denied(ctx context.Context, sessionID string) bool {
 	if ctx.Err() != nil {
 		return false
 	}
-	arrived := time.Now()
 	wait := time.NewTimer(streamDenyLookupWait)
 	defer wait.Stop()
 	var denied bool
 	var err error
+	var asOf time.Time
 	for answered := false; !answered; {
 		read := d.reads.DoChan(sessionID, func() (any, error) {
-			began := time.Now()
+			began := d.now()
 			// Not the caller's context: a marker that arrives after the caller
 			// stopped waiting refuses the next request.
 			denied, err := d.lookup(context.WithoutCancel(ctx), sessionID, streamDenyBackgroundReadTimeout)
@@ -280,10 +282,10 @@ func (d *StreamDeny) Denied(ctx context.Context, sessionID string) bool {
 		select {
 		case got := <-read:
 			answer, _ := got.Val.(streamDenyAnswer)
-			denied, err = answer.denied, got.Err
-			// A read already under way can have missed a stop that landed
-			// before this request, so its "not denied" is not an answer to it.
-			answered = denied || err != nil || !answer.began.Before(arrived)
+			denied, err, asOf = answer.denied, got.Err, answer.began
+			// The read may have begun before this request. Its "not denied"
+			// counts for as long as a cached one would, and no longer.
+			answered = denied || err != nil || d.now().Before(asOf.Add(streamDenyCacheTTL))
 		case <-wait.C:
 			err, answered = context.DeadlineExceeded, true
 		case <-ctx.Done():
@@ -298,7 +300,10 @@ func (d *StreamDeny) Denied(ctx context.Context, sessionID string) bool {
 	}
 	// A failed lookup is cached too, so a broken Redis costs one attempt per
 	// session per window instead of one per request.
-	d.remember(sessionID, denied)
+	if err != nil {
+		asOf = d.now()
+	}
+	d.rememberAsOf(sessionID, denied, asOf)
 	return denied
 }
 
@@ -380,28 +385,36 @@ func (d *StreamDeny) lookupMany(ctx context.Context, ids []string, limit time.Du
 			unknown = append(unknown, id)
 		}
 	}
-	ids = unknown
-	for len(ids) > 0 {
-		batch := ids[:min(len(ids), streamDenyRecheckBatch)]
-		ids = ids[len(batch):]
-		keys := make([]string, len(batch))
-		for i, id := range batch {
-			keys[i] = StreamDenyKey(id)
-		}
-		lookupCtx, cancel := context.WithTimeout(ctx, limit)
-		values, err := d.client.MGet(lookupCtx, keys...).Result()
-		cancel()
-		if err != nil {
-			return nil, err
-		}
-		for i, value := range values {
-			if value != nil && i < len(batch) && batch[i] != "" {
-				d.learn(ctx, batch[i])
-				denied = append(denied, batch[i])
+	// The batches run at once under one limit, so a slow Redis costs a long
+	// list one round trip.
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	found := make([][]string, (len(unknown)+streamDenyRecheckBatch-1)/streamDenyRecheckBatch)
+	var reads errgroup.Group
+	for n := range found {
+		batch := unknown[n*streamDenyRecheckBatch : min(len(unknown), (n+1)*streamDenyRecheckBatch)]
+		reads.Go(func() error {
+			keys := make([]string, len(batch))
+			for i, id := range batch {
+				keys[i] = StreamDenyKey(id)
 			}
-		}
+			values, err := d.client.MGet(ctx, keys...).Result()
+			if err != nil {
+				return err
+			}
+			for i, value := range values {
+				if value != nil && i < len(batch) && batch[i] != "" {
+					d.learn(ctx, batch[i])
+					found[n] = append(found[n], batch[i])
+				}
+			}
+			return nil
+		})
 	}
-	return denied, nil
+	if err := reads.Wait(); err != nil {
+		return nil, err
+	}
+	return append(denied, slices.Concat(found...)...), nil
 }
 
 func (d *StreamDeny) cached(sessionID string) (denied, ok bool) {
@@ -420,6 +433,11 @@ func (d *StreamDeny) cached(sessionID string) (denied, ok bool) {
 }
 
 func (d *StreamDeny) remember(sessionID string, denied bool) {
+	d.rememberAsOf(sessionID, denied, d.now())
+}
+
+// rememberAsOf caches an answer that was read no earlier than asOf.
+func (d *StreamDeny) rememberAsOf(sessionID string, denied bool, asOf time.Time) {
 	now := d.now()
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -447,7 +465,7 @@ func (d *StreamDeny) remember(sessionID string, denied bool) {
 			ttl = streamDenyKeepMin
 		}
 	}
-	expires := now.Add(ttl)
+	expires := asOf.Add(ttl)
 	if denied && held.denied && held.expires.After(expires) {
 		expires = held.expires
 	}
