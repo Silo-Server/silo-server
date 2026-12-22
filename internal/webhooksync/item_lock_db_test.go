@@ -3,6 +3,10 @@ package webhooksync
 import (
 	"context"
 	"errors"
+	"fmt"
+	"mime/multipart"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -52,4 +56,55 @@ func TestItemStateKeepsNewerEventDB(t *testing.T) {
 		}
 	}
 	f.requireState(t, 0, "none", newer)
+}
+
+// A new playback lets the next completion count as another watch, but only a
+// start newer than the saved completion does: one that arrived before it and is
+// handled after it belongs to the playback that completed.
+func TestPlaybackStartReopensOnlyOlderCompletionDB(t *testing.T) {
+	f := newOrderFixture(t, 2)
+	for _, sql := range []string{
+		`UPDATE webhook_sync_connections SET provider = 'plex' WHERE id = $1`,
+		`UPDATE webhook_sync_profile_mappings SET external_user_id = '5' WHERE connection_id = $1`,
+	} {
+		if _, err := f.pool.Exec(t.Context(), sql, f.connectionID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	svc := f.node(t, f.pool, nil)
+	for i, tc := range []struct {
+		name          string
+		completed     time.Duration // relative to the start
+		wantCompleted bool
+	}{
+		{"completed before the start", -time.Hour, false},
+		{"completed after the start", time.Hour, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			state := ItemState{ConnectionID: f.connectionID, ExternalUserID: "5", ExternalItemID: f.item(i), LastEventAt: time.Now().Add(tc.completed), LastCompleted: true}
+			if err := svc.repo.UpsertItemState(t.Context(), state); err != nil {
+				t.Fatal(err)
+			}
+			var body strings.Builder
+			form := multipart.NewWriter(&body)
+			if err := form.WriteField("payload", fmt.Sprintf(`{"event":"media.play","Account":{"id":5},"Metadata":{"ratingKey":%q,"type":"movie"}}`, f.item(i))); err != nil {
+				t.Fatal(err)
+			}
+			if err := form.Close(); err != nil {
+				t.Fatal(err)
+			}
+			req := httptest.NewRequest("POST", "/webhook", strings.NewReader(body.String()))
+			req.Header.Set("Content-Type", form.FormDataContentType())
+			if _, err := svc.ProcessWebhookBounded(t.Context(), f.suffix, req, 0); err != nil {
+				t.Fatal(err)
+			}
+			got, err := svc.repo.getItemState(t.Context(), f.connectionID, "5", f.item(i))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.LastCompleted != tc.wantCompleted {
+				t.Errorf("completion still saved = %t, want %t", got.LastCompleted, tc.wantCompleted)
+			}
+		})
+	}
 }

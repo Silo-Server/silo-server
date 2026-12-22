@@ -1639,6 +1639,7 @@
 ./internal/webhooksync TestWebhookDeliveryBurstOnSmallPoolsDB
 ./internal/webhooksync TestWebhookDeliveryGivesUpOnHeldItemDB
 ./internal/webhooksync TestItemStateKeepsNewerEventDB
+./internal/webhooksync TestPlaybackStartReopensOnlyOlderCompletionDB
 
 # Admin edits and runs use the reviewed destination.
 ./internal/apiv2 TestAdminImportDestinationGuardsDB

@@ -340,13 +340,15 @@ func (s *Service) ProcessWebhookBounded(ctx context.Context, secret string, r *h
 
 	// A new playback lets the next completion count as another watch. Its item
 	// state is keyed by the external IDs, so it needs no metadata or match.
+	// A start that arrived before the saved completion is part of the playback
+	// that completed and changes nothing.
 	if event.Action == ActionPlaybackStarted {
 		state, unlock, err := s.repo.LockItemState(ctx, conn.ID, event.UserID, event.ExternalItemID)
 		if err != nil {
 			return s.failWebhook(ctx, conn.ID, result, err, "Failed to lock or load existing item state")
 		}
 		defer unlock()
-		if state != nil && state.LastCompleted {
+		if state != nil && state.LastCompleted && event.OccurredAt.After(state.LastEventAt) {
 			state.LastCompleted = false
 			if err := s.repo.UpsertItemState(ctx, *state); err != nil {
 				return s.failWebhook(ctx, conn.ID, result, err, "Failed to persist playback start")
