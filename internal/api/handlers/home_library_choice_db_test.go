@@ -400,3 +400,31 @@ func TestHomeLibraryChoiceEpisodesDB(t *testing.T) {
 		})
 	}
 }
+
+// A hero the apps don't get has no say in their Next Up row.
+func TestNextUpFollowsTheClientsRowsDB(t *testing.T) {
+	f := newHomeLibraryFixture(t)
+	f.set(t, settingskeys.UiNextUpMode, `"separate"`)
+	repo := sections.NewRepository(f.pool)
+	for i, row := range []sections.PageSection{{Title: "Hero", Featured: true, WebOnly: true, ItemLimit: 50}, {Title: "Row", ItemLimit: 10}} {
+		row.Scope, row.SectionType, row.Enabled = "home", sections.SectionContinueWatching, true
+		row.Position, row.Config = i-1000, json.RawMessage(`{"type":"watching"}`)
+		created, err := repo.Create(t.Context(), &row)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = repo.Delete(context.Background(), created.ID) })
+	}
+	for web, want := range map[bool]int{true: 50, false: 10} {
+		ctx, viewer := f.context(t)
+		viewer.Web = web
+		home, err := f.handler.HomeLayoutWithItems(ctx, viewer, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		i := slices.IndexFunc(home.Layout.Sections, func(s resolvedSectionLayoutResponse) bool { return s.ID == "system-next-up" })
+		if i < 0 || home.Layout.Sections[i].ItemLimit != want {
+			t.Errorf("web %v: Next Up at %d in %+v, want its limit %d", web, i, home.Layout.Sections, want)
+		}
+	}
+}

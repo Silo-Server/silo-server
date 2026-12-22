@@ -486,9 +486,10 @@ func (h *SectionHandler) loadProfileSectionOverrides(ctx context.Context, userID
 // loadResolvedHomeSections resolves the acting profile's Home rows as every
 // Home read shows them: with the injected Next Up row, each row's library
 // scope, and without rows the viewer cannot see or that have no library left.
-// It also answers the viewer's libraries and access, before any row's scope. A
-// non-nil nextUpTime receives how long adding the Next Up row took.
-func (h *SectionHandler) loadResolvedHomeSections(ctx context.Context, nextUpTime *time.Duration) ([]sections.ResolvedSection, []int, catalog.AccessFilter, string, error) {
+// It also answers the viewer's libraries and access, before any row's scope.
+// Without web it leaves out a web-only hero, which then has no say in where
+// Next Up goes. A non-nil nextUpTime receives how long adding Next Up took.
+func (h *SectionHandler) loadResolvedHomeSections(ctx context.Context, web bool, nextUpTime *time.Duration) ([]sections.ResolvedSection, []int, catalog.AccessFilter, string, error) {
 	profileID := apimw.GetProfileID(ctx)
 	userID := apimw.GetUserID(ctx)
 
@@ -544,7 +545,7 @@ func (h *SectionHandler) loadResolvedHomeSections(ctx context.Context, nextUpTim
 		}
 	}
 
-	resolved = filterResolvedSectionsByAccess(resolved, accessFilter)
+	resolved = sections.ForClient(filterResolvedSectionsByAccess(resolved, accessFilter), web)
 	nextUpStart := time.Now()
 	// Next Up's choice and the rows' scopes share one read.
 	allLibraries := sync.OnceValues(func() (map[int]catalog.FolderKind, error) { return h.listLibraryKinds(ctx) })
