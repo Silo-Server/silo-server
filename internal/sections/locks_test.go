@@ -237,6 +237,35 @@ func TestNormalizeOverridesClassifiesOlderEntriesOnce(t *testing.T) {
 	}
 }
 
+// The last of several entries for one row wins. One that changes nothing leaves
+// the server's row, not what an earlier entry said.
+func TestNormalizeOverridesKeepsTheLastEntryOfARow(t *testing.T) {
+	page := lockPage()
+	entries := []userstore.SectionOverride{
+		{ID: "o1", SectionID: "a", Title: "Earlier"}, {ID: "o2", SectionID: "a", Title: "Title a"},
+		{ID: "o3", SectionID: "b", Title: "Earlier"}, {ID: "o4", SectionID: "b", Position: new(5), ItemLimit: new(9)},
+	}
+	for name, kept := range map[string]int{"saved": 0, "classified": len(entries), "one kept": 1} {
+		t.Run(name, func(t *testing.T) {
+			got := NormalizeOverrides(page, entries[:kept], entries, kept)
+			if len(got) != 1 || got[0].ID != "o4" || got[0].Title != "" || !isLocked(got[0]) {
+				t.Fatalf("stored %+v, want only the last entry of b", got)
+			}
+			rows := Resolve(ApplyLocks(page.Rows, got), OverridesOf(got))
+			if rows[0].Title != "Title a" {
+				t.Errorf("a shows %q, want the server's title", rows[0].Title)
+			}
+		})
+	}
+	// Going back to a lock follows the last saved entry, too.
+	saved := saveRows(page, nil, userstore.SectionOverride{SectionID: "a", Title: "Mine"})
+	saved = append(saved, userstore.SectionOverride{SectionID: "a", Position: new(2)})
+	page.Rows[0].ItemLimit = 40
+	if got := overrideFor(t, saveRows(page, saved, userstore.SectionOverride{SectionID: "a", Title: "New"}), "a"); got.Lock.Base.ItemLimit != 40 {
+		t.Errorf("locked at limit %d, want the row the page showed", got.Lock.Base.ItemLimit)
+	}
+}
+
 func TestCompareRowsSaysWhatChanged(t *testing.T) {
 	row := func(id string) ResolvedSection {
 		return ResolvedSection{ID: id, Title: id, Config: json.RawMessage(`{"a":1,"b":2}`)}

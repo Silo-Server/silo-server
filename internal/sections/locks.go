@@ -122,19 +122,30 @@ func withDefinition(row *PageSection, d *userstore.SectionDefinition) *PageSecti
 // the administrator changed the same field meanwhile. An override of a row the
 // page does not have, and that has no base, is stored as written and compared
 // once the row is back. One left with nothing, not even a position, is
-// dropped.
+// dropped, and so are all but the last of several of one row, as readers use
+// only that one.
 func NormalizeOverrides(page SelectedPage, saved, next []userstore.SectionOverride, kept int) []userstore.SectionOverride {
 	previous := make(map[string]userstore.SectionOverride, len(saved))
-	for _, o := range saved {
-		if o.SectionID != "" && o.Lock != nil {
+	for i, o := range saved {
+		if o.SectionID != "" && o.Lock != nil && !replaced(saved, i) {
 			previous[o.SectionID] = o
 		}
 	}
-	out := slices.Clone(next)
+	out := make([]userstore.SectionOverride, 0, len(next))
+	outKept := 0
+	for i, o := range next {
+		if replaced(next, i) {
+			continue
+		}
+		if i < kept {
+			outKept++
+		}
+		out = append(out, o)
+	}
 	bases := make([]*PageSection, len(out))
 	for i := range out {
 		o := &out[i]
-		if o.SectionID == "" || (i < kept && o.Lock != nil) {
+		if o.SectionID == "" || (i < outKept && o.Lock != nil) {
 			continue
 		}
 		o.Lock = previous[o.SectionID].Lock
@@ -161,6 +172,13 @@ func NormalizeOverrides(page SelectedPage, saved, next []userstore.SectionOverri
 		result = append(result, o)
 	}
 	return result
+}
+
+// replaced reports whether a later entry for the same server row replaces the
+// i-th.
+func replaced(overrides []userstore.SectionOverride, i int) bool {
+	id := overrides[i].SectionID
+	return id != "" && slices.ContainsFunc(overrides[i+1:], func(o userstore.SectionOverride) bool { return o.SectionID == id })
 }
 
 // NeedsNormalizing reports whether a saved override of a row on the page was
