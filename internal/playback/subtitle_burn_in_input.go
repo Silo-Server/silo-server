@@ -234,15 +234,23 @@ func readStagedSubtitlePackets(ctx context.Context, path string, idx *embeddedsu
 	leave := waitForStagedSubtitleRead(key)
 	defer leave()
 	// A start can join a shared read that another start's budget ends: that
-	// read answers busy, and this start asks again while its own budget lasts.
+	// read answers busy, or made no attempt at all when that budget ended
+	// before it began, and this start asks again while its own budget lasts.
 	admitBy := stagedReadAdmitBy(ctx)
 	for {
 		packets, err := joinStagedSubtitleRead(ctx, key, path, idx, number, admitBy)
-		if !errors.Is(err, embeddedsub.ErrReadBusy) || ctx.Err() != nil || !time.Now().Before(admitBy) {
+		retry := errors.Is(err, embeddedsub.ErrReadBusy) || errors.Is(err, errStagedReadNotAttempted)
+		if !retry || ctx.Err() != nil || !time.Now().Before(admitBy) {
 			return packets, err
 		}
 	}
 }
+
+// errStagedReadNotAttempted is a shared read's answer when it made no attempt:
+// the budget of the start that began it ended first, or no start waited. It
+// is a deadline to that start, and a start that joined with time left asks
+// again.
+var errStagedReadNotAttempted = fmt.Errorf("subtitle burn-in: no staged read attempt within the budget: %w", context.DeadlineExceeded)
 
 // stagedReadAdmitBy is when a start stops waiting for a read slot: the end
 // of its own budget, or the staging timeout when it has no deadline.
@@ -286,7 +294,7 @@ func joinStagedSubtitleRead(ctx context.Context, key, path string, idx *embedded
 		// and while a start still waits: the shared read can begin after
 		// the start that asked for it has already given up. A read that got
 		// a slot keeps its own deadline either way.
-		lastErr := context.DeadlineExceeded
+		lastErr := errStagedReadNotAttempted
 		for time.Now().Before(admitBy) && stagedSubtitleReadWanted(key) {
 			packets, err := readStagedSubtitleTrackWithin(detached, path, idx, number)
 			if !errors.Is(err, embeddedsub.ErrReadBusy) {

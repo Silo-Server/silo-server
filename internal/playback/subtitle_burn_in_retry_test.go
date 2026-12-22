@@ -3,6 +3,7 @@ package playback
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -319,6 +320,61 @@ func TestStagedTrackReadJoinerKeepsItsOwnBudget(t *testing.T) {
 		}
 		if err := <-first; err == nil {
 			t.Fatal("the short start staged a track past its budget")
+		}
+	})
+}
+
+// A start that joins a shared read which never made an attempt, because the
+// start that began it ran out of budget before the read began, asks again
+// within its own budget instead of taking the other start's deadline.
+func TestStagedTrackReadLaterJoinerRetriesAReadThatNeverBegan(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		restoreRead, restoreCache, restoreSource := readStagedSubtitleTrack, stagedSubtitlePackets, stagedSourceMatches
+		t.Cleanup(func() {
+			readStagedSubtitleTrack, stagedSubtitlePackets, stagedSourceMatches = restoreRead, restoreCache, restoreSource
+		})
+		stagedSubtitlePackets = newStagedPacketCache(stagedPacketsMaxBytes, stagedPacketsTTL, time.Now)
+		path, idx := "/media/show/S01E08.mkv", &embeddedsub.Index{Size: 1 << 30, ModTime: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)}
+		// Kept packets of an older version of the source make the shared read
+		// check the source first; holding that check holds the read before
+		// its first attempt.
+		stagedSubtitlePackets.put(fmt.Sprintf("%s\x00%d\x00%d\x00%d", path, idx.Size, idx.ModTime.UnixNano(), 3), []embeddedsub.Packet{{Data: []byte("old")}})
+		var checks atomic.Int32
+		release := make(chan struct{})
+		stagedSourceMatches = func(string, *embeddedsub.Index) bool {
+			if checks.Add(1) == 2 { // the first start's shared read
+				<-release
+			}
+			return false
+		}
+		readStagedSubtitleTrack = func(context.Context, string, *embeddedsub.Index, uint64) ([]embeddedsub.Packet, error) {
+			return []embeddedsub.Packet{{Data: []byte("line")}}, nil
+		}
+		short, cancelShort := context.WithTimeout(t.Context(), time.Second)
+		defer cancelShort()
+		first := make(chan error, 1)
+		go func() {
+			_, err := readStagedSubtitlePackets(short, path, idx, 3)
+			first <- err
+		}()
+		synctest.Wait()
+		time.Sleep(2 * time.Second) //nolint:forbidigo // advances the synctest bubble's clock past the first start's budget
+		if err := <-first; err == nil {
+			t.Fatal("the short start staged a track past its budget")
+		}
+		long, cancelLong := context.WithTimeout(t.Context(), 10*time.Second)
+		defer cancelLong()
+		later := make(chan error, 1)
+		var got []embeddedsub.Packet
+		go func() {
+			var err error
+			got, err = readStagedSubtitlePackets(long, path, idx, 3)
+			later <- err
+		}()
+		synctest.Wait()
+		close(release)
+		if err := <-later; err != nil || len(got) != 1 || string(got[0].Data) != "line" {
+			t.Fatalf("later start = %d packets, %v; want the read it asked for", len(got), err)
 		}
 	})
 }
