@@ -121,6 +121,12 @@ type UserStore interface {
 	SetProgress(ctx context.Context, profileID, mediaItemID string, position, duration float64, thresholds ProgressThresholds) error
 	SetProgressAt(ctx context.Context, profileID, mediaItemID string, position, duration float64, completed bool, updatedAt time.Time) error
 	SetProgressIfNewer(ctx context.Context, profileID, mediaItemID string, position, duration float64, completed bool, updatedAt time.Time) (bool, error)
+	// LatchCompletion marks the item's existing progress row watched for a
+	// play finished at completedAt that lost SetProgressIfNewer to a newer
+	// write, and reports whether that changed the row. The newer position and
+	// its times stay; delta sync carries the change. A play at or before a mark
+	// unwatched or history removal changes nothing.
+	LatchCompletion(ctx context.Context, profileID, mediaItemID string, completedAt time.Time) (bool, error)
 	UpdateProgressHints(ctx context.Context, profileID, mediaItemID string, hints VersionHints) error
 	MarkWatched(ctx context.Context, profileID, mediaItemID string, duration float64) error
 	MarkProgressBatch(ctx context.Context, profileID string, mediaItemIDs []string, updatedAt time.Time) error

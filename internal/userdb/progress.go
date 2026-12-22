@@ -179,6 +179,35 @@ func writeDatedProgress(db preferenceSettingsExecutor, onlyNewer bool, profileID
 	return rows > 0, nil
 }
 
+// LatchCompletion checks the cutoff in the update itself, so a mark unwatched
+// that commits after SetProgressIfNewer's own check still wins. The update
+// trigger advances synced_seq. Postgres also leaves audiobooks out, because
+// Audiobookshelf clients can undo a completion without a cutoff; they never
+// write to this store.
+func (s *SQLiteUserStore) LatchCompletion(ctx context.Context, profileID, mediaItemID string, completedAt time.Time) (bool, error) {
+	res, err := s.db.ExecContext(ctx, `
+		UPDATE watch_progress
+		SET completed = 1
+		WHERE profile_id = ?1 AND media_item_id = ?2
+		  AND completed = 0
+		  AND NOT EXISTS (
+			SELECT 1
+			FROM hidden_history_items
+			WHERE profile_id = ?1
+			  AND media_item_id = ?2
+			  AND hidden_before >= ?3
+		  )
+	`, profileID, mediaItemID, completedAt.UTC().Format(time.RFC3339))
+	if err != nil {
+		return false, fmt.Errorf("latching completion: %w", err)
+	}
+	rows, err := res.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return rows > 0, nil
+}
+
 // markWatchedProgressSQL upserts one completed progress row, honoring the
 // hidden-history watermark.
 const markWatchedProgressSQL = `

@@ -1205,6 +1205,10 @@ Server behavior:
   `422 validation_failed` rather than being treated as "now".
 - Completion is calculated by server watched-threshold logic.
 - Completed is a one-way latch; a lower later position does not unwatch an item.
+  A completion older than the stored progress still marks the item watched and
+  leaves the newer resume position in place, unless the item was marked unwatched
+  or removed from history after it. For an audiobook, whose completion
+  Audiobookshelf clients can undo, an older completion is ignored.
 
 ### 7.2 Read server progress
 
