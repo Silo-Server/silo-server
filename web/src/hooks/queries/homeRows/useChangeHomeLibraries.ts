@@ -4,6 +4,7 @@ import { v2 } from "@/api/v2/request";
 import {
   homeExcludedLibraryIds,
   withLibraryIdChanges,
+  type ChoiceLibrary,
   type LibraryIdChanges,
 } from "@/lib/homeRows/libraryChoice";
 import { SETTING_KEYS } from "@/lib/settingsContract";
@@ -20,9 +21,10 @@ const KEY = SETTING_KEYS.UI_HOME_LIBRARIES;
  * before and after. The setting is written whole, so the changes go over the
  * list read from the server just before: another tab's change may not have
  * reached this one yet. The write has no version to check against, so of two
- * tabs saving in the same moment the later one still wins.
+ * tabs saving in the same moment the later one still wins. Fails without
+ * writing when the changes would leave out the last of `libraries`.
  */
-export function useChangeHomeLibraries() {
+export function useChangeHomeLibraries(libraries: readonly ChoiceLibrary[] | undefined) {
   const queryClient = useQueryClient();
   const refresh = () => invalidateSettingValueQueries(queryClient, { scope: "profile" }, KEY);
   return useMutation({
@@ -36,6 +38,8 @@ export function useChangeHomeLibraries() {
       });
       const before = homeExcludedLibraryIds(items.find((item) => item.key === KEY)?.value);
       const after = withLibraryIdChanges(before, changes);
+      if (libraries?.length && libraries.every(({ id }) => after.includes(id)))
+        throw new Error("No library left on Home");
       await v2("PUT /api/v2/settings/values/{key}", {
         path: { key: KEY },
         query: { scope: "profile" },

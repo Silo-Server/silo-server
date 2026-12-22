@@ -157,9 +157,10 @@ The separate Next Up row follows the choice of the page's first Continue Watchin
 the profile hides or removes that row, so a client keeps `library_choice` on the hidden or removed
 override. A client that predates `library_choice` and removes the row without sending its `config`
 drops the choice, and Next Up then follows the administrator's row. A Continue Watching row with an
-`only` choice that leaves the viewer no library to show, or only ones left out of Home, is passed over for the next one. An `except`
-choice still applies, so Next Up is absent when it leaves no library. Rows of collections and library
-pages ignore both settings, and so do search, Watch Tonight and the Jellyfin API.
+`only` choice that leaves the viewer no library to show, or only ones left out of Home, is passed
+over for the next one. An `except` choice still applies, so Next Up is absent when it leaves no
+library. Rows of collections and library pages ignore both settings, and so do search, Watch Tonight
+and the Jellyfin API.
 
 During a rolling upgrade, a node on an earlier version ignores both settings and reads an override
 that holds only `library_choice` as the row's whole config, so the row loses its other settings

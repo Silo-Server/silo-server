@@ -115,7 +115,7 @@ export default function HomeScreenSettings() {
 
   const homePreferences = useEffectiveSettings({ keys: HOME_PREFERENCE_KEYS });
   const saveHomePreference = useSetSettingValue();
-  const changeHomeLibraries = useChangeHomeLibraries();
+  const changeHomeLibraries = useChangeHomeLibraries(adapter.homeLibraries?.libraries);
   const hideWatchedItems =
     homePreferences.data?.[SETTING_KEYS.HOME_HIDE_WATCHED_ITEMS]?.value === true;
   const newReleasesFirst =

@@ -19,6 +19,7 @@ vi.mock("@/hooks/queries/libraries", () => ({
     data: [
       { id: 1, name: "Movies", type: "movies" },
       { id: 2, name: "Anime", type: "series" },
+      { id: 3, name: "TV", type: "series" },
     ],
     isPending: false,
     isError: false,
@@ -133,6 +134,31 @@ it("saves and undoes over another tab's change it hasn't heard of", async () => 
     .onClick;
   await act(async () => undo());
   await waitFor(() => expect(saved().at(-1)).toEqual({ exclude_library_ids: [9] }));
+});
+
+it("doesn't leave out the last library another tab kept", async () => {
+  const user = userEvent.setup();
+  let excluded: number[] = [];
+  const answer = mocks.request.getMockImplementation()!;
+  mocks.request.mockImplementation(async (operation: string, args: unknown) => {
+    if (operation !== "GET /api/v2/settings/values/effective") return answer(operation, args);
+    const value = { exclude_library_ids: excluded };
+    return { items: [{ key: SETTING_KEYS.UI_HOME_LIBRARIES, value, source: "profile" }] };
+  });
+  renderPage();
+  await user.click(await screen.findByRole("button", { name: /libraries on home/i }));
+  await user.click(screen.getByRole("checkbox", { name: "Anime" }));
+  excluded = [1, 3];
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(mocks.error).toHaveBeenCalledOnce());
+  expect(saved()).toEqual([]);
+  // The dialog now shows the other tab's change, so it can say what is wrong.
+  await waitFor(() => expect(screen.getByRole("checkbox", { name: "Movies" })).toBeChecked());
+  expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+
+  await user.click(screen.getByRole("checkbox", { name: "Movies" }));
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(saved()).toEqual([{ exclude_library_ids: [3, 2] }]));
 });
 
 it("lets Libraries on Home be saved again after a save made offline", async () => {

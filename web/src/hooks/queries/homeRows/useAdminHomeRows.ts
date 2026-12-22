@@ -190,7 +190,7 @@ export function useAdminHomeRows(): AdminHomeRows {
   const rowLibraries = useMemo<RowLibraries | undefined>(
     () =>
       onHome && homeCapabilities?.library_choice && librariesData
-        ? // Home shows nothing from a disabled library.
+        ? // A library choice never shows a disabled library.
           { libraries: librariesData.filter((library) => library.enabled), homeExcluded: [] }
         : undefined,
     [onHome, homeCapabilities?.library_choice, librariesData],
