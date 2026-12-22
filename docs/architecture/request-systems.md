@@ -41,7 +41,7 @@ After confirming the active plugin is ready, Silo checks whether the client's `s
 
 Any record using a permission that requires approval starts as pending. Only an `APPROVE` action from an eligible approver, against the record's latest decisive revision, can grant approval. A database check constraint also rejects any record in `working`, `done`, or `removed` while approval is pending or declined, regardless of which code writes it.
 
-A waiting request can also finish without approval. If the title reached the library another way, the plugin may mark a record that uses only `request` as done; Silo confirms the title is there and lifts the approval requirement, because nothing is left to order. A record that uses another permission still needs its approval, since Silo cannot tell whether the version in the library is the one requested.
+A waiting request can also finish without approval. If the title reaches the library another way, the plugin can mark a record as `done` when it uses only `request`. Silo confirms the title is in the library and lifts the approval requirement, because nothing is left to order. A record that uses any other permission still needs approval, because Silo cannot tell whether the library has the requested version.
 
 ## Permissions
 
@@ -80,7 +80,7 @@ Silo re-evaluates permissions on every commit, so policy changes affect waiting 
 
 Title badges and request lists are served from stored records. If the plugin goes down, existing requests remain readable and new actions return an error saying the request system is unavailable.
 
-A plugin can leave the label empty for a standard phase or a known action. Clients then show their own translated text, so common states appear in the viewer's language.
+A plugin can leave the label empty for a standard phase or action. Clients then show their own translated text, so common states and actions appear in the viewer's language.
 
 ## Multiple servers
 
@@ -88,13 +88,13 @@ Each Silo server runs its own copy of the plugin. Administrator settings are sto
 
 ## Outside orders
 
-Plugins place external orders outside `Act`, when Silo delivers a due record through `Handle`. The plugin commits its intent first and checks the external service before retrying, preventing lost or duplicate orders after a crash on either side. One server claims each due record at a time under a lease that expires if the server stops. A record that was claimed but never finished is handed out again alone, after the others, so a record that crashes the plugin does not hold up the rest.
+Plugins place external orders outside `Act`, when Silo delivers a due record through `Handle`. The plugin commits its intent first and checks the external service before retrying, preventing lost or duplicate orders after a crash on either side. One server claims each due record at a time under a lease that expires if the server stops. If a claimed record is not finished before its lease expires, Silo retries it alone after all other due records, so a record that crashes the plugin does not block the rest.
 
-Events for the plugin (library changes, removed people, and watchlist removals) wait in an outbox until the plugin confirms them. After a failed call, Silo waits longer each time and then sends events one at a time, putting off any event the plugin cannot take.
+Events for the plugin (library changes, removed users, and watchlist removals) wait in an outbox until the plugin acknowledges them. After a failed call, Silo backs off and delivers events one at a time, deferring any event the plugin fails to handle.
 
 ## Deletions
 
-Once a minute, a single server sweeps requested titles against the library. Additions are queued for the plugin immediately. Missing titles, seasons, or files must stay absent for an hour before reporting a removal, avoiding false removals during upgrades that delete the old file before importing the new one. An unreachable library or disabled folder does not count as a deletion. While a copy is missing but not yet reported, library facts mark the title as settling, and the plugin leaves its delivered requests alone. Silo notifies the plugin once the title has settled, whether or not anything was lost.
+Once a minute, a single server sweeps requested titles against the library. Additions are queued for the plugin immediately. Missing titles, seasons, or files must stay absent for an hour before reporting a removal, avoiding false removals during upgrades that delete the old file before importing the new one. An unreachable library or disabled folder does not count as a deletion. While a copy is missing and its removal is not yet confirmed, library facts mark the title as settling so the plugin leaves delivered requests unchanged. Silo notifies the plugin once the title settles, even if nothing was lost.
 
 When a delivered title is removed from the library, the plugin moves the record to `removed`. That releases its unique keys so users can request it again. Watchlist sync skips any title a profile has requested before, so deleted titles are never re-requested automatically.
 
