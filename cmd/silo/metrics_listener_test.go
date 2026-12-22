@@ -4,8 +4,13 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/prometheus/client_golang/prometheus"
+	dto "github.com/prometheus/client_model/go"
 )
 
 func TestMetricsHandlerServesPrometheus(t *testing.T) {
@@ -21,5 +26,31 @@ func TestMetricsHandlerServesPrometheus(t *testing.T) {
 	}
 	if !strings.Contains(string(body), "# HELP ") {
 		t.Fatal("metrics response did not contain Prometheus exposition data")
+	}
+}
+
+// The queue counts cost fifteen queries every 30 seconds, so they run only
+// where a scrape can read them. Without them a scrape succeeds and simply has
+// no queue series.
+func TestQueueMetricsNeedAListener(t *testing.T) {
+	pool, err := pgxpool.New(t.Context(), "postgres://silo@127.0.0.1:1/silo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool.Close() // The series exist without a sample.
+	scraped := func() bool {
+		t.Helper()
+		families, err := prometheus.DefaultGatherer.Gather()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return slices.ContainsFunc(families, func(family *dto.MetricFamily) bool { return family.GetName() == "silo_queue_sample_available" })
+	}
+	for _, address := range []string{"", "127.0.0.1:0"} {
+		t.Setenv(metricsListenEnv, address)
+		startQueueMetrics(t.Context(), pool)
+		if got, want := scraped(), address != ""; got != want {
+			t.Errorf("listener %q: queue series scraped: %v, want %v", address, got, want)
+		}
 	}
 }
