@@ -34,7 +34,8 @@ function heldKey(pad: Pick<Gamepad, "axes" | "buttons">): string | null {
   return y > 0 ? "ArrowDown" : "ArrowUp";
 }
 
-function press(held: string, repeat: boolean) {
+/** Presses a key on the focused control, and returns what releases it. */
+function press(held: string, repeat: boolean): () => void {
   steerFromController();
   document.documentElement.dataset.controller = "";
   const target = document.activeElement ?? document.body;
@@ -43,7 +44,13 @@ function press(held: string, repeat: boolean) {
   const unclaimed = target.dispatchEvent(
     new KeyboardEvent("keydown", { key, repeat, bubbles: true, cancelable: true }),
   );
-  if (!unclaimed) return;
+  // Buttons that repeat while held stop on the release. The press may have
+  // removed its target, by opening a page.
+  const release = () => {
+    const to = target.isConnected ? target : document.body;
+    to.dispatchEvent(new KeyboardEvent("keyup", { key, bubbles: true }));
+  };
+  if (!unclaimed) return release;
   // The browser does nothing itself for a key made in script.
   if (key === "Enter") {
     if (target instanceof HTMLElement && target.matches(ACTIVATES)) target.click();
@@ -51,6 +58,7 @@ function press(held: string, repeat: boolean) {
   } else if (key === "ArrowUp" || key === "ArrowDown") {
     window.scrollBy({ top: key === "ArrowDown" ? SCROLL_STEP_PX : -SCROLL_STEP_PX });
   }
+  return release;
 }
 
 /** Installs controller input and returns its uninstaller. */
@@ -58,25 +66,32 @@ export function installGamepadInput(): () => void {
   let frame = 0;
   let held: string | null = null;
   let repeatAt = 0;
+  let release: (() => void) | null = null;
 
+  const letGo = () => {
+    release?.();
+    release = null;
+    held = null;
+  };
   const poll = (now: number) => {
     const pads = navigator.getGamepads().filter((pad) => pad !== null);
     if (pads.length === 0) {
       frame = 0;
-      held = null;
+      letGo();
       return;
     }
     frame = requestAnimationFrame(poll);
     let key: string | null = null;
     for (const pad of pads) key ??= heldKey(pad);
     if (key !== held) {
+      letGo();
       held = key;
       repeatAt = now + REPEAT_DELAY_MS;
       // A controller also reports to a window behind another one.
-      if (key && document.hasFocus()) press(key, false);
+      if (key && document.hasFocus()) release = press(key, false);
     } else if (key?.startsWith("Arrow") && now >= repeatAt && document.hasFocus()) {
       repeatAt = now + REPEAT_EVERY_MS;
-      press(key, true);
+      release = press(key, true);
     }
   };
   // Browsers announce a controller at its first button press.
@@ -94,5 +109,6 @@ export function installGamepadInput(): () => void {
     window.removeEventListener("gamepadconnected", start);
     document.removeEventListener("pointerdown", onPointer, true);
     cancelAnimationFrame(frame);
+    letGo();
   };
 }

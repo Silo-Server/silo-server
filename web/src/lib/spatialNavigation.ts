@@ -293,8 +293,7 @@ export function installSpatialNavigation(): () => void {
     pressing = false;
     if (event.key === "Tab") steering = false;
     if (!event.repeat) stopLanding();
-    // Only a real key is released again; a controller's is not.
-    if (event.key === "Enter" && event.isTrusted) enterHeld = true;
+    if (event.key === "Enter") enterHeld = true;
     // Two controls take arrows a remote needs to move on. A tab list wraps at
     // its ends, past what stands beside it, such as a library's Shuffle. A
     // closed select opens on Up and Down, which Enter does too.
