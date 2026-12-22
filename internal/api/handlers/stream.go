@@ -815,10 +815,6 @@ func (h *StreamHandler) abortPlaybackSession(ctx context.Context, session *playb
 	if h == nil || session == nil || session.ID == "" {
 		return
 	}
-	// The play ends even if its client hangs up: a teardown without a recorded
-	// end would leave other servers an attempt whose transcode is gone.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pausedTimeoutTeardownTimeout)
-	defer cancel()
 	// session is from the start of the request. A replan holds the lifecycle
 	// lock until it has moved the play to its new transcode, so wait for one
 	// and reload: that transcode is the one to tear down.
@@ -826,14 +822,22 @@ func (h *StreamHandler) abortPlaybackSession(ctx context.Context, session *playb
 	if h.TM != nil {
 		unlock = h.TM.LockSessionLifecycle(session.ID)
 	}
-	if live, err := h.sessionMgr.GetSession(session.ID); err == nil {
-		session = live
+	live, err := h.sessionMgr.GetSession(session.ID)
+	if err != nil || live.MediaFileID != session.MediaFileID {
+		// Already ended, or moved to a file other than the missing one.
+		unlock()
+		return
 	}
-	err := h.sessionMgr.StopSession(session.ID)
+	session = live
+	err = h.sessionMgr.StopSession(session.ID)
 	unlock()
 	if err != nil {
 		return
 	}
+	// The play ends even if its client hangs up: a teardown without a recorded
+	// end would leave other servers an attempt whose transcode is gone.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pausedTimeoutTeardownTimeout)
+	defer cancel()
 	claim := claimNativeEnd(ctx, h.PlanStoreV3, h.StreamDeny, session.ID, abortStopID(session.ID))
 	// StopSession removed the only record of the session's transcode that a
 	// later stop or expiry would close it from. This runs after the end is

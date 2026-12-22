@@ -299,10 +299,24 @@ func TestStreamAbortWaitsForAReplan(t *testing.T) {
 	}}, testPlaybackFileResolver{})
 	stream.TM = playbackHandler.TranscodeManager()
 
-	stream.abortPlaybackSession(context.Background(), &playback.Session{ID: "moving"})
+	stream.abortPlaybackSession(context.Background(), &playback.Session{ID: "moving", MediaFileID: 42})
 
 	if err := <-replanned; !errors.Is(err, playback.ErrSessionNotFound) {
 		t.Fatalf("a replan moved the play while it was being ended: %v", err)
+	}
+}
+
+// TestStreamAbortSparesAPlayMovedToAnotherFile: a late request for a version
+// that is gone must not end the play a replan has moved to another version.
+func TestStreamAbortSparesAPlayMovedToAnotherFile(t *testing.T) {
+	manager := playback.NewSessionManager(0, 0)
+	manager.RegisterReconstructed(&playback.Session{ID: "recovered", UserID: 1, MediaFileID: 43})
+
+	NewStreamHandler(manager, testPlaybackFileResolver{}).
+		abortPlaybackSession(context.Background(), &playback.Session{ID: "recovered", MediaFileID: 42})
+
+	if _, err := manager.GetSession("recovered"); err != nil {
+		t.Fatalf("a request for the old file ended the play: %v", err)
 	}
 }
 
