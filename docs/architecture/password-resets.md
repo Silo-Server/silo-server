@@ -118,7 +118,8 @@ account row `FOR SHARE` while they check the login session the sign-in opened,
 the refresh token being rotated (revoked in that transaction), or the token
 `/authorize` was called with, then store their tokens. An
 Audiobookshelf-compatible logout locks the same row before it revokes the
-profile's tokens. A credentials-plugin
+profile's tokens; a restricted demo account's logout ends only the caller's own
+sign-in and locks that sign-in's token rows instead. A credentials-plugin
 sign-in still opens its login session outside the lock. Jellyfin-compatible
 sessions carry the login session they came from and end with it.
 

@@ -36,8 +36,8 @@ type ABSSessionStore struct {
 
 // IssueTokens inserts newly minted JTIs into abs_sessions in one transaction
 // that holds the account's users row FOR SHARE. Every sign-out everywhere
-// (auth.RevokeSignInsInTransaction, an admin's sign-out) and every logout of
-// a profile (RevokeTokensForPrincipal) locks that row before it revokes the
+// (auth.RevokeSignInsInTransaction, an admin's sign-out) and every logout that
+// revokes a whole profile (RevokeTokensForPrincipal) locks that row before it revokes the
 // account's tokens and login sessions or the profile's tokens. So either the
 // revocation committed first and the check of from below sees it, or it
 // waits for this commit and its revoking UPDATE sees the new rows. A
@@ -230,8 +230,9 @@ func (s *ABSSessionStore) RevokeTokenByJTI(ctx context.Context, jti string) erro
 
 // RevokeTokensForPrincipal revokes every live token of a profile. It locks the
 // account's users row first, the lock IssueTokens shares: tokens being issued
-// are committed before the UPDATE looks for rows to revoke, and issuance that
-// waits for this transaction finds its source token revoked.
+// are committed before the UPDATE looks for rows to revoke, and a refresh that
+// waits for this transaction finds its source token revoked. A sign-in that
+// waits still succeeds: its source is its own login session.
 func (s *ABSSessionStore) RevokeTokensForPrincipal(ctx context.Context, userID, profileID string) error {
 	uid, err := strconv.Atoi(userID)
 	if err != nil {
