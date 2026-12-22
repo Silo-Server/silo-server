@@ -1,7 +1,8 @@
 /**
  * What one person leaves behind for the next one in the same tab. The whole
  * app runs on the browser's own history against the fake server; only the page
- * chrome and the pages' contents are stand-ins.
+ * chrome and the pages' contents are stand-ins. Each case boots and signs in
+ * the app, so the file takes several seconds.
  */
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
