@@ -842,8 +842,9 @@ playback priority. Admin refresh of a movie analyzes each of its files.
 Providers with contribution enabled receive this server's markers through
 `markers.ContributionService`: a manual save sends the saved kinds at once,
 and the daily "Share detected markers" task (`contribute_markers`) sends the
-scanner intros and credits of episodes and movies, not specials, at or above
-each provider's minimum confidence to providers with automatic sharing on.
+scanner intros and credits of episodes and movies, not specials or single
+parts of a split movie or episode, at or above each provider's minimum
+confidence to providers with automatic sharing on.
 Automatic sharing excludes intro chapters following a leading recap,
 including silence refinements, and all version copies of intros, which
 lack the source file's chapters. The candidate query and submission check

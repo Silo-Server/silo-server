@@ -489,11 +489,10 @@ func (s *ContributionStore) CandidateLocalMarkerFiles(ctx context.Context, kind 
 			providerSeasonSQL+` > 0 AND `+providerEpisodeSQL+` > 0`,
 			providerSeasonSQL+` || '|' || `+providerEpisodeSQL)+`
 		    UNION ALL`+
-		// A movie is keyed by the movie itself, with no coordinates. One part of
-		// a multi-part film is not the movie, as detection and lookups agree.
+		// A movie is keyed by the movie itself, with no coordinates.
 		localMarkerCandidateSQL("movie", "movie", `
 		    JOIN media_items movie ON movie.content_id = mf.content_id AND movie.type = 'movie'`,
-			`NULLIF(BTRIM(mf.episode_id), '') IS NULL AND COALESCE(mf.presentation_part_total, 1) <= 1`,
+			`NULLIF(BTRIM(mf.episode_id), '') IS NULL`,
 			`'0|0'`)+`
 		) AS c
 		WHERE (c.confidence, -c.id) < ($3::double precision, -$4::integer)
@@ -523,8 +522,10 @@ func (s *ContributionStore) CandidateLocalMarkerFiles(ctx context.Context, kind 
 // localMarkerCandidateSQL is one branch of CandidateLocalMarkerFiles, whose
 // parameters it reads: the id and confidence of each media file mf that joins
 // reach the media_items row named item, that meets itemFilter, and whose local
-// marker some provider would submit. item_ids.ids holds the item's non-blank
-// TMDB, TVDB, and IMDb IDs. The target key follows contributionTargetKey:
+// marker some provider would submit. One part of a split movie or episode is
+// left out: its times are not the whole item's, as detection and lookups
+// agree. item_ids.ids holds the item's non-blank TMDB, TVDB, and IMDb IDs.
+// The target key follows contributionTargetKey:
 // kind, the provider's first required ID or else TMDB, TVDB, then IMDb, the
 // item's coordinates (season and episode), then the detector that placed the
 // marker. An amend provider's is amendTargetKey.
@@ -545,6 +546,7 @@ func localMarkerCandidateSQL(kind, item, joins, itemFilter, coordinates string) 
 		      AND seg.source = $1
 		      AND seg.start_s IS NOT NULL AND seg.end_s IS NOT NULL
 		      AND seg.confidence >= $2
+		      AND COALESCE(mf.presentation_part_total, 1) <= 1
 		      AND ` + itemFilter + `
 		      AND item_ids.ids <> '{}'::jsonb
 		      -- Match unverifiedIntro. Only unpack chapters for a file's own

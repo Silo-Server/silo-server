@@ -1317,6 +1317,32 @@ func TestContributionStoreResendRefusesAWithheldMarker(t *testing.T) {
 	}
 }
 
+// A split episode's other part can be scanned after the first was analyzed as a
+// whole episode. The marker found then is timed to that part, not the episode.
+func TestContributionStoreLeavesOutPartsOfASplitEpisode(t *testing.T) {
+	fixture := newContributionStoreFixture(t)
+	file := fixture.seedEpisodeFile(t, "split-episode", 1, 9)
+	fixture.exec(t, `
+		UPDATE media_files SET credits_start = 1700, credits_end = 1790, credits_markers_source = 'scanner',
+		       credits_markers_confidence = 0.95, credits_markers_algorithm = 'credits-chapter:v1'
+		WHERE id = $1`, file.ID)
+	provider := AutoContributor{Provider: fixture.provider, MinConfidence: 0.9, RequiredExternalIDs: []string{ExternalIDKeyTMDB}}
+	for _, tc := range []struct {
+		partTotal any
+		want      bool
+	}{{nil, true}, {1, true}, {2, false}} {
+		fixture.exec(t, `UPDATE media_files SET presentation_part_total = $2 WHERE id = $1`, file.ID, tc.partTotal)
+		page, err := fixture.store.CandidateLocalMarkerFiles(context.Background(), MarkerKindCredits, []AutoContributor{provider}, nil, 10_000)
+		if err != nil {
+			t.Fatalf("CandidateLocalMarkerFiles: %v", err)
+		}
+		offered := slices.ContainsFunc(page, func(c ContributionCandidate) bool { return c.FileID == file.ID })
+		if offered != tc.want {
+			t.Errorf("part total %v: offered = %t, want %t", tc.partTotal, offered, tc.want)
+		}
+	}
+}
+
 // A movie is contributed the way an episode is: detected credits on a movie
 // file are listed for a provider that has every ID it requires, claimed on a
 // target with no coordinates, and submitted as a movie.
