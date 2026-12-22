@@ -17,6 +17,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alicebob/miniredis/v2"
+	"github.com/alicebob/miniredis/v2/server"
+	"github.com/redis/go-redis/v9"
+
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
 	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/nodepool/nodepooltest"
@@ -1100,5 +1104,33 @@ func TestRelayMoveRollbackReleasesOnlyItsOwnStart(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("the refused start was never released")
+	}
+}
+
+// A move waits for a stop marker that Redis is slow to return, longer than a
+// segment request does: a move committed past a stop starts a job on the new
+// node that only its idle limit ends.
+func TestMoveWaitsForASlowStopMarker(t *testing.T) {
+	mr := miniredis.RunT(t)
+	if err := mr.Set(playback.StreamDenyKey("session"), "deny"); err != nil {
+		t.Fatal(err)
+	}
+	client := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	t.Cleanup(func() { _ = client.Close() })
+	if err := client.Ping(t.Context()).Err(); err != nil {
+		t.Fatal(err)
+	}
+	var once sync.Once
+	mr.Server().SetPreHook(func(*server.Peer, string, ...string) bool {
+		once.Do(func() { <-time.After(1500 * time.Millisecond) })
+		return false
+	})
+	h := &PlaybackHandler{StreamDeny: playback.NewStreamDeny(client)}
+	if !h.moveDeniedV3(t.Context(), "session", "transport") {
+		t.Fatal("a move went ahead past a stop marker Redis was slow to return")
+	}
+	mr.SetError("redis down")
+	if !h.moveDeniedV3(t.Context(), "session", "transport") {
+		t.Fatal("a failed read of the transport's marker hid the session's known stop")
 	}
 }

@@ -1636,7 +1636,9 @@ func main() {
 	// One deny marker store and one registry of responses in flight for the
 	// native, Jellyfin-compatible and node-control serve paths, so a stop on
 	// any of them, or on another server, ends this process's open responses.
-	deps.StreamDeny, deps.OpenStreams = newStreamRevocation(appCtx, apiRedisClient)
+	var closeStreamDenyRedis func()
+	deps.StreamDeny, deps.OpenStreams, closeStreamDenyRedis = newStreamRevocation(appCtx, cfg.Redis)
+	defer closeStreamDenyRedis()
 	accessGroupStore := access.NewGroupStore(pool)
 	audiobooksService := audiobooks.New(&audiobooksSettingsAdapter{repo: settingsRepo})
 	absCompatEnabled, err := audiobooksService.ABSCompatEnabled(appCtx)
