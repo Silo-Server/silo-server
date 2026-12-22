@@ -1357,14 +1357,14 @@ func (r *PostgresRepository) UpsertHistoryExports(ctx context.Context, exports [
 // upsertHistoryExportBatch upserts exports in one statement. No two may share
 // a connection and history ID; see historyExportUpsertBatchLen.
 //
-// A sync offers every completed play each time, and nearly all are already
-// settled. The join drops the ones that would not change before the insert:
-// ON CONFLICT locks every row it meets, which writes to it even when its WHERE
-// skips the update. An export that can still be sent goes through even when
-// unchanged, so this waits for a status write in progress and the pending list
-// read next has its result. The conflict branch applies the status rule again,
-// to the row as it is then, because another writer may have settled the export
-// since the join read it.
+// A sync offers every completed play each time, and nearly all keep both their
+// key and their status. The join drops those before the insert: ON CONFLICT
+// locks every row it meets, which writes to it even when its WHERE skips the
+// update. An export that can still change status goes through even when it would
+// not, so this waits for a status write in progress and the pending list read
+// next has its result. The conflict branch applies the status rule again, to the
+// row as it is then, because another writer may have settled the export since
+// the join read it.
 func (r *PostgresRepository) upsertHistoryExportBatch(ctx context.Context, exports []HistoryExport) error {
 	n := len(exports)
 	connectionIDs := make([]string, n)
@@ -1387,8 +1387,18 @@ func (r *PostgresRepository) upsertHistoryExportBatch(ctx context.Context, expor
 		lastAttemptAts[i] = export.LastAttemptAt
 		lastErrors[i] = export.LastError
 	}
-	// Ordered so two syncs of one connection lock rows in the same order.
-	if _, err := r.pool.Exec(ctx, `
+	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		// A disconnect locks the connection and then its exports. Locking in that
+		// order too keeps the two from deadlocking: the insert's foreign key check
+		// would otherwise lock the connection last.
+		if _, err := tx.Exec(ctx, `
+			SELECT 1 FROM watch_provider_connections WHERE id = ANY($1::uuid[]) ORDER BY id FOR KEY SHARE
+		`, connectionIDs); err != nil {
+			return err
+		}
+		// Ordered so two syncs of one connection, or a sync and a title merge,
+		// lock rows in the same order.
+		_, err := tx.Exec(ctx, `
 		INSERT INTO watch_provider_history_exports (
 			connection_id, history_id, media_item_id, watched_at, provider_item_key, status,
 			attempt_count, last_attempt_at, last_error
@@ -1408,15 +1418,21 @@ func (r *PostgresRepository) upsertHistoryExportBatch(ctx context.Context, expor
 			AND stored.history_id = incoming.history_id
 		WHERE stored.id IS NULL
 			OR stored.provider_item_key <> incoming.provider_item_key
-			OR stored.status <> `+nextHistoryExportStatusSQL("stored", "incoming")+`
-			OR (stored.status IN ('pending', 'failed') AND stored.attempt_count < 5)
+			OR NOT `+historyExportKeepsStatusSQL("stored")+`
 		ORDER BY incoming.connection_id, incoming.history_id
 		ON CONFLICT (connection_id, history_id) DO UPDATE SET
 			provider_item_key = EXCLUDED.provider_item_key,
-			status = `+nextHistoryExportStatusSQL("watch_provider_history_exports", "EXCLUDED")+`,
+			status = CASE
+				WHEN `+historyExportKeepsStatusSQL("watch_provider_history_exports")+`
+				THEN watch_provider_history_exports.status
+				ELSE EXCLUDED.status
+			END,
 			updated_at = now()
 	`, connectionIDs, historyIDs, mediaItemIDs, watchedAts, providerItemKeys, statuses,
-		attemptCounts, lastAttemptAts, lastErrors); err != nil {
+			attemptCounts, lastAttemptAts, lastErrors)
+		return err
+	})
+	if err != nil {
 		return fmt.Errorf("upsert history exports: %w", err)
 	}
 	return nil

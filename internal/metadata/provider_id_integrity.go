@@ -1052,6 +1052,12 @@ var mediaItemMergeSteps = []mediaItemMergeStep{
 			SET first_seen_at = LEAST(stale_media_ids.first_seen_at, EXCLUDED.first_seen_at),
 			    last_seen_at = GREATEST(stale_media_ids.last_seen_at, EXCLUDED.last_seen_at)`},
 	{"delete source stale media ids", `DELETE FROM stale_media_ids WHERE content_id = $1`},
+	// In the order a provider sync locks them, so the two cannot deadlock.
+	{"lock watch provider history exports", `
+			SELECT 1 FROM watch_provider_history_exports
+			WHERE media_item_id = $1
+			ORDER BY connection_id, history_id
+			FOR NO KEY UPDATE`},
 	{"move watch provider history exports", `UPDATE watch_provider_history_exports SET media_item_id = $2, updated_at = NOW() WHERE media_item_id = $1`},
 	{"move watch provider scrobble sessions", `UPDATE watch_provider_scrobble_sessions SET media_item_id = $2, updated_at = NOW() WHERE media_item_id = $1`},
 	{"merge watch provider list items by provider key", `

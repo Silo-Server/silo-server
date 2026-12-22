@@ -147,6 +147,7 @@ func TestUpsertHistoryExportsWaitsForSettlingWriterDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = live.Rollback(context.Background()) }()
+	// The wait below matches the upsert, so another blocked query cannot end it.
 	var livePID int
 	if err := live.QueryRow(ctx, `UPDATE watch_provider_history_exports SET status = 'sent', attempt_count = 1
 		WHERE connection_id = $1 RETURNING pg_backend_pid()`, conn.ID).Scan(&livePID); err != nil {
@@ -162,7 +163,7 @@ func TestUpsertHistoryExportsWaitsForSettlingWriterDB(t *testing.T) {
 		case <-time.After(5 * time.Millisecond):
 		}
 		if err := repo.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
-			WHERE $1 = ANY(pg_blocking_pids(pid)))`, livePID).Scan(&waiting); err != nil {
+			WHERE $1 = ANY(pg_blocking_pids(pid)) AND query LIKE '%INSERT INTO watch_provider_history_exports%')`, livePID).Scan(&waiting); err != nil {
 			t.Fatal(err)
 		}
 	}

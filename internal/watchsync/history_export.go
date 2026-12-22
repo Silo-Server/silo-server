@@ -42,15 +42,11 @@ func historyExportUpsertBatchLen(exports []HistoryExport) int {
 	return limit
 }
 
-// nextHistoryExportStatusSQL is the status a stored export takes when a sync
-// offers it again: a settled export, or one out of attempts, keeps its own.
-func nextHistoryExportStatusSQL(stored, incoming string) string {
-	return `CASE
-				WHEN ` + stored + `.status IN ('sent', 'satisfied_by_scrobble', 'not_found')
-					OR ` + stored + `.attempt_count >= 5
-				THEN ` + stored + `.status
-				ELSE ` + incoming + `.status
-			END`
+// historyExportKeepsStatusSQL is whether a stored export keeps its status when
+// a sync offers it again: it is settled, or out of attempts.
+func historyExportKeepsStatusSQL(stored string) string {
+	return `(` + stored + `.status IN ('sent', 'satisfied_by_scrobble', 'not_found')
+				OR ` + stored + `.attempt_count >= 5)`
 }
 
 // HistoryExportCursor is the last export one pass over the backlog listed, in
