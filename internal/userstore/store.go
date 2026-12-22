@@ -124,8 +124,8 @@ type UserStore interface {
 	// LatchCompletion marks the item's existing progress row watched for a
 	// play finished at completedAt that lost SetProgressIfNewer to a newer
 	// write, and reports whether that changed the row. The newer position and
-	// its times stay; delta sync carries the change. A play at or before a mark
-	// unwatched or history removal changes nothing.
+	// its times stay. A play at or before a mark unwatched or history removal
+	// changes nothing. Postgres also leaves out audiobooks and multipart videos.
 	LatchCompletion(ctx context.Context, profileID, mediaItemID string, completedAt time.Time) (bool, error)
 	UpdateProgressHints(ctx context.Context, profileID, mediaItemID string, hints VersionHints) error
 	MarkWatched(ctx context.Context, profileID, mediaItemID string, duration float64) error

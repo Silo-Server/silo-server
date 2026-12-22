@@ -350,6 +350,10 @@ func (s *PostgresUserStore) SetProgressIfNewer(ctx context.Context, profileID, m
 // Audiobooks are left out: Audiobookshelf clients mark a book unfinished, and
 // relisten to one, by clearing completed without raising a cutoff, so an older
 // completion can't be told from one the listener has undone.
+//
+// So are movies and episodes split into parts: a sync event carries a position
+// inside one file without naming it, so an older completion can be the end of
+// part one while the newer progress is in part two.
 func (s *PostgresUserStore) LatchCompletion(ctx context.Context, profileID, mediaItemID string, completedAt time.Time) (bool, error) {
 	tag, err := s.pool.Exec(ctx, `
 		UPDATE user_watch_progress
@@ -367,6 +371,11 @@ func (s *PostgresUserStore) LatchCompletion(ctx context.Context, profileID, medi
 		  AND NOT EXISTS (
 			SELECT 1 FROM media_items mi
 			WHERE mi.content_id = $3 AND mi.type = 'audiobook'
+		  )
+		  AND NOT EXISTS (
+			SELECT 1 FROM media_files mf
+			WHERE (mf.content_id = $3 OR mf.episode_id = $3)
+			  AND mf.presentation_part_total > 1
 		  )`,
 		s.userID, profileID, mediaItemID, completedAt.UTC(),
 	)

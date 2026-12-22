@@ -183,7 +183,8 @@ func writeDatedProgress(db preferenceSettingsExecutor, onlyNewer bool, profileID
 // that commits after SetProgressIfNewer's own check still wins. The update
 // trigger advances synced_seq. Postgres also leaves audiobooks out, because
 // Audiobookshelf clients can undo a completion without a cutoff; they never
-// write to this store.
+// write to this store. It leaves multipart videos out too, which this store
+// can't recognize without a catalog.
 func (s *SQLiteUserStore) LatchCompletion(ctx context.Context, profileID, mediaItemID string, completedAt time.Time) (bool, error) {
 	res, err := s.db.ExecContext(ctx, `
 		UPDATE watch_progress
