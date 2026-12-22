@@ -350,6 +350,11 @@
 ./internal/userstore/pgstore TestPostgresProfileEditsStillBumpAccountRevision
 ./internal/userstore/pgstore TestPostgresRawPINWriteAdvancesPINRevision
 
+# Recomputing a series' notification interest reads only that series' rows of a
+# heavy viewer's progress, also after the connection has run the statements
+# often enough to keep their plans.
+./internal/notifications TestInterestReadsStaySmallForAHeavyViewerDB
+
 # Jellyfin password#PIN sign-ins share the per-profile PIN lockout.
 ./internal/jellycompat TestLoginPINAttemptsShareProfileLimitDB
 
