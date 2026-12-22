@@ -83,7 +83,8 @@ func (d *desk) CheckTitleRequest(_ context.Context, _ mediarequests.Viewer, medi
 		return nil, d.refuse
 	}
 	return &mediarequests.RequestTitle{MediaType: media, Name: "Silo's name", Year: 2026, ExternalIDs: map[string]string{"tmdb": "1"},
-		Seasons: []tmdb.SeasonSummary{{Number: 0, Name: "Specials"}, {Number: 1, Name: "Season 1", EpisodeCount: 8, AirDate: "2026-01-02"}}}, nil
+		Seasons: []tmdb.SeasonSummary{{Number: 0, Name: "Specials"}, {Number: 1, Name: "Season 1", EpisodeCount: 8, AirDate: "2026-01-02"}},
+		Facts:   mediarequests.RoutingFacts{Anime: true, OriginalLanguage: "ja", GenreIDs: []int{16}, ContentRating: new("TV-14")}}, nil
 }
 func (d *desk) Grants(_ context.Context, _ requestsystem.Owner, person requestsystem.Person) (map[string][]*pluginv1.RequestGrant, error) {
 	var out []*pluginv1.RequestGrant
@@ -566,6 +567,9 @@ func TestCreateIsCheckedFirst(t *testing.T) {
 	}
 	if seasons := sent.GetTitleSeasons(); len(seasons) != 2 || seasons[1].GetNumber() != 1 || seasons[1].GetEpisodeCount() != 8 || seasons[1].GetAirDate() != "2026-01-02" {
 		t.Fatalf("the plugin can offer the seasons %v", seasons)
+	}
+	if facts := sent.GetTitleFacts(); !facts.GetAnime() || facts.GetOriginalLanguage() != "ja" || !slices.Equal(facts.GetGenreIds(), []int32{16}) || facts.GetContentRating() != "TV-14" {
+		t.Errorf("the plugin's rules can go by %v", facts)
 	}
 	if sent.GetViewer().GetEmail() != "" {
 		t.Error("an email address was shared without permission")

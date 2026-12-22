@@ -72,6 +72,7 @@ func (d *day) Changed(context.Context) (bool, error) {
 	defer d.mu.Unlock()
 	return d.changed, nil
 }
+func (d *day) UseInstalled(context.Context) error { return nil }
 func (d *day) Refresh(context.Context) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()

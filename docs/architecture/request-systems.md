@@ -2,7 +2,9 @@
 
 A plugin can run media requests end to end: deciding what users can ask for, describing each request's status, and carrying out orders. Silo enforces who can do what, stores the plugin's records, and renders them across clients. The plugin contract is `request_system.v1`, documented in `docs/request-system.md` in `silo-plugin-sdk`.
 
-One request system is active on a server at a time. The built-in system ([media requests](media-requests.md)) remains active by default until an administrator selects a plugin, so upgrading changes nothing.
+Only one request system is active on a server at a time. Silo installs no request plugin itself. When an administrator installs one and the built-in system ([media requests](media-requests.md)) has no servers and no requests, the plugin becomes active, unless several are installed or a request system was already chosen. Servers already using the built-in system keep it until an administrator switches.
+
+The built-in system is planned for deprecation.
 
 ## Who decides what
 

@@ -23,6 +23,8 @@ type RequestTitle struct {
 	ExternalIDs map[string]string
 	// Seasons are a series' seasons as TMDB lists them, the specials included.
 	Seasons []tmdb.SeasonSummary
+	// Facts are what the built-in system's routing rules match on.
+	Facts RoutingFacts
 }
 
 // CheckTitleRequest reports whether the viewer may ask for this title at all,
@@ -50,6 +52,7 @@ func (s *Service) CheckTitleRequest(ctx context.Context, viewer Viewer, mediaTyp
 	out := &RequestTitle{
 		MediaType: mediaType, Name: strings.TrimSpace(detail.Title), Year: detail.Year, PosterPath: tmdbImagePathOrEmpty(detail.PosterPath),
 		ExternalIDs: map[string]string{"tmdb": strconv.Itoa(tmdbID)}, Seasons: detail.Seasons,
+		Facts: s.routingFacts(ctx, detail),
 	}
 	if input.IMDbID != "" {
 		out.ExternalIDs["imdb"] = input.IMDbID

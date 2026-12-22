@@ -662,7 +662,8 @@ func (s *Service) Act(ctx context.Context, viewer Viewer, action Action) (*plugi
 	if action.Kind == kindCreate {
 		var title *mediarequests.RequestTitle
 		if title, grants, err = s.titleToRequest(ctx, system, viewer, action); err == nil {
-			req.Title, req.TitleSeasons, source.PosterPath = titleOf(title), seasonsOf(title), title.PosterPath
+			req.Title, req.TitleSeasons, req.TitleFacts = titleOf(title), seasonsOf(title), factsOf(title)
+			source.PosterPath = title.PosterPath
 		}
 	} else {
 		mediaType, grants, err = s.recordToChange(ctx, system, viewer, action)
@@ -750,6 +751,26 @@ func seasonsOf(title *mediarequests.RequestTitle) []*pluginv1.RequestTitleSeason
 		out[i] = &pluginv1.RequestTitleSeason{
 			Number: int32(season.Number), Name: season.Name, EpisodeCount: int32(season.EpisodeCount), AirDate: season.AirDate, //nolint:gosec // small counts
 		}
+	}
+	return out
+}
+
+func factsOf(title *mediarequests.RequestTitle) *pluginv1.RequestTitleFacts {
+	facts := title.Facts
+	out := &pluginv1.RequestTitleFacts{
+		Anime: facts.Anime, OriginalLanguage: facts.OriginalLanguage, OriginCountries: facts.OriginCountries,
+		GenreIds: int32s(facts.GenreIDs), KeywordIds: int32s(facts.KeywordIDs), NetworkIds: int32s(facts.NetworkIDs), CompanyIds: int32s(facts.CompanyIDs),
+	}
+	if facts.ContentRating != nil {
+		out.ContentRating = *facts.ContentRating
+	}
+	return out
+}
+
+func int32s(ids []int) []int32 {
+	out := make([]int32, len(ids))
+	for i, id := range ids {
+		out[i] = int32(id) //nolint:gosec // TMDB's IDs fit
 	}
 	return out
 }

@@ -270,7 +270,7 @@ func newAction(req *pluginv1.RequestActionRequest) (*action, error) {
 	// Everything that makes this action a different one. The viewer's name,
 	// grants and locale may change between two tries of the same one.
 	same := proto.CloneOf(req)
-	same.ActToken, same.TitleSeasons = "", nil // looked up, like the title's name
+	same.ActToken, same.TitleSeasons, same.TitleFacts = "", nil, nil // looked up, like the title's name
 	if tmdb := same.GetTitle().GetExternalIds()["tmdb"]; tmdb != "" {
 		// Its name and other IDs come from lookups that can change or fail.
 		same.Title = &pluginv1.RequestTitle{MediaType: same.GetTitle().GetMediaType(), ExternalIds: map[string]string{"tmdb": tmdb}}

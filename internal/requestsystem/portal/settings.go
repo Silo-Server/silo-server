@@ -222,6 +222,35 @@ func mediaTypes(description *pluginv1.DescribeRequestSystemResponse) []string {
 	return []string{}
 }
 
+// UseInstalled makes the installed request system active on a server that never
+// used requests, so that installing one is enough. An administrator's choice, a
+// server or a request of the built-in system, or a second plugin to choose from
+// leaves it to them.
+func (m *Manager) UseInstalled(ctx context.Context) error {
+	var untouched bool
+	if err := m.pool.QueryRow(ctx, `
+		SELECT plugin_id IS NULL AND revision = 1
+			AND NOT EXISTS (SELECT FROM request_integrations) AND NOT EXISTS (SELECT FROM media_requests)
+		FROM request_system_settings WHERE id`).Scan(&untouched); err != nil {
+		return fmt.Errorf("looking for a chosen request system: %w", err)
+	}
+	if !untouched {
+		return nil
+	}
+	installed, err := m.plugins.RequestSystems(ctx)
+	if err != nil || len(installed) != 1 {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, refreshTimeout)
+	defer cancel()
+	owner := requestsystem.Owner{PluginID: installed[0].PluginID, CapabilityID: installed[0].CapabilityID}
+	// The administrator may choose meanwhile, which changes the revision.
+	if _, err := m.Update(ctx, &owner, false, 1); err != nil && !errors.Is(err, ErrStaleSettings) {
+		return err
+	}
+	return nil
+}
+
 // refreshTimeout bounds a background description.
 const refreshTimeout = 30 * time.Second
 

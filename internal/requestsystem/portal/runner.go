@@ -48,6 +48,7 @@ type Library interface {
 type Runner struct {
 	systems interface {
 		Systems
+		UseInstalled(ctx context.Context) error
 		Refresh(ctx context.Context) error
 		Changed(ctx context.Context) (bool, error)
 	}
@@ -176,10 +177,16 @@ func (r *Runner) describe(ctx context.Context) {
 	}
 }
 
-// notice asks again soon after an administrator changed the plugin's settings,
-// updated it or turned it back on. They are waiting for it to be ready.
+// notice starts a newly installed request system where none was used, and asks
+// again soon after an administrator changed the plugin's settings, updated it
+// or turned it back on. They are waiting for it to be ready.
 func (r *Runner) notice(ctx context.Context) {
 	if time.Now().Before(r.askAgain) {
+		return
+	}
+	if err := r.systems.UseInstalled(ctx); err != nil {
+		r.askAgain = time.Now().Add(describeRetry)
+		r.report(ctx, "starting the installed request system", err)
 		return
 	}
 	changed, err := r.systems.Changed(ctx)

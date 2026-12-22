@@ -169,6 +169,41 @@ func TestChoosingARequestSystemDB(t *testing.T) {
 	}
 }
 
+// Installing a request plugin is enough on a server that never used requests.
+// Any use of the built-in system, or an administrator's choice, keeps it.
+func TestInstalledRequestSystemStartsDB(t *testing.T) {
+	s, m := newShop(t)
+	ctx := t.Context()
+	untouched := func() {
+		s.exec(`UPDATE request_system_settings SET plugin_id = NULL, capability_id = NULL, revision = 1`)
+	}
+	untouched()
+	t.Cleanup(untouched)
+	active := func(when string, want bool) {
+		t.Helper()
+		if err := m.UseInstalled(ctx); err != nil {
+			t.Fatalf("%s: %v", when, err)
+		}
+		if system, err := m.Active(ctx); err != nil || (system != nil) != want {
+			t.Fatalf("%s: active = %+v, %v; want a plugin: %v", when, system, err, want)
+		}
+	}
+	s.exec(`UPDATE plugin_installations SET enabled = false WHERE id = $1`, s.install)
+	active("no plugin", false)
+	s.exec(`UPDATE plugin_installations SET enabled = true WHERE id = $1`, s.install)
+
+	s.exec(`INSERT INTO request_integrations (id, name, base_url, capability_id) VALUES ('used', 'Radarr', 'http://radarr', 'arr')`)
+	t.Cleanup(func() { s.exec(`DELETE FROM request_integrations WHERE id = 'used'`) })
+	active("the built-in system has a server", false)
+	s.exec(`DELETE FROM request_integrations WHERE id = 'used'`)
+
+	active("a plugin was installed", true)
+	if _, err := m.Update(ctx, nil, false, -1); err != nil {
+		t.Fatal(err)
+	}
+	active("an administrator went back to the built-in system", false)
+}
+
 // A plugin that was set up, updated or turned back on is asked again, also
 // when that happened while it was being asked.
 func TestChangedPluginSettingsAreNoticedDB(t *testing.T) {
