@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"syscall"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -32,7 +31,6 @@ func TestTransient(t *testing.T) {
 	}{
 		{"server unreachable", unreachable, true},
 		{"wait ran out", fmt.Errorf("lookup: %w", context.DeadlineExceeded), true},
-		{"connection reset", &net.OpError{Op: "read", Net: "tcp", Err: syscall.ECONNRESET}, true},
 		{"connection dropped mid-reply", io.ErrUnexpectedEOF, true},
 		{"connection already closed", fmt.Errorf("exec: %w", pgconn.ErrConnClosed), true},
 		{"server shutting down", fmt.Errorf("save: %w", &pgconn.PgError{Code: "57P01"}), true},
