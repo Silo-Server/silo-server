@@ -53,7 +53,8 @@ func NewTicker(interval time.Duration) *Ticker {
 	return t
 }
 
-// Stop ends the ticks. It does not close C.
+// Stop ends the ticks. It does not close C. A Ticker that is not stopped runs
+// for the life of the process.
 func (t *Ticker) Stop() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
