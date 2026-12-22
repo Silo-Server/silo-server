@@ -353,3 +353,39 @@ done
 		t.Fatalf("bundle holds %d fonts, want the first %d in container order", len(fonts), maxSubtitleFontAttachments)
 	}
 }
+
+func TestStagedFontsRetryWithStreamAnalysis(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell test helper requires Unix")
+	}
+	// A custom probe may reject the option, or a dump may need dimensions
+	// missing from the video header. Both should still stage the font.
+	for _, reject := range []string{"ffprobe", "ffmpeg"} {
+		t.Run(reject, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("FAIL_HEADER_ONLY", reject)
+			const check = `#!/bin/sh
+if [ "${0##*/}" = "$FAIL_HEADER_ONLY" ]; then
+  for arg do
+    if [ "$arg" = "-nofind_stream_info" ]; then exit 1; fi
+  done
+fi
+`
+			writeExecutable(t, filepath.Join(dir, "ffprobe"), check+`echo '{"streams":[{"index":0,"codec_type":"video"},{"index":1,"codec_type":"attachment","codec_name":"ttf","extradata_size":4}]}'
+`)
+			ffmpeg := filepath.Join(dir, "ffmpeg")
+			writeExecutable(t, ffmpeg, check+`while [ "$#" -gt 1 ]; do
+  if [ "$1" = "-dump_attachment:1" ]; then printf font > "$2"; exit; fi
+  shift
+done
+exit 1
+`)
+			if err := writeAttachedSubtitleFonts(t.Context(), "movie.mkv", ffmpeg, dir); err != nil {
+				t.Fatal(err)
+			}
+			if data, err := os.ReadFile(filepath.Join(dir, "font-1.ttf")); err != nil || string(data) != "font" {
+				t.Fatalf("staged font %q, error %v", data, err)
+			}
+		})
+	}
+}
