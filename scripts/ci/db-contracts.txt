@@ -1633,7 +1633,9 @@
 
 # An admin job that keeps losing its worker fails instead of being requeued
 # forever; storage transitions, yielding image cleanups and canceled jobs do not.
+# An export that is still uploading keeps its heartbeat, so it is not counted as lost.
 ./internal/adminjob TestStaleRecoveryStopsAJobThatKeepsLosingItsWorkerDB
+./internal/adminjob TestCatalogExportHeartbeatsDuringUploadDB
 
 # A played mark later in the same second as a history removal stays visible.
 ./internal/userstore/pgstore TestImportedWritesAfterSameSecondRemovalDB

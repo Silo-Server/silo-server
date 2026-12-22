@@ -998,8 +998,10 @@ func (r *Runner) executeCatalogExport(job *models.AdminJob) {
 	ctx, cancel := context.WithTimeout(r.executionContext(), jobTimeoutLong)
 	defer cancel()
 
+	// The heartbeat outlives ctx: recovery must not count a slow upload as a lost worker.
 	heartbeatStop := make(chan struct{})
-	go r.heartbeatLoop(ctx, job.ID, heartbeatStop)
+	defer close(heartbeatStop)
+	go r.heartbeatLoop(r.executionContext(), job.ID, heartbeatStop)
 
 	if err := r.repo.UpdateProgress(ctx, job.ID, 0, 0, "Exporting catalog"); err != nil {
 		slog.Warn("admin jobs: failed to update initial export progress", "job_id", job.ID, "error", err)
@@ -1031,7 +1033,6 @@ func (r *Runner) executeCatalogExport(job *models.AdminJob) {
 		}
 		r.publishJobByID(ctx, notifications.TypeJobProgress, job.ID)
 	})
-	close(heartbeatStop)
 	if err := tempFile.Close(); err != nil && exportErr == nil {
 		exportErr = fmt.Errorf("closing temp export file: %w", err)
 	}
