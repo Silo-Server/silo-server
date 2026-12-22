@@ -1120,15 +1120,17 @@ func TestMoveWaitsForASlowStopMarker(t *testing.T) {
 	if err := client.Ping(t.Context()).Err(); err != nil {
 		t.Fatal(err)
 	}
-	slow := time.NewTimer(1500 * time.Millisecond)
-	defer slow.Stop()
 	var once sync.Once
 	mr.Server().SetPreHook(func(*server.Peer, string, ...string) bool {
-		once.Do(func() { <-slow.C })
+		once.Do(func() { <-time.After(1500 * time.Millisecond) })
 		return false
 	})
 	h := &PlaybackHandler{StreamDeny: playback.NewStreamDeny(client)}
 	if !h.moveDeniedV3(t.Context(), "session", "transport") {
 		t.Fatal("a move went ahead past a stop marker Redis was slow to return")
+	}
+	mr.SetError("redis down")
+	if !h.moveDeniedV3(t.Context(), "session", "transport") {
+		t.Fatal("a failed read of the transport's marker hid the session's known stop")
 	}
 }
