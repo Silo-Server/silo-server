@@ -217,6 +217,7 @@ func goMigrations() []*goose.Migration {
 		contentRatingAgeRederiveMigration(),
 		isbn13BackfillMigration(),
 		snapshotScopePathIndexesMigration(),
+		mediaIndexTrimMigration(),
 	}
 }
 

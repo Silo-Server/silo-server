@@ -116,6 +116,7 @@ type Dependencies struct {
 	AdminJellyfinCompatSettings     AdminJellyfinCompatSettingsService
 	OrderedAndroidPush              OrderedAndroidPushService
 	AndroidPushRetirement           AndroidPushRetirementService
+	AndroidPushReset                AndroidPushResetService
 	WatchTogetherSuggestionDelete   WatchTogetherSuggestionDeleteService
 	WatchTogetherClose              WatchTogetherCloseService
 	WatchTogetherRoomRead           WatchTogetherRoomReadService

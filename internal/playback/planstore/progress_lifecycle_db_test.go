@@ -2,7 +2,10 @@ package planstore
 
 import (
 	"context"
+	"errors"
 	"os"
+	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -78,6 +81,61 @@ func TestProgressCommitsLifecycleStateDB(t *testing.T) {
 	receipt, first, err := store.StopAttempt(ctx, session, uuid.NewString(), nil)
 	if err != nil || first || receipt.StopID != stopID || receipt.Accepted == nil || receipt.Accepted.Sequence != 5 {
 		t.Fatalf("stop after expiry = %+v first=%v err=%v; want the expiry's receipt at sequence 5", receipt, first, err)
+	}
+}
+
+// A report accepted while an attempt played must not bring back a resume point
+// the viewer cleared since, once the attempt has stopped, expired or moved on
+// to a later report.
+func TestLatePlaybackProgressCannotRestoreClearedResumeDB(t *testing.T) {
+	for name, end := range map[string]func(context.Context, *pgxpool.Pool, *Postgres, string) error{
+		"stopped": func(ctx context.Context, _ *pgxpool.Pool, attempts *Postgres, session string) error {
+			_, _, err := attempts.StopAttempt(ctx, session, uuid.NewString(), nil)
+			return err
+		},
+		"expired": func(ctx context.Context, pool *pgxpool.Pool, _ *Postgres, session string) error {
+			_, err := pool.Exec(ctx, `UPDATE playback_v3_attempts SET expires_at = NOW() - INTERVAL '1 second' WHERE session_id = $1::uuid`, session)
+			return err
+		},
+		"superseded": func(ctx context.Context, _ *pgxpool.Pool, attempts *Postgres, session string) error {
+			_, err := attempts.ApplyProgress(ctx, session, playback.ProgressSampleV3{Sequence: 2, Position: 610})
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, pool, attempts, session := newLifecycleAttemptDB(t)
+			attempt, err := attempts.GetAttempt(ctx, session)
+			if err != nil {
+				t.Fatal(err)
+			}
+			store, err := pgstore.NewPostgresProvider(pool).ForUser(ctx, attempt.UserID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			accepted, err := attempts.ApplyProgress(ctx, session, playback.ProgressSampleV3{Sequence: 1, Position: 600})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := end(ctx, pool, attempts, session); err != nil {
+				t.Fatal(err)
+			}
+			const mediaID = "movie:cleared-resume"
+			if err := store.ClearProgress(ctx, attempt.ProfileID, mediaID); err != nil {
+				t.Fatal(err)
+			}
+			writer, ok := store.(userstore.SequencedPlaybackProgressWriter)
+			if !ok {
+				t.Fatal("the user store has no sequenced progress writer")
+			}
+			written, _, err := writer.WriteSequencedPlaybackProgress(ctx, userstore.PlaybackSample{SessionID: session, Sequence: 1, AcceptedAt: accepted.AcceptedAt},
+				attempt.ProfileID, mediaID, 600, 3600, userstore.ProgressThresholds{}, userstore.VersionHints{})
+			if err != nil || written {
+				t.Errorf("late report written = %t, %v, want it refused", written, err)
+			}
+			if saved, err := store.GetProgress(ctx, attempt.ProfileID, mediaID); err != nil || saved != nil {
+				t.Errorf("resume point after the late report = %+v, %v, want none", saved, err)
+			}
+		})
 	}
 }
 
@@ -319,6 +377,97 @@ func TestReplayedProgressDoesNotWaitOnTheAttemptLockDB(t *testing.T) {
 		if receipt.Outcome == playback.ProgressAppliedV3 {
 			t.Fatalf("sequence %d applied twice", sample.Sequence)
 		}
+	}
+}
+
+// TestProgressSurvivesALifecycleChangeDB pins that a sample still applies when
+// its session's lifecycle row changes while the sample waits for that row, and
+// that it does not move a lifecycle the change stopped.
+func TestProgressSurvivesALifecycleChangeDB(t *testing.T) {
+	for name, tc := range map[string]struct {
+		change string
+		moved  bool
+	}{
+		"activity": {`SET activity_at = NOW()`, true},
+		"stop":     {`SET state = 'stopped', end_reason = 'stopped'`, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, pool, store, session := newLifecycleAttemptDB(t)
+			writer, err := pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = writer.Rollback(ctx) }()
+			if _, err := writer.Exec(ctx, `UPDATE playback_session_lifecycle `+tc.change+` WHERE session_id = $1`, session); err != nil {
+				t.Fatal(err)
+			}
+			type result struct {
+				receipt playback.ProgressReceiptV3
+				err     error
+			}
+			done := make(chan result, 1)
+			go func() {
+				receipt, err := store.ApplyProgress(ctx, session, playback.ProgressSampleV3{Sequence: 1, Position: 10, IsPaused: true})
+				done <- result{receipt, err}
+			}()
+			waitForLockWait(t, ctx, store, "%UPDATE playback_session_lifecycle%")
+			if err := writer.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+			got := <-done
+			if got.err != nil || got.receipt.Outcome != playback.ProgressAppliedV3 || (got.receipt.Lifecycle != nil) != tc.moved {
+				t.Fatalf("receipt = %+v, %v; want applied with a lifecycle change: %v", got.receipt, got.err, tc.moved)
+			}
+		})
+	}
+}
+
+// TestProgressAttemptMatchesTheFullReadDB: a progress report decides
+// ownership, the stop answer, Watch Party release and persistence from the
+// short read, so every field it documents must equal the full read's.
+func TestProgressAttemptMatchesTheFullReadDB(t *testing.T) {
+	ctx, pool, store, session := newLifecycleAttemptDB(t)
+	check := func(label string) {
+		t.Helper()
+		full, err := store.GetAttempt(ctx, session)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := store.GetProgressAttempt(ctx, session)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := &playback.AttemptRecordV3{
+			PartyPreparationRevision: full.PartyPreparationRevision,
+			PlaybackAttemptID:        full.PlaybackAttemptID, SessionID: full.SessionID, UserID: full.UserID, ProfileID: full.ProfileID,
+			RequestedMediaFileID: full.RequestedMediaFileID, EffectiveMediaFileID: full.EffectiveMediaFileID,
+			CurrentPlan: playback.PlanV3{Delivery: full.CurrentPlan.Delivery, Source: playback.SourceDescriptorV3{DurationSeconds: full.CurrentPlan.Source.DurationSeconds}},
+			NormalizedRequest: playback.StartRequestV3{
+				WatchPartyPreparation: full.NormalizedRequest.WatchPartyPreparation,
+				ProgressPersistence:   full.NormalizedRequest.ProgressPersistence,
+				ClientFeatures:        got.NormalizedRequest.ClientFeatures,
+			},
+			StoppedAt: full.StoppedAt, StopID: full.StopID, LoginSessionID: full.LoginSessionID,
+		}
+		if !reflect.DeepEqual(got, want) || !slices.Equal(got.NormalizedRequest.ClientFeatures, full.NormalizedRequest.ClientFeatures) {
+			t.Fatalf("%s: progress read = %+v, want %+v", label, got, want)
+		}
+	}
+	check("minimal")
+	if _, err := pool.Exec(ctx, `UPDATE playback_v3_attempts SET login_session_id = 'login-1',
+		current_plan = jsonb_set(current_plan, '{source,duration_seconds}', '1581.5'),
+		normalized_request = normalized_request || '{"progress_persistence":"client","client_features":["paused_timeout_v1"],
+			"watch_party_preparation":{"room_id":"room","transition_id":"move"}}'
+		WHERE session_id = $1::uuid`, session); err != nil {
+		t.Fatal(err)
+	}
+	check("complete")
+	if _, _, err := store.StopAttempt(ctx, session, uuid.NewString(), nil); err != nil {
+		t.Fatal(err)
+	}
+	check("stopped")
+	if _, err := store.GetProgressAttempt(ctx, uuid.NewString()); !errors.Is(err, playback.ErrSessionNotFound) {
+		t.Fatalf("unknown session = %v, want ErrSessionNotFound", err)
 	}
 }
 

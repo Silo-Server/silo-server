@@ -3291,9 +3291,14 @@ attempt is recorded as ended by an administrator, as above. The server
 stops the live session and its transcode, runs the stop and history writer, and
 writes the Redis key `silo:streamauth:<session_id>` so no replica serves or
 reconstructs the session from a stream token that is still inside its TTL
-([restart-resilient playback](architecture/restart-resilient-playback.md)). Only
-then is the dismissal dispatched on the session's realtime control lane, without
-waiting for an acknowledgement. Terminates for one session are serialized, so a
+([restart-resilient playback](architecture/restart-resilient-playback.md)). The
+server waits at most two seconds for that write, then dispatches the dismissal
+on the session's realtime control lane, whether or not the key is written yet,
+and doesn't wait for an acknowledgement. While Redis stalls, the write is retried
+in the background for up to 30 seconds, and other replicas can serve the session
+until it lands. If it never lands, each replica finds the recorded end in
+PostgreSQL at a check it makes every 15 seconds, and refuses the session (the
+restart-resilient playback document lists the exceptions). Terminates for one session are serialized, so a
 repeat observes the first outcome instead of racing it. With several API
 replicas, the terminate runs on the replica that holds the session's lane, which
 ends its live session and notifies the player. When no replica holds a lane, or

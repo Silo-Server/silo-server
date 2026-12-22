@@ -13,10 +13,10 @@ import (
 	"github.com/Silo-Server/silo-server/internal/config"
 )
 
-// The coordination store bounds each read with a context deadline, so its Redis
-// client must end a read that the server never answers when that deadline
-// passes, not when the URL's read timeout does.
-func TestDirectCoordinationStoreEndsAStalledReadAtTheContextDeadline(t *testing.T) {
+// silentRedisAddr returns a local address that accepts connections and never
+// answers, like a Redis that stalled without closing them.
+func silentRedisAddr(t *testing.T) string {
+	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -32,7 +32,14 @@ func TestDirectCoordinationStoreEndsAStalledReadAtTheContextDeadline(t *testing.
 			go func() { _, _ = io.Copy(io.Discard, conn) }()
 		}
 	}()
-	store, closeStore, err := newDirectCoordinationStore(config.RedisConfig{URL: "redis://" + ln.Addr().String() + "/0?read_timeout=1m"}, "fence")
+	return ln.Addr().String()
+}
+
+// The coordination store bounds each read with a context deadline, so its Redis
+// client must end a read that the server never answers when that deadline
+// passes, not when the URL's read timeout does.
+func TestDirectCoordinationStoreEndsAStalledReadAtTheContextDeadline(t *testing.T) {
+	store, closeStore, err := newDirectCoordinationStore(config.RedisConfig{URL: "redis://" + silentRedisAddr(t) + "/0?read_timeout=1m"}, "fence")
 	if err != nil {
 		t.Fatal(err)
 	}
