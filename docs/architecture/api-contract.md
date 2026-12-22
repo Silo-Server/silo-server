@@ -2236,8 +2236,8 @@ by TMDB ID, under the `watchlist` tag:
   viewer can see has the title by the IDs the server holds, it reads the
   title's IMDb and TVDB IDs from TMDB. If TMDB cannot answer, the request is
   still withdrawn, and the answer is `503 dependency_unavailable` only when the
-  library watchlist has an item of the same media type without a TMDB ID,
-  which may be this title. Like `deleteWatchlistEntry`, it answers
+  library watchlist has an item of the same media type with an IMDb or TVDB ID
+  and no TMDB ID, which may be this title. Like `deleteWatchlistEntry`, it answers
   `409 conflict` and keeps a library entry it cannot tell apart from a new one
   with the same added time; the request may already have been withdrawn.
 
