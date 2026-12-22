@@ -25,8 +25,11 @@ func TestPoolClosesSpareConnectionsUnderASteadyLoadDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	poolConfig.MaxConnIdleTime /= 30
-	poolConfig.HealthCheckPeriod /= 30
+	// Not poolConfig's own values, which the test database's URL may set.
+	poolConfig.MaxConnIdleTime = defaultPoolMaxConnIdleTime / 30
+	poolConfig.HealthCheckPeriod = defaultPoolHealthCheckPeriod / 30
+	poolConfig.MaxConnLifetime = time.Hour
+	poolConfig.MinConns, poolConfig.MinIdleConns = 0, 0
 	pool, err := pgxpool.NewWithConfig(t.Context(), poolConfig)
 	if err != nil {
 		t.Fatal(err)
@@ -34,14 +37,18 @@ func TestPoolClosesSpareConnectionsUnderASteadyLoadDB(t *testing.T) {
 	defer pool.Close()
 	use := func(n int) {
 		t.Helper()
-		held := make([]*pgxpool.Conn, n)
-		for i := range held {
-			if held[i], err = pool.Acquire(t.Context()); err != nil {
+		var held []*pgxpool.Conn
+		defer func() {
+			for _, conn := range held {
+				conn.Release()
+			}
+		}()
+		for range n {
+			conn, err := pool.Acquire(t.Context())
+			if err != nil {
 				t.Fatal(err)
 			}
-		}
-		for _, conn := range held {
-			conn.Release()
+			held = append(held, conn)
 		}
 	}
 
