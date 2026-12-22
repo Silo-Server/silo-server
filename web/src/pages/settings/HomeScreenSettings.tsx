@@ -464,6 +464,7 @@ export default function HomeScreenSettings() {
         page={adapter.page}
         pageLabel={label}
         ownTitles={adapter.rows.filter((row) => row.own).map((row) => row.title)}
+        updatesOff={adapter.updates?.enabled === false}
         onConfirm={() => {
           setResetOpen(false);
           adapter.reset();

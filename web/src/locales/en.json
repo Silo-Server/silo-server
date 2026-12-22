@@ -130190,6 +130190,42 @@
       "value": " goes back to the rows the server shows everyone."
     }
   ],
+  "web.home.rows.profilePage.resetDescriptionOff": [
+    {
+      "type": 0,
+      "value": "Your "
+    },
+    {
+      "type": 5,
+      "value": "page_kind",
+      "options": {
+        "home": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Home"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "page"
+            },
+            {
+              "type": 0,
+              "value": " page"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " goes back to the server’s rows from when you turned updates off."
+    }
+  ],
   "web.home.rows.profilePage.resetTitle": [
     {
       "type": 0,

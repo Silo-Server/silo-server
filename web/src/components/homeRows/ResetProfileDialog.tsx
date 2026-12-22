@@ -23,6 +23,7 @@ export function ResetProfileDialog({
   page,
   pageLabel,
   ownTitles,
+  updatesOff,
   onConfirm,
   onOpenChange,
 }: {
@@ -32,6 +33,8 @@ export function ResetProfileDialog({
   pageLabel: string;
   /** Rows this profile added on the page, which the reset deletes. */
   ownTitles: string[];
+  /** The profile keeps the server's rows from when it turned updates off, and gets those back. */
+  updatesOff: boolean;
   onConfirm: () => void;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -57,7 +60,9 @@ export function ResetProfileDialog({
         <DialogHeader>
           <DialogTitle>{t("web.home.rows.profilePage.resetTitle", where)}</DialogTitle>
           <DialogDescription>
-            {t("web.home.rows.profilePage.resetDescription", where)}
+            {updatesOff
+              ? t("web.home.rows.profilePage.resetDescriptionOff", where)
+              : t("web.home.rows.profilePage.resetDescription", where)}
           </DialogDescription>
         </DialogHeader>
         <ul

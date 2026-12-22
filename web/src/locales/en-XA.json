@@ -141390,6 +141390,42 @@
       "value": " ĝöéš ƀåçķ ţö ţĥé ŕöŵš ţĥé šéŕṽéŕ šĥöŵš éṽéŕýöñé.~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.home.rows.profilePage.resetDescriptionOff": [
+    {
+      "type": 0,
+      "value": "⟦Ýöûŕ "
+    },
+    {
+      "type": 5,
+      "value": "page_kind",
+      "options": {
+        "home": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ĥöɱé"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "page"
+            },
+            {
+              "type": 0,
+              "value": " þåĝé"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " ĝöéš ƀåçķ ţö ţĥé šéŕṽéŕ’š ŕöŵš ƒŕöɱ ŵĥéñ ýöû ţûŕñéđ ûþđåţéš öƒƒ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.home.rows.profilePage.resetTitle": [
     {
       "type": 0,

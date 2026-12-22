@@ -458,3 +458,17 @@ it("lists what unlocking changes and keeps the row's place", async () => {
   });
   await waitFor(() => expect(screen.getByRole("button", { name: "More for Beta" })).toHaveFocus());
 });
+
+it.each([
+  [false, "Your Home goes back to the server’s rows from when you turned updates off."],
+  [true, "Your Home goes back to the rows the server shows everyone."],
+])("says which rows a reset brings back with updates on: %s", async (enabled, text) => {
+  updates = { enabled };
+  const { user } = await open();
+  await waitFor(async () =>
+    expect((await updatesSwitch()).getAttribute("aria-checked")).toBe(String(enabled)),
+  );
+  await user.click(screen.getByRole("button", { name: "More" }));
+  await user.click(await screen.findByRole("menuitem", { name: /Reset Home/ }));
+  expect(await screen.findByText(text)).toBeInTheDocument();
+});

@@ -136678,6 +136678,42 @@
       "value": "\u202E goes back to the rows the server shows everyone.\u202C"
     }
   ],
+  "web.home.rows.profilePage.resetDescriptionOff": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour \u202C"
+    },
+    {
+      "type": 5,
+      "value": "page_kind",
+      "options": {
+        "home": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u202EHome\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "page"
+            },
+            {
+              "type": 0,
+              "value": "\u202E page\u202C"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "\u202E goes back to the server’s rows from when you turned updates off.\u202C"
+    }
+  ],
   "web.home.rows.profilePage.resetTitle": [
     {
       "type": 0,
