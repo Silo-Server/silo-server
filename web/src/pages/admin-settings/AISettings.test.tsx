@@ -257,9 +257,13 @@ describe("The ChatGPT plan in the provider list", () => {
     expect(screen.queryByTestId("chatgpt-account")).not.toBeInTheDocument();
   });
 
-  it("tells its account panel when another provider serves text", async () => {
+  it("tells its account panel that another provider serves text until the plan is saved", async () => {
     chatGPTStatus.current = status([account()]);
     render(page);
+    // The plan's row comes first, then the Text model tile.
+    await userEvent.click(screen.getAllByRole("button", { name: "Manage" })[1]!);
+    await pick("Provider", "ChatGPT plan");
+    expect(screen.getByText("1 unsaved change")).toBeInTheDocument();
     await userEvent.click(screen.getAllByRole("button", { name: "Manage" })[0]!);
     expect(screen.getByTestId("chatgpt-account")).toHaveAttribute("data-in-use", "false");
   });

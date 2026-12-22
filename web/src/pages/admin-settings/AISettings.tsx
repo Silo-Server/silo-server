@@ -592,6 +592,7 @@ function EmbeddingsSummaryRow({ provider, model }: { provider?: AIProvider; mode
 function ChatGPTProviderRow({
   email,
   inUse,
+  savedInUse,
   expanded,
   onExpand,
   onCollapse,
@@ -600,6 +601,8 @@ function ChatGPTProviderRow({
 }: {
   email: string | undefined;
   inUse: boolean;
+  /** The saved settings use the plan, whatever the form has selected. */
+  savedInUse: boolean;
   expanded: boolean;
   onExpand: () => void;
   onCollapse: () => void;
@@ -641,7 +644,7 @@ function ChatGPTProviderRow({
       {expanded ? (
         <>
           <ChatGPTConnection
-            inUse={inUse}
+            inUse={savedInUse}
             onConnectionConfirmed={onConnectionConfirmed}
             onSettingsTransitionStarted={onSettingsTransitionStarted}
           />
@@ -965,6 +968,7 @@ export default function AISettings() {
                   <ChatGPTProviderRow
                     email={listedAccount?.email}
                     inUse={authMode === "chatgpt"}
+                    savedInUse={form.getPersistedValue("ai.auth_mode") === "chatgpt"}
                     expanded={expandedTile === "chatgpt"}
                     onExpand={openChatGPTSetup}
                     onCollapse={() => setExpandedTile(null)}
