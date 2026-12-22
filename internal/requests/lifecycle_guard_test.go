@@ -576,6 +576,10 @@ func TestReconcileDropsFailedTargetForUnwantedQuality(t *testing.T) {
 		keyless bool
 		noFacts bool
 		ceiling EntitlementResolver
+		// disabled adds a 4K server that is turned off for now; gone fails
+		// the 4K target because its server was deleted.
+		disabled bool
+		gone     bool
 		// restored has an admin give 4K its destination back once the pass
 		// has read the routes.
 		restored bool
@@ -590,6 +594,8 @@ func TestReconcileDropsFailedTargetForUnwantedQuality(t *testing.T) {
 		{name: "requester's limit unknown", uhd: RouteDestination{IntegrationID: "radarr-4k"}, ceiling: failingCeiling{}},
 		{name: "4K server has no API key, plugin routes", unrouted: true, keyless: true, ceiling: noLimit},
 		{name: "routing facts unreadable", noFacts: true, ceiling: noLimit},
+		{name: "4K server disabled, plugin routes", unrouted: true, disabled: true, ceiling: noLimit},
+		{name: "4K server deleted", gone: true, ceiling: noLimit},
 		{name: "4K restored during the pass", restored: true, ceiling: noLimit},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -608,6 +614,12 @@ func TestReconcileDropsFailedTargetForUnwantedQuality(t *testing.T) {
 				store.integrations = append(store.integrations, uhd)
 			}
 			store.requests["r1"] = &Request{ID: "r1", MediaType: MediaTypeMovie, TMDBID: 550, Status: StatusQueued, Outcome: OutcomeActive, RoutingFacts: capturedFacts(RoutingFacts{})}
+			if tc.disabled {
+				uhd := routerInst("radarr-4k")
+				uhd.Enabled = false
+				uhd.PluginConfig = map[string]any{"service_kind": "radarr", "is_default_4k": true}
+				store.integrations = append(store.integrations, uhd)
+			}
 			if tc.noFacts {
 				store.requests["r1"].RoutingFacts = RoutingFacts{}
 				store.routes = append(store.routes, Route{ID: "anime", MediaType: MediaTypeMovie, Name: "Anime", Enabled: true,
@@ -619,6 +631,9 @@ func TestReconcileDropsFailedTargetForUnwantedQuality(t *testing.T) {
 				{ID: 1, RequestID: "r1", IntegrationID: "radarr-hd", Quality: Quality1080p, Status: StatusQueued, UpdatedAt: svc.now()},
 				{ID: 2, RequestID: "r1", Quality: Quality2160p, Status: StatusFailed, LastError: msgNoTargetForQuality},
 			}}
+			if tc.gone {
+				store.targets["r1"][1].LastError = msgServerDeleted
+			}
 			svc.SetEntitlementResolver(tc.ceiling)
 			if tc.restored {
 				svc.SetEntitlementResolver(ceilingFunc(func() {

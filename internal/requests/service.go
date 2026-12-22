@@ -3160,11 +3160,15 @@ func (s *Service) dropUnwantedTargets(ctx context.Context, req Request, targets 
 	if unwanted = s.unwantedTargets(ctx, req, targets, current); len(unwanted) == 0 {
 		return nil
 	}
+	slog.InfoContext(ctx, "requests: dropping failed targets for qualities no longer wanted", "component", "requests",
+		"request_id", req.ID, "target_ids", unwanted)
 	return s.store.DeleteUnwantedTargets(ctx, req.ID, unwanted)
 }
 
 // unwantedTargets returns the ids of the failed targets for qualities the
-// request certainly no longer wants.
+// request certainly no longer wants. A target that failed because its server
+// was deleted is never one: the delete promises it can be retried, on the
+// server that replaces it.
 func (s *Service) unwantedTargets(ctx context.Context, req Request, targets []Target, fc *fulfillContext) []int64 {
 	if !slices.ContainsFunc(targets, func(t Target) bool { return t.Status == StatusFailed }) {
 		return nil
@@ -3180,7 +3184,7 @@ func (s *Service) unwantedTargets(ctx context.Context, req Request, targets []Ta
 	}
 	var ids []int64
 	for _, t := range targets {
-		if t.Status == StatusFailed && !slices.Contains(wanted, t.Quality) {
+		if t.Status == StatusFailed && t.LastError != msgServerDeleted && !slices.Contains(wanted, t.Quality) {
 			ids = append(ids, t.ID)
 		}
 	}
@@ -3189,14 +3193,18 @@ func (s *Service) unwantedTargets(ctx context.Context, req Request, targets []Ta
 
 // wantedQualities returns the qualities a submission of the request would
 // want now. certain is false when the set may be smaller than it should be: the
-// requester's entitlement could not be looked up, or, when the plugin picks the
-// server, a connection was skipped or none is usable.
+// requester's entitlement could not be looked up; a 4K server is only disabled
+// or not set up, unless Advanced routes, which name their servers, decide; or,
+// when the plugin picks the server, a connection was skipped or none is usable.
 func (s *Service) wantedQualities(ctx context.Context, req Request, fc *fulfillContext) (wanted []Quality, certain bool, err error) {
 	if routes := fc.routesFor(req.MediaType); len(routes) > 0 {
 		if err := s.ensureRoutingFacts(ctx, &req, routes); err != nil {
 			return nil, false, err
 		}
 		wanted, _, certain = s.routedQualities(ctx, req, fc, routes)
+		if isStandardRouting(routes, req.MediaType) && idle4KServer(fc, req.MediaType) {
+			certain = false
+		}
 		return wanted, certain, nil
 	}
 	skipped := s.skippedRouterConnection(ctx, fc, req.MediaType)
@@ -3205,7 +3213,16 @@ func (s *Service) wantedQualities(ctx context.Context, req Request, fc *fulfillC
 		return nil, false, err
 	}
 	wanted, resolved := s.unroutedQualities(ctx, req, fc, conns)
-	return wanted, resolved && !skipped, nil
+	return wanted, resolved && !skipped && !idle4KServer(fc, req.MediaType), nil
+}
+
+// idle4KServer reports whether a 4K server for the media type exists but takes
+// no requests for now, because it is disabled or bound to no plugin.
+func idle4KServer(fc *fulfillContext, mediaType MediaType) bool {
+	return slices.ContainsFunc(fc.integrations, func(in Integration) bool {
+		return (!in.Enabled || in.InstallationID == nil) && serverServes(in, mediaType) &&
+			(is4KServer(in) || boolConfig(in.PluginConfig, configSupports4K))
+	})
 }
 
 // applyTargetStatuses writes the statuses a router reported for the given
