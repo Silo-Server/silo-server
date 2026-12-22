@@ -607,6 +607,13 @@ func (r *room) owes(id string) bool {
 	return transport(pending) || pending == commandStop || r.waits(id)
 }
 
+// excuse drops what a screen missed.
+func (r *room) excuse(id string) {
+	for _, op := range r.Operations {
+		op.Missed = slices.DeleteFunc(op.Missed, func(other string) bool { return other == id })
+	}
+}
+
 // miss takes back a control from the screens that have not answered.
 func (r *room) miss(op *operation, now int64) {
 	op.Missed = slices.AppendSeq(op.Missed, maps.Keys(op.Commands))
@@ -833,10 +840,7 @@ func (r *room) apply(op *operation, cmd RemoteCommand, who string, resp Response
 		}
 		op.Joined++
 		delete(op.Commands, who)
-		for _, earlier := range r.Operations {
-			// This control settles what the screen missed before it.
-			earlier.Missed = slices.DeleteFunc(earlier.Missed, func(id string) bool { return id == who })
-		}
+		r.excuse(who) // This control settles what the screen missed before it.
 		r.passLead(op, now)
 		return nil
 	}

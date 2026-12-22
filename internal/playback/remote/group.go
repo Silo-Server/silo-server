@@ -23,6 +23,7 @@ func (r *room) groupMembers(src *device) []string {
 func (r *room) detach(d *device, now int64) {
 	group, was := d.GroupID, r.wanted(d, now)
 	r.release(d.ID, nil, now)
+	r.excuse(d.ID)
 	d.RemotePlayback = RemotePlayback{}
 	d.Duration, d.Unconfirmed = 0, false
 	d.GroupID = ""
@@ -42,12 +43,12 @@ func (r *room) detach(d *device, now int64) {
 	}
 	slices.SortFunc(remaining, func(a, b *device) int { return strings.Compare(a.ID, b.ID) })
 	if len(remaining) > 1 && !slices.ContainsFunc(remaining, func(m *device) bool { return m.Leader }) {
-		// One that had not caught up would take the others back.
-		next := slices.IndexFunc(remaining, func(m *device) bool { return inStep(r.commanded(m, now), was) })
-		if next < 0 { // The group is between two episodes.
-			next = slices.IndexFunc(remaining, func(m *device) bool { return r.commanded(m, now).Paused == was.Paused })
-		}
-		remaining[max(next, 0)].Leader = true
+		// One that had not caught up would take the others back. Between two
+		// episodes nobody is in step, and the one furthest along leads.
+		slices.MaxFunc(remaining, func(a, b *device) int {
+			x, y := r.commanded(a, now), r.commanded(b, now)
+			return cmp.Or(compareBool(inStep(x, was), inStep(y, was)), compareBool(x.Paused == was.Paused, y.Paused == was.Paused), cmp.Compare(x.Position, y.Position))
+		}).Leader = true
 	}
 	r.preferTV(group, now)
 	// Screens still joining follow one that keeps playing the same title.
@@ -65,6 +66,16 @@ func (r *room) detach(d *device, now int64) {
 
 func (d *device) isTV() bool {
 	return d.Platform == platformTVOS || d.Platform == platformAndroidTV || d.Platform == platformRoku
+}
+
+func compareBool(a, b bool) int {
+	switch {
+	case a == b:
+		return 0
+	case a:
+		return 1
+	}
+	return -1
 }
 
 func inStep(a, b RemotePlayback) bool {
@@ -137,7 +148,7 @@ func (r *room) passLead(op *operation, now int64) {
 	state.elapse(op.At, now)
 	missed := slices.IndexFunc(op.Missed, func(id string) bool {
 		d := r.Devices[id]
-		return d != nil && d.Leader && !transport(r.outstanding(id)) && !r.waits(id) && !inStep(r.commanded(d, now), state)
+		return d != nil && d.Leader && d.ContentID == state.ContentID && !transport(r.outstanding(id)) && !r.waits(id) && !inStep(r.commanded(d, now), state)
 	})
 	if missed < 0 {
 		return

@@ -215,15 +215,18 @@ func (s *Service) change(ctx context.Context, a Actor, register bool, mutate mut
 }
 
 func (r *room) expire(now int64) {
+	// A screen that stays after all can lead again.
+	for _, op := range r.Operations {
+		if op.State.Status == statusPending && op.Stage == commandStop {
+			r.expireStops(op, now)
+		}
+	}
 	for _, op := range r.Operations {
 		if op.State.Status != statusPending {
 			continue
 		}
-		switch {
-		case transport(op.Request.Action):
+		if transport(op.Request.Action) {
 			r.expireControl(op, now)
-		case op.Stage == commandStop:
-			r.expireStops(op, now)
 		}
 		if !op.fansOut() {
 			continue

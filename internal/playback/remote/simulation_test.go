@@ -200,6 +200,7 @@ func (s *sim) change(c *simScreen, register bool, mutate func(pgx.Tx, *room, str
 			panic(err)
 		}
 	}
+	s.logLeaders(r)
 	c.id, s.room, c.snap = self, r, r.snapshot(self, s.now)
 	c.seen = append(c.seen, c.snap.Commands...)
 	s.check()
@@ -228,6 +229,23 @@ func (s *sim) enter(c *simScreen, r *room, register bool) (string, error) {
 		r.Devices[self] = &device{RemoteDevice: RemoteDevice{ID: self}, Login: c.name}
 	}
 	return self, nil
+}
+
+func (s *sim) logLeaders(r *room) {
+	if s.log == nil {
+		return
+	}
+	for id, d := range r.Devices {
+		if old := s.room.Devices[id]; d.Leader && (old == nil || !old.Leader || old.ContentID != d.ContentID) {
+			s.logf("t=%-6d %s leads on %s at %.0f", s.now-1e6, id, d.ContentID, d.at(s.now).Position)
+		}
+	}
+}
+
+func (s *sim) logf(format string, args ...any) {
+	if s.log != nil {
+		s.log(format, args...)
+	}
 }
 
 func (s *sim) check() {
@@ -333,7 +351,7 @@ func (s *sim) respond(c *simScreen, req ResponseRequest) error {
 		}
 		return r.respond(self, req, req.SessionID, s.now)
 	})
-	if s.log("t=%-6d %s answers %s: %v", s.now-1e6, c.name, req.Result, err); err == nil && control != "" {
+	if s.logf("t=%-6d %s answers %s: %v", s.now-1e6, c.name, req.Result, err); err == nil && control != "" {
 		c.applied = control
 	}
 	return err
@@ -358,7 +376,7 @@ func (s *sim) act(c *simScreen, cmd RemoteCommand, mode int) {
 	if mode == 9 || cmd.ExpiresAtMS <= s.now || slices.ContainsFunc(c.sent, func(r ResponseRequest) bool { return r.CommandID == cmd.ID }) {
 		return
 	}
-	s.log("t=%-6d %s gets %s for %s", s.now-1e6, c.name, cmd.Action, cmd.OperationAction)
+	s.logf("t=%-6d %s gets %s for %s", s.now-1e6, c.name, cmd.Action, cmd.OperationAction)
 	slot := s.slots[cmd.PlaybackAttemptID]
 	switch {
 	case slot != nil && p != nil && p.id == cmd.PlaybackAttemptID:
@@ -419,7 +437,7 @@ func (s *sim) show(c *simScreen, mode int) {
 		return
 	}
 	p.shown, p.saved, p.at = true, true, s.now
-	if s.log("t=%-6d %s shows %s at %.0f", s.now-1e6, c.name, p.content, p.pos); mode != 8 {
+	if s.logf("t=%-6d %s shows %s at %.0f", s.now-1e6, c.name, p.content, p.pos); mode != 8 {
 		s.reply(c, p.cmd, resultStarted)
 	}
 }
@@ -453,7 +471,7 @@ func (s *sim) operate(c *simScreen, req OperationRequest) {
 		}
 		return nil
 	})
-	s.log("t=%-6d %s from %s to %v: %v", s.now-1e6, req.Action, req.SourceID, req.TargetIDs, err)
+	s.logf("t=%-6d %s from %s to %v: %v", s.now-1e6, req.Action, req.SourceID, req.TargetIDs, err)
 	switch {
 	case err != nil:
 	case req.Action == actionMove:
@@ -498,7 +516,7 @@ func (s *sim) run(e simEvent) {
 		s.request(c, e)
 	case viewer:
 		p := c.p
-		s.log("t=%-6d viewer of %s: %d", s.now-1e6, c.name, e.c%5)
+		s.logf("t=%-6d viewer of %s: %d", s.now-1e6, c.name, e.c%5)
 		switch n := e.c % 5; {
 		case n == 0:
 			s.stop(c)
@@ -569,7 +587,7 @@ func (s *sim) request(c *simScreen, e simEvent) {
 
 // quiet lets every screen answer for a while and checks what is left.
 func (s *sim) quiet() {
-	s.log("---- quiet")
+	s.logf("---- quiet")
 	for _, c := range s.screens {
 		c.silent = 0
 	}
@@ -686,8 +704,9 @@ func simulate(saved bool, events []simEvent, log func(string, ...any)) (b *simBr
 func TestSimulation(t *testing.T) {
 	const fixed = 2000
 	length, _ := time.ParseDuration(os.Getenv("SIM_TIME"))
-	end, silent := time.Now().Add(length), func(string, ...any) {}
+	end := time.Now().Add(length)
 	type failure struct {
+		seed   uint64
 		saved  bool
 		events []simEvent
 		n      int
@@ -703,12 +722,12 @@ func TestSimulation(t *testing.T) {
 				for n := range events {
 					events[n] = simEvent{rng.IntN(100), rng.IntN(5), rng.IntN(1 << 16), rng.IntN(10), rng.IntN(1 << 16)}
 				}
-				b := simulate(seed%2 == 0, events, silent)
+				b := simulate(seed%2 == 0, events, nil)
 				mu.Lock()
 				seeds, steps = seeds+1, steps+len(events)
 				if b != nil {
 					if f := found[b.kind]; f == nil || len(events) < len(f.events) {
-						found[b.kind] = &failure{saved: seed%2 == 0, events: events}
+						found[b.kind] = &failure{seed: seed, saved: seed%2 == 0, events: events}
 					}
 					found[b.kind].n++
 				}
@@ -729,7 +748,7 @@ func TestSimulation(t *testing.T) {
 		}
 		for size := len(f.events) / 2; size > 0; size /= 2 {
 			for at := 0; at+size <= len(f.events); {
-				if shorter := slices.Concat(f.events[:at], f.events[at+size:]); again(shorter, 20, silent) != nil {
+				if shorter := slices.Concat(f.events[:at], f.events[at+size:]); again(shorter, 20, nil) != nil {
 					f.events = shorter
 				} else {
 					at += size
@@ -739,7 +758,7 @@ func TestSimulation(t *testing.T) {
 		for range 100 {
 			var lines []string
 			if b := again(f.events, 1, func(format string, args ...any) { lines = append(lines, fmt.Sprintf(format, args...)) }); b != nil {
-				t.Errorf("%s: %s\n%s", kind, b.text, strings.Join(lines, "\n"))
+				t.Errorf("seed %d, %s: %s\n%s", f.seed, kind, b.text, strings.Join(lines, "\n"))
 				break
 			}
 		}
