@@ -288,9 +288,10 @@ func TestNodeExtractorFailureClassification(t *testing.T) {
 }
 
 // TestLocalExtractorWarnsAboutEveryHardwareCrash: an ordinary hardware failure
-// is reported once, but each ffmpeg crash is (#6738).
+// is reported once, but each ffmpeg crash is (#6738). Each of the three runs
+// crashes twice, on hardware and then in software.
 func TestLocalExtractorWarnsAboutEveryHardwareCrash(t *testing.T) {
-	for message, want := range map[string]int{"exit status 1": 1, "signal: segmentation fault (core dumped)": 3} {
+	for message, want := range map[string]int{"exit status 1": 1, "signal: segmentation fault (core dumped)": 6} {
 		var log bytes.Buffer
 		extractor := NewLocalExtractor(fakeSettings{hwAccelSetting: "vaapi", hwDeviceSetting: "/dev/dri/renderD128"})
 		extractor.logger = slog.New(slog.NewTextHandler(&log, nil))
@@ -302,7 +303,36 @@ func TestLocalExtractorWarnsAboutEveryHardwareCrash(t *testing.T) {
 			_, _ = extractor.Extract(t.Context(), nil, nodeRequest())
 		}
 		if got := strings.Count(log.String(), "level=WARN"); got != want {
-			t.Errorf("%s: %d warnings for 3 failures, want %d", message, got, want)
+			t.Errorf("%s: %d warnings for 3 runs, want %d", message, got, want)
 		}
+	}
+}
+
+// TestLocalExtractorWarnsAboutOtherCrashes covers the attempts that are not an
+// ordinary hardware failure: a software one, and a hardware one whose log says
+// the input has no video stream.
+func TestLocalExtractorWarnsAboutOtherCrashes(t *testing.T) {
+	for name, tc := range map[string]struct {
+		accel, stderr string
+	}{
+		"software":  {accel: "none"},
+		"no stream": {accel: "vaapi", stderr: "Stream map '0:v:0' matches no streams.\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var log bytes.Buffer
+			extractor := NewLocalExtractor(fakeSettings{hwAccelSetting: tc.accel, hwDeviceSetting: "/dev/dri/renderD128"})
+			extractor.logger = slog.New(slog.NewTextHandler(&log, nil))
+			extractor.hardware.Resolve = func(context.Context, string, string, string) string { return tc.accel }
+			runs := 0
+			extractor.exec = func(_ context.Context, _ string, _ []string, _ io.Reader, _, stderr io.Writer) error {
+				runs++
+				_, _ = io.WriteString(stderr, tc.stderr)
+				return errors.New("signal: segmentation fault")
+			}
+			_, _ = extractor.Extract(t.Context(), nil, nodeRequest())
+			if got := strings.Count(log.String(), "level=WARN"); got != runs || runs == 0 {
+				t.Fatalf("%d warnings for %d crashes:\n%s", got, runs, log.String())
+			}
+		})
 	}
 }
