@@ -919,9 +919,15 @@ server stores its SHA-256 digest in `auth_app_codes`.
 
 The web client shows the server address and a scan code. A person using
 one device can choose **Enter the code manually** and copy the code into
-Silo. The web client keeps every app code out of URLs. Even an ordinary
-invitation can grant access to libraries, and a custom URL scheme cannot
-guarantee which app receives the code.
+Silo. The web client keeps every app code out of URLs (silo-server#6333). Even
+an ordinary invitation can grant access to libraries, and a custom URL scheme
+cannot guarantee which app receives the code. **Setup codes are the one
+exception**, agreed on 21 Dec: a setup code may travel in the
+`connect.siloserver.org` setup link and the Google Play install referrer (see
+[Setup links](#setup-links)). The exception holds because a setup code opens
+only a limited session, which can't create keys, codes, API keys, provider
+links or passwords, and "Not you? Remove it" takes back everything it let in.
+Invitations, Open in Silo codes and sign-in link codes keep the rule.
 
 The API retains `link_allowed` for compatibility. A false or missing value
 prohibits a link. A true value describes the privileges of the account the
@@ -1098,9 +1104,7 @@ receive that link:
 - the Google Play install referrer (url-encoded `v=1&server=<address>&code=<code>`;
   `v` tells it from Play's own `utm_*` referrers), which Play hands only to the installed Silo
   package on its first launch;
-- an HTTPS link on a Silo-owned domain that the Silo apps claim as a
-  Universal Link, App Link or App Clip invocation. That domain isn't chosen yet,
-  so the server doesn't build this link. A self-hosted server works without it.
+- the setup link on `connect.siloserver.org` (`universal_link`, below).
 
 The code never goes in `silo://` links, which any app can claim, in the server's
 own URLs, or in emails. The scan code stays the QR the computer shows.
@@ -1128,6 +1132,41 @@ reach a private address, the app says so and lets the person try again. The
 referrer stays under 1 KB; an address long enough to pass that (a long
 reverse-proxy path) gets no Play link either. Administrators never get links
 (`link_allowed` is false).
+
+### Setup links
+
+**The link.** `https://connect.siloserver.org/setup#v1.<address>.<code>`, where
+`<address>` is the unpadded base64url of the canonical server address's UTF-8
+text and `<code>` is the 43-character app code: the same encoding as the join
+link (`siloserver.org/join#v1.`). Nothing goes in the path or query, so the
+connect site never receives the address or code; browsers don't send the
+fragment. `appkeys.SetupLink` builds it and `appkeys.ParseSetupLink` reads it.
+The shared test vectors are in `contracts/setup-links/v1/vectors.json` (valid
+links with their address and code, and invalid ones with the parser's error
+code), copied byte for byte to `web/src/lib/setupLink.vectors.json`. The Silo
+apps and the connect site test against the same file.
+
+**When the server gives it.** `createAppCode` answers it as
+`setup.universal_link` with the same rules as `link_allowed`: a setup code on
+an account that isn't an administrator's. Like the Play link, it is given for
+every server address a phone could reach, private ones included, and never for
+the loopback host name, names under it, or loopback, unspecified and multicast
+IPs.
+
+**The connect site.** It keeps no visit logs or analytics, loads no outside
+scripts and can't send data anywhere. On iPhone and iPad it opens the Silo app
+(a Universal Link) or its App Clip; on Android it tries Google Play by itself,
+with one button as the fallback; on a computer it draws the QR code in the
+browser. Static files served by Cloudflare Workers create no Workers logs.
+Cloudflare still handles each visit, including the visitor's IP address.
+
+**Who receives what.** Silo (the connect site) never receives the address or
+code. Google Play receives both in the install referrer when Android opens the
+Play listing, private addresses included.
+
+**Allow setup links.** The admin setting `auth.setup_links` (on by default)
+turns both off: no `universal_link` and no `play_store_url`. Setup codes still
+work from the scan code and by copying.
 
 **Its session sees when it's used.** Every session code gets a random handle
 (`auth_app_codes.handle`), returned as `id`. `GET /auth/app-codes/{id}` answers

@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { ContinueInAppOffer } from "@/components/appKeys/ContinueInAppOffer";
 import {
   createBrowserRouter,
   createRoutesFromElements,
@@ -775,6 +776,7 @@ function AppRoutes() {
                             element={
                               <OnboardingGate>
                                 <Home />
+                                <ContinueInAppOffer />
                               </OnboardingGate>
                             }
                           />

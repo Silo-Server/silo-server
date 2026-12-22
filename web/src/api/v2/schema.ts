@@ -44840,6 +44840,12 @@ export interface components {
        * @example silo://connect?server=https%3A%2F%2Fmedia.example.com
        */
       scheme_link: string;
+      /**
+       * Format: uri
+       * @description https://connect.siloserver.org/setup#v1.<unpadded base64url of server_address>.<code>: opens the Silo app, its App Clip or Google Play with this server and code. They ride in the fragment, so the connect site never receives them. Present for every server_address a phone could reach, private ones included, while the auth.setup_links setting is on; absent otherwise, and when link_allowed is false. Built and parsed as the setup link vectors in contracts/setup-links/v1/vectors.json say
+       * @example https://connect.siloserver.org/setup#v1.aHR0cHM6Ly9tZWRpYS5leGFtcGxlLmNvbQ.8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA
+       */
+      universal_link?: string;
     };
     SetupServerInputBody: {
       /**

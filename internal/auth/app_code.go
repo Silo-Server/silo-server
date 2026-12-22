@@ -17,6 +17,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/appkeys"
 	"github.com/Silo-Server/silo-server/internal/auditmutation"
+	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -941,4 +942,11 @@ func liveSetupDevices(ctx context.Context, tx pgx.Tx, userID int, deviceID strin
 		return nil, fmt.Errorf("listing the setup's devices: %w", err)
 	}
 	return devices, nil
+}
+
+// SetupLinksAllowed reads config.AuthSetupLinksSettingKey: whether a setup
+// code may travel in the connect.siloserver.org setup link and the Google
+// Play install referrer. On by default; a read that fails answers it.
+func (a *AppKeySignIn) SetupLinksAllowed(ctx context.Context) (bool, error) {
+	return readBoolSetting(ctx, a.pool, config.AuthSetupLinksSettingKey, true)
 }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { offerContinueInApp } from "@/lib/continueInAppOffer";
 import type { FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router";
 import { captureSessionIdentity, isSessionIdentityCurrent, getAccessToken } from "@/api/client";
@@ -259,6 +260,7 @@ function ClaimForm({ token }: { token: string }) {
       // No await between the expected-identity check and synchronous installation.
       if (controller.signal.aborted || !isSessionIdentityCurrent(identity)) return;
       completeLogin(session);
+      offerContinueInApp();
       setAccepted(true);
       setPassword("");
       setConfirmPassword("");

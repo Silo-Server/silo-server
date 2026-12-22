@@ -4,6 +4,8 @@ import (
 	"net/netip"
 	"net/url"
 	"strings"
+
+	"github.com/Silo-Server/silo-server/internal/appkeys"
 )
 
 // androidPackage is the Silo app's Google Play package.
@@ -21,21 +23,25 @@ const maxSetupReferrerBytes = 1024
 const setupLinkServerParam = "server"
 
 // setupLinksFor builds the links a setup code may travel in. The custom
-// scheme link never carries the code: any app can claim silo://. The Play
-// install referrer carries it for every server address a phone could reach,
-// private ones included (the sign-in spec, decided 21 Dec: every address is
-// treated the same).
-func setupLinksFor(serverAddress, code string) *SetupLinks {
+// scheme link never carries the code: any app can claim silo://. While
+// linksAllowed (the auth.setup_links setting), the connect.siloserver.org
+// setup link and the Play install referrer carry it for every server address
+// a phone could reach, private ones included (the sign-in spec, decided
+// 21 Dec: every address is treated the same).
+func setupLinksFor(serverAddress, code string, linksAllowed bool) *SetupLinks {
 	out := &SetupLinks{SchemeLink: "silo://connect?" + url.Values{setupLinkServerParam: {serverAddress}}.Encode()}
-	if phoneCouldReach(serverAddress) {
-		// v names this referrer format, so the app tells it from Play's own
-		// utm_* referrers and from campaign links.
-		referrer := url.Values{"v": {setupReferrerVersion}, setupLinkServerParam: {serverAddress}, "code": {code}}.Encode()
-		// The app reads at most maxSetupReferrerBytes; a longer address
-		// (a long reverse-proxy path) gets the install-then-reopen route.
-		if len(referrer) > maxSetupReferrerBytes {
-			return out
-		}
+	if !linksAllowed || !phoneCouldReach(serverAddress) {
+		return out
+	}
+	if canonical, err := appkeys.CanonicalServerAddress(serverAddress); err == nil && canonical == serverAddress {
+		out.UniversalLink = appkeys.SetupLink{Address: canonical, AppCode: code}.String()
+	}
+	// v names this referrer format, so the app tells it from Play's own
+	// utm_* referrers and from campaign links.
+	referrer := url.Values{"v": {setupReferrerVersion}, setupLinkServerParam: {serverAddress}, "code": {code}}.Encode()
+	// The app reads at most maxSetupReferrerBytes; a longer address (a long
+	// reverse-proxy path) gets the install-then-reopen route.
+	if len(referrer) <= maxSetupReferrerBytes {
 		out.PlayStoreURL = "https://play.google.com/store/apps/details?" +
 			url.Values{"id": {androidPackage}, "referrer": {referrer}}.Encode()
 	}

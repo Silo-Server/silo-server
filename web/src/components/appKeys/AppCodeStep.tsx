@@ -5,7 +5,9 @@ import QRCode from "react-qr-code";
 import type { AppCode, JoinAppCode, SessionAppCode } from "@/api/v2/appCodes";
 import { PathText } from "@/components/PathText";
 import { Button } from "@/components/ui/button";
+import { SetupLinkCode } from "@/components/appKeys/SetupLinkCode";
 import { copyTextToClipboard } from "@/lib/clipboard";
+import { parseSetupLink } from "@/lib/setupLink";
 import { scanCode as scanCodeFor, scanCodeLayout } from "@/lib/scanCode";
 import { useT } from "@/i18n";
 
@@ -61,17 +63,33 @@ export function SessionCodeStep({
   setup?: boolean;
 }) {
   const t = useT();
+  // A setup code the server may put in a link travels in its setup link;
+  // anything else (an administrator's code, links turned off, an older
+  // server) is the scan code to type or scan in the app.
+  const link = setup ? appCode.setup?.universal_link : undefined;
+  const setupLink = link && parseSetupLink(link) ? link : undefined;
+  const [deadline] = useState(() => expiresAt ?? Date.now() + appCode.expires_in * 1000);
   return (
     <AppCodeStep
       key={appCode.code}
       appCode={appCode}
       onRenew={onRenew}
       renewing={renewing}
-      expiresAt={expiresAt}
+      expiresAt={deadline}
       expiredNote={expiredNote}
       title={t(setup ? "web.settings.setupDevice.codeTitle" : "web.settings.openInSilo.codeTitle")}
     >
-      <CodeToType appCode={appCode} setup={setup} />
+      {setupLink ? (
+        <SetupLinkCode
+          appCode={appCode}
+          link={setupLink}
+          expiresAt={deadline}
+          onRenew={onRenew}
+          renewing={renewing ?? false}
+        />
+      ) : (
+        <CodeToType appCode={appCode} setup={setup} />
+      )}
     </AppCodeStep>
   );
 }
@@ -143,7 +161,7 @@ function CodeToType({
   );
 }
 
-function ManualCode({ appCode }: { appCode: AppCode }) {
+export function ManualCode({ appCode }: { appCode: AppCode }) {
   const t = useT();
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
 
@@ -191,7 +209,7 @@ function ManualCode({ appCode }: { appCode: AppCode }) {
  * The scan code's QR code in its white box: the margin is the quiet zone.
  * Centered; wider than a narrow column, it reaches into the card's padding.
  */
-function ScanCodeImage({ text, label }: { text: string; label: string }) {
+export function ScanCodeImage({ text, label }: { text: string; label: string }) {
   const { pixels, margin } = scanCodeLayout(text);
   return (
     <div className="flex justify-center">

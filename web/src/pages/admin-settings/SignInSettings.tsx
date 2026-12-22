@@ -40,6 +40,9 @@ import { useSignInProviderDrafts } from "./useSignInProviderDrafts";
 export const LOCAL_LOGIN_KEY = "auth.local_password_login";
 export const EMAIL_MATCH_KEY = "auth.email_auto_match";
 export const USER_API_KEYS_KEY = "auth.user_api_keys";
+// Whether setup codes may travel in the connect.siloserver.org setup link and
+// the Google Play install referrer (docs/architecture/app-keys.md, Setup links).
+export const SETUP_LINKS_KEY = "auth.setup_links";
 // Both only work for Silo-password accounts: the server refuses a signup while
 // password sign-in is off, and a reset needs a local password to replace.
 const PASSWORD_ACCOUNT_KEYS = ["signup.enabled", "password_reset.self_service_enabled"];
@@ -59,6 +62,7 @@ const KEYS = [
   ...PASSWORD_RULE_KEYS,
   EMAIL_MATCH_KEY,
   USER_API_KEYS_KEY,
+  SETUP_LINKS_KEY,
   "server.public_url",
 ];
 
@@ -456,6 +460,21 @@ export default function SignInSettings() {
             description={t("web.admin.settings.signIn.page.userApiKeysDescription")}
             value={form.getValue(USER_API_KEYS_KEY) === "true" ? "true" : "false"}
             onChange={(value) => form.setValue(USER_API_KEYS_KEY, value)}
+          />
+        </FieldGroup>
+
+        <FieldGroup
+          label={t("web.admin.settings.signIn.page.setupLinksGroup")}
+          dirty={form.isDirty(SETUP_LINKS_KEY)}
+        >
+          <SettingField
+            label={t("web.admin.settings.signIn.page.setupLinksLabel")}
+            dirty={form.isDirty(SETUP_LINKS_KEY)}
+            type="toggle"
+            description={t("web.admin.settings.signIn.page.setupLinksDescription")}
+            // On unless the server says otherwise: the setting defaults on.
+            value={form.getValue(SETUP_LINKS_KEY) === "false" ? "false" : "true"}
+            onChange={(value) => form.setValue(SETUP_LINKS_KEY, value)}
           />
         </FieldGroup>
       </div>

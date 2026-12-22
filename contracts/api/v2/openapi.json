@@ -67324,6 +67324,14 @@
               "silo://connect?server=https%3A%2F%2Fmedia.example.com"
             ],
             "type": "string"
+          },
+          "universal_link": {
+            "description": "https://connect.siloserver.org/setup#v1.\u003cunpadded base64url of server_address\u003e.\u003ccode\u003e: opens the Silo app, its App Clip or Google Play with this server and code. They ride in the fragment, so the connect site never receives them. Present for every server_address a phone could reach, private ones included, while the auth.setup_links setting is on; absent otherwise, and when link_allowed is false. Built and parsed as the setup link vectors in contracts/setup-links/v1/vectors.json say",
+            "examples": [
+              "https://connect.siloserver.org/setup#v1.aHR0cHM6Ly9tZWRpYS5leGFtcGxlLmNvbQ.8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA"
+            ],
+            "format": "uri",
+            "type": "string"
           }
         },
         "required": [

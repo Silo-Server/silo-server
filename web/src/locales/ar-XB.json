@@ -90620,6 +90620,24 @@
       "value": "\u200F\u202EPublic signups\u202C"
     }
   ],
+  "web.admin.settings.signIn.page.setupLinksDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELets setup codes travel in links that open the Silo app on a phone or tablet. Silo doesn't receive the server address or code from these links. Google Play does, when Android installs the app through one. Off, people set up a phone or tablet with the QR code in the Silo app instead.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.page.setupLinksGroup": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPhones and tablets\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.page.setupLinksLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAllow setup links\u202C"
+    }
+  ],
   "web.admin.settings.signIn.page.ssoDescription": [
     {
       "type": 0,
@@ -124793,6 +124811,24 @@
     {
       "type": 0,
       "value": "\u200F\u202EAdd...\u202C"
+    }
+  ],
+  "web.continueInApp.body": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EContinue in the Silo App to sign in on this phone or tablet without a password. If it isn't installed yet, you can get it first.\u202C"
+    }
+  ],
+  "web.continueInApp.stay": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EStay in the browser\u202C"
+    }
+  ],
+  "web.continueInApp.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWatch in the Silo app\u202C"
     }
   ],
   "web.detail.actions.addToCollection": [
@@ -163165,6 +163201,12 @@
       "value": "\u200F\u202ESetup codes can’t sign in an administrator’s account. Sign in to the Silo app on your phone or tablet instead.\u202C"
     }
   ],
+  "web.settings.setupDevice.alreadyOnDevice": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAlready on your phone or tablet?\u202C"
+    }
+  ],
   "web.settings.setupDevice.another": [
     {
       "type": 0,
@@ -163189,10 +163231,28 @@
       "value": "\u200F\u202EScan this with your phone or tablet\u202C"
     }
   ],
+  "web.settings.setupDevice.continueInApp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EContinue in the Silo App\u202C"
+    }
+  ],
+  "web.settings.setupDevice.copyLink": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECopy link\u202C"
+    }
+  ],
   "web.settings.setupDevice.description": [
     {
       "type": 0,
       "value": "\u200F\u202EShow a code, then scan it with the Silo app on your phone or tablet. It signs in as you, with no password.\u202C"
+    }
+  ],
+  "web.settings.setupDevice.handheldInstructions": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOpen this server in the Silo app on this phone or tablet. It signs in as you, with no password.\u202C"
     }
   ],
   "web.settings.setupDevice.keyReplaced": [
@@ -163201,10 +163261,34 @@
       "value": "\u200F\u202EYour account key changed after that device signed in. Remove any devices you don't recognize below, and ask your server's administrator to reset your account key.\u202C"
     }
   ],
+  "web.settings.setupDevice.linkCopied": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELink copied.\u202C"
+    }
+  ],
+  "web.settings.setupDevice.linkInstructions": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EScan this with the camera on your phone or tablet. It opens the Silo app, or helps you install it. Only scan it with your own device.\u202C"
+    }
+  ],
+  "web.settings.setupDevice.linkLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESetup link QR code\u202C"
+    }
+  ],
   "web.settings.setupDevice.notYou": [
     {
       "type": 0,
       "value": "\u200F\u202ENot you? Remove it\u202C"
+    }
+  ],
+  "web.settings.setupDevice.opening": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EGetting a fresh link…\u202C"
     }
   ],
   "web.settings.setupDevice.removeFailed": [

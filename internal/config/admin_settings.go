@@ -370,6 +370,11 @@ const (
 	// (docs/architecture/app-keys.md). On by default. Off, the app key
 	// capability reports disabled.
 	AuthAppKeySignInSettingKey = "auth.app_key_sign_in"
+	// AuthSetupLinksSettingKey lets a setup code travel in links: the
+	// connect.siloserver.org setup link and the Google Play install referrer
+	// (docs/architecture/app-keys.md, "Setup links"). On by default. Off,
+	// setup codes still work from the scan code and by copying.
+	AuthSetupLinksSettingKey = "auth.setup_links"
 	// AuthEmailAutoMatchSettingKey links a first external sign-in to the
 	// unlinked account holding the same email, but only when the provider
 	// says the email is verified. Off by default: an email match lets whoever
@@ -485,6 +490,7 @@ var adminSettingDefaults = map[string]string{
 	WebMediaURLSettingKey:                     "",
 	AuthLocalPasswordLoginSettingKey:          "true",
 	AuthAppKeySignInSettingKey:                "true",
+	AuthSetupLinksSettingKey:                  "true",
 	AuthEmailAutoMatchSettingKey:              "false",
 	AuthUserAPIKeysSettingKey:                 "false",
 	AuthPasswordMinLengthSettingKey:           strconv.Itoa(PasswordMinLengthFloor),
@@ -862,7 +868,7 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 		"notifications.apple_push_delivery_enabled", "notifications.android_push_delivery_enabled",
 		"catalog.search.meilisearch.semantic_enabled", "catalog.search.meilisearch.binary_quantized",
 		"s3.public_path_style", "s3.private_path_style", "s3.user_db_path_style",
-		AuthLocalPasswordLoginSettingKey, AuthAppKeySignInSettingKey, AuthEmailAutoMatchSettingKey, AuthUserAPIKeysSettingKey, ServerLANDiscoverySettingKey,
+		AuthLocalPasswordLoginSettingKey, AuthAppKeySignInSettingKey, AuthSetupLinksSettingKey, AuthEmailAutoMatchSettingKey, AuthUserAPIKeysSettingKey, ServerLANDiscoverySettingKey,
 		AuthPasswordRequireUppercaseSettingKey, AuthPasswordRequireSpecialSettingKey,
 		BackupEnabledSettingKey, BackupIncludeIntroFingerprintsSettingKey, BackupIncludeSubtitlesSettingKey,
 		BackupS3PathStyleSettingKey:

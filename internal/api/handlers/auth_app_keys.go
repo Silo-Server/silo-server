@@ -37,6 +37,12 @@ func (h *AuthHandler) AppKeySignInEnabled(ctx context.Context) (bool, error) {
 	return h.appKeys.AppKeySignInEnabled(ctx)
 }
 
+// SetupLinksAllowed reads the auth.setup_links setting; see
+// auth.AppKeySignIn.SetupLinksAllowed.
+func (h *AuthHandler) SetupLinksAllowed(ctx context.Context) (bool, error) {
+	return h.appKeys.SetupLinksAllowed(ctx)
+}
+
 // IssueKeyChallenge stores a new challenge; see auth.AppKeySignIn.
 func (h *AuthHandler) IssueKeyChallenge(ctx context.Context) (string, int64, error) {
 	return h.appKeys.IssueChallenge(ctx)

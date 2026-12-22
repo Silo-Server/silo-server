@@ -23,7 +23,9 @@ export function qrCodeMock() {
  * neither an icon (aria-hidden) nor a QR code of a scan code, or text with a
  * URL that carries it. Every app code is shown
  * as text to type or copy and as a scan code: a link can be received by an
- * app other than Silo, which would redeem the code first. A QR code's content
+ * app other than Silo, which would redeem the code first. The one exception
+ * is a setup code's setup link (SetupLinkCode), which this guard doesn't
+ * check; see docs/architecture/app-keys.md#setup-links. A QR code's content
  * is only readable where the test mocks react-qr-code with qrCodeMock, so an
  * unmocked QR code, of a scan code or of anything else, fails.
  */
