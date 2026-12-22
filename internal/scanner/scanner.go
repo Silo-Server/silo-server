@@ -2104,7 +2104,7 @@ func (s *Scanner) scanFolderByRoots(
 // probeScanRoots checks reachability and emptiness in one bounded batch.
 // Only a reachable, empty directory with cataloged files suggests a lost mount.
 func (s *Scanner) probeScanRoots(ctx context.Context, folderID int, configuredRoots []string) ([]string, []string, error) {
-	configuredProbes := rootcheck.ProbeManyWithTimeout(ctx, configuredRoots, rootcheck.DefaultProbeTimeout)
+	configuredProbes := rootcheck.ProbeRoots(ctx, configuredRoots)
 	unreachableRoots := make([]string, 0)
 	emptyRoots := make([]string, 0)
 	for i, root := range configuredRoots {
@@ -2139,7 +2139,7 @@ func (s *Scanner) probeScanRoots(ctx context.Context, folderID int, configuredRo
 // into the protected "unreachable" path instead of stalling the scanner.
 func probeUnreachableRoots(ctx context.Context, folderID int, roots []string) []string {
 	var unreachable []string
-	probes := rootcheck.ProbeManyWithTimeout(ctx, roots, rootcheck.DefaultProbeTimeout)
+	probes := rootcheck.ProbeRoots(ctx, roots)
 	for i, root := range roots {
 		if probe := probes[i]; !probe.Reachable {
 			logUnreachableRoot(ctx, folderID, root, probe)
@@ -2183,7 +2183,9 @@ func removePath(paths []string, path string) []string {
 // bind-mount source) — a reachability probe cannot tell it apart from an
 // intentionally emptied root, so destructive cleanup under these roots is
 // deferred until the operator confirms or the files return. A root that
-// still has directory entries keeps the historical purge path.
+// still has directory entries keeps the historical purge path. A root that
+// fails this probe after the caller found it reachable is returned too: it
+// dropped between the two probes, which is an outage like any other.
 func (s *Scanner) suspectEmptyRoots(ctx context.Context, folderID int, configuredRoots, unreachableRoots []string) ([]string, error) {
 	if s == nil || s.fileRepo == nil {
 		return nil, nil
@@ -2192,18 +2194,29 @@ func (s *Scanner) suspectEmptyRoots(ctx context.Context, folderID int, configure
 	for _, root := range unreachableRoots {
 		unreachableSet[root] = true
 	}
-	emptyRoots := make([]string, 0, len(configuredRoots))
-	probes := rootcheck.ProbeManyWithTimeout(ctx, configuredRoots, rootcheck.DefaultProbeTimeout)
-	for i, root := range configuredRoots {
-		if unreachableSet[root] {
-			continue
+	// Probe only roots the caller found reachable. A root whose listing hangs
+	// is still in flight, so probing it again would wait out the listing
+	// bound a second time for a result nobody reads.
+	roots := make([]string, 0, len(configuredRoots))
+	for _, root := range configuredRoots {
+		if !unreachableSet[root] {
+			roots = append(roots, root)
 		}
-		if probe := probes[i]; probe.Reachable && probe.Empty {
+	}
+	emptyRoots := make([]string, 0, len(roots))
+	var dropped []string
+	probes := rootcheck.ProbeRoots(ctx, roots)
+	for i, root := range roots {
+		switch probe := probes[i]; {
+		case !probe.Reachable:
+			logUnreachableRoot(ctx, folderID, root, probe)
+			dropped = append(dropped, root)
+		case probe.Empty:
 			emptyRoots = append(emptyRoots, root)
 		}
 	}
 	if len(emptyRoots) == 0 {
-		return nil, nil
+		return dropped, nil
 	}
 	// Any cataloged row under an empty-but-reachable root makes it suspect,
 	// not just a root whose rows are already all missing. Requiring the
@@ -2221,7 +2234,7 @@ func (s *Scanner) suspectEmptyRoots(ctx context.Context, folderID int, configure
 			"roots", suspect,
 		)
 	}
-	return suspect, nil
+	return append(suspect, dropped...), nil
 }
 
 // protectedConfiguredRoots probes the folder's configured root paths

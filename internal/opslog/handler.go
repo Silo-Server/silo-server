@@ -46,8 +46,11 @@ func (h *Handler) Enabled(ctx context.Context, level slog.Level) bool {
 }
 
 func (h *Handler) Handle(ctx context.Context, r slog.Record) error {
-	if err := h.inner.Handle(ctx, r); err != nil {
-		return err
+	// Enabled may have accepted this record for operational capture alone.
+	if h.inner.Enabled(ctx, r.Level) {
+		if err := h.inner.Handle(ctx, r); err != nil {
+			return err
+		}
 	}
 	if h.writer == nil || r.Level < h.capture {
 		return nil
