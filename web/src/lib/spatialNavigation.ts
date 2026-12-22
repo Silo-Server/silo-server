@@ -48,6 +48,8 @@ const SCOPE = `${DIALOG}, [data-nav-scope]`;
 // Focus inside a menu stays there: the arrows the menu doesn't use go nowhere.
 const OWN_SCOPE = `${SCOPE}, [role="menu"]`;
 const GROUP = "[data-nav-group]";
+// The page's own link in the sidebar, or the chosen pill in a season strip.
+const CURRENT = '[aria-current="page"], [aria-current="true"]';
 const LIST_ITEM = 'li, [role="listitem"]';
 
 // Rings, negative margins and rounding let neighbours overlap by a few pixels
@@ -390,7 +392,7 @@ export function installSpatialNavigation(): () => void {
       const group = next?.closest(GROUP);
       if (group && group !== focusedGroup) {
         const remembered = lastInGroup.get(group);
-        const current = group.querySelector<HTMLElement>('[aria-current="page"]');
+        const current = group.querySelector<HTMLElement>(CURRENT);
         if (remembered && others.includes(remembered)) next = remembered;
         else if (current && others.includes(current)) next = current;
       }

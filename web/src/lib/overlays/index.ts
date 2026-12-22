@@ -5,6 +5,14 @@
 export type {
   AccentStrategy,
   CardOverlayPrefs,
+  CustomCardOverlayPrefs,
+  CustomOverlayCardEntry,
+  CustomOverlayDefinition,
+  CustomOverlayId,
+  CustomOverlayItemOverride,
+  CustomOverlayLabelMode,
+  CustomOverlayRuntimeState,
+  CustomOverlaySource,
   OverlayCategory,
   OverlayData,
   OverlayDef,
@@ -20,6 +28,15 @@ export type {
   OverlayStyle,
   PresetId,
 } from "./types";
+
+export {
+  orderedCustomOverlaysForPosition,
+  parseCustomOverlayPrefs,
+  pruneCustomOverlayPrefs,
+  resolveCustomOverlayConfig,
+  withoutUnlistedCustomImages,
+} from "./custom";
+export type { RenderableOverlay } from "./custom";
 
 export { OVERLAY_REGISTRY, OVERLAY_MAP, getOverlayDef, isOverlayOffered } from "./registry";
 export { OVERLAY_POSITIONS, OVERLAY_CATEGORIES, WORDMARK_TEXT } from "./types";
@@ -44,7 +61,7 @@ export {
 } from "./schema";
 export type { OverlayServerSupport } from "./schema";
 export { OVERLAY_PRESETS, PRESET_IDS, getPreset, ACCENT_PALETTE } from "./presets";
-export { applyOverlayStyle, overlayImageUrl, readableTextOn } from "./style";
+export { applyOverlayStyle, badgeFontWeight, overlayImageUrl, readableTextOn } from "./style";
 export { POSITION_OPTIONS, CATEGORY_GROUPS, CATEGORY_META } from "./ui-constants";
 export { OverlayIcon } from "./icons";
 export {
@@ -64,3 +81,4 @@ export {
 } from "./sample-data";
 export type { OverlayPreviewVariant } from "./sample-data";
 export { ATTENTION_ACCENT } from "./registry/ribbons";
+export { formatOverlayLines } from "./registry/tech";

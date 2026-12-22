@@ -22,6 +22,7 @@ Telemetry turns on when **either** `SILO_OTEL_ENABLED` is truthy **or**
 | `OTEL_SERVICE_VERSION` | `service.version` resource attribute. | unset |
 | `OTEL_TRACES_SAMPLER` | `always_on`, `always_off`, `traceidratio`, `parentbased_always_on`, `parentbased_always_off`, or `parentbased_traceidratio`. Unsupported values (e.g. `jaeger_remote`) fall back to the default. | `parentbased_traceidratio` |
 | `OTEL_TRACES_SAMPLER_ARG` | Trace-id ratio for the ratio-based samplers (0–1; clamps >1 to 1). | `0.01` |
+| `OTEL_EXPORTER_OTLP_COMPRESSION` | `gzip` or `none`. `OTEL_EXPORTER_OTLP_TRACES_COMPRESSION` and `OTEL_EXPORTER_OTLP_LOGS_COMPRESSION` override it per signal. When neither the signal's variable nor this one is set, Silo passes gzip to that exporter itself (`otlpDefaultGzip`), where the OpenTelemetry SDK alone would send uncompressed. | `gzip` |
 
 The node identity is attached as the `service.instance.id` resource attribute, so
 multiple Silo nodes sharing one `service.name` stay distinguishable in the backend.
@@ -46,13 +47,13 @@ flush timeout so buffered spans/logs drain on exit.
 ### Log handler chain
 
 Logs are bridged, not rerouted. The OTel `otelslog` handler is added to the existing
-`slog` handler chain via **fan-out**, so every record still reaches stderr and the
-`opslog` DB/admin-stream pipeline unchanged:
+`slog` handler chain via **fan-out**, so OTLP receives what stderr does and the `opslog`
+DB/admin-stream pipeline is unchanged:
 
 ```
 slog.<Level>Context(ctx, …)
   → opslog.Handler            (DB capture + admin stream, when level ≥ capture)
-    → logfilter.Handler       (drops quieted subsystem prefixes)
+    → logfilter.Handler       (when level ≥ server log level; drops muted prefixes)
       → slog.MultiHandler
         ├── stderr (json/text)
         └── otelslog → OTLP    (level-gated + best-effort)
@@ -109,8 +110,11 @@ writers never block and never log. Neither Redis nor Postgres is on that path.
   goroutine later, and a caller may change a map once the log call returns.
 - A full buffer drops the entry, and a batch that is given up is dropped. Both are
   counted in `silo_log_writer_dropped_total{stream, reason}` (`buffer_full`,
-  `insert_failed`). App records also reach stderr and OTLP. Audit entries have no
-  other copy, so an audit drop is permanent loss.
+  `insert_failed`). The server log level and muted prefixes apply to stderr and
+  configured OTLP export independently of Admin capture. For example, with capture
+  at INFO and console output at ERROR, a dropped INFO record has no fallback copy.
+  Dropped audit entries are also lost. Recovery resumes delivery of queued entries
+  but cannot restore discarded ones.
 - After a batch is inserted, `logstream.Hub` hands each row to local live-tail
   subscribers directly and queues it (1,024 rows) for a goroutine that publishes to
   other nodes through the Redis event bus. The consumer never waits on Redis. While
@@ -120,7 +124,13 @@ writers never block and never log. Neither Redis nor Postgres is on that path.
   `publish_failed`). The hub logs when publishing starts failing and when it recovers,
   not for each row.
 - The opslog consumer reports its own failures to stderr and OTLP only, so a failing
-  batch cannot queue records about itself.
+  batch cannot queue records about itself. Both consumers bypass prefix muting
+  for the final error when they discard a batch. Retry warnings still respect muting.
+  If a retry succeeds after the buffer fills, the counter records the overflow
+  but there is no final error to explain the outage.
+- A startup failure in `cmd/silo` exits through `fatalf`, which logs at ERROR and bypasses
+  prefix muting. `log.Fatalf` becomes an INFO record once the handler is installed, so a
+  higher server log level would hide it, and the exit loses the Admin copy.
 - Consumers run past the application context and stop after the HTTP servers drain,
   and the hub then sends its queue before the event bus closes, so graceful-shutdown
   logging is persisted and reaches other nodes. A node that dies loses the entries
@@ -331,10 +341,10 @@ transport.
 | Measurement | Population and limits |
 | --- | --- |
 | Go heap/runtime | This Go runtime; excludes FFmpeg, plugins and native allocations such as libvips. |
-| Process CPU/RSS/FDs/threads | This process. RSS and Go memory cannot be subtracted to measure native allocation exactly. |
+| Process CPU/RSS/FDs/threads | This process. RSS and Go memory cannot be subtracted to measure native allocation exactly. `cpu_pct` is CPU over the sample window against the same capacity as `system.cpu_pct`. |
 | Linux process I/O | Kernel process counters can include I/O of children already waited for. These overlap child lifecycle/cgroup accounting. |
 | Cgroup CPU/memory | All members of the reported leaf or visible ancestor. Memory includes cache and native/child allocations; ancestor limits outside the namespace are unavailable. |
-| Live owned children | Bounded FFmpeg sampling, validated by PID/start time. CPU is a changing sum of live lifetime totals, not a counter. RSS can count shared pages repeatedly. |
+| Live owned children | Bounded FFmpeg sampling, validated by PID/start time. CPU seconds are a changing sum of live lifetime totals, not a counter. `cpu_pct` sums per-child growth over the window on the `system.cpu_pct` scale, crediting a newly seen child's lifetime only when it started inside the window; it misses an exiting child's last partial window, a child that starts and exits between two samples, the first window of a child that starts while children are being listed, and a window in which a child could not be read. Only processes whose name contains `ffmpeg` count, not `ffprobe`. RSS can count shared pages repeatedly. |
 | Completed children | Existing process owner's Wait/ProcessState CPU and peak RSS. Peaks are distributions, not concurrent usage. Short-lived processes are counted here. |
 | Host/network/GPU | Scope and source accompany samples. Whole-device/host readings include unrelated tenants and must not be summed per container. |
 | Filesystem | Sampled capacity and inode use per bounded role. Check availability and freshness before using a value. |
@@ -452,6 +462,19 @@ context when that write fails, so a client that stalls there is recorded as
 aborted. The activity log still records only requests that return, so an
 aborted request has no activity row.
 
+Any other panic in a `/api/v2` handler is caught inside the v2 recorder, so it
+never reaches the listener-wide recoverer. A Huma operation's panic is caught
+where its response is buffered; a raw registration's or a v2 middleware's is
+caught by `recoverRaw` (`internal/apiv2/observe.go`). Either way the panic is
+logged once as `apiv2 handler panic`, with its value masked by
+`logredact.SanitizeText`. If nothing was written yet, the client gets the
+`internal_error` problem, recorded as a 5xx; a raw handler's representation
+headers are dropped and the listener's and route's headers (CORS, `nosniff`)
+kept. A raw response that already sent its status is broken with
+`http.ErrAbortHandler` instead and recorded as aborted. A hijacked connection
+is recorded as aborted too, but net/http leaves it open: the handler that
+hijacked it must close it.
+
 ## Jellyfin-compatible listener
 
 The Jellyfin-compatible listener runs on its own `http.Server`, so the native
@@ -509,9 +532,11 @@ server span named `jellycompat <METHOD> <route>` with `http.request.method`,
 started during the request are its children instead of separate root traces.
 The span carries no path, query, header value or body. A `/socket` span stays
 open for the life of the connection, as the native v2 socket spans do. It holds
-the session check made before the upgrade; the checks the socket repeats while
-connected each start their own trace, so a socket left open all day does not
-grow one trace without bound.
+the session check made before the upgrade. The checks the socket repeats while
+connected run outside that trace: each of their dependency spans starts a trace
+of its own, sampled on its own, so a socket left open all day does not grow one
+trace without bound. The native v2 sockets (events, playback control, admin
+logs and Watch Together) re-check their authority the same way.
 
 ## Trace trust, privacy and cost
 
@@ -528,6 +553,16 @@ S3 operations, notification sends and configured pool roles. They exclude SQL, b
 keys, object names, URLs, request bodies and arbitrary error messages. Workload
 spans use fixed categories. Asynchronous attempts link an initiating trace when
 available and start their own trace; durable job identity is not a metric label.
+One attempt's trace records at most 1,000 dependency spans. Later calls still
+count in the dependency metrics but add no span. The trace context they pass to a
+worker node is marked unsampled, so a node with a parent-based sampler (the
+default) adds none either; `always_on` and `traceidratio` ignore that flag, so
+under those a node keeps adding its own spans. The work span's
+`silo.work.unrecorded_dependency_spans` attribute gives how many calls were left
+out by the time the attempt finished.
+Without that cap, a job that queries once per profile, series or file grows one
+trace past a tracing backend's per-trace limit, and the backend drops the rest of
+the trace, including the work span, which ends last.
 Persisted queues do not currently retain initiating trace context across restarts.
 
 API metric client labels are `web`, `apple`, `android`, `other`, or `none`.
@@ -632,9 +667,21 @@ route event (feature `playback_plan_summary_v1`), which the web, Apple and Andro
 send. Each newly inserted summary with a known buffering mode and action counts
 `silo_playback_buffering_actions_total{mode,action}`, and when it also reports valid played and
 stall times it observes `silo_playback_stall_ratio{client,delivery}` (see
-[buffering quality](playback-protocol-v3.md#buffering-quality-native-v2)). Neither native app
-consumes administrator resource DTOs, so the additive resource response needs no native model
-migration.
+[buffering quality](playback-protocol-v3.md#buffering-quality-native-v2)).
+`silo_playback_first_frame_seconds`, `silo_playback_stall_ratio`,
+`silo_playback_buffering_actions_total` and `silo_playback_routing_decisions_total` export every
+label set they can produce at 0 when an API process starts (proxy and transcode nodes never
+observe them and do not export them), so once Prometheus has scraped the zero, `rate()` and
+`increase()` count the first observation after a restart. Neither native app consumes
+administrator resource DTOs, so the additive resource response needs no native model migration.
+
+`silo_playback_evidence_lost_total{reason}` counts playback evidence the server
+dropped or failed to store, with `reason` one of `queue_full` (the route-event
+queue was full), `event_write_failed` (the raw route-event insert failed),
+`fold_failed` (the plan's outcome row could not be updated) and
+`refusal_write_failed` (a refused start's row could not be written). All four
+series export at 0 when an API process starts. It counts losses, not
+completeness: events still queued when a process exits are not counted.
 
 The API v2 program must coordinate capability-gated first-frame
 reporting with both native apps, including v2 route-event migration and retry/
@@ -716,8 +763,8 @@ tests (the second command, as `make verify-prometheus-rules`) but not the config
 check, so run the first command when changing `prometheus.yml`:
 
 ```sh
-docker run --rm --entrypoint promtool -v "$PWD/deploy/observability:/etc/prometheus:ro" prom/prometheus:v3.5.0 check config /etc/prometheus/prometheus.yml
-docker run --rm --entrypoint promtool -v "$PWD/deploy/observability:/etc/prometheus:ro" -w /etc/prometheus prom/prometheus:v3.5.0 test rules silo.rules.test.yml
+docker run --rm --entrypoint promtool -v "$PWD/deploy/observability:/etc/prometheus:ro" prom/prometheus:v3.13.7 check config /etc/prometheus/prometheus.yml
+docker run --rm --entrypoint promtool -v "$PWD/deploy/observability:/etc/prometheus:ro" -w /etc/prometheus prom/prometheus:v3.13.7 test rules silo.rules.test.yml
 ```
 
 The rules tests exercise alert logic with synthetic series. Package tests cover

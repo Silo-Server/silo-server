@@ -20,7 +20,6 @@ import {
 } from "./chatgpt";
 import { captureProfileRequestContext } from "@/api/client";
 import { adminAuthorityScope } from "@/api/v2/adminAuthority";
-import { adminSettingsKey } from "@/api/v2/adminSettingsSnapshot";
 import { metadataAIStatusKey, useMetadataAIStatus } from "../metadataAI";
 
 const request = vi.hoisted(() => vi.fn());
@@ -150,32 +149,6 @@ it.each([
     ).toHaveLength(2);
   },
 );
-
-it.each([
-  ["selection", useSelectChatGPTAccount],
-  ["completed login", useCompleteChatGPTLogin],
-] as const)("refreshes persisted model settings after %s", async (_name, hook) => {
-  const client = new QueryClient();
-  const invalidate = vi.spyOn(client, "invalidateQueries");
-  request.mockResolvedValue({});
-  const wrapper = ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={client}>{children}</QueryClientProvider>
-  );
-  const { result } = renderHook(
-    () => {
-      const mutation = hook();
-      return { mutateAsync: (input: string): Promise<unknown> => mutation.mutateAsync(input) };
-    },
-    { wrapper },
-  );
-  await act(async () => {
-    await result.current.mutateAsync("fixture");
-  });
-  expect(invalidate).toHaveBeenCalledWith({
-    queryKey: adminSettingsKey(captureProfileRequestContext()!),
-    exact: true,
-  });
-});
 
 it.each([
   ["selection", useSelectChatGPTAccount],

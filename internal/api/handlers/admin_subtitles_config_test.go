@@ -58,12 +58,6 @@ func (r *adminSubtitleConfigRepo) ClearProviderCredentials(_ context.Context, na
 	return nil
 }
 
-func (r *adminSubtitleConfigRepo) providerConfig(name string) subtitles.ProviderConfig {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.configs[name]
-}
-
 type adminSubtitleTestProvider struct {
 	name string
 	key  string

@@ -19,8 +19,8 @@ import (
 // state (a store beside the catalog) to the one-query-at-a-time path other
 // stores take, and checks that a watchlist title the library now has is
 // promoted before in_watchlist is reported, although the batch reads the
-// watchlist first. Skips unless SILO_TEST_DATABASE_URL names a migrated
-// database.
+// watchlist first, except on a read that opts out of promotion. Skips unless
+// SILO_TEST_DATABASE_URL names a migrated database.
 func TestItemDetailViewerStateBatchDB(t *testing.T) {
 	f := newPagingIntegrationFixture(t)
 	ctx := t.Context()
@@ -88,6 +88,57 @@ func TestItemDetailViewerStateBatchDB(t *testing.T) {
 	if _, ok := batched.batchedViewerState(reqCtx, viewer, &catalog.ItemDetail{ContentID: plain, Type: itemTypeMovie}); !ok {
 		t.Fatal("the Postgres store was not read in one batch")
 	}
+	// An administrator's read of the profile (another account on the
+	// context) reports the watchlist as stored and promotes nothing, on
+	// either path; the profile's own read below still promotes the title.
+	adminCtx := apimw.SetClaims(ctx, &auth.Claims{UserID: f.account + 1})
+	adminViewer := viewer
+	adminViewer.UserID, adminViewer.SkipWatchlistPromotion = f.account, true
+	for name, h := range map[string]*CatalogResourceHandler{"batched": batched, "one at a time": oneAtATime} {
+		detail := &catalog.ItemDetail{ContentID: promoted, Type: itemTypeMovie}
+		h.enrichItemDetail(adminCtx, adminViewer, detail, true)
+		if detail.UserState == nil || detail.UserState.InWatchlist {
+			t.Fatalf("%s administrator read user_state = %+v, want read but not promoted", name, detail.UserState)
+		}
+	}
+	t.Run("batch cards promote only requested titles", func(t *testing.T) {
+		// The requested movie shares an IMDb alias with the pending movie
+		// below, but their TMDB IDs differ. Only the requested one may move.
+		imdb := "tt" + strconv.Itoa(tmdbID)
+		f.exec(t, `INSERT INTO watchlist_title_aliases (title_id, media_type, provider, provider_id)
+			SELECT id, 'movie', 'imdb', $2 FROM watchlist_titles WHERE media_type = 'movie' AND tmdb_id = $1`, tmdbID, imdb)
+		f.exec(t, "UPDATE media_items SET imdb_id = $2 WHERE content_id = $1", movie, imdb)
+		ids := []string{movie, f.ids[4]}
+		for i, kind := range []string{"movie", "series"} {
+			snap := watchlist.Snapshot{MediaType: kind, TMDBID: tmdbID + i + 1, Title: "Pending " + kind}
+			if _, _, err := titles.AddSnapshot(ctx, watchlist.Viewer{UserID: f.account, ProfileID: profile}, snap, time.Now()); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				_, _ = f.pool.Exec(context.Background(), "DELETE FROM watchlist_titles WHERE media_type = $1 AND tmdb_id = $2", kind, snap.TMDBID)
+			})
+			f.exec(t, "UPDATE media_items SET type = $2, tmdb_id = $3 WHERE content_id = $1", ids[i], kind, strconv.Itoa(snap.TMDBID))
+		}
+		h := newHandler(provider)
+		h.items.detailSvc = catalog.NewDetailService(itemRepo, catalog.NewEpisodeRepository(f.pool), catalog.NewSeasonRepository(f.pool), nil, nil)
+		check := func(ctx context.Context, v ItemViewer, want bool) {
+			t.Helper()
+			batch, err := h.ItemCardsBatch(ctx, v, ids)
+			if err != nil || len(batch.Items) != 2 {
+				t.Fatalf("batch cards = %+v, err = %v", batch, err)
+			}
+			for _, card := range batch.Items {
+				if state := card.Detail.UserState; state == nil || state.InWatchlist != want {
+					t.Errorf("%s state = %+v, want in_watchlist = %t", card.Detail.Type, state, want)
+				}
+			}
+		}
+		check(adminCtx, adminViewer, false)
+		check(reqCtx, viewer, true)
+		if listed, err := store.InWatchlist(ctx, profile, promoted); err != nil || listed {
+			t.Fatalf("unrequested movie was promoted: listed = %v, err = %v", listed, err)
+		}
+	})
 	if got := detailOf(batched, promoted); got.UserState == nil || !got.UserState.InWatchlist {
 		t.Fatalf("promoted title user_state = %+v, want in_watchlist", got.UserState)
 	}

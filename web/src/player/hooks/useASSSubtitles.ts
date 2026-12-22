@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type JASSUB from "jassub";
+import { subtitleBrightnessFilter } from "@/lib/subtitleBrightness";
 import type { PlayerSubtitleInfo, VideoFitMode } from "../types";
 import { isASSCodec } from "../utils/subtitleCodecs";
 import {
@@ -14,7 +15,6 @@ import {
 } from "../utils/assFillMargins";
 import {
   fallbackFontForSubtitle,
-  forceASSFontFamily,
   loadSubtitleFontBundle,
   loadSubtitleFallbackFontData,
 } from "../utils/subtitleFonts";
@@ -49,8 +49,6 @@ interface ASSFillState {
   instance: JASSUB;
   /** Track content before any Fill margin inset. */
   baseContent: string;
-  /** The fallback font family forced onto the script, if one was. */
-  fallbackFamily?: string;
   /** Inset currently loaded into the renderer. */
   inset: ASSMarginInset;
   /** JASSUB's own render-resolution settings, restored in Fit. */
@@ -148,6 +146,7 @@ export function useASSSubtitles(
   // re-arms requestVideoFrameCallback only from inside its own callback, and
   // callbacks registered on an engine end with it, so the renderer rebuilds.
   transportRevision = 0,
+  brightness = 100,
 ): { isActive: boolean } {
   const onLoadStateRef = useRef(onLoadState);
   onLoadStateRef.current = onLoadState;
@@ -155,6 +154,8 @@ export function useASSSubtitles(
   videoFitRef.current = videoFit;
   const coverCropRef = useRef(coverCrop);
   coverCropRef.current = coverCrop;
+  const brightnessRef = useRef(brightness);
+  brightnessRef.current = brightness;
   const jassubRef = useRef<JASSUB | null>(null);
   const fillRef = useRef<ASSFillState | null>(null);
   const syncedFitRef = useRef(videoFit);
@@ -284,7 +285,7 @@ export function useASSSubtitles(
       let fallbackFontData: Uint8Array[] | null = null;
       if (fallbackFont) {
         try {
-          fallbackFontData = await loadSubtitleFallbackFontData(fallbackFont);
+          fallbackFontData = await loadSubtitleFallbackFontData(fallbackFont, subContent);
         } catch (err) {
           if (!cancelled) {
             console.error(
@@ -297,18 +298,14 @@ export function useASSSubtitles(
 
       if (cancelled) return;
 
-      const renderedSubContent =
-        fallbackFont && fallbackFontData
-          ? forceASSFontFamily(subContent, fallbackFont.family)
-          : subContent;
       const fonts = [...(attachedFontData ?? []), ...(fallbackFontData ?? [])];
 
       const JASSUBClass = await classPromise;
       if (cancelled || signal.aborted) return;
-      const initialInset = fillInset(renderedSubContent, videoFitRef.current, coverCropRef.current);
+      const initialInset = fillInset(subContent, videoFitRef.current, coverCropRef.current);
       const instance = new JASSUBClass({
         video,
-        subContent: applyASSMarginInset(renderedSubContent, initialInset),
+        subContent: applyASSMarginInset(subContent, initialInset),
         timeOffset: streamOriginRef.current,
         // The browser Local Font Access API is inconsistent and permissioned.
         // Letting JASSUB probe it produces noisy console warnings for common ASS
@@ -318,7 +315,9 @@ export function useASSSubtitles(
         ...(fonts.length > 0
           ? {
               fonts,
-              ...(fallbackFont && { defaultFont: fallbackFont.family }),
+              // Only name a default that is loaded: a missing default leaves
+              // lines whose style font is also missing with no font at all.
+              ...(fallbackFont && fallbackFontData && { defaultFont: fallbackFont.family }),
             }
           : {}),
       });
@@ -330,6 +329,7 @@ export function useASSSubtitles(
       }
 
       jassubRef.current = instance;
+      instance._canvas.style.filter = subtitleBrightnessFilter(brightnessRef.current) ?? "";
       // Resizes skipped while a stream reload emptied the video happen here,
       // once the next stream has a frame size. Some browsers report that size
       // after loadedmetadata, with a resize event.
@@ -342,8 +342,7 @@ export function useASSSubtitles(
       };
       const fill: ASSFillState = {
         instance,
-        baseContent: renderedSubContent,
-        fallbackFamily: fallbackFont && fallbackFontData ? fallbackFont.family : undefined,
+        baseContent: subContent,
         inset: initialInset,
         prescaleFactor: instance.prescaleFactor,
         prescaleHeightLimit: instance.prescaleHeightLimit,
@@ -456,10 +455,9 @@ export function useASSSubtitles(
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const text = await response.text();
         if (controller.signal.aborted || jassubRef.current !== instance) return;
-        const content = fill.fallbackFamily ? forceASSFontFamily(text, fill.fallbackFamily) : text;
-        fill.baseContent = content;
-        fill.inset = fillInset(content, videoFitRef.current, coverCropRef.current);
-        await instance.renderer.setTrack(applyASSMarginInset(content, fill.inset));
+        fill.baseContent = text;
+        fill.inset = fillInset(text, videoFitRef.current, coverCropRef.current);
+        await instance.renderer.setTrack(applyASSMarginInset(text, fill.inset));
         if (!controller.signal.aborted && jassubRef.current === instance) {
           onLoadStateRef.current?.("ready");
         }
@@ -471,6 +469,11 @@ export function useASSSubtitles(
     })();
     return () => controller.abort();
   }, [activeUrl, cueRevision]);
+
+  useEffect(() => {
+    const instance = jassubRef.current;
+    if (instance) instance._canvas.style.filter = subtitleBrightnessFilter(brightness) ?? "";
+  }, [brightness]);
 
   // Update JASSUB's time offset when either the media timeline remaps or
   // the user nudges subtitle sync. Avoids destroying and recreating the

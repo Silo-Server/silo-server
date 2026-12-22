@@ -10,6 +10,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/backup"
 	"github.com/Silo-Server/silo-server/internal/taskmanager"
 	taskdefs "github.com/Silo-Server/silo-server/internal/taskmanager/tasks"
 )
@@ -163,38 +164,9 @@ func (t stubTask) DefaultTriggers() []taskmanager.TriggerConfig {
 	return append([]taskmanager.TriggerConfig(nil), t.triggers...)
 }
 
-type conditionalStubTask struct {
-	stubTask
-	shouldRunCalled chan struct{}
-	shouldRunErr    error
-	mu              sync.Mutex
-	executeCalls    int
-}
-
 type manualOnlyStubTask struct{ stubTask }
 
 func (manualOnlyStubTask) ManualOnly() bool { return true }
-
-func (t *conditionalStubTask) ShouldRun(context.Context) (bool, error) {
-	select {
-	case t.shouldRunCalled <- struct{}{}:
-	default:
-	}
-	return false, t.shouldRunErr
-}
-
-func (t *conditionalStubTask) Execute(context.Context, taskmanager.ProgressReporter) error {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.executeCalls++
-	return nil
-}
-
-func (t *conditionalStubTask) executeCount() int {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return t.executeCalls
-}
 
 func newFakeTrigger(cfg taskmanager.TriggerConfig) taskmanager.Trigger {
 	return &fakeTrigger{
@@ -289,15 +261,6 @@ func TestTaskManagerStartIgnoresSavedTriggersForManualOnlyTask(t *testing.T) {
 	if len(info.Triggers) != 0 || info.NextRunAt != nil {
 		t.Fatalf("manual-only task loaded triggers %#v (next run %v), want none", info.Triggers, info.NextRunAt)
 	}
-}
-
-// cleanStopTask stops when its context ends and reports success, as tasks that
-// keep partial work do.
-type cleanStopTask struct{ stubTask }
-
-func (cleanStopTask) Execute(ctx context.Context, _ taskmanager.ProgressReporter) error {
-	<-ctx.Done()
-	return nil
 }
 
 type reservedTask struct {
@@ -797,5 +760,124 @@ func TestStartSchedulesFromTheOldestInterruptedRunWhenNoneFinished(t *testing.T)
 	}
 	if want := older.StartedAt.Add(time.Hour); !tasks[0].NextRunAt.Equal(want) {
 		t.Fatalf("next run = %v, want %v (an hour after the oldest interrupted run started)", tasks[0].NextRunAt, want)
+	}
+}
+
+// savedScheduleRepository reports savedAt as the time each saved schedule was
+// saved.
+type savedScheduleRepository struct {
+	fakeTriggerRepository
+	savedAt time.Time
+}
+
+func (r *savedScheduleRepository) GetSchedule(ctx context.Context, key string) (taskmanager.Schedule, error) {
+	configs, _ := r.GetTriggers(ctx, key)
+	if configs == nil {
+		return taskmanager.Schedule{}, nil
+	}
+	return taskmanager.Schedule{Revision: 1, Triggers: configs, SavedAt: r.savedAt}, nil
+}
+
+func (r *savedScheduleRepository) ReplaceSchedule(context.Context, string, int64, []taskmanager.TriggerConfig) (taskmanager.Schedule, error) {
+	return taskmanager.Schedule{}, errors.New("not used")
+}
+
+// A task that has never run counts its interval from when its schedule was
+// saved, so restarting the server can't keep postponing its first run.
+func TestStartSchedulesANeverRunTaskFromWhenItsScheduleWasSaved(t *testing.T) {
+	weekly := taskmanager.TriggerConfig{Type: taskmanager.TriggerTypeInterval, IntervalMs: int64(7 * 24 * time.Hour / time.Millisecond)}
+	savedAt := time.Date(2026, 10, 21, 22, 34, 46, 0, time.UTC)
+	repo := &savedScheduleRepository{savedAt: savedAt}
+	repo.setTriggers("sweep", []taskmanager.TriggerConfig{weekly})
+	manager := taskmanager.New(repo, &recordingExecutionRepository{}, newFakeTrigger, slog.New(slog.DiscardHandler))
+	manager.Register(stubTask{key: "sweep", triggers: []taskmanager.TriggerConfig{weekly}})
+	manager.Start(context.Background())
+	defer manager.Stop()
+
+	tasks := manager.ListTasks(true)
+	if len(tasks) != 1 || tasks[0].NextRunAt == nil {
+		t.Fatalf("tasks = %#v, want one scheduled task", tasks)
+	}
+	if want := time.Date(2026, 10, 28, 22, 34, 46, 0, time.UTC); !tasks[0].NextRunAt.Equal(want) {
+		t.Fatalf("next run = %v, want %v (a week after the schedule was saved)", tasks[0].NextRunAt, want)
+	}
+}
+
+type unreadableHistory struct{ fakeExecutionRepository }
+
+func (unreadableHistory) GetLatest(context.Context, string) (*taskmanager.ExecutionResult, error) {
+	return nil, errors.New("connection reset")
+}
+
+// When startup can't read a task's history it may have run recently, so its
+// interval counts from now rather than from when its schedule was saved.
+func TestStartDoesNotCountFromTheSavedScheduleWhenHistoryIsUnreadable(t *testing.T) {
+	weekly := taskmanager.TriggerConfig{Type: taskmanager.TriggerTypeInterval, IntervalMs: int64(7 * 24 * time.Hour / time.Millisecond)}
+	repo := &savedScheduleRepository{savedAt: time.Now().Add(-30 * 24 * time.Hour)}
+	repo.setTriggers("sweep", []taskmanager.TriggerConfig{weekly})
+	manager := taskmanager.New(repo, unreadableHistory{}, newFakeTrigger, slog.New(slog.DiscardHandler))
+	manager.Register(stubTask{key: "sweep", triggers: []taskmanager.TriggerConfig{weekly}})
+	before := time.Now()
+	manager.Start(context.Background())
+	defer manager.Stop()
+
+	tasks := manager.ListTasks(true)
+	if len(tasks) != 1 || tasks[0].NextRunAt == nil {
+		t.Fatalf("tasks = %#v, want one scheduled task", tasks)
+	}
+	if earliest := before.Add(7 * 24 * time.Hour); tasks[0].NextRunAt.Before(earliest) {
+		t.Fatalf("next run = %v, want a week after startup (%v or later)", tasks[0].NextRunAt, earliest)
+	}
+}
+
+func TestQuietModeKeepsSavedScheduleAndManualRun(t *testing.T) {
+	const key = "refresh_metadata"
+	config := []taskmanager.TriggerConfig{{Type: taskmanager.TriggerTypeInterval, IntervalMs: 60000}}
+	repo := &fakeTriggerRepository{triggers: map[string][]taskmanager.TriggerConfig{key: config}}
+	manager := taskmanager.New(repo, fakeExecutionRepository{}, func(cfg taskmanager.TriggerConfig) taskmanager.Trigger {
+		t.Error("maintenance trigger armed in quiet mode")
+		return newFakeTrigger(cfg)
+	}, slog.New(slog.DiscardHandler))
+	manager.SetQuietMode(true)
+	manager.Register(stubTask{key: key})
+	manager.Start(t.Context())
+	defer manager.Stop()
+	if err := manager.UpdateTriggers(key, config); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.RunTask(t.Context(), key); err != nil {
+		t.Fatal(err)
+	}
+	if len(repo.triggers[key]) != 1 {
+		t.Fatal("saved schedule was lost")
+	}
+	info := manager.GetTaskInfo(key)
+	if !slices.Equal(info.Triggers, config) || info.NextRunAt != nil {
+		t.Fatalf("quiet task schedule = %v, next run = %v; want saved triggers with no next run", info.Triggers, info.NextRunAt)
+	}
+}
+
+func TestQuietModeKeepsProtectionAndRetentionScheduled(t *testing.T) {
+	manager := taskmanager.New(&fakeTriggerRepository{}, fakeExecutionRepository{}, newFakeTrigger, slog.New(slog.DiscardHandler))
+	manager.SetQuietMode(true)
+	tasks := []taskmanager.Task{
+		taskdefs.NewRecheckExternalIdentitiesTask(nil, nil),
+		taskdefs.NewAppKeyChallengeCleanupTask(nil, nil),
+		taskdefs.NewDatabaseMaintenanceTask(nil),
+		taskdefs.NewClientDiagnosticsCleanupTask(nil, nil, nil),
+		taskdefs.NewOperationalLogCleanupTask(nil, nil, nil),
+		taskdefs.NewSettingMutationsRetentionTask(nil),
+		taskdefs.NewSummarizeAPIUsageTask(nil),
+		backup.NewTask(&backup.Service{}),
+	}
+	for _, task := range tasks {
+		manager.Register(task)
+	}
+	manager.Start(t.Context())
+	defer manager.Stop()
+	for _, task := range tasks {
+		if manager.GetTaskInfo(task.Key()).NextRunAt == nil {
+			t.Errorf("quiet mode disabled %s", task.Key())
+		}
 	}
 }

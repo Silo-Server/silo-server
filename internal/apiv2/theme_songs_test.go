@@ -47,21 +47,6 @@ func (s *fakeThemeSongs) ThemeCapabilities(context.Context) themesongs.Capabilit
 	return themesongs.Capabilities{Transcode: true, ClusterRouting: true}
 }
 
-// originalThemeSongs grants every audio request the original file at path.
-type originalThemeSongs struct {
-	fakeThemeSongs
-	path string
-}
-
-func (s *originalThemeSongs) OpenGrant(context.Context, string, string, string) (themesongs.File, themesongs.Delivery, *os.File, error) {
-	f, err := os.Open(s.path)
-	if err != nil {
-		return themesongs.File{}, "", nil, err
-	}
-	file := themesongs.File{Song: themesongs.Song{ID: "7", Title: "Opening", Container: "mp3"}, Size: 64 << 10, Modified: time.Unix(1700000000, 0)}
-	return file, themesongs.DeliveryOriginal, f, nil
-}
-
 func themeSongsFixtureCases() []fixtureCase {
 	return []fixtureCase{
 		{name: "theme_songs_capability", operationID: "getThemeSongsCapability", method: "GET", path: Prefix + "/catalog/themes/capabilities", headers: themeSongHeaders(), status: 200, assertHeaders: []string{"Content-Type", "Cache-Control", "ETag"}, schema: "#/components/schemas/ThemeSongsCapability", scenario: "A profile can discover routed theme audio, conversion and cluster delivery."},

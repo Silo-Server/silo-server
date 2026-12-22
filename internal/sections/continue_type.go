@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
 )
 
 type ContinueType string
@@ -40,7 +42,7 @@ func ParseContinueType(config json.RawMessage) (ContinueType, error) {
 	var raw continueTypeConfig
 	if len(config) > 0 {
 		if err := json.Unmarshal(config, &raw); err != nil {
-			return ContinueTypeWatching, err
+			return ContinueTypeWatching, catalog.ConfigDecodeError(err, "config is not valid")
 		}
 	}
 

@@ -80,6 +80,10 @@ func (p *compatProfileRefreshPlay) assertRefreshes(stage string, want int) {
 func TestPlaybackReportRefreshesTasteProfileOnlyOnCompletionAndStop(t *testing.T) {
 	const positionOnlyPings = 100
 	play := newCompatProfileRefreshPlay(t)
+	// The crossing also reports the watch, which takes a finished movie off
+	// the watchlist even for a player that never sends Stopped.
+	completions := &recordingCompatCompletions{}
+	play.handler.completionObserver = completions
 
 	// The source runs 3600s; the default watched threshold is 90% (3240s).
 	for i := range positionOnlyPings {
@@ -91,6 +95,9 @@ func TestPlaybackReportRefreshesTasteProfileOnlyOnCompletionAndStop(t *testing.T
 		play.reportAt(false, seconds)
 	}
 	play.assertRefreshes("after the completion crossing", 1)
+	if len(completions.ids) != 1 || completions.ids[0] == "" {
+		t.Fatalf("after the completion crossing: completions = %v, want one", completions.ids)
+	}
 
 	play.reportAt(true, 3280)
 	play.assertRefreshes("after the Stopped report", 2)
@@ -120,4 +127,10 @@ func TestPlaybackReportStoppedWithoutPositionRefreshesTasteProfile(t *testing.T)
 			play.assertRefreshes("after the Stopped report", 1)
 		})
 	}
+}
+
+type recordingCompatCompletions struct{ ids []string }
+
+func (r *recordingCompatCompletions) HandleWatchedCompleted(_ context.Context, _ int, _ string, ids []string) {
+	r.ids = append(r.ids, ids...)
 }

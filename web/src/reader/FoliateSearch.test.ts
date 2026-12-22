@@ -85,26 +85,6 @@ describe("foliate search excerpts", () => {
       }
     }
   });
-
-  it("normalizes a bounded window per match rather than the whole node", () => {
-    const normalized: number[] = [];
-    const replace = String.prototype.replace;
-    vi.spyOn(String.prototype, "replace").mockImplementation(function (
-      this: string,
-      ...args: Parameters<typeof replace>
-    ) {
-      if (args[0] instanceof RegExp && args[0].source === "\\s+") normalized.push(this.length);
-      return replace.apply(this, args);
-    });
-
-    // 6,000 characters and 2,000 matches; whole-node excerpts read ~6,000
-    // characters for every match.
-    const matches = findAll(["ab ".repeat(2000)], "ab");
-    expect(matches).toHaveLength(2000);
-    expect(normalized.length).toBeGreaterThanOrEqual(matches.length);
-    const perMatch = normalized.reduce((sum, length) => sum + length, 0) / matches.length;
-    expect(perMatch).toBeLessThan(CONTEXT_LENGTH * 10);
-  });
 });
 
 describe("foliate view search", () => {

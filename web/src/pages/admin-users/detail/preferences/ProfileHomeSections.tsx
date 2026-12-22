@@ -25,6 +25,10 @@ import { fetchRecipeCatalog } from "@/lib/recipes";
 
 import { DetailCard } from "../ui";
 
+// The field codes of the scoped save's refusals. Their details are for API
+// callers and are English only, so the editor shows its generic message.
+const SCOPED_SAVE_REFUSALS = new Set(["duplicate", "out_of_range", "required"]);
+
 // A refused save names its reason in the problem's first error (a 400 from
 // recipe validation) or in its detail. A save the server didn't refuse (a
 // failed fetch, a timeout, a proxy's error page) has no reason to show.
@@ -32,6 +36,9 @@ function saveErrorMessage(t: Translate, error: unknown): string {
   let reason: string | undefined;
   if (error instanceof V2ProblemError) {
     const field = error.problem.errors?.[0];
+    if (field?.code && SCOPED_SAVE_REFUSALS.has(field.code)) {
+      return t("web.admin.users.detail.preferences.home.saveFailed");
+    }
     reason = problemDisplayText(error.problem, field ? field.detail : (error.problem.detail ?? ""));
   } else {
     reason = readableErrorText(error, "");
@@ -82,19 +89,26 @@ export function ProfileHomeSections({
   function persist(next: SettingsSectionEntry[]) {
     if (!ready) return;
     setSections(next);
+    // The rows the editor showed. The server keeps the saved override of every
+    // other row, such as an admin row that is off.
+    const listedIds = (settings.data ?? []).map((s) => s.id);
     const body = buildSectionOverrides(next, hydrateRemovedSystemSections(overrides.data), {
       savedOverrides: overrides.data,
       newId: newOverrideId.current,
       // Store only what changed, as the profile's own Home screen settings
       // do, so rows left alone keep following the server's layout.
       baseline: settings.data,
+      listed: new Set(listedIds),
     });
-    save.mutate(body, {
-      onError: (error) => {
-        toast.error(saveErrorMessage(t, error));
-        if (settings.data) setSections(settings.data);
+    save.mutate(
+      { overrides: body, listedIds },
+      {
+        onError: (error) => {
+          toast.error(saveErrorMessage(t, error));
+          if (settings.data) setSections(settings.data);
+        },
       },
-    });
+    );
   }
 
   let body;

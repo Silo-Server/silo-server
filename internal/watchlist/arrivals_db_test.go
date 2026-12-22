@@ -3,6 +3,7 @@ package watchlist
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"encoding/hex"
 	"os"
 	"strconv"
@@ -12,7 +13,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/userdb"
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/storetest"
 	"github.com/Silo-Server/silo-server/internal/watchsync"
 )
 
@@ -20,7 +23,7 @@ import (
 // SQLite store keeps it.
 type memoryWatchlist map[string]time.Time
 
-func (m memoryWatchlist) AddToWatchlistAt(_ context.Context, _, mediaItemID string, addedAt time.Time) (bool, error) {
+func (m memoryWatchlist) AddPromotedWatchlistEntry(_ context.Context, _, mediaItemID string, addedAt time.Time, _ string) (bool, error) {
 	if _, ok := m[mediaItemID]; ok {
 		return false, nil
 	}
@@ -46,10 +49,8 @@ func (m memoryWatchlist) ListWatchlistByMediaItems(_ context.Context, _ string, 
 
 // TestArrivalFindsAnEntryPromotedOutsidePostgresDB pins the arrival read for a
 // profile whose watchlist read promoted its entry before the notification
-// fanout ran, on a user store outside PostgreSQL. Promotion deleted the title
-// entry and wrote the library entry where the fanout cannot query it; the
-// promotion record still names the profile. Retention past the horizon drops
-// the record.
+// fanout ran, on a user store outside PostgreSQL. Fanout checks the promoted
+// entry against the profile store. Retention past the horizon drops the record.
 func TestArrivalFindsAnEntryPromotedOutsidePostgresDB(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -74,9 +75,20 @@ func TestArrivalFindsAnEntryPromotedOutsidePostgresDB(t *testing.T) {
 	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, user) })
 	profile := "p-" + sfx
 
-	library := memoryWatchlist{}
-	titles := NewTitles(pool, catalog.NewItemRepository(pool), nil, nil, nil)
-	titles.storeFor = func(context.Context, int) (promotionStore, error) { return library, nil }
+	db, err := sql.Open("sqlite3", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	if err := userdb.InitSchema(db); err != nil {
+		t.Fatal(err)
+	}
+	library := userdb.NewSQLiteUserStore(db)
+	if err := library.CreateProfile(ctx, userstore.Profile{ID: profile, Name: "Viewer"}); err != nil {
+		t.Fatal(err)
+	}
+	stores := storetest.SingleStoreProvider{Store: library}
+	titles := NewTitles(pool, catalog.NewItemRepository(pool), stores, nil, nil)
 	addedAt := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
 	listed := watchsync.WatchlistTitle{Kind: mediaTypeMovie, TMDBID: tmdbID, Title: "Movie"}
 	if _, err := titles.WatchSync(nil).AddWatchlistTitle(ctx, user, profile, listed, addedAt, false); err != nil {
@@ -107,6 +119,15 @@ func TestArrivalFindsAnEntryPromotedOutsidePostgresDB(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// An earlier SQLite batch removed a different entry for the same
+	// item. Its aliases must not suppress this arrival through a request
+	// for a title the profile no longer follows.
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO watchlist_title_promotions (user_id, profile_id, media_item_id, title_added_at, title_tmdb_ids)
+		VALUES ($1, $2, $3, now() - interval '1 day', ARRAY[$4::integer])`, user, profile, movie, tmdbID+2); err != nil {
+		t.Fatal(err)
+	}
+
 	viewer := Viewer{UserID: user, ProfileID: profile, Access: catalog.AccessFilter{UserID: user, ProfileID: profile, AllowedLibraryIDs: []int{folder}}}
 	promoted, err := titles.PromoteProfile(ctx, viewer)
 	if err != nil {
@@ -115,15 +136,30 @@ func TestArrivalFindsAnEntryPromotedOutsidePostgresDB(t *testing.T) {
 	if len(promoted) != 1 || promoted[0] != movie {
 		t.Fatalf("promoted = %v, want [%s]", promoted, movie)
 	}
-	if _, ok := library[movie]; !ok {
+	if entry, err := library.GetWatchlistEntry(ctx, profile, movie); err != nil || entry == nil {
 		t.Fatal("promotion did not write the library entry to the profile's store")
 	}
 
+	arrivals.ExternalStores = stores
 	waiting = waitersFor(t, arrivals, pool, movie, arrivedSince)
 	if got := waiting; len(got) != 1 || got[0].UserID != user || got[0].ProfileID != profile ||
 		len(got[0].TMDBIDs) != 2 || got[0].TMDBIDs[0] != tmdbID || got[0].TMDBIDs[1] != formerTMDB {
 		t.Fatalf("waiters after promotion = %+v, want the profile with TMDB IDs [%d %d]", got, tmdbID, formerTMDB)
 	}
+
+	// SQLite committed a replacement, but the second promotion's PostgreSQL
+	// transaction was interrupted. Even the same timestamp and a promotion
+	// marker cannot make the first title's notice belong to the second.
+	if _, _, err := library.UpdateWatchlistBatch(ctx, profile, nil, []string{movie}, addedAt); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := library.AddPromotedWatchlistEntry(ctx, profile, movie, addedAt, "title:1234567:987654"); err != nil {
+		t.Fatal(err)
+	}
+	if got := waitersFor(t, arrivals, pool, movie, arrivedSince); len(got) != 0 {
+		t.Fatalf("an interrupted replacement inherited a previous promotion: %+v", got)
+	}
+	arrivals.ExternalStores = nil
 
 	// An item older than the horizon has not arrived.
 	waiting = waitersFor(t, arrivals, pool, movie, time.Now().Add(time.Minute))

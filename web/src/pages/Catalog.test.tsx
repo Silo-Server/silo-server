@@ -2,7 +2,8 @@ import type { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { Outlet } from "react-router";
+import { MemoryRouter, Outlet, Route, Routes } from "react-router";
+import { personKeys } from "@/hooks/queries/keys";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 let appInitialEntries = ["/catalog?source=favorites"];
@@ -147,7 +148,6 @@ vi.mock("@/pages/ItemDetail/index", () => stubPage("Item detail"));
 vi.mock("@/pages/Collections", () => stubPage("Collections"));
 vi.mock("@/pages/CollectionEditorPage", () => stubPage("Collection editor"));
 vi.mock("@/pages/AdminDashboard", () => stubPage("Admin dashboard"));
-vi.mock("@/pages/AdminActivity", () => stubPage("Admin activity"));
 vi.mock("@/pages/AdminLogs", () => stubPage("Admin logs"));
 vi.mock("@/pages/AdminUsers", () => stubPage("Admin users"));
 vi.mock("@/pages/AdminLibraries", () => stubPage("Admin libraries"));
@@ -182,6 +182,7 @@ vi.mock("@/pages/WatchRoute", () => stubPage("Watch"));
 
 import App from "../App";
 import { PERSONAL_SCOPE, SERVER_SCOPE } from "@/lib/collections/scope";
+import { resetPageOwner } from "@/lib/pageOwner";
 import { queryClient as appQueryClient } from "@/lib/query-client";
 import { v2Recorder } from "@/test/v2Recorder";
 import getAdminCollectionOk from "../../../contracts/api/v2/fixtures/get_admin_collection_ok.json";
@@ -246,6 +247,28 @@ describe("Catalog page", () => {
     resetCatalogMocks();
   });
 
+  it("keeps loaded filmography credits visible when another page fails", async () => {
+    const { default: PersonDetail } = await import("./PersonDetail");
+    const client = new QueryClient();
+    client.setQueryData(personKeys.detail("42"), { id: "42", name: "Robin" });
+    mockUseCatalogWindow.mockReturnValue({
+      ...mockUseCatalogWindow(),
+      isError: true,
+      error: new Error("page unavailable"),
+    });
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={["/person/42"]}>
+          <Routes>
+            <Route path="/person/:id" element={<PersonDetail />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(html).toContain('data-kind="item-grid"');
+    expect(html).toContain("Try again");
+  });
+
   it("browses an explicit library without requiring search text", () => {
     appInitialEntries = ["/catalog?library_id=17&sort=title&order=asc"];
     const markup = staticApp();
@@ -254,6 +277,27 @@ describe("Catalog page", () => {
       expect.objectContaining({ includeTotal: true }),
     );
     expect(mockItemGrid).toHaveBeenCalled();
+    expect(markup).not.toContain("Find films, series, performances");
+  });
+
+  it("keeps the virtual grid estimate out of the catalog count", () => {
+    appInitialEntries = ["/catalog?source=query&library_id=17&type=episode&sort=date_viewed"];
+    const page = mockUseCatalogWindow();
+    mockUseCatalogWindow.mockReturnValue({
+      ...page,
+      data: { ...page.data, totalItems: 420, totalExact: false },
+    });
+    const markup = staticApp();
+    expect(mockItemGrid.mock.calls.at(-1)?.[0].totalItems).toBe(420);
+    expect(markup).not.toContain(">420<");
+  });
+
+  it("lists a filtered query across libraries without search text", () => {
+    appInitialEntries = [
+      "/catalog?source=query&type=movie&groups%5B0%5D%5Brules%5D%5B0%5D%5Bfield%5D=studio&groups%5B0%5D%5Brules%5D%5B0%5D%5Bop%5D=is&groups%5B0%5D%5Brules%5D%5B0%5D%5Bvalue%5D=Pixar",
+    ];
+    const markup = staticApp();
+    expect(mockUseCatalogWindow).toHaveBeenCalled();
     expect(markup).not.toContain("Find films, series, performances");
   });
 
@@ -328,6 +372,7 @@ describe("Catalog collection page actions", () => {
     resetCatalogMocks();
     // App keeps one query client for the page's life; start each test empty.
     appQueryClient.clear();
+    resetPageOwner();
     mockUseCatalogWindow.mockReturnValue({
       data: { title: "Rainy days", totalItems: 0, pages: new Map() },
       isLoading: false,

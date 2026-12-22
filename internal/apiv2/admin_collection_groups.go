@@ -8,6 +8,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	catalogsvc "github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/httpetag"
 )
 
 type AdminGroups struct {
@@ -138,7 +139,7 @@ func (reg *Registry) adminGroupMutationError(ctx context.Context, id string, err
 		if e != nil {
 			return e
 		}
-		tag, _ := ParseEntityTag(now.ETag)
+		tag, _ := httpetag.Parse(now.ETag)
 		return StaleVersionProblem(tag)
 	}
 	return adminCollectionError(err)
@@ -203,7 +204,7 @@ func (reg *Registry) reorderAdminCollectionGroups(ctx context.Context, in *Admin
 		if re != nil {
 			return nil, re
 		}
-		tag, _ := ParseEntityTag(now.ETag)
+		tag, _ := httpetag.Parse(now.ETag)
 		return nil, StaleVersionProblem(tag)
 	}
 	if e != nil {
@@ -254,7 +255,7 @@ func (reg *Registry) moveAdminGroupCollections(ctx context.Context, in *AdminMov
 		if re != nil {
 			return nil, re
 		}
-		tag, _ := ParseEntityTag(now.ETag)
+		tag, _ := httpetag.Parse(now.ETag)
 		return nil, StaleVersionProblem(tag)
 	}
 	if e != nil {

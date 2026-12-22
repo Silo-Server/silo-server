@@ -10,6 +10,11 @@ import (
 	"github.com/Silo-Server/silo-server/internal/workmetrics"
 )
 
+const (
+	historyImportQueueBasePoll    = time.Second
+	historyImportQueueMaxIdlePoll = 15 * time.Second
+)
+
 func (s *Service) wakeImportQueue() {
 	select {
 	case s.queueWake <- struct{}{}:
@@ -19,18 +24,38 @@ func (s *Service) wakeImportQueue() {
 
 func (s *Service) startImportQueue() {
 	go func() {
-		ticker := time.NewTicker(time.Second)
-		defer ticker.Stop()
+		interval := historyImportQueueBasePoll
+		woken := true
+		timer := time.NewTimer(interval)
+		timer.Stop()
+		defer timer.Stop()
+
 		for {
+			if s.bgContext.Err() != nil {
+				return
+			}
 			if err := s.repo.reconcileUndispatchedRuns(s.bgContext); err != nil {
+				if s.bgContext.Err() != nil {
+					return
+				}
 				slog.WarnContext(s.bgContext, "history import: queued reconciliation failed", "error", err)
 			}
-			s.dispatchQueuedRuns()
+			claimed := s.dispatchQueuedRuns()
+			if claimed || woken {
+				interval = historyImportQueueBasePoll
+			} else {
+				interval = min(interval*2, historyImportQueueMaxIdlePoll)
+			}
+			woken = false
+			timer.Reset(interval)
 			select {
 			case <-s.bgContext.Done():
 				return
 			case <-s.queueWake:
-			case <-ticker.C:
+				timer.Stop()
+				interval = historyImportQueueBasePoll
+				woken = true
+			case <-timer.C:
 			}
 		}
 	}()
@@ -38,15 +63,16 @@ func (s *Service) startImportQueue() {
 
 // Capacity is held before touching a queued row, so another node can claim it
 // while this node is busy. Queued work has no process-local goroutine/provider.
-func (s *Service) dispatchQueuedRuns() {
+func (s *Service) dispatchQueuedRuns() bool {
+	claimedAny := false
 	for {
 		if s.bgContext.Err() != nil {
-			return
+			return claimedAny
 		}
 		select {
 		case s.runSemaphore <- struct{}{}:
 		default:
-			return
+			return claimedAny
 		}
 		run, claim, err := s.repo.claimQueuedRun(s.bgContext)
 		if err != nil || run == nil {
@@ -54,8 +80,9 @@ func (s *Service) dispatchQueuedRuns() {
 			if err != nil {
 				slog.WarnContext(s.bgContext, "history import: queue claim failed", "error", err)
 			}
-			return
+			return claimedAny
 		}
+		claimedAny = true
 		if run.Status != RunStatusRunning {
 			// The claimer can quarantine structurally invalid credentials without
 			// starting work; continue so one damaged row cannot starve the queue.

@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/access"
+	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
+	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/sections"
 	"github.com/Silo-Server/silo-server/internal/sections/recipes"
@@ -143,5 +145,50 @@ func TestCollectionRowCardsShowVisiblePersonalCollectionsDB(t *testing.T) {
 	scope.AdminRow = true
 	if got, err := cards.CollectionCards(ctx, refs, scope); err != nil || len(got) != 0 {
 		t.Errorf("admin row shows %v (%v), want no personal collections", got, err)
+	}
+}
+
+// TestCollectionRowCardsCountPersonalRulesForTheRowProfileDB: a row's card
+// for the profile's smart collection on its own watch state counts what the
+// profile's own collection list counts. Home and library pages hand the row a
+// filter with only the profile's restrictions, so the row must name the
+// profile itself; a rule on watch state needs it.
+func TestCollectionRowCardsCountPersonalRulesForTheRowProfileDB(t *testing.T) {
+	f := newPagingIntegrationFixture(t)
+	ctx := t.Context()
+	provider := pgstore.NewPostgresProvider(f.pool)
+	store, err := provider.ForUser(ctx, f.account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	profile := f.ids[0] + "-viewer"
+	if err := store.CreateProfile(ctx, userstore.Profile{ID: profile, Name: profile}); err != nil {
+		t.Fatal(err)
+	}
+	unwatched, err := store.CreateCollection(ctx, userstore.CreateCollectionInput{
+		CreatorProfileID: profile, Name: "Unwatched", CollectionType: "smart",
+		QueryDefinition: fmt.Sprintf(`{"library_ids":[%d],"media_scope":"movie","match":"all","groups":[{"match":"all","rules":[{"field":"watched","op":"is","value":false}]}],"sort":{"field":"title","order":"asc"},"limit":100}`, f.library),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	personal := NewCollectionHandler(provider)
+	personal.Executor = &catalog.QueryExecutor{Pool: f.pool}
+	personal.CollectionOwners = &countingCollectionOwners{}
+	cards := &CollectionRowCards{Personal: personal}
+
+	ctx = apimw.SetProfileID(apimw.SetClaims(ctx, &auth.Claims{UserID: f.account}), profile)
+	ctx = access.SetScope(ctx, access.Scope{UserID: f.account, ProfileID: profile, AllowedLibraryIDs: []int{f.library}, LibrariesRestricted: true})
+	got, err := cards.CollectionCards(ctx, []recipes.CollectionRef{{UserCollectionID: unwatched.ID}}, sections.CollectionCardScope{
+		UserID: f.account, ProfileID: profile,
+		// What loadResolvedHomeSections hands the row: restrictions only.
+		Filter: catalog.AccessFilter{AllowedLibraryIDs: []int{f.library}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Four of the fixture's movies are in the profile's library, none watched.
+	if len(got) != 1 || got[0].ItemCount != 4 {
+		t.Fatalf("row cards %+v, want the collection counting 4 unwatched titles", got)
 	}
 }

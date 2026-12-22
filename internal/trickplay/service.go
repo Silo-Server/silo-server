@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/config"
@@ -70,6 +72,10 @@ const (
 	// releaseDelay is how long a file waits after this server gave it back
 	// through no fault of the file: its input unreadable here, or shutdown.
 	releaseDelay = time.Hour
+	// storageFullPause is how long the service claims no work after a sheet
+	// write found the store full, so a backlog is not decoded file by file
+	// only for every write to be refused.
+	storageFullPause = 10 * time.Minute
 )
 
 // reconcileLock serializes reconcile passes across servers ("SILOTRKP").
@@ -103,12 +109,16 @@ type queue interface {
 	Publish(ctx context.Context, fileID int, owner string, revision int64, p Published) (bool, error)
 	Finish(ctx context.Context, fileID int, owner string, outcome Outcome, cause string, delay time.Duration) (bool, error)
 	Reconcile(ctx context.Context, recipe Recipe, storeIdentity string, batch int) (ReconcileStats, error)
+	RecordSidecarCheck(ctx context.Context, fileID int, owner string, check SidecarCheck) (bool, error)
+	AbandonUpload(ctx context.Context, fileID int, owner string) (bool, error)
+	Park(ctx context.Context, fileID int, owner, storeIdentity string, check SidecarCheck) (bool, error)
 }
 
 // Service generates the sheets of queued files. Every server runs one; the
 // number of files a server works on at once follows WorkersSetting.
 type Service struct {
 	pool      *pgxpool.Pool
+	repo      *Repository
 	queue     queue
 	store     Store
 	settings  SettingsReader
@@ -128,6 +138,9 @@ type Service struct {
 	settingsEvery  time.Duration
 	reconcileRetry time.Duration
 	reconcilePass  func(ctx context.Context) (ReconcileStats, bool, error)
+	// storageFullAt is when a sheet write last found the store full
+	// (storageFullPause). A time.Time keeps the monotonic reading.
+	storageFullAt atomic.Pointer[time.Time]
 }
 
 // NewService returns a service that claims work as nodeID. It returns nil
@@ -136,8 +149,9 @@ func NewService(pool *pgxpool.Pool, store Store, settings SettingsReader, extrac
 	if pool == nil || store == nil || extractor == nil {
 		return nil
 	}
-	s := newService(NewRepository(pool), store, settings, extractor, nodeID)
-	s.pool = pool
+	repo := NewRepository(pool)
+	s := newService(repo, store, settings, extractor, nodeID)
+	s.pool, s.repo = pool, repo
 	return s
 }
 
@@ -233,6 +247,13 @@ func (s *Service) dispatch(ctx context.Context) {
 		if err != nil {
 			return
 		}
+		// Checked once a slot is free, so a run that just found the
+		// store full pauses the next claim.
+		if s.storageRecentlyFull() {
+			release()
+			s.idle(ctx)
+			continue
+		}
 		job, err := s.queue.Claim(ctx, s.owner, leaseDuration)
 		if err != nil || job == nil {
 			release()
@@ -294,13 +315,23 @@ func (s *Service) process(ctx context.Context, job *Job) {
 	published, err := s.generate(workCtx, job)
 	cancel(nil)
 	<-heartbeatDone
+	// Runs once the outcome below is recorded and the row is free.
+	defer s.reconcileIfSidecarsChanged(ctx, job.FileID)
+	if errors.Is(err, errParked) {
+		s.logger.InfoContext(ctx, "trickplay file parked: its library only imports sidecars and none is usable", "file_id", job.FileID)
+		return
+	}
 
 	// The outcome is recorded even when the service is stopping.
 	recordCtx, recordCancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 	defer recordCancel()
 	log := s.logger.With("file_id", job.FileID, "duration", s.now().Sub(started).Round(time.Millisecond))
 	if err == nil {
-		log.InfoContext(ctx, "trickplay sheets published", "thumbnails", published.Count, "sheets", len(published.SheetBytes),
+		source := SourceGenerated
+		if published.Sidecar != nil {
+			source = published.Sidecar.Source
+		}
+		log.InfoContext(ctx, "trickplay sheets published", "source", source, "thumbnails", published.Count, "sheets", len(published.SheetBytes),
 			"decoder", published.Decoder, "filled", published.Filled, "refined", published.Refined)
 		// A reconcile run while this job held its lease skipped the row, so
 		// sheets made to settings that changed meanwhile are requeued now
@@ -337,13 +368,21 @@ func (s *Service) classify(ctx context.Context, err error) (Outcome, time.Durati
 		return Released, 0
 	case unreadable:
 		return Released, releaseDelay
-	case errors.Is(err, errNoNode), errors.Is(err, errSettingsUnreadable):
+	case errors.Is(err, errNoNode), errors.Is(err, errSettingsUnreadable), errors.Is(err, errSidecarChanged):
 		return Released, time.Minute
+	case errors.Is(err, syscall.ENOSPC):
+		// The artwork store is full (blobstore.ErrStorageFull). Counting it
+		// against the file would back the file off for up to a week, long
+		// after an admin frees space. The service claims nothing for a
+		// while, so the backlog is not decoded only to be refused.
+		now := time.Now()
+		s.storageFullAt.Store(&now)
+		return Released, releaseDelay
 	case mediasample.Classify(err).Permanent():
-		return Unusable, 0
+		return Damaged, 0
 	}
 	if failure, ok := errors.AsType[*ExtractError](err); ok && failure.Permanent {
-		return Unusable, 0
+		return Damaged, 0
 	}
 	return Failed, 0
 }
@@ -387,11 +426,15 @@ func (s *Service) heartbeat(ctx context.Context, job *Job, cancel context.Cancel
 	}
 }
 
-// generate makes, uploads, and publishes job's sheets.
+// generate makes, uploads, and publishes job's sheets: from a sidecar beside
+// the file when one is usable (importSidecar), else with FFmpeg.
 func (s *Service) generate(ctx context.Context, job *Job) (Published, error) {
 	recipe, err := s.Recipe(ctx)
 	if err != nil {
 		return Published{}, err
+	}
+	if published, done, err := s.importSidecar(ctx, job, recipe); done {
+		return published, err
 	}
 	track := primaryVideoTrack(job.VideoTracks)
 	height := recipe.TileHeight(displayAspect(track))
@@ -452,6 +495,13 @@ func (s *Service) generate(ctx context.Context, job *Job) (Published, error) {
 		published.Decoder = result.Decoder
 		start += len(chunk)
 	}
+	err = s.publish(ctx, job, revision, &published)
+	return published, err
+}
+
+// publish makes revision the file's served sheets, after checking whether
+// the external delivery endpoint serves them yet.
+func (s *Service) publish(ctx context.Context, job *Job, revision int64, published *Published) error {
 	if s.delivery != nil {
 		// A revision the endpoint does not serve yet still publishes; readers
 		// sign the server route for it until a later check confirms it.
@@ -463,34 +513,25 @@ func (s *Service) generate(ctx context.Context, job *Job) (Published, error) {
 			published.DeliveryScope = s.delivery.scope
 		}
 	}
-	ok, err := s.queue.Publish(ctx, job.FileID, job.LeaseToken, revision, published)
+	ok, err := s.queue.Publish(ctx, job.FileID, job.LeaseToken, revision, *published)
 	if err != nil {
-		return Published{}, leaseAware(ctx, err)
+		return leaseAware(ctx, err)
 	}
 	if !ok {
-		return Published{}, errLeaseLost
+		return errLeaseLost
 	}
-	return published, nil
+	return nil
 }
 
 // sheetsToneMap is how a file's sheets convert HDR: nil for SDR, else
 // software tone mapping allowed, since it only handles thumbnail-sized
-// frames, with the base signal playback classifies the file's catalog facts
-// as. A candidate that playback would confirm by decoding frames first is
-// taken as it is, as thumbnails always have been best effort. A file the
-// facts cannot classify, such as a legacy row without Dolby Vision presence
-// flags, keeps the best-effort chains, except a Profile 5 one: its base is
-// not a signal any chain without its RPU can show, so it takes the Dolby
-// Vision signal and an RPU-applying executor.
+// frames, with the base signal tonemap.SampledFrameSource classifies. A file
+// it cannot classify keeps the best-effort chains.
 func sheetsToneMap(file *models.MediaFile) *mediasample.ToneMap {
 	if !tonemap.NeedsToneMap(file) {
 		return nil
 	}
-	source := tonemap.ResolveSource(tonemap.MetadataForFile(file)).Kind
-	if source == "" && file.PrimaryDVProfile() == 5 {
-		source = tonemap.SourceDolbyVision
-	}
-	return &mediasample.ToneMap{AllowSoftware: true, Source: source}
+	return &mediasample.ToneMap{AllowSoftware: true, Source: tonemap.SampledFrameSource(file)}
 }
 
 // toneMapKey names the HDR conversion of sheets made with toneMap, as
@@ -635,4 +676,11 @@ func (s *Service) intSetting(ctx context.Context, key string, def, lo, hi int) i
 		value = def
 	}
 	return min(max(value, lo), hi)
+}
+
+// storageRecentlyFull reports whether a sheet write found the store full
+// within storageFullPause.
+func (s *Service) storageRecentlyFull() bool {
+	at := s.storageFullAt.Load()
+	return at != nil && time.Since(*at) < storageFullPause
 }

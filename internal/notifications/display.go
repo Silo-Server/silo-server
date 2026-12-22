@@ -94,6 +94,8 @@ func BuildNotificationDisplay(row DeliveryRow) NotificationDisplay {
 			display.Body = "Reason: " + truncateDisplayText(flags.Reason, displayBodyMaxLen)
 		}
 		display.ThreadID = requestThreadID(flags)
+	case DeliveryTypeIssueResolved, DeliveryTypeIssueDismissed, DeliveryTypeIssueReply:
+		display = issueDisplay(row, display)
 	case DeliveryTypeWebhookAutoDisabled:
 		display.Category = "webhook_auto_disabled"
 		display.Title = "A webhook stopped working"

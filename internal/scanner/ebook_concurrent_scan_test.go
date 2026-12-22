@@ -44,14 +44,16 @@ func TestScanBookFolderKeepsBookIndexedByConcurrentScanDB(t *testing.T) {
 				return data
 			},
 			scan: func(ctx context.Context, s *Scanner, f *models.MediaFolder) error {
-				return s.ScanEbookFolder(ctx, f)
+				_, err := s.ScanEbookFolder(ctx, f)
+				return err
 			},
 		},
 		{
 			kind: "manga", first: "Series/Series 001.cbz", second: "Series/Series 002.cbz",
 			content: func(t *testing.T, _ int) []byte { return testCBZ(t) },
 			scan: func(ctx context.Context, s *Scanner, f *models.MediaFolder) error {
-				return s.ScanMangaFolder(ctx, f)
+				_, err := s.ScanMangaFolder(ctx, f)
+				return err
 			},
 		},
 	}
@@ -153,6 +155,10 @@ func TestScanFileReconcilesVanishedBookDB(t *testing.T) {
 					UNION SELECT content_id FROM media_item_libraries WHERE media_folder_id = $1)`, folderID)
 			})
 			root := t.TempDir()
+			// Without another entry the root would read as a lost mount.
+			if err := os.Mkdir(filepath.Join(root, "Other Author"), 0o755); err != nil {
+				t.Fatal(err)
+			}
 			folder := &models.MediaFolder{ID: folderID, Type: "ebooks", Paths: []string{root}}
 			book := filepath.Join(root, "Book.epub")
 			data, err := os.ReadFile(writeTestEPUB(t, []string{"urn:uuid:vanishing"}))

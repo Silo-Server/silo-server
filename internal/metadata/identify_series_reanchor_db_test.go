@@ -2,7 +2,10 @@ package metadata
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -79,6 +82,22 @@ func TestIdentify_CorrectedSeriesMovesWithItsChildren(t *testing.T) {
 	seedEpisode(from, oldEpisode2, 1, 2)
 	seedEpisode(from, sonyflakeEpisode, 1, 3)
 	seedEpisode(from, oldEpisode4, 1, 4)
+	// Episodes 2 and 3 have files, so the correction keeps them; 1 and 4 keep
+	// for the profile state below.
+	folder := insertTestFolder(t, pool, "series")
+	for _, e := range []struct {
+		id      string
+		episode int
+	}{{oldEpisode2, 2}, {sonyflakeEpisode, 3}} {
+		var fileID int
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO media_files (media_folder_id, file_path, file_size, content_id, episode_id, season_number, episode_number)
+			VALUES ($1, $2, 1, $3, $4, 1, $5) RETURNING id`,
+			folder, fmt.Sprintf("/tv/Wrong-%d/Wrong - S01E%02d.mkv", nonce, e.episode), from, e.id, e.episode).Scan(&fileID); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_files WHERE id = $1`, fileID) })
+	}
 	// Another row already holds the id episode 2 would move to, so episode 2
 	// takes a fresh id and the rest of the rename goes ahead.
 	takenEpisode2 := mustID(contentid.ForEpisode(to, 1, 2))
@@ -449,4 +468,229 @@ func TestRenameContentIDKeepsUnmarkOnLeftoverCutoffDB(t *testing.T) {
 	if counted != 0 {
 		t.Fatalf("%d plays on %s count as watched after the rename, want 0: the unmark was lost", counted, to)
 	}
+}
+
+// A duplicate in the provider's default order merged into a series shown in
+// DVD order: each source episode pairs with the target episode at its default
+// place (the target's provider numbers), not with whatever the target shows
+// at the same numbers, so its user state lands on the same episode.
+func TestMergeEpisodeIDPairsFollowDefaultPlacesDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	ctx := t.Context()
+	from, _, _ := insertRenumberTestSeries(t, pool, 720_000_000, "Aired duplicate")
+	to, _, _ := insertRenumberTestSeries(t, pool, 730_000_000, "DVD show")
+	airedFive, _ := contentid.ForEpisode(from, 1, 5)
+	airedSeven, _ := contentid.ForEpisode(from, 1, 7)
+	dvdFive, _ := contentid.ForEpisode(to, 1, 5)
+	dvdSeven, _ := contentid.ForEpisode(to, 1, 7)
+	// The DVD order swaps aired episodes 5 and 7.
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO episodes (content_id, series_id, season_number, episode_number, provider_season_number, provider_episode_number,
+		                      title, default_metadata_language, metadata_source)
+		VALUES ($1, $5, 1, 5, NULL, NULL, 'Five', 'en', 'provider'),
+		       ($2, $5, 1, 7, NULL, NULL, 'Seven', 'en', 'provider'),
+		       ($3, $6, 1, 5, 1, 7, 'Seven', 'en', 'provider'),
+		       ($4, $6, 1, 7, 1, 5, 'Five', 'en', 'provider')`,
+		airedFive, airedSeven, dvdFive, dvdSeven, from, to); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+
+	pairs, err := mergeEpisodeIDPairs(ctx, tx, from, to)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := map[string]string{}
+	for _, pair := range pairs {
+		got[pair.From] = pair.To
+	}
+	if want := map[string]string{airedFive: dvdSeven, airedSeven: dvdFive}; fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("pairs = %v, want %v", got, want)
+	}
+}
+
+// A target episode taken by place is not also given to the source episode at
+// its shown numbers: that would put two unrelated episodes' state on it.
+func TestMergeEpisodeIDPairsUseEachTargetOnceDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	ctx := t.Context()
+	from, _, _ := insertRenumberTestSeries(t, pool, 740_000_000, "Aired duplicate")
+	to, _, _ := insertRenumberTestSeries(t, pool, 750_000_000, "Reordered show")
+	airedEight, _ := contentid.ForEpisode(from, 1, 8)
+	airedNine, _ := contentid.ForEpisode(from, 1, 9)
+	shownNine, _ := contentid.ForEpisode(to, 1, 9)
+	// The target shows aired episode 8 at 1x09 and has no episode at aired 9.
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO episodes (content_id, series_id, season_number, episode_number, provider_season_number, provider_episode_number,
+		                      title, default_metadata_language, metadata_source)
+		VALUES ($1, $4, 1, 8, NULL, NULL, 'Eight', 'en', 'provider'),
+		       ($2, $4, 1, 9, NULL, NULL, 'Nine', 'en', 'provider'),
+		       ($3, $5, 1, 9, 1, 8, 'Eight', 'en', 'provider')`,
+		airedEight, airedNine, shownNine, from, to); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+
+	pairs, err := mergeEpisodeIDPairs(ctx, tx, from, to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, pair := range pairs {
+		got[pair.From] = pair.To
+	}
+	if want := map[string]string{airedEight: shownNine}; fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("pairs = %v, want %v", got, want)
+	}
+}
+
+// cancelOnLanguageProvider cancels the request's context when it is asked
+// for one language, so that pass fails on its next database write.
+type cancelOnLanguageProvider struct {
+	*remoteStubProvider
+	language string
+	cancel   context.CancelFunc
+}
+
+func (p cancelOnLanguageProvider) GetMetadata(ctx context.Context, req MetadataRequest) (*MetadataResult, error) {
+	if req.Language == p.language {
+		p.cancel()
+	}
+	return p.remoteStubProvider.GetMetadata(ctx, req)
+}
+
+// failingUpsertItemRepo refuses to write one content ID's row, as a database
+// error after the re-anchor committed would.
+type failingUpsertItemRepo struct {
+	*catalog.ItemRepository
+	contentID string
+}
+
+func (r failingUpsertItemRepo) Upsert(ctx context.Context, item *models.MediaItem) error {
+	if item.ContentID == r.contentID {
+		return errors.New("item write failed")
+	}
+	return r.ItemRepository.Upsert(ctx, item)
+}
+
+// movedSeriesFixture is a series matched to the wrong TVDB show, held by one
+// library per given metadata language, and the service that identifies it.
+type movedSeriesFixture struct {
+	service  *MetadataService
+	items    *catalog.ItemRepository
+	from, to string
+	folders  []int
+}
+
+func seedMovedSeriesFixture(t *testing.T, provider Provider, languages ...string) movedSeriesFixture {
+	t.Helper()
+	pool := chainBuiltinTestPool(t)
+	ctx := t.Context()
+	items := catalog.NewItemRepository(pool)
+	providerIDs := catalog.NewProviderIDRepository(pool)
+	service := NewMetadataService(nil, nil, nil, items, providerIDs,
+		catalog.NewEpisodeRepository(pool), catalog.NewSeasonRepository(pool),
+		catalog.NewLibraryItemRepository(pool), catalog.NewFolderRepository(pool),
+		nil, nil, nil, nil, nil)
+
+	nonce := time.Now().UnixNano() % 100_000_000
+	wrongTVDB := strconv.FormatInt(630_000_000+nonce, 10)
+	rightTVDB := strconv.FormatInt(730_000_000+nonce, 10)
+	f := movedSeriesFixture{service: service, items: items, from: "series-tvdb-" + wrongTVDB, to: "series-tvdb-" + rightTVDB}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{f.from, f.to})
+	})
+	if err := items.Upsert(ctx, &models.MediaItem{
+		ContentID: f.from, Type: "series", Title: "Wrong show", Status: "matched", TvdbID: wrongTVDB,
+		DefaultMetadataLanguage: "en",
+		Studios:                 []string{}, Networks: []string{}, Countries: []string{}, Genres: []string{},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := providerIDs.ReplaceByContentID(ctx, f.from, map[string]string{"tvdb": wrongTVDB}); err != nil {
+		t.Fatal(err)
+	}
+	service.chainCache = map[string]chainCacheEntry{}
+	for _, language := range languages {
+		folder := insertTestFolder(t, pool, "series")
+		if _, err := pool.Exec(ctx, `UPDATE media_folders SET metadata_language = $2 WHERE id = $1`, folder, language); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, f.from, folder); err != nil {
+			t.Fatal(err)
+		}
+		for _, level := range []string{"series", "season", "episode"} {
+			service.chainCache[chainCacheKeyForTest(folder, level)] = chainCacheEntry{
+				providers: []Provider{provider}, expiresAt: time.Now().Add(time.Hour),
+			}
+		}
+		f.folders = append(f.folders, folder)
+	}
+	return f
+}
+
+func (f movedSeriesFixture) rightTVDB() string { return strings.TrimPrefix(f.to, "series-tvdb-") }
+
+func rightShowProvider() *remoteStubProvider {
+	return &remoteStubProvider{slug: "tvdb", metadata: &MetadataResult{HasMetadata: true, Title: "Right show"}}
+}
+
+// A failed Identify still reports the id it moved the series to, so the
+// caller records the failure and publishes the change for the item as it now
+// is rather than for an id that no longer exists.
+func TestIdentifyFailureReportsTheMovedIDDB(t *testing.T) {
+	// An Identify with no library runs one pass per language of the item's
+	// libraries. The English pass moves the series; the French pass fails.
+	t.Run("a later language pass fails", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		remote := rightShowProvider()
+		f := seedMovedSeriesFixture(t, cancelOnLanguageProvider{remoteStubProvider: remote, language: "fr", cancel: cancel}, "en", "fr")
+		remote.metadata.ProviderIDs = map[string]string{"tvdb": f.rightTVDB()}
+
+		result, err := f.service.Process(ctx, ProcessRequest{
+			ContentID: f.from, ProviderIDs: map[string]string{"tvdb": f.rightTVDB()}, Mode: ModeIdentify,
+		})
+		if err == nil {
+			t.Fatal("Process succeeded, want the French pass's error")
+		}
+		if remote.metadataCalls != 2 {
+			t.Fatalf("provider fetched %d times, want one pass per language", remote.metadataCalls)
+		}
+		if result == nil || result.ContentID != f.to {
+			t.Fatalf("Process result = %#v with error %v, want content id %s", result, err, f.to)
+		}
+	})
+
+	// An Identify in one library runs one pass. It moves the series, then the
+	// write of the corrected row fails.
+	t.Run("the pass that moved the item fails", func(t *testing.T) {
+		remote := rightShowProvider()
+		f := seedMovedSeriesFixture(t, remote, "en")
+		remote.metadata.ProviderIDs = map[string]string{"tvdb": f.rightTVDB()}
+		f.service.itemRepo = failingUpsertItemRepo{ItemRepository: f.items, contentID: f.to}
+
+		result, err := f.service.Process(t.Context(), ProcessRequest{
+			ContentID: f.from, ProviderIDs: map[string]string{"tvdb": f.rightTVDB()},
+			FolderID: formatFolderID(f.folders[0]), Mode: ModeIdentify,
+		})
+		if err == nil {
+			t.Fatal("Process succeeded, want the failed write's error")
+		}
+		if _, getErr := f.items.GetByID(context.Background(), f.to); getErr != nil {
+			t.Fatalf("the series did not move to %s before the failure: %v", f.to, getErr)
+		}
+		if result == nil || result.ContentID != f.to {
+			t.Fatalf("Process result = %#v with error %v, want content id %s", result, err, f.to)
+		}
+	})
 }

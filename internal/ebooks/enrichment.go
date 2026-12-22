@@ -19,6 +19,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/bookid"
@@ -1127,10 +1128,8 @@ func isNilImageCacher(cacher metadata.ImageCacher) bool {
 	}
 }
 
-func (e *Enricher) persist(ctx context.Context, contentID string, providerIDs map[string]string, result *metadata.MetadataResult) error {
-	if err := requireEnrichmentClaim(ctx); err != nil {
-		return err
-	}
+// ebookMetadataUpdate builds the update for the fields the provider returned.
+func ebookMetadataUpdate(result *metadata.MetadataResult) *catalog.MetadataUpdate {
 	upd := &catalog.MetadataUpdate{}
 
 	if result.PosterPath != "" {
@@ -1183,7 +1182,16 @@ func (e *Enricher) persist(ctx context.Context, contentID string, providerIDs ma
 	if result.Year > 0 {
 		upd.Year = &result.Year
 	}
+	return upd
+}
 
+// persist writes the enriched metadata. It first clears from result what an
+// admin has locked by now, so the artwork queued from result afterwards skips
+// locked images too.
+func (e *Enricher) persist(ctx context.Context, contentID string, providerIDs map[string]string, result *metadata.MetadataResult) error {
+	if err := requireEnrichmentClaim(ctx); err != nil {
+		return err
+	}
 	providerIDs = filterEbookProviderIDs(providerIDs)
 	if e.providerIDs != nil && (len(providerIDs) > 0 || len(result.WorkClaims) > 0) {
 		if err := e.providerIDs.ReplaceByContentIDWithWorkClaims(ctx, contentID, providerIDs, result.WorkClaims); err != nil {
@@ -1191,7 +1199,7 @@ func (e *Enricher) persist(ctx context.Context, contentID string, providerIDs ma
 		}
 	}
 
-	if err := e.updateMetadataAndTimestamps(ctx, contentID, upd); err != nil {
+	if err := e.updateMetadataAndTimestamps(ctx, contentID, result); err != nil {
 		return err
 	}
 
@@ -1208,11 +1216,18 @@ func (e *Enricher) persist(ctx context.Context, contentID string, providerIDs ma
 	return nil
 }
 
-func (e *Enricher) updateMetadataAndTimestamps(ctx context.Context, contentID string, upd *catalog.MetadataUpdate) error {
+// updateMetadataAndTimestamps clears the locked fields from result, stores the
+// rest, and stamps the item. The locks are read again under the item's row
+// lock: an edit an admin saved and locked while the providers answered, after
+// preserveEbookLocalMetadata's read, must still win.
+func (e *Enricher) updateMetadataAndTimestamps(ctx context.Context, contentID string, result *metadata.MetadataResult) error {
 	if e.itemRepo == nil {
 		return nil
 	}
-	if err := e.itemRepo.UpdateMetadata(ctx, contentID, upd); err != nil {
+	if err := e.itemRepo.WithFieldLocks(ctx, contentID, func(tx pgx.Tx, locks catalog.ItemFieldLocks) error {
+		metadata.DropLockedBookFields(result, locks)
+		return e.itemRepo.UpdateMetadataTx(ctx, tx, contentID, ebookMetadataUpdate(result))
+	}); err != nil {
 		return fmt.Errorf("UpdateMetadata: %w", err)
 	}
 	return e.stampLastRefreshed(ctx, contentID)
@@ -1297,7 +1312,13 @@ func (e *Enricher) persistPeople(ctx context.Context, contentID string, people [
 	if err != nil {
 		return fmt.Errorf("get existing people: %w", err)
 	}
-	return e.itemRepo.ReplacePeople(ctx, contentID, mergeEbookAuthorCredits(existing, linked))
+	merged := mergeEbookAuthorCredits(existing, linked)
+	return e.itemRepo.WithFieldLocks(ctx, contentID, func(tx pgx.Tx, locks catalog.ItemFieldLocks) error {
+		if metadata.BookAuthorsLocked(locks) {
+			return nil
+		}
+		return e.itemRepo.ReplacePeopleTx(ctx, tx, contentID, merged)
+	})
 }
 
 // mergeEbookAuthorCredits mirrors the scanner's mergeEbookPeople semantics:
@@ -1484,7 +1505,7 @@ func filterEbookProviderIDs(providerIDs map[string]string) map[string]string {
 			continue
 		}
 		provider = strings.ToLower(provider)
-		if isEbookASINProvider(provider) {
+		if bookid.IsASINProvider(provider) {
 			continue
 		}
 		filtered[provider] = providerID
@@ -1493,11 +1514,6 @@ func filterEbookProviderIDs(providerIDs map[string]string) map[string]string {
 		return nil
 	}
 	return filtered
-}
-
-func isEbookASINProvider(provider string) bool {
-	normalized := strings.ReplaceAll(strings.ReplaceAll(provider, "_", ""), "-", "")
-	return normalized == "asin" || normalized == "audibleasin"
 }
 
 func providerIDMapFromRows(rows []*models.MediaItemProviderID) map[string]string {

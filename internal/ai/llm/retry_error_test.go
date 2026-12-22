@@ -59,7 +59,7 @@ func TestRetryCancellationPreservesLastFailure(t *testing.T) {
 				}, nil
 			})}
 			c := NewClient(Config{})
-			err := c.doWithRetry(ctx, client, "transcription API", func() (*http.Request, error) {
+			err := c.doWithRetry(ctx, client, "transcription API", meter{}, func() (*http.Request, error) {
 				return http.NewRequestWithContext(ctx, http.MethodPost, "https://speech.example.test/v1/audio/transcriptions", nil)
 			}, func([]byte) error { return tt.parseErr })
 			if !errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), tt.want) {

@@ -13,6 +13,7 @@ import PasswordReset from "./PasswordReset";
 import completed from "../../../contracts/api/v2/fixtures/password_reset_completed.json";
 import lookupFixture from "../../../contracts/api/v2/fixtures/password_reset_lookup.json";
 import capabilityFixture from "../../../contracts/api/v2/fixtures/password_reset_capability.json";
+import policyFixture from "../../../contracts/api/v2/fixtures/get_password_policy_ok.json";
 
 const auth = vi.hoisted(() => ({
   user: null as null | { username: string },
@@ -34,6 +35,7 @@ const problem = (status: number, type = "failure", errors?: unknown[]) =>
 let submit: () => Promise<Response>;
 let lookup: () => Promise<Response>;
 let selfService: string;
+let policy: Record<string, unknown>;
 const fetchMock = vi.fn<typeof fetch>();
 
 function mount(link = "/reset-password#secret-token") {
@@ -64,10 +66,12 @@ beforeEach(() => {
   submit = async () => json(completed);
   lookup = async () => json(lookupFixture);
   selfService = "disabled";
+  policy = { ...policyFixture };
   fetchMock.mockImplementation(async (url, options) => {
     if (String(url).includes("/capabilities/password-reset")) {
       return json({ ...capabilityFixture, state: selfService });
     }
+    if (String(url).includes("/auth/password-policy")) return json(policy);
     return options?.method === "POST" && !String(url).endsWith("/lookup") ? submit() : lookup();
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -112,6 +116,21 @@ it("checks the new password before spending the link", async () => {
   expect(completions()).toHaveLength(0);
 });
 
+it("checks the new password against the server's password policy", async () => {
+  policy = { ...policyFixture, minimum_length: 10, require_special: true };
+  mount();
+  await screen.findByText(
+    "At least 10 characters. Include at least one special character, such as ! or #.",
+  );
+  await fill("password1");
+  send();
+  await screen.findByText("Use at least 10 characters.");
+  await fill("password12");
+  send();
+  await screen.findByText("Include at least one special character, such as ! or #.");
+  expect(completions()).toHaveLength(0);
+});
+
 it("reports a committed reset whose sign-in failed without replaying it", async () => {
   submit = async () =>
     json({
@@ -137,6 +156,11 @@ it("shows a field problem and keeps the link usable", async () => {
   send();
   await screen.findByText("Use at most 72 bytes.");
   expect(screen.getByRole("button", { name: "Save password" })).not.toBeDisabled();
+  // The server named the password, so that field is marked.
+  expect(screen.getByLabelText("New password")).toHaveAttribute("aria-invalid", "true");
+  expect(screen.getByLabelText("New password")).toHaveAccessibleDescription(
+    "Use at most 72 bytes.",
+  );
 });
 
 it("explains an unusable link", async () => {
@@ -155,4 +179,28 @@ it("asks a signed-in visitor to sign out before using the link", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
   expect(auth.logout).toHaveBeenCalled();
   expect(fetchMock).not.toHaveBeenCalled();
+});
+
+it("ties a refused password to the field it is about until that field changes", async () => {
+  mount();
+  await fill("short");
+  send();
+  const password = await screen.findByLabelText("New password");
+  await screen.findByText("Use at least 8 characters.");
+  expect(password).toHaveAttribute("aria-invalid", "true");
+  expect(password).toHaveAccessibleDescription("Use at least 8 characters.");
+
+  fireEvent.change(password, { target: { value: "shorter" } });
+  expect(password).not.toHaveAttribute("aria-invalid");
+
+  await fill("new-password", "different-password");
+  send();
+  await screen.findByText("Passwords do not match.");
+  const confirmation = screen.getByLabelText("Confirm new password");
+  expect(confirmation).toHaveAttribute("aria-invalid", "true");
+  expect(confirmation).toHaveAccessibleDescription("Passwords do not match.");
+  expect(password).not.toHaveAttribute("aria-invalid");
+  // Correcting the mismatch from the new password clears it too.
+  fireEvent.change(password, { target: { value: "different-password" } });
+  expect(confirmation).not.toHaveAttribute("aria-invalid");
 });

@@ -100,12 +100,6 @@ func (p *remoteStubProvider) lastMetadataIDs() map[string]string {
 	return copyMap(p.lastMetaIDs)
 }
 
-func (p *remoteStubProvider) lastSearchProviderIDs() map[string]string {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return copyMap(p.lastSearchIDs)
-}
-
 func seedMovieItem(t *testing.T, h *testHarness, contentID, title string, year int) {
 	t.Helper()
 	if err := h.itemRepo.Upsert(context.Background(), &models.MediaItem{

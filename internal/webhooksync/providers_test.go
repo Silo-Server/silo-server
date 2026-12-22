@@ -2,10 +2,12 @@ package webhooksync
 
 import (
 	"context"
+	"errors"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -108,10 +110,10 @@ func newPlexMetadataServer(t *testing.T) *httptest.Server {
 
 func parsePlex(t *testing.T, server *httptest.Server, payload string) (*CanonicalEvent, error) {
 	t.Helper()
-	return parsePlexAt(t, t.Context(), server, payload)
+	return parsePlexForServer(t, server, "home", payload)
 }
 
-func parsePlexAt(t *testing.T, ctx context.Context, server *httptest.Server, payload string) (*CanonicalEvent, error) {
+func parsePlexForServer(t *testing.T, server *httptest.Server, serverID, payload string) (*CanonicalEvent, error) {
 	t.Helper()
 	var body strings.Builder
 	writer := multipart.NewWriter(&body)
@@ -123,16 +125,44 @@ func parsePlexAt(t *testing.T, ctx context.Context, server *httptest.Server, pay
 	}
 	req := httptest.NewRequest("POST", "/webhook", strings.NewReader(body.String()))
 	req.Header.Set("Content-Type", writer.FormDataContentType())
-	conn := &Connection{UserID: 7, BaseURL: server.URL, AccessToken: "owner-token"}
+	conn := &Connection{UserID: 7, ServerID: serverID, BaseURL: server.URL, AccessToken: "owner-token"}
 	trusted := historyimport.NewLocalNetworkAccess(staticSettings{historyimport.SettingAllowPrivateDestinations: "true"}, nil)
-	return NewPlexProvider(historyimport.NewPlexClient()).ParseWebhook(trusted.Context(ctx, conn.UserID), conn, req)
+	return NewPlexProvider(historyimport.NewPlexClient()).ParseWebhook(trusted.Context(t.Context(), conn.UserID), conn, req)
+}
+
+func TestPlexProviderIgnoresOtherServers(t *testing.T) {
+	t.Parallel()
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		http.NotFound(w, r)
+	}))
+	defer server.Close()
+
+	for _, kind := range []string{"media.scrobble", "media.play"} {
+		event, err := parsePlex(t, server, `{"event":"`+kind+`","Server":{"uuid":"other"},"Account":{"id":1},"Metadata":{"ratingKey":"42","type":"movie"}}`)
+		if err != nil || event == nil || event.Apply || event.EventKind != kind {
+			t.Errorf("%s from another server: got %#v, %v; want ignored event", kind, event, err)
+		}
+	}
+	if requests.Load() != 0 {
+		t.Error("looked up metadata on the wrong Plex server")
+	}
+}
+
+func TestPlexProviderWithoutStoredServerID(t *testing.T) {
+	t.Parallel()
+	event, err := parsePlexForServer(t, newPlexMetadataServer(t), "", `{"event":"media.scrobble","Server":{"uuid":"home"},"Account":{"id":5},"Metadata":{"ratingKey":"42","type":"movie"}}`)
+	if err != nil || event == nil || !event.Apply {
+		t.Fatalf("got %#v, %v; want scrobble applied", event, err)
+	}
 }
 
 func TestPlexProviderUsesEventStateNotOwnerMetadata(t *testing.T) {
 	t.Parallel()
 	server := newPlexMetadataServer(t)
 
-	scrobble, err := parsePlex(t, server, `{"event":"media.scrobble","Account":{"id":5,"title":"Kid"},"Metadata":{"ratingKey":"42","type":"movie"}}`)
+	scrobble, err := parsePlex(t, server, `{"event":"media.scrobble","Server":{"uuid":"home"},"Account":{"id":5,"title":"Kid"},"Metadata":{"ratingKey":"42","type":"movie"}}`)
 	if err != nil {
 		t.Fatalf("scrobble: %v", err)
 	}
@@ -165,5 +195,23 @@ func TestPlexProviderUsesEventStateNotOwnerMetadata(t *testing.T) {
 	}
 	if !play.Apply || play.Action != ActionPlaybackStarted {
 		t.Fatalf("unexpected play: %#v", play)
+	}
+}
+
+// A rating key Postgres cannot store is rejected before Plex is asked for its
+// metadata, so the delivery fails as malformed rather than with the server's
+// lookup error.
+func TestPlexProviderRejectsUnstorableRatingKeyBeforeFetch(t *testing.T) {
+	t.Parallel()
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		http.NotFound(w, r)
+	}))
+	t.Cleanup(server.Close)
+
+	_, err := parsePlex(t, server, `{"event":"media.scrobble","Account":{"id":5,"title":"Kid"},"Metadata":{"ratingKey":"12\u00004","type":"movie"}}`)
+	if !errors.Is(err, ErrWebhookBody) || requests.Load() != 0 {
+		t.Fatalf("scrobble with NUL rating key: err %v after %d Plex requests; want ErrWebhookBody and none", err, requests.Load())
 	}
 }

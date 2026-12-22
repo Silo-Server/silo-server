@@ -66,7 +66,7 @@ type AdminCatalogItem struct {
 	AirDate          *string                   `json:"air_date,omitempty" format:"date" doc:"Air date of an episode, YYYY-MM-DD; absent when unknown and for a movie or series"`
 	Cast             []catalogpkg.CastCredit   `json:"cast,omitempty" doc:"Actors and guest stars of a movie or series in credit order, only with include_people; absent when there are none. No photos"`
 	Crew             []catalogpkg.CrewCredit   `json:"crew,omitempty" doc:"Other credits of a movie or series, only with include_people; absent when there are none. No photos"`
-	PosterURL        string                    `json:"poster_url,omitempty" format:"uri-reference" doc:"Card-size poster of a movie or series, or of an episode's series, as a URL this server issued: the cached artwork's signed URL, or a signed getItemPoster link while the art is not cached yet. Never a metadata provider's URL. Absent when there is no poster, and on a server that cannot issue poster links (the capabilities then report item_posters false). The URL expires; read it again from a later page or session row"`
+	PosterURL        string                    `json:"poster_url,omitempty" format:"uri-reference" doc:"Card-size poster of a movie or series, or of an episode's series, as a path on this server: a signed getArtwork path when the art is cached, on any storage backend, or a signed getItemPoster link while it is not cached yet. Never a metadata provider's or off-server object store's URL. Absent when there is no poster, and on a server that cannot issue poster links (the capabilities then report item_posters false). The URL expires; read it again from a later page or session row"`
 }
 
 // AdminCatalogItemVersion is one present file. Video facts come from the
@@ -107,7 +107,14 @@ type AdminCatalogCapabilities struct {
 	ItemMetadata          bool `json:"item_metadata" doc:"listAdminCatalogItems returns genres, content_rating, studios, networks, ratings and dates on movies and series and air_date on episodes, and accepts include_people"`
 	ItemMetadataReset     bool `json:"item_metadata_reset" doc:"refreshAdminItemMetadata accepts mode reset, which resets an item, season or episode to its providers"`
 	ItemFilePaths         bool `json:"item_file_paths" doc:"listAdminCatalogItems accepts include_file_paths from this caller: a login session, an unscoped key, or a key holding admin:catalog:paths"`
-	ItemPosters           bool `json:"item_posters" doc:"listAdminCatalogItems returns poster_url, and admin poster URLs (here and on session rows) are always URLs this server issued"`
+	ItemPosters           bool `json:"item_posters" doc:"listAdminCatalogItems returns poster_url, and admin poster URLs (here and on session rows) are always paths on this server"`
+	MetadataListing       bool `json:"metadata_listing" doc:"listAdminMetadataItems is served: movies and series with lock counts and missing-artwork flags, filterable by locked and missing_artwork"`
+	ImageSlotLocks        bool `json:"image_slot_locks" doc:"locked_fields accepts one lock per image (14 poster, 15 backdrop, 16 logo, 17 episode still), and choosing or uploading an image locks only that image on its own item, season or episode"`
+	EpisodeStills         bool `json:"episode_stills" doc:"listAdminItemImages lists an episode's still choices and current still_url, and uploadAdminItemImage accepts type still for an episode"`
+	CustomTags            bool `json:"custom_tags" doc:"updateAdminItemMetadata accepts custom_tags on a movie or series, item detail returns them to a metadata curator, and listCatalogCustomTags is served"`
+	ItemLookup            bool `json:"item_lookup" required:"false" doc:"lookupAdminCatalogItems (POST /api/v2/admin/catalog/items/lookup) resolves internal and external provider references in request order; servers that predate it omit this"`
+	ItemLookupMaxItems    int  `json:"item_lookup_max_items" required:"false" doc:"Most references one lookupAdminCatalogItems request accepts; servers that predate it omit this"`
+	BatchCustomTags       bool `json:"batch_custom_tags,omitempty" required:"false" doc:"patchAdminItemsCustomTags (PATCH /api/v2/admin/items/custom-tags) is served to atomically add and/or remove custom tags across up to 100 movies or series"`
 }
 type AdminCatalogCapabilitiesOutput struct {
 	Status       int
@@ -121,6 +128,7 @@ const opListAdminCatalogItems = "listAdminCatalogItems"
 func registerAdminCatalogItems(reg *Registry) {
 	Register(reg, Operation{Operation: humaOp(http.MethodGet, Prefix+"/admin/catalog/capabilities", "getAdminCatalogCapabilities", "admin-catalog", "Discover the administrator catalog reads this server offers."), Class: ClassActingAdmin}, func(ctx context.Context, _ *CapabilityInput) (*AdminCatalogCapabilitiesOutput, error) {
 		served := reg.deps.AdminCatalogItems != nil
+		_, hasLookup := reg.deps.AdminCatalogItems.(adminCatalogLookupService)
 		return &AdminCatalogCapabilitiesOutput{Body: AdminCatalogCapabilities{
 			Capability:            Capability{State: configuredCapabilityState(served)},
 			ItemListing:           served,
@@ -129,10 +137,18 @@ func registerAdminCatalogItems(reg *Registry) {
 			ItemMatchHints:        reg.deps.AdminCatalogMatch != nil,
 			ItemMetadata:          served,
 			ItemMetadataReset:     reg.deps.AdminItemMetadata != nil,
+			CustomTags:            reg.deps.AdminItemMetadata != nil && reg.deps.CatalogCustomTags != nil,
+			BatchCustomTags:       reg.deps.AdminItemMetadata != nil && reg.deps.CatalogCustomTags != nil,
 			ItemFilePaths:         served && adminCatalogFilePathsAllowed(ctx),
 			ItemPosters:           served && reg.deps.ItemPosters != nil,
+			MetadataListing:       reg.deps.AdminMetadataItems != nil,
+			ImageSlotLocks:        reg.deps.AdminItemMetadata != nil,
+			EpisodeStills:         reg.deps.AdminCatalogImages != nil,
+			ItemLookup:            hasLookup,
+			ItemLookupMaxItems:    catalogpkg.AdminCatalogLookupMaxItems,
 		}}, nil
 	})
+	registerAdminCatalogLookup(reg)
 
 	cursors := NewCursors(reg.deps.CursorSecret)
 	op := Operation{Operation: humaOp(http.MethodGet, Prefix+"/admin/catalog/items", opListAdminCatalogItems, "admin-catalog", "List the movies, series and episodes present in enabled libraries, with their files, in content_id order. Each page is one consistent read; later pages read the live catalog."), Class: ClassActingAdmin, ServiceBacked: true}

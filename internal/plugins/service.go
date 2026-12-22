@@ -42,6 +42,7 @@ type pluginClient interface {
 	WatchSyncProvider(capabilityID string) (*pluginhost.WatchSyncProviderClient, error)
 	NetworkAccessProvider(capabilityID string) (*pluginhost.NetworkAccessProviderClient, error)
 	NotificationChannel(capabilityID string) (*pluginhost.NotificationChannelClient, error)
+	IssueTracker(capabilityID string) (*pluginhost.IssueTrackerClient, error)
 	ConfigurationChecks() (*pluginhost.ConfigurationChecksClient, error)
 }
 
@@ -110,7 +111,6 @@ type Service struct {
 	// admin reads; see network_access.go.
 	networkAccessHostInfo pluginhost.HostInfoFunc
 	networkAccessStatus   NetworkAccessStatusSink
-	networkAccessNodes    NetworkAccessNodes
 
 	// installationCache memoizes plugin_installations rows keyed by ID so the
 	// hot plugin-RPC path (ensureClient -> loadInstallation) and the metadata
@@ -124,6 +124,54 @@ type Service struct {
 	installationCacheMu  sync.RWMutex
 	installationCache    map[int]*Installation
 	installationCacheGen uint64
+
+	// verifiedManifests shares installationCacheMu with the rows it verifies.
+	verifiedManifests map[int]verifiedManifest
+}
+
+// verifiedManifest identifies an installed manifest.json, by its file
+// metadata, that matched a running client's manifest.
+type verifiedManifest struct {
+	runtime   installationRuntime
+	path      string
+	client    pluginClient
+	file      os.FileInfo
+	checkedAt time.Time
+}
+
+// manifestMTimeSettle is how old a manifest.json's modification time must be
+// before its metadata can stand in for its contents. A file rewritten in place
+// within one file-system timestamp tick keeps its size and modification time;
+// a file last modified before this window cannot be rewritten without its
+// modification time moving forward.
+const manifestMTimeSettle = 2 * time.Second
+
+// manifestVerificationTTL bounds how long RPCs can reuse a manifest check
+// before looking for changes on disk.
+const manifestVerificationTTL = 2 * time.Second
+
+// rememberVerifiedManifest publishes the check only if its installation cache
+// generation is still current. A file whose mtime was still settling when
+// the check began has to be read again on the next call.
+func (s *Service) rememberVerifiedManifest(installationID int, generation uint64, verified verifiedManifest) {
+	if verified.checkedAt.Sub(verified.file.ModTime()) < manifestMTimeSettle {
+		return
+	}
+	s.installationCacheMu.Lock()
+	defer s.installationCacheMu.Unlock()
+	if s.installationCacheGen != generation {
+		return
+	}
+	if s.verifiedManifests == nil {
+		s.verifiedManifests = make(map[int]verifiedManifest)
+	}
+	s.verifiedManifests[installationID] = verified
+}
+
+func (s *Service) clearVerifiedManifest(installationID int) {
+	s.installationCacheMu.Lock()
+	defer s.installationCacheMu.Unlock()
+	delete(s.verifiedManifests, installationID)
 }
 
 // SetEventDispatcher wires the EventDispatcher into the Service and registers
@@ -252,6 +300,11 @@ func NewService(
 		installer:     installer,
 		archiveCache:  archiveCache,
 		host:          host,
+	}
+	if svc.archiveCache != nil && installations != nil && catalog != nil && installer != nil {
+		// A server on another platform than the one that installed a
+		// plugin fetches its own platform's build of it.
+		svc.archiveCache.platforms = &platformArchives{store: installations, fetch: svc.fetchPlatformBuild}
 	}
 	// Resident plugins (network access providers) are reconciled after every
 	// lifecycle change; the supervisor stays inert until StartResidents arms
@@ -471,14 +524,21 @@ func (s *Service) UpdateToAvailableVersion(ctx context.Context, installationID i
 	if err != nil {
 		return nil, err
 	}
-	if installation.AvailableVersion == nil || *installation.AvailableVersion == "" {
-		return nil, fmt.Errorf("no update available for plugin %q", installation.PluginID)
+	// A recorded version that isn't newer than the installed one is a stale
+	// offer, such as one recorded after an admin installed a newer release:
+	// installing it would downgrade the plugin (#4518).
+	if installation.AvailableVersion == nil || *installation.AvailableVersion == "" ||
+		compareVersions(*installation.AvailableVersion, installation.Version) <= 0 {
+		return nil, fmt.Errorf("%w %q", ErrNoUpdateAvailable, installation.PluginID)
 	}
 
 	targetVersion := *installation.AvailableVersion
 
+	// A repository deleted after the caller's own read leaves the offer with
+	// nowhere to install it from: no update to apply, not a server error
+	// (#5237).
 	if installation.RepositoryID == nil || *installation.RepositoryID == 0 {
-		return nil, fmt.Errorf("plugin %q has no repository_id, cannot update from catalog", installation.PluginID)
+		return nil, fmt.Errorf("%w %q: it has no repository to update from", ErrNoUpdateAvailable, installation.PluginID)
 	}
 
 	_, err = s.installCatalog(ctx, InstallCatalogRequest{
@@ -486,18 +546,19 @@ func (s *Service) UpdateToAvailableVersion(ctx context.Context, installationID i
 		PluginID:     installation.PluginID,
 		Version:      targetVersion,
 	}, installation)
+	// The repository can also go while the catalog resolves the release or
+	// the package downloads. Either refuses before the replacement commits,
+	// so the installed plugin keeps running.
+	if errors.Is(err, ErrRepositoryNotFound) {
+		return nil, fmt.Errorf("%w %q: its repository was removed", ErrNoUpdateAvailable, installation.PluginID)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("update plugin %q to %s: %w", installation.PluginID, targetVersion, err)
 	}
 
-	// Clear available_version now that we've updated.
-	empty := ""
-	if err := s.installations.Update(ctx, installationID, UpdateInstallationInput{
-		AvailableVersion: &empty,
-	}); err != nil {
-		slog.WarnContext(ctx, "failed to clear available_version after update", "component", "plugins",
-			"installation_id", installationID, "error", err)
-	}
+	// The replacement cleared available_version in its own transaction. A
+	// second clear here would erase a newer release an update check recorded
+	// since (#4518).
 
 	// Reload and return the updated installation.
 	return s.installations.GetByID(ctx, installationID)
@@ -607,6 +668,7 @@ func (s *Service) applyReplacement(ctx context.Context, existing *Installation, 
 	if err != nil {
 		return nil, err
 	}
+	s.InvalidateInstallationCache()
 	if result.Installation != nil && s.installations != nil {
 		// The replacement is already written; a failed read only leaves the
 		// reported flag as loaded before the update.
@@ -637,7 +699,11 @@ func (s *Service) PreloadEnabled(ctx context.Context) error {
 		if installation.IsBuiltin() {
 			continue
 		}
-		if _, err := s.ensureLoadedInstallation(ctx, installation); err != nil {
+		// A manifest read rehydrates and hashes the files as a launch does,
+		// but doesn't fetch this platform's build of a plugin stored for
+		// another platform: preload runs before the API listens, so a slow or
+		// unreachable catalog must not hold startup. The first launch fetches.
+		if _, err := s.ReadInstalledManifest(ctx, installation); err != nil {
 			if ctxErr := ctx.Err(); ctxErr != nil {
 				return ctxErr
 			}
@@ -678,6 +744,7 @@ func (s *Service) Start(ctx context.Context, installationID int) (pluginClient, 
 // launches, and check it again after configuration and the host handshake.
 // The configuration read may overlap a commit on another host.
 func (s *Service) start(ctx context.Context, installationID int, allowResident bool, expected *installationRuntime) (client pluginClient, err error) {
+	s.clearVerifiedManifest(installationID)
 	installation, err := s.installations.GetByID(ctx, installationID)
 	if err != nil {
 		// No launch was attempted: a disabled, missing or unreadable row says
@@ -836,8 +903,38 @@ func (s *Service) Stop(installationID int) error {
 	return s.stopRuntime(installationID)
 }
 
+// StopUnlessEnabled stops installation id's process after a change that
+// disabled or removed it committed. It keeps the process only when the row,
+// read again under the runtime lock, is read and enabled: an enable that
+// committed and launched in between is newer than the change that asked for
+// the stop. Every launch takes the same lock, so none can slip between the
+// read and the stop. A row that is gone is stopped, and so is one that could
+// not be read: a disabled or removed plugin left answering is worse than an
+// enabled one briefly down, which its next call or reconcile starts again.
+// The read's error is returned after the stop, for the caller to log.
+func (s *Service) StopUnlessEnabled(ctx context.Context, installationID int) error {
+	s.InvalidateInstallationCache()
+	lock := s.runtimeLock(installationID)
+	lock.Lock()
+	defer lock.Unlock()
+	installation, err := s.installations.GetByID(ctx, installationID)
+	if err == nil && installation.Enabled {
+		return nil
+	}
+	stopErr := s.stopRuntime(installationID)
+	if err != nil && !errors.Is(err, ErrInstallationNotFound) {
+		// A plugin that was not running is no failure; the read still is.
+		if stopErr != nil && !errors.Is(stopErr, pluginhost.ErrClientNotFound) {
+			return errors.Join(err, stopErr)
+		}
+		return err
+	}
+	return stopErr
+}
+
 // stopRuntime stops a process with its lock held.
 func (s *Service) stopRuntime(installationID int) error {
+	s.clearVerifiedManifest(installationID)
 	if s.host == nil {
 		return nil
 	}
@@ -1115,6 +1212,9 @@ func (s *Service) ensureClient(ctx context.Context, installationID int) (pluginC
 	if _, tracked := s.resident.State(installationID); tracked {
 		return s.residentClient(ctx, installationID)
 	}
+	if client := s.recentlyVerifiedClient(installationID); client != nil {
+		return client, nil
+	}
 	v, err, _ := s.launchGroup.Do(strconv.Itoa(installationID), func() (any, error) {
 		// Isolate the shared launch from the leader caller's cancellation: other
 		// waiters depend on this in-flight launch, so a single caller's canceled
@@ -1140,6 +1240,28 @@ func (s *Service) ensureClient(ctx context.Context, installationID int) (pluginC
 		return nil, fmt.Errorf("%w: plugin installation %d started without a client", pluginhost.ErrPluginUnhealthy, installationID)
 	}
 	return client, nil
+}
+
+func (s *Service) recentlyVerifiedClient(installationID int) pluginClient {
+	// Hold the read lock through the host lookup so a start, stop or cache
+	// invalidation cannot retire this verification partway through the check.
+	s.installationCacheMu.RLock()
+	defer s.installationCacheMu.RUnlock()
+	installation := s.installationCache[installationID]
+	verified, ok := s.verifiedManifests[installationID]
+	if !ok || installation == nil || !installation.Enabled || installation.IsBuiltin() ||
+		verified.runtime != runtimeOf(installation) || time.Since(verified.checkedAt) >= manifestVerificationTTL ||
+		!s.runtimeMatches(installation) {
+		return nil
+	}
+	// Host.Client checks health and refreshes the idle timer. The host's
+	// immutable client was already checked for a non-resident manifest, so
+	// compare instances here instead of cloning the manifest for each RPC.
+	client, err := s.host.Client(installationID)
+	if err != nil || client != verified.client {
+		return nil
+	}
+	return client
 }
 
 func (s *Service) residentClient(ctx context.Context, installationID int) (pluginClient, error) {
@@ -1172,6 +1294,9 @@ func (s *Service) residentClient(ctx context.Context, installationID int) (plugi
 }
 
 func (s *Service) doEnsureClient(ctx context.Context, installationID int) (pluginClient, error) {
+	s.installationCacheMu.RLock()
+	generation := s.installationCacheGen
+	s.installationCacheMu.RUnlock()
 	installation, err := s.loadInstallation(ctx, installationID, true)
 	if err != nil {
 		return nil, err
@@ -1203,11 +1328,21 @@ func (s *Service) doEnsureClient(ctx context.Context, installationID int) (plugi
 		if pathErr != nil {
 			return nil, pathErr
 		}
-		installedManifest, manifestErr := LoadManifestFile(InstalledManifestPath(binaryPath))
+		manifestPath := InstalledManifestPath(binaryPath)
+		// Stat before reading: if the file changes in between, the recorded
+		// metadata is older than the contents and the next call reads again.
+		// Once manifestVerificationTTL has elapsed we always re-read the file
+		// rather than trusting size/mtime alone, so an in-place rewrite that
+		// preserves both is caught at the TTL boundary.
+		checkedAt := time.Now()
+		manifestFile, statErr := os.Stat(manifestPath)
+		installedRuntime := runtimeOf(installation)
+		installedManifest, manifestErr := LoadManifestFile(manifestPath)
 		if manifestErr != nil {
-			// The files are not here (yet): on a proxy node the row may name
-			// a release this host has not rehydrated. The running process is
-			// still trustworthy only if it is the row's version.
+			// The files are not here (yet): the row may name a release
+			// another API server installed and this host has not
+			// rehydrated. The running process is still trustworthy only if
+			// it is the row's version.
 			if installation.Version != "" && manifestVersion(cachedManifest) != installation.Version {
 				slog.WarnContext(ctx, "plugin client runs a different version than the installation; restarting", "component", "plugins",
 					"installation_id", installation.ID,
@@ -1231,6 +1366,11 @@ func (s *Service) doEnsureClient(ctx context.Context, installationID int) (plugi
 		// Compared without fields and enum values from a newer SDK, as the
 		// host compares them at start.
 		if cachedManifest != nil && proto.Equal(pluginhost.KnownManifest(cachedManifest), pluginhost.KnownManifest(installedManifest)) {
+			if statErr == nil {
+				s.rememberVerifiedManifest(installationID, generation, verifiedManifest{
+					runtime: installedRuntime, path: manifestPath, client: client, file: manifestFile, checkedAt: checkedAt,
+				})
+			}
 			return client, nil
 		}
 		slog.WarnContext(ctx, "plugin client manifest drift detected; restarting", "component", "plugins",
@@ -1366,6 +1506,7 @@ func (s *Service) InvalidateInstallationCache() {
 	s.installationCacheMu.Lock()
 	s.installationCache = nil
 	s.installationCacheGen++
+	s.verifiedManifests = nil
 	s.installationCacheMu.Unlock()
 }
 

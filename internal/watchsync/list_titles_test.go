@@ -126,29 +126,6 @@ func (s *titlesStub) PromotedWatchlistItems(_ context.Context, _ int, _ string, 
 	return nil, nil
 }
 
-// A provider's watchlist title the library doesn't have becomes a watchlist
-// entry outside the library, follows the provider's removals, and a local
-// removal or a promotion onto the library watchlist retires its row.
-// watchlistTitleImportCase is one TestServiceWatchlistImportKeepsTitlesOutsideLibrary case.
-type watchlistTitleImportCase struct {
-	name        string
-	library     map[int]bool
-	promoted    map[int]bool
-	former      map[int][]int
-	entries     map[int]time.Time
-	states      []ListItemState
-	rows        []RemoteFavorite
-	wantEntry   bool
-	wantResult  ImportListResult
-	wantLocal   bool
-	wantRemote  bool
-	wantNoState bool
-	wantQueued  int
-	// synced means an earlier import already kept titles outside the
-	// library, so this one requests the titles it adds.
-	synced bool
-}
-
 // A title the profile removed while it had two rows, one per TMDB ID it was
 // listed under, comes back with a listing under a third TMDB ID dated after
 // the removal. Neither old row's removal may take the new add off the
@@ -326,6 +303,86 @@ func TestServiceWatchlistImportCountsATitleWhoseRowWriteFails(t *testing.T) {
 	}
 	if result.Imported != 1 || !result.changedLocalList() {
 		t.Fatalf("result = %#v, want the saved title counted", result)
+	}
+}
+
+// watchlistRemoverStub records the watchlist removals it is sent.
+type watchlistRemoverStub struct {
+	watchlistBatchProviderStub
+	removed []LocalFavorite
+}
+
+func (p *watchlistRemoverStub) RemoveWatchlist(_ context.Context, _ ServerConfig, _ Connection, items []LocalFavorite) (ExportResult, error) {
+	p.removed = append(p.removed, items...)
+	result := ExportResult{}
+	for _, item := range items {
+		result.Sent = append(result.Sent, item.MediaItemID)
+	}
+	return result, nil
+}
+
+// A profile removed a title's entry outside the library, then added the
+// library item for it to the watchlist before the removal reached the
+// provider. The provider lists the title under another key than the entry's
+// row (imdb against tmdb), so the export's key guard doesn't hold the
+// removal, and an incremental provider leaves the unchanged listing out of
+// its batch. The item is a re-add: the removal doesn't go out, and the item
+// takes the row's place, so the provider dropping the title still takes it
+// off (#4286). Without the item, the removal goes out.
+func TestServiceWatchlistReAddedLibraryItemSupersedesATitleRemoval(t *testing.T) {
+	const titleRow = "watchlist-title:movie:550"
+	for _, tt := range []struct {
+		name        string
+		reAdded     bool
+		wantRemoved bool
+	}{
+		{name: "library item re-added", reAdded: true},
+		{name: "no library item", wantRemoved: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := context.Background()
+			store, repo, conn := favoriteImportFixture(t)
+			conn.ImportWatchlistEnabled, conn.SyncWatchlistRemovalsEnabled = true, true
+			removedAt := time.Now().Add(-time.Hour).UTC()
+			repo.listItemStates = append(repo.listItemStates, ListItemState{
+				ConnectionID: conn.ID, ListKind: ListKindWatchlist, MediaItemID: titleRow, Kind: "movie",
+				ProviderItemKey: "tmdb:550", TitleIDs: []string{"tmdb:550", "imdb:tt0137523"},
+				RemotePresent: true, LastRemovedLocalAt: &removedAt,
+			})
+			if tt.reAdded {
+				if _, err := store.AddToWatchlistAt(ctx, conn.ProfileID, "item-550", time.Now().UTC()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			service := NewService(repo, NewRegistry()).
+				WithMatcher(matchedMatcherStub{mediaItemID: "item-550"}).
+				WithUserStoreProvider(staticStoreProvider{store: store})
+			service.SetWatchlistTitles(&titlesStub{entries: map[int]time.Time{}, promoted: map[int]bool{550: tt.reAdded}})
+			provider := &watchlistRemoverStub{}
+			if _, err := service.removePendingListItems(ctx, conn, ServerConfig{}, provider, service.watchlistBinding()); err != nil {
+				t.Fatal(err)
+			}
+			if removed := len(provider.removed) > 0; removed != tt.wantRemoved {
+				t.Fatalf("removals sent = %v, want the title's removal sent %v", provider.removed, tt.wantRemoved)
+			}
+			if state := listItemStateOf(repo, titleRow); state.RemotePresent {
+				t.Fatalf("title row = %#v, want it settled on the provider side", state)
+			}
+			if !tt.reAdded {
+				return
+			}
+			// Export is off, so nothing else tracks the listing: the item
+			// holds it now.
+			dropped := &watchlistIncrementalProviderStub{watchlistBatchProviderStub{rows: []RemoteFavorite{{
+				ProviderItemKey: "tmdb:550", Kind: "movie", Removed: true,
+			}}}}
+			if _, err := service.importList(ctx, conn, ServerConfig{}, dropped, service.watchlistBinding()); err != nil {
+				t.Fatal(err)
+			}
+			if listed, err := store.InWatchlist(ctx, conn.ProfileID, "item-550"); err != nil || listed {
+				t.Fatalf("library item listed = %v (%v) after the provider dropped the title, want it removed", listed, err)
+			}
+		})
 	}
 }
 

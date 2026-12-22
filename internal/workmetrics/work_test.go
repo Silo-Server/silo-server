@@ -13,9 +13,47 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/testutil"
+	"go.opentelemetry.io/otel"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	"github.com/Silo-Server/silo-server/internal/database/queryattr"
+	"github.com/Silo-Server/silo-server/internal/telemetry"
 )
+
+// A job that makes a dependency call per item must keep its trace small enough
+// for the backend to keep the work span (#6354), and say how much it left out.
+func TestStartCapsDependencySpansInTheWorkTrace(t *testing.T) {
+	exporter := tracetest.NewInMemoryExporter()
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter))
+	previous := otel.GetTracerProvider()
+	otel.SetTracerProvider(provider)
+	t.Cleanup(func() { otel.SetTracerProvider(previous); _ = provider.Shutdown(context.Background()) })
+
+	const calls = 1500 // more than dependencySpanLimit
+	ctx, run := Start(t.Context(), "scan", time.Time{})
+	for range calls {
+		_, finish := telemetry.StartDependency(ctx, "postgres", "worker", "select")
+		finish(nil)
+	}
+	run.Finish("success")
+
+	dependencies, unrecorded := 0, int64(0)
+	for _, span := range exporter.GetSpans() {
+		if span.Name != "work.scan" {
+			dependencies++
+			continue
+		}
+		for _, attr := range span.Attributes {
+			if attr.Key == "silo.work.unrecorded_dependency_spans" {
+				unrecorded = attr.Value.AsInt64()
+			}
+		}
+	}
+	if dependencies >= calls || int64(dependencies)+unrecorded != calls {
+		t.Fatalf("work trace recorded %d dependency spans and reported %d unrecorded, want fewer than %d spans with the rest reported", dependencies, unrecorded, calls)
+	}
+}
 
 func TestStartDetachesRequestAttribution(t *testing.T) {
 	t.Setenv("SILO_QUERY_ATTRIBUTION_ENABLED", "true")
@@ -90,11 +128,59 @@ func TestQueueUnavailableAndStaleSamplesOmitValues(t *testing.T) {
 	}
 }
 
-func BenchmarkWorkAttempt(b *testing.B) {
-	ctx := context.Background()
-	for b.Loop() {
-		_, run := Start(ctx, "scan", time.Time{})
-		run.Finish("success")
+func findQueueGauge(t *testing.T, registry *prometheus.Registry, metricName, queue, state string) (float64, bool) {
+	t.Helper()
+	families, err := registry.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, family := range families {
+		if family.GetName() != metricName {
+			continue
+		}
+		for _, m := range family.GetMetric() {
+			var gotQueue, gotState string
+			for _, lp := range m.GetLabel() {
+				switch lp.GetName() {
+				case labelQueue:
+					gotQueue = lp.GetValue()
+				case "state":
+					gotState = lp.GetValue()
+				}
+			}
+			if gotQueue == queue && gotState == state {
+				return m.GetGauge().GetValue(), true
+			}
+		}
+	}
+	return 0, false
+}
+
+func TestQueueSamplerOmitsNilOldestTimestamp(t *testing.T) {
+	now := time.Now().Truncate(time.Second)
+	runningAt := now.Add(-10 * time.Minute)
+	s := &QueueSampler{
+		samples: map[string]queueSample{
+			workloadImages: {
+				at:        now,
+				available: true,
+				states: map[string]queueState{
+					stateQueued:  {count: 4, oldest: nil},
+					stateRunning: {count: 1, oldest: &runningAt},
+				},
+			},
+		},
+	}
+	registry := prometheus.NewRegistry()
+	registry.MustRegister(s)
+	if got, ok := findQueueGauge(t, registry, "silo_queue_items", workloadImages, stateQueued); !ok || got != 4 {
+		t.Fatalf("queued depth = (%v, %v), want (4, true)", got, ok)
+	}
+	if got, ok := findQueueGauge(t, registry, "silo_queue_oldest_requested_timestamp_seconds", workloadImages, stateQueued); ok {
+		t.Fatalf("queued oldest timestamp unexpectedly exported: %v", got)
+	}
+	if got, ok := findQueueGauge(t, registry, "silo_queue_oldest_requested_timestamp_seconds", workloadImages, stateRunning); !ok || got != float64(runningAt.Unix()) {
+		t.Fatalf("running oldest timestamp = (%v, %v), want (%v, true)", got, ok, float64(runningAt.Unix()))
 	}
 }
 

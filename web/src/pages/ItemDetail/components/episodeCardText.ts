@@ -1,21 +1,37 @@
 import type { EpisodeListItem } from "@/api/types";
-import { formatEpisodeCode } from "@/lib/episodeCardLabels";
+import { formatEpisodeLabel, labelsEpisodesByAirDate } from "@/lib/episodeCardLabels";
 import { formatDate } from "@/lib/datetime";
+import { episodeRangeEnd, formatEpisodeRangeCode } from "@/lib/episodeRange";
 import { formatRuntimeMinutes } from "@/lib/mediaFormat";
 import { t } from "@/i18n";
 
-type EpisodeIdentity = Pick<EpisodeListItem, "season_number" | "episode_number" | "title">;
+type EpisodeIdentity = Pick<
+  EpisodeListItem,
+  "season_number" | "episode_number" | "title" | "air_date"
+> &
+  Partial<Pick<EpisodeListItem, "episode_number_end" | "spanned_episodes">>;
 
 /**
  * First caption line, "S01E02 · Pilot", in two parts: the code with its
  * separator, and the title. The code alone when the episode has no title.
  */
-export function episodeCardTitleParts(episode: EpisodeIdentity): {
+export function episodeCardTitleParts(
+  episode: EpisodeIdentity,
+  episodeLabels?: string,
+): {
   prefix: string;
   title?: string;
 } {
-  const code = formatEpisodeCode(episode.season_number, episode.episode_number);
+  // A multi-episode row shows its first episode's title and its range code.
   const title = episode.title?.trim();
+  if (labelsEpisodesByAirDate(episodeLabels)) {
+    // The air date is on the line below, so the title leads on its own; an
+    // untitled episode shows the date (or its code when undated).
+    return title
+      ? { prefix: "", title }
+      : { prefix: formatEpisodeLabel({ ...episode, episode_labels: episodeLabels }) };
+  }
+  const code = formatEpisodeRangeCode(episode.season_number, episode);
   return title ? { prefix: `${code} · `, title } : { prefix: code };
 }
 
@@ -24,9 +40,19 @@ export function episodeCardTitleParts(episode: EpisodeIdentity): {
  * "Season 1, Episode 2, Pilot" (or "Specials, Episode 2, …") rather than the
  * letters of "S01E02".
  */
-export function episodeCardSpokenTitle(episode: EpisodeIdentity): string {
+export function episodeCardSpokenTitle(episode: EpisodeIdentity, episodeLabels?: string): string {
   const episodeNumber = episode.episode_number;
   const title = episode.title?.trim();
+  if (labelsEpisodesByAirDate(episodeLabels)) {
+    return title || formatEpisodeLabel({ ...episode, episode_labels: episodeLabels });
+  }
+  const end = episodeRangeEnd(episode);
+  if (end != null) {
+    const range = { season: episode.season_number, start: episodeNumber, end };
+    return title
+      ? t("web.detail.episodes.spokenRangeTitled", { ...range, title })
+      : t("web.detail.episodes.spokenRange", range);
+  }
   if (episode.season_number === 0) {
     return title
       ? t("web.detail.episodes.spokenSpecialTitled", { episode: episodeNumber, title })

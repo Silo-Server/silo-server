@@ -138,10 +138,11 @@ func TestResolveAllIsAllOrFail(t *testing.T) {
 	}
 }
 
-// An edited .nfo, a replaced image, or an added subtitle in a video library
-// scans the directory of the videos it belongs to, where change detection
-// re-applies the items whose sidecars changed. A subtitle in a Subs/ folder
-// belongs to the videos beside that folder.
+// An edited .nfo, a replaced image, an added subtitle, or a seek-preview
+// sidecar in a video library scans the directory of the videos it belongs to,
+// where change detection re-applies the items whose sidecars changed. A
+// subtitle in a Subs/ folder, and anything in a .trickplay folder, belongs to
+// the videos beside that folder.
 func TestResolverRoutesLocalSidecarsToTheirDirectory(t *testing.T) {
 	root := t.TempDir()
 	movie := filepath.Join(root, "Film (2020)")
@@ -153,6 +154,8 @@ func TestResolverRoutesLocalSidecarsToTheirDirectory(t *testing.T) {
 		"movie.nfo", "poster.jpg", "Film (2020)-fanart.PNG", "clearlogo.webp",
 		"Film (2020).en.srt", "Film (2020).idx",
 		"Subs/English.srt", "Subtitles/Film (2020)/2_English.srt",
+		"Film (2020)-320-10.bif", "Film (2020)-320-10.bif.meta",
+		"Film (2020).trickplay/320 - 10x10/0.jpg", "Film (2020).trickplay/320 - 10x10/0.jpg.meta",
 	} {
 		path := filepath.Join(movie, name)
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -195,7 +198,11 @@ func TestResolverRoutesLocalSidecarsToTheirDirectory(t *testing.T) {
 	}
 	// The library monitor and autoscan subtree changes resolve through
 	// ResolveMissingSubtree, which must widen the same way.
-	for _, path := range []string{subs, filepath.Join(subs, "Film (2020)")} {
+	trickplay := filepath.Join(movie, "Film (2020).trickplay")
+	if err := os.RemoveAll(trickplay); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{subs, filepath.Join(subs, "Film (2020)"), trickplay, filepath.Join(trickplay, "320 - 10x10")} {
 		target, err = resolver.ResolveMissingSubtree(t.Context(), path, "realtime_monitor")
 		if err != nil || target.Mode != ModeSubtree || target.Path != movie {
 			t.Fatalf("missing subtree %s: target=%+v err=%v", path, target, err)
@@ -263,5 +270,49 @@ func TestResolverStatsEncodedNonUTF8Path(t *testing.T) {
 	var requestErr *RequestError
 	if !errors.As(err, &requestErr) || requestErr.Reason != ReasonPathStillExists {
 		t.Fatalf("ResolveVanishedPath on existing file: %v", err)
+	}
+}
+
+// A hidden file, such as the "._" file macOS writes beside each copy, is
+// excluded like a path the library's ignore files exclude: scans skip it, so
+// neither the scan API, the monitor, nor a sidecar route scans it.
+func TestResolverRejectsHiddenFilesAsIgnored(t *testing.T) {
+	root := t.TempDir()
+	repo := &fakeFolderRepo{folders: []*models.MediaFolder{{ID: 3, Type: "movies", Enabled: true, Paths: []string{root}}}}
+	resolver := NewResolver(repo)
+	for _, name := range []string{"._Film (2020).mkv", "._Film (2020).en.srt"} {
+		path := filepath.Join(root, "Film (2020)", name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var requestErr *RequestError
+		if _, err := resolver.Resolve(t.Context(), Request{Path: path, SidecarFolder: true}); !errors.As(err, &requestErr) || requestErr.Reason != ReasonPathIgnored {
+			t.Fatalf("%s: err=%v, want path_ignored", name, err)
+		}
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := resolver.ResolveVanishedFile(t.Context(), path, "realtime_monitor"); !errors.As(err, &requestErr) || requestErr.Reason != ReasonPathIgnored {
+			t.Fatalf("vanished %s: err=%v, want path_ignored", name, err)
+		}
+		// A watcher that cannot tell a removed file from a removed folder
+		// gets the same answer: scans skip hidden folders too.
+		if _, err := resolver.ResolveVanishedPath(t.Context(), path, "abs_watcher"); !errors.As(err, &requestErr) || requestErr.Reason != ReasonPathIgnored {
+			t.Fatalf("vanished path %s: err=%v, want path_ignored", name, err)
+		}
+	}
+	// Ignore files are hidden too, but they are read, not skipped: a change to
+	// one still reaches the caller as a non-media file, so Jellyfin autoscan
+	// falls back to scanning its folder and applies it.
+	marker := filepath.Join(root, "Film (2020)", ".nomedia")
+	if err := os.WriteFile(marker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var requestErr *RequestError
+	if _, err := resolver.Resolve(t.Context(), Request{Path: marker}); !errors.As(err, &requestErr) || requestErr.Reason != ReasonUnsupportedExtension {
+		t.Fatalf(".nomedia: err=%v, want unsupported_extension", err)
 	}
 }

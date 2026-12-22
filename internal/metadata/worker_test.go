@@ -11,6 +11,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/notifications"
 )
 
 func TestQueueClaimSizeNeverExceedsAvailableWorkers(t *testing.T) {
@@ -35,6 +36,17 @@ func (r *fakeWorkerFolderRepo) GetByID(_ context.Context, id int) (*models.Media
 		return &cp, nil
 	}
 	return nil, fmt.Errorf("folder not found: %d", id)
+}
+
+func (r *fakeWorkerFolderRepo) ListByIDs(_ context.Context, ids []int) ([]*models.MediaFolder, error) {
+	var out []*models.MediaFolder
+	for _, id := range ids {
+		if folder, ok := r.folders[id]; ok && folder.Enabled {
+			cp := *folder
+			out = append(out, &cp)
+		}
+	}
+	return out, nil
 }
 
 type fakeSeriesQueueRepo struct {
@@ -228,6 +240,10 @@ func (r *fakeMovieQueueRepo) claim(limit int, folderID int, pathPrefix string, a
 	return out, nil
 }
 
+func (r *fakeMovieQueueRepo) Discard(ctx context.Context, id int, token string) error {
+	return r.Delete(ctx, id, token)
+}
+
 func (r *fakeMovieQueueRepo) Delete(_ context.Context, mediaFileID int, _ string) error {
 	r.deleted[mediaFileID] = struct{}{}
 	filtered := r.files[:0]
@@ -358,6 +374,37 @@ func TestWorkerProcessFile_SkipsDisabledLibrary(t *testing.T) {
 	if cid := h.fileRepo.contentIDs[file.ID]; cid != "" {
 		t.Fatalf("expected file to remain unmatched, got content_id %q", cid)
 	}
+}
+
+type failingMovieCompletion struct{ *fakeMovieQueueRepo }
+
+func (failingMovieCompletion) Delete(context.Context, int, string) error {
+	return errors.New("queue unavailable")
+}
+
+func TestQueuedMatchPublishesDespiteCompletionFailure(t *testing.T) {
+	h := newTestHarness()
+	setWorkerFolder(h, "movies")
+	file := &models.MediaFile{ID: 1, MediaFolderID: 10, FilePath: "/media/movies/Inception (2010)/Inception.mkv"}
+	h.service.hooks.process = func(context.Context, ProcessRequest) (*ProcessResult, error) {
+		return &ProcessResult{Updated: true, ContentID: "matched"}, nil
+	}
+	worker := NewMatchWorker(h.service, h.fileRepo, 1, 1, 0)
+	worker.SetMovieFileClaimer(failingMovieCompletion{newFakeMovieQueueRepo(file)})
+	hub := notifications.NewHub("test", nil)
+	worker.SetRealtimeHub(hub)
+	events, stop := hub.Subscribe()
+	n, err := worker.ProcessBatch(t.Context())
+	stop()
+	if err != nil || n != 0 {
+		t.Fatalf("failed completion: %d, %v", n, err)
+	}
+	for event := range events {
+		if event.Type == notifications.TypeCatalogItemChanged && event.ContentID == "matched" {
+			return
+		}
+	}
+	t.Fatal("missing change event for committed match")
 }
 
 func TestWorkerProcessAllByFolderAndPathPrefix_MovieQueueFailureDoesNotStopLaterClaims(t *testing.T) {

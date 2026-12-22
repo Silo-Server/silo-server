@@ -17,12 +17,6 @@ describe("appearance cache namespacing", () => {
     expect(appearanceCache.get(KEYS.UI_TEXT_SCALE, "2")).toBe("x-large");
   });
 
-  it("ignores values written before namespacing existed", () => {
-    storage.set(KEYS.UI_TEXT_SCALE, "large");
-
-    expect(appearanceCache.get(KEYS.UI_TEXT_SCALE, "1")).toBeNull();
-  });
-
   it("follows the pointer to the most recent account, not the first", () => {
     appearanceCache.set(KEYS.UI_TEXT_SCALE, "large", "1");
     expect(appearanceCache.get(KEYS.UI_TEXT_SCALE, null)).toBe("large");

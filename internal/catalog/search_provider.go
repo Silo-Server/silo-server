@@ -89,6 +89,17 @@ type CatalogSearchRequest struct {
 	Offset       int
 	Access       AccessFilter
 	SkipTotal    bool
+	// SessionAccount is the account whose retained search sessions store
+	// this search's ranking; zero uses Access.UserID.
+	SessionAccount int
+}
+
+// sessionAccount is the account whose search sessions hold the ranking.
+func (r CatalogSearchRequest) sessionAccount() int {
+	if r.SessionAccount != 0 {
+		return r.SessionAccount
+	}
+	return r.Access.UserID
 }
 
 type CatalogSearchResult struct {

@@ -39,6 +39,8 @@ func writeHDR10PlusFFprobe(t *testing.T, streamsJSON, frameScript string) (ffpro
 		"echo \"$*\" >> '"+argsLog+"'\n"+
 		"case \" $* \" in\n"+
 		"*\" -show_frames \"*)\n"+frameScript+"\n;;\n"+
+		// The read of the file's end that checks it is whole.
+		"*\" -read_intervals \"*) printf '%s' '{\"packets\":[{\"stream_index\":1,\"pts_time\":\"5399.9\"}]}' ;;\n"+
 		"*) printf '%s' '"+streamsJSON+"' ;;\n"+
 		"esac\n")
 	return ffprobe, argsLog
@@ -185,5 +187,16 @@ func TestProbeFileReturnsContextErrorWhenCanceledDuringFrameProbe(t *testing.T) 
 	_, err := ProbeFile(ctx, ffprobe, filepath.Join(t.TempDir(), "movie.mkv"))
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("ProbeFile error = %v, want context.DeadlineExceeded so an unchecked frame is not stored", err)
+	}
+}
+
+func TestCanceledProbeDiscardsBufferedHDRFrame(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	streams := []ffprobeStream{{CodecName: "hevc", CodecType: "video", ColorTransfer: "smpte2084"}}
+	frames := []openingFrame{{MediaType: "video", Index: &streams[0].Index}}
+	err := applyPrimaryVideoFrameSideData(ctx, "", "", streams, frames)
+	if !errors.Is(err, context.Canceled) || streams[0].FrameSideDataRead {
+		t.Fatalf("err = %v, marked checked = %t", err, streams[0].FrameSideDataRead)
 	}
 }

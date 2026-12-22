@@ -62,21 +62,3 @@ func TestHandleFilters2LanguageFacets(t *testing.T) {
 		t.Fatalf("non-video types must return empty (non-null) language facets: %+v", dto)
 	}
 }
-
-// rootRoutingContent records whether a root /Items request listed library
-// views or ran a catalog browse.
-type rootRoutingContent struct {
-	countingContentService
-	browsed      bool
-	browseParams url.Values
-}
-
-func (*rootRoutingContent) ListUserLibraries(context.Context, *Session) ([]upstreamUserLibrary, error) {
-	return []upstreamUserLibrary{{ID: 3, Name: "Movies", Type: "movies"}}, nil
-}
-
-func (s *rootRoutingContent) BrowseItems(_ context.Context, _ *Session, params url.Values) (*upstreamBrowseResponse, error) {
-	s.browsed = true
-	s.browseParams = params
-	return &upstreamBrowseResponse{}, nil
-}

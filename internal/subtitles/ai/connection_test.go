@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/ai/llm"
-	"github.com/Silo-Server/silo-server/internal/subtitles"
 )
 
 type finishedJobRepo struct {
@@ -51,34 +50,4 @@ func TestDisconnectedTextProviderRejectsTranslationAndPreservesASR(t *testing.T)
 	case <-time.After(5 * time.Second):
 		t.Fatal("ASR fixture did not finish")
 	}
-}
-
-type snapshotTranslator struct {
-	client *llm.Client
-	models chan string
-}
-
-type notifyingSubtitleStore struct {
-	recordingSubtitleStore
-	finished chan JobStatus
-}
-
-func (s *notifyingSubtitleStore) StoreSubtitle(ctx context.Context, req subtitles.StoreSubtitleRequest) (*subtitles.DownloadedSubtitle, error) {
-	sub, err := s.recordingSubtitleStore.StoreSubtitle(ctx, req)
-	if err == nil && req.Provider == providerTranslated {
-		s.finished <- JobStatusCompleted
-	}
-	return sub, err
-}
-
-func (s snapshotTranslator) Translate(ctx context.Context, req TranslateRequest, onBatch func([]SubtitleCue, int, int)) ([]SubtitleCue, error) {
-	cfg, err := s.client.TextConfig(ctx)
-	if err != nil {
-		return nil, err
-	}
-	s.models <- cfg.ChatModel
-	if onBatch != nil {
-		onBatch(req.Cues, len(req.Cues), len(req.Cues))
-	}
-	return req.Cues, nil
 }

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"testing/synctest"
 
-	"github.com/Silo-Server/shunpike/engine"
+	"github.com/darthShadow/shunpike/engine"
 )
 
 // joinFixture is a service whose first check is running and blocked in its
@@ -38,7 +38,7 @@ func newJoinFixture(t *testing.T) *joinFixture {
 		case <-release:
 		case <-ctx.Done():
 		}
-		return engine.NATReport{UDP: true, GlobalV4: probeAddress(n)}, ctx.Err()
+		return engine.NATReport{UDP: true, GlobalIPv4: probeAddress(n)}, ctx.Err()
 	}
 	svc := New(t.Context(), cfg)
 	if err := svc.SettingsChanged(t.Context()); err != nil {

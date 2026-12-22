@@ -26,14 +26,27 @@ type entry[V comparable] struct {
 type TTLCache[V comparable] struct {
 	mu      sync.RWMutex
 	entries map[string]entry[V]
-	stop    chan struct{}
-	once    sync.Once // ensures Close is idempotent
+	// maxEntries caps the entry count when positive; see NewBoundedTTLCache.
+	maxEntries int
+	stop       chan struct{}
+	once       sync.Once // ensures Close is idempotent
 }
 
 // NewTTLCache creates a new TTLCache and starts the background sweeper
 // with the default 30-second interval.
 func NewTTLCache[V comparable]() *TTLCache[V] {
 	return newTTLCacheWithSweepInterval[V](defaultSweepInterval)
+}
+
+// NewBoundedTTLCache creates a TTLCache that holds at most maxEntries
+// entries. Storing a new key in a full cache first evicts an arbitrary entry,
+// so a burst of one-off keys cannot grow memory without limit while the TTL
+// still decides how long a hot key stays. A maxEntries of zero or less means
+// no limit.
+func NewBoundedTTLCache[V comparable](maxEntries int) *TTLCache[V] {
+	c := newTTLCacheWithSweepInterval[V](defaultSweepInterval)
+	c.maxEntries = maxEntries
+	return c
 }
 
 // newTTLCacheWithSweepInterval creates a TTLCache with a caller-specified
@@ -66,11 +79,25 @@ func (c *TTLCache[V]) Get(key string) (V, bool) {
 // it is overwritten and the expiry is reset.
 func (c *TTLCache[V]) Set(key string, value V, ttl time.Duration) {
 	c.mu.Lock()
+	if c.maxEntries > 0 && len(c.entries) >= c.maxEntries {
+		if _, exists := c.entries[key]; !exists {
+			c.evictOneLocked()
+		}
+	}
 	c.entries[key] = entry[V]{
 		value:     value,
 		expiresAt: time.Now().Add(ttl),
 	}
 	c.mu.Unlock()
+}
+
+// evictOneLocked removes one entry to make room. Map iteration order is
+// randomized, so the victim is arbitrary. The caller holds c.mu.
+func (c *TTLCache[V]) evictOneLocked() {
+	for k := range c.entries {
+		delete(c.entries, k)
+		return
+	}
 }
 
 // Invalidate removes a single key from the cache immediately.

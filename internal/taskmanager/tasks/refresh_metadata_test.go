@@ -40,7 +40,7 @@ type fakeMetadataRefresher struct {
 	calls []string
 }
 
-func (f *fakeMetadataRefresher) RefreshScheduledTarget(_ context.Context, targetType, contentID string) error {
+func (f *fakeMetadataRefresher) RefreshScheduledTargetForLibrary(_ context.Context, targetType, contentID string, _ int, _ string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if targetType == "" {
@@ -92,13 +92,13 @@ func (f *batchingMetadataRefresher) BeginScheduledRefreshBatch(ctx context.Conte
 	}
 }
 
-func (f *batchingMetadataRefresher) RefreshScheduledTarget(ctx context.Context, targetType, contentID string) error {
+func (f *batchingMetadataRefresher) RefreshScheduledTargetForLibrary(ctx context.Context, targetType, contentID string, folderID int, requestID string) error {
 	if ctx.Value(batchMarkerKey{}) == nil {
 		f.batchMu.Lock()
 		f.unbatchedCalls++
 		f.batchMu.Unlock()
 	}
-	return f.fakeMetadataRefresher.RefreshScheduledTarget(ctx, targetType, contentID)
+	return f.fakeMetadataRefresher.RefreshScheduledTargetForLibrary(ctx, targetType, contentID, folderID, requestID)
 }
 
 // cancelingBatchRefresher cancels the task's context during the first
@@ -120,9 +120,9 @@ func (f *cancelingBatchRefresher) BeginScheduledRefreshBatch(ctx context.Context
 	}
 }
 
-func (f *cancelingBatchRefresher) RefreshScheduledTarget(ctx context.Context, targetType, contentID string) error {
+func (f *cancelingBatchRefresher) RefreshScheduledTargetForLibrary(ctx context.Context, targetType, contentID string, folderID int, requestID string) error {
 	f.cancelOnce.Do(f.cancel)
-	return f.batchingMetadataRefresher.RefreshScheduledTarget(ctx, targetType, contentID)
+	return f.batchingMetadataRefresher.RefreshScheduledTargetForLibrary(ctx, targetType, contentID, folderID, requestID)
 }
 
 func TestRefreshMetadataTask_FlushesACanceledBatch(t *testing.T) {
@@ -197,11 +197,11 @@ func (f *renewalWaitingRefresher) BeginScheduledRefreshBatch(ctx context.Context
 	}
 }
 
-func (f *renewalWaitingRefresher) RefreshScheduledTarget(ctx context.Context, targetType, contentID string) error {
+func (f *renewalWaitingRefresher) RefreshScheduledTargetForLibrary(ctx context.Context, targetType, contentID string, folderID int, requestID string) error {
 	if !f.waitForRenewal() {
 		return errors.New("no claim renewal while the target was refreshing")
 	}
-	return f.batchingMetadataRefresher.RefreshScheduledTarget(ctx, targetType, contentID)
+	return f.batchingMetadataRefresher.RefreshScheduledTargetForLibrary(ctx, targetType, contentID, folderID, requestID)
 }
 
 func TestRefreshMetadataTask_RenewsClaimsThroughTheFlush(t *testing.T) {
@@ -273,7 +273,7 @@ func (f *claimHoldingRefresher) BeginScheduledRefreshBatch(ctx context.Context) 
 	}
 }
 
-func (f *claimHoldingRefresher) RefreshScheduledTarget(ctx context.Context, targetType, contentID string) error {
+func (f *claimHoldingRefresher) RefreshScheduledTargetForLibrary(ctx context.Context, targetType, contentID string, folderID int, requestID string) error {
 	select {
 	case <-ctx.Done():
 		return ctx.Err()
@@ -326,27 +326,4 @@ func TestRefreshMetadataTask_KeepsTheBatchThroughOneFailedRenewal(t *testing.T) 
 	if got := len(refresher.Calls()); got != len(candidates) {
 		t.Fatalf("refreshed targets = %d, want %d", got, len(candidates))
 	}
-}
-
-// sidecarCheckingRefresher also re-applies changed local sidecars, failing
-// the check for one target and re-anchoring another.
-type sidecarCheckingRefresher struct {
-	fakeMetadataRefresher
-	checkMu sync.Mutex
-	checks  []string
-}
-
-func (f *sidecarCheckingRefresher) CheckLocalSidecarTarget(_ context.Context, targetType, contentID string) (string, error) {
-	f.checkMu.Lock()
-	defer f.checkMu.Unlock()
-	f.checks = append(f.checks, targetType+":"+contentID)
-	switch contentID {
-	case "broken":
-		return contentID, errors.New("sidecar read failed")
-	case "reanchored":
-		return "reanchored-new", nil
-	case "moved":
-		return "", nil
-	}
-	return contentID, nil
 }

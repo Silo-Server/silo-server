@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -293,6 +294,17 @@ func (r *SeriesRootMatchQueueRepository) SyncInScope(ctx context.Context, folder
 	scopePath = filepath.Clean(scopePath)
 	scopeLike := pathPrefixLike(scopePath)
 
+	// A root is in scope only through its files: every file sits at or under
+	// its observed_root_path (deriveObservedRootPath returns the file itself or
+	// an ancestor), so a scope that covers a root's path covers its files and a
+	// scope inside a root covers only that root's files. The file_path range
+	// keeps root discovery on idx_media_files_folder_file_path_pattern under a
+	// generic plan; no clause on observed_root_path is needed.
+	fileClauses, fileArgs := pathscope.RangeCoverageClauses("mf.file_path", []string{scopePath}, 2)
+	upsertArgs := append([]any{folderID}, fileArgs...)
+	intervalParam := fmt.Sprintf("$%d", len(upsertArgs)+1)
+	upsertArgs = append(upsertArgs, intervalLiteral(seriesRootQueueQuietWindow))
+
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin series root queue scoped sync transaction: %w", err)
@@ -317,10 +329,7 @@ func (r *SeriesRootMatchQueueRepository) SyncInScope(ctx context.Context, folder
 			  AND mf.missing_since IS NULL AND mf.extra_id IS NULL
 			  AND mf.observed_root_path IS NOT NULL
 			  AND mf.observed_root_path <> ''
-			  AND (
-				mf.file_path = $2 OR mf.file_path LIKE $3 ESCAPE '\' OR
-				mf.observed_root_path = $2 OR mf.observed_root_path LIKE $3 ESCAPE '\'
-			  )
+			  AND `+fileClauses[0]+`
 			  AND mi.match_ignored_at IS NULL
 			  AND (
 				mf.content_id IS NULL OR mf.content_id = '' OR
@@ -337,7 +346,7 @@ func (r *SeriesRootMatchQueueRepository) SyncInScope(ctx context.Context, folder
 		)
 		SELECT roots.media_folder_id, roots.observed_root_path,
 			`+seriesMatchQueueInputFingerprintSQL("roots.observed_root_path", "roots.media_folder_id", "roots.metadata_language")+`,
-			`+fmt.Sprintf("%d", seriesMatcherRevision)+`, NOW() + $4::interval, NOW()
+			`+strconv.Itoa(seriesMatcherRevision)+`, NOW() + `+intervalParam+`::interval, NOW()
 		FROM in_scope_roots roots
 		ON CONFLICT (media_folder_id, observed_root_path)
 		DO UPDATE SET
@@ -356,7 +365,7 @@ func (r *SeriesRootMatchQueueRepository) SyncInScope(ctx context.Context, folder
 			input_fingerprint = EXCLUDED.input_fingerprint,
 			matcher_revision = EXCLUDED.matcher_revision,
 			updated_at = NOW()
-	`, folderID, scopePath, scopeLike, intervalLiteral(seriesRootQueueQuietWindow)); err != nil {
+	`, upsertArgs...); err != nil {
 		return fmt.Errorf("upserting series root queue rows in scope: %w", err)
 	}
 
@@ -503,6 +512,20 @@ func (r *SeriesRootMatchQueueRepository) Claim(ctx context.Context, limit int) (
 	return jobs, nil
 }
 
+// A season scan covers its parent show through the files in that season.
+// Use the same scope when making the first attempt due and when claiming it.
+const seriesRootInScopeSQL = `(
+	q.observed_root_path = $2 OR q.observed_root_path LIKE $3 ESCAPE '\' OR
+	EXISTS (
+		SELECT 1
+		FROM media_files mf
+		WHERE mf.media_folder_id = q.media_folder_id
+		  AND mf.observed_root_path = q.observed_root_path
+		  AND mf.missing_since IS NULL AND mf.extra_id IS NULL
+		  AND (mf.file_path = $2 OR mf.file_path LIKE $3 ESCAPE '\')
+	)
+)`
+
 func (r *SeriesRootMatchQueueRepository) ClaimByFolderAndPathPrefix(
 	ctx context.Context,
 	folderID int,
@@ -537,17 +560,7 @@ func (r *SeriesRootMatchQueueRepository) ClaimByFolderAndPathPrefix(
 			  AND q.available_at <= NOW()
 			  AND folders.enabled = true
 			  AND lower(trim(folders.type)) IN ('series', 'tv', 'show', 'tvshows', 'mixed')
-			  AND (
-				q.observed_root_path = $2 OR q.observed_root_path LIKE $3 ESCAPE '\' OR
-				EXISTS (
-					SELECT 1
-					FROM media_files mf
-					WHERE mf.media_folder_id = q.media_folder_id
-					  AND mf.observed_root_path = q.observed_root_path
-					  AND mf.missing_since IS NULL AND mf.extra_id IS NULL
-					  AND (mf.file_path = $2 OR mf.file_path LIKE $3 ESCAPE '\')
-				)
-			  )
+			  AND `+seriesRootInScopeSQL+`
 			  AND EXISTS (
 				SELECT 1
 				FROM media_files mf
@@ -765,6 +778,41 @@ func (r *SeriesRootMatchQueueRepository) RetryNowByFolder(ctx context.Context, f
 	`, folderID)
 	if err != nil {
 		return 0, fmt.Errorf("retrying series root queue now: %w", err)
+	}
+	return int(tag.RowsAffected()), nil
+}
+
+// FlushQuietWindow makes the first attempt at a root due now instead of when
+// its quiet window ends. A scan that has finished listing its scope will queue
+// no more files for these roots, so the wait that coalesces a burst of file
+// events has no more to gain. Only rows never attempted and not leased move: a
+// row backed off after a failure keeps its backoff. An empty pathPrefix flushes
+// the whole folder. It returns the number of rows made due.
+func (r *SeriesRootMatchQueueRepository) FlushQuietWindow(ctx context.Context, folderID int, pathPrefix string) (int, error) {
+	if err := r.requireConfigured(); err != nil {
+		return 0, err
+	}
+	if err := requirePositiveSeriesQueueID("folder id", folderID); err != nil {
+		return 0, err
+	}
+	scopeExact, scopeLike := "", ""
+	if strings.TrimSpace(pathPrefix) != "" {
+		scopeExact = filepath.Clean(pathPrefix)
+		scopeLike = pathPrefixLike(scopeExact)
+	}
+	tag, err := r.pool.Exec(ctx, `
+		UPDATE series_root_match_queue q
+		SET available_at = LEAST(q.available_at, NOW()),
+			updated_at = NOW()
+		WHERE q.media_folder_id = $1
+		  AND q.state = 'pending'
+		  AND q.attempt_count = 0
+		  AND q.lease_token = ''
+		  AND q.available_at > NOW()
+		  AND ($2 = '' OR `+seriesRootInScopeSQL+`)
+	`, folderID, scopeExact, scopeLike)
+	if err != nil {
+		return 0, fmt.Errorf("flushing series root queue quiet window: %w", err)
 	}
 	return int(tag.RowsAffected()), nil
 }

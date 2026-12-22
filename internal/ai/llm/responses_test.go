@@ -54,7 +54,7 @@ func TestSubscriptionRejectsPartialAndFailedStreams(t *testing.T) {
 		{name: "late failure", tail: "data: {\"type\":\"error\",\"message\":\"provider-secret\"}\n\n"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			out, err := readResponseStream(strings.NewReader(partial + test.tail))
+			out, err := readResponseStream(strings.NewReader(partial+test.tail), &apiUsage{})
 			if err == nil || out != "" {
 				t.Fatalf("published partial text: %q, %v", out, err)
 			}
@@ -102,7 +102,7 @@ func TestSubscriptionStreamFraming(t *testing.T) {
 					if chunked {
 						reader = iotest.OneByteReader(reader)
 					}
-					out, err := readResponseStream(reader)
+					out, err := readResponseStream(reader, &apiUsage{})
 					if err != nil || out != test.want {
 						t.Fatalf("response = %q, %v; want %q", out, err, test.want)
 					}
@@ -120,7 +120,7 @@ func TestSubscriptionCompletionDoesNotWaitForStreamEOF(t *testing.T) {
 			defer func() { _ = writer.Close() }()
 			result := make(chan error, 1)
 			go func() {
-				out, err := readResponseStream(reader)
+				out, err := readResponseStream(reader, &apiUsage{})
 				if err == nil && out != "complete" {
 					err = errors.New("incorrect completed output")
 				}

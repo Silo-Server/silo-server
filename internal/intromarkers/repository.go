@@ -81,6 +81,9 @@ const candidateFileColumns = `
 	       mf.intro_markers_source,
 	       mf.intro_markers_confidence,
 	       mf.intro_markers_algorithm,
+	       mf.intro_markers_detected_at,
+	       CASE WHEN mf.intro_markers_source IN ('plugin', 'online') AND jsonb_array_length(mf.marker_segments) >= 2
+	            THEN mf.marker_segments END,
 	       mf.credits_start,
 	       mf.credits_end,
 	       mf.credits_markers_source,
@@ -482,6 +485,8 @@ func scanCandidates(rows pgx.Rows, extra ...any) ([]Candidate, error) {
 			&c.IntroMarkersSource,
 			&c.IntroMarkersConfidence,
 			&c.IntroMarkersAlgorithm,
+			&c.IntroMarkersDetectedAt,
+			&c.ProviderIntros,
 			&c.CreditsStart,
 			&c.CreditsEnd,
 			&c.CreditsMarkersSource,
@@ -606,6 +611,8 @@ func (patch MarkerPatch) markerUpdate() (scanner.MarkerUpdate, error) {
 		update.CreditsStart, update.CreditsEnd = &patch.Start, &patch.End
 	} else {
 		update.IntroStart, update.IntroEnd = &patch.Start, &patch.End
+		update.ReplaceScannerIntro = patch.ReplaceScannerIntro
+		update.IntroCopySource = patch.IntroCopySource
 	}
 	return update, nil
 }
@@ -613,18 +620,30 @@ func (patch MarkerPatch) markerUpdate() (scanner.MarkerUpdate, error) {
 // LoadArtifact returns a file's stored artifact for key whatever its status,
 // or nil when there is none.
 func (r *Repository) LoadArtifact(ctx context.Context, fileID int, key mediaartifact.Key) (*mediaartifact.Artifact, error) {
-	return r.artifacts.Load(ctx, fileID, key)
+	artifact, err := r.artifacts.Load(ctx, fileID, key)
+	if err != nil || artifact == nil {
+		return nil, err
+	}
+	return new(unpackArtifact(*artifact)), nil
 }
 
 // LoadArtifacts returns the stored artifacts for key of the given files,
 // keyed by file ID.
 func (r *Repository) LoadArtifacts(ctx context.Context, fileIDs []int, key mediaartifact.Key) (map[int]mediaartifact.Artifact, error) {
-	return r.artifacts.LoadMany(ctx, fileIDs, key)
+	artifacts, err := r.artifacts.LoadMany(ctx, fileIDs, key)
+	if err != nil {
+		return nil, err
+	}
+	for fileID, artifact := range artifacts {
+		artifacts[fileID] = unpackArtifact(artifact)
+	}
+	return artifacts, nil
 }
 
-// UpsertArtifact stores a complete or unusable artifact.
+// UpsertArtifact stores a complete or unusable artifact, with its payload
+// packed (see packed_payload.go).
 func (r *Repository) UpsertArtifact(ctx context.Context, a mediaartifact.Artifact) error {
-	return r.artifacts.Upsert(ctx, a)
+	return r.artifacts.Upsert(ctx, packArtifact(a))
 }
 
 // RecordArtifactFailure records a failed analysis with a backed-off retry
@@ -660,11 +679,10 @@ func (r *Repository) LoadFingerprint(ctx context.Context, candidate Candidate, c
 	if err != nil {
 		return nil, err
 	}
-	if artifact.State(introFingerprintIdentity(candidate, cfg), "", time.Time{}) != mediaartifact.Ready ||
-		artifact.PayloadFormat != ChromaprintFormat {
+	if artifact.State(introFingerprintIdentity(candidate, cfg), "", time.Time{}) != mediaartifact.Ready {
 		return nil, nil
 	}
-	points := mediasample.DecodeRawFingerprint(artifact.Payload)
+	points, silences := decodeFingerprintPayload(artifact.PayloadFormat, artifact.Payload, artifact.WindowStartSeconds)
 	if len(points) == 0 {
 		return nil, nil
 	}
@@ -680,6 +698,7 @@ func (r *Repository) LoadFingerprint(ctx context.Context, candidate Candidate, c
 		FingerprintFormat:     artifact.PayloadFormat,
 		SampleDurationSeconds: artifact.SampleDurationSeconds,
 		Points:                points,
+		Silences:              silences,
 	}, nil
 }
 
@@ -704,7 +723,7 @@ func (r *Repository) UpsertFingerprint(ctx context.Context, fp Fingerprint) erro
 		PayloadFormat:         fp.FingerprintFormat,
 		SampleDurationSeconds: fp.SampleDurationSeconds,
 		ItemCount:             len(fp.Points),
-		Payload:               mediasample.EncodeRawFingerprint(fp.Points),
+		Payload:               fingerprintPayload(fp),
 	})
 }
 
@@ -801,6 +820,29 @@ func (r *Repository) UpsertSeasonState(ctx context.Context, state SeasonState, a
 	return nil
 }
 
+// UnsettleSeasonState drops a season group's stored analysis under
+// analysisHash (see LoadSeasonState), so the next run analyzes the group again
+// whatever its input signature.
+func (r *Repository) UnsettleSeasonState(ctx context.Context, state SeasonState, analysisHash string) error {
+	_, err := r.pool.Exec(ctx, `
+		DELETE FROM intro_season_analysis_state
+		WHERE season_id = $1
+		  AND media_folder_id = $2
+		  AND analysis_group_key = $3
+		  AND algorithm_version = $4
+		  AND config_hash = $5`,
+		state.SeasonID,
+		state.MediaFolderID,
+		state.AnalysisGroupKey,
+		AlgorithmVersion,
+		analysisHash,
+	)
+	if err != nil {
+		return fmt.Errorf("unsettling intro season state: %w", err)
+	}
+	return nil
+}
+
 func effectiveAudioLanguage(tracks []models.AudioTrack) string {
 	for _, track := range tracks {
 		if track.Default && strings.TrimSpace(track.Language) != "" {
@@ -866,4 +908,34 @@ func subtitleInventorySignature(candidate Candidate) string {
 	}
 	sort.Strings(parts)
 	return strings.Join(parts, ",")
+}
+
+// decodeFingerprintPayload reads a stored intro fingerprint in either payload
+// format. It returns no points for a payload that is not usable, which the
+// caller treats as a cache miss: the file is fingerprinted again and the row
+// replaced.
+func decodeFingerprintPayload(format string, payload []byte, windowStart float64) ([]uint32, []mediasample.Interval) {
+	switch format {
+	case ChromaprintFormat:
+		// Stored before the fingerprint pass detected silences: the match
+		// keeps its edges rather than reading the opening again.
+		return mediasample.DecodeRawFingerprint(payload), nil
+	case chromaprintSilenceFormat:
+		points, silences, err := decodeFingerprintSilences(payload, windowStart)
+		if err != nil {
+			return nil, nil
+		}
+		return points, silences
+	default:
+		return nil, nil
+	}
+}
+
+// fingerprintPayload encodes fp's points, with its silences when its format
+// carries them.
+func fingerprintPayload(fp Fingerprint) []byte {
+	if fp.FingerprintFormat == chromaprintSilenceFormat {
+		return encodeFingerprintSilences(fp.Points, fp.Silences, fp.WindowStartSeconds)
+	}
+	return mediasample.EncodeRawFingerprint(fp.Points)
 }

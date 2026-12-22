@@ -310,6 +310,11 @@ type postLoad struct {
 	older   bool
 	version int64
 	out     io.Writer
+	// liveOwn are the server-specific settings the live server holds, which
+	// a replace gives the restored database after these steps
+	// (CarryServerSpecificSettings); none for a separate restore. What they
+	// replace is not reported as lost.
+	liveOwn []string
 }
 
 func newPostLoad(m *Manifest, opts ValidateOptions, out io.Writer) postLoad {
@@ -360,20 +365,32 @@ const (
 // carry replaces the restored database's credentials, outbound settings,
 // plugin releases, and policies with those of carryFrom, or with none when
 // carryFrom is empty. destination is the live database that will be replaced,
-// even if the backup came from another deployment. cipher is this server's
-// SECRET_KEY, or nil.
-func (p postLoad) carry(ctx context.Context, loader DatabaseLoader, dbURL, carryFrom, destination string, cipher *secret.Cipher) error {
-	authorityRestricted, err := carryCredentials(ctx, loader, dbURL, carryFrom, p.out)
+// even if the backup came from another deployment. keys says what happens to
+// the backup's app keys, and carry returns what it did with them. cipher is
+// this server's SECRET_KEY, or nil.
+func (p postLoad) carry(ctx context.Context, loader DatabaseLoader, dbURL, carryFrom, destination string, keys AppKeyCarry, cipher *secret.Cipher) (SettledAppKeys, error) {
+	carried, err := carryCredentials(ctx, loader, dbURL, carryFrom, keys, p.out)
+	authorityRestricted := carried.pluginProvisionRestricted
+	// The fallback carries nothing from the live server, so it keeps no
+	// backup app key either: one revoked here since the backup would work
+	// again.
 	if err := p.strictStep("replacing the backup's credentials", err,
-		"leaving out all of the backup's "+carriedKinds, func() error {
+		"leaving out all of the backup's "+carriedKinds+", and app keys", func() error {
 			authorityRestricted = true
-			_, err := carryCredentials(ctx, loader, dbURL, "", p.out)
-			return err
+			carried, err = carryCredentials(ctx, loader, dbURL, "", AppKeysLeftOut, p.out)
+			if err != nil || carryFrom == "" {
+				return err
+			}
+			// This deployment's backup: its account ids are the live
+			// server's, and the carry that would have moved the sequence
+			// past them did not run.
+			return loader.AdvanceAccountIDs(ctx, dbURL, carryFrom)
 		}); err != nil {
-		return err
+		return SettledAppKeys{}, err
 	}
-	if err := p.step("carrying the outbound settings", carryOutboundSettings(ctx, loader, dbURL, carryFrom, cipher, p.out)); err != nil {
-		return err
+	keysDone := carried.AppKeys
+	if err := p.step("carrying the outbound settings", carryOutboundSettings(ctx, loader, dbURL, carryFrom, cipher, p.liveOwn, p.out)); err != nil {
+		return keysDone, err
 	}
 	releasesRestricted, err := carryPluginReleases(ctx, loader, dbURL, carryFrom, p.out)
 	if err := p.strictStep("carrying the plugin releases", err,
@@ -385,12 +402,12 @@ func (p postLoad) carry(ctx context.Context, loader DatabaseLoader, dbURL, carry
 			}
 			return err
 		}); err != nil {
-		return err
+		return keysDone, err
 	}
 	if err := p.step("carrying the account policies", carryPolicies(ctx, loader, dbURL, carryFrom, p.out)); err != nil {
-		return err
+		return keysDone, err
 	}
-	return finishPluginProvisionRestore(ctx, loader, dbURL, destination, carryFrom == "", authorityRestricted || releasesRestricted, p.out)
+	return keysDone, finishPluginProvisionRestore(ctx, loader, dbURL, destination, carryFrom == "", authorityRestricted || releasesRestricted, p.out)
 }
 
 // ValidateOptions are the inputs to §10.2 step 1.
@@ -589,8 +606,8 @@ type DatabaseLoader interface {
 	RotateSigningSecrets(ctx context.Context, dbURL string, cipher *secret.Cipher) (bool, error)
 	// CarryCredentials replaces the restored database's long-lived
 	// credentials (secretTables, secretCarried) with liveURL's, or deletes them when
-	// liveURL is "".
-	CarryCredentials(ctx context.Context, dbURL, liveURL string) (CarriedCredentials, error)
+	// liveURL is "". keys says what happens to the backup's app keys.
+	CarryCredentials(ctx context.Context, dbURL, liveURL string, keys AppKeyCarry) (CarriedCredentials, error)
 	// KeepStricterSettings writes into dbURL the live server's (liveURL)
 	// value of each access setting the restored data would widen, and
 	// returns those keys.
@@ -598,6 +615,12 @@ type DatabaseLoader interface {
 	// ServerID reads the server identity (serveridentity.Key) dbURL's
 	// settings hold, or "" when they hold none.
 	ServerID(ctx context.Context, dbURL string) (string, error)
+	// HasAccounts reports whether dbURL holds an account: a users row. A
+	// database without the table holds none.
+	HasAccounts(ctx context.Context, dbURL string) (bool, error)
+	// StrandedAccounts lists the enabled accounts dbURL leaves with no way
+	// to sign in, and the remedy true for its sign-in switches.
+	StrandedAccounts(ctx context.Context, dbURL string) ([]string, string, error)
 	// CarryPolicies gives dbURL liveURL's custom access policies ("" for
 	// none), returning the backup's it turned off.
 	CarryPolicies(ctx context.Context, dbURL, liveURL string) ([]string, error)
@@ -608,12 +631,21 @@ type DatabaseLoader interface {
 	// returns them: the fallback when CarryPluginReleases cannot run on a
 	// backup's older schema.
 	DisablePlugins(ctx context.Context, dbURL string) ([]string, error)
+	// AdvanceAccountIDs moves dbURL's account id sequence past every id
+	// liveURL has used, as CarryCredentials does when it carries: the
+	// fallback when CarryCredentials cannot run on a backup's older schema.
+	AdvanceAccountIDs(ctx context.Context, dbURL, liveURL string) error
 	// FinishPluginProvisionRestore clears restored status and sets a fresh
 	// provisioning hold when the restore restricted plugin state.
 	FinishPluginProvisionRestore(ctx context.Context, dbURL, liveURL string, foreign, restricted bool) (string, error)
 	// CarryServerSpecificSettings gives dbURL liveURL's server-specific
-	// settings and returns how many it changed.
-	CarryServerSpecificSettings(ctx context.Context, dbURL, liveURL string) (int, error)
+	// settings and returns how many it changed. With keepBackupIdentity
+	// dbURL keeps its own server identity (serveridentity.Key).
+	CarryServerSpecificSettings(ctx context.Context, dbURL, liveURL string, keepBackupIdentity bool) (int, error)
+	// ServerSpecificSettingKeys lists the server-specific settings liveURL
+	// holds a value for that CarryServerSpecificSettings gives a restored
+	// database. cipher (nil for none) opens the encrypted ones.
+	ServerSpecificSettingKeys(ctx context.Context, liveURL string, cipher *secret.Cipher) ([]string, error)
 	// CarryOutboundSettings gives dbURL liveURL's outbound settings, each
 	// bundle as a unit, clearing the secrets of one liveURL lacks ("" for
 	// none), and returns the bundles carried and cleared. cipher (nil for
@@ -635,8 +667,9 @@ type DatabaseLoader interface {
 // SECRET_KEY and restored with --accept-lost-credentials, the encrypted
 // settings this key cannot read: Silo refuses to start on a setting it
 // cannot decrypt, so they are deleted and listed for the admin to enter
-// again. A backup taken with this key changes nothing.
-func clearLostSettings(ctx context.Context, loader DatabaseLoader, dbURL string, m *Manifest, validate ValidateOptions, cipher *secret.Cipher, out io.Writer) error {
+// again, except those the live server supplies (liveOwn). A backup taken
+// with this key changes nothing.
+func clearLostSettings(ctx context.Context, loader DatabaseLoader, dbURL string, m *Manifest, validate ValidateOptions, cipher *secret.Cipher, liveOwn []string, out io.Writer) error {
 	if !validate.AcceptLostCredentials || m.KeyCheck == "" || m.KeyCheck == validate.KeyCheck {
 		return nil
 	}
@@ -644,6 +677,7 @@ func clearLostSettings(ctx context.Context, loader DatabaseLoader, dbURL string,
 	if err != nil {
 		return fmt.Errorf("clearing the settings this SECRET_KEY cannot read: %w", err)
 	}
+	keys = slices.DeleteFunc(keys, func(k string) bool { return slices.Contains(liveOwn, k) })
 	if len(keys) > 0 {
 		_, _ = fmt.Fprintf(out, "Cleared %d encrypted settings this SECRET_KEY cannot read; enter them again after Silo starts: %s\n", len(keys), strings.Join(keys, ", "))
 	}
@@ -794,12 +828,12 @@ func RestoreSeparate(ctx context.Context, src *Source, loader DatabaseLoader, op
 	if err := post.step(stepSigningKeys, rotateSigningSecrets(ctx, loader, opts.Into, opts.Cipher, out)); err != nil {
 		return RestoreReport{}, err
 	}
-	if err := post.step(stepLostSettings, clearLostSettings(ctx, loader, opts.Into, src.Manifest, opts.Validate, opts.Cipher, out)); err != nil {
+	if err := post.step(stepLostSettings, clearLostSettings(ctx, loader, opts.Into, src.Manifest, opts.Validate, opts.Cipher, nil, out)); err != nil {
 		return RestoreReport{}, err
 	}
 	// A copy is not the live server: it gets none of the backup's
 	// credentials and none of the live ones.
-	if err := post.carry(ctx, loader, opts.Into, "", "", opts.Cipher); err != nil {
+	if _, err := post.carry(ctx, loader, opts.Into, "", "", AppKeysLeftOut, opts.Cipher); err != nil {
 		return RestoreReport{}, err
 	}
 	if err := post.step(stepInterrupt, interruptWork(ctx, loader, opts.Into, "", out)); err != nil {

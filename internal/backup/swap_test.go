@@ -27,7 +27,7 @@ import (
 )
 
 const (
-	swapStamp    = "20261031t040000z"
+	swapStamp    = "20261031t040000z_100"
 	liveDB       = "silo"
 	restoredDB   = "silo_restore_" + swapStamp
 	beforeDB     = "silo_before_restore_" + swapStamp
@@ -54,7 +54,11 @@ type fakeDB struct {
 // anything can record it; lostReply applies a statement and then reports an
 // error, as a dropped connection would.
 type fakeControl struct {
-	t         *testing.T
+	t *testing.T
+	// own answers OwnApplicationName, and liveURLs records the live
+	// database URLs the loader was asked to read.
+	own       string
+	liveURLs  []string
 	dbs       map[string]*fakeDB
 	nextOID   uint32
 	calls     []string
@@ -74,6 +78,9 @@ type fakeControl struct {
 	// liveServerID is the live server's identity; "" is the manifest's.
 	// carriedFrom records the live URL each credential carry read from.
 	liveServerID string
+	// noAccounts makes the live server one with no accounts, which takes
+	// another deployment's server identity.
+	noAccounts bool
 	// superuser is what Superuser reports for every database.
 	superuser   bool
 	carriedFrom []string
@@ -84,6 +91,10 @@ type fakeControl struct {
 	// restoreLocks is the restore lock table, shared by every control of
 	// one server; held names the databases locked.
 	restoreLocks *fakeRestoreLocks
+	// unreadable are the settings ClearUnreadableSettings clears, cleared
+	// the outbound bundles CarryOutboundSettings clears, and liveOwn the
+	// server-specific settings the live server holds.
+	unreadable, cleared, liveOwn []string
 }
 
 type fakeRestoreLocks struct {
@@ -160,6 +171,7 @@ func (f *fakeControl) OtherConnections(_ context.Context, name string) (int, err
 	}
 	return 0, nil
 }
+func (f *fakeControl) OwnApplicationName() string                    { return f.own }
 func (f *fakeControl) CheckPrivileges(context.Context, string) error { return nil }
 func (f *fakeControl) CheckExtensions(_ context.Context, names []string) error {
 	f.checkedExtensions = names
@@ -247,7 +259,7 @@ type fakeLoader struct {
 func (l fakeLoader) Empty(context.Context, string) (bool, error) { return true, nil }
 func (l fakeLoader) UnbindStorage(context.Context, string) error { return nil }
 func (l fakeLoader) ClearUnreadableSettings(context.Context, string, *secret.Cipher) ([]string, error) {
-	return nil, nil
+	return l.ctl.unreadable, nil
 }
 func (l fakeLoader) DropSubtitles(context.Context, string, func(context.Context, string) (bool, error)) (int, error) {
 	return 0, nil
@@ -267,30 +279,42 @@ func (l fakeLoader) CarryPolicies(context.Context, string, string) ([]string, er
 func (l fakeLoader) CarryPluginReleases(context.Context, string, string) ([]string, error) {
 	return nil, nil
 }
+func (l fakeLoader) AdvanceAccountIDs(context.Context, string, string) error { return nil }
 func (l fakeLoader) DisablePlugins(context.Context, string) ([]string, error) {
 	return nil, nil
 }
 func (l fakeLoader) FinishPluginProvisionRestore(context.Context, string, string, bool, bool) (string, error) {
 	return "", nil
 }
-func (l fakeLoader) CarryServerSpecificSettings(context.Context, string, string) (int, error) {
+func (l fakeLoader) CarryServerSpecificSettings(context.Context, string, string, bool) (int, error) {
 	return 0, nil
 }
 func (l fakeLoader) CarryOutboundSettings(context.Context, string, string, *secret.Cipher) ([]string, []string, error) {
-	return nil, nil, nil
+	return nil, l.ctl.cleared, nil
+}
+func (l fakeLoader) ServerSpecificSettingKeys(context.Context, string, *secret.Cipher) ([]string, error) {
+	return l.ctl.liveOwn, nil
 }
 func (l fakeLoader) InterruptWork(context.Context, string, string) ([]string, error) { return nil, nil }
 func (l fakeLoader) Superuser(context.Context, string) (bool, error)                 { return l.ctl.superuser, nil }
 func (l fakeLoader) AccountRollback(context.Context, string, string) (AccountRollback, error) {
 	return AccountRollback{}, nil
 }
-func (l fakeLoader) ServerID(context.Context, string) (string, error) {
+func (l fakeLoader) ServerID(_ context.Context, liveURL string) (string, error) {
+	l.ctl.liveURLs = append(l.ctl.liveURLs, liveURL)
 	if l.ctl.liveServerID != "" {
 		return l.ctl.liveServerID, nil
 	}
 	return l.m.ServerID, nil
 }
-func (l fakeLoader) CarryCredentials(_ context.Context, _, liveURL string) (CarriedCredentials, error) {
+func (l fakeLoader) HasAccounts(_ context.Context, liveURL string) (bool, error) {
+	l.ctl.liveURLs = append(l.ctl.liveURLs, liveURL)
+	return !l.ctl.noAccounts, nil
+}
+func (l fakeLoader) StrandedAccounts(context.Context, string) ([]string, string, error) {
+	return nil, "", nil
+}
+func (l fakeLoader) CarryCredentials(_ context.Context, _, liveURL string, _ AppKeyCarry) (CarriedCredentials, error) {
 	l.ctl.carriedFrom = append(l.ctl.carriedFrom, liveURL)
 	if l.ctl.joinOnCarry {
 		l.ctl.dbs[liveDB].sessions++
@@ -599,6 +623,27 @@ func (f *swapFixture) wantClosedThroughout() {
 	}
 }
 
+// TestSwapNamesItsOwnConnections: the restore reads the live database over
+// connections of its own just before it counts the other clients, and a
+// closed connection stays listed for a moment. Those connections carry the
+// control's application name so the count can leave them out. It catches a
+// restore refusing a database nothing else is using.
+func TestSwapNamesItsOwnConnections(t *testing.T) {
+	f := newSwapFixture(t)
+	f.ctl.own = "silo-restore-test"
+	if err, _ := f.restore(); err != nil {
+		t.Fatalf("restore: %v\n%s", err, f.output.String())
+	}
+	if len(f.ctl.liveURLs) == 0 {
+		t.Fatal("the restore never read the live database")
+	}
+	for _, liveURL := range f.ctl.liveURLs {
+		if !strings.Contains(liveURL, "application_name=silo-restore-test") {
+			t.Fatalf("a live read used %q, without the restore's application name", liveURL)
+		}
+	}
+}
+
 // TestSwapRollsBackInOrder: a failure at each point after the live database
 // closes is rolled back — the rename undone, files put back, the restored
 // database dropped — with the original reopened last.
@@ -690,6 +735,27 @@ func TestSwapRecoversFromACrashAtEveryStep(t *testing.T) {
 			}
 			f.wantClosedThroughout()
 		})
+	}
+}
+
+// TestRecoveredMoveRemindsToKeepTheOriginalOff: a restore that takes the
+// backup's server identity and dies after the swap still ends, under
+// --recover, with the reminder to keep the server the backup came from off.
+func TestRecoveredMoveRemindsToKeepTheOriginalOff(t *testing.T) {
+	f := newSwapFixture(t)
+	f.ctl.liveServerID, f.ctl.noAccounts = "new-install", true
+	f.validate.AcceptLostCredentials = true
+	f.ctl.crashAt = "rename " + restoredDB + " silo"
+	if _, crashed := f.restore(); !crashed {
+		t.Fatalf("the restore did not crash\n%s", f.output.String())
+	}
+	f.output.Reset()
+	if err, crashed := f.recover(); err != nil || crashed {
+		t.Fatalf("recover = %v (crashed %v)\n%s", err, crashed, f.output.String())
+	}
+	f.wantSwapped()
+	if !strings.Contains(f.output.String(), keepOriginalOff) {
+		t.Fatalf("the recovery did not remind to keep the original off:\n%s", f.output.String())
 	}
 }
 
@@ -857,6 +923,33 @@ func TestSwapCarriesOnlyForTheSameDeployment(t *testing.T) {
 	}
 	if !slices.Equal(f.ctl.carriedFrom, []string{""}) || !strings.Contains(f.output.String(), "is not this deployment's") {
 		t.Fatalf("another deployment carried from %q, want nothing; output:\n%s", f.ctl.carriedFrom, f.output.String())
+	}
+}
+
+// TestSwapReportsOnlyWhatTheRestoredServerLacks: a replace gives the
+// restored database the live server's own settings after it clears what the
+// backup's key cannot read and the outbound credentials it cannot carry, so
+// it never tells the operator to enter again what the live server supplies,
+// such as its AI providers. What the live server does not have is still
+// listed, as is a unit it holds no credential of: a push relay waiting to
+// be registered again.
+func TestSwapReportsOnlyWhatTheRestoredServerLacks(t *testing.T) {
+	f := newSwapFixture(t)
+	f.ctl.liveServerID = "another-deployment"
+	f.validate = ValidateOptions{KeyCheck: "another-key", AcceptLostCredentials: true}
+	f.ctl.unreadable = []string{"ai.providers", "notifications.web_push.vapid_keypair", "tmdb.api_key"}
+	f.ctl.cleared = []string{"mail (SMTP)", "AI providers", "the push relay"}
+	f.ctl.liveOwn = []string{"ai.providers", "notifications.push_relay_reregistration_required",
+		"notifications.push_relay_url", "notifications.web_push.vapid_keypair"}
+	if err, _ := f.restore(); err != nil {
+		t.Fatalf("%v\n%s", err, f.output.String())
+	}
+	// Each report ends with its list.
+	out := f.output.String()
+	for _, want := range []string{"after Silo starts: tmdb.api_key\n", "in place of the backup's: AI providers.\n", "to use them: mail (SMTP), the push relay.\n"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("output lacks %q:\n%s", want, out)
+		}
 	}
 }
 

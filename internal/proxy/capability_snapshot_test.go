@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
+	"sync/atomic"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
@@ -121,9 +123,9 @@ func newCapabilityProxyServerRecordingFFmpeg(t *testing.T, secret string, aacAva
 	if err := os.WriteFile(ffmpegPath, []byte(script), 0o700); err != nil {
 		t.Fatalf("write fake ffmpeg: %v", err)
 	}
-	w := testWatcher(secret)
+	w := testRuntime()
 	w.Config().Playback.FFmpegPath = ffmpegPath
-	return NewServer(w, nil), invocations
+	return newSecretProxy(w, nil, secret), invocations
 }
 
 // fetchProxyCapabilities reads the served capability report.
@@ -158,5 +160,55 @@ func TestProxyCapabilityHashTracksTransformations(t *testing.T) {
 	if capableInfo.CapabilityHash == degradedInfo.CapabilityHash {
 		t.Fatalf("capability_hash = %s for both builds, but their transformations differ",
 			capableInfo.CapabilityHash)
+	}
+}
+
+// A proxy sends a connection receipt, and accepts a probe token bound to it,
+// only when it can name itself, so it advertises connection_receipt_v1 and
+// bandwidth_probe_v1 only then: the API never sends a probe to an unnamed proxy.
+func TestProxyAdvertisesProbesAndReceiptsOnlyWhenItKnowsItsNodeID(t *testing.T) {
+	const secret = "capability-secret"
+	server := newCapabilityProxyServer(t, secret)
+	for _, tc := range []struct {
+		name   string
+		nodeID func() (int, bool)
+		want   bool
+	}{
+		{"node ID unknown", func() (int, bool) { return 0, false }, false},
+		{"node ID known", func() (int, bool) { return 11, true }, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server.nodeRowID = tc.nodeID
+			info := fetchProxyCapabilities(t, server, secret)
+			if got := slices.Contains(info.TransportFeatures, playback.TransportFeatureConnectionReceiptV1); got != tc.want {
+				t.Fatalf("connection_receipt_v1 advertised = %v, want %v (features %v)", got, tc.want, info.TransportFeatures)
+			}
+			if got := slices.Contains(info.TransportFeatures, playback.TransportFeatureBandwidthProbeV1); got != tc.want {
+				t.Fatalf("bandwidth_probe_v1 advertised = %v, want %v (features %v)", got, tc.want, info.TransportFeatures)
+			}
+		})
+	}
+}
+
+// A build that reads the node identity before it is registered describes the
+// proxy without it. Caching that report under the identity registered while
+// the build ran would serve it as current until the next scheduled refresh.
+func TestProxyCapabilitiesNotCachedUnderIdentityLearnedMidBuild(t *testing.T) {
+	const secret = "capability-secret"
+	server := newCapabilityProxyServer(t, secret)
+	var reads atomic.Int32
+	server.nodeRowID = func() (int, bool) {
+		// The pre-build key and the build itself see no row; registration
+		// lands before the build finishes.
+		if reads.Add(1) <= 2 {
+			return 0, false
+		}
+		return 11, true
+	}
+	fetchProxyCapabilities(t, server, secret)
+	second := fetchProxyCapabilities(t, server, secret)
+	if !slices.Contains(second.TransportFeatures, playback.TransportFeatureConnectionReceiptV1) {
+		t.Fatalf("node row 11 is registered but the served report still lacks %s: %v",
+			playback.TransportFeatureConnectionReceiptV1, second.TransportFeatures)
 	}
 }

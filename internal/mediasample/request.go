@@ -38,7 +38,10 @@ type Request struct {
 	// Attempts are tried in order until one succeeds. Empty means a single
 	// software attempt bounded only by the caller's context.
 	Attempts []Attempt `json:"attempts,omitempty"`
-	// Threads caps ffmpeg's decoder threads. Zero leaves ffmpeg's default.
+	// Threads caps ffmpeg's decoder threads, and the filter threads of
+	// Stats and Sheets. Images apply it to the filter graph and encoder only
+	// and leave the decoder at ffmpeg's default (see buildImageArgs). Zero
+	// leaves ffmpeg's default.
 	Threads int `json:"threads,omitempty"`
 	// VideoBitDepth is the bit depth of the input's first video stream, zero
 	// when unknown. A hardware attempt on VideoToolbox needs it to download
@@ -121,6 +124,11 @@ type SilenceParams struct {
 	NoiseDB int `json:"noise_db"`
 	// MinSeconds is the shortest silence reported.
 	MinSeconds float64 `json:"min_seconds"`
+	// Stereo detects silence on the stereo downmix. silencedetect otherwise
+	// reports a silence only while every channel of the source is quiet, so
+	// a 5.1 track with room tone in its surrounds reports far fewer than its
+	// downmix does.
+	Stereo bool `json:"stereo,omitempty"`
 }
 
 // StatsOutput selects per-frame picture statistics. Each frame is cropped to
@@ -242,9 +250,6 @@ func (r Request) Validate() error {
 		}
 		if err := r.Images.validate(); err != nil {
 			return err
-		}
-		if r.Images.ToneMap != nil && r.Images.ToneMap.Source != "" {
-			return errors.New("images keep their tone-map chains and take no source signal")
 		}
 	}
 	if r.Sheets != nil {
@@ -442,10 +447,10 @@ func (r Request) keyframeSkip(skip string) string {
 	return skip
 }
 
-// keyframeInputArgs are the input options a Sheets run decodes with skip
+// keyframeInputArgs are the input options a Sheets attempt decodes with skip
 // under, before -i.
-func (r Request) keyframeInputArgs(skip string) []string {
-	args := []string{skipFrameOption, r.keyframeSkip(skip)}
+func (r Request) keyframeInputArgs(skip string, attempt Attempt) []string {
+	args := skipFrameArgs(r.keyframeSkip(skip), attempt)
 	if r.lowDelay {
 		args = append(args, "-flags:v", "+low_delay")
 	}
