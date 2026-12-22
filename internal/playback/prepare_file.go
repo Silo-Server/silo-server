@@ -510,7 +510,9 @@ func PrepareFile(ctx context.Context, opts TranscodeOpts, outputPath string) err
 		cmd.WaitDelay = 3 * time.Second
 
 		logs.event("ffmpeg process starting", "")
+		release := trackEncoder(runOpts, func() {})
 		err := cmd.Run()
+		release()
 		logs.flush()
 		if err != nil {
 			info, statErr := os.Stat(partPath)

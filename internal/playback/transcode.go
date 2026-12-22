@@ -450,6 +450,8 @@ type TranscodeSession struct {
 	// written by a previous generation (or a previous session sharing the
 	// directory) and describes media this process has not produced yet.
 	generationStartedAt time.Time
+	// servedEarly keeps a first segment available after its admission window closes.
+	servedEarly bool
 	// inheritedManifest is the stream.m3u8 an earlier generation left in the
 	// output directory before this process spawned, or nil. FFmpeg replaces the
 	// playlist through a temp file and rename on every write, so a manifest that
@@ -805,6 +807,7 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 	// Stamp the generation before the process can write anything, so every file
 	// this ffmpeg produces is strictly newer than the stamp.
 	inheritedManifest := statManifest(opts.OutputDir)
+	releaseHWDevice = trackEncoder(opts, releaseHWDevice)
 	startedAt := time.Now()
 	if err := cmd.Start(); err != nil {
 		processmetrics.Record(processmetrics.Transcode, nil, err, ctx.Err())
@@ -3928,6 +3931,20 @@ func softwareDecodedBitmapBurnInGraph(opts TranscodeOpts, subInput string, qsv b
 	return bitmapSubtitleGraph(opts, subInput, joinFilters("format=yuv420p", before), tail)
 }
 
+// knownScaleProfile limits the faster paths to tested AVC and HEVC
+// profiles at their corresponding bit depths.
+func knownScaleProfile(opts TranscodeOpts) bool {
+	profile := normalizeVideoProfile(opts.SourceVideoProfile)
+	switch normalizeCodecV3(opts.SourceVideoCodec) {
+	case transcodeCodecH264:
+		return opts.SourceVideoBitDepth == 8 && (profile == "baseline" || profile == "constrainedbaseline" || profile == "main" || profile == "high")
+	case transcodeCodecHEVC:
+		return (opts.SourceVideoBitDepth == 8 && profile == "main") || (opts.SourceVideoBitDepth == 10 && profile == "main10")
+	default:
+		return false
+	}
+}
+
 // sdrTextDownscaleSize accepts only known 4:2:0 decode profiles. Bit depth
 // alone also matches HEVC range extensions, whose 4:2:2 and 4:4:4 surfaces
 // the Silo scalers do not support. Interlaced sources need bwdif first.
@@ -3941,19 +3958,13 @@ func sdrTextDownscaleSize(opts TranscodeOpts) (width, height int, ok bool) {
 	if !ok || height >= opts.SourceVideoHeight {
 		return 0, 0, false
 	}
-	profile := normalizeVideoProfile(opts.SourceVideoProfile)
-	switch normalizeCodecV3(opts.SourceVideoCodec) {
-	case transcodeCodecH264:
-		ok = opts.SourceVideoBitDepth == 8 && (profile == "baseline" || profile == "constrainedbaseline" || profile == "main" || profile == "high")
-	case transcodeCodecHEVC:
-		ok = (opts.SourceVideoBitDepth == 8 && profile == "main") || (opts.SourceVideoBitDepth == 10 && profile == "main10")
-	default:
+	if !knownScaleProfile(opts) {
 		return 0, 0, false
 	}
 	// Both hardware paths disable autorotation. Pass the planned width
 	// explicitly because older Silo scalers round w=-2 differently.
 	width = scaledEvenWidth(opts.SourceVideoWidth, opts.SourceVideoHeight, height)
-	return width, height, ok && width > 0
+	return width, height, width > 0
 }
 
 // appendSubtitleBurnInArgs scales before rendering text so libass sees
@@ -4306,7 +4317,7 @@ const minCopyManifestSegments = 1
 // ahead of real time that the player does not catch up with it.
 const minFreshHardwareStartupSegments = 1
 
-// minFreshSoftwareStartupSegments keeps one segment of headroom for a fresh
+// minFreshSoftwareStartupSegments normally keeps one segment of headroom for a fresh
 // CPU encode. A heavy CPU encode (4K tone mapping, bitmap burn-in) runs close
 // to real time, so with a one-segment lead the player would stall on the next
 // segments instead of waiting a little longer for the first frame.
@@ -4382,7 +4393,9 @@ func (s *TranscodeSession) getManifest(currentGeneration bool) ([]byte, error) {
 	// sequence. Requiring the referenced startup files prevents the browser from
 	// stalling on its very first segment fetch.
 	if s.running && !startupFilesReady(data, s.outputDir, requiredSegments) {
-		return nil, ErrManifestNotReady
+		if requiredSegments != minFreshSoftwareStartupSegments || !s.fastSoftwareSegment(data, min(runtime.NumCPU(), runtime.GOMAXPROCS(0))) {
+			return nil, ErrManifestNotReady
+		}
 	}
 	if strings.EqualFold(s.opts.TargetCodecVideo, "copy") {
 		if err := validateCopyPlaybackManifest(data); err != nil {
@@ -6351,6 +6364,7 @@ func (s *TranscodeSession) restart(
 
 	// As in StartTranscode, stamp the generation before the process can write.
 	inheritedManifest := statManifest(opts.OutputDir)
+	releaseHWDevice = trackEncoder(opts, releaseHWDevice)
 	startedAt := time.Now()
 	if err := cmd.Start(); err != nil {
 		processmetrics.Record(processmetrics.Transcode, nil, err, ctx.Err())
