@@ -23,6 +23,7 @@ func TestParkedProvisionalEpisodeTitleIsCheckedAroundItsAirDate(t *testing.T) {
 		{"airs in 10 days", &models.Episode{Title: "TBA", AirDate: at(10 * day)}, now.Add(11 * day)},
 		{"airs in 2 hours", &models.Episode{Title: "TBD", AirDate: at(2 * time.Hour)}, now.Add(day + 2*time.Hour)},
 		{"aired 2 hours ago", &models.Episode{Title: "TBD", AirDate: at(-2 * time.Hour)}, now.Add(22 * time.Hour)},
+		{"aired exactly a day ago", &models.Episode{Title: "TBD", AirDate: at(-day)}, now.Add(44*day + time.Minute)},
 		{"aired 3 days ago", &models.Episode{Title: "TBD", AirDate: at(-3 * day)}, now.Add(42*day + time.Minute)},
 		{"titled, aired 2 hours ago", &models.Episode{Title: "Pilot", AirDate: at(-2 * time.Hour)}, now.Add(45*day - 2*time.Hour + time.Minute)},
 		{"titled, missing still", &models.Episode{Title: "Pilot", AirDate: at(-3 * day)}, now.Add(42*day + time.Minute)},
