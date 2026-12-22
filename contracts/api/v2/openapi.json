@@ -201048,8 +201048,17 @@
         "tags": [
           "catalog"
         ],
+        "x-silo-capability-for": [
+          "listPersonMissingTitles"
+        ],
         "x-silo-class": "profile_scoped",
         "x-silo-conditional": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "allowed",
+            "reason": "a capability read: what the server offers this caller"
+          }
+        },
         "x-silo-service-backed": true
       }
     },
@@ -209263,6 +209272,12 @@
           "catalog"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "allowed",
+            "reason": "finding, requesting and tracking titles under the profile's request rules"
+          }
+        },
         "x-silo-service-backed": true
       }
     },

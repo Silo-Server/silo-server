@@ -682,6 +682,7 @@ var capabilityMembers = map[string]capabilityMember{
 	"getNotInterestedCapability allowed":           {governs: []string{"markNotInterested", "listNotInterested"}},
 	"getNotificationCapabilities allowed":          {governs: []string{"listNotifications", "markNotificationRead"}},
 	"getPersonalListCapability allowed":            {governs: []string{"addFavorite", "addToWatchlist"}},
+	"getPersonMissingTitlesCapability allowed":     {governs: []string{"listPersonMissingTitles"}},
 	"getPlaybackCapabilities allowed":              {governs: []string{"startPlayback"}},
 	"getPlaybackControlSocketCapabilities allowed": {governs: []string{"createPlaybackControlSocketTicket"}},
 	"getProgressCapabilities allowed":              {governs: []string{"syncProgress", "listProgress"}},

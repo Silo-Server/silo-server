@@ -50,14 +50,14 @@ type PersonMissingTitlesCapabilityOutput struct {
 }
 
 func registerPersonMissingTitles(reg *Registry) {
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/capabilities/person-missing-titles", "getPersonMissingTitlesCapability", "catalog",
-		"Discover listPersonMissingTitles, the person page's list of titles the library does not have. allowed is false for a profile blocked from requests, which the list refuses.")),
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/capabilities/person-missing-titles", "getPersonMissingTitlesCapability", "catalog",
+		"Discover listPersonMissingTitles, the person page's list of titles the library does not have. allowed is false for a profile blocked from requests, which the list refuses.")), grantedCapability),
 		reg.getPersonMissingTitlesCapability)
 
 	cursors := NewCursors(reg.deps.CursorSecret)
 	op := humaOp(http.MethodGet, Prefix+"/catalog/people/{id}/missing-titles", "listPersonMissingTitles", "catalog",
 		"The movies and series a person is credited on (cast or crew) that the library does not have, from TMDB, each carrying its request state under this list's library matching. Creating a request checks the library again with the broader identity match, so a series the library holds under the same TVDB ID but another TMDB ID can be listed. Requesting it answers 409 (already available) when a download server that takes series cannot fetch single seasons, or when the library already has every season asked for (every aired season when none is named); otherwise the request asks for the seasons the library lacks. When TMDB details cannot be read, a named season is requested as given, even when the library already has it. A profile blocked from requests is refused.")
-	Register(reg, viewerOperation(op), func(ctx context.Context, in *PersonMissingTitlesInput) (*PersonMissingTitlesOutput, error) {
+	Register(reg, withOrigins(viewerOperation(op), grantedRequests), func(ctx context.Context, in *PersonMissingTitlesInput) (*PersonMissingTitlesOutput, error) {
 		return reg.listPersonMissingTitles(ctx, cursors, in)
 	})
 }
