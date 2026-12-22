@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   captureProfileRequestContext,
   getAccessToken,
@@ -36,6 +36,11 @@ export function PlaybackConfigProvider({
   children,
 }: Pick<PlayerConfig, "onSessionStopped"> & { children: ReactNode }) {
   const [profile] = useState(bindActiveProfile);
+  // Saving a new PIN installs a new proof and re-renders the app. Read it then:
+  // a paused audiobook sends nothing that would pick it up before a switch.
+  useEffect(() => {
+    profile.getProfileToken();
+  });
   const config = useMemo<PlayerConfig>(
     () => ({
       apiBaseUrl: "/api/v2",

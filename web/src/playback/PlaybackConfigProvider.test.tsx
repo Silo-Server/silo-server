@@ -76,7 +76,7 @@ it("reports and stops an audiobook as its own profile after another one is chose
   setProfileId("profile-a");
   setProfileToken("proof-a");
   const client = new QueryClient();
-  const { result, unmount } = renderHook(
+  const { result, rerender, unmount } = renderHook(
     () => useAudiobookPlayback({ contentId: "book", files, initialPositionSeconds: 42 }),
     {
       wrapper: ({ children }: { children: ReactNode }) => (
@@ -88,13 +88,17 @@ it("reports and stops an audiobook as its own profile after another one is chose
   );
   await waitFor(() => expect(result.current.streamUrl).not.toBe(""));
 
+  // Saving a new PIN replaces the proof, and the player sends nothing before the switch.
+  setProfileToken("proof-a-new");
+  rerender();
+
   // Choosing a profile stores it before React unmounts the player.
   const beforeSwitch = sent.length;
   setProfileId("profile-b");
   setProfileToken("proof-b");
   unmount();
 
-  const own = { profile: "profile-a", proof: "proof-a" };
+  const own = { profile: "profile-a", proof: "proof-a-new" };
   await waitFor(() => expect(sent.slice(beforeSwitch)).toHaveLength(3));
   expect(sent.slice(beforeSwitch)).toEqual(
     expect.arrayContaining([
