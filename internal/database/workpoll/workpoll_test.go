@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"maps"
 	"slices"
@@ -155,6 +156,8 @@ func TestPollerKeepsABrokenQueueApart(t *testing.T) {
 	for name, fail := range map[string]func(context.Context) error{
 		"locked":   func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() },
 		"rejected": func(context.Context) error { return errors.New("column does not exist") },
+		// The connection had just answered, so its end is the condition's doing.
+		"ends its connection": func(context.Context) error { return io.ErrUnexpectedEOF },
 	} {
 		t.Run(name, func(t *testing.T) {
 			var logged bytes.Buffer
