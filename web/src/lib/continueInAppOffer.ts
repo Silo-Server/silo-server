@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from "react";
 import { isHandheldDevice } from "@/lib/handheld";
 
 /** Marks a phone or tablet that just created an account or accepted an invitation. */
@@ -26,6 +27,8 @@ export function continueInAppOffered(): boolean {
   }
 }
 
+const listeners = new Set<() => void>();
+
 /** Ends the offer, whatever the person chose. */
 export function endContinueInAppOffer(): void {
   try {
@@ -33,4 +36,18 @@ export function endContinueInAppOffer(): void {
   } catch {
     // Nothing to end.
   }
+  listeners.forEach((listener) => listener());
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/**
+ * Whether the offer is waiting, updated when it ends. The first-run tour
+ * waits for it, so the two never open at once.
+ */
+export function useContinueInAppOffered(): boolean {
+  return useSyncExternalStore(subscribe, continueInAppOffered, () => false);
 }

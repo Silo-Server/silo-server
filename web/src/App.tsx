@@ -32,7 +32,7 @@ import { ThemeProvider } from "@/hooks/useTheme";
 import { DateTimeFormatProvider, useDateTimeFormat } from "@/hooks/useDateTimeFormat";
 import { LocaleProvider } from "@/hooks/useAppLocale";
 import { ensureExtraMessages, lazyWithExtraMessages, useT } from "@/i18n";
-import { continueInAppOffered } from "@/lib/continueInAppOffer";
+import { useContinueInAppOffered } from "@/lib/continueInAppOffer";
 import { BrandingProvider } from "@/contexts/BrandingProvider";
 import { UICustomizationProvider } from "@/contexts/UICustomizationProvider";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
@@ -241,8 +241,7 @@ const HOT_ROUTE_CHUNKS: readonly RouteChunkImport[] = [
  * an account or accepted an invitation, so no other visit to Home loads it.
  */
 function ContinueInAppOfferGate() {
-  const [offered] = useState(continueInAppOffered);
-  if (!offered) return null;
+  if (!useContinueInAppOffered()) return null;
   return (
     <Suspense fallback={null}>
       <ContinueInAppOffer />

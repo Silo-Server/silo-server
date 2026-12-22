@@ -4,6 +4,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useOnboardingFlow, useOnboardingState } from "@/hooks/queries/onboarding";
 import { captureProfileRequestContext } from "@/api/client";
 import { LocalErrorBoundary } from "@/components/LocalErrorBoundary";
+import { useContinueInAppOffered } from "@/lib/continueInAppOffer";
 
 // Profiles that have finished onboarding do not need the tour's UI or settings controls.
 const TourHost = lazy(() => import("./TourHost").then((module) => ({ default: module.TourHost })));
@@ -32,7 +33,11 @@ function ProfileOnboardingGate({ children }: { children: ReactNode }) {
   // before the state refetch lands.
   const [dismissed, setDismissed] = useState(false);
 
-  const shouldShow = enabled && !dismissed && state.data !== undefined && !state.data.done;
+  // "Continue in the Silo App" comes first; the tour follows once it ends.
+  const appOffer = useContinueInAppOffered();
+
+  const shouldShow =
+    enabled && !dismissed && !appOffer && state.data !== undefined && !state.data.done;
 
   const flow = useOnboardingFlow({ enabled: shouldShow });
 
