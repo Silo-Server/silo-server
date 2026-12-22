@@ -1772,18 +1772,29 @@ func segmentGOPFrames(opts TranscodeOpts) int {
 // qsvNativeDecodeActive reports whether a QSV transcode should run the native
 // zero-copy QSV decode + vpp_qsv pipeline instead of VAAPI->QSV hwmap.
 // Interlaced/unprobed streams, HDR tone-mapping, subtitle burn-in, software
-// decode, and codecs outside H.264/HEVC stay on the VAAPI->QSV pipeline.
+// decode, and codecs other than H.264 stay on the VAAPI->QSV pipeline. HEVC is
+// one of them because hevc_qsv hangs Intel GPUs on some files that the same
+// driver decodes through VAAPI (#6771, intel/vpl-gpu-rt#394).
 const (
 	transcodeCodecH265  = "h265"
 	encoderPresetMedium = "medium"
 )
 
-func isAVCOrHEVCSource(sourceCodec string) bool {
+func isAVCSource(sourceCodec string) bool {
 	switch strings.ToLower(strings.TrimSpace(sourceCodec)) {
-	case transcodeCodecH264, "avc", "avc1", transcodeCodecHEVC, transcodeCodecH265, "hvc1", "hev1":
+	case transcodeCodecH264, "avc", "avc1":
 		return true
 	default:
 		return false
+	}
+}
+
+func isAVCOrHEVCSource(sourceCodec string) bool {
+	switch strings.ToLower(strings.TrimSpace(sourceCodec)) {
+	case transcodeCodecHEVC, transcodeCodecH265, "hvc1", "hev1":
+		return true
+	default:
+		return isAVCSource(sourceCodec)
 	}
 }
 
@@ -1794,19 +1805,10 @@ func qsvNativeDecodeActive(opts TranscodeOpts) bool {
 	if opts.SubtitleBurnIn && opts.SubtitleTrackIndex >= 0 {
 		return false
 	}
-	if !opts.SourceVideoProgressive || !isAVCOrHEVCSource(opts.SourceVideoCodec) {
+	if !opts.SourceVideoProgressive || !isAVCSource(opts.SourceVideoCodec) {
 		return false
 	}
 	return qsvNativeDecoderActive(opts) && qsvVPPActive(opts)
-}
-
-func qsvNativeInputDecoder(sourceCodec string) string {
-	switch strings.ToLower(strings.TrimSpace(sourceCodec)) {
-	case transcodeCodecHEVC, transcodeCodecH265, "hvc1", "hev1":
-		return "hevc_qsv"
-	default:
-		return "h264_qsv"
-	}
 }
 
 // FFmpeg's force_key_frames expression clock starts at the first encoded
@@ -1913,7 +1915,7 @@ func appendHWAccelArgs(args []string, opts TranscodeOpts) []string {
 			args = append(args,
 				"-init_hw_device", "qsv=qs:hw_any,child_device="+hwDevice,
 				"-filter_hw_device", "qs",
-				"-c:v:0", qsvNativeInputDecoder(opts.SourceVideoCodec),
+				"-c:v:0", encoderH264QSV,
 				"-threads:v:0", "1",
 			)
 			if opts.sdrCaps.qsvDecodeAhead == sdrCapYes {

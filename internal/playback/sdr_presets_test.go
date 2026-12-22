@@ -225,6 +225,24 @@ func TestQSVScalesOddWidthAtSourceHeight(t *testing.T) {
 		[]string{"-vf scale_vaapi=w=-2:h=1080:format=nv12"}, nil)
 }
 
+// Intel's QSV HEVC decoder hangs the GPU on some files that VAAPI decodes with
+// the same driver (#6771), so HEVC decodes through VAAPI and only encodes on
+// QSV, on every Intel GPU and under each name the codec goes by.
+func TestQSVDecodesHEVCThroughVAAPI(t *testing.T) {
+	for _, codec := range []string{"hevc", "h265", "hvc1", "HEV1"} {
+		for _, resolution := range []string{"1080p", "2160p"} {
+			opts := qsvSDRBaseOpts()
+			opts.SourceVideoCodec = codec
+			opts.SourceVideoBitDepth = 10
+			opts.SourceVideoWidth, opts.SourceVideoHeight = 3840, 2160
+			opts.TargetResolution = resolution
+			assertTokens(t, strings.Join(buildFFmpegArgs(resolveSDRCapabilities(opts)), " "),
+				[]string{"-hwaccel vaapi -hwaccel_output_format vaapi", ",hwmap=derive_device=qsv,format=qsv", "-c:v h264_qsv"},
+				[]string{"hevc_qsv", "-hwaccel qsv", "vpp_qsv"})
+		}
+	}
+}
+
 func TestSDRPresetsIntelQSVArcDGPU(t *testing.T) {
 	base := qsvSDRBaseOpts()
 
@@ -333,9 +351,20 @@ func TestSDRPresetsIntelQSVVMEAndVAAPI(t *testing.T) {
 		low.TranscodePreset = TranscodePresetSpeed
 		assertTokens(t, strings.Join(buildFFmpegArgs(low), " "),
 			[]string{
-				"-c:v:0 hevc_qsv -threads:v:0 1 -hwaccel qsv -hwaccel_output_format qsv -noautorotate -extra_hw_frames 24",
+				"-init_hw_device qsv=qs@va -filter_hw_device va -hwaccel vaapi -hwaccel_output_format vaapi -noautorotate",
 				"-c:v h264_qsv -profile:v high -low_power 1 -preset medium -mbbrc 1 -b:v 4000k -maxrate 4000001 -bufsize 8000k",
-				"-vf vpp_qsv=w=trunc(oh*a/2+0.5)*2:h=720:format=nv12:scale_mode=ve",
+				"-vf scale_vaapi=w=-2:h=720:format=nv12:mode=default:extra_hw_frames=24,hwmap=derive_device=qsv,format=qsv",
+			},
+			[]string{"-async_depth 2", "async_depth=2"},
+		)
+
+		// The same iGPU still decodes H.264 with QSV, without the dGPU's queue limits.
+		avc := base
+		avc.TranscodePreset = TranscodePresetSpeed
+		assertTokens(t, strings.Join(buildFFmpegArgs(avc), " "),
+			[]string{
+				"-c:v:0 h264_qsv -threads:v:0 1 -hwaccel qsv -hwaccel_output_format qsv -noautorotate -extra_hw_frames 24",
+				"-vf vpp_qsv=w=trunc(oh*a/2+0.5)*2:h=720:scale_mode=ve",
 			},
 			[]string{"-async_depth 2", "async_depth=2"},
 		)
