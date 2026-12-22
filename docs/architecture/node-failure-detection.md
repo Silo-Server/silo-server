@@ -183,9 +183,10 @@ therefore loses that node for itself only.
 A row that contradicts the pool's own verdict starts one check of the node from
 this process, once per stored result:
 
-- The row says unhealthy: the node stays placed until the check answers, at most 5
-  seconds, or about 10 when another check of the node is still running. A dead
-  node leaves placement on the other servers within one reconciliation and one
+- The row says unhealthy: the node stays placed until the check answers. The check
+  itself takes at most 5 seconds, but first waits for any other check of the node
+  still running in this process, including storing that result. A dead node
+  usually leaves placement on the other servers within one reconciliation and one
   check of the first server's sweep finding it. Until the check answers, the pool
   also keeps the load, drain state and check time from the node's last answer,
   because a failed check stores zeros over them.
