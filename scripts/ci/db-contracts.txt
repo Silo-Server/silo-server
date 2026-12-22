@@ -2219,6 +2219,7 @@
 ./internal/nodecontrol TestRequireNodeWithTheCredentialRegistryDB
 ./internal/opslog TestInsertNodeBatchStampsTheNodeAndClearsABadAddressDB
 ./internal/opslog TestInsertNodeBatchClampsTimestampsDB
+./internal/opslog TestInsertNodeBatchReportsRejectedEntriesDB
 
 # A proxy's own receipt key is looked up in the real credential registry and
 # never answers with a transcode node's key.

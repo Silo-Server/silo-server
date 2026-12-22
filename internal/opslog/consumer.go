@@ -25,7 +25,7 @@ type Consumer struct {
 	batchSize int
 	interval  time.Duration
 	streamHub *logstream.Hub
-	// rejectedWarnings spaces InsertNodeBatch's warning per node.
+	// rejectedWarnings spaces InsertNodeBatch's rejected-entry error per node.
 	rejectedWarnings *logthrottle.Throttle[string]
 }
 
@@ -157,7 +157,7 @@ func truncateText(s string, limit int) string {
 	return s[:cut]
 }
 
-// rejectedWarnInterval spaces the warning about one node's rejected entries:
+// rejectedWarnInterval spaces the error about one node's rejected entries:
 // a node retries nothing it was told was stored, but every batch it sends
 // with the same bad value would log again.
 const rejectedWarnInterval = time.Minute
@@ -167,8 +167,8 @@ const rejectedWarnInterval = time.Minute
 // NormalizeNodeEntry, and the rows go to the admin live tail in one insert.
 // When Postgres still rejects a value in the batch, the rows are inserted one
 // at a time so only the rejected ones are lost, as logstream.Drain does for a
-// local batch; the warning about them is logged at most once a minute per
-// node.
+// local batch; the error about them is logged at most once a minute per
+// node and bypasses prefix muting.
 func (c *Consumer) InsertNodeBatch(ctx context.Context, nodeID string, entries []Entry) error {
 	now := time.Now().UTC()
 	stamped := make([]Entry, len(entries))
@@ -189,7 +189,8 @@ func (c *Consumer) InsertNodeBatch(ctx context.Context, nodeID string, entries [
 		}
 	}
 	if rejected > 0 && c.rejectedWarnings.Allow(nodeID) {
-		slog.WarnContext(withoutCapture(ctx), "opslog: dropped node log entries Postgres rejected", "component", "opslog",
+		// Neither the node nor Admin has another record of this loss.
+		slog.ErrorContext(logfilter.BypassQuiet(withoutCapture(ctx)), "opslog: dropped node log entries Postgres rejected", "component", "opslog",
 			"node_id", nodeID, "rejected", rejected, "entries", len(stamped))
 	}
 	return nil
