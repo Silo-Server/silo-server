@@ -4,10 +4,13 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -16,10 +19,11 @@ import (
 
 // smallPool returns a pool of size connections, with the first one open so
 // that a test's deadline does not cover connecting.
-func smallPool(t *testing.T, size int32) *pgxpool.Pool {
+func smallPool(t *testing.T, size int32, tracer pgx.QueryTracer) *pgxpool.Pool {
 	t.Helper()
 	config := chainBuiltinTestPool(t).Config()
 	config.MaxConns = size
+	config.ConnConfig.Tracer = tracer
 	pool, err := pgxpool.NewWithConfig(t.Context(), config)
 	if err != nil {
 		t.Fatal(err)
@@ -30,6 +34,22 @@ func smallPool(t *testing.T, size int32) *pgxpool.Pool {
 	}
 	return pool
 }
+
+// lockTries counts the statements that ask for an advisory lock and closes
+// enough at the 40th: with 16 waiters, all of them are then trying in turn.
+type lockTries struct {
+	count  atomic.Int64
+	enough chan struct{}
+}
+
+func (l *lockTries) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+	if strings.Contains(data.SQL, "advisory") && l.count.Add(1) == 40 {
+		close(l.enough)
+	}
+	return ctx
+}
+
+func (*lockTries) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
 
 // addToLibrary puts a series in a new library that picks an episode order
 // provider, "" for none.
@@ -81,7 +101,7 @@ func TestEpisodeOrderTransactionsNeedOneConnectionDB(t *testing.T) {
 		{SeasonNumber: 1, EpisodeNumber: 1, ProviderIDs: map[string]string{"tvdb": "o1"}, FileNumbered: true, FileSeasonNumber: 1, FileEpisodeNumber: 1},
 		{SeasonNumber: 1, EpisodeNumber: 2, ProviderIDs: map[string]string{"tvdb": "o2"}, FileNumbered: true, FileSeasonNumber: 1, FileEpisodeNumber: 2},
 	}
-	service := newIdentifyLockFixture(smallPool(t, 1)).service
+	service := newIdentifyLockFixture(smallPool(t, 1, nil)).service
 	ctx, cancel := context.WithTimeout(follows(), 20*time.Second)
 	defer cancel()
 
@@ -111,11 +131,12 @@ func TestEpisodeOrderTransactionsNeedOneConnectionDB(t *testing.T) {
 // others, and a refresh of another show does not wait with them.
 func TestEpisodeOrderLockWaitsHoldNoConnectionDB(t *testing.T) {
 	busy, _, _ := insertRenumberTestSeries(t, chainBuiltinTestPool(t), 640_000_000, "Busy show")
-	holder := smallPool(t, 1)
+	holder := smallPool(t, 1, nil)
 	if _, err := holder.Exec(t.Context(), `SELECT pg_advisory_lock(hashtextextended($1, 0))`, episodeOrderWritesLock(busy)); err != nil {
 		t.Fatal(err)
 	}
-	pool := smallPool(t, 3) // one slot
+	tries := &lockTries{enough: make(chan struct{})}
+	pool := smallPool(t, 3, tries) // one slot
 	service := newIdentifyLockFixture(pool).service
 	waiting, stop := context.WithCancel(t.Context())
 	var waiters sync.WaitGroup
@@ -147,6 +168,11 @@ func TestEpisodeOrderLockWaitsHoldNoConnectionDB(t *testing.T) {
 	defer stop()
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
+	select {
+	case <-tries.enough:
+	case <-ctx.Done():
+		t.Fatalf("the waits for a busy show got to try its lock only %d times", tries.count.Load())
+	}
 	for i := range 5 {
 		release, err := service.lockEpisodeOrderWrites(ctx, fmt.Sprintf("other-%d", i))
 		if err != nil {
@@ -167,7 +193,7 @@ func TestSeriesRefreshesFinishOnASmallPoolDB(t *testing.T) {
 	for _, size := range []int32{1, 2, 3} {
 		t.Run(strconv.Itoa(int(size)), func(t *testing.T) {
 			admin := chainBuiltinTestPool(t)
-			service := newIdentifyLockFixture(smallPool(t, size)).service
+			service := newIdentifyLockFixture(smallPool(t, size, nil)).service
 			folder := insertTestFolder(t, admin, "series")
 			type show struct {
 				id       string

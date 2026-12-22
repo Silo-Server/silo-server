@@ -461,7 +461,7 @@ func (s *MetadataService) renumberSeriesEpisodes(ctx context.Context, seriesID s
 	if s.dbPool == nil {
 		return nil
 	}
-	tx, err := s.dbPool.BeginTx(ctx, catalog.MetadataCurationTxOptions(ctx))
+	tx, err := s.dbPool.BeginTx(ctx, episodeOrderTxOptions)
 	if err != nil {
 		return fmt.Errorf("renumber: begin: %w", err)
 	}

@@ -269,7 +269,7 @@ func (s *MetadataService) unlistCreatedEpisodes(ctx context.Context, seriesID st
 	// A localization pass doesn't hold the episode order writes lock, so
 	// this takes it and leaves the rows alone once an order was saved
 	// since the pass read it.
-	tx, err := s.beginEpisodeOrderWrites(ctx, pgx.TxOptions{}, seriesID)
+	tx, err := s.beginEpisodeOrderWrites(ctx, seriesID)
 	if err != nil {
 		return fmt.Errorf("default listing: begin: %w", err)
 	}
@@ -415,13 +415,13 @@ func (s *MetadataService) reconcileDefaultOrderListing(ctx context.Context, seri
 	if s == nil || s.dbPool == nil {
 		return nil
 	}
-	begin := s.dbPool.BeginTx
+	var tx pgx.Tx
+	var err error
 	if lockOrder {
-		begin = func(ctx context.Context, options pgx.TxOptions) (pgx.Tx, error) {
-			return s.beginEpisodeOrderWrites(ctx, options, seriesID)
-		}
+		tx, err = s.beginEpisodeOrderWrites(ctx, seriesID)
+	} else {
+		tx, err = s.dbPool.BeginTx(ctx, episodeOrderTxOptions)
 	}
-	tx, err := begin(ctx, catalog.MetadataCurationTxOptions(ctx))
 	if err != nil {
 		return fmt.Errorf("default listing: begin: %w", err)
 	}
@@ -501,7 +501,7 @@ func (s *MetadataService) relistDefaultOrderEpisodeSlot(ctx context.Context, ser
 	if err != nil || explicit {
 		return err
 	}
-	tx, err := s.beginEpisodeOrderWrites(ctx, pgx.TxOptions{}, seriesID)
+	tx, err := s.beginEpisodeOrderWrites(ctx, seriesID)
 	if err != nil {
 		return fmt.Errorf("relisting default-order episode %s: %w", contentID, err)
 	}

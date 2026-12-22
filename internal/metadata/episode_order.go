@@ -341,13 +341,18 @@ func (s *MetadataService) tryEpisodeOrderWrites(ctx context.Context, key int64) 
 	}, nil
 }
 
+// episodeOrderTxOptions is for transactions that check the episode order
+// (checkEpisodeOrderCurrent) after they waited for a lock: each statement has to
+// see what was committed by then, whatever isolation the server defaults to.
+var episodeOrderTxOptions = pgx.TxOptions{IsoLevel: pgx.ReadCommitted}
+
 // beginEpisodeOrderWrites begins a transaction that holds the series' episode
 // order writes lock. A refresh that has the lock needs more connections to
 // finish, so a wait for it must not keep one: between tries the transaction is
 // rolled back. A caller must not hold the lock already.
-func (s *MetadataService) beginEpisodeOrderWrites(ctx context.Context, options pgx.TxOptions, seriesID string) (pgx.Tx, error) {
+func (s *MetadataService) beginEpisodeOrderWrites(ctx context.Context, seriesID string) (pgx.Tx, error) {
 	for {
-		tx, err := s.dbPool.BeginTx(ctx, options)
+		tx, err := s.dbPool.BeginTx(ctx, episodeOrderTxOptions)
 		if err != nil {
 			return nil, err
 		}
@@ -369,7 +374,7 @@ func (s *MetadataService) beginEpisodeOrderWrites(ctx context.Context, options p
 // withEpisodeOrderWrites runs write in a transaction that holds the series'
 // episode order writes lock (beginEpisodeOrderWrites) and commits it.
 func (s *MetadataService) withEpisodeOrderWrites(ctx context.Context, seriesID string, write func(pgx.Tx) error) error {
-	tx, err := s.beginEpisodeOrderWrites(ctx, pgx.TxOptions{}, seriesID)
+	tx, err := s.beginEpisodeOrderWrites(ctx, seriesID)
 	if err != nil {
 		return err
 	}
