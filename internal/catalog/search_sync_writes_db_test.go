@@ -289,7 +289,7 @@ func TestSettleUnconfirmedWritesDB(t *testing.T) {
 		}
 	}
 
-	prior, err := repo.MarkUnconfirmedWrites(ctx, SearchProviderMeilisearch, indexUID, titles)
+	prior, err := repo.MarkUnconfirmedWrites(ctx, fx.pool, SearchProviderMeilisearch, indexUID, titles)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -320,7 +320,7 @@ func TestSettleUnconfirmedWritesDB(t *testing.T) {
 			tracker.record([]string{fx.id(earlier + "-" + o.name)}, o.outcome, o.taskUID)
 		}
 	}
-	if err := repo.SettleUnconfirmedWrites(ctx, SearchProviderMeilisearch, indexUID, tracker.settle(titles)); err != nil {
+	if err := repo.SettleUnconfirmedWrites(ctx, fx.pool, SearchProviderMeilisearch, indexUID, tracker.settle(titles)); err != nil {
 		t.Fatal(err)
 	}
 	want := map[string]string{

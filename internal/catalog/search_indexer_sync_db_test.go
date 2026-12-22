@@ -420,7 +420,7 @@ func (fx *searchSyncFixture) requireOnlyEvents(ids ...int64) {
 
 func (fx *searchSyncFixture) run() (CatalogSearchIndexSyncStats, error) {
 	fx.t.Helper()
-	return fx.indexer.syncPendingEventsLocked(fx.t.Context(), nil, fx.settings, fx.client, fx.state, CatalogSearchIndexSyncStats{})
+	return fx.indexer.syncPendingEventsLocked(fx.t.Context(), fx.pool, nil, fx.settings, fx.client, fx.state, CatalogSearchIndexSyncStats{})
 }
 
 // runUntilCaughtUp syncs until a run finds no ready event.

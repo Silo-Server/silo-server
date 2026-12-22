@@ -228,7 +228,7 @@ func (i *CatalogSearchIndexer) SyncOutbox(ctx context.Context, progress SearchIn
 				"component", "catalog", "index", state.ActiveIndexUID, "err", settingsErr)
 		}
 	}
-	stats, err = i.syncPendingEventsLocked(ctx, progress, settings, client, state, stats)
+	stats, err = i.syncPendingEventsLocked(ctx, lock.Conn(), progress, settings, client, state, stats)
 	if err == nil && settingsErr != nil {
 		err = fmt.Errorf("applying catalog search index settings: %w", settingsErr)
 	}
@@ -270,7 +270,7 @@ func (i *CatalogSearchIndexer) rebuildForSync(ctx context.Context, progress Sear
 }
 
 // syncPendingEventsLocked applies one run of pending catalog events to the
-// active index. The caller must hold searchIndexMaintenanceLockID.
+// active index. The caller must hold searchIndexMaintenanceLockID on session.
 //
 // A run starts from the oldest ready events (the anchors, at most
 // settings.SyncBatchSize) and merges other pending upsert and delete events of
@@ -286,7 +286,7 @@ func (i *CatalogSearchIndexer) rebuildForSync(ctx context.Context, progress Sear
 // before the mark commits leaves every event it read pending. Only a failure
 // before the mark (a read, the document load or Meilisearch) backs off the
 // anchors; the merged events keep their attempts and stay pending.
-func (i *CatalogSearchIndexer) syncPendingEventsLocked(ctx context.Context, progress SearchIndexProgressReporter, settings CatalogSearchSettings, client *meilisearchClient, state SearchIndexState, stats CatalogSearchIndexSyncStats) (CatalogSearchIndexSyncStats, error) {
+func (i *CatalogSearchIndexer) syncPendingEventsLocked(ctx context.Context, session searchIndexSession, progress SearchIndexProgressReporter, settings CatalogSearchSettings, client *meilisearchClient, state SearchIndexState, stats CatalogSearchIndexSyncStats) (CatalogSearchIndexSyncStats, error) {
 	stats.ActiveIndexUID = state.ActiveIndexUID
 
 	reportSearchIndexProgress(progress, 0, "Loading pending catalog search events")
@@ -310,7 +310,7 @@ func (i *CatalogSearchIndexer) syncPendingEventsLocked(ctx context.Context, prog
 		_ = i.events.MarkFailed(ctx, anchorIDs, err)
 		return stats, err
 	}
-	docCount, err := i.reconcileTitles(ctx, progress, settings, client, state, titles, &stats)
+	docCount, err := i.reconcileTitles(ctx, session, progress, settings, client, state, titles, &stats)
 	if err != nil {
 		_ = i.events.MarkFailed(ctx, anchorIDs, err)
 		return stats, err
@@ -397,7 +397,7 @@ func (i *CatalogSearchIndexer) mergePendingEvents(ctx context.Context, anchors [
 // A title the index already holds unchanged is not sent, and a changed title
 // whose vector the index holds is sent without its vector. A title with a write
 // Silo has not seen finish is always sent in full (planSearchWrites).
-func (i *CatalogSearchIndexer) reconcileTitles(ctx context.Context, progress SearchIndexProgressReporter, settings CatalogSearchSettings, client *meilisearchClient, state SearchIndexState, titles []string, stats *CatalogSearchIndexSyncStats) (int, error) {
+func (i *CatalogSearchIndexer) reconcileTitles(ctx context.Context, session searchIndexSession, progress SearchIndexProgressReporter, settings CatalogSearchSettings, client *meilisearchClient, state SearchIndexState, titles []string, stats *CatalogSearchIndexSyncStats) (int, error) {
 	reportSearchIndexProgress(progress, 20, "Building changed catalog search documents")
 	docs, err := i.LoadDocumentsByIDs(ctx, titles, settings.IndexTypes, settings.Embedder, settings.SemanticEnabled, settings.BinaryQuantized)
 	if err != nil {
@@ -409,7 +409,7 @@ func (i *CatalogSearchIndexer) reconcileTitles(ctx context.Context, progress Sea
 	}
 	stats.Unchanged += plan.unchanged
 	stats.VectorsOmitted += plan.vectorsOmitted
-	if err := i.sendSearchWrites(ctx, progress, client, state.ActiveIndexUID, plan, stats); err != nil {
+	if err := i.sendSearchWrites(ctx, session, progress, client, state.ActiveIndexUID, plan, stats); err != nil {
 		return 0, err
 	}
 	return client.Stats(ctx, state.ActiveIndexUID)
@@ -479,13 +479,15 @@ func (i *CatalogSearchIndexer) fetchIndexedDigests(ctx context.Context, client *
 //
 // The rows are what keep a later run from skipping a title a write of this run
 // can still apply to. A settle that fails is returned beside the send's own
-// error: the rows stay without a task UID and cost only a full write later.
-func (i *CatalogSearchIndexer) sendSearchWrites(ctx context.Context, progress SearchIndexProgressReporter, client *meilisearchClient, indexUID string, plan searchWritePlan, stats *CatalogSearchIndexSyncStats) error {
+// error: the rows stay without a task UID and cost only a full write later. Both
+// statements run on session, which holds the maintenance lock, so a run that
+// lost the lock cannot settle rows another server's run has marked since.
+func (i *CatalogSearchIndexer) sendSearchWrites(ctx context.Context, session searchIndexSession, progress SearchIndexProgressReporter, client *meilisearchClient, indexUID string, plan searchWritePlan, stats *CatalogSearchIndexSyncStats) error {
 	titles := plan.titles()
 	if len(titles) == 0 {
 		return nil
 	}
-	prior, err := i.events.MarkUnconfirmedWrites(ctx, SearchProviderMeilisearch, indexUID, titles)
+	prior, err := i.events.MarkUnconfirmedWrites(ctx, session, SearchProviderMeilisearch, indexUID, titles)
 	if err != nil {
 		return err
 	}
@@ -494,7 +496,7 @@ func (i *CatalogSearchIndexer) sendSearchWrites(ctx context.Context, progress Se
 
 	settleCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), searchSettleTimeout)
 	defer cancel()
-	if settleErr := i.events.SettleUnconfirmedWrites(settleCtx, SearchProviderMeilisearch, indexUID, tracker.settle(titles)); settleErr != nil {
+	if settleErr := i.events.SettleUnconfirmedWrites(settleCtx, session, SearchProviderMeilisearch, indexUID, tracker.settle(titles)); settleErr != nil {
 		return errors.Join(sendErr, settleErr)
 	}
 	return sendErr

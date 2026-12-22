@@ -8,6 +8,9 @@ import (
 	"net"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // searchSettleTimeout bounds the statement that records what a run's writes
@@ -22,6 +25,13 @@ const searchSettleTimeout = 10 * time.Second
 //
 // A row's task_uid is the Meilisearch task known to carry the title's only write
 // that may still apply, and NULL when it is unknown which writes may still apply.
+
+// searchIndexSession is the database session that holds the search index
+// maintenance lock (pglock.Lock.Conn).
+type searchIndexSession interface {
+	Exec(ctx context.Context, sql string, arguments ...any) (pgconn.CommandTag, error)
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}
 
 // PinnedTitles returns the titles of contentIDs that have a row for the index.
 func (r *SearchIndexEventRepository) PinnedTitles(ctx context.Context, provider, indexUID string, contentIDs []string) (map[string]struct{}, error) {
@@ -66,11 +76,16 @@ type priorWrite struct {
 // failed settle leaves a title pinned, never skippable. A write of this run may
 // apply after an earlier write the row named, so the earlier task no longer
 // speaks for the title.
-func (r *SearchIndexEventRepository) MarkUnconfirmedWrites(ctx context.Context, provider, indexUID string, contentIDs []string) (map[string]priorWrite, error) {
-	if r == nil || r.pool == nil || len(contentIDs) == 0 {
+//
+// It runs on session, the one holding the maintenance lock, as
+// SettleUnconfirmedWrites does: a run whose lock session ended no longer owns
+// the rows, and another server's run may already have marked them for a write
+// of its own.
+func (r *SearchIndexEventRepository) MarkUnconfirmedWrites(ctx context.Context, session searchIndexSession, provider, indexUID string, contentIDs []string) (map[string]priorWrite, error) {
+	if len(contentIDs) == 0 {
 		return nil, nil
 	}
-	rows, err := r.pool.Query(ctx, `
+	rows, err := session.Query(ctx, `
 		WITH prior AS (
 			SELECT content_id, task_uid
 			FROM catalog_search_unconfirmed_writes
@@ -112,9 +127,11 @@ type unconfirmedSettle struct {
 	setTask map[string]int64
 }
 
-// SettleUnconfirmedWrites applies a run's settle in one statement.
-func (r *SearchIndexEventRepository) SettleUnconfirmedWrites(ctx context.Context, provider, indexUID string, settle unconfirmedSettle) error {
-	if r == nil || r.pool == nil || (len(settle.remove) == 0 && len(settle.setTask) == 0) {
+// SettleUnconfirmedWrites applies a run's settle in one statement on session,
+// the one holding the maintenance lock. If that session ended, the statement
+// fails and the rows stay without a task UID.
+func (r *SearchIndexEventRepository) SettleUnconfirmedWrites(ctx context.Context, session searchIndexSession, provider, indexUID string, settle unconfirmedSettle) error {
+	if len(settle.remove) == 0 && len(settle.setTask) == 0 {
 		return nil
 	}
 	ids := make([]string, 0, len(settle.setTask))
@@ -123,7 +140,7 @@ func (r *SearchIndexEventRepository) SettleUnconfirmedWrites(ctx context.Context
 		ids = append(ids, id)
 		uids = append(uids, uid)
 	}
-	_, err := r.pool.Exec(ctx, `
+	_, err := session.Exec(ctx, `
 		WITH removed AS (
 			DELETE FROM catalog_search_unconfirmed_writes
 			WHERE provider = $1

@@ -121,7 +121,8 @@ A post replaces the whole regular document, so a field the title no longer has
 keeps the stored vector, on a binary-quantized index too. Only a non-empty
 vector is ever left out; the explicit `null` every episode and unembedded item
 carries is always sent. The run still marks exactly the events it read,
-whatever it sent. The admin task result counts the titles that needed no write
+whatever it sent. The result stored with the task run
+(`task_executions.result_data`) counts the titles that needed no write
 (`unchanged`) and the vectors left out (`vectors_omitted`).
 
 The fetch needs a Meilisearch key with the `documents.get` action. When the
@@ -156,6 +157,10 @@ nothing.
   crash, or a settle that fails, therefore leaves the title pinned with no
   task, never with an older task that could finish and release it while this
   run's write is still queued.
+- **Both statements run on the session that holds the maintenance lock.** A
+  server whose lock session ended mid-run can no longer change the rows, so it
+  cannot delete one that the next lock holder marked for a write of its own.
+  Its titles stay pinned with no task.
 - **After sending,** one statement settles the rows, on success and on failure
   alike:
 
