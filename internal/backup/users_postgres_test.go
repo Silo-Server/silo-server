@@ -9,6 +9,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -1051,11 +1052,31 @@ func TestUserRestoreSameServerDB(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		// Every import writes its entries under new ids.
+		for i := range page.Overrides {
+			page.Overrides[i].ID, page.Overrides[i].CreatedAt, page.Overrides[i].UpdatedAt = "", "", ""
+		}
 		return page
 	}
-	if got := page(); got.Freeze == "" || len(got.Overrides) != 1 || got.Overrides[0].Title != "" || got.Overrides[0].Lock == nil || got.Overrides[0].Lock.Base != nil {
-		t.Fatalf("restored layout = %+v, want the kept page and a move compared with it", got)
+	layout := page()
+	if layout.Freeze == "" || len(layout.Overrides) != 1 || layout.Overrides[0].Title != "" || layout.Overrides[0].Lock == nil || layout.Overrides[0].Lock.Base != nil {
+		t.Fatalf("restored layout = %+v, want the kept page and a move compared with it", layout)
 	}
+	// A pin from before rows could lock is written and compared again, so the
+	// report counts it, but the layout it leaves is the same.
+	f.restoreUsers(t, source.ID, preview.Digest, selection)
+	if again := page(); !reflect.DeepEqual(again, layout) {
+		t.Fatalf("layout after restoring again = %+v, want %+v", again, layout)
+	}
+	// Once compared, a layout restores as it is.
+	source, err = backupUnderLock(t, f.svc, KindManual)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if preview, err = f.svc.Preview(ctx, source.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	selection[0].Profiles[1].Profile, selection[0].Profiles[1].Target = newGone, newGone
 	checkChangesNothing(t, f.restoreUsers(t, source.ID, preview.Digest, selection))
 	if n := countRows(t, f.pool, `SELECT count(*) FROM user_profiles WHERE user_id = $1`, account); n != 2 {
 		t.Fatalf("restoring again left %d profiles, want 2", n)
