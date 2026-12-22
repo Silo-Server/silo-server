@@ -9,7 +9,9 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -218,6 +220,74 @@ func TestAutoscanMediaUpdatedFallsBackToParentForMissingFiles(t *testing.T) {
 	}
 	if queue.calls[0].libraryID != 8 || queue.calls[0].mode != "subtree" || queue.calls[0].path != movieDir || queue.calls[0].trigger != "jellyfin_autoscan" {
 		t.Fatalf("unexpected queued scan: %#v", queue.calls[0])
+	}
+}
+
+func TestAutoscanMediaUpdatedSkipsUnreadablePaths(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads a folder without permissions, so no path is unreadable")
+	}
+	root := t.TempDir()
+	movieDir := filepath.Join(root, "Movie (2024)")
+	deniedDir := filepath.Join(root, "Denied (2024)")
+	filePath := filepath.Join(movieDir, "Movie.mkv")
+	deniedPath := filepath.Join(deniedDir, "Denied.mkv")
+	for _, path := range []string{filePath, deniedPath} {
+		if err := os.Mkdir(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("test"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Chmod(deniedDir, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(deniedDir, 0o755) })
+	// Longer than any file system allows, so inspecting it fails without a
+	// permission error.
+	uninspectablePath := filepath.Join(root, strings.Repeat("x", 5000)+".mkv")
+
+	movieScan := []queuedScan{{libraryID: 11, mode: "subtree", path: movieDir, trigger: "jellyfin_autoscan"}}
+	for _, tc := range []struct {
+		name   string
+		paths  []string
+		status int
+		scans  []queuedScan
+	}{
+		{"permission denied beside a readable path", []string{deniedPath, filePath}, http.StatusNoContent, movieScan},
+		{"not inspectable beside a readable path", []string{uninspectablePath, filePath}, http.StatusNoContent, movieScan},
+		{"nothing readable", []string{deniedPath}, http.StatusBadRequest, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			queue := &fakeAutoscanQueue{}
+			handler := NewAutoscanHandler(&fakeAutoscanFolders{folders: []*models.MediaFolder{{
+				ID:      11,
+				Name:    "Movies",
+				Type:    "movie",
+				Enabled: true,
+				Paths:   []string{root},
+			}}}, queue, NewResourceIDCodec(), nil)
+			var payload mediaUpdatedRequest
+			for _, path := range tc.paths {
+				payload.Updates = append(payload.Updates, mediaUpdatedEntry{Path: path, UpdateType: "Created"})
+			}
+			data, err := json.Marshal(payload)
+			if err != nil {
+				t.Fatal(err)
+			}
+			req := httptest.NewRequest(http.MethodPost, "/Library/Media/Updated", bytes.NewReader(data))
+			rec := httptest.NewRecorder()
+
+			handler.HandleMediaUpdated(rec, req)
+
+			if rec.Code != tc.status {
+				t.Fatalf("got %d, want %d: %s", rec.Code, tc.status, rec.Body.String())
+			}
+			if !slices.Equal(queue.calls, tc.scans) {
+				t.Fatalf("queued scans = %#v, want %#v", queue.calls, tc.scans)
+			}
+		})
 	}
 }
 

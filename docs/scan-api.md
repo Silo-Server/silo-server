@@ -235,6 +235,10 @@ Use:
 Autoscan discovers library roots from `GET /Library/VirtualFolders` and sends changed paths to
 `POST /Library/Media/Updated`. The paths must be server-side paths as Silo sees them.
 
+A path Silo cannot read, such as a file in a folder its account has no permission for, is
+logged and skipped, and the rest of the batch is scanned. The request answers `400` when an
+unreadable path leaves nothing in the batch to scan.
+
 ### Alternative: Autoscan custom script target
 
 Create a script (for example `silo-scan.sh`) that Autoscan calls with the changed path:
