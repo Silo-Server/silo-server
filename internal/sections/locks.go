@@ -1,6 +1,7 @@
 package sections
 
 import (
+	"bytes"
 	"encoding/json"
 	"reflect"
 	"slices"
@@ -271,6 +272,12 @@ func pageHero(page SelectedPage, overrides []userstore.SectionOverride) string {
 // key order, the order and spelling of a library set, and include keys that a
 // library choice makes every reader ignore do not count.
 func sameConfig(t SectionType, a, b json.RawMessage) bool {
+	// A kept copy of an unedited row differs from the row in spacing only, and
+	// comparing what configs mean parses each several times.
+	var x, y bytes.Buffer
+	if json.Compact(&x, a) == nil && json.Compact(&y, b) == nil && bytes.Equal(x.Bytes(), y.Bytes()) {
+		return true
+	}
 	return reflect.DeepEqual(comparableConfig(t, a), comparableConfig(t, b))
 }
 
