@@ -1899,7 +1899,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			selectionHints = &hintsCopy
 		}
 		searchQuery = suppressTitleYearFallbackForTrustedIDs(searchQuery)
-		searchProviders := func(query SearchQuery) ([]SearchResult, bool) {
+		searchProviders := func(query SearchQuery, skipLocalProvider bool) ([]SearchResult, bool) {
 			resultsForQuery := make([]SearchResult, 0)
 			remoteTransientError := false
 			prefetched, sentIDs := prefetchSearches(ctx, s.providerRPCLimiter(), itemChain, skipLocalProvider, query)
@@ -1967,7 +1967,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			return resultsForQuery, remoteTransientError
 		}
 
-		allResults, remoteTransientErr := searchProviders(searchQuery)
+		allResults, remoteTransientErr := searchProviders(searchQuery, skipLocalProvider)
 		// A dead NFO identity leaves the tag ids alone: when a provider
 		// rejected every id the NFO named, search again with the ids it
 		// replaced, less any the providers just rejected. Clearing the NFO's
@@ -1984,7 +1984,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 				}
 			}
 			nfoReplacedTagIDs, nfoHintIDs, nfoVerifiedIDs = nil, nil, nil
-			allResults, remoteTransientErr = searchProviders(searchQuery)
+			allResults, remoteTransientErr = searchProviders(searchQuery, skipLocalProvider)
 		}
 
 		candidates := NormalizeCandidatesForLanguage(allResults, contentType, searchQuery.Language)
@@ -2026,18 +2026,24 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		}
 
 		effectiveHints := selectionHints
-		// Every identity's results, primary first, for the alias check below.
-		type aliasAttempt struct {
-			hints      *MatchHints
-			candidates []MatchCandidate
-		}
-		aliasAttempts := []aliasAttempt{{selectionHints, candidates}}
+		// Every identity searched, primary first, for the checks below.
+		attempts := []*matchAttempt{{hints: selectionHints, results: allResults, candidates: candidates}}
 		winner, matched := trySelection(selectionHints, candidates, remoteTransientErr)
+		// tryAttempt selects from an attempt's candidates and keeps the
+		// strongest attempt for the decision record.
+		tryAttempt := func(attempt *matchAttempt) {
+			winner, matched = trySelection(attempt.hints, attempt.candidates, remoteTransientErr)
+			if matched || attempt.hints == effectiveHints || len(candidates) == 0 ||
+				bestCandidateScore(attempt.hints, attempt.candidates) > bestCandidateScore(effectiveHints, candidates) {
+				candidates, effectiveHints = attempt.candidates, attempt.hints
+			}
+		}
 		// Structured IDs remain decisive and never fall back to a title search.
 		// For title/year identities, try independently parsed path hypotheses only
 		// after the primary identity fails. Each attempt is bounded and scored
 		// against the identity that produced its provider query.
-		if !matched && !trustedHintIDsPresent(selectionHints) {
+		titleSearchFallback := !matched && !trustedHintIDsPresent(selectionHints)
+		if titleSearchFallback {
 			for _, alternate := range compactAlternateMatchIdentities(selectionHints) {
 				// A bare year may belong to the series title. Keep any primary
 				// candidates for review rather than replacing them with that guess.
@@ -2053,32 +2059,45 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 				alternateQuery := searchQuery
 				alternateQuery.Title = alternate.Title
 				alternateQuery.Year = alternate.Year
-				alternateResults, alternateRemoteTransientErr := searchProviders(alternateQuery)
+				alternateResults, alternateRemoteTransientErr := searchProviders(alternateQuery, skipLocalProvider)
 				remoteTransientErr = remoteTransientErr || alternateRemoteTransientErr
-				alternateCandidates := NormalizeCandidatesForLanguage(alternateResults, contentType, alternateQuery.Language)
-				if len(alternateCandidates) == 0 {
+				attempt := &matchAttempt{
+					hints: &alternateHints, results: alternateResults,
+					candidates: NormalizeCandidatesForLanguage(alternateResults, contentType, alternateQuery.Language),
+				}
+				attempts = append(attempts, attempt)
+				if len(attempt.candidates) == 0 {
 					continue
 				}
-				aliasAttempts = append(aliasAttempts, aliasAttempt{&alternateHints, alternateCandidates})
-				alternateWinner, alternateMatched := trySelection(&alternateHints, alternateCandidates, remoteTransientErr)
-				if len(candidates) == 0 || alternateMatched || bestCandidateScore(&alternateHints, alternateCandidates) > bestCandidateScore(effectiveHints, candidates) {
-					candidates = alternateCandidates
-					effectiveHints = &alternateHints
-				}
-				if alternateMatched {
-					winner = alternateWinner
-					matched = true
+				if tryAttempt(attempt); matched {
 					break
 				}
 			}
 		}
-		// Last: a search may still hold the right result under a title it didn't
+		// A folder named in English can't match results titled only in the
+		// library's language and the original one: search again for the English
+		// titles. They only decide the match; metadata is still fetched in the
+		// library's language.
+		tryEnglishTitles := func(attempt *matchAttempt) {
+			query := searchQuery
+			query.Title, query.Year, query.Language = attempt.hints.Title, attempt.hints.Year, matchFallbackLanguage
+			englishResults, englishTransientErr := searchProviders(query, true)
+			remoteTransientErr = remoteTransientErr || englishTransientErr
+			if attempt.addEnglishTitles(englishResults, contentType, searchQuery.Language) {
+				tryAttempt(attempt)
+			}
+		}
+		englishTitles := titleSearchFallback && needsEnglishTitles(searchQuery.Language)
+		if !matched && englishTitles {
+			tryEnglishTitles(attempts[0])
+		}
+		// A search may still hold the right result under a title it didn't
 		// return, such as a regional release title, and the provider's details
 		// can confirm it. Check each identity's results in the order searched.
 		if !matched {
 			aliasCtx, cancelAlias := context.WithTimeout(ctx, titleAliasValidationTimeout)
 			aliasBudget := maxTitleAliasValidationCandidates
-			for _, attempt := range aliasAttempts {
+			for _, attempt := range attempts {
 				aliasWinner, aliasErrors := validateMatchByProviderTitleAliases(
 					aliasCtx, attempt.hints, attempt.candidates, itemChain, searchQuery.Language, &aliasBudget,
 				)
@@ -2093,6 +2112,19 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 				}
 			}
 			cancelAlias()
+		}
+		// Last, the English titles of the alternate identities. These are weaker
+		// guesses, so they wait while a failed lookup leaves the primary open.
+		if englishTitles {
+			for _, attempt := range attempts[1:] {
+				if matched || hasTransientMatchError(providerMatchErrors) {
+					break
+				}
+				if attempt.hints.HintSource == seriesReleaseYearHintSource && len(attempts[0].candidates) != 0 {
+					continue
+				}
+				tryEnglishTitles(attempt)
+			}
 		}
 		trustedIDTypeMismatch := false
 		if !matched && len(candidates) == 0 && trustedHintIDsPresent(selectionHints) {

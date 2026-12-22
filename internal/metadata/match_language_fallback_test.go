@@ -1,0 +1,145 @@
+package metadata
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"testing"
+)
+
+// TestInitialMatchFallsBackToEnglishTitles covers a folder named in English in
+// a library with another metadata language. Search results carry only the
+// library-language and original titles, so the folder's title is missing from
+// them. Searches are recorded as "language:title" because each one costs a
+// provider request.
+func TestInitialMatchFallsBackToEnglishTitles(t *testing.T) {
+	t.Parallel()
+	row := func(id, language, title string) SearchResult {
+		return SearchResult{
+			Name: title, TitleLanguage: language, OriginalTitle: "原題" + id, OriginalLanguage: "ja",
+			Year: 2022, Provider: testTMDBProvider, ProviderIDs: map[string]string{testTMDBProvider: id},
+		}
+	}
+	// Each work answers in Russian or English, whatever title was searched.
+	works := func(ids ...string) func(string, string) ([]SearchResult, error) {
+		return func(language, _ string) ([]SearchResult, error) {
+			var out []SearchResult
+			for _, id := range ids {
+				title := "Человек-фонарь"
+				if language == "en" {
+					title = "Lantern Man"
+				}
+				out = append(out, row(id, language, title))
+			}
+			return out, nil
+		}
+	}
+	hints := func(kind string) *MatchHints { return &MatchHints{Title: "Lantern Man", Year: 2022, Type: kind} }
+
+	cases := []struct {
+		name         string
+		language     string
+		hints        *MatchHints
+		search       func(language, title string) ([]SearchResult, error)
+		wantOutcome  MatchOutcome
+		wantTitle    string // the matched candidate's title
+		wantSearches []string
+	}{
+		{
+			name: "series", language: "ru", hints: hints("series"), search: works("1"),
+			wantOutcome: MatchOutcomeMatched, wantTitle: "Человек-фонарь",
+			wantSearches: []string{"ru:Lantern Man", "en:Lantern Man"},
+		},
+		{
+			name: "movie", language: "ru", hints: hints("movie"), search: works("1"),
+			wantOutcome: MatchOutcomeMatched, wantTitle: "Человек-фонарь",
+			wantSearches: []string{"ru:Lantern Man", "en:Lantern Man"},
+		},
+		{
+			name: "library-language match asks once", language: "ru",
+			hints:  &MatchHints{Title: "Человек-фонарь", Year: 2022, Type: "movie"},
+			search: works("1"), wantOutcome: MatchOutcomeMatched, wantTitle: "Человек-фонарь",
+			wantSearches: []string{"ru:Человек-фонарь"},
+		},
+		{
+			name: "English library asks once", language: "en",
+			hints:  &MatchHints{Title: "Unrelated", Year: 2022, Type: "movie"},
+			search: works("1"), wantOutcome: MatchOutcomeCandidateRejected,
+			wantSearches: []string{"en:Unrelated"},
+		},
+		{
+			name: "two works sharing the English title stay unmatched", language: "ru", hints: hints("movie"),
+			search: works("1", "2"), wantOutcome: MatchOutcomeCandidateRejected,
+			wantSearches: []string{"ru:Lantern Man", "en:Lantern Man"},
+		},
+		{
+			name: "failed English search is retried later", language: "ru", hints: hints("movie"),
+			search: func(language, title string) ([]SearchResult, error) {
+				if language == "en" {
+					return nil, errors.New("provider returned HTTP 503")
+				}
+				return works("1")(language, title)
+			},
+			wantOutcome:  MatchOutcomeProviderTransient,
+			wantSearches: []string{"ru:Lantern Man", "en:Lantern Man"},
+		},
+		{
+			name: "alternate identity", language: "ru",
+			hints: &MatchHints{
+				Title: "Disc One", Year: 2022, Type: "movie",
+				AlternateIdentities: []MatchIdentityHint{{Title: "Lantern Man", Year: 2022, Source: "filename"}},
+			},
+			search: func(language, title string) ([]SearchResult, error) {
+				if title == "Disc One" {
+					return nil, nil
+				}
+				return works("1")(language, title)
+			},
+			wantOutcome: MatchOutcomeMatched, wantTitle: "Человек-фонарь",
+			wantSearches: []string{"ru:Disc One", "ru:Lantern Man", "en:Disc One", "en:Lantern Man"},
+		},
+		{
+			// The provider's details list the folder's regional title, which
+			// outranks an English match for the weaker filename guess.
+			name: "primary alias comes before an English alternate", language: "ru",
+			hints: &MatchHints{
+				Title: "Laternenmann", Year: 2022, Type: "movie",
+				AlternateIdentities: []MatchIdentityHint{{Title: "Lantern Man", Year: 2022, Source: "filename"}},
+			},
+			search: works("1"), wantOutcome: MatchOutcomeMatched, wantTitle: "Человек-фонарь",
+			wantSearches: []string{"ru:Laternenmann", "ru:Lantern Man", "en:Laternenmann"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var searches []string
+			provider := &loneNoYearTestProvider{
+				slug: testTMDBProvider,
+				search: func(q SearchQuery) ([]SearchResult, error) {
+					searches = append(searches, q.Language+":"+q.Title)
+					return tc.search(q.Language, q.Title)
+				},
+				details: &MetadataResult{
+					HasMetadata: true, Title: "Человек-фонарь", Year: 2022,
+					TitleAliases: []TitleAlias{{Title: "Laternenmann"}}, TitleAliasesComplete: true,
+				},
+			}
+			result, err := newTestHarness().service.ProcessWithProviders(context.Background(), ProcessRequest{
+				Mode: ModeInitialMatch, Hints: tc.hints, Language: tc.language,
+			}, []Provider{provider})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if result == nil || result.Decision == nil || result.Decision.Outcome != tc.wantOutcome {
+				t.Fatalf("result = %+v, want outcome %q", result, tc.wantOutcome)
+			}
+			if tc.wantTitle != "" && result.Decision.TopCandidates[0].Title != tc.wantTitle {
+				t.Fatalf("matched candidate = %+v, want title %q", result.Decision.TopCandidates[0], tc.wantTitle)
+			}
+			if !slices.Equal(searches, tc.wantSearches) {
+				t.Fatalf("searches = %q, want %q", searches, tc.wantSearches)
+			}
+		})
+	}
+}
