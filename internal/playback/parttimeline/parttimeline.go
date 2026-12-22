@@ -116,6 +116,20 @@ type Saved struct {
 	Last   bool
 }
 
+// Thresholds moves the thresholds of the playing file onto the whole item. Only
+// the last part can finish it, and that part's credits count from its start.
+func (s Saved) Thresholds(t userstore.ProgressThresholds) userstore.ProgressThresholds {
+	if !s.Last {
+		t.WatchedFromSeconds, t.CreditsStartSeconds = s.Duration, 0
+		return t
+	}
+	t.WatchedFromSeconds = s.Offset
+	if t.CreditsStartSeconds > 0 {
+		t.CreditsStartSeconds += s.Offset
+	}
+	return t
+}
+
 // Save places local, a position inside playing.
 func (t Timeline) Save(playing *models.MediaFile, local float64) (Saved, error) {
 	index := playing.PresentationPartIndex

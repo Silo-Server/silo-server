@@ -756,6 +756,7 @@ func (s *directContentService) GetItemDetail(ctx context.Context, session *Sessi
 func (s *directContentService) enrichDetailUserData(ctx context.Context, store userstore.UserStore, profileID, contentID string, result *upstreamItemDetail) {
 	progress, _ := userstore.GetProgressWithCompletedHistory(ctx, store, profileID, contentID)
 	result.UserData = seasonUserDataFromProgress(progress)
+	openResumedPart(result.Versions, result.UserData)
 
 	// A series never has a progress row of its own, so roll watch state up from
 	// its episodes (mirrors applySeasonUserData) to give clients Played/
@@ -971,6 +972,7 @@ func (s *directContentService) addUpstreamDetailsWithUserData(ctx context.Contex
 				s.enrichDetailUserData(ctx, store, session.ProfileID, id, &upstream)
 			default:
 				upstream.UserData = seasonUserDataFromProgress(wp)
+				openResumedPart(upstream.Versions, upstream.UserData)
 			}
 		}
 		out[id] = &upstream
@@ -1513,6 +1515,9 @@ func seasonUserDataFromProgress(progress *userstore.WatchProgress) *catalog.Seas
 		DurationSeconds: progress.DurationSeconds,
 		Played:          progress.Completed,
 		IsInProgress:    progress.PositionSeconds > 0,
+
+		LastFileID:          progress.LastFileID,
+		FilePositionSeconds: progress.FilePositionSeconds,
 	}
 }
 

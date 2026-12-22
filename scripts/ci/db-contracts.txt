@@ -1141,6 +1141,7 @@
 ./internal/userstore/pgstore TestPostgresMergeKeepsANewerSample
 ./internal/userstore/pgstore TestPostgresOlderServerReplacesFilePosition
 ./internal/userstore/pgstore TestPostgresStopOrder
+./internal/userstore/pgstore TestPostgresPlaybackReports
 ./internal/userstore/pgstore TestPostgresFilePosition
 ./internal/userstore/pgstore TestPostgresUnmarkKeepsHistory
 ./internal/userstore/pgstore TestPostgresImportedCompletionAfterSameSecondPartial

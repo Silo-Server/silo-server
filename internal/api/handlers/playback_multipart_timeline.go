@@ -145,16 +145,6 @@ type progressFrame struct {
 	hints      userstore.VersionHints
 }
 
-func versionHintsForFile(file *models.MediaFile) userstore.VersionHints {
-	return userstore.VersionHints{
-		FileID:     file.ID,
-		Resolution: file.Resolution,
-		HDR:        file.HDR,
-		CodecVideo: file.CodecVideo,
-		EditionKey: file.EditionKey,
-	}
-}
-
 // sessionProgressFrame is the frame for local, a position on the session's
 // file. requested is the file the session asked for. A part of a multipart
 // video is placed on its item's whole timeline, where only its last part can
@@ -168,7 +158,7 @@ func (h *PlaybackHandler) sessionProgressFrame(ctx context.Context, session *pla
 	if requested.PresentationPartTotal <= 1 {
 		duration := float64(requested.Duration)
 		return progressFrame{
-			position: local, duration: duration, hints: versionHintsForFile(requested),
+			position: local, duration: duration, hints: userstore.HintsForFile(requested),
 			thresholds: h.playbackThresholdsForFile(ctx, session, requested, duration),
 		}, nil
 	}
@@ -197,22 +187,12 @@ func (h *PlaybackHandler) sessionProgressFrame(ctx context.Context, session *pla
 	if err != nil {
 		return progressFrame{}, err
 	}
-	thresholds := h.playbackThresholdsForFile(ctx, session, playing, float64(playing.Duration))
-	thresholds.WatchedFromSeconds = saved.Duration
-	if saved.Last {
-		thresholds.WatchedFromSeconds = saved.Offset
-	}
-	if thresholds.CreditsStartSeconds > 0 {
-		thresholds.CreditsStartSeconds += saved.Offset
-		if !saved.Last {
-			thresholds.CreditsStartSeconds = 0
-		}
-	}
+	thresholds := saved.Thresholds(h.playbackThresholdsForFile(ctx, session, playing, float64(playing.Duration)))
 	// The saved file belongs to the part that played. The requested copy keeps
 	// the viewer's choice of version when it is a copy of that part.
-	hints := versionHintsForFile(playing)
+	hints := userstore.HintsForFile(playing)
 	if parttimeline.SamePart(requested, playing) {
-		hints = versionHintsForFile(requested)
+		hints = userstore.HintsForFile(requested)
 	}
 	hints.FilePositionSeconds = &saved.Local
 	return progressFrame{position: saved.Position, duration: saved.Duration, thresholds: thresholds, hints: hints}, nil

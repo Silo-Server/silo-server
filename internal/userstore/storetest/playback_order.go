@@ -167,3 +167,56 @@ func RunFilePosition(t *testing.T, store userstore.UserStore) {
 		})
 	}
 }
+
+// RunPlaybackReports covers clients whose reports carry no order. Their latest
+// report applies, and their session takes part in the order of stops.
+func RunPlaybackReports(t *testing.T, store userstore.UserStore) {
+	t.Helper()
+	ctx := t.Context()
+	if err := store.CreateProfile(ctx, userstore.Profile{ID: "p1", Name: "Viewer"}); err != nil {
+		t.Fatal(err)
+	}
+	earlier := time.Now().UTC().Add(-10 * time.Minute)
+	report := func(t *testing.T, item, session string, position float64, stop bool, lastPlayed time.Time) bool {
+		t.Helper()
+		completed, err := userstore.SavePlaybackReport(ctx, store, userstore.PlaybackReport{
+			ProfileID: "p1", MediaItemID: item, Position: position, Duration: 1000, Stop: stop,
+			Hints:   &userstore.VersionHints{FileID: 2, FilePositionSeconds: &position},
+			Session: userstore.PlaybackSample{SessionID: session, AcceptedAt: lastPlayed},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return completed
+	}
+	want := func(t *testing.T, step, item string, position float64, completed bool) {
+		t.Helper()
+		got, err := store.GetProgress(ctx, "p1", item)
+		if err != nil || got == nil || got.PositionSeconds != position || got.Completed != completed {
+			t.Fatalf("%s: saved %+v, %v, want %v completed=%t", step, got, err, position, completed)
+		}
+	}
+
+	item := uuid.NewString()
+	report(t, item, "app", 600, false, time.Time{})
+	report(t, item, "app", 400, false, time.Time{})
+	want(t, "rewind", item, 400, false)
+	// A native stop from a session that last played before those reports.
+	if _, _, err := userstore.CommitPlaybackStop(ctx, store, userstore.PlaybackStopWrite{
+		Entry: userstore.WatchHistoryEntry{ID: uuid.NewString(), ProfileID: "p1", MediaItemID: item,
+			WatchedAt: time.Now().UTC().Format(time.RFC3339), DurationSeconds: 1000, Source: userstore.WatchHistorySourcePlayback},
+		ReplayUntil: time.Now().Add(time.Hour), PositionSeconds: 300,
+		Stop: &userstore.PlaybackSample{SessionID: "native", AcceptedAt: earlier},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	want(t, "late native stop", item, 400, false)
+	report(t, item, "older app", 200, true, earlier)
+	want(t, "late stop from another app", item, 400, false)
+	if !report(t, item, "older app", 990, true, earlier) {
+		t.Error("a late stop that finished the item did not report it watched")
+	}
+	want(t, "late stop that finishes", item, 400, true)
+	report(t, item, "older app", 250, true, time.Time{})
+	want(t, "stop of a play this server never saw", item, 250, true)
+}

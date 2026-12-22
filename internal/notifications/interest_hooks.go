@@ -480,6 +480,17 @@ func (s *interestTrackingStore) WriteSequencedPlaybackProgress(
 	return written, completed, err
 }
 
+var _ userstore.PlaybackReportWriter = (*interestTrackingStore)(nil)
+
+func (s *interestTrackingStore) WritePlaybackReport(ctx context.Context, report userstore.PlaybackReport) error {
+	before := s.currentProgressState(ctx, report.ProfileID, report.MediaItemID)
+	_, err := userstore.SavePlaybackReport(ctx, s.UserStore, report)
+	if err == nil {
+		s.queueOnTransition(report.ProfileID, report.MediaItemID, before, progressStateFromValues(report.Position, report.Duration, report.Thresholds), time.Now())
+	}
+	return err
+}
+
 var _ userstore.PlaybackStopWriter = (*interestTrackingStore)(nil)
 
 func (s *interestTrackingStore) CommitPlaybackStop(ctx context.Context, stop userstore.PlaybackStopWrite) ([]userstore.WatchHistoryEntry, bool, error) {

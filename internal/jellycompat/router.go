@@ -658,6 +658,7 @@ func withDefaults(deps Dependencies) Dependencies {
 			deps.WatchCompletionObserver,
 		)
 		svc.events = deps.UserStateEvents
+		svc.files = itemFilesOf(deps.FileResolver)
 		deps.UserDataService = svc
 	}
 

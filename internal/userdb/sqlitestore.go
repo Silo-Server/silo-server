@@ -174,6 +174,28 @@ func (s *SQLiteUserStore) WriteSequencedPlaybackProgress(ctx context.Context, sa
 	return true, completed && !wasCompleted, nil
 }
 
+func (s *SQLiteUserStore) WritePlaybackReport(ctx context.Context, report userstore.PlaybackReport) error {
+	if _, _, skip := userstore.ResolveProgressState(report.Position, report.Duration, report.Thresholds); skip {
+		return nil
+	}
+	sample := report.Session
+	order := playbackOrder{sample: &sample, stop: report.Stop && !sample.AcceptedAt.IsZero()}
+	if !order.stop {
+		order.always, sample.AcceptedAt = true, time.Time{}
+	}
+	return s.withPlaybackWrite(ctx, func(tx preferenceSettingsExecutor, at time.Time) error {
+		written, err := setPlaybackProgress(tx, report.ProfileID, report.MediaItemID, report.Position, report.Duration, report.Thresholds, order, report.Hints, at)
+		if err != nil || written {
+			return err
+		}
+		if _, completed, _ := userstore.ResolveProgressState(report.Position, report.Duration, report.Thresholds); !completed {
+			return nil
+		}
+		_, err = completePlaybackSample(ctx, tx, report.ProfileID, report.MediaItemID, sample)
+		return err
+	})
+}
+
 func (s *SQLiteUserStore) CommitPlaybackStop(ctx context.Context, stop userstore.PlaybackStopWrite) ([]userstore.WatchHistoryEntry, bool, error) {
 	var spanned []userstore.WatchHistoryEntry
 	var recorded bool

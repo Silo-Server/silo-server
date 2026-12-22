@@ -51,18 +51,21 @@ type SectionItemMeta struct {
 	// EpisodeAirDate (YYYY-MM-DD) and RatingTMDB reach the v2 episode card
 	// only. They stay off the item because frozen v1 responses serialize it
 	// (the admin section preview) or its rating_tmdb (section cards).
-	EpisodeAirDate    *string
-	RatingTMDB        *float64
-	SeriesID          *string
-	SeriesTitle       string
-	SeasonNumber      *int
-	EpisodeNumber     *int
-	Badges            []string
-	PositionSeconds   *float64
-	DurationSeconds   *float64
-	ProgressUpdatedAt *string
-	ItemSource        string    // "in_progress" or "next_up"
-	SortTimestamp     time.Time // orders Continue Watching: progress time, or a next-up row's catalog.NextUpResult.ActivityAt
+	EpisodeAirDate  *string
+	RatingTMDB      *float64
+	SeriesID        *string
+	SeriesTitle     string
+	SeasonNumber    *int
+	EpisodeNumber   *int
+	Badges          []string
+	PositionSeconds *float64
+	DurationSeconds *float64
+	// FilePositionSeconds is the position inside the part last played, for the
+	// Jellyfin layer (see userstore.WatchProgress).
+	FilePositionSeconds *float64
+	ProgressUpdatedAt   *string
+	ItemSource          string    // "in_progress" or "next_up"
+	SortTimestamp       time.Time // orders Continue Watching: progress time, or a next-up row's catalog.NextUpResult.ActivityAt
 }
 
 const recentSeasonPremiereBadgeWindowDays = 14
@@ -885,6 +888,7 @@ func (f *Fetcher) fetchContinueProgressItems(ctx context.Context, store userstor
 		duration := entry.DurationSeconds
 		meta.PositionSeconds = &position
 		meta.DurationSeconds = &duration
+		meta.FilePositionSeconds = entry.FilePositionSeconds
 		progressUpdatedAt := entry.UpdatedAt
 		meta.ProgressUpdatedAt = &progressUpdatedAt
 		meta.ItemSource = "in_progress"

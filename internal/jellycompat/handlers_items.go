@@ -2612,6 +2612,13 @@ func (h *ItemsHandler) writeEpisodeModelsPage(w http.ResponseWriter, r *http.Req
 		episodeDetails = make(map[string]*upstreamItemDetail, len(details))
 		for contentID, detail := range details {
 			upstream := itemDetailToUpstream(detail)
+			if entry := progress[contentID]; entry != nil {
+				saved := fromUpstreamProgress(*entry)
+				if data := seasonUserDataFromProgress(&saved); resumedPart(upstream.Versions, data) >= 0 {
+					openResumedPart(upstream.Versions, data)
+					upstream.UserData = data
+				}
+			}
 			episodeDetails[contentID] = &upstream
 		}
 	}
@@ -3853,6 +3860,7 @@ func (h *ItemsHandler) loadResumeViaSections(ctx context.Context, session *Sessi
 		if meta.DurationSeconds != nil {
 			entry.DurationSeconds = *meta.DurationSeconds
 		}
+		entry.FilePositionSeconds = meta.FilePositionSeconds
 		if meta.ProgressUpdatedAt != nil {
 			entry.UpdatedAt = *meta.ProgressUpdatedAt
 		}

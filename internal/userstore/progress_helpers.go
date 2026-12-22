@@ -49,6 +49,50 @@ func WritePlaybackProgress(ctx context.Context, store UserStore, sample Playback
 	return true, completed, store.UpdateProgressHints(ctx, profileID, mediaItemID, hints)
 }
 
+// PlaybackReport is a position from a client whose reports carry no order, such
+// as a Jellyfin app. The latest to arrive applies, and the row remembers its
+// session, so that another session's late stop gives way to it.
+type PlaybackReport struct {
+	ProfileID, MediaItemID string
+	Position, Duration     float64
+	Thresholds             ProgressThresholds
+	// Hints name the file and the position inside it for a part of a multipart
+	// item. Nil keeps the stored file.
+	Hints *VersionHints
+	// Session names the play. On a stop, its AcceptedAt is when the play last
+	// moved, which orders the stop as PlaybackStopWrite.Stop does. Zero when
+	// this server does not know, and the stop then applies as it arrives.
+	Session PlaybackSample
+	Stop    bool
+}
+
+// PlaybackReportWriter saves a report. A stop that gives way to another session
+// still marks the item watched when it finishes it.
+type PlaybackReportWriter interface {
+	WritePlaybackReport(ctx context.Context, report PlaybackReport) error
+}
+
+// SavePlaybackReport writes report and reports whether it marked the item
+// watched, as UpdateProgressReportingCompletion does.
+func SavePlaybackReport(ctx context.Context, store UserStore, report PlaybackReport) (completed bool, err error) {
+	writer, ok := store.(PlaybackReportWriter)
+	if !ok {
+		return UpdateProgressReportingCompletion(ctx, store, report.ProfileID, report.MediaItemID, report.Position, report.Duration, report.Thresholds)
+	}
+	_, pastThreshold, skip := ResolveProgressState(report.Position, report.Duration, report.Thresholds)
+	if skip {
+		return false, nil
+	}
+	if pastThreshold {
+		prior, readErr := store.GetProgress(ctx, report.ProfileID, report.MediaItemID)
+		completed = readErr != nil || prior == nil || !prior.Completed
+	}
+	if err := writer.WritePlaybackReport(ctx, report); err != nil {
+		return false, err
+	}
+	return completed, nil
+}
+
 // PlaybackStopWrite is the final progress, version hints, and history for one
 // stop, including episodes covered by the same file. Entry.ID identifies the
 // stop. Keep its commit marker until ReplayUntil, after retries can no longer

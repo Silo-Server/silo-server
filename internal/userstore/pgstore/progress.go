@@ -121,6 +121,36 @@ func (s *PostgresUserStore) WriteSequencedPlaybackProgress(
 	return true, completed && !wasCompleted, nil
 }
 
+func (s *PostgresUserStore) WritePlaybackReport(ctx context.Context, report userstore.PlaybackReport) error {
+	position, completed, skip := userstore.ResolveProgressState(report.Position, report.Duration, report.Thresholds)
+	if skip {
+		return nil
+	}
+	sample := report.Session
+	ordered := report.Stop && !sample.AcceptedAt.IsZero()
+	if !ordered {
+		sample.AcceptedAt = time.Time{}
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	written, err := s.updateProgress(ctx, tx.Exec, report.ProfileID, report.MediaItemID, progressWrite{
+		position: position, duration: report.Duration, completed: completed,
+		sample: &sample, always: !ordered, stop: ordered, hints: report.Hints,
+	})
+	if err != nil {
+		return err
+	}
+	if !written && completed {
+		if _, err := s.completePlaybackSample(ctx, tx, report.ProfileID, report.MediaItemID, sample); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
+}
+
 // CommitPlaybackStop commits the replay marker alongside the history and
 // progress. History can be removed before the stop's receipt is finalized.
 func (s *PostgresUserStore) CommitPlaybackStop(ctx context.Context, stop userstore.PlaybackStopWrite) ([]userstore.WatchHistoryEntry, bool, error) {
@@ -206,6 +236,9 @@ type progressWrite struct {
 	// sample is the playback sample the position came from. Nil is a change a
 	// person made or a sync write, which always applies.
 	sample *userstore.PlaybackSample
+	// always applies sample as it arrives, for a client whose reports carry no
+	// order. The row still remembers the session.
+	always bool
 	// stop marks sample as an explicit stop's. It yields only to another
 	// playback session that saved after this one last played.
 	stop bool
@@ -295,7 +328,7 @@ func (s *PostgresUserStore) updateProgress(ctx context.Context, exec func(contex
 		  AND ($9
 		   OR ($10 AND NOT (COALESCE(user_watch_progress.resume_session_id <> $8::text, FALSE) AND user_watch_progress.resume_at > $7::timestamptz))
 		   OR (NOT $10 AND COALESCE(user_watch_progress.resume_at, user_watch_progress.updated_at) < $7::timestamptz))`,
-		s.userID, profileID, mediaItemID, write.position, write.duration, write.completed, acceptedAt, sessionID, write.sample == nil, write.stop,
+		s.userID, profileID, mediaItemID, write.position, write.duration, write.completed, acceptedAt, sessionID, write.sample == nil || write.always, write.stop,
 		write.hints != nil, fileID, resolution, hdr, codec, edition, filePosition, write.held,
 	)
 	if err != nil {

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/playback/parttimeline"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/watchstate"
 )
@@ -25,6 +26,8 @@ type directUserDataService struct {
 	// episodes expands a series or season unplayed mark to its episodes,
 	// including watched ones that no longer have a file.
 	episodes watchstate.EpisodePartitioner
+	// files places a position edited on a multipart item.
+	files catalog.FileVersionFetcher
 }
 
 func newDirectUserDataService(
@@ -452,6 +455,9 @@ func toUpstreamProgress(entry userstore.WatchProgress) upstreamProgress {
 		DurationSeconds: entry.DurationSeconds,
 		Completed:       entry.Completed,
 		UpdatedAt:       entry.UpdatedAt,
+
+		LastFileID:          entry.LastFileID,
+		FilePositionSeconds: entry.FilePositionSeconds,
 	}
 }
 
@@ -462,6 +468,9 @@ func fromUpstreamProgress(entry upstreamProgress) userstore.WatchProgress {
 		DurationSeconds: entry.DurationSeconds,
 		Completed:       entry.Completed,
 		UpdatedAt:       entry.UpdatedAt,
+
+		LastFileID:          entry.LastFileID,
+		FilePositionSeconds: entry.FilePositionSeconds,
 	}
 }
 
@@ -521,6 +530,26 @@ func (s *directUserDataService) UpdateUserData(ctx context.Context, session *Ses
 			return fmt.Errorf("watch state service unavailable")
 		}
 		edit := userstore.JellycompatProgressEdit{MediaItemID: contentID, PositionSeconds: position, DurationSeconds: duration, Completed: played, EventAt: date, IsFavorite: req.IsFavorite}
+		var lastFileID *int
+		if existing != nil {
+			lastFileID = existing.LastFileID
+		}
+		switch {
+		case position <= 0:
+		case req.PlaybackPositionTicks != nil || req.PlayedPercentage != nil:
+			files, err := compatItemFiles(ctx, s.files, contentID)
+			if err != nil && !parttimeline.IsError(err) {
+				return fmt.Errorf("read item files: %w", err)
+			}
+			percent := req.PlayedPercentage
+			if req.PlaybackPositionTicks != nil {
+				percent = nil
+			}
+			edit = editedPosition(files, lastFileID, edit, percent)
+		case existing != nil:
+			// The position stays, so its place inside the file does too.
+			edit.FilePositionSeconds = existing.FilePositionSeconds
+		}
 		if err := s.watchState.RecordJellycompatProgress(ctx, session.StreamAppUserID, session.ProfileID, edit, req.Played); err != nil {
 			return err
 		}

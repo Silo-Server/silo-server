@@ -206,6 +206,10 @@ type upstreamProgress struct {
 	DurationSeconds float64 `json:"duration_seconds"`
 	Completed       bool    `json:"completed"`
 	UpdatedAt       string  `json:"updated_at"`
+	// LastFileID and FilePositionSeconds place a multipart item's position
+	// inside the part last played (see userstore.WatchProgress).
+	LastFileID          *int     `json:"last_file_id,omitempty"`
+	FilePositionSeconds *float64 `json:"file_position_seconds,omitempty"`
 }
 
 type upstreamItemFiltersResponse struct {

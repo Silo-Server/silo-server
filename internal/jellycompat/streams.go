@@ -2712,6 +2712,8 @@ func (h *PlaybackHandler) handlePlaybackReport(w http.ResponseWriter, r *http.Re
 	if !stop || !unidentified {
 		h.rememberCompatTracks(r.Context(), session, playSession, remembered, stop)
 	}
+	// Read before this report moves the session.
+	lastPlayed, repeatsPause := h.lastCompatPlay(playSession, positionSeconds, req.IsPaused)
 	if positionReported && h.sessionMgr != nil {
 		err := h.applyCompatReport(
 			r.Context(), playSession, findMediaSource(playSession, req.MediaSourceID),
@@ -2762,15 +2764,18 @@ func (h *PlaybackHandler) handlePlaybackReport(w http.ResponseWriter, r *http.Re
 	// the native session records no history there to refresh the profile.
 	refreshTasteProfile := stop
 	// Ignore early zero reports while a client is still seeking to its resume
-	// point, matching the native playback persistence rule.
-	if positionSeconds > 0 && h.storeProvider != nil && playSession.ItemID != "" {
-		if store, storeErr := h.storeProvider.ForUser(r.Context(), session.StreamAppUserID); storeErr == nil {
-			source, identified := reportedSource(playSession, req.MediaSourceID)
-			duration := 0.0
-			if source != nil {
-				duration = float64(source.Version.Duration)
-			}
-			completed, err := userstore.UpdateProgressReportingCompletion(r.Context(), store, session.ProfileID, playSession.ItemID, positionSeconds, duration, h.sourceThresholds(r.Context(), source, identified))
+	// point, matching the native playback persistence rule. A paused client that
+	// repeats its position has not played since the report that saved it, and
+	// must not take the resume point from a device that has.
+	if positionSeconds > 0 && !repeatsPause && h.storeProvider != nil && playSession.ItemID != "" {
+		source, identified := reportedSource(playSession, req.MediaSourceID)
+		progress, placed := h.itemProgress(r.Context(), playSession.ItemID, source, identified, positionSeconds)
+		if store, storeErr := h.storeProvider.ForUser(r.Context(), session.StreamAppUserID); storeErr == nil && placed {
+			completed, err := userstore.SavePlaybackReport(r.Context(), store, userstore.PlaybackReport{
+				ProfileID: session.ProfileID, MediaItemID: playSession.ItemID,
+				Position: progress.position, Duration: progress.duration, Thresholds: progress.thresholds, Hints: progress.hints,
+				Session: userstore.PlaybackSample{SessionID: playSession.UpstreamSessionID, AcceptedAt: lastPlayed}, Stop: stop,
+			})
 			if err == nil && completed {
 				refreshTasteProfile = true
 				// A player that never sends Stopped still finished the item;
@@ -2806,6 +2811,19 @@ func (h *PlaybackHandler) handlePlaybackReport(w http.ResponseWriter, r *http.Re
 	}
 
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// lastCompatPlay is when the play last reported to this server, or zero when it
+// holds no copy of it, and whether a report only repeats a paused position.
+func (h *PlaybackHandler) lastCompatPlay(playSession *PlaybackSession, position float64, paused bool) (at time.Time, repeatsPause bool) {
+	if h.sessionMgr == nil {
+		return time.Time{}, false
+	}
+	current, err := h.sessionMgr.GetSession(playSession.UpstreamSessionID)
+	if err != nil || current == nil {
+		return time.Time{}, false
+	}
+	return current.PositionAt, paused && current.IsPaused && current.Position == position
 }
 
 // upstreamRecipeCard returns the reconstruction recipe for a compat upstream

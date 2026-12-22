@@ -504,3 +504,8 @@ func TestPostgresFilePosition(t *testing.T) {
 	pool := testPool(t)
 	storetest.RunFilePosition(t, newStore(pool, seedTestUser(t, pool, "file-position")))
 }
+
+func TestPostgresPlaybackReports(t *testing.T) {
+	pool := testPool(t)
+	storetest.RunPlaybackReports(t, newStore(pool, seedTestUser(t, pool, "playback-reports")))
+}

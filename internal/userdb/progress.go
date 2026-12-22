@@ -33,6 +33,9 @@ func SetProgress(db *sql.DB, profileID, mediaItemID string, position, duration f
 // a change a person made or a sync write, which always applies.
 type playbackOrder struct {
 	sample *userstore.PlaybackSample
+	// always applies sample as it arrives, for a client whose reports carry no
+	// order. The row still remembers the session.
+	always bool
 	// stop marks sample as an explicit stop's. It yields only to another
 	// playback session that saved after this one last played.
 	stop bool
@@ -56,7 +59,7 @@ func resumeWriteAllowedArgs(order playbackOrder, at time.Time) []any {
 		sessionID, playedNS = order.sample.SessionID, order.sample.AcceptedAt.UnixNano()
 	}
 	return []any{
-		order.sample == nil, order.stop, sessionID, playedNS,
+		order.sample == nil || order.always, order.stop, sessionID, playedNS,
 		order.sample != nil && !order.sample.AcceptedAt.IsZero(),
 		at.UTC().Format(time.RFC3339Nano), at.UTC().Format(time.RFC3339),
 	}
@@ -90,7 +93,10 @@ func setPlaybackProgress(db preferenceSettingsExecutor, profileID, mediaItemID s
 	} else if at.IsZero() {
 		at = time.Now()
 	}
-	resumeNS := resumeOrderNS(at, sample)
+	resumeNS := at.UnixNano()
+	if !order.always {
+		resumeNS = resumeOrderNS(at, sample)
+	}
 	if order.stop {
 		// A stop keeps the time its session last played, not when it arrived.
 		// The extra nanosecond keeps it apart from that session's own last

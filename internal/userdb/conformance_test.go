@@ -107,3 +107,7 @@ func TestSQLiteStopOrder(t *testing.T) {
 func TestSQLiteFilePosition(t *testing.T) {
 	storetest.RunFilePosition(t, newConformanceStore(t))
 }
+
+func TestSQLitePlaybackReports(t *testing.T) {
+	storetest.RunPlaybackReports(t, newConformanceStore(t))
+}

@@ -1227,6 +1227,11 @@ func (h *PlaybackHandler) persistStopAndHistory(ctx context.Context, session *pl
 	hints := frame.hints
 	var result watchstate.PlaybackStopResult
 	if session.IsJellyfinCompat {
+		if hints.FilePositionSeconds != nil {
+			// A part's reports already name their file with the position. This
+			// stop can come after another session's save.
+			hints = userstore.VersionHints{}
+		}
 		result, err = watchSvc.RecordPlaybackStopOnce(ctx, session.UserID, session.ProfileID, targetID, duration, position, stoppedAt, hints, thresholds, compatPlayHistoryID(session.ID))
 	} else if historyID != "" {
 		var targets []watchstate.LeafWatchTarget

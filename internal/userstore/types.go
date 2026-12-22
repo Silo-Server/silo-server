@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strconv"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 // ProfileName is a profile's ID and name, as a name check reads them.
@@ -219,6 +221,11 @@ type VersionHints struct {
 	// FilePositionSeconds is stored beside FileID, in the same write as the
 	// position (see WatchProgress.FilePositionSeconds).
 	FilePositionSeconds *float64
+}
+
+// HintsForFile returns the traits of file that a later play prefers.
+func HintsForFile(file *models.MediaFile) VersionHints {
+	return VersionHints{FileID: file.ID, Resolution: file.Resolution, HDR: file.HDR, CodecVideo: file.CodecVideo, EditionKey: file.EditionKey}
 }
 
 // WatchHistoryEntry represents a single watch history record.
