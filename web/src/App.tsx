@@ -1,4 +1,12 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   createBrowserRouter,
   createRoutesFromElements,
@@ -68,7 +76,14 @@ import LegacyAdminActivityRedirect from "@/pages/LegacyAdminActivityRedirect";
 import LegacyAdminHomeRowsRedirect from "@/pages/LegacyAdminHomeRowsRedirect";
 import LegacyRequestDetailRedirect from "@/pages/LegacyRequestDetailRedirect";
 import { buildLegacyWebhookSyncRedirectTarget } from "@/lib/webhookSync";
-import { guardRedirectTarget } from "@/lib/authRedirect";
+import {
+  belongsToSomeoneElse,
+  leavePageTarget,
+  markEntry,
+  personId,
+  setPageAside,
+  showPage,
+} from "@/lib/pageOwner";
 import { toast } from "sonner";
 import {
   prefetchRouteChunks,
@@ -274,10 +289,16 @@ function NavigationDirectionManager() {
   return null;
 }
 
+/** Sends the person to sign in or choose a profile; they come back to this page if it is theirs. */
+function LeavePage({ to }: { to: string }) {
+  const location = useLocation();
+  useEffect(() => setPageAside(location), [location]);
+  return <Navigate to={leavePageTarget(to, location)} replace />;
+}
+
 function RequireAuth({ children }: { children: ReactNode }) {
   const t = useT();
   const { user, pendingPasswordChange, loading, setupLoading } = useAuth();
-  const location = useLocation();
   // Setup status only decides where a signed-out visitor goes; a restored
   // session does not wait for it.
   if (loading || (setupLoading && !user)) {
@@ -289,10 +310,8 @@ function RequireAuth({ children }: { children: ReactNode }) {
     );
   }
   // A temporary password confines the session to choosing a new one.
-  if (pendingPasswordChange) {
-    return <Navigate to={guardRedirectTarget(CHANGE_PASSWORD_PATH, location)} replace />;
-  }
-  if (!user) return <Navigate to={guardRedirectTarget("/login", location)} replace />;
+  if (pendingPasswordChange) return <LeavePage to={CHANGE_PASSWORD_PATH} />;
+  if (!user) return <LeavePage to="/login" />;
   return <>{children}</>;
 }
 
@@ -311,23 +330,30 @@ function SetupGate({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
+/**
+ * Shows a page to the active profile. A page someone else was on, reached by
+ * Back or a reload after the person changed, opens Home instead.
+ */
 function RequireProfile({ children }: { children: ReactNode }) {
-  const { profile } = useAuth();
+  const { user, profile } = useAuth();
   const location = useLocation();
-  if (!profile) return <Navigate to={guardRedirectTarget("/profiles", location)} replace />;
+  const person = personId(user, profile);
+  const someoneElses = person !== null && belongsToSomeoneElse(location, person);
+  useLayoutEffect(() => {
+    if (person !== null && !someoneElses) return showPage(location, person);
+  }, [location, person, someoneElses]);
+  if (!profile) return <LeavePage to="/profiles" />;
+  if (someoneElses) return <Navigate to="/" replace />;
   return <>{children}</>;
 }
 
 export function RequireAdmin({ children }: { children: ReactNode }) {
   const actingAdmin = useIsActingAdmin();
-  const { profile } = useAuth();
-  const location = useLocation();
   if (!actingAdmin) return <Navigate to="/" replace />;
   // The server keeps admin powers for a session with no profile only while no
   // profile on the account has a PIN or an access limit, so choose the
   // profile first rather than open the admin area onto refusals.
-  if (!profile) return <Navigate to={guardRedirectTarget("/profiles", location)} replace />;
-  return <>{children}</>;
+  return <RequireProfile>{children}</RequireProfile>;
 }
 
 function RequirePrimaryOrAdmin({ children }: { children: ReactNode }) {
@@ -1110,6 +1136,7 @@ export default function App() {
   // once against different entries.
   const [router] = useState(() => {
     const router = createBrowserRouter(appRoutes);
+    router.subscribe(markEntry);
     // Back and Forward can replay transitions remembered before a reload or
     // resize. Those navigations bypass the link and navigate helpers.
     const subscribe = router.subscribe.bind(router);

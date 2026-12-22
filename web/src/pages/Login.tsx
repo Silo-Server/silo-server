@@ -26,6 +26,7 @@ import { useServerBranding } from "@/hooks/useServerBranding";
 import { AuthBackground } from "@/components/auth/AuthBackground";
 import { AuthLanguagePicker } from "@/components/auth/AuthLanguagePicker";
 import { sanitizeAuthRedirect } from "@/lib/authRedirect";
+import { personId, returnPage } from "@/lib/pageOwner";
 import { formatDeviceCode, spokenDeviceCode } from "@/lib/deviceCode";
 import {
   clearSignedOut,
@@ -365,7 +366,8 @@ export default function Login() {
   }
 
   if (user) {
-    return <Navigate to={redirectTarget || (profile ? "/" : "/profiles")} replace />;
+    const landing = profile ? (returnPage(personId(user, profile)) ?? "/") : "/profiles";
+    return <Navigate to={redirectTarget || landing} replace />;
   }
   if (pendingPasswordChange) {
     const redirect = redirectTarget ? `?redirect=${encodeURIComponent(redirectTarget)}` : "";
