@@ -248,17 +248,17 @@ function ServerActivityContent({
               : t("web.admin.common.serverActivity.trigger.idle")
           }
           className={cn(
-            "hover:bg-accent/60 relative flex h-9 w-9 items-center justify-center rounded-xl transition-colors",
+            "hover:bg-accent/60 relative flex h-9 w-9 items-center justify-center rounded-xl transition-colors max-lg:h-10 max-lg:w-10",
             className,
           )}
         >
           <Activity
-            className={`h-[18px] w-[18px] ${
+            className={`h-[18px] w-[18px] max-lg:h-5 max-lg:w-5 ${
               totalActive > 0 ? "text-primary" : "text-muted-foreground"
             }`}
           />
           {totalActive > 0 && (
-            <span className="bg-foreground text-background ring-background absolute -end-0.5 -top-0.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-1 text-[0.625rem] font-bold ring-2">
+            <span className="bg-foreground text-background ring-background absolute -end-0.5 -top-0.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-1 text-[0.625rem] font-bold ring-2 max-lg:end-1 max-lg:top-1 max-lg:h-4 max-lg:min-w-4">
               {totalActiveLabel}
             </span>
           )}

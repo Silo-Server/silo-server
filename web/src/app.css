@@ -2979,7 +2979,8 @@ html[data-navigation-direction]::view-transition-new(main-content) {
    that corner keeps 1.125rem between them and the button. PageHeader
    has `clear-activity-button`; put it on any other such row. A row that already ends short of
    the window's edge says how far in `--activity-inset`; the default is the
-   layout's `--page-gutter`. Unlayered, so it beats the row's own padding. */
+   layout's `--page-gutter`. Those measure from `100vw`, which counts the
+   scrollbar, so they take off 1rem for it. Unlayered, so it beats the row's own padding. */
 @media (min-width: 64rem) {
   .clear-activity-button,
   .first-row-clears-activity-button > :first-child .carousel-header {

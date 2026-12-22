@@ -28,7 +28,7 @@ export function CalmPage({
     // scrolls instead of pushing the list past the right edge of a phone.
     <div
       className={cn(
-        "grid max-w-[1000px] grid-cols-[minmax(0,1fr)] [--activity-inset:max(var(--page-gutter),100vw_-_var(--shell-sidebar)_-_var(--page-gutter)_-_1000px)]",
+        "grid max-w-[1000px] grid-cols-[minmax(0,1fr)] [--activity-inset:max(var(--page-gutter),100vw_-_1rem_-_var(--shell-sidebar)_-_var(--page-gutter)_-_1000px)]",
         padBottom && "pb-24",
       )}
     >
