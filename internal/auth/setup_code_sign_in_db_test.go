@@ -78,7 +78,7 @@ func TestSignInWithSetupCodeDB(t *testing.T) {
 	if !issued.LinkAllowed {
 		t.Fatalf("issued = %+v, want a link-allowed code", issued)
 	}
-	if preview, err := env.signIn.PreviewAppCode(ctx, issued.Code, AppCodePreviewFor{SetupOnly: true}); err != nil || preview.AccountName != user.Username {
+	if preview, err := env.signIn.PreviewAppCode(ctx, issued.Code, AppCodePreviewFor{Session: true}); err != nil || preview.AccountName != user.Username {
 		t.Fatalf("preview = %+v, %v", preview, err)
 	}
 	pair, err := env.signInWithCode(t, issued.Code)
@@ -103,7 +103,7 @@ func TestSignInWithSetupCodeDB(t *testing.T) {
 	if _, err := env.signInWithCode(t, issued.Code); !errors.Is(err, ErrAppCodeInvalid) {
 		t.Fatalf("second sign-in: %v", err)
 	}
-	if _, err := env.signIn.PreviewAppCode(ctx, issued.Code, AppCodePreviewFor{SetupOnly: true}); !errors.Is(err, ErrAppCodeInvalid) {
+	if _, err := env.signIn.PreviewAppCode(ctx, issued.Code, AppCodePreviewFor{Session: true}); !errors.Is(err, ErrAppCodeInvalid) {
 		t.Fatalf("preview of a used code: %v", err)
 	}
 	status, err := env.signIn.ReadSessionAppCode(ctx, issuing, issued.Handle)
@@ -220,7 +220,7 @@ func TestSignInWithSetupCodeRefusalsDB(t *testing.T) {
 		user := env.localAccount(t, "setuprefuse-policy", models.RoleUser)
 		issued := env.issueSetupCode(t, env.loginSession(t, user, models.SessionOpenedPassword, nil))
 		env.setSetting(t, config.AuthLocalPasswordLoginSettingKey, "false")
-		if _, err := env.signIn.PreviewAppCode(ctx, issued.Code, AppCodePreviewFor{SetupOnly: true}); !errors.Is(err, ErrAppCodeInvalid) {
+		if _, err := env.signIn.PreviewAppCode(ctx, issued.Code, AppCodePreviewFor{Session: true}); !errors.Is(err, ErrAppCodeInvalid) {
 			t.Fatalf("preview: %v", err)
 		}
 		if _, err := env.signInWithCode(t, issued.Code); !errors.Is(err, ErrAppCodeInvalid) {
@@ -511,18 +511,21 @@ func TestPreviewForTheRedeemDB(t *testing.T) {
 		if _, err := synced.signIn.PreviewAppCode(ctx, issued.Code, session); !errors.Is(err, ErrAppCodeInvalid) {
 			t.Fatalf("session preview with a temporary password: %v", err)
 		}
-		if _, err := synced.signIn.PreviewAppCode(ctx, issued.Code, AppCodePreviewFor{}); err != nil {
-			t.Fatalf("app-key preview with a temporary password: %v", err)
+		// A setup code only ever opens the limited session: the app-key
+		// redeem's preview never names it, even with Sync on.
+		if _, err := synced.signIn.PreviewAppCode(ctx, issued.Code, AppCodePreviewFor{}); !errors.Is(err, ErrAppCodeInvalid) {
+			t.Fatalf("app-key preview of a setup code: %v", err)
 		}
 	})
 	t.Run("sync off", func(t *testing.T) {
 		env := newSetupCodeEnv(t, "setuppreviewnosync")
 		user := env.localAccount(t, "setuppreview-off", models.RoleUser)
 		issued := env.issueSetupCode(t, env.loginSession(t, user, models.SessionOpenedPassword, nil))
-		for name, previewFor := range map[string]AppCodePreviewFor{"session": session, "setup only": {SetupOnly: true}} {
-			if _, err := env.signIn.PreviewAppCode(ctx, issued.Code, previewFor); err != nil {
-				t.Fatalf("%s: %v", name, err)
-			}
+		if _, err := env.signIn.PreviewAppCode(ctx, issued.Code, session); err != nil {
+			t.Fatalf("session: %v", err)
+		}
+		if _, err := env.signIn.PreviewAppCode(ctx, issued.Code, AppCodePreviewFor{}); !errors.Is(err, ErrAppCodeInvalid) {
+			t.Fatalf("app key: %v", err)
 		}
 	})
 }

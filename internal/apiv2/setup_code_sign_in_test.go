@@ -105,12 +105,13 @@ func TestSetupCodesWithoutSyncEnrollment(t *testing.T) {
 	requireProblem(t, do(t, h, http.MethodPost, Prefix+"/auth/app-codes", `{}`, mainProfile(memberToken)), TypeCapabilityDisabled)
 
 	keys.appCodePreview = auth.AppCodePreview{AccountName: "alex", ExpiresAt: time.Now().Add(time.Minute)}
-	if rec := do(t, h, http.MethodPost, Prefix+"/auth/app-codes/preview", `{"code":"`+testAppCode+`"}`, nil); rec.Code != http.StatusOK || !keys.previewFor.SetupOnly {
-		t.Fatalf("preview: %d %s, setup only %v", rec.Code, rec.Body, keys.previewFor.SetupOnly)
-	}
+	// Without enrollment the app-key redeem can't work, so its preview
+	// names nothing; with Sync on it previews (the service refuses a setup
+	// code there).
+	requireProblem(t, do(t, h, http.MethodPost, Prefix+"/auth/app-codes/preview", `{"code":"`+testAppCode+`"}`, nil), TypeAppCodeInvalid)
 	syncOn := &fakeAppKeys{enabled: true, appCodePreview: keys.appCodePreview}
-	if rec := do(t, NewHandler(appKeyDeps(syncOn)), http.MethodPost, Prefix+"/auth/app-codes/preview", `{"code":"`+testAppCode+`"}`, nil); rec.Code != http.StatusOK || syncOn.previewFor.SetupOnly {
-		t.Fatalf("preview with Sync on: %d %s, setup only %v", rec.Code, rec.Body, syncOn.previewFor.SetupOnly)
+	if rec := do(t, NewHandler(appKeyDeps(syncOn)), http.MethodPost, Prefix+"/auth/app-codes/preview", `{"code":"`+testAppCode+`"}`, nil); rec.Code != http.StatusOK || syncOn.previewFor.Session {
+		t.Fatalf("preview with Sync on: %d %s, %+v", rec.Code, rec.Body, syncOn.previewFor)
 	}
 
 	// A server with setup_code_sign_in accepts redeem: never a 422.
@@ -121,9 +122,7 @@ func TestSetupCodesWithoutSyncEnrollment(t *testing.T) {
 	if rec := do(t, NewHandler(appKeyDeps(syncOn)), http.MethodPost, Prefix+"/auth/app-codes/preview", `{"code":"`+testAppCode+`","redeem":"session"}`, nil); rec.Code != http.StatusOK || !syncOn.previewFor.Session {
 		t.Fatalf("session preview with Sync on: %d %s, %+v", rec.Code, rec.Body, syncOn.previewFor)
 	}
-	if rec := do(t, h, http.MethodPost, Prefix+"/auth/app-codes/preview", `{"code":"`+testAppCode+`","redeem":"app_key"}`, nil); rec.Code != http.StatusOK || keys.previewFor.Session || !keys.previewFor.SetupOnly {
-		t.Fatalf("app-key preview with Sync off: %d %s, %+v", rec.Code, rec.Body, keys.previewFor)
-	}
+	requireProblem(t, do(t, h, http.MethodPost, Prefix+"/auth/app-codes/preview", `{"code":"`+testAppCode+`","redeem":"app_key"}`, nil), TypeAppCodeInvalid)
 	requireProblem(t, do(t, h, http.MethodPost, Prefix+"/auth/app-codes/preview", `{"code":"`+testAppCode+`","redeem":"other"}`, nil), TypeValidationFailed)
 
 	keys.appCodeErr = auth.ErrSetupCodeAdministrator

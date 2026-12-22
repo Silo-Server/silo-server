@@ -1213,8 +1213,8 @@ that redeem would sign the app in. With `"session"` it previews for
 `signInWithAppCode`, whatever app key enrollment says: only a setup code,
 under every refusal the sign-in applies (a temporary password included), and
 the sign-in policy without reading the app key switch. With `"app_key"`, or no
-`redeem`, it previews for `redeemAppCode`: while the server doesn't enroll app
-keys (or the app key switch is off) only a setup code previews, and a
+`redeem`, it previews for `redeemAppCode`: never a setup code, nothing while
+the server doesn't enroll app keys (or the app key switch is off), and a
 temporary password doesn't stop it, since that redeem doesn't check it. A
 refusal is `app_code_invalid`; a provider or store that can't be checked is
 not a refusal and keeps its own answer (503), so the app keeps the code. The status read answers a demo visitor `app_code_invalid`: demo
@@ -1234,13 +1234,21 @@ themselves (issue, preview, status, undo) don't depend on either, so
 `setup_codes` and `setup_code_sign_in` in the app key capability are true on
 every server that serves them, except in demo mode, where every visitor shares
 one account. `app_codes` keeps meaning that app-key redeem and Open in Silo
-codes are available. An app that holds app keys redeems with `redeemAppCode`
-while `app_codes` is true and signs in with the code otherwise; with neither
-flag it opens normal sign-in with the server filled in.
+codes are available.
+
+**A setup code only ever opens the limited session**, also in an app with Silo
+Sync (sign-in spec, 21 Dec). `redeemAppCode` refuses it with
+`app_code_invalid` before it is spent, so the code stays good, and the app-key
+preview never names it. An app always trades a setup code with
+`signInWithAppCode`, whatever `app_codes` says; with `setup_code_sign_in`
+absent it opens normal sign-in with the server filled in. Open in Silo codes
+keep enrolling keys with `redeemAppCode`, and their status and undo are
+unchanged. The reason is that a setup code may travel in a link: "Not you?
+Remove it" can take back everything a limited session let in, but not a
+device key and person key the account then holds.
 
 Only a live setup code is taken. It is spent once, in the transaction that
-opens the session. Like a setup code's app-key redeem it never signs in an
-administrator. It also refuses a disabled account, an account that must change
+opens the session. It never signs in an administrator. It also refuses a disabled account, an account that must change
 a temporary password first (the session couldn't change it), a code whose
 issuing session ended or moved to another provider identity, and one the
 sign-in policy now refuses (local password sign-in off for a password

@@ -504,6 +504,12 @@ func (a *AppKeySignIn) RedeemAppCode(ctx context.Context, req KeyRedeemRequest) 
 	switch {
 	case code.kind == appCodeKindJoin && code.invitationID != nil:
 		audit, err = a.redeemJoin(ctx, req, payload, hash, code, out)
+	case code.kind == appCodeKindSession && code.purpose == AppCodePurposeSetup:
+		// A setup code only ever opens the limited session
+		// (SignInWithSetupCode), also in an app with Silo Sync: it may have
+		// traveled in a link, and "Not you? Remove it" must be able to take
+		// back everything it let in. Refused before it is spent.
+		err = ErrAppCodeInvalid
 	case code.kind == appCodeKindSession && code.userID != nil:
 		audit, err = a.redeemSession(ctx, req, payload, hash, code, out)
 	case code.kind == appCodeKindSignInLink && code.userID != nil:
@@ -584,11 +590,6 @@ func (a *AppKeySignIn) redeemSession(ctx context.Context, req KeyRedeemRequest, 
 		user, err := lockEnabledUser(ctx, tx, *code.userID)
 		if err != nil {
 			return err
-		}
-		// A setup code may have traveled in a link: like a sign-in link's
-		// code, it never opens an administrator's account.
-		if code.purpose == AppCodePurposeSetup && user.Role == models.RoleAdmin {
-			return ErrAppCodeInvalid
 		}
 		if err := spendAppCode(ctx, tx, hash); err != nil {
 			return err

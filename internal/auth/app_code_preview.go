@@ -17,16 +17,14 @@ type AppCodePreviewFor struct {
 	// Session previews for SignInWithSetupCode, with exactly its refusals,
 	// whether or not this server enrolls app keys.
 	Session bool
-	// SetupOnly, for the app-key redeem, answers only a setup code, as a
-	// server that doesn't enroll app keys does.
-	SetupOnly bool
 }
 
 // PreviewAppCode answers who a live session or sign-in link code signs in
 // as, without spending it, so the app can offer "Continue as Alex" before
 // it redeems. For the app-key redeem (RedeemAppCode), a join code has no
 // account yet, and an unknown, used or expired code, are ErrAppCodeInvalid,
-// as redeem answers; so is a setup or sign-in link code whose account is an
+// as redeem answers; so is a setup code, which only ever opens the limited
+// session (SignInWithSetupCode), and a sign-in link code whose account is an
 // administrator's, which redeem refuses. For the session redeem
 // (for.Session) only a setup code previews, under every refusal
 // SignInWithSetupCode applies. A refusal is ErrAppCodeInvalid; a failure to
@@ -57,10 +55,11 @@ func (a *AppKeySignIn) PreviewAppCode(ctx context.Context, code string, previewF
 	}
 	setup := kind == appCodeKindSession && derefString(purpose) == AppCodePurposeSetup
 	linked := kind == appCodeKindSignInLink || setup
-	onlySetup := previewFor.Session || previewFor.SetupOnly
-	// The session redeem refuses an account that must change a temporary
-	// password first (SignInWithSetupCode); the app-key redeem doesn't.
-	if !enabled || (linked && role == models.RoleAdmin) || (onlySetup && !setup) || (previewFor.Session && passwordChange) {
+	// The session redeem takes only a setup code, and the app-key redeem
+	// never one. The session redeem refuses an account that must change a
+	// temporary password first (SignInWithSetupCode); the app-key redeem
+	// doesn't.
+	if !enabled || (linked && role == models.RoleAdmin) || previewFor.Session != setup || (previewFor.Session && passwordChange) {
 		return AppCodePreview{}, ErrAppCodeInvalid
 	}
 	// The preview names the account no sooner than a redeem would sign the
@@ -80,10 +79,9 @@ func (a *AppKeySignIn) PreviewAppCode(ctx context.Context, code string, previewF
 			return AppCodePreview{}, err
 		}
 	}
-	// Where only a setup code previews (the session redeem, or a server
-	// that doesn't enroll app keys), its policy doesn't read the app key
-	// switch, as the session sign-in's doesn't.
-	if err := a.previewSignInPolicy(ctx, userID, binding, onlySetup); err != nil {
+	// The session redeem's policy doesn't read the app key switch, as the
+	// session sign-in's doesn't.
+	if err := a.previewSignInPolicy(ctx, userID, binding, previewFor.Session); err != nil {
 		return AppCodePreview{}, err
 	}
 	return out, nil
