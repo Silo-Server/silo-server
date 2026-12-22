@@ -1871,6 +1871,10 @@
 
 # An audiobook enrichment match keeps the fields an admin locked.
 ./internal/audiobooks TestPersistKeepsAdminLockedFieldsDB
+# Ebook and manga enrichment keep an edit an admin saved and locked while the
+# providers were answering.
+./internal/ebooks TestEbookEnrichmentKeepsFieldsLockedDuringProviderCallsDB
+./internal/manga TestMangaEnrichmentKeepsFieldsLockedDuringProviderCallsDB
 
 # Audiobook enrichment failures back off, honor retry-after, and stop at a
 # terminal failed outcome; failures do not reset the no-match count.
