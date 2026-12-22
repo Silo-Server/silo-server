@@ -602,7 +602,10 @@ func (s *Service) exportList(ctx context.Context, conn Connection, cfg ServerCon
 	if err != nil {
 		return ExportListResult{}, fmt.Errorf("open user store: %w", err)
 	}
-	readAt := s.now()
+	removed, err := s.removedListItems(ctx, conn, b)
+	if err != nil {
+		return ExportListResult{}, err
+	}
 	rows, err := b.localList(ctx, store, conn.ProfileID, 10000, 0)
 	if err != nil {
 		return ExportListResult{}, err
@@ -620,10 +623,7 @@ func (s *Service) exportList(ctx context.Context, conn Connection, cfg ServerCon
 	result.LocalFound += len(titleItems)
 	items = append(items, titleItems...)
 	states = append(states, titleStates...)
-	for i := range states {
-		states[i].ListReadAt = &readAt
-	}
-	if err := s.repo.UpsertListItemStates(ctx, states); err != nil {
+	if err := s.recordListedItems(ctx, conn, b, states, removed); err != nil {
 		return result, err
 	}
 	for {

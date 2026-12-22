@@ -544,9 +544,7 @@ func (r *serviceFakeRepo) UpsertListItemStates(_ context.Context, states []ListI
 				if state.LastRemovedLocalAt == nil {
 					state.LastRemovedLocalAt = old.LastRemovedLocalAt
 				}
-				if state.ListReadAt != nil && !old.LocalPresent && old.LastRemovedLocalAt != nil && old.LastRemovedLocalAt.After(*state.ListReadAt) {
-					state.LocalPresent = false
-				}
+				state.LocalPresent = state.LocalPresent && (old.LocalPresent || !state.KeepRemoval)
 				r.listItemStates[i] = state
 				replaced = true
 				break
@@ -684,7 +682,9 @@ func (r *serviceFakeRepo) MarkListItemLocalRemoved(_ context.Context, connection
 
 func (r *serviceFakeRepo) MarkListItemError(_ context.Context, connectionID string, kind ListKind, mediaItemID, lastError string) error {
 	r.markListItem(connectionID, kind, mediaItemID, func(s *ListItemState) {
-		s.LastError = lastError
+		if s.LocalPresent && !s.RemotePresent {
+			s.LastError = lastError
+		}
 	})
 	return nil
 }

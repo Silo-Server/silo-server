@@ -199,7 +199,8 @@ func TestMissedLocalListRemovalDB(t *testing.T) {
 		t.Run(store+" removal after the sync read the list", func(t *testing.T) { testRemovalBeforeExportDB(t, sqlite, false, true) })
 	}
 	t.Run("failed presence check exports nothing", testAddedEventPresenceFailsDB)
-	t.Run("removal after the sync read a synced item", testRemovalOfSyncedItemAfterReadDB)
+	t.Run("removal after the sync read a synced item", func(t *testing.T) { testRemovalOfSyncedItemAfterReadDB(t, false) })
+	t.Run("removal begun before the sync read a synced item", func(t *testing.T) { testRemovalOfSyncedItemAfterReadDB(t, true) })
 	t.Run("delayed removal event keeps a newer provider add", testDelayedRemovalKeepsNewerAddDB)
 	t.Run("sqlite readd without its event is exported", testReaddWithoutEventSQLiteDB)
 }

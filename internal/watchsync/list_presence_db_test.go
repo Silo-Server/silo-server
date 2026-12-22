@@ -251,8 +251,9 @@ func testRemovalDuringExportDB(t *testing.T, sqlite, fromEvent bool) {
 	r.account.beforeExport = func(items []LocalFavorite) error {
 		r.account.beforeExport = nil
 		r.remove(t)
-		// The provider dates the listing when it receives it.
-		items[0].FavoritedAt = time.Now().UTC()
+		// The provider dates the listing when it receives it. PostgreSQL keeps
+		// microseconds, so a finer time could pass the export's own.
+		items[0].FavoritedAt = time.Now().UTC().Truncate(time.Microsecond)
 		return nil
 	}
 	r.account.removeErr = errors.New("provider unavailable")
@@ -343,14 +344,18 @@ func testAddedEventPresenceFailsDB(t *testing.T) {
 }
 
 // A sync marks what it read as listed. A removal made after the read stays
-// recorded even when the store can't be asked again.
-func testRemovalOfSyncedItemAfterReadDB(t *testing.T) {
+// recorded even when the store can't be asked again. A batch's removal carries
+// the time its transaction began, which can be before the read it commits after.
+func testRemovalOfSyncedItemAfterReadDB(t *testing.T, begunBefore bool) {
 	r := newRemovalRace(t, false)
 	at := time.Now().UTC().Add(-time.Hour)
 	r.account.listed["801"] = at
 	r.seedShadow(t, r.conn.ID, ListKindFavorites, r.id, "tmdb:801", at)
 	store := &faultyListStore{UserStore: r.list, presenceErr: errors.New("store unavailable")}
 	store.afterList = func() { r.remove(t) }
+	if begunBefore {
+		store.afterList = r.beginRemoval(t)
+	}
 	r.svc.WithUserStoreProvider(staticStoreProvider{store: store})
 	if err := r.svc.SyncConnection(t.Context(), r.conn, "scheduled"); err != nil {
 		t.Logf("sync with failing presence lookups: %v", err)
@@ -363,6 +368,29 @@ func testRemovalOfSyncedItemAfterReadDB(t *testing.T) {
 	}
 	store.presenceErr = nil
 	r.wantGone(t)
+}
+
+// beginRemoval opens a transaction and returns the removal that ends it, with
+// the writes a batch makes.
+func (r *removalRace) beginRemoval(t *testing.T) func() {
+	t.Helper()
+	tx, err := r.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = tx.Rollback(context.Background()) })
+	return func() {
+		if _, err := tx.Exec(t.Context(), `DELETE FROM user_favorites WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3`,
+			r.userID, r.profileID, r.id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(t.Context(), `UPDATE watch_provider_list_items SET local_present = false, last_removed_local_at = now(), last_error = '' WHERE media_item_id = $1`, r.id); err != nil {
+			t.Fatal(err)
+		}
+		if err := tx.Commit(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 // The movie is removed in Silo, then added again at the provider. A removal
@@ -392,7 +420,7 @@ func testDelayedRemovalKeepsNewerAddDB(t *testing.T) {
 }
 
 // With SQLite only the added event records a re-add. When it never ran, the
-// next sync's read is newer than the removal and lists the movie again.
+// next sync finds the movie on the list and its row already removed.
 func testReaddWithoutEventSQLiteDB(t *testing.T) {
 	r := newRemovalRace(t, true)
 	r.seedPendingExport(t, r.conn, ListKindFavorites, r.id)
