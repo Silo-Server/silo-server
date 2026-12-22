@@ -520,33 +520,55 @@ func TestRetryDropsFailedTargetForUnwantedQuality(t *testing.T) {
 	}
 }
 
-// A plugin read that fails once while Retry picks the servers leaves out the
-// 4K server, which needs no API key. The read succeeding afterwards must not
-// make Retry take 4K for unwanted and drop its failure.
-func TestRetryKeepsWantedTargetWhenPluginReadFailsOnce(t *testing.T) {
-	store := newFakeStore()
-	hd, uhd := routerInst("radarr-hd"), routerInst("radarr-4k")
-	hd.PluginConfig = map[string]any{"service_kind": "radarr", "is_default": true}
-	uhd.PluginConfig = map[string]any{"service_kind": "radarr", "is_default_4k": true}
-	uhd.APIKeyRef = ""
-	store.integrations = []Integration{hd, uhd}
-	store.requests["r1"] = &Request{ID: "r1", MediaType: MediaTypeMovie, TMDBID: 550, Status: StatusQueued, Outcome: OutcomeFailed}
-	store.targets = map[string][]Target{"r1": {
-		{ID: 1, RequestID: "r1", IntegrationID: "radarr-hd", Quality: Quality1080p, Status: StatusCompleted},
-		{ID: 2, RequestID: "r1", Quality: Quality2160p, Status: StatusFailed, LastError: msgNoTargetForQuality},
-	}}
-	store.targetSeq = 2
-	svc, router := newRoutedService(store)
-	svc.SetEntitlementResolver(fixedCeiling{})
-	router.keyOptional = map[int]bool{1: true}
-	router.featuresErrOnce = errors.New("plugin restarting")
+// A plugin read that fails once while Retry picks the servers leaves out one
+// that needs no API key. With an HD server left, the read succeeding afterwards
+// must not make Retry take 4K for unwanted and drop its failure. With no server
+// left, Retry is put off rather than failed again.
+func TestRetryWhenPluginReadFailsOnce(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		keyless string
+		uhd     bool
+		status  Status
+		outcome Outcome
+	}{
+		{"4K server left out", "radarr-4k", true, StatusQueued, OutcomeFailed},
+		{"only server left out", "radarr-hd", false, StatusApproved, OutcomeActive},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newFakeStore()
+			hd := routerInst("radarr-hd")
+			hd.PluginConfig = map[string]any{"service_kind": "radarr", "is_default": true}
+			store.integrations = []Integration{hd}
+			if tc.uhd {
+				uhd := routerInst("radarr-4k")
+				uhd.PluginConfig = map[string]any{"service_kind": "radarr", "is_default_4k": true}
+				store.integrations = append(store.integrations, uhd)
+			}
+			for i := range store.integrations {
+				if store.integrations[i].ID == tc.keyless {
+					store.integrations[i].APIKeyRef = ""
+				}
+			}
+			store.requests["r1"] = &Request{ID: "r1", MediaType: MediaTypeMovie, TMDBID: 550, Status: StatusQueued, Outcome: OutcomeFailed}
+			store.targets = map[string][]Target{"r1": {
+				{ID: 1, RequestID: "r1", IntegrationID: "radarr-hd", Quality: Quality1080p, Status: StatusCompleted},
+				{ID: 2, RequestID: "r1", Quality: Quality2160p, Status: StatusFailed, LastError: msgNoTargetForQuality},
+			}}
+			store.targetSeq = 2
+			svc, router := newRoutedService(store)
+			svc.SetEntitlementResolver(fixedCeiling{})
+			router.keyOptional = map[int]bool{1: true}
+			router.featuresErrOnce = errors.New("plugin restarting")
 
-	if _, err := svc.Retry(context.Background(), Viewer{UserID: 1, IsAdmin: true}, "r1"); err != nil {
-		t.Fatalf("Retry returned error: %v", err)
-	}
-	targets, _ := store.ListTargets(context.Background(), "r1")
-	if !slices.ContainsFunc(targets, func(t Target) bool { return t.Quality == Quality2160p }) {
-		t.Fatalf("targets = %+v, want the 2160p target kept or resent", targets)
+			req, err := svc.Retry(context.Background(), Viewer{UserID: 1, IsAdmin: true}, "r1")
+			if err != nil {
+				t.Fatalf("Retry returned error: %v", err)
+			}
+			if req.Status != tc.status || req.Outcome != tc.outcome || len(store.targets["r1"]) != 2 {
+				t.Fatalf("request = %s/%s with targets %+v, want %s/%s with both", req.Status, req.Outcome, store.targets["r1"], tc.status, tc.outcome)
+			}
+		})
 	}
 }
 

@@ -444,10 +444,8 @@ func (s *Service) newFulfillContext(ctx context.Context) (*fulfillContext, error
 // healthy connection can still fulfill it, and an unauthenticated request is
 // never sent to a plugin that needs a key. So is one whose plugin's
 // declaration cannot be read; that error is returned only when no connection
-// is left.
-func (s *Service) resolveRouterConnections(ctx context.Context, fc *fulfillContext, mediaType MediaType) ([]ResolvedRouterConnection, int, string, error) {
-	var conns []ResolvedRouterConnection
-	installationID, capabilityID := 0, ""
+// is left, and unread reports it otherwise.
+func (s *Service) resolveRouterConnections(ctx context.Context, fc *fulfillContext, mediaType MediaType) (conns []ResolvedRouterConnection, installationID int, capabilityID string, unread bool, err error) {
 	chosen := false
 	var readErr error
 	for _, in := range fc.integrations {
@@ -478,9 +476,9 @@ func (s *Service) resolveRouterConnections(ctx context.Context, fc *fulfillConte
 		conns = append(conns, ResolvedRouterConnection{ID: in.ID, BaseURL: in.BaseURL, APIKey: strings.TrimSpace(in.APIKeyRef), Config: in.PluginConfig})
 	}
 	if len(conns) == 0 && readErr != nil {
-		return nil, 0, "", readErr
+		return nil, 0, "", true, readErr
 	}
-	return conns, installationID, capabilityID, nil
+	return conns, installationID, capabilityID, readErr != nil, nil
 }
 
 // missingAPIKey reports whether a connection has no API key although its
@@ -566,10 +564,9 @@ func routerConfiguredFor(fc *fulfillContext, mediaType MediaType) bool {
 
 // skippedRouterConnection reports whether resolveRouterConnections leaves out
 // a connection that would otherwise serve the media type, because it has no
-// API key and its plugin needs one, or the plugin's declaration cannot be read.
-// Ask before resolving: once this answers false, fc holds every declaration the
-// resolve needs, so it cannot leave one out. Asked afterwards, a declaration
-// that failed to read during the resolve can succeed here and hide the skip.
+// API key and its plugin needs one. A declaration that failed to read during
+// the resolve can succeed here and hide that skip, so callers also check the
+// resolve's unread.
 func (s *Service) skippedRouterConnection(ctx context.Context, fc *fulfillContext, mediaType MediaType) bool {
 	for _, in := range fc.integrations {
 		if !eligibleRouterConnection(in, mediaType) {
@@ -2400,8 +2397,7 @@ func (s *Service) submitClaimed(ctx context.Context, req Request, actor Viewer, 
 	if routes := fc.routesFor(req.MediaType); len(routes) > 0 {
 		return s.submitRouted(ctx, req, actor, fc, routes, missingSeasons)
 	}
-	skipped := s.skippedRouterConnection(ctx, fc, req.MediaType)
-	conns, installationID, capabilityID, err := s.resolveRouterConnections(ctx, fc, req.MediaType)
+	conns, installationID, capabilityID, unread, err := s.resolveRouterConnections(ctx, fc, req.MediaType)
 	if err != nil {
 		return nil, err
 	}
@@ -2425,7 +2421,7 @@ func (s *Service) submitClaimed(ctx context.Context, req Request, actor Viewer, 
 		}
 	}
 	wanted, resolved := s.unroutedQualities(ctx, req, fc, conns)
-	plan, done, err := s.planSubmission(ctx, req, actor, wanted, resolved && !skipped)
+	plan, done, err := s.planSubmission(ctx, req, actor, wanted, resolved && !unread && !s.skippedRouterConnection(ctx, fc, req.MediaType))
 	if done != nil || err != nil {
 		return done, err
 	}
@@ -3207,13 +3203,13 @@ func (s *Service) wantedQualities(ctx context.Context, req Request, fc *fulfillC
 		}
 		return wanted, certain, nil
 	}
-	skipped := s.skippedRouterConnection(ctx, fc, req.MediaType)
-	conns, _, _, err := s.resolveRouterConnections(ctx, fc, req.MediaType)
+	conns, _, _, unread, err := s.resolveRouterConnections(ctx, fc, req.MediaType)
 	if err != nil || len(conns) == 0 {
 		return nil, false, err
 	}
 	wanted, resolved := s.unroutedQualities(ctx, req, fc, conns)
-	return wanted, resolved && !skipped && !idle4KServer(fc, req.MediaType), nil
+	certain = resolved && !unread && !s.skippedRouterConnection(ctx, fc, req.MediaType) && !idle4KServer(fc, req.MediaType)
+	return wanted, certain, nil
 }
 
 // idle4KServer reports whether a 4K server for the media type exists but takes
@@ -3349,7 +3345,7 @@ func (s *Service) checkTargetStatuses(ctx context.Context, req Request, targets 
 		}
 		ref := RouterTargetRef{Quality: t.Quality, ConnectionID: t.IntegrationID, ExternalID: t.ExternalID}
 		if t.IntegrationID == "" {
-			conns, installationID, capabilityID, err := s.resolveRouterConnections(ctx, fc, req.MediaType)
+			conns, installationID, capabilityID, _, err := s.resolveRouterConnections(ctx, fc, req.MediaType)
 			if err != nil || len(conns) == 0 {
 				continue
 			}
