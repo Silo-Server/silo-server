@@ -101,7 +101,9 @@ func checkTime(n *Node) time.Time {
 
 // keepLastAnswer carries what a node last answered from the pooled copy last
 // onto n, whose row holds a failed check: no jobs, no egress, no drain, no
-// network access origins. A busy or draining node would otherwise look idle.
+// network access origins, no capability hash. A busy or draining node would
+// otherwise look idle, and one whose stored report is out of date would look
+// current.
 // The check time goes with the answer, because the planner drops reservations
 // a later check covers.
 func keepLastAnswer(n, last *Node) {
@@ -110,6 +112,7 @@ func keepLastAnswer(n, last *Node) {
 	n.LastStats = last.LastStats
 	n.NetworkAccess = last.NetworkAccess
 	n.DrainState = last.DrainState
+	n.AdvertisedCapabilitiesHash = last.AdvertisedCapabilitiesHash
 	n.LastHealthCheck = last.LastHealthCheck
 }
 

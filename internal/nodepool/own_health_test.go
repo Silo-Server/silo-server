@@ -52,8 +52,8 @@ func TestPoolReloadKeepsThisServersOwnHealthVerdict(t *testing.T) {
 			failedAt := start.Add(time.Minute)
 			for range 2 {
 				nodes.SetNodes(storedNode(kind, url, false, failedAt))
-				if n := nodes.Nodes()[0]; !n.Healthy || n.ActiveJobs != 3 || n.DrainState != DrainStateDraining {
-					t.Fatalf("after another server's failed check: healthy=%v jobs=%d drain=%q", n.Healthy, n.ActiveJobs, n.DrainState)
+				if n := nodes.Nodes()[0]; !n.Healthy || n.ActiveJobs != 3 || n.DrainState != DrainStateDraining || n.AdvertisedCapabilitiesHash == nil {
+					t.Fatalf("after another server's failed check: healthy=%v jobs=%d drain=%q capability hash=%v", n.Healthy, n.ActiveJobs, n.DrainState, n.AdvertisedCapabilitiesHash)
 				}
 				checker.rechecks.Wait()
 			}
