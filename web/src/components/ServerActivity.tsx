@@ -258,7 +258,7 @@ function ServerActivityContent({
             }`}
           />
           {totalActive > 0 && (
-            <span className="bg-foreground text-background ring-background absolute -end-0.5 -top-0.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-1 text-[0.625rem] font-bold ring-2 max-lg:end-1 max-lg:top-1 max-lg:h-4 max-lg:min-w-4">
+            <span className="bg-foreground text-background ring-background absolute -end-0.5 -top-0.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-1 text-[0.625rem] font-bold ring-2 max-lg:end-0.5 max-lg:top-0.5 max-lg:h-4 max-lg:min-w-4">
               {totalActiveLabel}
             </span>
           )}
