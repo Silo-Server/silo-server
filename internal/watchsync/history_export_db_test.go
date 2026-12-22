@@ -2,9 +2,13 @@ package watchsync
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 type historyExportRow struct {
@@ -129,6 +133,27 @@ func TestUpsertHistoryExportsDB(t *testing.T) {
 	}
 }
 
+// startBlockedHistoryExportUpsert upserts exports in the background and returns
+// once the upsert waits for a lock blockerPID holds.
+func startBlockedHistoryExportUpsert(ctx context.Context, t *testing.T, repo *PostgresRepository, exports []HistoryExport, blockerPID int) <-chan error {
+	t.Helper()
+	done := make(chan error, 1)
+	go func() { done <- repo.UpsertHistoryExports(ctx, exports) }()
+	for waiting := false; !waiting; {
+		select {
+		case err := <-done:
+			t.Fatalf("the upsert did not wait for the other writer (error %v)", err)
+		case <-time.After(5 * time.Millisecond):
+		}
+		// Matches the upsert, so another blocked query cannot end the wait.
+		if err := repo.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+			WHERE $1 = ANY(pg_blocking_pids(pid)) AND query LIKE '%INSERT INTO watch_provider_history_exports%')`, blockerPID).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return done
+}
+
 // A sync offers a play while a live export is writing that it was sent. The sync
 // waits for that write, so the pending list it reads next leaves the play out.
 // It cannot wait for a provider call that is still running.
@@ -147,26 +172,13 @@ func TestUpsertHistoryExportsWaitsForSettlingWriterDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = live.Rollback(context.Background()) }()
-	// The wait below matches the upsert, so another blocked query cannot end it.
 	var livePID int
 	if err := live.QueryRow(ctx, `UPDATE watch_provider_history_exports SET status = 'sent', attempt_count = 1
 		WHERE connection_id = $1 RETURNING pg_backend_pid()`, conn.ID).Scan(&livePID); err != nil {
 		t.Fatal(err)
 	}
 
-	synced := make(chan error, 1)
-	go func() { synced <- repo.UpsertHistoryExports(ctx, exports) }()
-	for waiting := false; !waiting; {
-		select {
-		case err := <-synced:
-			t.Fatalf("the sync did not wait for the writer settling its play (error %v)", err)
-		case <-time.After(5 * time.Millisecond):
-		}
-		if err := repo.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
-			WHERE $1 = ANY(pg_blocking_pids(pid)) AND query LIKE '%INSERT INTO watch_provider_history_exports%')`, livePID).Scan(&waiting); err != nil {
-			t.Fatal(err)
-		}
-	}
+	synced := startBlockedHistoryExportUpsert(ctx, t, repo, exports, livePID)
 	if err := live.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -179,5 +191,71 @@ func TestUpsertHistoryExportsWaitsForSettlingWriterDB(t *testing.T) {
 	}
 	if len(pending) != 0 {
 		t.Fatalf("pending after the live export settled = %+v, want none", pending)
+	}
+}
+
+// A disconnect holds the connection when a batch updates one of its plays and
+// adds another. The batch waits before it locks any play, so the disconnect can
+// remove them all and neither one ends in a deadlock.
+func TestUpsertHistoryExportsWaitsForDisconnectDB(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	repo, conn, now := newSyncStateTestConnection(t)
+	var exports []HistoryExport
+	for _, id := range []string{"play-1", "play-2"} {
+		exports = append(exports, HistoryExport{ConnectionID: conn.ID, HistoryID: id, MediaItemID: testMovieMediaID,
+			WatchedAt: now, ProviderItemKey: "tmdb:1", Status: historyExportStatusPending})
+	}
+	if err := repo.UpsertHistoryExports(ctx, exports[:1]); err != nil {
+		t.Fatal(err)
+	}
+
+	disconnect, err := repo.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = disconnect.Rollback(context.Background()) }()
+	var disconnectPID int
+	if err := disconnect.QueryRow(ctx, `SELECT pg_backend_pid() FROM watch_provider_connections
+		WHERE id = $1 FOR UPDATE`, conn.ID).Scan(&disconnectPID); err != nil {
+		t.Fatal(err)
+	}
+	synced := startBlockedHistoryExportUpsert(ctx, t, repo, exports, disconnectPID)
+	if _, err := disconnect.Exec(ctx, `DELETE FROM watch_provider_connections WHERE id = $1`, conn.ID); err != nil {
+		t.Fatalf("disconnect: %v", err)
+	}
+	if err := disconnect.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var pgErr *pgconn.PgError
+	if err := <-synced; !errors.As(err, &pgErr) || pgErr.Code != "23503" {
+		t.Fatalf("upsert after the disconnect = %v, want a foreign key violation", err)
+	}
+}
+
+// Plays marked watched together share a time. When the provider takes fewer than
+// were marked, the first ones the caller listed go out now.
+func TestListPendingHistoryExportsByHistoryIDsKeepsCallerOrderDB(t *testing.T) {
+	ctx := t.Context()
+	repo, conn, now := newSyncStateTestConnection(t)
+	marked := []string{"play-c", "play-a", "play-d", "play-b"}
+	var exports []HistoryExport
+	for _, id := range marked {
+		exports = append(exports, HistoryExport{ConnectionID: conn.ID, HistoryID: id, MediaItemID: testMovieMediaID,
+			WatchedAt: now, ProviderItemKey: "tmdb:1", Status: historyExportStatusPending})
+	}
+	if err := repo.UpsertHistoryExports(ctx, exports); err != nil {
+		t.Fatal(err)
+	}
+	pending, err := repo.ListPendingHistoryExportsByHistoryIDs(ctx, conn.ID, marked, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, export := range pending {
+		got = append(got, export.HistoryID)
+	}
+	if !slices.Equal(got, marked[:2]) {
+		t.Fatalf("pending = %v, want %v", got, marked[:2])
 	}
 }

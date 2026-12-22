@@ -1402,18 +1402,18 @@ func (r *PostgresRepository) upsertHistoryExportBatch(ctx context.Context, expor
 			connection_id, history_id, media_item_id, watched_at, provider_item_key, status,
 			attempt_count, last_attempt_at, last_error
 		)
-		SELECT incoming.connection_id::uuid, incoming.history_id, incoming.media_item_id, incoming.watched_at,
+		SELECT incoming.connection_id, incoming.history_id, incoming.media_item_id, incoming.watched_at,
 			incoming.provider_item_key, incoming.status, incoming.attempt_count, incoming.last_attempt_at,
 			incoming.last_error
 		FROM unnest(
-			$1::text[], $2::text[], $3::text[], $4::timestamptz[], $5::text[], $6::text[],
+			$1::uuid[], $2::text[], $3::text[], $4::timestamptz[], $5::text[], $6::text[],
 			$7::int[], $8::timestamptz[], $9::text[]
 		) AS incoming(
 			connection_id, history_id, media_item_id, watched_at, provider_item_key, status,
 			attempt_count, last_attempt_at, last_error
 		)
 		LEFT JOIN watch_provider_history_exports stored
-			ON stored.connection_id = incoming.connection_id::uuid
+			ON stored.connection_id = incoming.connection_id
 			AND stored.history_id = incoming.history_id
 		WHERE (SELECT count(*) FROM locked_connections) >= 0
 			AND (stored.id IS NULL
