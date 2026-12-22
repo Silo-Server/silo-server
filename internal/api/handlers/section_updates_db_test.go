@@ -754,10 +754,14 @@ func TestClassifySavedOverridesDB(t *testing.T) {
 			[]userstore.SectionOverride{pin(same, "Same"), pin(renamed, "Mine"), {SectionID: "gone", Title: "Mine"}}); err != nil {
 			t.Fatal(err)
 		}
+		pages, err := f.repo.ReadServerPages(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
 		writes := 0
 		classify := func() {
 			t.Helper()
-			if err := sections.ClassifySavedOverrides(t.Context(), f.repo, oneAccount(f.account), writeCountingStores{f.handler.StoreProvider, &writes}); err != nil {
+			if err := sections.ClassifySavedOverrides(t.Context(), pages, oneAccount(f.account), writeCountingStores{f.handler.StoreProvider, &writes}); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -795,6 +799,28 @@ func TestClassifySavedOverridesDB(t *testing.T) {
 			t.Errorf("after an edit: same %+v, renamed %+v", rows[same.ID], rows[renamed.ID])
 		}
 	})
+}
+
+// An administrator's edit made after the server started, but before its pass over
+// the accounts reached this one, is not taken for the profile's change.
+func TestClassifyUsesThePagesFromBeforeAnEditDB(t *testing.T) {
+	f := newSectionUpdatesFixture(t)
+	row := f.admin(t, "Server", 1, 0)
+	if err := storetest.SaveSectionOverrides(t.Context(), f.store, f.profile, "home", "", nil,
+		[]userstore.SectionOverride{{SectionID: row.ID, Position: new(1), Title: "Server", ItemLimit: new(20)}}); err != nil {
+		t.Fatal(err)
+	}
+	pages, err := f.repo.ReadServerPages(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.edit(t, row, func(r *sections.PageSection) { r.Title, r.ItemLimit = "Edited", 30 })
+	if err := sections.ClassifySavedOverrides(t.Context(), pages, oneAccount(f.account), f.handler.StoreProvider); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.settings(t, 0)[row.ID]; got.Locked || got.Title != "Edited" || got.ItemLimit != 30 {
+		t.Errorf("after the pass: %+v, want the administrator's edit on an unlocked row", got)
+	}
 }
 
 func equalOverrides(a, b []userstore.SectionOverride) bool {
