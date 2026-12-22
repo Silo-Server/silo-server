@@ -3513,17 +3513,13 @@ func main() {
 		sectionDemand := sections.NewSectionDemandLister(sectionRepo, auth.NewUserRepository(deps.DB), userStoreProvider)
 		if userStoreProvider != nil {
 			// Compares the page changes profiles saved before the upgrade that
-			// added row locks with the pages as they are now, read before the
-			// server takes requests that could edit them. A failed read leaves
-			// the comparison to the next start.
+			// added row locks with the pages as they are now, before the server
+			// takes requests that could edit either. A failed read leaves the
+			// comparison to the next start.
 			if pages, err := sectionRepo.ReadServerPages(ctx); err != nil {
 				slog.WarnContext(ctx, "reading pages to compare saved section overrides failed", "error", err)
 			} else {
-				go func() {
-					if err := sections.ClassifySavedOverrides(ctx, pages, auth.NewUserRepository(deps.DB), userStoreProvider); err != nil && ctx.Err() == nil {
-						slog.WarnContext(ctx, "comparing saved section overrides failed", "error", err)
-					}
-				}()
+				sections.ClassifyBeforeServing(appCtx, 10*time.Second, pages, auth.NewUserRepository(deps.DB), userStoreProvider)
 			}
 		}
 		trendingRefresher = sections.NewTrendingRefresher(

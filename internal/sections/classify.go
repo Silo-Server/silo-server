@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -40,6 +41,27 @@ func ClassifySavedOverrides(ctx context.Context, pages *ServerPages, users users
 		}
 	}
 	return nil
+}
+
+// ClassifyBeforeServing runs ClassifySavedOverrides and waits for it, so that no
+// profile saves an override that was not compared yet next to an administrator's
+// later edit. Past limit it returns and the pass goes on in the background with
+// the same pages. A failure is logged and never keeps the server from starting.
+func ClassifyBeforeServing(ctx context.Context, limit time.Duration, pages *ServerPages, users userstore.UserLister, stores userstore.UserStoreProvider) {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if err := ClassifySavedOverrides(ctx, pages, users, stores); err != nil && ctx.Err() == nil {
+			slog.WarnContext(ctx, "comparing saved section overrides failed", "component", "sections", "error", err)
+		}
+	}()
+	timer := time.NewTimer(limit)
+	defer timer.Stop()
+	select {
+	case <-done:
+	case <-timer.C:
+		slog.WarnContext(ctx, "comparing saved section overrides continues in the background", "component", "sections", "waited", limit)
+	}
 }
 
 // ClassifyAccountOverrides is ClassifySavedOverrides for one account, such as
