@@ -1,5 +1,4 @@
 import {
-  lazy,
   startTransition,
   Suspense,
   useCallback,
@@ -11,6 +10,7 @@ import {
 import { Link, useLocation } from "react-router";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Menu, Search, X } from "lucide-react";
+import { Direction } from "radix-ui";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   Sheet,
@@ -23,7 +23,9 @@ import {
 import { useAuth } from "@/hooks/useAuth";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import { useIsActingAdmin } from "@/hooks/useIsActingAdmin";
+import AdminActivityIndicator from "@/components/AdminActivityIndicator";
 import AppSidebar from "@/components/AppSidebar";
+import { getSidebarContentSide } from "@/components/AppSidebar.logic";
 import { LocalErrorBoundary } from "@/components/LocalErrorBoundary";
 import { SiloBrand } from "@/components/SiloBrand";
 import { GlobalSearch } from "@/components/GlobalSearch";
@@ -53,8 +55,6 @@ import { lazyWithExtraMessages, useT } from "@/i18n";
 import { useSidebarSwap } from "@/hooks/useSidebarSwap";
 import { getInitial } from "@/lib/text";
 
-// Only admins see the activity indicator, so everyone else skips downloading it.
-const ServerActivity = lazy(() => import("@/components/ServerActivity"));
 // Settings swap the app sidebar for their own; it loads with the settings pages.
 const UserSettingsSidebar = lazyWithExtraMessages(
   () => import("@/components/settings/UserSettingsSidebar"),
@@ -62,20 +62,6 @@ const UserSettingsSidebar = lazyWithExtraMessages(
 
 // Tailwind's `lg`: the desktop sidebar shows and the phone header hides.
 const DESKTOP_MEDIA_QUERY = "(min-width: 64rem)";
-
-/**
- * The lazily loaded activity indicator. Layout wraps every page, so a chunk
- * that fails to load leaves the indicator out instead of breaking the page.
- */
-function AdminActivityIndicator() {
-  return (
-    <LocalErrorBoundary>
-      <Suspense fallback={null}>
-        <ServerActivity hideWhenEmpty />
-      </Suspense>
-    </LocalErrorBoundary>
-  );
-}
 
 interface LayoutProps {
   children: ReactNode;
@@ -103,6 +89,7 @@ export default function Layout({ children }: LayoutProps) {
       window.removeEventListener("resize", measureHeader);
     };
   }, []);
+  const dir = Direction.useDirection();
   const location = useLocation();
   const navigate = useViewTransitionNavigate();
   const queryClient = useQueryClient();
@@ -438,18 +425,42 @@ export default function Layout({ children }: LayoutProps) {
             // while the chunk loads; if it fails to load, the app sidebar
             // stands in so the page stays usable.
             <LocalErrorBoundary
-              fallback={<AppSidebar collapsed={visualDetailImmersion} swap={sidebarSwap} />}
+              fallback={
+                <AppSidebar
+                  collapsed={visualDetailImmersion}
+                  swap={sidebarSwap}
+                  showActivity={showAdminActivity}
+                />
+              }
             >
               <Suspense
                 fallback={
                   <div className="border-sidebar-border/70 bg-sidebar/92 fixed start-0 top-0 bottom-0 z-40 w-[260px] border-e" />
                 }
               >
-                <UserSettingsSidebar backTo={settingsReturnPath} swap={sidebarSwap} />
+                <UserSettingsSidebar
+                  backTo={settingsReturnPath}
+                  swap={sidebarSwap}
+                  activity={
+                    showAdminActivity ? (
+                      // The trigger ends 12px inside the 260px sidebar; the
+                      // panel opens 8px past its edge, level with the trigger.
+                      <AdminActivityIndicator
+                        side={getSidebarContentSide(dir)}
+                        align="start"
+                        sideOffset={20}
+                      />
+                    ) : null
+                  }
+                />
               </Suspense>
             </LocalErrorBoundary>
           ) : (
-            <AppSidebar collapsed={visualDetailImmersion} swap={sidebarSwap} />
+            <AppSidebar
+              collapsed={visualDetailImmersion}
+              swap={sidebarSwap}
+              showActivity={showAdminActivity}
+            />
           )}
         </div>
 
@@ -548,14 +559,6 @@ export default function Layout({ children }: LayoutProps) {
             <AppSidebar onNavigate={() => setMobileOpen(false)} />
           </SheetContent>
         </Sheet>
-
-        {/* Desktop admin activity indicator (top-right below any impersonation
-            banner, hidden on mobile) */}
-        {showAdminActivity && (
-          <div className="fixed end-5 top-[calc(1.5rem+var(--impersonation-banner-height))] z-40 hidden lg:block">
-            <AdminActivityIndicator />
-          </div>
-        )}
 
         {/* Main content — offset by sidebar width on desktop. `scroll-mt-24`
           keeps Skip to content's jump clear of the pinned phone header. */}
