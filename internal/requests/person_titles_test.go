@@ -538,3 +538,55 @@ func TestPersonMissingTitlesPages(t *testing.T) {
 		t.Fatalf("rated %v for a one-title page", client.certAsked)
 	}
 }
+
+// A page matches the credits it reads, not the rest of the filmography: with
+// more library titles without a TMDB ID than credits, each credit matched
+// costs a TMDB call for its external IDs.
+func TestPersonMissingTitlesMatchesOnlyThePageItReads(t *testing.T) {
+	client := &creditsTMDBClient{}
+	client.externalIDsByID = map[int]*tmdb.ExternalIDs{}
+	library := tvdbOnlyCatalog{}
+	// Out of list order, so matching the first credits TMDB sent would show.
+	for id := 1; id <= 40; id++ {
+		client.credits = append(client.credits, datedCredit(id, "series", fmt.Sprintf("20%02d-01-01", id)))
+		client.externalIDsByID[id] = &tmdb.ExternalIDs{TVDBID: 9000 + id}
+	}
+	client.externalIDsByID[39] = &tmdb.ExternalIDs{TVDBID: 555} // held as s-held
+	for i := range 50 {
+		library.gaps = append(library.gaps, catalog.TitleWithoutTMDBID{ContentID: "s-" + strconv.Itoa(i), TVDBID: strconv.Itoa(700 + i)})
+	}
+	store := newFakeStore()
+	store.settings.RequestsEnabled = true
+	service := newPersonTitlesService(store, client, nil)
+	service.presence = &CatalogPresence{items: library}
+
+	query := PersonTitlesQuery{TMDBPersonID: 1, Limit: 2}
+	var got []int
+	for page := 1; ; page++ {
+		client.externalIDCalls = nil
+		answer, err := service.PersonMissingTitles(t.Context(), parentViewer, query)
+		if err != nil {
+			t.Fatalf("page %d: %v", page, err)
+		}
+		// Two titles and the probe for a next page, and on the page that
+		// skips the held title one more, doubled, round.
+		if calls := len(client.externalIDCalls); calls > 9 {
+			t.Fatalf("page %d looked up the external IDs of %d credits: %v", page, calls, client.externalIDCalls)
+		}
+		for _, title := range answer.Titles {
+			got = append(got, title.TMDBID)
+		}
+		if !answer.More {
+			break
+		}
+		last := answer.Titles[len(answer.Titles)-1].Key()
+		query.After = &last
+	}
+	want := []int{40}
+	for id := 38; id >= 1; id-- {
+		want = append(want, id)
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("pages = %v, want %v", got, want)
+	}
+}

@@ -68,11 +68,7 @@ type PersonTitleKey struct {
 
 // Key is the title's place in the list.
 func (t PersonTitle) Key() PersonTitleKey {
-	return resultKey(t.MediaResult)
-}
-
-func resultKey(result MediaResult) PersonTitleKey {
-	return titleKey(result.MediaType, result.ReleaseDate, result.TMDBID)
+	return titleKey(t.MediaType, t.ReleaseDate, t.TMDBID)
 }
 
 func titleKey(mediaType MediaType, releaseDate string, tmdbID int) PersonTitleKey {
@@ -164,7 +160,7 @@ func (s *Service) PersonMissingTitles(ctx context.Context, viewer Viewer, query 
 		}
 		return PersonTitlesPage{}, err
 	}
-	raw := &tmdb.MediaPage{Page: 1, TotalPages: 1}
+	var unread []tmdb.MediaResult
 	roles := make(map[titleRef][]string, len(credits))
 	for _, credit := range credits {
 		creditType, err := normalizeMediaType(MediaType(credit.MediaType))
@@ -176,32 +172,17 @@ func (s *Service) PersonMissingTitles(ctx context.Context, viewer Viewer, query 
 		if query.After != nil && comparePersonTitleKeys(titleKey(creditType, credit.ReleaseDate, credit.ID), *query.After) <= 0 {
 			continue
 		}
-		raw.Results = append(raw.Results, credit.MediaResult)
+		unread = append(unread, credit.MediaResult)
 		roles[titleRef{creditType, credit.ID}] = credit.Roles
 	}
-	raw.TotalResults = len(raw.Results)
-
-	// The rating ceiling is applied last, so only titles the library lacks
-	// have their rating looked up.
-	page, err := s.enrichPageWithCeiling(ctx, viewer, raw, "")
-	if err != nil {
-		return PersonTitlesPage{}, err
-	}
-	held, err := s.heldWithoutTMDBID(ctx, page.Results)
-	if err != nil {
-		return PersonTitlesPage{}, err
-	}
-	var missing []MediaResult
-	for _, result := range page.Results {
-		if result.LibraryContentID != "" || held[titleRef{result.MediaType, result.TMDBID}] {
-			continue
-		}
-		missing = append(missing, result)
-	}
-	slices.SortFunc(missing, func(a, b MediaResult) int {
-		return comparePersonTitleKeys(resultKey(a), resultKey(b))
+	slices.SortFunc(unread, func(a, b tmdb.MediaResult) int {
+		return comparePersonTitleKeys(creditKey(a), creditKey(b))
 	})
-	missing, cut, err := s.takePage(ctx, missing, ceiling, query.Limit)
+	reader := &missingReader{service: s, viewer: viewer, credits: unread, window: query.Limit + 1}
+	if query.Limit <= 0 {
+		reader.window = len(unread)
+	}
+	missing, cut, err := s.takePage(ctx, reader, ceiling, query.Limit)
 	if err != nil {
 		return PersonTitlesPage{}, err
 	}
@@ -216,7 +197,55 @@ func (s *Service) PersonMissingTitles(ctx context.Context, viewer Viewer, query 
 	return out, nil
 }
 
-// takePage returns up to limit+1 of results (all of them when limit is 0),
+// creditKey is the place in the list of a credit that is still to be matched.
+func creditKey(credit tmdb.MediaResult) PersonTitleKey {
+	mediaType, _ := normalizeMediaType(MediaType(credit.MediaType))
+	return titleKey(mediaType, credit.ReleaseDate, credit.ID)
+}
+
+// missingReader reads the titles the library lacks from credits in list
+// order, matching one window of credits at a time, so a page pays for the
+// credits it reads rather than for the rest of the filmography.
+type missingReader struct {
+	service *Service
+	viewer  Viewer
+	// credits are those still to be matched, in list order.
+	credits []tmdb.MediaResult
+	// window is how many credits the next round matches. It doubles each
+	// round, so a filmography the library mostly holds takes few rounds.
+	window int
+	// ready are missing titles matched but not taken yet.
+	ready []MediaResult
+}
+
+// take returns the next n missing titles, fewer once the credits run out.
+func (r *missingReader) take(ctx context.Context, n int) ([]MediaResult, error) {
+	for len(r.ready) < n && len(r.credits) > 0 {
+		window := r.credits[:min(r.window, len(r.credits))]
+		r.credits = r.credits[len(window):]
+		r.window *= 2
+		// The rating ceiling is applied last (takePage), so only titles the
+		// library lacks have their rating looked up.
+		page, err := r.service.enrichPageWithCeiling(ctx, r.viewer, &tmdb.MediaPage{Results: window}, "")
+		if err != nil {
+			return nil, err
+		}
+		held, err := r.service.heldWithoutTMDBID(ctx, page.Results)
+		if err != nil {
+			return nil, err
+		}
+		for _, result := range page.Results {
+			if result.LibraryContentID == "" && !held[titleRef{result.MediaType, result.TMDBID}] {
+				r.ready = append(r.ready, result)
+			}
+		}
+	}
+	taken := r.ready[:min(n, len(r.ready))]
+	r.ready = r.ready[len(taken):]
+	return taken, nil
+}
+
+// takePage reads up to limit+1 missing titles (all of them when limit is 0),
 // the extra one telling the caller a next page exists. Under a rating
 // ceiling it rates results in order, one round of concurrent lookups at a
 // time, stopping once the page is full. A round where only some lookups fail
@@ -225,21 +254,23 @@ func (s *Service) PersonMissingTitles(ctx context.Context, viewer Viewer, query 
 // outage rather than an empty page; once it holds titles, a round whose
 // lookups all fail ends the page at what it kept (cut), and the next page,
 // starting at the first unrated title, meets the outage itself.
-func (s *Service) takePage(ctx context.Context, results []MediaResult, ceiling string, limit int) (kept []MediaResult, cut bool, err error) {
-	if ceiling == "" {
-		if limit > 0 && len(results) > limit+1 {
-			results = results[:limit+1]
-		}
-		return results, false, nil
-	}
+func (s *Service) takePage(ctx context.Context, missing *missingReader, ceiling string, limit int) (kept []MediaResult, cut bool, err error) {
 	if limit <= 0 {
-		limit = len(results)
+		limit = len(missing.credits)
 	}
-	kept = make([]MediaResult, 0, min(limit+1, len(results)))
+	if ceiling == "" {
+		kept, err = missing.take(ctx, limit+1)
+		return kept, false, err
+	}
 	anyFailed := false
-	for len(results) > 0 && len(kept) <= limit {
-		batch := results[:min(certificationHydrationConcurrency, len(results))]
-		results = results[len(batch):]
+	for len(kept) <= limit {
+		batch, err := missing.take(ctx, certificationHydrationConcurrency)
+		if err != nil {
+			return nil, false, err
+		}
+		if len(batch) == 0 {
+			break
+		}
 		allowed, failed, err := s.withinCeiling(ctx, batch, ceiling)
 		if err != nil {
 			return nil, false, err

@@ -274,7 +274,8 @@ viewer cannot see appears in neither the library view nor this list. The list
 matches by TMDB ID first. Credits left over are checked against library titles
 that have no TMDB ID (such as a series scanned from TVDB whose TVDB entry has no
 TMDB link), from whichever side is smaller, as TMDB list collections do: the
-library titles' TMDB IDs, or the credits' IMDb and TVDB IDs. A library where
+library titles' TMDB IDs, or the credits' IMDb and TVDB IDs. A page matches
+credits in list order, a round at a time, and stops once it is full. A library where
 every title has a TMDB ID costs one TMDB call per person for the credits, not
 one per credit; a rating-limited profile also costs the rating lookups below.
 The read writes no IDs back to the catalog. Each title's request state comes
