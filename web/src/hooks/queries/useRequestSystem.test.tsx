@@ -11,8 +11,8 @@ import {
 } from "@/components/requests/requestSystem.test-support";
 import { usePluginTitle, type PluginTitleInput } from "./useRequestSystem";
 
-function Card({ title }: { title: PluginTitleInput }) {
-  const state = usePluginTitle(title);
+function Card({ title, poll }: { title: PluginTitleInput; poll?: boolean }) {
+  const state = usePluginTitle(title, { poll });
   return (
     <p data-testid={title.tmdb_id}>
       {state
@@ -42,6 +42,7 @@ const active = { "GET /request-system/status": () => json(systemStatus()) };
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 it("reads a page of cards a hundred titles per call, leaving out what the server refuses", async () => {
@@ -87,4 +88,25 @@ it("asks nothing about titles while the built-in system runs, or its status is u
     expect(screen.getByTestId("1")).toHaveTextContent("unknown");
     cleanup();
   }
+});
+
+it("reads an open request on screen again each minute, until it is over", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  let shown = record({ phase: "waiting", label: "Waiting for approval" });
+  const server = requestServer({
+    ...active,
+    "POST /request-system/titles": (body) => titlesRoute({ 1: { records: [shown] } })(body),
+  });
+  render(
+    <RequestTestApp>
+      <Card title={movie(1)} poll />
+    </RequestTestApp>,
+  );
+  await waitFor(() => expect(screen.getByTestId("1")).toHaveTextContent("Waiting for approval"));
+  shown = record({ phase: "ended", label: "Declined" });
+  await vi.advanceTimersByTimeAsync(61_000);
+  await waitFor(() => expect(screen.getByTestId("1")).toHaveTextContent("Declined"));
+  const calls = server.sent("POST /request-system/titles").length;
+  await vi.advanceTimersByTimeAsync(180_000);
+  expect(server.sent("POST /request-system/titles")).toHaveLength(calls);
 });

@@ -94,13 +94,8 @@ export function RequestRecordActions({
             key={action.id}
             type="button"
             size="sm"
-            variant={
-              action.style === "primary"
-                ? "default"
-                : action.style === "danger"
-                  ? "destructive"
-                  : "outline"
-            }
+            // A dangerous one turns red in its dialog, as in the built-in queue.
+            variant={action.style === "primary" ? "default" : "outline"}
             // Not `disabled`: a disabled button would drop the focus the
             // dialog gives back, and start() already ignores a second click.
             aria-disabled={controls.isBusy || undefined}

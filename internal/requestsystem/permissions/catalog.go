@@ -127,7 +127,7 @@ func readCatalog(ctx context.Context, db querier, owner requestsystem.Owner, loc
 		return nil, fmt.Errorf("reading declared request permissions: %w", err)
 	}
 	out.Permissions = slices.Insert(out.Permissions, 0, Declared{Key: contract.PermissionApprove, Name: "Approve requests",
-		Description: "Approve and decline other people's requests.", MediaTypes: mediaTypes, Suggested: LevelOff})
+		Description: "Approve and decline other people’s requests.", MediaTypes: mediaTypes, Suggested: LevelOff})
 	return out, nil
 }
 

@@ -368,3 +368,10 @@ describe("acting on a request", () => {
     expect(server.actions()).toHaveLength(1);
   });
 });
+
+it.each(["Request “A Movie” (1999)", "Ask for it"])("names the title once: %s", async (title) => {
+  plugin([{ result: "form", form: { title, submit_label: "Request", fields: [pick] } }]);
+  await open().click(screen.getByRole("button", { name: "Go" }));
+  const dialog = await screen.findByRole("dialog");
+  expect(dialog.textContent?.match(/A Movie/g)).toHaveLength(1);
+});

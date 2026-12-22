@@ -3727,6 +3727,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 	if requestFront != nil {
 		v2deps.Requests = requestFront.Requests
 		v2deps.RequestLifecycle = requestFront.Requests
+		v2deps.AdminRequestUsage = requestFront.Requests
 		if v2deps.WatchlistRequests != nil {
 			v2deps.WatchlistRequests = requestFront.Requests
 		}

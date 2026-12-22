@@ -52,9 +52,14 @@ func (b *both) service() *Service {
 		id, _ := strconv.Atoi(title.GetExternalIds()["tmdb"])
 		b.left = append(b.left, id)
 		return nil
+	}, used: func(_ context.Context, _ requestsystem.Owner, accountID, days int) (int, error) {
+		return accountID * days, nil
 	}}
 }
 
+func (b *both) EffectivePolicy(_ context.Context, userID int) (mediarequests.EffectivePolicy, error) {
+	return mediarequests.EffectivePolicy{Unlimited: userID == 9, MaxRequests: 20, WindowDays: 7, Used: 5, Remaining: 15}, nil
+}
 func (b *both) Active(context.Context) (*portal.System, error) {
 	if b.inactive {
 		return nil, nil
@@ -324,5 +329,24 @@ func TestWatchlistNeverUndoesADecision(t *testing.T) {
 	}
 	if err := b.service().WithdrawWatchlistRequest(t.Context(), me, movie, 3); err != nil || !slices.Equal(b.left, []int{3}) || !slices.Equal(b.asked, []string{"withdraw"}) {
 		t.Errorf("removal = %v; plugin told %v, built-in %v", err, b.left, b.asked)
+	}
+}
+
+func TestUsageIsOfTheSystemThatTakesRequests(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		inactive        bool
+		account         int
+		used, remaining int
+	}{
+		{name: "built-in", inactive: true, account: 1, used: 5, remaining: 15},
+		{name: "plugin", account: 1, used: 7, remaining: 13},
+		{name: "plugin, over a lowered limit", account: 3, used: 21},
+		{name: "plugin, no limit", account: 9, used: 5, remaining: 15},
+	} {
+		got, err := (&both{inactive: tc.inactive}).service().EffectivePolicy(t.Context(), tc.account)
+		if err != nil || got.Used != tc.used || got.Remaining != tc.remaining {
+			t.Errorf("%s: used %d with %d left, %v; want %d with %d", tc.name, got.Used, got.Remaining, err, tc.used, tc.remaining)
+		}
 	}
 }

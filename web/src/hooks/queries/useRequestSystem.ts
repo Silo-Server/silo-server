@@ -7,7 +7,7 @@ import {
   type RequestSystemView,
   type RequestTitleRef,
 } from "@/api/requestSystem";
-import { pluginTitleState, type PluginTitleState } from "@/lib/requestSystem";
+import { isOpenRecord, pluginTitleState, type PluginTitleState } from "@/lib/requestSystem";
 import { loadRequestSystemTitle } from "@/lib/requestTitleLoader";
 import { requestKeys } from "./keys";
 import { REQUEST_DOWNLOAD_REFETCH_INTERVAL, REQUESTS_STALE_TIME } from "./requestTiming";
@@ -15,8 +15,15 @@ import { REQUEST_DOWNLOAD_REFETCH_INTERVAL, REQUESTS_STALE_TIME } from "./reques
 // Reads for requests run by a plugin. While the built-in system runs, only the
 // status is read, and none of the other queries here start.
 
-/** How often a count or a queue that stays on screen is read again. */
-const APPROVER_POLL_INTERVAL = 60_000;
+/** How often what somebody else decides on is read again while it is on screen. */
+const DECISION_POLL_INTERVAL = 60_000;
+
+/** How soon requests on screen are read again, while any of them is open. */
+function pollInterval(records: readonly RequestSystemRecord[] = []): number | false {
+  if (records.some((record) => record.phase === "working"))
+    return REQUEST_DOWNLOAD_REFETCH_INTERVAL;
+  return records.some(isOpenRecord) ? DECISION_POLL_INTERVAL : false;
+}
 
 /** Rows per page of a request list. */
 const RECORDS_PAGE_SIZE = 25;
@@ -48,7 +55,7 @@ export function useRequestSystemStatus(
     ...statusQuery,
     enabled: options.enabled ?? true,
     refetchInterval: (query) =>
-      options.poll && query.state.data?.approves.length ? APPROVER_POLL_INTERVAL : false,
+      options.poll && query.state.data?.approves.length ? DECISION_POLL_INTERVAL : false,
     ...(options.refetchOnMount !== undefined && { refetchOnMount: options.refetchOnMount }),
   });
 }
@@ -87,7 +94,7 @@ function titleRef(title: PluginTitleInput | undefined): RequestTitleRef | undefi
  * What a title's card or page shows while a plugin runs requests; undefined
  * while the built-in system does, and until the answer is there. Cards ask one
  * by one and share calls (loadRequestSystemTitle). With `poll` the title is
- * read again while something on it is being worked on.
+ * read again while a request for it is open.
  */
 export function usePluginTitle(
   title: PluginTitleInput | undefined,
@@ -100,10 +107,7 @@ export function usePluginTitle(
   const { data } = useQuery({
     ...titleQuery(ref ?? { media_type: "movie", tmdb_id: 0 }),
     enabled: active,
-    refetchInterval: (query) =>
-      options.poll && query.state.data?.records.some((record) => record.phase === "working")
-        ? REQUEST_DOWNLOAD_REFETCH_INTERVAL
-        : false,
+    refetchInterval: (query) => options.poll === true && pollInterval(query.state.data?.records),
   });
   const inLibrary = title?.availability === "available";
   return useMemo(
@@ -127,14 +131,10 @@ export function useRequestSystemRecords(
       last.nextCursor && !params.includes(last.nextCursor) ? last.nextCursor : undefined,
     enabled: options.enabled ?? true,
     staleTime: REQUESTS_STALE_TIME,
-    refetchInterval: (state) => {
-      const working = state.state.data?.pages.some((page) =>
-        page.items.some((one) => one.phase === "working"),
-      );
-      if (working) return REQUEST_DOWNLOAD_REFETCH_INTERVAL;
-      // Others add to the queue and decide on it while it is on screen.
-      return view === "queue" ? APPROVER_POLL_INTERVAL : false;
-    },
+    refetchInterval: (state) =>
+      pollInterval(state.state.data?.pages.flatMap((page) => page.items)) ||
+      // Others add to a queue, an empty one too.
+      (view === "queue" && DECISION_POLL_INTERVAL),
   });
   const pages = query.data?.pages;
   // A request made while the pages load moves the rest down, onto two pages.

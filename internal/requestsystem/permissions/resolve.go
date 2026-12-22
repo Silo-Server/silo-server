@@ -277,6 +277,20 @@ func countUsed(ctx context.Context, db querier, owner requestsystem.Owner, accou
 	return used, nil
 }
 
+// RequestsUsed counts what an account used of its request limit in the last
+// days, movies and series together.
+func (s *Store) RequestsUsed(ctx context.Context, owner requestsystem.Owner, account, days int) (int, error) {
+	used := 0
+	for _, mediaType := range mediaTypes {
+		count, err := countUsed(ctx, s.pool, owner, account, "", requestsystem.PermissionRequest, mediaType, true, min(days, maxWindowDays))
+		if err != nil {
+			return 0, err
+		}
+		used += count
+	}
+	return used, nil
+}
+
 // Usage is a limit and what is left of it.
 type Usage struct {
 	requestsystem.Limit

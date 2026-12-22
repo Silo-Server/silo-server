@@ -28,7 +28,7 @@ func fixtureRequestPermissions() *fakeRequestPermissions {
 			Owner:      requestsystem.Owner{PluginID: "silo.requests.example", CapabilityID: "requests"},
 			MediaTypes: []string{"movie", "series"}, Revision: 4,
 			Permissions: []permissions.Declared{
-				{Key: "request.approve", Name: "Approve requests", Description: "Approve and decline other people's requests.", MediaTypes: []string{"movie", "series"}, Suggested: permissions.LevelOff},
+				{Key: "request.approve", Name: "Approve requests", Description: "Approve and decline other people’s requests.", MediaTypes: []string{"movie", "series"}, Suggested: permissions.LevelOff},
 				{Key: "request.4k", Name: "Request in 4K", Description: "Ask for the 4K version of a title.", MediaTypes: []string{"movie", "series"}, Suggested: permissions.LevelApproval},
 				{Key: "dubbed", Name: "Dubbed versions", Description: "", MediaTypes: []string{"movie"}, Suggested: permissions.LevelAllowed},
 			},

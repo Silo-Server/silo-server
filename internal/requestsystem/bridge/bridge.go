@@ -76,10 +76,15 @@ type BuiltIn interface {
 	AvailableRequestedContentIDs(ctx context.Context, userID int, profileID string) ([]string, error)
 	AttachLibrary(ctx context.Context, reqs ...*mediarequests.Request) error
 	RequestsEnabled(ctx context.Context) (bool, error)
+	EffectivePolicy(ctx context.Context, userID int) (mediarequests.EffectivePolicy, error)
 }
 
 // WatchlistRemoved tells the active plugin that a title left a watchlist.
 type WatchlistRemoved func(ctx context.Context, owner requestsystem.Owner, person requestsystem.Person, title *pluginv1.RequestTitle) error
+
+// Used counts the requests an account made of the active plugin in the last
+// days, as its limit does.
+type Used func(ctx context.Context, owner requestsystem.Owner, accountID, days int) (int, error)
 
 // Service is the built-in request service with the active plugin's requests
 // in it. What it does not override goes to the built-in service.
@@ -88,11 +93,12 @@ type Service struct {
 	builtIn BuiltIn
 	system  System
 	removed WatchlistRemoved
+	used    Used
 }
 
 // New wraps the built-in service.
-func New(builtIn *mediarequests.Service, system System, removed WatchlistRemoved) *Service {
-	return &Service{Service: builtIn, builtIn: builtIn, system: system, removed: removed}
+func New(builtIn *mediarequests.Service, system System, removed WatchlistRemoved, used Used) *Service {
+	return &Service{Service: builtIn, builtIn: builtIn, system: system, removed: removed, used: used}
 }
 
 func viewerOf(viewer mediarequests.Viewer) portal.Viewer {
@@ -344,6 +350,22 @@ func (s *Service) GetFeatureStatus(ctx context.Context, viewer mediarequests.Vie
 	}
 	status.FollowUnavailable = active != nil
 	return status, nil
+}
+
+// EffectivePolicy reports what the account used of its limit in the system
+// that takes its requests now. Each system counts its own.
+func (s *Service) EffectivePolicy(ctx context.Context, userID int) (mediarequests.EffectivePolicy, error) {
+	policy, err := s.builtIn.EffectivePolicy(ctx, userID)
+	if err != nil || policy.Unlimited {
+		return policy, err
+	}
+	active, err := s.system.Active(ctx)
+	if err != nil || active == nil {
+		return policy, err
+	}
+	policy.Used, err = s.used(ctx, active.Owner, userID, policy.WindowDays)
+	policy.Remaining = max(0, policy.MaxRequests-policy.Used)
+	return policy, err
 }
 
 // Follow follows a request of the built-in system.

@@ -670,6 +670,9 @@ func TestEffectiveMatchesCommitDB(t *testing.T) {
 	w.want("allowed", parent, movie)
 	check(parent, series, "request", allowed, 0)
 	w.want("limit request", parent, series)
+	if used, err := w.perms.RequestsUsed(t.Context(), w.owner, parent.AccountID, 7); err != nil || used != 6 {
+		t.Fatalf("the account used %d, %v; want all 6", used, err)
+	}
 
 	// Limits lowered below what was used leave nothing, and never less.
 	w.server(true, true, 2)

@@ -142,7 +142,7 @@ func (a *Assembly) Front(builtIn *mediarequests.Service) Front {
 		a.runner.Wake()
 		return nil
 	}
-	return Front{Portal: service, Requests: bridge.New(builtIn, service, left)}
+	return Front{Portal: service, Requests: bridge.New(builtIn, service, left, a.permissions.RequestsUsed)}
 }
 
 // Settings returns the administrator's side.

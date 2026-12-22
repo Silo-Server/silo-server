@@ -217,15 +217,21 @@ export function RequestActionDialog({
     onSettled(outcome);
   }
 
+  const heading = form.title || action?.label;
+  const title = target.type === "create" ? target.title : target.record.title;
+  // Most plugins name the title in the heading already.
+  const description = action?.confirm_text || (heading?.includes(title) ? undefined : title);
+
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="sm:max-w-md" onCloseAutoFocus={onCloseAutoFocus}>
+      <DialogContent
+        className="sm:max-w-md"
+        onCloseAutoFocus={onCloseAutoFocus}
+        {...(!description && { "aria-describedby": undefined })}
+      >
         <DialogHeader>
-          <DialogTitle dir="auto">{form.title || action?.label}</DialogTitle>
-          <DialogDescription dir="auto">
-            {action?.confirm_text ||
-              (target.type === "create" ? target.title : target.record.title)}
-          </DialogDescription>
+          <DialogTitle dir="auto">{heading}</DialogTitle>
+          {description ? <DialogDescription dir="auto">{description}</DialogDescription> : null}
         </DialogHeader>
         <form ref={formRef} noValidate onSubmit={send} className="grid gap-5">
           {notice ? (
