@@ -37,7 +37,7 @@ type SectionConfig map[string]any
 func (SectionConfig) Schema(_ huma.Registry) *huma.Schema {
 	return &huma.Schema{
 		Type:                 "object",
-		Description:          "A recipe's configuration document; its keys are fixed by the recipe named in section_type. When getHomeCapabilities reports library_choice, a Home section of titles also takes library_choice, {\"mode\": \"all\" | \"except\" | \"only\", \"library_ids\": [integer]}, which replaces any library filter the config holds.",
+		Description:          "A recipe's configuration document; its keys are fixed by the recipe named in section_type. When getHomeCapabilities reports library_choice, a Home section of titles also takes library_choice, {\"mode\": \"all\" | \"except\" | \"only\", \"library_ids\": [integer]}, which replaces any library filter the config holds. Mode all takes no library_ids; except and only need 1 to 512 different positive ones.",
 		AdditionalProperties: true,
 		Extensions:           map[string]any{extExtensionBag: "section-config"},
 	}

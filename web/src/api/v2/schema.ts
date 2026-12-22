@@ -28718,7 +28718,7 @@ export interface components {
       pattern?: string;
     };
     AdminSection: {
-      /** @description A recipe's configuration document; its keys are fixed by the recipe named in section_type. When getHomeCapabilities reports library_choice, a Home section of titles also takes library_choice, {"mode": "all" | "except" | "only", "library_ids": [integer]}, which replaces any library filter the config holds. */
+      /** @description A recipe's configuration document; its keys are fixed by the recipe named in section_type. When getHomeCapabilities reports library_choice, a Home section of titles also takes library_choice, {"mode": "all" | "except" | "only", "library_ids": [integer]}, which replaces any library filter the config holds. Mode all takes no library_ids; except and only need 1 to 512 different positive ones. */
       config: {
         [key: string]: unknown;
       };
@@ -28770,7 +28770,7 @@ export interface components {
       web_only: boolean;
     };
     AdminSectionBulkCreate: {
-      /** @description A recipe's configuration document; its keys are fixed by the recipe named in section_type. When getHomeCapabilities reports library_choice, a Home section of titles also takes library_choice, {"mode": "all" | "except" | "only", "library_ids": [integer]}, which replaces any library filter the config holds. */
+      /** @description A recipe's configuration document; its keys are fixed by the recipe named in section_type. When getHomeCapabilities reports library_choice, a Home section of titles also takes library_choice, {"mode": "all" | "except" | "only", "library_ids": [integer]}, which replaces any library filter the config holds. Mode all takes no library_ids; except and only need 1 to 512 different positive ones. */
       config?: {
         [key: string]: unknown;
       };
@@ -28808,7 +28808,7 @@ export interface components {
       web_only: boolean;
     };
     AdminSectionCreate: {
-      /** @description A recipe's configuration document; its keys are fixed by the recipe named in section_type. When getHomeCapabilities reports library_choice, a Home section of titles also takes library_choice, {"mode": "all" | "except" | "only", "library_ids": [integer]}, which replaces any library filter the config holds. */
+      /** @description A recipe's configuration document; its keys are fixed by the recipe named in section_type. When getHomeCapabilities reports library_choice, a Home section of titles also takes library_choice, {"mode": "all" | "except" | "only", "library_ids": [integer]}, which replaces any library filter the config holds. Mode all takes no library_ids; except and only need 1 to 512 different positive ones. */
       config?: {
         [key: string]: unknown;
       };
@@ -28850,7 +28850,7 @@ export interface components {
       ordered_ids: string[];
     };
     AdminSectionPreview: {
-      /** @description A recipe's configuration document; its keys are fixed by the recipe named in section_type. When getHomeCapabilities reports library_choice, a Home section of titles also takes library_choice, {"mode": "all" | "except" | "only", "library_ids": [integer]}, which replaces any library filter the config holds. */
+      /** @description A recipe's configuration document; its keys are fixed by the recipe named in section_type. When getHomeCapabilities reports library_choice, a Home section of titles also takes library_choice, {"mode": "all" | "except" | "only", "library_ids": [integer]}, which replaces any library filter the config holds. Mode all takes no library_ids; except and only need 1 to 512 different positive ones. */
       config?: {
         [key: string]: unknown;
       };
@@ -28875,7 +28875,7 @@ export interface components {
       total_count: number;
     };
     AdminSectionUpdate: {
-      /** @description A recipe's configuration document; its keys are fixed by the recipe named in section_type. When getHomeCapabilities reports library_choice, a Home section of titles also takes library_choice, {"mode": "all" | "except" | "only", "library_ids": [integer]}, which replaces any library filter the config holds. */
+      /** @description A recipe's configuration document; its keys are fixed by the recipe named in section_type. When getHomeCapabilities reports library_choice, a Home section of titles also takes library_choice, {"mode": "all" | "except" | "only", "library_ids": [integer]}, which replaces any library filter the config holds. Mode all takes no library_ids; except and only need 1 to 512 different positive ones. */
       config?: {
         [key: string]: unknown;
       };
