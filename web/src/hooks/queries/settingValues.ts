@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { isProfileRequestContextCurrent, type ProfileRequestContextSnapshot } from "@/api/client";
+import {
+  getAccessToken,
+  getProfileTokenGeneration,
+  isProfileRequestContextCurrent,
+  isSessionIdentityCurrent,
+  StaleApiRequestContextError,
+  type ProfileRequestContextSnapshot,
+} from "@/api/client";
 import { v2, V2ProblemError, type V2Query, type V2Result } from "@/api/v2/request";
 import type { paths } from "@/api/v2/schema";
 import { storage } from "@/utils/storage";
@@ -65,6 +72,28 @@ export interface SettingIdentity {
  * profile's PIN token after the active profile changes.
  */
 export type ProfileAuthSnapshot = ProfileRequestContextSnapshot;
+
+/**
+ * Non-secret authority fence for TanStack setting mutations. Because mutation
+ * variables stay in the mutation cache after settlement, this carries only
+ * identity and generation fields (never access or PIN tokens) so `mutationFn`
+ * can verify the active profile immediately before dispatching `v2(...)`.
+ */
+export interface ProfileAuthorityFence {
+  authContextVersion: number;
+  serverOrigin: string;
+  profileId: string;
+  profileTokenGeneration: number;
+}
+
+function isProfileAuthorityFenceCurrent(fence: ProfileAuthorityFence): boolean {
+  return (
+    isSessionIdentityCurrent(fence) &&
+    getAccessToken() !== null &&
+    activeProfileId() === fence.profileId &&
+    getProfileTokenGeneration() === fence.profileTokenGeneration
+  );
+}
 
 type EffectiveSettingV2 = V2Result<"GET /api/v2/settings/values/effective">["items"][number];
 
@@ -437,7 +466,9 @@ export function isSettingValueMissing(error: unknown): boolean {
 }
 
 function shouldReconcileAfterMutationError(error: unknown): boolean {
-  return !isDefinitiveSettingMutationRejection(error);
+  return (
+    !(error instanceof StaleApiRequestContextError) && !isDefinitiveSettingMutationRejection(error)
+  );
 }
 
 // Profile preferences that change which rows Home has, the cards they hold, or
@@ -580,10 +611,17 @@ export function useSetSettingValue() {
       key,
       value,
       identity,
+      profileAuthority,
     }: {
       key: SettingKey;
       value: unknown;
       identity: SettingIdentity;
+      /**
+       * Non-secret profile authority fence re-checked right before dispatch so
+       * a profile switch during TanStack's `await onMutate` gap cannot send
+       * this write under the newly selected profile.
+       */
+      profileAuthority?: ProfileAuthorityFence;
       /**
        * Whole-document editors may serialize several optimistic writes and
        * invalidate once their queue drains. Intermediate refetches would
@@ -597,12 +635,16 @@ export function useSetSettingValue() {
        * one, where a slow read would otherwise hold that write back.
        */
       refreshInBackground?: boolean;
-    }) =>
-      v2("PUT /api/v2/settings/values/{key}", {
+    }) => {
+      if (profileAuthority && !isProfileAuthorityFenceCurrent(profileAuthority)) {
+        throw new StaleApiRequestContextError();
+      }
+      return v2("PUT /api/v2/settings/values/{key}", {
         path: { key },
         query: identityQuery(identity),
         body: { value },
-      }),
+      });
+    },
     onSuccess: (_data, variables) => {
       if (variables.invalidateOnSettled === false) return;
       // Keep ordinary controls pending until their active effective-value
@@ -673,8 +715,23 @@ export function useClearSettingValue() {
 
   return useMutation({
     ...settingWriteOptions,
-    mutationFn: ({ key, identity }: { key: SettingKey; identity: SettingIdentity }) =>
-      v2("DELETE /api/v2/settings/values/{key}", { path: { key }, query: identityQuery(identity) }),
+    mutationFn: ({
+      key,
+      identity,
+      profileAuthority,
+    }: {
+      key: SettingKey;
+      identity: SettingIdentity;
+      profileAuthority?: ProfileAuthorityFence;
+    }) => {
+      if (profileAuthority && !isProfileAuthorityFenceCurrent(profileAuthority)) {
+        throw new StaleApiRequestContextError();
+      }
+      return v2("DELETE /api/v2/settings/values/{key}", {
+        path: { key },
+        query: identityQuery(identity),
+      });
+    },
     onSuccess: (_data, variables) => {
       return invalidateSettingValueQueries(qc, variables.identity, variables.key);
     },

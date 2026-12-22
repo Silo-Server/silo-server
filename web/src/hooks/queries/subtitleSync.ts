@@ -7,7 +7,7 @@ import {
   useSettingsCapabilities,
   type SettingIdentity,
 } from "@/hooks/queries/settingValues";
-import { useProfileDefaultWriter } from "@/hooks/queries/profileDefaults";
+import { captureProfileAuthority, useProfileDefaultWriter } from "@/hooks/queries/profileDefaults";
 import { SETTING_DEFINITIONS, SETTING_KEYS, SETTINGS_API_VERSION } from "@/lib/settingsContract";
 
 const KEY = SETTING_KEYS.PLAYER_SUBTITLE_SYNC_MS;
@@ -54,10 +54,17 @@ export function useSubtitleSyncSetting() {
   const { mutateAsync: setDeviceValue } = setValue;
   const { mutateAsync: clearDeviceValue } = clearValue;
   const save = useCallback(
-    async (ms: number) => {
+    async (ms: number, assertActive?: () => void) => {
       const next = clampSubtitleSyncMs(ms);
-      if (supportsProfileScope) return saveProfile(KEY, next);
-      await setDeviceValue({ key: KEY, value: next, identity: DEVICE_SCOPE });
+      if (supportsProfileScope) return saveProfile(KEY, next, assertActive);
+      const { checkActive, profileAuthority } = captureProfileAuthority(assertActive);
+      checkActive();
+      try {
+        await setDeviceValue({ key: KEY, value: next, identity: DEVICE_SCOPE, profileAuthority });
+      } catch (error) {
+        checkActive();
+        throw error;
+      }
     },
     [saveProfile, setDeviceValue, supportsProfileScope],
   );
