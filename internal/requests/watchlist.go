@@ -471,6 +471,25 @@ func (s *Service) WithdrawProfileWatchlistRequests(ctx context.Context, userID i
 	return errors.Join(errs...)
 }
 
+// OpenTitles returns which titles have an open request here, whoever made it.
+func (s *Service) OpenTitles(ctx context.Context, titles []WatchlistKey) (map[WatchlistKey]bool, error) {
+	ids := map[MediaType][]int{}
+	for _, title := range titles {
+		ids[title.MediaType] = append(ids[title.MediaType], title.TMDBID)
+	}
+	out := map[WatchlistKey]bool{}
+	for mediaType, group := range ids {
+		active, err := s.store.ListActiveByTMDB(ctx, mediaType, group)
+		if err != nil {
+			return nil, err
+		}
+		for tmdbID := range active {
+			out[WatchlistKey{MediaType: mediaType, TMDBID: tmdbID}] = true
+		}
+	}
+	return out, nil
+}
+
 // WatchlistRequestStates returns the request state of each watchlist title for
 // the viewer, the way Discover hydrates a page, plus the download progress of
 // titles being downloaded from one read of the page's targets. It uses the

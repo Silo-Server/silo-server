@@ -4,6 +4,7 @@
       "media_type": "series",
       "tmdb_id": 1396,
       "requestable": true,
+      "built_in_open": false,
       "records": [
         {
           "id": "rec-1",
@@ -55,6 +56,7 @@
       "media_type": "movie",
       "tmdb_id": 550,
       "requestable": true,
+      "built_in_open": false,
       "records": []
     }
   ]

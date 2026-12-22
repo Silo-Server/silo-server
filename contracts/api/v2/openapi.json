@@ -66028,6 +66028,10 @@
       "RequestSystemTitle": {
         "additionalProperties": false,
         "properties": {
+          "built_in_open": {
+            "description": "The built-in system still has a request for the title open, from before the plugin took over. It is not in records, and nothing new can be requested until it is finished",
+            "type": "boolean"
+          },
           "media_type": {
             "type": "string"
           },
@@ -66051,6 +66055,7 @@
           "media_type",
           "tmdb_id",
           "requestable",
+          "built_in_open",
           "records"
         ],
         "type": "object"
@@ -279877,6 +279882,9 @@
         "tags": [
           "requests"
         ],
+        "x-silo-capability-for": [
+          "performRequestAction"
+        ],
         "x-silo-class": "profile_scoped",
         "x-silo-conditional": true,
         "x-silo-origin-decisions": {
@@ -282603,6 +282611,22 @@
               ],
               "examples": [
                 "active"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "built_in: leave out the requests a plugin runs, which listRequestSystemRecords lists in full. Both systems' requests when left out",
+            "explode": false,
+            "in": "query",
+            "name": "system",
+            "schema": {
+              "description": "built_in: leave out the requests a plugin runs, which listRequestSystemRecords lists in full. Both systems' requests when left out",
+              "enum": [
+                "built_in"
+              ],
+              "examples": [
+                "built_in"
               ],
               "type": "string"
             }

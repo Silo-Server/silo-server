@@ -82,6 +82,7 @@ type RequestSystemTitle struct {
 	MediaType   string                `json:"media_type"`
 	TMDBID      int                   `json:"tmdb_id"`
 	Requestable bool                  `json:"requestable" doc:"Whether to offer a request, also for a title that has one: the form says what is left to ask for"`
+	BuiltInOpen bool                  `json:"built_in_open" doc:"The built-in system still has a request for the title open, from before the plugin took over. It is not in records, and nothing new can be requested until it is finished"`
 	Records     []RequestSystemRecord `json:"records" doc:"The title's requests, open ones first. Someone else's has no id, requester, reason or actions"`
 }
 
@@ -322,7 +323,7 @@ func (reg *Registry) queryRequestSystemTitles(ctx context.Context, in *RequestSy
 	items := make([]RequestSystemTitle, len(found))
 	for i, title := range found {
 		items[i] = RequestSystemTitle{
-			MediaType: in.Body.Titles[i].MediaType, TMDBID: in.Body.Titles[i].TMDBID, Requestable: title.Requestable, Records: []RequestSystemRecord{},
+			MediaType: in.Body.Titles[i].MediaType, TMDBID: in.Body.Titles[i].TMDBID, Requestable: title.Requestable, BuiltInOpen: title.BuiltInOpen, Records: []RequestSystemRecord{},
 		}
 		for _, record := range title.Records {
 			items[i].Records = append(items[i].Records, requestSystemRecordOf(record))

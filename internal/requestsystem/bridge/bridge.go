@@ -283,11 +283,12 @@ func (s *Service) RemoveFailed(ctx context.Context, viewer mediarequests.Viewer,
 // listPages bounds how far ListMine reads past records its filter leaves out.
 const listPages = 5
 
-// ListMine merges both systems' requests, newest first.
+// ListMine merges both systems' requests, newest first, unless the filter asks
+// for the built-in system's alone.
 func (s *Service) ListMine(ctx context.Context, viewer mediarequests.Viewer, filter mediarequests.ListFilter) ([]*mediarequests.Request, error) {
 	old, err := s.builtIn.ListMine(ctx, viewer, filter)
-	if err != nil {
-		return nil, err
+	if err != nil || filter.BuiltInOnly {
+		return old, err
 	}
 	active, err := s.system.Active(ctx)
 	if err != nil || active == nil {

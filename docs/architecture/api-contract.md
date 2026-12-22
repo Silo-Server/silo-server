@@ -2153,7 +2153,8 @@ The bundled web client reads discovery and creates media requests through v2.
 creation time and unique request ID descending. Its signed cursor binds the account,
 profile, filters and ordering; deleting an emitted request or inserting a newer one
 does not shift continuation. Request lists belong to the account; profile gates still
-apply to every call. Provider discovery retains the provider's page numbers.
+apply to every call. While a [request system](request-systems.md) runs requests the
+list holds its requests too; `system=built_in` leaves them out. Provider discovery retains the provider's page numbers.
 
 `POST /api/v2/requests` is non-retryable after an uncertain response. The database
 prevents concurrent active requests for the same media, but terminal requests no
@@ -2539,7 +2540,9 @@ plugin needs no new client. `GET /request-system/status` says whether one is
 active, which media types it takes, whether the viewer may request, what they
 may approve, and how many requests wait for them. `POST /request-system/titles`
 answers up to 100 titles at once with their requests and whether each can be
-requested. `GET /request-system/requests` lists the viewer's own requests or,
+requested. `built_in_open` marks a title the built-in system still has a request
+for, from before the plugin took over: nothing new can be requested until that
+one is finished. `GET /request-system/requests` lists the viewer's own requests or,
 with `view=queue`, those they may decide on, and
 `GET /request-system/requests/{id}` reads one.
 `POST /request-system/actions` performs an action. With `preview` it only

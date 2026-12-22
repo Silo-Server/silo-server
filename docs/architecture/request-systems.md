@@ -169,8 +169,10 @@ choices, and shows its records in the states they know:
 | Ended | Declined or canceled |
 | Removed | Nothing, and the title can be asked for again |
 
-Requests the built-in system has open stay with it until they finish, and it
-refuses a second one for the same title. Followers and admin queue operations
+Requests the built-in system has open stay with it until they finish, and a
+second one for the same title is refused. Clients that know request systems read
+that from `built_in_open`, and list the built-in system's requests with
+`GET /requests/mine?system=built_in`. Followers and admin queue operations
 remain those of the built-in system.
 
 ## Not covered

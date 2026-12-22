@@ -181,6 +181,9 @@ func TestOlderClientsReadStates(t *testing.T) {
 	if got, err = b.service().ListMine(t.Context(), me, mediarequests.ListFilter{Limit: 2}); err != nil || len(got) != 2 || got[1].TMDBID != 7 {
 		t.Errorf("a page of 2 = %v, %v", got, err)
 	}
+	if got, err = b.service().ListMine(t.Context(), me, mediarequests.ListFilter{Limit: 50, BuiltInOnly: true}); err != nil || len(got) != 1 || got[0].ID != "77" {
+		t.Errorf("the built-in system's alone = %v, %v", got, err)
+	}
 }
 
 // A create goes to the system that runs requests, and to no other.

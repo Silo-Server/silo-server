@@ -568,6 +568,9 @@ type ListFilter struct {
 	// service sets it for a profile blocked from requests; no client input
 	// reaches it.
 	RequestedByProfileID string
+	// BuiltInOnly leaves out the requests a plugin runs. This service has no
+	// others; requestsystem/bridge, which adds a plugin's, reads it.
+	BuiltInOnly bool
 	// AvailableCandidates narrows the list to requests whose state can be
 	// available: completed ones, and season requests past pending, which
 	// turn available once their seasons are in (Request.State).

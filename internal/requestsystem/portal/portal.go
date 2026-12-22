@@ -78,9 +78,8 @@ type Access interface {
 	CheckTitleAccess(ctx context.Context, viewer mediarequests.Viewer, mediaType mediarequests.MediaType, tmdbID int) error
 	SeesHousehold(ctx context.Context, viewer mediarequests.Viewer) (bool, error)
 	CheckTitleRequest(ctx context.Context, viewer mediarequests.Viewer, mediaType mediarequests.MediaType, tmdbID int) (*mediarequests.RequestTitle, error)
-	// WatchlistRequestStates tells which titles the built-in system has an
-	// open request for.
-	WatchlistRequestStates(ctx context.Context, viewer mediarequests.Viewer, titles []mediarequests.WatchlistTitle) (map[mediarequests.WatchlistKey]mediarequests.RequestState, error)
+	// OpenTitles returns which titles the built-in system has an open request for.
+	OpenTitles(ctx context.Context, titles []mediarequests.WatchlistKey) (map[mediarequests.WatchlistKey]bool, error)
 }
 
 // Permissions says what a person holds. It must agree with what the store
@@ -464,6 +463,10 @@ type Title struct {
 	// Requestable says the viewer may ask for the title, or for more of it.
 	// The form then says what is left to ask for.
 	Requestable bool
+	// BuiltInOpen says the built-in system still has a request for the title
+	// open, from before the plugin took over. Nothing new can be asked for
+	// until it is finished.
+	BuiltInOpen bool
 }
 
 // Titles answers up to requestsystem.MaxTitles titles in the order given.
@@ -490,9 +493,19 @@ func (s *Service) Titles(ctx context.Context, viewer Viewer, titles []*pluginv1.
 	if err != nil {
 		return nil, err
 	}
+	keys := make([]mediarequests.WatchlistKey, len(titles))
+	for i, title := range titles {
+		tmdb, _ := strconv.Atoi(title.GetExternalIds()["tmdb"])
+		keys[i] = mediarequests.WatchlistKey{MediaType: mediarequests.MediaType(title.GetMediaType()), TMDBID: tmdb}
+	}
+	builtIn, err := s.access.OpenTitles(ctx, keys)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]Title, len(titles))
 	for i, title := range titles {
-		out[i].Requestable = allowed && system.Ready && slices.Contains(system.MediaTypes, title.GetMediaType()) &&
+		out[i].BuiltInOpen = builtIn[keys[i]]
+		out[i].Requestable = allowed && system.Ready && !out[i].BuiltInOpen && slices.Contains(system.MediaTypes, title.GetMediaType()) &&
 			grants.has(title.GetMediaType(), requestsystem.PermissionRequest)
 		for _, record := range found[i] {
 			shown := s.show(own, grants, record)
@@ -624,11 +637,12 @@ func (s *Service) titleToRequest(ctx context.Context, system *System, viewer Vie
 		return nil, nil, ErrForbidden
 	}
 	// The built-in system finishes what it had open when the plugin took over.
-	open, err := s.access.WatchlistRequestStates(ctx, viewer.Viewer, []mediarequests.WatchlistTitle{{MediaType: title.MediaType, TMDBID: action.TMDBID}})
+	key := mediarequests.WatchlistKey{MediaType: title.MediaType, TMDBID: action.TMDBID}
+	open, err := s.access.OpenTitles(ctx, []mediarequests.WatchlistKey{key})
 	if err != nil {
 		return nil, nil, err
 	}
-	if open[mediarequests.WatchlistKey{MediaType: title.MediaType, TMDBID: action.TMDBID}].Status != "" {
+	if open[key] {
 		return nil, nil, mediarequests.ErrAlreadyRequested
 	}
 	return title, grants, nil

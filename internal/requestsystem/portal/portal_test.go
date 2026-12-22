@@ -43,7 +43,7 @@ type desk struct {
 	// that only looked.
 	acted, asked []*pluginv1.RequestActionRequest
 	answered     *pluginv1.RequestActionResponse
-	builtIn      mediarequests.Status // of the built-in system's request for every title
+	builtIn      map[mediarequests.WatchlistKey]bool // titles the built-in system has open
 }
 
 func (d *desk) Active(context.Context) (*portal.System, error) { return d.system, nil }
@@ -101,8 +101,8 @@ func (d *desk) CountRecords(_ context.Context, _ requestsystem.Owner, filter req
 	}
 	return len(d.records), nil
 }
-func (d *desk) WatchlistRequestStates(_ context.Context, _ mediarequests.Viewer, titles []mediarequests.WatchlistTitle) (map[mediarequests.WatchlistKey]mediarequests.RequestState, error) {
-	return map[mediarequests.WatchlistKey]mediarequests.RequestState{{MediaType: titles[0].MediaType, TMDBID: titles[0].TMDBID}: {Status: d.builtIn}}, nil
+func (d *desk) OpenTitles(context.Context, []mediarequests.WatchlistKey) (map[mediarequests.WatchlistKey]bool, error) {
+	return d.builtIn, nil
 }
 func (d *desk) Answered(context.Context, requestsystem.Owner, *pluginv1.RequestActionRequest, requestsystem.Source) (*pluginv1.RequestActionResponse, error) {
 	return d.answered, nil
@@ -312,7 +312,13 @@ func TestActionNotOfferedIsStale(t *testing.T) {
 // systems must not order one title.
 func TestTitleOfTheBuiltInSystemIsTaken(t *testing.T) {
 	d, s := newDesk()
-	d.builtIn = mediarequests.StatusQueued
+	d.builtIn = map[mediarequests.WatchlistKey]bool{{MediaType: "movie", TMDBID: 1}: true}
+	titles, err := s.Titles(t.Context(), viewer(requester, "one"), []*pluginv1.RequestTitle{
+		{MediaType: "movie", ExternalIds: map[string]string{"tmdb": "1"}}, {MediaType: "movie", ExternalIds: map[string]string{"tmdb": "2"}},
+	})
+	if err != nil || !titles[0].BuiltInOpen || titles[0].Requestable || titles[1].BuiltInOpen || !titles[1].Requestable {
+		t.Errorf("Titles = %+v, %v; want only the first taken", titles, err)
+	}
 	for _, preview := range []bool{true, false} {
 		response, err := s.Act(t.Context(), viewer(requester, "one"), portal.Action{ID: "create", Kind: create, MediaType: "movie", TMDBID: 1, Preview: preview, SubmissionID: "submission"})
 		if err != nil || response.GetRefused().GetCode() != "already_requested" || response.GetRefused().GetMessage() == "" {

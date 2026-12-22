@@ -44294,6 +44294,8 @@ export interface components {
       waiting: number;
     };
     RequestSystemTitle: {
+      /** @description The built-in system still has a request for the title open, from before the plugin took over. It is not in records, and nothing new can be requested until it is finished */
+      built_in_open: boolean;
       media_type: string;
       /** @description The title's requests, open ones first. Someone else's has no id, requester, reason or actions */
       records: components["schemas"]["RequestSystemRecord"][];
@@ -182148,6 +182150,8 @@ export interface operations {
         outcome?: "active" | "declined" | "cancelled" | "failed";
         /** @description Only requests in this status */
         status?: "pending" | "approved" | "queued" | "downloading" | "completed";
+        /** @description built_in: leave out the requests a plugin runs, which listRequestSystemRecords lists in full. Both systems' requests when left out */
+        system?: "built_in";
       };
       header: {
         /** @description The household profile acting for this request; it must belong to the authenticated account. */
