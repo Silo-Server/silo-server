@@ -18,7 +18,7 @@ const realtimeOptions = vi.hoisted(() => ({
 
 const reportBookProgress = vi.hoisted(() => vi.fn());
 vi.mock("@/hooks/queries/progress", () => ({
-  useReportMediaProgress: () => ({ mutate: reportBookProgress }),
+  useReportMediaProgress: () => reportBookProgress,
 }));
 // The v2 start and replan helpers own capability discovery, installation
 // binding and retry; those are covered by their own suites. Here they are
@@ -373,11 +373,11 @@ describe("useAudiobookPlayback", () => {
     vi.mocked(fetch).mockClear();
     unmount();
     await flushAsyncWork();
-    expect(reportBookProgress).toHaveBeenCalledExactlyOnceWith({
-      contentId: "c",
-      positionSeconds: 42,
-      durationSeconds: 600,
-    });
+    // No session is signed in here, so the report carries none.
+    expect(reportBookProgress).toHaveBeenCalledExactlyOnceWith(
+      { contentId: "c", positionSeconds: 42, durationSeconds: 600 },
+      null,
+    );
     const progressCalls = vi
       .mocked(fetch)
       .mock.calls.filter(([url]) => String(url).includes("/progress"));

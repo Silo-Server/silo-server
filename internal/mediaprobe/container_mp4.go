@@ -11,6 +11,7 @@ import (
 )
 
 const (
+	mp4EAC3           = "ec-3"
 	maxMP4ProbeBoxes  = 64
 	mp4ChapterTrack   = "chapter"
 	mp4MacEpochOffset = 2082844800 // seconds between 1904-01-01 and 1970-01-01
@@ -28,18 +29,23 @@ type mp4ProbeTrack struct {
 	first, latestPresentation byteSpan
 	kind                      string
 	id, chapterID             uint32
-	width, height             uint64
+	tkhdWidth, tkhdHeight     uint64 // 16.16 fixed point in tkhd
 	timescale                 uint32
 	mediaTicks                uint64
 	sampleCount               uint32
 	sampleBytes               uint64
 	start, end, duration      float64
+	syncSeconds, peakRate     float64
+	maxPTSJump                float64
+	longCompositionOffset     bool
 	language                  string
 	entry                     []byte
 	enabled                   bool
 	forced, hearingImpaired   bool
 	chapterSamples            []mp4ChapterSample
 	hasCompositionTimes       bool
+	eac3Offsets               []int64
+	firstEAC3                 []byte
 }
 
 // ProbeMP4 reads the movie and sample tables of a self-contained ISO BMFF
@@ -73,6 +79,12 @@ func probeMP4Result(ctx context.Context, source io.ReaderAt, size int64, tailSec
 	if tailSeek != nil || !hasVideo || math.Abs(movieDuration-end) > 0.1 {
 		return result
 	}
+	// A large MP4 may still need FFprobe for its stream metadata.
+	// Offer the indexed seek only as a hint for that fallback. FFprobe
+	// must confirm both the interval and a media packet within it.
+	if file.media.size() > maxTailReadBytes && seek > 0 && boundedMP4Seek(tracks, seek) {
+		result.PacketSeek = seek
+	}
 	if creationTime > 0 {
 		if creationTime < mp4MacEpochOffset || creationTime-mp4MacEpochOffset > mp4MaxUnixTime {
 			return result
@@ -90,8 +102,42 @@ func probeMP4Result(ctx context.Context, source io.ReaderAt, size int64, tailSec
 		stream.Index = i
 		probe.Streams = append(probe.Streams, stream)
 	}
+	result.PacketSeek = 0
 	result.Probe = probe
 	return result
+}
+
+// A seek can land far before the requested interval. A long gap
+// between keyframes or a video that ends before the audio can make
+// FFprobe read more than the separate packet check would allow.
+// Estimate the span from the validated tables. This is only a cost
+// check, never evidence that the file reaches the requested time.
+func boundedMP4Seek(tracks []mp4ProbeTrack, seek float64) bool {
+	var gap float64
+	for _, t := range tracks {
+		if t.kind == streamVideo {
+			// FFprobe stops at the first PTS past the interval. A
+			// reordered picture can precede even continuous audio.
+			if t.start > seek || t.end <= seek || t.longCompositionOffset {
+				return false
+			}
+			gap = max(gap, t.syncSeconds)
+		}
+	}
+	// Allow for two seconds of composition offsets and the one
+	// second probe window. Stay well below the 4 MiB JSON limit.
+	const maxPackets = 8192
+	var packets float64
+	var hasTimestamp bool
+	for _, t := range tracks {
+		packets += min(float64(t.sampleCount), math.Ceil((gap+3)*t.peakRate)+1)
+		// The compact read needs a timestamp inside the one second
+		// window. A long sample can span it without starting in it.
+		if t.isMedia() && t.start <= seek && t.maxPTSJump < 1 && t.end > seek+t.maxPTSJump {
+			hasTimestamp = true
+		}
+	}
+	return hasTimestamp && packets <= maxPackets
 }
 
 func (file mp4ProbeFile) verifyTail(ctx context.Context, tracks []mp4ProbeTrack, seek float64) ContainerProbeResult {
@@ -105,12 +151,58 @@ func (file mp4ProbeFile) verifyTail(ctx context.Context, tracks []mp4ProbeTrack,
 	// that keyframe. Within the read budget, cover every indexed packet.
 	// Larger files can still use native metadata and FFprobe's tail check.
 	if !(seek < verifiedEnd) || math.IsInf(verifiedEnd, 1) ||
-		file.media.size() > maxTailReadBytes || !file.media.readAll(ctx, file.reader) {
+		file.media.size() > maxTailReadBytes || !file.readMedia(ctx, tracks) {
 		return ContainerProbeResult{}
 	}
 	return ContainerProbeResult{
 		Whole: true, VerifiedFrom: math.Inf(-1), VerifiedEnd: math.Nextafter(verifiedEnd, math.Inf(-1)),
 	}
+}
+
+// A later sample can carry Atmos or a dependent substream. Check every
+// header during the existing media read. Only handle the final media
+// track here so a fallback never rereads later tracks' opening packets.
+func (f mp4ProbeFile) readMedia(ctx context.Context, tracks []mp4ProbeTrack) bool {
+	var last *mp4ProbeTrack
+	var latestStart float64
+	for i := range tracks {
+		if tracks[i].isMedia() {
+			last = &tracks[i]
+			latestStart = max(latestStart, last.start)
+		}
+	}
+	// Allow encoder delay within one syncframe. Later streams can
+	// fall outside FFprobe's opening analysis window.
+	if last == nil || last.eac3Offsets == nil || latestStart*float64(last.timescale) >= 1536 {
+		return f.media.readAll(ctx, f.reader)
+	}
+	rest := f.media
+	var buf [32 << 10]byte
+	frame := buf[:last.first.size()]
+	var first []byte
+	for i, at := range last.eac3Offsets {
+		gap := byteSpan{rest.start, at}
+		if ctx.Err() != nil || !gap.readInto(ctx, f.reader, buf[:]) || !readAt(f.reader, frame, at) {
+			return false
+		}
+		rest.start = at + last.first.size()
+		if i == 0 {
+			if !validEAC3CRC(frame) {
+				return rest.readInto(ctx, f.reader, buf[:])
+			}
+			first = bytes.Clone(frame)
+		}
+		// Require identical sync, size, sample rate and channel mode,
+		// bsid 16 and no compression, mixing, info or addbsi flags.
+		if !bytes.Equal(frame[:6], first[:6]) || frame[5]>>3 != 16 || frame[6]&0x3c != 0 {
+			return rest.readInto(ctx, f.reader, buf[:])
+		}
+	}
+	if !rest.readInto(ctx, f.reader, buf[:]) {
+		return false
+	}
+	last.firstEAC3 = first
+	return true
 }
 
 func (file mp4ProbeFile) movieTracks(ctx context.Context) ([]mp4ProbeTrack, []byte, float64, uint64, bool) {
@@ -305,10 +397,9 @@ func (f mp4ProbeFile) readTrack(ctx context.Context, data []byte, movieScale uin
 			}
 			t.enabled = b[3]&1 != 0
 			t.id = be.Uint32(b[12:])
-			t.width, t.height = uint64(be.Uint16(b[76:])), uint64(be.Uint16(b[80:]))
+			t.tkhdWidth, t.tkhdHeight = uint64(be.Uint32(b[76:])), uint64(be.Uint32(b[80:]))
 			// The scanner's displayed geometry must be unambiguous.
-			return bytes.Equal(b[40:76], []byte{0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x40, 0, 0, 0}) &&
-				be.Uint16(b[78:]) == 0 && be.Uint16(b[82:]) == 0
+			return bytes.Equal(b[40:76], []byte{0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x40, 0, 0, 0})
 		case "edts":
 			if edits != nil {
 				return false
@@ -440,7 +531,9 @@ func (f mp4ProbeFile) stream(t mp4ProbeTrack) (Stream, bool) {
 	switch t.kind {
 	case streamVideo:
 		video, ok := mp4Video(entry, b)
-		if !ok || video.width != t.width || video.height != t.height || !video.firstSample(f.reader, t.first) {
+		// A fractional display size still permits a complete index check.
+		// Leave its aspect ratio and other stream facts to FFprobe.
+		if !ok || video.width<<16 != t.tkhdWidth || video.height<<16 != t.tkhdHeight || !video.firstSample(f.reader, t.first) {
 			return s, false
 		}
 		s = video.stream
@@ -453,8 +546,8 @@ func (f mp4ProbeFile) stream(t mp4ProbeTrack) (Stream, bool) {
 		s.AvgFrameRate = rate(uint64(t.sampleCount)*uint64(t.timescale), t.mediaTicks)
 	case streamAudio:
 		var ok bool
-		s, ok = f.audioStream(entry, b, t.first)
-		if !ok || t.hasCompositionTimes || !t.first.readable(f.reader) {
+		s, ok = f.audioStream(entry, b, t)
+		if !ok || t.hasCompositionTimes || t.firstEAC3 == nil && !t.first.readable(f.reader) {
 			return s, false
 		}
 	case streamSubtitle:
@@ -581,9 +674,11 @@ func (v *videoConfig) setContainerColors(primaries, transfer, matrix uint64, ful
 	if full == 1 {
 		s.ColorRange = "pc"
 	}
+	// FFprobe 6.1 can ignore MP4 colors absent from the HEVC
+	// bitstream. Let the configured FFprobe settle such files.
 	for _, pair := range [][2]string{{v.stream.ColorPrimaries, s.ColorPrimaries}, {v.stream.ColorTransfer, s.ColorTransfer},
 		{v.stream.ColorSpace, s.ColorSpace}, {v.stream.ColorRange, s.ColorRange}} {
-		if pair[0] != "" && pair[0] != pair[1] {
+		if (!v.h264 || pair[0] != "") && pair[0] != pair[1] {
 			return false
 		}
 	}
@@ -595,7 +690,7 @@ func (v *videoConfig) setContainerColors(primaries, transfer, matrix uint64, ful
 	return true
 }
 
-func (f mp4ProbeFile) audioStream(entry string, b []byte, first byteSpan) (Stream, bool) {
+func (f mp4ProbeFile) audioStream(entry string, b []byte, t mp4ProbeTrack) (Stream, bool) {
 	if len(b) < 28 || be.Uint16(b[8:]) != 0 {
 		return Stream{}, false
 	}
@@ -606,8 +701,15 @@ func (f mp4ProbeFile) audioStream(entry string, b []byte, first byteSpan) (Strea
 	var s Stream
 	var ok bool
 	switch entry {
+	case mp4EAC3:
+		if t.firstEAC3 == nil {
+			return Stream{}, false
+		}
+		s, ok = eac3Sample(bytes.NewReader(t.firstEAC3), byteSpan{end: int64(len(t.firstEAC3))})
+		ok = ok && t.timescale == uint32(be.Uint16(b[24:])) && s.Channels == int(be.Uint16(b[16:])) &&
+			be.Uint16(b[18:]) == 16 && be.Uint32(b[20:]) == 0 && matchesEAC3Box(config, s)
 	case mp4AC3:
-		s, ok = ac3Sample(f.reader, first)
+		s, ok = ac3Sample(f.reader, t.first)
 		ok = ok && matchesAC3Box(config, s)
 	case mp4AAC:
 		s, ok = aacConfig(config)
@@ -617,7 +719,7 @@ func (f mp4ProbeFile) audioStream(entry string, b []byte, first byteSpan) (Strea
 		if len(config) < 4 || be.Uint32(config) != 0 {
 			return Stream{}, false
 		}
-		s, ok = flacStream(f.reader, first, config[4:])
+		s, ok = flacStream(f.reader, t.first, config[4:])
 	}
 	return s, ok && s.SampleRate == strconv.Itoa(int(be.Uint16(b[24:]))) && be.Uint16(b[26:]) == 0
 }
@@ -629,6 +731,8 @@ func readMP4AudioConfig(entry string, data []byte) []byte {
 		box = "esds"
 	case mp4AC3:
 		box = "dac3"
+	case mp4EAC3:
+		box = "dec3"
 	case mp4Opus:
 		box = "dOps"
 	case mp4FLAC:

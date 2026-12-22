@@ -705,8 +705,7 @@ func sourceConversionPreflightArgs(request SourcePreflightRequest, position floa
 			if device == "" {
 				device = "0"
 			}
-			args = append(args, CUDAInitDeviceArgs("cu", device)...)
-			args = append(args, "-filter_hw_device", "cu", "-hwaccel", "cuda", "-hwaccel_output_format", "cuda")
+			args = append(args, CUDADecodeDeviceArgs("cu", device)...)
 		case BackendVideoToolbox:
 			if request.SoftwareVideoDecode {
 				args = append(args, "-init_hw_device", "videotoolbox=vt", "-filter_hw_device", "vt")
@@ -757,7 +756,7 @@ func sourceConversionPreflightFilter(request SourcePreflightRequest) string {
 	}
 	if request.Backend == BackendNVENC {
 		if IsSDRSource(request.Kind) && !CUDASupportsSDR(request.Filter) {
-			return "hwdownload,format=" + NVENCSoftwareFallbackPixelFormat(request.SourceBitDepth) + "," + SoftwareFilter(request.Kind, "") + ",format=nv12,hwupload_cuda"
+			return "hwdownload,format=" + NVENCSoftwareFallbackPixelFormat(request.SourceBitDepth) + "," + SoftwareFilter(request.Kind, "") + ",format=nv12,hwupload"
 		}
 		return SourceParameters(request.Kind) + "," + CUDAFilterWith(request.Filter, request.Kind, 0) + "," + HDRMetadataRemovalFilter()
 	}
