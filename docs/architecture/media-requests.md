@@ -534,8 +534,11 @@ targets for qualities the request no longer wants, such as a failed 4K target
 after 4K was turned off. The wanted set comes from the same code as a
 submission's, with the same rule that an uncertain set keeps every failed target
 (see [Submission is claimed](#submission-is-claimed)). Otherwise the request
-would fail once its other targets completed. A request that has already failed is
-left for a Retry. Turning 4K back on does not restore a deleted target.
+would fail once its other targets completed. The settings, servers and routes are
+read again just before a delete, so a pass that started before 4K was turned back
+on keeps the target, and only targets the pass read are deleted, never one a Retry
+recorded meanwhile. A request that has already failed is left for a Retry. Turning
+4K back on does not restore a deleted target.
 
 An in-flight request whose media is in the library still completes through its
 targets, so a download under way is not orphaned. The stalled-target backstop

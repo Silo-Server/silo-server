@@ -3144,7 +3144,28 @@ func (s *Service) reconcileRequest(ctx context.Context, req Request, fc *fulfill
 // (see planSubmission), so they do not fail it once its other targets finish.
 // The failed targets stay when the wanted qualities cannot be worked out for
 // certain; a later pass tries again.
+//
+// fc is as old as the pass, so before anything is deleted the settings, servers
+// and routes are read again: an admin may have turned 4K back on since. Only
+// the targets read here are deleted, never one a Retry recorded meanwhile.
 func (s *Service) dropUnwantedTargets(ctx context.Context, req Request, targets []Target, fc *fulfillContext) error {
+	unwanted := s.unwantedTargets(ctx, req, targets, fc)
+	if len(unwanted) == 0 {
+		return nil
+	}
+	current, err := s.newFulfillContext(ctx)
+	if err != nil {
+		return err
+	}
+	if unwanted = s.unwantedTargets(ctx, req, targets, current); len(unwanted) == 0 {
+		return nil
+	}
+	return s.store.DeleteUnwantedTargets(ctx, req.ID, unwanted)
+}
+
+// unwantedTargets returns the ids of the failed targets for qualities the
+// request certainly no longer wants.
+func (s *Service) unwantedTargets(ctx context.Context, req Request, targets []Target, fc *fulfillContext) []int64 {
 	if !slices.ContainsFunc(targets, func(t Target) bool { return t.Status == StatusFailed }) {
 		return nil
 	}
@@ -3154,12 +3175,16 @@ func (s *Service) dropUnwantedTargets(ctx context.Context, req Request, targets 
 			"request_id", req.ID, "err", err)
 		return nil
 	}
-	if !certain || !slices.ContainsFunc(targets, func(t Target) bool {
-		return t.Status == StatusFailed && !slices.Contains(wanted, t.Quality)
-	}) {
+	if !certain {
 		return nil
 	}
-	return s.store.DeleteUnwantedTargets(ctx, req.ID, wanted)
+	var ids []int64
+	for _, t := range targets {
+		if t.Status == StatusFailed && !slices.Contains(wanted, t.Quality) {
+			ids = append(ids, t.ID)
+		}
+	}
+	return ids
 }
 
 // wantedQualities returns the qualities a submission of the request would

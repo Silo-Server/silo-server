@@ -252,7 +252,7 @@ func (r *Repository) DeleteTarget(ctx context.Context, requestID string, id int6
 // DeleteUnwantedTargets leaves the request's own status alone: an active
 // queued or downloading request has a live target, and that decides its status
 // whether or not a failed one sits beside it.
-func (r *Repository) DeleteUnwantedTargets(ctx context.Context, requestID string, wanted []Quality) error {
+func (r *Repository) DeleteUnwantedTargets(ctx context.Context, requestID string, ids []int64) error {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin unwanted target delete transaction: %w", err)
@@ -274,13 +274,9 @@ func (r *Repository) DeleteUnwantedTargets(ctx context.Context, requestID string
 	if !active {
 		return nil
 	}
-	qualities := make([]string, 0, len(wanted))
-	for _, q := range wanted {
-		qualities = append(qualities, string(q))
-	}
 	if _, err := tx.Exec(ctx, `
 		DELETE FROM media_request_targets
-		WHERE request_id = $1 AND status = 'failed' AND quality <> ALL($2)`, requestID, qualities); err != nil {
+		WHERE request_id = $1 AND status = 'failed' AND id = ANY($2)`, requestID, ids); err != nil {
 		return fmt.Errorf("delete unwanted targets: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {

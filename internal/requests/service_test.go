@@ -1738,7 +1738,7 @@ func (f *fakeStore) DeleteTarget(_ context.Context, requestID string, id int64, 
 	return ErrNotFound
 }
 
-func (f *fakeStore) DeleteUnwantedTargets(_ context.Context, requestID string, wanted []Quality) error {
+func (f *fakeStore) DeleteUnwantedTargets(_ context.Context, requestID string, ids []int64) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	req := f.lookupLocked(requestID)
@@ -1746,7 +1746,7 @@ func (f *fakeStore) DeleteUnwantedTargets(_ context.Context, requestID string, w
 		return nil
 	}
 	f.targets[requestID] = slices.DeleteFunc(f.targets[requestID], func(t Target) bool {
-		return t.Status == StatusFailed && !slices.Contains(wanted, t.Quality)
+		return t.Status == StatusFailed && slices.Contains(ids, t.ID)
 	})
 	return nil
 }

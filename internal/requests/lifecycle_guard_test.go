@@ -520,6 +520,15 @@ func TestRetryDropsFailedTargetForUnwantedQuality(t *testing.T) {
 	}
 }
 
+// ceilingFunc is an entitlement resolver with no limit that runs itself on
+// each lookup, to change something while a pass is deciding.
+type ceilingFunc func()
+
+func (f ceilingFunc) MaxPlaybackQuality(context.Context, int, string) (string, error) {
+	f()
+	return "", nil
+}
+
 // Issue #6558: once a request no longer wants its failed 4K target, reconcile
 // drops it while the HD copy is still on its way, so the request completes
 // with that copy instead of failing until an admin presses Retry. A failure
@@ -539,6 +548,9 @@ func TestReconcileDropsFailedTargetForUnwantedQuality(t *testing.T) {
 		flaky   bool
 		noFacts bool
 		ceiling EntitlementResolver
+		// restored has an admin give 4K its destination back once the pass
+		// has read the routes.
+		restored bool
 		// stalled has the library complete the HD target, not the router.
 		stalled bool
 		dropped bool
@@ -551,6 +563,7 @@ func TestReconcileDropsFailedTargetForUnwantedQuality(t *testing.T) {
 		{name: "4K server has no API key, plugin routes", unrouted: true, keyless: true, ceiling: noLimit},
 		{name: "4K server's plugin unreadable at first, plugin routes", unrouted: true, keyless: true, flaky: true, ceiling: noLimit},
 		{name: "routing facts unreadable", noFacts: true, ceiling: noLimit},
+		{name: "4K restored during the pass", restored: true, ceiling: noLimit},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			store := newFakeStore()
@@ -580,6 +593,13 @@ func TestReconcileDropsFailedTargetForUnwantedQuality(t *testing.T) {
 				{ID: 2, RequestID: "r1", Quality: Quality2160p, Status: StatusFailed, LastError: msgNoTargetForQuality},
 			}}
 			svc.SetEntitlementResolver(tc.ceiling)
+			if tc.restored {
+				svc.SetEntitlementResolver(ceilingFunc(func() {
+					store.mu.Lock()
+					defer store.mu.Unlock()
+					store.routes[0].UHD = RouteDestination{IntegrationID: "radarr-4k"}
+				}))
+			}
 			if tc.flaky {
 				router.keyOptional = map[int]bool{1: true}
 				router.featuresErrOnce = errors.New("plugin restarting")
@@ -838,36 +858,52 @@ func TestDeleteTargetWaitsForAConcurrentReclaimDatabase(t *testing.T) {
 	}
 }
 
-// DeleteUnwantedTargets removes only failed targets outside the wanted
-// qualities, and only while the request is still queued or downloading: it
-// locks the request first, so when the last live target settles the request
-// meanwhile, the failure that settled it is kept.
+// DeleteUnwantedTargets removes only the targets it is given that are still
+// failed, so a failure a Retry records meanwhile is kept, and only while the
+// request is still queued or downloading: it locks the request first, so when
+// the last live target settles the request meanwhile, the failure that settled
+// it is kept.
 func TestDeleteUnwantedTargetsDatabase(t *testing.T) {
 	repo, pool := lifecycleTestRepository(t)
 	ctx := t.Context()
+	ids := map[string][]int64{}
 	for i, id := range []string{"open", "settling"} {
 		insertLifecycleRequest(t, repo, id, 1, 101+i, StatusApproved)
 		if _, err := pool.Exec(ctx, `UPDATE media_requests SET status = 'queued' WHERE id = $1`, id); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := pool.Exec(ctx, `INSERT INTO media_request_targets (request_id, quality, status, last_error)
-			VALUES ($1, '1080p', 'queued', ''), ($1, '2160p', 'failed', 'radarr 4k unreachable')`, id); err != nil {
-			t.Fatal(err)
+		for _, target := range []Target{
+			{RequestID: id, Quality: Quality1080p, Status: StatusQueued},
+			{RequestID: id, Quality: Quality2160p, Status: StatusFailed, LastError: "radarr 4k unreachable"},
+		} {
+			created, err := repo.CreateTarget(ctx, target)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ids[id] = append(ids[id], created.ID)
 		}
 	}
+	// A Retry replaces the failed target after the pass read it.
+	stale := ids["open"]
+	if _, err := pool.Exec(ctx, `DELETE FROM media_request_targets WHERE id = $1`, stale[1]); err != nil {
+		t.Fatal(err)
+	}
+	retried, err := repo.CreateTarget(ctx, Target{RequestID: "open", Quality: Quality2160p, Status: StatusFailed, LastError: "radarr 4k refused"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, step := range []struct {
-		wanted []Quality
-		left   int
+		ids  []int64
+		left int
 	}{
-		{[]Quality{Quality1080p, Quality2160p}, 2}, // the failed tier is wanted
-		{[]Quality{Quality2160p}, 2},               // the live tier is not failed
-		{[]Quality{Quality1080p}, 1},
+		{stale, 2}, // the live target is not failed, and the other was replaced
+		{[]int64{retried.ID}, 1},
 	} {
-		if err := repo.DeleteUnwantedTargets(ctx, "open", step.wanted); err != nil {
+		if err := repo.DeleteUnwantedTargets(ctx, "open", step.ids); err != nil {
 			t.Fatal(err)
 		}
 		if got, err := repo.ListTargets(ctx, "open"); err != nil || len(got) != step.left {
-			t.Fatalf("wanted %v: targets = %+v err = %v, want %d", step.wanted, got, err, step.left)
+			t.Fatalf("deleting %v: targets = %+v err = %v, want %d", step.ids, got, err, step.left)
 		}
 	}
 
@@ -880,7 +916,7 @@ func TestDeleteUnwantedTargetsDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	deleted := make(chan error, 1)
-	go func() { deleted <- repo.DeleteUnwantedTargets(ctx, "settling", []Quality{Quality1080p}) }()
+	go func() { deleted <- repo.DeleteUnwantedTargets(ctx, "settling", ids["settling"]) }()
 	// Wait until the delete is blocked by settle itself: tests sharing the
 	// Postgres server can have lock waits of their own.
 	settlePID := settle.Conn().PgConn().PID()
