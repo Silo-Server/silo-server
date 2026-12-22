@@ -167,6 +167,15 @@ func (p *TranscodePool) pendingUnreachableNodes(url string) []*Node {
 	return pending
 }
 
+// unreachablePending reports whether this identity still needs a fresh check.
+func (p *TranscodePool) unreachablePending(id int, url string) bool {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	url = normalizeNodeURL(url)
+	mark := p.unreachable[url]
+	return mark != nil && mark.members[unreachableIdentity{id: id, url: url}]
+}
+
 // unreachableAnnouncement is the payload of an unreachable-node event. Origin
 // identifies the announcing process, so it can ignore the event bus's echo of
 // its own announcement and still act on a later report from a peer.
@@ -289,10 +298,18 @@ func (hc *HealthChecker) recheckUnreachable(ctx context.Context, nodeURL string)
 				return
 			}
 			// Two rows can name this endpoint. Check any identity still pending.
+			retry := false
 			for _, entry := range hc.transcodePool.pendingUnreachableNodes(nodeURL) {
 				if entry.ID != n.ID {
-					hc.checkOne(ctx, entry, hc.transcodePool.ApplyHealthReport, hc.transcodePool.ApplyCapabilities)
+					answered := hc.checkOne(ctx, entry, hc.transcodePool.ApplyHealthReport, hc.transcodePool.ApplyCapabilities)
+					if answered && hc.transcodePool.unreachablePending(entry.ID, entry.URL) {
+						retry = true
+					}
 				}
+			}
+			if retry {
+				// A sibling's answer can also be rejected by a newer mark.
+				hc.recheckUnreachable(ctx, nodeURL)
 			}
 			return
 		}

@@ -230,6 +230,52 @@ func TestUnreachableRecheckRestoresPendingSiblingAfterFirstRecovers(t *testing.T
 	}
 }
 
+func TestUnreachableSiblingRecheckRejectedByANewerMarkIsRetried(t *testing.T) {
+	asked, answer := make(chan struct{}), make(chan struct{})
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if calls.Add(1) == 2 {
+			close(asked)
+			select {
+			case <-answer:
+			case <-r.Context().Done():
+				return
+			}
+		}
+		_ = json.NewEncoder(w).Encode(healthResponse{Status: "ok", NodeControlVersion: NodeControlVersion})
+	}))
+	t.Cleanup(server.Close)
+	f := newUnreachableFixture(t, server.URL)
+	sibling := func() *Node {
+		return &Node{ID: 2, URL: server.URL + "/", Type: NodeTypeTranscode, Enabled: true, Healthy: true}
+	}
+	f.pool.SetNodes([]*Node{
+		{ID: 1, URL: server.URL, Type: NodeTypeTranscode, Enabled: true, Healthy: true},
+		sibling(),
+	})
+	if !f.planner.MarkTranscodeNodeUnreachable(server.URL) {
+		t.Fatal("first mark did not remove the nodes from selection")
+	}
+	<-asked
+
+	// The lead has recovered and the sibling's check is in flight. Removing
+	// the lead leaves only an unhealthy row, so the newer mark starts no
+	// recheck of its own.
+	f.pool.SetNodes([]*Node{sibling()})
+	if f.planner.MarkTranscodeNodeUnreachable(server.URL) {
+		t.Fatal("second mark reported an already unhealthy node as newly marked")
+	}
+	close(answer)
+	f.checker.rechecks.Wait()
+
+	if !f.planner.TranscodeNodeHealthy(server.URL) {
+		t.Fatal("sibling stayed out after a newer recheck could answer")
+	}
+	if got := calls.Load(); got != 3 {
+		t.Fatalf("health requests = %d, want the lead, rejected sibling, and newer recheck", got)
+	}
+}
+
 func TestUnreachableNodeStaysOutUntilAHealthCheckSucceeds(t *testing.T) {
 	nodeURL, calls := flakyHealthNode(t, unreachableRecheckAttempts)
 	f := newUnreachableFixture(t, nodeURL)
