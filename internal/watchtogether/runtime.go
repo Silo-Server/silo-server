@@ -684,7 +684,8 @@ func (s *Service) resolveSelection(ctx context.Context, user int, profile string
 	}
 	resolved, err := s.selectionResolver.ResolveSelection(ctx, user, profile, input)
 	if err != nil {
-		if errors.Is(err, catalog.ErrWatchTargetNotPlayable) {
+		// A title the host cannot see is refused like one that does not exist.
+		if errors.Is(err, catalog.ErrWatchTargetNotPlayable) || errors.Is(err, catalog.ErrItemNotFound) {
 			return nil, ErrInvalidSelection
 		}
 		return nil, err

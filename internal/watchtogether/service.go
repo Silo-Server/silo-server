@@ -16,7 +16,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Silo-Server/silo-server/internal/cache"
-	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/envutil"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
@@ -1679,24 +1678,14 @@ func (s *Service) StageItem(
 	profileID string,
 	input SelectItemInput,
 ) (Snapshot, error) {
-	if s == nil || s.selectionResolver == nil {
-		return Snapshot{}, fmt.Errorf("watch together selection unavailable")
-	}
-	if strings.TrimSpace(input.ContentID) == "" {
-		return Snapshot{}, ErrInvalidSelection
-	}
-	resolved, err := s.selectionResolver.ResolveSelection(ctx, userID, profileID, input)
+	resolved, err := s.resolveSelection(ctx, userID, profileID, input)
 	if err != nil {
-		if errors.Is(err, catalog.ErrWatchTargetNotPlayable) {
-			return Snapshot{}, ErrInvalidSelection
-		}
 		return Snapshot{}, err
 	}
-	if resolved == nil || strings.TrimSpace(resolved.ContentID) == "" {
-		return Snapshot{}, ErrInvalidSelection
-	}
 
-	input.ContentID = resolved.ContentID
+	// The resume lookup must use the library the room records: one the resolver
+	// ignored would hide the group's saved file and position.
+	input.ContentID, input.LibraryID = resolved.ContentID, resolved.LibraryID
 	source, err := s.resumeSourceForStage(ctx, roomID, userID, profileID, input)
 	if err != nil {
 		return Snapshot{}, err

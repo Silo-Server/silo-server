@@ -2,6 +2,7 @@ package watchtogether
 
 import (
 	"context"
+	"errors"
 	"os"
 	"slices"
 	"strings"
@@ -367,6 +368,16 @@ func (v scopedRoomVersions) GetWatchDetail(_ context.Context, id string, filter 
 	return &catalog.WatchDetail{ContentID: id, Type: "episode", Versions: v[filter.UserID]}, nil
 }
 
+// oneLibraryRoomVersions holds its titles in library 1 only.
+type oneLibraryRoomVersions struct{ scopedRoomVersions }
+
+func (v oneLibraryRoomVersions) GetWatchDetail(ctx context.Context, id string, filter catalog.AccessFilter) (*catalog.WatchDetail, error) {
+	if id == "hidden" || filter.PresentationLibraryID != nil && *filter.PresentationLibraryID != 1 {
+		return nil, catalog.ErrItemNotFound
+	}
+	return v.scopedRoomVersions.GetWatchDetail(ctx, id, filter)
+}
+
 func TestPartySuccessorChoosesCommonSourcePG(t *testing.T) {
 	now := time.Now().UTC()
 	room := baseRoom(now)
@@ -404,7 +415,7 @@ func TestStagingKeepsTheGroupsOriginalFilePG(t *testing.T) {
 	hd := catalog.FileVersion{FileID: 10, Resolution: "1080p"}
 	ultra := catalog.FileVersion{FileID: 15, Resolution: "2160p"}
 	versions := scopedRoomVersions{7: {ultra, hd}, 8: {hd}}
-	s := newServiceForTest(now, &stubRepo{room: room}, nil, nil, NewCatalogSelectionResolver(versions))
+	s := newServiceForTest(now, &stubRepo{room: room}, nil, nil, NewCatalogSelectionResolver(oneLibraryRoomVersions{versions}))
 	t.Cleanup(s.Close)
 	s.repo = repo
 	s.SetHistoryScopeResolver(historyScopes{})
@@ -425,6 +436,16 @@ func TestStagingKeepsTheGroupsOriginalFilePG(t *testing.T) {
 		}
 	}
 	stage(nil, 10, 50)
+	// A library that does not hold the title must not lose the group's place.
+	for _, library := range []int{1, 2} {
+		got, err := s.StageItem(ctx, room.ID, 7, "host", SelectItemInput{ContentID: "first", LibraryID: &library})
+		if err != nil || got.SelectedFileID == nil || *got.SelectedFileID != 10 || got.ResumePositionSeconds != 50 {
+			t.Fatalf("staged from library %d: wanted file 10 at 50, got %+v, %v", library, got, err)
+		}
+	}
+	if _, err := s.StageItem(ctx, room.ID, 7, "host", SelectItemInput{ContentID: "hidden"}); !errors.Is(err, ErrInvalidSelection) {
+		t.Fatalf("staging a title the host cannot see: %v, want an invalid selection", err)
+	}
 	if _, err := pool.Exec(ctx, `UPDATE watch_together_history SET position_seconds=75 WHERE user_id=7`); err != nil {
 		t.Fatal(err)
 	}
