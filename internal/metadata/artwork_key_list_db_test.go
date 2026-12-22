@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/artworkkey"
@@ -80,16 +81,8 @@ func TestDuplicateKeyListsAreDroppedFromLiveRevisionsDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var first, last int64
-	for rows.Next() {
-		if err := rows.Scan(&last); err != nil {
-			t.Fatal(err)
-		}
-		if first == 0 {
-			first = last
-		}
-	}
-	if err := rows.Err(); err != nil {
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
 		t.Fatal(err)
 	}
 	keepLadderState(t, pool)
@@ -101,7 +94,7 @@ func TestDuplicateKeyListsAreDroppedFromLiveRevisionsDB(t *testing.T) {
 
 	collector := NewArtworkRevisionGarbageCollector(pool, &blockingArtworkRevisionDeleter{started: make(chan struct{})})
 	cleared := func() (names []string) {
-		if err := collector.dropDuplicateKeyLists(ctx, first-1, last); err != nil {
+		if err := collector.dropDuplicateKeyLists(ctx, ids); err != nil {
 			t.Fatal(err)
 		}
 		if err := pool.QueryRow(ctx, `
@@ -137,14 +130,14 @@ func TestDuplicateKeyListsSkipRevisionsInUseDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	const rows = 2*duplicateKeyListBatchSize + 1
-	var first, last int64
+	var ids []int64
 	if err := pool.QueryRow(ctx, `
 		WITH tracked AS (
 			INSERT INTO artwork_revision_gc_candidates (original_path, image_type, object_keys, published_keys, not_before)
 			SELECT $1 || g, 'poster', '{a,b}', '{a,b}', NOW() FROM generate_series(1, $2::int) g
 			RETURNING id
 		)
-		SELECT min(id), max(id) FROM tracked`, prefix, rows).Scan(&first, &last); err != nil {
+		SELECT array_agg(id ORDER BY id) FROM tracked`, prefix, rows).Scan(&ids); err != nil {
 		t.Fatal(err)
 	}
 	publication, err := pool.Begin(ctx)
@@ -152,12 +145,12 @@ func TestDuplicateKeyListsSkipRevisionsInUseDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = publication.Rollback(context.Background()) }()
-	if _, err := publication.Exec(ctx, `UPDATE artwork_revision_gc_candidates SET updated_at = NOW() WHERE id = $1`, first+1); err != nil {
+	if _, err := publication.Exec(ctx, `UPDATE artwork_revision_gc_candidates SET updated_at = NOW() WHERE id = $1`, ids[1]); err != nil {
 		t.Fatal(err)
 	}
 
 	collector := NewArtworkRevisionGarbageCollector(pool, &blockingArtworkRevisionDeleter{started: make(chan struct{})})
-	if err := collector.dropDuplicateKeyLists(ctx, first-1, last); err != nil {
+	if err := collector.dropDuplicateKeyLists(ctx, ids); err != nil {
 		t.Fatalf("clearing key lists beside a publication: %v", err)
 	}
 	var left []int64
@@ -166,7 +159,7 @@ func TestDuplicateKeyListsSkipRevisionsInUseDB(t *testing.T) {
 		WHERE starts_with(original_path, $1) AND object_keys <> '{}'`, prefix).Scan(&left); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(left, []int64{first + 1}) {
+	if !slices.Equal(left, ids[1:2]) {
 		t.Errorf("%d of %d rows keep both lists, want only the one in use", len(left), rows)
 	}
 }
