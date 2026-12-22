@@ -2709,7 +2709,9 @@ A profile's saved overrides of server rows and its freeze record rest on these r
   section lock.
 - A row that only a freeze or a lock still holds keeps its content: the scheduled trending and
   seasonal refreshes cover it, and the server does not delete the collection it made for the row.
-  When an administrator deletes the collection, the row is empty.
+  It checks for such a row about a minute after the administrator deletes the server's, so a profile
+  saving at that moment counts. A restart in that minute leaves the collection behind. When an
+  administrator deletes the collection, the row is empty.
 
 Manual membership GETs return signed position/item continuation bound to the collection revision.
 Administrator pages include hidden catalog entries. Native membership writes recheck the manual

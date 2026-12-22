@@ -587,11 +587,15 @@ func TestTurningUpdatesOffAgainChangesNothingDB(t *testing.T) {
 }
 
 // Deleting a row also deletes the collection the server made for it, unless a
-// profile froze or locked the row and still shows it.
+// profile froze or locked the row and still shows it. That holds for a profile
+// that read the row before it went and stores its pages afterwards, too.
 func TestManagedCollectionOutlivesItsFrozenRowDB(t *testing.T) {
 	f := newSectionUpdatesFixture(t)
 	f.handler.UserRepo = auth.NewUserRepository(f.pool)
 	f.handler.CollectionRepo = catalog.NewLibraryCollectionRepository(f.pool)
+	var cleanUp func(context.Context)
+	f.handler.later = func(work func(context.Context)) { cleanUp = work }
+	afterwards := func() {}
 	for name, tc := range map[string]struct {
 		hold func(*sections.PageSection)
 		kept bool
@@ -600,6 +604,21 @@ func TestManagedCollectionOutlivesItsFrozenRowDB(t *testing.T) {
 		"frozen": {func(*sections.PageSection) { f.toggle(t, false) }, true},
 		"locked": {func(row *sections.PageSection) {
 			f.save(t, 0, []string{row.ID}, SectionOverrideWrite{SectionID: row.ID, Title: "Mine"})
+		}, true},
+		"being frozen": {func(*sections.PageSection) {
+			pages, err := f.repo.ReadServerPages(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			record, err := pages.Freeze(time.Now())
+			if err != nil {
+				t.Fatal(err)
+			}
+			afterwards = func() {
+				if err := f.store.UpdateSectionFreeze(t.Context(), f.profile, func(string) (string, error) { return record, nil }); err != nil {
+					t.Fatal(err)
+				}
+			}
 		}, true},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -612,11 +631,14 @@ func TestManagedCollectionOutlivesItsFrozenRowDB(t *testing.T) {
 			f.edit(t, row, func(r *sections.PageSection) {
 				r.SectionType, r.Config = sections.SectionCollection, json.RawMessage(fmt.Sprintf(`{"library_collection_id":%q}`, collection.ID))
 			})
+			afterwards = func() {}
 			tc.hold(row)
 			defer f.toggle(t, true)
 			if err := f.handler.DeleteAdminSection(t.Context(), row.ID); err != nil {
 				t.Fatal(err)
 			}
+			afterwards()
+			cleanUp(t.Context())
 			_, err = f.handler.CollectionRepo.GetByID(t.Context(), collection.ID)
 			if kept := err == nil; kept != tc.kept || (err != nil && !errors.Is(err, catalog.ErrLibraryCollectionNotFound)) {
 				t.Errorf("collection kept = %v (%v), want %v", kept, err, tc.kept)

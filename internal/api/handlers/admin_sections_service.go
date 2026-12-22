@@ -578,7 +578,7 @@ func (h *SectionHandler) DeleteAdminSection(ctx context.Context, id string) erro
 	if err != nil {
 		return err
 	}
-	h.deleteUnreferencedSectionManagedCollection(ctx, collectionID)
+	h.cleanUpSectionCollection(collectionID)
 	return nil
 }
 func (h *SectionHandler) ReorderAdminSections(ctx context.Context, scope string, library *int, ids []string) error {

@@ -1,8 +1,11 @@
 package handlers
 
 import (
+	"context"
 	"fmt"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/sections"
@@ -91,4 +94,28 @@ func TestServerVersionHeroCountsOtherRowsAsLocked(t *testing.T) {
 			t.Errorf("unlocking %s gives %+v, want the hero", row.ID, row.ServerVersion)
 		}
 	}
+}
+
+// Collection cleanup waits its time and does not run once the server stops.
+func TestRunAfterWaitsAndStopsWithTheServer(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		start, ran := time.Now(), time.Duration(0)
+		go runAfter(t.Context(), time.Minute, func(context.Context) { ran = time.Since(start) })
+		time.Sleep(2 * time.Minute)
+		synctest.Wait()
+		if ran != time.Minute {
+			t.Errorf("ran after %v, want a minute", ran)
+		}
+
+		ctx, stop := context.WithCancel(t.Context())
+		stopped := true
+		go runAfter(ctx, time.Minute, func(context.Context) { stopped = false })
+		time.Sleep(time.Second)
+		stop()
+		time.Sleep(2 * time.Minute)
+		synctest.Wait()
+		if !stopped {
+			t.Error("ran after the server stopped")
+		}
+	})
 }

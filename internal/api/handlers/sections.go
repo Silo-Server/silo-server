@@ -34,6 +34,9 @@ import (
 
 // SectionHandler handles section management and batch section endpoints.
 type SectionHandler struct {
+	// BaseContext is the server's lifetime context for background work the
+	// handler starts. Nil means context.Background().
+	BaseContext           context.Context //nolint:containedctx // Collection cleanup must stop with the server, not with the request.
 	repo                  *sections.Repository
 	sectionLister         sectionScopeLister
 	fetcher               *sections.Fetcher
@@ -57,6 +60,9 @@ type SectionHandler struct {
 	SeasonalLists interface {
 		RefreshConfig(context.Context, json.RawMessage)
 	}
+	// later runs collection cleanup in the background, after
+	// collectionCleanupDelay; replaced in tests.
+	later func(work func(context.Context))
 }
 
 // refreshSeasonalLists fetches, in the background, the lists saved seasonal
@@ -76,7 +82,15 @@ func (h *SectionHandler) refreshSeasonalLists(ctx context.Context, configs ...js
 
 // NewSectionHandler creates a new SectionHandler.
 func NewSectionHandler(repo *sections.Repository, fetcher *sections.Fetcher) *SectionHandler {
-	return &SectionHandler{repo: repo, sectionLister: repo, fetcher: fetcher, previewFetcher: fetcher, episodeFetcher: fetcher, playableTargets: fetcher}
+	h := &SectionHandler{repo: repo, sectionLister: repo, fetcher: fetcher, previewFetcher: fetcher, episodeFetcher: fetcher, playableTargets: fetcher}
+	h.later = func(work func(context.Context)) {
+		base := h.BaseContext
+		if base == nil {
+			base = context.Background()
+		}
+		go runAfter(base, collectionCleanupDelay, work)
+	}
+	return h
 }
 
 type sectionEpisodeFetcher interface {
@@ -308,13 +322,41 @@ func validateSectionScope(scope string, libraryID *int) (string, bool) {
 
 // --- Admin CRUD endpoints ---
 
+// collectionCleanupDelay is how long after a row is deleted its collection is
+// checked and deleted. A profile that was freezing its pages or locking the row
+// at that moment read the row before it went and stores it within that time.
+const collectionCleanupDelay = time.Minute
+
+const collectionCleanupTimeout = 2 * time.Minute
+
+// runAfter runs work once delay has passed, unless ctx ends first.
+func runAfter(ctx context.Context, delay time.Duration, work func(context.Context)) {
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return
+	case <-timer.C:
+	}
+	ctx, cancel := context.WithTimeout(ctx, collectionCleanupTimeout)
+	defer cancel()
+	work(ctx)
+}
+
+// cleanUpSectionCollection deletes the collection of a row that was just
+// deleted, in the background, if nothing else shows it. A restart in between
+// leaves the collection behind.
+func (h *SectionHandler) cleanUpSectionCollection(collectionID string) {
+	if collectionID == "" || h.CollectionRepo == nil {
+		return
+	}
+	h.later(func(ctx context.Context) { h.deleteUnreferencedSectionManagedCollection(ctx, collectionID) })
+}
+
 // deleteUnreferencedSectionManagedCollection deletes a collection the server
 // made for a row once no row shows it: no server row, and no row a profile
 // froze or locked. When that is unknown the collection stays.
 func (h *SectionHandler) deleteUnreferencedSectionManagedCollection(ctx context.Context, collectionID string) {
-	if collectionID == "" || h.CollectionRepo == nil {
-		return
-	}
 	if h.StoreProvider != nil && h.profilesMayNeedCollection(ctx, collectionID) {
 		return
 	}
