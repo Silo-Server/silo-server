@@ -2546,6 +2546,12 @@
 ./internal/metadata TestRefreshSkipsWritesAfterAnOrderSaveDB
 ./internal/metadata TestRefreshReportsAFailedRenumberDB
 ./internal/metadata TestLocalizationPassLeavesUnmovedRowsDB
+# Writing a show's seasons and episodes leaves the pool usable: its transactions
+# run on the one connection they hold, waits for the episode order writes lock
+# hold none, and refreshes finish on a pool of one, two or three connections.
+./internal/metadata TestEpisodeOrderTransactionsNeedOneConnectionDB
+./internal/metadata TestEpisodeOrderLockWaitsHoldNoConnectionDB
+./internal/metadata TestSeriesRefreshesFinishOnASmallPoolDB
 # A save waits for a refresh's season and episode writes, and a series merge
 # gives each target episode at most one source episode. A parked (unlisted)
 # episode that kept an earlier order's file place gets no state from a split,
