@@ -33130,10 +33130,46 @@
       "value": "天"
     }
   ],
+  "web.admin.devices.column.account": [
+    {
+      "type": 0,
+      "value": "账户"
+    }
+  ],
+  "web.admin.devices.column.device": [
+    {
+      "type": 0,
+      "value": "设备"
+    }
+  ],
+  "web.admin.devices.column.lastActive": [
+    {
+      "type": 0,
+      "value": "上次活动"
+    }
+  ],
+  "web.admin.devices.column.overrides": [
+    {
+      "type": 0,
+      "value": "覆盖项"
+    }
+  ],
+  "web.admin.devices.description": [
+    {
+      "type": 0,
+      "value": "查找使用过此服务器的任何设备，并为每个个人资料更改其播放设置。"
+    }
+  ],
   "web.admin.devices.detail.anomalyBadge": [
     {
       "type": 0,
       "value": "异常"
+    }
+  ],
+  "web.admin.devices.detail.back": [
+    {
+      "type": 0,
+      "value": "设备"
     }
   ],
   "web.admin.devices.detail.emptyBody": [
@@ -33146,6 +33182,16 @@
     {
       "type": 0,
       "value": "选择设备"
+    }
+  ],
+  "web.admin.devices.detail.lastActive": [
+    {
+      "type": 0,
+      "value": "上次活动："
+    },
+    {
+      "type": 1,
+      "value": "time"
     }
   ],
   "web.admin.devices.detail.loadErrorBody": [
@@ -33190,6 +33236,12 @@
       "value": "打开用户"
     }
   ],
+  "web.admin.devices.detail.settingsTitle": [
+    {
+      "type": 0,
+      "value": "设备设置"
+    }
+  ],
   "web.admin.devices.detail.updated": [
     {
       "type": 0,
@@ -33230,6 +33282,50 @@
       "value": "没有符合筛选条件的设备"
     }
   ],
+  "web.admin.devices.filters.activityAny": [
+    {
+      "type": 0,
+      "value": "任何时间"
+    }
+  ],
+  "web.admin.devices.filters.activityDay": [
+    {
+      "type": 0,
+      "value": "过去24小时"
+    }
+  ],
+  "web.admin.devices.filters.activityDays": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "过去"
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": "天"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.filters.allKinds": [
+    {
+      "type": 0,
+      "value": "所有类型"
+    }
+  ],
   "web.admin.devices.filters.anomalies": [
     {
       "type": 0,
@@ -33260,6 +33356,38 @@
       "value": "重度自定义"
     }
   ],
+  "web.admin.devices.filters.inactiveDays": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "超过"
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": "天前"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.filters.kindLabel": [
+    {
+      "type": 0,
+      "value": "设备类型"
+    }
+  ],
   "web.admin.devices.filters.lastSeen": [
     {
       "type": 0,
@@ -33276,6 +33404,22 @@
     {
       "type": 0,
       "value": "无"
+    }
+  ],
+  "web.admin.devices.filters.overridesAny": [
+    {
+      "type": 0,
+      "value": "任意"
+    }
+  ],
+  "web.admin.devices.filters.overridesAtLeast": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "项或以上"
     }
   ],
   "web.admin.devices.filters.platform": [
@@ -33432,6 +33576,28 @@
       "value": "JSON"
     }
   ],
+  "web.admin.devices.list.accounts": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "个账户"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.devices.list.clearAll": [
     {
       "type": 0,
@@ -33494,6 +33660,18 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.list.loadFailed": [
+    {
+      "type": 0,
+      "value": "无法加载设备"
+    }
+  ],
+  "web.admin.devices.list.moreFailed": [
+    {
+      "type": 0,
+      "value": "无法加载更多设备"
     }
   ],
   "web.admin.devices.readout.acrossProfiles": [
@@ -33646,6 +33824,46 @@
     {
       "type": 0,
       "value": "异常：覆盖模式与同平台设备不同，或设备已闲置"
+    }
+  ],
+  "web.admin.devices.row.moreProfiles": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": "及另外"
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "个"
+    }
+  ],
+  "web.admin.devices.row.overrides": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "项覆盖"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.devices.scope.allDevices": [

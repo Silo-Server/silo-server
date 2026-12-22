@@ -41146,10 +41146,46 @@
       "value": " d."
     }
   ],
+  "web.admin.devices.column.account": [
+    {
+      "type": 0,
+      "value": "Konts"
+    }
+  ],
+  "web.admin.devices.column.device": [
+    {
+      "type": 0,
+      "value": "Ierīce"
+    }
+  ],
+  "web.admin.devices.column.lastActive": [
+    {
+      "type": 0,
+      "value": "Pēdējā aktivitāte"
+    }
+  ],
+  "web.admin.devices.column.overrides": [
+    {
+      "type": 0,
+      "value": "Pārrakstījumi"
+    }
+  ],
+  "web.admin.devices.description": [
+    {
+      "type": 0,
+      "value": "Atrodiet jebkuru ierīci, kas ir izmantojusi šo serveri, un mainiet tās atskaņošanas iestatījumus katram profilam."
+    }
+  ],
   "web.admin.devices.detail.anomalyBadge": [
     {
       "type": 0,
       "value": "anomālija"
+    }
+  ],
+  "web.admin.devices.detail.back": [
+    {
+      "type": 0,
+      "value": "Ierīces"
     }
   ],
   "web.admin.devices.detail.emptyBody": [
@@ -41162,6 +41198,16 @@
     {
       "type": 0,
       "value": "Atlasiet ierīci"
+    }
+  ],
+  "web.admin.devices.detail.lastActive": [
+    {
+      "type": 0,
+      "value": "Pēdējā aktivitāte: "
+    },
+    {
+      "type": 1,
+      "value": "time"
     }
   ],
   "web.admin.devices.detail.loadErrorBody": [
@@ -41206,6 +41252,12 @@
       "value": "Atvērt lietotāju"
     }
   ],
+  "web.admin.devices.detail.settingsTitle": [
+    {
+      "type": 0,
+      "value": "Ierīces iestatījumi"
+    }
+  ],
   "web.admin.devices.detail.updated": [
     {
       "type": 0,
@@ -41246,6 +41298,82 @@
       "value": "Neviena ierīce neatbilst jūsu filtriem"
     }
   ],
+  "web.admin.devices.filters.activityAny": [
+    {
+      "type": 0,
+      "value": "Jebkurā laikā"
+    }
+  ],
+  "web.admin.devices.filters.activityDay": [
+    {
+      "type": 0,
+      "value": "Pēdējās 24 stundas"
+    }
+  ],
+  "web.admin.devices.filters.activityDays": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pēdējās "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " dienas"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pēdējā "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " diena"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pēdējās "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " dienas"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.filters.allKinds": [
+    {
+      "type": 0,
+      "value": "Visi veidi"
+    }
+  ],
   "web.admin.devices.filters.anomalies": [
     {
       "type": 0,
@@ -41276,6 +41404,70 @@
       "value": "Daudz pielāgojumu"
     }
   ],
+  "web.admin.devices.filters.inactiveDays": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pirms vairāk nekā "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " dienām"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pirms vairāk nekā "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " dienas"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pirms vairāk nekā "
+            },
+            {
+              "type": 1,
+              "value": "days_text"
+            },
+            {
+              "type": 0,
+              "value": " dienām"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.filters.kindLabel": [
+    {
+      "type": 0,
+      "value": "Ierīces veids"
+    }
+  ],
   "web.admin.devices.filters.lastSeen": [
     {
       "type": 0,
@@ -41292,6 +41484,22 @@
     {
       "type": 0,
       "value": "nav"
+    }
+  ],
+  "web.admin.devices.filters.overridesAny": [
+    {
+      "type": 0,
+      "value": "Jebkurš skaits"
+    }
+  ],
+  "web.admin.devices.filters.overridesAtLeast": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " vai vairāk"
     }
   ],
   "web.admin.devices.filters.platform": [
@@ -41448,6 +41656,52 @@
       "value": "JSON"
     }
   ],
+  "web.admin.devices.list.accounts": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " konti"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " konts"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " konti"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.devices.list.clearAll": [
     {
       "type": 0,
@@ -41586,6 +41840,18 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.devices.list.loadFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās ielādēt ierīces"
+    }
+  ],
+  "web.admin.devices.list.moreFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās ielādēt vairāk ierīču"
     }
   ],
   "web.admin.devices.readout.acrossProfiles": [
@@ -41754,6 +42020,66 @@
     {
       "type": 0,
       "value": "Anomālija: pārrakstījumu modelis atšķiras no citām tās pašas platformas ierīcēm, vai ierīce ir neaktīva"
+    }
+  ],
+  "web.admin.devices.row.moreProfiles": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": " + vēl "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.devices.row.overrides": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " pārrakstījumi"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " pārrakstījums"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " pārrakstījumi"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.devices.scope.allDevices": [
