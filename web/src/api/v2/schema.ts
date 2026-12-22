@@ -43425,6 +43425,11 @@ export interface components {
       position?: number;
       /** @enum {string} */
       result: "ready" | "declined" | "failed" | "ended" | "started" | "applied";
+      /**
+       * Format: int64
+       * @description When position was read, in server time estimated from server_ms. Requires remote_sample_time_v1.
+       */
+      sampled_at_ms?: number;
       session_id?: string;
     };
     RemoteSnapshot: {
@@ -43450,6 +43455,11 @@ export interface components {
       position?: number;
       /** Format: int64 */
       revision?: number;
+      /**
+       * Format: int64
+       * @description When position was read, in server time estimated from server_ms. Requires remote_sample_time_v1.
+       */
+      sampled_at_ms?: number;
       session_id?: string;
       subtitle_track_id?: string;
       subtitles_off?: boolean;

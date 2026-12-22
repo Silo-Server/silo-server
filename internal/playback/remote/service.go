@@ -367,7 +367,7 @@ func playbackFor(ctx context.Context, tx pgx.Tx, a Actor, session, content strin
 }
 
 func (s *Service) Sync(ctx context.Context, a Actor, req SyncRequest) (Snapshot, error) {
-	if !validLabel(req.Name, 120) || !validPosition(&req.Position) || len(req.SubtitleTrackID) > 256 || len(req.AudioTrackID) > 256 || req.WaitMS < 0 || req.WaitMS > 15000 || req.Revision < 0 {
+	if !validLabel(req.Name, 120) || !validPosition(&req.Position) || len(req.SubtitleTrackID) > 256 || len(req.AudioTrackID) > 256 || req.WaitMS < 0 || req.WaitMS > 15000 || req.Revision < 0 || req.SampledAtMS < 0 {
 		return Snapshot{}, ErrInvalid
 	}
 	switch req.Platform {
@@ -459,7 +459,8 @@ func (r *room) report(ctx context.Context, tx pgx.Tx, a Actor, d *device, req Sy
 	p.AudioTrackID = req.AudioTrackID
 	p.SubtitleTrackID = req.SubtitleTrackID
 	p.SubtitlesOff = req.SubtitlesOff
-	previous := d.at(now)
+	sample := sampled(req.SampledAtMS, now)
+	previous := d.at(sample)
 	replaced := previous.SessionID != p.SessionID
 	if replaced {
 		r.forget(d, now)
@@ -481,7 +482,7 @@ func (r *room) report(ctx context.Context, tx pgx.Tx, a Actor, d *device, req Sy
 		r.Revision++
 	}
 	d.RemotePlayback = p
-	d.SampleMS = now
+	d.SampleMS = sample
 	if r.outstanding(d.ID) != commandStop {
 		d.Unconfirmed = false
 	}

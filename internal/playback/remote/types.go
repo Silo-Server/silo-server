@@ -33,8 +33,10 @@ type RemoteSyncRequest struct {
 	AudioTrackID    string  `json:"audio_track_id,omitempty" maxLength:"256"`
 	SubtitleTrackID string  `json:"subtitle_track_id,omitempty" maxLength:"256"`
 	SubtitlesOff    bool    `json:"subtitles_off,omitempty"`
-	Revision        int64   `json:"revision,omitempty" minimum:"0"`
-	WaitMS          int     `json:"wait_ms,omitempty" minimum:"0" maximum:"15000"`
+	// SampledAtMS is when Position was read, on the server's clock.
+	SampledAtMS int64 `json:"sampled_at_ms,omitempty" minimum:"0" doc:"When position was read, in server time estimated from server_ms. Requires remote_sample_time_v1."`
+	Revision    int64 `json:"revision,omitempty" minimum:"0"`
+	WaitMS      int   `json:"wait_ms,omitempty" minimum:"0" maximum:"15000"`
 	// Features the device supports. direct_start lets an added TV start
 	// without an offer first.
 	Features []string `json:"features,omitempty" maxItems:"16" nullable:"false"`
@@ -56,6 +58,8 @@ type RemoteResponseRequest struct {
 	Result    string   `json:"result" enum:"ready,declined,failed,ended,started,applied"`
 	Position  *float64 `json:"position,omitempty" minimum:"0" nullable:"false"`
 	SessionID string   `json:"session_id,omitempty" maxLength:"36"`
+	// SampledAtMS is when Position was read, on the server's clock.
+	SampledAtMS int64 `json:"sampled_at_ms,omitempty" minimum:"0" doc:"When position was read, in server time estimated from server_ms. Requires remote_sample_time_v1."`
 }
 
 type RemoteSnapshot struct {

@@ -53,6 +53,7 @@ const (
 	tvOfferMS       = 8_000  // A TV answers by itself.
 	startupMS       = 90_000 // The native player's own window, including fallback.
 	transportLeadMS = 500
+	maxSampleAgeMS  = 5_000
 	inStepSeconds   = 2 // Screens this close play together.
 	// Playback reports nothing while a screen loads its next episode.
 	episodeGapMS    = 20_000
@@ -130,6 +131,15 @@ func (p *RemotePlayback) elapse(from, to int64) {
 	if !p.Paused && from != 0 && to > from {
 		p.Position += float64(to-from) / 1000
 	}
+}
+
+// sampled is the time a reported position holds. Without one from the device
+// it is the time the server got to the request, which varies with the network.
+func sampled(at, now int64) int64 {
+	if at == 0 {
+		return now
+	}
+	return min(max(at, now-maxSampleAgeMS), now)
 }
 
 func (d *device) at(now int64) RemotePlayback {
@@ -764,11 +774,10 @@ func (r *room) apply(op *operation, cmd RemoteCommand, who string, resp Response
 			return ErrConflict
 		}
 		d.RemotePlayback = cmd.RemotePlayback
-		d.SessionID = session
+		d.SessionID, d.SampleMS = session, now
 		if resp.Position != nil {
-			d.Position = *resp.Position
+			d.Position, d.SampleMS = *resp.Position, sampled(resp.SampledAtMS, now)
 		}
-		d.SampleMS = now
 		if op.fansOut() && r.join(op, d, now) {
 			op.Joined++
 			r.matchTransport(op, d, now)
@@ -781,8 +790,7 @@ func (r *room) apply(op *operation, cmd RemoteCommand, who string, resp Response
 		d.Position = cmd.Position
 		d.SampleMS = cmd.ExecuteAtMS
 		if resp.Position != nil {
-			d.Position = *resp.Position
-			d.SampleMS = now
+			d.Position, d.SampleMS = *resp.Position, sampled(resp.SampledAtMS, now)
 		}
 		op.Joined++
 		delete(op.Commands, who)

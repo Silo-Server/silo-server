@@ -615,3 +615,25 @@ func TestSourceChangesVersionBeforeATVAnswersDB(t *testing.T) {
 		t.Fatalf("the TV was turned away: %+v", tv.snap.Commands)
 	}
 }
+
+// The leader's line must not move with the network.
+func TestPositionHoldsWhenItWasReadDB(t *testing.T) {
+	f := newSeriesFixture(t, 1)
+	tv := f.screen("Office")
+	tv.play(0, uuid.NewString(), 100)
+	for _, tc := range []struct {
+		name     string
+		at       int64
+		min, max float64
+	}{
+		{"no time", 0, 0, 0},
+		{"read a second ago", tv.snap.ServerMS - 1000, 1, 2},
+		{"clock far behind", 1, 5, 5},
+		{"clock far ahead", tv.snap.ServerMS + 60_000, 0, 0},
+	} {
+		tv.keep(f.api.Sync(t.Context(), tv.Actor, SyncRequest{Name: tv.name, Platform: platformTVOS, SessionID: tv.session, ContentID: f.episodes[0], Position: 200, SampledAtMS: tc.at}))
+		if ahead := tv.self().Position - 200; ahead < tc.min || ahead > tc.max {
+			t.Errorf("%s: %v seconds on", tc.name, ahead)
+		}
+	}
+}

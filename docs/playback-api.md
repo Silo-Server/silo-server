@@ -71,8 +71,9 @@ membership, command-aware readiness, and ready/buffering/syncing member status.
 ## Remote devices
 
 A server with Remote enabled advertises `remote_devices_v1`,
-`playback_move_v1` and `playback_group_v1` in the playback capability
-response for eligible viewers. Check for these features before polling. The
+`remote_sample_time_v1`, `playback_move_v1` and `playback_group_v1` in the
+playback capability response for eligible viewers. Check for these features
+before polling. The
 existing local Remote protocol still controls a single TV independently.
 The server feature defaults to off. Set `SILO_REMOTE_PLAYBACK=1` on every
 API node together after applying the migrations. The feature requires the
@@ -110,6 +111,13 @@ Interrupt the wait to report a player change. Refresh after an operation or
 response, ignore older snapshots and stop polling on sign out or profile
 change. Use bounded backoff on transport errors. The server only exposes
 committed revisions and uses the database clock for deadlines.
+
+With `remote_sample_time_v1`, send `sampled_at_ms` with every `position`, in a
+sync and in a response. It is the moment the position was read, in server time
+estimated from `server_ms`. Without it a position counts from when the server
+handles the request, so the delay of the network ends up in the leader's
+timeline. A time more than five seconds old, or in the future, is limited to
+that range. A repeated response keeps its original value.
 
 ### Moving and sharing playback
 
