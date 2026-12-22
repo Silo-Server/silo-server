@@ -1344,27 +1344,76 @@ const mediaDurationQuery = `
 	`
 
 func (r *PostgresRepository) UpsertHistoryExports(ctx context.Context, exports []HistoryExport) error {
-	for _, export := range exports {
-		_, err := r.pool.Exec(ctx, `
-			INSERT INTO watch_provider_history_exports (
-				connection_id, history_id, media_item_id, watched_at, provider_item_key, status,
-				attempt_count, last_attempt_at, last_error
-			)
-			VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9)
-			ON CONFLICT (connection_id, history_id) DO UPDATE SET
-				provider_item_key = EXCLUDED.provider_item_key,
-				status = CASE
-					WHEN watch_provider_history_exports.status IN ('sent', 'satisfied_by_scrobble', 'not_found')
-						OR watch_provider_history_exports.attempt_count >= 5
-					THEN watch_provider_history_exports.status
-					ELSE EXCLUDED.status
-				END,
-				updated_at = now()
-		`, export.ConnectionID, export.HistoryID, export.MediaItemID, export.WatchedAt, export.ProviderItemKey,
-			export.Status, export.AttemptCount, export.LastAttemptAt, export.LastError)
-		if err != nil {
-			return fmt.Errorf("upsert history export: %w", err)
+	for len(exports) > 0 {
+		n := historyExportUpsertBatchLen(exports)
+		if err := r.upsertHistoryExportBatch(ctx, exports[:n]); err != nil {
+			return err
 		}
+		exports = exports[n:]
+	}
+	return nil
+}
+
+// upsertHistoryExportBatch upserts exports in one statement. No two may share
+// a connection and history ID; see historyExportUpsertBatchLen.
+//
+// A sync offers every completed play each time, and nearly all are already
+// stored as they are. The join drops those before the insert: ON CONFLICT locks
+// every row it meets, which writes to it even when its WHERE skips the update.
+// The conflict branch applies the status rule again, to the row as it is then,
+// because another writer may have settled the export since the join read it.
+func (r *PostgresRepository) upsertHistoryExportBatch(ctx context.Context, exports []HistoryExport) error {
+	n := len(exports)
+	connectionIDs := make([]string, n)
+	historyIDs := make([]string, n)
+	mediaItemIDs := make([]string, n)
+	watchedAts := make([]time.Time, n)
+	providerItemKeys := make([]string, n)
+	statuses := make([]string, n)
+	attemptCounts := make([]int, n)
+	lastAttemptAts := make([]*time.Time, n)
+	lastErrors := make([]string, n)
+	for i, export := range exports {
+		connectionIDs[i] = export.ConnectionID
+		historyIDs[i] = export.HistoryID
+		mediaItemIDs[i] = export.MediaItemID
+		watchedAts[i] = export.WatchedAt
+		providerItemKeys[i] = export.ProviderItemKey
+		statuses[i] = export.Status
+		attemptCounts[i] = export.AttemptCount
+		lastAttemptAts[i] = export.LastAttemptAt
+		lastErrors[i] = export.LastError
+	}
+	// Ordered so two syncs of one connection lock rows in the same order.
+	if _, err := r.pool.Exec(ctx, `
+		INSERT INTO watch_provider_history_exports (
+			connection_id, history_id, media_item_id, watched_at, provider_item_key, status,
+			attempt_count, last_attempt_at, last_error
+		)
+		SELECT incoming.connection_id::uuid, incoming.history_id, incoming.media_item_id, incoming.watched_at,
+			incoming.provider_item_key, incoming.status, incoming.attempt_count, incoming.last_attempt_at,
+			incoming.last_error
+		FROM unnest(
+			$1::text[], $2::text[], $3::text[], $4::timestamptz[], $5::text[], $6::text[],
+			$7::int[], $8::timestamptz[], $9::text[]
+		) AS incoming(
+			connection_id, history_id, media_item_id, watched_at, provider_item_key, status,
+			attempt_count, last_attempt_at, last_error
+		)
+		LEFT JOIN watch_provider_history_exports stored
+			ON stored.connection_id = incoming.connection_id::uuid
+			AND stored.history_id = incoming.history_id
+		WHERE stored.id IS NULL
+			OR stored.provider_item_key <> incoming.provider_item_key
+			OR stored.status <> `+nextHistoryExportStatusSQL("stored", "incoming")+`
+		ORDER BY incoming.connection_id, incoming.history_id
+		ON CONFLICT (connection_id, history_id) DO UPDATE SET
+			provider_item_key = EXCLUDED.provider_item_key,
+			status = `+nextHistoryExportStatusSQL("watch_provider_history_exports", "EXCLUDED")+`,
+			updated_at = now()
+	`, connectionIDs, historyIDs, mediaItemIDs, watchedAts, providerItemKeys, statuses,
+		attemptCounts, lastAttemptAts, lastErrors); err != nil {
+		return fmt.Errorf("upsert history exports: %w", err)
 	}
 	return nil
 }

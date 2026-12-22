@@ -1369,6 +1369,10 @@
 # writes that know fewer of them.
 ./internal/watchsync TestListItemTitleIDsAddUpDB
 
+# Syncing the same history again leaves unchanged exports untouched, resets only
+# the ones still open, and takes a play listed twice.
+./internal/watchsync TestUpsertHistoryExportsDB
+
 # A sync flow saves only its own bookkeeping: tokens refreshed meanwhile stay,
 # its cursors merge with the stored ones, only a deferral that has ended is
 # cleared, and a connection disconnected meanwhile is not restored.
