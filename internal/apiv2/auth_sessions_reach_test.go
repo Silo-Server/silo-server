@@ -16,7 +16,7 @@ import (
 // decision.
 func TestLimitedLoginSessionViewDecidesEveryMember(t *testing.T) {
 	created, expires := NewInstant(time.Unix(100, 0)), NewInstant(time.Unix(200, 0))
-	own := LoginSession{ID: "own", DeviceName: "TV", IPAddress: "192.0.2.1", CreatedAt: created, ExpiresAt: expires,
+	own := LoginSession{ID: "own", Binding: fakeBinding, DeviceName: "TV", IPAddress: "192.0.2.1", CreatedAt: created, ExpiresAt: expires,
 		DeviceID: "device", DevicePlatform: "tvOS", LastSeenAt: NullableInstant{Valid: true, Time: created}, Current: true}
 	got := reflect.ValueOf(limitedLoginSessionView("other", own))
 	decided := map[string]any{
@@ -26,9 +26,13 @@ func TestLimitedLoginSessionViewDecidesEveryMember(t *testing.T) {
 		"created_at":      created,
 		"expires_at":      expires,
 		"device_id":       "",
+		"binding":         "",
 		"device_platform": "",
 		"last_seen_at":    NullableInstant{},
 		"current":         false,
+		// Which enrolled device holds another session is not a shared TV's
+		// to know.
+		"device_key_id": (*string)(nil),
 	}
 	typ := got.Type()
 	if typ.NumField() != len(decided) {

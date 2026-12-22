@@ -60,7 +60,10 @@ describe("v2 request deadline", () => {
     await vi.advanceTimersByTimeAsync(1);
     const error = await outcome;
     expect(error).toBeInstanceOf(V2TimeoutError);
-    expect(error).toMatchObject({ operationId: "listProfiles", timeoutMs: API_READ_TIMEOUT_MS });
+    expect(error).toMatchObject({
+      operationId: "GET /api/v2/profiles",
+      timeoutMs: API_READ_TIMEOUT_MS,
+    });
     expect(vi.getTimerCount()).toBe(0);
   });
 

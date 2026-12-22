@@ -1,0 +1,861 @@
+{
+  "name": "silo-default-match-corpus",
+  "version": 1,
+  "cases": [
+    {
+      "id": "clean_movie_interstellar",
+      "category": "clean_movie",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/Interstellar (2014)/Interstellar (2014).mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "Interstellar", "year": 2014, "provider": "tmdb", "provider_ids": {"tmdb": "157336"}, "overview": "A team of explorers travel through a wormhole in space.", "image_url": "https://image.tmdb.org/t/p/original/gEU2QniE6E77NI6lCU6MxlNBvIx.jpg"}
+      ],
+      "expect_parse": {"type": "movie", "title": "Interstellar", "year": 2014},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "157336"}
+    },
+    {
+      "id": "clean_movie_inception",
+      "category": "clean_movie",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/Inception (2010)/Inception (2010).mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "Inception", "year": 2010, "provider": "tmdb", "provider_ids": {"tmdb": "27205"}, "overview": "Cobb steals corporate secrets through dream-sharing technology.", "image_url": "https://image.tmdb.org/t/p/original/inception.jpg"},
+        {"name": "Inception: The Cobol Job", "year": 2010, "provider": "tmdb", "provider_ids": {"tmdb": "64956"}, "overview": "Motion comic prequel.", "image_url": "https://image.tmdb.org/t/p/original/cobol.jpg"}
+      ],
+      "expect_parse": {"type": "movie", "title": "Inception", "year": 2010},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "27205"}
+    },
+    {
+      "id": "clean_movie_parasite",
+      "category": "clean_movie",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/Parasite (2019)/Parasite (2019).mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "Parasite", "original_title": "기생충", "year": 2019, "provider": "tmdb", "provider_ids": {"tmdb": "496243"}, "overview": "All unemployed, Ki-taek's family takes peculiar interest in the wealthy Parks.", "image_url": "https://image.tmdb.org/t/p/original/parasite.jpg"}
+      ],
+      "expect_parse": {"type": "movie", "title": "Parasite", "year": 2019},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "496243"}
+    },
+    {
+      "id": "clean_movie_spirited_away",
+      "category": "clean_movie",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/Spirited Away (2001)/Spirited Away (2001).mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "Spirited Away", "original_title": "千と千尋の神隠し", "year": 2001, "provider": "tmdb", "provider_ids": {"tmdb": "129"}, "overview": "A young girl wanders into a world ruled by spirits.", "image_url": "https://image.tmdb.org/t/p/original/spirited.jpg"}
+      ],
+      "expect_parse": {"type": "movie", "title": "Spirited Away", "year": 2001},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "129"}
+    },
+    {
+      "id": "tie_movie_arrival_2016",
+      "category": "tie_same_title_year",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/Arrival (2016)/Arrival (2016).mkv",
+      "duration_seconds": 6960,
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "Arrival", "year": 2016, "provider": "tmdb", "provider_ids": {"tmdb": "329865"}, "runtime": 116, "overview": "Taking place after alien crafts land around the world, an expert linguist is recruited by the military.", "image_url": "https://image.tmdb.org/t/p/original/arrival329865.jpg"},
+        {"name": "Arrival", "year": 2016, "provider": "tmdb", "provider_ids": {"tmdb": "472349"}, "runtime": 14, "overview": "An obscure independent short sharing the same title and release year.", "image_url": "https://image.tmdb.org/t/p/original/arrival472349.jpg"}
+      ],
+      "expect_parse": {"type": "movie", "title": "Arrival", "year": 2016},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "329865"}
+    },
+    {
+      "id": "tie_movie_it_2017",
+      "category": "tie_same_title_year",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/IT (2017)/IT (2017).mkv",
+      "duration_seconds": 8100,
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "It", "year": 2017, "provider": "tmdb", "provider_ids": {"tmdb": "346364"}, "runtime": 135, "overview": "In a small town in Maine, seven children known as The Losers Club face a shape-shifting entity.", "image_url": "https://image.tmdb.org/t/p/original/it346364.jpg"},
+        {"name": "It", "year": 2017, "provider": "tmdb", "provider_ids": {"tmdb": "501007"}, "runtime": 22, "overview": "A little-known film with the same title released in 2017.", "image_url": "https://image.tmdb.org/t/p/original/it501007.jpg"}
+      ],
+      "expect_parse": {"type": "movie", "title": "IT", "year": 2017},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "346364"}
+    },
+    {
+      "id": "tie_movie_nine_vs_9_2009",
+      "category": "tie_same_title_year",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/Nine (2009)/Nine (2009).mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "9", "year": 2009, "provider": "tmdb", "provider_ids": {"tmdb": "12244"}, "overview": "A rag doll wakes up in a postapocalyptic future.", "image_url": "https://image.tmdb.org/t/p/original/9_2009.jpg"},
+        {"name": "Nine", "year": 2009, "provider": "tmdb", "provider_ids": {"tmdb": "22894"}, "overview": "Arrogant, self-centered movie director Guido Contini finds himself struggling for meaning.", "image_url": "https://image.tmdb.org/t/p/original/nine_2009.jpg"}
+      ],
+      "expect_parse": {"type": "movie", "title": "Nine", "year": 2009},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "22894"}
+    },
+    {
+      "id": "tie_movie_crash_2004",
+      "category": "tie_same_title_year",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/Crash (2004)/Crash (2004).mkv",
+      "duration_seconds": 6720,
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "Crash", "year": 2004, "provider": "tmdb", "provider_ids": {"tmdb": "1640"}, "runtime": 112, "overview": "In post-Sept. 11 Los Angeles, tensions erupt when the lives of a diverse group collide.", "image_url": "https://image.tmdb.org/t/p/original/crash1640.jpg"},
+        {"name": "Crash", "year": 2004, "provider": "tmdb", "provider_ids": {"tmdb": "901234"}, "runtime": 40, "overview": "Obscure same-year release sharing title.", "image_url": "https://image.tmdb.org/t/p/original/crash901234.jpg"}
+      ],
+      "expect_parse": {"type": "movie", "title": "Crash", "year": 2004},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "1640"}
+    },
+    {
+      "id": "tie_movie_gift_2015",
+      "category": "tie_same_title_year",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/The Gift (2015)/The Gift (2015).mkv",
+      "duration_seconds": 6480,
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "The Gift", "year": 2015, "provider": "tmdb", "provider_ids": {"tmdb": "328425"}, "runtime": 108, "overview": "A married couple's lives are thrown into a harrowing tailspin when an acquaintance from the past drops by.", "image_url": "https://image.tmdb.org/t/p/original/gift328425.jpg"},
+        {"name": "The Gift", "year": 2015, "provider": "tmdb", "provider_ids": {"tmdb": "441234"}, "runtime": 15, "overview": "A short film titled The Gift from 2015.", "image_url": "https://image.tmdb.org/t/p/original/gift441234.jpg"}
+      ],
+      "expect_parse": {"type": "movie", "title": "The Gift", "year": 2015},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "328425"}
+    },
+    {
+      "id": "tie_movie_sparse_duplicate_breaks",
+      "category": "tie_same_title_year",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/Dune (2021)/Dune (2021).mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "Dune", "year": 2021, "provider": "tmdb", "provider_ids": {"tmdb": "438631"}, "overview": "Paul Atreides travels to the most dangerous planet in the universe.", "image_url": "https://image.tmdb.org/t/p/original/dune2021.jpg"},
+        {"name": "Dune", "year": 2021, "provider": "tmdb", "provider_ids": {"tmdb": "890123"}}
+      ],
+      "expect_parse": {"type": "movie", "title": "Dune", "year": 2021},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "438631"}
+    },
+    {
+      "id": "tie_movie_9_literal_digits_2009",
+      "category": "tie_same_title_year",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/9 (2009)/9 (2009).mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "Nine", "year": 2009, "provider": "tmdb", "provider_ids": {"tmdb": "22894"}, "overview": "Overview for Nine (2009) #22894.", "image_url": "https://image.tmdb.org/t/p/original/tmdb-22894.jpg"},
+        {"name": "9", "year": 2009, "provider": "tmdb", "provider_ids": {"tmdb": "12244"}, "overview": "Overview for 9 (2009) #12244.", "image_url": "https://image.tmdb.org/t/p/original/tmdb-12244.jpg"}
+      ],
+      "expect_parse": {"type": "movie", "title": "9", "year": 2009},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "12244"}
+    },
+    {
+      "id": "tie_movie_rank_listed_second",
+      "category": "tie_same_title_year",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/The Gift (2015)/The Gift (2015).mkv",
+      "duration_seconds": 6480,
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "The Gift", "year": 2015, "provider": "tmdb", "provider_ids": {"tmdb": "441234"}, "runtime": 15, "overview": "Overview for The Gift (2015) #441234.", "image_url": "https://image.tmdb.org/t/p/original/tmdb-441234.jpg"},
+        {"name": "The Gift", "year": 2015, "provider": "tmdb", "provider_ids": {"tmdb": "328425"}, "runtime": 108, "overview": "Overview for The Gift (2015) #328425.", "image_url": "https://image.tmdb.org/t/p/original/tmdb-328425.jpg"}
+      ],
+      "expect_parse": {"type": "movie", "title": "The Gift", "year": 2015},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "328425"}
+    },
+    {
+      "id": "remake_aladdin_2019",
+      "category": "remake",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/Aladdin (2019)/Aladdin (2019).mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "Aladdin", "year": 1992, "provider": "tmdb", "provider_ids": {"tmdb": "812"}, "overview": "Princess Jasmine grows tired of being forced to remain in the palace.", "image_url": "https://image.tmdb.org/t/p/original/aladdin1992.jpg"},
+        {"name": "Aladdin", "year": 2019, "provider": "tmdb", "provider_ids": {"tmdb": "420817"}, "overview": "A kindhearted street urchin vies for the love of the beautiful princess Jasmine.", "image_url": "https://image.tmdb.org/t/p/original/aladdin2019.jpg"}
+      ],
+      "expect_parse": {"type": "movie", "title": "Aladdin", "year": 2019},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "420817"}
+    },
+    {
+      "id": "remake_lion_king_2019",
+      "category": "remake",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/The Lion King (2019)/The Lion King (2019).mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "The Lion King", "year": 1994, "provider": "tmdb", "provider_ids": {"tmdb": "8587"}, "overview": "Young lion prince Simba flees his kingdom.", "image_url": "https://image.tmdb.org/t/p/original/lk1994.jpg"},
+        {"name": "The Lion King", "year": 2019, "provider": "tmdb", "provider_ids": {"tmdb": "420818"}, "overview": "Simba idolizes his father, King Mufasa.", "image_url": "https://image.tmdb.org/t/p/original/lk2019.jpg"}
+      ],
+      "expect_parse": {"type": "movie", "title": "The Lion King", "year": 2019},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "420818"}
+    },
+    {
+      "id": "remake_mulan_2020",
+      "category": "remake",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/Mulan (2020)/Mulan (2020).mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "Mulan", "year": 1998, "provider": "tmdb", "provider_ids": {"tmdb": "10674"}, "overview": "To save her father from death in the army, a young maiden secretly goes in his place.", "image_url": "https://image.tmdb.org/t/p/original/mulan1998.jpg"},
+        {"name": "Mulan", "year": 2020, "provider": "tmdb", "provider_ids": {"tmdb": "337401"}, "overview": "When the Emperor of China issues a decree that one man per family must serve.", "image_url": "https://image.tmdb.org/t/p/original/mulan2020.jpg"}
+      ],
+      "expect_parse": {"type": "movie", "title": "Mulan", "year": 2020},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "337401"}
+    },
+    {
+      "id": "remake_ring_2002_vs_lotr",
+      "category": "remake",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/The Ring (2002)/The Ring (2002).mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "The Ring", "year": 2002, "provider": "tmdb", "provider_ids": {"tmdb": "565"}, "overview": "Rachel Keller is a journalist investigating a videotape that may have killed four teenagers.", "image_url": "https://image.tmdb.org/t/p/original/ring2002.jpg"},
+        {"name": "The Lord of the Rings: The Fellowship of the Ring", "year": 2001, "provider": "tmdb", "provider_ids": {"tmdb": "120"}, "overview": "Young hobbit Frodo Baggins inherits a mysterious ring.", "image_url": "https://image.tmdb.org/t/p/original/lotr.jpg"},
+        {"name": "Ring", "original_title": "リング", "year": 1998, "provider": "tmdb", "provider_ids": {"tmdb": "2671"}, "overview": "A mysterious videotape causes death in seven days.", "image_url": "https://image.tmdb.org/t/p/original/ringu.jpg"}
+      ],
+      "expect_parse": {"type": "movie", "title": "The Ring", "year": 2002},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "565"}
+    },
+    {
+      "id": "remake_dune_1984_vs_2021",
+      "category": "remake",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/Dune (1984)/Dune (1984).mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "Dune", "year": 2021, "provider": "tmdb", "provider_ids": {"tmdb": "438631"}, "overview": "Paul Atreides travels to Arrakis.", "image_url": "https://image.tmdb.org/t/p/original/dune2021.jpg"},
+        {"name": "Dune", "year": 1984, "provider": "tmdb", "provider_ids": {"tmdb": "841"}, "overview": "In the year 10,191, the most precious substance is spice melange.", "image_url": "https://image.tmdb.org/t/p/original/dune1984.jpg"}
+      ],
+      "expect_parse": {"type": "movie", "title": "Dune", "year": 1984},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "841"}
+    },
+    {
+      "id": "year_drift_minus1_dead_reckoning",
+      "category": "year_drift",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/Dead Reckoning (1947)/Dead Reckoning (1947).mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "Dead Reckoning", "year": 1946, "provider": "tmdb", "provider_ids": {"tmdb": "26207"}, "overview": "Paratrooper Rip Murdock investigates his friend's disappearance.", "image_url": "https://image.tmdb.org/t/p/original/dr.jpg"}
+      ],
+      "expect_parse": {"type": "movie", "title": "Dead Reckoning", "year": 1947},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "26207"}
+    },
+    {
+      "id": "year_drift_minus2_17_blocks",
+      "category": "year_drift",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/17 Blocks (2021)/17 Blocks (2021).mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "17 Blocks", "year": 2019, "provider": "tmdb", "provider_ids": {"tmdb": "594570"}, "overview": "Behind the scenes of a Washington, D.C. family over twenty years.", "image_url": "https://image.tmdb.org/t/p/original/17b.jpg"}
+      ],
+      "expect_parse": {"type": "movie", "title": "17 Blocks", "year": 2021},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "594570"}
+    },
+    {
+      "id": "year_drift_plus1_oldboy",
+      "category": "year_drift",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/Oldboy (2004)/Oldboy (2004).mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "Oldboy", "original_title": "올드보이", "year": 2003, "provider": "tmdb", "provider_ids": {"tmdb": "670"}, "overview": "With no clue how he came to be imprisoned, Oh Dae-Su is released after 15 years.", "image_url": "https://image.tmdb.org/t/p/original/oldboy.jpg"}
+      ],
+      "expect_parse": {"type": "movie", "title": "Oldboy", "year": 2004},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "670"}
+    },
+    {
+      "id": "no_year_lone_exact_matrix",
+      "category": "no_year",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/The Matrix/The Matrix.mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "The Matrix", "year": 1999, "provider": "tmdb", "provider_ids": {"tmdb": "603"}, "overview": "Set in the 22nd century, The Matrix tells the story of Neo.", "image_url": "https://image.tmdb.org/t/p/original/matrix.jpg"}
+      ],
+      "expect_parse": {"type": "movie", "title": "The Matrix", "year": 0},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "603"}
+    },
+    {
+      "id": "no_year_numeric_title_blade_runner_2049",
+      "category": "no_year",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/Blade Runner 2049 (2017)/Blade Runner 2049 (2017).mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "Blade Runner 2049", "year": 2017, "provider": "tmdb", "provider_ids": {"tmdb": "335984"}, "overview": "Thirty years after the events of the first film, a new blade runner unearths a long-buried secret.", "image_url": "https://image.tmdb.org/t/p/original/br2049.jpg"},
+        {"name": "Blade Runner", "year": 1982, "provider": "tmdb", "provider_ids": {"tmdb": "78"}, "overview": "In the smog-choked dystopian Los Angeles of 2019, Rick Deckard hunts replicants.", "image_url": "https://image.tmdb.org/t/p/original/br1982.jpg"}
+      ],
+      "expect_parse": {"type": "movie", "title": "Blade Runner 2049", "year": 2017},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "335984"}
+    },
+    {
+      "id": "no_year_fantasia_2000_exact",
+      "category": "no_year",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/Fantasia 2000 (1999)/Fantasia 2000 (1999).mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "Fantasia 2000", "year": 1999, "provider": "tmdb", "provider_ids": {"tmdb": "49948"}, "overview": "Blending animation and classical music.", "image_url": "https://image.tmdb.org/t/p/original/f2000.jpg"}
+      ],
+      "expect_parse": {"type": "movie", "title": "Fantasia 2000", "year": 1999},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "49948"}
+    },
+    {
+      "id": "no_year_series_tmdb_tvdb_consensus",
+      "category": "no_year",
+      "library_type": "series",
+      "library_root": "/media/tv",
+      "file_path": "/media/tv/Breaking Bad/Season 01/Breaking Bad - S01E01.mkv",
+      "provider_priority": ["tvdb", "tmdb"],
+      "search_results": [
+        {"name": "Breaking Bad", "year": 2008, "provider": "tmdb", "provider_ids": {"tmdb": "1396", "tvdb": "81189"}, "overview": "Walter White, a New Mexico chemistry teacher, turns to cooking meth.", "image_url": "https://image.tmdb.org/t/p/original/bb.jpg"},
+        {"name": "Breaking Bad", "year": 2008, "provider": "tvdb", "provider_ids": {"tvdb": "81189", "tmdb": "1396"}, "overview": "A high school chemistry teacher diagnosed with cancer.", "image_url": "https://artworks.thetvdb.com/bb.jpg"},
+        {"name": "Breaking Bad: Original Minisodes", "year": 2009, "provider": "tmdb", "provider_ids": {"tmdb": "45678"}, "overview": "Short promotional webisodes."}
+      ],
+      "expect_parse": {"type": "series", "title": "Breaking Bad", "year": 0, "season": 1, "episode": 1},
+      "expect_match": {"outcome": "matched", "provider": "tvdb", "id": "81189"}
+    },
+    {
+      "id": "unicode_colon_dot_310_to_yuma",
+      "category": "unicode_punctuation",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/3.10 to Yuma (2007)/3.10 to Yuma (2007).mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "3:10 to Yuma", "year": 2007, "provider": "tmdb", "provider_ids": {"tmdb": "5176"}, "overview": "In Arizona in the late 1800s, infamous outlaw Ben Wade is captured.", "image_url": "https://image.tmdb.org/t/p/original/yuma.jpg"}
+      ],
+      "expect_parse": {"type": "movie", "title": "3 10 to Yuma", "year": 2007},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "5176"}
+    },
+    {
+      "id": "unicode_walle_middledot",
+      "category": "unicode_punctuation",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/WALL-E (2008)/WALL-E (2008).mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "WALL·E", "year": 2008, "provider": "tmdb", "provider_ids": {"tmdb": "10681"}, "overview": "A small waste-collecting robot inadvertently embarks on a space journey.", "image_url": "https://image.tmdb.org/t/p/original/walle.jpg"}
+      ],
+      "expect_parse": {"type": "movie", "title": "WALL-E", "year": 2008},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "10681"}
+    },
+    {
+      "id": "unicode_diacritic_amelie",
+      "category": "unicode_punctuation",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/Amelie (2001)/Amelie (2001).mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "Amélie", "original_title": "Le Fabuleux Destin d'Amélie Poulain", "year": 2001, "provider": "tmdb", "provider_ids": {"tmdb": "194"}, "overview": "At a tiny Parisian café, adorable waitress Amélie decides to change the lives of those around her.", "image_url": "https://image.tmdb.org/t/p/original/amelie.jpg"}
+      ],
+      "expect_parse": {"type": "movie", "title": "Amelie", "year": 2001},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "194"}
+    },
+    {
+      "id": "unicode_diacritic_leon",
+      "category": "unicode_punctuation",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/Leon The Professional (1994)/Leon The Professional (1994).mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "Léon: The Professional", "year": 1994, "provider": "tmdb", "provider_ids": {"tmdb": "101"}, "overview": "Léon, the top hit man in New York, has earned a rep as an effective cleaner.", "image_url": "https://image.tmdb.org/t/p/original/leon.jpg"}
+      ],
+      "expect_parse": {"type": "movie", "title": "Leon The Professional", "year": 1994},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "101"}
+    },
+    {
+      "id": "unicode_number_word_dune_part_two",
+      "category": "unicode_punctuation",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/Dune Part 2 (2024)/Dune Part 2 (2024).mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "Dune: Part Two", "year": 2024, "provider": "tmdb", "provider_ids": {"tmdb": "693134"}, "overview": "Follow the mythic journey of Paul Atreides as he unites with Chani and the Fremen.", "image_url": "https://image.tmdb.org/t/p/original/dune2.jpg"}
+      ],
+      "expect_parse": {"type": "movie", "title": "Dune Part 2", "year": 2024},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "693134"}
+    },
+    {
+      "id": "unicode_ampersand_pride_and_prejudice",
+      "category": "unicode_punctuation",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/Pride and Prejudice (2005)/Pride and Prejudice (2005).mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "Pride & Prejudice", "year": 2005, "provider": "tmdb", "provider_ids": {"tmdb": "4348"}, "overview": "A story of love and life among the landed English gentry during the Georgian era.", "image_url": "https://image.tmdb.org/t/p/original/pp.jpg"}
+      ],
+      "expect_parse": {"type": "movie", "title": "Pride and Prejudice", "year": 2005},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "4348"}
+    },
+    {
+      "id": "unicode_turkish_yesilcam",
+      "category": "unicode_punctuation",
+      "library_type": "series",
+      "library_root": "/media/tv",
+      "file_path": "/media/tv/Yesilcam (2021)/Season 01/Yesilcam - S01E01.mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "Yeşilçam", "year": 2021, "provider": "tmdb", "provider_ids": {"tmdb": "116395"}, "overview": "A story of rebirth in 1960s Turkish cinema.", "image_url": "https://image.tmdb.org/t/p/original/yesilcam.jpg"}
+      ],
+      "expect_parse": {"type": "series", "title": "Yesilcam", "year": 2021, "season": 1, "episode": 1},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "116395"}
+    },
+    {
+      "id": "unicode_nordic_ligature",
+      "category": "unicode_punctuation",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/Oresund (2020)/Oresund (2020).mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "Øresund", "year": 2020, "provider": "tmdb", "provider_ids": {"tmdb": "777001"}, "overview": "Nordic drama.", "image_url": "https://image.tmdb.org/t/p/original/oresund.jpg"}
+      ],
+      "expect_parse": {"type": "movie", "title": "Oresund", "year": 2020},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "777001"}
+    },
+    {
+      "id": "unicode_cjk_attack_on_titan",
+      "category": "unicode_punctuation",
+      "library_type": "series",
+      "library_root": "/media/tv",
+      "file_path": "/media/tv/進撃の巨人 (2013)/Season 01/進撃の巨人 - S01E01.mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "Attack on Titan", "original_title": "進撃の巨人", "year": 2013, "provider": "tmdb", "provider_ids": {"tmdb": "1429"}, "overview": "Several hundred years ago, humans were nearly exterminated by Titans.", "image_url": "https://image.tmdb.org/t/p/original/aot.jpg"}
+      ],
+      "expect_parse": {"type": "series", "title": "進撃の巨人", "year": 2013, "season": 1, "episode": 1},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "1429"}
+    },
+    {
+      "id": "messy_release_flat_inception",
+      "category": "messy_release",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/Inception.2010.2160p.UHD.BluRay.REMUX.HDR.DTS-HD.MA.5.1-FGT.mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "Inception", "year": 2010, "provider": "tmdb", "provider_ids": {"tmdb": "27205"}, "overview": "Dream-sharing heist.", "image_url": "https://image.tmdb.org/t/p/original/inception.jpg"}
+      ],
+      "expect_parse": {"type": "movie", "title": "Inception", "year": 2010},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "27205"}
+    },
+    {
+      "id": "messy_release_edition_plex_tag",
+      "category": "messy_release",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/Blade Runner (1982)/Blade Runner (1982) {edition-Final Cut} - 2160p.mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "Blade Runner", "year": 1982, "provider": "tmdb", "provider_ids": {"tmdb": "78"}, "overview": "Rick Deckard hunts replicants.", "image_url": "https://image.tmdb.org/t/p/original/br.jpg"}
+      ],
+      "expect_parse": {"type": "movie", "title": "Blade Runner", "year": 1982, "edition_key": "final_cut"},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "78"}
+    },
+    {
+      "id": "messy_release_multipart_extended",
+      "category": "messy_release",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/The Lord of the Rings The Fellowship of the Ring (2001)/The Lord of the Rings The Fellowship of the Ring (2001) Extended Edition - cd1.mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "The Lord of the Rings: The Fellowship of the Ring", "year": 2001, "provider": "tmdb", "provider_ids": {"tmdb": "120"}, "overview": "Young hobbit Frodo Baggins.", "image_url": "https://image.tmdb.org/t/p/original/lotr.jpg"}
+      ],
+      "expect_parse": {"type": "movie", "title": "The Lord of the Rings The Fellowship of the Ring", "year": 2001, "edition_key": "extended", "part_index": 1},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "120"}
+    },
+    {
+      "id": "messy_release_directors_cut_heuristic",
+      "category": "messy_release",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/Apocalypse Now (1979)/Apocalypse Now (1979) Directors Cut 1080p BluRay.mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "Apocalypse Now", "year": 1979, "provider": "tmdb", "provider_ids": {"tmdb": "28"}, "overview": "At the height of the Vietnam war, Captain Benjamin Willard is sent on a dangerous mission.", "image_url": "https://image.tmdb.org/t/p/original/an.jpg"}
+      ],
+      "expect_parse": {"type": "movie", "title": "Apocalypse Now", "year": 1979, "edition_key": "director_cut"},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "28"}
+    },
+    {
+      "id": "provider_tag_tmdb_clean",
+      "category": "provider_id_tag",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/Arrival (2016) {tmdb-329865}/Arrival (2016).mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "Arrival", "year": 2016, "provider": "tmdb", "provider_ids": {"tmdb": "329865"}, "overview": "Linguist recruited by military.", "image_url": "https://image.tmdb.org/t/p/original/a1.jpg"},
+        {"name": "Arrival", "year": 2016, "provider": "tmdb", "provider_ids": {"tmdb": "472349"}, "overview": "Obscure duplicate.", "image_url": "https://image.tmdb.org/t/p/original/a2.jpg"}
+      ],
+      "expect_parse": {"type": "movie", "title": "Arrival", "year": 2016, "tmdb_id": "329865"},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "329865"}
+    },
+    {
+      "id": "provider_tag_imdb_bracketed",
+      "category": "provider_id_tag",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/The Matrix (1999) [imdb-tt0133093]/The Matrix.mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "The Matrix", "year": 1999, "provider": "tmdb", "provider_ids": {"tmdb": "603", "imdb": "tt0133093"}, "overview": "Neo discovers reality.", "image_url": "https://image.tmdb.org/t/p/original/m.jpg"}
+      ],
+      "expect_parse": {"type": "movie", "title": "The Matrix", "year": 1999, "imdb_id": "tt0133093"},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "603"}
+    },
+    {
+      "id": "provider_tag_overrides_wrong_title_year",
+      "category": "provider_id_tag",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/Wrong Name (1990) {tmdb-157336}/movie.mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "Interstellar", "year": 2014, "provider": "tmdb", "provider_ids": {"tmdb": "157336"}, "overview": "Wormhole expedition.", "image_url": "https://image.tmdb.org/t/p/original/i.jpg"},
+        {"name": "Wrong Name", "year": 1990, "provider": "tmdb", "provider_ids": {"tmdb": "99999"}, "overview": "Unrelated film."}
+      ],
+      "expect_parse": {"type": "movie", "title": "Wrong Name", "year": 1990, "tmdb_id": "157336"},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "157336"}
+    },
+    {
+      "id": "provider_tag_tvdb_series",
+      "category": "provider_id_tag",
+      "library_type": "series",
+      "library_root": "/media/tv",
+      "file_path": "/media/tv/Breaking Bad {tvdb-81189}/Season 01/Breaking Bad - S01E01.mkv",
+      "provider_priority": ["tvdb", "tmdb"],
+      "search_results": [
+        {"name": "Breaking Bad", "year": 2008, "provider": "tvdb", "provider_ids": {"tvdb": "81189", "tmdb": "1396"}, "overview": "Walter White."}
+      ],
+      "expect_parse": {"type": "series", "title": "Breaking Bad", "season": 1, "episode": 1, "tvdb_id": "81189"},
+      "expect_match": {"outcome": "matched", "provider": "tvdb", "id": "81189"}
+    },
+    {
+      "id": "series_clean_got_consensus",
+      "category": "series_clean",
+      "library_type": "series",
+      "library_root": "/media/tv",
+      "file_path": "/media/tv/Game of Thrones (2011)/Season 01/Game of Thrones - S01E01.mkv",
+      "provider_priority": ["tvdb", "tmdb"],
+      "search_results": [
+        {"name": "Game of Thrones", "year": 2011, "provider": "tvdb", "provider_ids": {"tvdb": "121361", "tmdb": "1399"}, "overview": "Seven noble families fight for control of the mythical land of Westeros."},
+        {"name": "Game of Thrones", "year": 2011, "provider": "tmdb", "provider_ids": {"tmdb": "1399", "tvdb": "121361"}, "overview": "Seven noble families fight for control of Westeros."}
+      ],
+      "expect_parse": {"type": "series", "title": "Game of Thrones", "year": 2011, "season": 1, "episode": 1},
+      "expect_match": {"outcome": "matched", "provider": "tvdb", "id": "121361"}
+    },
+    {
+      "id": "series_clean_numeric_the_100",
+      "category": "series_clean",
+      "library_type": "series",
+      "library_root": "/media/tv",
+      "file_path": "/media/tv/The 100 (2014)/Season 01/The 100 - S01E01.mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "The 100", "year": 2014, "provider": "tmdb", "provider_ids": {"tmdb": "48866"}, "overview": "100 years in the future, when the Earth has been abandoned due to radioactivity."}
+      ],
+      "expect_parse": {"type": "series", "title": "The 100", "year": 2014, "season": 1, "episode": 1},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "48866"}
+    },
+    {
+      "id": "series_clean_numeric_24",
+      "category": "series_clean",
+      "library_type": "series",
+      "library_root": "/media/tv",
+      "file_path": "/media/tv/24 (2001)/Season 01/24 - S01E01.mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "24", "year": 2001, "provider": "tmdb", "provider_ids": {"tmdb": "1973"}, "overview": "Counter Terrorist Unit agent Jack Bauer races against the clock."}
+      ],
+      "expect_parse": {"type": "series", "title": "24", "year": 2001, "season": 1, "episode": 1},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "1973"}
+    },
+    {
+      "id": "series_numbering_multiepisode",
+      "category": "series_numbering",
+      "library_type": "series",
+      "library_root": "/media/tv",
+      "file_path": "/media/tv/Stranger Things (2016)/Season 04/Stranger Things - S04E01-E02.mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "Stranger Things", "year": 2016, "provider": "tmdb", "provider_ids": {"tmdb": "66732"}, "overview": "When a young boy vanishes, a small town uncovers a mystery."}
+      ],
+      "expect_parse": {"type": "series", "title": "Stranger Things", "year": 2016, "season": 4, "episode": 1, "multi_episode_end": 2},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "66732"}
+    },
+    {
+      "id": "series_numbering_specials",
+      "category": "series_numbering",
+      "library_type": "series",
+      "library_root": "/media/tv",
+      "file_path": "/media/tv/Doctor Who (2005)/Specials/Doctor Who - S00E01.mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "Doctor Who", "year": 2005, "provider": "tmdb", "provider_ids": {"tmdb": "57243"}, "overview": "The Doctor is a Time Lord."}
+      ],
+      "expect_parse": {"type": "series", "title": "Doctor Who", "year": 2005, "season": 0, "episode": 1},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "57243"}
+    },
+    {
+      "id": "series_numbering_airdate",
+      "category": "series_numbering",
+      "library_type": "series",
+      "library_root": "/media/tv",
+      "file_path": "/media/tv/The Daily Show (1996)/Season 2024/The Daily Show - 2024-03-15.mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "The Daily Show", "year": 1996, "provider": "tmdb", "provider_ids": {"tmdb": "2224"}, "overview": "A satirical news program."}
+      ],
+      "expect_parse": {"type": "series", "title": "The Daily Show", "year": 1996, "air_date": "2024-03-15"},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "2224"}
+    },
+    {
+      "id": "series_numbering_1x01",
+      "category": "series_numbering",
+      "library_type": "series",
+      "library_root": "/media/tv",
+      "file_path": "/media/tv/Chernobyl (2019)/Season 01/Chernobyl 1x01.mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "Chernobyl", "year": 2019, "provider": "tmdb", "provider_ids": {"tmdb": "87108"}, "overview": "The true story of one of the worst man-made catastrophes in history."}
+      ],
+      "expect_parse": {"type": "series", "title": "Chernobyl", "year": 2019, "season": 1, "episode": 1},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "87108"}
+    },
+    {
+      "id": "series_numbering_anime_delimited",
+      "category": "series_numbering",
+      "library_type": "series",
+      "library_root": "/media/tv",
+      "file_path": "/media/tv/Solo Leveling (2024)/Season 01/[SubsPlease] Solo Leveling - 05 (1080p).mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "Solo Leveling", "original_title": "俺だけレベルアップな件", "year": 2024, "provider": "tmdb", "provider_ids": {"tmdb": "127532"}, "overview": "They say whatever doesn't kill you makes you stronger."}
+      ],
+      "expect_parse": {"type": "series", "title": "Solo Leveling", "year": 2024, "season": 1, "episode": 5},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "127532"}
+    },
+    {
+      "id": "series_tie_war_of_the_worlds_2019",
+      "category": "series_tie",
+      "library_type": "series",
+      "library_root": "/media/tv",
+      "file_path": "/media/tv/War of the Worlds (2019)/Season 01/War of the Worlds - S01E01.mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "War of the Worlds", "year": 2019, "provider": "tmdb", "provider_ids": {"tmdb": "91759"}, "overview": "Set in present-day Europe, astronomers detect a transmission from another galaxy.", "image_url": "https://image.tmdb.org/t/p/original/wotw1.jpg"},
+        {"name": "The War of the Worlds", "year": 2019, "provider": "tmdb", "provider_ids": {"tmdb": "85432"}, "overview": "Set in Edwardian England, following George and Amy as they attempt to defy society.", "image_url": "https://image.tmdb.org/t/p/original/wotw2.jpg"}
+      ],
+      "expect_parse": {"type": "series", "title": "War of the Worlds", "year": 2019, "season": 1, "episode": 1},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "91759"}
+    },
+    {
+      "id": "series_tie_dahmer_monster_2022",
+      "category": "series_tie",
+      "library_type": "series",
+      "library_root": "/media/tv",
+      "file_path": "/media/tv/DAHMER (2022)/Season 01/DAHMER - S01E01.mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "Monster", "year": 2022, "provider": "tmdb", "provider_ids": {"tmdb": "113988"}, "title_aliases": [{"title": "DAHMER - Monster: The Jeffrey Dahmer Story", "language": "en"}, {"title": "DAHMER", "language": "en"}], "overview": "Anthology series examining the lives of notorious killers.", "image_url": "https://image.tmdb.org/t/p/original/monster.jpg"}
+      ],
+      "expect_parse": {"type": "series", "title": "DAHMER", "year": 2022, "season": 1, "episode": 1},
+      "expect_match": {"outcome": "matched", "provider": "tmdb", "id": "113988"}
+    },
+    {
+      "id": "negative_reject_year_mismatch",
+      "category": "negative_reject",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/Arrival (1996)/Arrival (1996).mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "Arrival", "year": 2016, "provider": "tmdb", "provider_ids": {"tmdb": "329865"}, "overview": "Alien crafts land around the world."}
+      ],
+      "expect_parse": {"type": "movie", "title": "Arrival", "year": 1996},
+      "expect_match": {"outcome": "unmatched", "rejection": "year_mismatch"}
+    },
+    {
+      "id": "negative_reject_below_floor_unrelated",
+      "category": "negative_reject",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/Family Vacation Clip (2024)/Family Vacation Clip (2024).mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "National Lampoon's Vacation", "year": 1983, "provider": "tmdb", "provider_ids": {"tmdb": "11153"}, "overview": "Clark Griswold takes his family to Walley World."}
+      ],
+      "expect_parse": {"type": "movie", "title": "Family Vacation Clip", "year": 2024},
+      "expect_match": {"outcome": "unmatched", "rejection": "below_floor"}
+    },
+    {
+      "id": "negative_reject_ambiguous_no_year_series",
+      "category": "negative_reject",
+      "library_type": "series",
+      "library_root": "/media/tv",
+      "file_path": "/media/tv/The Office/Season 01/The Office - S01E01.mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "The Office", "year": 2005, "provider": "tmdb", "provider_ids": {"tmdb": "2316"}, "overview": "The everyday lives of office employees in Scranton, Pennsylvania.", "image_url": "https://image.tmdb.org/t/p/original/us.jpg"},
+        {"name": "The Office", "year": 2001, "provider": "tmdb", "provider_ids": {"tmdb": "2996"}, "overview": "A mockumentary about Wernham Hogg in Slough.", "image_url": "https://image.tmdb.org/t/p/original/uk.jpg"}
+      ],
+      "expect_parse": {"type": "series", "title": "The Office", "year": 0, "season": 1, "episode": 1},
+      "expect_match": {"outcome": "unmatched", "rejection": "ambiguous"}
+    },
+    {
+      "id": "negative_reject_dead_trusted_id",
+      "category": "negative_reject",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/Ghost Film (2020) {tmdb-99999999}/Ghost Film (2020).mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "Ghost Film", "year": 2020, "provider": "tmdb", "provider_ids": {"tmdb": "12345"}, "overview": "Different ID."}
+      ],
+      "expect_parse": {"type": "movie", "title": "Ghost Film", "year": 2020, "tmdb_id": "99999999"},
+      "expect_match": {"outcome": "unmatched", "rejection": "trusted_id_missing"}
+    },
+    {
+      "id": "negative_reject_no_candidates",
+      "category": "negative_reject",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/Xyzzy Nonexistent Film (2025)/Xyzzy Nonexistent Film (2025).mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [],
+      "expect_parse": {"type": "movie", "title": "Xyzzy Nonexistent Film", "year": 2025},
+      "expect_match": {"outcome": "unmatched", "rejection": "no_candidates"}
+    },
+    {
+      "id": "negative_tie_missing_year_remake",
+      "category": "negative_tie",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/Crash/Crash.mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "Crash", "year": 2004, "provider": "tmdb", "provider_ids": {"tmdb": "1640"}, "overview": "Overview for Crash (2004) #1640.", "image_url": "https://image.tmdb.org/t/p/original/tmdb-1640.jpg"},
+        {"name": "Crash", "year": 1996, "provider": "tmdb", "provider_ids": {"tmdb": "884"}, "overview": "Overview for Crash (1996) #884.", "image_url": "https://image.tmdb.org/t/p/original/tmdb-884.jpg"}
+      ],
+      "expect_parse": {"type": "movie", "title": "Crash", "year": 0},
+      "expect_match": {"outcome": "unmatched", "rejection": "ambiguous"}
+    },
+    {
+      "id": "negative_tie_conflicting_providers",
+      "category": "negative_tie",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/Arrival (2016)/Arrival (2016).mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "Arrival", "year": 2016, "provider": "tmdb", "provider_ids": {"tmdb": "329865"}, "overview": "Overview for Arrival (2016) #329865.", "image_url": "https://image.tmdb.org/t/p/original/tmdb-329865.jpg"},
+        {"name": "Arrival", "year": 2016, "provider": "tmdb", "provider_ids": {"tmdb": "472349"}, "overview": "Overview for Arrival (2016) #472349.", "image_url": "https://image.tmdb.org/t/p/original/tmdb-472349.jpg"},
+        {"name": "Arrival", "year": 2016, "provider": "tvdb", "provider_ids": {"tvdb": "712345"}, "overview": "Overview for Arrival (2016) #712345.", "image_url": "https://image.tmdb.org/t/p/original/tvdb-712345.jpg"}
+      ],
+      "expect_parse": {"type": "movie", "title": "Arrival", "year": 2016},
+      "expect_match": {"outcome": "unmatched", "rejection": "ambiguous"}
+    },
+    {
+      "id": "negative_tie_fuzzy_low_score",
+      "category": "negative_tie",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/Arrival (2016)/Arrival (2016).mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "The Arrival", "year": 2016, "provider": "tmdb", "provider_ids": {"tmdb": "610001"}, "overview": "Overview for The Arrival (2016) #610001.", "image_url": "https://image.tmdb.org/t/p/original/tmdb-610001.jpg"},
+        {"name": "An Arrival", "year": 2016, "provider": "tmdb", "provider_ids": {"tmdb": "610002"}, "overview": "Overview for An Arrival (2016) #610002.", "image_url": "https://image.tmdb.org/t/p/original/tmdb-610002.jpg"}
+      ],
+      "expect_parse": {"type": "movie", "title": "Arrival", "year": 2016},
+      "expect_match": {"outcome": "unmatched", "rejection": "ambiguous"}
+    },
+    {
+      "id": "negative_tie_unranked_provider",
+      "category": "negative_tie",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/Crash (2004)/Crash (2004).mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "Crash", "year": 2004, "provider": "tmdb", "provider_ids": {"tmdb": "1640"}, "overview": "Overview for Crash (2004) #1640.", "image_url": "https://image.tmdb.org/t/p/original/tmdb-1640.jpg"},
+        {"name": "Crash", "year": 2004, "provider": "tmdb", "provider_ids": {"tmdb": "901234"}, "overview": "Overview for Crash (2004) #901234.", "image_url": "https://image.tmdb.org/t/p/original/tmdb-901234.jpg"}
+      ],
+      "expect_parse": {"type": "movie", "title": "Crash", "year": 2004},
+      "expect_match": {"outcome": "unmatched", "rejection": "ambiguous"}
+    },
+    {
+      "id": "negative_tie_rank_one_incomplete",
+      "category": "negative_tie",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/Arrival (2016)/Arrival (2016).mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "Arrival", "year": 2016, "provider": "tmdb", "provider_ids": {"tmdb": "329865"}, "overview": "Overview for Arrival (2016) #329865."},
+        {"name": "Arrival", "year": 2016, "provider": "tmdb", "provider_ids": {"tmdb": "472349"}, "image_url": "https://image.tmdb.org/t/p/original/tmdb-472349.jpg"}
+      ],
+      "expect_parse": {"type": "movie", "title": "Arrival", "year": 2016},
+      "expect_match": {"outcome": "unmatched", "rejection": "ambiguous"}
+    },
+    {
+      "id": "negative_tie_similar_runtime_collision",
+      "category": "negative_tie",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/Harbor (2016)/Harbor (2016).mkv",
+      "duration_seconds": 4836,
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "Harbor", "year": 2016, "provider": "tmdb", "provider_ids": {"tmdb": "820001"}, "runtime": 80, "overview": "Overview for Harbor (2016) #820001.", "image_url": "https://image.tmdb.org/t/p/original/tmdb-820001.jpg"},
+        {"name": "Harbor", "year": 2016, "provider": "tmdb", "provider_ids": {"tmdb": "820002"}, "runtime": 83, "overview": "Overview for Harbor (2016) #820002.", "image_url": "https://image.tmdb.org/t/p/original/tmdb-820002.jpg"}
+      ],
+      "expect_parse": {"type": "movie", "title": "Harbor", "year": 2016},
+      "expect_match": {"outcome": "unmatched", "rejection": "ambiguous"}
+    },
+    {
+      "id": "negative_tie_two_literal_spellings",
+      "category": "negative_tie",
+      "library_type": "movies",
+      "library_root": "/media/movies",
+      "file_path": "/media/movies/Nine (2009)/Nine (2009).mkv",
+      "provider_priority": ["tmdb"],
+      "search_results": [
+        {"name": "9", "year": 2009, "provider": "tmdb", "provider_ids": {"tmdb": "12244"}, "overview": "Overview for 9 (2009) #12244.", "image_url": "https://image.tmdb.org/t/p/original/tmdb-12244.jpg"},
+        {"name": "Nine", "year": 2009, "provider": "tmdb", "provider_ids": {"tmdb": "22894"}, "overview": "Overview for Nine (2009) #22894.", "image_url": "https://image.tmdb.org/t/p/original/tmdb-22894.jpg"},
+        {"name": "Nine", "year": 2009, "provider": "tmdb", "provider_ids": {"tmdb": "610003"}, "overview": "Overview for Nine (2009) #610003.", "image_url": "https://image.tmdb.org/t/p/original/tmdb-610003.jpg"}
+      ],
+      "expect_parse": {"type": "movie", "title": "Nine", "year": 2009},
+      "expect_match": {"outcome": "unmatched", "rejection": "ambiguous"}
+    }
+  ]
+}

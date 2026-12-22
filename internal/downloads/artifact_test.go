@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -11,8 +13,10 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/downloadprepare"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/tonemap"
 )
@@ -211,6 +215,30 @@ func TestPreparedTracksFreezeStreamLayoutInExecutionFingerprint(t *testing.T) {
 	legacy.TrackRecipeVersion = ""
 	if opts := manager.buildOpts(file, &legacy); opts.PreparedTracks != nil {
 		t.Fatalf("legacy artifact gained a multi-track layout: %+v", opts.PreparedTracks)
+	}
+}
+
+type downloadSettings map[string]string
+
+func (s downloadSettings) GetAll(context.Context) (map[string]string, error) { return s, nil }
+
+func TestResolveToneMapTargetRetriesColdWorkerTimeout(t *testing.T) {
+	worker := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("X-Silo-Tone-Map-Probe-Timeout", "pq")
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer worker.Close()
+	p := newPoolPreparer(nil, &nodepool.Node{URL: worker.URL, Enabled: true, Healthy: true})
+	manager := &ArtifactManager{preparer: p}
+	manager.SetSettingsReader(downloadSettings{
+		config.DownloadLocalTranscodeFallbackSettingKey:   "false",
+		config.PlaybackTranscodeHardwareToneMapSettingKey: "true",
+		config.PlaybackTranscodeSoftwareToneMapSettingKey: "false",
+	})
+
+	_, err := manager.resolveToneMapTarget(t.Context(), hdrDownloadTestFile(), playback.PrepareTarget{CodecVideo: "h264"})
+	if !errors.Is(err, ErrCapabilityUnavailable) || !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("PQ planning error = %v, want a retryable probe timeout", err)
 	}
 }
 

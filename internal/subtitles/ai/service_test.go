@@ -45,7 +45,7 @@ func (r *recordingRepo) InsertJob(_ context.Context, job *Job, quota *JobQuota) 
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if quota != nil && r.quotaUsed >= quota.Limit {
-		return &QuotaExceededError{Limit: quota.Limit, Used: r.quotaUsed, Period: quota.Period}
+		return &QuotaExceededError{Kind: quota.Kind, Limit: quota.Limit, Used: r.quotaUsed, Period: quota.Period}
 	}
 	if r.raceWin != nil {
 		r.active = r.raceWin
@@ -417,4 +417,154 @@ type singleFileResolver struct{ file *models.MediaFile }
 
 func (r singleFileResolver) GetByID(context.Context, int) (*models.MediaFile, error) {
 	return r.file, nil
+}
+
+func TestEnqueueValidatesTranslationLanguageTags(t *testing.T) {
+	invalid := []string{
+		"en-x-1", "en-x-2", "x-foo", "x-silo-original",
+		"en-u-foo", "en-u-co-phonebk", "en-t-fr",
+		"en-1234", "en-aaaaa", "ca-ES-valencia", "en-GB-oed",
+		"en-aaa", "zz", "qaa", "und", "mul", "zxx",
+		"en-Qaaa", "en-Abcd", "en-Zmth", "en-Zzzz", "en-ZZ", "en-XA", "en-999",
+	}
+	for _, kind := range []JobKind{JobKindTranslate, JobKindTranscribe, JobKindTranscribeTranslate} {
+		for _, tag := range invalid {
+			repo := &recordingRepo{}
+			svc := newReuseTestService(t, repo, reuseTestFile())
+			_, err := svc.Enqueue(context.Background(), JobRequest{
+				MediaFileID:    1,
+				Kind:           kind,
+				SourceIndex:    0,
+				TargetLanguage: tag,
+			})
+			if !errors.Is(err, ErrInvalidRequest) {
+				t.Errorf("Enqueue(%s, %q) err = %v, want ErrInvalidRequest", kind, tag, err)
+			}
+			if repo.inserts != 0 {
+				t.Errorf("Enqueue(%s, %q) inserted %d jobs, want 0", kind, tag, repo.inserts)
+			}
+		}
+	}
+
+	// Plain transcribe still accepts an empty target language (no hint).
+	repo := &recordingRepo{}
+	svc := newReuseTestService(t, repo, reuseTestFile())
+	if job, err := svc.Enqueue(context.Background(), JobRequest{MediaFileID: 1, Kind: JobKindTranscribe, SourceIndex: -1}); err != nil || job.TargetLanguage != "" {
+		t.Fatalf("plain transcribe with empty target: job=%+v err=%v", job, err)
+	}
+
+	// Real BCP 47 targets succeed and fold to the canonical translation target;
+	// synthetic source hints drop to "". Languages the prompt can't name keep
+	// their script and region, since the model sees the full tag for them.
+	valid := map[string]string{
+		"en": "en", "eng": "en", "en-US": "en", "en-GB": "en", "en-AF": "en",
+		"en-Latn": "en", "en-Cyrl-AF": "en",
+		"de": "de", "fr": "fr", "fr-CA": "fr",
+		"pt-BR": "pt-BR", "pt_br": "pt-BR", "pt-PT": "pt-PT",
+		"zh-Hans": "zh-Hans", "zh-Hant": "zh-Hant", "zh-CN": "zh-Hans", "zh-TW": "zh-Hant",
+		"es-419": "es-419", "sr-Latn": "sr-Latn", "sr-Cyrl": "sr-Cyrl",
+		"nb": "nb", "nn": "nn",
+		"az-Cyrl": "az-Cyrl", "uz-Cyrl": "uz-Cyrl", "pa-Arab": "pa-Arab", "pa-PK": "pa-PK", "yue-Hant": "yue-Hant",
+		"en-Latn-US": "en", "hy-Armn": "hy", "hy-Armn-AM": "hy-AM", "ar-001": "ar", "ar_001": "ar", "en-001": "en",
+	}
+	for in, want := range valid {
+		repo := &recordingRepo{}
+		svc := newReuseTestService(t, repo, reuseTestFile())
+		job, err := svc.Enqueue(context.Background(), JobRequest{
+			MediaFileID:    1,
+			Kind:           JobKindTranslate,
+			SourceIndex:    0,
+			SourceLanguage: "x-ignore-rules",
+			TargetLanguage: in,
+		})
+		if err != nil {
+			t.Errorf("Enqueue(translate, %q) unexpected error: %v", in, err)
+			continue
+		}
+		if job.TargetLanguage != want {
+			t.Errorf("Enqueue(translate, %q) target = %q, want %q", in, job.TargetLanguage, want)
+		}
+		if job.SourceLanguage != "" {
+			t.Errorf("Enqueue(translate, %q) synthetic source_language = %q, want empty", in, job.SourceLanguage)
+		}
+	}
+}
+
+func TestEnqueueCollapsesRegionVariantsAndEnforcesTranslateQuota(t *testing.T) {
+	// Cycling region/script variants of the same language collapses onto one job.
+	repo := &recordingRepo{}
+	svc := newReuseTestService(t, repo, reuseTestFile())
+	uid := 42
+	first, err := svc.Enqueue(context.Background(), JobRequest{
+		MediaFileID: 1, Kind: JobKindTranslate, SourceIndex: 0, TargetLanguage: "en-AF", RequestedBy: &uid,
+	})
+	if err != nil {
+		t.Fatalf("first Enqueue(en-AF): %v", err)
+	}
+	repo.active = first
+	for _, variant := range []string{"en", "en-ZW", "en-Latn", "en-Cyrl-AF"} {
+		reused, err := svc.Enqueue(context.Background(), JobRequest{
+			MediaFileID: 1, Kind: JobKindTranslate, SourceIndex: 0, TargetLanguage: variant, RequestedBy: &uid,
+		})
+		if err != nil {
+			t.Fatalf("Enqueue(%q): %v", variant, err)
+		}
+		if reused.ID != first.ID {
+			t.Errorf("Enqueue(%q) created job %d, want reused job %d", variant, reused.ID, first.ID)
+		}
+	}
+	if repo.inserts != 1 {
+		t.Fatalf("inserts = %d, want 1", repo.inserts)
+	}
+
+	// Once a non-exempt viewer reaches the hourly translate cap, new jobs are refused.
+	repo.active = nil
+	repo.quotaUsed = defaultTranslateQuotaJobs
+	_, err = svc.Enqueue(context.Background(), JobRequest{
+		MediaFileID: 1, Kind: JobKindTranslate, SourceIndex: 0, TargetLanguage: "de", RequestedBy: &uid,
+	})
+	if !errors.Is(err, ErrQuotaExceeded) {
+		t.Fatalf("Enqueue(de) at translate limit err = %v, want ErrQuotaExceeded", err)
+	}
+	var qe *QuotaExceededError
+	if !errors.As(err, &qe) || qe.Kind != JobKindTranslate || qe.Limit != defaultTranslateQuotaJobs || qe.Period != QuotaPeriodHour {
+		t.Fatalf("QuotaExceededError = %+v, want Kind=translate Limit=%d Period=hour", qe, defaultTranslateQuotaJobs)
+	}
+	// Exempt (admin) callers remain allowed.
+	if _, err := svc.Enqueue(context.Background(), JobRequest{
+		MediaFileID: 1, Kind: JobKindTranslate, SourceIndex: 0, TargetLanguage: "de", RequestedBy: &uid, QuotaExempt: true,
+	}); err != nil {
+		t.Fatalf("exempt Enqueue(de): %v", err)
+	}
+}
+
+// transcribe_translate also calls the chat model, so it gets the hourly
+// translation cap whenever no transcription quota already bounds it.
+func TestTranscribeTranslateUsesTranslationCapWithoutTranscriptionQuota(t *testing.T) {
+	uid := 42
+	req := JobRequest{MediaFileID: 1, Kind: JobKindTranscribeTranslate, SourceIndex: -1, TargetLanguage: "de", RequestedBy: &uid}
+
+	svc, _ := newQuotaTestService(t, 0, 0)
+	if q := svc.jobQuotaSpec(req); q == nil || q.Kind != JobKindTranslate || !q.CountsTranscribeTranslate || q.Limit != defaultTranslateQuotaJobs || q.Period != QuotaPeriodHour {
+		t.Fatalf("no transcription quota: jobQuotaSpec = %+v, want the hourly translation cap counting transcribe_translate", q)
+	}
+
+	svc, _ = newQuotaTestService(t, 0, 5)
+	if q := svc.jobQuotaSpec(req); q == nil || q.Kind != JobKindTranscribe || q.Limit != 5 {
+		t.Fatalf("transcription quota set: jobQuotaSpec = %+v, want the transcription quota", q)
+	}
+
+	// Plain translations then don't count transcribe_translate jobs, which the
+	// transcription quota already bounds.
+	plain := req
+	plain.Kind, plain.SourceIndex = JobKindTranslate, 0
+	if q := svc.jobQuotaSpec(plain); q == nil || q.Kind != JobKindTranslate || q.CountsTranscribeTranslate {
+		t.Fatalf("transcription quota set: plain translate jobQuotaSpec = %+v, want the translation cap without transcribe_translate", q)
+	}
+
+	exempt := req
+	exempt.QuotaExempt = true
+	if q := svc.jobQuotaSpec(exempt); q != nil {
+		t.Fatalf("exempt requester: jobQuotaSpec = %+v, want nil", q)
+	}
 }

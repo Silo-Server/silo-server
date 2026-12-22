@@ -17,7 +17,7 @@ func (f *fixturePlaybackService) PlaybackCapabilities(ctx context.Context, userI
 		return handlers.PlaybackCapabilitiesView{Revision: "playback-unconfigured", State: "not_configured", ProtocolVersions: []int{}, Features: []string{}, Deliveries: []playback.DeliveryV3{}}, nil
 	}
 	view, err := f.fakePlaybackService.PlaybackCapabilities(ctx, userID, profileID)
-	view.Features = append(fixtureInitialPlaybackFeatures(), playback.FeatureBufferingQualityV1, playback.FeaturePlaybackPlanSummaryV1, playback.FeatureConnectionSpeedV1)
+	view.Features = append(fixtureInitialPlaybackFeatures(), playback.FeatureBufferingQualityV1, playback.FeaturePlaybackPlanSummaryV1, playback.FeatureConnectionSpeedV1, playback.FeatureConnectionRecoveryV1)
 	// The defaults, with a target from a library whose 99.9th percentile is
 	// 91 Mbps.
 	view.BandwidthProbeAutomatic, view.BandwidthProbeMaxAgeSeconds, view.BandwidthProbeTargetKbps = true, 7*24*60*60, 113750

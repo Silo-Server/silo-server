@@ -228,7 +228,7 @@ func TestOriginalSubRipDeclaresUTF8OnlyForUTF8Bytes(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			rr := httptest.NewRecorder()
-			serveOriginalSubRip(rr, tc.data)
+			serveOriginalSubRip(rr, httptest.NewRequest(http.MethodGet, "/stream/s/subtitles/0.srt?original=1", nil), tc.data)
 			if got := rr.Header().Get("Content-Type"); got != tc.want || rr.Body.String() != string(tc.data) {
 				t.Fatalf("content type = %q, want %q; body changed: %v", got, tc.want, rr.Body.String() != string(tc.data))
 			}

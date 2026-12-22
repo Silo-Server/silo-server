@@ -29,7 +29,7 @@ import { Switch } from "@/components/ui/switch";
 import { useLibraryRealtimeMonitoring } from "@/hooks/queries/admin/libraries";
 import { numberText, useAppLanguage, useT, type Translate } from "@/i18n";
 import { cn } from "@/lib/utils";
-import { asProvider, otherProvider, providerLabel, PROVIDERS } from "@/lib/episodeOrder";
+import { asProvider, otherProvider, providerLabel, PROVIDERS } from "@/lib/seriesOrdering";
 import { extraKindGroupLabel, PROVIDER_TRAILER_KINDS } from "@/lib/extraKinds";
 import { languageOptions } from "@/player/utils/languageNames";
 
@@ -686,11 +686,14 @@ export function AdvancedFields({
   form,
   chapterThumbnailsSupported,
   trickplaySupported,
+  trickplaySidecarsSupported,
 }: {
   form: LibraryFormController;
   chapterThumbnailsSupported: boolean;
   /** Undefined when the server does not offer seek previews. */
   trickplaySupported?: boolean;
+  /** The server imports sidecar previews and takes trickplay_generate. */
+  trickplaySidecarsSupported?: boolean;
 }) {
   const t = useT();
   return (
@@ -736,6 +739,20 @@ export function AdvancedFields({
             checked={form.trickplayEnabled}
             disabled={!trickplaySupported && !form.trickplayEnabled}
             onCheckedChange={form.setTrickplayEnabled}
+          />
+        </SettingCard>
+      )}
+      {form.settingSupport.trickplay && form.trickplayEnabled && trickplaySidecarsSupported && (
+        <SettingCard
+          htmlFor="trickplay-generate-switch"
+          title={t("web.admin.common.libraryEditor.advanced.trickplayGenerate")}
+          description={t("web.admin.common.libraryEditor.advanced.trickplayGenerateDescription")}
+        >
+          <Switch
+            id="trickplay-generate-switch"
+            className={SWITCH_TOUCH_TARGET}
+            checked={form.trickplayGenerate}
+            onCheckedChange={form.setTrickplayGenerate}
           />
         </SettingCard>
       )}

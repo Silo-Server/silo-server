@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/google/uuid"
@@ -58,12 +59,12 @@ func TestRealtimeConfirmedPauseAndResumeScrobbleOnce(t *testing.T) {
 	}
 
 	send("cmd-pause", playback.CommandPause)
-	handler.writeProgressSideEffectsV2(context.Background(), nil, session.ID, playback.ProgressSampleV3{Sequence: 1, Position: 30, IsPaused: true})
+	handler.writeProgressSideEffectsV2(context.Background(), nil, session.ID, playback.ProgressSampleV3{Sequence: 1, Position: 30, IsPaused: true}, time.Now())
 	if len(scrobbler.pauses) != 1 || len(scrobbler.starts) != 0 {
 		t.Fatalf("after pause: pauses = %d, starts = %d, want 1, 0", len(scrobbler.pauses), len(scrobbler.starts))
 	}
 	send("cmd-resume", playback.CommandUnpause)
-	handler.writeProgressSideEffectsV2(context.Background(), nil, session.ID, playback.ProgressSampleV3{Sequence: 2, Position: 31})
+	handler.writeProgressSideEffectsV2(context.Background(), nil, session.ID, playback.ProgressSampleV3{Sequence: 2, Position: 31}, time.Now())
 	if len(scrobbler.pauses) != 1 || len(scrobbler.starts) != 1 {
 		t.Fatalf("after resume: pauses = %d, starts = %d, want 1, 1", len(scrobbler.pauses), len(scrobbler.starts))
 	}
@@ -506,16 +507,18 @@ func (stalledRealtimePlanStore) GetAttempt(ctx context.Context, _ string) (*play
 // the reader well before the default command deadline, so the next command's
 // result is not held back into its fallback stop.
 func TestRealtimeConfirmationReadReleasesReaderBeforeCommandDeadline(t *testing.T) {
-	f := newPlaybackServiceFixture(t)
-	f.handler.PlanStoreV3 = stalledRealtimePlanStore{PlanStoreV3: f.handler.PlanStoreV3}
-	f.handler.rememberRealtimeCommand("cmd-stalled-pause", f.session.ID, playback.CommandPause)
-	started := time.Now()
-	if err := f.handler.handleRealtimeClientMessage(f.session.ID, realtimeResultMessage(t, f.session.ID, "cmd-stalled-pause", playback.RealtimeResultStatusCompleted)); err != nil {
-		t.Fatal(err)
-	}
-	if elapsed := time.Since(started); elapsed >= defaultPlaybackControlDeadline {
-		t.Fatalf("reader held for %v, want under the %v command deadline", elapsed, defaultPlaybackControlDeadline)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		f := newPlaybackServiceFixture(t)
+		f.handler.PlanStoreV3 = stalledRealtimePlanStore{PlanStoreV3: f.handler.PlanStoreV3}
+		f.handler.rememberRealtimeCommand("cmd-stalled-pause", f.session.ID, playback.CommandPause)
+		started := time.Now()
+		if err := f.handler.handleRealtimeClientMessage(f.session.ID, realtimeResultMessage(t, f.session.ID, "cmd-stalled-pause", playback.RealtimeResultStatusCompleted)); err != nil {
+			t.Fatal(err)
+		}
+		if elapsed := time.Since(started); elapsed >= defaultPlaybackControlDeadline {
+			t.Fatalf("reader held for %v, want under the %v command deadline", elapsed, defaultPlaybackControlDeadline)
+		}
+	})
 }
 
 // competingLeaseStore reports another replica's finalization claim, held

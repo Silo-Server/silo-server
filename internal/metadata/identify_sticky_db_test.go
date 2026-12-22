@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -19,7 +20,8 @@ import (
 
 // Merging an item an admin identified onto its canonical row keeps the
 // Identify choice on the survivor (the canonicalization step that merges the
-// item row's own columns).
+// item row's own columns), and the survivor carries both rows' custom tags,
+// so a tag that hides the title from a profile cannot vanish in a merge.
 func TestCanonicalizeKeepsIdentityChoicePostgres(t *testing.T) {
 	pool := chainBuiltinTestPool(t)
 	ctx := context.Background()
@@ -31,8 +33,8 @@ func TestCanonicalizeKeepsIdentityChoicePostgres(t *testing.T) {
 
 	suffix := uuid.NewString()
 	source, canonical := "identity-choice-source-"+suffix, "identity-choice-canonical-"+suffix
-	if _, err := tx.Exec(ctx, `INSERT INTO media_items (content_id, type, title, status, identity_chosen_at)
-		VALUES ($1, 'movie', 'Source', 'matched', NOW()), ($2, 'movie', 'Canonical', 'matched', NULL)`, source, canonical); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO media_items (content_id, type, title, status, identity_chosen_at, custom_tags)
+		VALUES ($1, 'movie', 'Source', 'matched', NOW(), ARRAY['late night', 'gore']), ($2, 'movie', 'Canonical', 'matched', NULL, ARRAY['gore'])`, source, canonical); err != nil {
 		t.Fatalf("seed items: %v", err)
 	}
 	ran := false
@@ -54,6 +56,13 @@ func TestCanonicalizeKeepsIdentityChoicePostgres(t *testing.T) {
 	}
 	if !chosen {
 		t.Error("canonical item lost the Identify choice of the item merged onto it")
+	}
+	var tags []string
+	if err := tx.QueryRow(ctx, `SELECT custom_tags FROM media_items WHERE content_id = $1`, canonical).Scan(&tags); err != nil {
+		t.Fatalf("read canonical tags: %v", err)
+	}
+	if want := []string{"gore", "late night"}; !slices.Equal(tags, want) {
+		t.Errorf("canonical custom tags = %v, want %v", tags, want)
 	}
 }
 
@@ -287,9 +296,9 @@ func TestCuratorRefreshReanchorStaysInScopePostgres(t *testing.T) {
 }
 
 // A correction's localization clear commits with its identity write: a write
-// that fails leaves the rows, and a conflict whose recovery merges the item
-// onto the row holding the new identity doesn't carry the previous title's
-// localized rows over.
+// that fails leaves the rows, a conflict whose recovery refuses the merge
+// leaves them too, and a recovery that merges the item onto the row holding
+// the new identity doesn't carry the previous title's localized rows over.
 func TestCorrectionLocalizationClearFollowsTheIdentityWritePostgres(t *testing.T) {
 	pool := chainBuiltinTestPool(t)
 	ctx := context.Background()
@@ -338,11 +347,100 @@ func TestCorrectionLocalizationClearFollowsTheIdentityWritePostgres(t *testing.T
 		t.Error("a failed identity write cleared the localized logo")
 	}
 
+	// Both items in a library: recovery refuses to merge two editions.
+	var folderID int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('movies', $1, true) RETURNING id`, "loc-clear-"+suffix).Scan(&folderID); err != nil {
+		t.Fatalf("seed library: %v", err)
+	}
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, folderID) })
+	if _, err := pool.Exec(ctx, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $3), ($2, $3)`, owner, corrected, folderID); err != nil {
+		t.Fatalf("seed library memberships: %v", err)
+	}
+	if _, err := svc.persistItemAndProviderIDsTx(ctx, itemRepo, providerRepo, item, map[string]string{"tmdb": tmdbID}, false, nil, false, "movie", steps); err == nil {
+		t.Fatal("recovery merged two items that are both in a library")
+	}
+	if got := frLogo(corrected); got == "" {
+		t.Error("a failed conflict recovery cleared the localized logo")
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM media_item_libraries WHERE media_folder_id = $1`, folderID); err != nil {
+		t.Fatal(err)
+	}
+
 	reboundTo, err := svc.persistItemAndProviderIDsTx(ctx, itemRepo, providerRepo, item, map[string]string{"tmdb": tmdbID}, false, nil, false, "movie", steps)
 	if err != nil {
 		t.Fatalf("persist with recovery: %v", err)
 	}
 	if got := frLogo(reboundTo); got != "" {
 		t.Errorf("%s fr logo = %q after the correction, want the previous title's gone", reboundTo, got)
+	}
+}
+
+// Change the source after the matcher reads its fields but before it promotes
+// the local ID. The catalog write commits through a separate repository.
+type editedBeforePromotion struct {
+	*catalog.ItemRepository
+	source string
+	change func() error
+}
+
+func (r *editedBeforePromotion) GetByID(ctx context.Context, id string) (*models.MediaItem, error) {
+	item, err := r.ItemRepository.GetByID(ctx, id)
+	if err == nil && id == r.source && r.change != nil {
+		change := r.change
+		r.change = nil
+		if err := change(); err != nil {
+			return nil, err
+		}
+	}
+	return item, err
+}
+
+func TestLocalPromotionObservesConcurrentChangesDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	ctx := t.Context()
+	catalogItems := catalog.NewItemRepository(pool)
+	for _, action := range []string{"lock", "delete"} {
+		t.Run(action, func(t *testing.T) {
+			source := "local-" + uuid.NewString()
+			tmdb := fmt.Sprintf("7%09d", time.Now().UnixNano()%1_000_000_000)
+			target := "movie-tmdb-" + tmdb
+			t.Cleanup(func() {
+				_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{source, target})
+			})
+			if err := catalogItems.Upsert(ctx, &models.MediaItem{
+				ContentID: source, Type: "movie", Title: "Example", Year: 2001,
+				Status: "unmatched", DefaultMetadataLanguage: "en",
+			}); err != nil {
+				t.Fatal(err)
+			}
+			svc := NewMetadataService(nil, nil, nil, catalogItems, catalog.NewProviderIDRepository(pool),
+				catalog.NewEpisodeRepository(pool), catalog.NewSeasonRepository(pool), catalog.NewLibraryItemRepository(pool),
+				catalog.NewFolderRepository(pool), nil, nil, nil, nil, nil)
+			title := "Chosen title"
+			svc.itemRepo = &editedBeforePromotion{ItemRepository: catalogItems, source: source, change: func() error {
+				if action == "delete" {
+					_, err := pool.Exec(ctx, `DELETE FROM media_items WHERE content_id=$1`, source)
+					return err
+				}
+				return catalogItems.UpdateMetadata(ctx, source, &catalog.MetadataUpdate{Title: &title, LockedFields: &[]int{int(FieldName)}})
+			}}
+			req := ProcessRequest{
+				Mode: ModeInitialMatch, ContentID: source, Language: "en",
+				Hints: &MatchHints{Type: "movie", Title: "Example", Year: 2001},
+			}
+			result := &MetadataResult{
+				HasMetadata: true, Title: "Provider title", Year: 2001,
+				ProviderIDs: map[string]string{"tmdb": tmdb},
+			}
+			_, err := svc.mergeAndPersist(ctx, req, result, nil, nil, nil, "movie")
+			item, readErr := catalogItems.GetByID(ctx, target)
+			if action == "delete" {
+				if !errors.Is(err, catalog.ErrItemNotFound) || !errors.Is(readErr, catalog.ErrItemNotFound) {
+					t.Fatalf("promotion of deleted item: err=%v target err=%v", err, readErr)
+				}
+			} else if err != nil || readErr != nil || item.Title != title || !slices.Contains(item.LockedFields, int(FieldName)) {
+				t.Fatalf("promotion lost locked edit: err=%v target err=%v item=%+v", err, readErr, item)
+			}
+		})
 	}
 }

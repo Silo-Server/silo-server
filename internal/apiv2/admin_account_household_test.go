@@ -45,9 +45,9 @@ func (f *accountAvatars) UploadAvatar(ctx context.Context, up handlers.ProfileAv
 	return f.fakeProfiles.UploadAvatar(ctx, up)
 }
 
-func (f *accountAvatars) DeleteAvatar(ctx context.Context, userID int, profileID string) (handlers.ProfileView, error) {
-	f.deleteUser = userID
-	return f.fakeProfiles.DeleteAvatar(ctx, userID, profileID)
+func (f *accountAvatars) DeleteAvatar(ctx context.Context, cmd handlers.ProfileAvatarDeleteCommand) (handlers.ProfileView, error) {
+	f.deleteUser = cmd.UserID
+	return f.fakeProfiles.DeleteAvatar(ctx, cmd)
 }
 
 // recordingAllowances records the last allowance call.
@@ -70,6 +70,10 @@ func (f *recordingAllowances) ListAllowedTitles(_ context.Context, actor handler
 }
 func (f *recordingAllowances) SetTitleAllowance(_ context.Context, actor handlers.AllowanceActor, profileID, _ string, allowed bool) error {
 	f.seen(actor, profileID, allowed)
+	return nil
+}
+func (f *recordingAllowances) PatchTitleAllowances(_ context.Context, actor handlers.AllowanceActor, profileID string, addIDs, _ []string) error {
+	f.seen(actor, profileID, len(addIDs) > 0)
 	return nil
 }
 func (f *recordingAllowances) TitleAllowanceStates(_ context.Context, actor handlers.AllowanceActor, _ string) ([]handlers.ProfileAllowanceState, error) {

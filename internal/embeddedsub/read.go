@@ -68,7 +68,43 @@ const (
 	// channels, and copies of Packet structs retained while gathering output.
 	cueMetadataBytes    = 1024
 	packetMetadataBytes = 512
+	// readBytesFactor, maxPacketReadOverhead, minPacketReadBytes and
+	// maxPacketReadBytes bound the cumulative raw source bytes one ReadPackets
+	// call may read from storage, regardless of how much packet data it keeps.
+	//
+	// Each kept cue reserves 1.5 KiB of metadata plus its payload while probing
+	// ~4 KiB (up to ~16 KiB once per cluster near its start), so legitimate
+	// tracks fit comfortably within min(4*MaxBytes, MaxBytes+128 MiB):
+	//   - 16 MiB window or kept text track -> 64 MiB read limit
+	//   - 64 MiB burn-in ASS track         -> 192 MiB read limit
+	//   - 128 MiB kept PGS track           -> 256 MiB read limit
+	//   - 256 MiB default read             -> 384 MiB read limit
+	//
+	// Crafted cues pointing at large non-subtitle blocks, padded BlockGroups,
+	// or huge scanned clusters hit this cap and fail with ErrTooLarge instead
+	// of reading gigabytes while holding one of the process's packet-read slots.
+	readBytesFactor       = 4
+	maxPacketReadOverhead = 128 << 20
+	minPacketReadBytes    = 1 << 20
+	maxPacketReadBytes    = 384 << 20
 )
+
+// packetReadLimit returns the cumulative raw source bytes ReadPackets may read
+// for a call whose memory limit is maxBytes (0 means DefaultMaxBytes).
+func packetReadLimit(maxBytes int64) int64 {
+	mem := maxBytes
+	if mem <= 0 {
+		mem = DefaultMaxBytes
+	}
+	limit := int64(maxPacketReadBytes)
+	if mem <= maxPacketReadBytes/readBytesFactor {
+		limit = mem * readBytesFactor
+	}
+	if mem <= maxPacketReadBytes-maxPacketReadOverhead {
+		limit = min(limit, mem+maxPacketReadOverhead)
+	}
+	return max(limit, minPacketReadBytes)
+}
 
 // budget counts the bytes a read may still hold.
 type budget struct {
@@ -265,6 +301,7 @@ func readPackets(ctx context.Context, path string, idx *Index, t *Track, from, t
 		src = idle
 	}
 	r := newFileReader(ctx, src, concurrency)
+	r.limitRead(packetReadLimit(opts.MaxBytes))
 	r.giveWayWhenSlow(opts.SlowRead)
 	if opts.Background.background() {
 		r.background(opts.Background, BackgroundConcurrency)
@@ -410,6 +447,31 @@ func runJobs[T any](ctx context.Context, n, concurrency int, fn func(int) T) ([]
 	}
 	if err := panicked.Load(); err != nil {
 		return nil, *err
+	}
+	return results, nil
+}
+
+// runPacketJobs runs fn for each of n jobs like runJobs, canceling remaining
+// jobs on the first fatal jobResult.err so an exceeded read or memory budget
+// stops issuing disk reads and releases its packet-read slot promptly.
+func runPacketJobs(ctx context.Context, n, concurrency int, fn func(context.Context, int) jobResult) ([]jobResult, error) {
+	jobCtx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	results, err := runJobs(jobCtx, n, concurrency, func(j int) jobResult {
+		jr := fn(jobCtx, j)
+		if jr.err != nil {
+			cancel(jr.err)
+		}
+		return jr
+	})
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if cause := context.Cause(jobCtx); cause != nil {
+			return nil, cause
+		}
+		return nil, err
 	}
 	return results, nil
 }

@@ -20,6 +20,7 @@ import (
 	"golang.org/x/sync/singleflight"
 
 	"github.com/Silo-Server/silo-server/internal/clientip"
+	"github.com/Silo-Server/silo-server/internal/clientmetadata"
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/telemetry"
@@ -36,6 +37,7 @@ type TranscodeRuntimeConfig struct {
 	HWAccel                 string
 	HWDevice                string
 	SegmentRetentionSeconds int
+	TranscodePreset         string
 }
 
 // sessionReconstructor is the SessionManager capability used to re-register a
@@ -89,6 +91,9 @@ type TranscodeManager struct {
 	// handler stored for the session, so a session rebuilt after a restart
 	// keeps its client. No-op when nil.
 	RestoreReconstructedClient func(ctx context.Context, card *RecipeCard)
+	// TrackPartyPreparation makes a recovered stream follow the same durable
+	// first frame or cancellation as the node which admitted it.
+	TrackPartyPreparation func(sessionID string)
 	// RestoreReconstructedWatch returns the watch-time measurement the
 	// embedding handler saved for a session, so a session rebuilt after a
 	// restart or on another server keeps measuring the same play. ok is false
@@ -842,6 +847,8 @@ func (m *TranscodeManager) reconstructSession(ctx context.Context, sessionID str
 		m.RestoreReconstructedClient(ctx, &card)
 	}
 	s := &Session{
+		PreparingParty:                card.PreparingParty,
+		IsPaused:                      card.PreparingParty,
 		ID:                            card.SessionID,
 		UserID:                        card.UserID,
 		ProfileID:                     card.ProfileID,
@@ -875,7 +882,7 @@ func (m *TranscodeManager) reconstructSession(ctx context.Context, sessionID str
 		ToneMapMode:                   toneMapMode,
 		// Client metadata survives the restart so the admin views keep the
 		// client label and Jellyfin identification for the session's lifetime.
-		ClientName:       normalizeClientMetadataValue(card.ClientName, 128),
+		ClientName:       clientmetadata.NormalizeName(card.ClientName),
 		ClientVersion:    normalizeClientMetadataValue(card.ClientVersion, 64),
 		ClientBuild:      normalizeClientMetadataValue(card.ClientBuild, 64),
 		ClientChannel:    normalizeClientMetadataValue(card.ClientChannel, 32),
@@ -916,6 +923,11 @@ func (m *TranscodeManager) reconstructSession(ctx context.Context, sessionID str
 			s.Watch = watch
 		}
 	}
+	if shared, ok := m.Sessions.(interface {
+		SharedProgressAt(ctx context.Context, sessionID string) time.Time
+	}); ok {
+		s.LastPlaybackAt = shared.SharedProgressAt(ctx, sessionID)
+	}
 	session, err := m.registerReconstructedSession(ctx, s)
 	if err != nil {
 		return nil, nil, err
@@ -925,6 +937,9 @@ func (m *TranscodeManager) reconstructSession(ctx context.Context, sessionID str
 	var inserted *Session
 	if session == s {
 		inserted = s
+		if card.PreparingParty && m.TrackPartyPreparation != nil {
+			m.TrackPartyPreparation(sessionID)
+		}
 	}
 	return session, inserted, nil
 }
@@ -1099,6 +1114,7 @@ func (m *TranscodeManager) doReconstructTranscode(ctx context.Context, sessionID
 	opts.HWAccel = cfg.HWAccel
 	opts.HWDevice = cfg.HWDevice
 	opts.SegmentRetentionSeconds = cfg.SegmentRetentionSeconds
+	opts.TranscodePreset = NormalizeTranscodePreset(opts.TranscodePreset)
 
 	// Serialize before taking a global pacing slot. A reconstruct stalled behind
 	// another start for this session must not consume capacity needed by unrelated

@@ -13,6 +13,9 @@ package profileavatar
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
 	"strings"
 	"time"
 
@@ -99,6 +102,21 @@ func New(cfg Config) *Avatars {
 // Enabled reports whether an avatar store is configured.
 func (a *Avatars) Enabled() bool { return a != nil && a.store != nil }
 
+// StoredHash identifies the stored bytes of an upload that predates source hashes.
+func (a *Avatars) StoredHash(ctx context.Context, ref string) (string, error) {
+	key := strings.TrimPrefix(strings.TrimSpace(ref), userstore.AvatarUploadPrefix)
+	body, _, err := a.store.Get(ctx, key)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = body.Close() }()
+	hash := sha256.New()
+	if _, err := io.Copy(hash, body); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(hash.Sum(nil)), nil
+}
+
 // RecordIdentity records the avatar store's storage identity now, as its first
 // write would, so a write that holds a database connection never needs a
 // second one for the settings row. A caller runs it before taking the lock.
@@ -119,13 +137,6 @@ func (a *Avatars) URL(ctx context.Context, ref string) (source, url string) {
 	if trimmed == "" {
 		return sourceNone, ""
 	}
-	if strings.HasPrefix(trimmed, PresetPrefix) {
-		presetID := strings.TrimPrefix(trimmed, PresetPrefix)
-		if !KnownPreset(presetID) {
-			return sourceNone, ""
-		}
-		return sourcePreset, bundledAvatarURL(presetID)
-	}
 	if strings.HasPrefix(trimmed, userstore.AvatarUploadPrefix) {
 		if !a.Enabled() {
 			return sourceUpload, ""
@@ -140,8 +151,8 @@ func (a *Avatars) URL(ctx context.Context, ref string) (source, url string) {
 		}
 		return sourceUpload, ""
 	}
-	if KnownPreset(trimmed) {
-		return sourcePreset, bundledAvatarURL(trimmed)
+	if path := PresetURL(trimmed); path != "" {
+		return sourcePreset, path
 	}
 	return sourceNone, ""
 }

@@ -149,7 +149,7 @@ type AdminJobCreator interface {
 
 type ItemRefreshScopeResolver interface {
 	Resolve(ctx context.Context, contentID string) (*adminjob.ItemRefreshRequest, error)
-	ResolveWithMode(ctx context.Context, contentID string, mode adminjob.ItemRefreshMode) (*adminjob.ItemRefreshRequest, error)
+	ResolveScope(ctx context.Context, contentID string, libraryID int, mode adminjob.ItemRefreshMode) (*adminjob.ItemRefreshRequest, error)
 }
 
 type ImpersonationService interface {
@@ -224,6 +224,10 @@ type AdminHandler struct {
 	// DirectRevoker, when set, withdraws the direct-connection entry of a login
 	// session that an administrator ends on its own.
 	DirectRevoker DirectRevoker
+	// OnLoginSessionEnded, when set, announces that login sessions of an
+	// account ended while the account stays signed in elsewhere, so every
+	// server ends the media responses those sessions are still being sent.
+	OnLoginSessionEnded func(ctx context.Context, userID int)
 	// ProfileAvatars resolves the avatar on admin profile listings the way
 	// the profile endpoints do. Nil leaves uploaded avatars without a URL.
 	// It also runs an account delete under the avatar lock when avatar storage
@@ -304,6 +308,9 @@ type AdminUserView struct {
 	// BreakGlass is v2-only: the account keeps local password sign-in when
 	// the server turns it off.
 	BreakGlass bool `json:"-"`
+	// LocalPasswordAllowed is v2-only: the server lets the account sign in
+	// with a local password (the switch is on, or it is break-glass).
+	LocalPasswordAllowed bool `json:"-"`
 }
 
 // EffectivePolicyView is the resolved policy block on admin user responses.
@@ -542,6 +549,35 @@ func (h *AdminHandler) ListAdminUsersPage(ctx context.Context, afterID, limit in
 	return views, hasMore, nil
 }
 
+// localPasswordAllowed sets each view's local_password_allowed by the rule
+// password sign-in reads (auth.LocalPasswordRefusal): one read of the
+// switch and one query for network providers' refusals per batch.
+func (h *AdminHandler) localPasswordAllowed(ctx context.Context, users []*models.User, views []AdminUserView) error {
+	if h.pool == nil {
+		for i := range views {
+			views[i].LocalPasswordAllowed = true
+		}
+		return nil
+	}
+	failed := apiError(http.StatusInternalServerError, "internal_error", "Failed to read the local password setting")
+	on, err := auth.LocalPasswordLoginSwitch(ctx, h.pool)
+	if err != nil {
+		return failed
+	}
+	ids := make([]int, len(users))
+	for i, u := range users {
+		ids[i] = u.ID
+	}
+	refused, err := auth.NetworkRefusedAccounts(ctx, h.pool, ids)
+	if err != nil {
+		return failed
+	}
+	for i, u := range users {
+		views[i].LocalPasswordAllowed = auth.LocalPasswordRefusal(u, on, refused[u.ID]) == nil
+	}
+	return nil
+}
+
 // adminUserViews resolves the effective policy and last activity for a batch
 // of accounts, in the batch's order.
 func (h *AdminHandler) adminUserViews(ctx context.Context, users []*models.User) ([]AdminUserView, error) {
@@ -554,6 +590,9 @@ func (h *AdminHandler) adminUserViews(ctx context.Context, users []*models.User)
 	for _, u := range users {
 		userIDs = append(userIDs, u.ID)
 		resp = append(resp, toAdminUserResponse(u, lookupGroupPolicy(policies, u)))
+	}
+	if err := h.localPasswordAllowed(ctx, users, resp); err != nil {
+		return nil, err
 	}
 	lastActive, err := h.loadUserLastActiveAt(ctx, userIDs)
 	if err != nil {
@@ -764,6 +803,9 @@ type UpdateItemMetadataRequest struct {
 	SeasonNumber     *int      `json:"season_number"`
 	EpisodeNumber    *int      `json:"episode_number"`
 	LockedFields     *[]int    `json:"locked_fields"`
+	// CustomTags replaces a movie's or series' custom tags. /api/v1 is
+	// frozen, so only v2 sets it (json:"-").
+	CustomTags *[]string `json:"-"`
 }
 
 // --- Server Settings endpoints ---
@@ -780,6 +822,7 @@ var sensitiveSettingKeys = serversettings.SensitiveSettingKeys
 var machineManagedSettingKeys = map[string]bool{
 	"auth.jwt_secret":                           true,
 	"audiobooks.abs.jwt_secret":                 true,
+	config.StreamSigningKeysSettingKey:          true,
 	chatgpt.CredentialsKey:                      true,
 	plugins.ProvisionRestoreHoldKey:             true,
 	config.AIProvidersSettingKey:                true,
@@ -1350,7 +1393,7 @@ func validateProspectiveAdminSettings(values map[string]string, redisBootstrapAv
 
 var adminSettingDependencyGroups = [][]string{
 	{"auth.access_token_expiry", "auth.refresh_token_expiry"},
-	{"playback.watched_threshold", "playback.min_resume_threshold"},
+	{userstore.WatchedThresholdSettingKey, userstore.MinResumeThresholdSettingKey, userstore.MinResumeUnitSettingKey},
 	{config.PlaybackRoutingRemuxExecutionSettingKey, config.PlaybackRoutingRemuxEgressSettingKey},
 	{config.PlaybackRoutingVideoTranscodeExecutionSettingKey, config.PlaybackRoutingVideoTranscodeEgressSettingKey},
 	{"s3.public_endpoint", "s3.public_bucket"},
@@ -1621,7 +1664,27 @@ func (h *AdminHandler) beforeServerSettingCommit(ctx context.Context, tx pgx.Tx,
 }
 
 func (h *AdminHandler) UpdateAdminSettings(ctx context.Context, values map[string]string, guard func(AdminSettingsSnapshot) error) (AdminSettingsUpdateResult, error) {
-	result, publish, err := h.updateAdminSettings(ctx, nil, values, guard)
+	var (
+		result  AdminSettingsUpdateResult
+		publish func(context.Context)
+	)
+	if err := h.settingsLeadingChecks(values); err != nil {
+		return AdminSettingsUpdateResult{}, err
+	}
+	if err := h.precheck(ctx, guard); err != nil {
+		return AdminSettingsUpdateResult{}, err
+	}
+	// The preparation reads through the pool and probes Redis and ChatGPT, so
+	// it runs before the switch write holds a connection and its locks.
+	prepared, err := h.prepareAdminSettings(ctx, values)
+	if err != nil {
+		return AdminSettingsUpdateResult{}, err
+	}
+	err = h.inSwitchWriteTx(ctx, touchesAppKeySwitch(slices.Collect(maps.Keys(values))...), func(tx pgx.Tx) error {
+		var err error
+		result, publish, err = h.applyAdminSettings(ctx, tx, prepared, guard)
+		return err
+	})
 	if err != nil {
 		return AdminSettingsUpdateResult{}, err
 	}
@@ -1629,8 +1692,87 @@ func (h *AdminHandler) UpdateAdminSettings(ctx context.Context, values map[strin
 	return result, nil
 }
 
+// UpdateAdminSetting validates and writes one setting (updateAdminSetting).
+func (h *AdminHandler) UpdateAdminSetting(ctx context.Context, key, value string, guard func(AdminSettingsSnapshot) error) (AdminSettingUpdateResult, error) {
+	var (
+		result  AdminSettingUpdateResult
+		publish func(context.Context)
+	)
+	if err := h.settingLeadingChecks(key, value); err != nil {
+		return AdminSettingUpdateResult{}, err
+	}
+	if err := h.precheck(ctx, guard); err != nil {
+		return AdminSettingUpdateResult{}, err
+	}
+	err := h.inSwitchWriteTx(ctx, touchesAppKeySwitch(key), func(tx pgx.Tx) error {
+		var err error
+		result, publish, err = h.updateAdminSetting(ctx, tx, key, value, guard)
+		return err
+	})
+	if err != nil {
+		return AdminSettingUpdateResult{}, err
+	}
+	publish(ctx)
+	return result, nil
+}
+
+// precheck runs a non-nil guard on the stored settings before the write
+// opens its transaction, so a stale write answers 412 before any validation
+// error, as it always has. It reads through the store with no transaction
+// held, so the write never waits for a second connection while it holds one;
+// the guard runs again under the settings lock.
+func (h *AdminHandler) precheck(ctx context.Context, guard func(AdminSettingsSnapshot) error) error {
+	if guard == nil {
+		return nil
+	}
+	stored, err := h.SettingsRepo.GetAll(ctx)
+	if err != nil {
+		return err
+	}
+	return guard(h.adminSettingsSnapshot(stored))
+}
+
+// settingsLeadingChecks are the batch's refusals that come before its
+// precondition: no store, no values, too many values.
+func (h *AdminHandler) settingsLeadingChecks(values map[string]string) error {
+	if h.SettingsRepo == nil {
+		return &APIError{Status: 500, Code: codeInternalError, Message: "Settings store not configured"}
+	}
+	if len(values) == 0 {
+		return &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "At least one setting is required"}
+	}
+	if len(values) > 250 {
+		return &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "A settings update may contain at most 250 values"}
+	}
+	return nil
+}
+
+// settingLeadingChecks are the single-setting write's refusals that come
+// before its precondition.
+func (h *AdminHandler) settingLeadingChecks(key, value string) error {
+	if h.SettingsRepo == nil {
+		return &APIError{Status: http.StatusInternalServerError, Code: codeInternalError, Message: "Settings store not configured"}
+	}
+	if key == "" {
+		return &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "Setting key is required"}
+	}
+	if machineManagedSettingKeys[key] {
+		return &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: key + " is managed internally"}
+	}
+	if h.environmentRefusesSave(key, value) {
+		return &APIError{Status: http.StatusBadRequest, Code: "managed_by_environment", Message: key + " is managed by an environment variable"}
+	}
+	if strings.HasPrefix(key, "ratelimit.") {
+		return &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: key + " is managed by /admin/rate-limits/config"}
+	}
+	return nil
+}
+
 // codeInternalError is the API error code of a server-side failure.
 const codeInternalError = "internal_error"
+
+// codeConflict is the error code of a write to make again.
+const codeConflict = "conflict"
 
 // ApplyAdminSettingsInTx writes values through the admin settings write path
 // (the same normalization, validation, and settings lock) inside the caller's
@@ -1642,77 +1784,45 @@ func (h *AdminHandler) ApplyAdminSettingsInTx(ctx context.Context, tx pgx.Tx, va
 	if tx == nil {
 		return AdminSettingsUpdateResult{}, nil, errors.New("a transaction is required")
 	}
+	// A write that could turn the app key switch off takes every plugin
+	// installation row now, before the settings lock, as the other
+	// switch-off paths do (a plugin write takes its installation row and
+	// then the settings lock). The sweep takes no installation row and does
+	// not depend on these; they keep one order on every path, so a later
+	// change that locks an installation row under the settings lock can't
+	// bring back a cycle with a plugin write.
+	if touchesAppKeySwitch(slices.Collect(maps.Keys(values))...) {
+		if err := auth.LockPluginInstallationsShared(ctx, tx); err != nil {
+			return AdminSettingsUpdateResult{}, nil, err
+		}
+	}
 	return h.updateAdminSettings(ctx, tx, values, guard)
 }
 
 // updateAdminSettings validates and writes values, in tx when it is set and
-// in a transaction of its own otherwise. publish announces the committed
-// changes: events, the settings hook, and restart flags.
+// in a transaction of its own otherwise (prepareAdminSettings, then
+// applyAdminSettings).
+func (h *AdminHandler) updateAdminSettings(ctx context.Context, tx pgx.Tx, values map[string]string, guard func(AdminSettingsSnapshot) error) (AdminSettingsUpdateResult, func(context.Context), error) {
+	prepared, err := h.prepareAdminSettings(ctx, values)
+	if err != nil {
+		return AdminSettingsUpdateResult{}, nil, err
+	}
+	return h.applyAdminSettings(ctx, tx, prepared, guard)
+}
+
+// applyAdminSettings writes a prepared batch, in tx when it is set and in a
+// transaction of its own otherwise. A non-nil guard runs under the settings
+// lock; the public entry points also run it first (precheck). publish
+// announces the committed changes: events, the settings hook, and restart
+// flags.
 //
 //nolint:funlen,gocyclo // UpdateAdminSettings' body, moved as is behind the caller-transaction entry points
-func (h *AdminHandler) updateAdminSettings(ctx context.Context, tx pgx.Tx, values map[string]string, guard func(AdminSettingsSnapshot) error) (AdminSettingsUpdateResult, func(context.Context), error) {
+func (h *AdminHandler) applyAdminSettings(ctx context.Context, tx pgx.Tx, prepared preparedAdminSettings, guard func(AdminSettingsSnapshot) error) (AdminSettingsUpdateResult, func(context.Context), error) {
 	fail := func(err error) (AdminSettingsUpdateResult, func(context.Context), error) {
 		return AdminSettingsUpdateResult{}, nil, err
 	}
-	if h.SettingsRepo == nil {
-		return fail(&APIError{Status: 500, Code: codeInternalError, Message: "Settings store not configured"})
-	}
-	req := updateSettingsRequest{Values: values}
-
-	if len(req.Values) == 0 {
-		return fail(&APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "At least one setting is required"})
-	}
-	if len(req.Values) > 250 {
-		return fail(&APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "A settings update may contain at most 250 values"})
-	}
-
-	if guard != nil && tx == nil {
-		stored, err := h.SettingsRepo.GetAll(ctx)
-		if err != nil {
-			return fail(err)
-		}
-		if err := guard(h.adminSettingsSnapshot(stored)); err != nil {
-			return fail(err)
-		}
-	}
-
-	keys := make([]string, 0, len(req.Values))
-	for key := range req.Values {
-		if strings.TrimSpace(key) == "" {
-			return fail(&APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "Setting key is required"})
-		}
-		if machineManagedSettingKeys[key] {
-			return fail(&APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: key + " is managed internally"})
-		}
-		if h.environmentRefusesSave(key, req.Values[key]) {
-			return fail(&APIError{Status: http.StatusBadRequest, Code: "managed_by_environment", Message: key + " is managed by an environment variable"})
-		}
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-
-	normalized := make(map[string]string, len(req.Values))
-	for _, key := range keys {
-		value, code, err := h.normalizeBatchSetting(ctx, key, req.Values[key])
-		if err != nil {
-			return fail(&APIError{Status: http.StatusBadRequest, Code: code, Message: err.Error()})
-		}
-		if key == artworkLocalPathKey {
-			if err := checkArtworkLocalPath(value, "values."+key); err != nil {
-				return fail(err)
-			}
-		}
-		normalized[key] = value
-	}
-	checkedRedis, err := h.checkRedisSave(ctx, normalized)
-	if err != nil {
-		return fail(err)
-	}
-
-	modelValidation, err := h.prepareAIModelValidation(ctx, normalized)
-	if err != nil {
-		return fail(err)
-	}
+	keys, normalized := prepared.keys, prepared.normalized
+	checkedRedis, modelValidation := prepared.checkedRedis, prepared.modelValidation
 
 	var (
 		after            map[string]string
@@ -1722,7 +1832,8 @@ func (h *AdminHandler) updateAdminSettings(ctx context.Context, tx pgx.Tx, value
 	)
 	var preconditionErr error
 	var committedSnapshot *AdminSettingsSnapshot
-	err = updateServerSettingsWithTx(ctx, h.SettingsRepo, tx,
+	var sweptKeySessions *switchOffSweep
+	err := updateServerSettingsWithTx(ctx, h.SettingsRepo, tx,
 		func(stored map[string]string, tx pgx.Tx) (map[string]string, error) {
 			if guard != nil {
 				if err := guard(h.adminSettingsSnapshot(stored)); err != nil {
@@ -1752,6 +1863,16 @@ func (h *AdminHandler) updateAdminSettings(ctx context.Context, tx pgx.Tx, value
 			before := h.effectiveAdminSettings(stored)
 			after = h.effectiveAdminSettings(prospective)
 			if err := h.checkLocalLoginSetting(ctx, tx, before, after); err != nil {
+				preconditionErr = err
+				return nil, err
+			}
+			swept, err := h.checkAppKeySetting(ctx, tx, actorUserID(ctx), before, after)
+			if err != nil {
+				preconditionErr = err
+				return nil, err
+			}
+			sweptKeySessions = swept
+			if err := h.checkPublicURLSetting(ctx, tx, before, after); err != nil {
 				preconditionErr = err
 				return nil, err
 			}
@@ -1839,6 +1960,7 @@ func (h *AdminHandler) updateAdminSettings(ctx context.Context, tx pgx.Tx, value
 		for _, restartKey := range restartKeys {
 			h.markServerRestartRequired("setting:" + restartKey)
 		}
+		h.afterSwitchOff(ctx, sweptKeySessions)
 	}
 	return updateSettingsResponse{
 		CommittedSnapshot:   committedSnapshot,
@@ -1848,44 +1970,25 @@ func (h *AdminHandler) updateAdminSettings(ctx context.Context, tx pgx.Tx, value
 	}, publish, nil
 }
 
-func (h *AdminHandler) UpdateAdminSetting(ctx context.Context, key, value string, guard func(AdminSettingsSnapshot) error) (AdminSettingUpdateResult, error) {
+// updateAdminSetting validates and writes one setting, in tx when it is set
+// and in a transaction of its own otherwise. publish announces the committed
+// change, as updateAdminSettings' does.
+//
+//nolint:funlen,gocyclo // UpdateAdminSetting's body, moved as is behind the caller-transaction entry point
+func (h *AdminHandler) updateAdminSetting(ctx context.Context, tx pgx.Tx, key, value string, guard func(AdminSettingsSnapshot) error) (AdminSettingUpdateResult, func(context.Context), error) {
 	req := updateSettingRequest{Value: value}
-
-	if h.SettingsRepo == nil {
-		return AdminSettingUpdateResult{}, &APIError{Status: http.StatusInternalServerError, Code: "internal_error", Message: "Settings store not configured"}
-	}
-
-	if key == "" {
-		return AdminSettingUpdateResult{}, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "Setting key is required"}
-	}
-	if machineManagedSettingKeys[key] {
-		return AdminSettingUpdateResult{}, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: key + " is managed internally"}
-	}
-	if h.environmentRefusesSave(key, value) {
-		return AdminSettingUpdateResult{}, &APIError{Status: http.StatusBadRequest, Code: "managed_by_environment", Message: key + " is managed by an environment variable"}
-	}
-	if strings.HasPrefix(key, "ratelimit.") {
-		return AdminSettingUpdateResult{}, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: key + " is managed by /admin/rate-limits/config"}
-	}
-
-	if guard != nil {
-		stored, err := h.SettingsRepo.GetAll(ctx)
-		if err != nil {
-			return AdminSettingUpdateResult{}, err
-		}
-		if err := guard(h.adminSettingsSnapshot(stored)); err != nil {
-			return AdminSettingUpdateResult{}, err
-		}
+	if err := h.settingLeadingChecks(key, value); err != nil {
+		return AdminSettingUpdateResult{}, nil, err
 	}
 
 	if normalized, err := config.NormalizeAdminSetting(key, req.Value); err != nil {
-		return AdminSettingUpdateResult{}, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: err.Error()}
+		return AdminSettingUpdateResult{}, nil, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: err.Error()}
 	} else {
 		req.Value = normalized
 	}
 	if key == artworkLocalPathKey {
 		if err := checkArtworkLocalPath(req.Value, "value"); err != nil {
-			return AdminSettingUpdateResult{}, err
+			return AdminSettingUpdateResult{}, nil, err
 		}
 	}
 
@@ -1893,14 +1996,14 @@ func (h *AdminHandler) UpdateAdminSetting(ctx context.Context, key, value string
 	case markers.SettingMode, markers.SettingLazyPlayback, markers.SettingOnlineStorage,
 		markers.SettingDetectIntros, markers.SettingDetectCredits, markers.SettingShareByDefault:
 		if normalized, err := markers.NormalizeSetting(key, req.Value); err != nil {
-			return AdminSettingUpdateResult{}, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: err.Error()}
+			return AdminSettingUpdateResult{}, nil, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: err.Error()}
 		} else {
 			req.Value = normalized
 		}
 	case clientip.SettingTrustedProxies:
 		normalized, err := clientip.NormalizeCIDRList(req.Value)
 		if err != nil {
-			return AdminSettingUpdateResult{}, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "clientip.trusted_proxies must be a comma-separated list of CIDRs: " + err.Error()}
+			return AdminSettingUpdateResult{}, nil, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "clientip.trusted_proxies must be a comma-separated list of CIDRs: " + err.Error()}
 		}
 		req.Value = normalized
 	case "ai.base_url", "ai.asr_base_url", "ai.chat_model", "ai.asr_model":
@@ -1909,30 +2012,30 @@ func (h *AdminHandler) UpdateAdminSetting(ctx context.Context, key, value string
 		switch req.Value {
 		case "off", "button", "auto":
 		default:
-			return AdminSettingUpdateResult{}, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "metadata_ai.on_view must be off, button, or auto"}
+			return AdminSettingUpdateResult{}, nil, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "metadata_ai.on_view must be off, button, or auto"}
 		}
 	case policy.SettingDecisionLogVerbosity:
 		switch strings.TrimSpace(strings.ToLower(req.Value)) {
 		case policy.DecisionLogVerbosityDigest, policy.DecisionLogVerbosityVerbose:
 			req.Value = strings.TrimSpace(strings.ToLower(req.Value))
 		default:
-			return AdminSettingUpdateResult{}, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "policy.decision_log_verbosity must be digest or verbose"}
+			return AdminSettingUpdateResult{}, nil, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "policy.decision_log_verbosity must be digest or verbose"}
 		}
 	case "policy.editor_enabled":
 		enabled, err := strconv.ParseBool(strings.TrimSpace(req.Value))
 		if err != nil {
-			return AdminSettingUpdateResult{}, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "policy.editor_enabled must be true or false"}
+			return AdminSettingUpdateResult{}, nil, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "policy.editor_enabled must be true or false"}
 		}
 		req.Value = strconv.FormatBool(enabled)
 	case diagnostics.KeyUploadsEnabled:
 		enabled, err := strconv.ParseBool(strings.TrimSpace(req.Value))
 		if err != nil {
-			return AdminSettingUpdateResult{}, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: diagnostics.KeyUploadsEnabled + " must be true or false"}
+			return AdminSettingUpdateResult{}, nil, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: diagnostics.KeyUploadsEnabled + " must be true or false"}
 		}
 		req.Value = strconv.FormatBool(enabled)
 		if enabled {
 			if err := h.validateDiagnosticsUploadsEnabled(ctx); err != nil {
-				return AdminSettingUpdateResult{}, &APIError{Status: http.StatusBadRequest, Code: errCodeStorageUnavailable, Message: err.Error()}
+				return AdminSettingUpdateResult{}, nil, &APIError{Status: http.StatusBadRequest, Code: errCodeStorageUnavailable, Message: err.Error()}
 			}
 		}
 	case diagnostics.KeyMaxBundleBytes,
@@ -1943,42 +2046,42 @@ func (h *AdminHandler) UpdateAdminSetting(ctx context.Context, key, value string
 		normalized, err := h.normalizeDiagnosticsNumericSetting(ctx, key, req.Value)
 		if err != nil {
 			if _, readFailed := errors.AsType[*adminSettingsReadError](err); guard != nil && readFailed {
-				return AdminSettingUpdateResult{}, err
+				return AdminSettingUpdateResult{}, nil, err
 			}
-			return AdminSettingUpdateResult{}, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: err.Error()}
+			return AdminSettingUpdateResult{}, nil, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: err.Error()}
 		}
 		req.Value = normalized
 	case diagnostics.KeyConsentNoticeVersion:
 		n, err := strconv.Atoi(strings.TrimSpace(req.Value))
 		if err != nil || n < 1 {
-			return AdminSettingUpdateResult{}, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: diagnostics.KeyConsentNoticeVersion + " must be an integer greater than 0"}
+			return AdminSettingUpdateResult{}, nil, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: diagnostics.KeyConsentNoticeVersion + " must be an integer greater than 0"}
 		}
 		req.Value = strconv.Itoa(n)
 	case policy.SettingDecisionLogScopeSampleRate:
 		n, err := strconv.Atoi(strings.TrimSpace(req.Value))
 		if err != nil || n <= 0 {
-			return AdminSettingUpdateResult{}, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "policy.decision_log_scope_sample_rate must be an integer greater than 0"}
+			return AdminSettingUpdateResult{}, nil, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "policy.decision_log_scope_sample_rate must be an integer greater than 0"}
 		}
 		req.Value = strconv.Itoa(n)
 	case policy.SettingDecisionLogRetentionDays:
 		n, err := strconv.Atoi(strings.TrimSpace(req.Value))
 		if err != nil || n <= 0 {
-			return AdminSettingUpdateResult{}, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "policy.decision_log_retention_days must be an integer greater than 0"}
+			return AdminSettingUpdateResult{}, nil, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "policy.decision_log_retention_days must be an integer greater than 0"}
 		}
 		req.Value = strconv.Itoa(n)
 	case "subtitle_ai.transcribe_quota_jobs":
 		if n, err := strconv.Atoi(req.Value); err != nil || n < 0 {
-			return AdminSettingUpdateResult{}, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "subtitle_ai.transcribe_quota_jobs must be an integer >= 0 (0 = unlimited)"}
+			return AdminSettingUpdateResult{}, nil, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "subtitle_ai.transcribe_quota_jobs must be an integer >= 0 (0 = unlimited)"}
 		}
 	case "subtitle_ai.transcribe_quota_period":
 		if !subtitleai.ValidQuotaPeriod(req.Value) {
-			return AdminSettingUpdateResult{}, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "subtitle_ai.transcribe_quota_period must be day, week, or month"}
+			return AdminSettingUpdateResult{}, nil, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "subtitle_ai.transcribe_quota_period must be day, week, or month"}
 		}
 	case notifications.SettingApplePushDeliveryEnabled,
 		notifications.SettingAndroidPushDeliveryEnabled:
 		enabled, err := strconv.ParseBool(strings.TrimSpace(req.Value))
 		if err != nil {
-			return AdminSettingUpdateResult{}, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: key + " must be true or false"}
+			return AdminSettingUpdateResult{}, nil, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: key + " must be true or false"}
 		}
 		req.Value = strconv.FormatBool(enabled)
 	case notifications.SettingPushRelayURL,
@@ -1991,32 +2094,32 @@ func (h *AdminHandler) UpdateAdminSetting(ctx context.Context, key, value string
 		// key together; a direct write to any of them desyncs the stored URL
 		// from the credentials the relay minted for it (and feeds an arbitrary
 		// id into the next rotation request).
-		return AdminSettingUpdateResult{}, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: key + " is managed by the push relay registration flow; use POST /admin/notifications/push/relay/register"}
+		return AdminSettingUpdateResult{}, nil, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: key + " is managed by the push relay registration flow; use POST /admin/notifications/push/relay/register"}
 	case catalog.SearchSettingProvider:
 		switch strings.TrimSpace(strings.ToLower(req.Value)) {
 		case catalog.SearchProviderPostgres, catalog.SearchProviderMeilisearch:
 			req.Value = strings.TrimSpace(strings.ToLower(req.Value))
 		default:
-			return AdminSettingUpdateResult{}, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "catalog.search.provider must be postgres or meilisearch"}
+			return AdminSettingUpdateResult{}, nil, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "catalog.search.provider must be postgres or meilisearch"}
 		}
 	case catalog.SearchSettingMeilisearchURL:
 		value := strings.TrimSpace(req.Value)
 		if value != "" {
 			parsed, err := url.Parse(value)
 			if err != nil || parsed.Scheme == "" || parsed.Host == "" {
-				return AdminSettingUpdateResult{}, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "catalog.search.meilisearch.url must include scheme and host"}
+				return AdminSettingUpdateResult{}, nil, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "catalog.search.meilisearch.url must include scheme and host"}
 			}
 		}
 		req.Value = value
 	case catalog.SearchSettingMeilisearchIndex:
 		req.Value = strings.TrimSpace(req.Value)
 		if req.Value == "" {
-			return AdminSettingUpdateResult{}, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "catalog.search.meilisearch.index is required"}
+			return AdminSettingUpdateResult{}, nil, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "catalog.search.meilisearch.index is required"}
 		}
 	case catalog.SearchSettingMeilisearchTimeoutMS:
 		n, err := strconv.Atoi(strings.TrimSpace(req.Value))
 		if err != nil || n <= 0 {
-			return AdminSettingUpdateResult{}, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "catalog.search.meilisearch.timeout_ms must be an integer greater than 0"}
+			return AdminSettingUpdateResult{}, nil, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "catalog.search.meilisearch.timeout_ms must be an integer greater than 0"}
 		}
 		req.Value = strconv.Itoa(n)
 	case catalog.SearchSettingMeilisearchMatchingStrategy:
@@ -2024,66 +2127,66 @@ func (h *AdminHandler) UpdateAdminSetting(ctx context.Context, key, value string
 		case "last", "all":
 			req.Value = strings.TrimSpace(strings.ToLower(req.Value))
 		default:
-			return AdminSettingUpdateResult{}, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "catalog.search.meilisearch.matching_strategy must be last or all"}
+			return AdminSettingUpdateResult{}, nil, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "catalog.search.meilisearch.matching_strategy must be last or all"}
 		}
 	case catalog.SearchSettingMeilisearchSyncBatchSize:
 		n, err := strconv.Atoi(strings.TrimSpace(req.Value))
 		if err != nil || n < 1 || n > catalog.MaxMeilisearchSyncBatchSize {
-			return AdminSettingUpdateResult{}, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "catalog.search.meilisearch.sync_batch_size must be an integer between 1 and 10000"}
+			return AdminSettingUpdateResult{}, nil, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "catalog.search.meilisearch.sync_batch_size must be an integer between 1 and 10000"}
 		}
 		req.Value = strconv.Itoa(n)
 	case catalog.SearchSettingMeilisearchRebuildBatchSize:
 		n, err := strconv.Atoi(strings.TrimSpace(req.Value))
 		if err != nil || n < 1 || n > catalog.MaxMeilisearchRebuildBatchSize {
-			return AdminSettingUpdateResult{}, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "catalog.search.meilisearch.rebuild_batch_size must be an integer between 1 and 25000"}
+			return AdminSettingUpdateResult{}, nil, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "catalog.search.meilisearch.rebuild_batch_size must be an integer between 1 and 25000"}
 		}
 		req.Value = strconv.Itoa(n)
 	case catalog.SearchSettingMeilisearchRebuildQueue:
 		n, err := strconv.Atoi(strings.TrimSpace(req.Value))
 		if err != nil || n < 1 || n > catalog.MaxMeilisearchRebuildQueueDepth {
-			return AdminSettingUpdateResult{}, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "catalog.search.meilisearch.rebuild_task_queue_depth must be an integer between 1 and 16"}
+			return AdminSettingUpdateResult{}, nil, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "catalog.search.meilisearch.rebuild_task_queue_depth must be an integer between 1 and 16"}
 		}
 		req.Value = strconv.Itoa(n)
 	case catalog.SearchSettingMeilisearchIndexTypes:
 		itemTypes, err := catalog.NormalizeCatalogSearchIndexTypesValue(req.Value)
 		if err != nil {
-			return AdminSettingUpdateResult{}, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: err.Error()}
+			return AdminSettingUpdateResult{}, nil, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: err.Error()}
 		}
 		req.Value = catalog.FormatCatalogSearchIndexTypesValue(itemTypes)
 	case catalog.SearchSettingMeilisearchSemanticEnabled:
 		enabled, err := strconv.ParseBool(strings.TrimSpace(req.Value))
 		if err != nil {
-			return AdminSettingUpdateResult{}, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "catalog.search.meilisearch.semantic_enabled must be true or false"}
+			return AdminSettingUpdateResult{}, nil, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "catalog.search.meilisearch.semantic_enabled must be true or false"}
 		}
 		req.Value = strconv.FormatBool(enabled)
 	case catalog.SearchSettingMeilisearchSemanticRatio:
 		ratio, err := strconv.ParseFloat(strings.TrimSpace(req.Value), 64)
 		if err != nil || math.IsNaN(ratio) || ratio < 0 || ratio > 1 {
-			return AdminSettingUpdateResult{}, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "catalog.search.meilisearch.semantic_ratio must be a number between 0 and 1"}
+			return AdminSettingUpdateResult{}, nil, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "catalog.search.meilisearch.semantic_ratio must be a number between 0 and 1"}
 		}
 		req.Value = strconv.FormatFloat(ratio, 'f', -1, 64)
 	case catalog.SearchSettingMeilisearchEmbedder:
 		embedder, err := catalog.NormalizeCatalogSearchEmbedderName(req.Value)
 		if err != nil {
-			return AdminSettingUpdateResult{}, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: err.Error()}
+			return AdminSettingUpdateResult{}, nil, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: err.Error()}
 		}
 		req.Value = embedder
 	case catalog.SearchSettingMeilisearchBinaryQuantized:
 		enabled, err := strconv.ParseBool(strings.TrimSpace(req.Value))
 		if err != nil {
-			return AdminSettingUpdateResult{}, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "catalog.search.meilisearch.binary_quantized must be true or false"}
+			return AdminSettingUpdateResult{}, nil, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "catalog.search.meilisearch.binary_quantized must be true or false"}
 		}
 		req.Value = strconv.FormatBool(enabled)
 	}
 	change := map[string]string{key: req.Value}
 	checkedRedis, err := h.checkRedisSave(ctx, change)
 	if err != nil {
-		return AdminSettingUpdateResult{}, err
+		return AdminSettingUpdateResult{}, nil, err
 	}
 
 	modelValidation, err := h.prepareAIModelValidation(ctx, map[string]string{key: req.Value})
 	if err != nil {
-		return AdminSettingUpdateResult{}, err
+		return AdminSettingUpdateResult{}, nil, err
 	}
 
 	var (
@@ -2093,7 +2196,8 @@ func (h *AdminHandler) UpdateAdminSetting(ctx context.Context, key, value string
 		validationCode   string
 	)
 	var preconditionErr error
-	err = updateServerSettingsInTransaction(ctx, h.SettingsRepo,
+	var sweptKeySessions *switchOffSweep
+	err = updateServerSettingsWithTx(ctx, h.SettingsRepo, tx,
 		func(stored map[string]string, tx pgx.Tx) (map[string]string, error) {
 			if guard != nil {
 				if err := guard(h.adminSettingsSnapshot(stored)); err != nil {
@@ -2164,6 +2268,16 @@ func (h *AdminHandler) UpdateAdminSetting(ctx context.Context, key, value string
 				preconditionErr = err
 				return nil, err
 			}
+			swept, err := h.checkAppKeySetting(ctx, tx, actorUserID(ctx), before, after)
+			if err != nil {
+				preconditionErr = err
+				return nil, err
+			}
+			sweptKeySessions = swept
+			if err := h.checkPublicURLSetting(ctx, tx, before, after); err != nil {
+				preconditionErr = err
+				return nil, err
+			}
 			if err := h.checkBackupDestination(change, before, after); err != nil {
 				preconditionErr = err
 				return nil, err
@@ -2180,32 +2294,35 @@ func (h *AdminHandler) UpdateAdminSetting(ctx context.Context, key, value string
 			return nil, nil
 		})
 	if preconditionErr != nil {
-		return AdminSettingUpdateResult{}, preconditionErr
+		return AdminSettingUpdateResult{}, nil, preconditionErr
 	}
 	if validationErr != nil {
-		return AdminSettingUpdateResult{}, &APIError{Status: http.StatusBadRequest, Code: validationCode, Message: validationErr.Error()}
+		return AdminSettingUpdateResult{}, nil, &APIError{Status: http.StatusBadRequest, Code: validationCode, Message: validationErr.Error()}
 	}
 	if err != nil {
-		return AdminSettingUpdateResult{}, &APIError{Status: http.StatusInternalServerError, Code: "internal_error", Message: "Failed to update setting"}
-	}
-	if effectiveChanged {
-		if h.EventBus != nil {
-			_ = h.EventBus.Publish(ctx, cache.ChannelAdmin,
-				cache.Event{Type: cache.EventSettingsChanged, Payload: key})
-		}
-		if h.OnServerSettingUpdated != nil {
-			h.OnServerSettingUpdated(ctx, key, after[key])
-		}
-		publishAdminDefaultEvent(ctx, h.EventsHub, key)
+		return AdminSettingUpdateResult{}, nil, &APIError{Status: http.StatusInternalServerError, Code: codeInternalError, Message: "Failed to update setting"}
 	}
 	restartRequired := effectiveChanged && config.RestartRequired(key)
-	if restartRequired {
-		h.markServerRestartRequired("setting:" + key)
+	publish := func(ctx context.Context) {
+		if effectiveChanged {
+			if h.EventBus != nil {
+				_ = h.EventBus.Publish(ctx, cache.ChannelAdmin,
+					cache.Event{Type: cache.EventSettingsChanged, Payload: key})
+			}
+			if h.OnServerSettingUpdated != nil {
+				h.OnServerSettingUpdated(ctx, key, after[key])
+			}
+			publishAdminDefaultEvent(ctx, h.EventsHub, key)
+		}
+		if restartRequired {
+			h.markServerRestartRequired("setting:" + key)
+		}
+		h.afterSwitchOff(ctx, sweptKeySessions)
 	}
 	if sensitiveSettingKeys[key] {
-		return adminSettingResponse{Key: key, RestartRequired: restartRequired}, nil
+		return adminSettingResponse{Key: key, RestartRequired: restartRequired}, publish, nil
 	}
-	return adminSettingResponse{Key: key, Value: after[key], RestartRequired: restartRequired}, nil
+	return adminSettingResponse{Key: key, Value: after[key], RestartRequired: restartRequired}, publish, nil
 }
 
 func (h *AdminHandler) validateDiagnosticsUploadsEnabled(ctx context.Context) error {

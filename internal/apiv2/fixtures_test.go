@@ -22,6 +22,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/adminjob"
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
+	"github.com/Silo-Server/silo-server/internal/auth"
 	catalogsvc "github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/collections/templates"
 	"github.com/Silo-Server/silo-server/internal/downloads"
@@ -1799,10 +1800,112 @@ func fixtureCases() []fixtureCase {
 	)
 	cases = append(cases, adminPlaybackHistoryDetailFixtureCases()...)
 	cases = append(cases, adminInsightsFixtureCases()...)
+	cases = append(cases, fixtureCase{name: "get_app_key_capability_ok", operationID: "getAppKeyCapability",
+		scenario: "App key sign-in support before login, with the server setting on.",
+		method:   http.MethodGet, path: "/api/v2/auth/keys/capability",
+		status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control", "ETag"}, schema: "#/components/schemas/AppKeyCapability"})
+	cases = append(cases, devicePreapprovalFixtureCases()...)
+	cases = append(cases, appKeyFixtureCases()...)
+	cases = append(cases, profileSetFixtureCases()...)
+	cases = append(cases, adminAppKeyFixtureCases()...)
+	cases = append(cases, appCodeFixtureCases()...)
+	cases = append(cases, adminProfileSetEditFixtureCases()...)
+	cases = append(cases, signInLinkFixtureCases()...)
 	cases = append(cases, localPasswordOffFixtureCases()...)
 	cases = append(cases, adminSessionEgressFixtureCases()...)
 	cases = append(cases, adminMetadataItemsFixtureCases()...)
+	cases = append(cases, fixtureCase{name: "get_avatar_catalog_ok", operationID: "getAvatarCatalog",
+		scenario: "The avatar picker discovers ordered presets before any profile is selected.",
+		method:   http.MethodGet, path: "/api/v2/profiles/avatar-catalog", headers: bearer(memberToken),
+		status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/AvatarCatalog"})
+	cases = append(cases, adminSubtitleJobFixtureCases()...)
+	cases = append(cases, unavailableEpisodesFixtureCases()...)
+	cases = append(cases, adminInsightsProblemsPageFixtureCases()...)
+	cases = append(cases, fixtureCase{name: "put_passkey_approval_secondary_profile", operationID: "putPasskeyApproval",
+		scenario: "A secondary profile cannot authorize a passkey to approve new administrator devices.",
+		method:   http.MethodPut, path: "/api/v2/auth/keys/passkey-approval", body: putApprovalBody,
+		headers: with(bearer(householdToken), "X-Profile-Id", "p-kid"),
+		status:  http.StatusForbidden, assertHeaders: []string{"Content-Type"}, schema: "#/components/schemas/Problem"})
 	return cases
+}
+
+// appCodeFixtureCases pin what a server's page reads to hand the Silo app an
+// app code, and the session answer it decides with.
+func appCodeFixtureCases() []fixtureCase {
+	return []fixtureCase{
+		{name: "create_invitation_app_code_ok", operationID: "createInvitationAppCode",
+			scenario: "The invite page starts a join through the Silo app for an invitation with no address: the name is reserved and the app code comes back with the server address the link carries.",
+			method:   http.MethodPost, path: "/api/v2/invitations/app-code", body: `{"token":"invitation-token","username":"sam"}`,
+			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/AppCode"},
+		{name: "create_app_code_ok", operationID: "createAppCode",
+			scenario: "Open in Silo from a signed-in browser acting as the household's main profile.",
+			method:   http.MethodPost, path: "/api/v2/auth/app-codes", body: `{}`,
+			headers: mainProfile(adminToken),
+			status:  http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/AppCode"},
+		{name: "get_app_key_session_access_ok", operationID: "getAppKeySessionAccess",
+			scenario: "A browser session opened by password: it may list and manage the account's app keys, and signing in again would change nothing.",
+			method:   http.MethodGet, path: "/api/v2/auth/keys/session", headers: bearer(memberToken),
+			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/AppKeySessionAccess"},
+	}
+}
+
+// appKeyFixtureCases pin the app key shapes apps decode. A sealed reply is
+// random by design, so its fixture would change on every run; its plaintext
+// is pinned by TestAppKeySealedReply instead.
+func appKeyFixtureCases() []fixtureCase {
+	return []fixtureCase{
+		{name: "create_app_key_challenge_ok", operationID: "createAppKeyChallenge",
+			scenario: "An app asks for a challenge to sign, and the server clock to stamp the payload's iat and exp from.",
+			method:   http.MethodPost, path: "/api/v2/auth/keys/challenge", body: `{}`,
+			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/AppKeyChallenge"},
+		{name: "list_app_keys_ok", operationID: "listAppKeys",
+			scenario: "A person lists their own keys: the person key, a device signed in by introduce, an administrator's device waiting for approval, and another app the person allowed with a grant.",
+			method:   http.MethodGet, path: "/api/v2/auth/keys", headers: bearer(memberToken),
+			status: http.StatusOK, assertHeaders: []string{"Content-Type"}, schema: "#/components/schemas/AppKeyList"},
+		{name: "sign_in_with_app_key_signature_invalid", operationID: "signInWithAppKey",
+			scenario: "A key sign-in whose signature does not verify: the problem identifier apps branch on.",
+			method:   http.MethodPost, path: "/api/v2/auth/keys/sign-in", body: `{"kid":"zT321tSgcB7emUH9k0B0oA","payload":"eyJ9","sig":"c2ln"}`,
+			status: http.StatusUnauthorized, assertHeaders: []string{"Content-Type"}, schema: "#/components/schemas/Problem"},
+		{name: "redeem_app_key_grant_invalid", operationID: "redeemAppKeyGrant",
+			scenario: "Another app presents a grant that was already used: the problem identifier it branches on.",
+			method:   http.MethodPost, path: "/api/v2/auth/grants/redeem", body: `{"kid":"zT321tSgcB7emUH9k0B0oA","payload":"eyJ9","sig":"c2ln"}`,
+			status: http.StatusForbidden, assertHeaders: []string{"Content-Type"}, schema: "#/components/schemas/Problem"},
+		{name: "list_pending_app_keys_ok", operationID: "listPendingAppKeys",
+			scenario: "An administrator lists the devices waiting for approval: one introduced with the person key, oldest first.",
+			method:   http.MethodGet, path: "/api/v2/auth/keys/pending", headers: bearer(adminToken),
+			status: http.StatusOK, assertHeaders: []string{"Content-Type"}, schema: "#/components/schemas/PendingAppKeyList"},
+		{name: "approve_pending_app_key_secondary_profile", operationID: "approvePendingAppKey",
+			scenario: "A secondary profile of the household can't approve a waiting device: only the main profile, verified with its PIN when it has one, creates lasting access.",
+			method:   http.MethodPost, path: "/api/v2/auth/keys/pending/5b1d7f0e-6a57-4d0c-8a59-0f3f3a0f4a10/approve", body: `{}`,
+			headers: with(bearer(householdToken), "X-Profile-Id", "p-kid"),
+			status:  http.StatusForbidden, assertHeaders: []string{"Content-Type"}, schema: "#/components/schemas/Problem"},
+		{name: "deny_pending_app_key_ok", operationID: "denyPendingAppKey",
+			scenario: "An administrator refuses a waiting device; its next sign-in answers key_denied.",
+			method:   http.MethodPost, path: "/api/v2/auth/keys/pending/5b1d7f0e-6a57-4d0c-8a59-0f3f3a0f4a10/deny", body: `{}`, headers: bearer(adminToken),
+			status: http.StatusNoContent, assertHeaders: []string{"Cache-Control"}},
+	}
+}
+
+// fixtureAppKeys answers the app key fixtures.
+func fixtureAppKeys() *fakeAppKeys {
+	created := fixedTime()
+	used := created.Add(time.Hour)
+	return &fakeAppKeys{enabled: true, err: auth.ErrKeySignatureInvalid, grantErr: auth.ErrGrantInvalid,
+		sessionAccess: auth.SessionKeyAccess{List: true, Manage: true}, keys: auth.OwnAppKeys{
+			Person: &models.AppPersonKey{KeyID: "PgujdSfBbNNyXngLWCsOgw", EnrolledIP: "127.0.0.2", CreatedAt: created},
+			Devices: []*models.AppDeviceKey{
+				{ID: "0c5f1a52-7e0c-4f0e-9f43-2f1f6f0c7d11", KeyID: "zT321tSgcB7emUH9k0B0oA", Kind: models.DeviceKeyKindDevice, Name: "Sam's iPhone", Platform: "ios",
+					Status: models.DeviceKeyStatusActive, EnrolledVia: models.AppKeyEnrolledIntroduce, EnrolledIP: "2001:db8::17", CreatedAt: created, LastUsedAt: &used},
+				{ID: "5b1d7f0e-6a57-4d0c-8a59-0f3f3a0f4a10", KeyID: "iX--ofJySUkUOsEpPo17PQ", Kind: models.DeviceKeyKindDevice, Name: "Sam's iPad", Platform: "ipados",
+					Status: models.DeviceKeyStatusPending, EnrolledVia: models.AppKeyEnrolledAppCode, EnrolledIP: "127.0.0.2", CreatedAt: created},
+				{ID: "9e0b6c1d-3f2a-4b7e-8c5d-1a2b3c4d5e6f", KeyID: "Qm9vay1wbGF5ZXIta2V5MQ", Kind: models.DeviceKeyKindApp, Name: "Example Player", Platform: "android",
+					Status: models.DeviceKeyStatusActive, EnrolledVia: models.AppKeyEnrolledGrant, CreatedAt: created, LastUsedAt: &used},
+			},
+			AllowedBy: "sam",
+		}, pending: []*models.AppDeviceKey{
+			{ID: "5b1d7f0e-6a57-4d0c-8a59-0f3f3a0f4a10", KeyID: "iX--ofJySUkUOsEpPo17PQ", Kind: models.DeviceKeyKindDevice, Name: "Sam's iPad", Platform: "ipados",
+				Status: models.DeviceKeyStatusPending, EnrolledVia: models.AppKeyEnrolledIntroduce, EnrolledIP: "127.0.0.2", CreatedAt: created},
+		}}
 }
 
 // deviceLoginBindingFixtureCases pin the session binding a device-login
@@ -2140,6 +2243,11 @@ func fixtureDeps() Dependencies {
 	deps.NetworkAccess = newFakeNetworkAccess()
 	deps.DirectConnections = fakeDirectConnections{}
 	deps.ServerIdentity = fakeServerIdentity{id: fixtureServerID}
+	deps.AppKeys = fixtureAppKeys()
+	deps.ProfileSet = fixtureProfileSets{}
+	deps.ProfileSetEdits = fixtureProfileSets{}
+	deps.AdminAppKeys = fixtureAdminAppKeys()
+	deps.SignInLinks = fixtureSignInLinks{}
 	deps.AdminPluginProvisionStatus = func(context.Context) ([]plugins.ProvisionStatus, error) {
 		return []plugins.ProvisionStatus{{PluginID: "silo.auth.oidc", Version: "0.1.2", State: "pending"}}, nil
 	}
@@ -2196,6 +2304,8 @@ func fixtureDeps() Dependencies {
 	adminPolicy.applyFailed = true
 	deps.AdminPolicy = adminPolicy
 	adminTasks := newFakeAdminTasks()
+	deps.AdminSubtitleJobs = fixtureSubtitleMonitor{}
+	deps.AdminSubtitleJobControl = fixtureSubtitleMonitor{}
 	deps.AdminTasks = adminTasks
 	deps.AdminTaskHistory = adminTasks
 	deps.AdminTaskMetrics = adminTasks
@@ -2212,6 +2322,7 @@ func fixtureDeps() Dependencies {
 	deps.AdminPeople = &fakeAdminPeople{}
 	deps.AdminMetadataTranslation = &fakeAdminTranslation{}
 	deps.AdminItemMetadata = &fakeAdminItemMetadata{}
+	deps.CatalogCustomTags = fakeCatalogCustomTags{}
 	deps.AdminEpisodeOrders = &fakeAdminEpisodeOrders{}
 	deps.AdminCustomSeasons = fakeAdminCustomSeasons{}
 	deps.AdminEpisodeMarkers = &fakeAdminIntro{}
@@ -2375,7 +2486,9 @@ func generateFixtures(t *testing.T) map[string][]byte {
 		}
 		// Absolute discovery URLs and origins in published fixtures use a
 		// reserved test host.
-		if p := r.URL.Path; p == Prefix+"/playback/capabilities" || p == Prefix+"/system/info" {
+		if p := r.URL.Path; p == Prefix+"/playback/capabilities" || p == Prefix+"/system/info" ||
+			p == Prefix+"/invitations/app-code" || p == Prefix+"/auth/app-codes" ||
+			p == Prefix+"/auth/sign-in-links/redeem" || p == Prefix+"/admin/users/2/sign-in-links" {
 			r.Host = "api.example.test"
 		}
 		for k, v := range c.headers {
@@ -2527,4 +2640,116 @@ func (f *fixtureAdminCollectionJobs) GetByID(ctx context.Context, id string) (*m
 		return f.fakeLibraryJobs.GetByID(ctx, id)
 	}
 	return &models.AdminJob{ID: id, JobType: adminjob.JobTypeTemplateBundleApply, Status: adminjob.StatusCompleted, RequestedAt: fixedTime(), StartedAt: new(fixedTime()), CompletedAt: new(fixedTime()), ResultPayload: json.RawMessage(`{"bundle_id":"bundle","created":[{"template_id":"recent","template_title":"Recently added","library_id":1,"library_name":"Movies","collection_id":"c1"}],"skipped":[{"template_id":"existing","template_title":"Existing","library_id":1,"library_name":"Movies","reason":"A collection from this template already exists"}]}`)}, nil
+}
+
+// fakeCatalogCustomTags serves an empty tag list, so capability discovery
+// reports custom tags as available.
+type fakeCatalogCustomTags struct{}
+
+func (fakeCatalogCustomTags) ListCustomTags(context.Context, catalogsvc.AccessFilter) ([]catalogsvc.FacetValue, error) {
+	return nil, nil
+}
+
+// devicePreapprovalFixtureCases are the shapes the phone and TV apps decode
+// for a device sign-in approved in advance.
+func devicePreapprovalFixtureCases() []fixtureCase {
+	problem := "#/components/schemas/Problem"
+	return []fixtureCase{
+		{name: "preapprove_device_login_ok", operationID: "preapproveDeviceLogin",
+			scenario: "A signed-in phone approves a sign-in in advance for a TV's fingerprint and gets the device code to hand the TV.",
+			method:   http.MethodPost, path: "/api/v2/auth/device/preapprove", body: `{"device_name":"Living room TV","device_platform":"tvos","binding":"` + fakeBinding + `"}`, headers: mainProfile(memberToken),
+			status: http.StatusCreated, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/DevicePreapprovalCreated"},
+		{name: "preapprove_device_login_limit", operationID: "preapproveDeviceLogin",
+			scenario: "An account already holding 20 waiting sign-ins approved in advance is refused another as a conflict.",
+			method:   http.MethodPost, path: "/api/v2/auth/device/preapprove", body: `{"device_name":"` + fakePreapprovalLimitName + `","binding":"` + fakeBinding + `"}`, headers: mainProfile(memberToken),
+			status: http.StatusConflict, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: problem},
+		{name: "preapprove_device_login_api_key_forbidden", operationID: "preapproveDeviceLogin",
+			scenario: "An API key cannot approve a device in advance: only the account's own signed-in session can.",
+			method:   http.MethodPost, path: "/api/v2/auth/device/preapprove", body: `{"device_name":"Living room TV","binding":"` + fakeBinding + `"}`, headers: with(bearer(apiKeyToken), "X-Profile-Id", "p-primary"),
+			status: http.StatusForbidden, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: problem},
+		{name: "list_device_preapprovals_ok", operationID: "listDevicePreapprovals",
+			scenario: "The account's waiting sign-ins approved in advance, without device codes or fingerprints.",
+			method:   http.MethodGet, path: "/api/v2/auth/device/preapprovals", headers: bearer(memberToken),
+			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/CollectionDevicePreapproval"},
+		{name: "revoke_device_preapproval_ok", operationID: "revokeDevicePreapproval",
+			scenario: "The account revokes a waiting sign-in approved in advance; the device's next poll answers denied.",
+			method:   http.MethodDelete, path: "/api/v2/auth/device/preapprovals/" + fakePreapprovalID, headers: bearer(memberToken),
+			status: http.StatusNoContent},
+		{name: "revoke_device_preapproval_not_found", operationID: "revokeDevicePreapproval",
+			scenario: "Revoking a sign-in that is not waiting (redeemed, expired, or another account's) is not found.",
+			method:   http.MethodDelete, path: "/api/v2/auth/device/preapprovals/00000000-0000-4000-8000-000000000000", headers: bearer(memberToken),
+			status: http.StatusNotFound, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: problem},
+		{name: "list_admin_user_device_preapprovals_ok", operationID: "listAdminUserDevicePreapprovals",
+			scenario: "An administrator lists an account's waiting sign-ins approved in advance.",
+			method:   http.MethodGet, path: "/api/v2/admin/users/1/device-preapprovals", headers: bearer(adminToken),
+			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/CollectionDevicePreapproval"},
+		{name: "poll_device_login_preapproval_rate_limited", operationID: "pollDeviceLogin",
+			scenario: "A wrong secret for a sign-in approved in advance, after too many wrong secrets for its device code, waits out the lock. The right secret is never refused by it.",
+			method:   http.MethodPost, path: "/api/v2/auth/device/poll", body: `{"device_code":"dev-locked","binding_secret":"BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"}`,
+			status: http.StatusTooManyRequests, assertHeaders: []string{"Content-Type", "Cache-Control", "Retry-After"}, schema: problem},
+	}
+}
+
+// profileSetFixtureCases are the profile set shapes the phone apps decode.
+func profileSetFixtureCases() []fixtureCase {
+	problem := "#/components/schemas/Problem"
+	staleSet := strings.Replace(testSessionSet, `"version":1`, `"version":2`, 1)
+	return []fixtureCase{
+		{name: "put_profile_set_ok", operationID: "putProfileSet",
+			scenario: "The main profile sends the household's set over its login session; the server answers each profile's ID here and what still waits for the person.",
+			method:   http.MethodPut, path: "/api/v2/profiles/set", body: testSessionSet, headers: profileOwner(),
+			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/ProfileSetApplied"},
+		{name: "put_profile_set_stale", operationID: "putProfileSet",
+			scenario: "A set older than the one the server holds is refused; the app reads the held set and sends a newer one.",
+			method:   http.MethodPut, path: "/api/v2/profiles/set", body: staleSet, headers: profileOwner(),
+			status: http.StatusConflict, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: problem},
+		{name: "get_profile_set_ok", operationID: "getProfileSet",
+			scenario: "The set as this server holds it, with a profile outside the set.",
+			method:   http.MethodGet, path: "/api/v2/profiles/set", headers: bearer(memberToken),
+			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control", "ETag"}, schema: "#/components/schemas/ProfileSetHeld"},
+		{name: "get_profile_set_never_taken", operationID: "getProfileSet",
+			scenario: "An account that never took a set: version 0, no items, and every profile in local_only, which is how an app tells a server to bring profiles from.",
+			method:   http.MethodGet, path: "/api/v2/profiles/set", headers: bearer(adminToken),
+			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control", "ETag"}, schema: "#/components/schemas/ProfileSetHeld"},
+	}
+}
+
+// fixtureProfileSets answers the profile set fixtures: a set of version 2 is
+// stale, and account 2 never took a set.
+type fixtureProfileSets struct{}
+
+func (fixtureProfileSets) ProfileSetSupported() bool { return true }
+
+func (fixtureProfileSets) ApplyProfileSet(_ context.Context, cmd handlers.ProfileSetCommand) (handlers.ProfileSetResult, error) {
+	if strings.Contains(string(cmd.Set), `"version":2`) {
+		return handlers.ProfileSetResult{}, handlers.ErrProfileSetStale
+	}
+	sam := "0f8fad5b-d9cb-469f-a165-70867728950e"
+	return handlers.ProfileSetResult{Version: 1, Profiles: []handlers.ProfileSetMember{{SyncID: sam, ID: "p-owner"}},
+		AwaitingPins: []string{}, SkippedSettings: []handlers.ProfileSetSkippedSetting{{SyncID: sam, Key: "playback.subtitle_mode"}},
+		HiddenByOwner:          []string{"6c9a2f2e-4f3b-4c55-9d43-1f0e2b7a8c11"},
+		Overrides:              []handlers.ProfileSetOverride{{SyncID: sam, Field: "max_content_rating", Value: json.RawMessage(`"PG"`)}},
+		JellyfinBareNameSignIn: new(true)}, nil
+}
+
+func (fixtureProfileSets) HeldProfileSet(_ context.Context, userID int) (handlers.ProfileSetHeld, error) {
+	if userID == 2 {
+		return handlers.ProfileSetHeld{MaxProfiles: 5, LocalOnly: []handlers.ProfileSetHeldItem{{ID: "p-admin", Name: "Ada", IsPrimary: true}}}, nil
+	}
+	sam, at := "0f8fad5b-d9cb-469f-a165-70867728950e", time.Date(2026, 11, 25, 3, 50, 0, 0, time.UTC)
+	return handlers.ProfileSetHeld{Version: 7, Participating: true, MaxProfiles: 5, LocalOnly: []handlers.ProfileSetHeldItem{{ID: "p-guest", Name: "Guest"}}, JellyfinBareNameSignIn: new(false),
+		Items: []handlers.ProfileSetHeldItem{{SyncID: sam, ID: "p-owner", Name: "Sam",
+			Picture: "preset:avatar-3", HasPIN: true, MaxContentRating: "PG", MaxAdvisoryAge: 12,
+			Settings: map[string]json.RawMessage{"playback.audio_language": json.RawMessage(`"en"`)},
+			ChangedHere: []handlers.ProfileSetFieldChange{
+				{Field: "max_content_rating", At: at, By: "owner"}, {Field: "name", At: at, By: "account"},
+				{Field: "settings.playback.subtitle_language", At: at, By: "owner"},
+			}}},
+		DeletedHere: []handlers.ProfileSetDeletion{{SyncID: "6c9a2f2e-4f3b-4c55-9d43-1f0e2b7a8c11", At: at, By: "owner"}},
+		Overrides: []handlers.ProfileSetOverride{
+			{SyncID: sam, Field: "max_content_rating", Value: json.RawMessage(`"PG"`)},
+			{SyncID: sam, Field: "settings.playback.subtitle_language"},
+		},
+		HiddenByOwner: []string{"6c9a2f2e-4f3b-4c55-9d43-1f0e2b7a8c11"},
+		EditsToken:    "e1.mFzDq0dX7eTsc3m6SfN0Lw1o2s0kHqgV"}, nil
 }

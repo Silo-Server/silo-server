@@ -1,23 +1,29 @@
 package jellycompat
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/klauspost/compress/zstd"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/config"
@@ -74,7 +80,8 @@ func writeMatchingToneMapFFprobe(t *testing.T, ffmpegPath string, track models.V
 		t.Fatal(err)
 	}
 	probePath := mediaprobe.FFprobePathFromFFmpeg(ffmpegPath)
-	script := "#!/bin/sh\nprintf '%s' '" + strings.ReplaceAll(string(output), "'", "'\\''") + "'\n"
+	script := "#!/bin/sh\ncase \"$*\" in *format=format_name*) echo matroska,webm; exit 0;; esac\n" +
+		"printf '%s' '" + strings.ReplaceAll(string(output), "'", "'\\''") + "'\n"
 	if err := os.WriteFile(probePath, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -321,11 +328,11 @@ func TestEnsureTranscodeSessionGivesSoftwareFallbackFreshManifestBudget(t *testi
 		}},
 		TranscodeDir: t.TempDir(), FFmpegPath: ffmpegPath, HWAccel: tonemap.BackendVideoToolbox,
 		tm: keyedTranscodeManager(),
-		compatToneMapProbe: func(context.Context, string, string, string) (tonemap.Capabilities, error) {
-			return tonemap.Capabilities{
+		compatToneMapProbe: func(context.Context, string, string, string) (tonemap.ProbeResult, error) {
+			return tonemap.ProbeResult{Capabilities: tonemap.Capabilities{
 				{Mode: tonemap.ModeHardware, Backend: tonemap.BackendVideoToolbox, Filter: tonemap.HardwareFilterVideoToolbox, SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ}},
 				{Mode: tonemap.ModeSoftware, Backend: tonemap.BackendSoftware, Filter: tonemap.SoftwareFilterBT2390, SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ}},
-			}, nil
+			}}, nil
 		},
 	}
 
@@ -337,6 +344,42 @@ func TestEnsureTranscodeSessionGivesSoftwareFallbackFreshManifestBudget(t *testi
 	if opts := session.Opts(); opts.ToneMapMode != tonemap.ModeSoftware || opts.HWAccel != playback.HWAccelNone || opts.TargetBitrateKbps != 0 {
 		t.Fatalf("fallback opts = mode %q hw %q bitrate %d, want software/none/unconstrained", opts.ToneMapMode, opts.HWAccel, opts.TargetBitrateKbps)
 	}
+}
+
+func TestCanceledManifestReadKeepsSharedTranscode(t *testing.T) {
+	const id = "upstream-1"
+	mgr := &testCompatSessionManager{sessions: map[string]*playback.Session{
+		id: {ID: id, UserID: 7, ProfileID: "profile-1", MediaFileID: 42, PlayMethod: playback.PlayTranscode},
+	}}
+	h, store := newActiveEncodingsHandler(mgr)
+	source := PlaybackMediaSource{FileID: 42, Version: testCompatVersion(), HLSRemux: true}
+	store.Put(PlaybackSession{ID: "play-1", UpstreamSessionID: id, UpstreamPlayMethod: "transcode", MediaSources: []PlaybackMediaSource{source}})
+	ffmpeg, _, _ := writeCompatAudioRecipeFFmpeg(t, true, "")
+	live, err := playback.StartTranscode(t.Context(), playback.TranscodeOpts{
+		SessionID: id, InputPath: "/media/movie.mkv", OutputDir: t.TempDir(), FFmpegPath: ffmpeg,
+		TargetCodecVideo: "copy", TargetCodecAudio: "copy", SegmentDuration: 2, HWAccel: playback.HWAccelNone, SubtitleTrackIndex: -1,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = live.Close() })
+	h.tm.RegisterTranscodeSession(id, live)
+
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		go func() {
+			synctest.Wait() // The reader is waiting for the first playlist.
+			cancel()
+		}()
+		_, err := h.ensureTranscodeManifest(ctx, &Session{StreamAppUserID: 7, ProfileID: "profile-1"}, "play-1", source)
+		if !errors.Is(err, context.Canceled) || !errors.Is(err, playback.ErrManifestNotReady) {
+			t.Errorf("manifest error = %v, want a canceled wait on a pending playlist", err)
+		}
+		if _, ok := store.Get("play-1"); !ok || len(mgr.stopCalls) != 0 || h.tm.GetTranscodeSession(id) != live || !live.IsRunning() {
+			t.Fatal("a canceled playlist request ended the shared transcode")
+		}
+	})
 }
 
 func TestShouldGenerateCompatFullManifestBoundsSegmentCount(t *testing.T) {
@@ -1056,5 +1099,74 @@ func TestHLSRoutesAnswer503WhenPlaySessionStoreUnavailable(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestWriteCompatManifestCompressesWithExplicitContentLength(t *testing.T) {
+	playSession := &PlaybackSession{ID: "ps-1", RouteItemID: "itm-1"}
+	source := PlaybackMediaSource{
+		ID:      "ms-1",
+		Version: catalog.FileVersion{Duration: 600, Bitrate: 10000, VideoTracks: []models.VideoTrack{{Codec: "h264", Width: 1920, Height: 1080}}},
+	}
+	for _, tc := range []struct {
+		name    string
+		accept  string
+		wantEnc string
+	}{
+		{name: "zstd", accept: "gzip, deflate, br, zstd", wantEnc: "zstd"},
+		{name: "gzip", accept: "gzip", wantEnc: "gzip"},
+		{name: "identity", accept: "identity", wantEnc: ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/Videos/itm-1/hls/ps-1/stream.m3u8", nil)
+			req.Header.Set("Accept-Encoding", tc.accept)
+			rec := httptest.NewRecorder()
+
+			writeCompatManifest(rec, req, nil, playSession, source, 3)
+
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200", rec.Code)
+			}
+			if got := rec.Header().Get("Content-Encoding"); got != tc.wantEnc {
+				t.Fatalf("Content-Encoding = %q, want %q", got, tc.wantEnc)
+			}
+			if got := rec.Header().Get("Content-Length"); got != strconv.Itoa(rec.Body.Len()) {
+				t.Fatalf("Content-Length = %q, want %d", got, rec.Body.Len())
+			}
+			if got := rec.Header().Get("Vary"); got != "Accept-Encoding" {
+				t.Fatalf("Vary = %q, want Accept-Encoding", got)
+			}
+			if got := rec.Header().Get("Cache-Control"); !strings.Contains(got, "no-transform") {
+				t.Fatalf("Cache-Control = %q, want no-transform", got)
+			}
+			var plain []byte
+			switch tc.wantEnc {
+			case "":
+				plain = rec.Body.Bytes()
+			case "gzip":
+				zr, err := gzip.NewReader(bytes.NewReader(rec.Body.Bytes()))
+				if err != nil {
+					t.Fatalf("gzip.NewReader: %v", err)
+				}
+				plain, err = io.ReadAll(zr)
+				_ = zr.Close()
+				if err != nil {
+					t.Fatalf("gunzip: %v", err)
+				}
+			case "zstd":
+				zr, err := zstd.NewReader(bytes.NewReader(rec.Body.Bytes()))
+				if err != nil {
+					t.Fatalf("zstd.NewReader: %v", err)
+				}
+				plain, err = io.ReadAll(zr)
+				zr.Close()
+				if err != nil {
+					t.Fatalf("unzstd: %v", err)
+				}
+			}
+			if !strings.Contains(string(plain), "/Videos/itm-1/hls/ps-1/seg_00000.") {
+				t.Fatalf("decoded manifest missing rewritten segment URI:\n%s", string(plain[:min(len(plain), 300)]))
+			}
+		})
 	}
 }

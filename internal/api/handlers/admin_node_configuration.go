@@ -44,6 +44,14 @@ func (h *NodeHandler) nodesChanged(ctx context.Context, nodeID int) {
 	h.publishPoolChanged(ctx)
 }
 
+// NodePaired does the post-commit work of a change the pairing service made
+// to node nodeID (a redeem, a confirmed or moved address, enabling it), the
+// same as an administrator's edit: reload this server's credentials and
+// pools, and tell the other servers.
+func (h *NodeHandler) NodePaired(ctx context.Context, nodeID int) {
+	h.nodesChanged(ctx, nodeID)
+}
+
 func (h *NodeHandler) CreateAdminNode(ctx context.Context, input nodepool.CreateNodeInput) (*nodepool.Node, error) {
 	if h.configuration == nil {
 		return nil, ErrAdminNodesUnavailable
@@ -68,11 +76,13 @@ func (h *NodeHandler) UpdateAdminNode(ctx context.Context, id int, input nodepoo
 	return node, nil
 }
 
-// DeclareNode applies the configuration a transcode node declares from its
-// environment (PUT /api/internal/nodes/self/registration), at startup and
-// again every minute while it runs, then does what an administrator update
-// does after a change. An unchanged declaration commits no configuration
-// revision, so it publishes nothing and reloads nothing. It does not ask the
+// DeclareNode applies the configuration a node declares from its environment
+// over its own key (PUT /api/internal/nodes/self/registration), at startup
+// and again every minute while it runs, then does what an administrator
+// update does after a change. A proxy's public_url and group are never
+// applied here and its locks are cleared (nodepool's
+// AdminConfigurationStore.Declare). An unchanged declaration commits no
+// configuration revision, so it publishes nothing and reloads nothing. It does not ask the
 // node to reload: the node runs with what it declares and reads the rest at
 // its next poll. changed reports a declaration that changed the row or its
 // locks.

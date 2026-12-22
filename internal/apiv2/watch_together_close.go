@@ -19,7 +19,8 @@ func registerWatchTogetherClose(reg *Registry) {
 	op := Operation{Operation: humaOp(http.MethodDelete, Prefix+"/watch-together/rooms/{room_id}", "closeWatchTogetherRoom", "realtime", "End the room as its host account and profile. Already-ended rooms return conflict; closing does not cancel already-dispatched playback."), Class: ClassProfileScoped, DemoRestricted: true, ServiceBacked: true, RetrySafety: RetrySafetyNaturalIdempotent}
 	op.DefaultStatus = http.StatusNoContent
 	op.Errors = []int{409}
-	Register(reg, op, func(ctx context.Context, in *WatchTogetherCloseInput) (*struct{}, error) {
+	op.Description = watchTogetherHostOtherAppRule
+	Register(reg, withOrigins(op, grantedRefusedRoomHost), func(ctx context.Context, in *WatchTogetherCloseInput) (*struct{}, error) {
 		svc := reg.deps.WatchTogetherClose
 		if svc == nil {
 			return nil, unavailable("watch together")

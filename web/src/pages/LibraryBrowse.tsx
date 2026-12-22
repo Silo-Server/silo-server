@@ -352,7 +352,9 @@ export default function LibraryBrowse({
   const retryBrowse = () => {
     setRetrying(true);
     void Promise.all([
-      catalogQuery.isError || !lettersRefreshFailed ? catalogQuery.refetch() : null,
+      catalogQuery.isError || catalogQuery.isPagePaused || !lettersRefreshFailed
+        ? catalogQuery.refetch()
+        : null,
       lettersRefreshFailed ? lettersQuery.refetch() : null,
     ]).finally(() => setRetrying(false));
   };
@@ -364,7 +366,7 @@ export default function LibraryBrowse({
   // viewer's place in it.
   const browseFailed =
     catalogQuery.isPaused || (catalogQuery.isError && (!pages.has(0) || totalItems === 0));
-  const browsePartlyFailed = catalogQuery.isError && !browseFailed;
+  const browsePartlyFailed = (catalogQuery.isError || catalogQuery.isPagePaused) && !browseFailed;
   let refreshFailedMessage: string | undefined;
   if (browsePartlyFailed) {
     refreshFailedMessage = catalogQuery.sourceError
@@ -450,7 +452,15 @@ export default function LibraryBrowse({
           message={refreshFailedMessage}
           error={browsePartlyFailed ? catalogQuery.error : lettersQuery.error}
           onRetry={retryBrowse}
-          retrying={retrying}
+          sticky={browsePartlyFailed ? "library" : undefined}
+          // Stay clear of the letter rail, as the grid below does; a stuck
+          // notice would otherwise sit under it.
+          className={
+            reservesLetterBar ? (letterBarColumns === 1 ? "me-6 sm:me-9" : "me-14") : undefined
+          }
+          // A retry while offline pauses and settles only on reconnect, so the
+          // button is busy only while a read really runs.
+          retrying={retrying && (catalogQuery.isFetching || lettersQuery.isFetching)}
         />
       ) : null}
       {/* A failed browse is not an empty one: it must never reach the grid's
@@ -460,12 +470,14 @@ export default function LibraryBrowse({
           title={t("web.library.browse.loadFailed")}
           description={loadErrorDescription(catalogQuery.error)}
           onRetry={retryBrowse}
-          // A retry while offline pauses with the first page and settles only
-          // on reconnect, so keep the button usable until a fetch really runs.
-          retrying={retrying && !catalogQuery.isPaused}
+          // A retry while offline pauses and settles only on reconnect, so
+          // keep the button usable until a fetch really runs.
+          retrying={retrying && catalogQuery.isFetching}
         />
       ) : (
         <div
+          // The library header reserves the same 3.5rem for the two-column
+          // rail at the end of its tab strip (app.css, .library-marquee-header).
           className={
             reservesLetterBar ? (letterBarColumns === 1 ? "pe-6 sm:pe-9" : "pe-14") : undefined
           }
@@ -481,6 +493,7 @@ export default function LibraryBrowse({
             loading={isLoading}
             onVisibleRangeChange={handleVisibleRangeChange}
             onTopRowChange={showLetterBar ? handleTopRowChange : undefined}
+            stickyInsetKey={browsePartlyFailed}
             sortField={scopedQueryDefinition.sort.field}
             posterAspect={isAudiobookLibraryType(libraryType) ? "square" : "portrait"}
             emptyState={emptyState}

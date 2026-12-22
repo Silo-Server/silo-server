@@ -38,7 +38,18 @@ describe("resolveWebSubtitleDynamicRange", () => {
     ).toBe(expected);
   });
 
-  it("uses SDR for WebGPU even when the plan and display support HDR", () => {
+  it("applies HDR subtitle brightness to extended base layers even for DV sources", () => {
+    expect(
+      resolveWebSubtitleDynamicRange({
+        ...hdrOutput,
+        browserEngineActive: true,
+        browserEngineOutput: "hdr",
+        plan: { effective_recipe: { dynamic_range: "dolby_vision" } },
+      }),
+    ).toBe("hdr");
+  });
+
+  it("uses SDR for the tone-mapping presenter even when the plan and display support HDR", () => {
     expect(
       resolveWebSubtitleDynamicRange({
         ...hdrOutput,

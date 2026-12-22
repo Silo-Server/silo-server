@@ -346,7 +346,7 @@ func compatFitResolution(resolution string, track models.VideoTrack, maxHeight, 
 		return resolution
 	}
 	widthAt := func(height int) int {
-		return int(math.Round(float64(track.Width)*float64(height)/float64(track.Height)/2)) * 2
+		return playback.MaxScaledWidth(track.Width, track.Height, height)
 	}
 	fitted := height
 	if maxHeight > 0 && fitted > maxHeight {
@@ -401,8 +401,8 @@ func (p DeviceProfile) supportsVideoTranscodingOutput(version catalog.FileVersio
 	output.HDR = false
 	sourceVideo := compatPrimaryVideoTrack(version)
 	// Source codec levels, reference frames and HDR metadata do not describe
-	// the encoded stream. An H.264 encode states its profile and level (see
-	// h264EncodeFacts); its reference frames stay the encoder's choice (see
+	// the encoded stream. An H.264 encode states its profile and estimates
+	// a level ceiling. The encoder picks its reference frame count (see
 	// encodeOutputConditionsMatch). An HEVC encode's profile, level and
 	// reference frames stay unknown, so required rules on them fail closed and
 	// an uncertain HEVC encode falls back to H.264. Full HDR encodes are
@@ -422,7 +422,13 @@ func (p DeviceProfile) supportsVideoTranscodingOutput(version catalog.FileVersio
 		}
 	}
 	if videoCodec == compatTargetVideoCodec {
-		video.Profile, video.Level = h264EncodeFacts(video, videoBitrateKbps, version)
+		video.Profile = playback.H264EncodeProfile
+		encodeKbps := videoBitrateKbps
+		if encodeKbps <= 0 {
+			// An uncapped encode has no rate ceiling. Estimate it from the source.
+			encodeKbps = compatSourceEncodeKbps(version, sourceVideo, compatTargetVideoCodec)
+		}
+		video.Level = h264EncodeLevelCeiling(sourceVideo, video, encodeKbps)
 	}
 	if videoBitrateKbps > 0 {
 		video.Bitrate = videoBitrateKbps
@@ -473,30 +479,33 @@ func (p DeviceProfile) supportsVideoTranscodingOutput(version catalog.FileVersio
 	return false
 }
 
-// h264StreamingLevel is the level the streaming libx264 encode is pinned to
-// (playback.appendVideoArgs); other encoders pick a level from the stream.
-const h264StreamingLevel = 41
+// h264LevelAllowance is the lowest level (4.1) an encode is assumed to signal.
+const h264LevelAllowance = 41
 
-// h264EncodeFacts states the profile and level of an H.264 encode of video,
-// whose frame size and rate are already the output's. Every H.264 encode
-// here is High profile (playback.H264EncodeProfile). The level is the one the
-// stream needs at the rate the encoder is configured with: a capped encode
-// sets its maximum rate to videoBitrateKbps (appendCappedVBRArgs), whatever
-// the source's rate; an uncapped encode has no rate ceiling and is estimated
-// at the source's H.264-equivalent rate. It is never below the 4.1 the
-// streaming libx264 encode is pinned to, so a rule checks the higher of the
-// two.
-func h264EncodeFacts(video models.VideoTrack, videoBitrateKbps int, source catalog.FileVersion) (profile string, level int) {
-	kbps := videoBitrateKbps
-	if kbps <= 0 {
-		kbps = compatSourceEncodeKbps(source, compatPrimaryVideoTrack(source), compatTargetVideoCodec)
+// h264EncodeLevelCeiling estimates the level an encode needs. A missing or
+// implausible frame rate counts as 30 fps (playback.H264LevelFor), and an
+// unknown rate leaves only the frame limits. Refusing either would take the
+// transcode away from a file whose probe lacks the fact, so an unknown frame
+// size keeps the 4.1 allowance too. Zero means no level holds the encode.
+func h264EncodeLevelCeiling(source, output models.VideoTrack, kbps int) int {
+	if output.Width <= 0 || output.Height <= 0 {
+		return h264LevelAllowance
 	}
-	// Not max: this package's max(value, fallback) returns any positive value.
-	level = playback.H264LevelFor(video.Width, video.Height, parseCompatFrameRate(video.FrameRate), kbps)
-	if level < h264StreamingLevel {
-		level = h264StreamingLevel
+	fps := playback.PlausibleFrameRate(parseCompatFrameRate(output.FrameRate))
+	// Silo FFmpeg through silo7 rounds to a whole pixel, then up to even.
+	// Two extra pixels can cost another column of macroblocks.
+	width := output.Width
+	if source.Height > 0 && source.Height != output.Height {
+		width = playback.MaxScaledWidth(source.Width, source.Height, output.Height)
 	}
-	return playback.H264EncodeProfile, level
+	level := playback.H264LevelFor(width, output.Height, fps, kbps)
+	// PlaybackInfo runs before the worker chooses an encoder. Keep the
+	// existing 4.1 allowance because a backend can signal a higher level
+	// than the frame needs. For example, QSV can choose 3.2 for 720p24.
+	if level > 0 && level < h264LevelAllowance {
+		return h264LevelAllowance
+	}
+	return level
 }
 
 // SupportsHLSRemuxForAudioStream reports whether the client accepts the

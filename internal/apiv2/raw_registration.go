@@ -92,7 +92,7 @@ func RegisterRaw(reg *Registry, raw RawOperation, handler http.Handler) {
 	if strings.TrimSpace(raw.Protocol) == "" || strings.TrimSpace(raw.Reason) == "" {
 		fail("raw protocol and exclusion reason are required")
 	}
-	if op.MaxBodyBytes != 0 || op.BodyReadTimeout != 0 || op.RequestBody != nil || op.Guarded || op.CreateOnly || op.Conditional || op.Deprecation != nil || len(op.Errors) != 0 {
+	if op.MaxBodyBytes != 0 || op.BodyReadTimeout != 0 || op.RequestBody != nil || op.Guarded || op.CreateOnly || op.Conditional || op.WeakValidator || op.Deprecation != nil || len(op.Errors) != 0 {
 		fail("raw handlers must explicitly document and enforce protocol controls; structured body/concurrency/deprecation options are unsupported")
 	}
 	if len(op.Responses) == 0 {
@@ -159,9 +159,11 @@ func RegisterRaw(reg *Registry, raw RawOperation, handler http.Handler) {
 	if op.Metadata == nil {
 		op.Metadata = map[string]any{}
 	}
+	reg.recordOrigins(op.OperationID, op.Origins)
 	op.Metadata[metaClass] = op.Class
 	op.Metadata[metaPermission] = op.Permission
 	op.Metadata[metaDemoRestricted] = op.DemoRestricted
+	recordOriginDecisions(&op)
 	op.Metadata[metaProfileOptional] = op.ProfileOptional
 	op.Metadata[metaHouseholdGate] = op.HouseholdProfileGate
 	op.Metadata[metaRateLimitBucket] = op.RateLimitBucket

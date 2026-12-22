@@ -130,7 +130,7 @@ func (s *fakeSlotSource) LocalizedSlotPaths(context.Context, catalog.LocalizedSl
 
 type fakeRouteSeasonRepo struct{ season *models.Season }
 
-func (r fakeRouteSeasonRepo) GetByID(_ context.Context, id string) (*models.Season, error) {
+func (r fakeRouteSeasonRepo) GetArtworkByID(_ context.Context, id string) (*models.Season, error) {
 	if r.season != nil && r.season.ContentID == id {
 		return r.season, nil
 	}
@@ -139,7 +139,7 @@ func (r fakeRouteSeasonRepo) GetByID(_ context.Context, id string) (*models.Seas
 
 type fakeRouteExtraRepo struct{ extra *models.MediaExtra }
 
-func (r fakeRouteExtraRepo) GetByID(_ context.Context, id string) (*models.MediaExtra, error) {
+func (r fakeRouteExtraRepo) GetArtworkByID(_ context.Context, id string) (*models.MediaExtra, error) {
 	if r.extra != nil && r.extra.ContentID == id {
 		return r.extra, nil
 	}

@@ -6,7 +6,6 @@ import {
   episodeAirDateLabel,
 } from "@/lib/episodeCardLabels";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { MotionConfig, motion } from "framer-motion";
 import { ChevronLeft, ChevronRight, Play, Shuffle, X } from "lucide-react";
 import { isStillWatchingGated } from "../stillWatching";
 import type { EpisodeRef, PlaybackStartTrigger } from "../types";
@@ -56,17 +55,11 @@ interface PlayingNextScreenProps {
 
 const COUNTDOWN_SECONDS = 10;
 
-// `reducedMotion="user"` drops the slide-up offsets under
-// `prefers-reduced-motion` and keeps the fades.
-export function PlayingNextScreen(props: PlayingNextScreenProps) {
-  return (
-    <MotionConfig reducedMotion="user">
-      <PlayingNextContent {...props} />
-    </MotionConfig>
-  );
-}
-
-function PlayingNextContent({
+// Mount entrances use CSS keyframes: `animate-fade-in` sets the base animation
+// so the arbitrary delay, duration, and fill-mode utilities override it, and
+// `motion-safe:[animation-name:slide-up]` adds the vertical slide only when
+// motion is allowed (leaving fades intact under reduced motion).
+export function PlayingNextScreen({
   seriesId,
   seriesTitle,
   episodeLabels,
@@ -186,12 +179,7 @@ function PlayingNextContent({
     : t("upNext.endOfPlayback");
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: 0.5 }}
-      className="hud fixed inset-0 z-50 flex flex-col text-white"
-    >
+    <div className="hud animate-fade-in fixed inset-0 z-50 flex flex-col text-white [animation-duration:500ms] [animation-fill-mode:both]">
       {/* Atmospheric blurred background */}
       <div className="absolute inset-0 -z-10 overflow-hidden">
         {episodeStillUrl ? (
@@ -211,18 +199,15 @@ function PlayingNextContent({
       </div>
 
       {/* Close button */}
-      <motion.button
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ delay: 0.3 }}
+      <button
         onClick={onClose}
         type="button"
-        className="hud-glass-btn absolute top-[max(1rem,env(safe-area-inset-top))] right-[max(1rem,env(safe-area-inset-right))] z-10 sm:end-8 sm:top-6 rtl:right-auto rtl:left-[max(1rem,env(safe-area-inset-left))] sm:rtl:left-8"
+        className="hud-glass-btn animate-fade-in absolute top-[max(1rem,env(safe-area-inset-top))] right-[max(1rem,env(safe-area-inset-right))] z-10 [animation-delay:300ms] [animation-fill-mode:both] sm:end-8 sm:top-6 rtl:right-auto rtl:left-[max(1rem,env(safe-area-inset-left))] sm:rtl:left-8"
         title={t("web.player.upNext.closeTitle")}
         aria-label={t("web.ui.close")}
       >
         <X />
-      </motion.button>
+      </button>
 
       {/* Main content. `my-auto` on the inner block centers vertically when it
           fits and falls back to top-aligned + scrollable when content is too
@@ -230,12 +215,7 @@ function PlayingNextContent({
       {/* Wide screens: the finishing episode (VideoPlayer's mini player) holds
           the start side, and this column is the one compact "up next" panel. */}
       <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-4 py-4 sm:px-6 sm:py-6 md:px-8 lg:items-start lg:ps-[calc(var(--postroll-video-width)+6rem)] lg:pe-14">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, delay: 0.15 }}
-          className="my-auto flex w-full max-w-[min(92vw,820px)] flex-col items-center lg:max-w-[34rem] lg:items-start"
-        >
+        <div className="animate-fade-in my-auto flex w-full max-w-[min(92vw,820px)] flex-col items-center [--slide-up-from:20px] [animation-delay:150ms] [animation-duration:500ms] [animation-fill-mode:both] motion-safe:[animation-name:slide-up] lg:max-w-[34rem] lg:items-start">
           {shuffle && (
             <div className="mb-3 inline-flex max-w-full items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-[var(--hud-paper)] ring-1 ring-white/10 backdrop-blur-sm">
               <Shuffle className="size-3.5 shrink-0" aria-hidden="true" />
@@ -330,13 +310,18 @@ function PlayingNextContent({
                   )}
                 </div>
                 {nextEpisode.overview && !hideOverview && (
-                  // Centered like the lines above it on a phone while it fits. Chrome
-                  // clips the "…" of a centered cut line that nearly fills the box, so
-                  // cut text that runs the other way aligns to its own start (app.css).
+                  // Centered like the lines above it on a phone. Chrome centers a cut
+                  // line without its "…" and then draws the "…" after it, up to half
+                  // its width past the edge, where the clamp would hide it. While the
+                  // text is centered, the padding gives the "…" that room, and the
+                  // negative margin and wider cap keep the lines as wide as before. A
+                  // long unbroken word, such as a link, wraps rather than widening the
+                  // box past the screen. Cut text that runs the other way aligns to its
+                  // own start (app.css).
                   <ClampedText
                     text={nextEpisode.overview}
                     title={nextEpisode.overview}
-                    className="mt-1.5 line-clamp-2 max-w-xl text-sm leading-relaxed text-[var(--hud-ash)]"
+                    className="mt-1.5 line-clamp-2 max-w-xl text-sm leading-relaxed wrap-anywhere text-[var(--hud-ash)] max-lg:-mx-[0.5em] max-lg:max-w-[calc(var(--container-xl)+1em)] max-lg:px-[0.5em]"
                   />
                 )}
                 {nextEpisode.overview &&
@@ -347,12 +332,7 @@ function PlayingNextContent({
               </div>
 
               {/* Actions: Play Now, then what happens if the viewer does nothing. */}
-              <motion.div
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.4, delay: 0.3 }}
-                className="mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-3 lg:justify-start"
-              >
+              <div className="animate-fade-in mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-3 [--slide-up-from:10px] [animation-delay:300ms] [animation-duration:400ms] [animation-fill-mode:both] motion-safe:[animation-name:slide-up] lg:justify-start">
                 <button
                   onClick={() => onPlayNow?.("viewer")}
                   type="button"
@@ -421,7 +401,7 @@ function PlayingNextContent({
                     ? t("web.player.upNext.startsIn", { count: COUNTDOWN_SECONDS })
                     : ""}
                 </span>
-              </motion.div>
+              </div>
 
               <div className="mt-3 flex flex-wrap items-center justify-center gap-x-2 text-sm text-[var(--hud-ash)] lg:justify-start">
                 <button
@@ -466,12 +446,12 @@ function PlayingNextContent({
           {/* On Deck follows the next item in the same column, so the screen
               reads as one group rather than a header and a footer. */}
           {onDeckItems.length > 0 && <OnDeckCarousel items={onDeckItems} onPlayItem={onPlayItem} />}
-        </motion.div>
+        </div>
       </div>
 
       {/* Bottom spacer */}
       <div className="h-3 shrink-0 sm:h-4" />
-    </motion.div>
+    </div>
   );
 }
 
@@ -490,12 +470,7 @@ function OnDeckCarousel({
   });
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 16 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4, delay: 0.45 }}
-      className="mt-10 w-full shrink-0 pb-3 sm:mt-12"
-    >
+    <div className="animate-fade-in mt-10 w-full shrink-0 pb-3 [--slide-up-from:16px] [animation-delay:450ms] [animation-duration:400ms] [animation-fill-mode:both] motion-safe:[animation-name:slide-up] sm:mt-12">
       <div className="mb-2 flex items-center justify-between sm:mb-3">
         <h3 className="text-xs font-semibold tracking-[0.12em] text-[var(--hud-ash)] uppercase">
           {t("upNext.onDeck")}
@@ -637,6 +612,6 @@ function OnDeckCarousel({
           })}
         </div>
       </div>
-    </motion.div>
+    </div>
   );
 }

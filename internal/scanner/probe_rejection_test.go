@@ -773,3 +773,72 @@ printf '%s\n' '{"format":{"format_name":"matroska,webm","probe_score":100,"start
 		t.Fatalf("ProbeFile with the header reads busy = %v, want the file treated as whole", err)
 	}
 }
+
+// A DASH manifest saved under a cataloged extension must not cause ffprobe to
+// select the dash demuxer and read files named in BaseURL, and an unadmitted
+// format_name in ffprobe output must be refused even if the binary ignored
+// -format_whitelist.
+func TestProbeFileRejectsDASHManifestDisguisedAsMedia(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+
+	t.Run("real ffprobe rejects disguised DASH manifest", func(t *testing.T) {
+		ffmpeg, err := exec.LookPath("ffmpeg")
+		if err != nil {
+			t.Skip("ffmpeg unavailable")
+		}
+		ffprobe, err := exec.LookPath("ffprobe")
+		if err != nil {
+			t.Skip("ffprobe unavailable")
+		}
+		secretMP4 := filepath.Join(dir, "secret.mp4")
+		if out, err := exec.CommandContext(ctx, ffmpeg, "-v", "error", "-y",
+			"-f", "lavfi", "-i", "color=c=black:s=64x64:d=1:r=5",
+			"-c:v", "libx264", "-preset", "ultrafast", secretMP4).CombinedOutput(); err != nil {
+			t.Fatalf("encode target mp4: %v: %s", err, out)
+		}
+		mpd := fmt.Sprintf(`<?xml version="1.0" encoding="utf-8"?>
+<MPD xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+     xmlns="urn:mpeg:dash:schema:mpd:2011"
+     profiles="urn:mpeg:dash:profile:isoff-on-demand:2011"
+     type="static" mediaPresentationDuration="PT1S" minBufferTime="PT1S">
+  <Period>
+    <AdaptationSet mimeType="video/mp4" contentType="video">
+      <Representation id="1" bandwidth="100000">
+        <BaseURL>file://%s</BaseURL>
+      </Representation>
+    </AdaptationSet>
+  </Period>
+</MPD>
+`, secretMP4)
+		disguised := filepath.Join(dir, "disguised.mkv")
+		if err := os.WriteFile(disguised, []byte(mpd), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		probe, err := ProbeFile(ctx, ffprobe, disguised)
+		if err == nil {
+			t.Fatalf("ProbeFile() accepted DASH manifest disguised as .mkv (got container=%q codec=%q)", probe.Container, probe.CodecVideo)
+		}
+		if !IsProbeRejection(ctx, disguised, err) {
+			t.Fatalf("ProbeFile() error = %v, want a probe rejection", err)
+		}
+	})
+
+	t.Run("unadmitted format_name from ffprobe output is rejected", func(t *testing.T) {
+		media := filepath.Join(dir, "fake-dash.mkv")
+		if err := os.WriteFile(media, []byte("<MPD/>"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		ffprobe := filepath.Join(dir, "ffprobe-dash")
+		writeFakeTool(t, ffprobe, `#!/bin/sh
+printf '%s\n' '{"format":{"format_name":"dash","probe_score":100,"duration":"60.0"},"streams":[{"index":0,"codec_type":"video","codec_name":"h264","width":640,"height":360}]}'
+`)
+		probe, err := ProbeFile(ctx, ffprobe, media)
+		if err == nil {
+			t.Fatalf("ProbeFile() accepted unadmitted format_name %q", probe.Container)
+		}
+		if !IsProbeRejection(ctx, media, err) {
+			t.Fatalf("ProbeFile() error = %v, want a probe rejection", err)
+		}
+	})
+}

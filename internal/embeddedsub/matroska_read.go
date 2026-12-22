@@ -27,10 +27,16 @@ const (
 	// for one read to fetch both the cluster's head and the block.
 	nearClusterStart = 12 << 10
 	maxBlockSize     = maxPacketSize
-	// scanWindow and maxClusterChildren bound walking a cluster for blocks
-	// whose cues have no CueRelativePosition.
-	scanWindow         = 64 << 10
-	maxClusterChildren = 100_000
+	// scanWindow, maxClusterChildren and maxClusterScanBytes bound walking a
+	// cluster for blocks whose cues have no CueRelativePosition. A 16 KiB
+	// window covers interleaved audio blocks while wasting a quarter as much
+	// video payload per skipped video frame as 64 KiB; even a 30-second 4K
+	// cluster (~750 video frames) reads ~12 MiB, so 32 MiB covers real
+	// clusters while stopping a single crafted cluster from burning hundreds
+	// of megabytes.
+	scanWindow          = 16 << 10
+	maxClusterChildren  = 100_000
+	maxClusterScanBytes = 32 << 20
 	// minClusterHeader is the shortest cluster header: its 4-byte ID and a
 	// 1-byte size.
 	minClusterHeader = 5
@@ -56,6 +62,10 @@ type matroskaRead struct {
 	t      *Track
 	mu     sync.Mutex
 	heads  map[int64]*clusterHead
+	// seenBlocks tracks resolved block file offsets already claimed by a cue
+	// in this read, preventing overlapping fake clusters from reading or
+	// decoding the same block repeatedly.
+	seenBlocks map[int64]struct{}
 	// scanned counts the clusters walked for cues without a relative
 	// position.
 	scanned int
@@ -75,6 +85,9 @@ type jobResult struct {
 }
 
 func readMatroskaPackets(ctx context.Context, r *fileReader, b *budget, idx *Index, t *Track, from, to time.Duration, opts ReadOptions, concurrency int) (*Result, error) {
+	if r != nil && r.read == nil {
+		r.limitRead(packetReadLimit(cmp0(opts.MaxBytes, b.left.Load())))
+	}
 	whole := from == WholeFrom && to == WholeTo
 	lookback := max(t.maxCueDuration, cmp0(opts.Lookback, DefaultLookback))
 	if t.allCueDurations {
@@ -88,7 +101,7 @@ func readMatroskaPackets(ctx context.Context, r *fileReader, b *budget, idx *Ind
 	if err := b.take(metadata); err != nil {
 		return nil, err
 	}
-	m := &matroskaRead{r: r, budget: b, idx: idx, t: t, heads: map[int64]*clusterHead{}}
+	m := &matroskaRead{r: r, budget: b, idx: idx, t: t, heads: map[int64]*clusterHead{}, seenBlocks: map[int64]struct{}{}}
 	done := make([]bool, len(t.Cues))
 	res := &Result{}
 	var damage []error
@@ -104,7 +117,9 @@ func readMatroskaPackets(ctx context.Context, r *fileReader, b *budget, idx *Ind
 			done[i] = true
 		}
 		jobs := m.jobs(sel)
-		results, err := runJobs(ctx, len(jobs), concurrency, func(j int) jobResult { return m.do(jobs[j]) })
+		results, err := runPacketJobs(ctx, len(jobs), concurrency, func(jobCtx context.Context, j int) jobResult {
+			return m.do(jobCtx, jobs[j])
+		})
 		if err != nil {
 			return nil, err
 		}
@@ -181,14 +196,14 @@ func (m *matroskaRead) jobs(sel []int) []job {
 	return jobs
 }
 
-func (m *matroskaRead) do(j job) jobResult {
+func (m *matroskaRead) do(ctx context.Context, j job) jobResult {
 	var (
 		packets []Packet
 		err     error
 	)
 	if j.scan {
 		var damage []error
-		packets, damage, err = m.scanCluster(j.cues)
+		packets, damage, err = m.scanCluster(ctx, j.cues)
 		if err != nil {
 			return jobResult{err: err}
 		}
@@ -203,6 +218,18 @@ func (m *matroskaRead) do(j job) jobResult {
 		return jobResult{err: err}
 	}
 	return jobResult{packets: packets}
+}
+
+// claimBlock records the resolved file offset of a block, reporting false when
+// another cue in this read has already claimed the same offset.
+func (m *matroskaRead) claimBlock(at int64) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, seen := m.seenBlocks[at]; seen {
+		return false
+	}
+	m.seenBlocks[at] = struct{}{}
+	return true
 }
 
 // head returns the cluster's head entry; owner reports that the caller
@@ -328,6 +355,9 @@ func (m *matroskaRead) readCue(i int) ([]Packet, error) {
 	if at < bufStart || at >= bufStart+int64(len(buf)) {
 		return nil, corrupt("block at %d is cut off", at)
 	}
+	if !m.claimBlock(at) {
+		return nil, corrupt("cue duplicates block at %d", at)
+	}
 	element, held, err := m.readElement(at, buf[at-bufStart:])
 	if err != nil {
 		return nil, err
@@ -375,6 +405,11 @@ func (m *matroskaRead) readElement(at int64, first []byte) (_ blockElement, held
 	}
 	if size < 0 || size > maxBlockSize {
 		return blockElement{}, 0, corrupt("block at %d has unsupported size %d", at, size)
+	}
+	if m.t != nil {
+		if track, known := peekBlockTrack(id, first[hl:]); known && track != m.t.Number {
+			return blockElement{}, 0, corrupt("cue for track %d points at a block of track %d at %d", m.t.Number, track, at)
+		}
 	}
 	total := hl + int(size)
 	if total > len(first) {
@@ -489,7 +524,7 @@ func (m *matroskaRead) payload(frame []byte) ([]byte, error) {
 // scanCluster walks the cluster of cues that have no relative position for
 // the track's blocks at their times, reading element headers and skipping
 // other tracks' blocks.
-func (m *matroskaRead) scanCluster(cues []int) ([]Packet, []error, error) {
+func (m *matroskaRead) scanCluster(ctx context.Context, cues []int) ([]Packet, []error, error) {
 	pos := m.t.Cues[cues[0]].ClusterPosition
 	h, owner := m.head(pos)
 	if owner {
@@ -509,13 +544,22 @@ func (m *matroskaRead) scanCluster(cues []int) ([]Packet, []error, error) {
 		}
 		return nil, nil, h.err
 	}
-	s := clusterScan{m: m, h: h, w: scanReader{r: m.r}, want: map[time.Duration][]int{}, remaining: len(cues)}
+	s := clusterScan{
+		m:         m,
+		h:         h,
+		w:         scanReader{r: m.r, limit: maxClusterScanBytes},
+		want:      map[time.Duration][]int{},
+		remaining: len(cues),
+	}
 	for _, i := range cues {
 		c := m.t.Cues[i]
 		s.want[c.Time] = append(s.want[c.Time], i)
 	}
 	at := h.dataStart
 	for n := 0; at < h.dataEnd && n < maxClusterChildren && s.remaining > 0; n++ {
+		if err := ctx.Err(); err != nil {
+			return nil, nil, err
+		}
 		next, more, err := s.step(at)
 		if err != nil {
 			return nil, nil, err
@@ -600,6 +644,9 @@ func (s *clusterScan) match(e blockElement, at int64) error {
 	if !ok || len(list) == 0 {
 		return nil
 	}
+	if !s.m.claimBlock(at) {
+		return nil
+	}
 	cue := s.m.t.Cues[list[0]]
 	if len(list) == 1 {
 		delete(s.want, t)
@@ -634,11 +681,13 @@ func peekBlockTrack(id uint64, b []byte) (track uint64, known bool) {
 }
 
 // scanReader serves a cluster walk from one window, reading the next when
-// an element starts past it.
+// an element starts past it, up to limit bytes read in total.
 type scanReader struct {
 	r     *fileReader
 	start int64
 	buf   []byte
+	read  int64
+	limit int64
 }
 
 // get returns the bytes at [off, off+n), or fewer at the end of the file.
@@ -646,10 +695,21 @@ func (s *scanReader) get(off int64, n int) ([]byte, error) {
 	if s.buf != nil && off >= s.start && off+int64(n) <= s.start+int64(len(s.buf)) {
 		return s.buf[off-s.start : off-s.start+int64(n)], nil
 	}
-	buf, err := readUpTo(s.r, off, max(n, scanWindow))
+	want := max(n, scanWindow)
+	if s.limit > 0 {
+		left := s.limit - s.read
+		if int64(n) > left {
+			return nil, fmt.Errorf("%w: cluster scan over %d bytes", ErrTooLarge, s.limit)
+		}
+		if int64(want) > left {
+			want = int(left)
+		}
+	}
+	buf, err := readUpTo(s.r, off, want)
 	if err != nil {
 		return nil, err
 	}
+	s.read += int64(len(buf))
 	s.start, s.buf = off, buf
 	return buf[:min(n, len(buf))], nil
 }

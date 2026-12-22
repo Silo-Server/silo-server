@@ -644,6 +644,33 @@ polling otherwise. The TMDB client keeps a title's detail for two minutes, so
 title pages polling a download share one TMDB fetch per server however many are
 open.
 
+## Cast on the title detail
+
+The title detail's `cast` holds at most 24 people. A movie's is TMDB's cast in
+billing order. A series' is built from TMDB's aggregate credits, which cover
+every season: TMDB's plain series credits list only the latest season, which
+is empty or nearly so for a long-running series. The people in the most
+episodes come first, with billing order breaking ties, and each carries the
+character they played for the most episodes. Episode count is used because an
+aggregate entry's billing order comes from single seasons, so a guest billed
+first in one season would outrank a regular of many years. The cost is that a
+lead who misses episodes ranks below a regular who misses none. `order` is the
+position in the list, so a client that sorts by it keeps the sequence. A
+series whose aggregate credits are empty falls back to the plain credits.
+
+Aggregate credits are a TMDB request of their own
+(`/tv/{id}/aggregate_credits`), made only by the title detail and cached like
+other TMDB responses. They are not appended to the detail request: a series
+with thousands of credits would push that response past the client's 1 MB cap
+and fail the whole detail, and the other readers of a TMDB detail (request
+creation, routing facts, watchlist titles, the admin route preview) never show
+a cast. Silo finishes checking recommendations first. When the request has
+five seconds or less left, Silo uses cached cast or plain credits. The
+aggregate request has a 16 MiB cap and times out after five seconds.
+If it fails or times out, the server uses plain credits for a minute so
+download polls avoid repeating the failed lookup. If all callers cancel, the
+next caller can try again immediately.
+
 ## Re-requesting a failed title
 
 Creating a request deletes the requester's own failed requests for the same
@@ -682,6 +709,24 @@ account's request, gets another account's `request_id` in request state, or
 cancels or removes while requests are turned off. Any other profile on an admin's account,
 such as a child profile, is a requester like any other: it reads, cancels and
 removes its own account's requests, including ones its household's other profiles made.
+
+## Home rows
+
+Two Home row kinds list requested titles that are in the library:
+`requested_by_you` (the viewing profile's own requests, account and profile
+both matching) and `recently_requested` (every account's). Both read the newest
+200 active requests that can be available (completed ones, and season requests
+past pending, so a backlog of pending requests can't push titles out), newest
+first, keep those whose state is `available` (the
+same `Request.State` the request pages show, so a season request counts once
+its seasons are in), and list each title once
+(`Service.AvailableRequestedContentIDs`). The section fetcher then applies the
+viewer's library access, rating ceiling and the row's limit, so a title the
+viewer cannot open never shows, and the row never names who asked. Neither row
+uses the shared section cache. The read never writes: a match by TVDB or IMDb
+ID leaves the TMDB ID backfill to the request pages and the reconcile pass.
+While requests are off, both rows are empty and the Add row gallery leaves
+them out.
 
 ## Admin queue
 

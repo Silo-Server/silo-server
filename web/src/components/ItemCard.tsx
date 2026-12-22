@@ -12,7 +12,6 @@ import { timeAgo } from "@/lib/timeAgo";
 import MediaItemMenu from "@/components/MediaItemMenu";
 import { homeDismissalForCard } from "@/hooks/queries/homeDismissals";
 import CardOverlays from "@/components/overlays/CardOverlays";
-import CardWatchStatus from "@/components/overlays/CardWatchStatus";
 import { overlayDataFromBrowseItem, type CardOverlayPrefs } from "@/lib/overlays";
 import { buildEpisodeCardLabels } from "@/lib/episodeCardLabels";
 import { formatDate as formatPreferredDate } from "@/lib/datetime";
@@ -260,6 +259,7 @@ export default function ItemCard({
     item.type === "episode" && item.series_id
       ? buildItemHref({ contentId: item.series_id, libraryId })
       : itemHref;
+  const headingType = headingHref === itemHref ? item.type : "series";
   const mangaCountLabel = mangaCountChipLabel(t, item);
   const listening = audiobookProgress(item);
   // An audiobook card names its author, unless the listing is sorted by
@@ -277,6 +277,7 @@ export default function ItemCard({
         <ViewTransitionLink
           to={itemHref}
           prefetchOn={selectionMode ? "press" : "intent"}
+          itemType={item.type}
           aria-label={displayTitle}
           className="block overflow-hidden rounded-xl"
         >
@@ -309,15 +310,13 @@ export default function ItemCard({
             )}
             {/* Manga cards carry purpose-built status/count chips in both top
                 corners; generic overlays would render underneath them. */}
-            {item.status === "matched" && item.type !== "manga" && overlayPrefs && (
+            {item.status === "matched" && item.type !== "manga" && (
               <CardOverlays
-                data={overlayDataFromBrowseItem(item)}
+                data={overlayPrefs ? overlayDataFromBrowseItem(item) : null}
                 prefs={overlayPrefs}
+                userState={item.user_state}
                 hasProgressBar={listening != null}
               />
-            )}
-            {item.status === "matched" && item.type !== "manga" && (
-              <CardWatchStatus userState={item.user_state} />
             )}
             {listening && (
               <WatchProgressBar percent={(listening.position / listening.duration) * 100} />
@@ -401,12 +400,18 @@ export default function ItemCard({
         />
       </div>
       <div className={MEDIA_CARD_CAPTION_CLASS}>
-        <ViewTransitionLink to={headingHref} dir="auto" className={MEDIA_CARD_TITLE_CLASS}>
+        <ViewTransitionLink
+          to={headingHref}
+          itemType={headingType}
+          dir="auto"
+          className={MEDIA_CARD_TITLE_CLASS}
+        >
           {displayTitle}
         </ViewTransitionLink>
         {authorLine ? (
           <ViewTransitionLink
             to={itemHref}
+            itemType={item.type}
             dir="auto"
             className="bidi-text text-muted-foreground mt-0.5 block truncate text-[0.75rem] hover:underline"
           >
@@ -416,13 +421,14 @@ export default function ItemCard({
         {episodeLabels?.episodeTitle ? (
           <ViewTransitionLink
             to={itemHref}
+            itemType={item.type}
             dir="auto"
             className="bidi-text text-muted-foreground mt-1 block truncate text-[0.75rem] font-medium hover:underline"
           >
             {episodeLabels.episodeTitle}
           </ViewTransitionLink>
         ) : null}
-        <ViewTransitionLink to={itemHref} className={MEDIA_CARD_META_CLASS}>
+        <ViewTransitionLink to={itemHref} itemType={item.type} className={MEDIA_CARD_META_CLASS}>
           <SortMeta item={item} sortField={sortField} />
         </ViewTransitionLink>
       </div>

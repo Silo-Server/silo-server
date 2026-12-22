@@ -24,9 +24,13 @@ type MediaFolder struct {
 	AutoTranslateMetadata    bool   // AI-translate descriptions when providers lack this language
 	ChapterThumbnailsEnabled bool
 	IntroDetectionEnabled    bool
-	// TrickplayEnabled generates seek-bar previews for the library's video
+	// TrickplayEnabled turns on seek-bar previews for the library's video
 	// files (internal/trickplay). Off by default.
 	TrickplayEnabled bool
+	// TrickplayGenerate makes previews with FFmpeg for files without a usable
+	// sidecar (a .trickplay folder or .bif file) beside them. On by default;
+	// off imports sidecars only.
+	TrickplayGenerate bool
 	// BoxSetsEnabled browses the movies TMDB lists in one collection as a
 	// single box set card once at least BoxSetMinMovies of them are in the
 	// library. BoxSetsInSearch also lists matching box sets in search.

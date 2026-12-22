@@ -12,13 +12,19 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/httpstream"
 )
 
 type meilisearchClient struct {
 	baseURL    *url.URL
 	apiKey     string
 	httpClient *http.Client
+	// plainDocuments sends document batches uncompressed, after a gzipped one
+	// was refused and its plain retry accepted. See AddDocuments.
+	plainDocuments atomic.Bool
 }
 
 type meilisearchHTTPError struct {
@@ -365,13 +371,43 @@ func (c *meilisearchClient) MultiSearch(ctx context.Context, queries []meilisear
 }
 
 // AddDocuments sends payload, a JSON array of documents already encoded (see
-// forEachCatalogSearchDocumentPayload), as it is.
+// forEachCatalogSearchDocumentPayload), gzipped when that makes it smaller. A
+// gzipped batch answered with 400 or 415, which a proxy in front of
+// Meilisearch may send for an encoding it refuses, is sent again as plain
+// JSON. When that succeeds, every later batch from this client goes plain.
 func (c *meilisearchClient) AddDocuments(ctx context.Context, uid string, payload json.RawMessage) (meilisearchTaskRef, error) {
 	if len(payload) == 0 {
 		return meilisearchTaskRef{}, nil
 	}
+	endpoint := "/indexes/" + url.PathEscape(uid) + "/documents"
+	if c == nil || c.plainDocuments.Load() {
+		return c.addDocuments(ctx, endpoint, payload, "")
+	}
+	compressed, ok := httpstream.GzipRequestBody(payload)
+	if !ok {
+		return c.addDocuments(ctx, endpoint, payload, "")
+	}
+	ref, err := c.addDocuments(ctx, endpoint, json.RawMessage(compressed), "gzip")
+	if !gzipRefused(err) {
+		return ref, err
+	}
+	ref, err = c.addDocuments(ctx, endpoint, payload, "")
+	if err == nil {
+		c.plainDocuments.Store(true)
+	}
+	return ref, err
+}
+
+// gzipRefused reports an answer Meilisearch or a proxy in front of it may give
+// a gzipped body it won't decode.
+func gzipRefused(err error) bool {
+	httpErr, ok := errors.AsType[*meilisearchHTTPError](err)
+	return ok && (httpErr.StatusCode == http.StatusBadRequest || httpErr.StatusCode == http.StatusUnsupportedMediaType)
+}
+
+func (c *meilisearchClient) addDocuments(ctx context.Context, endpoint string, body json.RawMessage, contentEncoding string) (meilisearchTaskRef, error) {
 	var task meilisearchTask
-	if err := c.do(ctx, http.MethodPost, "/indexes/"+url.PathEscape(uid)+"/documents", payload, &task); err != nil {
+	if err := c.doWithEncoding(ctx, http.MethodPost, endpoint, body, contentEncoding, &task); err != nil {
 		return meilisearchTaskRef{}, err
 	}
 	return newMeilisearchTaskRef(task.TaskUID), nil
@@ -476,6 +512,11 @@ func (c *meilisearchClient) WaitTask(ctx context.Context, ref meilisearchTaskRef
 }
 
 func (c *meilisearchClient) do(ctx context.Context, method, endpoint string, body any, out any) error {
+	return c.doWithEncoding(ctx, method, endpoint, body, "", out)
+}
+
+// doWithEncoding is do with body sent under contentEncoding, when not empty.
+func (c *meilisearchClient) doWithEncoding(ctx context.Context, method, endpoint string, body any, contentEncoding string, out any) error {
 	if c == nil || c.baseURL == nil || c.httpClient == nil {
 		return fmt.Errorf("meilisearch client is not configured")
 	}
@@ -510,6 +551,9 @@ func (c *meilisearchClient) do(ctx context.Context, method, endpoint string, bod
 	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	if contentEncoding != "" {
+		req.Header.Set("Content-Encoding", contentEncoding)
 	}
 	if c.apiKey != "" {
 		req.Header.Set("Authorization", "Bearer "+c.apiKey)

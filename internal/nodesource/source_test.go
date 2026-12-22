@@ -10,6 +10,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/fspath"
 )
 
 // fakeCore answers open calls from a queue of outcomes; once the queue is
@@ -113,6 +115,48 @@ func TestOpenerRefusesAMountMismatch(t *testing.T) {
 	if _, err := quietOpener(core.open).Open(t.Context(), "dispatched"); !errors.Is(err, ErrMountMismatch) || !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("missing on the node: %v", err)
 	}
+}
+
+// A mount that does not answer, as a hung one or one macOS is asking someone
+// about, says nothing about the file: an open that waits out
+// localCheckTimeout, or one that earlier opens leave no room for, refuses the
+// job as ErrMountUnresponsive, never as a mount mismatch, which a core holds
+// against the file. The file opens once the mount answers.
+func TestOpenerRefusesAMountThatDoesNotAnswerAsUnresponsive(t *testing.T) {
+	movie := writeSource(t, "movie.mkv", "movie")
+	synctest.Test(t, func(t *testing.T) {
+		opener := quietOpener(func(_ context.Context, grant string) (*OpenResponse, error) {
+			// The grant names the file the core approves.
+			return &OpenResponse{Grant: "renewed", Path: grant, Size: 5, ETag: "etag-" + grant}, nil
+		})
+		defer func() { _ = opener.Close() }()
+		statOpen := opener.statOpen
+		answering := false
+		opener.statOpen = func(ctx context.Context, name string) (os.FileInfo, error) {
+			switch {
+			case answering:
+				return statOpen(ctx, name)
+			case name == "/hung.mkv":
+				<-ctx.Done()
+				return nil, ctx.Err()
+			default:
+				return nil, fspath.ErrOpensBusy
+			}
+		}
+		for _, grant := range []string{"/hung.mkv", movie} {
+			_, err := opener.Open(t.Context(), grant)
+			if !errors.Is(err, ErrMountUnresponsive) || errors.Is(err, ErrMountMismatch) {
+				t.Fatalf("open of %s = %v, want ErrMountUnresponsive and no mount mismatch", grant, err)
+			}
+		}
+
+		answering = true
+		source, err := opener.Open(t.Context(), movie)
+		if err != nil {
+			t.Fatalf("open once the mount answers: %v", err)
+		}
+		_ = source.Close()
+	})
 }
 
 // Mounts of storage that keeps no modification times each report a

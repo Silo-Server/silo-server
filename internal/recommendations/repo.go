@@ -152,79 +152,21 @@ const (
 	catalogRatingOrderSQL = notableSQL + ` DESC, ` + ratingTierSQL + ` DESC, ` + guardedIMDbRatingSQL + ` DESC NULLS LAST, ` + guardedTMDBRatingSQL + ` DESC NULLS LAST`
 )
 
-// tasteSeedGenreRoundRobinBase is how many of the picker's best candidates
-// are interleaved by genre, so its first pages show every genre's leader
-// rather than the server's most-watched genres only.
-const tasteSeedGenreRoundRobinBase = 600
-
-// tasteSeedCandidateQuery builds the taste-seed picker query, which answers
-// each candidate's content ID and first genre in rank order: server
-// engagement, then rating reliability and rating, then recency. conditions
-// are the caller's predicates; limit and offset bind at limitArg and
-// limitArg+1.
-func tasteSeedCandidateQuery(conditions []string, limitArg int) string {
-	conditions = append([]string{
-		recommendationItemEligibilityWhereClause("mi"),
-		"mi.poster_path IS NOT NULL",
-		"mi.poster_path <> ''",
-	}, conditions...)
-	return fmt.Sprintf(`
-			WITH %s,
-			watched_counts AS (
-				SELECT item_id, COUNT(DISTINCT watcher_id) AS watch_count
-				FROM   watched_activity
-				WHERE  updated_at > NOW() - INTERVAL '180 days'
-				GROUP  BY item_id
-			)
-			SELECT mi.content_id, COALESCE(mi.genres[1], '')
-			FROM   media_items mi
-			LEFT JOIN watched_counts wc ON wc.item_id = mi.content_id
-			WHERE  %s
-			ORDER  BY COALESCE(wc.watch_count, 0) DESC,
-			          %s,
-			          mi.year DESC NULLS LAST,
-			          mi.content_id ASC
-			LIMIT  $%d OFFSET $%d`, watchedActivityCTE, strings.Join(conditions, " AND "), catalogRatingOrderSQL, limitArg, limitArg+1)
-}
-
-// tasteSeedCandidate is a picker candidate and its first genre: the first
-// genre its provider lists, not a true primary genre.
-type tasteSeedCandidate struct {
-	id, firstGenre string
-}
-
-// interleaveByGenre reorders ranked candidates genre by genre: every first
-// genre's best candidate, then every genre's second, and so on, each round
-// in rank order.
-func interleaveByGenre(ranked []tasteSeedCandidate) []string {
-	rounds := make([]int, len(ranked))
-	seen := map[string]int{}
-	for i, c := range ranked {
-		rounds[i] = seen[c.firstGenre]
-		seen[c.firstGenre]++
-	}
-	order := make([]int, len(ranked))
-	for i := range order {
-		order[i] = i
-	}
-	sort.SliceStable(order, func(a, b int) bool { return rounds[order[a]] < rounds[order[b]] })
-	ids := make([]string, len(order))
-	for i, idx := range order {
-		ids[i] = ranked[idx].id
-	}
-	return ids
-}
-
 // Repo provides database operations for the recommendation system.
 type Repo struct {
 	pool        *pgxpool.Pool
 	titleCounts *titleCountCache
 	topGenre    topGenreCache
+	tasteSeed   *catalog.IDListCache
 }
 
 // NewRepo creates a new Repo with the given connection pool.
 func NewRepo(pool *pgxpool.Pool) *Repo {
-	return &Repo{pool: pool, titleCounts: newTitleCountCache()}
+	return &Repo{
+		pool:        pool,
+		titleCounts: newTitleCountCache(),
+		tasteSeed:   catalog.NewIDListCache(5*time.Minute, 128*tasteSeedPoolSize),
+	}
 }
 
 func (r *Repo) withHNSWCandidateScan(ctx context.Context, fn func(pgx.Tx) error) error {
@@ -383,9 +325,9 @@ func (r *Repo) SetEmbeddingLock(ctx context.Context, lock EmbeddingLock) error {
 // GetEmbedding retrieves the embedding vector for a media item.
 // Returns nil, nil when no embedding exists.
 func (r *Repo) GetEmbedding(ctx context.Context, itemID string) ([]float32, error) {
-	var v pgvector.Vector
+	var v pgvector.HalfVector
 	err := r.pool.QueryRow(ctx,
-		`SELECT embedding FROM media_item_embeddings WHERE media_item_id = $1`,
+		`SELECT embedding::halfvec FROM media_item_embeddings WHERE media_item_id = $1`,
 		itemID,
 	).Scan(&v)
 	if err != nil {
@@ -526,7 +468,7 @@ type CandidateDetails struct {
 // media_item_embeddings e, the columns candidateDetailDest scans, named as
 // candidateDetailNames lists them.
 const candidateDetailColumns = `mi.title AS title, COALESCE(mi.year, 0) AS year, mi.genres AS genres, mi.type AS type,
-	       mi.created_at AS created_at, ` + qualityRatingSQL + ` AS quality, e.embedding AS embedding`
+	       mi.created_at AS created_at, ` + qualityRatingSQL + ` AS quality, e.embedding::halfvec AS embedding`
 
 // candidateDetailNames are the names candidateDetailColumns selects, for a
 // query over a subquery that selected them.
@@ -535,7 +477,7 @@ const candidateDetailNames = `title, year, genres, type, created_at, quality, em
 // candidateDetailDest returns the scan destinations of
 // candidateDetailColumns, which finish fills d from once the row is scanned.
 func candidateDetailDest(d *CandidateDetails) (dest []any, finish func()) {
-	var vec *pgvector.Vector
+	var vec *pgvector.HalfVector
 	finish = func() {
 		if vec != nil {
 			d.Embedding = vec.Slice()
@@ -1196,9 +1138,9 @@ func (r *Repo) GetTasteProfileMeta(ctx context.Context, userID int, profileID st
 // Returns nil, nil when no profile exists or the profile has no taste vector
 // (see ClearTasteProfile).
 func (r *Repo) GetTasteProfile(ctx context.Context, userID int, profileID string) ([]float32, error) {
-	var v pgvector.Vector
+	var v pgvector.HalfVector
 	err := r.pool.QueryRow(ctx,
-		`SELECT embedding FROM user_taste_profiles WHERE user_id = $1 AND profile_id = $2 AND embedding IS NOT NULL`,
+		`SELECT embedding::halfvec FROM user_taste_profiles WHERE user_id = $1 AND profile_id = $2 AND embedding IS NOT NULL`,
 		userID, profileID,
 	).Scan(&v)
 	if err != nil {
@@ -1517,7 +1459,7 @@ func (r *Repo) GetTasteClusterMeta(ctx context.Context, userID int, profileID st
 func (r *Repo) queryTasteClusters(ctx context.Context, userID int, profileID string, withEmbedding bool) ([]TasteCluster, error) {
 	columns := "cluster_idx, dominant_genres, label, member_count, total_weight, updated_at"
 	if withEmbedding {
-		columns += ", embedding"
+		columns += ", embedding::halfvec"
 	}
 	rows, err := r.pool.Query(ctx, `
 		SELECT `+columns+`
@@ -1533,7 +1475,7 @@ func (r *Repo) queryTasteClusters(ctx context.Context, userID int, profileID str
 	var clusters []TasteCluster
 	for rows.Next() {
 		var c TasteCluster
-		var v pgvector.Vector
+		var v pgvector.HalfVector
 		var genresJSON []byte
 		dest := []any{&c.ClusterIdx, &genresJSON, &c.Label, &c.MemberCount, &c.TotalWeight, &c.UpdatedAt}
 		if withEmbedding {
@@ -2380,73 +2322,6 @@ func (r *Repo) countTitlesByType(ctx context.Context, filter catalog.AccessFilte
 	return counts, nil
 }
 
-// GetTasteSeedCandidates returns a page of content IDs of
-// recommendableMediaTypes for the taste-seeding picker. Candidates rank by
-// server engagement (most-watched in the last 180 days), then rating
-// reliability and rating score, then recency. This keeps fresh servers from
-// front-loading single-vote TMDB 10.0 obscurities while established servers
-// prioritize what users actually watch. The best
-// tasteSeedGenreRoundRobinBase candidates come first, interleaved by genre
-// (see interleaveByGenre); the rest follow in rank order, so paging continues
-// through the whole catalog. Episodes are resolved to their parent series.
-// Items without a poster are excluded, and so are those filter does not
-// admit, so a restricted profile gets full pages of titles it can pick.
-func (r *Repo) GetTasteSeedCandidates(ctx context.Context, filter catalog.AccessFilter, limit, offset int) ([]string, error) {
-	if limit <= 0 || (filter.AllowedLibraryIDs != nil && len(filter.AllowedLibraryIDs) == 0) {
-		return []string{}, nil
-	}
-	offset = max(offset, 0)
-	ids := make([]string, 0, limit)
-	if offset < tasteSeedGenreRoundRobinBase {
-		base, err := r.tasteSeedCandidates(ctx, filter, tasteSeedGenreRoundRobinBase, 0)
-		if err != nil {
-			return nil, err
-		}
-		interleaved := interleaveByGenre(base)
-		ids = append(ids, interleaved[min(offset, len(interleaved)):min(offset+limit, len(interleaved))]...)
-		if len(base) < tasteSeedGenreRoundRobinBase {
-			return ids, nil
-		}
-	}
-	// Past the base, positions match rank order.
-	if from := max(offset, tasteSeedGenreRoundRobinBase); offset+limit > from {
-		rest, err := r.tasteSeedCandidates(ctx, filter, offset+limit-from, from)
-		if err != nil {
-			return nil, err
-		}
-		for _, c := range rest {
-			ids = append(ids, c.id)
-		}
-	}
-	return ids, nil
-}
-
-// tasteSeedCandidates reads limit picker candidates in rank order from offset.
-func (r *Repo) tasteSeedCandidates(ctx context.Context, filter catalog.AccessFilter, limit, offset int) ([]tasteSeedCandidate, error) {
-	conditions := []string{"mi.type = ANY($1)"}
-	args := []any{recommendableMediaTypes}
-	argIdx := 2
-	catalog.ApplyLibraryAccessFilter("mi.content_id", filter, &conditions, &args, &argIdx)
-	catalog.ApplyMaturityLimits("mi", filter, &conditions, &args, &argIdx)
-	args = append(args, limit, offset)
-
-	rows, err := r.pool.Query(ctx, tasteSeedCandidateQuery(conditions, argIdx), args...)
-	if err != nil {
-		return nil, fmt.Errorf("get taste seed candidates: %w", err)
-	}
-	defer rows.Close()
-
-	candidates := make([]tasteSeedCandidate, 0, limit)
-	for rows.Next() {
-		var c tasteSeedCandidate
-		if err := rows.Scan(&c.id, &c.firstGenre); err != nil {
-			return nil, fmt.Errorf("scan taste seed candidate: %w", err)
-		}
-		candidates = append(candidates, c)
-	}
-	return candidates, rows.Err()
-}
-
 // TopGenre returns GetTopGenres' first genre, or "" when there is none.
 // It is the same for every viewer and reads the whole catalog, so each
 // server reuses it for topGenreTTL (see topGenreCache).
@@ -2553,7 +2428,7 @@ func (r *Repo) GetBatchEmbeddings(ctx context.Context, itemIDs []string) (map[st
 		return nil, nil
 	}
 	rows, err := r.pool.Query(ctx, `
-		SELECT media_item_id, embedding
+		SELECT media_item_id, embedding::halfvec
 		FROM   media_item_embeddings
 		WHERE  media_item_id = ANY($1)`,
 		itemIDs)
@@ -2565,7 +2440,7 @@ func (r *Repo) GetBatchEmbeddings(ctx context.Context, itemIDs []string) (map[st
 	result := make(map[string][]float32)
 	for rows.Next() {
 		var id string
-		var v pgvector.Vector
+		var v pgvector.HalfVector
 		if err := rows.Scan(&id, &v); err != nil {
 			return nil, fmt.Errorf("scan batch embedding: %w", err)
 		}
@@ -3031,10 +2906,10 @@ type ItemMetadata struct {
 // list is anchored on, in one read. It returns nil, nil, nil when the item has
 // no embedding.
 func (r *Repo) GetSimilarSource(ctx context.Context, itemID string) ([]float32, *ItemMetadata, error) {
-	var v pgvector.Vector
+	var v pgvector.HalfVector
 	var m ItemMetadata
 	err := r.pool.QueryRow(ctx, `
-		SELECT e.embedding, mi.title, COALESCE(mi.type, ''), mi.genres, COALESCE(mi.year, 0), mi.studios
+		SELECT e.embedding::halfvec, mi.title, COALESCE(mi.type, ''), mi.genres, COALESCE(mi.year, 0), mi.studios
 		FROM   media_item_embeddings e
 		JOIN   media_items mi ON mi.content_id = e.media_item_id
 		WHERE  e.media_item_id = $1`, itemID,

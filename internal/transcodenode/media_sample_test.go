@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -70,6 +71,8 @@ func TestMediaSampleRefusals(t *testing.T) {
 			status: http.StatusBadRequest, reason: mediasample.ReasonNodeUnavailable},
 		"mount mismatch": {body: speechRequestBody(t, nil), authorized: true, refuse: &nodesource.MountMismatchError{Path: "/m.mkv", NodeErr: os.ErrNotExist},
 			status: http.StatusConflict, reason: mediasample.ReasonNodeUnavailable},
+		"mount not answering": {body: speechRequestBody(t, nil), authorized: true, refuse: fmt.Errorf("%w: no answer", nodesource.ErrMountUnresponsive),
+			status: http.StatusServiceUnavailable, reason: mediasample.ReasonNodeUnavailable},
 		"core unreachable": {body: speechRequestBody(t, nil), authorized: true, refuse: errors.New("connection refused"),
 			status: http.StatusServiceUnavailable, reason: mediasample.ReasonNodeUnavailable},
 	}

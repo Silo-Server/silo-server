@@ -148,10 +148,6 @@ func TestFrontendManifestRevalidatesAfterRebrand(t *testing.T) {
 	if rr := get(etag); rr.Code != http.StatusNotModified {
 		t.Fatalf("If-None-Match exact: status = %d, want 304", rr.Code)
 	}
-	// A compressing proxy weakens the ETag; weak comparison must still match.
-	if rr := get("W/" + etag); rr.Code != http.StatusNotModified {
-		t.Fatalf("If-None-Match weakened: status = %d, want 304", rr.Code)
-	}
 
 	settings[branding.KeyServerName] = "Renamed Media"
 	settings[branding.KeyAccentColor] = "#ec4899"

@@ -148,3 +148,31 @@ func TestPlaybackInfoDownloadedLookupFailureIsRetryable(t *testing.T) {
 		})
 	}
 }
+
+// A source that direct plays with an embedded image subtitle selected also
+// direct streams, as in Jellyfin 10.11: the original file carries the track.
+// Clients such as Jellyfin MPV Shim open only a DirectStream or TranscodingUrl
+// route and found neither (#5871). A request that refuses direct stream keeps
+// that refusal.
+func TestPlaybackInfoImageSubtitleKeepsDirectStreamWithDirectPlay(t *testing.T) {
+	const embedImage = `"SubtitleProfiles":[{"Format":"dvdsub","Method":"Embed"},{"Format":"pgssub","Method":"Embed"}]`
+	for _, tc := range []struct {
+		name                     string
+		body                     string
+		directPlay, directStream bool
+	}{
+		{"embedded image subtitle", `{"SubtitleStreamIndex":4,"DeviceProfile":{` + embedImage + `}}`, true, true},
+		{"direct stream refused", `{"SubtitleStreamIndex":4,"EnableDirectStream":false,"DeviceProfile":{` + embedImage + `}}`, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, item := newSubtitleSelectionHandler(t)
+			source := postPlaybackInfo(t, h, item, tc.body).MediaSources[0]
+			if source.SupportsDirectPlay != tc.directPlay || source.SupportsDirectStream != tc.directStream {
+				t.Fatalf("DirectPlay=%v DirectStream=%v, want %v %v", source.SupportsDirectPlay, source.SupportsDirectStream, tc.directPlay, tc.directStream)
+			}
+			if tc.directPlay && (!strings.Contains(source.DirectStreamURL, "static=true") || source.TranscodingURL != "") {
+				t.Fatalf("DirectStreamUrl=%q TranscodingUrl=%q", source.DirectStreamURL, source.TranscodingURL)
+			}
+		})
+	}
+}
