@@ -637,7 +637,7 @@ func TestPrepareLocalTransportV3KeepsQSVAfterSubtitleFailure(t *testing.T) {
 	const script = `#!/bin/sh
 case " $* " in
   *" -filters "*) echo ' ... silo_subtitles_opencl V->V'; exit 0;;
-  *" -f lavfi "*) exit 0;;
+  *" -f lavfi "*) printf 'lavfi.signalstats.YAVG=18\nlavfi.signalstats.YMAX=235\n'; exit 0;;
   *"silo_subtitles_opencl="*)
     touch "$(dirname "$0")/rejected"
     echo '[hwmap@silo_subtitle_output @ 0x1] could not map surface' >&2

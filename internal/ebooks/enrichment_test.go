@@ -819,3 +819,88 @@ func TestEbookEnrichmentStoresWorkClaimsDB(t *testing.T) {
 		}
 	}
 }
+
+// lockingEbookProvider runs edit before it answers, as an admin's edit saved
+// during the provider call would.
+type lockingEbookProvider struct {
+	*fakeEbookMetadataProvider
+	edit func()
+}
+
+func (p *lockingEbookProvider) GetMetadata(ctx context.Context, req metadata.MetadataRequest) (*metadata.MetadataResult, error) {
+	p.edit()
+	return p.fakeEbookMetadataProvider.GetMetadata(ctx, req)
+}
+
+// An edit an admin saves and locks while the providers answer survives the
+// enrichment write; fields left unlocked still take the provider's values.
+func TestEbookEnrichmentKeepsFieldsLockedDuringProviderCallsDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	ctx := t.Context()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	items, people := catalog.NewItemRepository(pool), catalog.NewPersonRepository(pool)
+	e := &Enricher{pool: pool, itemRepo: items, personRepo: people}
+
+	contentID := "ebook-lock-" + uuid.NewString()
+	adminAuthor, providerAuthor := "Admin "+contentID, "Provider "+contentID
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO media_items (content_id, type, title, status, genres) VALUES ($1, 'ebook', 'Book', 'pending', '{}'::text[])`, contentID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, contentID)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM people WHERE name = ANY($1)`, []string{adminAuthor, providerAuthor})
+	})
+
+	provider := &lockingEbookProvider{
+		fakeEbookMetadataProvider: &fakeEbookMetadataProvider{slug: "books", result: &metadata.MetadataResult{
+			HasMetadata: true, Overview: "Provider overview", Tagline: "Provider tagline",
+			Year: 1999, ReleaseDate: "1999-01-02",
+			Genres: []string{"Provider Genre"}, Studios: []string{"Provider Press"},
+			PosterPath: "https://example.test/provider.jpg",
+			People:     []models.ItemPerson{{Person: models.Person{Name: providerAuthor}, Kind: models.PersonKindAuthor}},
+		}},
+		edit: func() {
+			if err := items.UpdateMetadata(ctx, contentID, &catalog.MetadataUpdate{
+				Overview: new("Admin overview"), Tagline: new("Admin tagline"), Year: new(2020),
+				Genres: new([]string{"Admin Genre"}), PosterPath: new("https://example.test/admin.jpg"),
+				LockedFields: new([]int{
+					int(metadata.FieldOverview), int(metadata.FieldReleaseDates), int(metadata.FieldGenres),
+					int(metadata.FieldPoster), int(metadata.FieldCrew),
+				}),
+			}); err != nil {
+				t.Fatal(err)
+			}
+			id, err := people.FindOrCreate(ctx, models.Person{Name: adminAuthor})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := items.ReplacePeople(ctx, contentID, []models.ItemPerson{{Person: models.Person{ID: id}, Kind: models.PersonKindAuthor}}); err != nil {
+				t.Fatal(err)
+			}
+		},
+	}
+	outcome, err := e.enrichWithProvidersOutcome(ctx, enrichmentItemRow{ContentID: contentID, Title: "Book"}, []metadata.Provider{provider})
+	if err != nil || outcome != EnrichmentOutcomeSuccess {
+		t.Fatalf("enrich = %q, %v", outcome, err)
+	}
+
+	var got string
+	if err := pool.QueryRow(ctx, `
+		SELECT concat_ws('|', overview, tagline, year, COALESCE(release_date::text, 'no date'), genres::text, studios::text, poster_path,
+			(SELECT string_agg(p.name, ',') FROM item_people ip JOIN people p ON p.id = ip.person_id WHERE ip.content_id = mi.content_id))
+		FROM media_items mi WHERE content_id = $1`, contentID).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	want := `Admin overview|Admin tagline|2020|no date|{"Admin Genre"}|{"Provider Press"}|https://example.test/admin.jpg|` + adminAuthor
+	if got != want {
+		t.Fatalf("after enrichment:\n got %s\nwant %s", got, want)
+	}
+}

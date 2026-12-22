@@ -653,6 +653,13 @@ Watch-state rules:
   wins, including over an unplayed mark, unless it is the write of the last
   event applied for that external user and item, recognized by its time and
   position. There is no exactly-once guarantee beyond these rules.
+- Watch-state deliveries for one external user and item are applied one at a
+  time across API servers, so these rules also hold for events that arrive
+  together. The exception is a Plex playback start, whose time is not saved: a
+  stop or completion that arrived before the start but is applied after it is
+  handled as if the start had not happened yet. A delivery that waits 30 seconds
+  in all, for its item and for other deliveries on the same server, fails with
+  500 and changes no watch state.
 
 A Plex connection's `base_url` follows the history import rule for server
 addresses: it must be on the public internet unless the account is an admin or

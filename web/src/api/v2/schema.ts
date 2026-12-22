@@ -24566,7 +24566,7 @@ export interface components {
       /** @description IANA time zone; null clears it */
       air_timezone?: string | null;
       content_rating?: string | null;
-      /** @description Country codes, ISO 3166-1 alpha-2 by convention (US); stored as sent; null clears */
+      /** @description Country codes, stored as ISO 3166-1 alpha-2 (usa saves as US) without blanks or repeats; a value that isn't a country code is stored in uppercase. An empty array clears them; null leaves them unchanged */
       countries?: string[] | null;
       /**
        * @description Replaces a movie's or series' custom tags: free-text labels no metadata provider writes, so a refresh keeps them. A profile's excluded_tags hide every title carrying one of its tags. Each tag is stored trimmed, with inner whitespace collapsed, case-folded to lowercase, in NFC, and once. At most 50 tags of at most 64 characters; an empty array clears them. getAdminCatalogCapabilities reports custom_tags when this member is accepted
@@ -43146,7 +43146,7 @@ export interface components {
       position_ms: number;
       /**
        * Format: date-time
-       * @description Client event time of an offline-queued write; the server clamps it to now and merges last-write-wins on it
+       * @description Client event time of an offline-queued write; the server clamps it to now and merges the position last-write-wins on it. An older completion can still mark the item watched
        * @example 2026-01-02T03:04:05.000Z
        */
       updated_at?: string;
@@ -183745,7 +183745,7 @@ export interface operations {
         st?: string;
         /** @description Media-element fallback for the account bearer token when an Authorization header cannot be set. Header-authenticated media requires the Authorization header and the profile selector. */
         token?: string;
-        /** @description PGS: opt into a positioned window instead of the whole track. */
+        /** @description PGS: opt into a positioned window instead of the whole track. It can begin with display sets from before position, so that a decoder can draw the screen at position. */
         windowed?: string;
       };
       header?: {
@@ -183895,7 +183895,7 @@ export interface operations {
         st?: string;
         /** @description Media-element fallback for the account bearer token when an Authorization header cannot be set. Header-authenticated media requires the Authorization header and the profile selector. */
         token?: string;
-        /** @description PGS: opt into a positioned window instead of the whole track. */
+        /** @description PGS: opt into a positioned window instead of the whole track. It can begin with display sets from before position, so that a decoder can draw the screen at position. */
         windowed?: string;
       };
       header?: {

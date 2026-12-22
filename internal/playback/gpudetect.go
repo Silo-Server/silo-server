@@ -1,6 +1,7 @@
 package playback
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -82,6 +83,9 @@ type hwProbeResult struct {
 	// A successful command can establish a fixed hardware limit. Retry
 	// command failures, but keep this verdict until the device or binary changes.
 	hardwareLimit bool
+	// retryAfter spaces out retries of a failure that a short wait is unlikely
+	// to fix. Zero uses hwProbeNegativeTTL.
+	retryAfter time.Duration
 	// Only an OpenCL subtitle probe carries state for later image failures.
 	qsvImages *qsvSubtitleImages
 }
@@ -1120,7 +1124,7 @@ func hardwareProbeVerdict(ctx context.Context, backend, ffmpegPath, device strin
 		result := probe.run(probeCtx, ffmpegPath, device, commandTimeout)
 		entry := hwProbeCacheEntry{result: result}
 		if !result.available && !result.hardwareLimit {
-			entry.expiresAt = now().Add(negativeTTL)
+			entry.expiresAt = now().Add(cmp.Or(result.retryAfter, negativeTTL))
 		}
 		hwProbeCache.Lock()
 		// A playback launch can finish the same High 10 check while
@@ -1744,7 +1748,7 @@ func supportsSiloSubtitlesOpenCL(ctx context.Context, bin, device string) bool {
 }
 
 func probeSiloSubtitlesOpenCL(ctx context.Context, bin, device string, timeout time.Duration) hwProbeResult {
-	path, cleanup, err := writeSiloSubtitleProbeFixture()
+	path, cleanup, err := writeSubtitleProbeFile("silo-sub-probe-*.ass", subtitleProbeBox)
 	if err != nil {
 		return hwProbeResult{reason: err.Error()}
 	}
@@ -1757,11 +1761,65 @@ func probeSiloSubtitlesOpenCL(ctx context.Context, bin, device string, timeout t
 	args = append(args, tonemap.QSVInitDeviceArgs(device)...)
 	args = append(args, "-init_hw_device", "opencl=ocl@va", "-filter_hw_device", "va",
 		"-f", ffmpegInputFormatLavfiV3, "-i", "color=s=256x128:d=0.04",
-		videoFilterOption, "format=p010le,hwupload,"+qsvOpenCLSubtitleGraph(tonemap.SourcePQ, 128, sub),
+		videoFilterOption, "format=p010le,hwupload,"+qsvOpenCLSubtitleGraph(tonemap.SourcePQ, 128, sub)+
+			",hwdownload,format=nv12,signalstats,metadata=mode=print:file=-",
 		"-an", ffmpegVideoFramesArg, "1", "-f", ffmpegNullMuxer, "-")
 	output, err := runFFmpegProbe(ctx, timeout, bin, args...)
 	if err != nil {
-		return hwProbeResult{reason: FormatFFmpegProbeFailure(err, output)}
+		result := hwProbeResult{reason: FormatFFmpegProbeFailure(err, output)}
+		// FFmpeg gave up by itself, so most likely the build or driver cannot
+		// run this graph. Do not make every start wait to hear it again. A
+		// timeout or a killed process may only have met a busy GPU.
+		if exit, exited := errors.AsType[*exec.ExitError](err); exited && exit.ExitCode() > 0 {
+			result.retryAfter = subtitleProbeRetryDelay
+		}
+		return result
+	}
+	return subtitleProbeFrame(string(output))
+}
+
+// subtitleProbeRetryDelay is how long a start skips GPU captions after a
+// definite failure. CPU captions work meanwhile, and a repaired driver or a GPU
+// that only ran short of memory is picked up without a restart.
+const subtitleProbeRetryDelay = 10 * time.Minute
+
+// subtitleProbeBox draws a white box over a sixteenth of the 256x128 test
+// frame. A drawing needs no font and gives every driver the same picture.
+//
+//nolint:misspell // ASS names its event type Dialogue.
+const subtitleProbeBox = `[Script Info]
+ScriptType: v4.00+
+PlayResX: 256
+PlayResY: 128
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Sans,16,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:02.00,Default,,0,0,0,,{\pos(96,48)\p1}m 0 0 l 64 0 64 32 0 32
+`
+
+// subtitleProbeFrame checks the picture of that box on a black frame. A driver
+// can accept the read/write map and still lose what the compositor wrote, which
+// FFmpeg reports as success.
+func subtitleProbeFrame(output string) hwProbeResult {
+	luma := func(key string) (float64, bool) {
+		_, rest, found := strings.Cut(output, "lavfi.signalstats."+key+"=")
+		value, _, _ := strings.Cut(rest, "\n")
+		n, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
+		return n, found && err == nil
+	}
+	brightest, haveBrightest := luma("YMAX")
+	average, haveAverage := luma("YAVG")
+	switch {
+	case !haveBrightest || !haveAverage:
+		return hwProbeResult{reason: "incomplete subtitle frame"}
+	case brightest < 128:
+		return hwProbeResult{reason: "subtitle missing from the picture", retryAfter: subtitleProbeRetryDelay}
+	case average > 64:
+		return hwProbeResult{reason: "incorrect picture behind the subtitle", retryAfter: subtitleProbeRetryDelay}
 	}
 	return hwProbeResult{available: true}
 }
@@ -1861,13 +1919,17 @@ func probeFFmpegSiloSubtitlesVTContext(ctx context.Context, ffmpegPath, _ string
 }
 
 func writeSiloSubtitleProbeFixture() (string, func(), error) {
-	file, err := os.CreateTemp("", "silo-sub-probe-*.srt")
+	return writeSubtitleProbeFile("silo-sub-probe-*.srt", "1\n00:00:00,000 --> 00:00:02,000\nSilo\n")
+}
+
+func writeSubtitleProbeFile(pattern, cue string) (string, func(), error) {
+	file, err := os.CreateTemp("", pattern)
 	if err != nil {
 		return "", func() {}, err
 	}
 	path := file.Name()
 	cleanup := func() { _ = os.Remove(path) }
-	if _, err := file.WriteString("1\n00:00:00,000 --> 00:00:02,000\nSilo\n"); err != nil {
+	if _, err := file.WriteString(cue); err != nil {
 		_ = file.Close()
 		cleanup()
 		return "", func() {}, err

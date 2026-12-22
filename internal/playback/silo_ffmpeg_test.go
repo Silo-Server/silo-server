@@ -612,6 +612,56 @@ func TestMonitorLocalTranscodeExitRestartsFailedVTGPUCompositeOnCPU(t *testing.T
 	})
 }
 
+// A caption that never reaches the picture, or a graph the build rejects, must
+// keep CPU captions without repeating the check on every start, yet recover
+// without a restart. A timeout may only have met a busy GPU and is tried sooner.
+func TestSiloSubtitlesOpenCLProbeChecksThePicture(t *testing.T) {
+	const device = "/dev/dri/renderD130"
+	frame := func(avg, brightest string) string {
+		return "printf 'lavfi.signalstats.YAVG=" + avg + "\\nlavfi.signalstats.YMAX=" + brightest + "\\n'"
+	}
+	for _, tc := range []struct {
+		name, result string
+		want         bool
+		probes       int
+	}{
+		{"caption drawn", frame("29.7", "235"), true, 1},
+		{"caption lost", frame("16", "16"), false, 2},
+		{"corrupt picture", frame("180", "235"), false, 2},
+		{"graph rejected", "echo 'Function not implemented' >&2; exit 218", false, 2},
+		{"no statistics", "exit 0", false, 3},
+		{"killed", "kill -9 $$", false, 3},
+		{"timed out", "exec sleep 5", false, 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setupHWAccelTest(t)
+			dir := t.TempDir()
+			ffmpeg, calls := filepath.Join(dir, "ffmpeg"), filepath.Join(dir, "calls")
+			script := "#!/bin/sh\ncase \"$*\" in\n" +
+				"  *-filters*) printf ' .S. silo_subtitles_opencl V->V\\n' ;;\n" +
+				"  *silo_subtitles_opencl*hwdownload*signalstats*file=-*) echo x >> '" + calls + "'; " + tc.result + " ;;\nesac\n"
+			if err := os.WriteFile(ffmpeg, []byte(script), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			// Now, a minute later, and after the longer delay.
+			for _, wait := range []time.Duration{time.Minute, 10 * time.Minute, 0} {
+				if got := supportsSiloSubtitlesOpenCL(t.Context(), ffmpeg, device); got != tc.want {
+					t.Fatalf("GPU captions available = %v, want %v", got, tc.want)
+				}
+				later := hwProbeNow().Add(wait)
+				hwProbeNow = func() time.Time { return later }
+			}
+			log, err := os.ReadFile(calls)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.Count(string(log), "x"); got != tc.probes {
+				t.Errorf("checked the GPU %d times, want %d", got, tc.probes)
+			}
+		})
+	}
+}
+
 func TestSiloSubtitlesProbeChecksExactListingAndSmoke(t *testing.T) {
 	setupHWAccelTest(t)
 	dir := t.TempDir()
@@ -620,7 +670,7 @@ func TestSiloSubtitlesProbeChecksExactListingAndSmoke(t *testing.T) {
 		"case \"$*\" in\n" +
 		"  *-filters*) printf ' .S. silo_subtitles_cuda V->V\\n .S. silo_subtitles_opencl V->V\\n .S. silo_subtitles_vt V->V\\n .S. scale_vt V->V\\n' ;;\n" +
 		"  *silo_subtitles_cuda*) exit 0 ;;\n" +
-		"  *-abort_on\\ partial_hls*silo_subtitles_opencl*) exit 0 ;;\n" +
+		"  *-abort_on\\ partial_hls*silo_subtitles_opencl*) printf 'lavfi.signalstats.YAVG=29.7\\nlavfi.signalstats.YMAX=235\\n' ;;\n" +
 		"  *silo_subtitles_vt*) exit 0 ;;\n" +
 		"  *) exit 1 ;;\n" +
 		"esac\n"

@@ -1498,6 +1498,10 @@ func (r *Repository) deleteIntegration(ctx context.Context, tx pgx.Tx, id string
 	return nil
 }
 
+// msgServerDeleted is the last_error of a target whose server was deleted. It
+// also marks the target as one only a Retry may drop (see unwantedTargets).
+const msgServerDeleted = "Its download server was deleted before it finished."
+
 // failServerTargets fails the queued and downloading targets of a disabled
 // server that is being deleted, and settles each of their requests from its
 // targets, so a request left with nothing in flight shows as failed and can be
@@ -1526,7 +1530,7 @@ func (r *Repository) failServerTargets(ctx context.Context, tx pgx.Tx, id string
 		UPDATE media_request_targets
 		SET status = 'failed', last_error = $2, updated_at = now(), `+clearTargetDownload+`
 		WHERE integration_id = $1 AND status IN ('queued', 'downloading')`,
-		id, "Its download server was deleted before it finished."); err != nil {
+		id, msgServerDeleted); err != nil {
 		return fmt.Errorf("fail deleted server's targets: %w", err)
 	}
 	for _, requestID := range requestIDs {
