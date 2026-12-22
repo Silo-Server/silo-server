@@ -440,6 +440,7 @@ func PrepareFile(ctx context.Context, opts TranscodeOpts, outputPath string) err
 	// exactly the process-exit boundary.
 	hwDevice, releaseHWDevice := AcquireHWDevice(opts.HWDevice, opts.HWAccel)
 	opts.HWDevice = hwDevice
+	opts.preparedFileEncode = !strings.EqualFold(opts.TargetCodecVideo, codecCopyV3)
 	defer releaseHWDevice()
 	var encoderErr error
 	opts, encoderErr = resolveHEVCTranscodeEncoder(ctx, opts)
@@ -462,12 +463,9 @@ func PrepareFile(ctx context.Context, opts TranscodeOpts, outputPath string) err
 	if opts, encoderErr = resolveHardwareDeinterlace(ctx, opts); encoderErr != nil {
 		return fmt.Errorf("prepare-file: %w", encoderErr)
 	}
-	capOpts := opts
-	capOpts.preparedFileEncode = !strings.EqualFold(opts.TargetCodecVideo, codecCopyV3)
-	if capOpts, encoderErr = resolveSDRCapabilitiesContext(ctx, capOpts); encoderErr != nil {
+	if opts, encoderErr = resolveSDRCapabilitiesContext(ctx, opts); encoderErr != nil {
 		return fmt.Errorf("prepare-file: %w", encoderErr)
 	}
-	opts.sdrCaps = capOpts.sdrCaps
 	if err := validateToneMapSource(ctx, opts); err != nil {
 		return fmt.Errorf("prepare-file: %w", err)
 	}
@@ -512,7 +510,9 @@ func PrepareFile(ctx context.Context, opts TranscodeOpts, outputPath string) err
 		cmd.WaitDelay = 3 * time.Second
 
 		logs.event("ffmpeg process starting", "")
+		release := trackEncoder(runOpts, func() {})
 		err := cmd.Run()
+		release()
 		logs.flush()
 		if err != nil {
 			info, statErr := os.Stat(partPath)
