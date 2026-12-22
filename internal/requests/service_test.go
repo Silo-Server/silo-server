@@ -1738,6 +1738,19 @@ func (f *fakeStore) DeleteTarget(_ context.Context, requestID string, id int64, 
 	return ErrNotFound
 }
 
+func (f *fakeStore) DeleteUnwantedTargets(_ context.Context, requestID string, ids []int64) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	req := f.lookupLocked(requestID)
+	if req == nil || req.Outcome != OutcomeActive || (req.Status != StatusQueued && req.Status != StatusDownloading) {
+		return nil
+	}
+	f.targets[requestID] = slices.DeleteFunc(f.targets[requestID], func(t Target) bool {
+		return t.Status == StatusFailed && slices.Contains(ids, t.ID)
+	})
+	return nil
+}
+
 // UpdateTargetStatus mirrors the repository: it writes only a queued or
 // downloading target and answers ErrInvalidState for a finished one.
 func (f *fakeStore) UpdateTargetStatus(_ context.Context, targetID int64, status Status, externalID, externalStatus, lastErr string, _ Viewer) (*Request, error) {
@@ -2163,7 +2176,9 @@ type fakeRouterProvider struct {
 	// base_url_optional.
 	urlOptional map[int]bool
 	featuresErr error
-	gotTVDBID   *int
+	// featuresErrOnce fails only the first read of a router's features.
+	featuresErrOnce error
+	gotTVDBID       *int
 
 	// CheckStatus behavior.
 	statuses  []RouterTargetStatus
@@ -2203,6 +2218,10 @@ type fakeRouterProvider struct {
 func (f *fakeRouterProvider) RouterFeatures(_ context.Context, installationID int, _ string) (RouterFeatures, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if err := f.featuresErrOnce; err != nil {
+		f.featuresErrOnce = nil
+		return RouterFeatures{}, err
+	}
 	return RouterFeatures{
 		SupportsSeasons:         f.seasonCapable[installationID],
 		ReportsDownloadProgress: f.progressCapable[installationID],

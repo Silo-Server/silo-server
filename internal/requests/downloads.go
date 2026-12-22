@@ -179,7 +179,7 @@ func (s *Service) targetReportsProgress(ctx context.Context, fc *fulfillContext,
 	var installationID int
 	var capabilityID string
 	if t.IntegrationID == "" {
-		conns, id, capability, err := s.resolveRouterConnections(ctx, fc, mediaType)
+		conns, id, capability, _, err := s.resolveRouterConnections(ctx, fc, mediaType)
 		if err != nil || len(conns) == 0 {
 			return false, err
 		}
