@@ -1,0 +1,169 @@
+package storetest
+
+import (
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/Silo-Server/silo-server/internal/userstore"
+)
+
+// stopStep stops a session that last played after minutes. Without a session it
+// saves position as a sync write does.
+type stopStep struct {
+	session  string
+	after    int
+	position float64
+}
+
+// RunStopOrder covers an explicit stop that arrives after another device has
+// played the same item. The session that played most recently keeps the resume
+// point; a change a person made does not hold a stop back.
+func RunStopOrder(t *testing.T, store userstore.UserStore) {
+	t.Helper()
+	ctx := t.Context()
+	if err := store.CreateProfile(ctx, userstore.Profile{ID: "p1", Name: "Viewer"}); err != nil {
+		t.Fatal(err)
+	}
+	base := time.Now().UTC().Add(-10 * time.Minute).Truncate(time.Second)
+	stop := func(t *testing.T, item, session string, lastPlayed time.Time, position float64) {
+		t.Helper()
+		if _, _, err := userstore.CommitPlaybackStop(ctx, store, userstore.PlaybackStopWrite{
+			Entry: userstore.WatchHistoryEntry{ID: uuid.NewString(), ProfileID: "p1", MediaItemID: item,
+				WatchedAt: time.Now().UTC().Format(time.RFC3339), DurationSeconds: 1000, Completed: position > 900,
+				Source: userstore.WatchHistorySourcePlayback},
+			ReplayUntil: time.Now().Add(time.Hour), PositionSeconds: position,
+			Hints: userstore.VersionHints{FileID: int(position)},
+			Stop:  &userstore.PlaybackSample{SessionID: session, AcceptedAt: lastPlayed},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		name      string
+		steps     []stopStep
+		want      float64
+		completed bool
+		plays     int
+	}{
+		{name: "late stop keeps the newer play", steps: []stopStep{{"phone", 2, 600}, {"tv", 1, 300}}, want: 600, plays: 2},
+		{name: "most recent play wins", steps: []stopStep{{"phone", 1, 600}, {"tv", 2, 300}}, want: 300, plays: 2},
+		{name: "third device still loses to the newest", steps: []stopStep{{"phone", 3, 600}, {"tv", 1, 300}, {"laptop", 2, 450}}, want: 600, plays: 3},
+		{name: "late stop that finishes marks watched", steps: []stopStep{{"phone", 2, 600}, {"tv", 1, 950}}, want: 600, completed: true, plays: 2},
+		{name: "late stop after another device finished", steps: []stopStep{{"phone", 2, 950}, {"tv", 1, 300}}, want: 0, completed: true, plays: 2},
+		{name: "sync write does not hold a stop back", steps: []stopStep{{"", 0, 600}, {"tv", 1, 300}}, want: 300, plays: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			item := uuid.NewString()
+			for _, step := range tc.steps {
+				if step.session == "" {
+					if err := store.SetProgress(ctx, "p1", item, step.position, 1000, userstore.ProgressThresholds{}); err != nil {
+						t.Fatal(err)
+					}
+					continue
+				}
+				stop(t, item, step.session, base.Add(time.Duration(step.after)*time.Minute), step.position)
+			}
+			got, err := store.GetProgress(ctx, "p1", item)
+			if err != nil || got == nil {
+				t.Fatalf("progress = %+v, %v", got, err)
+			}
+			if got.PositionSeconds != tc.want || got.Completed != tc.completed {
+				t.Errorf("saved %v completed=%t, want %v completed=%t", got.PositionSeconds, got.Completed, tc.want, tc.completed)
+			}
+			if tc.want > 0 && tc.steps[0].session != "" && (got.LastFileID == nil || *got.LastFileID != int(tc.want)) {
+				t.Errorf("last file = %v, want the file of the play that kept the point (%v)", got.LastFileID, tc.want)
+			}
+			history, err := store.ListHistory(ctx, "p1", 100, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			plays := 0
+			for _, entry := range history {
+				if entry.MediaItemID == item {
+					plays++
+				}
+			}
+			if plays != tc.plays {
+				t.Errorf("history has %d plays, want %d", plays, tc.plays)
+			}
+		})
+	}
+}
+
+// RunFilePosition covers the point inside the last played file, which a
+// multipart item saves beside its whole-item position. Any writer that replaces
+// the point without naming the file must not leave the old one behind.
+func RunFilePosition(t *testing.T, store userstore.UserStore) {
+	t.Helper()
+	ctx := t.Context()
+	if err := store.CreateProfile(ctx, userstore.Profile{ID: "p1", Name: "Viewer"}); err != nil {
+		t.Fatal(err)
+	}
+	save := func(t *testing.T, item string, position, inFile float64, file int) {
+		t.Helper()
+		if _, _, err := userstore.CommitPlaybackStop(ctx, store, userstore.PlaybackStopWrite{
+			Entry: userstore.WatchHistoryEntry{ID: uuid.NewString(), ProfileID: "p1", MediaItemID: item,
+				WatchedAt: time.Now().UTC().Format(time.RFC3339), DurationSeconds: 240, Source: userstore.WatchHistorySourcePlayback},
+			ReplayUntil: time.Now().Add(time.Hour), PositionSeconds: position,
+			Hints: userstore.VersionHints{FileID: file, FilePositionSeconds: &inFile},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(t *testing.T, item string) userstore.WatchProgress {
+		t.Helper()
+		got, err := store.GetProgress(ctx, "p1", item)
+		if err != nil || got == nil {
+			t.Fatalf("progress = %+v, %v", got, err)
+		}
+		listed, err := store.ListProgressByMediaItems(ctx, "p1", []string{item})
+		if err != nil || len(listed) != 1 {
+			t.Fatalf("listed progress = %+v, %v", listed, err)
+		}
+		if (got.FilePositionSeconds == nil) != (listed[item].FilePositionSeconds == nil) {
+			t.Fatalf("single read has %v, list has %v", got.FilePositionSeconds, listed[item].FilePositionSeconds)
+		}
+		return *got
+	}
+
+	item := uuid.NewString()
+	save(t, item, 155, 35, 2)
+	if got := read(t, item); got.PositionSeconds != 155 || got.FilePositionSeconds == nil || *got.FilePositionSeconds != 35 || got.LastFileID == nil || *got.LastFileID != 2 {
+		t.Fatalf("saved %+v, want 155 with 35 inside file 2", got)
+	}
+
+	now := time.Now().UTC().Add(time.Second)
+	for name, replace := range map[string]func(item string) error{
+		"set": func(item string) error {
+			return store.SetProgress(ctx, "p1", item, 90, 240, userstore.ProgressThresholds{})
+		},
+		"dated":        func(item string) error { return store.SetProgressAt(ctx, "p1", item, 90, 240, false, now) },
+		"mark watched": func(item string) error { return store.MarkWatched(ctx, "p1", item, 240) },
+		"mark batch":   func(item string) error { return store.MarkProgressBatch(ctx, "p1", []string{item}, now) },
+		"clear batch":  func(item string) error { return store.ClearProgressBatch(ctx, "p1", []string{item}, now) },
+		"sync": func(item string) error {
+			_, err := store.SetProgressIfNewer(ctx, "p1", item, 90, 240, false, now)
+			return err
+		},
+		"mark watched batch": func(item string) error {
+			_, err := userstore.MarkWatchedBatch(ctx, store, "p1", []userstore.MarkWatchedTarget{{MediaItemID: item, DurationSeconds: 240}}, nil)
+			return err
+		},
+		"other file's hints": func(item string) error {
+			return store.UpdateProgressHints(ctx, "p1", item, userstore.VersionHints{FileID: 9})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			item := uuid.NewString()
+			save(t, item, 155, 35, 2)
+			if err := replace(item); err != nil {
+				t.Fatal(err)
+			}
+			if got := read(t, item); got.FilePositionSeconds != nil {
+				t.Errorf("replaced point still has %v inside file %v: %+v", *got.FilePositionSeconds, got.LastFileID, got)
+			}
+		})
+	}
+}

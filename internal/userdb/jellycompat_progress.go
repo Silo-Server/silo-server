@@ -13,7 +13,7 @@ func setJellycompatProgress(ctx context.Context, tx preferenceSettingsExecutor, 
  (profile_id,media_item_id,position_seconds,duration_seconds,completed,updated_at,event_at)
  SELECT ?,?,?,?,?,MAX(strftime('%Y-%m-%dT%H:%M:%fZ','now'),COALESCE((SELECT strftime('%Y-%m-%dT%H:%M:%fZ',hidden_before,'+1 second') FROM hidden_history_items WHERE profile_id=? AND media_item_id=?),'')),? WHERE true ON CONFLICT(profile_id,media_item_id) DO UPDATE SET
  position_seconds=excluded.position_seconds,duration_seconds=excluded.duration_seconds,
- completed=excluded.completed,updated_at=excluded.updated_at,event_at=excluded.event_at`,
+ completed=excluded.completed,last_file_position_seconds=NULL,updated_at=excluded.updated_at,event_at=excluded.event_at`,
 		profileID, itemID, position, duration, completed, profileID, itemID, nil)
 	if err != nil {
 		return err
@@ -77,7 +77,7 @@ func (s *SQLiteUserStore) ApplyJellycompatProgress(ctx context.Context, profileI
 			entry := *edit.History
 			entry.ProfileID, entry.MediaItemID = profileID, edit.MediaItemID
 			target := userstore.MarkWatchedTarget{MediaItemID: edit.MediaItemID, DurationSeconds: edit.DurationSeconds, EventAt: &edit.EventAt}
-			if _, err := markWatchedBatchTx(ctx, tx, profileID, []userstore.MarkWatchedTarget{target}, []userstore.WatchHistoryEntry{entry}, writtenAt, nil); err != nil {
+			if _, err := markWatchedBatchTx(ctx, tx, profileID, []userstore.MarkWatchedTarget{target}, []userstore.WatchHistoryEntry{entry}, writtenAt, playbackOrder{}); err != nil {
 				return err
 			}
 		}

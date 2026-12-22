@@ -431,3 +431,46 @@ func TestMarkWatchedOrdersAfterBlockedBatchDB(t *testing.T) {
 		}
 	}
 }
+
+// A stop's receipt names when the session last played before the stop. That
+// orders its position against another device, on whichever server finishes it.
+func TestStopReceiptKeepsTheLastPlayedTimeDB(t *testing.T) {
+	ctx, _, store, session := newLifecycleAttemptDB(t)
+	apply := func(sequence int64, position float64, paused bool) time.Time {
+		t.Helper()
+		receipt, err := store.ApplyProgress(ctx, session, playback.ProgressSampleV3{Sequence: sequence, Position: position, IsPaused: paused})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return receipt.AcceptedAt
+	}
+	playing := apply(1, 100, false)
+	paused := apply(2, 104, true)
+	if !paused.After(playing) {
+		t.Fatalf("pausing at a new position kept the time %v", paused)
+	}
+	if repeated := apply(3, 104, true); !repeated.Equal(paused) {
+		t.Fatalf("a repeated paused position moved the time from %v to %v", paused, repeated)
+	}
+	moved := apply(4, 200, true)
+	if !moved.After(paused) {
+		t.Fatal("a seek while paused kept the earlier time")
+	}
+	receipt, first, err := store.StopAttempt(ctx, session, uuid.NewString(), &playback.ProgressSampleV3{Sequence: 5, Position: 210})
+	if err != nil || !first || receipt.Accepted == nil || receipt.Accepted.Position != 210 {
+		t.Fatalf("stop = %+v first=%v err=%v", receipt, first, err)
+	}
+	if !receipt.AcceptedSampleAt.Equal(moved) {
+		t.Fatalf("stop is ordered at %v, want the last play at %v", receipt.AcceptedSampleAt, moved)
+	}
+
+	ctx, _, store, session = newLifecycleAttemptDB(t)
+	attempt, err := store.GetAttempt(ctx, session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	receipt, _, err = store.StopAttempt(ctx, session, uuid.NewString(), &playback.ProgressSampleV3{Sequence: 1, Position: 20})
+	if err != nil || !receipt.AcceptedSampleAt.Equal(attempt.CreatedAt) {
+		t.Fatalf("stop without a heartbeat is ordered at %v (%v), want the start at %v", receipt.AcceptedSampleAt, err, attempt.CreatedAt)
+	}
+}

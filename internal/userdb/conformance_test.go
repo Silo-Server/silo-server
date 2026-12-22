@@ -99,3 +99,11 @@ func TestSQLiteScopedSectionOverrideSave(t *testing.T) {
 func TestSQLiteExpiryOrder(t *testing.T) {
 	storetest.RunExpiryOrder(t, newConformanceStore(t))
 }
+
+func TestSQLiteStopOrder(t *testing.T) {
+	storetest.RunStopOrder(t, newConformanceStore(t))
+}
+
+func TestSQLiteFilePosition(t *testing.T) {
+	storetest.RunFilePosition(t, newConformanceStore(t))
+}

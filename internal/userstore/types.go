@@ -189,6 +189,10 @@ type WatchProgress struct {
 	LastHDR        *bool
 	LastCodecVideo *string
 	LastEditionKey *string
+	// FilePositionSeconds is the point inside LastFileID's file when
+	// PositionSeconds counts on a multipart item's whole timeline. Nil means
+	// PositionSeconds is already a position inside one file.
+	FilePositionSeconds *float64
 }
 
 const (
@@ -212,6 +216,9 @@ type VersionHints struct {
 	HDR        bool
 	CodecVideo string
 	EditionKey string
+	// FilePositionSeconds is stored beside FileID, in the same write as the
+	// position (see WatchProgress.FilePositionSeconds).
+	FilePositionSeconds *float64
 }
 
 // WatchHistoryEntry represents a single watch history record.

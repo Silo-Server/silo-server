@@ -1166,18 +1166,23 @@ type nativeStopKey struct{}
 // state, whichever server finishes it.
 type nativeStop struct {
 	historyID string
-	expiry    *userstore.PlaybackSample
+	// expiry or stop orders the final position against other sessions.
+	expiry *userstore.PlaybackSample
+	stop   *userstore.PlaybackSample
 }
 
 var nativeStopHistoryNamespace = uuid.MustParse("fd1d7ea1-cd63-4ddd-98af-4b07fe0a5346")
 
 func withNativeStop(ctx context.Context, sessionID string, receipt playback.StopReceiptV3) context.Context {
 	stop := nativeStop{historyID: uuid.NewSHA1(nativeStopHistoryNamespace, []byte(sessionID+":"+receipt.StopID)).String()}
+	sample := &userstore.PlaybackSample{SessionID: sessionID, AcceptedAt: receipt.AcceptedSampleAt}
+	if receipt.Accepted != nil {
+		sample.Sequence = receipt.Accepted.Sequence
+	}
 	if endReasonForStop(sessionID, receipt.StopID) == PlaybackEndExpired {
-		stop.expiry = &userstore.PlaybackSample{SessionID: sessionID, AcceptedAt: receipt.AcceptedSampleAt}
-		if receipt.Accepted != nil {
-			stop.expiry.Sequence = receipt.Accepted.Sequence
-		}
+		stop.expiry = sample
+	} else {
+		stop.stop = sample
 	}
 	return context.WithValue(ctx, nativeStopKey{}, stop)
 }
@@ -1244,7 +1249,7 @@ func (h *PlaybackHandler) persistStopAndHistory(ctx context.Context, session *pl
 			// Attempts expire within MaxTokenTTL. Keep the marker that
 			// long from the write, including a finalization near expiry.
 			replayUntil := stoppedAt.Add(playback.MaxTokenTTL)
-			result, err = watchSvc.RecordFinalPlaybackStop(ctx, session.UserID, session.ProfileID, targetID, duration, position, stoppedAt, replayUntil, nativeEnd.expiry, hints, thresholds, historyID, targets)
+			result, err = watchSvc.RecordFinalPlaybackStop(ctx, session.UserID, session.ProfileID, targetID, duration, position, stoppedAt, replayUntil, nativeEnd.expiry, nativeEnd.stop, hints, thresholds, historyID, targets)
 		}
 	} else {
 		result, err = watchSvc.RecordPlaybackStop(ctx, session.UserID, session.ProfileID, targetID, duration, position, stoppedAt, hints, thresholds)

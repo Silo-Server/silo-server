@@ -101,8 +101,10 @@ type StopReceiptV3 struct {
 	// effects (see ProgressStoreV3.ClaimStopFinalization). Zero when nobody
 	// holds the claim.
 	FinalizingUntil time.Time `json:"finalizing_until,omitempty"`
-	// AcceptedSampleAt survives finalizer takeover. No timestamp is available
-	// for an attempt without a sample or one written before stamping began.
+	// AcceptedSampleAt is when the session last played before it ended, which
+	// orders its position against other sessions and survives finalizer
+	// takeover. An explicit stop without an earlier sample has the attempt's
+	// start. An expiry without one, or whose sample predates stamping, has none.
 	AcceptedSampleAt time.Time `json:"accepted_sample_at,omitzero"`
 }
 
@@ -802,9 +804,12 @@ func (s *MemoryPlanStoreV3) ApplyProgress(_ context.Context, sessionID string, s
 	}
 	now := time.Now()
 	applied := sample
+	// A paused client that only repeats its position has not played since.
+	if last := record.LastSample; last == nil || !last.IsPaused || !sample.IsPaused || last.Position != sample.Position || record.acceptedSampleAt.IsZero() {
+		record.acceptedSampleAt = now
+	}
 	record.LastSequence, record.LastSample = sample.Sequence, &applied
 	record.LastSampleAt = now
-	record.acceptedSampleAt = now
 	if s.pausedAt == nil {
 		s.pausedAt = make(map[string]time.Time)
 	}
@@ -816,7 +821,7 @@ func (s *MemoryPlanStoreV3) ApplyProgress(_ context.Context, sessionID string, s
 		delete(s.pausedAt, sessionID)
 	}
 	s.attempts[attemptID] = *record
-	return ProgressReceiptV3{Outcome: ProgressAppliedV3, Accepted: &sample, AcceptedAt: now}, nil
+	return ProgressReceiptV3{Outcome: ProgressAppliedV3, Accepted: &sample, AcceptedAt: record.acceptedSampleAt}, nil
 }
 
 // ResolveUnappliedProgressV3 classifies a sample the compare-and-set rejected
@@ -855,10 +860,12 @@ func (s *MemoryPlanStoreV3) StopAttempt(_ context.Context, sessionID, stopID str
 	}
 	now := time.Now()
 	receipt := StopReceiptV3{StopID: stopID, Unplayed: record.PartyPreparationRevision != 0, AcceptedSampleAt: record.acceptedSampleAt}
+	if receipt.AcceptedSampleAt.IsZero() {
+		receipt.AcceptedSampleAt = record.CreatedAt
+	}
 	if record.PartyPreparationRevision == 0 && final != nil && final.Sequence > record.LastSequence {
 		applied := *final
 		record.LastSequence, record.LastSample = final.Sequence, &applied
-		receipt.AcceptedSampleAt = now
 	}
 	record.StoppedAt = &now
 	record.StopID = stopID

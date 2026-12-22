@@ -555,7 +555,9 @@ func (s *Postgres) ApplyProgress(ctx context.Context, sessionID string, sample p
 	// and the lifecycle statement reads after it, so the announced state is
 	// always the latest accepted sample's. The stored sample carries its
 	// accept time (accepted_at), which a replan's updated_at does not move;
-	// a stop receipt copies it as accepted_sample_at.
+	// a stop receipt copies it as accepted_sample_at. It orders this session's
+	// position against other sessions, so a paused client that only repeats
+	// its position keeps the time it last played.
 	// A sample that applies locks the row first
 	// and is stamped by a later statement: an UPDATE computes its SET values
 	// before it waits on a FOR UPDATE holder (the previous sample's progress
@@ -578,7 +580,11 @@ func (s *Postgres) ApplyProgress(ctx context.Context, sessionID string, sample p
 		receipt := playback.ProgressReceiptV3{Outcome: playback.ProgressAppliedV3, Accepted: &sample}
 		if err := tx.QueryRow(ctx, `
 			UPDATE playback_v3_attempts
-			SET last_sequence = $2, last_sample = $3::jsonb || jsonb_build_object('accepted_at', clock_timestamp()), updated_at = NOW()
+			SET last_sequence = $2, updated_at = NOW(),
+			    last_sample = $3::jsonb || jsonb_build_object('accepted_at', CASE
+			        WHEN ($3::jsonb->>'is_paused')::boolean AND (last_sample->>'is_paused')::boolean
+			         AND last_sample->'position' = $3::jsonb->'position' AND last_sample ? 'accepted_at'
+			        THEN last_sample->'accepted_at' ELSE to_jsonb(clock_timestamp()) END)
 			WHERE session_id = $1::uuid
 			RETURNING (last_sample->>'accepted_at')::timestamptz`, sessionID, sample.Sequence, sampleJSON).Scan(&receipt.AcceptedAt); err != nil {
 			return playback.ProgressReceiptV3{}, err
@@ -645,7 +651,9 @@ func (s *Postgres) StopAttempt(ctx context.Context, sessionID, stopID string, fi
 	}
 	// SET expressions all read the pre-update row, so the "final sample is
 	// newer" test repeats verbatim for the sequence, the sample and the
-	// receipt's accepted sample.
+	// receipt's accepted sample. accepted_sample_at stays the time before the
+	// stop: a stop that arrives late must not outrank a session that has
+	// played since.
 	var receiptJSON []byte
 	err := s.db.QueryRow(ctx, `
 		UPDATE playback_v3_attempts
@@ -656,7 +664,7 @@ func (s *Postgres) StopAttempt(ctx context.Context, sessionID, stopID string, fi
 		    stop_receipt = jsonb_strip_nulls(jsonb_build_object(
 		        'stop_id', $2::uuid::text, 'unplayed', party_preparation_revision IS NOT NULL,
 		        'accepted', CASE WHEN party_preparation_revision IS NULL AND $3::bigint > last_sequence THEN $4::jsonb ELSE last_sample END,
-		        'accepted_sample_at', CASE WHEN party_preparation_revision IS NULL AND $3::bigint > last_sequence THEN to_jsonb(clock_timestamp()) ELSE last_sample->'accepted_at' END)),
+		        'accepted_sample_at', COALESCE(last_sample->'accepted_at', to_jsonb(created_at)))),
 		    updated_at = NOW()
 		WHERE session_id = $1::uuid AND expires_at > NOW() AND stopped_at IS NULL
 		RETURNING stop_receipt`, sessionID, stopID, finalSequence, finalJSON).Scan(&receiptJSON)

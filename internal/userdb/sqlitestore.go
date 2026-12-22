@@ -89,7 +89,7 @@ func (s *SQLiteUserStore) SetProgress(ctx context.Context, profileID, mediaItemI
 		return nil
 	}
 	return s.withPlaybackWrite(ctx, func(tx preferenceSettingsExecutor, at time.Time) error {
-		_, err := setPlaybackProgress(tx, profileID, mediaItemID, position, duration, thresholds, nil, nil, at)
+		_, err := setPlaybackProgress(tx, profileID, mediaItemID, position, duration, thresholds, playbackOrder{}, nil, at)
 		return err
 	})
 }
@@ -159,7 +159,7 @@ func (s *SQLiteUserStore) WriteSequencedPlaybackProgress(ctx context.Context, sa
 		return false, false, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	written, err := setPlaybackProgress(tx, profileID, mediaItemID, position, duration, thresholds, &sample, &hints, time.Time{})
+	written, err := setPlaybackProgress(tx, profileID, mediaItemID, position, duration, thresholds, playbackOrder{sample: &sample}, &hints, time.Time{})
 	if err != nil || (!written && !completed) {
 		return false, false, err
 	}
@@ -228,7 +228,8 @@ func commitPlaybackStop(ctx context.Context, tx preferenceSettingsExecutor, stop
 	if err := commitStopProgress(ctx, tx, stop, writtenAt); err != nil {
 		return nil, false, err
 	}
-	spanned, err := markWatchedBatchTx(ctx, tx, entry.ProfileID, stop.SpannedTargets, stop.SpannedHistory, writtenAt, stop.Expiry)
+	sample, explicit := stop.Order()
+	spanned, err := markWatchedBatchTx(ctx, tx, entry.ProfileID, stop.SpannedTargets, stop.SpannedHistory, writtenAt, playbackOrder{sample: sample, stop: explicit})
 	if err != nil {
 		return nil, false, err
 	}
@@ -236,12 +237,12 @@ func commitPlaybackStop(ctx context.Context, tx preferenceSettingsExecutor, stop
 }
 
 func commitStopProgress(ctx context.Context, tx preferenceSettingsExecutor, stop userstore.PlaybackStopWrite, writtenAt time.Time) error {
-	sample := stop.Expiry
-	if sample != nil && sample.Sequence == 0 {
+	sample, explicit := stop.Order()
+	if sample != nil && !explicit && sample.Sequence == 0 {
 		return nil
 	}
 	entry := stop.Entry
-	written, err := setPlaybackProgress(tx, entry.ProfileID, entry.MediaItemID, stop.PositionSeconds, entry.DurationSeconds, stop.Thresholds, sample, &stop.Hints, writtenAt)
+	written, err := setPlaybackProgress(tx, entry.ProfileID, entry.MediaItemID, stop.PositionSeconds, entry.DurationSeconds, stop.Thresholds, playbackOrder{sample: sample, stop: explicit}, &stop.Hints, writtenAt)
 	if err != nil || written || sample == nil {
 		return err
 	}
@@ -256,7 +257,9 @@ func commitStopProgress(ctx context.Context, tx preferenceSettingsExecutor, stop
 func completePlaybackSample(ctx context.Context, tx preferenceSettingsExecutor, profileID, mediaItemID string, sample userstore.PlaybackSample) (bool, error) {
 	result, err := tx.ExecContext(ctx, `UPDATE watch_progress
 		SET completed = 1, position_seconds = CASE
-			WHEN resume_session_id = ?3 AND resume_at_ns = ?4 THEN 0 ELSE position_seconds END
+			WHEN resume_session_id = ?3 AND resume_at_ns = ?4 THEN 0 ELSE position_seconds END,
+			last_file_position_seconds = CASE
+			WHEN resume_session_id = ?3 AND resume_at_ns = ?4 THEN NULL ELSE last_file_position_seconds END
 		WHERE profile_id = ?1 AND media_item_id = ?2
 		  AND (completed = 0 OR (resume_session_id = ?3 AND resume_at_ns = ?4 AND position_seconds > 0))`,
 		profileID, mediaItemID, sample.SessionID, resumeOrderNS(sample.AcceptedAt, &sample))

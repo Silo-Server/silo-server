@@ -1139,6 +1139,9 @@
 ./internal/userstore/pgstore TestPostgresProgressHints
 ./internal/userstore/pgstore TestPostgresExpiryOrder
 ./internal/userstore/pgstore TestPostgresMergeKeepsANewerSample
+./internal/userstore/pgstore TestPostgresOlderServerReplacesFilePosition
+./internal/userstore/pgstore TestPostgresStopOrder
+./internal/userstore/pgstore TestPostgresFilePosition
 ./internal/userstore/pgstore TestPostgresUnmarkKeepsHistory
 ./internal/userstore/pgstore TestPostgresImportedCompletionAfterSameSecondPartial
 ./internal/userstore/pgstore TestPostgresAtomicJellycompatProgress
@@ -1691,6 +1694,7 @@
 ./internal/playback/planstore TestAttemptPlanIdentitySupersededAcrossReadoptionDB
 ./internal/playback/planstore TestProgressCommitsLifecycleStateDB
 ./internal/playback/planstore TestProgressAcceptTimeFollowsTheLockHolderDB
+./internal/playback/planstore TestStopReceiptKeepsTheLastPlayedTimeDB
 ./internal/playback/planstore TestMarkWatchedOrdersAfterBlockedBatchDB
 ./internal/playback/planstore TestReplayedProgressDoesNotWaitOnTheAttemptLockDB
 ./internal/playback/planstore TestWatchPartyPreparationDB

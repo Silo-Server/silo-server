@@ -494,3 +494,13 @@ func TestPostgresExpiryOrder(t *testing.T) {
 	pool := testPool(t)
 	storetest.RunExpiryOrder(t, newStore(pool, seedTestUser(t, pool, "expiry-order")))
 }
+
+func TestPostgresStopOrder(t *testing.T) {
+	pool := testPool(t)
+	storetest.RunStopOrder(t, newStore(pool, seedTestUser(t, pool, "stop-order")))
+}
+
+func TestPostgresFilePosition(t *testing.T) {
+	pool := testPool(t)
+	storetest.RunFilePosition(t, newStore(pool, seedTestUser(t, pool, "file-position")))
+}

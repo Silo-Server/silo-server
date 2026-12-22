@@ -10,6 +10,8 @@ import (
 
 // PlaybackSample identifies the accepted heartbeat independently of when a
 // replica persists it. A replay carries the same identity and acceptance time.
+// AcceptedAt is when the session last played: a heartbeat that only repeats a
+// paused position keeps the time of the one before it.
 type PlaybackSample struct {
 	SessionID  string
 	Sequence   int64
@@ -54,6 +56,24 @@ type PlaybackStopWrite struct {
 	// (sequence zero) records history only: start may have read a resume
 	// position before another device finished the item.
 	Expiry *PlaybackSample
+	// Stop names an explicit stop's session and when it last played before the
+	// stop. When another playback session has saved since, that session keeps
+	// the resume point; this stop still records history and completion. Nil
+	// orders the stop by its arrival.
+	Stop *PlaybackSample
+}
+
+// Order returns the sample that orders the stop's position against other
+// writes, and whether it belongs to an explicit stop. A nil sample always
+// applies.
+func (w PlaybackStopWrite) Order() (sample *PlaybackSample, explicit bool) {
+	if w.Expiry != nil {
+		return w.Expiry, false
+	}
+	if w.Stop != nil && !w.Stop.AcceptedAt.IsZero() {
+		return w.Stop, true
+	}
+	return nil, false
 }
 
 type PlaybackStopWriter interface {
