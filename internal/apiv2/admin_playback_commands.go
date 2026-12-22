@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
+	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/danielgtaylor/huma/v2"
 )
@@ -104,8 +106,9 @@ func registerAdminPlaybackCommands(reg *Registry) {
 	op := func(path, id, summary string) Operation {
 		return Operation{Operation: humaOp(http.MethodPost, root+path, id, "admin", summary), Class: ClassActingAdmin, DemoRestricted: true, ServiceBacked: true}
 	}
-	Register(reg, Operation{Operation: humaOp(http.MethodGet, root+"/command-capabilities", "getAdminPlaybackCommandCapabilities", "admin", "Discover whether sequenced administrator playback commands can be dispatched from this server."), Class: ClassActingAdmin, ServiceBacked: true}, func(_ context.Context, _ *CapabilityInput) (*AdminPlaybackCommandCapabilitiesOutput, error) {
+	Register(reg, Operation{Operation: humaOp(http.MethodGet, root+"/command-capabilities", "getAdminPlaybackCommandCapabilities", "admin", "Discover whether sequenced administrator playback commands can be dispatched from this server."), Class: ClassActingAdmin, ServiceBacked: true}, func(ctx context.Context, _ *CapabilityInput) (*AdminPlaybackCommandCapabilitiesOutput, error) {
 		out := new(AdminPlaybackCommandCapabilitiesOutput)
+		out.Body.Allowed = new(adminPlaybackCommandsAllowed(ctx))
 		out.Body.Actions = []string{}
 		out.Body.Available = reg.deps.AdminPlaybackCommands != nil && reg.deps.AdminPlaybackCommands.AdminPlaybackCommandsAvailable()
 		if out.Body.Available {
@@ -171,6 +174,15 @@ func registerAdminPlaybackCommands(reg *Registry) {
 		return apply(ctx, in.SessionID, in.Body.AdminPlaybackCommandIdentity, playback.CommandDisplayMessage, in.Body.Title, in.Body.Message)
 	})
 	registeredOperation(reg.api.OpenAPI(), message).Responses[strconv.Itoa(http.StatusConflict)].Headers = latestSequenceResponseHeaders()
+}
+
+// adminPlaybackCommandsAllowed reports whether the current administrator may
+// dispatch playback commands. Monitoring keys can read the capability
+// document, but only an unscoped administrator key, an administrator session,
+// or a key with admin:sessions:control may invoke the command routes.
+func adminPlaybackCommandsAllowed(ctx context.Context) bool {
+	claims := claimsFrom(ctx)
+	return claims != nil && (len(claims.APIKeyScopes) == 0 || slices.Contains(claims.APIKeyScopes, auth.ScopeAdminSessionsControl))
 }
 
 // adminPlaybackReplayResponse documents the 200 a replayed identity answers
