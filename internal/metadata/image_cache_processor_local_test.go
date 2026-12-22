@@ -539,3 +539,29 @@ func TestDrainUntilIdleReplaysRefusedLocalArtworkUntilDone(t *testing.T) {
 		}
 	}
 }
+
+// dueJobs always has a due job, and has replayed.
+type dueJobs struct{ replayingJobs }
+
+func (*dueJobs) HasDrainWork(context.Context, time.Time) (bool, error) { return true, nil }
+
+// A job left in the queue when caching was turned off is no reason to run: a
+// drain leaves it there, and would record an empty run every minute. The replay
+// of refused artwork still has to run.
+func TestHasDrainWorkWithCachingOff(t *testing.T) {
+	p := NewImageCacheProcessorWithTargets(&dueJobs{}, &fakeByteImageCacher{}, nil, ImageCacheProcessorTargets{})
+	p.SetEnabled(false)
+	expect := func(step string, want bool) {
+		t.Helper()
+		if got, err := p.HasDrainWork(t.Context()); err != nil || got != want {
+			t.Fatalf("%s: HasDrainWork = %v, %v; want %v", step, got, err, want)
+		}
+	}
+	expect("caching off, replay not done", true)
+	if _, err := p.DrainUntilIdle(t.Context(), "w1", 10, 1, 0, nil); err != nil {
+		t.Fatal(err)
+	}
+	expect("caching off, replay done", false)
+	p.SetEnabled(true)
+	expect("caching on again", true)
+}

@@ -107,6 +107,12 @@ type imageCacheLadderBackfiller interface {
 	HasLadderBackfillRemaining(ctx context.Context) (bool, error)
 }
 
+// imageCacheWorkChecker is optional: a store without it always counts as
+// having work.
+type imageCacheWorkChecker interface {
+	HasDrainWork(ctx context.Context, succeededBefore time.Time) (bool, error)
+}
+
 // localArtworkReplayer is optional so lightweight stores and processor fakes
 // have no replay. ReplayRefusedLocalArtwork reports done once the replay has
 // run, here or on another node.
@@ -910,6 +916,26 @@ func (p *ImageCacheProcessor) DrainUntilIdle(ctx context.Context, workerID strin
 	return p.runUntilIdle(ctx, workerID, claimLimit, concurrency, maxRuntime, false, reportProgress)
 }
 
+// imageCacheSucceededRetention is how long a drain keeps finished jobs.
+const imageCacheSucceededRetention = 30 * 24 * time.Hour
+
+// HasDrainWork reports whether DrainUntilIdle has anything to do: the refused
+// artwork replay or, while caching is on, a due job, a lease to recover or
+// finished jobs to delete.
+func (p *ImageCacheProcessor) HasDrainWork(ctx context.Context) (bool, error) {
+	if _, ok := p.jobs.(localArtworkReplayer); ok && !p.localReplayDone.Load() {
+		return true, nil
+	}
+	if !p.ArtworkCachingEnabled() {
+		return false, nil // A drain claims and deletes nothing.
+	}
+	checker, ok := p.jobs.(imageCacheWorkChecker)
+	if !ok {
+		return true, nil
+	}
+	return checker.HasDrainWork(ctx, time.Now().Add(-imageCacheSucceededRetention))
+}
+
 // replayRefusedLocalArtwork asks the store to requeue the local artwork jobs
 // that older builds refused for an identity check the current build no longer
 // makes. The store decides when that is safe (once no older build is live), so
@@ -1260,7 +1286,7 @@ func reportImageCacheRunProgress(reportProgress ImageCacheRunProgressReporter, s
 func (p *ImageCacheProcessor) cleanupSucceeded(ctx context.Context, stats *ImageCacheRunStats) {
 	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
-	deleted, err := p.jobs.DeleteSucceededBefore(cleanupCtx, time.Now().Add(-30*24*time.Hour), 1000)
+	deleted, err := p.jobs.DeleteSucceededBefore(cleanupCtx, time.Now().Add(-imageCacheSucceededRetention), 1000)
 	if err != nil {
 		p.logger.WarnContext(ctx, "metadata image cache: failed to delete old succeeded jobs", "error", err)
 	} else {

@@ -422,20 +422,7 @@ func (r *MovieMatchQueueRepository) claim(ctx context.Context, limit int, scope 
 		WITH candidates AS (
 			SELECT q.media_file_id, q.available_at, q.last_attempted_at,
 				(q.rerun_requested OR q.lease_forced_rerun) AS rerun_requested,
-				eligible.extras_only
-			FROM movie_match_queue q
-			JOIN media_files mf ON mf.id = q.media_file_id
-			CROSS JOIN LATERAL (
-				SELECT (`+movieQueueExtrasOnly+`) AS extras_only
-				FROM media_folders folders
-				LEFT JOIN media_items mi ON mi.content_id = mf.content_id
-				WHERE folders.id = mf.media_folder_id
-				  AND `+movieQueueClaimEligibleCond+`
-				OFFSET 0
-			) eligible
-			WHERE q.state = 'pending'
-			  AND q.available_at <= NOW()
-			  AND mf.missing_since IS NULL AND mf.extra_id IS NULL`+scope+`
+				eligible.extras_only`+movieQueueDue+scope+`
 			ORDER BY q.available_at ASC, q.last_attempted_at ASC NULLS FIRST, q.media_file_id ASC
 			LIMIT $%d
 			FOR UPDATE OF q SKIP LOCKED

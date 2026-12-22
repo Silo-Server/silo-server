@@ -1120,6 +1120,21 @@ func itemOnlyArtworkRepairBranches() string {
 	return b.String()
 }
 
+// HasDrainWork reports whether any job is due, running (its lease may need
+// recovery) or finished before succeededBefore.
+func (r *ImageCacheJobRepository) HasDrainWork(ctx context.Context, succeededBefore time.Time) (bool, error) {
+	var found bool
+	err := r.pool.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM metadata_image_cache_jobs WHERE status = 'queued' AND next_attempt_at <= NOW())
+			OR EXISTS (SELECT 1 FROM metadata_image_cache_jobs WHERE status = 'running')
+			OR EXISTS (SELECT 1 FROM metadata_image_cache_jobs WHERE status = 'succeeded' AND completed_at < $1)`,
+		succeededBefore).Scan(&found)
+	if err != nil {
+		return false, fmt.Errorf("checking for metadata image cache work: %w", err)
+	}
+	return found, nil
+}
+
 func (r *ImageCacheJobRepository) DeleteSucceededBefore(ctx context.Context, before time.Time, limit int) (int, error) {
 	if r == nil || r.pool == nil || limit <= 0 {
 		return 0, nil
