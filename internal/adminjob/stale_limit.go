@@ -23,12 +23,11 @@ var unboundedRecoveryJobTypes = []string{JobTypeStorageTransition, JobTypeImageC
 
 // FailStaleAtClaimLimit fails running jobs whose worker stopped heartbeating
 // more than staleAfter ago, on the database clock, during their last allowed
-// claim (maxStaleClaims) and returns them. Run it before RequeueStaleRunning
-// with the same staleAfter, which requeues the rest; a job that only turns
-// stale between the two gets one more claim. Backup restores are left to
-// RequeueStaleRunning, which never requeues them. A job with a requested
-// cancellation is left to be requeued: its next claim records the cancellation
-// without running it.
+// claim (maxStaleClaims) and returns them. RequeueStaleRunning requeues the
+// rest and leaves a job that only turns stale between the two for the next
+// recovery pass. Backup restores are left to RequeueStaleRunning, which never
+// requeues them. A job with a requested cancellation is left to be requeued:
+// its next claim records the cancellation without running it.
 func (r *Repository) FailStaleAtClaimLimit(ctx context.Context, staleAfter time.Duration, expiresAt time.Time) ([]*models.AdminJob, error) {
 	rows, err := r.pool.Query(ctx, `
 		UPDATE admin_jobs

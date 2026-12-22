@@ -809,7 +809,8 @@ func (r *Repository) Yield(ctx context.Context, id string, current, total int, m
 // recovery. It is marked failed as interrupted instead, keeping the report of
 // what committed; running the same restore again is safe. A restore item's
 // fenced transaction holds the job row locked, so this update waits for it
-// and then sees a fresh heartbeat.
+// and then sees a fresh heartbeat. A job at its claim limit is left running for
+// the next FailStaleAtClaimLimit, which fails it.
 func (r *Repository) RequeueStaleRunning(ctx context.Context, staleAfter time.Duration) (int, error) {
 	// The report keeps every outcome the restore committed: until the run
 	// ends they are backup_restore_items rows, which this collects into its
@@ -853,8 +854,9 @@ func (r *Repository) RequeueStaleRunning(ctx context.Context, staleAfter time.Du
 			heartbeat_at = NULL,
 			updated_at = NOW()
 		WHERE status = $1 AND job_type <> $4
+		  AND (claim_generation < $5 OR cancel_requested OR job_type = ANY($6))
 		  AND COALESCE(heartbeat_at, started_at, requested_at) < NOW() - make_interval(secs => $3)`,
-		StatusRunning, StatusQueued, staleAfter.Seconds(), JobTypeBackupRestore,
+		StatusRunning, StatusQueued, staleAfter.Seconds(), JobTypeBackupRestore, maxStaleClaims, unboundedRecoveryJobTypes,
 	)
 	if err != nil {
 		return 0, fmt.Errorf("requeueing stale admin jobs: %w", err)

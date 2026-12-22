@@ -188,6 +188,17 @@ func TestStaleRecoveryStopsAJobThatKeepsLosingItsWorkerDB(t *testing.T) {
 		want := StatusQueued
 		if claim == maxStaleClaims {
 			want = StatusFailed
+			// A job that turns stale just after recovery checked the limit
+			// must not get another claim.
+			if _, err := r.pool.Exec(t.Context(), `UPDATE admin_jobs SET heartbeat_at = NOW() - INTERVAL '1 hour' WHERE id = $1`, id); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := r.RequeueStaleRunning(t.Context(), runner.staleAfter); err != nil {
+				t.Fatal(err)
+			}
+			if job, err = r.GetByID(t.Context(), id); err != nil || job.Status != StatusRunning {
+				t.Fatalf("job at its claim limit after requeueing = %+v, %v; want left for the limit check", job, err)
+			}
 		}
 		if got := loseWorker(id); got != want {
 			t.Fatalf("status after losing worker %d = %q, want %q", claim, got, want)
