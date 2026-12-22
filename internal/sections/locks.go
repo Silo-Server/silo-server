@@ -343,10 +343,7 @@ func olderLibraryChoice(t SectionType, doc map[string]any, config json.RawMessag
 	if !named {
 		return &catalog.LibraryChoice{Mode: catalog.LibraryChoiceAll}
 	}
-	// Other types' fetchers ignore the include keys, and Next Up follows only
-	// the choice of a Continue Watching row.
-	if !ReadsQueryDefinition(t) || t == SectionNextUp || t == SectionNextInSeries ||
-		(t == SectionContinueWatching && ContinueTypeFromConfig(config) == ContinueTypeWatching) {
+	if !readsLibraryIncludeKeys(t, config) {
 		return nil
 	}
 	// The row and its query read an unusable id differently.

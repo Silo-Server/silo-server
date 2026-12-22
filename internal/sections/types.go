@@ -385,3 +385,18 @@ func ReadsQueryDefinition(t SectionType) bool {
 		return false
 	}
 }
+
+// readsLibraryIncludeKeys reports whether every reader of a row's config honors
+// the older library include keys (catalog.LibraryIncludeKeys). Fetchers of types
+// without a query definition ignore them, and Next Up follows only the library
+// choice of a Continue Watching row.
+func readsLibraryIncludeKeys(t SectionType, config json.RawMessage) bool {
+	switch t {
+	case SectionNextUp, SectionNextInSeries:
+		return false
+	case SectionContinueWatching:
+		return ContinueTypeFromConfig(config) != ContinueTypeWatching
+	default:
+		return ReadsQueryDefinition(t)
+	}
+}
