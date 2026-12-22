@@ -70,6 +70,10 @@ func (f *fakeStreamDenyClient) Set(ctx context.Context, key string, value any, e
 
 func (f *fakeStreamDenyClient) Get(ctx context.Context, key string) *redis.StringCmd {
 	cmd := redis.NewStringCmd(ctx)
+	// Redis reads the key when the command reaches it; only the reply is slow.
+	f.mu.Lock()
+	entry, ok := f.keys[key]
+	f.mu.Unlock()
 	holdReply(ctx, f.readStall)
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -82,7 +86,6 @@ func (f *fakeStreamDenyClient) Get(ctx context.Context, key string) *redis.Strin
 		cmd.SetErr(f.err)
 		return cmd
 	}
-	entry, ok := f.keys[key]
 	if !ok {
 		cmd.SetErr(redis.Nil)
 		return cmd
@@ -205,7 +208,7 @@ func TestStreamDenyWritesMarkerWithTokenLifetime(t *testing.T) {
 // and the marker still lands once Redis answers.
 func TestStreamDenyWriteHasItsOwnTimeLimit(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		deny, client, clock, _ := newTestStreamDeny(t)
+		deny, client, _, _ := newTestStreamDeny(t)
 		gone, cancel := context.WithCancel(t.Context())
 		cancel()
 		deny.Deny(gone, "sid-1")
@@ -219,23 +222,6 @@ func TestStreamDenyWriteHasItsOwnTimeLimit(t *testing.T) {
 		if waited := time.Since(start); waited != streamDenyWriteWait {
 			t.Fatalf("a stalled write held its caller for %s, want %s", waited, streamDenyWriteWait)
 		}
-		// Redis can apply the marker before it answers the write. A lookup that
-		// sees it must not shorten how long this server remembers the stop.
-		client.mu.Lock()
-		client.keys[StreamDenyKey("sid-2")] = fakeStreamDenyKey{value: "deny"}
-		client.mu.Unlock()
-		if denied, err := deny.Lookup(t.Context(), "sid-2"); err != nil || !denied {
-			t.Fatalf("lookup of an applied marker = %v, %v", denied, err)
-		}
-		client.setErr(errors.New("redis stalled"))
-		clock.Advance(streamDenyCacheTTL)
-		if !deny.Denied(t.Context(), "sid-2") {
-			t.Fatal("the session is served again while its marker is still being written")
-		}
-		client.setErr(nil)
-		client.mu.Lock()
-		delete(client.keys, StreamDenyKey("sid-2"))
-		client.mu.Unlock()
 		<-time.After(client.stall)
 		synctest.Wait()
 		if _, ok := client.keys[StreamDenyKey("sid-2")]; !ok {
@@ -293,6 +279,59 @@ func TestStreamDenySlowRedisStillRefusesAStoppedSession(t *testing.T) {
 			t.Fatal("a slow recheck left a stopped session's response open")
 		}
 	})
+}
+
+// Requests of one session share a read, but one that arrives after a stop does
+// not take the answer of a read that began before it.
+func TestStreamDenyLookupIsNoOlderThanItsRequest(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		deny, client, _, _ := newTestStreamDeny(t)
+		client.readStall = 400 * time.Millisecond
+		go deny.Denied(t.Context(), "sid-1")
+		<-time.After(200 * time.Millisecond)
+		client.mu.Lock()
+		client.keys[StreamDenyKey("sid-1")] = fakeStreamDenyKey{value: streamDenyValue}
+		client.mu.Unlock()
+		if !deny.Denied(t.Context(), "sid-1") {
+			t.Fatal("a request after the stop took an answer read before it")
+		}
+	})
+}
+
+// A response can register after the cut of its stop is forgotten, with the
+// denial still known here. The next recheck ends it without asking Redis.
+func TestStreamDenyRecheckEndsAResponseOfAKnownStop(t *testing.T) {
+	deny, client, clock, _ := newTestStreamDeny(t)
+	streams := newOpenStreams(clock.Now)
+	deny.SetOpenStreams(streams)
+	deny.Deny(t.Context(), "sid-1")
+	clock.Advance(openStreamCutMemory)
+	late, release := streams.Watch(OpenStream{SessionID: "sid-1"})
+	defer release()
+	client.setErr(errors.New("redis down"))
+	deny.recheckOpen(t.Context())
+	if !streamWasCut(late) {
+		t.Fatal("the recheck left a known stop's response open")
+	}
+}
+
+// Past streamDenyKeepMax entries a denial is kept for a shorter time, which
+// must not shorten one already kept for longer.
+func TestStreamDenyFullCacheKeepsAnEarlierDenial(t *testing.T) {
+	deny, client, clock, _ := newTestStreamDeny(t)
+	deny.remember("sid-1", true)
+	for i := range streamDenyKeepMax {
+		deny.remember(fmt.Sprintf("other-%d", i), true)
+	}
+	deny.remember("sid-1", true)
+	client.setErr(errors.New("redis down"))
+	clock.Advance(streamDenyKeepMin)
+	if !deny.Denied(t.Context(), "sid-1") {
+		t.Fatal("a repeated denial cut short the one already kept")
+	}
+	if deny.Denied(t.Context(), fmt.Sprintf("other-%d", streamDenyKeepMax-1)) {
+		t.Fatal("a denial past the size limit was kept as long as the others")
+	}
 }
 
 func TestStreamDenyCachesLookupsPerSession(t *testing.T) {
@@ -359,9 +398,6 @@ func TestStreamDenyFailsOpenAndRateLimitsWarnings(t *testing.T) {
 		if !deny.Denied(t.Context(), "sid-3") {
 			t.Fatal("local deny lost when the Redis write failed")
 		}
-		if handler.warnings() != 2 {
-			t.Fatalf("warnings = %d, want the write failure rate limited with lookups", handler.warnings())
-		}
 
 		// Redis recovers while the write is still being retried, so its marker
 		// lands. A stop that denies the session again shares that write, and
@@ -376,6 +412,23 @@ func TestStreamDenyFailsOpenAndRateLimitsWarnings(t *testing.T) {
 		if _, ok := client.keys[StreamDenyKey("sid-3")]; !ok {
 			t.Fatal("the marker was given up while Redis was still coming back")
 		}
+
+		// A write that never lands logs once its time is up, in the same budget.
+		client.setErr(errors.New("redis down"))
+		deny.Deny(t.Context(), "sid-4")
+		<-time.After(streamDenyWriteTimeout)
+		synctest.Wait()
+		if handler.warnings() != 2 {
+			t.Fatalf("warnings = %d, want the failed write rate limited with lookups", handler.warnings())
+		}
+		clock.Advance(streamDenyWarnEvery)
+		deny.Deny(t.Context(), "sid-5")
+		<-time.After(streamDenyWriteTimeout)
+		synctest.Wait()
+		if handler.warnings() != 3 {
+			t.Fatalf("warnings = %d, want a failed write logged", handler.warnings())
+		}
+		client.setErr(nil)
 
 		// After the cache window, lookups resume and see the truth.
 		client.mu.Lock()

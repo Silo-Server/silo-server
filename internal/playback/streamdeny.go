@@ -119,6 +119,12 @@ type streamDenyWrite struct {
 	waitUntil time.Time
 }
 
+// streamDenyAnswer is the outcome of one shared lookup, and when it began.
+type streamDenyAnswer struct {
+	denied bool
+	began  time.Time
+}
+
 type streamDenyEntry struct {
 	denied  bool
 	expires time.Time
@@ -257,25 +263,33 @@ func (d *StreamDeny) Denied(ctx context.Context, sessionID string) bool {
 	if ctx.Err() != nil {
 		return false
 	}
-	read := d.reads.DoChan(sessionID, func() (any, error) {
-		// Not the caller's context: a marker that arrives after the caller
-		// stopped waiting refuses the next request.
-		return d.lookup(context.WithoutCancel(ctx), sessionID, streamDenyBackgroundReadTimeout)
-	})
+	arrived := time.Now()
 	wait := time.NewTimer(streamDenyLookupWait)
 	defer wait.Stop()
 	var denied bool
 	var err error
-	select {
-	case got := <-read:
-		denied, _ = got.Val.(bool)
-		err = got.Err
-	case <-wait.C:
-		err = context.DeadlineExceeded
-	case <-ctx.Done():
-		// The caller went away mid-lookup, which says nothing about the
-		// marker. Leave it uncached so the next request reads Redis.
-		return false
+	for answered := false; !answered; {
+		read := d.reads.DoChan(sessionID, func() (any, error) {
+			began := time.Now()
+			// Not the caller's context: a marker that arrives after the caller
+			// stopped waiting refuses the next request.
+			denied, err := d.lookup(context.WithoutCancel(ctx), sessionID, streamDenyBackgroundReadTimeout)
+			return streamDenyAnswer{denied: denied, began: began}, err
+		})
+		select {
+		case got := <-read:
+			answer, _ := got.Val.(streamDenyAnswer)
+			denied, err = answer.denied, got.Err
+			// A read already under way can have missed a stop that landed
+			// before this request, so its "not denied" is not an answer to it.
+			answered = denied || err != nil || !answer.began.Before(arrived)
+		case <-wait.C:
+			err, answered = context.DeadlineExceeded, true
+		case <-ctx.Done():
+			// The caller went away mid-lookup, which says nothing about the
+			// marker. Leave it uncached so the next request reads Redis.
+			return false
+		}
 	}
 	if err != nil && d.shouldWarn() {
 		d.logger().WarnContext(ctx, "stream deny marker lookup failed; failing open",
@@ -340,6 +354,7 @@ func (d *StreamDeny) lookupMany(ctx context.Context, ids []string, limit time.Du
 	var denied, unknown []string
 	for _, id := range ids {
 		if known, _ := d.cached(id); known {
+			d.cutOpen(ctx, d.openStreams(), id, streamDenySignalRecheck)
 			denied = append(denied, id)
 		} else {
 			unknown = append(unknown, id)
