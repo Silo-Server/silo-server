@@ -536,9 +536,9 @@ routes, so a client reuses its types and editor:
 | Route below `/api/v2/admin/users/{id}/profiles/{profile_id}` | Response |
 | --- | --- |
 | `GET /sections` | The profile's saved overrides (`listAdminUserProfileSectionOverrides`), as `listProfileSectionOverrides` |
-| `GET /sections/settings` | The page as the profile's layout orders it (`getAdminUserProfileSectionSettings`), as `getProfileSectionSettings` |
+| `GET /sections/settings` | The page as the profile's layout orders it (`getAdminUserProfileSectionSettings`), as `getProfileSectionSettings`, with `locked` and `server_version` for rows the profile's changes lock. `updates_off` is `true` when the profile turned off [server updates](catalog-api.md#locked-rows-and-server-updates): an administrator's later edits do not show on its pages, and a reset goes back to the pages it kept |
 | `PUT /sections` | Replaces the override set (`replaceAdminUserProfileSectionOverrides`); with `listed_ids` present it replaces only the listed and named rows and keeps every other saved override, and refuses with 422 a page that would exceed 500 entries after the merge, a write that reuses the `id` of a row the save keeps, a listed id that names both a section on the page and a profile-built row, and a profile-built row with no `id`; 204 |
-| `DELETE /sections` | Deletes the override set, so the profile follows the admin layout again (`resetAdminUserProfileSectionOverrides`); 204 |
+| `DELETE /sections` | Deletes the override set, so the profile follows the admin layout again, or the pages it kept if it turned off [server updates](catalog-api.md#locked-rows-and-server-updates) (`resetAdminUserProfileSectionOverrides`); 204 |
 
 A profile that is not one of the account's answers 404, as does an unknown account
 or, for a library page, a library that does not exist or is disabled. The
@@ -599,9 +599,9 @@ layout import sends server collection references it has no list to check, and a 
 never shows a collection the profile cannot see.
 
 Each row of `GET /sections/settings` carries `visible_to_profile`
-(`profile_section_visibility`): whether the
-profile actually sees it, by the rule its own `getProfileSectionSettings` filters
-with. The read still lists every row so an editor can send a complete `listed_ids`.
+(`profile_section_visibility`): whether the profile's library access reaches it.
+Libraries that `library_choice` or `ui.home_libraries` only leaves out do not affect
+it. The read still lists every row so an editor can send a complete `listed_ids`.
 
 | Route below `/api/v2/admin/users/{id}/profiles/{profile_id}` | Response |
 | --- | --- |
@@ -612,7 +612,8 @@ The preview uses the profile's library access, hidden libraries, rating limits a
 metadata language, and its own watch state, progress and Next Up; the cards come
 back in the profile's language, never the administrator's. On Home, a profile that
 hides watched titles (`home.hide_watched_items`) gets them left out of the
-preview, as its own Home leaves them out. A `library_id` the
+preview, as its own Home leaves them out, and so are the libraries the row's
+`library_choice` and the profile's `ui.home_libraries` leave out. A `library_id` the
 profile cannot open, or a disabled library, answers 404 `not_found`, as the
 baseline does, and `library_ids` keeps only the libraries the profile may open. It checks the
 definition as a new row the profile builds, with the account's own role, the way

@@ -80,7 +80,7 @@ func (d PreferencesBackupData) Pending(ctx context.Context, tx pgx.Tx, target us
 		differing = append(differing, "track, library, series, or sort preferences")
 	}
 	before = res.Changes()
-	if err := pendingSectionOverrides(ctx, tx, target, doc.SectionOverrides, &res); err != nil {
+	if err := pendingSections(ctx, tx, target, doc, &res); err != nil {
 		return res, err
 	}
 	if res.Changes() > before {

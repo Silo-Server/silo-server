@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/sections"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -39,10 +40,8 @@ func (h *SectionHandler) profilePageAccess(ctx context.Context, userID int) (cat
 // section_id, or a section of the page the profile may see (a stored section,
 // enabled or not, or, when none is enabled, a default one). A profile-built
 // row is a stored override with no section_id, or a write with no section_id
-// and an id. The page's sections are read only when a listed id is a
-// profile-built row and no override already makes it an admin section. The
-// message names no id.
-func (h *SectionHandler) refuseListedIDCollision(ctx context.Context, q SectionOverridesQuery, listed []string, existing []userstore.SectionOverride, writes []SectionOverrideWrite, pageAccess pageAccessFunc) error {
+// and an id. The message names no id.
+func refuseListedIDCollision(page sections.SelectedPage, filter catalog.AccessFilter, listed []string, existing []userstore.SectionOverride, writes []SectionOverrideWrite) error {
 	built := make(map[string]struct{}, len(existing)+len(writes))
 	admin := make(map[string]struct{}, len(existing)+len(writes))
 	for _, o := range existing {
@@ -61,57 +60,17 @@ func (h *SectionHandler) refuseListedIDCollision(ctx context.Context, q SectionO
 		}
 	}
 
-	var unresolved []string
+	for _, id := range pageSectionIDs(page, filter) {
+		admin[id] = struct{}{}
+	}
 	for _, id := range listed {
-		if _, isBuilt := built[id]; !isBuilt {
-			continue
-		}
-		if _, isAdmin := admin[id]; isAdmin {
-			return listedIDCollisionError()
-		}
-		unresolved = append(unresolved, id)
-	}
-	if len(unresolved) == 0 || (h.sectionLister == nil && h.repo == nil) {
-		return nil
-	}
-
-	pageIDs, err := h.visiblePageSectionIDs(ctx, q, pageAccess)
-	if err != nil {
-		return err
-	}
-	for _, id := range unresolved {
-		if _, onPage := pageIDs[id]; onPage {
+		_, isBuilt := built[id]
+		_, isAdmin := admin[id]
+		if isBuilt && isAdmin {
 			return listedIDCollisionError()
 		}
 	}
 	return nil
-}
-
-// visiblePageSectionIDs is the id of every admin section on the addressed page
-// that the access filter permits.
-func (h *SectionHandler) visiblePageSectionIDs(ctx context.Context, q SectionOverridesQuery, pageAccess pageAccessFunc) (map[string]struct{}, error) {
-	n, err := overrideLibraryID(q.Scope, q.LibraryID)
-	if err != nil {
-		return nil, err
-	}
-	var libraryID *int
-	if n > 0 {
-		libraryID = &n
-	}
-	filter, err := pageAccess(ctx, q.UserID)
-	if err != nil {
-		return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to resolve section access")
-	}
-	storedAll, active, err := h.pageAdminSections(ctx, q.Scope, libraryID)
-	if err != nil {
-		return nil, err
-	}
-	ids := uniqueSectionIDs(allowedPageSections(storedAll, filter), allowedPageSections(active, filter))
-	set := make(map[string]struct{}, len(ids))
-	for _, id := range ids {
-		set[id] = struct{}{}
-	}
-	return set, nil
 }
 
 func listedIDCollisionError() *APIError {

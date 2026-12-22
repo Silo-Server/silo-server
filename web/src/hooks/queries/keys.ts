@@ -351,6 +351,7 @@ export const sectionKeys = {
     ["sections", "admin", scope, libraryId] as const,
   /** Mutation key on every admin row write, so the Home rows list can wait for them. */
   adminWrite: () => ["sections", "admin-write"] as const,
+  profileUpdates: () => ["sections", "profile-updates"] as const,
   profileOverrides: (scope: string, libraryId?: string) =>
     ["sections", "profile", scope, libraryId] as const,
   profileOverridesRaw: (scope: string, libraryId?: string) =>

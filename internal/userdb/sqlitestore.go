@@ -40,10 +40,8 @@ var _ userstore.UserStore = (*SQLiteUserStore)(nil)
 var _ userstore.DeviceRegistry = (*SQLiteUserStore)(nil)
 var _ userstore.WatchedBatchWriter = (*SQLiteUserStore)(nil)
 var _ userstore.PlaybackStopWriter = (*SQLiteUserStore)(nil)
-var _ userstore.SectionOverrideEnumerator = (*SQLiteUserStore)(nil)
 
-// ListAllSectionOverrides exposes the account-wide read capability used by
-// scheduled section maintenance.
+// ListAllSectionOverrides implements userstore.UserStore.
 func (s *SQLiteUserStore) ListAllSectionOverrides(ctx context.Context) ([]userstore.SectionOverride, error) {
 	return ListAllSectionOverrides(ctx, s.db)
 }
@@ -311,6 +309,12 @@ func (s *SQLiteUserStore) ListProgressItemIDs(ctx context.Context, profileID str
 
 func (s *SQLiteUserStore) ListProgressPage(_ context.Context, profileID, status string, after *userstore.ProgressKey, limit int) ([]userstore.WatchProgress, error) {
 	return ListProgressPage(s.db, profileID, status, after, limit)
+}
+
+// ListInProgressInLibraries is unsupported: library membership lives in
+// Postgres.
+func (s *SQLiteUserStore) ListInProgressInLibraries(context.Context, string, []int, int, int) ([]userstore.WatchProgress, error) {
+	return nil, userstore.ErrProgressLibrariesUnsupported
 }
 
 // ListProgressFiltered cannot push the type/library predicate down: the
@@ -591,23 +595,12 @@ func (s *SQLiteUserStore) ReorderCollectionGroups(_ context.Context, _ []string)
 
 // --- Section Overrides ---
 
-func (s *SQLiteUserStore) ListSectionOverrides(_ context.Context, profileID, scope, libraryID string) ([]userstore.SectionOverride, error) {
-	return ListSectionOverrides(s.db, profileID, scope, libraryID)
-}
-
-func (s *SQLiteUserStore) SaveSectionOverrides(ctx context.Context, profileID, scope, libraryID string, listed []string, overrides []userstore.SectionOverride) error {
-	if listed == nil {
-		return SaveSectionOverrides(s.db, profileID, scope, libraryID, overrides)
-	}
-	return s.saveScopedSectionOverrides(ctx, profileID, scope, libraryID, listed, overrides)
+func (s *SQLiteUserStore) ListSectionOverrides(ctx context.Context, profileID, scope, libraryID string) ([]userstore.SectionOverride, error) {
+	return ListSectionOverrides(ctx, s.db, profileID, scope, libraryID)
 }
 
 func (s *SQLiteUserStore) RenameCollectionRows(ctx context.Context, kind, collectionID, oldTitle, newTitle string, visibleTo func(profileID string) bool) error {
 	return RenameCollectionRows(ctx, s.db, kind, collectionID, oldTitle, newTitle, visibleTo)
-}
-
-func (s *SQLiteUserStore) ResetSectionOverrides(_ context.Context, profileID, scope, libraryID string) error {
-	return ResetSectionOverrides(s.db, profileID, scope, libraryID)
 }
 
 // --- Settings & Preferences ---
@@ -624,8 +617,8 @@ func (s *SQLiteUserStore) DeleteSetting(_ context.Context, key string) error {
 	return DeleteSetting(s.db, key)
 }
 
-func (s *SQLiteUserStore) ListSettings(_ context.Context) ([]userstore.SettingEntry, error) {
-	return ListSettings(s.db)
+func (s *SQLiteUserStore) ListSettings(ctx context.Context) ([]userstore.SettingEntry, error) {
+	return ListSettings(ctx, s.db)
 }
 
 func (s *SQLiteUserStore) GetDeviceSetting(_ context.Context, profileID, deviceID, key string) (*userstore.DeviceSettingEntry, error) {

@@ -279,6 +279,15 @@ export function useAdminSections(scope: string, libraryId?: number, enabled = tr
   return useQuery({ ...query, enabled: enabled && query.enabled });
 }
 
+/** What this server's Home supports, the same for every viewer. */
+export function useHomeCapabilities() {
+  return useQuery({
+    queryKey: ["home-capabilities"],
+    queryFn: ({ signal }) => v2("GET /api/v2/home/capabilities", { signal }),
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
 export function useAdminSectionCapabilities() {
   return useQuery({
     queryKey: [...sectionKeys.all, "admin-capabilities"],
@@ -433,6 +442,33 @@ export function resetProfileSectionOverrides(params: {
     query: sectionScopeQuery(params.scope, params.libraryId),
     profileContext: params.profileContext,
   });
+}
+
+export type ProfileSectionUpdates = components["schemas"]["ProfileSectionUpdates"];
+
+/** What this server's profile sections support; an older server answers fewer flags. */
+export function useProfileSectionFlags() {
+  return useQuery({
+    queryKey: ["profile-section-flags"],
+    queryFn: ({ signal }) => v2("GET /api/v2/profile/sections/flags", { signal }),
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
+/** Whether the server's rows still reach this profile and, while they don't, what waits. */
+export function profileSectionUpdatesQuery() {
+  return queryOptions({
+    queryKey: sectionKeys.profileUpdates(),
+    queryFn: ({ signal }) => v2("GET /api/v2/profile/section-updates", { signal }),
+  });
+}
+
+/** Turns the server's rows and edits on or off for one profile, on every page. */
+export function saveProfileSectionUpdates(
+  enabled: boolean,
+  profileContext: ProfileRequestContextSnapshot,
+) {
+  return v2("PUT /api/v2/profile/section-updates", { body: { enabled }, profileContext });
 }
 
 /**

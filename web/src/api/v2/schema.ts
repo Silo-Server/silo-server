@@ -7913,7 +7913,7 @@ export interface paths {
     post?: never;
     /**
      * Reset a profile's section overrides.
-     * @description Deletes one profile's override set for one page, so that profile follows the admin layout again. Other profiles keep theirs. The reset is audited and follows the Owner rules: 403 permission_denied when an administrator other than the server Owner resets a profile of the Owner's account or of another admin account. 404 not_found when the profile does not belong to the account.
+     * @description Deletes one profile's override set for one page, so that profile follows the admin layout again, or the page it kept while its updates are off. Other profiles keep theirs. The reset is audited and follows the Owner rules: 403 permission_denied when an administrator other than the server Owner resets a profile of the Owner's account or of another admin account. 404 not_found when the profile does not belong to the account.
      */
     delete: operations["resetAdminUserProfileSectionOverrides"];
     options?: never;
@@ -7952,7 +7952,7 @@ export interface paths {
     put?: never;
     /**
      * Preview a section as a profile would see it.
-     * @description Previews a section definition without saving it, with previewAdminSection's body and response, as the profile would see the row: the profile's library access, hidden libraries, ratings limits and metadata language filter it, and the profile's own watch state, progress and Next Up fill it, not the administrator's; on Home, a profile that hides watched titles gets them left out, as its Home does. The definition is checked as a new row the profile builds, by the gate replaceAdminUserProfileSectionOverrides applies with the account's own role: 403 permission_denied for a recipe only admins may add (Editor's picks) when the account is not an admin, and 422 validation_failed for a type no row may be added of (next_up). It may name a personal collection (user_collection_id, alone or in a row of collections) that is the profile's own or shared on its login, as a row the profile builds may; library_id is the library page the row is checked and fetched for, and answers 404 not_found when the profile cannot open it; library_ids keeps only the libraries the profile may open. A collection the profile cannot see or the row would not show, by the rules of replaceAdminUserProfileSectionOverrides, is 422 validation_failed at that config member, with invalid_type for a reference that is not a string (invalid at body when the recipe's own config check reads it first). 404 not_found when the profile does not belong to the account. A read: nothing is saved or audited, and a retry is safe.
+     * @description Previews a section definition without saving it, with previewAdminSection's body and response, as the profile would see the row: the profile's library access, hidden libraries, ratings limits and metadata language filter it, and the profile's own watch state, progress and Next Up fill it, not the administrator's; on Home, a profile that hides watched titles gets them left out, as its Home does, and so are the libraries the row's library_choice and the profile's ui.home_libraries leave out. The definition is checked as a new row the profile builds, by the gate replaceAdminUserProfileSectionOverrides applies with the account's own role: 403 permission_denied for a recipe only admins may add (Editor's picks) when the account is not an admin, and 422 validation_failed for a type no row may be added of (next_up). It may name a personal collection (user_collection_id, alone or in a row of collections) that is the profile's own or shared on its login, as a row the profile builds may; library_id is the library page the row is checked and fetched for, and answers 404 not_found when the profile cannot open it; library_ids keeps only the libraries the profile may open. A collection the profile cannot see or the row would not show, by the rules of replaceAdminUserProfileSectionOverrides, is 422 validation_failed at that config member, with invalid_type for a reference that is not a string (invalid at body when the recipe's own config check reads it first). 404 not_found when the profile does not belong to the account. A read: nothing is saved or audited, and a retry is safe.
      */
     post: operations["previewAdminUserProfileSection"];
     delete?: never;
@@ -7970,7 +7970,7 @@ export interface paths {
     };
     /**
      * Get a page's sections as a profile's layout orders them.
-     * @description One page's sections with the profile's overrides applied, the rows getProfileSectionSettings answers. Unlike that read, no library-access filter applies: every section the layout orders is listed, and visible_to_profile says whether the profile sees each one, by the rule getProfileSectionSettings filters with. 404 not_found when the profile does not belong to the account.
+     * @description One page's sections with the profile's overrides applied, the rows getProfileSectionSettings answers. Unlike that read, no library-access filter applies: every section the layout orders is listed, and visible_to_profile says whether the profile's library access reaches each one. updates_off says whether the profile turned off the server's updates, so later edits by an administrator do not show. 404 not_found when the profile does not belong to the account.
      */
     get: operations["getAdminUserProfileSectionSettings"];
     put?: never;
@@ -14044,6 +14044,24 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/profile/section-updates": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get whether the acting profile gets the server's page updates, and what waits while it does not. */
+    get: operations["getProfileSectionUpdates"];
+    /** Turn the server's page updates on or off for the acting profile. */
+    put: operations["setProfileSectionUpdates"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/profile/sections": {
     parameters: {
       query?: never;
@@ -14056,7 +14074,7 @@ export interface paths {
     /** Replace the acting profile's section overrides for one page. */
     put: operations["replaceProfileSectionOverrides"];
     post?: never;
-    /** Delete the acting profile's section overrides for one page, restoring the admin layout. */
+    /** Delete the acting profile's section overrides for one page. The page then shows the server's current rows, or the ones the profile kept while updates are off. */
     delete: operations["resetProfileSectionOverrides"];
     options?: never;
     head?: never;
@@ -27567,6 +27585,11 @@ export interface components {
        */
       item_limit: number;
       /**
+       * @description Whether the profile's changes to this admin section keep the administrator's later edits of it away: any change but a move locks it, and undoing every change unlocks it. A locked section shows the administrator's version from when it was locked, with the profile's changes, and default_title is that version's title. Saving it with only id, section_id and position unlocks it. A section the profile only moved is customized but not locked, and one the profile built is never locked. Absent when false
+       * @example false
+       */
+      locked?: boolean;
+      /**
        * Format: int64
        * @example 0
        */
@@ -27576,6 +27599,8 @@ export interface components {
        * @example continue_watching
        */
       section_type: string;
+      /** @description For a locked section, what unlocking it would show: the administrator's current version, or the frozen one while the profile's updates are off. Absent when the section is not locked, and when the profile may not see that version */
+      server_version?: components["schemas"]["ProfileSectionServerVersion"];
       /**
        * @description The title this profile sees: its own title override, or the administrator's title
        * @example Continue Watching
@@ -27596,7 +27621,7 @@ export interface components {
        */
       title_key?: string;
       /**
-       * @description Whether the profile sees this row under its library access, the libraries it hid from its own browsing included: false for a row that filters to libraries the profile cannot open, and for every row of a library page the profile cannot open. getProfileSectionSettings leaves such rows out; this read lists them so listed_ids stays complete.
+       * @description Whether the profile sees this row under its library access, the libraries it hid from its own browsing included: false for a row that filters to libraries the profile cannot open, and for every row of a library page the profile cannot open. getProfileSectionSettings lists such a row only when the profile chose its libraries itself; this read lists them all so listed_ids stays complete. Libraries that library_choice or ui.home_libraries only leaves out do not affect it.
        * @example true
        */
       visible_to_profile: boolean;
@@ -27606,6 +27631,11 @@ export interface components {
       items: components["schemas"]["AdminProfileSectionSetting"][];
       /** @description Cursor state; absent for bounded unpaginated collections */
       page?: components["schemas"]["PageInfo"];
+      /**
+       * @description Whether the profile turned off the server's updates (setProfileSectionUpdates). Servers that predate it omit this. Its pages then stay as the server defined them at that moment, and a reset goes back to that version; only the page of a library added later is live
+       * @example false
+       */
+      updates_off?: boolean;
     };
     AdminProfileSetCleared: {
       /**
@@ -28718,7 +28748,7 @@ export interface components {
       pattern?: string;
     };
     AdminSection: {
-      /** @description A recipe's configuration document; its keys are fixed by the recipe named in section_type. */
+      /** @description A recipe's configuration document; its keys are fixed by the recipe named in section_type. When getHomeCapabilities reports library_choice, a Home section of titles also takes library_choice, {"mode": "all" | "except" | "only", "library_ids": [integer]}, which replaces any library filter the config holds. Mode all takes no library_ids; except and only need 1 to 512 different positive ones. */
       config: {
         [key: string]: unknown;
       };
@@ -28770,7 +28800,7 @@ export interface components {
       web_only: boolean;
     };
     AdminSectionBulkCreate: {
-      /** @description A recipe's configuration document; its keys are fixed by the recipe named in section_type. */
+      /** @description A recipe's configuration document; its keys are fixed by the recipe named in section_type. When getHomeCapabilities reports library_choice, a Home section of titles also takes library_choice, {"mode": "all" | "except" | "only", "library_ids": [integer]}, which replaces any library filter the config holds. Mode all takes no library_ids; except and only need 1 to 512 different positive ones. */
       config?: {
         [key: string]: unknown;
       };
@@ -28808,7 +28838,7 @@ export interface components {
       web_only: boolean;
     };
     AdminSectionCreate: {
-      /** @description A recipe's configuration document; its keys are fixed by the recipe named in section_type. */
+      /** @description A recipe's configuration document; its keys are fixed by the recipe named in section_type. When getHomeCapabilities reports library_choice, a Home section of titles also takes library_choice, {"mode": "all" | "except" | "only", "library_ids": [integer]}, which replaces any library filter the config holds. Mode all takes no library_ids; except and only need 1 to 512 different positive ones. */
       config?: {
         [key: string]: unknown;
       };
@@ -28850,7 +28880,7 @@ export interface components {
       ordered_ids: string[];
     };
     AdminSectionPreview: {
-      /** @description A recipe's configuration document; its keys are fixed by the recipe named in section_type. */
+      /** @description A recipe's configuration document; its keys are fixed by the recipe named in section_type. When getHomeCapabilities reports library_choice, a Home section of titles also takes library_choice, {"mode": "all" | "except" | "only", "library_ids": [integer]}, which replaces any library filter the config holds. Mode all takes no library_ids; except and only need 1 to 512 different positive ones. */
       config?: {
         [key: string]: unknown;
       };
@@ -28875,7 +28905,7 @@ export interface components {
       total_count: number;
     };
     AdminSectionUpdate: {
-      /** @description A recipe's configuration document; its keys are fixed by the recipe named in section_type. */
+      /** @description A recipe's configuration document; its keys are fixed by the recipe named in section_type. When getHomeCapabilities reports library_choice, a Home section of titles also takes library_choice, {"mode": "all" | "except" | "only", "library_ids": [integer]}, which replaces any library filter the config holds. Mode all takes no library_ids; except and only need 1 to 512 different positive ones. */
       config?: {
         [key: string]: unknown;
       };
@@ -36805,6 +36835,11 @@ export interface components {
        * @example 4
        */
       include_items_max?: number;
+      /**
+       * @description Home sections of titles take a library_choice in their config, a profile override whose config holds only library_choice keeps the section's other settings, and Home applies the profile setting ui.home_libraries. Send library_choice only when this is true. Absent when the home sections service is not configured, and on a server that predates library choices
+       * @example true
+       */
+      library_choice?: boolean;
       /** @description Opaque revision of this document */
       revision: string;
       /**
@@ -40146,6 +40181,109 @@ export interface components {
       /** @description Device keys waiting for approval, oldest first, each with status pending; a key past its 24 hours is left out */
       items: components["schemas"]["AppDeviceKey"][];
     };
+    PendingPreviousTitle: {
+      /** @example Top Rated */
+      title: string;
+      /**
+       * @description Values of the title_key message's placeholders by name, such as library for a generated library row; present only with title_key, and absent when the message has none
+       * @example {
+       *       "library": "Movies"
+       *     }
+       */
+      title_args?: {
+        [key: string]: string;
+      };
+      /**
+       * @description Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or the profile typed the title, except that upgrading keyed existing titles identical to a built-in name, and a profile title equal to the administrator's keeps the key. A client acts on title_key whenever it is present
+       * @example home.section.recentlyAddedIn
+       */
+      title_key?: string;
+    };
+    PendingSectionPage: {
+      /** @description Sections the administrator edited or moved, described as they would become */
+      changed: components["schemas"]["PendingSectionUpdate"][];
+      /**
+       * @description The library; absent for home
+       * @example 3
+       */
+      library_id?: string;
+      /**
+       * @description The library's name; empty for home, which a client names itself
+       * @example Movies
+       */
+      name: string;
+      /** @description Sections the profile would get */
+      new: components["schemas"]["PendingSectionUpdate"][];
+      /** @description Sections that would go, locked ones included */
+      removed: components["schemas"]["PendingSectionUpdate"][];
+      /**
+       * @description The page: home or library
+       * @example library
+       */
+      scope: string;
+    };
+    PendingSectionUpdate: {
+      /**
+       * @description On a changed section, what changes for this profile: title, item_limit, options (its config), hero or position. The set is extensible: a client skips a value it does not know, and names just the section when it is left with none
+       * @example [
+       *       "item_limit"
+       *     ]
+       */
+      changes?: string[];
+      /**
+       * @description Whether the section becomes the page's hero (true) or stops being it (false); present only when changes has hero
+       * @example true
+       */
+      featured?: boolean;
+      /**
+       * @description Hidden by the profile, so the change does not show on the page
+       * @example false
+       */
+      hidden: boolean;
+      /** @example s-continue-watching */
+      id: string;
+      /**
+       * Format: int64
+       * @description The new item limit; present only when changes has item_limit
+       * @example 40
+       */
+      item_limit?: number;
+      /**
+       * @description Locked by the profile's changes
+       * @example false
+       */
+      locked: boolean;
+      /** @description The title this profile sees now; present only when changes has title */
+      previous_title?: components["schemas"]["PendingPreviousTitle"];
+      /**
+       * @description The recipe; the set is extensible
+       * @example continue_watching
+       */
+      section_type: string;
+      /**
+       * @description The title this profile would see, or sees now for a removed section
+       * @example Continue Watching
+       */
+      title: string;
+      /**
+       * @description Values of the title_key message's placeholders by name, such as library for a generated library row; present only with title_key, and absent when the message has none
+       * @example {
+       *       "library": "Movies"
+       *     }
+       */
+      title_args?: {
+        [key: string]: string;
+      };
+      /**
+       * @description Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or the profile typed the title, except that upgrading keyed existing titles identical to a built-in name, and a profile title equal to the administrator's keeps the key. A client acts on title_key whenever it is present
+       * @example home.section.recentlyAddedIn
+       */
+      title_key?: string;
+    };
+    PendingSectionUpdates: {
+      /** @description Home first, then libraries in display order; only pages with changes, and empty when nothing waits */
+      pages: components["schemas"]["PendingSectionPage"][];
+    };
     Person: {
       bio?: string;
       /**
@@ -42151,9 +42289,9 @@ export interface components {
       pin: string;
     };
     ProfileSectionBaseline: {
-      /** @description Opaque server-keyed tokens, bound to the acting profile, for every server section on this page in a library the profile is allowed (enabled, disabled, or fallback defaults when no stored row is enabled), sorted deterministically. Rows tied to libraries the profile isn't allowed are left out. */
+      /** @description Opaque server-keyed tokens, bound to the acting profile, for every server section on this page in a library the profile is allowed (enabled, disabled, or fallback defaults when no stored row is enabled; while updates are off, the sections of the page the profile kept), sorted deterministically. Rows tied to libraries the profile isn't allowed are left out. */
       section_tokens: string[];
-      /** @description Pre-override active server sections the acting profile's access policy permits, in display order */
+      /** @description Pre-override active server sections, or those of the page the profile kept while updates are off, that the acting profile's access policy permits, in display order */
       visible_sections: components["schemas"]["ProfileSectionBaselineRow"][];
     };
     ProfileSectionBaselineRow: {
@@ -42206,6 +42344,43 @@ export interface components {
        * @example true
        */
       scoped_override_replace: boolean;
+      /**
+       * @description Always true; absent on a server without it. This server locks an admin section a profile changes, reports it as locked on getProfileSectionSettings and getAdminUserProfileSectionSettings, and serves getProfileSectionUpdates and setProfileSectionUpdates.
+       * @example true
+       */
+      section_updates?: boolean;
+    };
+    ProfileSectionServerVersion: {
+      /** @description The administrator's config; absent when none, {} when explicitly empty */
+      config?: {
+        [key: string]: unknown;
+      };
+      /**
+       * @description Whether the section would be the page's hero
+       * @example false
+       */
+      featured: boolean;
+      /**
+       * Format: int64
+       * @example 20
+       */
+      item_limit: number;
+      /** @example Continue Watching */
+      title: string;
+      /**
+       * @description Values of the title_key message's placeholders by name, such as library for a generated library row; present only with title_key, and absent when the message has none
+       * @example {
+       *       "library": "Movies"
+       *     }
+       */
+      title_args?: {
+        [key: string]: string;
+      };
+      /**
+       * @description Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or the profile typed the title, except that upgrading keyed existing titles identical to a built-in name, and a profile title equal to the administrator's keeps the key. A client acts on title_key whenever it is present
+       * @example home.section.recentlyAddedIn
+       */
+      title_key?: string;
     };
     ProfileSectionSetting: {
       /** @description The recipe's effective config; absent when none, {} when explicitly empty */
@@ -42256,6 +42431,11 @@ export interface components {
        */
       item_limit: number;
       /**
+       * @description Whether the profile's changes to this admin section keep the administrator's later edits of it away: any change but a move locks it, and undoing every change unlocks it. A locked section shows the administrator's version from when it was locked, with the profile's changes, and default_title is that version's title. Saving it with only id, section_id and position unlocks it. A section the profile only moved is customized but not locked, and one the profile built is never locked. Absent when false
+       * @example false
+       */
+      locked?: boolean;
+      /**
        * Format: int64
        * @example 0
        */
@@ -42265,6 +42445,8 @@ export interface components {
        * @example continue_watching
        */
       section_type: string;
+      /** @description For a locked section, what unlocking it would show: the administrator's current version, or the frozen one while the profile's updates are off. Absent when the section is not locked, and when the profile may not see that version */
+      server_version?: components["schemas"]["ProfileSectionServerVersion"];
       /**
        * @description The title this profile sees: its own title override, or the administrator's title
        * @example Continue Watching
@@ -42290,6 +42472,28 @@ export interface components {
       items: components["schemas"]["ProfileSectionSetting"][];
       /** @description Cursor state; absent for bounded unpaginated collections */
       page?: components["schemas"]["PageInfo"];
+    };
+    ProfileSectionUpdates: {
+      /**
+       * @description Whether the administrator's changes to Home and the library pages reach this profile. False keeps every page as the server defined it at frozen_at; what the rows show still refreshes, library access still applies, and a library added later has a live page
+       * @example true
+       */
+      enabled: boolean;
+      /**
+       * Format: date-time
+       * @description When updates were turned off; present only while enabled is false
+       * @example 2026-01-02T03:04:05.000Z
+       */
+      frozen_at?: string;
+      /** @description What turning updates on would change; present only while enabled is false */
+      pending?: components["schemas"]["PendingSectionUpdates"];
+    };
+    ProfileSectionUpdatesWrite: {
+      /**
+       * @description True deletes the kept pages and brings every waiting change; locked sections, moves and the profile's own sections stay. False keeps the pages as they are now, and changes nothing when updates are already off
+       * @example false
+       */
+      enabled: boolean;
     };
     ProfileSetApplied: {
       /** @description Child profiles with library limits and no libraries yet, waiting for the person to pick them */
@@ -44137,7 +44341,7 @@ export interface components {
       overrides: components["schemas"]["SectionOverrideWrite"][];
     };
     SectionOverrideWrite: {
-      /** @description Legacy config override; {} saves an explicitly empty one, omitted saves none. Validated by the recipe on a profile-built section */
+      /** @description Legacy config override; {} saves an explicitly empty one, omitted saves none. An override of an admin section holding only library_choice changes the section's libraries and keeps the rest of its config; any other replaces the config whole. Validated by the recipe on a profile-built section */
       config?: {
         [key: string]: unknown;
       };
@@ -170551,6 +170755,258 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ProfileImportResult"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getProfileSectionUpdates: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProfileSectionUpdates"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  setProfileSectionUpdates: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ProfileSectionUpdatesWrite"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProfileSectionUpdates"];
         };
       };
       /** @description Bad Request */

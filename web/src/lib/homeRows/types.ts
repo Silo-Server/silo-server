@@ -4,6 +4,7 @@
  * adapter hook, so nothing under components/homeRows reads an account role or
  * an API type.
  */
+import type { ChoiceLibrary } from "./libraryChoice";
 import { t } from "@/i18n";
 import type { CollectionOption } from "@/hooks/queries/useAllUserCollections";
 import type { PeekRequest } from "@/components/calm/usePeekLimiter";
@@ -44,6 +45,10 @@ export interface HomeRow {
   shown: boolean;
   /** A row the profile added itself ("Yours"). Always false on the admin surface. */
   own: boolean;
+  /** Profile: this profile changed the server row, so the admin's edits no longer reach it. */
+  locked?: boolean;
+  /** Profile: what a locked row becomes once unlocked, when the profile may see it. */
+  serverVersion?: Pick<HomeRow, "title" | "titleKey" | "config" | "itemLimit" | "hero">;
   /** Profile: the server's own name for a row this profile renamed. */
   renamedFrom?: string;
   /** The catalog key of `renamedFrom` when the server wrote that name itself. */
@@ -80,6 +85,14 @@ export interface HomeRowsCapabilities {
   libraryCopies: boolean;
   /** A hero row may be kept off the apps (admin, on a server that supports it). */
   webOnlyHero?: boolean;
+}
+
+/** What a Home row's library choice is made from. */
+export interface RowLibraries {
+  /** The libraries this surface's viewer can open. */
+  libraries: ChoiceLibrary[];
+  /** The libraries the profile left out of every Home row; none on the admin surface. */
+  homeExcluded: number[];
 }
 
 /** The collections a collection row may show on this surface. */
@@ -129,6 +142,11 @@ export interface HomeRowsListAdapter {
   setShown(id: string, shown: boolean): Promise<void>;
   /** Where a shown row's poster peek comes from; null (or absent) keeps the row's icon. */
   peek?(row: HomeRow): PeekRequest | null;
+  /**
+   * Set on Home once the libraries are known, on a server where every row of
+   * titles takes a library choice.
+   */
+  rowLibraries?: RowLibraries;
 }
 
 export interface HomeRowsAdapter extends HomeRowsListAdapter {

@@ -12,6 +12,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/userdb"
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/storetest"
 )
 
 // accountStores hands each account its own store, so a write addressed to
@@ -62,7 +63,7 @@ func seedOverrides(t *testing.T, store userstore.UserStore, profileID string, se
 		pos := i
 		rows = append(rows, userstore.SectionOverride{ID: profileID + "-" + id, ProfileID: profileID, Scope: "home", SectionID: id, Position: &pos})
 	}
-	if err := store.SaveSectionOverrides(context.Background(), profileID, "home", "", nil, rows); err != nil {
+	if err := storetest.SaveSectionOverrides(context.Background(), store, profileID, "home", "", nil, rows); err != nil {
 		t.Fatalf("seed overrides: %v", err)
 	}
 }
@@ -146,7 +147,7 @@ func TestAccountProfileOverridesRefuseAProfileOfAnotherAccount(t *testing.T) {
 
 	_, err := h.ListAccountProfileOverrides(ctx, q)
 	requireAPIStatus(t, err, http.StatusNotFound)
-	_, err = h.ResolveAccountProfileSectionSettings(ctx, q, nil)
+	_, _, err = h.ResolveAccountProfileSectionSettings(ctx, q, nil)
 	requireAPIStatus(t, err, http.StatusNotFound)
 	requireAPIStatus(t, h.SaveAccountProfileOverrides(ctx, q, access.Scope{}, nil, nil), http.StatusNotFound)
 	requireAPIStatus(t, h.ResetAccountProfileOverrides(ctx, q), http.StatusNotFound)

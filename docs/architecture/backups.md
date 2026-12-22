@@ -745,7 +745,7 @@ users/<account id>.json           version 2 and later
 blobs/<object key>
 ```
 
-`restore-set.json` has `format: "silo-restore-set"`, `version` (8: version 2
+`restore-set.json` has `format: "silo-restore-set"`, `version` (10: version 2
 added the users section; version 3 the home sections section, template
 collections in `collections.json`, and an omitted item's `cause` and
 `error`; version 4 a home section's `web_only`; version 5 no new field, but a
@@ -755,7 +755,9 @@ libraries; version 6 a home section's `title_key` and `title_args`; version 7
 a rating's `score`, 1 to 10, in place of its whole stars; version 8 a
 library's `episode_order_provider`, and an episode reference's `season` and
 `episode` in its provider's default order, which restore matches by, rather
-than the numbers a series shown in another order shows), the source
+than the numbers a series shown in another order shows; version 9 a library's
+`trickplay_generate`; version 10 a profile's `section_freeze` and the `lock` of
+its section overrides), the source
 server id and name, Silo version, creation time, `SECRET_KEY` check value, and
 a section index: for each section its item count, each of its files with
 size and SHA-256, and the blob keys its documents reference. Plugin archive
@@ -786,7 +788,7 @@ section. A restore never takes a key away: replacing a section with a title
 that has no key leaves the key the section already has when the title is the
 same text, because the two then show the same English, and a set written
 before version 6 cannot say whether its title was typed. The restore preview
-reports a section that differs only by its key as changed. Readers accept versions 1 to 8; version 8 is always written.
+reports a section that differs only by its key as changed. Readers accept versions 1 to 10; version 10 is always written.
 
 | Section | Holds | Blob prefixes |
 |---|---|---|
@@ -1159,8 +1161,10 @@ template) is created and noted, and does not sync until one is set.
 
 A page section maps its library page and every library its configuration
 names (`library_ids`, `filter_library_ids`, `filter_library_id`,
-`generated_library_id`, `library_id`) through the library map; one naming a
-library that is neither here nor restorable cannot be chosen. A collection
+`generated_library_id`, `library_id`, and the libraries of an `only`
+`library_choice`) through the library map; one naming a library that is
+neither here nor restorable cannot be chosen. An `except` `library_choice`
+drops the libraries that are not here. A collection
 it names is mapped through the collections section: a manual collection by
 name in its mapped library, a template collection by its remapped
 management key, and, on the server that took the backup, one the set does
@@ -1413,8 +1417,30 @@ nothing.
 | `favorites` | `watchlist` | `user_favorites`, `user_watchlist`, `user_watchlist_titles` | added where missing; restored watchlist entries sort as local additions; a watchlisted title outside the library travels by its TMDB, IMDb, and TVDB ids and display snapshot and is attached as the watchlist adds one (`watchlist.AddSnapshotInTx`): to the title here holding its TMDB id, current or former, or a new title the watchlist's TMDB checks then refresh |
 | `collections` | `usercollections` | `user_personal_collections`, `user_personal_collection_items`, `user_personal_collection_profiles`, `user_collection_groups` | by name among the profile's own collections: none creates it (new id, uploaded poster copied under it, in its shelf group, found by slug or label or created), one gains missing items, sharing, and its group when ungrouped here, several leave it out. The smart query, display filter, and sync source are all remapped to this server's libraries (`userdata.RemapQueryLibraries`); a definition that would lose its whole library scope leaves the collection out, never widened to every library |
 | `dismissals` | `userstore/pgstore` | `user_home_item_dismissals`, `user_not_interested`, `user_dropped_series` | added where missing |
-| `preferences` | `userstore/pgstore` | `user_setting_values` (profile, client-family, library, and series scopes), `user_audio_preferences`, `user_subtitle_preferences`, `user_library_playback_preferences`, `user_series_playback_preferences`, `user_collection_sort_preferences`, the home and library page layout (`user_settings` section overrides), and the preference columns of `user_profiles` | each differing value overwritten, under the account's preference-settings lock; setting keys, scopes, and values checked against this server's settings contract, others left out. A page layout replaces the profile's overrides of that page: the library is mapped, an admin section found by id (on another server only one of the same type, as a restore creates a section with its backup id) or else by type and title with one candidate, and library ids in section configuration remapped, and so are the collections it names (`library_collection_id`, `user_collection_id`, in `config` and `user_config`) through `Target.Collection`: an admin collection as the restore's collections and sections match it (a carried or template collection, a section-managed one through its section, and on the server that wrote the backup any collection still here by its id), a personal one as the account's personal collection import matches it (on the same server the account's collection by its id, else the one native collection with its name of its creator's profile here); an override with no counterpart is left out and counted, never written with a dangling id. Overrides are JSON no schema constrains, so an export leaves out one the reader would refuse, and one naming a section or collection that is gone, rather than make the document unreadable; a comparison leaves the same ones out of the layout here |
+| `preferences` | `userstore/pgstore` | `user_setting_values` (profile, client-family, library, and series scopes), `user_audio_preferences`, `user_subtitle_preferences`, `user_library_playback_preferences`, `user_series_playback_preferences`, `user_collection_sort_preferences`, the home and library page layout (`user_settings` section overrides), and the preference columns of `user_profiles` | each differing value overwritten, under the account's preference-settings lock; setting keys, scopes, and values checked against this server's settings contract, others left out. A page layout replaces the profile's overrides of that page: the library is mapped, an admin section found by id (on another server only one of the same type, as a restore creates a section with its backup id) or else by type and title with one candidate, and library ids in section configuration remapped, and so are the collections it names (`library_collection_id`, `user_collection_id`, in `config` and `user_config`) through `Target.Collection`: an admin collection as the restore's collections and sections match it (a carried or template collection, a section-managed one through its section, and on the server that wrote the backup any collection still here by its id), a personal one as the account's personal collection import matches it (on the same server the account's collection by its id, else the one native collection with its name of its creator's profile here); an override with no counterpart is left out and counted, never written with a dangling id. Locked rows and the pages a profile kept travel too (see [Locked rows and kept pages](#locked-rows-and-kept-pages)). Overrides are JSON no schema constrains, so an export leaves out one the reader would refuse, and one naming a collection that is gone, or a section that is gone unless the override carries a lock, rather than make the document unreadable; a comparison leaves the same ones out of the layout here |
 | `notifications` | `notifications` | `notification_preferences`, `profile_series_notification_mutes` | preferences (`enabled`, `notify_next_up`) overwritten; mutes added. An older backup's `notify_favorites`, `notify_watchlist` and `notify_continue_watching` are accepted and ignored, and an export does not write them |
+
+#### Locked rows and kept pages
+
+A profile's changes to a server row lock it to a copy of that row, and a profile that turned off
+server updates keeps a copy of every page
+([rules](../catalog-api.md#locked-rows-and-server-updates)). Both copies can hold rows the profile
+may not see, and only the server writes them. So:
+
+- A server backup carries them: `lock` on each section override and `section_freeze` beside the
+  overrides, also for a profile with no overrides. They are restored in the import's transaction, and
+  only on the server that wrote the backup. Libraries and collections are mapped as in an override's
+  own configuration. A kept page, a kept row or a locked override with no counterpart is left out,
+  counted and noted; a filter is never widened. A kept row keeps its id, also when the server no
+  longer has it, and so does the override that names it.
+- On another server the locks and kept pages are left out, and the result notes the kept pages. The
+  profile gets that server's updates.
+- A profile's own export holds neither, and an import from such a file ignores both.
+- An override that arrives without a lock, from an older backup, another server or a profile's own
+  file, keeps the lock of an identical override already here. Any other is compared with the
+  server's pages after the commit, as overrides from before locks are after the upgrade: a field equal
+  to the server's value is dropped, and any other locks its row.
+- A backup of a profile that gets updates does not turn them on for a profile here that has them off.
 
 Never carried: login sessions, API keys, app keys (an account a restore set
 creates has none, and signs in another way to enroll), push and device registrations,
@@ -1573,9 +1599,9 @@ an item only that fallback finds counts as not here. A setting here is
 compared as the settings contract normalizes it, as the backup's value is
 (a stored `"eng"` and a normalized `"en"` are the same value, and the import
 does not rewrite it either), and a page layout here is compared without the
-overrides a backup cannot carry (an override of a section that is gone, or
-one the reader would refuse); an import leaves such a page as it is. A
-library id list here (`ui.disabled_library_ids`, `ui.library_order`) is
+overrides a backup cannot carry (an override without a lock of a section that
+is gone, or one the reader would refuse); an import leaves such a page as it is. A
+library id list here (`ui.disabled_library_ids`, `ui.library_order`, `ui.home_libraries`) is
 compared without the ids of libraries deleted since, which the backup's list
 no longer names; the import then leaves it as it is too. The comparisons
 pass whole documents as arrays, from a few entries to tens of thousands, so

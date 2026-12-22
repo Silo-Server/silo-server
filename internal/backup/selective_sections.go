@@ -49,10 +49,13 @@ type sectionPlan struct {
 	local   *sections.PageSection
 }
 
-// sectionConfigLibraryKeys are the configuration keys naming libraries.
-var sectionConfigLibraryKeys = []string{"library_ids", "filter_library_ids", "filter_library_id", "generated_library_id", "library_id"}
+// sectionConfigLibraryKeys are the configuration keys naming a library beside
+// catalog.LibraryIncludeKeys.
+var sectionConfigLibraryKeys = []string{"generated_library_id", "library_id"}
 
-// sectionConfigLibraries lists the library ids a configuration names.
+// sectionConfigLibraries lists the library ids a configuration shows. The
+// libraries a library choice leaves out, and the ones in keys it replaces,
+// are not needed to restore it.
 func sectionConfigLibraries(config json.RawMessage) []int {
 	var doc map[string]any
 	if len(config) == 0 || json.Unmarshal(config, &doc) != nil {
@@ -64,7 +67,12 @@ func sectionConfigLibraries(config json.RawMessage) []int {
 			out = append(out, int(n))
 		}
 	}
-	for _, key := range sectionConfigLibraryKeys {
+	choice, _ := catalog.ParseLibraryChoice(config)
+	keys := sectionConfigLibraryKeys
+	if choice == nil {
+		keys = append(slices.Clone(catalog.LibraryIncludeKeys), keys...)
+	}
+	for _, key := range keys {
 		switch v := doc[key].(type) {
 		case []any:
 			for _, x := range v {
@@ -73,6 +81,9 @@ func sectionConfigLibraries(config json.RawMessage) []int {
 		default:
 			add(v)
 		}
+	}
+	if choice != nil && choice.Mode == catalog.LibraryChoiceOnly {
+		out = append(out, choice.LibraryIDs...)
 	}
 	return out
 }
@@ -88,7 +99,7 @@ func remapSectionConfig(config json.RawMessage, libMap map[int]int, collectionID
 	if len(mapped) == 0 || json.Unmarshal(mapped, &doc) != nil || doc == nil {
 		return mapped, true
 	}
-	for _, key := range []string{"generated_library_id", "library_id"} {
+	for _, key := range sectionConfigLibraryKeys {
 		v, present := doc[key]
 		if !present || v == nil {
 			continue

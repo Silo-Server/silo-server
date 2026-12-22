@@ -15,6 +15,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/sections"
 	"github.com/Silo-Server/silo-server/internal/userdb"
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/storetest"
 )
 
 // scopedSectionStores hands every account the one store of the test.
@@ -85,7 +86,7 @@ func seedBuiltOverrides(t *testing.T, store userstore.UserStore, profileID strin
 	for _, id := range ids {
 		rows = append(rows, userstore.SectionOverride{ID: id, IsUserAdded: true, UserSectionType: "recently_added", UserTitle: "Built " + id})
 	}
-	if err := store.SaveSectionOverrides(t.Context(), profileID, "home", "", nil, rows); err != nil {
+	if err := storetest.SaveSectionOverrides(t.Context(), store, profileID, "home", "", nil, rows); err != nil {
 		t.Fatalf("seed overrides: %v", err)
 	}
 }
@@ -151,7 +152,7 @@ func TestReplaceProfileSectionOverridesScoped(t *testing.T) {
 
 	t.Run("the admin route keeps a row its list does not name", func(t *testing.T) {
 		store := newScopedSectionStore(t, "p-kid")
-		if err := store.SaveSectionOverrides(t.Context(), "p-kid", "home", "", nil, []userstore.SectionOverride{{ID: "o-keep", SectionID: "s-keep", Hidden: true}}); err != nil {
+		if err := storetest.SaveSectionOverrides(t.Context(), store, "p-kid", "home", "", nil, []userstore.SectionOverride{{ID: "o-keep", SectionID: "s-keep", Hidden: true}}); err != nil {
 			t.Fatalf("seed override: %v", err)
 		}
 		before := storedOverrides(t, store, "p-kid")
@@ -191,7 +192,7 @@ func TestReplaceProfileSectionOverridesScopedRefusals(t *testing.T) {
 
 	t.Run("listing a built row's id is refused when a saved admin override has it as its section", func(t *testing.T) {
 		store := newScopedSectionStore(t, "p-owner")
-		if err := store.SaveSectionOverrides(t.Context(), "p-owner", "home", "", nil, []userstore.SectionOverride{{ID: "o-admin", SectionID: "x", Hidden: true}}); err != nil {
+		if err := storetest.SaveSectionOverrides(t.Context(), store, "p-owner", "home", "", nil, []userstore.SectionOverride{{ID: "o-admin", SectionID: "x", Hidden: true}}); err != nil {
 			t.Fatalf("seed override: %v", err)
 		}
 		body := `{"listed_ids":["x"],"overrides":[{"id":"x","user_section_type":"recently_added","user_title":"Mine"}]}`
@@ -200,7 +201,7 @@ func TestReplaceProfileSectionOverridesScopedRefusals(t *testing.T) {
 
 	t.Run("listing an id is refused when a saved admin override and a saved built row share it", func(t *testing.T) {
 		store := newScopedSectionStore(t, "p-owner")
-		if err := store.SaveSectionOverrides(t.Context(), "p-owner", "home", "", nil, []userstore.SectionOverride{
+		if err := storetest.SaveSectionOverrides(t.Context(), store, "p-owner", "home", "", nil, []userstore.SectionOverride{
 			{ID: "o-admin", SectionID: "x", Hidden: true},
 			{ID: "x", IsUserAdded: true, UserSectionType: "recently_added", UserTitle: "Built x"},
 		}); err != nil {

@@ -35,7 +35,7 @@ func (r *CatalogResolver) LibraryCollectionPage(ctx context.Context, c *models.L
 		return nil, 0, err
 	}
 
-	membership, err := r.catalogLibraryCollectionMembership(ctx, c, access)
+	membership, err := r.catalogLibraryCollectionMembership(ctx, c, access, access)
 	if err != nil {
 		if errors.Is(err, ErrInvalidCatalogRequest) {
 			// A stored query that no longer parses lists nothing, as every

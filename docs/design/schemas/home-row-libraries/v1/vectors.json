@@ -1,0 +1,94 @@
+{
+  "description": "The dedicated library types that can hold the titles of a Home row limited to some kind of title, once the row or Home leaves a library out. A mixed library, or one of an unknown type, may hold any. The server's layout and the web's Not showing state both follow these cases.",
+  "cases": [
+    { "section_type": "next_up", "config": {}, "libraries": ["tv"] },
+    {
+      "section_type": "next_in_series",
+      "config": {},
+      "libraries": ["audiobooks"]
+    },
+    {
+      "section_type": "continue_watching",
+      "config": {},
+      "libraries": ["movies", "tv"]
+    },
+    {
+      "section_type": "continue_watching",
+      "config": { "continue_type": "listening" },
+      "libraries": ["audiobooks"]
+    },
+    {
+      "section_type": "continue_watching",
+      "config": { "continue_type": "reading" },
+      "libraries": ["ebooks", "manga"]
+    },
+    { "section_type": "returning_shows", "config": {}, "libraries": ["tv"] },
+    { "section_type": "short_watches", "config": {}, "libraries": ["movies"] },
+    { "section_type": "anniversaries", "config": {}, "libraries": ["movies"] },
+    {
+      "section_type": "mood_collection",
+      "config": {},
+      "libraries": ["movies", "tv"]
+    },
+    {
+      "section_type": "genre_roulette",
+      "config": {},
+      "libraries": ["movies", "tv"]
+    },
+    {
+      "section_type": "trending_discover",
+      "config": {},
+      "libraries": ["movies", "tv"]
+    },
+    {
+      "section_type": "trending_discover",
+      "config": { "filter_type": "series" },
+      "libraries": ["tv"]
+    },
+    {
+      "section_type": "recently_added",
+      "config": { "media_scope": "video" },
+      "libraries": ["movies", "tv"]
+    },
+    {
+      "section_type": "recently_added",
+      "config": { "media_scope": "episode" },
+      "libraries": ["tv"]
+    },
+    {
+      "section_type": "recently_released",
+      "config": { "media_scope": "manga" },
+      "libraries": ["manga"]
+    },
+    {
+      "section_type": "watchlist",
+      "config": { "media_scope": "movie" },
+      "libraries": ["movies"]
+    },
+    {
+      "section_type": "favorites",
+      "config": { "media_scope": "ebook" },
+      "libraries": ["ebooks", "manga"]
+    },
+    {
+      "section_type": "genre",
+      "config": { "filter_type": "series" },
+      "libraries": ["tv"]
+    },
+    {
+      "section_type": "custom_filter",
+      "config": { "media_scope": "audiobook" },
+      "libraries": ["audiobooks"]
+    },
+    {
+      "section_type": "random",
+      "config": { "media_scope": "series" },
+      "libraries": ["tv"]
+    },
+    {
+      "section_type": "trending_on_server",
+      "config": { "media_scope": "series" },
+      "libraries": ["movies", "tv", "audiobooks", "ebooks", "manga", "podcasts"]
+    }
+  ]
+}

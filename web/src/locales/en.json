@@ -96360,6 +96360,32 @@
       "value": " added are removed. Other profiles keep theirs."
     }
   ],
+  "web.admin.users.detail.preferences.home.resetDescriptionOff": [
+    {
+      "type": 1,
+      "value": "profile"
+    },
+    {
+      "type": 0,
+      "value": "'s Home goes back to the server's rows from when "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    },
+    {
+      "type": 0,
+      "value": " turned updates off, and rows "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    },
+    {
+      "type": 0,
+      "value": " added are removed. Other profiles keep theirs."
+    }
+  ],
   "web.admin.users.detail.preferences.home.resetDone": [
     {
       "type": 1,
@@ -96414,6 +96440,16 @@
     {
       "type": 1,
       "value": "profile"
+    }
+  ],
+  "web.admin.users.detail.preferences.home.updatesOff": [
+    {
+      "type": 1,
+      "value": "profile"
+    },
+    {
+      "type": 0,
+      "value": " turned off updates from the server. Home keeps the server's rows from then, so your later changes to them don't show here."
     }
   ],
   "web.admin.users.detail.preferences.json.description": [
@@ -123482,7 +123518,7 @@
     },
     {
       "type": 0,
-      "value": ". A profile that changed this row keeps its own changes."
+      "value": ", except profiles that changed this row or kept the page as it was by turning off server updates."
     }
   ],
   "web.home.addRow.editDescriptionProfile": [
@@ -123553,6 +123589,190 @@
     {
       "type": 0,
       "value": "Libraries"
+    }
+  ],
+  "web.home.addRow.libraryChoice.allHint": [
+    {
+      "type": 0,
+      "value": "Everything you can watch"
+    }
+  ],
+  "web.home.addRow.libraryChoice.allLeftOut": [
+    {
+      "type": 0,
+      "value": "This leaves out every library, so the row would be empty. Untick at least one."
+    }
+  ],
+  "web.home.addRow.libraryChoice.except": [
+    {
+      "type": 0,
+      "value": "All except"
+    }
+  ],
+  "web.home.addRow.libraryChoice.exceptHelp": [
+    {
+      "type": 0,
+      "value": "Titles that are also in another library still show."
+    }
+  ],
+  "web.home.addRow.libraryChoice.exceptHelpEmpty": [
+    {
+      "type": 0,
+      "value": "Tick the libraries to leave out of this row."
+    }
+  ],
+  "web.home.addRow.libraryChoice.exceptHint": [
+    {
+      "type": 0,
+      "value": "Leave some libraries out"
+    }
+  ],
+  "web.home.addRow.libraryChoice.homeNote": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": " is already left out of Home in your Home Screen settings."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": " are already left out of Home in your Home Screen settings."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": " are already left out of Home in your Home Screen settings."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.home.addRow.libraryChoice.leaveOutLabel": [
+    {
+      "type": 0,
+      "value": "Libraries to leave out"
+    }
+  ],
+  "web.home.addRow.libraryChoice.leftOut": [
+    {
+      "type": 0,
+      "value": "Left out of Home"
+    }
+  ],
+  "web.home.addRow.libraryChoice.nextUp": [
+    {
+      "type": 0,
+      "value": "Also applies to Next Up."
+    }
+  ],
+  "web.home.addRow.libraryChoice.notForNow": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "This row won’t show for now, because "
+            },
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": " is left out of Home."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "This row won’t show for now, because "
+            },
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": " are left out of Home."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "This row won’t show for now, because "
+            },
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": " are left out of Home."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.home.addRow.libraryChoice.only": [
+    {
+      "type": 0,
+      "value": "Only these"
+    }
+  ],
+  "web.home.addRow.libraryChoice.onlyHint": [
+    {
+      "type": 0,
+      "value": "Show just the ones you pick"
+    }
+  ],
+  "web.home.addRow.libraryChoice.pickOne": [
+    {
+      "type": 0,
+      "value": "Pick at least one library to show."
+    }
+  ],
+  "web.home.addRow.libraryChoice.showLabel": [
+    {
+      "type": 0,
+      "value": "Libraries to show"
+    }
+  ],
+  "web.home.addRow.libraryChoice.unavailable": [
+    {
+      "type": 0,
+      "value": "This row won’t show for now, because none of its libraries have titles for it."
     }
   ],
   "web.home.addRow.livePreview": [
@@ -124867,6 +125087,78 @@
       }
     }
   ],
+  "web.home.addRow.rules.sentenceScope": [
+    {
+      "type": 8,
+      "value": "w",
+      "children": [
+        {
+          "type": 0,
+          "value": "Show"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 8,
+      "value": "scope",
+      "children": []
+    },
+    {
+      "type": 5,
+      "value": "rules",
+      "options": {
+        "yes": {
+          "value": [
+            {
+              "type": 8,
+              "value": "break",
+              "children": []
+            },
+            {
+              "type": 8,
+              "value": "w",
+              "children": [
+                {
+                  "type": 0,
+                  "value": "that match"
+                }
+              ]
+            },
+            {
+              "type": 0,
+              "value": " "
+            },
+            {
+              "type": 8,
+              "value": "match",
+              "children": []
+            },
+            {
+              "type": 0,
+              "value": " "
+            },
+            {
+              "type": 8,
+              "value": "w",
+              "children": [
+                {
+                  "type": 0,
+                  "value": "of these:"
+                }
+              ]
+            }
+          ]
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
   "web.home.addRow.rules.whatCollectionShows": [
     {
       "type": 0,
@@ -125223,6 +125515,18 @@
     {
       "type": 0,
       "value": "Managed by this server. What it shows can’t be changed here; add a row of your own to choose what it shows."
+    }
+  ],
+  "web.home.addRow.shows.serverNoteKindLibraries": [
+    {
+      "type": 0,
+      "value": "Managed by this server. You can change its kind, libraries and name here."
+    }
+  ],
+  "web.home.addRow.shows.serverNoteLibraries": [
+    {
+      "type": 0,
+      "value": "Managed by this server. You can change its libraries and name here."
     }
   ],
   "web.home.continueWatching.episodeLabel": [
@@ -125939,6 +126243,12 @@
       "value": "Uses a library this profile doesn't have here"
     }
   ],
+  "web.home.layout.transfer.skip.libraryChoice": [
+    {
+      "type": 0,
+      "value": "Its library choice needs a newer version of Silo on this server"
+    }
+  ],
   "web.home.layout.transfer.skip.profile": [
     {
       "type": 0,
@@ -126061,6 +126371,174 @@
       "value": ")."
     }
   ],
+  "web.home.preferences.librariesChange": [
+    {
+      "type": 0,
+      "value": "Change"
+    }
+  ],
+  "web.home.preferences.librariesChangeLabel": [
+    {
+      "type": 0,
+      "value": "Change libraries on Home"
+    }
+  ],
+  "web.home.preferences.librariesDialogHelp": [
+    {
+      "type": 0,
+      "value": "Tick the libraries to leave out of every Home row. Changes apply only to this profile."
+    }
+  ],
+  "web.home.preferences.librariesDialogNote": [
+    {
+      "type": 0,
+      "value": "You can still open these libraries from the menu and find their titles in search. Titles that are also in another library still show."
+    }
+  ],
+  "web.home.preferences.librariesEmpty": [
+    {
+      "type": 0,
+      "value": "This leaves out every library, so Home would be empty. Untick at least one."
+    }
+  ],
+  "web.home.preferences.librariesLabel": [
+    {
+      "type": 0,
+      "value": "Libraries on Home"
+    }
+  ],
+  "web.home.preferences.librariesRowsGone": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " row won’t show"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " rows won’t show"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.home.preferences.librariesRowsGoneHelp": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 1,
+              "value": "rows"
+            },
+            {
+              "type": 0,
+              "value": ". It has nothing else to show."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 1,
+              "value": "rows"
+            },
+            {
+              "type": 0,
+              "value": ". They have nothing else to show."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "rows"
+            },
+            {
+              "type": 0,
+              "value": ". They have nothing else to show."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.home.preferences.librariesSaved": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": " left out of Home."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": " left out of Home."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": " left out of Home."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.home.preferences.librariesSavedAll": [
+    {
+      "type": 0,
+      "value": "All libraries are back on Home."
+    }
+  ],
+  "web.home.preferences.librariesUndo": [
+    {
+      "type": 0,
+      "value": "Undo"
+    }
+  ],
   "web.home.preferences.newReleasesFirstHelp": [
     {
       "type": 0,
@@ -126101,6 +126579,246 @@
     {
       "type": 0,
       "value": "on"
+    }
+  ],
+  "web.home.rowLock.becomes": [
+    {
+      "type": 1,
+      "value": "before"
+    },
+    {
+      "type": 0,
+      "value": " becomes "
+    },
+    {
+      "type": 1,
+      "value": "after"
+    }
+  ],
+  "web.home.rowLock.confirm": [
+    {
+      "type": 0,
+      "value": "Unlock row"
+    }
+  ],
+  "web.home.rowLock.description": [
+    {
+      "type": 0,
+      "value": "The row goes back to the server’s settings and gets its updates again. It stays where you put it."
+    }
+  ],
+  "web.home.rowLock.descriptionOff": [
+    {
+      "type": 0,
+      "value": "The row goes back to the server’s settings for this page. It stays where you put it."
+    }
+  ],
+  "web.home.rowLock.diff.custom": [
+    {
+      "type": 0,
+      "value": "Custom"
+    }
+  ],
+  "web.home.rowLock.diff.hero": [
+    {
+      "type": 0,
+      "value": "Hero banner"
+    }
+  ],
+  "web.home.rowLock.diff.hidden": [
+    {
+      "type": 0,
+      "value": "Hidden"
+    }
+  ],
+  "web.home.rowLock.diff.libraries": [
+    {
+      "type": 0,
+      "value": "Libraries"
+    }
+  ],
+  "web.home.rowLock.diff.name": [
+    {
+      "type": 0,
+      "value": "Name"
+    }
+  ],
+  "web.home.rowLock.diff.no": [
+    {
+      "type": 0,
+      "value": "No"
+    }
+  ],
+  "web.home.rowLock.diff.notSet": [
+    {
+      "type": 0,
+      "value": "Not set"
+    }
+  ],
+  "web.home.rowLock.diff.otherOptions": [
+    {
+      "type": 0,
+      "value": "Other options"
+    }
+  ],
+  "web.home.rowLock.diff.otherOptionsChange": [
+    {
+      "type": 0,
+      "value": "Go back to the server’s"
+    }
+  ],
+  "web.home.rowLock.diff.rules": [
+    {
+      "type": 0,
+      "value": "Rules"
+    }
+  ],
+  "web.home.rowLock.diff.rulesChange": [
+    {
+      "type": 0,
+      "value": "Go back to the server’s rules"
+    }
+  ],
+  "web.home.rowLock.diff.shown": [
+    {
+      "type": 0,
+      "value": "Shown"
+    }
+  ],
+  "web.home.rowLock.diff.shows": [
+    {
+      "type": 0,
+      "value": "Shows"
+    }
+  ],
+  "web.home.rowLock.diff.titles": [
+    {
+      "type": 0,
+      "value": "Titles"
+    }
+  ],
+  "web.home.rowLock.diff.visibility": [
+    {
+      "type": 0,
+      "value": "On this page"
+    }
+  ],
+  "web.home.rowLock.diff.yes": [
+    {
+      "type": 0,
+      "value": "Yes"
+    }
+  ],
+  "web.home.rowLock.editNote": [
+    {
+      "type": 0,
+      "value": "Saving a change locks this row. New titles still appear, but changes your server’s admin makes to it won’t."
+    }
+  ],
+  "web.home.rowLock.editNoteLocked": [
+    {
+      "type": 0,
+      "value": "This row is locked, so server updates don’t reach it. New titles still appear."
+    }
+  ],
+  "web.home.rowLock.lockedToast": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "row"
+    },
+    {
+      "type": 0,
+      "value": "” is locked. Server updates won’t change it."
+    }
+  ],
+  "web.home.rowLock.menu": [
+    {
+      "type": 0,
+      "value": "Unlock and use server settings…"
+    }
+  ],
+  "web.home.rowLock.menuHelp": [
+    {
+      "type": 0,
+      "value": "Drops your changes. The row stays where you put it."
+    }
+  ],
+  "web.home.rowLock.nothingChanges": [
+    {
+      "type": 0,
+      "value": "Unlocking won’t change how this row looks."
+    }
+  ],
+  "web.home.rowLock.serverToast": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "row"
+    },
+    {
+      "type": 0,
+      "value": "” is unlocked and uses the server’s settings."
+    }
+  ],
+  "web.home.rowLock.title": [
+    {
+      "type": 0,
+      "value": "Unlock “"
+    },
+    {
+      "type": 1,
+      "value": "row"
+    },
+    {
+      "type": 0,
+      "value": "”?"
+    }
+  ],
+  "web.home.rowLock.undo": [
+    {
+      "type": 0,
+      "value": "Undo"
+    }
+  ],
+  "web.home.rowLock.unknown": [
+    {
+      "type": 0,
+      "value": "This profile can’t open what the server’s version of this row shows, so the row may disappear from the page."
+    }
+  ],
+  "web.home.rowLock.unlockedToast": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "row"
+    },
+    {
+      "type": 0,
+      "value": "” is unlocked and gets server updates again."
+    }
+  ],
+  "web.home.rowLock.unlockedToastOff": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "row"
+    },
+    {
+      "type": 0,
+      "value": "” is unlocked."
     }
   ],
   "web.home.rows.addToOtherLibraries.added": [
@@ -126972,6 +127690,26 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.home.rows.describe.librariesExcept": [
+    {
+      "type": 0,
+      "value": "All except "
+    },
+    {
+      "type": 1,
+      "value": "libraries"
+    }
+  ],
+  "web.home.rows.describe.librariesOnly": [
+    {
+      "type": 0,
+      "value": "Only "
+    },
+    {
+      "type": 1,
+      "value": "libraries"
+    }
+  ],
   "web.home.rows.describe.moodPick": [
     {
       "type": 0,
@@ -127054,6 +127792,68 @@
     {
       "type": 0,
       "value": "The next episode of every show each viewer follows"
+    }
+  ],
+  "web.home.rows.describe.notShowingLeftOut": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Not showing · "
+            },
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": " left out of Home"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Not showing · "
+            },
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": " left out of Home"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Not showing · "
+            },
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": " left out of Home"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.home.rows.describe.notShowingUnavailable": [
+    {
+      "type": 0,
+      "value": "Not showing · None of its libraries have titles for it"
     }
   ],
   "web.home.rows.describe.ownBecauseYouWatched": [
@@ -127142,6 +127942,12 @@
     {
       "type": 0,
       "value": "A random mix"
+    }
+  ],
+  "web.home.rows.describe.recentlyAdded": [
+    {
+      "type": 0,
+      "value": "Newest additions"
     }
   ],
   "web.home.rows.describe.recentlyAddedAll": [
@@ -128950,6 +129756,18 @@
       "value": "Hero banner · Web only"
     }
   ],
+  "web.home.rows.line.locked": [
+    {
+      "type": 0,
+      "value": "Locked"
+    }
+  ],
+  "web.home.rows.line.lockedHint": [
+    {
+      "type": 0,
+      "value": "You changed this row, so server updates don’t reach it."
+    }
+  ],
   "web.home.rows.line.server": [
     {
       "type": 0,
@@ -129464,6 +130282,38 @@
     {
       "type": 0,
       "value": " goes back to the rows the server shows everyone."
+    }
+  ],
+  "web.home.rows.profilePage.resetDescriptionOff": [
+    {
+      "type": 5,
+      "value": "page_kind",
+      "options": {
+        "home": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Your Home goes back to the server’s rows from when you turned updates off."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Your "
+            },
+            {
+              "type": 1,
+              "value": "page"
+            },
+            {
+              "type": 0,
+              "value": " page goes back to the server’s rows for that page, without your changes."
+            }
+          ]
+        }
+      }
     }
   ],
   "web.home.rows.profilePage.resetTitle": [
@@ -131244,6 +132094,318 @@
     {
       "type": 0,
       "value": "Pick what you love"
+    }
+  ],
+  "web.home.updates.changeHero": [
+    {
+      "type": 0,
+      "value": "now the hero banner"
+    }
+  ],
+  "web.home.updates.changeItemLimit": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " title"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " titles"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.home.updates.changeNotHero": [
+    {
+      "type": 0,
+      "value": "no longer the hero banner"
+    }
+  ],
+  "web.home.updates.changeOptions": [
+    {
+      "type": 0,
+      "value": "new options"
+    }
+  ],
+  "web.home.updates.changePosition": [
+    {
+      "type": 0,
+      "value": "moved"
+    }
+  ],
+  "web.home.updates.changeTitle": [
+    {
+      "type": 0,
+      "value": "renamed from “"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "web.home.updates.changed": [
+    {
+      "type": 0,
+      "value": "Changed"
+    }
+  ],
+  "web.home.updates.changedCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " changed row"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " changed rows"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.home.updates.checkFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t check what changed on the server, so updates stay off. Try again."
+    }
+  ],
+  "web.home.updates.dialogIntro": [
+    {
+      "type": 0,
+      "value": "These changes were made while updates were off:"
+    }
+  ],
+  "web.home.updates.dialogNote": [
+    {
+      "type": 0,
+      "value": "Your changes to locked rows and the rows you added are kept."
+    }
+  ],
+  "web.home.updates.dialogNoteRemoved": [
+    {
+      "type": 0,
+      "value": "A locked row the server removed goes away with your changes. Your changes to other locked rows and the rows you added are kept."
+    }
+  ],
+  "web.home.updates.dialogTitle": [
+    {
+      "type": 0,
+      "value": "Get server updates again?"
+    }
+  ],
+  "web.home.updates.hiddenRow": [
+    {
+      "type": 1,
+      "value": "row"
+    },
+    {
+      "type": 0,
+      "value": " (hidden)"
+    }
+  ],
+  "web.home.updates.keepOff": [
+    {
+      "type": 0,
+      "value": "Keep updates off"
+    }
+  ],
+  "web.home.updates.label": [
+    {
+      "type": 0,
+      "value": "Get updates from the server"
+    }
+  ],
+  "web.home.updates.loadFailed": [
+    {
+      "type": 0,
+      "value": "This setting didn’t load."
+    }
+  ],
+  "web.home.updates.new": [
+    {
+      "type": 0,
+      "value": "New"
+    }
+  ],
+  "web.home.updates.newCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " new row"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " new rows"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.home.updates.offHelp": [
+    {
+      "type": 0,
+      "value": "Your rows on Home and every library page stay as they are. New titles still appear inside them."
+    }
+  ],
+  "web.home.updates.offToast": [
+    {
+      "type": 0,
+      "value": "Server updates are off. Your rows stay as they are."
+    }
+  ],
+  "web.home.updates.onHelp": [
+    {
+      "type": 0,
+      "value": "New rows and changes from your server’s admin show up on Home and every library page. Rows you’ve changed stay locked."
+    }
+  ],
+  "web.home.updates.onToast": [
+    {
+      "type": 0,
+      "value": "Server updates are on."
+    }
+  ],
+  "web.home.updates.onToastChanges": [
+    {
+      "type": 0,
+      "value": "Server updates are on. "
+    },
+    {
+      "type": 1,
+      "value": "changes"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.home.updates.removed": [
+    {
+      "type": 0,
+      "value": "Removed"
+    }
+  ],
+  "web.home.updates.removedCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " removed row"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " removed rows"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.home.updates.rowChanges": [
+    {
+      "type": 1,
+      "value": "row"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "changes"
+    }
+  ],
+  "web.home.updates.saveFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t change server updates. Try again."
+    }
+  ],
+  "web.home.updates.tooLarge": [
+    {
+      "type": 0,
+      "value": "Your server has too many rows to keep a copy of, so updates stay on."
+    }
+  ],
+  "web.home.updates.turnOn": [
+    {
+      "type": 0,
+      "value": "Turn on updates"
     }
   ],
   "web.issues.actions.reportProblem": [

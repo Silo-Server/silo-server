@@ -104548,6 +104548,36 @@
       "value": " åđđéđ åŕé ŕéɱöṽéđ. Öţĥéŕ þŕöƒîļéš ķééþ ţĥéîŕš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.admin.users.detail.preferences.home.resetDescriptionOff": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    },
+    {
+      "type": 0,
+      "value": "'š Ĥöɱé ĝöéš ƀåçķ ţö ţĥé šéŕṽéŕ'š ŕöŵš ƒŕöɱ ŵĥéñ "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    },
+    {
+      "type": 0,
+      "value": " ţûŕñéđ ûþđåţéš öƒƒ, åñđ ŕöŵš "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    },
+    {
+      "type": 0,
+      "value": " åđđéđ åŕé ŕéɱöṽéđ. Öţĥéŕ þŕöƒîļéš ķééþ ţĥéîŕš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.users.detail.preferences.home.resetDone": [
     {
       "type": 0,
@@ -104614,6 +104644,20 @@
     {
       "type": 0,
       "value": "~~~~~~~⟧"
+    }
+  ],
+  "web.admin.users.detail.preferences.home.updatesOff": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    },
+    {
+      "type": 0,
+      "value": " ţûŕñéđ öƒƒ ûþđåţéš ƒŕöɱ ţĥé šéŕṽéŕ. Ĥöɱé ķééþš ţĥé šéŕṽéŕ'š ŕöŵš ƒŕöɱ ţĥéñ, šö ýöûŕ ļåţéŕ çĥåñĝéš ţö ţĥéɱ đöñ'ţ šĥöŵ ĥéŕé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.users.detail.preferences.json.description": [
@@ -134158,7 +134202,7 @@
     },
     {
       "type": 0,
-      "value": ". Å þŕöƒîļé ţĥåţ çĥåñĝéđ ţĥîš ŕöŵ ķééþš îţš öŵñ çĥåñĝéš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": ", éẋçéþţ þŕöƒîļéš ţĥåţ çĥåñĝéđ ţĥîš ŕöŵ öŕ ķéþţ ţĥé þåĝé åš îţ ŵåš ƀý ţûŕñîñĝ öƒƒ šéŕṽéŕ ûþđåţéš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.home.addRow.editDescriptionProfile": [
@@ -134237,6 +134281,206 @@
     {
       "type": 0,
       "value": "⟦Ļîƀŕåŕîéš~~~~⟧"
+    }
+  ],
+  "web.home.addRow.libraryChoice.allHint": [
+    {
+      "type": 0,
+      "value": "⟦Éṽéŕýţĥîñĝ ýöû çåñ ŵåţçĥ~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.addRow.libraryChoice.allLeftOut": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš ļéåṽéš öûţ éṽéŕý ļîƀŕåŕý, šö ţĥé ŕöŵ ŵöûļđ ƀé éɱþţý. Ûñţîçķ åţ ļéåšţ öñé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.addRow.libraryChoice.except": [
+    {
+      "type": 0,
+      "value": "⟦Åļļ éẋçéþţ~~~~⟧"
+    }
+  ],
+  "web.home.addRow.libraryChoice.exceptHelp": [
+    {
+      "type": 0,
+      "value": "⟦Ţîţļéš ţĥåţ åŕé åļšö îñ åñöţĥéŕ ļîƀŕåŕý šţîļļ šĥöŵ.~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.addRow.libraryChoice.exceptHelpEmpty": [
+    {
+      "type": 0,
+      "value": "⟦Ţîçķ ţĥé ļîƀŕåŕîéš ţö ļéåṽé öûţ öƒ ţĥîš ŕöŵ.~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.addRow.libraryChoice.exceptHint": [
+    {
+      "type": 0,
+      "value": "⟦Ļéåṽé šöɱé ļîƀŕåŕîéš öûţ~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.addRow.libraryChoice.homeNote": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": " îš åļŕéåđý ļéƒţ öûţ öƒ Ĥöɱé îñ ýöûŕ Ĥöɱé Šçŕééñ šéţţîñĝš."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": " åŕé åļŕéåđý ļéƒţ öûţ öƒ Ĥöɱé îñ ýöûŕ Ĥöɱé Šçŕééñ šéţţîñĝš."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": " åŕé åļŕéåđý ļéƒţ öûţ öƒ Ĥöɱé îñ ýöûŕ Ĥöɱé Šçŕééñ šéţţîñĝš."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.addRow.libraryChoice.leaveOutLabel": [
+    {
+      "type": 0,
+      "value": "⟦Ļîƀŕåŕîéš ţö ļéåṽé öûţ~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.addRow.libraryChoice.leftOut": [
+    {
+      "type": 0,
+      "value": "⟦Ļéƒţ öûţ öƒ Ĥöɱé~~~~~~~⟧"
+    }
+  ],
+  "web.home.addRow.libraryChoice.nextUp": [
+    {
+      "type": 0,
+      "value": "⟦Åļšö åþþļîéš ţö Ñéẋţ Ûþ.~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.addRow.libraryChoice.notForNow": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ţĥîš ŕöŵ ŵöñ’ţ šĥöŵ ƒöŕ ñöŵ, ƀéçåûšé "
+            },
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": " îš ļéƒţ öûţ öƒ Ĥöɱé."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ţĥîš ŕöŵ ŵöñ’ţ šĥöŵ ƒöŕ ñöŵ, ƀéçåûšé "
+            },
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": " åŕé ļéƒţ öûţ öƒ Ĥöɱé."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ţĥîš ŕöŵ ŵöñ’ţ šĥöŵ ƒöŕ ñöŵ, ƀéçåûšé "
+            },
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": " åŕé ļéƒţ öûţ öƒ Ĥöɱé."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.addRow.libraryChoice.only": [
+    {
+      "type": 0,
+      "value": "⟦Öñļý ţĥéšé~~~~⟧"
+    }
+  ],
+  "web.home.addRow.libraryChoice.onlyHint": [
+    {
+      "type": 0,
+      "value": "⟦Šĥöŵ ĵûšţ ţĥé öñéš ýöû þîçķ~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.addRow.libraryChoice.pickOne": [
+    {
+      "type": 0,
+      "value": "⟦Þîçķ åţ ļéåšţ öñé ļîƀŕåŕý ţö šĥöŵ.~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.addRow.libraryChoice.showLabel": [
+    {
+      "type": 0,
+      "value": "⟦Ļîƀŕåŕîéš ţö šĥöŵ~~~~~~~⟧"
+    }
+  ],
+  "web.home.addRow.libraryChoice.unavailable": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš ŕöŵ ŵöñ’ţ šĥöŵ ƒöŕ ñöŵ, ƀéçåûšé ñöñé öƒ îţš ļîƀŕåŕîéš ĥåṽé ţîţļéš ƒöŕ îţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.home.addRow.livePreview": [
@@ -135655,6 +135899,86 @@
       "value": "~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.home.addRow.rules.sentenceScope": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 8,
+      "value": "w",
+      "children": [
+        {
+          "type": 0,
+          "value": "Šĥöŵ"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 8,
+      "value": "scope",
+      "children": []
+    },
+    {
+      "type": 5,
+      "value": "rules",
+      "options": {
+        "yes": {
+          "value": [
+            {
+              "type": 8,
+              "value": "break",
+              "children": []
+            },
+            {
+              "type": 8,
+              "value": "w",
+              "children": [
+                {
+                  "type": 0,
+                  "value": "ţĥåţ ɱåţçĥ"
+                }
+              ]
+            },
+            {
+              "type": 0,
+              "value": " "
+            },
+            {
+              "type": 8,
+              "value": "match",
+              "children": []
+            },
+            {
+              "type": 0,
+              "value": " "
+            },
+            {
+              "type": 8,
+              "value": "w",
+              "children": [
+                {
+                  "type": 0,
+                  "value": "öƒ ţĥéšé:"
+                }
+              ]
+            }
+          ]
+        },
+        "other": {
+          "value": []
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~~~⟧"
+    }
+  ],
   "web.home.addRow.rules.whatCollectionShows": [
     {
       "type": 0,
@@ -136059,6 +136383,18 @@
     {
       "type": 0,
       "value": "⟦Ṁåñåĝéđ ƀý ţĥîš šéŕṽéŕ. Ŵĥåţ îţ šĥöŵš çåñ’ţ ƀé çĥåñĝéđ ĥéŕé; åđđ å ŕöŵ öƒ ýöûŕ öŵñ ţö çĥööšé ŵĥåţ îţ šĥöŵš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.addRow.shows.serverNoteKindLibraries": [
+    {
+      "type": 0,
+      "value": "⟦Ṁåñåĝéđ ƀý ţĥîš šéŕṽéŕ. Ýöû çåñ çĥåñĝé îţš ķîñđ, ļîƀŕåŕîéš åñđ ñåɱé ĥéŕé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.addRow.shows.serverNoteLibraries": [
+    {
+      "type": 0,
+      "value": "⟦Ṁåñåĝéđ ƀý ţĥîš šéŕṽéŕ. Ýöû çåñ çĥåñĝé îţš ļîƀŕåŕîéš åñđ ñåɱé ĥéŕé.~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.home.continueWatching.episodeLabel": [
@@ -136855,6 +137191,12 @@
       "value": "⟦Ûšéš å ļîƀŕåŕý ţĥîš þŕöƒîļé đöéšñ'ţ ĥåṽé ĥéŕé~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.home.layout.transfer.skip.libraryChoice": [
+    {
+      "type": 0,
+      "value": "⟦Îţš ļîƀŕåŕý çĥöîçé ñééđš å ñéŵéŕ ṽéŕšîöñ öƒ Šîļö öñ ţĥîš šéŕṽéŕ~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.home.layout.transfer.skip.profile": [
     {
       "type": 0,
@@ -136977,6 +137319,198 @@
       "value": ").~~~~~~~~~~~~⟧"
     }
   ],
+  "web.home.preferences.librariesChange": [
+    {
+      "type": 0,
+      "value": "⟦Çĥåñĝé~~~⟧"
+    }
+  ],
+  "web.home.preferences.librariesChangeLabel": [
+    {
+      "type": 0,
+      "value": "⟦Çĥåñĝé ļîƀŕåŕîéš öñ Ĥöɱé~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.preferences.librariesDialogHelp": [
+    {
+      "type": 0,
+      "value": "⟦Ţîçķ ţĥé ļîƀŕåŕîéš ţö ļéåṽé öûţ öƒ éṽéŕý Ĥöɱé ŕöŵ. Çĥåñĝéš åþþļý öñļý ţö ţĥîš þŕöƒîļé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.preferences.librariesDialogNote": [
+    {
+      "type": 0,
+      "value": "⟦Ýöû çåñ šţîļļ öþéñ ţĥéšé ļîƀŕåŕîéš ƒŕöɱ ţĥé ɱéñû åñđ ƒîñđ ţĥéîŕ ţîţļéš îñ šéåŕçĥ. Ţîţļéš ţĥåţ åŕé åļšö îñ åñöţĥéŕ ļîƀŕåŕý šţîļļ šĥöŵ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.preferences.librariesEmpty": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš ļéåṽéš öûţ éṽéŕý ļîƀŕåŕý, šö Ĥöɱé ŵöûļđ ƀé éɱþţý. Ûñţîçķ åţ ļéåšţ öñé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.preferences.librariesLabel": [
+    {
+      "type": 0,
+      "value": "⟦Ļîƀŕåŕîéš öñ Ĥöɱé~~~~~~~⟧"
+    }
+  ],
+  "web.home.preferences.librariesRowsGone": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ŕöŵ ŵöñ’ţ šĥöŵ~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ŕöŵš ŵöñ’ţ šĥöŵ~~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.home.preferences.librariesRowsGoneHelp": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 1,
+              "value": "rows"
+            },
+            {
+              "type": 0,
+              "value": ". Îţ ĥåš ñöţĥîñĝ éļšé ţö šĥöŵ."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 1,
+              "value": "rows"
+            },
+            {
+              "type": 0,
+              "value": ". Ţĥéý ĥåṽé ñöţĥîñĝ éļšé ţö šĥöŵ."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "rows"
+            },
+            {
+              "type": 0,
+              "value": ". Ţĥéý ĥåṽé ñöţĥîñĝ éļšé ţö šĥöŵ."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.preferences.librariesSaved": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": " ļéƒţ öûţ öƒ Ĥöɱé."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": " ļéƒţ öûţ öƒ Ĥöɱé."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": " ļéƒţ öûţ öƒ Ĥöɱé."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~⟧"
+    }
+  ],
+  "web.home.preferences.librariesSavedAll": [
+    {
+      "type": 0,
+      "value": "⟦Åļļ ļîƀŕåŕîéš åŕé ƀåçķ öñ Ĥöɱé.~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.preferences.librariesUndo": [
+    {
+      "type": 0,
+      "value": "⟦Ûñđö~~⟧"
+    }
+  ],
   "web.home.preferences.newReleasesFirstHelp": [
     {
       "type": 0,
@@ -137017,6 +137551,254 @@
     {
       "type": 0,
       "value": "⟦öñ~⟧"
+    }
+  ],
+  "web.home.rowLock.becomes": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "before"
+    },
+    {
+      "type": 0,
+      "value": " ƀéçöɱéš "
+    },
+    {
+      "type": 1,
+      "value": "after"
+    },
+    {
+      "type": 0,
+      "value": "~~~~⟧"
+    }
+  ],
+  "web.home.rowLock.confirm": [
+    {
+      "type": 0,
+      "value": "⟦Ûñļöçķ ŕöŵ~~~~⟧"
+    }
+  ],
+  "web.home.rowLock.description": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé ŕöŵ ĝöéš ƀåçķ ţö ţĥé šéŕṽéŕ’š šéţţîñĝš åñđ ĝéţš îţš ûþđåţéš åĝåîñ. Îţ šţåýš ŵĥéŕé ýöû þûţ îţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.rowLock.descriptionOff": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé ŕöŵ ĝöéš ƀåçķ ţö ţĥé šéŕṽéŕ’š šéţţîñĝš ƒöŕ ţĥîš þåĝé. Îţ šţåýš ŵĥéŕé ýöû þûţ îţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.rowLock.diff.custom": [
+    {
+      "type": 0,
+      "value": "⟦Çûšţöɱ~~~⟧"
+    }
+  ],
+  "web.home.rowLock.diff.hero": [
+    {
+      "type": 0,
+      "value": "⟦Ĥéŕö ƀåññéŕ~~~~~⟧"
+    }
+  ],
+  "web.home.rowLock.diff.hidden": [
+    {
+      "type": 0,
+      "value": "⟦Ĥîđđéñ~~~⟧"
+    }
+  ],
+  "web.home.rowLock.diff.libraries": [
+    {
+      "type": 0,
+      "value": "⟦Ļîƀŕåŕîéš~~~~⟧"
+    }
+  ],
+  "web.home.rowLock.diff.name": [
+    {
+      "type": 0,
+      "value": "⟦Ñåɱé~~⟧"
+    }
+  ],
+  "web.home.rowLock.diff.no": [
+    {
+      "type": 0,
+      "value": "⟦Ñö~⟧"
+    }
+  ],
+  "web.home.rowLock.diff.notSet": [
+    {
+      "type": 0,
+      "value": "⟦Ñöţ šéţ~~~⟧"
+    }
+  ],
+  "web.home.rowLock.diff.otherOptions": [
+    {
+      "type": 0,
+      "value": "⟦Öţĥéŕ öþţîöñš~~~~~~⟧"
+    }
+  ],
+  "web.home.rowLock.diff.otherOptionsChange": [
+    {
+      "type": 0,
+      "value": "⟦Ĝö ƀåçķ ţö ţĥé šéŕṽéŕ’š~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.rowLock.diff.rules": [
+    {
+      "type": 0,
+      "value": "⟦Ŕûļéš~~⟧"
+    }
+  ],
+  "web.home.rowLock.diff.rulesChange": [
+    {
+      "type": 0,
+      "value": "⟦Ĝö ƀåçķ ţö ţĥé šéŕṽéŕ’š ŕûļéš~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.rowLock.diff.shown": [
+    {
+      "type": 0,
+      "value": "⟦Šĥöŵñ~~⟧"
+    }
+  ],
+  "web.home.rowLock.diff.shows": [
+    {
+      "type": 0,
+      "value": "⟦Šĥöŵš~~⟧"
+    }
+  ],
+  "web.home.rowLock.diff.titles": [
+    {
+      "type": 0,
+      "value": "⟦Ţîţļéš~~~⟧"
+    }
+  ],
+  "web.home.rowLock.diff.visibility": [
+    {
+      "type": 0,
+      "value": "⟦Öñ ţĥîš þåĝé~~~~~⟧"
+    }
+  ],
+  "web.home.rowLock.diff.yes": [
+    {
+      "type": 0,
+      "value": "⟦Ýéš~~⟧"
+    }
+  ],
+  "web.home.rowLock.editNote": [
+    {
+      "type": 0,
+      "value": "⟦Šåṽîñĝ å çĥåñĝé ļöçķš ţĥîš ŕöŵ. Ñéŵ ţîţļéš šţîļļ åþþéåŕ, ƀûţ çĥåñĝéš ýöûŕ šéŕṽéŕ’š åđɱîñ ɱåķéš ţö îţ ŵöñ’ţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.rowLock.editNoteLocked": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš ŕöŵ îš ļöçķéđ, šö šéŕṽéŕ ûþđåţéš đöñ’ţ ŕéåçĥ îţ. Ñéŵ ţîţļéš šţîļļ åþþéåŕ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.rowLock.lockedToast": [
+    {
+      "type": 0,
+      "value": "⟦“"
+    },
+    {
+      "type": 1,
+      "value": "row"
+    },
+    {
+      "type": 0,
+      "value": "” îš ļöçķéđ. Šéŕṽéŕ ûþđåţéš ŵöñ’ţ çĥåñĝé îţ.~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.rowLock.menu": [
+    {
+      "type": 0,
+      "value": "⟦Ûñļöçķ åñđ ûšé šéŕṽéŕ šéţţîñĝš…~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.rowLock.menuHelp": [
+    {
+      "type": 0,
+      "value": "⟦Đŕöþš ýöûŕ çĥåñĝéš. Ţĥé ŕöŵ šţåýš ŵĥéŕé ýöû þûţ îţ.~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.rowLock.nothingChanges": [
+    {
+      "type": 0,
+      "value": "⟦Ûñļöçķîñĝ ŵöñ’ţ çĥåñĝé ĥöŵ ţĥîš ŕöŵ ļööķš.~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.rowLock.serverToast": [
+    {
+      "type": 0,
+      "value": "⟦“"
+    },
+    {
+      "type": 1,
+      "value": "row"
+    },
+    {
+      "type": 0,
+      "value": "” îš ûñļöçķéđ åñđ ûšéš ţĥé šéŕṽéŕ’š šéţţîñĝš.~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.rowLock.title": [
+    {
+      "type": 0,
+      "value": "⟦Ûñļöçķ “"
+    },
+    {
+      "type": 1,
+      "value": "row"
+    },
+    {
+      "type": 0,
+      "value": "”?~~~~⟧"
+    }
+  ],
+  "web.home.rowLock.undo": [
+    {
+      "type": 0,
+      "value": "⟦Ûñđö~~⟧"
+    }
+  ],
+  "web.home.rowLock.unknown": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš þŕöƒîļé çåñ’ţ öþéñ ŵĥåţ ţĥé šéŕṽéŕ’š ṽéŕšîöñ öƒ ţĥîš ŕöŵ šĥöŵš, šö ţĥé ŕöŵ ɱåý đîšåþþéåŕ ƒŕöɱ ţĥé þåĝé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.rowLock.unlockedToast": [
+    {
+      "type": 0,
+      "value": "⟦“"
+    },
+    {
+      "type": 1,
+      "value": "row"
+    },
+    {
+      "type": 0,
+      "value": "” îš ûñļöçķéđ åñđ ĝéţš šéŕṽéŕ ûþđåţéš åĝåîñ.~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.rowLock.unlockedToastOff": [
+    {
+      "type": 0,
+      "value": "⟦“"
+    },
+    {
+      "type": 1,
+      "value": "row"
+    },
+    {
+      "type": 0,
+      "value": "” îš ûñļöçķéđ.~~~~~~⟧"
     }
   ],
   "web.home.rows.addToOtherLibraries.added": [
@@ -137960,6 +138742,34 @@
       "value": "~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.home.rows.describe.librariesExcept": [
+    {
+      "type": 0,
+      "value": "⟦Åļļ éẋçéþţ "
+    },
+    {
+      "type": 1,
+      "value": "libraries"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~⟧"
+    }
+  ],
+  "web.home.rows.describe.librariesOnly": [
+    {
+      "type": 0,
+      "value": "⟦Öñļý "
+    },
+    {
+      "type": 1,
+      "value": "libraries"
+    },
+    {
+      "type": 0,
+      "value": "~~⟧"
+    }
+  ],
   "web.home.rows.describe.moodPick": [
     {
       "type": 0,
@@ -138052,6 +138862,76 @@
       "value": "⟦Ţĥé ñéẋţ éþîšöđé öƒ éṽéŕý šĥöŵ éåçĥ ṽîéŵéŕ ƒöļļöŵš~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.home.rows.describe.notShowingLeftOut": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ñöţ šĥöŵîñĝ · "
+            },
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": " ļéƒţ öûţ öƒ Ĥöɱé"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ñöţ šĥöŵîñĝ · "
+            },
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": " ļéƒţ öûţ öƒ Ĥöɱé"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ñöţ šĥöŵîñĝ · "
+            },
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": " ļéƒţ öûţ öƒ Ĥöɱé"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.rows.describe.notShowingUnavailable": [
+    {
+      "type": 0,
+      "value": "⟦Ñöţ šĥöŵîñĝ · Ñöñé öƒ îţš ļîƀŕåŕîéš ĥåṽé ţîţļéš ƒöŕ îţ~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.home.rows.describe.ownBecauseYouWatched": [
     {
       "type": 0,
@@ -138142,6 +139022,12 @@
     {
       "type": 0,
       "value": "⟦Å ŕåñđöɱ ɱîẋ~~~~~⟧"
+    }
+  ],
+  "web.home.rows.describe.recentlyAdded": [
+    {
+      "type": 0,
+      "value": "⟦Ñéŵéšţ åđđîţîöñš~~~~~~~⟧"
     }
   ],
   "web.home.rows.describe.recentlyAddedAll": [
@@ -140066,6 +140952,18 @@
       "value": "⟦Ĥéŕö ƀåññéŕ · Ŵéƀ öñļý~~~~~~~~~⟧"
     }
   ],
+  "web.home.rows.line.locked": [
+    {
+      "type": 0,
+      "value": "⟦Ļöçķéđ~~~⟧"
+    }
+  ],
+  "web.home.rows.line.lockedHint": [
+    {
+      "type": 0,
+      "value": "⟦Ýöû çĥåñĝéđ ţĥîš ŕöŵ, šö šéŕṽéŕ ûþđåţéš đöñ’ţ ŕéåçĥ îţ.~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.home.rows.line.server": [
     {
       "type": 0,
@@ -140608,6 +141506,46 @@
     {
       "type": 0,
       "value": " ĝöéš ƀåçķ ţö ţĥé ŕöŵš ţĥé šéŕṽéŕ šĥöŵš éṽéŕýöñé.~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.rows.profilePage.resetDescriptionOff": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 5,
+      "value": "page_kind",
+      "options": {
+        "home": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ýöûŕ Ĥöɱé ĝöéš ƀåçķ ţö ţĥé šéŕṽéŕ’š ŕöŵš ƒŕöɱ ŵĥéñ ýöû ţûŕñéđ ûþđåţéš öƒƒ."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ýöûŕ "
+            },
+            {
+              "type": 1,
+              "value": "page"
+            },
+            {
+              "type": 0,
+              "value": " þåĝé ĝöéš ƀåçķ ţö ţĥé šéŕṽéŕ’š ŕöŵš ƒöŕ ţĥåţ þåĝé, ŵîţĥöûţ ýöûŕ çĥåñĝéš."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.home.rows.profilePage.resetTitle": [
@@ -142568,6 +143506,362 @@
     {
       "type": 0,
       "value": "⟦Þîçķ ŵĥåţ ýöû ļöṽé~~~~~~~~⟧"
+    }
+  ],
+  "web.home.updates.changeHero": [
+    {
+      "type": 0,
+      "value": "⟦ñöŵ ţĥé ĥéŕö ƀåññéŕ~~~~~~~~⟧"
+    }
+  ],
+  "web.home.updates.changeItemLimit": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ţîţļé~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ţîţļéš~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.home.updates.changeNotHero": [
+    {
+      "type": 0,
+      "value": "⟦ñö ļöñĝéŕ ţĥé ĥéŕö ƀåññéŕ~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.updates.changeOptions": [
+    {
+      "type": 0,
+      "value": "⟦ñéŵ öþţîöñš~~~~~⟧"
+    }
+  ],
+  "web.home.updates.changePosition": [
+    {
+      "type": 0,
+      "value": "⟦ɱöṽéđ~~⟧"
+    }
+  ],
+  "web.home.updates.changeTitle": [
+    {
+      "type": 0,
+      "value": "⟦ŕéñåɱéđ ƒŕöɱ “"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”~~~~~~⟧"
+    }
+  ],
+  "web.home.updates.changed": [
+    {
+      "type": 0,
+      "value": "⟦Çĥåñĝéđ~~~⟧"
+    }
+  ],
+  "web.home.updates.changedCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " çĥåñĝéđ ŕöŵ~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " çĥåñĝéđ ŕöŵš~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.home.updates.checkFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ’ţ çĥéçķ ŵĥåţ çĥåñĝéđ öñ ţĥé šéŕṽéŕ, šö ûþđåţéš šţåý öƒƒ. Ţŕý åĝåîñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.updates.dialogIntro": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥéšé çĥåñĝéš ŵéŕé ɱåđé ŵĥîļé ûþđåţéš ŵéŕé öƒƒ:~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.updates.dialogNote": [
+    {
+      "type": 0,
+      "value": "⟦Ýöûŕ çĥåñĝéš ţö ļöçķéđ ŕöŵš åñđ ţĥé ŕöŵš ýöû åđđéđ åŕé ķéþţ.~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.updates.dialogNoteRemoved": [
+    {
+      "type": 0,
+      "value": "⟦Å ļöçķéđ ŕöŵ ţĥé šéŕṽéŕ ŕéɱöṽéđ ĝöéš åŵåý ŵîţĥ ýöûŕ çĥåñĝéš. Ýöûŕ çĥåñĝéš ţö öţĥéŕ ļöçķéđ ŕöŵš åñđ ţĥé ŕöŵš ýöû åđđéđ åŕé ķéþţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.updates.dialogTitle": [
+    {
+      "type": 0,
+      "value": "⟦Ĝéţ šéŕṽéŕ ûþđåţéš åĝåîñ?~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.updates.hiddenRow": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "row"
+    },
+    {
+      "type": 0,
+      "value": " (ĥîđđéñ)~~~~⟧"
+    }
+  ],
+  "web.home.updates.keepOff": [
+    {
+      "type": 0,
+      "value": "⟦Ķééþ ûþđåţéš öƒƒ~~~~~~~⟧"
+    }
+  ],
+  "web.home.updates.label": [
+    {
+      "type": 0,
+      "value": "⟦Ĝéţ ûþđåţéš ƒŕöɱ ţĥé šéŕṽéŕ~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.updates.loadFailed": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš šéţţîñĝ đîđñ’ţ ļöåđ.~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.updates.new": [
+    {
+      "type": 0,
+      "value": "⟦Ñéŵ~~⟧"
+    }
+  ],
+  "web.home.updates.newCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ñéŵ ŕöŵ~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ñéŵ ŕöŵš~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.home.updates.offHelp": [
+    {
+      "type": 0,
+      "value": "⟦Ýöûŕ ŕöŵš öñ Ĥöɱé åñđ éṽéŕý ļîƀŕåŕý þåĝé šţåý åš ţĥéý åŕé. Ñéŵ ţîţļéš šţîļļ åþþéåŕ îñšîđé ţĥéɱ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.updates.offToast": [
+    {
+      "type": 0,
+      "value": "⟦Šéŕṽéŕ ûþđåţéš åŕé öƒƒ. Ýöûŕ ŕöŵš šţåý åš ţĥéý åŕé.~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.updates.onHelp": [
+    {
+      "type": 0,
+      "value": "⟦Ñéŵ ŕöŵš åñđ çĥåñĝéš ƒŕöɱ ýöûŕ šéŕṽéŕ’š åđɱîñ šĥöŵ ûþ öñ Ĥöɱé åñđ éṽéŕý ļîƀŕåŕý þåĝé. Ŕöŵš ýöû’ṽé çĥåñĝéđ šţåý ļöçķéđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.updates.onToast": [
+    {
+      "type": 0,
+      "value": "⟦Šéŕṽéŕ ûþđåţéš åŕé öñ.~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.updates.onToastChanges": [
+    {
+      "type": 0,
+      "value": "⟦Šéŕṽéŕ ûþđåţéš åŕé öñ. "
+    },
+    {
+      "type": 1,
+      "value": "changes"
+    },
+    {
+      "type": 0,
+      "value": ".~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.updates.removed": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéɱöṽéđ~~~⟧"
+    }
+  ],
+  "web.home.updates.removedCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ŕéɱöṽéđ ŕöŵ~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ŕéɱöṽéđ ŕöŵš~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.home.updates.rowChanges": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "row"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "changes"
+    },
+    {
+      "type": 0,
+      "value": "~⟧"
+    }
+  ],
+  "web.home.updates.saveFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ’ţ çĥåñĝé šéŕṽéŕ ûþđåţéš. Ţŕý åĝåîñ.~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.updates.tooLarge": [
+    {
+      "type": 0,
+      "value": "⟦Ýöûŕ šéŕṽéŕ ĥåš ţöö ɱåñý ŕöŵš ţö ķééþ å çöþý öƒ, šö ûþđåţéš šţåý öñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.updates.turnOn": [
+    {
+      "type": 0,
+      "value": "⟦Ţûŕñ öñ ûþđåţéš~~~~~~⟧"
     }
   ],
   "web.issues.actions.reportProblem": [

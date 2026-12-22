@@ -252,7 +252,7 @@ func TestPostgresConcurrentSectionOverrideSaves(t *testing.T) {
 	errs := make(chan error, profiles)
 	for i := range profiles {
 		wg.Go(func() {
-			errs <- store.SaveSectionOverrides(ctx, fmt.Sprintf("p%d", i), "home", "", nil, []userstore.SectionOverride{{SectionID: "default-recently-added", Hidden: true}})
+			errs <- storetest.SaveSectionOverrides(ctx, store, fmt.Sprintf("p%d", i), "home", "", nil, []userstore.SectionOverride{{SectionID: "default-recently-added", Hidden: true}})
 		})
 	}
 	wg.Wait()
@@ -276,7 +276,7 @@ func TestPostgresConcurrentSectionOverrideSaves(t *testing.T) {
 	pairErrs := make(chan error, 2)
 	for _, id := range []string{"x", "y"} {
 		pair.Go(func() {
-			pairErrs <- store.SaveSectionOverrides(ctx, "pair", "home", "", []string{id}, []userstore.SectionOverride{{ID: id, SectionID: id, Hidden: true}})
+			pairErrs <- storetest.SaveSectionOverrides(ctx, store, "pair", "home", "", []string{id}, []userstore.SectionOverride{{ID: id, SectionID: id, Hidden: true}})
 		})
 	}
 	pair.Wait()
@@ -493,4 +493,11 @@ func TestPostgresCollectionsHolding(t *testing.T) {
 func TestPostgresExpiryOrder(t *testing.T) {
 	pool := testPool(t)
 	storetest.RunExpiryOrder(t, newStore(pool, seedTestUser(t, pool, "expiry-order")))
+}
+
+func TestPostgresSectionPage(t *testing.T) {
+	pool := testPool(t)
+	storetest.RunSectionPage(t, func(t *testing.T) userstore.UserStore {
+		return newStore(pool, seedTestUser(t, pool, "conf-section-page"))
+	})
 }

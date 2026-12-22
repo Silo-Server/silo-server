@@ -64,4 +64,16 @@ type CatalogRequest struct {
 	// rowSource, when set, holds the members of a custom filter or genre row
 	// whose own sort is hidden; Query then carries only the listing's sort.
 	rowSource *CustomRowQuery
+	// collectionViewer, when set, is the viewer's own access, for a collection
+	// row whose access was narrowed to the libraries the row shows.
+	collectionViewer *AccessFilter
+}
+
+// collectionAccess is the access that decides whether the viewer may see the
+// request's collection: access, unless a row narrowed it.
+func (req CatalogRequest) collectionAccess(access AccessFilter) AccessFilter {
+	if req.collectionViewer != nil {
+		return *req.collectionViewer
+	}
+	return access
 }

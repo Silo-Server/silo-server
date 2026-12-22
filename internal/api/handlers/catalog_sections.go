@@ -30,7 +30,7 @@ func (h *SectionHandler) ResolveCatalogSection(ctx context.Context, req catalog.
 		return catalog.SectionDefinition{}, err
 	}
 	return catalog.SectionDefinition{SectionType: string(row.section.SectionType), Title: row.section.Title,
-		ItemLimit: row.section.ItemLimit, Config: row.section.Config,
+		ItemLimit: row.section.ItemLimit, Config: row.section.Config, LibraryScope: row.section.LibraryScope,
 		FetchItems: func(ctx context.Context, limit int) (catalog.SectionRowItems, error) {
 			return h.fetchCatalogSectionItems(ctx, row, limit)
 		}}, nil
@@ -97,13 +97,10 @@ func sectionBrowseProgress(sectionType sections.SectionType, shown, more section
 func (h *SectionHandler) findCatalogSectionRow(ctx context.Context, req catalog.CatalogRequest) (catalogSectionRow, error) {
 	switch req.Scope {
 	case adminSectionScopeHome:
-		rows, libraryIDs, filter, profileID, err := h.loadResolvedHomeSections(ctx)
+		rows, libraryIDs, filter, profileID, err := h.loadResolvedHomeSections(ctx, true, nil)
 		if err != nil {
 			return catalogSectionRow{}, err
 		}
-		// A profile in separate Next Up mode gets its Next Up row injected,
-		// as Home does when it renders the row.
-		rows = h.maybeInjectNextUp(ctx, rows, apimw.GetUserID(ctx))
 		for _, s := range rows {
 			if s.ID == req.SectionID {
 				return catalogSectionRow{section: s, libraryIDs: libraryIDs, filter: filter, profileID: profileID}, nil

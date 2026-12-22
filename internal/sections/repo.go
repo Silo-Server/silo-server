@@ -161,19 +161,6 @@ func (r *Repository) ListTrendingDiscoverConfigs(ctx context.Context) ([]json.Ra
 	return out, rows.Err()
 }
 
-// ListEnabledSections returns the enabled sections of one type with their
-// identities, so profile overrides can contribute their effective configs.
-func (r *Repository) ListEnabledSections(ctx context.Context, sectionType SectionType) ([]*PageSection, error) {
-	rows, err := r.query(ctx).Query(ctx, fmt.Sprintf(`
-		SELECT %s FROM page_sections
-		WHERE section_type = $1 AND enabled = true`, sectionColumns), string(sectionType))
-	if err != nil {
-		return nil, fmt.Errorf("listing %s sections: %w", sectionType, err)
-	}
-	defer rows.Close()
-	return scanSections(rows)
-}
-
 // Update modifies an existing section.
 func (r *Repository) update(ctx context.Context, s *PageSection) error {
 	query := `UPDATE page_sections SET

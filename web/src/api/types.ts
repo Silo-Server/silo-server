@@ -5114,7 +5114,21 @@ export interface SettingsSectionEntry extends SectionTitleKey {
   hidden: boolean;
   is_custom: boolean;
   customized: boolean;
+  /** The profile changed this server row, so the administrator's edits no longer reach it. */
+  locked?: boolean;
+  /**
+   * What a locked row becomes once unlocked. Absent when the row isn't locked
+   * or this profile may not see that version.
+   */
+  server_version?: ServerSectionVersion;
   position: number;
+  config?: Record<string, unknown>;
+}
+
+export interface ServerSectionVersion extends SectionTitleKey {
+  title: string;
+  item_limit: number;
+  featured: boolean;
   config?: Record<string, unknown>;
 }
 

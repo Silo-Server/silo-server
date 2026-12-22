@@ -377,6 +377,7 @@ func (r *ViewerResolver) ResolveFacts(ctx context.Context, input access.ResolveI
 		NextUpMode:                 preferences.NextUpMode,
 		NextUpNewReleasesFirst:     preferences.NextUpNewReleasesFirst,
 		HideWatchedItemsOnHome:     preferences.HideWatchedItemsOnHome,
+		HomeExcludedLibraryIDs:     preferences.HomeExcludedLibraryIDs,
 		CardAvailability:           preferences.CardAvailability,
 		PreferencesDegraded:        preferences.Degraded,
 		PolicyRevision:             user.AccessPolicyRevision,

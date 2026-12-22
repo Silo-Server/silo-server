@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setAccessToken, setProfileId, type ProfileRequestContextSnapshot } from "@/api/client";
 import type { SectionOverride, SettingsSectionEntry } from "@/api/types";
 import { v2Problem } from "@/api/v2/problems.test-support";
+import { cacheCatalogPages, HOME_CATALOG_PAGES } from "@/pages/homeSurfaceRefresh.test-support";
 import { useProfileHomeRows } from "./useProfileHomeRows";
 
 const mocks = vi.hoisted(() => ({ request: vi.fn(), error: vi.fn(), success: vi.fn() }));
@@ -147,7 +148,7 @@ function setup() {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   );
-  return renderHook(() => useProfileHomeRows(), { wrapper });
+  return { ...renderHook(() => useProfileHomeRows(), { wrapper }), queryClient };
 }
 
 async function ready() {
@@ -162,6 +163,32 @@ const shownTitles = (sections: SettingsSectionEntry[]) =>
   sections.filter((s) => !s.hidden).map((s) => s.id);
 
 describe("useProfileHomeRows", () => {
+  it.each(["save", "reset"])(
+    "marks Home's Explore all pages stale after a %s, and only for Home",
+    async (kind) => {
+      const { result, queryClient } = await ready();
+      const write = (id: string) =>
+        act(() => {
+          if (kind === "reset") return result.current.reset();
+          const row = result.current.sections.find((section) => section.id === id)!;
+          const config = { library_choice: { mode: "except", library_ids: [3] } };
+          result.current.saveSection({ ...row, config });
+        });
+      act(() => void result.current.setPage({ kind: "library", libraryId: 7 }));
+      await waitFor(() => expect(result.current.canEdit).toBe(true));
+      const stale = cacheCatalogPages(queryClient);
+      write("lib");
+      await waitFor(() => expect(result.current.pending).toBe(false));
+      expect(stale()).toEqual([]);
+
+      act(() => void result.current.setPage({ kind: "home" }));
+      await waitFor(() => expect(result.current.canEdit).toBe(true));
+      write("a");
+      await waitFor(() => expect(result.current.pending).toBe(false));
+      expect(stale()).toEqual(HOME_CATALOG_PAGES);
+    },
+  );
+
   it("merges changes made while a save is in flight into one next save", async () => {
     const { result } = await ready();
     hold("PUT /api/v2/profile/sections");
@@ -205,7 +232,7 @@ describe("useProfileHomeRows", () => {
     expect(puts[1]!.overrides.some((o) => o.id === "x")).toBe(false);
   });
 
-  it("makes the hero before it a regular row in the save that picks a new hero", async () => {
+  it("stores nothing for the hero that lost the banner to a newly picked row", async () => {
     pages.home!.rows[0] = entry("a", { featured: true });
     const { result } = await ready();
 
@@ -213,10 +240,11 @@ describe("useProfileHomeRows", () => {
     await waitFor(() => expect(puts).toHaveLength(1));
 
     const featured = Object.fromEntries(puts[0]!.overrides.map((o) => [o.section_id, o.featured]));
-    expect(featured).toMatchObject({ a: false, b: true });
+    expect(featured.b).toBe(true);
+    expect(featured.a).toBeUndefined();
   });
 
-  it("stores a saved hero pin the server resolved away as a regular row", async () => {
+  it("drops a saved hero pin that another row outranks", async () => {
     // Both rows were pinned as the hero; the server shows only b as the hero.
     pages.home!.rows[1] = entry("b", { position: 1, featured: true });
     pages.home!.saved = [
@@ -229,7 +257,8 @@ describe("useProfileHomeRows", () => {
     await waitFor(() => expect(puts).toHaveLength(1));
 
     const featured = Object.fromEntries(puts[0]!.overrides.map((o) => [o.section_id, o.featured]));
-    expect(featured).toMatchObject({ b: true, c: false });
+    expect(featured.b).toBe(true);
+    expect(featured.c).toBeUndefined();
   });
 
   it("keeps a hidden hero's saved choice when the row is shown again", async () => {

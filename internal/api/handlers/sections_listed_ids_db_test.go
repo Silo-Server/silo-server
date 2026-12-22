@@ -17,6 +17,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/sections"
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/storetest"
 )
 
 // TestSaveAccountProfileOverridesCountsEverySectionOnThePage is the set of
@@ -72,7 +73,7 @@ func TestSaveAccountProfileOverridesCountsEverySectionOnThePage(t *testing.T) {
 				}
 			}
 			built := []userstore.SectionOverride{{ID: "s-lib-b", IsUserAdded: true, UserSectionType: "recently_added", UserTitle: "Built"}}
-			if err := store.SaveSectionOverrides(t.Context(), "p-kid", "home", "", nil, built); err != nil {
+			if err := storetest.SaveSectionOverrides(t.Context(), store, "p-kid", "home", "", nil, built); err != nil {
 				t.Fatalf("seed built row: %v", err)
 			}
 			h := &SectionHandler{StoreProvider: accountStores{userID: store}, UserRepo: auth.NewUserRepository(pool), sectionLister: page}

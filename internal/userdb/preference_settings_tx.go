@@ -88,7 +88,7 @@ func (tx *preferenceSettingsTx) CreateProfile(_ context.Context, profile usersto
 }
 
 func (tx *preferenceSettingsTx) ListSettings(_ context.Context) ([]userstore.SettingEntry, error) {
-	rows, err := tx.exec.Query("SELECT key, value FROM user_settings ORDER BY key")
+	rows, err := tx.exec.Query(listSettingsQuery, userstore.SectionFreezePrefix)
 	if err != nil {
 		return nil, fmt.Errorf("listing settings: %w", err)
 	}

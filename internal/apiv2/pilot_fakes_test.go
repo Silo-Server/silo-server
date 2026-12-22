@@ -1023,7 +1023,45 @@ type fakeProfileSections struct {
 	lastWrites []handlers.SectionOverrideWrite
 	lastFilter mediacatalog.AccessFilter
 	reset      bool
+	updatesOff bool
 	err        error
+}
+
+func (f *fakeProfileSections) GetSectionUpdates(_ context.Context, userID int, profileID string, filter mediacatalog.AccessFilter) (handlers.SectionUpdates, error) {
+	f.lastQuery = handlers.SectionOverridesQuery{UserID: userID, ProfileID: profileID}
+	f.lastFilter = filter
+	if f.err != nil {
+		return handlers.SectionUpdates{}, f.err
+	}
+	if !f.updatesOff {
+		return handlers.SectionUpdates{Enabled: true}, nil
+	}
+	return handlers.SectionUpdates{
+		FrozenAt: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC),
+		Pending: []handlers.PendingSectionPage{
+			{Scope: "home", RowChanges: sections.RowChanges{
+				New:     []sections.ResolvedSection{{ID: "s-gems", SectionType: "hidden_gems", Title: "Hidden Gems", TitleKey: "home.section.hiddenGems"}},
+				Removed: []sections.ResolvedSection{{ID: "s-old", SectionType: "random", Title: "My picks", Locked: true}},
+			}},
+			{Scope: "library", LibraryID: new(3), Name: "Movies", RowChanges: sections.RowChanges{
+				Changed: []sections.ChangedRow{
+					{ResolvedSection: sections.ResolvedSection{ID: "s-new", SectionType: "recently_added", Title: "Just in", Hidden: true},
+						Changes: []sections.RowChange{sections.RowChangeOptions, sections.RowChangePosition}},
+					{ResolvedSection: sections.ResolvedSection{ID: "s-top", SectionType: "custom_filter", Title: "Best of all", ItemLimit: 40},
+						Changes: []sections.RowChange{sections.RowChangeTitle, sections.RowChangeItemLimit, sections.RowChangeHero},
+						Before:  sections.ResolvedSection{Title: "Recently Added Movies", TitleKey: "home.section.recentlyAddedIn", TitleArgs: map[string]string{"library": "Movies"}, Featured: true}},
+				},
+			}},
+		},
+	}, nil
+}
+
+func (f *fakeProfileSections) SetSectionUpdates(_ context.Context, userID int, profileID string, enabled bool) error {
+	f.lastQuery = handlers.SectionOverridesQuery{UserID: userID, ProfileID: profileID}
+	if f.err == nil {
+		f.updatesOff = !enabled
+	}
+	return f.err
 }
 
 func (f *fakeProfileSections) ListProfileOverrides(_ context.Context, q handlers.SectionOverridesQuery) ([]userstore.SectionOverride, error) {
@@ -1054,12 +1092,13 @@ func (f *fakeProfileSections) ResolveProfileSectionSettings(_ context.Context, u
 		return nil, f.err
 	}
 	return []sections.ResolvedSection{
-		{ID: "s-continue", SectionType: "continue_watching", Title: "Keep watching", DefaultTitle: "Continue Watching", ItemLimit: 20, Position: 0, Customized: true, Hidden: true},
+		{ID: "s-continue", SectionType: "continue_watching", Title: "Keep watching", DefaultTitle: "Continue Watching", ItemLimit: 20, Position: 0, Customized: true, Hidden: true, Locked: true,
+			ServerVersion: &sections.ResolvedSection{ID: "s-continue", SectionType: "continue_watching", Title: "Keep going", ItemLimit: 30, Featured: true, Config: json.RawMessage(`{"library_choice":{"mode":"except","library_ids":[3]}}`)}},
 		{ID: "u-gems", SectionType: "hidden_gems", Title: "Hidden gems", ItemLimit: 12, Position: 1, IsCustom: true, Config: json.RawMessage(`{"library_ids":[3]}`)},
 	}, nil
 }
 
-func (f *fakeProfileSections) GetProfileSectionBaseline(_ context.Context, userID int, scope string, libraryID *int) (handlers.ProfileSectionBaseline, error) {
+func (f *fakeProfileSections) GetProfileSectionBaseline(_ context.Context, userID int, _, scope string, libraryID *int) (handlers.ProfileSectionBaseline, error) {
 	f.lastQuery = handlers.SectionOverridesQuery{UserID: userID, Scope: scope}
 	if libraryID != nil {
 		f.lastQuery.LibraryID = strconv.Itoa(*libraryID)

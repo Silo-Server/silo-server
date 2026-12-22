@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { QueryClient } from "@tanstack/react-query";
-import { mediaSurfaceKeys, sectionKeys } from "@/hooks/queries/keys";
+import type { QueryClient, QueryFilters } from "@tanstack/react-query";
+import { catalogKeys, mediaSurfaceKeys, sectionKeys } from "@/hooks/queries/keys";
 import { activeSectionQueryMatchesLibrary, isLibraryLayoutQueryKey } from "@/lib/queryInvalidation";
 
 export function useSectionRefreshSignal() {
@@ -19,6 +19,26 @@ export function bumpHomeRefreshSignal(queryClient: QueryClient) {
     mediaSurfaceKeys.refreshSignal(),
     (current) => (current ?? 0) + 1,
   );
+}
+
+/**
+ * Marks what the Explore all pages of Home's rows have cached as stale: their
+ * titles, filters and filter searches. For a change to the libraries a row
+ * draws from; other catalog pages don't follow those.
+ */
+export async function invalidateHomeRowCatalogQueries(queryClient: QueryClient) {
+  const filters: QueryFilters = {
+    predicate: ({ queryKey }) =>
+      (queryKey[0] === catalogKeys.all[0] || queryKey[0] === "catalogFacetSearch") &&
+      queryKey.some((part) => {
+        const params = part as { source?: string; scope?: string } | null | undefined;
+        return params?.source === "section" && params.scope === "home";
+      }),
+  };
+  // Invalidating joins a first load already under way, whose answer from before
+  // the change would then count as fresh.
+  await queryClient.cancelQueries(filters);
+  await queryClient.invalidateQueries(filters);
 }
 
 /**

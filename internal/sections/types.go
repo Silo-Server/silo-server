@@ -150,6 +150,9 @@ type ProfileSectionOverride struct {
 	UserSectionType SectionType     `json:"user_section_type,omitempty"`
 	UserConfig      json.RawMessage `json:"user_config,omitempty"`
 	UserTitle       string          `json:"user_title,omitempty"`
+
+	// Locked is whether the override locks its server row; see ApplyLocks.
+	Locked bool `json:"-"`
 }
 
 // ResolvedSection is the merged result of admin section + profile override.
@@ -189,6 +192,12 @@ type ResolvedSection struct {
 	// ResolveForSettings fills them, with DefaultTitle.
 	DefaultTitleKey  string            `json:"-"`
 	DefaultTitleArgs map[string]string `json:"-"`
+	// Locked is whether the profile's changes keep the administrator's later
+	// edits of this row from reaching it. Only ResolveForSettings fills it.
+	Locked bool `json:"-"`
+	// ServerVersion is a locked row as unlocking it would show it. Only the
+	// settings read fills it, and it is nil when the profile may not see it.
+	ServerVersion *ResolvedSection `json:"-"`
 
 	// SuppressNextUp, when true on a continue-watching section, skips the
 	// next-up injection, the combined sort, and the one-card-per-series
@@ -197,6 +206,16 @@ type ResolvedSection struct {
 	// compatibility endpoint, which must never surface not-yet-started items —
 	// set this; admin/home rendering leaves it false to keep next-up cards.
 	SuppressNextUp bool `json:"-"`
+
+	// LibraryScope, when non-nil, is every library the row may show titles
+	// from, empty for none: ScopeHomeRows sets it, and FetchOne narrows the
+	// viewer's libraries to it. Nil leaves the row to the viewer's access and
+	// the config's own include filter.
+	LibraryScope []int `json:"-"`
+	// viewerAccess is the viewer's own access, set by FetchOne when it narrows
+	// the row to LibraryScope. It decides whether the viewer may see a
+	// collection.
+	viewerAccess *catalog.AccessFilter
 
 	// DisableTVEventGrouping keeps compatibility callers that require a flat
 	// list of series on the generic recently-added query path. Native TV rails
@@ -273,9 +292,8 @@ func ParseConfigFilters(config json.RawMessage) SectionConfigFilters {
 		// media_items type; MediaScope carries it.
 		f.FilterType = ""
 	}
-	if len(f.LibraryIDs()) == 0 {
-		f.FilterLibraryIDs = scope.LibraryIDs
-	}
+	// The scope already settles which of the config's library keys applies.
+	f.FilterLibraryID, f.FilterLibraryIDs = nil, scope.LibraryIDs
 	return f
 }
 
@@ -365,5 +383,20 @@ func ReadsQueryDefinition(t SectionType) bool {
 		return true
 	default:
 		return false
+	}
+}
+
+// readsLibraryIncludeKeys reports whether every reader of a row's config honors
+// the older library include keys (catalog.LibraryIncludeKeys). Fetchers of types
+// without a query definition ignore them, and Next Up follows only the library
+// choice of a Continue Watching row.
+func readsLibraryIncludeKeys(t SectionType, config json.RawMessage) bool {
+	switch t {
+	case SectionNextUp, SectionNextInSeries:
+		return false
+	case SectionContinueWatching:
+		return ContinueTypeFromConfig(config) != ContinueTypeWatching
+	default:
+		return ReadsQueryDefinition(t)
 	}
 }

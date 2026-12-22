@@ -1,6 +1,7 @@
 package userdb
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"strings"
@@ -46,9 +47,13 @@ func DeleteSetting(db *sql.DB, key string) error {
 // SettingEntry is an alias for the canonical type in userstore.
 type SettingEntry = userstore.SettingEntry
 
-// ListSettings returns all user settings.
-func ListSettings(db *sql.DB) ([]SettingEntry, error) {
-	rows, err := db.Query("SELECT key, value FROM user_settings ORDER BY key")
+// listSettingsQuery lists every setting but the private ones whose key starts
+// with its argument.
+const listSettingsQuery = "SELECT key, value FROM user_settings WHERE instr(key, ?) <> 1 ORDER BY key"
+
+// ListSettings returns all user settings but the private freeze records.
+func ListSettings(ctx context.Context, db *sql.DB) ([]SettingEntry, error) {
+	rows, err := db.QueryContext(ctx, listSettingsQuery, userstore.SectionFreezePrefix)
 	if err != nil {
 		return nil, fmt.Errorf("listing settings: %w", err)
 	}

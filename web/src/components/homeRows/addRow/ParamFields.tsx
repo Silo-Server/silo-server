@@ -10,9 +10,18 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { useT, type MessageKey } from "@/i18n";
+import { useT } from "@/i18n";
 import { sectionLibraryFilterIds, withSectionLibraryFilterIds } from "@/lib/sectionLibraryFilter";
-import { hasParamFields } from "@/lib/homeRows/paramFields";
+import {
+  CADENCES,
+  LIST_ORDERS,
+  MEDIA_TYPES,
+  NUMBER_PARAMS,
+  listOrderValue,
+  spotlightRotates,
+  hasParamFields,
+  type NumberParam,
+} from "@/lib/homeRows/paramFields";
 import { variantOf } from "@/lib/homeRows/variants";
 import { Segmented } from "@/components/collections/fields/Segmented";
 import { FamilyNightFields, HolidayFields } from "./SeasonalFields";
@@ -68,44 +77,12 @@ function LibraryFilterField({
   );
 }
 
-const MEDIA_TYPES: ReadonlyArray<{ value: string; label: MessageKey }> = [
-  { value: "all", label: "web.home.addRow.params.mediaEverything" },
-  { value: "movie", label: "web.home.addRow.params.mediaMovies" },
-  { value: "series", label: "web.home.addRow.params.mediaShows" },
-  { value: "audiobook", label: "web.home.addRow.params.mediaAudiobooks" },
-];
-
-// "default" keeps the list's stored order: provider sync order, newest added first.
-const LIST_ORDERS: ReadonlyArray<{ value: string; label: MessageKey }> = [
-  { value: "default", label: "web.home.addRow.params.orderList" },
-  { value: "added_at:desc", label: "web.home.addRow.params.orderAddedDesc" },
-  { value: "added_at:asc", label: "web.home.addRow.params.orderAddedAsc" },
-  { value: "title:asc", label: "web.home.addRow.params.orderTitleAsc" },
-  { value: "title:desc", label: "web.home.addRow.params.orderTitleDesc" },
-  { value: "release_date:desc", label: "web.home.addRow.params.orderReleaseDesc" },
-  { value: "release_date:asc", label: "web.home.addRow.params.orderReleaseAsc" },
-  { value: "rating_imdb:desc", label: "web.home.addRow.params.orderImdbDesc" },
-];
-
-function listOrderValue(config: Config): string {
-  const sort = typeof config.sort === "string" ? config.sort : "";
-  if (!sort) return "default";
-  // The server's per-field default: titles A to Z, everything else descending.
-  const order =
-    typeof config.order === "string" && config.order
-      ? config.order
-      : sort === "title"
-        ? "asc"
-        : "desc";
-  const value = `${sort}:${order}`;
-  return LIST_ORDERS.some((option) => option.value === value) ? value : "default";
-}
-
 function PersonalListFields({
   config,
   onChange,
   libraries,
-}: FieldProps & { libraries: ParamLibrary[] }) {
+  librariesElsewhere,
+}: FieldProps & { libraries: ParamLibrary[]; librariesElsewhere: boolean }) {
   const t = useT();
   const id = useId();
   const filterType =
@@ -134,16 +111,18 @@ function PersonalListFields({
           </SelectContent>
         </Select>
       </Field>
-      <Field label={t("web.home.addRow.libraries")}>
-        <LibraryMultiSelect
-          libraries={libraries}
-          emptyLabel={t("web.home.addRow.params.allLibraries")}
-          value={libraryIds}
-          onChange={(ids) =>
-            onChange({ ...config, filter_library_ids: ids.length > 0 ? ids : undefined })
-          }
-        />
-      </Field>
+      {librariesElsewhere ? null : (
+        <Field label={t("web.home.addRow.libraries")}>
+          <LibraryMultiSelect
+            libraries={libraries}
+            emptyLabel={t("web.home.addRow.params.allLibraries")}
+            value={libraryIds}
+            onChange={(ids) =>
+              onChange({ ...config, filter_library_ids: ids.length > 0 ? ids : undefined })
+            }
+          />
+        </Field>
+      )}
       <Field label={t("web.home.addRow.order")} htmlFor={`${id}-order`}>
         <Select
           value={listOrderValue(config)}
@@ -169,18 +148,12 @@ function PersonalListFields({
 }
 
 /** One optional whole-number setting; clearing it lets the server default apply. */
-function NumberField({
-  config,
-  onChange,
-  paramKey,
-  label,
-  placeholder,
-  hint,
-}: FieldProps & { paramKey: string; label: string; placeholder: number; hint: string }) {
+function NumberField({ config, onChange, param }: FieldProps & { param: NumberParam }) {
+  const t = useT();
   const id = useId();
-  const raw = config[paramKey];
+  const raw = config[param.key];
   return (
-    <Field label={label} htmlFor={id} hint={hint}>
+    <Field label={t(param.label)} htmlFor={id} hint={t(param.hint)}>
       <Input
         id={id}
         type="number"
@@ -188,14 +161,14 @@ function NumberField({
         step={1}
         inputMode="numeric"
         className="w-32"
-        placeholder={String(placeholder)}
+        placeholder={String(param.fallback)}
         value={typeof raw === "number" && Number.isFinite(raw) ? String(raw) : ""}
         onChange={(event) => {
           const parsed = Number(event.target.value);
           // The server reads these as whole numbers; a fraction would fail to save.
           onChange({
             ...config,
-            [paramKey]:
+            [param.key]:
               event.target.value && Number.isInteger(parsed) && parsed > 0 ? parsed : undefined,
           });
         }}
@@ -222,18 +195,10 @@ function GenreField({ config, onChange }: FieldProps) {
   );
 }
 
-const CADENCES: ReadonlyArray<{ value: string; label: MessageKey }> = [
-  { value: "daily", label: "web.home.addRow.params.everyDay" },
-  { value: "weekly", label: "web.home.addRow.params.everyWeek" },
-  { value: "monthly", label: "web.home.addRow.params.everyMonth" },
-];
-
 function SpotlightFields({ config, onChange }: FieldProps) {
   const t = useT();
   const id = useId();
-  // A preset with a pinned subject and no auto_rotate is pinned, as the
-  // server reads it; defaulting the switch on would hide the subject.
-  const rotating = typeof config.auto_rotate === "boolean" ? config.auto_rotate : !config.subject;
+  const rotating = spotlightRotates(config);
   const cadence = typeof config.rotation_cadence === "string" ? config.rotation_cadence : "weekly";
   return (
     <div className="grid gap-4">
@@ -314,13 +279,15 @@ export function ParamFields({
   slot,
   libraries,
   onLibraryPage,
+  librariesElsewhere = false,
 }: FieldProps & {
   sectionType: string;
   slot: "primary" | "more";
   libraries: ParamLibrary[];
   onLibraryPage: boolean;
+  /** The form has its own Libraries control, so these fields leave theirs out. */
+  librariesElsewhere?: boolean;
 }) {
-  const t = useT();
   if (!hasParamFields(sectionType, slot, config, onLibraryPage)) return null;
   const props = { config, onChange };
   if (slot === "primary") {
@@ -332,40 +299,18 @@ export function ParamFields({
       );
     }
     if (sectionType === "trending_discover") return <TrendingShowField {...props} />;
-    return <LibraryFilterField {...props} libraries={libraries} />;
+    return librariesElsewhere ? null : <LibraryFilterField {...props} libraries={libraries} />;
   }
+  const number = NUMBER_PARAMS[sectionType];
+  if (number) return <NumberField {...props} param={number} />;
   switch (sectionType) {
     case "watchlist":
     case "favorites":
-      return <PersonalListFields {...props} libraries={libraries} />;
-    case "returning_shows":
       return (
-        <NumberField
+        <PersonalListFields
           {...props}
-          paramKey="lookback_days"
-          label={t("web.home.addRow.params.lookBack")}
-          placeholder={30}
-          hint={t("web.home.addRow.params.lookBackHint")}
-        />
-      );
-    case "short_watches":
-      return (
-        <NumberField
-          {...props}
-          paramKey="max_minutes"
-          label={t("web.home.addRow.params.maxMinutes")}
-          placeholder={95}
-          hint={t("web.home.addRow.params.maxMinutesHint")}
-        />
-      );
-    case "anniversaries":
-      return (
-        <NumberField
-          {...props}
-          paramKey="milestone_years"
-          label={t("web.home.addRow.params.milestone")}
-          placeholder={5}
-          hint={t("web.home.addRow.params.milestoneHint")}
+          libraries={libraries}
+          librariesElsewhere={librariesElsewhere}
         />
       );
     case "taste_match":

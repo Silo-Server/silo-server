@@ -24,7 +24,6 @@ func TestRefuseListedIDCollision(t *testing.T) {
 		{ID: "s-kids", Scope: "home", SectionType: sections.SectionRecentlyAdded, Title: "Kids", Config: json.RawMessage(`{"library_ids":[2]}`), Enabled: true},
 	}}
 	ctx := access.SetScope(context.Background(), access.Scope{LibrariesRestricted: true, AllowedLibraryIDs: []int{1}})
-	q := SectionOverridesQuery{UserID: 1, ProfileID: "p-1", Scope: "home"}
 
 	for _, tc := range listedIDCollisionCases() {
 		t.Run(tc.name, func(t *testing.T) {
@@ -32,7 +31,15 @@ func TestRefuseListedIDCollision(t *testing.T) {
 			if tc.lister != nil {
 				h.sectionLister = tc.lister
 			}
-			err := h.refuseListedIDCollision(ctx, q, tc.listed, tc.existing, tc.writes, h.profilePageAccess)
+			live, err := h.livePage(ctx, "home", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			filter, err := h.profilePageAccess(ctx, 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = refuseListedIDCollision(live, filter, tc.listed, tc.existing, tc.writes)
 			if !tc.refused {
 				if err != nil {
 					t.Fatalf("refuseListedIDCollision = %v, want nil", err)

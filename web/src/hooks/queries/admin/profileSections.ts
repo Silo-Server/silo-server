@@ -32,12 +32,16 @@ export function adminProfileSectionsKey(
   return [...adminUsersKey(scope), "profile-sections", userId, profileId] as const;
 }
 
-/** The Home page as the profile's layout orders it, overrides applied. */
+/**
+ * The Home page as the profile's layout orders it, overrides applied, and
+ * whether the profile turned off the server's updates, so that its Home stays
+ * as it was then.
+ */
 export function useAdminProfileSectionSettings(userId: number, profileId: string, enabled = true) {
   const context = captureProfileRequestContext();
   return useQuery({
     queryKey: [...adminProfileSectionsKey(userId, profileId, adminUserScope(context)), "settings"],
-    queryFn: async (): Promise<SettingsSectionEntry[]> => {
+    queryFn: async (): Promise<{ sections: SettingsSectionEntry[]; updatesOff: boolean }> => {
       const authority = context ?? captureAdminUserAuthority();
       requireAdminUserAuthority(authority);
       const settings = await v2(
@@ -48,7 +52,8 @@ export function useAdminProfileSectionSettings(userId: number, profileId: string
           profileContext: authority,
         },
       );
-      return settings.items;
+      // A server on an earlier version sends no updates_off.
+      return { sections: settings.items, updatesOff: settings.updates_off ?? false };
     },
     enabled: enabled && context !== null && Boolean(profileId),
     retry: false,

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -23,6 +24,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/backup/userdata"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/historyimport"
+	"github.com/Silo-Server/silo-server/internal/sections"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 	"github.com/Silo-Server/silo-server/internal/watchlist"
@@ -198,6 +200,8 @@ func seedUsers(t *testing.T, f *selectiveFixture) userSeed {
 	dbExec(t, pool, `INSERT INTO user_home_item_dismissals (user_id, profile_id, surface, media_item_id) VALUES ($1, $2, 'continue_watching', $3)`, s.alice, main, s.movies[1])
 	dbExec(t, pool, `INSERT INTO user_setting_values (user_id, key, scope, profile_id, value) VALUES ($1, 'ui.disabled_library_ids', 'profile', $2, $3::jsonb)`,
 		s.alice, main, "["+strconv.Itoa(s.lib2)+"]")
+	dbExec(t, pool, `INSERT INTO user_setting_values (user_id, key, scope, profile_id, value) VALUES ($1, 'ui.home_libraries', 'profile', $2, $3::jsonb)`,
+		s.alice, main, fmt.Sprintf(`{"exclude_library_ids":[%d,%d]}`, s.lib1, s.lib2))
 	dbExec(t, pool, `INSERT INTO notification_preferences (user_id, profile_id, enabled) VALUES ($1, $2, false)`, s.alice, main)
 	s.collectionID = "pc-" + s.suffix
 	poster := "user-collection-images/" + s.collectionID + "/poster/original.ab.jpg"
@@ -537,6 +541,7 @@ func checkNewAccount(t *testing.T, f *selectiveFixture, s userSeed, newAlice int
 		{"collection items", `SELECT count(*) FROM user_personal_collection_items i JOIN user_personal_collections c ON c.user_id = i.user_id AND c.id = i.collection_id
 			WHERE c.user_id = $1 AND c.name = 'Faves' AND i.media_item_id = ANY($2)`, []any{newAlice, []string{s.movies[0], moved}}, 2},
 		{"hidden libraries remapped", `SELECT count(*) FROM user_setting_values WHERE user_id = $1 AND profile_id = $2 AND key = 'ui.disabled_library_ids' AND value = '[]'::jsonb`, []any{newAlice, mainID}, 1},
+		{"home libraries remapped", `SELECT count(*) FROM user_setting_values WHERE user_id = $1 AND profile_id = $2 AND key = 'ui.home_libraries' AND value = jsonb_build_object('exclude_library_ids', jsonb_build_array($3::int))`, []any{newAlice, mainID, s.lib1}, 1},
 		{"profile preferences", `SELECT count(*) FROM user_profiles WHERE user_id = $1 AND id = $2 AND subtitle_language = 'fr'`, []any{newAlice, mainID}, 1},
 		{"notification preferences", `SELECT count(*) FROM notification_preferences WHERE user_id = $1 AND profile_id = $2 AND NOT enabled`, []any{newAlice, mainID}, 1},
 		{"unmarked hide with -infinity", `SELECT count(*) FROM user_history_hidden_items WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3 AND removed_before = '-infinity'`, []any{newAlice, mainID, s.unmarked}, 1},
@@ -996,6 +1001,15 @@ func TestUserRestoreSameServerDB(t *testing.T) {
 			dbExec(t, f.pool, `INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, updated_at) VALUES ($1, $2, $3, 30, 300, now())`, account, p, m)
 		}
 	}
+	// The child profile kept a page when it turned off updates, and pins that
+	// page's own title from before rows could lock.
+	row := "bkss-row-" + sfx
+	dbExec(t, f.pool, `INSERT INTO page_sections (id, scope, section_type, title) VALUES ($1, 'home', 'recently_added', 'Edited')`, row)
+	t.Cleanup(func() { _ = sections.NewRepository(f.pool).Delete(context.Background(), row) })
+	freeze := `{"version":1,"frozen_at":"2026-01-02T03:04:05Z","pages":{"home":[{"id":"` + row + `","position":0,"section_type":"recently_added","title":"Kept","item_limit":20}]}}`
+	pinned, _ := json.Marshal([]userstore.SectionOverride{{ID: "o1", ProfileID: gone, Scope: "home", SectionID: row, Title: "Kept", Position: new(3)}})
+	dbExec(t, f.pool, `INSERT INTO user_settings (user_id, key, value) VALUES ($1, $2, $3), ($1, 'section_overrides:home:', $4)`,
+		account, userstore.SectionFreezeKey(gone), freeze, string(pinned))
 	source, err := backupUnderLock(t, f.svc, KindManual)
 	if err != nil {
 		t.Fatal(err)
@@ -1013,7 +1027,7 @@ func TestUserRestoreSameServerDB(t *testing.T) {
 	}
 	selection := []UserSelection{{Account: strconv.Itoa(account), Target: strconv.Itoa(account), Profiles: []ProfileSelection{
 		{Profile: keep, Target: keep, DataTypes: []string{userdata.WatchHistory}},
-		{Profile: gone, Target: TargetNew, DataTypes: []string{userdata.WatchHistory}},
+		{Profile: gone, Target: TargetNew, DataTypes: []string{userdata.WatchHistory, userdata.Preferences}},
 	}}}
 	report := f.restoreUsers(t, source.ID, preview.Digest, selection)
 	restored := reportItem(t, report, SectionUsers, strconv.Itoa(account))
@@ -1029,6 +1043,40 @@ func TestUserRestoreSameServerDB(t *testing.T) {
 	if !slices.Contains(restored.Account.Hidden, "Mature "+sfx+" (2001)") {
 		t.Fatalf("hidden = %v, want the R-rated movie", restored.Account.Hidden)
 	}
+	page := func() userstore.SectionPage {
+		store, err := pgstore.NewPostgresProvider(f.pool).ForUser(ctx, account)
+		if err != nil {
+			t.Fatal(err)
+		}
+		page, err := store.ReadSectionPage(ctx, newGone, "home", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Every import writes its entries under new ids.
+		for i := range page.Overrides {
+			page.Overrides[i].ID, page.Overrides[i].CreatedAt, page.Overrides[i].UpdatedAt = "", "", ""
+		}
+		return page
+	}
+	layout := page()
+	if layout.Freeze == "" || len(layout.Overrides) != 1 || layout.Overrides[0].Title != "" || layout.Overrides[0].Lock == nil || layout.Overrides[0].Lock.Base != nil {
+		t.Fatalf("restored layout = %+v, want the kept page and a move compared with it", layout)
+	}
+	// A pin from before rows could lock is written and compared again, so the
+	// report counts it, but the layout it leaves is the same.
+	f.restoreUsers(t, source.ID, preview.Digest, selection)
+	if again := page(); !reflect.DeepEqual(again, layout) {
+		t.Fatalf("layout after restoring again = %+v, want %+v", again, layout)
+	}
+	// Once compared, a layout restores as it is.
+	source, err = backupUnderLock(t, f.svc, KindManual)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if preview, err = f.svc.Preview(ctx, source.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	selection[0].Profiles[1].Profile, selection[0].Profiles[1].Target = newGone, newGone
 	checkChangesNothing(t, f.restoreUsers(t, source.ID, preview.Digest, selection))
 	if n := countRows(t, f.pool, `SELECT count(*) FROM user_profiles WHERE user_id = $1`, account); n != 2 {
 		t.Fatalf("restoring again left %d profiles, want 2", n)

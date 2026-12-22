@@ -1,0 +1,73 @@
+{
+  "enabled": false,
+  "frozen_at": "2026-01-02T03:04:05.000Z",
+  "pending": {
+    "pages": [
+      {
+        "scope": "home",
+        "name": "",
+        "new": [
+          {
+            "id": "s-gems",
+            "section_type": "hidden_gems",
+            "title": "Hidden Gems",
+            "hidden": false,
+            "locked": false,
+            "title_key": "home.section.hiddenGems"
+          }
+        ],
+        "changed": [],
+        "removed": [
+          {
+            "id": "s-old",
+            "section_type": "random",
+            "title": "My picks",
+            "hidden": false,
+            "locked": true
+          }
+        ]
+      },
+      {
+        "scope": "library",
+        "library_id": "3",
+        "name": "Movies",
+        "new": [],
+        "changed": [
+          {
+            "id": "s-new",
+            "section_type": "recently_added",
+            "title": "Just in",
+            "hidden": true,
+            "locked": false,
+            "changes": [
+              "options",
+              "position"
+            ]
+          },
+          {
+            "id": "s-top",
+            "section_type": "custom_filter",
+            "title": "Best of all",
+            "hidden": false,
+            "locked": false,
+            "changes": [
+              "title",
+              "item_limit",
+              "hero"
+            ],
+            "item_limit": 40,
+            "featured": false,
+            "previous_title": {
+              "title": "Recently Added Movies",
+              "title_key": "home.section.recentlyAddedIn",
+              "title_args": {
+                "library": "Movies"
+              }
+            }
+          }
+        ],
+        "removed": []
+      }
+    ]
+  }
+}

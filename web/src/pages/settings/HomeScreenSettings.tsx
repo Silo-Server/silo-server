@@ -1,18 +1,27 @@
+import { captureProfileRequestContext, isCapturedProfileAuthorityActive } from "@/api/client";
 import type { ActionMenuItem } from "@/components/calm/ActionMenu";
 import type { PageMoreMenuItem } from "@/components/calm/PageMoreMenu";
 import { AddRowDialog } from "@/components/homeRows/addRow/AddRowDialog";
+import { HomeLibrariesDialog } from "@/components/homeRows/HomeLibrariesDialog";
 import { HomePreferencesCard } from "@/components/homeRows/HomePreferencesCard";
 import { HomeRowsPage, type SharedRowMenuItems } from "@/components/homeRows/HomeRowsPage";
 import { RemoveRowDialog } from "@/components/homeRows/RemoveRowDialog";
 import { ResetProfileDialog } from "@/components/homeRows/ResetProfileDialog";
+import { ServerUpdatesCard } from "@/components/homeRows/ServerUpdatesCard";
+import { UnlockRowDialog } from "@/components/homeRows/UnlockRowDialog";
 import { useNewRowHighlight } from "@/components/homeRows/useNewRowHighlight";
 import { useRowFocus } from "@/components/homeRows/useRowFocus";
 import { useRowDialog, useRowLinks } from "@/components/homeRows/useRowLinks";
 import { HomeLayoutImportDialog } from "@/components/sections/HomeLayoutTransfer";
 import { Button } from "@/components/ui/button";
 import { useHomeLayoutExport } from "@/hooks/queries/homeRows/useHomeLayoutExport";
-import { useProfileHomeRowsAdapter } from "@/hooks/queries/homeRows/useProfileHomeRowsAdapter";
+import {
+  toHomeRow,
+  useProfileHomeRowsAdapter,
+} from "@/hooks/queries/homeRows/useProfileHomeRowsAdapter";
 import { useUserLibraries } from "@/hooks/queries/libraries";
+import { useProfileSectionSettings } from "@/hooks/queries/sections";
+import { libraryNames } from "@/lib/homeRows/libraryChoice";
 import {
   useEffectiveSettings,
   useSetSettingValue,
@@ -20,20 +29,21 @@ import {
 } from "@/hooks/queries/settingValues";
 import { useProfileDefaultWriter } from "@/hooks/queries/profileDefaults";
 import { useOptionalAuth } from "@/hooks/useAuth";
-import { useAppLanguage, useT } from "@/i18n";
+import { exactAmount, useAppLanguage, useT } from "@/i18n";
 import { collectionKind, profilePageName, type CollectionSummary } from "@/lib/homeRows/describe";
+import { serverDifferences } from "@/lib/homeRows/serverDifferences";
 import { pageLabel } from "@/lib/homeRows/pages";
 import type { HomeRow } from "@/lib/homeRows/types";
 import { SETTING_DEFINITIONS, SETTING_KEYS, type SettingKey } from "@/lib/settingsContract";
 import {
   CircleMinus,
   Download,
+  LockOpen,
   Pencil,
   RotateCcw,
   Star,
   StarOff,
   Trash2,
-  Undo2,
   Upload,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -89,7 +99,16 @@ export default function HomeScreenSettings() {
   // A row added from a link, waiting for its save to land before going back.
   const landing = useRef<{ ids: string[]; onAdded: (newIds: string[]) => void } | null>(null);
   const [removing, setRemoving] = useState<HomeRow | null>(null);
+  const [unlockingId, setUnlockingId] = useState<string | null>(null);
   const [resetOpen, setResetOpen] = useState(false);
+  const [homeLibrariesOpen, setHomeLibrariesOpen] = useState(false);
+  // The setting is about Home's rows even while a library page is open.
+  const onHome = adapter.page.kind === "home";
+  const homeSettings = useProfileSectionSettings("home");
+  const homePageRows = useMemo(
+    () => (onHome ? adapter.rows : (homeSettings.data?.sections ?? []).map(toHomeRow)),
+    [onHome, adapter.rows, homeSettings.data],
+  );
   // Set when a confirmed delete takes away the control that opened its dialog.
   const removedOpener = useRef(false);
 
@@ -190,14 +209,15 @@ export default function HomeScreenSettings() {
         disabled: busy,
         onSelect: () => openRow(row),
       },
-      ...(row.renamedFrom
+      ...(row.locked
         ? [
             {
-              key: "original-name",
-              label: t("web.settings.homeScreen.useOriginalName"),
-              icon: Undo2,
+              key: "unlock",
+              label: t("web.home.rowLock.menu"),
+              help: t("web.home.rowLock.menuHelp"),
+              icon: LockOpen,
               disabled: busy,
-              onSelect: () => adapter.restoreOriginalName(row.id),
+              onSelect: () => setUnlockingId(row.id),
             },
           ]
         : []),
@@ -293,6 +313,49 @@ export default function HomeScreenSettings() {
     );
   }
 
+  const { homeLibraries } = adapter;
+  function saveHomeLibraries(excludedIds: number[], undo?: number[], onFailed?: () => void) {
+    // The toast can outlast this profile; its Undo must not write to another.
+    const savedAs = captureProfileRequestContext();
+    const undoSave = (previous: number[]) => {
+      if (savedAs && isCapturedProfileAuthorityActive(savedAs)) saveHomeLibraries(previous);
+      else toast.error(t("web.settings.homeScreen.saveFailed"));
+    };
+    saveHomePreference.mutate(
+      {
+        key: SETTING_KEYS.UI_HOME_LIBRARIES,
+        value: { exclude_library_ids: excludedIds },
+        identity: PROFILE_SCOPE,
+      },
+      {
+        onSuccess: () => {
+          setHomeLibrariesOpen(false);
+          const leftOut = (homeLibraries?.libraries ?? []).filter((library) =>
+            excludedIds.includes(library.id),
+          );
+          toast.success(
+            leftOut.length > 0
+              ? t("web.home.preferences.librariesSaved", {
+                  libraries: libraryNames(leftOut),
+                  amount: exactAmount(leftOut.length),
+                })
+              : t("web.home.preferences.librariesSavedAll"),
+            undo && {
+              action: {
+                label: t("web.home.preferences.librariesUndo"),
+                onClick: () => undoSave(undo),
+              },
+            },
+          );
+        },
+        onError: () => {
+          onFailed?.();
+          toast.error(t("web.settings.homeScreen.saveFailed"));
+        },
+      },
+    );
+  }
+
   let notice = null;
   if (adapter.overridesFailed) {
     notice = (
@@ -310,6 +373,7 @@ export default function HomeScreenSettings() {
     );
   }
 
+  const unlockingRow = adapter.rows.find((row) => row.id === unlockingId && row.locked);
   const editingRow = rowDialog?.session?.row;
   return (
     <HomeRowsPage
@@ -323,9 +387,16 @@ export default function HomeScreenSettings() {
       rowMenuItems={rowMenuItems}
       moreItems={moreItems}
       addRow={{ onClick: () => setRowDialog({ session: null }), disabled: !adapter.canEdit }}
-      notices={notice}
+      notices={
+        <>
+          {adapter.updates ? <ServerUpdatesCard updates={adapter.updates} /> : null}
+          {notice}
+        </>
+      }
     >
       <HomePreferencesCard
+        homeLibraries={homeLibraries}
+        onHomeLibrariesChange={() => setHomeLibrariesOpen(true)}
         nextUpMode={nextUpMode}
         nextUpChosen={nextUp?.source === "profile"}
         onNextUpModeChange={handleNextUpModeChange}
@@ -350,6 +421,39 @@ export default function HomeScreenSettings() {
         }
       />
 
+      {homeLibrariesOpen && homeLibraries ? (
+        <HomeLibrariesDialog
+          libraries={homeLibraries.libraries}
+          excludedIds={homeLibraries.homeExcluded}
+          rows={homePageRows}
+          busy={saveHomePreference.isPending}
+          onSave={(ids, onFailed) => saveHomeLibraries(ids, homeLibraries.homeExcluded, onFailed)}
+          onClose={() => setHomeLibrariesOpen(false)}
+        />
+      ) : null}
+      {unlockingRow ? (
+        <UnlockRowDialog
+          row={unlockingRow}
+          differences={serverDifferences(
+            unlockingRow,
+            {
+              pageKind: adapter.page.kind,
+              surface: "profile",
+              collection: (id) => collectionSummaries.get(id),
+              rowLibraries: adapter.rowLibraries,
+            },
+            libraries ?? [],
+          )}
+          updatesOff={adapter.updates?.enabled === false}
+          disabled={!adapter.canEdit}
+          onConfirm={() => {
+            setUnlockingId(null);
+            adapter.unlock(unlockingRow.id);
+          }}
+          onClose={() => setUnlockingId(null)}
+          returnFocus={() => focus.returnToMenu(unlockingRow.id)}
+        />
+      ) : null}
       <RemoveRowDialog
         row={removing}
         page={adapter.page}
@@ -363,6 +467,7 @@ export default function HomeScreenSettings() {
         page={adapter.page}
         pageLabel={label}
         ownTitles={adapter.rows.filter((row) => row.own).map((row) => row.title)}
+        updatesOff={adapter.updates?.enabled === false}
         onConfirm={() => {
           setResetOpen(false);
           adapter.reset();
@@ -383,6 +488,7 @@ export default function HomeScreenSettings() {
           catalogFailed={adapter.catalogFailed}
           libraries={libraries ?? []}
           session={rowDialog.session}
+          locksRows={adapter.locksRows}
           initialSeed={rowDialog.seed}
           onClose={() => setRowDialog(null)}
           onSaved={(newIds) => {

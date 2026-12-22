@@ -88,11 +88,11 @@ func (r *CatalogResolver) resolveLibraryCollectionCursor(ctx context.Context, re
 		return nil, err
 	}
 	collection, err := repo.GetByID(ctx, req.CollectionID)
-	if err != nil || !CanAccessLibraryCollection(collection, access) {
+	if err != nil || !CanAccessLibraryCollection(collection, req.collectionAccess(access)) {
 		return nil, ErrCatalogSourceNotFound
 	}
 	result, err := r.resolveCollectionWithEffectiveSort(ctx, req, access, userstore.CollectionKindLibrary, collection.ID, collection.SortConfig, collectionOwnSort(collection.CollectionType, collection.QueryDefinition), func(effective CatalogRequest) (*CatalogResult, error) {
-		membership, err := r.catalogLibraryCollectionMembership(ctx, collection, access)
+		membership, err := r.catalogLibraryCollectionMembership(ctx, collection, req.collectionAccess(access), access)
 		if err != nil {
 			return nil, err
 		}

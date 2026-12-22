@@ -22,7 +22,8 @@ type sectionScopeLister interface {
 type ProfileSectionBaseline struct {
 	// SectionIDs holds every server section ID on this page in a library the
 	// acting profile is allowed: stored rows (enabled and disabled) plus
-	// fallback defaults when no stored row is enabled. Rows tied to libraries
+	// fallback defaults when no stored row is enabled, or the rows of the page
+	// the profile froze. Rows tied to libraries
 	// the profile isn't allowed are left out, so the list reveals nothing
 	// about them; libraries the profile hid from its own browsing still count.
 	SectionIDs []string
@@ -71,32 +72,36 @@ func (h *SectionHandler) fallbackAdminSectionsIfEmpty(ctx context.Context, scope
 	return enabled, nil
 }
 
-// pageAdminSections returns every stored admin section on a page, enabled or
-// not, and the active set: the enabled ones, or the default sections when none
-// is enabled.
-func (h *SectionHandler) pageAdminSections(ctx context.Context, scope string, libraryID *int) (storedAll, active []*sections.PageSection, err error) {
-	storedAll, err = h.lister().ListByScopeAll(ctx, scope, libraryID)
-	if err != nil {
-		return nil, nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to load sections")
+// livePage returns the administrator's current page: the enabled sections, or
+// the default ones when none is enabled, and the stored disabled ones.
+func (h *SectionHandler) livePage(ctx context.Context, scope string, libraryID *int) (sections.SelectedPage, error) {
+	if h.sectionLister == nil && h.repo == nil {
+		return sections.SelectedPage{}, nil
 	}
+	stored, err := h.lister().ListByScopeAll(ctx, scope, libraryID)
+	if err != nil {
+		return sections.SelectedPage{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to load sections")
+	}
+	page := sections.PageOf(stored)
+	page.Rows, err = h.fallbackAdminSectionsIfEmpty(ctx, scope, libraryID, page.Rows)
+	return page, err
+}
 
-	enabled := make([]*sections.PageSection, 0, len(storedAll))
-	for _, s := range storedAll {
-		if s.Enabled {
-			enabled = append(enabled, s)
-		}
-	}
-	active, err = h.fallbackAdminSectionsIfEmpty(ctx, scope, libraryID, enabled)
+// baselinePage returns the server page the profile's layout builds on, with
+// the live page's disabled rows. A frozen page has none.
+func (h *SectionHandler) baselinePage(ctx context.Context, userID int, profileID, scope string, libraryID *int) (sections.SelectedPage, error) {
+	saved, err := h.readSavedPage(ctx, userID, profileID, scope, libraryID)
 	if err != nil {
-		return nil, nil, err
+		slog.ErrorContext(ctx, "loading section freeze for baseline", "component", "api", "scope", scope, "error", err)
+		return sections.SelectedPage{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to load sections")
 	}
-	return storedAll, active, nil
+	return selectServerPage(ctx, saved.Freeze, scope, libraryID, func() (sections.SelectedPage, error) { return h.livePage(ctx, scope, libraryID) })
 }
 
 // GetProfileSectionBaseline returns a page's pre-override server section
 // baseline for the acting profile. Access filtering matches the Home feed:
 // request scope first, else fail-closed policy lookup.
-func (h *SectionHandler) GetProfileSectionBaseline(ctx context.Context, userID int, scope string, libraryID *int) (ProfileSectionBaseline, error) {
+func (h *SectionHandler) GetProfileSectionBaseline(ctx context.Context, userID int, profileID, scope string, libraryID *int) (ProfileSectionBaseline, error) {
 	if scope == adminSectionScopeLibrary {
 		if libraryID == nil {
 			return ProfileSectionBaseline{}, apiError(http.StatusBadRequest, "bad_request", "Library ID is required")
@@ -106,7 +111,7 @@ func (h *SectionHandler) GetProfileSectionBaseline(ctx context.Context, userID i
 		}
 	}
 
-	storedAll, active, err := h.pageAdminSections(ctx, scope, libraryID)
+	page, err := h.baselinePage(ctx, userID, profileID, scope, libraryID)
 	if err != nil {
 		return ProfileSectionBaseline{}, err
 	}
@@ -116,7 +121,7 @@ func (h *SectionHandler) GetProfileSectionBaseline(ctx context.Context, userID i
 		return ProfileSectionBaseline{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to resolve section access")
 	}
 
-	return profileSectionBaselineOf(storedAll, active, accessFilter, allowedLibrariesFilter(ctx, accessFilter)), nil
+	return profileSectionBaselineOf(page, accessFilter, allowedLibrariesFilter(ctx, accessFilter)), nil
 }
 
 // GetAccountProfileSectionBaseline is GetProfileSectionBaseline for a profile
@@ -140,26 +145,25 @@ func (h *SectionHandler) GetAccountProfileSectionBaseline(ctx context.Context, q
 		}
 	}
 
-	storedAll, active, err := h.pageAdminSections(ctx, q.Scope, libraryID)
+	page, err := h.baselinePage(ctx, q.UserID, q.ProfileID, q.Scope, libraryID)
 	if err != nil {
 		return ProfileSectionBaseline{}, err
 	}
 	accessFilter := baselineAccessFilterOf(viewer)
-	return profileSectionBaselineOf(storedAll, active, accessFilter, allowedLibrariesFilterOf(accessFilter, viewer.HiddenLibraryIDs)), nil
+	return profileSectionBaselineOf(page, accessFilter, allowedLibrariesFilterOf(accessFilter, viewer.HiddenLibraryIDs)), nil
 }
 
-// profileSectionBaselineOf builds a page's baseline from its stored and
-// active admin sections: the visible rows under accessFilter, and the token
+// profileSectionBaselineOf builds a page's baseline: the visible rows under accessFilter, and the token
 // ids of the rows tokenFilter allows.
-func profileSectionBaselineOf(storedAll, active []*sections.PageSection, accessFilter, tokenFilter catalog.AccessFilter) ProfileSectionBaseline {
-	resolved := sections.Resolve(active, nil)
+func profileSectionBaselineOf(page sections.SelectedPage, accessFilter, tokenFilter catalog.AccessFilter) ProfileSectionBaseline {
+	resolved := sections.Resolve(page.Rows, nil)
 	visible := filterResolvedSectionsByAccess(resolved, accessFilter)
 	if visible == nil {
 		visible = []sections.ResolvedSection{}
 	}
 
 	return ProfileSectionBaseline{
-		SectionIDs:      uniqueSectionIDs(allowedPageSections(storedAll, tokenFilter), allowedPageSections(active, tokenFilter)),
+		SectionIDs:      pageSectionIDs(page, tokenFilter),
 		VisibleSections: visible,
 	}
 }
@@ -238,19 +242,15 @@ func (h *SectionHandler) accountAccessFilter(ctx context.Context, userID int) (c
 	return catalog.AccessFilter{AllowedLibraryIDs: effective.LibraryIDs}, nil
 }
 
-func uniqueSectionIDs(groups ...[]*sections.PageSection) []string {
-	seen := make(map[string]struct{})
+// pageSectionIDs is the id of every row of the page, shown or not, that the
+// access filter permits.
+func pageSectionIDs(page sections.SelectedPage, filter catalog.AccessFilter) []string {
 	ids := []string{}
-	for _, group := range groups {
-		for _, s := range group {
-			if s == nil || s.ID == "" {
-				continue
+	for _, rows := range [][]*sections.PageSection{page.Rows, page.Disabled} {
+		for _, s := range allowedPageSections(rows, filter) {
+			if s.ID != "" && !slices.Contains(ids, s.ID) {
+				ids = append(ids, s.ID)
 			}
-			if _, ok := seen[s.ID]; ok {
-				continue
-			}
-			seen[s.ID] = struct{}{}
-			ids = append(ids, s.ID)
 		}
 	}
 	return ids

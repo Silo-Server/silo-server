@@ -3,7 +3,8 @@ import { useT } from "@/i18n";
 import { rowKindGroup } from "@/lib/homeRows/catalog";
 import { cn } from "@/lib/utils";
 import { GROUP_ICONS, GROUP_TINTS, KIND_ICONS } from "../rowIcons";
-import { RowOriginBadge, type RowOrigin } from "../RowOriginBadge";
+import type { RowOrigin } from "@/lib/homeRows/rowOrigin";
+import { RowOriginBadge } from "../RowOriginBadge";
 
 /** Edit row's "Shows" line: what the row is, with Change when it may change. */
 export function ShowsSummary({
@@ -12,6 +13,8 @@ export function ShowsSummary({
   sentence,
   origin,
   onChange,
+  kindChangeable = false,
+  librariesChangeable = false,
 }: {
   sectionType: string;
   label: string;
@@ -20,6 +23,10 @@ export function ShowsSummary({
   origin?: RowOrigin;
   /** Omitted when the kind cannot change (a server row on Settings > Home Screen). */
   onChange?: () => void;
+  /** The form lets the profile switch the row's kind (Watching or Listening). */
+  kindChangeable?: boolean;
+  /** The form lets the profile choose the row's libraries. */
+  librariesChangeable?: boolean;
 }) {
   const t = useT();
   const group = rowKindGroup(sectionType);
@@ -56,9 +63,13 @@ export function ShowsSummary({
           </Button>
         ) : null}
       </div>
-      {origin === "server" && !onChange ? (
+      {origin && origin !== "yours" && !onChange ? (
         <p className="text-muted-foreground text-[0.8125rem]">
-          {t("web.home.addRow.shows.serverNote")}
+          {!librariesChangeable
+            ? t("web.home.addRow.shows.serverNote")
+            : kindChangeable
+              ? t("web.home.addRow.shows.serverNoteKindLibraries")
+              : t("web.home.addRow.shows.serverNoteLibraries")}
         </p>
       ) : null}
     </div>

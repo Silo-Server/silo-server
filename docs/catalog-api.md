@@ -114,6 +114,104 @@ A client that does not know `collections` sees a row with no `items` and leaves 
 leaves out any empty row. `getHomeCapabilities` reports `collection_rows: true` on a server
 that serves these rows; `listSectionRecipes` lists the `collection_posters` recipe there too.
 
+## Libraries a Home row shows
+
+Two settings decide which libraries a Home row of titles draws from. A client offers both only when
+`getHomeCapabilities` reports `library_choice: true`, and sends neither to a server that does not.
+
+- **The row's own choice** is `library_choice` in its `config`, or `user_config` on a profile-built
+  row. `{"mode":"all"}` shows every library, `{"mode":"except","library_ids":[3,7]}` all but those,
+  and `{"mode":"only","library_ids":[1]}` just those. `except` and `only` take 1 to 512 unique
+  positive ids up to 2147483647 and `all` takes none. An `except` row shows libraries added later;
+  an `only` row does not. An invalid choice, or one on a row of collections, is refused with 422
+  `validation_failed`.
+- **Libraries on Home** is the profile setting `ui.home_libraries`. The libraries it lists are left
+  out of every Home row of titles, also rows added later, and it wins over a row's `only`.
+
+A title is left out only when every copy the viewer can open is in a library left out. Neither
+setting widens access: a library the viewer cannot open adds nothing, and ids of deleted libraries
+are ignored. Once a row has an `except` or `only` choice, or the profile leaves a library out, a
+library also has to be able to hold the row's media type to count: a row of movies has nothing left
+when only TV libraries remain. A mixed library can hold any type. A row left with no library is
+absent from the layout, the aggregate read and `getHomeSectionItems`, and browsing it as a catalog
+section answers not found; its Explore all page otherwise shows the same libraries as the row.
+Episode cards follow the episode's own files, not the series' libraries. A row that shows a
+collection the viewer may see still shows it, with the titles in the row's libraries.
+
+With `library_choice` present, the server ignores the config's older include keys
+(`filter_library_id`, `filter_library_ids` and `library_ids`). Without it they apply.
+
+Both settings are preferences, not access control: if the server cannot read `ui.home_libraries`, it
+leaves nothing out and still shows only what the viewer can open.
+
+A profile override of an admin row whose `config` holds only `library_choice` changes the row's
+libraries and keeps the rest of its config. Any other override config replaces the admin config
+whole. Either one locks the row (see below), so the administrator's later edits, the filter
+included, stop reaching it. `getProfileSectionSettings` returns the merged config, which may still carry the ignored
+include keys, and `listProfileSectionOverrides` the saved one. `getProfileSectionSettings` also keeps
+a row that the profile itself limited to libraries it can no longer open, so the profile can change
+it. A row the administrator limited to such libraries stays out, on Home and in the settings, also
+when the profile pointed it at other libraries: it still carries the administrator's title.
+
+The separate Next Up row follows the choice of the page's first Continue Watching row, also while
+the profile hides or removes that row, so a client keeps `library_choice` on the hidden or removed
+override. A client that predates `library_choice` and removes the row without sending its `config`
+drops the choice, and Next Up then follows the administrator's row. A Continue Watching row with an
+`only` choice that leaves the viewer no library to show is passed over for the next one. An `except`
+choice still applies, so Next Up is absent when it leaves no library. Rows of collections and library
+pages ignore both settings, and so do search, Watch Tonight and the Jellyfin API.
+
+During a rolling upgrade, a node on an earlier version ignores both settings and reads an override
+that holds only `library_choice` as the row's whole config, so the row loses its other settings
+there. Change library choices only once every node runs a version that reports `library_choice`.
+
+## Locked rows and server updates
+
+`getProfileSectionFlags` reports `section_updates: true` on a server with both features below.
+
+Any change a profile makes to a server row, except moving it, locks the whole row: a name, item
+limit, config, library choice, hiding it, or turning the hero on or off. A locked row is the server's
+row as it was when it was locked, with the profile's changes on top. The administrator's later edits
+do not reach it. Its titles keep refreshing, and a collection row still follows its collection.
+
+- Moving a row never locks it, and neither does losing the hero to another row.
+- A saved field equal to the row it changes is no change, so a client may send back every value it
+  was shown. Undoing every change unlocks the row, and it then shows the server's current version.
+- If the administrator deletes or turns off a row, it leaves the page, locked or not.
+- Rows the profile built are never locked.
+
+`getProfileSectionSettings` and `getAdminUserProfileSectionSettings` mark such a row `locked: true`.
+Its `default_title` is the title from when it was locked. `server_version` is what unlocking gives:
+`title` with its key, `featured`, `item_limit` and `config`. It is absent when the profile may not see
+that version, because the administrator has since limited the row to libraries the profile cannot
+open. To unlock a row, save it with only `id`, `section_id` and `position`; leave the override out to
+give up its place too. A client cannot write a lock, and `listProfileSectionOverrides` does not show
+the copy behind it.
+
+`setProfileSectionUpdates` turns the server's updates off or on for the profile, for Home and every
+library page at once. They are on by default. Turning them off keeps every page as the server defines
+it at that moment: no edited, added, removed or reordered rows. Titles in the rows keep refreshing,
+and library access is still checked on every read. The profile can keep customizing its rows, which
+lock as usual, and unlocking or resetting a page gives the kept version. A library added later gets
+its own page live from the server, but adds no row to Home. Turning updates off again changes nothing.
+Turning them on brings everything missed; locked rows and the profile's own rows stay. When the kept
+pages cannot be read, Home and the other reads of the profile's pages fail, and
+`setProfileSectionUpdates` with `{"enabled": true}` clears them, too.
+
+While updates are off, `getProfileSectionUpdates` lists what would arrive in `pending`: the new,
+changed and removed rows of each page. It names nothing the profile may not see and leaves out edits
+a locked row ignores. Each changed row says in `changes` what differs for this profile: `title`,
+`item_limit`, `options` (its config), `hero` and `position`. `item_limit` and `featured` then carry
+the new values, and `previous_title` the title shown now with its key. Skip a value you do not know;
+without any, show just the row's name. Pages larger than 4 MiB in all cannot be kept, and turning updates off then
+answers `409 conflict`.
+
+Overrides saved by an earlier version are compared with the server's rows once, when the server first
+starts with this feature: a field equal to the server's value is dropped, and any other locks its row.
+During a rolling upgrade a node on an earlier version shows live rows. When a profile saves a page
+there, the locks of every profile on that account are dropped for that page. The profiles' changes stay,
+and their rows lock again when a server on this version next starts or the profile next saves the page.
+
 ## Section titles
 
 A `Section` and a `SectionLayoutEntry` (Home and library pages), each row of

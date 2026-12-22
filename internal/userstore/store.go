@@ -13,6 +13,10 @@ import (
 
 var ErrCollectionGroupNotFound = errors.New("collection group not found")
 
+// ErrProgressLibrariesUnsupported reports a store that cannot list progress by
+// library.
+var ErrProgressLibrariesUnsupported = errors.New("listing progress by library is unsupported")
+
 // PreferenceSettingsReader reads track identity and canonical overrides from
 // one committed snapshot so an atomic preference update cannot be torn apart.
 type PreferenceSettingsReader interface {
@@ -140,6 +144,11 @@ type UserStore interface {
 	ClearResumePosition(ctx context.Context, profileID, mediaItemID string, at time.Time) (bool, error)
 	GetProgress(ctx context.Context, profileID, mediaItemID string) (*WatchProgress, error)
 	ListProgress(ctx context.Context, profileID, status string, limit, offset int) ([]WatchProgress, error)
+	// ListInProgressInLibraries is ListProgress "in_progress" for the movies,
+	// audiobooks and episodes that are themselves in one of libraryIDs. It is a
+	// coarse pre-filter: callers still check each title's access and files. A
+	// store without catalog tables returns ErrProgressLibrariesUnsupported.
+	ListInProgressInLibraries(ctx context.Context, profileID string, libraryIDs []int, limit, offset int) ([]WatchProgress, error)
 	// ListProgressPage is the keyset form of ListProgress: the same status
 	// predicate and hidden-item exclusion, ordered by (updated_at DESC,
 	// media_item_id DESC), returning at most limit rows strictly after the key
@@ -284,12 +293,26 @@ type UserStore interface {
 
 	// Section Overrides
 	ListSectionOverrides(ctx context.Context, profileID, scope, libraryID string) ([]SectionOverride, error)
-	// SaveSectionOverrides stores the profile's overrides for one page. A nil
-	// listed replaces the whole page; otherwise it replaces only the entries
-	// listed or named by a write (see MergeSectionOverrides) and keeps the rest.
-	// A refused merge returns its sentinel and leaves the stored set unchanged.
-	SaveSectionOverrides(ctx context.Context, profileID, scope, libraryID string, listed []string, overrides []SectionOverride) error
-	ResetSectionOverrides(ctx context.Context, profileID, scope, libraryID string) error
+	// ListAllSectionOverrides returns every profile's overrides for every page.
+	ListAllSectionOverrides(ctx context.Context) ([]SectionOverride, error)
+	// ListSectionFreezes returns every freeze record of the account by profile.
+	ListSectionFreezes(ctx context.Context) (map[string]string, error)
+	// ReadSectionPage returns the profile's overrides for one page and its
+	// freeze record.
+	ReadSectionPage(ctx context.Context, profileID, scope, libraryID string) (SectionPage, error)
+	// UpdateSectionOverrides replaces the profile's overrides for one page with
+	// update's result. It reads the page, runs update and writes in one
+	// transaction that no other writer of the account's overrides or freeze
+	// records overlaps. An entry without a CreatedAt gets new stamps, and one
+	// without an ID gets one; any other entry is stored as returned. An error
+	// from update is returned as it is and leaves the stored set unchanged.
+	// update must not use the database: it runs while the transaction holds a
+	// connection, so waiting for a second one could exhaust the pool.
+	UpdateSectionOverrides(ctx context.Context, profileID, scope, libraryID string, update func(SectionPage) ([]SectionOverride, error)) error
+	// UpdateSectionFreeze replaces the profile's freeze record with update's
+	// result under the same rules; an empty result deletes it. It writes
+	// nothing for a profile the account does not have.
+	UpdateSectionFreeze(ctx context.Context, profileID string, update func(freeze string) (string, error)) error
 	// RenameCollectionRows retitles the account's profile-built rows for one
 	// collection (kind is CollectionKindLibrary or CollectionKindUser) whose
 	// title still equals oldTitle; rows with any other title keep it. When

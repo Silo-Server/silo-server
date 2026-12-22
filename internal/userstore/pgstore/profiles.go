@@ -745,8 +745,9 @@ func deleteProfileDataTx(ctx context.Context, tx pgx.Tx, userID int, id string) 
 
 // deleteProfileSectionOverrides takes a profile's entries out of the account's
 // section-override settings, which hold every profile's overrides for one
-// scope and library in one JSON value (see SaveSectionOverrides). A value left
-// with no entries is deleted, as ResetSectionOverrides does.
+// scope and library in one JSON value (see UpdateSectionOverrides), and
+// deletes its freeze record. A value left with no entries is deleted, as
+// UpdateSectionOverrides does.
 func deleteProfileSectionOverrides(ctx context.Context, tx pgx.Tx, userID int, profileID string) error {
 	err := rewriteSectionOverrides(ctx, tx, userID, func(overrides []userstore.SectionOverride) ([]userstore.SectionOverride, bool) {
 		kept := slices.DeleteFunc(overrides, func(o userstore.SectionOverride) bool { return o.ProfileID == profileID })
@@ -755,7 +756,7 @@ func deleteProfileSectionOverrides(ctx context.Context, tx pgx.Tx, userID int, p
 	if err != nil {
 		return fmt.Errorf("profile %s: %w", profileID, err)
 	}
-	return nil
+	return writeSectionSetting(ctx, tx, userID, userstore.SectionFreezeKey(profileID), "")
 }
 
 // rewriteSectionOverrides passes each of the account's section-override

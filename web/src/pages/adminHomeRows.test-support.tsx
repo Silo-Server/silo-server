@@ -79,6 +79,8 @@ export function readSections(
   switch (operation) {
     case "GET /api/v2/admin/sections/capabilities":
       return { available: true, reset_profiles: resetProfiles, preview };
+    case "GET /api/v2/home/capabilities":
+      return {};
     case "GET /api/v2/admin/sections/order":
       return {
         scope: args.query?.scope ?? "home",

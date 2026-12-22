@@ -180,7 +180,14 @@ export function ActionMenu({
           <Ellipsis className="size-4" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-[248px] rounded-[14px] p-1.5">
+      <DropdownMenuContent
+        align="end"
+        collisionPadding={8}
+        // Stay on screen even where a long row pushes the trigger off it.
+        sticky="always"
+        // Without a limit, the longest help line sets the width.
+        className="max-w-[calc(100vw-1rem)] min-w-[248px] rounded-[14px] p-1.5 wrap-anywhere"
+      >
         {items.map((item, index) => (
           <Fragment key={item.key}>
             {item.group && index > 0 ? <DropdownMenuSeparator /> : null}

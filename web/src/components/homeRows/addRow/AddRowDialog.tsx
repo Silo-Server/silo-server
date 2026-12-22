@@ -21,6 +21,12 @@ import { pageLabel as labelOfPage, libraryPagesOf } from "@/lib/homeRows/pages";
 import { collectionIdOf } from "@/lib/homeRows/payloads";
 import { holdsCollections } from "@/lib/sectionTypes";
 import {
+  LIBRARY_CHOICE_PROBLEM_TEXT,
+  leadsNextUp,
+  libraryChoiceProblem,
+  settleLibraryChoice,
+} from "@/lib/homeRows/libraryChoice";
+import {
   canSaveDraft,
   DRAFT_FIELD_LABELS,
   draftForPreset,
@@ -40,10 +46,12 @@ import {
   type HomeRowsAdapter,
   type RowCollections,
 } from "@/lib/homeRows/types";
+import { rowOrigin } from "@/lib/homeRows/rowOrigin";
 import { showsLabel, variantLocked } from "@/lib/homeRows/variants";
 import type { RecipeCatalogResponse } from "@/lib/recipes";
 import { cn } from "@/lib/utils";
 import type { ParamLibrary } from "./ParamFields";
+import { LockNote } from "../notes";
 import { RowForm, type CollectionChoices } from "./RowForm";
 import { RowPicker } from "./RowPicker";
 
@@ -64,6 +72,8 @@ export interface AddRowDialogProps {
   /** After a row is added or saved, with the ids of new rows. */
   onSaved: (newIds: string[]) => void;
   onDelete?: (session: EditSession) => void;
+  /** Settings > Home Screen: the server locks a row of its own once this profile changes it. */
+  locksRows?: boolean;
   /** The footer's delete button, when "Delete row…" isn't what it does. */
   deleteLabel?: string;
 }
@@ -93,6 +103,7 @@ export function AddRowDialog({
   onClose,
   onSaved,
   onDelete,
+  locksRows = false,
   deleteLabel,
 }: AddRowDialogProps) {
   const t = useT();
@@ -173,7 +184,28 @@ export function AddRowDialog({
       current: collections.options.find((option) => option.id === value),
     };
   }, [collections, page, adapter.rows, adapter.surface, draft]);
-  const previewWait = draft ? previewWaitText(draft, adapter.surface) : null;
+  const rowLibraries =
+    draft && !holdsCollections(draft.sectionType) ? adapter.rowLibraries : undefined;
+  // A library choice changed back to the opened row's keeps that row's stored keys.
+  const storedConfig =
+    original && draft && original.sectionType === draft.sectionType ? original.config : {};
+  const libraryProblem =
+    draft && rowLibraries
+      ? libraryChoiceProblem(
+          draft.config,
+          rowLibraries.libraries,
+          rowLibraries.homeExcluded,
+          storedConfig,
+        )
+      : null;
+  // What a save or preview sends: the draft with its library choice finished.
+  const settled = draft && {
+    ...draft,
+    config: settleLibraryChoice(draft.config, storedConfig),
+  };
+  const previewWait =
+    (draft ? previewWaitText(draft, adapter.surface) : null) ??
+    (libraryProblem && t(LIBRARY_CHOICE_PROBLEM_TEXT[libraryProblem]));
   // Why the strip shows no titles: this surface has no preview, or the draft can't have one yet.
   let previewOffText = t("web.home.addRow.previewUnavailable");
   if (adapter.surface === "profile")
@@ -198,14 +230,14 @@ export function AddRowDialog({
       : undefined;
   const copies = copyPages && draft ? libraryCopyIds(draft, adapter.page, libraryPages) : [];
   const preview = useRowPreview(
-    draft ?? { sectionType: "", config: {} },
+    settled ?? { sectionType: "", config: {} },
     adapter.page,
     adapter.capabilities.draftPreview && step === "form" && draft !== null && !previewWait,
   );
 
   const def = draft ? findRecipe(catalog, draft.sectionType) : undefined;
   const locked = draft ? variantLocked(draft.sectionType, draft.config) : false;
-  const canSave = draft !== null && canSaveDraft(draft, adapter.surface);
+  const canSave = draft !== null && canSaveDraft(draft, adapter.surface) && !libraryProblem;
 
   function pick(card: PickerCard, presetKey?: string) {
     const preset = card.def.presets.find((entry) => entry.key === presetKey) ?? card.def.presets[0];
@@ -241,9 +273,9 @@ export function AddRowDialog({
   }
 
   function submit() {
-    if (!draft || conflict || !canSave) return;
+    if (!draft || !settled || conflict || !canSave) return;
     const finished = {
-      ...draft,
+      ...settled,
       title: savedTitle(draft, catalog, collectionChoices.current?.title),
       extraLibraryIds: copies,
     };
@@ -317,8 +349,8 @@ export function AddRowDialog({
         : t("web.home.addRow.pickDescription");
   } else if (editing) {
     title = t("web.home.addRow.editRow");
-    // A profile save stores only the fields that profile changed, so an
-    // admin's edit reaches every profile except in what it changed itself.
+    // A profile that changed the row has it locked, so an admin's edit doesn't
+    // reach it, nor a profile that turned off server updates.
     description =
       adapter.surface === "profile"
         ? t("web.home.addRow.editDescriptionProfile")
@@ -488,11 +520,7 @@ export function AddRowDialog({
                     label: showsLabel(draft.sectionType, draft.config),
                     sentence: sentenceWithoutStop(rowKindSentence(draft.sectionType)),
                     origin:
-                      adapter.surface === "profile" && session
-                        ? session.row.own
-                          ? "yours"
-                          : "server"
-                        : undefined,
+                      adapter.surface === "profile" && session ? rowOrigin(session.row) : undefined,
                     onChange: session?.kindLocked ? undefined : () => setStep("pick"),
                   }
                 : undefined
@@ -504,7 +532,17 @@ export function AddRowDialog({
             libraryPages={copyPages}
             contentLocked={session?.kindLocked}
             webOnlyChoice={adapter.capabilities.webOnlyHero === true}
+            libraryChoice={
+              rowLibraries && {
+                ...rowLibraries,
+                problem: libraryProblem,
+                withNextUp: leadsNextUp(draft, session?.row.id, adapter.rows),
+              }
+            }
           />
+          {locksRows && session && !session.row.own ? (
+            <LockNote locked={session.row.locked === true} />
+          ) : null}
         </div>
       ) : null}
     </StepDialog>

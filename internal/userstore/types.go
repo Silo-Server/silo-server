@@ -2,10 +2,13 @@ package userstore
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -541,7 +544,112 @@ type SectionOverride struct {
 	UserSectionType string
 	UserConfig      string // JSON string
 	UserTitle       string
+
+	// Lock is the server's own record on an override of a server row. Clients
+	// neither send nor receive it. Nil means the entry was saved before rows
+	// could lock, or while its page had no such row, and has not been compared
+	// with the server's row yet (see sections.NormalizeOverrides).
+	Lock *SectionLock `json:",omitempty"`
 }
+
+// SectionLockVersion is the format of the SectionLock values written now.
+const SectionLockVersion = 1
+
+// SectionLock records how an override compared with the server's row.
+type SectionLock struct {
+	Version int `json:"version"`
+	// Base is the server's row as it was when the profile first changed it. A
+	// row with a base is locked: it shows the base with the profile's changes
+	// and ignores the administrator's later edits. Nil means the override
+	// changes nothing but the row's position, so the row follows the server.
+	Base *SectionDefinition `json:"base,omitempty"`
+}
+
+// SectionDefinition is a stored copy of a server row's definition, without
+// the row's id, page and position.
+type SectionDefinition struct {
+	SectionType string            `json:"section_type"`
+	Title       string            `json:"title"`
+	TitleKey    string            `json:"title_key,omitempty"`
+	TitleArgs   map[string]string `json:"title_args,omitempty"`
+	Featured    bool              `json:"featured,omitempty"`
+	WebOnly     bool              `json:"web_only,omitempty"`
+	ItemLimit   int               `json:"item_limit"`
+	Config      json.RawMessage   `json:"config,omitempty"`
+}
+
+// SectionPage is what one profile has saved about one page.
+type SectionPage struct {
+	Overrides []SectionOverride
+	// Freeze is the profile's freeze record as stored, empty while the profile
+	// gets the server's updates. It covers every page, not only this one; see
+	// sections.ParseFreeze.
+	Freeze string
+}
+
+// SectionFreezeVersion is the format of the freeze records written now.
+const SectionFreezeVersion = 1
+
+// MaxSectionFreezeBytes bounds one encoded freeze record.
+const MaxSectionFreezeBytes = 4 << 20
+
+// SectionFreeze is a freeze record: the server's pages as they were when the
+// profile turned off updates. Pages is keyed by SectionFreezePageKey.
+type SectionFreeze struct {
+	Version  int                        `json:"version"`
+	FrozenAt time.Time                  `json:"frozen_at"`
+	Pages    map[string][]FrozenSection `json:"pages" bound:"100000"`
+}
+
+// FrozenSection is one row of a frozen page.
+type FrozenSection struct {
+	ID       string `json:"id"`
+	Position int    `json:"position"`
+	SectionDefinition
+}
+
+const (
+	sectionFreezeHomeKey       = "home"
+	sectionFreezeLibraryPrefix = "library:"
+)
+
+// SectionFreezePageKey names a page in a freeze record, Home for no library.
+func SectionFreezePageKey(libraryID *int) string {
+	if libraryID == nil {
+		return sectionFreezeHomeKey
+	}
+	return sectionFreezeLibraryPrefix + strconv.Itoa(*libraryID)
+}
+
+// ParseSectionFreezePageKey returns the library whose page a freeze record's
+// key names, nil for Home. ok is false for any other key.
+func ParseSectionFreezePageKey(key string) (libraryID *int, ok bool) {
+	if key == sectionFreezeHomeKey {
+		return nil, true
+	}
+	library, ok := strings.CutPrefix(key, sectionFreezeLibraryPrefix)
+	id, err := strconv.Atoi(library)
+	return &id, ok && err == nil
+}
+
+// CheckSectionFreeze refuses a freeze record of another format, or without
+// Home. pages may still be undecoded.
+func CheckSectionFreeze[P any](version int, pages map[string]P) error {
+	if version != SectionFreezeVersion {
+		return fmt.Errorf("a section freeze has unknown version %d", version)
+	}
+	if _, ok := pages[sectionFreezeHomeKey]; !ok {
+		return errors.New("a section freeze has no home page")
+	}
+	return nil
+}
+
+// SectionFreezePrefix starts the private account settings that hold freeze
+// records. Generic settings reads leave these keys out.
+const SectionFreezePrefix = "section_freeze:"
+
+// SectionFreezeKey is the private setting holding profileID's freeze record.
+func SectionFreezeKey(profileID string) string { return SectionFreezePrefix + profileID }
 
 // SubtitlePreference stores per-series subtitle settings.
 type SubtitlePreference struct {

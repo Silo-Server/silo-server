@@ -1,6 +1,6 @@
 {
   "api_version": 1,
-  "revision": 38,
+  "revision": 39,
   "option_sets": {
     "playback_audio_languages": {
       "type": "language_tag",
@@ -1334,6 +1334,24 @@
       "description": "Per-profile overrides for server-defined custom poster badges.",
       "server_local": true,
       "notes": "Sparse overrides keyed by custom:<slug>. Kept separate from ui.card_overlays so older clients saving built-in badge settings never drop custom overlay overrides. null or an absent custom id inherits the server definition returned by getOverlayConfig. Introduced in revision 38; clients write it only when supports_custom_overlays is advertised and manifest_revision is at least 38."
+    },
+    {
+      "key": "ui.home_libraries",
+      "introduced_in": 39,
+      "persistence": "remote",
+      "allowed_scopes": ["profile"],
+      "resolution_order": ["profile", "default"],
+      "value_schema": {
+        "type": "object",
+        "schema_ref": "home-libraries.json"
+      },
+      "default_value": { "exclude_library_ids": [] },
+      "platforms": ["web", "ios", "tvos", "macos", "android", "android_tv"],
+      "category": "navigation",
+      "label": "Libraries on Home",
+      "description": "Libraries left out of every Home row of titles, including rows added later.",
+      "server_local": true,
+      "notes": "A browsing preference, not an access control. The server applies it to Home rows, single-row reads and Explore all; library pages, search, history and Jellyfin clients ignore it. A title stays while any copy the viewer can access is in a library that is not left out. It always wins over a row's own library_choice. An id of a deleted or inaccessible library is inert at read time and is not rejected. Separate from ui.disabled_library_ids, which hides a library everywhere. Introduced in revision 39; clients offer it only when getHomeCapabilities reports library_choice."
     },
     {
       "key": "ui.card_quick_actions",

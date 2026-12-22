@@ -1,12 +1,22 @@
 package storetest
 
 import (
+	"context"
 	"errors"
 	"reflect"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
+
+// SaveSectionOverrides stores a profile's overrides for one page the way an
+// API save merges them (see userstore.MergeSectionOverrides), without
+// comparing them with the server's rows.
+func SaveSectionOverrides(ctx context.Context, store userstore.UserStore, profileID, scope, libraryID string, listed []string, overrides []userstore.SectionOverride) error {
+	return store.UpdateSectionOverrides(ctx, profileID, scope, libraryID, func(saved userstore.SectionPage) ([]userstore.SectionOverride, error) {
+		return userstore.MergeSectionOverrides(saved.Overrides, listed, overrides)
+	})
+}
 
 // Stamps the scoped section-override test writes over both stored entries, so a
 // save that rewrote a kept entry's stamps to the current time is visible.
@@ -42,7 +52,7 @@ func RunScopedSectionOverrideSave(t *testing.T, newStore func(*testing.T) userst
 		ID: "e2", Position: &position, Title: "Gems", IsUserAdded: true,
 		UserSectionType: "hidden_gems", UserConfig: `{"library_ids":[3]}`, UserTitle: "Gems",
 	}
-	if err := store.SaveSectionOverrides(ctx, profileID, scope, libraryID, nil, []userstore.SectionOverride{e1, e2}); err != nil {
+	if err := SaveSectionOverrides(ctx, store, profileID, scope, libraryID, nil, []userstore.SectionOverride{e1, e2}); err != nil {
 		t.Fatalf("seed whole-page save: %v", err)
 	}
 	backdate(t, profileID, scope, libraryID, []string{"e1", "e2"}, scopedOverrideCreatedAt, scopedOverrideUpdatedAt)
@@ -58,7 +68,7 @@ func RunScopedSectionOverrideSave(t *testing.T, newStore func(*testing.T) userst
 
 	// Listing sec-1 and writing a replacement for it keeps e2 untouched.
 	replacement := userstore.SectionOverride{ID: "e1-new", SectionID: scopedOverrideSectionID, Title: "Renamed"}
-	if err := store.SaveSectionOverrides(ctx, profileID, scope, libraryID, []string{scopedOverrideSectionID}, []userstore.SectionOverride{replacement}); err != nil {
+	if err := SaveSectionOverrides(ctx, store, profileID, scope, libraryID, []string{scopedOverrideSectionID}, []userstore.SectionOverride{replacement}); err != nil {
 		t.Fatalf("scoped save: %v", err)
 	}
 	got := listPage(t, store, profileID, scope, libraryID)
@@ -78,7 +88,7 @@ func RunScopedSectionOverrideSave(t *testing.T, newStore func(*testing.T) userst
 	// A write that reuses the id of an entry the save keeps is refused, and
 	// nothing changes, kept stamps included.
 	before := listPage(t, store, profileID, scope, libraryID)
-	err := store.SaveSectionOverrides(ctx, profileID, scope, libraryID, []string{}, []userstore.SectionOverride{{ID: "e2", SectionID: "sec-2"}})
+	err := SaveSectionOverrides(ctx, store, profileID, scope, libraryID, []string{}, []userstore.SectionOverride{{ID: "e2", SectionID: "sec-2"}})
 	if !errors.Is(err, userstore.ErrSectionOverrideIDInUse) {
 		t.Fatalf("scoped save reusing a kept id = %v, want ErrSectionOverrideIDInUse", err)
 	}

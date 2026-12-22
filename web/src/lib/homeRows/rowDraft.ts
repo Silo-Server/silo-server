@@ -1,11 +1,17 @@
 import { queryDefinitionFromSectionConfig, type QueryDefinition } from "@/api/types";
 import type { CollectionOption } from "@/hooks/queries/useAllUserCollections";
 import type { GalleryPreset, RecipeCatalogResponse, RecipeDefinition } from "@/lib/recipes";
-import { FILTER_SECTION_TYPES } from "@/lib/sectionTypes";
+import { FILTER_SECTION_TYPES, holdsCollections } from "@/lib/sectionTypes";
 import { t, type MessageKey } from "@/i18n";
 import { rowKindName } from "./catalog";
 import { canSaveCollectionRefs, collectionRefsOf } from "./collectionList";
 import { collectionIdOf, withPickedCollection, withQueryDefinition } from "./payloads";
+import {
+  libraryChoiceOf,
+  sameLibraryChoice,
+  withLibrariesOf,
+  withoutLibraryKeys,
+} from "./libraryChoice";
 import {
   customHolidayProblem,
   customHolidaysOf,
@@ -206,23 +212,24 @@ export function previewWaitText(draft: RowDraft, surface: Surface = "profile"): 
   return null;
 }
 
-export type DraftField = "title" | "shows" | "itemLimit" | "hero";
+export type DraftField = "title" | "shows" | "libraries" | "itemLimit" | "hero";
 
 export const DRAFT_FIELD_LABELS: Record<DraftField, MessageKey> = {
   title: "web.home.addRow.form.rowName",
   shows: "web.home.rows.draft.whatItShows",
+  libraries: "web.home.addRow.libraries",
   itemLimit: "web.home.addRow.more.itemLimit",
   hero: "web.home.addRow.more.heroBanner",
 };
 
-const DRAFT_FIELDS: readonly DraftField[] = ["title", "shows", "itemLimit", "hero"];
+const DRAFT_FIELDS: readonly DraftField[] = ["title", "shows", "libraries", "itemLimit", "hero"];
 
-function fieldValue(draft: RowDraft, field: DraftField): string {
+function fieldValue(draft: RowDraft, field: Exclude<DraftField, "libraries">): string {
   switch (field) {
     case "title":
       return draft.title;
     case "shows":
-      return `${draft.sectionType}\n${stableJson(draft.config)}`;
+      return `${draft.sectionType}\n${stableJson(withoutLibraryKeys(draft.config))}`;
     case "itemLimit":
       return String(draft.itemLimit);
     case "hero":
@@ -232,7 +239,12 @@ function fieldValue(draft: RowDraft, field: DraftField): string {
 }
 
 function changedFields(a: RowDraft, b: RowDraft): DraftField[] {
-  return DRAFT_FIELDS.filter((field) => fieldValue(a, field) !== fieldValue(b, field));
+  return DRAFT_FIELDS.filter((field) =>
+    // The choice, not its keys: editing a rule row's rules rewrites the older ones.
+    field === "libraries"
+      ? !sameLibraryChoice(libraryChoiceOf(a.config), libraryChoiceOf(b.config))
+      : fieldValue(a, field) !== fieldValue(b, field),
+  );
 }
 
 function copyField(target: RowDraft, source: RowDraft, field: DraftField): RowDraft {
@@ -240,7 +252,18 @@ function copyField(target: RowDraft, source: RowDraft, field: DraftField): RowDr
     case "title":
       return { ...target, title: source.title, titleFollowsVariant: source.titleFollowsVariant };
     case "shows":
-      return { ...target, sectionType: source.sectionType, config: source.config };
+      return {
+        ...target,
+        sectionType: source.sectionType,
+        // A row of collections has no libraries to keep.
+        config: holdsCollections(source.sectionType)
+          ? source.config
+          : withLibrariesOf(source.config, target.config),
+      };
+    case "libraries":
+      return target.sectionType === source.sectionType
+        ? { ...target, config: withLibrariesOf(target.config, source.config) }
+        : target;
     case "itemLimit":
       return { ...target, itemLimit: source.itemLimit };
     case "hero":

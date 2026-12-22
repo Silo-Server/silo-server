@@ -20,6 +20,8 @@ export interface ListRowProps {
   /** Off or hidden: the row shrinks to a dashed line with `collapsedText` after its name. */
   collapsed: boolean;
   collapsedText: ReactNode;
+  /** A tag a collapsed row keeps: at the end of its line, or under the name on phones. */
+  collapsedTag?: ReactNode;
   /** The art at the start of the row, usually a `PosterPeek`. */
   art: ReactNode;
   /** At most one tag after the name. */
@@ -40,6 +42,8 @@ export interface ListRowProps {
   dragging?: boolean;
   /** Just added: a short highlight so the eye finds it. */
   highlighted?: boolean;
+  /** On, but with nothing to show: the name and line are dimmed, and the line wraps. */
+  dimmed?: boolean;
 }
 
 /** The separator between parts of a row's meta line. */
@@ -94,6 +98,7 @@ export function ListRow({
   titleDir,
   collapsed,
   collapsedText,
+  collapsedTag,
   art,
   tags,
   meta,
@@ -106,6 +111,7 @@ export function ListRow({
   style,
   dragging,
   highlighted,
+  dimmed = false,
 }: ListRowProps) {
   const lead = Boolean(selection || handleProps);
   // A collapsed row's text and icon, a step below its /80 name. Not
@@ -156,26 +162,45 @@ export function ListRow({
         {collapsed ? (
           // The name and the words after it are cut in their own boxes, so a
           // name in the other script keeps its start; the words are cut first.
-          <p className={cn(quiet, "flex overflow-hidden text-[0.84375rem] whitespace-pre")}>
-            <b
-              dir={titleDir}
-              className="text-foreground/80 max-w-full shrink-0 truncate font-semibold"
+          <div className="flex items-center gap-2 max-sm:flex-col max-sm:items-start max-sm:gap-0.5">
+            <p
+              className={cn(
+                quiet,
+                "flex max-w-full min-w-0 overflow-hidden text-[0.84375rem] whitespace-pre",
+              )}
             >
-              {title}
-            </b>
-            {collapsedText ? (
-              <span className="min-w-0 overflow-hidden text-ellipsis">{collapsedText}</span>
-            ) : null}
-          </p>
+              <b
+                dir={titleDir}
+                className="text-foreground/80 max-w-full shrink-0 truncate font-semibold"
+              >
+                {title}
+              </b>
+              {collapsedText ? (
+                <span className="min-w-0 overflow-hidden text-ellipsis">{collapsedText}</span>
+              ) : null}
+            </p>
+            {collapsedTag}
+          </div>
         ) : (
           <>
-            <div className="flex min-w-0 items-center gap-2 text-[0.9375rem] font-semibold tracking-[-0.01em]">
+            <div
+              className={cn(
+                "flex min-w-0 items-center gap-2 text-[0.9375rem] font-semibold tracking-[-0.01em]",
+                dimmed && quiet,
+              )}
+            >
               <span dir={titleDir} className="truncate">
                 {title}
               </span>
               {tags}
             </div>
-            <p className="text-muted-foreground mt-1 truncate text-[0.8125rem] leading-[1.45]">
+            <p
+              className={cn(
+                "mt-1 text-[0.8125rem] leading-[1.45]",
+                // A dimmed row's line says why nothing shows, so it is never cut off.
+                dimmed ? cn(quiet, "break-words") : "text-muted-foreground truncate",
+              )}
+            >
               {meta}
             </p>
           </>

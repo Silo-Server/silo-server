@@ -74,9 +74,10 @@ func (h *SectionHandler) ListAccountProfileOverrides(ctx context.Context, q Sect
 // profile of any account. It applies no viewer filter: the administrator sees
 // every section the profile's layout orders, including ones the account's
 // library access currently hides, so the admin editor can list and save them.
-func (h *SectionHandler) ResolveAccountProfileSectionSettings(ctx context.Context, q SectionOverridesQuery, libraryID *int) ([]sections.ResolvedSection, error) {
+// updatesOff reports whether the profile turned off the server's updates.
+func (h *SectionHandler) ResolveAccountProfileSectionSettings(ctx context.Context, q SectionOverridesQuery, libraryID *int) (rows []sections.ResolvedSection, updatesOff bool, err error) {
 	if err := h.requireAccountPage(ctx, q); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	return h.resolveProfileSectionSettings(ctx, q.UserID, q.ProfileID, q.Scope, libraryID, catalog.AccessFilter{UserID: q.UserID, ProfileID: q.ProfileID})
 }
@@ -173,7 +174,8 @@ func (h *SectionHandler) PreviewAccountProfileSection(ctx context.Context, q Sec
 	// A preview is a read: a watchlist row lists the profile's watchlist as
 	// stored instead of first promoting arrived titles onto it.
 	hideWatched := req.LibraryID == nil && h.accountProfileHidesWatched(ctx, q, viewer)
-	preview, err := h.fetchSectionPreview(sections.WithoutWatchlistPromotion(ctx), req, q.UserID, q.ProfileID, filter, true, hideWatched)
+	homeExcluded := h.homeExcludedLibraries(access.SetScope(ctx, viewer), q.UserID, q.ProfileID)
+	preview, err := h.fetchSectionPreview(sections.WithoutWatchlistPromotion(ctx), req, q.UserID, q.ProfileID, filter, homeExcluded, true, hideWatched)
 	if err != nil {
 		return AdminSectionPreviewResult{}, err
 	}
@@ -220,9 +222,9 @@ func (h *SectionHandler) localizePreviewItems(ctx context.Context, items []*mode
 	return out
 }
 
-// SectionVisibleUnder reports whether a page row reaches a viewer whose
-// access filter is filter: the rule getProfileSectionSettings and the Home
-// feed drop rows by.
+// SectionVisibleUnder reports whether a page row's own library filter leaves a
+// viewer whose access filter is filter any library. Home also drops a row that
+// its library choice or Libraries on Home leaves with nothing (scopeHomeRows).
 func SectionVisibleUnder(section sections.ResolvedSection, filter catalog.AccessFilter) bool {
 	return sectionAllowedByAccess(section, filter)
 }

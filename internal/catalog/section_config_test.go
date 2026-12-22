@@ -63,3 +63,40 @@ func TestParseSectionQueryDefinitionErrorsDoNotEchoValues(t *testing.T) {
 		})
 	}
 }
+
+// A library choice replaces the row's legacy library keys and leaves a Smart
+// row's rules and sort alone.
+func TestSectionConfigLibraryChoice(t *testing.T) {
+	const rules = `"media_scope":"series","library_ids":[9],"groups":[{"match":"all","rules":[{"field":"title","op":"is","value":"x"}]}],"sort":{"field":"title","order":"asc"}`
+	for config, want := range map[string][]int{
+		`{` + rules + `}`: {9},
+		`{"library_choice":{"mode":"all"},` + rules + `}`:                        nil,
+		`{"library_choice":{"mode":"only","library_ids":[1,2]},` + rules + `}`:   {1, 2},
+		`{"library_choice":{"mode":"except","library_ids":[1,2]},` + rules + `}`: nil,
+	} {
+		def, err := ParseSectionQueryDefinition(json.RawMessage(config))
+		if err != nil {
+			t.Fatalf("%s: %v", config, err)
+		}
+		if !slices.Equal(def.LibraryIDs, want) || def.MediaScope != "series" || len(def.Groups) != 1 || def.Sort.Field != "title" {
+			t.Errorf("%s = %+v, want libraries %v and the same rules", config, def, want)
+		}
+		if got := ParseSectionConfigScope(json.RawMessage(config)).LibraryIDs; !slices.Equal(got, want) {
+			t.Errorf("scope of %s = %v, want %v", config, got, want)
+		}
+	}
+	legacy := json.RawMessage(`{"library_choice":{"mode":"only","library_ids":[2]},"filter_type":"movie","filter_library_ids":[9]}`)
+	if got := ParseSectionConfigScope(legacy); !slices.Equal(got.LibraryIDs, []int{2}) || got.MediaScope != "movie" {
+		t.Errorf("scope of an older config = %+v, want library 2 and movies", got)
+	}
+	for _, choice := range []string{
+		`null`, `{"mode":"none"}`, `{"mode":"all","library_ids":[1]}`, `{"mode":"only"}`,
+		`{"mode":"only","library_ids":[1,1]}`, `{"mode":"only","library_ids":[0]}`, `{"mode":"all","extra":1}`,
+		`{"MODE":"only","LIBRARY_IDS":[1]}`, `{"mode":"only","Library_ids":[1]}`, `{"mode":"all","library_ids":null}`,
+		`{"mode":"only","library_ids":[null]}`, `{"mode":"only","library_ids":[2147483648]}`,
+	} {
+		if got, err := ParseLibraryChoice(json.RawMessage(`{"library_choice":` + choice + `}`)); err == nil {
+			t.Errorf("library_choice %s accepted as %+v", choice, got)
+		}
+	}
+}

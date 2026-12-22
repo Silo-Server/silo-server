@@ -9,7 +9,7 @@
 package settingskeys
 
 // Revision is the manifest revision these bindings were generated from.
-const Revision = 38
+const Revision = 39
 
 // Setting keys, one constant per definition.
 const (
@@ -149,6 +149,8 @@ const (
 	UiDisabledLibraryIds = "ui.disabled_library_ids"
 	// High contrast
 	UiHighContrast = "ui.high_contrast"
+	// Libraries on Home
+	UiHomeLibraries = "ui.home_libraries"
 	// Library order
 	UiLibraryOrder = "ui.library_order"
 	// Remembered library view
@@ -240,6 +242,7 @@ var Remote = []string{
 	UiDateFormat,
 	UiDisabledLibraryIds,
 	UiHighContrast,
+	UiHomeLibraries,
 	UiLibraryOrder,
 	UiLibraryPageState,
 	UiNextUpMode,
@@ -289,6 +292,7 @@ var ServerLocal = []string{
 	UiCardOverlays,
 	UiCustomCardOverlays,
 	UiDisabledLibraryIds,
+	UiHomeLibraries,
 	UiLibraryOrder,
 	UiSidebarPins,
 }

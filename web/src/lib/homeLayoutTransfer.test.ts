@@ -71,6 +71,7 @@ function target(overrides: Partial<HomeLayoutImportTarget> = {}): HomeLayoutImpo
       ["admin_curated_list", { adminOnly: true }],
     ]),
     allowAdminOnlyRecipes: true,
+    supportsLibraryChoice: true,
     personalCollectionIds: new Set(["mine"]),
     profileIds: new Set(["p-sibling"]),
     ...overrides,
@@ -453,6 +454,113 @@ describe("planHomeLayoutImport on the same server", () => {
       { page: "Home", title: "None", reason: "library" },
       { page: "Home", title: "Single", reason: "library" },
     ]);
+  });
+});
+
+describe("planHomeLayoutImport with library choices", () => {
+  const choice = (mode: string, ...library_ids: number[]) => ({
+    library_choice: { mode, library_ids },
+  });
+
+  it("maps a choice to another server's libraries and skips one it can't show", () => {
+    const row = (title: string, config: Record<string, unknown>) =>
+      stored({ section_type: "recently_added", title, config });
+    const plan = planHomeLayoutImport(
+      layoutFile({
+        server_id: "server-b",
+        libraries: [
+          { id: 71, name: "Movies", type: "movie" },
+          { id: 72, name: "Elsewhere", type: "movie" },
+        ],
+        pages: [
+          {
+            scope: "home",
+            overrides: [
+              row("Kept", choice("only", 71)),
+              row("Gone", choice("only", 72)),
+              row("Except", { ...choice("except", 71, 72), filter_library_ids: [72] }),
+              row("Except gone", choice("except", 72)),
+            ],
+          },
+        ],
+      }),
+      target({ libraries: [{ id: 1, name: "Movies", type: "movie" }] }),
+      sequentialIds(),
+    );
+    expect(plan.pages[0]?.overrides.map((o) => [o.title, o.config])).toEqual([
+      ["Kept", choice("only", 1)],
+      ["Except", choice("except", 1)],
+      ["Except gone", { library_choice: { mode: "all" } }],
+    ]);
+    expect(plan.skippedSections).toMatchObject([{ title: "Gone", reason: "library" }]);
+  });
+
+  it("sends no choice to a server that can't read one, and says which rows it skipped", () => {
+    const user_section_type = "recently_added";
+    const plan = planHomeLayoutImport(
+      layoutFile({
+        pages: [
+          {
+            scope: "home",
+            overrides: [
+              {
+                section_id: "admin-1",
+                title: "Server row",
+                hidden: true,
+                config: choice("only", 1),
+              },
+              { user_section_type, user_title: "Except", user_config: choice("except", 1) },
+              {
+                user_section_type,
+                user_title: "Older keys",
+                user_config: { filter_library_ids: [1] },
+                config: choice("only", 1),
+              },
+            ],
+          },
+        ],
+      }),
+      target({ supportsLibraryChoice: false }),
+      sequentialIds(),
+    );
+    expect(plan.pages[0]?.overrides).toEqual([
+      { section_id: "admin-1", title: "Server row", hidden: true },
+      {
+        id: "new-1",
+        user_section_type,
+        user_title: "Older keys",
+        user_config: { filter_library_ids: [1] },
+      },
+    ]);
+    expect(plan.skippedSections).toEqual([
+      { page: "Home", title: "Server row", reason: "library_choice" },
+      { page: "Home", title: "Except", reason: "library_choice" },
+    ]);
+  });
+
+  it("goes by the choice, not the older keys beside it, on the same server", () => {
+    const row = (user_title: string, user_config: Record<string, unknown>) => ({
+      user_section_type: "recently_added",
+      user_title,
+      user_config,
+    });
+    const plan = planHomeLayoutImport(
+      layoutFile({
+        pages: [
+          {
+            scope: "home",
+            overrides: [
+              row("Except", { ...choice("except", 1), filter_library_ids: [9] }),
+              row("Only gone", { ...choice("only", 9), filter_library_ids: [1] }),
+            ],
+          },
+        ],
+      }),
+      target(),
+      sequentialIds(),
+    );
+    expect(plan.pages[0]?.overrides.map((o) => o.user_title)).toEqual(["Except"]);
+    expect(plan.skippedSections).toMatchObject([{ title: "Only gone", reason: "library" }]);
   });
 });
 

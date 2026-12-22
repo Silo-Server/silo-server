@@ -47,7 +47,7 @@ func PinSmartRulesToCollectionLibraries(raw json.RawMessage, collectionLibraries
 			named = append(named, one)
 		}
 	} else {
-		named = libraryIDsIn(doc["library_ids"])
+		named = libraryIDsIn(doc[sectionLibraryIDsKey])
 	}
 
 	var pinned []int
@@ -68,7 +68,7 @@ func PinSmartRulesToCollectionLibraries(raw json.RawMessage, collectionLibraries
 	}
 
 	encoded, _ := json.Marshal(pinned)
-	doc["library_ids"] = encoded
+	doc[sectionLibraryIDsKey] = encoded
 	if legacy {
 		doc["filter_library_ids"] = encoded
 		delete(doc, "filter_library_id")

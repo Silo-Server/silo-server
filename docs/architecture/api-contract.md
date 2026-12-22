@@ -1613,7 +1613,8 @@ method, and read back in `snake_case` like the write (the Phase 1 catalogs flagg
 casing mismatch). `getProfileSectionSettings` also returns `default_title`, the administrator's
 own title for each admin row next to the profile's effective `title`, so a client can show that a
 profile renamed a row and offer the original name back (saving an empty `title` override restores
-it); it is empty for a profile-built row, and v1 did not return it. `getProfileSectionFlags`
+it; on a [locked row](../catalog-api.md#locked-rows-and-server-updates) that is the name from when
+it was locked); it is empty for a profile-built row, and v1 did not return it. `getProfileSectionFlags`
 keeps `allow_profile_custom_sections` for clients that read it, but it is deprecated and always
 `true`: profiles may always add rule rows (`custom_filter`), with no server setting. Whether a
 profile that is not an admin may add a new row of a recipe is that recipe's `admin_only` in
@@ -1655,7 +1656,8 @@ server that accepts `listed_ids` from an older one that refuses the member.
 export and import. For one page (`scope`, `library_id`) it returns `section_tokens`, opaque
 tokens for the server rows on the page in libraries the acting profile is allowed: every stored
 row, enabled or disabled, and, when no stored row is enabled, the default rows the page falls
-back to as well. Libraries the profile only hid from its own browsing still count. It also
+back to as well. For a profile that turned off server updates they are the rows of the page it
+kept. Libraries the profile only hid from its own browsing still count. It also
 returns `visible_sections`, the active server rows the profile may see before its own overrides,
 each with its `token`. Rows tied to libraries the profile isn't allowed are left out of both, so
 a restricted profile learns nothing about them. A token is an HMAC of the profile, page, and
@@ -1807,6 +1809,11 @@ Because v2 rejects unknown query parameters, a client sends `include_items` only
 `getHomeCapabilities` (`GET /api/v2/home/capabilities`, v2-only) reports `include_items_max`, the
 largest value the layout accepts (4); the document is `not_configured`, without the field, when the
 home sections service is not wired.
+The same document reports `library_choice: true` when Home rows take a `library_choice` in their
+config and the server reads the profile setting `ui.home_libraries` (see
+[Libraries a Home row shows](../catalog-api.md#libraries-a-home-row-shows)). `SectionConfig` is an
+open object, so an older server stores the key without applying it; a client offers the controls
+only when the flag is present.
 `listHomeSections` and `listLibrarySections` take an optional `item_limit` (1 to 100) that caps
 every row: each row's limit becomes the smaller of its own effective limit and `item_limit`, and
 the response's per-row `item_limit` reports the capped value. The cap applies to the resolved rows
@@ -2682,7 +2689,30 @@ The provider must guarantee that every account uses the section repository's Pos
 notification decorators forward this capability. The all-profile reset is unavailable for SQLite
 or mixed user-store providers and is rejected before any definition write. Global section
 definitions still use PostgreSQL with either user store; supporting them does not imply support
-for resetting every profile's overrides.
+for resetting every profile's overrides. The reset clears the page's overrides, locks included. It
+leaves the frozen pages of a profile that turned off server updates: the profile then sees the page
+it kept, without its changes, until it turns updates on.
+
+A profile's saved overrides of server rows and its freeze record rest on these rules:
+
+- A lock is a copy of the server's row in the saved override, written by the server only. A save
+  compares each field with that copy, or with the page's row when there is none, and drops the copy
+  once nothing but the position differs (`sections.NormalizeOverrides`).
+- The freeze record holds the server rows of Home and every library, also libraries the profile
+  cannot open, so gaining one does not make its page look new. It is one private account setting per
+  profile, left out of the generic settings reads. Access is applied on every read.
+- `sections.Freeze` decides whether a profile gets the frozen or the live page, for reads, the
+  layout baseline, saves and the comparison of older overrides. Reads of a page with the profile's
+  changes start at `SectionHandler.loadProfilePage`. An unreadable override set or freeze record is
+  an error, never the live page.
+- The mode, the comparison and the write share one user-store transaction under the account's
+  section lock.
+- A row that only a freeze or a lock still holds keeps its content: the scheduled trending and
+  seasonal refreshes cover it, and the server does not delete the collection it made for the row.
+  It checks for such a row three minutes after the administrator deletes the server's. A profile that
+  was saving at that moment commits within one minute or not at all, so it counts. A restart before
+  the check leaves the collection behind. When an administrator deletes the collection, the row is
+  empty.
 
 Manual membership GETs return signed position/item continuation bound to the collection revision.
 Administrator pages include hidden catalog entries. Native membership writes recheck the manual

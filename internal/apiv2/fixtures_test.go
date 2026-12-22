@@ -1826,6 +1826,7 @@ func fixtureCases() []fixtureCase {
 		method:   http.MethodPut, path: "/api/v2/auth/keys/passkey-approval", body: putApprovalBody,
 		headers: with(bearer(householdToken), "X-Profile-Id", "p-kid"),
 		status:  http.StatusForbidden, assertHeaders: []string{"Content-Type"}, schema: "#/components/schemas/Problem"})
+	cases = append(cases, sectionUpdatesFixtureCases()...)
 	return cases
 }
 
@@ -2711,6 +2712,22 @@ func profileSetFixtureCases() []fixtureCase {
 			scenario: "An account that never took a set: version 0, no items, and every profile in local_only, which is how an app tells a server to bring profiles from.",
 			method:   http.MethodGet, path: "/api/v2/profiles/set", headers: bearer(adminToken),
 			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control", "ETag"}, schema: "#/components/schemas/ProfileSetHeld"},
+	}
+}
+
+// sectionUpdatesFixtureCases are the updates switch in both positions. They
+// come last because request ids follow the order of the cases.
+func sectionUpdatesFixtureCases() []fixtureCase {
+	return []fixtureCase{
+		{name: "get_profile_section_updates_ok", operationID: "getProfileSectionUpdates",
+			scenario: "A profile that gets the server's page updates: nothing waits, so frozen_at and pending are absent.",
+			method:   http.MethodGet, path: "/api/v2/profile/section-updates", headers: profileOwner(),
+			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/ProfileSectionUpdates"},
+		{name: "set_profile_section_updates_ok", operationID: "setProfileSectionUpdates",
+			scenario: "Updates turned off: the pages stay as they were at frozen_at, and pending lists what turning them back on brings.",
+			method:   http.MethodPut, path: "/api/v2/profile/section-updates", headers: profileOwner(),
+			body:   `{"enabled":false}`,
+			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/ProfileSectionUpdates"},
 	}
 }
 

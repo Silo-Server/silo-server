@@ -298,6 +298,7 @@ CREATE TABLE IF NOT EXISTS profile_section_overrides (
     user_section_type TEXT,
     user_config       TEXT,
     user_title        TEXT,
+    section_lock      TEXT,
     created_at        TEXT    NOT NULL,
     updated_at        TEXT    NOT NULL
 );
@@ -1065,7 +1066,7 @@ func ensureProfileSectionOverridesRemovedColumn(db *sql.DB) error {
 }
 
 // ensureProfileSectionOverridesUserAddedColumns adds the four columns that back
-// user-added (profile-built) sections so SaveSectionOverrides can round-trip
+// user-added (profile-built) sections so UpdateSectionOverrides can round-trip
 // IsUserAdded / UserSectionType / UserConfig / UserTitle. Without these columns
 // those fields are silently dropped on save and lost on subsequent reads.
 func ensureProfileSectionOverridesUserAddedColumns(db *sql.DB) error {

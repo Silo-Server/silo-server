@@ -4,7 +4,15 @@ import { useSearchParams } from "react-router";
 import type { HomeSectionItemsResponse, SettingsSectionEntry } from "@/api/types";
 import { sectionKeys } from "@/hooks/queries/keys";
 import { useUserLibraries } from "@/hooks/queries/libraries";
-import { fetchHomeSectionItems, fetchLibrarySectionItems } from "@/hooks/queries/sections";
+import {
+  fetchHomeSectionItems,
+  fetchLibrarySectionItems,
+  useHomeCapabilities,
+} from "@/hooks/queries/sections";
+import { useEffectiveSettings } from "@/hooks/queries/settingValues";
+import { homeExcludedLibraryIds, rowLibraryState } from "@/lib/homeRows/libraryChoice";
+import { holdsCollections } from "@/lib/sectionTypes";
+import { SETTING_KEYS } from "@/lib/settingsContract";
 import { pageParam, parsePageParam, samePage } from "@/lib/homeRows/pages";
 import {
   buildProfileRowCreate,
@@ -20,21 +28,28 @@ import type {
   HomeRowsAdapter,
   HomeRowsPageOption,
   PageRef,
+  RowLibraries,
 } from "@/lib/homeRows/types";
 import { fetchRecipeCatalog, type RecipeCatalogResponse } from "@/lib/recipes";
 import { useT } from "@/i18n";
 import { useProfileHomeRows } from "./useProfileHomeRows";
+import { useSectionUpdates, type SectionUpdates } from "./useSectionUpdates";
 import { useProfileRowCollections } from "./useRowCollectionOptions";
 
 const FIVE_MINUTES = 5 * 60 * 1000;
+const HOME_LIBRARIES_KEYS = [SETTING_KEYS.UI_HOME_LIBRARIES] as const;
 
 export interface ProfileHomeRowsAdapter extends HomeRowsAdapter {
   /** Removes server rows from this page and deletes the profile's own rows, in one save. */
   remove(ids: string[]): void;
   /** Drops every change this profile made on this page. */
   reset(): void;
-  /** Gives a renamed server row its server name back, and lets it follow later renames. */
-  restoreOriginalName(id: string): void;
+  /** Drops the profile's changes to a locked row, which keeps its place. */
+  unlock(id: string): void;
+  /** The "Get updates from the server" switch; null on a server without it. */
+  updates: SectionUpdates | null;
+  /** The server locks the rows this profile changes. */
+  locksRows: boolean;
   /** When a save holding this row last went through, if one has. */
   lastWriteAt(rowId: string): number | undefined;
   /** The saved changes failed to load, so editing stays off. */
@@ -43,9 +58,14 @@ export interface ProfileHomeRowsAdapter extends HomeRowsAdapter {
   overridesLoading: boolean;
   catalog: RecipeCatalogResponse | undefined;
   catalogFailed: boolean;
+  /**
+   * The libraries this profile can open and those it left out of Home, on
+   * whichever page is open; absent until known or on a server without them.
+   */
+  homeLibraries: RowLibraries | undefined;
 }
 
-function toHomeRow(section: SettingsSectionEntry): HomeRow {
+export function toHomeRow(section: SettingsSectionEntry): HomeRow {
   const renamed =
     !section.is_custom && section.default_title && section.title !== section.default_title;
   return {
@@ -57,6 +77,20 @@ function toHomeRow(section: SettingsSectionEntry): HomeRow {
     hero: section.featured,
     shown: !section.hidden,
     own: section.is_custom,
+    locked: section.locked === true,
+    serverVersion: section.server_version && {
+      title: section.server_version.title,
+      titleKey: section.server_version.title_key
+        ? {
+            title: section.server_version.title,
+            key: section.server_version.title_key,
+            args: section.server_version.title_args,
+          }
+        : undefined,
+      config: section.server_version.config ?? {},
+      itemLimit: section.server_version.item_limit,
+      hero: section.server_version.featured,
+    },
     renamedFrom: renamed ? section.default_title : undefined,
     renamedFromKey:
       renamed && section.default_title_key
@@ -141,6 +175,7 @@ export function useProfileHomeRowsAdapter(): ProfileHomeRowsAdapter {
   const catalog = catalogQuery.data;
   const collections = useProfileRowCollections();
 
+  const updates = useSectionUpdates(homeRows);
   const { sections } = homeRows;
   const rows = useMemo(() => sections.map(toHomeRow), [sections]);
   const { canEdit } = homeRows;
@@ -213,15 +248,6 @@ export function useProfileHomeRowsAdapter(): ProfileHomeRowsAdapter {
     [canEdit, saveSection, sectionFor],
   );
 
-  const restoreOriginalName = useCallback(
-    (id: string) => {
-      const section = sectionFor(id);
-      if (section?.default_title && canEdit)
-        saveSection({ ...section, title: section.default_title });
-    },
-    [canEdit, saveSection, sectionFor],
-  );
-
   const reorder = useCallback(
     async (orderedIds: string[], _orderToken?: unknown, movedId?: string) => {
       // A single move, placed by the order captured when the drag started.
@@ -234,6 +260,24 @@ export function useProfileHomeRowsAdapter(): ProfileHomeRowsAdapter {
   // from the row as last saved: a change still on its way would otherwise be
   // fetched before it lands and cached under its new key.
   const { savedSections } = homeRows;
+  const { data: homeCapabilities, isPending: capabilitiesPending } = useHomeCapabilities();
+  const homeLibrariesRead = useEffectiveSettings({ keys: HOME_LIBRARIES_KEYS });
+  const homeLibrariesSetting = homeLibrariesRead.data?.[SETTING_KEYS.UI_HOME_LIBRARIES];
+  // Until these reads settle, a row Home doesn't have can't be told from one it
+  // has. A failed read settles too, and an older server has no such rows.
+  const homeLibrariesPending =
+    page.kind === "home" &&
+    (capabilitiesPending ||
+      (homeCapabilities?.library_choice === true &&
+        (librariesQuery.isPending || homeLibrariesRead.isPending)));
+  const homeLibraries = useMemo<RowLibraries | undefined>(
+    () =>
+      homeCapabilities?.library_choice && libraries && homeLibrariesSetting
+        ? { libraries, homeExcluded: homeExcludedLibraryIds(homeLibrariesSetting.value) }
+        : undefined,
+    [homeCapabilities?.library_choice, homeLibrariesSetting, libraries],
+  );
+  const rowLibraries = page.kind === "home" ? homeLibraries : undefined;
   const serverSections = useMemo(
     () => new Map(savedSections.map((section) => [section.id, section])),
     [savedSections],
@@ -241,10 +285,17 @@ export function useProfileHomeRowsAdapter(): ProfileHomeRowsAdapter {
   const peek = useCallback(
     (row: HomeRow): PeekRequest | null => {
       const saved = serverSections.get(row.id);
-      if (!saved || saved.hidden) return null;
+      if (!saved || saved.hidden || homeLibrariesPending) return null;
       const savedRow = toHomeRow(saved);
+      // Home has no such row to read while no library of it is left.
+      if (
+        rowLibraries &&
+        !holdsCollections(savedRow.sectionType) &&
+        !rowLibraryState(savedRow, rowLibraries.libraries, rowLibraries.homeExcluded).showing
+      )
+        return null;
       return {
-        queryKey: profilePeekKey(page, savedRow),
+        queryKey: [...profilePeekKey(page, savedRow), rowLibraries?.homeExcluded ?? []],
         fetch: async (signal) => {
           const response =
             page.kind === "home"
@@ -260,7 +311,7 @@ export function useProfileHomeRowsAdapter(): ProfileHomeRowsAdapter {
           ),
       };
     },
-    [lastWriteAt, page, queryClient, serverSections],
+    [homeLibrariesPending, lastWriteAt, page, queryClient, rowLibraries, serverSections],
   );
 
   return {
@@ -288,10 +339,14 @@ export function useProfileHomeRowsAdapter(): ProfileHomeRowsAdapter {
     reloadEdit: (session) => openEdit(session.row.id),
     save,
     peek,
+    rowLibraries,
+    homeLibraries,
     collections,
     remove: homeRows.remove,
     reset: homeRows.reset,
-    restoreOriginalName,
+    unlock: homeRows.unlock,
+    updates,
+    locksRows: updates !== null && !updates.checkingSupport,
     lastWriteAt,
     overridesFailed: homeRows.overridesFailed,
     overridesLoading: status === "ready" && !homeRows.ready && !homeRows.overridesFailed,

@@ -382,6 +382,9 @@ func deleteProfile(ctx context.Context, db *sql.DB, id string, queueParty bool) 
 	if _, err := tx.ExecContext(ctx, `DELETE FROM jellycompat_displayprefs WHERE substr(prefs_id, 1, length(?)) = ?`, prefix, prefix); err != nil {
 		return nil, fmt.Errorf("deleting display preferences for profile %s: %w", id, err)
 	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM user_settings WHERE key = ?", userstore.SectionFreezeKey(id)); err != nil {
+		return nil, fmt.Errorf("deleting section freeze for profile %s: %w", id, err)
+	}
 
 	// Delete the profile itself.
 	result, err := tx.ExecContext(ctx, "DELETE FROM profiles WHERE id = ?", id)

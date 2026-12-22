@@ -37,7 +37,7 @@ type SectionConfig map[string]any
 func (SectionConfig) Schema(_ huma.Registry) *huma.Schema {
 	return &huma.Schema{
 		Type:                 "object",
-		Description:          "A recipe's configuration document; its keys are fixed by the recipe named in section_type.",
+		Description:          "A recipe's configuration document; its keys are fixed by the recipe named in section_type. When getHomeCapabilities reports library_choice, a Home section of titles also takes library_choice, {\"mode\": \"all\" | \"except\" | \"only\", \"library_ids\": [integer]}, which replaces any library filter the config holds. Mode all takes no library_ids; except and only need 1 to 512 different positive ones.",
 		AdditionalProperties: true,
 		Extensions:           map[string]any{extExtensionBag: "section-config"},
 	}
@@ -89,7 +89,7 @@ type SectionOverrideWrite struct {
 	Title           *string       `json:"title,omitempty" nullable:"false" maxLength:"200" doc:"Title override; empty keeps the admin title" example:"New this week"`
 	Featured        *bool         `json:"featured,omitempty" nullable:"true" doc:"Featured override; null or omitted keeps the admin value" example:"false"`
 	ItemLimit       *int          `json:"item_limit,omitempty" nullable:"true" minimum:"1" maximum:"500" doc:"Item-limit override; null or omitted keeps the admin value" example:"20"`
-	Config          SectionConfig `json:"config,omitzero" doc:"Legacy config override; {} saves an explicitly empty one, omitted saves none. Validated by the recipe on a profile-built section"`
+	Config          SectionConfig `json:"config,omitzero" doc:"Legacy config override; {} saves an explicitly empty one, omitted saves none. An override of an admin section holding only library_choice changes the section's libraries and keeps the rest of its config; any other replaces the config whole. Validated by the recipe on a profile-built section"`
 	IsUserAdded     *bool         `json:"is_user_added,omitempty" nullable:"false" doc:"A profile-built section; an empty section_id implies it" example:"false"`
 	UserSectionType *string       `json:"user_section_type,omitempty" nullable:"false" maxLength:"64" doc:"Recipe of a profile-built section; must be registered on this server" example:"hidden_gems"`
 	UserConfig      SectionConfig `json:"user_config,omitzero" doc:"Config of a profile-built section; {} saves an explicitly empty one, omitted saves none. Validated by the recipe"`
@@ -129,15 +129,27 @@ type ProfileSectionSetting struct {
 	DefaultTitle string `json:"default_title" doc:"The administrator's title for this row; title shows it unless the profile saved a title override. Empty for a section the profile built" example:"Continue Watching"`
 	// DefaultTitleKey and DefaultTitleArgs describe DefaultTitle as
 	// SectionTitleKey describes Title.
-	DefaultTitleKey  string            `json:"default_title_key,omitempty" doc:"Key of the shared translation catalog message whose English is default_title, under the same rules as title_key: present only while default_title is the server's own text, and absent when an administrator typed it" example:"home.section.continueWatching"`
-	DefaultTitleArgs map[string]string `json:"default_title_args,omitempty" doc:"Values of the default_title_key message's placeholders by name; present only with default_title_key, and absent when the message has none" example:"{\"library\":\"Movies\"}"`
-	Featured         bool              `json:"featured" example:"false"`
-	ItemLimit        int               `json:"item_limit" example:"20"`
-	Hidden           bool              `json:"hidden" doc:"Hidden by the profile" example:"false"`
-	IsCustom         bool              `json:"is_custom" doc:"Built by the profile rather than defined by an administrator" example:"false"`
-	Customized       bool              `json:"customized" doc:"An admin section the profile has changed" example:"true"`
-	Position         int               `json:"position" example:"0"`
-	Config           SectionConfig     `json:"config,omitzero" doc:"The recipe's effective config; absent when none, {} when explicitly empty"`
+	DefaultTitleKey  string                       `json:"default_title_key,omitempty" doc:"Key of the shared translation catalog message whose English is default_title, under the same rules as title_key: present only while default_title is the server's own text, and absent when an administrator typed it" example:"home.section.continueWatching"`
+	DefaultTitleArgs map[string]string            `json:"default_title_args,omitempty" doc:"Values of the default_title_key message's placeholders by name; present only with default_title_key, and absent when the message has none" example:"{\"library\":\"Movies\"}"`
+	Featured         bool                         `json:"featured" example:"false"`
+	ItemLimit        int                          `json:"item_limit" example:"20"`
+	Hidden           bool                         `json:"hidden" doc:"Hidden by the profile" example:"false"`
+	IsCustom         bool                         `json:"is_custom" doc:"Built by the profile rather than defined by an administrator" example:"false"`
+	Customized       bool                         `json:"customized" doc:"An admin section the profile has changed" example:"true"`
+	Locked           bool                         `json:"locked,omitempty" doc:"Whether the profile's changes to this admin section keep the administrator's later edits of it away: any change but a move locks it, and undoing every change unlocks it. A locked section shows the administrator's version from when it was locked, with the profile's changes, and default_title is that version's title. Saving it with only id, section_id and position unlocks it. A section the profile only moved is customized but not locked, and one the profile built is never locked. Absent when false" example:"false"`
+	ServerVersion    *ProfileSectionServerVersion `json:"server_version,omitempty" doc:"For a locked section, what unlocking it would show: the administrator's current version, or the frozen one while the profile's updates are off. Absent when the section is not locked, and when the profile may not see that version"`
+	Position         int                          `json:"position" example:"0"`
+	Config           SectionConfig                `json:"config,omitzero" doc:"The recipe's effective config; absent when none, {} when explicitly empty"`
+	SectionTitleKey
+}
+
+// ProfileSectionServerVersion is the administrator's version of a section the
+// profile locked.
+type ProfileSectionServerVersion struct {
+	Title     string        `json:"title" example:"Continue Watching"`
+	Featured  bool          `json:"featured" doc:"Whether the section would be the page's hero" example:"false"`
+	ItemLimit int           `json:"item_limit" example:"20"`
+	Config    SectionConfig `json:"config,omitzero" doc:"The administrator's config; absent when none, {} when explicitly empty"`
 	SectionTitleKey
 }
 
@@ -156,6 +168,7 @@ type ProfileSectionFlags struct {
 	AllowProfileCustomSections bool `json:"allow_profile_custom_sections" doc:"Deprecated; always true. Profiles may always add rule rows (custom_filter). Whether a profile that is not an admin may add a new row of a recipe is that recipe's admin_only in listSectionRecipes; follow it instead of this flag. Kept for clients that still read it." example:"true" deprecated:"true"`
 	HomeLayoutBaseline         bool `json:"home_layout_baseline" doc:"True when this server serves getProfileSectionBaseline, so a home layout export can record the server's rows and an import on this server can offer to hide rows added since." example:"true"`
 	ScopedOverrideReplace      bool `json:"scoped_override_replace" doc:"Always true. This server accepts listed_ids on replaceProfileSectionOverrides and replaceAdminUserProfileSectionOverrides, which replaces only the listed and named rows." example:"true"`
+	SectionUpdates             bool `json:"section_updates,omitempty" doc:"Always true; absent on a server without it. This server locks an admin section a profile changes, reports it as locked on getProfileSectionSettings and getAdminUserProfileSectionSettings, and serves getProfileSectionUpdates and setProfileSectionUpdates." example:"true"`
 }
 
 // ProfileSectionFlagsOutput is the getProfileSectionFlags response.
@@ -177,8 +190,8 @@ type ProfileSectionBaselineRow struct {
 // profile overrides are applied, for home layout export snapshots and import
 // previews.
 type ProfileSectionBaseline struct {
-	SectionTokens   []string                    `json:"section_tokens" doc:"Opaque server-keyed tokens, bound to the acting profile, for every server section on this page in a library the profile is allowed (enabled, disabled, or fallback defaults when no stored row is enabled), sorted deterministically. Rows tied to libraries the profile isn't allowed are left out."`
-	VisibleSections []ProfileSectionBaselineRow `json:"visible_sections" doc:"Pre-override active server sections the acting profile's access policy permits, in display order"`
+	SectionTokens   []string                    `json:"section_tokens" doc:"Opaque server-keyed tokens, bound to the acting profile, for every server section on this page in a library the profile is allowed (enabled, disabled, or fallback defaults when no stored row is enabled; while updates are off, the sections of the page the profile kept), sorted deterministically. Rows tied to libraries the profile isn't allowed are left out."`
+	VisibleSections []ProfileSectionBaselineRow `json:"visible_sections" doc:"Pre-override active server sections, or those of the page the profile kept while updates are off, that the acting profile's access policy permits, in display order"`
 }
 
 // ProfileSectionBaselineOutput is the getProfileSectionBaseline response.
@@ -229,7 +242,7 @@ func registerProfileSections(reg *Registry) {
 
 	Register(reg, Operation{
 		Operation: humaOp(http.MethodDelete, Prefix+"/profile/sections", "resetProfileSectionOverrides", "profile_sections",
-			"Delete the acting profile's section overrides for one page, restoring the admin layout."),
+			"Delete the acting profile's section overrides for one page. The page then shows the server's current rows, or the ones the profile kept while updates are off."),
 		Class:          ClassProfileScoped,
 		DemoRestricted: true,
 		RetrySafety:    RetrySafetyNonRetryable,
@@ -259,6 +272,8 @@ func registerProfileSections(reg *Registry) {
 		Class:   ClassProfileScoped,
 		Origins: grantedHomeRead,
 	}, reg.getProfileSectionFlags)
+
+	reg.registerProfileSectionUpdates()
 }
 
 // overridesQuery reduces the addressed page to the store's key: scope and
@@ -414,6 +429,15 @@ func profileSectionSettingsOf(resolved []sections.ResolvedSection) (*ProfileSect
 		if p != nil {
 			return nil, p
 		}
+		var serverVersion *ProfileSectionServerVersion
+		if v := s.ServerVersion; v != nil {
+			serverConfig, p := sectionConfigOf(string(v.Config))
+			if p != nil {
+				return nil, p
+			}
+			serverVersion = &ProfileSectionServerVersion{Title: v.Title, Featured: v.Featured, ItemLimit: v.ItemLimit,
+				Config: serverConfig, SectionTitleKey: sectionTitleKeyOf(v.TitleKey, v.TitleArgs)}
+		}
 		defaultKey := sectionTitleKeyOf(s.DefaultTitleKey, s.DefaultTitleArgs)
 		items = append(items, ProfileSectionSetting{
 			ID:               s.ID,
@@ -427,6 +451,8 @@ func profileSectionSettingsOf(resolved []sections.ResolvedSection) (*ProfileSect
 			Hidden:           s.Hidden,
 			IsCustom:         s.IsCustom,
 			Customized:       s.Customized,
+			Locked:           s.Locked,
+			ServerVersion:    serverVersion,
 			Position:         s.Position,
 			Config:           config,
 			// Describes title: absent under a title override of the profile's own.
@@ -444,6 +470,7 @@ func (reg *Registry) getProfileSectionFlags(context.Context, *struct{}) (*Profil
 		AllowProfileCustomSections: true,
 		HomeLayoutBaseline:         reg.deps.ProfileSections != nil && len(reg.deps.CursorSecret) > 0,
 		ScopedOverrideReplace:      true,
+		SectionUpdates:             true,
 	}}, nil
 }
 
@@ -461,7 +488,7 @@ func (reg *Registry) getProfileSectionBaseline(ctx context.Context, in *SectionO
 	if p != nil {
 		return nil, p
 	}
-	baseline, err := reg.deps.ProfileSections.GetProfileSectionBaseline(ctx, q.UserID, q.Scope, libraryID)
+	baseline, err := reg.deps.ProfileSections.GetProfileSectionBaseline(ctx, q.UserID, q.ProfileID, q.Scope, libraryID)
 	if err != nil {
 		return nil, serviceProblem(err)
 	}

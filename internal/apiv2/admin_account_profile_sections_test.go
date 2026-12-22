@@ -14,6 +14,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/sections"
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/storetest"
 )
 
 // fakeAdminProfileSections keeps one override set per profile of account 7
@@ -74,14 +75,14 @@ func (f *fakeAdminProfileSections) ResetAccountProfileOverrides(_ context.Contex
 	return nil
 }
 
-func (f *fakeAdminProfileSections) ResolveAccountProfileSectionSettings(_ context.Context, q handlers.SectionOverridesQuery, _ *int) ([]sections.ResolvedSection, error) {
+func (f *fakeAdminProfileSections) ResolveAccountProfileSectionSettings(_ context.Context, q handlers.SectionOverridesQuery, _ *int) ([]sections.ResolvedSection, bool, error) {
 	if err := f.target(q); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	return []sections.ResolvedSection{
 		{ID: "s-continue", SectionType: "continue_watching", Title: "Continue Watching", DefaultTitle: "Continue Watching", ItemLimit: 20, Position: 0, Customized: true, Hidden: true},
 		{ID: "u-gems", SectionType: "hidden_gems", Title: "Hidden gems", ItemLimit: 12, Position: 1, IsCustom: true, Config: json.RawMessage(`{"library_ids":[3]}`)},
-	}, nil
+	}, true, nil
 }
 
 func (f *fakeAdminProfileSections) GetAccountProfileSectionBaseline(_ context.Context, q handlers.SectionOverridesQuery, _ *int, viewer access.Scope) (handlers.ProfileSectionBaseline, error) {
@@ -317,7 +318,7 @@ func TestReplaceProfileSectionOverridesChecksNamedCollections(t *testing.T) {
 
 	t.Run("a saved row naming a deleted collection is sent back", func(t *testing.T) {
 		store := newScopedSectionStore(t, "p-owner")
-		if err := store.SaveSectionOverrides(t.Context(), "p-owner", "home", "", nil, []userstore.SectionOverride{
+		if err := storetest.SaveSectionOverrides(t.Context(), store, "p-owner", "home", "", nil, []userstore.SectionOverride{
 			{ID: "k1", IsUserAdded: true, UserSectionType: "collection", UserTitle: "Picks", UserConfig: `{"user_collection_id":"c-gone"}`},
 		}); err != nil {
 			t.Fatalf("seed override: %v", err)
