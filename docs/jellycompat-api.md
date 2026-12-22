@@ -301,10 +301,14 @@ profile's favorites, `false` keeps everything else, and leaving it out, or
 sending a value that is not a boolean, applies no filter. `Filters=IsFavorite`
 wins over `IsFavorite=false`. Collections are never favorites, so `false` keeps
 them. Silo has no favorite people, so `false` on `/Persons` lists everyone.
-Without a type filter, `false` keeps the episodes that are not favorites in a
-search, resume or played list, and a plain recursive browse still lists none.
-Like the other state filters, it searches titles in the catalog rather than
-through the search provider, and lists a collection in the browse sort.
+Without a type filter, `false` keeps the episodes that are not favorites where
+the same request without it lists episodes: a plain search, resume or played
+list does, while a recursive browse or a search with `SortBy` does not. Like the
+other state filters, `false` searches titles in the catalog rather than through
+the search provider, and lists a collection's members in the browse sort, except
+for Play all and episode-scoped smart collections, which keep their order. A
+resume list filtered by `IsFavorite`, `true` or `false`, does not hide entries
+dismissed from Continue Watching or episodes of dropped series.
 Endpoints that have no such parameter in Jellyfin, such as `/Items/Latest`,
 `/Shows/{id}/Seasons` and `/Shows/{id}/Episodes`, ignore `IsFavorite=false`.
 
@@ -330,13 +334,13 @@ returns: movies and episodes, and, when it allows `Episode`, the episodes of
 member series in place of the series. It leaves out other members, such as
 series. An `Ids` lookup that neither filters nor sorts does not apply a
 collection `ParentId` yet (#5771). A catalog, search, or user-state filter
-keeps it to the direct members, as it does the listing. Without
+other than `IsFavorite=false` keeps it to the direct members, as it does the listing. Without
 `IncludeItemTypes` or `ExcludeItemTypes`,
 a favorites request at the user root or a recursive one under a library
 `ParentId`, and an `Ids` lookup that also filters or sorts, ask for every type,
 as in Jellyfin, so they return favorite or named episodes the same way. A
 browse without a type filter, favorites or `Ids` still lists no episodes, except
-a search, resume or played list with `IsFavorite=false`.
+a search, resume or played list that `IsFavorite=false` narrows as above.
 
 `/Shows/{id}/Episodes` accepts numeric `Season`, `SeasonId`, `StartItemId`,
 `StartIndex`, and `Limit`. As in Jellyfin 12.1, an explicit `SeasonId` selects
