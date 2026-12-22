@@ -263,11 +263,13 @@ func (d *StreamDeny) remember(sessionID string, denied bool) {
 
 func (d *StreamDeny) rememberFor(sessionID string, denied bool, ttl time.Duration) {
 	now := d.now()
+	expires := now.Add(ttl)
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if held, holds := d.cache[sessionID]; !denied && holds && held.denied && now.Before(held.expires) {
+	if held, holds := d.cache[sessionID]; holds && held.denied && now.Before(held.expires) && (!denied || held.expires.After(expires)) {
 		// A deny landed while the lookup that found no marker was in
-		// flight. The lookup is the older answer.
+		// flight, so the lookup is the older answer. A lookup that found the
+		// marker must not cut short what Deny remembers while it writes.
 		return
 	}
 	if len(d.cache) >= streamDenyCacheSweepAt && !now.Before(d.nextSweep) {
@@ -281,7 +283,7 @@ func (d *StreamDeny) rememberFor(sessionID string, denied bool, ttl time.Duratio
 	if _, holds := d.cache[sessionID]; len(d.cache) >= streamDenyCacheMax && !denied && !holds {
 		return
 	}
-	d.cache[sessionID] = streamDenyEntry{denied: denied, expires: now.Add(ttl)}
+	d.cache[sessionID] = streamDenyEntry{denied: denied, expires: expires}
 }
 
 // shouldWarn admits one warning per streamDenyWarnEvery across both paths.

@@ -206,11 +206,23 @@ func TestStreamDenyWriteHasItsOwnTimeLimit(t *testing.T) {
 		if waited := time.Since(start); waited != streamDenyWriteWait {
 			t.Fatalf("a stalled write held its caller for %s, want %s", waited, streamDenyWriteWait)
 		}
-		// Redis has no marker yet, so a late request must not revive the session.
+		// Redis can apply the marker before it answers the write. A lookup that
+		// sees it must not shorten how long this server remembers the stop.
+		client.mu.Lock()
+		client.keys[StreamDenyKey("sid-2")] = fakeStreamDenyKey{value: "deny"}
+		client.mu.Unlock()
+		if denied, err := deny.Lookup(t.Context(), "sid-2"); err != nil || !denied {
+			t.Fatalf("lookup of an applied marker = %v, %v", denied, err)
+		}
+		client.setErr(errors.New("redis stalled"))
 		clock.Advance(streamDenyCacheTTL)
 		if !deny.Denied(t.Context(), "sid-2") {
 			t.Fatal("the session is served again while its marker is still being written")
 		}
+		client.setErr(nil)
+		client.mu.Lock()
+		delete(client.keys, StreamDenyKey("sid-2"))
+		client.mu.Unlock()
 		<-time.After(client.stall)
 		synctest.Wait()
 		if _, ok := client.keys[StreamDenyKey("sid-2")]; !ok {
