@@ -29,10 +29,12 @@ type TMDBFindClient interface {
 }
 
 // presenceGaps is the PresenceResolver side for library titles without a TMDB
-// ID: it lists them and matches candidates against them alone. Detected by
+// ID: it lists them, all or those sharing a candidate's IMDb or TVDB ID, and
+// matches candidates against them alone. Detected by
 // type assertion; *CatalogPresence implements it.
 type presenceGaps interface {
 	TitlesWithoutTMDBID(ctx context.Context, mediaType MediaType, limit int) ([]catalog.TitleWithoutTMDBID, error)
+	TitlesWithoutTMDBIDSharing(ctx context.Context, mediaType MediaType, candidates []PresenceCandidate) ([]catalog.TitleWithoutTMDBID, error)
 	LookupWithoutTMDBID(ctx context.Context, mediaType MediaType, candidates []PresenceCandidate) (map[int]PresenceMatch, error)
 }
 
@@ -356,16 +358,22 @@ func ratedWithin(ctx context.Context, client TMDBCertificationClient, result Med
 
 // heldWithoutTMDBID finds, among results the TMDB ID did not match, the
 // titles the library holds under another ID only (a series scanned from TVDB
-// whose TVDB entry had no TMDB link). It works from whichever side is
-// smaller, as catalog.MatchTMDBEntries does: when the library has few such
-// titles it asks TMDB for their TMDB IDs, otherwise it asks TMDB for the
-// unmatched results' IMDb and TVDB IDs. A library where every title has a
-// TMDB ID costs one query and no TMDB call. A lookup TMDB fails to answer
-// fails the read: a title it might have matched must not list as missing.
+// whose TVDB entry had no TMDB link). Such a title is the one TMDB finds for
+// its own IDs (matchLibraryGaps), whatever the results it is compared with, so
+// the page size never decides what is missing. When the library has more such
+// titles than there are unmatched results, only those sharing an IMDb or TVDB
+// ID with a result are looked up, which keeps the TMDB calls to the results'
+// number. A library where every title has a TMDB ID costs one query and no
+// TMDB call. A lookup TMDB fails to answer fails the read: a title it might
+// have matched must not list as missing.
 func (s *Service) heldWithoutTMDBID(ctx context.Context, results []MediaResult) (map[titleRef]bool, error) {
 	gaps, ok := s.presence.(presenceGaps)
 	if !ok {
 		return nil, nil
+	}
+	finder, ok := s.tmdb.(TMDBFindClient)
+	if !ok {
+		return nil, errors.New("requests: tmdb client cannot find titles by external id")
 	}
 	held := map[titleRef]bool{}
 	for _, mediaType := range []MediaType{MediaTypeMovie, MediaTypeSeries} {
@@ -383,15 +391,15 @@ func (s *Service) heldWithoutTMDBID(ctx context.Context, results []MediaResult) 
 		if err != nil {
 			return nil, err
 		}
+		if len(titles) > len(unmatched) {
+			if titles, err = s.gapsSharingIDs(ctx, gaps, mediaType, unmatched); err != nil {
+				return nil, err
+			}
+		}
 		if len(titles) == 0 {
 			continue
 		}
-		var found []int
-		if finder, ok := s.tmdb.(TMDBFindClient); ok && len(titles) <= len(unmatched) {
-			found, err = s.matchLibraryGaps(ctx, gaps, finder, mediaType, titles, unmatched)
-		} else {
-			found, err = s.matchByOtherIDs(ctx, gaps, mediaType, unmatched)
-		}
+		found, err := s.matchLibraryGaps(ctx, gaps, finder, mediaType, titles, unmatched)
 		if err != nil {
 			return nil, err
 		}
@@ -404,10 +412,10 @@ func (s *Service) heldWithoutTMDBID(ctx context.Context, results []MediaResult) 
 
 // matchLibraryGaps asks TMDB for the TMDB IDs of library titles known only by
 // IMDb or TVDB ID and returns those among unmatched that the library holds.
-// Each hit goes back through the library, among titles without a TMDB ID as
-// matchByOtherIDs looks, with the title's own IDs, so it counts only as
-// presence does (a title whose files are all gone, or only in a disabled
-// library, does not).
+// Each hit goes back through the library, among titles without a TMDB ID,
+// with the title's own IDs, so it counts only as presence does (a title whose
+// files are all gone, or only in a disabled library, does not). It writes no
+// TMDB ID back to the catalog: this is a read.
 func (s *Service) matchLibraryGaps(ctx context.Context, gaps presenceGaps, finder TMDBFindClient, mediaType MediaType, titles []catalog.TitleWithoutTMDBID, unmatched []int) ([]int, error) {
 	ids := make([]int, len(titles))
 	group, groupCtx := errgroup.WithContext(ctx)
@@ -443,12 +451,9 @@ func (s *Service) matchLibraryGaps(ctx context.Context, gaps presenceGaps, finde
 	return availableIDs(matches), nil
 }
 
-// matchByOtherIDs looks the TMDB IDs up with their IMDb and TVDB IDs among
-// the library titles without a TMDB ID, and returns those the library holds.
-// Unlike the request presence check it skips a series that shares a TVDB ID
-// but has another TMDB ID: the TMDB ID already decided that title. It writes
-// no TMDB ID back to the catalog: this is a read.
-func (s *Service) matchByOtherIDs(ctx context.Context, gaps presenceGaps, mediaType MediaType, tmdbIDs []int) ([]int, error) {
+// gapsSharingIDs asks TMDB for the IMDb and TVDB IDs of tmdbIDs and returns
+// the library titles without a TMDB ID that share one of them.
+func (s *Service) gapsSharingIDs(ctx context.Context, gaps presenceGaps, mediaType MediaType, tmdbIDs []int) ([]catalog.TitleWithoutTMDBID, error) {
 	candidates := make([]PresenceCandidate, len(tmdbIDs))
 	group, groupCtx := errgroup.WithContext(ctx)
 	group.SetLimit(externalIDHydrationConcurrency)
@@ -469,11 +474,7 @@ func (s *Service) matchByOtherIDs(ctx context.Context, gaps presenceGaps, mediaT
 	if err := group.Wait(); err != nil {
 		return nil, tmdbLookupError(ctx, err)
 	}
-	matches, err := gaps.LookupWithoutTMDBID(withoutPresenceBackfill(ctx), mediaType, candidates)
-	if err != nil {
-		return nil, err
-	}
-	return availableIDs(matches), nil
+	return gaps.TitlesWithoutTMDBIDSharing(ctx, mediaType, candidates)
 }
 
 // tmdbLookupError reports a failed TMDB lookup as TMDB being unavailable,

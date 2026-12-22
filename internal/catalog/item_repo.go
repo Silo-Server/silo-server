@@ -1334,6 +1334,22 @@ type TitleWithoutTMDBID struct {
 // Titles arrive in GetByExternalID's preference order, so when two of them
 // resolve to one TMDB ID the caller can keep the first.
 func (r *ItemRepository) TitlesWithoutTMDBID(ctx context.Context, itemType string, limit int) ([]TitleWithoutTMDBID, error) {
+	return r.titlesWithoutTMDBID(ctx, "", itemType, limit)
+}
+
+// TitlesWithoutTMDBIDSharing returns the TitlesWithoutTMDBID titles known by
+// any of imdbIDs or tvdbIDs. Sharing one ID does not make a title the same as
+// what the ID was asked for: its other ID may name something else.
+func (r *ItemRepository) TitlesWithoutTMDBIDSharing(ctx context.Context, itemType string, imdbIDs, tvdbIDs []string) ([]TitleWithoutTMDBID, error) {
+	return r.titlesWithoutTMDBID(ctx, `
+		  AND (COALESCE(NULLIF(mi.imdb_id, ''), imdb.provider_id, '') = ANY($3::text[])
+		       OR COALESCE(NULLIF(mi.tvdb_id, ''), tvdb.provider_id, '') = ANY($4::text[]))`,
+		itemType, nil, imdbIDs, tvdbIDs)
+}
+
+// titlesWithoutTMDBID lists titles without a TMDB ID that also pass filter,
+// a condition on args from $3 on. A nil limit lists them all.
+func (r *ItemRepository) titlesWithoutTMDBID(ctx context.Context, filter, itemType string, limit any, args ...any) ([]TitleWithoutTMDBID, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT mi.content_id,
 		       COALESCE(NULLIF(mi.imdb_id, ''), imdb.provider_id, ''),
@@ -1343,7 +1359,7 @@ func (r *ItemRepository) TitlesWithoutTMDBID(ctx context.Context, itemType strin
 		LEFT JOIN media_item_provider_ids tvdb ON tvdb.content_id = mi.content_id AND tvdb.provider = 'tvdb'
 		WHERE mi.type = $1`+withoutTMDBIDSQL+`
 		  AND (COALESCE(NULLIF(mi.imdb_id, ''), imdb.provider_id, '') <> ''
-		       OR COALESCE(NULLIF(mi.tvdb_id, ''), tvdb.provider_id, '') <> '')
+		       OR COALESCE(NULLIF(mi.tvdb_id, ''), tvdb.provider_id, '') <> '')`+filter+`
 		ORDER BY
 		    CASE lower(trim(mi.status))
 		        WHEN 'matched' THEN 0
@@ -1353,7 +1369,7 @@ func (r *ItemRepository) TitlesWithoutTMDBID(ctx context.Context, itemType strin
 		    END,
 		    mi.updated_at DESC,
 		    mi.content_id ASC
-		LIMIT $2`, itemType, limit)
+		LIMIT $2`, append([]any{itemType, limit}, args...)...)
 	if err != nil {
 		return nil, fmt.Errorf("listing titles without a TMDB ID: %w", err)
 	}

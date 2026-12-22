@@ -1,6 +1,7 @@
 package requests
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -22,8 +23,9 @@ type creditsTMDBClient struct {
 	credits   []tmdb.PersonCredit
 	err       error
 	gotPerson int
-	// byTVDB answers FindTMDBID: TVDB ID -> TMDB ID.
+	// byTVDB and byIMDb answer FindTMDBID, TVDB first: provider ID -> TMDB ID.
 	byTVDB    map[string]int
+	byIMDb    map[string]int
 	findErr   error
 	findCalls int
 	// certFails fails the rating lookup of these TMDB IDs; certAsked records
@@ -48,9 +50,11 @@ func (f *creditsTMDBClient) GetCertification(ctx context.Context, mediaType stri
 	return f.certTMDBClient.GetCertification(ctx, mediaType, id)
 }
 
-func (f *creditsTMDBClient) FindTMDBID(_ context.Context, _ string, _ string, tvdbID string) (int, error) {
+func (f *creditsTMDBClient) FindTMDBID(_ context.Context, _ string, imdbID, tvdbID string) (int, error) {
+	f.certMu.Lock()
 	f.findCalls++
-	return f.byTVDB[tvdbID], f.findErr
+	f.certMu.Unlock()
+	return cmp.Or(f.byTVDB[tvdbID], f.byIMDb[imdbID]), f.findErr
 }
 
 func (f *creditsTMDBClient) PersonCredits(_ context.Context, personID int) ([]tmdb.PersonCredit, error) {
@@ -360,6 +364,16 @@ func (c tvdbOnlyCatalog) LookupExternalIDsWithoutTMDBID(_ context.Context, _ str
 	return c.lookup(candidates, true), nil
 }
 
+func (c tvdbOnlyCatalog) TitlesWithoutTMDBIDSharing(_ context.Context, _ string, imdbIDs, tvdbIDs []string) ([]catalog.TitleWithoutTMDBID, error) {
+	var titles []catalog.TitleWithoutTMDBID
+	for _, title := range c.gaps {
+		if slices.Contains(imdbIDs, title.IMDbID) || slices.Contains(tvdbIDs, title.TVDBID) {
+			titles = append(titles, title)
+		}
+	}
+	return titles, nil
+}
+
 func (c tvdbOnlyCatalog) TitlesWithoutTMDBID(_ context.Context, itemType string, limit int) ([]catalog.TitleWithoutTMDBID, error) {
 	if itemType != string(MediaTypeSeries) {
 		return nil, nil
@@ -368,9 +382,10 @@ func (c tvdbOnlyCatalog) TitlesWithoutTMDBID(_ context.Context, itemType string,
 }
 
 // A series the library holds under its TVDB ID alone (TMDB had no link when
-// it was scanned) is in the library, not missing. Its TMDB ID is found from
-// whichever side is smaller: the library's titles without a TMDB ID, or the
-// person's credits the TMDB ID did not match. A series sharing the TVDB ID
+// it was scanned) is in the library, not missing. TMDB
+// finds its TMDB ID from the title's own IDs; when the library has more such
+// titles than the person has unmatched credits, only for those sharing an ID
+// with one. A series sharing the TVDB ID
 // but holding another TMDB ID is another TMDB entry, so the credit stays
 // missing whichever side the lookup works from, unless another library
 // entry without a TMDB ID holds it.
@@ -391,8 +406,8 @@ func TestPersonMissingTitlesKnowsSeriesHeldByTVDBID(t *testing.T) {
 		// ask TMDB for that title's TMDB ID.
 		{"few library gaps", []catalog.TitleWithoutTMDBID{gap("s-held", "555")}, false, false, []int{21, 30}, 1, nil},
 		// More such titles than unmatched series: ask TMDB for the two
-		// credits' TVDB IDs instead.
-		{"many library gaps", []catalog.TitleWithoutTMDBID{gap("s-held", "555"), gap("s-2", "556"), gap("s-3", "557")}, false, false, []int{21, 30}, 0, []int{20, 21}},
+		// credits' TVDB IDs first, then only for the title sharing one.
+		{"many library gaps", []catalog.TitleWithoutTMDBID{gap("s-held", "555"), gap("s-2", "556"), gap("s-3", "557")}, false, false, []int{21, 30}, 1, []int{20, 21}},
 		// The series sharing credit 20's TVDB ID has its own TMDB ID, so it
 		// is no gap: with no gaps the credit is missing, and other gaps that
 		// send the lookup through the credits' TVDB IDs must not change that.
@@ -405,7 +420,7 @@ func TestPersonMissingTitlesKnowsSeriesHeldByTVDBID(t *testing.T) {
 		// A second entry holds the series by IMDb ID alone: it is held even
 		// though the entry sharing its TVDB ID has another TMDB ID and would
 		// win a lookup across every entry.
-		{"held by IMDb beside an entry with another TMDB ID", []catalog.TitleWithoutTMDBID{{ContentID: "s-twin", IMDbID: "tt555"}, gap("s-2", "556"), gap("s-3", "557")}, true, true, []int{21, 30}, 0, []int{20, 21}},
+		{"held by IMDb beside an entry with another TMDB ID", []catalog.TitleWithoutTMDBID{{ContentID: "s-twin", IMDbID: "tt555"}, gap("s-2", "556"), gap("s-3", "557")}, true, true, []int{21, 30}, 1, []int{20, 21}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			client := &creditsTMDBClient{
@@ -415,6 +430,7 @@ func TestPersonMissingTitlesKnowsSeriesHeldByTVDBID(t *testing.T) {
 					personCredit(30, "movie", "Missing Movie", "Lead"),
 				},
 				byTVDB: map[string]int{"555": 20},
+				byIMDb: map[string]int{"tt555": 20},
 			}
 			client.externalIDsByID = map[int]*tmdb.ExternalIDs{20: {TVDBID: 555, IMDbID: "tt555"}, 21: {TVDBID: 999}}
 			backfill := &fakeTMDBBackfiller{}
@@ -544,9 +560,9 @@ func TestPersonMissingTitlesPages(t *testing.T) {
 // more library titles without a TMDB ID than credits, each credit matched
 // costs a TMDB call for its external IDs.
 func TestPersonMissingTitlesMatchesOnlyThePageItReads(t *testing.T) {
-	client := &creditsTMDBClient{}
+	client := &creditsTMDBClient{byTVDB: map[string]int{"555": 39}}
 	client.externalIDsByID = map[int]*tmdb.ExternalIDs{}
-	library := tvdbOnlyCatalog{}
+	library := tvdbOnlyCatalog{gaps: []catalog.TitleWithoutTMDBID{{ContentID: "s-held", TVDBID: "555"}}}
 	// Out of list order, so matching the first credits TMDB sent would show.
 	for id := 1; id <= 40; id++ {
 		client.credits = append(client.credits, datedCredit(id, "series", fmt.Sprintf("20%02d-01-01", id)))
@@ -564,15 +580,16 @@ func TestPersonMissingTitlesMatchesOnlyThePageItReads(t *testing.T) {
 	query := PersonTitlesQuery{TMDBPersonID: 1, Limit: 2}
 	var got []int
 	for page := 1; ; page++ {
-		client.externalIDCalls = nil
+		client.externalIDCalls, client.findCalls = nil, 0
 		answer, err := service.PersonMissingTitles(t.Context(), parentViewer, query)
 		if err != nil {
 			t.Fatalf("page %d: %v", page, err)
 		}
 		// Two titles and the probe for a next page, and on the page that
-		// skips the held title one more, doubled, round.
-		if calls := len(client.externalIDCalls); calls > 9 {
-			t.Fatalf("page %d looked up the external IDs of %d credits: %v", page, calls, client.externalIDCalls)
+		// skips the held title one more, doubled, round and that title's own
+		// lookup.
+		if calls := len(client.externalIDCalls) + client.findCalls; calls > 10 {
+			t.Fatalf("page %d made %d TMDB lookups, external IDs of %v", page, calls, client.externalIDCalls)
 		}
 		for _, title := range answer.Titles {
 			got = append(got, title.TMDBID)

@@ -167,6 +167,7 @@ func (p *CatalogPresence) lookup(
 // TVDB ID but not by TMDB ID. *catalog.ItemRepository satisfies it.
 type presenceGapLister interface {
 	TitlesWithoutTMDBID(ctx context.Context, itemType string, limit int) ([]catalog.TitleWithoutTMDBID, error)
+	TitlesWithoutTMDBIDSharing(ctx context.Context, itemType string, imdbIDs, tvdbIDs []string) ([]catalog.TitleWithoutTMDBID, error)
 	LookupExternalIDsWithoutTMDBID(ctx context.Context, mediaType string, candidates []catalog.ExternalIDLookupCandidate) ([]catalog.ExternalIDMatchRow, error)
 }
 
@@ -181,6 +182,31 @@ func (p *CatalogPresence) TitlesWithoutTMDBID(ctx context.Context, mediaType Med
 		return nil, nil
 	}
 	return lister.TitlesWithoutTMDBID(ctx, string(mediaType), limit)
+}
+
+// TitlesWithoutTMDBIDSharing returns the TitlesWithoutTMDBID titles known by
+// an IMDb or TVDB ID of any candidate.
+func (p *CatalogPresence) TitlesWithoutTMDBIDSharing(ctx context.Context, mediaType MediaType, candidates []PresenceCandidate) ([]catalog.TitleWithoutTMDBID, error) {
+	if p == nil {
+		return nil, nil
+	}
+	lister, ok := p.items.(presenceGapLister)
+	if !ok {
+		return nil, nil
+	}
+	var imdbIDs, tvdbIDs []string
+	for _, candidate := range candidates {
+		if candidate.IMDbID != "" {
+			imdbIDs = append(imdbIDs, candidate.IMDbID)
+		}
+		if candidate.TVDBID != nil {
+			tvdbIDs = append(tvdbIDs, strconv.Itoa(*candidate.TVDBID))
+		}
+	}
+	if len(imdbIDs) == 0 && len(tvdbIDs) == 0 {
+		return nil, nil
+	}
+	return lister.TitlesWithoutTMDBIDSharing(ctx, string(mediaType), imdbIDs, tvdbIDs)
 }
 
 func (p *CatalogPresence) LookupTMDB(ctx context.Context, mediaType MediaType, tmdbIDs []int) (map[int]bool, error) {

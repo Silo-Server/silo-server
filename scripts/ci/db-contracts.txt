@@ -1131,6 +1131,7 @@
 ./internal/requests TestIntegrationKeyStaysWithItsAddressDatabase
 ./internal/requests TestClosingRequestForgetsFollowsDatabase
 ./internal/requests TestDiscoverLayoutDatabase
+./internal/requests TestPersonMissingTitlesSameOnEveryPageSizeDatabase
 ./internal/requests TestRoutingFactsMergeDatabase
 ./internal/requests TestSeasonDetailsRoundTripDatabase
 ./internal/requests TestRebindOrphanedRouterServersDatabase
