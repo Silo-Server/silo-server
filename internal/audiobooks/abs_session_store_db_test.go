@@ -15,10 +15,10 @@ import (
 	"github.com/Silo-Server/silo-server/internal/auth"
 )
 
-// TestABSTokenIssuanceWaitsForTheAccountDB: IssueTokens and a sign-out
-// everywhere take turns on the account's users row. A sign-out holding it
-// makes issuance wait and then refuse; issuance holding it makes the
-// sign-out wait and then revoke what was issued.
+// TestABSTokenIssuanceWaitsForTheAccountDB: IssueTokens takes turns on the
+// account's users row with a sign-out everywhere and a profile's logout. A
+// sign-out holding it makes issuance wait and then refuse; issuance holding
+// it makes either one wait and then revoke what was issued.
 func TestABSTokenIssuanceWaitsForTheAccountDB(t *testing.T) {
 	pool, _, user := absTestAccount(t)
 	ctx := t.Context()
@@ -71,41 +71,51 @@ func TestABSTokenIssuanceWaitsForTheAccountDB(t *testing.T) {
 		}
 	})
 
-	t.Run("issuance holds the account", func(t *testing.T) {
-		presented := seed(t, "refresh")
-		// Hold issuance inside its transaction, after it locked the account:
-		// rotating the presented token waits for this row lock.
-		blocker, err := pool.Begin(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() { _ = blocker.Rollback(context.WithoutCancel(ctx)) }()
-		if _, err := blocker.Exec(ctx, `SELECT 1 FROM abs_sessions WHERE token_hash = $1 FOR UPDATE`, absTokenHash(presented)); err != nil {
-			t.Fatal(err)
-		}
-		issued := issue(abs.TokenSource{JTI: presented, Rotate: true})
-		issuer := waiterOn(t, pool, backendPID(t, blocker), issued)
-		if issuer == 0 {
-			t.Fatalf("issuance finished without rotating: %v", <-issued)
-		}
-		signedOut := make(chan error, 1)
-		go func() { signedOut <- signOutEverywhere(ctx, pool, user.ID) }()
-		if waiterOn(t, pool, issuer, signedOut) == 0 {
-			t.Fatalf("the sign-out finished without waiting for issuance: %v", <-signedOut)
-		}
-		if err := blocker.Rollback(ctx); err != nil {
-			t.Fatal(err)
-		}
-		if err := <-issued; err != nil {
-			t.Fatalf("issuance before the sign-out: %v", err)
-		}
-		if err := <-signedOut; err != nil {
-			t.Fatal(err)
-		}
-		if live := liveABSTokens(t, pool, user.ID); live != 0 {
-			t.Fatalf("%d tokens issued before the sign-out outlived it", live)
-		}
-	})
+	for _, signOut := range []struct {
+		name string
+		run  func() error
+	}{
+		{"issuance holds the account, sign-out everywhere waits", func() error { return signOutEverywhere(ctx, pool, user.ID) }},
+		{"issuance holds the account, profile logout waits", func() error {
+			return store.RevokeTokensForPrincipal(ctx, strconv.Itoa(user.ID), "")
+		}},
+	} {
+		t.Run(signOut.name, func(t *testing.T) {
+			presented := seed(t, "refresh")
+			// Hold issuance inside its transaction, after it locked the account:
+			// rotating the presented token waits for this row lock.
+			blocker, err := pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = blocker.Rollback(context.WithoutCancel(ctx)) }()
+			if _, err := blocker.Exec(ctx, `SELECT 1 FROM abs_sessions WHERE token_hash = $1 FOR UPDATE`, absTokenHash(presented)); err != nil {
+				t.Fatal(err)
+			}
+			issued := issue(abs.TokenSource{JTI: presented, Rotate: true})
+			issuer := waiterOn(t, pool, backendPID(t, blocker), issued)
+			if issuer == 0 {
+				t.Fatalf("issuance finished without rotating: %v", <-issued)
+			}
+			signedOut := make(chan error, 1)
+			go func() { signedOut <- signOut.run() }()
+			if waiterOn(t, pool, issuer, signedOut) == 0 {
+				t.Fatalf("the sign-out finished without waiting for issuance: %v", <-signedOut)
+			}
+			if err := blocker.Rollback(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-issued; err != nil {
+				t.Fatalf("issuance before the sign-out: %v", err)
+			}
+			if err := <-signedOut; err != nil {
+				t.Fatal(err)
+			}
+			if live := liveABSTokens(t, pool, user.ID); live != 0 {
+				t.Fatalf("%d tokens issued before the sign-out outlived it", live)
+			}
+		})
+	}
 }
 
 func backendPID(t *testing.T, tx pgx.Tx) int {

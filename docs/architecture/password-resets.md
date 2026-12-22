@@ -116,7 +116,9 @@ local password sign-in rechecks the password hash before opening its login
 session. Audiobookshelf-compatible sign-in, refresh, and `/authorize` hold the
 account row `FOR SHARE` while they check the login session the sign-in opened,
 the refresh token being rotated (revoked in that transaction), or the token
-`/authorize` was called with, then store their tokens. A credentials-plugin
+`/authorize` was called with, then store their tokens. An
+Audiobookshelf-compatible logout locks the same row before it revokes the
+profile's tokens. A credentials-plugin
 sign-in still opens its login session outside the lock. Jellyfin-compatible
 sessions carry the login session they came from and end with it.
 
