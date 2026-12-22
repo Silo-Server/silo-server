@@ -3432,9 +3432,21 @@ const (
 // unmarked, so the check runs once more with a new time: a file still gone
 // is then marked. If the row is written again before that mark too, the scan
 // fails rather than report success with the file still listed.
+//
+// Under a library root that is unreachable or suspect-empty the check says
+// nothing about the file, so a present row stays listed and the scan fails.
+// The next scan that finds the root back settles the file. A root emptied on
+// purpose looks the same: a library scan reports it, and an administrator
+// confirms the cleanup.
 func (s *Scanner) markVanishedFile(ctx context.Context, folder *models.MediaFolder, filePath string) (vanishedFileOutcome, error) {
 	const attempts = 2
 	for attempt := 1; attempt <= attempts; attempt++ {
+		// The caller found the file gone before this check. Look for it again
+		// after, so a root that comes back in between shows the file present.
+		offlineRoots, err := s.offlineRootsOf(ctx, folder, filePath)
+		if err != nil {
+			return vanishedFileNeedsSweep, fmt.Errorf("reconcile vanished file: %w", err)
+		}
 		checkedAt, err := s.scanInventoryTime(ctx)
 		if err != nil {
 			return vanishedFileNeedsSweep, fmt.Errorf("reconcile vanished file: %w", err)
@@ -3458,6 +3470,10 @@ func (s *Scanner) markVanishedFile(ctx context.Context, folder *models.MediaFold
 			return vanishedFileMovePending, nil
 		}
 		if file.MissingSince == nil {
+			if len(offlineRoots) > 0 {
+				return vanishedFileNeedsSweep, fmt.Errorf("media file %s not found, but its library root is unreachable or empty (lost mount?): %s; the file stays listed until the root is back, or until its cleanup is confirmed after a library scan",
+					filePath, strings.Join(offlineRoots, ", "))
+			}
 			err = s.fileRepo.MarkMissingWrittenBefore(ctx, file.ID, file.FilePath, time.Now().UTC(), checkedAt)
 			if errors.Is(err, ErrFileNotFound) {
 				continue
@@ -3478,6 +3494,26 @@ func (s *Scanner) markVanishedFile(ctx context.Context, folder *models.MediaFold
 		return vanishedFileNeedsSweep, reconcileDepartedSnapshot(ctx, s.fileRepo.Pool(), folder, previous)
 	}
 	return vanishedFileNeedsSweep, fmt.Errorf("marking vanished media file %s missing: its row changed during each of %d attempts", filePath, attempts)
+}
+
+// offlineRootsOf returns the configured library roots holding filePath that
+// are unreachable or suspect-empty.
+func (s *Scanner) offlineRootsOf(ctx context.Context, folder *models.MediaFolder, filePath string) ([]string, error) {
+	configuredPaths, err := s.configuredFolderPaths(ctx, folder)
+	if err != nil {
+		return nil, err
+	}
+	var holding []string
+	for _, root := range cleanScanRoots(configuredPaths) {
+		if pathWithinAnyRoot(filePath, []string{root}) {
+			holding = append(holding, root)
+		}
+	}
+	unreachable, suspect, err := s.probeScanRoots(ctx, folder.ID, holding)
+	if err != nil {
+		return nil, err
+	}
+	return append(unreachable, suspect...), nil
 }
 
 func (s *Scanner) syncVanishedVideoQueues(ctx context.Context, folderID int, filePath string) error {
