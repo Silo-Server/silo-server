@@ -3,6 +3,7 @@ package debugserver
 import (
 	"os"
 	"runtime"
+	"strconv"
 	"strings"
 )
 
@@ -18,14 +19,19 @@ const memoryProfileRate = 2 << 20
 // every program that links a heap profile handler, whether or not anything
 // serves it, so a process without the listener turns it off, as early in main
 // as it can: what was sampled before stays recorded. GODEBUG=memprofilerate
-// overrides both.
+// overrides both. Go reads it only at startup, so it is applied here too for
+// a GODEBUG that came from .env.
 func SetMemoryProfiling(on bool) {
-	if strings.Contains(os.Getenv("GODEBUG"), "memprofilerate=") {
-		return
-	}
 	rate := 0
 	if on {
 		rate = memoryProfileRate
+	}
+	for setting := range strings.SplitSeq(os.Getenv("GODEBUG"), ",") {
+		if value, ok := strings.CutPrefix(setting, "memprofilerate="); ok {
+			if n, err := strconv.Atoi(value); err == nil {
+				rate = n
+			}
+		}
 	}
 	runtime.MemProfileRate = rate
 }

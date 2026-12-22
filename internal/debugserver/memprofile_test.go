@@ -19,9 +19,11 @@ func TestMemoryProfilingFollowsTheListener(t *testing.T) {
 	if runtime.MemProfileRate != memoryProfileRate {
 		t.Fatalf("rate with the listener = %d, want %d", runtime.MemProfileRate, memoryProfileRate)
 	}
-	t.Setenv("GODEBUG", "madvdontneed=1,memprofilerate=4096")
+	// Set after startup, as .env does: the runtime no longer reads it itself.
 	SetMemoryProfiling(false)
-	if runtime.MemProfileRate != memoryProfileRate {
-		t.Fatalf("GODEBUG=memprofilerate was overridden: rate %d", runtime.MemProfileRate)
+	t.Setenv("GODEBUG", "madvdontneed=1,memprofilerate=4096")
+	SetMemoryProfiling(true)
+	if runtime.MemProfileRate != 4096 {
+		t.Fatalf("rate with GODEBUG=memprofilerate=4096 = %d, want 4096", runtime.MemProfileRate)
 	}
 }
