@@ -559,7 +559,7 @@ func configureOperationalLogging(
 	if err := opsPM.EnsureFuturePartitions(ctx); err != nil {
 		// Non-fatal: a partition hiccup must not crash-loop the server (see the
 		// operational_logs partition incident). Writes fall back to the default
-		// partition and the periodic cleanup retries EnsureFuturePartitions.
+		// partition and KeepAhead retries.
 		slog.WarnContext(ctx, "ensure operational log partitions; continuing in degraded mode", "component", "app", "error", err)
 	}
 
@@ -3467,8 +3467,9 @@ func main() {
 		// KeepAhead retries partition creation.
 		slog.Warn("ensure policy decision log partitions; continuing in degraded mode", "error", err)
 	}
-	// Database maintenance creates these partitions only once a day. The
-	// operational log cleanup runs often enough to retry its own.
+	// The cleanup tasks create these partitions too, but an administrator can
+	// change or remove their schedules.
+	go opsPM.KeepAhead(appCtx, time.Hour)
 	go activityPM.KeepAhead(appCtx, time.Hour)
 	go policyPM.KeepAhead(appCtx, time.Hour)
 	activityWriter, stopActivityLog := configureActivityLogging(pool, logStreamHub)

@@ -70,9 +70,9 @@ func NewManager(pool *pgxpool.Pool, table string, granularity Granularity, creat
 }
 
 // KeepAhead runs EnsureFuturePartitions every interval until ctx ends. A create
-// gives up when the table is busy, so a table whose cleanup runs only daily
-// needs this: a backup overlapping that one run every day would otherwise keep
-// the next partition from ever being created.
+// gives up when the table is busy, and the cleanup that would retry it may run
+// only once a day or have no schedule. A backup overlapping every such run would
+// otherwise keep the next partition from ever being created.
 func (m *Manager) KeepAhead(ctx context.Context, interval time.Duration) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
@@ -127,7 +127,7 @@ func (m *Manager) EnsureFuturePartitions(ctx context.Context) error {
 }
 
 // createPartition creates one partition unless it already exists, which needs no
-// lock on the parent.
+// lock on the parent or its partitions.
 func (m *Manager) createPartition(ctx context.Context, name string, lower, upper time.Time) error {
 	tx, err := m.beginWithLockTimeout(ctx)
 	if err != nil {
@@ -168,6 +168,16 @@ func (m *Manager) healDefaultConflict(ctx context.Context, name string, lower, u
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+
+	// Another server may have created the partition between the failed create
+	// and this transaction.
+	var exists bool
+	if err := tx.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, "public."+quoteIdent(name)).Scan(&exists); err != nil {
+		return fmt.Errorf("check partition: %w", err)
+	}
+	if exists {
+		return nil
+	}
 
 	// Block concurrent writes to the default partition for the duration of the
 	// heal. The missing partition is the current period, so live writers are
@@ -310,7 +320,10 @@ func (m *Manager) dropPartition(ctx context.Context, name string) error {
 
 // beginWithLockTimeout starts a transaction that waits at most m.lockWait for
 // each lock. The timeout is transaction-local, so it never leaks into the
-// pooled session.
+// pooled session. The transaction holds the table's partition lock, so servers
+// that start or retry together take turns. Without it the loser of a create
+// fails because the partition already exists, and a create and a heal deadlock
+// because they lock the parent and the default partition in opposite orders.
 func (m *Manager) beginWithLockTimeout(ctx context.Context) (pgx.Tx, error) {
 	tx, err := m.pool.Begin(ctx)
 	if err != nil {
@@ -319,6 +332,10 @@ func (m *Manager) beginWithLockTimeout(ctx context.Context) (pgx.Tx, error) {
 	if _, err := tx.Exec(ctx, `SELECT set_config('lock_timeout', $1, true)`, strconv.FormatInt(max(m.lockWait.Milliseconds(), 1), 10)); err != nil {
 		_ = tx.Rollback(ctx)
 		return nil, fmt.Errorf("set lock timeout: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "silo:partitions:public:"+m.table); err != nil {
+		_ = tx.Rollback(ctx)
+		return nil, fmt.Errorf("lock partitions: %w", markBusy(err))
 	}
 	return tx, nil
 }

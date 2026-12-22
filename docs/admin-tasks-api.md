@@ -52,7 +52,8 @@ stop the later ones; the run fails if any step failed. Its history entries carry
 a `steps` array with each step's `key`, `name`, and `status`; error text stays in the server log, like
 other task failures.
 Operational log and client diagnostics cleanup stay separate tasks because
-their caps need a 15-minute cadence.
+their caps need a 15-minute cadence. The hourly check creates operational log
+partitions too, whatever that task's schedule.
 
 `bulk_metadata_enrichment` looks movies and series up with enrichment-only
 metadata providers that batch their requests, such as MDBList, many titles at a

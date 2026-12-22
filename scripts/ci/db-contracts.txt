@@ -1317,6 +1317,9 @@
 # Creating a partition, or draining the default one into it, gives up the same way and succeeds on retry.
 ./internal/partman TestEnsureFuturePartitionsGivesUpOnABusyTableDB
 
+# Servers creating the same partitions together all succeed, including when rows must leave the default partition.
+./internal/partman TestEnsureFuturePartitionsOnTwoServersDB
+
 ./internal/downloads TestLocalDownloadCanceledWritePersistsFailureDB
 ./internal/downloads TestEphemeralDownloadCompletesOnlyOnWholeFileDB
 ./internal/downloads TestEphemeralDownloadRechecksProfileAccessDB

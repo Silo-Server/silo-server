@@ -146,3 +146,72 @@ func TestEnsureFuturePartitionsGivesUpOnABusyTableDB(t *testing.T) {
 		t.Fatalf("new partition holds %d rows, %v; want 1", rows, err)
 	}
 }
+
+func TestEnsureFuturePartitionsOnTwoServersDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	table := "qa_create_race_" + strconv.FormatInt(time.Now().UnixNano(), 10)
+	config, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	config.MaxConns = 4
+	config.ConnConfig.RuntimeParams["application_name"] = table
+	pool, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	_, err = pool.Exec(ctx, fmt.Sprintf(`CREATE TABLE public.%s(timestamp timestamptz NOT NULL) PARTITION BY RANGE(timestamp);
+ CREATE TABLE public.%s PARTITION OF public.%s DEFAULT;`, quoteIdent(table), quoteIdent(table+"_default"), quoteIdent(table)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_, _ = pool.Exec(context.WithoutCancel(ctx), "DROP TABLE public."+quoteIdent(table)+" CASCADE")
+	}()
+	// Creating tomorrow's partition has to move this row.
+	tomorrow := Daily.next(Daily.truncate(time.Now()))
+	if _, err := pool.Exec(ctx, "INSERT INTO public."+quoteIdent(table)+" VALUES ($1)", tomorrow); err != nil {
+		t.Fatal(err)
+	}
+
+	// Hold both servers at their first create, so they race once it is released.
+	reader, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = reader.Rollback(context.WithoutCancel(ctx)) }()
+	if _, err := reader.Exec(ctx, "LOCK TABLE public."+quoteIdent(table)+" IN ACCESS SHARE MODE"); err != nil {
+		t.Fatal(err)
+	}
+	const servers = 2
+	results := make(chan error, servers)
+	for range servers {
+		manager := NewManager(pool, table, Daily, 1)
+		manager.lockWait = 20 * time.Second
+		go func() { results <- manager.EnsureFuturePartitions(ctx) }()
+	}
+	for waiting := 0; waiting < servers; {
+		time.Sleep(10 * time.Millisecond) //nolint:forbidigo // the poll interval; the wait is on pg_stat_activity, an observable lock wait
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE application_name = $1 AND wait_event_type = 'Lock'`, table).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := reader.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for range servers {
+		if err := <-results; err != nil {
+			t.Errorf("concurrent create: %v", err)
+		}
+	}
+	var rows int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM public."+quoteIdent(NewManager(pool, table, Daily, 1).partitionName(tomorrow))).Scan(&rows); err != nil || rows != 1 {
+		t.Fatalf("tomorrow's partition holds %d rows, %v; want 1", rows, err)
+	}
+}
