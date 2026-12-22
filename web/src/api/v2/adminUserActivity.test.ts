@@ -11,6 +11,7 @@ import {
   getAdminUserDownloadSummary,
   listAdminUserDevices,
   listAdminUserPlays,
+  listAdminUserProfileActivity,
   listAllAdminUserDownloads,
 } from "./adminUserActivity";
 
@@ -77,6 +78,24 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+it("retains shared profile IDs for the admin PIN controls", async () => {
+  const sync_id = "0f8fad5b-d9cb-469f-a165-70867728950e";
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(
+      response({
+        items: [
+          { id: "main", name: "Parent", sync_id },
+          { id: "other", name: "Local" },
+        ],
+        page: done,
+      }),
+    ),
+  );
+  const profiles = await listAdminUserProfileActivity(7, ctx());
+  expect(profiles.map((p) => p.sync_id)).toEqual([sync_id, null]);
 });
 
 it("filters plays by account, profile and ended_after derived from days", async () => {

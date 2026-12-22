@@ -150,3 +150,41 @@ func TestScanFileMangaRelinksUnchangedChapterWithoutSeriesDB(t *testing.T) {
 		})
 	}
 }
+
+// TestMangaChapterWithoutChapterLinkIsNotHeldDB covers a chapter the manga
+// scanner published only in part: its ebook item, file and membership are
+// written, but the scan stopped before it linked the chapter to a series.
+// When its file vanishes, a library scan deletes the chapter at once, as it
+// deletes a linked chapter. The ebook removal grace is for ebook libraries.
+func TestMangaChapterWithoutChapterLinkIsNotHeldDB(t *testing.T) {
+	pool, folder := newMangaTestLibrary(t)
+	root := folder.Paths[0]
+	chapter := writeMangaChapter(t, root, "Series/Series 001.cbz")
+	// A second chapter keeps the root from looking like a lost mount.
+	writeMangaChapter(t, root, "Other/Other 001.cbz")
+	s := NewScanner(NewFileRepository(pool), "ffprobe", nil, 2, false, time.Hour)
+	if _, err := s.ScanMangaFolder(t.Context(), folder); err != nil {
+		t.Fatalf("first scan: %v", err)
+	}
+	var contentID string
+	if err := pool.QueryRow(t.Context(), `SELECT content_id FROM media_files WHERE file_path = $1`, chapter).Scan(&contentID); err != nil {
+		t.Fatalf("read chapter: %v", err)
+	}
+	if _, err := pool.Exec(t.Context(), `DELETE FROM manga_chapters WHERE chapter_content_id = $1`, contentID); err != nil {
+		t.Fatalf("unlink chapter: %v", err)
+	}
+
+	if err := os.Remove(chapter); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ScanMangaFolder(t.Context(), folder); err != nil {
+		t.Fatalf("rescan: %v", err)
+	}
+	var n int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM media_items WHERE content_id = $1`, contentID).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 0 {
+		t.Fatal("unlinked manga chapter held after its file vanished, want it deleted")
+	}
+}

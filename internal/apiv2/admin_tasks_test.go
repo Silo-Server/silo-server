@@ -11,6 +11,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/adminjob"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/subtitles/ai"
 	"github.com/Silo-Server/silo-server/internal/taskmanager"
 )
 
@@ -205,6 +206,10 @@ func TestImageCacheCleanupJobCanBeCanceled(t *testing.T) {
 // Every job the admin job resources report as cancelable must be accepted by
 // cancelAdminJob, and every job they report as not cancelable must be refused.
 func TestAdminJobCancelableMatchesCancelEndpoint(t *testing.T) {
+	jobs := &fakeStorageTransitionJobs{}
+	deps, _ := libraryDeps(t)
+	deps.AdminTaskJobs = jobs
+	h := newTestHandler(t, deps)
 	for jobType, cancelable := range map[string]bool{
 		adminjob.JobTypeLibraryRefresh:      true,
 		adminjob.JobTypeStorageTransition:   true,
@@ -217,9 +222,7 @@ func TestAdminJobCancelableMatchesCancelEndpoint(t *testing.T) {
 	} {
 		t.Run(jobType, func(t *testing.T) {
 			job := &models.AdminJob{ID: "job", JobType: jobType, Status: adminjob.StatusRunning, RequestedAt: fixedTime()}
-			deps, _ := libraryDeps(t)
-			deps.AdminTaskJobs = &fakeStorageTransitionJobs{job: job}
-			h := newTestHandler(t, deps)
+			jobs.job = job
 
 			var page Collection[AdminTaskJob]
 			list := do(t, h, http.MethodGet, Prefix+"/admin/jobs", "", bearer(adminToken))
@@ -583,4 +586,65 @@ func TestCatalogImportJobReportsSourceExportJob(t *testing.T) {
 	if response.Code != http.StatusOK || body.SourceExportJobID != "42" || body.SourceLabel != "Export job 42" {
 		t.Fatalf("import from export job: %d %s", response.Code, response.Body)
 	}
+}
+
+func TestAdminSubtitleJobsRequireActingAdmin(t *testing.T) {
+	h := newTestHandler(t, pilotDeps(nil, nil))
+	const path = Prefix + "/admin/subtitle-jobs"
+	for _, request := range []struct{ method, suffix string }{
+		{"GET", ""}, {"GET", "/history"}, {"GET", "/capabilities"}, {"POST", "/12/cancel"},
+	} {
+		r := do(t, h, request.method, path+request.suffix, "", bearer(memberToken))
+		if r.Code != http.StatusForbidden {
+			t.Errorf("%s %s: member received %d", request.method, request.suffix, r.Code)
+		}
+	}
+}
+
+type subtitleJobQueue struct {
+	fixtureSubtitleMonitor
+	jobs []ai.MonitoredJob
+}
+
+func (q *subtitleJobQueue) ActiveJobs(_ context.Context, after int64, _ int) ([]ai.MonitoredJob, error) {
+	for i, job := range q.jobs {
+		if job.ID > after {
+			return q.jobs[i:], nil
+		}
+	}
+	return nil, nil
+}
+
+func TestAdminSubtitleJobTotalOnlyOnFirstPage(t *testing.T) {
+	queue := &subtitleJobQueue{jobs: []ai.MonitoredJob{
+		{ID: 10, Total: 2, MediaFileID: 42, Kind: ai.JobKindTranslate, Status: ai.JobStatusRunning, UpdatedAt: fixedTime()},
+		{ID: 20, Total: 2, MediaFileID: 43, Kind: ai.JobKindTranslate, Status: ai.JobStatusPending, UpdatedAt: fixedTime()},
+	}}
+	deps := fixtureDeps()
+	deps.AdminSubtitleJobs = queue
+	h := newTestHandler(t, deps)
+	read := func(query, wantTotal string, wantItems int) string {
+		t.Helper()
+		r := do(t, h, "GET", Prefix+"/admin/subtitle-jobs?limit=1"+query, "", bearer(adminToken))
+		var page struct {
+			Items []AdminSubtitleJob
+			Page  PageInfo
+			Total json.RawMessage
+		}
+		decodeJSON(t, r.Body, &page)
+		if r.Code != http.StatusOK || string(page.Total) != wantTotal || len(page.Items) != wantItems {
+			t.Errorf("expected %d items and total %q, got %d %s", wantItems, wantTotal, r.Code, r.Body)
+		}
+		return page.Page.NextCursor
+	}
+	cursor := read("", "2", 1)
+	if cursor == "" {
+		t.Fatal("missing continuation")
+	}
+	read("&cursor="+cursor, "", 1)
+	// The last job can finish before the next read while the first remains active.
+	queue.jobs = queue.jobs[:1]
+	read("&cursor="+cursor, "", 0)
+	queue.jobs = nil
+	read("", "0", 0)
 }

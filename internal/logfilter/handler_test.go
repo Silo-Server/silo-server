@@ -13,6 +13,33 @@ func newCapture() (*Handler, *bytes.Buffer) {
 	return h, buf
 }
 
+func TestQuietMatchesMessagePrefixAtWordBoundary(t *testing.T) {
+	for _, tc := range []struct{ quiet, muted, visible string }{
+		{"apiv2", "apiv2 request", "apiv20 request"},
+		{"apiv2 request", "apiv2 request", "apiv2 handler panic"},
+		{"apiv2, rate:", "rate:limited", "rate limited"},
+		{" rate : ", "rate: limited", "rate limited"},
+	} {
+		t.Run(tc.quiet, func(t *testing.T) {
+			h, buf := newCapture()
+			h.SetQuiet(tc.quiet)
+			if err := h.Handle(t.Context(), slog.Record{Message: tc.muted}); err != nil {
+				t.Fatal(err)
+			}
+			if buf.Len() != 0 {
+				t.Errorf("muted message reached console: %s", buf.String())
+			}
+			buf.Reset()
+			if err := h.Handle(t.Context(), slog.Record{Message: tc.visible}); err != nil {
+				t.Fatal(err)
+			}
+			if buf.Len() == 0 {
+				t.Errorf("unexpectedly muted %q", tc.visible)
+			}
+		})
+	}
+}
+
 func TestSetQuietAppliesToClones(t *testing.T) {
 	h, buf := newCapture()
 

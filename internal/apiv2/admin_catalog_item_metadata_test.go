@@ -43,6 +43,19 @@ func (f *fakeAdminItemMetadata) UpdateCatalogItemMetadata(_ context.Context, id 
 	f.id, f.update, f.clear = id, req, cleared
 	return &catalogsvc.ItemDetail{ContentID: id, Title: "Updated", Type: "movie"}, nil
 }
+
+func (f *fakeAdminItemMetadata) PatchAdminItemsCustomTags(_ context.Context, itemIDs, add, remove []string) (handlers.AdminCustomTagsBatchResult, error) {
+	f.calls++
+	for _, id := range itemIDs {
+		if id == "movie:missing" {
+			return handlers.AdminCustomTagsBatchResult{}, &handlers.APIError{Status: http.StatusNotFound, Code: "not_found", Message: "Item not found"}
+		}
+		if id == "ebook:dune" {
+			return handlers.AdminCustomTagsBatchResult{}, &handlers.APIError{Status: http.StatusUnprocessableEntity, Code: "validation_failed", Field: "custom_tags", Message: "Only movies and series have custom tags"}
+		}
+	}
+	return handlers.AdminCustomTagsBatchResult{Updated: len(itemIDs), Unchanged: 0}, nil
+}
 func adminCatalogItemMetadataFixtureCases() []fixtureCase {
 	return []fixtureCase{
 		{name: "admin_item_refresh_queued", operationID: "refreshAdminItemMetadata", method: "POST", path: Prefix + "/admin/items/item-1/refresh-metadata", body: `{"mode":"complete"}`, headers: bearer(memberToken), status: 202, schema: "#/components/schemas/AdminTaskJob", assertHeaders: []string{"Content-Type", "Location", "Retry-After"}, scenario: "A delegated curator receives a persisted refresh job without administrator-only payloads."},

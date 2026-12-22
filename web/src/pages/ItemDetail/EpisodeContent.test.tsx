@@ -11,7 +11,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi, beforeEach } from "vitest";
 import { setAccessToken, setProfileId } from "@/api/client";
 import { installPolicyStorageMocks, jsonResponse } from "@/pages/admin-policy/policyTestUtils";
-import type { FileVersion, ItemDetail, Season } from "@/api/types";
+import type { FileVersion, ItemDetail } from "@/api/types";
 import type { PrePlaySubtitleSelection } from "@/player/types";
 import { catalogKeys } from "@/hooks/queries/keys";
 import EpisodeContent from "./EpisodeContent";
@@ -22,8 +22,6 @@ const mocks = vi.hoisted(() => {
   return {
     capturedActionBarProps: { value: null as Props },
     capturedDetailHeroProps: { value: null as Props },
-    useSeasonDetail: vi.fn(),
-    useSeasonEpisodes: vi.fn(),
     useAuth: vi.fn(),
     useCurrentProfile: vi.fn(),
     useRedetectItemMarkers: vi.fn(),
@@ -45,11 +43,6 @@ const mocks = vi.hoisted(() => {
 vi.mock("@/pages/watchtogether/DetailWatchTogether", () => ({
   useDetailWatchTogether: () => ({ menu: undefined, sheet: null }),
 }));
-vi.mock("@/hooks/queries/episodes", () => ({
-  useSeasonDetail: mocks.useSeasonDetail,
-  useSeasonEpisodes: mocks.useSeasonEpisodes,
-}));
-
 vi.mock("@/hooks/useAuth", () => ({
   useAuth: mocks.useAuth,
   useOptionalAuth: mocks.useAuth,
@@ -120,15 +113,16 @@ vi.mock("@/hooks/useEpisodeSpoilerPrefs", () => ({
 
 vi.mock("./DetailHero", () => ({
   default: (
-    props: { context?: ReactNode; actions?: ReactNode; metadata?: ReactNode } & Record<
-      string,
-      unknown
-    >,
+    props: {
+      topNav?: ReactNode;
+      actions?: ReactNode;
+      metadata?: ReactNode;
+    } & Record<string, unknown>,
   ) => {
     mocks.capturedDetailHeroProps.value = props;
     return (
       <div>
-        {props.context}
+        {props.topNav}
         {props.metadata}
         {props.actions}
       </div>
@@ -163,28 +157,6 @@ vi.mock("./components/ActionBar", () => ({
   },
 }));
 
-vi.mock("./components/EpisodeCarousel", () => ({
-  default: ({
-    episodes,
-    currentEpisodeNumber,
-  }: {
-    episodes: { content_id: string; episode_number: number; title: string }[];
-    currentEpisodeNumber: number;
-  }) => (
-    <div data-testid="episode-carousel">
-      {episodes.map((ep) => (
-        <div
-          key={ep.content_id}
-          data-episode={ep.episode_number}
-          data-current={ep.episode_number === currentEpisodeNumber ? "true" : undefined}
-        >
-          {ep.title}
-        </div>
-      ))}
-    </div>
-  ),
-}));
-
 function makeEpisodeItem(overrides: Partial<ItemDetail> = {}) {
   return makeItemDetail("episode", {
     title: "Pilot",
@@ -205,29 +177,10 @@ function renderEpisode() {
   renderToStaticMarkup(
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter initialEntries={["/item/episode-1"]}>
-        <EpisodeContent item={makeEpisodeItem()} />
+        <EpisodeContent series={makeItemDetail("series")} item={makeEpisodeItem()} />
       </MemoryRouter>
     </QueryClientProvider>,
   );
-}
-
-function makeSeason(overrides: Partial<Season> = {}): Season {
-  return {
-    content_id: "season-1",
-    season_number: 1,
-    is_specials: false,
-    title: "Season 1",
-    overview: "",
-    air_date: null,
-    episode_count: 8,
-    poster_url: "",
-    poster_thumbhash: "",
-    ...overrides,
-  };
-}
-
-function countOccurrences(markup: string, fragment: string): number {
-  return markup.split(fragment).length - 1;
 }
 
 describe("EpisodeContent", () => {
@@ -255,28 +208,25 @@ describe("EpisodeContent", () => {
       mutate: vi.fn(),
       isPending: false,
     });
-    mocks.useSeasonEpisodes.mockReturnValue({
-      data: { episodes: [] },
-    });
-    mocks.useSeasonDetail.mockReturnValue({
-      data: makeSeason(),
-    });
     mocks.useRating.mockReturnValue({ data: { rating: 3, rated_at: "2026-03-22T00:00:00Z" } });
   });
 
-  it("keeps the page's library on the season reads and breadcrumbs but not on Play", () => {
+  it("returns to the selected season in this library and plays across libraries", () => {
     const markup = renderToStaticMarkup(
       <QueryClientProvider client={new QueryClient()}>
         <MemoryRouter initialEntries={["/item/episode-1?libraryId=4"]}>
-          <EpisodeContent item={makeEpisodeItem()} libraryId={4} />
+          <EpisodeContent
+            series={makeItemDetail("series")}
+            item={makeEpisodeItem()}
+            seasonId="season-1"
+            libraryId={4}
+          />
         </MemoryRouter>
       </QueryClientProvider>,
     );
 
-    expect(mocks.useSeasonDetail).toHaveBeenLastCalledWith("series-1", 1, 4);
-    expect(mocks.useSeasonEpisodes).toHaveBeenLastCalledWith("series-1", 1, 4);
-    expect(countOccurrences(markup, 'href="/item/series-1?libraryId=4"')).toBe(1);
-    expect(countOccurrences(markup, 'href="/item/season-1?libraryId=4"')).toBe(1);
+    expect(markup).toContain('href="/item/season-1?libraryId=4"');
+    expect(markup).not.toContain('href="/item/series-1');
     // Playback always sees every version, so Play carries no library.
     expect(mocks.capturedActionBarProps.value?.playHref).toBe(
       `/watch/${makeEpisodeItem().content_id}`,
@@ -289,7 +239,10 @@ describe("EpisodeContent", () => {
       render(
         <QueryClientProvider client={new QueryClient()}>
           <MemoryRouter initialEntries={["/item/episode-1"]}>
-            <EpisodeContent item={makeEpisodeItem({ user_data: { played: false } })} />
+            <EpisodeContent
+              series={makeItemDetail("series")}
+              item={makeEpisodeItem({ user_data: { played: false } })}
+            />
           </MemoryRouter>
         </QueryClientProvider>,
       );
@@ -313,14 +266,14 @@ describe("EpisodeContent", () => {
       const queryClient = new QueryClient({
         defaultOptions: { queries: { staleTime: Infinity, retry: false } },
       });
-      queryClient.setQueryData(
-        catalogKeys.itemDetail("series-1", libraryId),
-        makeItemDetail("series", { content_id: "series-1", ...series }),
-      );
       render(
         <QueryClientProvider client={queryClient}>
           <MemoryRouter initialEntries={["/item/episode-1"]}>
-            <EpisodeContent item={item} libraryId={libraryId} />
+            <EpisodeContent
+              series={makeItemDetail("series", series)}
+              item={item}
+              libraryId={libraryId}
+            />
           </MemoryRouter>
         </QueryClientProvider>,
       );
@@ -484,7 +437,10 @@ describe("EpisodeContent", () => {
       render(
         <QueryClientProvider client={client}>
           <MemoryRouter initialEntries={["/item/episode-1"]}>
-            <EpisodeContent item={makeEpisodeItem({ versions })} />
+            <EpisodeContent
+              series={makeItemDetail("series")}
+              item={makeEpisodeItem({ versions })}
+            />
           </MemoryRouter>
         </QueryClientProvider>,
       );

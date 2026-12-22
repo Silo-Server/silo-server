@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"reflect"
 	"slices"
 	"sync"
 	"testing"
@@ -199,6 +200,20 @@ func (f *fakeIntroRepository) LoadSeasonState(_ context.Context, _ SeasonState, 
 	}
 	state := *f.seasonState
 	return &state, nil
+}
+
+func (f *fakeIntroRepository) LoadSeasonStates(ctx context.Context, groups []SeasonState, analysisHashes []string) (map[seasonStateRef]SeasonState, error) {
+	states := map[seasonStateRef]SeasonState{}
+	for i, group := range groups {
+		for _, hash := range analysisHashes {
+			if state, err := f.LoadSeasonState(ctx, group, hash); err != nil {
+				return nil, err
+			} else if state != nil {
+				states[seasonStateRef{group: i, analysisHash: hash}] = *state
+			}
+		}
+	}
+	return states, nil
 }
 
 func (f *fakeIntroRepository) UpsertSeasonState(_ context.Context, state SeasonState, _ string) error {
@@ -621,6 +636,29 @@ func TestRunEpisodesComparesSeasonAfterARunThatWithdrewStopped(t *testing.T) {
 	}
 }
 
+// The intro and credits jobs of a season share its files, and workers analyze
+// both at once. The intro job applies the chapter intro its page placed on
+// episode 8 and the one it withdrew from episode 10 to copies of its own: the
+// credits job still reads the files as they were loaded.
+func TestIntroJobLeavesTheCreditsJobsFilesAlone(t *testing.T) {
+	cfg := DefaultConfig("ffmpeg")
+	season := coldOpenSeason()
+	season[1].IntroStart, season[1].IntroEnd, season[1].IntroMarkersSource, season[1].IntroMarkersAlgorithm = nil, nil, nil, nil
+	repo := &fakeIntroRepository{fingerprints: coldOpenFingerprints(season, cfg)}
+	analyzer := &Analyzer{repo: repo, extractor: &fakeFingerprintExtractor{}, config: cfg, logger: slog.New(slog.DiscardHandler)}
+	summary, jobs := analyzer.checkEpisodePage(t.Context(), allMarkerKinds, false, season)
+	if summary.ChapterMarkersWritten != 1 || summary.ChapterMarkersWithdrawn != 1 || len(jobs) != 2 || jobs[1].kind != kindCredits {
+		t.Fatalf("summary %+v with %d jobs, want an intro placed, one withdrawn, and a job for each kind", summary, len(jobs))
+	}
+	loaded := slices.Clone(jobs[1].group.Candidates)
+	if _, err := analyzer.analyzeJob(t.Context(), jobs[0], analyzeGroupOptions{unsettledFileIDs: jobs[0].unsettledFileIDs}); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(jobs[1].group.Candidates, loaded) {
+		t.Fatalf("credits job's files after the intro job = %+v, want them as loaded %+v", jobs[1].group.Candidates, loaded)
+	}
+}
+
 type preflightFailingExtractor struct{ fakeFingerprintExtractor }
 
 func (*preflightFailingExtractor) Preflight(context.Context) error {
@@ -638,7 +676,7 @@ func coldOpenFingerprints(season []Candidate, cfg Config) map[int]*Fingerprint {
 // settledIntroState is a complete intro analysis of season's one group that
 // still stands for its files.
 func settledIntroState(season []Candidate) *SeasonState {
-	group := groupCandidates(season, kindIntro, 2)[0]
+	group := groupCandidates(seasonGroupFiles(season), kindIntro, 2)[0]
 	return &SeasonState{SeasonID: group.SeasonID, MediaFolderID: group.MediaFolderID, AnalysisGroupKey: group.AnalysisGroupKey,
 		InputSignature: groupInputSignature(group), Status: seasonStatusComplete}
 }

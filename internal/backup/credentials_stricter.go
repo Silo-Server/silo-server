@@ -150,6 +150,10 @@ var stricterFlags = func() []stricterFlag {
 		{table: tableUserProfiles, column: "requests_blocked", stricter: true, key: profileKey, scope: everyRow,
 			describe:   `format('profile %s kept its block from requests', t.name)`,
 			addMissing: "boolean NOT NULL DEFAULT false"},
+		// A host who revoked guest seeking keeps control after a restore.
+		{table: "watch_party_host_options", column: "guests_can_seek", stricter: false,
+			id: `t.user_id::text || ':' || t.profile_id`, key: noKey, scope: everyRow,
+			describe: `format('guest seeking for profile %s kept off', t.profile_id)`},
 		// A collection its owner stopped sharing stays private, and one
 		// deleted since comes back unshared.
 		{table: tablePersonalCollections, column: "is_shared", stricter: false, key: noKey, scope: everyRow,
@@ -212,6 +216,7 @@ var restoredFlagColumns = map[string]string{
 	"admin_playback_history.measured":                         whyHistory,
 	"admin_playback_history.route_facts_recorded":             whyHistory,
 	"autoscan_settings.id":                                    whyKey,
+	"custom_overlays.default_enabled":                         whyShown,
 	"download_artifacts.progress_unavailable":                 whyFacts,
 	"download_artifacts.tone_map_dv_bl_compat_id_present":     whyFacts,
 	"download_artifacts.tone_map_dv_bl_present":               whyFacts,
@@ -262,6 +267,7 @@ var restoredFlagColumns = map[string]string{
 	"playback_plan_outcomes.first_frame":                      whyHistory,
 	"playback_plan_outcomes.route_conflict":                   whyHistory,
 	"profile_series_interest.next_up_candidate":               whyDerived,
+	"profile_set_edits.replaced_owner":                        "a record that the person ended an owner's override; it grants nothing",
 	"request_routes.is_fallback":                              whyRouting,
 	"request_routes.skip_uhd":                                 whyRouting,
 	"request_routing.id":                                      whyKey,
@@ -292,6 +298,9 @@ var restoredFlagColumns = map[string]string{
 	"user_watch_progress.completed":                           whyHistory,
 	"user_watch_progress.hide_from_continue":                  "a Home preference",
 	"user_watch_progress.last_hdr":                            whyHistory,
+	"watch_party_host_options.auto_advance":                   whyPlayback,
+	"watch_together_history.completed":                        whyHistory,
+	"watch_together_history.hidden":                           "a Watch Party picker preference",
 	"users.access_group_assignment_pending":                   "a retry marker for the provider access-group sweep, which acts only while a mapping is on, and every mapping is restored turned off (pauseGroupMappings)",
 	"users.is_owner":                                          "exactly one owner; the credential carry refuses keys of an account with more authority",
 }

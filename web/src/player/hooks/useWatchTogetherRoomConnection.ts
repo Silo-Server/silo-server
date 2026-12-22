@@ -4,7 +4,11 @@ import {
 } from "@/api/v2/watchTogetherSourceFallback";
 import { useOptionalAuth } from "@/hooks/useAuth";
 import { useT } from "@/i18n";
-import { mintRoomSocketTicket, roomSocketURL } from "@/api/v2/watchTogetherSocket";
+import {
+  mintRoomSocketTicket,
+  roomSocketURL,
+  writePickerVisibility,
+} from "@/api/v2/watchTogetherSocket";
 import type { SuggestionCreationDraft } from "@/api/v2/watchTogetherSuggestionCreate";
 import { V2ProblemError, type V2OperationKey } from "@/api/v2/request";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -27,6 +31,7 @@ import {
   createWatchTogetherSuggestion,
   deleteWatchTogetherSuggestion,
   type GuestControlPolicy,
+  type PartyActivity,
   getWatchTogetherRoom,
   listWatchTogetherSuggestions,
   promoteWatchTogetherSuggestion,
@@ -50,6 +55,7 @@ export type WatchTogetherConnectionState = "disconnected" | "connecting" | "conn
 interface UseWatchTogetherRoomConnectionOptions {
   roomId?: string | null;
   roomToken?: string | null;
+  partyUpgrades?: boolean;
 }
 
 interface SendRoomMessageResult {
@@ -57,6 +63,13 @@ interface SendRoomMessageResult {
 }
 
 export interface WatchTogetherRoomConnectionResult {
+  partyUpgrades?: boolean;
+  activities?: PartyActivity[];
+  setPickerHidden?: (
+    type: "hide_personal" | "hide_together",
+    contentId: string,
+    hidden: boolean,
+  ) => Promise<boolean | null>;
   connectionState: WatchTogetherConnectionState;
   room: WatchTogetherRoomSnapshot | null;
   suggestions: WatchTogetherSuggestion[];
@@ -121,6 +134,7 @@ function closedReasonFromRoomFetchError(error: unknown): string | null {
 export function useWatchTogetherRoomConnection({
   roomId,
   roomToken,
+  partyUpgrades = false,
 }: UseWatchTogetherRoomConnectionOptions): WatchTogetherRoomConnectionResult {
   const [connectionState, setConnectionState] =
     useState<WatchTogetherConnectionState>("disconnected");
@@ -144,6 +158,11 @@ export function useWatchTogetherRoomConnection({
     samples: [],
   });
   const socketRef = useRef<WebSocket | null>(null);
+  const [socketEpoch, setSocketEpoch] = useState(0);
+  const [activityLog, setActivityLog] = useState<{
+    scope: string;
+    entries: PartyActivity[];
+  } | null>(null);
   // Subscribe to the production AuthProvider so PIN/profile replacement can
   // rebind the socket even when room props remain unchanged.
   useOptionalAuth();
@@ -172,9 +191,19 @@ export function useWatchTogetherRoomConnection({
   const socketAuthorityRef = useRef<ReturnType<typeof captureProfileRequestContext>>(null);
   const closedReasonRef = useRef<string | null>(null);
   const socketSnapshotVersion = useRef(0);
+  // The capability read can finish after the first HTTP or socket snapshot.
+  // Newly enabled negotiation must not tear down a connected socket.
+  const negotiatingPreparation = useRef(partyUpgrades);
+  useLayoutEffect(() => {
+    negotiatingPreparation.current = partyUpgrades;
+  }, [partyUpgrades]);
   const applyHTTPRoomSnapshot = useCallback(
     (incoming: WatchTogetherRoomSnapshot, socketVersionAtRequest: number) => {
-      if (closedReasonRef.current) return;
+      if (
+        closedReasonRef.current ||
+        (incoming.preparation_pending && negotiatingPreparation.current)
+      )
+        return;
       const receivedSocketSnapshot = socketSnapshotVersion.current !== socketVersionAtRequest;
       // Runtime-only changes do not advance generation. Preserve the socket's
       // attachment/readiness when an overlapping HTTP request returns that generation.
@@ -200,7 +229,7 @@ export function useWatchTogetherRoomConnection({
     setClosedReason(reason);
   }, []);
 
-  const sendRoomMessage = useCallback((message: Record<string, unknown>) => {
+  const currentSocket = useCallback(() => {
     const socket = socketRef.current;
     if (
       !socket ||
@@ -208,11 +237,40 @@ export function useWatchTogetherRoomConnection({
       !socketAuthorityRef.current ||
       !isCapturedProfileAuthorityActive(socketAuthorityRef.current)
     ) {
-      return { ok: false };
+      return null;
     }
-    socket.send(JSON.stringify(message));
-    return { ok: true };
+    return socket;
   }, []);
+
+  const sendRoomMessage = useCallback(
+    (message: Record<string, unknown>) => {
+      const socket = currentSocket();
+      if (!socket) return { ok: false };
+      socket.send(JSON.stringify(message));
+      return { ok: true };
+    },
+    [currentSocket],
+  );
+
+  const setPickerHidden = useCallback<
+    NonNullable<WatchTogetherRoomConnectionResult["setPickerHidden"]>
+  >(
+    async (type, id, hidden) => {
+      const socket = currentSocket();
+      if (!socket) return false;
+      return writePickerVisibility(socket, type, id, hidden);
+    },
+    [currentSocket],
+  );
+
+  // Capabilities and the socket may arrive in either order. Negotiate on
+  // each new connection before the mounted player's passive effect sends
+  // attach_session. The server rejects that attachment until negotiation.
+  useLayoutEffect(() => {
+    if (partyUpgrades && connectionState === "connected") {
+      sendRoomMessage({ type: "party_features", preparation: true });
+    }
+  }, [partyUpgrades, connectionState, sendRoomMessage, socketEpoch]);
 
   useEffect(() => {
     if (!roomId || !roomToken) {
@@ -393,6 +451,7 @@ export function useWatchTogetherRoomConnection({
         }
         attempt = 0;
         connectionSamples = 0;
+        setSocketEpoch((epoch) => epoch + 1);
         setConnectionState("connected");
         sendPing();
       });
@@ -409,7 +468,9 @@ export function useWatchTogetherRoomConnection({
         switch (message.type) {
           case "snapshot": {
             const payload = message.room as WatchTogetherRoomSnapshot | undefined;
-            if (payload) {
+            // Until party_features arrives the server projects a countdown
+            // as a lobby for older viewers. Keep the prepared player mounted.
+            if (payload && !(payload.preparation_pending && negotiatingPreparation.current)) {
               socketSnapshotVersion.current++;
               setRoom((current) =>
                 current?.room_id === payload.room_id && current.generation > payload.generation
@@ -417,6 +478,38 @@ export function useWatchTogetherRoomConnection({
                   : payload,
               );
             }
+            return;
+          }
+          case "room_activity": {
+            const { event_id, action, actor_name, position_seconds } = message;
+            if (
+              typeof event_id !== "string" ||
+              !event_id ||
+              typeof actor_name !== "string" ||
+              (action !== "joined" &&
+                action !== "left" &&
+                action !== "play" &&
+                action !== "pause" &&
+                action !== "seek" &&
+                action !== "skip_intro" &&
+                action !== "skip_recap")
+            )
+              return;
+            const entry: PartyActivity = {
+              event_id,
+              action,
+              actor_name,
+              receivedAt: Date.now(),
+              position_seconds:
+                typeof position_seconds === "number" && Number.isFinite(position_seconds)
+                  ? position_seconds
+                  : undefined,
+            };
+            setActivityLog((previous) => {
+              const entries = previous?.scope === replacementScope ? previous.entries : [];
+              if (entries.some((item) => item.event_id === entry.event_id)) return previous;
+              return { scope: replacementScope, entries: [entry, ...entries].slice(0, 50) };
+            });
             return;
           }
           case "suggestions_update": {
@@ -626,6 +719,7 @@ export function useWatchTogetherRoomConnection({
       if (!response) return null;
       if (lobbyRoom.current !== roomId || lobbyRun.current !== run) return null;
       if (!lobbyAuthority || !isCapturedProfileAuthorityActive(lobbyAuthority)) return null;
+      if (response.room.preparation_pending && negotiatingPreparation.current) return response.room;
       setRoom((current) =>
         current &&
         current.room_id === response.room.room_id &&
@@ -822,6 +916,9 @@ export function useWatchTogetherRoomConnection({
   );
 
   return {
+    partyUpgrades,
+    setPickerHidden: partyUpgrades ? setPickerHidden : undefined,
+    activities: activityLog?.scope === replacementScope ? activityLog.entries : undefined,
     connectionState,
     room,
     suggestions,

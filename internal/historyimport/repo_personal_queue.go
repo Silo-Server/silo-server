@@ -122,7 +122,7 @@ func (r *Repository) enqueuePersonalRun(ctx context.Context, in personalRunAdmis
 			return nil, ErrRunConfigurationChanged
 		}
 	}
-	if err = lockMappingTarget(ctx, tx, in.UserID, in.ProfileID); err != nil {
+	if err = lockMappingTarget(ctx, tx, in.UserID, in.ProfileID, false); err != nil {
 		return nil, err
 	}
 	// The lock serializes admissions per account so two concurrent requests

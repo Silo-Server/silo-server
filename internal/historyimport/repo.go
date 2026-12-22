@@ -1087,12 +1087,11 @@ func (l catalogLookup) MatchEpisodeBySeriesExternalID(
 	}
 	rows, err := l.q.Query(ctx, `
 		SELECT e.content_id, COALESCE(e.title, ''), COALESCE(series.year, 0)
-		FROM episodes e
-		JOIN media_items series ON series.content_id = e.series_id
+		FROM media_items series
+		CROSS JOIN LATERAL `+catalog.EpisodesByProviderNumberSQL("series.content_id", "$2", "$3")+` e
 		WHERE series.type = 'series'
 		  AND series.status = 'matched'
-		  AND series.`+column+` = $1
-		  AND `+catalog.EpisodeProviderNumberSQL("e", "$2", "$3")+`
+		  AND series.`+column+` <> '' AND series.`+column+` = $1
 		ORDER BY e.content_id ASC`,
 		value, seasonNumber, episodeNumber,
 	)
@@ -1118,9 +1117,8 @@ func (l catalogLookup) MatchEpisodeBySeriesExternalID(
 func (l catalogLookup) MatchEpisodeBySeries(ctx context.Context, seriesID string, seasonNumber, episodeNumber int) (*Match, error) {
 	row := l.q.QueryRow(ctx, `
 		SELECT e.content_id, COALESCE(e.title, ''), COALESCE(series.year, 0)
-		FROM episodes e
-		LEFT JOIN media_items series ON series.content_id = e.series_id
-		WHERE e.series_id = $1 AND `+catalog.EpisodeProviderNumberSQL("e", "$2", "$3"),
+		FROM `+catalog.EpisodesByProviderNumberSQL("$1", "$2", "$3")+` e
+		LEFT JOIN media_items series ON series.content_id = e.series_id`,
 		seriesID, seasonNumber, episodeNumber,
 	)
 	var match Match

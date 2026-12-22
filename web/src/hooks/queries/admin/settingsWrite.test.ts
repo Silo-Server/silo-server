@@ -6,7 +6,9 @@ import { setAccessToken, setRefreshToken, setProfileId, setProfileToken } from "
 import { useAdminServerSettings, useUpdateServerSettings } from "./settings";
 import { toast } from "sonner";
 import { useSelectChatGPTAccount, useCompleteChatGPTLogin } from "./chatgpt";
+import { useAppKeyCapability } from "../appKeySession";
 import { useSettingsForm } from "@/hooks/useSettingsForm";
+import { catalogKeys } from "../keys";
 vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
 function fixture() {
   const client = new QueryClient({
@@ -533,4 +535,59 @@ it.each([
     await expect(result.current.form.save()).rejects.toThrow();
   });
   expect(writes.at(-1)).toBe('"A"');
+});
+
+it("refreshes an open session's app sign-in warning when the switch changes", async () => {
+  let enabled = false;
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (String(url).endsWith("/keys/capability"))
+      return response({ state: enabled ? "available" : "disabled" });
+    if (init?.method === "PUT") {
+      enabled = true;
+      return response({ values: {}, restart_required: false });
+    }
+    return response({ "auth.app_key_sign_in": String(enabled) });
+  });
+  const { result } = renderHook(
+    () => ({
+      read: useAdminServerSettings(),
+      write: useUpdateServerSettings(),
+      capability: useAppKeyCapability(),
+    }),
+    fixture(),
+  );
+  await waitFor(() => expect(result.current.read.isSuccess).toBe(true));
+  await waitFor(() => expect(result.current.capability.data?.state).toBe("disabled"));
+  await act(async () => {
+    await result.current.write.mutateAsync({ "auth.app_key_sign_in": "true" });
+  });
+  await waitFor(() => expect(result.current.capability.data?.state).toBe("available"));
+});
+
+it("drops cached unavailable-episode reads when the switch is saved, so a return reads afresh", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockImplementation(async (_url, init) =>
+        init?.method === "PUT"
+          ? response({ values: {}, restart_required: false })
+          : response({ "catalog.show_unavailable_episodes": "true" }),
+      ),
+  );
+  const { client, wrapper } = fixture();
+  // A season was open before the admin came here; nothing observes its reads now.
+  const capability = catalogKeys.unavailableEpisodesCapability();
+  const episodes = catalogKeys.itemUnavailableEpisodes("season-1");
+  client.setQueryData(capability, { state: "available", allowed: true, revision: "1" });
+  client.setQueryData(episodes, [{ content_id: "ghost-1" }]);
+  const { result } = renderHook(
+    () => ({ read: useAdminServerSettings(), write: useUpdateServerSettings() }),
+    { wrapper },
+  );
+  await waitFor(() => expect(result.current.read.isSuccess).toBe(true));
+  act(() => result.current.write.mutate({ "catalog.show_unavailable_episodes": "false" }));
+  await waitFor(() => expect(result.current.write.isSuccess).toBe(true));
+  expect(client.getQueryData(capability)).toBeUndefined();
+  expect(client.getQueryData(episodes)).toBeUndefined();
 });

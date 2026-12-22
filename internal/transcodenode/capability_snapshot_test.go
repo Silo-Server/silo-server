@@ -7,10 +7,13 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/nodeauth"
 	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/tonemap"
@@ -210,4 +213,116 @@ func TestUnsettledCapabilitySnapshotBacksOff(t *testing.T) {
 	if got := s.cachedCapability.Load().unsettledStreak; got != 0 {
 		t.Fatalf("streak after a changed answer = %d, want 0", got)
 	}
+}
+
+func TestHWCapabilitiesReportsPendingVulkanWithoutAnExecutor(t *testing.T) {
+	s := newProbingTestServer(t)
+	info := playback.HWAccelInfo{TransportFeatures: []string{playback.TransportFeaturePreparedTracksV1}}
+	info.CapabilityHash = playback.ComputeCapabilityHash(info)
+	info.MarkVulkanTimeout(tonemap.SourcePQ)
+	s.storeCapabilitySnapshotLocked(s.currentCapabilityKey(), info, "")
+	node := httptest.NewServer(s.Handler())
+	defer node.Close()
+
+	got, data, status, err := FetchHWCapabilitiesPayload(t.Context(), node.Client(), node.URL, nodeauth.TargetTranscode, nodeauthtest.NodeKey(testNodeKey))
+	probe := got.ToneMapProbe()
+	if err != nil || status != http.StatusOK || !slices.Contains(got.TransportFeatures, playback.TransportFeaturePreparedTracksV1) ||
+		!probe.ProbePending(tonemap.PolicyHardwareOnly, tonemap.SourcePQ) {
+		t.Fatalf("lost prepared tracks or pending PQ: %d, %v, %v", status, got, err)
+	}
+	var stored playback.HWAccelInfo
+	if err := json.Unmarshal(data, &stored); err != nil || len(stored.ToneMapCapabilities) != 0 ||
+		stored.VulkanTimedOut() || playback.ComputeCapabilityHash(got) != info.CapabilityHash {
+		t.Fatalf("pending PQ changed the stored report: %s", data)
+	}
+}
+
+// An older API caches a 200 as a settled result. Software PQ cannot satisfy
+// a hardware recipe, but a verified VAAPI fallback can.
+func TestHWCapabilitiesWithoutTimeoutSupport(t *testing.T) {
+	s := newProbingTestServer(t)
+	info := playback.HWAccelInfo{ToneMapCapabilities: tonemap.Capabilities{
+		{Mode: tonemap.ModeSoftware, Backend: tonemap.BackendSoftware, SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ}},
+	}}
+	info.MarkVulkanTimeout(tonemap.SourcePQ)
+	fetch := func() *httptest.ResponseRecorder {
+		s.storeCapabilitySnapshotLocked(s.currentCapabilityKey(), info, "")
+		req := httptest.NewRequest(http.MethodGet, "/hw-capabilities", nil)
+		nodeauthtest.Sign(t, req, testNodeKey)
+		rec := httptest.NewRecorder()
+		s.Handler().ServeHTTP(rec, req)
+		return rec
+	}
+	if rec := fetch(); rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("pending hardware PQ: got %d, want 503", rec.Code)
+	}
+	info.ToneMapCapabilities = append(info.ToneMapCapabilities, tonemap.Capability{
+		Mode: tonemap.ModeHardware, Backend: tonemap.BackendVAAPI, Filter: tonemap.HardwareFilterVAAPI, SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ},
+	})
+	var got playback.HWAccelInfo
+	if rec := fetch(); rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &got) != nil ||
+		!got.ToneMapCapabilities.Supports(tonemap.ModeHardware, tonemap.SourcePQ) {
+		t.Fatalf("lost the verified fallback: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// The worker must still answer a new client's first request while it retries
+// a missing Vulkan conversion, even without the scheduled refresh loop.
+func TestHWCapabilitiesServeValidatedRoutesDuringVulkanRetry(t *testing.T) {
+	s := newProbingTestServer(t)
+	synctest.Test(t, func(t *testing.T) {
+		info := playback.HWAccelInfo{
+			Resolved:          tonemap.BackendVAAPI,
+			DetectedBackends:  []playback.DetectedBackend{{Backend: tonemap.BackendVAAPI, Verified: true}},
+			TransportFeatures: []string{playback.TransportFeaturePreparedTracksV1},
+			ToneMapCapabilities: tonemap.Capabilities{
+				{Mode: tonemap.ModeSoftware, Backend: tonemap.BackendSoftware, SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ}},
+				{Mode: tonemap.ModeHardware, Backend: tonemap.BackendVAAPI, SourceKinds: []tonemap.SourceKind{tonemap.SourceSDRBT709}},
+			},
+		}
+		info.MarkVulkanTimeout(tonemap.SourcePQ)
+		s.storeCapabilitySnapshotLocked(s.currentCapabilityKey(), info, "")
+		<-time.After(unsettledCapabilitySnapshotTTL)
+
+		var builds atomic.Int32
+		release := make(chan struct{}, 1)
+		defer close(release)
+		s.capabilityBuildAdmitted = func() {
+			builds.Add(1)
+			<-release
+		}
+		for range 2 {
+			result := make(chan *httptest.ResponseRecorder, 1)
+			go func() {
+				rec := httptest.NewRecorder()
+				req := httptest.NewRequest(http.MethodGet, "/hw-capabilities", nil)
+				req.Header.Set("X-Silo-Accept-Tone-Map-Timeouts", "1")
+				s.handleHWCapabilities(rec, req)
+				result <- rec
+			}()
+			synctest.Wait()
+			select {
+			case rec := <-result:
+				var got playback.HWAccelInfo
+				if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &got) != nil ||
+					!slices.Contains(got.TransportFeatures, playback.TransportFeaturePreparedTracksV1) ||
+					!got.ToneMapCapabilities.Supports(tonemap.ModeSoftware, tonemap.SourcePQ) ||
+					rec.Header().Get(toneMapProbeTimeoutHeader) != string(tonemap.SourcePQ) {
+					t.Fatalf("lost validated routes during retry: %d %s", rec.Code, rec.Body)
+				}
+			default:
+				t.Fatal("the capability response waited for the Vulkan retry")
+			}
+		}
+		if builds.Load() != 1 {
+			t.Fatalf("started %d rebuilds, want one shared retry", builds.Load())
+		}
+
+		// A tick also saw the retry due, but the request finished it
+		// before the tick could claim the refresh.
+		release <- struct{}{}
+		synctest.Wait()
+		s.capabilityBuildAdmitted = func() { t.Fatal("a stale tick rebuilt the new snapshot") }
+		s.refreshCapabilitySnapshot(t.Context())
+	})
 }
