@@ -39,7 +39,9 @@ func Transient(err error) bool {
 	return errors.Is(err, io.EOF) || // closed while TLS was being set up
 		errors.Is(err, io.ErrUnexpectedEOF) ||
 		errors.Is(err, pgconn.ErrConnClosed) ||
-		errors.Is(err, pgconn.ErrReadOnlyConnection) // only standbys reachable
+		// Only standbys reachable, for a URL that asks for read-write or primary.
+		errors.Is(err, pgconn.ErrReadOnlyConnection) ||
+		errors.Is(err, pgconn.ErrStandbyConnection)
 }
 
 func transientState(code string) bool {
