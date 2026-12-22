@@ -123,7 +123,11 @@ describe("Requests while a plugin runs them", () => {
               { id: "no", kind: "decline", label: "" },
             ],
           }),
-          unnamed("Refused", { phase: "ended", approval: "declined" }),
+          unnamed("Refused", {
+            phase: "ended",
+            approval: "declined",
+            parts: [{ label: "Season 1", phase: "ended" }],
+          }),
           unnamed("Fetched", { phase: "done", approval: "granted" }),
           unnamed("Stuck", {
             phase: "attention",
@@ -133,10 +137,13 @@ describe("Requests while a plugin runs them", () => {
         ]),
     });
     open("queue");
-    const rows = await screen.findAllByRole("listitem");
-    expect(within(rows[0]!).getByText("Waiting for approval")).toBeInTheDocument();
-    expect(within(rows[1]!).getByText("Declined")).toBeInTheDocument();
-    expect(within(rows[2]!).getByText("Available")).toBeInTheDocument();
+    await screen.findByText("Asked");
+    const row = (title: string) =>
+      within(screen.getByText(title).closest<HTMLElement>("[data-request-id]")!);
+    expect(row("Asked").getByText("Waiting for approval")).toBeInTheDocument();
+    // The badge, and the part it was asked for.
+    expect(row("Refused").getAllByText("Declined")).toHaveLength(2);
+    expect(row("Fetched").getByText("Available")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Approve: Asked" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Decline: Asked" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Try again: Stuck" })).toBeInTheDocument();

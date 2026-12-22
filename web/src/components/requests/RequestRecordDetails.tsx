@@ -32,7 +32,7 @@ export function RequestRecordDetails({
       {parts.length > 0 ? (
         <ul className="max-w-md space-y-1.5">
           {parts.map((part, index) => (
-            <Part key={`${part.label}-${index}`} part={part} />
+            <Part key={`${part.label}-${index}`} part={part} approval={record.approval} />
           ))}
         </ul>
       ) : null}
@@ -40,10 +40,16 @@ export function RequestRecordDetails({
   );
 }
 
-function Part({ part }: { part: RequestSystemPart }) {
+function Part({
+  part,
+  approval,
+}: {
+  part: RequestSystemPart;
+  approval: RequestSystemRecord["approval"];
+}) {
   const t = useT();
   const percent = partPercent(part);
-  const state = part.detail || phaseText(t, part);
+  const state = part.detail || phaseText(t, { phase: part.phase, approval });
   return (
     <li data-request-phase={part.phase} className="space-y-1">
       <p className="flex flex-wrap justify-between gap-x-3">
