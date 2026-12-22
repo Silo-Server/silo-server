@@ -337,7 +337,7 @@ func (h *ProgressHandler) SyncProgress(ctx context.Context, userID int, profileI
 			if err == nil && prior != nil && prior.Completed {
 				turnsWatched = false
 			}
-			// A save that gives the item its resume position, or finishes it and
+			// A save that finishes the item, or gives it a resume position or
 			// clears one, moves it in or out of lists, so it isn't periodic to
 			// other clients.
 			hadPosition := prior != nil && prior.PositionSeconds > 0
@@ -345,7 +345,7 @@ func (h *ProgressHandler) SyncProgress(ctx context.Context, userID int, profileI
 			if skip {
 				keepsPosition = hadPosition
 			}
-			ranOn[i] = item.Periodic && err == nil && hadPosition == keepsPosition
+			ranOn[i] = item.Periodic && err == nil && !turnsWatched && hadPosition == keepsPosition
 		}
 		var updateErr error
 		applied := true

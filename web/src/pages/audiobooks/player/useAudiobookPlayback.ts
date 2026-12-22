@@ -281,6 +281,9 @@ export function useAudiobookPlayback({
   const reportRef = useRef<(pos: number, final?: boolean, periodic?: boolean) => void>(() => {});
   // Whether the server accepts a mark on timer saves (periodic_progress_v1).
   const marksPeriodicRef = useRef(false);
+  // Whether this start has saved the book yet. Its first save can hold a newly
+  // chosen position, so it isn't marked even when the timer makes it.
+  const savedSinceStartRef = useRef(false);
   const reportSessionRef = useRef<(pos: number, isPaused: boolean, keepalive?: boolean) => void>(
     () => {},
   );
@@ -504,12 +507,13 @@ export function useAudiobookPlayback({
           contentId,
           positionSeconds: Math.floor(safeNumber(posSeconds)),
           durationSeconds: Math.floor(safeNumber(duration)),
-          ...(periodic && marksPeriodicRef.current && { periodic }),
+          ...(periodic && marksPeriodicRef.current && savedSinceStartRef.current && { periodic }),
         },
         profileId
           ? captureProfileRequestContextAs(profileId, config.getProfileToken?.() ?? null)
           : null,
       );
+      savedSinceStartRef.current = true;
       reportSessionRef.current(posSeconds, final || (audioRef.current?.paused ?? true), final);
     };
   }, [config, contentId, duration, reportProgress]);
@@ -595,6 +599,7 @@ export function useAudiobookPlayback({
 
     const playbackAttemptId = randomUUID();
     playbackAttemptIdRef.current = playbackAttemptId;
+    savedSinceStartRef.current = false;
     planRef.current = null;
     attemptedPlanKeysRef.current = [];
     attemptCountRef.current = 1;

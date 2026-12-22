@@ -378,18 +378,20 @@ describe("useAudiobookPlayback", () => {
     await flushAsyncWork();
     act(() => void fireEvent.play(audio));
     reportBookProgress.mockClear();
-    act(() => void vi.advanceTimersByTime(10_000));
+    act(() => void vi.advanceTimersByTime(20_000));
     act(() => result.current.seekTo(42));
     act(() => void fireEvent.pause(audio));
     const saves = reportBookProgress.mock.calls.map(([save]) => save);
-    expect(saves[0]).toEqual({
+    // The first save after a start can hold a newly chosen chapter.
+    expect(saves[0]).not.toHaveProperty("periodic");
+    expect(saves[1]).toEqual({
       contentId: "c",
       positionSeconds: expect.any(Number),
       durationSeconds: 600,
       ...marked,
     });
-    expect(saves.length).toBeGreaterThan(2);
-    for (const save of saves.slice(1)) expect(save).not.toHaveProperty("periodic");
+    expect(saves.length).toBeGreaterThan(3);
+    for (const save of saves.slice(2)) expect(save).not.toHaveProperty("periodic");
   });
 
   it("persists the final book position once before stopping a started session", async () => {

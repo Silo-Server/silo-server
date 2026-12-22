@@ -257,8 +257,8 @@ func TestSyncProgressReportsWatchedItems(t *testing.T) {
 }
 
 // TestSyncProgressPeriodicEvents: other clients hold back their refresh for an
-// event marked periodic, so a save that puts the item in or out of In Progress
-// must not carry the mark, whatever its client says.
+// event marked periodic, so a save that finishes the item or puts it in or out
+// of In Progress must not carry the mark, whatever its client says.
 func TestSyncProgressPeriodicEvents(t *testing.T) {
 	store := &bulkProgressStore{
 		watched:   map[string]bool{"credits": true, "rewatch-finished": true, "rewatch-started": true},
@@ -277,6 +277,7 @@ func TestSyncProgressPeriodicEvents(t *testing.T) {
 		{MediaItemID: "rewatch-started", Position: 610, Periodic: true},
 		{MediaItemID: "rewatch-finished", Position: 3500, Periodic: true},
 		{MediaItemID: "finished", Position: 3500, Periodic: true},
+		{MediaItemID: "finished-before-resumable", Position: 3500, Periodic: true},
 	}
 	for i := range updates {
 		updates[i].Duration, updates[i].ForceOverwrite = 3600, true

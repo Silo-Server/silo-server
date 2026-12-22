@@ -220,8 +220,8 @@ Each item a progress sync accepts publishes `user_state.changed` with `change:
 older than the saved one.
 
 `periodic: true` is present when a player made the save on its timer while
-playback ran on, and the save neither gave the item its first resume position
-nor cleared one. These arrive every few seconds, so refresh lists for them at an
+playback ran on, and the save neither finished the item, gave it a resume
+position nor cleared one. These arrive every few seconds, so refresh lists for them at an
 interval. Refresh promptly for every other progress event: it can be a seek, a
 cleared position or a stop, or come from a client that doesn't mark its timer
 saves.
