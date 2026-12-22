@@ -542,6 +542,15 @@ func (s *interestTrackingStore) SetProgressIfNewer(ctx context.Context, profileI
 	return applied, err
 }
 
+func (s *interestTrackingStore) LatchCompletion(ctx context.Context, profileID, mediaItemID string, completedAt time.Time) (bool, error) {
+	latched, err := s.UserStore.LatchCompletion(ctx, profileID, mediaItemID, completedAt)
+	if err == nil && latched {
+		s.updater.QueueItemMutation(s.userID, profileID, mediaItemID)
+		s.noteCompletion(profileID)
+	}
+	return latched, err
+}
+
 func (s *interestTrackingStore) MarkWatched(ctx context.Context, profileID, mediaItemID string, duration float64) error {
 	before := s.currentProgressState(ctx, profileID, mediaItemID)
 	err := s.UserStore.MarkWatched(ctx, profileID, mediaItemID, duration)

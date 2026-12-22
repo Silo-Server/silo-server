@@ -9888,6 +9888,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/capabilities/subtitle-fonts": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Which fonts the server can give a client that draws subtitle text itself but has no glyphs for it. state is not_configured when this server has no such font installed. */
+    get: operations["getSubtitleFontsCapability"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/capabilities/title-allowances": {
     parameters: {
       query?: never;
@@ -15721,6 +15738,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/subtitle-fonts/cjk/{region}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read a Chinese, Japanese and Korean subtitle font: an OpenType collection whose first face draws the region's forms, for renderers that only use a collection's first face. Every region's file has the same characters. Read getSubtitleFontsCapability first. */
+    get: operations["getCJKSubtitleFont"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/subtitle-prefs/{series_id}": {
     parameters: {
       query?: never;
@@ -20870,6 +20904,7 @@ export interface components {
        * @example 1
        */
       profile_id: string;
+      /** @description Current display name of the profile; its latest recorded name, or the profile id, when the current name is unavailable */
       profile_name: string;
       /** Format: int64 */
       total_seconds: number;
@@ -23587,6 +23622,7 @@ export interface components {
        * @example 1
        */
       profile_id: string;
+      /** @description Current display name of the profile; its latest recorded name, or the profile id, when the current name is unavailable */
       profile_name: string;
       /** Format: int64 */
       remux_plays: number;
@@ -23636,6 +23672,7 @@ export interface components {
        * @example 1
        */
       profile_id: string;
+      /** @description Current display name of the profile; its latest recorded name, or the profile id, when the current name is unavailable */
       profile_name: string;
       /** @description Refusal reason code */
       reason: string;
@@ -23767,6 +23804,7 @@ export interface components {
        * @example 1
        */
       profile_id: string;
+      /** @description Current display name of the profile; the name recorded at playback, or the profile id, when the current name is unavailable */
       profile_name: string;
       /** Format: int64 */
       season_number: number | null;
@@ -24093,6 +24131,7 @@ export interface components {
       /** Format: int64 */
       plays: number;
       profile_id: string;
+      /** @description Current display name of the profile; its latest recorded name, or the profile id, when the current name is unavailable */
       profile_name: string;
       /**
        * @description Opaque identifier
@@ -24111,6 +24150,7 @@ export interface components {
        * @example 1
        */
       profile_id: string;
+      /** @description Current display name of the profile; its latest recorded name, or the profile id, when the current name is unavailable */
       profile_name: string;
       /**
        * @description Opaque identifier
@@ -24816,7 +24856,7 @@ export interface components {
       /** @description IANA time zone; null clears it */
       air_timezone?: string | null;
       content_rating?: string | null;
-      /** @description Country codes, ISO 3166-1 alpha-2 by convention (US); stored as sent; null clears */
+      /** @description Country codes, stored as ISO 3166-1 alpha-2 (usa saves as US) without blanks or repeats; a value that isn't a country code is stored in uppercase. An empty array clears them; null leaves them unchanged */
       countries?: string[] | null;
       /**
        * @description Replaces a movie's or series' custom tags: free-text labels no metadata provider writes, so a refresh keeps them. A profile's excluded_tags hide every title carrying one of its tags. Each tag is stored trimmed, with inner whitespace collapsed, case-folded to lowercase, in NFC, and once. At most 50 tags of at most 64 characters; an empty array clears them. getAdminCatalogCapabilities reports custom_tags when this member is accepted
@@ -26365,7 +26405,7 @@ export interface components {
        */
       played_seconds: number | null;
       profile_id: string;
-      /** @description Profile display name at the time of playback; the profile id when none was recorded */
+      /** @description Current display name of the profile, which a later rename changes; the name recorded at playback when the current name is unavailable (the profile no longer exists, or userdb.backend=sqlite keeps profiles outside Postgres), or the profile id when neither is known */
       profile_name: string;
       /** @description API node identity that finalized or synced the session; null on pre-upgrade rows */
       reporting_node: string | null;
@@ -43341,7 +43381,7 @@ export interface components {
       position_ms: number;
       /**
        * Format: date-time
-       * @description Client event time of an offline-queued write; the server clamps it to now and merges last-write-wins on it
+       * @description Client event time of an offline-queued write; the server clamps it to now and merges the position last-write-wins on it. An older completion can still mark the item watched
        * @example 2026-01-02T03:04:05.000Z
        */
       updated_at?: string;
@@ -45844,6 +45884,24 @@ export interface components {
     };
     SubtitleDownloadResult: {
       subtitle: components["schemas"]["StoredSubtitle"];
+    };
+    SubtitleFontsCapability: {
+      /** @description Whether the current principal may use the capability */
+      allowed: boolean;
+      /** @description The regional forms getCJKSubtitleFont serves: SC (Simplified Chinese), TC (Traditional Chinese, Taiwan), HK (Traditional Chinese, Hong Kong), JP and KR. Empty unless state is available. */
+      cjk_regions: string[];
+      /**
+       * Format: int64
+       * @description The size of the font file, the same for every region; 0 unless state is available.
+       */
+      cjk_size_bytes: number;
+      /** @description Opaque revision of this document */
+      revision: string;
+      /**
+       * @description Support and configuration state, not health
+       * @enum {string}
+       */
+      state: "available" | "disabled" | "not_configured" | "unsupported";
     };
     SubtitleInfo: {
       codec?: string;
@@ -71618,7 +71676,7 @@ export interface operations {
         range?: "7d" | "30d" | "90d" | "1y" | "all" | "custom";
         /** @description Invalidate cached insights aggregates before reading; ignored for scoped API keys */
         refresh?: boolean;
-        /** @description Case-insensitive search across account usernames and household profile names */
+        /** @description Case-insensitive search across account usernames and household profile names (current or latest recorded, or the profile id when none was recorded) */
         search?: string;
         /** @description Sort column for accounts */
         sort?: "watch_time" | "plays" | "direct_pct" | "completion_pct" | "last_seen";
@@ -89251,7 +89309,7 @@ export interface operations {
         play_method?: "all" | "direct" | "remux" | "transcode";
         /** @description Only attempts by this household profile */
         profile_id?: string;
-        /** @description Case-insensitive search across media title, series title, account, profile, client, platform, client IP, or session ID */
+        /** @description Case-insensitive search across media title, series title, account, profile (profile_name as listed, or the name recorded at playback), client, platform, client IP, or session ID */
         search?: string;
         /** @description Only attempts of episodes of this series */
         series_id?: string;
@@ -134307,6 +134365,138 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["RatingsCapability"];
+        };
+      };
+      /** @description The representation named by If-None-Match is current; no body. */
+      304: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getSubtitleFontsCapability: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
+        "If-None-Match"?: string;
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SubtitleFontsCapability"];
         };
       };
       /** @description The representation named by If-None-Match is current; no body. */
@@ -187111,6 +187301,133 @@ export interface operations {
         content: {
           "application/problem+json": components["schemas"]["Problem"];
         };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getCJKSubtitleFont: {
+    parameters: {
+      query?: never;
+      header?: {
+        "If-Match"?: string;
+        "If-None-Match"?: string;
+        "If-Range"?: string;
+        Range?: string;
+      };
+      path: {
+        region: "SC" | "TC" | "HK" | "JP" | "KR";
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The font file */
+      200: {
+        headers: {
+          "Accept-Ranges"?: string;
+          "Cache-Control"?: string;
+          "Content-Length"?: number;
+          ETag?: string;
+          "Last-Modified"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "font/collection": string;
+        };
+      };
+      /** @description Requested single or multipart byte range */
+      206: {
+        headers: {
+          "Accept-Ranges"?: string;
+          "Cache-Control"?: string;
+          "Content-Length"?: number;
+          "Content-Range"?: string;
+          ETag?: string;
+          "Last-Modified"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "font/collection": string;
+          "multipart/byteranges": string;
+        };
+      };
+      /** @description Font unchanged */
+      304: {
+        headers: {
+          "Accept-Ranges"?: string;
+          "Cache-Control"?: string;
+          "Content-Length"?: number;
+          ETag?: string;
+          "Last-Modified"?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unknown region, or this server has no such font */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Font precondition failed */
+      412: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Requested range not satisfiable */
+      416: {
+        headers: {
+          "Content-Range"?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Too Many Requests */
       429: {

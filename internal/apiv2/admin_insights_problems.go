@@ -100,7 +100,7 @@ type AdminInsightsProblemSession struct {
 	UserID                ID       `json:"user_id"`
 	UserName              string   `json:"user_name"`
 	ProfileID             ID       `json:"profile_id"`
-	ProfileName           string   `json:"profile_name"`
+	ProfileName           string   `json:"profile_name" doc:"Current display name of the profile; the name recorded at playback, or the profile id, when the current name is unavailable"`
 	ClientName            string   `json:"client_name"`
 	DevicePlatform        string   `json:"device_platform"`
 	DeviceModel           string   `json:"device_model"`
@@ -124,7 +124,7 @@ type AdminInsightsProblemRefusal struct {
 	UserID         ID      `json:"user_id"`
 	UserName       string  `json:"user_name"`
 	ProfileID      ID      `json:"profile_id"`
-	ProfileName    string  `json:"profile_name"`
+	ProfileName    string  `json:"profile_name" doc:"Current display name of the profile; its latest recorded name, or the profile id, when the current name is unavailable"`
 	ClientName     string  `json:"client_name"`
 	DevicePlatform string  `json:"device_platform"`
 	DeviceModel    string  `json:"device_model"`

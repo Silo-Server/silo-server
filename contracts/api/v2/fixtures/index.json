@@ -10148,6 +10148,28 @@
       "body_file": "get_signup_status_ok.json"
     },
     {
+      "name": "get_subtitle_fonts_capability_not_configured",
+      "operation_id": "getSubtitleFontsCapability",
+      "scenario": "A server without the CJK subtitle font installed.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/capabilities/subtitle-fonts",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "private, no-cache",
+        "Content-Type": "application/json",
+        "ETag": "W/\"329e0e6aceee671fe44645c321229cd7878ac80b31b710869cec454bc6b37674\""
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/SubtitleFontsCapability",
+      "body_file": "get_subtitle_fonts_capability_not_configured.json"
+    },
+    {
       "name": "get_subtitle_preference_not_found",
       "operation_id": "getSubtitlePreference",
       "scenario": "A series the acting profile has no remembered subtitle choice for.",

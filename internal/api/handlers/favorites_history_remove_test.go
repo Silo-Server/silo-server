@@ -38,6 +38,16 @@ func (r *fakeHistoryItemRepo) GetByIDs(_ context.Context, contentIDs []string) (
 	return result, nil
 }
 
+func (r *fakeHistoryItemRepo) ListSeriesIDs(_ context.Context, ids []string) ([]string, error) {
+	var out []string
+	for _, id := range ids {
+		if item, ok := r.items[id]; ok && item.Type == "series" {
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
+
 func (r *fakeHistoryItemRepo) EnsureAccessible(_ context.Context, contentID string, _ catalog.AccessFilter) error {
 	if r.inaccessible[contentID] {
 		return catalog.ErrItemNotFound

@@ -391,7 +391,7 @@ details AS (
 		COALESCE(CASE WHEN ep.content_id IS NOT NULL THEN 'episode' ELSE mi.type END, '') AS media_type,
 		COALESCE(ep.title, mi.title, '') AS title, COALESCE(sm.title, '') AS series_title,
 		ep.season_number, ep.episode_number, h.user_id, COALESCE(u.username, '') AS user_name,
-		h.profile_id, COALESCE(NULLIF(h.profile_name, ''), h.profile_id) AS profile_name,
+		h.profile_id, {HISTORY_PROFILE_NAME} AS profile_name,
 		BTRIM(h.client_name) AS client_name, BTRIM(h.device_platform) AS device_platform, s.device_model,
 		ev.method AS play_method, COALESCE(ev.reasons, '{}') AS adaptation_reasons, h.end_reason,
 		ev.played_ms, ev.stall_total_ms, ev.stall_count,
@@ -405,6 +405,7 @@ details AS (
 		LIMIT 1
 	) ev ON TRUE
 	LEFT JOIN users u ON u.id = h.user_id
+	{HISTORY_PROFILE_JOIN}
 	LEFT JOIN media_items mi ON mi.content_id = h.media_item_id
 	LEFT JOIN episodes ep ON ep.content_id = h.media_item_id
 	LEFT JOIN media_items sm ON sm.content_id = ep.series_id
@@ -696,6 +697,8 @@ func insightsProblemsSQL(win resolvedInsightsWindow, q AdminInsightsProblemsQuer
 		"{DEVICE_MATCH}", deviceMatch,
 		"{PLAN_MATCH}", strings.Join(planMatch, " AND "),
 		"{HEAVY}", insightsProblemsHeavySQL,
+		"{HISTORY_PROFILE_JOIN}", adminProfileJoinSQL("h", q.profilesOutsidePostgres),
+		"{HISTORY_PROFILE_NAME}", adminHistoryProfileNameSQL,
 		"{GROUP_KEY}", insightsProblemsGroupKeySQL(groupBy),
 		"{SESSIONS}", sessions,
 		"{PROBLEM_MATCH}", problemMatch,
@@ -776,10 +779,10 @@ recent_refusals AS (
 refusal_details AS (
 	SELECT g.*, COALESCE(CASE WHEN ep.content_id IS NOT NULL THEN 'episode' ELSE mi.type END, '') AS media_type,
 		COALESCE(ep.title, mi.title, '') AS title, COALESCE(u.username, '') AS user_name,
-		COALESCE(pn.profile_name, g.profile_id) AS profile_name
+		{PROFILE_NAME} AS profile_name
 	FROM recent_refusals g
 	LEFT JOIN users u ON u.id = g.user_id
-	LEFT JOIN LATERAL ({PROFILE_NAME}) pn ON TRUE
+	{PROFILE_JOIN}
 	LEFT JOIN media_items mi ON mi.content_id = g.media_item_id
 	LEFT JOIN episodes ep ON ep.content_id = g.media_item_id
 ),
@@ -855,6 +858,7 @@ func insightsRefusalCTEs(win resolvedInsightsWindow, q AdminInsightsProblemsQuer
 		"{WHERE}", strings.Join(conds, " AND "),
 		"{GROUP_KEY}", groupKey,
 		"{PROFILE_NAME}", insightsProfileNameSQL("g"),
+		"{PROFILE_JOIN}", insightsProfileJoinSQL("g", q.profilesOutsidePostgres),
 		"{MAX_CLIENTS}", strconv.Itoa(insightsProblemsMaxClients),
 		"{REFUSAL_MATCH}", fmt.Sprintf("($%[1]d::text = '' OR kind = $%[1]d)", arg(q.RefusalKind)),
 		"{MAX_REFUSALS}", fmt.Sprintf("$%d", arg(q.RefusalsLimit+1)),
