@@ -176,9 +176,10 @@ task manager claims it through `taskmanager.FiringClaims`
 `20261118193342_add_task_firing_claim_due_at` and
 `20261106153043_add_task_firing_claim_expiry`). The server that records the claim
 runs the firing; every other server skips it and rearms its triggers from now,
-as after a skipped preflight. Manual runs (Run now) never claim. Core tasks do
-not claim; those that must not run on two servers at once take an advisory
-lock of their own.
+as after a skipped preflight. Manual runs (Run now) never claim. Of the core
+tasks, only Sync Watch Providers claims its firings, because every server would
+otherwise sync the same connections. Other core tasks do not claim; those that
+must not run on two servers at once take an advisory lock of their own.
 
 A claim is a row keyed by task and slot, inserted under a transaction-scoped
 advisory lock on the task, unless the task already has a claim at that slot or
