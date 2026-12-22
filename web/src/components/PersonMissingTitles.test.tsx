@@ -335,6 +335,9 @@ it.each([
     const reread = status === 403 ? requestKeys.personMissingCapability() : personKeys.detail("7");
     expect(client.getQueryState(reread)?.isInvalidated).toBe(true);
     expect(client.getQueryData(sibling)).toBeUndefined();
+    // The refused list waits behind the retry instead of being read again.
+    await act(async () => {});
+    expect(load).toHaveBeenCalledTimes(2);
     await userEvent.click(await screen.findByRole("button", { name: /retry|try again/i }));
     await waitFor(() => expect(load.mock.calls.length).toBeGreaterThan(2));
     expect(screen.queryByText("Heat")).toBeNull();

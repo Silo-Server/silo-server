@@ -18,7 +18,7 @@ import { useWatchlistTitleToggle } from "@/hooks/useWatchlistTitleToggle";
 import { useT } from "@/i18n";
 import { cardGridClasses } from "@/lib/uiCustomization";
 
-/** A list held empty after its cursor was refused again; see below. */
+/** A list held empty after the server refused it; see below. */
 const HELD_LIST = { pages: [], pageParams: [] };
 
 /**
@@ -135,9 +135,8 @@ export default function PersonMissingTitles({
   // in every cached list (a hidden person can mean a lowered rating limit,
   // which changes other people's lists too), so no later failure or filter
   // switch brings them back; what decides whether the view shows is read again: the
-  // request-block check, or the person. Only lists still holding pages are
-  // dropped, the shown one waiting behind the retry, so a refusal that
-  // repeats cannot loop.
+  // request-block check, or the person. The shown list is held empty behind
+  // the retry: resetting it would read it again at once.
   const refusal =
     query.isError &&
     error instanceof V2ProblemError &&
@@ -146,14 +145,18 @@ export default function PersonMissingTitles({
       : null;
   useEffect(() => {
     if (!refusal) return;
-    void dropPersonMissingLists(queryClient);
+    void dropPersonMissingLists(queryClient, { keep: ownKey });
+    // A first read that was refused holds no titles to drop.
+    if (queryClient.getQueryData(ownKey) !== undefined) {
+      queryClient.setQueryData(ownKey, HELD_LIST);
+    }
     void readQueryAgain(
       queryClient,
       refusal === "permission_denied"
         ? requestKeys.personMissingCapability()
         : personKeys.detail(personId),
     );
-  }, [refusal, errorUpdatedAt, queryClient, personId]);
+  }, [refusal, errorUpdatedAt, queryClient, personId, ownKey]);
 
   // A read always holds at least one page, so no pages means held.
   const held = query.data?.pages.length === 0;

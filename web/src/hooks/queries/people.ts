@@ -314,9 +314,9 @@ export function useUpdatePersonMetadata(id: string | undefined) {
 /**
  * Drops every cached person missing list that holds pages, after the server
  * refused one: a lowered rating limit can do that, and it changes what every
- * person's list may show. Dropped lists are not read
- * again; a shown one waits behind its retry. `reload` names a list to load
- * again from its first page even without pages; `keep` one to leave alone.
+ * person's list may show. A dropped list on screen is read again at once, one
+ * off screen on its next visit. `reload` names a list to load again from its
+ * first page even without pages; `keep` one to leave alone.
  */
 export function dropPersonMissingLists(
   queryClient: QueryClient,
