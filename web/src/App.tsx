@@ -53,6 +53,7 @@ import { useEventChannel } from "@/components/realtimeEventsContext";
 import { useSettingValuesRealtime } from "@/hooks/queries/settingValues";
 import Layout from "@/components/Layout";
 import { useRemoteBackKey } from "@/hooks/useRemoteBackKey";
+import { pageOpened } from "@/lib/spatialNavigation";
 import Home from "@/pages/Home";
 import { useRequestFeatureStatus } from "@/hooks/queries/useRequests";
 import { useIssueStatus } from "@/hooks/queries/issues";
@@ -287,6 +288,13 @@ function ScrollRestorationManager() {
 function RemoteBackKeyManager() {
   const { pathname } = useLocation();
   useRemoteBackKey(!/^\/(admin|settings|taste-seed)(\/|$)/.test(pathname));
+  return null;
+}
+
+/** Lands a remote's focus on each page that opens; see `spatialNavigation`. */
+function FocusLandingManager() {
+  const { key } = useLocation();
+  useEffect(() => pageOpened(), [key]);
   return null;
 }
 
@@ -1118,6 +1126,7 @@ function AppShell() {
                         <RealtimeEventChannels />
                         <ScrollRestorationManager />
                         <RemoteBackKeyManager />
+                        <FocusLandingManager />
                         <NavigationDirectionManager />
                         <RouteAnnouncer />
                         <QueryCacheManager />

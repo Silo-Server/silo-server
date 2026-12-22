@@ -2,7 +2,7 @@
 // left stick are turned into arrow keys, A into Enter and B into Back. They run
 // through the same handlers as a real key (see spatialNavigation).
 
-import { leaveMouse } from "./spatialNavigation";
+import { steerFromController } from "./spatialNavigation";
 
 const A = 0;
 const B = 1;
@@ -35,7 +35,7 @@ function heldKey(pad: Pick<Gamepad, "axes" | "buttons">): string | null {
 }
 
 function press(held: string, repeat: boolean) {
-  leaveMouse();
+  steerFromController();
   document.documentElement.dataset.controller = "";
   const target = document.activeElement ?? document.body;
   // In a field GoBack edits the text; Escape is what leaves it.

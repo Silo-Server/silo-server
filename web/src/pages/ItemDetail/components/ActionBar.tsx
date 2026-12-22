@@ -1496,7 +1496,10 @@ export default function ActionBar({
           three nowrap trigger buttons) inflates the auto-sized hero column
           past narrow viewports, clipping the whole info column. */}
       {hasStreamControls && (
-        <div className="detail-stream-actions flex min-w-0 flex-wrap items-center gap-2">
+        <div
+          data-nav-group
+          className="detail-stream-actions flex min-w-0 flex-wrap items-center gap-2"
+        >
           {versions && hasMultipleVersions && selectedVersion && onSelectVersion && (
             <VersionDropdown
               versions={versions}

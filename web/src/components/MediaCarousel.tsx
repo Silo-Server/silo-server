@@ -340,9 +340,10 @@ export default function MediaCarousel({
           {titleHref ? (
             <Link
               to={titleHref}
-              // With "Explore all" beside it, a remote reaches the page there;
-              // stopping on the title too would put a stop between every row.
+              // Stopping on the title would put a stop between every two rows.
+              // With "Explore all" beside it, a remote reaches the page there.
               data-nav-skip={viewAllHref === titleHref ? "" : undefined}
+              data-nav-row-end={viewAllHref === titleHref ? undefined : ""}
               className="group/title"
             >
               {/* The heading and "View" set their own colors, so without "View"
@@ -376,12 +377,13 @@ export default function MediaCarousel({
           <Link
             to={viewAllHref}
             aria-label={t("web.catalog.carousel.exploreAllLabel", { title })}
+            data-nav-row-end
             className={viewAllClass}
           >
             {t("web.catalog.carousel.exploreAll")}
           </Link>
         ) : onViewAll ? (
-          <button onClick={onViewAll} className={viewAllClass}>
+          <button onClick={onViewAll} data-nav-row-end className={viewAllClass}>
             {t("web.catalog.carousel.exploreAll")}
           </button>
         ) : null}
