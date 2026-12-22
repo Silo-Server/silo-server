@@ -1086,7 +1086,7 @@ func (r *FileRepository) SetChapterThumbnailFailure(
 // left untouched. Only rows with no successful probe are marked, so a probe
 // that succeeded concurrently, or valid metadata from an earlier probe, is never
 // overridden, and a row already marked is not rewritten. The next successful
-// probe clears the mark through Upsert.
+// probe clears the mark through Upsert or SaveProbeRepair.
 //
 // probedSize and probedMtime describe the bytes ffprobe rejected, and the row
 // is marked only while it still carries them. A scan that replaced the file
@@ -1115,6 +1115,115 @@ func (r *FileRepository) MarkProbeFailed(ctx context.Context, fileID int, probed
 		return fmt.Errorf("recording probe failure: %w", err)
 	}
 	return nil
+}
+
+// SaveProbeRepair locks the media_files row for fileID, passes the latest
+// committed row to build, and writes the probe fields of the row build returns
+// in the same transaction, unless build reports that no write is needed.
+//
+// Only probe columns are written, so what a scan, match, or library move wrote
+// while the file was probed stays. Unlike Upsert it leaves missing_since,
+// match_suppressed_at and stand_in_for_file_id alone. Of the probe columns,
+// only what build carries over from the locked row survives: chapter
+// thumbnails and a duration lowered by ShortenDuration are replaced by the
+// probe's values.
+func (r *FileRepository) SaveProbeRepair(
+	ctx context.Context,
+	fileID int,
+	build func(latest *models.MediaFile) (*models.MediaFile, bool),
+) (*models.MediaFile, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("beginning probe repair transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	latest, err := scanMediaFile(tx.QueryRow(
+		ctx,
+		`SELECT `+fileColumns+` FROM media_files WHERE id = $1 FOR NO KEY UPDATE`,
+		fileID,
+	))
+	if err != nil {
+		return nil, err
+	}
+
+	updated, apply := build(latest)
+	if !apply || updated == nil {
+		return latest, nil
+	}
+
+	saved, err := r.updateProbeRepairTx(ctx, tx, *updated)
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("committing probe repair: %w", err)
+	}
+	return saved, nil
+}
+
+func (r *FileRepository) updateProbeRepairTx(ctx context.Context, tx pgx.Tx, mf models.MediaFile) (*models.MediaFile, error) {
+	videoTracksJSON, err := serializeJSONB(mf.VideoTracks)
+	if err != nil {
+		return nil, fmt.Errorf("marshaling video_tracks: %w", err)
+	}
+	audioTracksJSON, err := serializeJSONB(mf.AudioTracks)
+	if err != nil {
+		return nil, fmt.Errorf("marshaling audio_tracks: %w", err)
+	}
+	subtitleTracksJSON, err := serializeJSONB(mf.SubtitleTracks)
+	if err != nil {
+		return nil, fmt.Errorf("marshaling subtitle_tracks: %w", err)
+	}
+	chaptersJSON, err := serializeJSONB(mf.Chapters)
+	if err != nil {
+		return nil, fmt.Errorf("marshaling chapters: %w", err)
+	}
+	audioDetailsJSON, err := serializeJSONB(mf.AudioDetails)
+	if err != nil {
+		return nil, fmt.Errorf("marshaling audio_details: %w", err)
+	}
+
+	return scanMediaFile(tx.QueryRow(ctx, `
+		UPDATE media_files
+		SET codec_video = $2,
+		    codec_audio = $3,
+		    resolution = $4,
+		    audio_channels = $5,
+		    hdr = $6,
+		    container = $7,
+		    duration = $8,
+		    precise_duration = $9,
+		    audio_details = $10,
+		    bitrate = $11,
+		    video_tracks = $12,
+		    audio_tracks = $13,
+		    subtitle_tracks = $14,
+		    chapters = $15,
+		    probe_source = $16,
+		    probe_updated_at = $17,
+		    probe_failed_at = NULL,
+		    updated_at = NOW()
+		WHERE id = $1
+		RETURNING `+fileColumns,
+		mf.ID,
+		nilIfEmpty(mf.CodecVideo),
+		nilIfEmpty(mf.CodecAudio),
+		nilIfEmpty(mf.Resolution),
+		nilIfZero(mf.AudioChannels),
+		mf.HDR,
+		nilIfEmpty(mf.Container),
+		nilIfZero(mf.Duration),
+		nilIfZeroFloat(mf.PreciseDuration),
+		audioDetailsJSON,
+		nilIfZero(mf.Bitrate),
+		videoTracksJSON,
+		audioTracksJSON,
+		subtitleTracksJSON,
+		chaptersJSON,
+		nilIfEmpty(mf.ProbeSource),
+		mf.ProbeUpdatedAt,
+	))
 }
 
 // ShortenDuration lowers a file's stored duration from from, the duration the
@@ -3308,54 +3417,63 @@ func (r *FileRepository) deleteEmptyRootFiles(ctx context.Context, ids []int, in
 	return deleted, missing, contentIDs, err
 }
 
-// ListIDsOutsideRoots returns file row ids for a folder whose paths are no
-// longer covered by any configured root.
-func (r *FileRepository) ListIDsOutsideRoots(ctx context.Context, folderID int, roots []string) ([]int, error) {
+// outsideRootsFilter matches the folder's files that no configured root covers,
+// while loadedPaths are still the library's paths (loadedPathsCurrentSQL). roots
+// is never empty: an empty list would put every file outside it.
+func outsideRootsFilter(folderID int, roots, loadedPaths []string) (string, []any, error) {
 	if len(roots) == 0 {
-		rows, err := r.pool.Query(ctx, `SELECT id FROM media_files WHERE media_folder_id = $1`, folderID)
-		if err != nil {
-			return nil, fmt.Errorf("querying file ids outside roots: %w", err)
-		}
-		defer rows.Close()
-
-		ids := make([]int, 0)
-		for rows.Next() {
-			var id int
-			if err := rows.Scan(&id); err != nil {
-				return nil, fmt.Errorf("scanning file id outside roots: %w", err)
-			}
-			ids = append(ids, id)
-		}
-		if err := rows.Err(); err != nil {
-			return nil, fmt.Errorf("iterating file ids outside roots: %w", err)
-		}
-		return ids, nil
+		return "", nil, errors.New("no configured roots")
 	}
+	clauses, rootArgs := rootCoverageClauses(roots, 3)
+	args := append([]any{folderID, loadedPathsArg(loadedPaths)}, rootArgs...)
+	return "media_folder_id = $1 AND " + loadedPathsCurrentSQL + " AND NOT (" + strings.Join(clauses, " OR ") + ")", args, nil
+}
 
-	args := make([]any, 0, 1+len(roots)*2)
-	args = append(args, folderID)
-	coveredClauses, coveredArgs := rootCoverageClauses(roots, 2)
-	args = append(args, coveredArgs...)
-
-	query := `SELECT id FROM media_files WHERE media_folder_id = $1 AND NOT (` + strings.Join(coveredClauses, " OR ") + `)`
-	rows, err := r.pool.Query(ctx, query, args...)
+// listIDsOutsideRoots returns file row ids for a folder whose paths are no
+// longer covered by any configured root, or none once an edit has replaced
+// loadedPaths, the library paths the scan loaded.
+func (r *FileRepository) listIDsOutsideRoots(ctx context.Context, folderID int, roots, loadedPaths []string) ([]int, error) {
+	filter, args, err := outsideRootsFilter(folderID, roots, loadedPaths)
+	if err != nil {
+		return nil, fmt.Errorf("listing file ids outside roots: %w", err)
+	}
+	rows, err := r.pool.Query(ctx, `SELECT id FROM media_files WHERE `+filter, args...)
 	if err != nil {
 		return nil, fmt.Errorf("querying file ids outside roots: %w", err)
 	}
-	defer rows.Close()
-
-	ids := make([]int, 0)
-	for rows.Next() {
-		var id int
-		if err := rows.Scan(&id); err != nil {
-			return nil, fmt.Errorf("scanning file id outside roots: %w", err)
-		}
-		ids = append(ids, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterating file ids outside roots: %w", err)
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[int])
+	if err != nil {
+		return nil, fmt.Errorf("collecting file ids outside roots: %w", err)
 	}
 	return ids, nil
+}
+
+// deleteOutsideRoots deletes the rows listIDsOutsideRoots returned, like
+// DeleteByIDs. It repeats the listing's conditions, because by now an edit may
+// have added the path that holds a row, or a scan may have moved the row to a
+// file inside roots.
+func (r *FileRepository) deleteOutsideRoots(ctx context.Context, folderID int, ids []int, roots, loadedPaths []string) (int, error) {
+	if len(ids) == 0 {
+		return 0, nil
+	}
+	filter, args, err := outsideRootsFilter(folderID, roots, loadedPaths)
+	if err != nil {
+		return 0, fmt.Errorf("deleting files outside roots: %w", err)
+	}
+	args = append(args, ids)
+	var deleted int
+	err = r.pool.QueryRow(ctx, `WITH deleted AS (
+		DELETE FROM media_files WHERE id = ANY($`+strconv.Itoa(len(args))+`) AND `+filter+`
+		  AND NOT (identity_json ? 'pending_departure')
+		RETURNING id, extra_id
+	)`+catalog.ClearEmptiedExtraStillsCTE+`
+	SELECT count(*) FROM deleted`,
+		args...,
+	).Scan(&deleted)
+	if err != nil {
+		return 0, fmt.Errorf("deleting files outside roots: %w", err)
+	}
+	return deleted, nil
 }
 
 // GetByFolder returns all media files belonging to the specified folder.

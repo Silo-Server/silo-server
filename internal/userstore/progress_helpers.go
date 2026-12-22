@@ -26,6 +26,20 @@ type SequencedPlaybackProgressWriter interface {
 		position, duration float64, thresholds ProgressThresholds, hints VersionHints) (written, completed bool, err error)
 }
 
+// PlaybackSampleOrderer is a store whose WriteSequencedPlaybackProgress writes
+// a sample only while it is still its attempt's latest, whichever replica
+// accepted the newer one.
+type PlaybackSampleOrderer interface {
+	OrdersPlaybackSamples() bool
+}
+
+// OrdersPlaybackSamples reports whether a write that store reported written
+// left the resume point at its attempt's latest sample.
+func OrdersPlaybackSamples(store UserStore) bool {
+	orderer, ok := store.(PlaybackSampleOrderer)
+	return ok && orderer.OrdersPlaybackSamples()
+}
+
 func WritePlaybackProgress(ctx context.Context, store UserStore, sample PlaybackSample, profileID, mediaItemID string,
 	position, duration float64, thresholds ProgressThresholds, hints VersionHints) (written, completed bool, err error) {
 	if writer, ok := store.(SequencedPlaybackProgressWriter); ok {
@@ -219,6 +233,19 @@ type SeriesWatchCounts struct {
 	InProgressCount int
 }
 
+// ProgressRatio is how far a profile is into the series, the value the
+// catalog's progress sort (seriesProgressJoin) orders a series by: watched
+// episodes over available ones. An episode part way through counts as started
+// but not as watched, so the ratio can be 0. ok is false when the profile has
+// started no available episode or watched them all, as a movie without a
+// resume point has no progress.
+func (c SeriesWatchCounts) ProgressRatio() (ratio float64, ok bool) {
+	if c.WatchedCount+c.InProgressCount == 0 || c.WatchedCount >= c.TotalEpisodes {
+		return 0, false
+	}
+	return float64(c.WatchedCount) / float64(c.TotalEpisodes), true
+}
+
 // SeriesEpisodeRollupStore is an optional store capability: compute the
 // per-series or per-season episode watch-state rollup (total / watched /
 // in-progress episode counts) in SQL instead of materializing every episode
@@ -243,6 +270,11 @@ type SeriesEpisodeRollupStore interface {
 	// row or completed progress row, the plays the catalog's date viewed sort
 	// counts. Series without one are absent.
 	SeriesLatestViewedAt(ctx context.Context, profileID string, seriesIDs []string) (map[string]string, error)
+	// SeriesPlayCounts returns how many finished plays the episodes of each
+	// series add up to, the number the catalog's plays sort orders by: an
+	// episode's visible completed history rows, or one for a visible completed
+	// progress row without any. Series without one are absent.
+	SeriesPlayCounts(ctx context.Context, profileID string, seriesIDs []string) (map[string]int, error)
 }
 
 // HomeDismissalItemReader reads a profile's dismissals of specific items on

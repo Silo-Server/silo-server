@@ -808,6 +808,13 @@ consumer and stores the `intro_fingerprint`, `credits_fingerprint`, and
   of items in it; `fingerprint_format` names the encoding. Each kind owns its
   payload encoding and lives with the feature that consumes it;
   `mediaartifact` stores the bytes without interpreting them.
+- **Packing.** Intro detection stores its payloads packed, at a little under
+  half their size, and adds `+packed:v1` to the format name. Reads through
+  `intromarkers.Repository` return the payload and format as they were before
+  packing. `internal/intromarkers/packed_payload.go` documents the encoding. It
+  is lossless, integer-only, and carries a checksum: a damaged payload reads as
+  a cache miss. Stored rows depend on every byte of it, so a change to the
+  encoding needs a new suffix.
 
 Status rules, applied by `Artifact.State`:
 
@@ -832,3 +839,7 @@ needs no maintenance window: those binaries keep inserting and upserting on
 the same primary key and get the `intro_fingerprint` and `complete` defaults.
 Their upserts do not reset `status`, so intro detection writes only `complete`
 `intro_fingerprint` rows until no such binary can still be running.
+
+Binaries that predate packing find a format name they do not know on a packed
+row and also read a cache miss, so they analyze the file again and store it
+unpacked. Any build reads unpacked rows.

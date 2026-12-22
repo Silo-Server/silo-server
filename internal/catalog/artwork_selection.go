@@ -21,6 +21,7 @@ const (
 	defaultArtworkGCGracePeriod = artworkkey.ReplacedRetention
 	artworkTargetSeason         = "season"
 	artworkTargetEpisode        = "episode"
+	artworkCacheTargetItem      = "item"
 	artworkImagePoster          = "poster"
 	artworkImageBackdrop        = "backdrop"
 	artworkImageLogo            = "logo"
@@ -75,17 +76,24 @@ func (t *ArtworkRevisionTracker) TrackArtworkRevision(ctx context.Context, origi
 		return nil
 	}
 	notBefore := time.Now().Add(t.gracePeriod)
+	// The list is stored once, in published_keys. object_keys holds keys only
+	// for a row without an image type, which the table requires of it; the
+	// collector reads both.
+	untypedKeys := []string{}
+	if imageType == "" {
+		untypedKeys = keys
+	}
 	// deleted_at is cleared because this upsert precedes a re-upload of the
 	// exact manifest: the objects exist again once the cacher finishes.
 	// Exact keys arrive only after every upload succeeded.
 	_, err := t.pool.Exec(ctx, `
 		INSERT INTO artwork_revision_gc_candidates (
 			original_path, image_type, object_keys, published_keys, not_before, next_attempt_at
-		) VALUES ($1, $2, $3, $3, $4, $4)
+		) VALUES ($1, $2, $3, $4, $5, $5)
 		ON CONFLICT (original_path) DO UPDATE SET
 			object_keys = EXCLUDED.object_keys,
             published_keys = CASE
-                WHEN cardinality(EXCLUDED.object_keys) > 0 THEN EXCLUDED.object_keys
+                WHEN cardinality(EXCLUDED.published_keys) > 0 THEN EXCLUDED.published_keys
                 WHEN artwork_revision_gc_candidates.deleted_at IS NOT NULL THEN '{}'::text[]
                 ELSE coalesce(artwork_revision_gc_candidates.published_keys, '{}'::text[]) END,
 			image_type = CASE
@@ -105,7 +113,7 @@ func (t *ArtworkRevisionTracker) TrackArtworkRevision(ctx context.Context, origi
 			locked_at = NULL,
 			locked_by = '',
 			last_error = '',
-			updated_at = NOW()`, originalPath, imageType, keys, notBefore)
+			updated_at = NOW()`, originalPath, imageType, untypedKeys, keys, notBefore)
 	if err != nil {
 		return fmt.Errorf("catalog: track artwork revision: %w", err)
 	}
@@ -202,6 +210,9 @@ func PublishArtworkSelectionInTx(ctx context.Context, tx pgx.Tx, selection Artwo
 	if _, err := tx.Exec(ctx, updateSQL, args...); err != nil {
 		return fmt.Errorf("catalog: publish artwork pointer: %w", err)
 	}
+	if err := dropReplacedArtworkCacheJob(ctx, tx, slot, selection); err != nil {
+		return err
+	}
 	// The selected revision is referenced by construction once this transaction
 	// commits, so park it dormant immediately: no first-pass verification cycle
 	// is needed, and database triggers re-arm it if a later writer displaces it.
@@ -213,6 +224,25 @@ func PublishArtworkSelectionInTx(ctx context.Context, tx pgx.Tx, selection Artwo
 		if err := queueArtworkRevisionGC(ctx, tx, previousPath, selection.ImageType, time.Now().Add(defaultArtworkGCGracePeriod)); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// dropReplacedArtworkCacheJob deletes the slot's image cache job when it is for
+// a source other than the one just published. The queue keeps one job per slot,
+// and one that succeeded tells a later enqueue of the same source that the slot
+// already shows that source's copy. The publication made that untrue: once an
+// admin undoes the pick, the refresh offers the earlier source again, and the
+// finished job would keep the picked image on screen. Deleting a running job
+// also keeps its worker, which finishes only a job it still holds, from
+// recording that success after this transaction.
+func dropReplacedArtworkCacheJob(ctx context.Context, tx pgx.Tx, slot artworkSlot, selection ArtworkSelection) error {
+	if _, err := tx.Exec(ctx, `
+		DELETE FROM metadata_image_cache_jobs
+		WHERE target_type = $1 AND target_content_id = $2 AND image_type = $3 AND target_language = ''
+		  AND source_path <> $4`,
+		slot.cacheTarget, selection.TargetContentID, selection.ImageType, strings.TrimSpace(selection.SourcePath)); err != nil {
+		return fmt.Errorf("catalog: drop replaced artwork cache job: %w", err)
 	}
 	return nil
 }
@@ -406,8 +436,10 @@ func compactArtworkObjectKeys(keys []string) []string {
 	return result
 }
 
-// artworkSlot is the table, columns and lock of one artwork slot.
+// artworkSlot is the table, columns and lock of one artwork slot, and the
+// target type its image cache jobs carry.
 type artworkSlot struct {
+	cacheTarget                                      string
 	table, pathColumn, sourceColumn, thumbhashColumn string
 	lockField                                        int
 	notFound                                         error
@@ -422,22 +454,22 @@ func artworkTargetColumns(targetType, imageType string) (artworkSlot, error) {
 	case artworkTargetSeason:
 		switch imageType {
 		case artworkImagePoster:
-			return artworkSlot{"seasons", artworkPosterPathColumn, artworkPosterSourceColumn, artworkPosterThumbColumn, fieldPosterLocked, ErrSeasonNotFound}, nil
+			return artworkSlot{artworkTargetSeason, "seasons", artworkPosterPathColumn, artworkPosterSourceColumn, artworkPosterThumbColumn, fieldPosterLocked, ErrSeasonNotFound}, nil
 		case artworkImageBackdrop:
-			return artworkSlot{"seasons", artworkBackdropPathColumn, artworkBackdropSourceColumn, artworkBackdropThumbColumn, fieldBackdropLocked, ErrSeasonNotFound}, nil
+			return artworkSlot{artworkTargetSeason, "seasons", artworkBackdropPathColumn, artworkBackdropSourceColumn, artworkBackdropThumbColumn, fieldBackdropLocked, ErrSeasonNotFound}, nil
 		}
 	case artworkTargetEpisode:
 		if imageType == artworkImageStill {
-			return artworkSlot{"episodes", "still_path", "still_source_path", "still_thumbhash", fieldStillLocked, ErrEpisodeNotFound}, nil
+			return artworkSlot{artworkTargetEpisode, "episodes", "still_path", "still_source_path", "still_thumbhash", fieldStillLocked, ErrEpisodeNotFound}, nil
 		}
 	default:
 		switch imageType {
 		case artworkImagePoster:
-			return artworkSlot{artworkItemsTable, artworkPosterPathColumn, artworkPosterSourceColumn, artworkPosterThumbColumn, fieldPosterLocked, ErrItemNotFound}, nil
+			return artworkSlot{artworkCacheTargetItem, artworkItemsTable, artworkPosterPathColumn, artworkPosterSourceColumn, artworkPosterThumbColumn, fieldPosterLocked, ErrItemNotFound}, nil
 		case artworkImageBackdrop:
-			return artworkSlot{artworkItemsTable, artworkBackdropPathColumn, artworkBackdropSourceColumn, artworkBackdropThumbColumn, fieldBackdropLocked, ErrItemNotFound}, nil
+			return artworkSlot{artworkCacheTargetItem, artworkItemsTable, artworkBackdropPathColumn, artworkBackdropSourceColumn, artworkBackdropThumbColumn, fieldBackdropLocked, ErrItemNotFound}, nil
 		case artworkImageLogo:
-			return artworkSlot{artworkItemsTable, artworkLogoPathColumn, artworkLogoSourceColumn, "", fieldLogoLocked, ErrItemNotFound}, nil
+			return artworkSlot{artworkCacheTargetItem, artworkItemsTable, artworkLogoPathColumn, artworkLogoSourceColumn, "", fieldLogoLocked, ErrItemNotFound}, nil
 		}
 	}
 	return artworkSlot{}, fmt.Errorf("%w: %s does not accept %q images", ErrUnsupportedArtworkSelection, targetType, imageType)

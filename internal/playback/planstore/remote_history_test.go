@@ -305,3 +305,50 @@ func TestRemoteExpiredFollowerCanRejoinDB(t *testing.T) {
 		t.Fatalf("rejoined player lost ownership: %+v", got)
 	}
 }
+
+// The session looked up who saves before another screen took over. The write
+// itself must still refuse, for a resume point and for a finished title.
+func TestOnlyTheRemoteWriterSavesProgressDB(t *testing.T) {
+	for name, position := range map[string]float64{"resume point": 600, "finished": 3590} {
+		t.Run(name, func(t *testing.T) {
+			ctx, pool, plans, session := newLifecycleAttemptDB(t)
+			attempt, err := plans.GetAttempt(ctx, session)
+			if err != nil {
+				t.Fatal(err)
+			}
+			store, err := pgstore.NewPostgresProvider(pool).ForUser(ctx, attempt.UserID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := store.CreateProfile(ctx, userstore.Profile{ID: attempt.ProfileID, Name: "Viewer"}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := pool.Exec(ctx, "INSERT INTO playback_remote_profiles(user_id,profile_id) VALUES ($1,$2)", attempt.UserID, attempt.ProfileID); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := pool.Exec(ctx, `INSERT INTO playback_remote_history (user_id,profile_id,playback_attempt_id,viewing_id,role)
+				VALUES ($1,$2,$3,$4,'follower')`, attempt.UserID, attempt.ProfileID, attempt.PlaybackAttemptID, session); err != nil {
+				t.Fatal(err)
+			}
+			receipt, err := plans.ApplyProgress(ctx, session, playback.ProgressSampleV3{Sequence: 1, Position: position})
+			if err != nil {
+				t.Fatal(err)
+			}
+			write := func(role string, since time.Time, want bool) {
+				t.Helper()
+				if _, err := pool.Exec(ctx, "UPDATE playback_remote_history SET role=$2, writer_since=$3 WHERE playback_attempt_id=$1",
+					attempt.PlaybackAttemptID, role, since); err != nil {
+					t.Fatal(err)
+				}
+				sample := userstore.PlaybackSample{SessionID: session, Sequence: 1, AcceptedAt: receipt.AcceptedAt}
+				wrote, _, err := userstore.WritePlaybackProgress(ctx, store, sample, attempt.ProfileID, "movie", position, 3600, userstore.ProgressThresholds{}, userstore.VersionHints{})
+				if err != nil || wrote != want {
+					t.Fatalf("%s wrote=%t err=%v want=%t", role, wrote, err, want)
+				}
+			}
+			write("follower", receipt.AcceptedAt.Add(-time.Minute), false)
+			write("writer", receipt.AcceptedAt.Add(time.Minute), false)
+			write("writer", receipt.AcceptedAt.Add(-time.Minute), true)
+		})
+	}
+}

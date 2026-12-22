@@ -262,6 +262,8 @@ CREATE TABLE IF NOT EXISTS user_devices (
     device_platform TEXT NOT NULL DEFAULT '',
     last_seen_at TEXT NOT NULL,
     custom_name TEXT,
+    client_version TEXT NOT NULL DEFAULT '',
+    client_build TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (profile_id, device_id)
 );
 

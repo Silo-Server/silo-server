@@ -3494,6 +3494,7 @@ export interface AdminPlaybackHistoryItem {
   device_platform?: string | null;
   client_name?: string | null;
   client_version?: string | null;
+  client_build?: string | null;
   video_decision?: "direct" | "remux" | "transcode" | null;
   audio_decision?: "direct" | "remux" | "transcode" | null;
   end_reason?: "stopped" | "terminated" | "expired" | "aborted" | "replaced" | null;
@@ -3579,6 +3580,8 @@ export interface AdminDeviceSummary {
   device_id: string;
   device_name: string;
   device_platform: string;
+  client_version?: string;
+  client_build?: string;
   override_count: number;
   profile_count: number;
   profiles: AdminDeviceProfileSummary[];
@@ -3593,6 +3596,8 @@ export interface AdminDeviceDetail {
   device_id: string;
   device_name: string;
   device_platform: string;
+  client_version?: string;
+  client_build?: string;
   override_count: number;
   profile_count: number;
   profiles: AdminDeviceProfileSummary[];

@@ -146,6 +146,15 @@ type MetadataImageLadderBackfillState interface {
 // remainder check would otherwise scan the catalog once a minute forever.
 const ladderBackfillScanInterval = 15 * time.Minute
 
+// ladderBackfillMaxScanInterval is the longest wait between sweeps. The wait
+// doubles with each sweep that finds artwork left but none it can queue: each
+// such sweep reads the whole catalog, and all of that artwork already has a job
+// queued, running or parked after failing. The sweep queues a parked job again
+// once its cooldown, a week, is over, so that retry comes up to this much later.
+// So does artwork an older server caches without the new size while the ladder
+// is unfinished.
+const ladderBackfillMaxScanInterval = 8 * time.Hour
+
 type MetadataImageBackfillRunner interface {
 	RunUntilIdle(ctx context.Context, workerID string, claimLimit int, concurrency int, maxRuntime time.Duration, reportProgress metadata.ImageCacheRunProgressReporter) (metadata.ImageCacheRunStats, error)
 }
@@ -154,6 +163,10 @@ type CacheMetadataImagesTask struct {
 	runner       MetadataImageCacheRunner
 	ladderState  MetadataImageLadderBackfillState
 	ladderTarget int
+	// ladderScanInterval is this server's current wait between sweeps, zero
+	// for ladderBackfillScanInterval. Only Execute touches it, and the task
+	// manager never runs a task twice at once.
+	ladderScanInterval time.Duration
 }
 
 // SetLadderBackfill arms the one-shot artwork ladder backfill. Without it the
@@ -260,7 +273,10 @@ func (t *CacheMetadataImagesTask) pendingLadderBackfill(ctx context.Context, pro
 	if state.BackfilledVersion >= t.ladderTarget {
 		return nil
 	}
-	if !state.LastAttemptAt.IsZero() && time.Since(state.LastAttemptAt) < ladderBackfillScanInterval {
+	if state.LastAttemptAt.IsZero() {
+		// Never swept, or a finished ladder was reopened, which clears the time.
+		t.ladderScanInterval = 0
+	} else if time.Since(state.LastAttemptAt) < max(t.ladderScanInterval, ladderBackfillScanInterval) {
 		return nil
 	}
 	// Written before the pass, not after, so a crash mid-sweep still paces the
@@ -325,6 +341,11 @@ func (t *CacheMetadataImagesTask) runLadderBackfill(
 			progress.Report(percent, formatCacheMetadataImagesProgress(update))
 		},
 	)
+	if stats.LadderBlocked {
+		t.ladderScanInterval = min(max(t.ladderScanInterval, ladderBackfillScanInterval)*2, ladderBackfillMaxScanInterval)
+	} else {
+		t.ladderScanInterval = 0
+	}
 	if err != nil {
 		progress.Report(100, fmt.Sprintf("Artwork ladder backfill interrupted after %d images: %v", stats.Succeeded, err))
 		return

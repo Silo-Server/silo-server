@@ -330,6 +330,38 @@ func (s *Postgres) getAttempt(ctx context.Context, predicate string, value any) 
 	return &record, nil
 }
 
+// GetProgressAttempt is GetAttempt for a progress report: it leaves out
+// everything the report does not use. Progress is reported every few seconds
+// of every play, and the plan, request, recipe and start response documents
+// cost more to read and decode than the rest of the row, so the database picks
+// out the members the report needs.
+func (s *Postgres) GetProgressAttempt(ctx context.Context, sessionID string) (*playback.AttemptRecordV3, error) {
+	record := playback.AttemptRecordV3{SessionID: sessionID}
+	plan, request := &record.CurrentPlan, &record.NormalizedRequest
+	err := s.db.QueryRow(ctx, `
+		SELECT playback_attempt_id, session_id::text, user_id, profile_id, requested_media_file_id, effective_media_file_id,
+		       stopped_at, COALESCE(stop_receipt->>'stop_id', ''), login_session_id, COALESCE(party_preparation_revision, 0),
+		       COALESCE(current_plan->>'delivery', ''), (current_plan->'source'->>'duration_seconds')::float8,
+		       COALESCE(normalized_request->>'progress_persistence', ''),
+		       NULLIF(normalized_request->'watch_party_preparation', 'null'::jsonb),
+		       COALESCE(normalized_request->'client_features', '[]'::jsonb)
+		FROM playback_v3_attempts
+		WHERE session_id = $1::uuid AND expires_at > NOW()`, sessionID).Scan(
+		&record.PlaybackAttemptID, &record.SessionID, &record.UserID, &record.ProfileID,
+		&record.RequestedMediaFileID, &record.EffectiveMediaFileID,
+		&record.StoppedAt, &record.StopID, &record.LoginSessionID, &record.PartyPreparationRevision,
+		&plan.Delivery, &plan.Source.DurationSeconds,
+		&request.ProgressPersistence, &request.WatchPartyPreparation, &request.ClientFeatures,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, playback.ErrSessionNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &record, nil
+}
+
 func (s *Postgres) BeginReplan(ctx context.Context, sessionID, requestID, digest, baseReplanRequestID string, leaseUntil time.Time) (playback.ReplanLeaseV3, error) {
 	leaseToken := uuid.NewString()
 	// One retry: if a concurrent writer wins the insert race (possible only
@@ -545,67 +577,80 @@ func decodeProgressSample(data []byte) (*playback.ProgressSampleV3, error) {
 	return &sample, nil
 }
 
+// progressAppliesSQL is the attempt a progress sample applies to: live, past
+// any Watch Party preparation, and behind the sample's sequence.
+const progressAppliesSQL = `session_id = $1::uuid AND expires_at > NOW() AND stopped_at IS NULL
+		      AND party_preparation_revision IS NULL AND last_sequence < $2`
+
+const lockProgressAttemptSQL = `
+		SELECT 1 FROM playback_v3_attempts
+		WHERE ` + progressAppliesSQL + `
+		FOR NO KEY UPDATE`
+
+// applyProgressSQL stores a sample and moves the announced pause state with
+// it. A sample that does not apply moves nothing.
+const applyProgressSQL = `
+		WITH applied AS (
+			UPDATE playback_v3_attempts
+			SET last_sequence = $2, last_sample = $3::jsonb || jsonb_build_object('accepted_at', clock_timestamp()), updated_at = NOW()
+			WHERE ` + progressAppliesSQL + `
+			RETURNING (last_sample->>'accepted_at')::timestamptz AS accepted_at
+		), changed AS (
+			UPDATE playback_session_lifecycle
+			SET state = $4, seq = nextval('playback_session_lifecycle_seq'), updated_at = NOW()
+			WHERE session_id = $1::uuid AND state NOT IN ('stopped', $4)
+			  AND (SELECT count(*) FROM applied) = 1
+			RETURNING seq, updated_at
+		)
+		SELECT applied.accepted_at, changed.seq, changed.updated_at
+		FROM applied LEFT JOIN changed ON TRUE`
+
 func (s *Postgres) ApplyProgress(ctx context.Context, sessionID string, sample playback.ProgressSampleV3) (playback.ProgressReceiptV3, error) {
 	sampleJSON, err := json.Marshal(sample)
 	if err != nil {
 		return playback.ProgressReceiptV3{}, err
 	}
-	// The sample and the session's announced pause state commit together:
-	// the attempt's row lock, held to the commit, orders concurrent samples,
-	// and the lifecycle statement reads after it, so the announced state is
-	// always the latest accepted sample's. The stored sample carries its
-	// accept time (accepted_at), which a replan's updated_at does not move;
-	// a stop receipt copies it as accepted_sample_at.
-	// A sample that applies locks the row first
-	// and is stamped by a later statement: an UPDATE computes its SET values
-	// before it waits on a FOR UPDATE holder (the previous sample's progress
-	// writer), and the stamp must follow that writer's commit. A sample that
-	// does not apply matches no row, so it takes no lock.
-	tx, err := s.db.BeginTx(ctx, pgx.TxOptions{})
-	if err != nil {
+	state := "playing"
+	if sample.IsPaused {
+		state = "paused"
+	}
+	// The sample and the session's announced pause state commit together: the
+	// batch is one implicit transaction. The attempt's row lock, held to the
+	// commit, orders concurrent samples, and the statement after it reads a
+	// fresh snapshot, so the announced state is always the latest accepted
+	// sample's. The stored sample carries its accept time (accepted_at), which
+	// a replan's updated_at does not move; a stop receipt copies it as
+	// accepted_sample_at.
+	// A sample that applies locks the row first and is stamped by the later
+	// statement: an UPDATE computes its SET values before it waits on a FOR
+	// UPDATE holder (the previous sample's progress writer), and the stamp must
+	// follow that writer's commit. A sample that does not apply matches no row
+	// in either statement, so it takes no lock and changes nothing.
+	batch := &pgx.Batch{}
+	batch.Queue(lockProgressAttemptSQL, sessionID, sample.Sequence)
+	receipt := playback.ProgressReceiptV3{Outcome: playback.ProgressAppliedV3, Accepted: &sample}
+	applied := false
+	batch.Queue(applyProgressSQL, sessionID, sample.Sequence, sampleJSON, state).QueryRow(func(row pgx.Row) error {
+		var changedSeq *int64
+		var changedAt *time.Time
+		if err := row.Scan(&receipt.AcceptedAt, &changedSeq, &changedAt); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil
+			}
+			return err
+		}
+		applied = true
+		if changedSeq != nil && changedAt != nil {
+			receipt.Lifecycle = &playback.LifecycleChangeV3{Seq: *changedSeq, At: *changedAt, Paused: sample.IsPaused}
+		}
+		return nil
+	})
+	// Close reports a failed commit too.
+	if err := s.db.SendBatch(ctx, batch).Close(); err != nil {
 		return playback.ProgressReceiptV3{}, err
 	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	result, err := tx.Exec(ctx, `
-		SELECT 1 FROM playback_v3_attempts
-		WHERE session_id = $1::uuid AND expires_at > NOW() AND stopped_at IS NULL
-		      AND party_preparation_revision IS NULL AND last_sequence < $2
-		FOR NO KEY UPDATE`, sessionID, sample.Sequence)
-	if err != nil {
-		return playback.ProgressReceiptV3{}, err
-	}
-	if result.RowsAffected() == 1 {
-		receipt := playback.ProgressReceiptV3{Outcome: playback.ProgressAppliedV3, Accepted: &sample}
-		if err := tx.QueryRow(ctx, `
-			UPDATE playback_v3_attempts
-			SET last_sequence = $2, last_sample = $3::jsonb || jsonb_build_object('accepted_at', clock_timestamp()), updated_at = NOW()
-			WHERE session_id = $1::uuid
-			RETURNING (last_sample->>'accepted_at')::timestamptz`, sessionID, sample.Sequence, sampleJSON).Scan(&receipt.AcceptedAt); err != nil {
-			return playback.ProgressReceiptV3{}, err
-		}
-		change := playback.LifecycleChangeV3{Paused: sample.IsPaused}
-		state := "playing"
-		if sample.IsPaused {
-			state = "paused"
-		}
-		err := tx.QueryRow(ctx, `
-			UPDATE playback_session_lifecycle
-			SET state = $2, seq = nextval('playback_session_lifecycle_seq'), updated_at = NOW()
-			WHERE session_id = $1 AND state NOT IN ('stopped', $2)
-			RETURNING seq, updated_at`, sessionID, state).Scan(&change.Seq, &change.At)
-		switch {
-		case err == nil:
-			receipt.Lifecycle = &change
-		case !errors.Is(err, pgx.ErrNoRows):
-			return playback.ProgressReceiptV3{}, err
-		}
-		if err := tx.Commit(ctx); err != nil {
-			return playback.ProgressReceiptV3{}, err
-		}
+	if applied {
 		return receipt, nil
-	}
-	if err := tx.Rollback(ctx); err != nil {
-		return playback.ProgressReceiptV3{}, err
 	}
 	var lastSequence int64
 	var lastJSON []byte

@@ -519,6 +519,11 @@ type TranscodeSession struct {
 	// seek (see segment_prefetch.go). Guarded by mu.
 	requestFrontier int
 	segmentWaiters  map[int]int
+	// unplacedSegment is a copied segment requested before FFmpeg's playlist
+	// could place it, and unplacedSegmentAt when. The throttler reads both, and
+	// segmentWaiters, for a copy (awaitedCopySegment). Guarded by mu.
+	unplacedSegment   int
+	unplacedSegmentAt time.Time
 }
 
 // learnedStreamEnd is the last segment of an encoded transcode's media.
@@ -587,6 +592,10 @@ type SegmentProgress struct {
 	// Failed is a stopped FFmpeg that exited with an error, read with the
 	// rest so a restart cannot clear it between reads.
 	Failed bool
+	// copySegments is FFmpeg's playlist for a copy without a keyframe plan,
+	// the one ProducedHead was read from: a copied segment lasts as long as
+	// the source's keyframes make it. It is shared, so callers only read it.
+	copySegments []manifestSegmentEntry
 }
 
 // SegmentRecoveryDecision tells the segment handler whether to briefly wait
@@ -1930,8 +1939,8 @@ func appendHWAccelArgs(args []string, opts TranscodeOpts) []string {
 			args = append(args, "-hwaccel", "vaapi", "-hwaccel_output_format", "vaapi")
 			// Each extra host decode thread retains a 4K surface. Leave
 			// room for concurrent subtitle jobs on the A310.
-			if opts.sdrCaps.qsvOneThread &&
-				!opts.gpuSubtitleScaleFailed && opts.ToneMapMode == "" {
+			if oneThreadToneMapDecode(opts) ||
+				opts.sdrCaps.qsvOneThread && !opts.gpuSubtitleScaleFailed && opts.ToneMapMode == "" {
 				args = append(args, "-threads:v:0", "1")
 			}
 		}
@@ -1956,7 +1965,7 @@ func appendHWAccelArgs(args []string, opts TranscodeOpts) []string {
 			// delayed the first HLS segment on Radeon, so retain auto threading.
 			if opts.sdrCaps.amdTextThreads {
 				args = append(args, "-threads:v", "1", "-filter_threads", "4")
-			} else if opts.sdrCaps.amdVAAPI == sdrCapYes && opts.SourceVideoProgressive &&
+			} else if oneThreadToneMapDecode(opts) || opts.sdrCaps.amdVAAPI == sdrCapYes && opts.SourceVideoProgressive &&
 				opts.SourceFrameRate > 0 && opts.SourceFrameRate <= 30 &&
 				!opts.SubtitleBurnIn && isAVCOrHEVCSource(opts.SourceVideoCodec) {
 				args = append(args, "-threads:v", "1")
@@ -2025,6 +2034,16 @@ func appendHWAccelArgs(args []string, opts TranscodeOpts) []string {
 		}
 	}
 	return args
+}
+
+// oneThreadToneMapDecode reports whether a VAAPI-decoded tone map should decode
+// on one host thread. FFmpeg otherwise starts a thread per CPU, and each one
+// keeps another 4K P010 surface of GPU memory without decoding any faster.
+// Image-based subtitles keep the extra threads: their canvas is drawn and
+// uploaded by the CPU, and one decoder thread makes FFmpeg redraw it for far
+// more frames. NVENC keeps them too, since NVDEC decodes slower with one.
+func oneThreadToneMapDecode(opts TranscodeOpts) bool {
+	return opts.ToneMapMode == tonemap.ModeHardware && !bitmapBurnInActive(opts)
 }
 
 // inputProbeBudget returns the -analyzeduration and -probesize for an FFmpeg
@@ -5399,6 +5418,9 @@ func (s *TranscodeSession) SegmentProgress(time.Time) SegmentProgress {
 	if err != nil {
 		return progress
 	}
+	if strings.EqualFold(opts.TargetCodecVideo, "copy") {
+		progress.copySegments = timeline.entries
+	}
 
 	// FFmpeg numbers segments in order, renames each finished segment into
 	// place (-hls_flags temp_file) before rewriting the playlist to list it,
@@ -6424,6 +6446,7 @@ func (s *TranscodeSession) restart(
 	preStartRangePrunable := opts.SegmentRetentionSeconds > 0 && s.lastPruneFloor < startSegment
 	s.lastRequestedSegment = startSegment
 	s.lastCompletedSegment = startSegment - 1
+	s.unplacedSegmentAt = time.Time{}
 	// The new run's first requests are the ones waiting at and just above
 	// its start, including those about to join it.
 	s.requestFrontier = s.waitingRunEndLocked(startSegment-1, 1)

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -462,6 +463,9 @@ func (s *Scanner) updatePodcastShowTx(ctx context.Context, tx pgx.Tx, contentID 
 	return nil
 }
 
+// applyPodcastShowMetadata copies the show's parsed metadata onto the item and
+// reports whether that changed it. A field an admin locked stays: the item
+// write keeps it, so counting it as changed would write the item every scan.
 func applyPodcastShowMetadata(item *models.MediaItem, show *parsedPodcastShow) bool {
 	if item == nil || show == nil {
 		return false
@@ -471,16 +475,18 @@ func applyPodcastShowMetadata(item *models.MediaItem, show *parsedPodcastShow) b
 		item.Type = "podcast"
 		changed = true
 	}
-	if item.Title != show.Title {
-		item.Title = show.Title
-		changed = true
+	if !slices.Contains(item.LockedFields, lockedFieldName) {
+		if item.Title != show.Title {
+			item.Title = show.Title
+			changed = true
+		}
+		sortTitle := titleutil.DeriveDefaultSortTitle(show.Title)
+		if item.SortTitle != sortTitle {
+			item.SortTitle = sortTitle
+			changed = true
+		}
 	}
-	sortTitle := titleutil.DeriveDefaultSortTitle(show.Title)
-	if item.SortTitle != sortTitle {
-		item.SortTitle = sortTitle
-		changed = true
-	}
-	if item.Year != show.Year {
+	if item.Year != show.Year && !slices.Contains(item.LockedFields, lockedFieldReleaseDates) {
 		item.Year = show.Year
 		changed = true
 	}

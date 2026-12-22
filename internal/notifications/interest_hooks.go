@@ -480,6 +480,11 @@ func (s *interestTrackingStore) WriteSequencedPlaybackProgress(
 	return written, completed, err
 }
 
+// OrdersPlaybackSamples answers for the wrapped store, which does the write.
+func (s *interestTrackingStore) OrdersPlaybackSamples() bool {
+	return userstore.OrdersPlaybackSamples(s.UserStore)
+}
+
 var _ userstore.PlaybackStopWriter = (*interestTrackingStore)(nil)
 
 func (s *interestTrackingStore) CommitPlaybackStop(ctx context.Context, stop userstore.PlaybackStopWrite) ([]userstore.WatchHistoryEntry, bool, error) {
@@ -540,6 +545,15 @@ func (s *interestTrackingStore) SetProgressIfNewer(ctx context.Context, profileI
 		s.queueOnTransition(profileID, mediaItemID, before, timestampedAfter(before, position, completed), updatedAt)
 	}
 	return applied, err
+}
+
+func (s *interestTrackingStore) LatchCompletion(ctx context.Context, profileID, mediaItemID string, completedAt time.Time) (bool, error) {
+	latched, err := s.UserStore.LatchCompletion(ctx, profileID, mediaItemID, completedAt)
+	if err == nil && latched {
+		s.updater.QueueItemMutation(s.userID, profileID, mediaItemID)
+		s.noteCompletion(profileID)
+	}
+	return latched, err
 }
 
 func (s *interestTrackingStore) MarkWatched(ctx context.Context, profileID, mediaItemID string, duration float64) error {

@@ -64,16 +64,43 @@ func (r *probeRepairTestRepository) GetByID(_ context.Context, id int) (*models.
 	return &copy, nil
 }
 
-func (r *probeRepairTestRepository) Upsert(_ context.Context, file models.MediaFile) (*models.MediaFile, error) {
+func (r *probeRepairTestRepository) SaveProbeRepair(
+	_ context.Context,
+	fileID int,
+	build func(latest *models.MediaFile) (*models.MediaFile, bool),
+) (*models.MediaFile, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.upsertCalls++
-	copy := file
-	if r.files == nil {
-		r.files = make(map[int]*models.MediaFile)
+	file, ok := r.files[fileID]
+	if !ok {
+		return nil, ErrFileNotFound
 	}
-	r.files[copy.ID] = &copy
-	result := copy
+	latest := *file
+	if file.VideoTracks != nil {
+		latest.VideoTracks = make([]models.VideoTrack, len(file.VideoTracks))
+		copy(latest.VideoTracks, file.VideoTracks)
+	}
+	if file.Chapters != nil {
+		latest.Chapters = make([]models.MediaChapter, len(file.Chapters))
+		copy(latest.Chapters, file.Chapters)
+	}
+	updated, apply := build(&latest)
+	if !apply || updated == nil {
+		result := latest
+		return &result, nil
+	}
+	r.upsertCalls++
+	stored := *updated
+	if updated.VideoTracks != nil {
+		stored.VideoTracks = make([]models.VideoTrack, len(updated.VideoTracks))
+		copy(stored.VideoTracks, updated.VideoTracks)
+	}
+	if updated.Chapters != nil {
+		stored.Chapters = make([]models.MediaChapter, len(updated.Chapters))
+		copy(stored.Chapters, updated.Chapters)
+	}
+	r.files[stored.ID] = &stored
+	result := stored
 	return &result, nil
 }
 

@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/table";
 import type { AdminInsightsProblems } from "@/hooks/queries/admin/insights";
 import { exactAmount, useT, type Translate } from "@/i18n";
+import { formatAppVersion } from "@/lib/appVersion";
 import { cn } from "@/lib/utils";
 import { PROBLEM_KINDS, REFUSAL_KINDS } from "./problemTimeline";
 
@@ -123,10 +124,23 @@ function WhoCell({ user, profile }: { user: string; profile: string }) {
   );
 }
 
-function ClientCell({ t, client, device }: { t: Translate; client: string; device: string }) {
+function ClientCell({
+  t,
+  row,
+}: {
+  t: Translate;
+  row: Pick<ProblemSession, "client_name" | "client_version" | "client_build" | "device_model">;
+}) {
+  const version = formatAppVersion(row.client_version, row.client_build);
+  const device = row.device_model;
   return (
     <div className="space-y-0.5">
-      <div className="font-medium">{displayName(t, client)}</div>
+      <div className="font-medium">{displayName(t, row.client_name)}</div>
+      {version ? (
+        <div className="text-muted-foreground text-[0.6875rem] tabular-nums">
+          <bdi>{version}</bdi>
+        </div>
+      ) : null}
       {device && device !== "Unknown" ? (
         <div className="text-muted-foreground bidi-text text-[0.6875rem]" dir="auto">
           {device}
@@ -214,11 +228,7 @@ export function RecentProblems({
                       <WhoCell user={problem.user_name} profile={problem.profile_name} />
                     </TableCell>
                     <TableCell>
-                      <ClientCell
-                        t={t}
-                        client={problem.client_name}
-                        device={problem.device_model}
-                      />
+                      <ClientCell t={t} row={problem} />
                     </TableCell>
                     <TableCell className="text-xs">
                       {problem.play_method
@@ -342,11 +352,7 @@ export function RefusedStarts({
                       <WhoCell user={refusal.user_name} profile={refusal.profile_name} />
                     </TableCell>
                     <TableCell>
-                      <ClientCell
-                        t={t}
-                        client={refusal.client_name}
-                        device={refusal.device_model}
-                      />
+                      <ClientCell t={t} row={refusal} />
                     </TableCell>
                   </TableRow>
                 );
