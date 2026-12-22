@@ -2501,7 +2501,7 @@ func (h *PlaybackHandler) HandleGetTranscodeManifest(w http.ResponseWriter, r *h
 		// plan URL, would otherwise be repeated on every URI.
 		rawQuery = playback.WithoutQueryParam(rawQuery, streamTokenParam)
 	}
-	manifest, err := transcodeSession.BuildPlaybackManifest("segment/", rawQuery)
+	manifest, err := transcodeSession.BuildPlaybackManifestContext(r.Context(), "segment/", rawQuery)
 	if errors.Is(err, playback.ErrManifestQueryTooLong) {
 		writeError(w, http.StatusBadRequest, "bad_request", "Playlist request query is too long")
 		return
@@ -2511,7 +2511,7 @@ func (h *PlaybackHandler) HandleGetTranscodeManifest(w http.ResponseWriter, r *h
 		return
 	}
 	if err != nil {
-		slog.ErrorContext(r.Context(), "build transcode manifest", "component", "api", "error", err, "session", sessionID, "playback_session_id", sessionID)
+		slog.Log(r.Context(), ctxerr.LogLevel(r.Context(), err, slog.LevelError), "build transcode manifest", "component", "api", "error", err, "session", sessionID, "playback_session_id", sessionID)
 		writeError(w, http.StatusServiceUnavailable, "unavailable", "Transcode manifest not ready")
 		return
 	}

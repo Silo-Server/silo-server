@@ -2,7 +2,10 @@ package metadata
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"slices"
+	"strings"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -11,7 +14,9 @@ import (
 // ResetTargetForLibrary is Reset to Provider for an item, season or episode: a
 // manual refresh through the library's provider chain that also clears the
 // target's locks and every value its providers lack. When a provider fails to
-// answer, the reset fails and the target keeps its values and locks.
+// answer, the reset fails and the target keeps its values and locks. Other
+// languages' localization rows are refreshed after it, and a failure there
+// doesn't undo it.
 func (s *MetadataService) ResetTargetForLibrary(ctx context.Context, targetType, contentID string, folderID int) error {
 	return s.refreshTarget(ctx, targetType, contentID, folderID, ModeManualRefresh, true, true)
 }
@@ -21,18 +26,57 @@ func (s *MetadataService) ResetTargetForLibrary(ctx context.Context, targetType,
 type childReset struct {
 	episode   bool
 	contentID string
+	// language is the one the row's text is in.
+	language string
 }
 
 // apply empties the reset row's lockable fields and drops its locks. The
 // refresh calls it once its providers answered, listing the row or not, so
 // the write that follows gives each field the provider's value or none. A
-// write in another language than the series' own keeps the row's title and
-// overview, which that write doesn't replace.
+// write in a language that is neither the series' own nor the row's keeps the
+// row's title and overview, which that write doesn't replace.
 func (r *childReset) apply(ctx context.Context, s *MetadataService, keepText bool) error {
 	if r.episode {
 		return s.episodeRepo.ResetEdits(ctx, r.contentID, keepText)
 	}
 	return s.seasonRepo.ResetEdits(ctx, r.contentID, keepText)
+}
+
+// checkLanguage fails a reset in the row's own language when another refresh
+// gave the row text in a different one during the provider lookups. The write
+// that follows wouldn't replace that text, so emptying it would lose it.
+func (r *childReset) checkLanguage(ctx context.Context, s *MetadataService) error {
+	var language string
+	if r.episode {
+		episode, err := s.episodeRepo.GetByID(ctx, r.contentID)
+		if err != nil {
+			return err
+		}
+		language = episode.DefaultMetadataLanguage
+	} else {
+		season, err := s.seasonRepo.GetByID(ctx, r.contentID)
+		if err != nil {
+			return err
+		}
+		language = season.DefaultMetadataLanguage
+	}
+	if !strings.EqualFold(language, r.language) {
+		return errors.New("metadata: reset to provider: another refresh changed this title's language, so try again")
+	}
+	return nil
+}
+
+// hasTextIn reports whether the providers' answer has text for the reset row,
+// more than a numbered title.
+func (r *childReset) hasTextIn(seasonNumber, episodeNumber int, seasons []SeasonResult, episodes []EpisodeResult) bool {
+	if r.episode {
+		return slices.ContainsFunc(episodes, func(e EpisodeResult) bool {
+			return e.SeasonNumber == seasonNumber && e.EpisodeNumber == episodeNumber && episodeBaseText(&e).hasText()
+		})
+	}
+	return slices.ContainsFunc(seasons, func(s SeasonResult) bool {
+		return s.SeasonNumber == seasonNumber && seasonBaseText(&s).hasText()
+	})
 }
 
 // resetProviderFailure is the error that fails a Reset to Provider, or the

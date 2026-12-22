@@ -237,3 +237,30 @@ func TestPrepareFileRetriesAFailedGPUCompositeOnHardwareToneMap(t *testing.T) {
 		t.Fatalf("retry should keep GPU decode and the CUDA tone map and composite on the CPU:\n%s", retry)
 	}
 }
+
+// One bounded help command must verify both flags. Replacing FFmpeg at
+// the same path invalidates both successful and failed probes.
+func TestVulkanQueueRequiresBothOptions(t *testing.T) {
+	ffmpeg := filepath.Join(t.TempDir(), "ffmpeg")
+	for _, tc := range []struct {
+		script string
+		want   bool
+	}{
+		{"echo 'no silo_amd_queue <boolean>'", false},
+		{"echo '   silo_amd_queue    <boolean>  ..FV...'", true},
+		{"echo 'silo_amd_queue <boolean>'; exit 1", false},
+	} {
+		script := "#!/bin/sh\n[ \"$*\" = '-hide_banner -abort_on partial_hls -h filter=libplacebo' ] || exit 2\n" + tc.script + "\n"
+		if err := os.WriteFile(ffmpeg, []byte(fmt.Sprintf("%-256s", script)), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		// Package updates can preserve both file length and timestamp.
+		stamp := time.Unix(1700000000, 0)
+		if err := os.Chtimes(ffmpeg, stamp, stamp); err != nil {
+			t.Fatal(err)
+		}
+		if got := supportsVulkanQueue(t.Context(), ffmpeg); got != tc.want {
+			t.Fatalf("probe for %q = %t, want %t", tc.script, got, tc.want)
+		}
+	}
+}

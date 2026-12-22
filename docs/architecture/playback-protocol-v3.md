@@ -641,7 +641,9 @@ codec's overall frame-rate range, which the entry does not carry. On
 `platform_attested` and `declared`, the entry is a tested envelope and its rate
 is an absolute limit. On every tier the sizes always bind, and so does the rate
 without both sizes. Choosing the size of an H.264 playback encode applies the
-macroblock-rate rule, without the 60 fps stop, on both detailed tiers.
+macroblock-rate rule, without the 60 fps stop, on both detailed tiers. It also
+applies the frame, macroblock-rate and bitrate limits of the entry's highest
+`levels` value, and prefers entries that list the High profile.
 
 The three list bounds are also not matched the same way, which matters when
 populating them:
@@ -891,8 +893,11 @@ in `video_decode`. On a delivery with `h264_8bit_only_v1`, it accepts only
 source is High 10. Servers advertise support for this restriction under the
 same feature name. When only the native player accepts High 10, the web
 client adds `native_only_h264_high10_v1` to the original's validated claims.
-That original must use a native container, native audio and the default
-audio track. With older servers the web player retains a native High 10
+It adds `native_only_hevc_v1` when the media element decodes HEVC and
+WebCodecs does not, as in Firefox. Such an original must use a native
+container, native audio and the default audio track. Otherwise the planner
+starts with a remux that copies the video. Servers that do not know the
+HEVC claim offer the original first, and the player rejects it. With older servers the web player retains a native High 10
 claim. Otherwise it limits all paths to 8 bits when any active H.264
 delivery requires it. Older servers cannot express both limits at once.
 
@@ -2426,7 +2431,8 @@ sliding window may explicitly supply `position` (nonnegative source seconds)
 and `duration` (positive seconds, at most 3600). They must request subsequent
 windows themselves; HTTP EOF ends only the requested window. ASS remains a
 complete script. PGS windows require `windowed=1` in addition to the window
-parameters. External and downloaded sidecars are always returned whole, with
+parameters, and can begin with display sets from before `position` that the
+screen at `position` needs. External and downloaded sidecars are always returned whole, with
 their timing correction applied before any conversion (an `original=1` SRT
 included) and `Cache-Control: private, no-cache`, since a correction changes
 the bytes behind the same URL.

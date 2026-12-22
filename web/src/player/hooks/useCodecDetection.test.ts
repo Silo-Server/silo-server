@@ -103,6 +103,14 @@ it("uses the media element's High 10 answer for native HLS and the MSE answer fo
   );
 });
 
+it("lists MP3 for MP4 files only when the container works", () => {
+  const play = vi.spyOn(HTMLMediaElement.prototype, "canPlayType");
+  play.mockImplementation((type) => (type === "audio/mpeg" ? "probably" : ""));
+  expect(probeWebCapabilities().progressiveCodecsAudio).not.toContain("mp3");
+  play.mockImplementation((type) => (type === 'video/mp4; codecs="mp3"' ? "probably" : ""));
+  expect(probeWebCapabilities().progressiveCodecsAudio).toContain("mp3");
+});
+
 const supported = { supported: true, smooth: true, powerEfficient: true, keySystemAccess: null };
 
 it.each([

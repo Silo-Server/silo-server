@@ -54,6 +54,59 @@ func TestPlanPlaybackV3WebHigh10UsesOnlyCapableDeliveries(t *testing.T) {
 	}
 }
 
+// Firefox decodes HEVC in its media element but not in WebCodecs. The engine's
+// containers, audio decoders and track selector cannot help such an original.
+func TestPlanPlaybackV3WebNativeOnlyHEVC(t *testing.T) {
+	for _, tc := range []struct {
+		name, container, audio string
+		secondTrack            bool
+		want                   DeliveryV3
+	}{
+		{"native file", "mp4", "aac", false, DeliveryOriginalHTTPV3},
+		{"engine container", "mkv", "aac", false, DeliveryRemuxProgressiveV3},
+		{"engine audio", "mp4", "truehd", false, DeliveryRemuxProgressiveV3},
+		{"engine track selection", "mp4", "aac", true, DeliveryRemuxProgressiveV3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			file := detailedFixtureFileV3()
+			file.Container = tc.container
+			video := &file.VideoTracks[0]
+			video.VideoRange, video.VideoRangeType, video.ColorTransfer = "SDR", "SDR", "bt709"
+			file.CodecAudio, file.AudioTracks[0].Codec = tc.audio, tc.audio
+			audioIndex := 0
+			if tc.secondTrack {
+				second := file.AudioTracks[0]
+				second.Default = false
+				file.AudioTracks = append(file.AudioTracks, second)
+				audioIndex = 1
+			}
+			req := clientManagedSDRRequestV3()
+			req.ClientPlaybackContext.Device.Platform = "web"
+			req.Capabilities.Containers = []string{"mp4", "mkv"}
+			req.Capabilities.CodecsAudio = []string{"aac", "truehd"}
+			for class, delivery := range req.ClientPlaybackContext.Deliveries {
+				delivery.Features = []string{FeatureExplicitCodecListsV3}
+				delivery.VideoCodecs, delivery.AudioDecodeCodecs = []string{"hevc"}, []string{"aac"}
+				delivery.ValidatedClaims = nil
+				if class == DeliveryClassProgressiveV3 {
+					delivery.Containers = []string{"mp4"}
+				}
+				if class == DeliveryClassOriginalHTTPV3 {
+					delivery.Containers, delivery.AudioDecodeCodecs = []string{"mp4", "mkv"}, []string{"aac", "truehd"}
+					delivery.ValidatedClaims = []string{"native_only_hevc_v1", ClaimClientSelectedAudioTrackV3}
+				}
+				req.ClientPlaybackContext.Deliveries[class] = delivery
+			}
+			result := PlanPlaybackV3(PlannerInputV3{
+				Request: req, RequestedFile: file, EffectiveFile: file, AudioTrackIndex: audioIndex, Registry: testTransformationRegistryV3(),
+			})
+			if result.Plan == nil || result.Plan.Delivery != tc.want || result.Plan.EffectiveRecipe.VideoCodec != "hevc" {
+				t.Fatalf("want %s with the HEVC video, got %s", tc.want, ExplainPlannerResultV3(result))
+			}
+		})
+	}
+}
+
 func TestPlanPlaybackV3DirectPlays4KWhen4KTranscodeDisabled(t *testing.T) {
 	file := detailedFixtureFileV3()
 	file.Resolution = "UHD"
