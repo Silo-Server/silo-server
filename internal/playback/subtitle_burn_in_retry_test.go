@@ -203,3 +203,45 @@ func TestStagedTrackReadStartsNoReadPastAnExpiredStart(t *testing.T) {
 		}
 	})
 }
+
+// A start that gives up while every read slot is busy leaves its shared read,
+// which then starts no further attempt: nothing would use its packets.
+func TestStagedTrackReadStopsAskingForASlotOnceNoStartWaits(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var reads atomic.Int32
+		var busy atomic.Bool
+		busy.Store(true)
+		restoreRead, restoreCache := readStagedSubtitleTrack, stagedSubtitlePackets
+		t.Cleanup(func() { readStagedSubtitleTrack, stagedSubtitlePackets = restoreRead, restoreCache })
+		stagedSubtitlePackets = newStagedPacketCache(stagedPacketsMaxBytes, stagedPacketsTTL, time.Now)
+		readStagedSubtitleTrack = func(context.Context, string, *embeddedsub.Index, uint64) ([]embeddedsub.Packet, error) {
+			reads.Add(1)
+			if busy.Load() {
+				return nil, embeddedsub.ErrReadBusy
+			}
+			return []embeddedsub.Packet{{Data: []byte("unwanted")}}, nil
+		}
+		idx := &embeddedsub.Index{Size: 1 << 30, ModTime: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)}
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan error, 1)
+		go func() {
+			_, err := readStagedSubtitlePackets(ctx, "/media/show/S01E05.mkv", idx, 3)
+			done <- err
+		}()
+		synctest.Wait()
+		if n := reads.Load(); n != 1 {
+			t.Fatalf("%d attempts before the start gave up, want 1", n)
+		}
+		cancel()
+		if err := <-done; err == nil {
+			t.Fatal("a canceled start staged a track")
+		}
+		busy.Store(false)
+		// synctest's fake clock: run past the start's whole budget so any retry fires.
+		time.Sleep(stageSubtitleTimeout) //nolint:forbidigo // advances the synctest bubble's clock, no real wait
+		synctest.Wait()
+		if n := reads.Load(); n != 1 {
+			t.Fatalf("%d attempts in all, want 1: the read kept asking for a slot after its start left", n)
+		}
+	})
+}

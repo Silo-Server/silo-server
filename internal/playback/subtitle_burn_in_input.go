@@ -194,6 +194,33 @@ func readStagedSubtitleTrackWithin(ctx context.Context, path string, idx *embedd
 	return readStagedSubtitleTrack(ctx, path, idx, number)
 }
 
+// stagedSubtitleWaiters counts, per shared read key, the starts still waiting
+// for that read. A start that gives up while every read slot is busy leaves,
+// so the shared read stops asking for a slot once no start waits for it.
+var (
+	stagedSubtitleWaitersMu sync.Mutex
+	stagedSubtitleWaiters   = map[string]int{}
+)
+
+func waitForStagedSubtitleRead(key string) (leave func()) {
+	stagedSubtitleWaitersMu.Lock()
+	stagedSubtitleWaiters[key]++
+	stagedSubtitleWaitersMu.Unlock()
+	return func() {
+		stagedSubtitleWaitersMu.Lock()
+		if stagedSubtitleWaiters[key]--; stagedSubtitleWaiters[key] <= 0 {
+			delete(stagedSubtitleWaiters, key)
+		}
+		stagedSubtitleWaitersMu.Unlock()
+	}
+}
+
+func stagedSubtitleReadWanted(key string) bool {
+	stagedSubtitleWaitersMu.Lock()
+	defer stagedSubtitleWaitersMu.Unlock()
+	return stagedSubtitleWaiters[key] > 0
+}
+
 // readStagedSubtitlePackets reads a whole track through the index, shared
 // with every other start staging it now, or returns the packets a finished
 // read kept. The read runs to its own deadline when the start that began it
@@ -204,6 +231,8 @@ func readStagedSubtitlePackets(ctx context.Context, path string, idx *embeddedsu
 	if packets, ok := stagedSubtitlePackets.get(key); ok {
 		return packets, nil
 	}
+	leave := waitForStagedSubtitleRead(key)
+	defer leave()
 	read := stagedSubtitleReads.DoChan(key, func() (any, error) {
 		// A read that finished after the check above has kept its packets.
 		if packets, ok := stagedSubtitlePackets.get(key); ok {
@@ -217,11 +246,12 @@ func readStagedSubtitlePackets(ctx context.Context, path string, idx *embeddedsu
 			admitBy = deadline
 		}
 		detached := context.WithoutCancel(ctx)
-		// Every attempt, the first one too, starts only within the budget:
-		// the shared read can begin after the start that asked for it has
-		// already given up.
+		// Every attempt, the first one too, starts only within the budget
+		// and while a start still waits: the shared read can begin after
+		// the start that asked for it has already given up. A read that got
+		// a slot keeps its own deadline either way.
 		lastErr := context.DeadlineExceeded
-		for time.Now().Before(admitBy) {
+		for time.Now().Before(admitBy) && stagedSubtitleReadWanted(key) {
 			packets, err := readStagedSubtitleTrackWithin(detached, path, idx, number)
 			if !errors.Is(err, embeddedsub.ErrReadBusy) {
 				if err != nil {
