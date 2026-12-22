@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
-import { detectHLSSupport, type WebCapabilityProbe } from "../client-context-v3";
+import {
+  detectHLSSupport,
+  testMediaSourceType,
+  type WebCapabilityProbe,
+} from "../client-context-v3";
 import { isFirefoxUserAgent } from "../utils/browser";
 
 /** Maps our codec names to the MIME declarations browsers expose for them. */
@@ -10,12 +14,9 @@ const VIDEO_CODEC_MAP: Record<string, string> = {
   vp9: "vp09.00.10.08",
 };
 
-// Probes per bit depth for codecs whose higher-depth profile browsers often
-// refuse. Firefox and Safari decode H.264 High but not High 10, which a bare
-// "h264" claim would cover; Chromium decodes both.
-const VIDEO_BIT_DEPTH_PROBES: Record<string, Record<number, string>> = {
-  h264: { 8: "avc1.640028", 10: "avc1.6e0028" },
-};
+// The ordinary H.264 probe covers 8-bit High. High 10 needs its own answer
+// from each playback path, including for SDR sources.
+const H264_HIGH_10 = 'video/mp4; codecs="avc1.6e0028"';
 
 // Silo's native Dolby Vision remux recipe preserves the DOVI configuration
 // record under a dvh1 sample entry — the one Apple's HLS authoring spec calls
@@ -109,10 +110,9 @@ const CONTAINER_MAP: Record<string, string[]> = {
 const UNPROBED_MAX_RESOLUTION = "2160p";
 
 /**
- * How long a playback start waits for the decoder size probe. Starts already
- * wait for the HDR10 probe; a slow size answer must not add more than this.
+ * The size and HDR probes run concurrently. Neither may block playback indefinitely.
  */
-const MAX_DECODE_RESOLUTION_WAIT_MS = 2_000;
+const DECODE_PROBE_TIMEOUT_MS = 2_000;
 
 function mp4VideoConfiguration(
   codec: string,
@@ -230,29 +230,63 @@ export function detectHDRFromMatchMedia(matchMediaFn: typeof matchMedia | undefi
  * content onto SDR outputs. The shape has to decode in real time
  * (decodesInRealTime), checked against a small SDR HEVC reference stream.
  * Resolves to the highest frame rate that does (60 or 24), or 0 when neither
- * does; the answer is the claim's `hdr10_max_frame_rate`.
+ * does; the answer is the claim's `hdr10_max_frame_rate`. After
+ * DECODE_PROBE_TIMEOUT_MS it resolves to what is proven so far; `onAnswer`
+ * gets the browser's full answer whenever it arrives.
  */
-export async function probeHDR10PlaybackSupport(): Promise<number> {
-  if (typeof navigator === "undefined" || !navigator.mediaCapabilities) {
-    initialHDR10Answer = 0;
-    return 0;
-  }
+export async function probeHDR10PlaybackSupport(
+  onAnswer?: (maxFrameRate: number) => void,
+): Promise<number> {
+  if (typeof navigator === "undefined" || !navigator.mediaCapabilities) return 0;
 
+  // The entire sequence shares one deadline. A stuck 60 fps query must not
+  // block SDR playback or discard the 24 fps answer we already have.
   const decodes = (configuration: MediaDecodingConfiguration) =>
     decodesInRealTime(configuration, HEVC_REFERENCE_CONFIGURATION).catch(() => false);
-  if (!(await decodes(HDR10_PROGRESSIVE_CONFIGURATION))) {
-    initialHDR10Answer = 0;
-    return 0;
-  }
-  const rate = (await decodes(HDR10_PROGRESSIVE_60FPS_CONFIGURATION)) ? 60 : 24;
-  initialHDR10Answer = rate;
-  return rate;
+  let provenRate = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<number>((resolve) => {
+    timer = setTimeout(() => resolve(provenRate), DECODE_PROBE_TIMEOUT_MS);
+  });
+  const probe = async () => {
+    if (!(await decodes(HDR10_PROGRESSIVE_CONFIGURATION))) return 0;
+    provenRate = 24;
+    return (await decodes(HDR10_PROGRESSIVE_60FPS_CONFIGURATION)) ? 60 : 24;
+  };
+  const answer = probe();
+  if (onAnswer) void answer.then(onAnswer);
+  return Promise.race([answer, deadline]).finally(() => clearTimeout(timer));
 }
 
+// A window can move between prewarming in the shell and opening the player.
+// Track both planes, including the case where only one of them changes.
+function currentOutput(): string {
+  if (typeof matchMedia === "undefined") return "";
+  return [
+    matchMedia("(dynamic-range: high)").matches,
+    matchMedia("(video-dynamic-range: high)").matches,
+  ].join("/");
+}
+let hdr10Output: string | undefined;
 let initialHDR10Probe: Promise<number> | null = null;
 let initialHDR10Answer: number | null = null;
 let maxDecodeResolutionProbe: Promise<string> | null = null;
 let maxDecodeResolutionAnswer: string | null = null;
+
+/** A late answer from a previous output must not reach the next player. */
+function refreshHDR10Support(): Promise<number> {
+  hdr10Output = currentOutput();
+  initialHDR10Answer = null;
+  const adopt = (answer: number) => {
+    if (initialHDR10Probe === probe) initialHDR10Answer = answer;
+  };
+  // The app shell starts this probe while the browser is still starting its
+  // GPU process, so the full answer can arrive after the deadline.
+  const probe = probeHDR10PlaybackSupport(adopt);
+  initialHDR10Probe = probe;
+  void probe.then(adopt);
+  return probe;
+}
 
 /**
  * The decoder's size limit does not change with the output route, so unlike
@@ -268,7 +302,7 @@ function startMaxDecodeResolutionProbe(): Promise<string> {
 
 /**
  * The size probe's answer, or 2160p if it has not answered within
- * MAX_DECODE_RESOLUTION_WAIT_MS. Once the probe has answered, even late, its
+ * DECODE_PROBE_TIMEOUT_MS. Once the probe has answered, even late, its
  * answer is used without waiting, so an output-change refresh settles as
  * soon as its HDR10 re-probe does.
  */
@@ -276,10 +310,7 @@ function maxDecodeResolutionWithDeadline(): Promise<string> {
   const probe = startMaxDecodeResolutionProbe();
   if (maxDecodeResolutionAnswer !== null) return Promise.resolve(maxDecodeResolutionAnswer);
   return new Promise((resolve) => {
-    const deadline = setTimeout(
-      () => resolve(UNPROBED_MAX_RESOLUTION),
-      MAX_DECODE_RESOLUTION_WAIT_MS,
-    );
+    const deadline = setTimeout(() => resolve(UNPROBED_MAX_RESOLUTION), DECODE_PROBE_TIMEOUT_MS);
     void probe.then((resolution) => {
       clearTimeout(deadline);
       resolve(resolution);
@@ -294,11 +325,13 @@ function maxDecodeResolutionWithDeadline(): Promise<string> {
  */
 export function prewarmCodecDetection(): Promise<number> {
   void startMaxDecodeResolutionProbe();
-  initialHDR10Probe ??= probeHDR10PlaybackSupport();
-  return initialHDR10Probe;
+  return initialHDR10Probe && hdr10Output === currentOutput()
+    ? initialHDR10Probe
+    : refreshHDR10Support();
 }
 
 export function resetCodecDetectionForTests(): void {
+  hdr10Output = undefined;
   initialHDR10Probe = null;
   initialHDR10Answer = null;
   maxDecodeResolutionProbe = null;
@@ -306,14 +339,6 @@ export function resetCodecDetectionForTests(): void {
 }
 
 function testMediaType(mime: string): boolean {
-  if (typeof MediaSource !== "undefined") {
-    try {
-      if (MediaSource.isTypeSupported(mime)) return true;
-    } catch {
-      // Fall through to the media element probe.
-    }
-  }
-
   if (typeof document === "undefined") return false;
   try {
     return (
@@ -350,6 +375,8 @@ function testMediaElementType(mime: string): boolean {
 export function probeWebCapabilities(): WebCapabilityProbe {
   const codecsVideo: string[] = [];
   const codecsAudio: string[] = [];
+  const mseCodecsAudio: string[] = [];
+  const mseCodecsVideo: string[] = [];
   const progressiveCodecsAudio: string[] = [];
   const containers: string[] = [];
   const isFirefox =
@@ -370,31 +397,23 @@ export function probeWebCapabilities(): WebCapabilityProbe {
 
   // Test video codecs (in mp4 container).
   for (const [name, codec] of Object.entries(VIDEO_CODEC_MAP)) {
-    if (testMediaType(`video/mp4; codecs="${codec}"`)) {
-      codecsVideo.push(name);
-    }
-  }
-
-  const videoBitDepths: Record<string, number[]> = {};
-  for (const [name, probes] of Object.entries(VIDEO_BIT_DEPTH_PROBES)) {
-    if (!codecsVideo.includes(name)) continue;
-    videoBitDepths[name] = Object.entries(probes)
-      .filter(([, codec]) => testMediaType(`video/mp4; codecs="${codec}"`))
-      .map(([depth]) => Number(depth));
+    const mime = `video/mp4; codecs="${codec}"`;
+    if (testMediaType(mime)) codecsVideo.push(name);
+    if (testMediaSourceType(mime)) mseCodecsVideo.push(name);
   }
 
   // Test audio codecs.
   for (const [name, mimeTypes] of Object.entries(AUDIO_CODEC_MAP)) {
+    if (mimeTypes.some(testMediaSourceType)) mseCodecsAudio.push(name);
     if (mimeTypes.some(testMediaType)) {
       codecsAudio.push(name);
     }
-    if (
-      mimeTypes
-        .filter((mime) => mime.startsWith("audio/mp4") || mime.startsWith("video/mp4"))
-        .some(testMediaType)
-    ) {
-      progressiveCodecsAudio.push(name);
-    }
+    const inMP4 = mimeTypes.filter(
+      (mime) => mime.startsWith("audio/mp4") || mime.startsWith("video/mp4"),
+    );
+    // Only MP4 files ask this. The streaming lists keep their own MP3 answer.
+    if (name === "mp3") inMP4.push('video/mp4; codecs="mp3"');
+    if (inMP4.some(testMediaType)) progressiveCodecsAudio.push(name);
   }
 
   // HDR detection (best effort). Wrap matchMedia so it keeps its Window
@@ -442,14 +461,19 @@ export function probeWebCapabilities(): WebCapabilityProbe {
     containers,
     codecsVideo,
     progressiveCodecsVideo,
-    videoBitDepths,
+    h264High10: codecsVideo.includes("h264") && testMediaType(H264_HIGH_10),
+    mseH264High10: mseCodecsVideo.includes("h264") && testMediaSourceType(H264_HIGH_10),
     codecsAudio,
     progressiveCodecsAudio,
+    mseCodecsAudio,
+    mseCodecsVideo,
+    graphicsHDR: typeof matchMedia !== "undefined" && matchMedia("(dynamic-range: high)").matches,
     maxResolution: UNPROBED_MAX_RESOLUTION,
     hdr,
     hdrDetails,
     hls: hlsSupport.supported,
     nativeHLS: hlsSupport.native,
+    mseHLS: hlsSupport.mse,
   };
 }
 
@@ -468,6 +492,10 @@ function applySettledProbeAnswers(
   hdr10MaxFrameRate: number,
   maxResolution: string,
 ): SettledWebCapabilityProbe {
+  // Firefox can report smooth HEVC Main10 decode but present raw PQ codes on
+  // SDR (#2455). Leave tone mapping there to the engine or the server.
+  const firefoxSDR =
+    !base.hdr && typeof navigator !== "undefined" && isFirefoxUserAgent(navigator.userAgent ?? "");
   return {
     ...base,
     settled: true,
@@ -481,7 +509,7 @@ function applySettledProbeAnswers(
         : [...base.progressiveCodecsVideo, "hevc"],
     hdrDetails: {
       ...base.hdrDetails,
-      ...(hdr10MaxFrameRate
+      ...(hdr10MaxFrameRate && !firefoxSDR
         ? {
             hdr10: true,
             hdr10_max_width: 3840,
@@ -497,7 +525,11 @@ function applySettledProbeAnswers(
 export function useCodecDetection(): SettledWebCapabilityProbe {
   const [capabilities, setCapabilities] = useState<SettledWebCapabilityProbe>(() => {
     const base = probeWebCapabilities();
-    if (initialHDR10Answer !== null && maxDecodeResolutionAnswer !== null) {
+    if (
+      initialHDR10Answer !== null &&
+      maxDecodeResolutionAnswer !== null &&
+      hdr10Output === currentOutput()
+    ) {
       return applySettledProbeAnswers(base, initialHDR10Answer, maxDecodeResolutionAnswer);
     }
     return { ...base, settled: false };
@@ -529,7 +561,7 @@ export function useCodecDetection(): SettledWebCapabilityProbe {
     // avoid resetting `settled` back to false (which would stall start).
     const hdr10Answer = initialHDR10Answer;
     const resolutionAnswer = maxDecodeResolutionAnswer;
-    if (hdr10Answer === null || resolutionAnswer === null) {
+    if (hdr10Answer === null || resolutionAnswer === null || hdr10Output !== currentOutput()) {
       refresh(prewarmCodecDetection(), false);
     } else {
       // The answers can land after the state initializer ran but before this
@@ -541,7 +573,7 @@ export function useCodecDetection(): SettledWebCapabilityProbe {
           : applySettledProbeAnswers(current, hdr10Answer, resolutionAnswer),
       );
     }
-    const refreshForOutputChange = () => refresh(probeHDR10PlaybackSupport(), true);
+    const refreshForOutputChange = () => refresh(refreshHDR10Support(), true);
     for (const query of queries) {
       if (typeof query.addEventListener === "function")
         query.addEventListener("change", refreshForOutputChange);

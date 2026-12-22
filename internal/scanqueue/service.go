@@ -16,6 +16,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/libraryingest"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/scanbatch"
+	"github.com/Silo-Server/silo-server/internal/scanner"
 	"github.com/Silo-Server/silo-server/internal/scantrigger"
 )
 
@@ -725,7 +726,8 @@ func (s *Service) failRun(claimed *models.ScanRun, runErr error) string {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	run, followUp, err := s.repo.FailWithFollowUp(ctx, claimed.ID, claimed.StartedAt, errString(runErr))
+	sweep, _ := errors.AsType[*scanner.TrashError](runErr)
+	run, followUp, err := s.repo.FailWithFollowUp(ctx, claimed.ID, claimed.StartedAt, errString(runErr), sweep)
 	if errors.Is(err, ErrScanRunNotFound) {
 		return s.claimLost(ctx, claimed)
 	}

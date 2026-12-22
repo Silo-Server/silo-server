@@ -1,6 +1,18 @@
+// @vitest-environment node
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import {
+  ALL_FORMATS,
+  BufferSource,
+  BufferTarget,
+  EncodedPacket,
+  EncodedVideoPacketSource,
+  Input,
+  Mp4OutputFormat,
+  Output,
+} from "mediabunny";
 import { describe, expect, it } from "vitest";
+import { serverVideoCodec } from "./decoderAdapters";
 import {
   hevcLengthSize,
   prepareHevcAccessUnit,
@@ -108,6 +120,36 @@ describe("retagHevcDecoderConfig", () => {
     });
     return new Uint8Array([...header, ...arrays, ...trailer]);
   }
+
+  it.each(["dvh1", "dvhe"])(
+    "exposes %s HEVC configuration only for a proven base",
+    async (entry) => {
+      const target = new BufferTarget();
+      const output = new Output({ format: new Mp4OutputFormat(), target });
+      const video = new EncodedVideoPacketSource("hevc");
+      output.addVideoTrack(video);
+      await output.start();
+      const description = record([bytes(fixture("x265").sps)]);
+      await video.add(new EncodedPacket(new Uint8Array(prefixed(nal(19))), "key", 0, 1), {
+        decoderConfig: { codec: "hvc1.2.4.L120.B0", codedWidth: 64, codedHeight: 64, description },
+      });
+      await output.finalize();
+      // The muxer only writes hvc1. Change the sample entry in this one-track fixture.
+      const file = Buffer.from(target.buffer!);
+      const offset = file.indexOf("hvc1", file.indexOf("stsd"));
+      expect(offset).toBeGreaterThan(0);
+      file.write(entry, offset);
+      const input = new Input({ formats: ALL_FORMATS, source: new BufferSource(file) });
+      try {
+        const [track] = await input.getVideoTracks();
+        expect(await serverVideoCodec(track!, false)).toBeNull();
+        expect(await serverVideoCodec(track!, true)).toBe("hevc");
+        expect((await track!.getDecoderConfig())?.description).toEqual(description);
+      } finally {
+        input.dispose();
+      }
+    },
+  );
 
   it("retags the SPS and keeps the rest of the record", () => {
     const vps = nal(32);

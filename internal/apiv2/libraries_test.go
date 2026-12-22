@@ -297,6 +297,41 @@ func (f *fakeLibraryAdmin) SetUnmatchedItemIgnored(_ context.Context, contentID 
 	return &handlers.APIError{Status: http.StatusNotFound, Code: "not_found", Message: "Item not found"}
 }
 
+func (f *fakeLibraryAdmin) PatchUnmatchedItemsIgnored(_ context.Context, ignoreIDs, unignoreIDs []string) (handlers.UnmatchedIgnoreBatchResult, error) {
+	if f.err != nil {
+		return handlers.UnmatchedIgnoreBatchResult{}, f.err
+	}
+	byID := make(map[string]int, len(f.unmatched))
+	for i := range f.unmatched {
+		byID[f.unmatched[i].ContentID] = i
+	}
+	for _, id := range append(append([]string(nil), ignoreIDs...), unignoreIDs...) {
+		if _, ok := byID[id]; !ok {
+			return handlers.UnmatchedIgnoreBatchResult{}, &handlers.APIError{Status: http.StatusNotFound, Code: "not_found", Message: "Item not found"}
+		}
+	}
+	var res handlers.UnmatchedIgnoreBatchResult
+	for _, id := range ignoreIDs {
+		idx := byID[id]
+		if f.unmatched[idx].IgnoredAt != nil {
+			res.Unchanged++
+			continue
+		}
+		f.unmatched[idx].IgnoredAt = ptr(fixedTime())
+		res.Ignored++
+	}
+	for _, id := range unignoreIDs {
+		idx := byID[id]
+		if f.unmatched[idx].IgnoredAt == nil {
+			res.Unchanged++
+			continue
+		}
+		f.unmatched[idx].IgnoredAt = nil
+		res.Unignored++
+	}
+	return res, nil
+}
+
 func libraryDeps(t *testing.T) (Dependencies, *fakeLibraryAdmin) {
 	t.Helper()
 	return withLibraryAdmin(pilotDeps(nil, nil))
