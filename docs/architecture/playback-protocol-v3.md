@@ -641,7 +641,9 @@ codec's overall frame-rate range, which the entry does not carry. On
 `platform_attested` and `declared`, the entry is a tested envelope and its rate
 is an absolute limit. On every tier the sizes always bind, and so does the rate
 without both sizes. Choosing the size of an H.264 playback encode applies the
-macroblock-rate rule, without the 60 fps stop, on both detailed tiers.
+macroblock-rate rule, without the 60 fps stop, on both detailed tiers. It also
+applies the frame, macroblock-rate and bitrate limits of the entry's highest
+`levels` value, and prefers entries that list the High profile.
 
 The three list bounds are also not matched the same way, which matters when
 populating them:
@@ -649,7 +651,7 @@ populating them:
 | Field | Match |
 | --- | --- |
 | `profiles` | Case-insensitive profile identity against the source profile. H.264 ignores presentation separators, and a decoder reporting Baseline also accepts the narrower Constrained Baseline source profile; the reverse is not inferred |
-| `levels` | **At-least**: any listed level ≥ the source level passes. An `exact` hardware HEVC entry also passes a source tagged above its highest level when both levels share a picture-size family (4–4.1, 5–5.2, 6–6.2) and the source's luma sample rate and bitrate fit the entry's level, with bitrate held to the Main-tier limit and the sample rate taken at no less than 60 fps, since the stored frame rate is an average |
+| `levels` | **At-least**: any listed level ≥ the source level passes. An `exact` hardware HEVC entry also passes a source tagged above its highest level when both levels share a picture-size family (4–4.1, 5–5.2, 6–6.2) and the source's luma sample rate and bitrate fit the entry's level, with bitrate held to the Main-tier limit and the sample rate taken at no less than 60 fps, since the stored frame rate is an average. A tag in a larger family (6.x on a 5.x decoder, for example) passes on the same terms only when the source's coded picture size and the decoded picture buffer its SPS declares fit the entry's level (H.265 A.4.1, A.4.2); an unknown buffer fails |
 | `bit_depths` | Exact integer equality |
 
 So a decoder that tops out at H.264 level 4.1 may report `[41]` and still
@@ -659,6 +661,19 @@ list both — `[10]` alone rejects an 8-bit source. Levels use the integer form
 value FFmpeg probes. The HEVC family rule exists because encoders also choose
 the level from their declared buffer and peak bitrate: x265 tags a 4K24 encode
 with a 180 Mb/s VBV ceiling as 5.2, though a 5.1 decoder handles its pictures.
+A larger family allows a larger picture buffer (16 pictures at 4K in level 6
+against 6 in level 5), so a cross-family tag needs the stream's own buffer: the
+scanner reads `sps_max_dec_pic_buffering` for HEVC tracks tagged level 6 or
+higher into the track's `max_dec_pic_buffering`, and playback's probe repair
+(at playback start and on detail views; library scans skip unchanged files)
+reads it for files scanned before that. The planner takes the coded picture as
+each stored display dimension rounded up to 64 samples. The scanner records 0,
+which fails like an unknown buffer, when the SPS codes a larger picture (a
+conformance window that crops more than block padding), the PPS enables tiles
+(level 6 allows more of them than level 5) or the parameter sets can't be
+parsed, so a completed repair is not repeated. A read that storage failed or
+that timed out records nothing and is retried. The value is stored probe
+state. API responses leave it out.
 
 **Every validated video route requires complete routing metadata.** Before any
 tier logic runs, the server requires video codec, bit depth, width, height,
@@ -750,7 +765,7 @@ always send `output.hdr_details` too, because a server without
 `client_capabilities.hdr_details`; the feature token tells the client whether
 the evidence tier is being honored.
 
-There are two delivery-scoped exceptions. An `original_http` capability
+There are three delivery-scoped exceptions. An `original_http` capability
 carrying the validated claim `client_managed_dynamic_range_v1` asserts that its
 executor accepts the declared source range and resolves presentation against
 the live output after receiving the original bytes. The planner may therefore
@@ -788,7 +803,21 @@ DV-capable output) the base-layer route is used instead. The executor reports
 promise, and the plan's attempt key (which includes the effective range) keeps
 the native and base-layer plans distinct in the replan ladder.
 
-Neither exception applies to `progressive` or `hls`: those server-packaged
+`client_dv10_base_layer_fallback_v1` is the same promise for AV1: the
+executor decodes a single-layer Dolby Vision Profile 10 stream through an
+ordinary AV1 decoder. It is a separate claim because the Profile 8 claim
+promises an HEVC decoder, and neither claim covers the other profile. The
+server applies the same gates to an AV1 source tagged Profile 10, with the
+same compatibility ids (`1`, `4`, and `2`; Profile 10.0 has no compatible
+base layer and fails closed), and the AV1 stream must fit the client's decode
+bounds. `dv8_base_layer_compatibility_ids` narrows the Profile 8 claim only.
+The plan carries `decision_reason: client_dv10_base_layer`,
+`dolby_vision_reason: base_layer_compatible_av1`, and the same
+`dolby_vision_base_layer_only` warning, and the executor reports
+`dv10_base_layer_decoder_unavailable`, `dv10_base_layer_output_mismatch`, or
+`dv10_base_layer_metadata_mismatch` when it cannot honour the promise.
+
+None of these exceptions applies to `progressive` or `hls`: those server-packaged
 streams remain output-gated. The output snapshot is still retained for plan
 identity, diagnostics, output-change replans, explicit Dolby Vision
 transformation selection, and future server tone-map targeting.
@@ -891,8 +920,11 @@ in `video_decode`. On a delivery with `h264_8bit_only_v1`, it accepts only
 source is High 10. Servers advertise support for this restriction under the
 same feature name. When only the native player accepts High 10, the web
 client adds `native_only_h264_high10_v1` to the original's validated claims.
-That original must use a native container, native audio and the default
-audio track. With older servers the web player retains a native High 10
+It adds `native_only_hevc_v1` when the media element decodes HEVC and
+WebCodecs does not, as in Firefox. Such an original must use a native
+container, native audio and the default audio track. Otherwise the planner
+starts with a remux that copies the video. Servers that do not know the
+HEVC claim offer the original first, and the player rejects it. With older servers the web player retains a native High 10
 claim. Otherwise it limits all paths to 8 bits when any active H.264
 delivery requires it. Older servers cannot express both limits at once.
 
@@ -901,10 +933,10 @@ because "the user turned HLS off" and "this device has no HLS player" call for
 different degradation warnings and different diagnostics. A class the client
 omits entirely is unavailable — the server will not guess.
 
-`client_managed_dynamic_range_v1` and `client_dv8_base_layer_fallback_v1` are
-valid only as `validated_claims` entries on `original_http`. Neither is a
-selectable transformation: the server supplies the source and the client
-executor probes and routes it internally. If that
+`client_managed_dynamic_range_v1`, `client_dv8_base_layer_fallback_v1`, and
+`client_dv10_base_layer_fallback_v1` are valid only as `validated_claims`
+entries on `original_http`. None is a selectable transformation: the server
+supplies the source and the client executor probes and routes it internally. If that
 executor later reports a typed load failure, normal attempted-plan-key
 exclusion applies. Until a server tone-map recipe exists, an exhausted HDR
 original route terminates honestly rather than pretending an ordinary video
@@ -1866,7 +1898,8 @@ must not branch on an unrecognized value.
 `validated_original_playback`, `container_normalization`, `audio_adaptation`,
 `hls_audio_adaptation`, `hls_packaging_required`, `subtitle_burn_in_required`,
 `client_dv7_to_dv81`, `client_dv7_to_hdr10`, `client_managed_dynamic_range`,
-`client_dv8_base_layer`, `evidence_insufficient_for_direct`,
+`client_dv8_base_layer`, `client_dv10_base_layer`,
+`evidence_insufficient_for_direct`,
 `surround_bitstream_conversion` (§11; advertised on `/api/v2` as the
 `surround_bitstream_conversion_v1` server feature),
 and the quality reasons `quality_auto_source`, `quality_fixed_rung`,
@@ -1884,7 +1917,7 @@ The plan will play, but something the user might notice was given up.
 | `dolby_vision_removed` | DV metadata stripped |
 | `dolby_vision_strip_unsupported_by_source` | DV could not be stripped |
 | `dolby_vision_enhancement_layer_discarded` | FEL/MEL dropped, base layer kept |
-| `dolby_vision_base_layer_only` | Profile 8 played unchanged through an HEVC decoder as its HDR10/HLG/SDR base layer; DV metadata not presented |
+| `dolby_vision_base_layer_only` | Profile 8 (HEVC) or Profile 10 (AV1) played unchanged through an ordinary decoder as its HDR10/HLG/SDR base layer; DV metadata not presented |
 | `hdr_tone_mapped` | HDR video converted to limited-range BT.709 SDR |
 | `audio_converted` | Audio re-encoded rather than copied |
 | `subtitle_burn_in` | Subtitles rendered into the video |
@@ -2426,7 +2459,8 @@ sliding window may explicitly supply `position` (nonnegative source seconds)
 and `duration` (positive seconds, at most 3600). They must request subsequent
 windows themselves; HTTP EOF ends only the requested window. ASS remains a
 complete script. PGS windows require `windowed=1` in addition to the window
-parameters. External and downloaded sidecars are always returned whole, with
+parameters, and can begin with display sets from before `position` that the
+screen at `position` needs. External and downloaded sidecars are always returned whole, with
 their timing correction applied before any conversion (an `original=1` SRT
 included) and `Cache-Control: private, no-cache`, since a correction changes
 the bytes behind the same URL.

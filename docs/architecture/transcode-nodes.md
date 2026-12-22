@@ -557,8 +557,8 @@ IP address is cleared (an address with a port keeps the address), a `user_id`
 outside the column's integer range is cleared, and level, component and the
 request and session ids are cut to 16, 64 and 256 bytes. The batch then stores
 in one statement; if Postgres still rejects a value, the rows are inserted one
-at a time so only the rejected ones are lost, with the warning logged at most
-once a minute per node. A replayed batch can duplicate entries.
+at a time so only the rejected ones are lost, with an error logged at most
+once a minute per node, even when its prefix is muted. A replayed batch can duplicate entries.
 
 ## Drain and health
 

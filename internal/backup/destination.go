@@ -57,10 +57,10 @@ type Destination interface {
 }
 
 // partSizedPutter is a blob store that streams an object in parts of a
-// chosen size (blobstore.S3). A store wrapper that does not forward it
-// leaves Put on PutStream and the store's default part size.
+// chosen size, several at once (blobstore.S3). A store wrapper that does
+// not forward it leaves Put on PutStream and the store's default part size.
 type partSizedPutter interface {
-	PutStreamParts(ctx context.Context, key string, r io.Reader, contentType string, partSize int64) error
+	PutStreamParts(ctx context.Context, key string, r io.Reader, contentType string, partSize int64, concurrency int) error
 }
 
 // partSizer is a destination whose uploads take a multipart part size. A
@@ -107,7 +107,7 @@ func (d StoreDestination) Put(ctx context.Context, key string, r io.Reader) erro
 	dir, local := d.localRoot()
 	if !local {
 		if sized, ok := d.Store.(partSizedPutter); ok && d.PartSize > 0 {
-			return sized.PutStreamParts(ctx, key, r, "application/octet-stream", d.PartSize)
+			return sized.PutStreamParts(ctx, key, r, "application/octet-stream", d.PartSize, uploadConcurrency(d.PartSize))
 		}
 		return d.Store.PutStream(ctx, key, r, "application/octet-stream")
 	}
