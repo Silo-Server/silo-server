@@ -233,6 +233,15 @@ func (h *SectionHandler) SetSectionUpdates(ctx context.Context, userID int, prof
 	}
 	var record string
 	if !enabled {
+		// Pages that can no longer be read or kept must not fail a profile that
+		// has its own already.
+		saved, err := store.ReadSectionPage(ctx, profileID, adminSectionScopeHome, "")
+		if err != nil {
+			return sectionUpdatesError(ctx, err)
+		}
+		if saved.Freeze != "" {
+			return nil
+		}
 		// Read before the store's transaction, which must not wait for a second
 		// connection. An edit saved in between is one made after the freeze.
 		pages, err := h.repo.ReadServerPages(ctx)

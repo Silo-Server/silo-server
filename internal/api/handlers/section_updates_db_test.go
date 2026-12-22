@@ -562,6 +562,30 @@ func TestUnlockRefreshesTheServersListDB(t *testing.T) {
 	}
 }
 
+// Turning updates off again changes nothing, also once the server's pages have
+// outgrown what can be kept.
+func TestTurningUpdatesOffAgainChangesNothingDB(t *testing.T) {
+	f := newSectionUpdatesFixture(t)
+	f.admin(t, "Kept", 1, 0)
+	f.toggle(t, false)
+	before := f.updates(t).FrozenAt
+	large := f.admin(t, "Large", 2, 0)
+	f.edit(t, large, func(r *sections.PageSection) {
+		r.Config = json.RawMessage(fmt.Sprintf(`{"note":%q}`, strings.Repeat("x", userstore.MaxSectionFreezeBytes)))
+	})
+	if err := f.handler.SetSectionUpdates(t.Context(), f.account, f.profile, false); err != nil {
+		t.Errorf("turning off again: %v", err)
+	}
+	if got := f.updates(t).FrozenAt; !got.Equal(before) {
+		t.Errorf("kept since %v, want %v", got, before)
+	}
+	// The limit still applies to a profile that has nothing kept.
+	f.toggle(t, true)
+	if err := f.handler.SetSectionUpdates(t.Context(), f.account, f.profile, false); err == nil {
+		t.Error("pages past the limit were kept")
+	}
+}
+
 // Deleting a row also deletes the collection the server made for it, unless a
 // profile froze or locked the row and still shows it.
 func TestManagedCollectionOutlivesItsFrozenRowDB(t *testing.T) {
