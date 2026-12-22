@@ -136,6 +136,9 @@
 # lookup of a long list is planned for its own IDs, never a generic plan.
 ./internal/catalog TestGetByExternalIDsPlansEachLookupDB
 
+# List totals: counting a type's titles reads the index, not the wide rows.
+./internal/catalog TestListTotalReadsOnlyTheIndexDB
+
 # Card play targets: leaf cards and a validated anchor hint resolve without a
 # watch-progress query, a page of cards reads the profile's resumable progress
 # once, a walked episode's completion is a primary-key lookup, and the
