@@ -235,6 +235,7 @@ export function RowForm({
   const showsLine = shows ? (
     <ShowsSummary
       sectionType={draft.sectionType}
+      kindChangeable={draft.sectionType === "continue_watching" && !variantLocked}
       {...shows}
       librariesChangeable={libraryChoice !== undefined}
     />

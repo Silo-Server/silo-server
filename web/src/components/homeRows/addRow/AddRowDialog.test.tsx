@@ -99,6 +99,14 @@ describe("Edit row's libraries", () => {
     });
   });
 
+  it("promises a kind control only on a row whose kind can change", () => {
+    const rowLibraries = { libraries: LIBRARIES, homeExcluded: [] };
+    open({ sectionType: "continue_watching", config: { continue_type: "reading" } }, rowLibraries);
+    expect(screen.getByText(/You can change its libraries and name here/)).toBeInTheDocument();
+    open({ sectionType: "continue_watching" }, rowLibraries);
+    expect(screen.getByText(/You can change its kind, libraries and name/)).toBeInTheDocument();
+  });
+
   it("gives rows of collections, and older servers, no library choice", () => {
     open({ sectionType: "collection_posters" }, { libraries: LIBRARIES, homeExcluded: [] });
     expect(screen.queryByRole("radio", { name: /All except/ })).toBeNull();

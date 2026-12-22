@@ -12,6 +12,7 @@ export function ShowsSummary({
   sentence,
   origin,
   onChange,
+  kindChangeable = false,
   librariesChangeable = false,
 }: {
   sectionType: string;
@@ -21,6 +22,8 @@ export function ShowsSummary({
   origin?: RowOrigin;
   /** Omitted when the kind cannot change (a server row on Settings > Home Screen). */
   onChange?: () => void;
+  /** The form lets the profile switch the row's kind (Watching or Listening). */
+  kindChangeable?: boolean;
   /** The form lets the profile choose the row's libraries. */
   librariesChangeable?: boolean;
 }) {
@@ -63,7 +66,7 @@ export function ShowsSummary({
         <p className="text-muted-foreground text-[0.8125rem]">
           {!librariesChangeable
             ? t("web.home.addRow.shows.serverNote")
-            : sectionType === "continue_watching"
+            : kindChangeable
               ? t("web.home.addRow.shows.serverNoteKindLibraries")
               : t("web.home.addRow.shows.serverNoteLibraries")}
         </p>
