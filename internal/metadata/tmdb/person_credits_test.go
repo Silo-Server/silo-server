@@ -30,6 +30,7 @@ func TestPersonCreditsListsTheTitlesThePersonWorkedOn(t *testing.T) {
 		    {"id": 2000, "media_type": "movie", "title": "Awards Night", "release_date": "2019-02-24", "character": "Herself"},
 		    {"id": 2001, "media_type": "movie", "title": "Silent Clowns", "release_date": "2023-02-24", "character": "Various Roles (Archive Footage)"},
 		    {"id": 9999, "media_type": "movie", "title": "Directed Film", "release_date": "2022-05-01", "character": "(archive footage)"},
+		    {"id": 2003, "media_type": "movie", "title": "Silent Clowns II", "release_date": "2024-02-24", "character": "Various Roles (archive footage) (uncredited)"},
 		    {"id": 1234, "media_type": "movie", "title": "Terminator Genisys", "release_date": "2015-06-23", "character": "Sarah Connor", "popularity": 12.5, "vote_average": 5.9},
 		    {"id": 777, "media_type": "tv", "name": "Talk Hour", "first_air_date": "2020-01-01", "character": "Guest", "genre_ids": [10767]},
 		    {"id": 5555, "media_type": "movie", "title": "Untitled Project", "release_date": "", "character": "Lead"},

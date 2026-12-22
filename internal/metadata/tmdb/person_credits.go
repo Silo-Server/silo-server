@@ -196,8 +196,8 @@ func normalizePersonCredits(resp personCreditsResponse) []PersonCredit {
 	return out
 }
 
-// archiveFootage ends the character of a credit for footage shot for another
-// title, such as "Various Roles (archive footage)".
+// archiveFootage marks the character of a credit for footage shot for another
+// title, such as "Various Roles (archive footage) (uncredited)".
 const archiveFootage = "(archive footage)"
 
 // isAppearance reports a cast credit where the person plays themselves or is
@@ -209,7 +209,7 @@ func isAppearance(entry personCreditEntry) bool {
 		}
 	}
 	character := strings.ToLower(strings.TrimSpace(entry.Character))
-	if strings.HasSuffix(character, archiveFootage) {
+	if strings.Contains(character, archiveFootage) {
 		return true
 	}
 	for _, self := range []string{"self", "himself", "herself", "themselves", "themself"} {

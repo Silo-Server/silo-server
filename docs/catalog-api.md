@@ -251,7 +251,7 @@ writing, and production, and series creators. Series cast carry no billing on
 the filmography, so a series credit for fewer than three episodes (a guest
 role, one episode's director) is left out instead, since the library keeps only
 a series' regular cast and crew; creators are kept regardless. Appearances as themselves (talk shows, news, reality, and roles named
-"Self") and roles that end in "(archive footage)" are left out. Each item is a request card (`RequestMediaResult`) with
+"Self") and roles marked "(archive footage)" are left out. Each item is a request card (`RequestMediaResult`) with
 `roles`, the person's characters and then crew jobs. `media_type` narrows the
 list to `movie` or `series`; the default `all` keeps both. Items are newest
 first, undated titles last, and titles with the same date order by media type
