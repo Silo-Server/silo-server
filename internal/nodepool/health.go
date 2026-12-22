@@ -571,6 +571,7 @@ func (hc *HealthChecker) Start(ctx context.Context) {
 	hc.mu.Lock()
 	hc.ctx = ctx //nolint:fatcontext // stores the caller's ctx as is; nothing derives from hc.ctx here
 	hc.mu.Unlock()
+	hc.watchStoredVerdicts(ctx)
 	go func() {
 		hc.checkAll(ctx)
 		ticker := time.NewTicker(hc.interval)
@@ -628,10 +629,15 @@ func (hc *HealthChecker) checkOne(ctx context.Context, n *Node, applyHealth appl
 	// node began draining cannot overwrite the recheck its announcement caused.
 	unlock := hc.lockNodeCheck(n.ID)
 	defer unlock()
+	hc.publishHealth(ctx, n, hc.checkNode(ctx, n), applyHealth, applyCapabilities)
+}
+
+// checkNode runs one health check and judges it as this server sees the node.
+func (hc *HealthChecker) checkNode(ctx context.Context, n *Node) HealthReport {
 	hc.mu.RLock()
 	keyUnreadable := hc.keyUnreadable
 	hc.mu.RUnlock()
-	hc.publishHealth(ctx, n, CheckNodeReport(ctx, n).RefuseUnreadableKey(n, keyUnreadable), applyHealth, applyCapabilities)
+	return CheckNodeReport(ctx, n).RefuseUnreadableKey(n, keyUnreadable)
 }
 
 // publishHealth publishes one health check's result for n to its pool and the
