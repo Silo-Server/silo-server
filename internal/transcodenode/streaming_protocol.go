@@ -95,6 +95,7 @@ func ProtocolStreaming() []workerprotocol.Operation {
 			}
 			if mount.kind == kindRemux && method == http.MethodGet {
 				op = withJobCapRefusal(op, "a GET for a playback session the node runs a session or progressive remux for, or served a progressive remux for within the last ten minutes (a seek or a reconnect)")
+				op.Description += continuationEndedNote
 			}
 			if method == http.MethodHead {
 				for _, response := range op.Responses {

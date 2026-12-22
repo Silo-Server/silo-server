@@ -302,13 +302,6 @@ type continuation struct {
 	done              bool
 }
 
-// claimContinuation reports whether work for playbackSessionID continues a
-// job this node holds, and holds that allowance for the caller: an HLS
-// session or progressive remux the node runs for that playback session (a
-// quality switch or replan starts a new transport for the same session), or
-// a remux it served within continuationWindow. Such work is not refused at
-// the cap; the planner counts it as the same job.
-//
 // runningTransportsLocked counts the HLS sessions and progressive remuxes
 // currently registered for playbackSessionID. The caller holds s.mu (read or
 // write).
@@ -341,30 +334,31 @@ func (s *Server) continuesHeldJobLocked(playbackSessionID string, now time.Time)
 	return ok && now.Sub(last) < continuationWindow
 }
 
+// claimContinuation reports whether work for playbackSessionID continues a
+// job this node holds, and holds that allowance for the caller: an HLS
+// session or progressive remux the node runs for that playback session (a
+// quality switch or replan starts a new transport for the same session), or
+// a remux it served within continuationWindow. Such work is not refused at
+// the cap; the planner counts it as the same job.
+//
 // Only one transport may overlap the one it replaces. Both s.mu and
 // s.admission are held together (always in that order) while counting
 // running transports and checking s.continuing, so a concurrent start cannot
 // read a stale running count before an in-flight continuation registers and
-// releases its allowance. Naming one playback session over and over
-// therefore cannot run the node past its cap by more than one process per
-// session. The caller releases the allowance once its transport is
-// registered, and on every other return.
+// releases its allowance. An allowance is not itself a held job: once the
+// transport it was granted against has ended, it backs no other start.
+// Naming one playback session over and over therefore cannot run the node
+// past its cap by more than one process per session, or two when both
+// reconnect to a remux that has ended. The caller releases the allowance
+// once its transport is registered, and on every other return.
 func (s *Server) claimContinuation(playbackSessionID string, now time.Time) (*continuation, bool) {
-	if playbackSessionID == "" {
-		return nil, false
-	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	s.admission.Lock()
 	defer s.admission.Unlock()
-	held := s.runningTransportsLocked(playbackSessionID) + s.continuing[playbackSessionID]
-	switch {
-	case held > 1:
+	if !s.continuesHeldJobLocked(playbackSessionID, now) ||
+		s.runningTransportsLocked(playbackSessionID)+s.continuing[playbackSessionID] > 1 {
 		return nil, false
-	case held == 0:
-		if last, ok := s.remuxSeen[playbackSessionID]; !ok || now.Sub(last) >= continuationWindow {
-			return nil, false
-		}
 	}
 	if s.continuing == nil {
 		s.continuing = make(map[string]int)
@@ -447,23 +441,14 @@ func (s *Server) recheckStartAdmission(admission startAdmission, req TranscodeSt
 // being continued is still held; if that job ended before registration, it
 // consumes capacity under the cap or returns false when full.
 func (s *Server) commitRegistrationLocked(slot *jobSlot, overlap *continuation, playbackSessionID string, kind nodepool.JobKind, now time.Time) bool {
-	if slot != nil {
-		s.countJobLocked(slot, kind)
-		return true
-	}
-	if overlap != nil {
-		stillHeld := s.continuesHeldJobLocked(playbackSessionID, now)
+	if slot == nil {
+		stillHeld := overlap != nil && s.continuesHeldJobLocked(playbackSessionID, now)
 		overlap.releaseLocked()
 		if !stillHeld && s.fullLocked() {
 			return false
 		}
-		s.countJobLocked(nil, kind)
-		return true
 	}
-	if s.fullLocked() {
-		return false
-	}
-	s.countJobLocked(nil, kind)
+	s.countJobLocked(slot, kind)
 	return true
 }
 
@@ -520,6 +505,11 @@ func jobCapRefusalHeaders() map[string]*huma.Param {
 		"Retry-After": {Schema: &huma.Schema{Type: huma.TypeString}, Description: "Seconds, with the refusal header."},
 	}
 }
+
+// continuationEndedNote qualifies the exemption of a start or remux that
+// continues a job: claimContinuation grants it before the source opens, and
+// commitRegistrationLocked checks it again.
+const continuationEndedNote = " If the job it continues ends before the new transport registers, the new transport needs a free slot like other new work and is refused at the cap."
 
 // withJobCapRefusal adds the refusal headers to an operation's 503 and notes
 // the cap in its description.

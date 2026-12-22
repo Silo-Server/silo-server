@@ -77,7 +77,10 @@ playback session is new work), a remux `GET` for a playback session it runs
 nothing for now but served within ten minutes (a seek or a reconnect), a
 prepare whose artifact it is
 preparing or has prepared with the same recipe (one it has to encode again
-takes a slot), and the rebuild of a lost HLS session. Chapter-thumbnail extraction and media
+takes a slot), and the rebuild of a lost HLS session. A start or remux is
+checked again when it registers: if the job it continues ended while its source
+opened or its FFmpeg started, it needs a free slot like other new work and is
+refused at the cap. Chapter-thumbnail extraction and media
 sampling count no job and are not capped. A node that declares a
 prepared-download budget (`SILO_NODE_DOWNLOAD_ARTIFACT_MAX_BYTES`) refuses a
 new preparation once its last measurement of the directory reaches it, with
