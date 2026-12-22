@@ -9,7 +9,7 @@
  */
 
 export const SETTINGS_API_VERSION = 1;
-export const SETTINGS_REVISION = 38;
+export const SETTINGS_REVISION = 39;
 
 export interface SettingSuggestedOption {
   value: string;
@@ -1393,7 +1393,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     defaultValue: true,
     label: "Request titles I add to my watchlist",
     description:
-      "When you add a title to your watchlist that is not in the library, or is there only above your playback quality, also request it.",
+      "When you add a title that is not in the library, or is there only above your playback quality, to your watchlist, also request it.",
     category: "requests",
     control: "switch",
   },
