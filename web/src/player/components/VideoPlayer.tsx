@@ -90,7 +90,7 @@ import { resolveVersionAudioLanguage } from "../utils/effectiveAudioLanguage";
 import { StartupGuard } from "../utils/startupGuard";
 import { isSafariBrowserV3, resolveHLSEngineV3 } from "../utils/hlsEngine";
 import { isFirefoxUserAgent } from "../utils/browser";
-import { keepNativeAudioTrack } from "../utils/nativeAudioTrack";
+import { selectNativeAudioTrack } from "../utils/nativeAudioTrack";
 import { normalizeSubtitleMode } from "../utils/subtitleMode";
 import { markerOccurrenceAtTime, resolveMarkerRegions } from "../utils/watchPageMarkers";
 import type {
@@ -3093,7 +3093,7 @@ export function VideoPlayer({
     let autoplayRetryTimer: ReturnType<typeof setTimeout> | null = null;
     let nativeHLSMetadataHandler: (() => void) | null = null;
     let directPlayMetadataHandler: (() => void) | null = null;
-    let releaseNativeAudioTrack: (() => void) | undefined;
+    let stopNativeAudioTrack: (() => void) | undefined;
     // The plan's meter. A transport rebuilt for the same plan measures into
     // the same one.
     const meterMedia = (segmented: boolean) => {
@@ -3682,7 +3682,7 @@ export function VideoPlayer({
         // the spec has that algorithm reject it.
         video.src = effectiveStreamUrl;
         if (playsOriginalFile) {
-          releaseNativeAudioTrack = keepNativeAudioTrack(
+          stopNativeAudioTrack = selectNativeAudioTrack(
             video,
             routeInput.plan.selected_tracks.audio?.index,
           );
@@ -3725,7 +3725,7 @@ export function VideoPlayer({
       cleanupStartupListeners();
       video.removeEventListener("suspend", endHoldOnceLoaded);
       video.removeEventListener("canplay", endHoldOnceLoaded);
-      releaseNativeAudioTrack?.();
+      stopNativeAudioTrack?.();
       stopDraining();
       if (engineSession) {
         // Restores the element's own media pipeline before it is reset below.

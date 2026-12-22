@@ -1159,6 +1159,12 @@ describe("VideoPlayer source timeline", () => {
       tracks.dispatchEvent(new Event("addtrack"));
 
       expect([tracks[0].enabled, tracks[1].enabled]).toEqual([true, false]);
+
+      // A choice in the browser's own controls during playback stands.
+      fireEvent.playing(video);
+      Object.assign(tracks, { 0: { enabled: false }, 1: { enabled: true } });
+      tracks.dispatchEvent(new Event("change"));
+      expect([tracks[0].enabled, tracks[1].enabled]).toEqual([false, true]);
     });
 
     async function seekBeforeMetadata(overrides: Partial<Parameters<typeof VideoPlayer>[0]> = {}) {
