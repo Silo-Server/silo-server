@@ -281,7 +281,7 @@ func (w *Watcher) present(ctx context.Context, titles []*title) ([]found, error)
 	for i, t := range titles {
 		requests[i] = t.request
 	}
-	holdings, err := resolve(ctx, w.pool, requests)
+	holdings, err := resolve(ctx, w.pool, requests, true)
 	if err != nil {
 		return nil, err
 	}
@@ -299,6 +299,9 @@ func (w *Watcher) present(ctx context.Context, titles []*title) ([]found, error)
 // hidden returns, for titles that miss a copy, those in disabled libraries,
 // among the items the title was last found as.
 func (w *Watcher) hidden(ctx context.Context, titles []*title, present []found) ([]copies, error) {
+	if err := w.locate(ctx, titles, present); err != nil {
+		return nil, err
+	}
 	holdings := make([]*holding, len(titles))
 	for i, t := range titles {
 		holdings[i] = &holding{mediaType: t.request.GetMediaType()}
@@ -309,7 +312,41 @@ func (w *Watcher) hidden(ctx context.Context, titles []*title, present []found) 
 			}
 		}
 	}
-	return w.copies(ctx, holdings, disabledLibraries)
+	out, err := w.copies(ctx, holdings, disabledLibraries)
+	if err != nil {
+		return nil, err
+	}
+	for i, t := range titles {
+		// Whatever is there may be what was delivered.
+		if t.knowledge.reported[something] && len(out[i]) > 0 {
+			out[i][something] = true
+		}
+	}
+	return out, nil
+}
+
+// locate finds the items of titles that were delivered before anyone looked
+// and are not in an enabled library. Without a former look, only the title's
+// own IDs lead to them.
+func (w *Watcher) locate(ctx context.Context, titles []*title, present []found) error {
+	var lost []*title
+	var requests []*pluginv1.RequestTitle
+	for i, t := range titles {
+		if t.knowledge.reported[something] && len(present[i].copies) == 0 {
+			lost, requests = append(lost, t), append(requests, t.request)
+		}
+	}
+	if len(lost) == 0 {
+		return nil
+	}
+	holdings, err := resolve(ctx, w.pool, requests, false)
+	if err != nil {
+		return err
+	}
+	for i, t := range lost {
+		t.items = slices.Compact(slices.Sorted(slices.Values(slices.Concat(t.items, holdings[i].items))))
+	}
+	return nil
 }
 
 func (w *Watcher) copies(ctx context.Context, holdings []*holding, libraries string) ([]copies, error) {

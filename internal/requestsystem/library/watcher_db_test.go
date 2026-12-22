@@ -192,6 +192,42 @@ func TestSweepFollowsLiveRequestsDB(t *testing.T) {
 	}
 }
 
+// After a restore or a change of plugin nothing is known of a delivered title.
+// One whose library is turned off is still not gone.
+func TestForgottenTitleInADisabledLibraryIsNotGoneDB(t *testing.T) {
+	for _, mediaType := range []string{mediaMovie, mediaSeries} {
+		t.Run(mediaType, func(t *testing.T) {
+			w := newWorld(t)
+			title := newTitle(mediaType)
+			library := w.library(mediaType)
+			item := w.item(library, title)
+			if mediaType == mediaSeries {
+				w.episode(library, item, 1, 1, -30, "1080p")
+			} else {
+				w.file(library, item, "1080p", "en")
+			}
+			w.request(title, "done")
+			w.enable(library, false)
+			w.quiet("the first sweep")
+			w.pass(2 * Grace)
+			w.quiet("still disabled")
+			if facts := w.ask(requestsystem.Person{}, title).GetTitles()[0]; !facts.GetSettling() {
+				t.Fatalf("the plugin may take the title for deleted: %v", facts)
+			}
+			w.enable(library, true)
+			w.news("enabled again", title)
+
+			w.exec(`DELETE FROM request_system_library WHERE plugin_id = $1`, w.owner.PluginID)
+			w.enable(library, false)
+			w.quiet("forgotten again")
+			w.exec(`UPDATE media_files SET missing_since = now() WHERE media_folder_id = $1`, library)
+			w.quiet("deleted while disabled")
+			w.pass(Grace)
+			w.news("after the grace", title)
+		})
+	}
+}
+
 // An unreachable root is left alone by the scanner, so nothing is told; the
 // same library removed is told.
 func TestUnreachableRootIsNotADeletionDB(t *testing.T) {

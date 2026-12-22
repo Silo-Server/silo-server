@@ -267,7 +267,7 @@ func (h *holding) facts() *pluginv1.LibraryTitleFacts {
 // read returns what the library holds of each title for a viewer, or for the
 // whole server without one.
 func read(ctx context.Context, tx pgx.Tx, titles []*pluginv1.RequestTitle, viewer *access.Scope) ([]*holding, error) {
-	out, err := resolve(ctx, tx, titles)
+	out, err := resolve(ctx, tx, titles, true)
 	if err != nil {
 		return nil, err
 	}
@@ -343,9 +343,10 @@ func (h *holding) at(at place) *episode {
 }
 
 // resolve finds the catalog items of each title by any of its external IDs,
-// in enabled libraries, under the identity rules the built-in request system
-// uses: an item whose own IDs name another title is not a match.
-func resolve(ctx context.Context, db querier, titles []*pluginv1.RequestTitle) ([]*holding, error) {
+// in enabled libraries or in disabled ones, under the identity rules the
+// built-in request system uses: an item whose own IDs name another title is
+// not a match.
+func resolve(ctx context.Context, db querier, titles []*pluginv1.RequestTitle, enabled bool) ([]*holding, error) {
 	out := make([]*holding, len(titles))
 	var aliases []catalog.ProviderAlias
 	for i, title := range titles {
@@ -357,7 +358,11 @@ func resolve(ctx context.Context, db querier, titles []*pluginv1.RequestTitle) (
 			aliases = append(aliases, catalog.ProviderAlias{Key: int64(i), MediaType: title.GetMediaType(), Provider: provider, ProviderID: id})
 		}
 	}
-	items, err := catalog.ResolveProviderAliasesOn(ctx, db, aliases)
+	find := catalog.ResolveProviderAliasesOn
+	if !enabled {
+		find = catalog.ResolveDisabledProviderAliasesOn
+	}
+	items, err := find(ctx, db, aliases)
 	if err != nil {
 		return nil, fmt.Errorf("finding requested titles: %w", err)
 	}

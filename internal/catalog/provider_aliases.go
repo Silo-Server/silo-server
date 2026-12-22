@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/contentid"
@@ -27,12 +28,12 @@ type ProviderAlias struct {
 // its providers rejected (stale_media_ids), so a library item that carries or
 // once carried a since-deleted duplicate ID still matches. Each source is its
 // own branch so every lookup uses its index. Only items of the alias's media
-// type with a row in an enabled folder count. Each row reports whether a TMDB
-// alias matched and the item's own provider IDs (columns and durable rows, as
-// "provider:id"), which ResolveProviderAliases checks an IMDb or TVDB match
-// against. Values a provider rejected are not the item's IDs, so they are left
-// out of that list.
-func resolveProviderAliasesSQL() string {
+// type with a row in an enabled folder count, or in a disabled one when
+// enabled is false. Each row reports whether a TMDB alias matched and the
+// item's own provider IDs (columns and durable rows, as "provider:id"), which
+// ResolveProviderAliases checks an IMDb or TVDB match against. Values a
+// provider rejected are not the item's IDs, so they are left out of that list.
+func resolveProviderAliasesSQL(enabled bool) string {
 	return `
 		WITH requested(key, media_type, provider, provider_id) AS (
 			SELECT * FROM unnest($1::bigint[], $2::text[], $3::text[], $4::text[])
@@ -82,7 +83,7 @@ func resolveProviderAliasesSQL() string {
 			FROM media_item_libraries mil
 			JOIN media_folders mf ON mf.id = mil.media_folder_id
 			WHERE mil.content_id = mi.content_id
-			  AND mf.enabled = true
+			  AND mf.enabled = ` + strconv.FormatBool(enabled) + `
 		)
 		GROUP BY m.key, mi.content_id
 		ORDER BY m.key, mi.content_id`
@@ -107,6 +108,17 @@ func (r *ItemRepository) ResolveProviderAliases(ctx context.Context, aliases []P
 // ResolveProviderAliasesOn is ResolveProviderAliases on q, so a caller can
 // resolve inside its own transaction.
 func ResolveProviderAliasesOn(ctx context.Context, q rowQuerier, aliases []ProviderAlias) (map[int64][]string, error) {
+	return resolveProviderAliases(ctx, q, aliases, true)
+}
+
+// ResolveDisabledProviderAliasesOn is ResolveProviderAliasesOn for items in
+// disabled folders. Nothing there is available to anyone; it tells a title
+// whose folder is turned off from one that is gone.
+func ResolveDisabledProviderAliasesOn(ctx context.Context, q rowQuerier, aliases []ProviderAlias) (map[int64][]string, error) {
+	return resolveProviderAliases(ctx, q, aliases, false)
+}
+
+func resolveProviderAliases(ctx context.Context, q rowQuerier, aliases []ProviderAlias, enabled bool) (map[int64][]string, error) {
 	keys := make([]int64, 0, len(aliases))
 	mediaTypes := make([]string, 0, len(aliases))
 	providers := make([]string, 0, len(aliases))
@@ -131,7 +143,7 @@ func ResolveProviderAliasesOn(ctx context.Context, q rowQuerier, aliases []Provi
 	if len(keys) == 0 {
 		return out, nil
 	}
-	rows, err := q.Query(ctx, resolveProviderAliasesSQL(), keys, mediaTypes, providers, providerIDs)
+	rows, err := q.Query(ctx, resolveProviderAliasesSQL(enabled), keys, mediaTypes, providers, providerIDs)
 	if err != nil {
 		return nil, fmt.Errorf("resolving provider aliases: %w", err)
 	}
