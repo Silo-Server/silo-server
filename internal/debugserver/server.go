@@ -40,6 +40,7 @@ func Start(c Config, instance string) (*Server, error) {
 	ln, err := net.Listen("tcp", c.Listen)
 	if err != nil {
 		failures.Inc()
+		SetMemoryProfiling(false)
 		return nil, err
 	}
 	SetMemoryProfiling(true)

@@ -1,29 +1,37 @@
 package debugserver
 
 import (
+	"net"
 	"runtime"
 	"testing"
 )
 
 // TestMemoryProfilingFollowsTheListener: a process without the listener
-// samples nothing, one with it samples, and an operator's GODEBUG wins.
+// samples nothing, and one with it samples at the rate Go started with, or
+// what was allocated before main would be weighed wrongly.
 func TestMemoryProfilingFollowsTheListener(t *testing.T) {
-	before := runtime.MemProfileRate
-	t.Cleanup(func() { runtime.MemProfileRate = before })
-	t.Setenv("GODEBUG", "")
+	t.Cleanup(func() { runtime.MemProfileRate = startupRate })
+	if startupRate == 0 {
+		t.Fatal("Go started without heap profile sampling")
+	}
 	SetMemoryProfiling(false)
 	if runtime.MemProfileRate != 0 {
 		t.Fatalf("rate without the listener = %d, want 0", runtime.MemProfileRate)
 	}
 	SetMemoryProfiling(true)
-	if runtime.MemProfileRate != memoryProfileRate {
-		t.Fatalf("rate with the listener = %d, want %d", runtime.MemProfileRate, memoryProfileRate)
+	if runtime.MemProfileRate != startupRate {
+		t.Fatalf("rate with the listener = %d, want %d", runtime.MemProfileRate, startupRate)
 	}
-	// Set after startup, as .env does: the runtime no longer reads it itself.
-	SetMemoryProfiling(false)
-	t.Setenv("GODEBUG", "madvdontneed=1,memprofilerate=4096")
-	SetMemoryProfiling(true)
-	if runtime.MemProfileRate != 4096 {
-		t.Fatalf("rate with GODEBUG=memprofilerate=4096 = %d, want 4096", runtime.MemProfileRate)
+
+	taken, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = taken.Close() }()
+	if _, err := Start(Config{Listen: taken.Addr().String()}, "test"); err == nil {
+		t.Fatal("Start on a taken port succeeded")
+	}
+	if runtime.MemProfileRate != 0 {
+		t.Fatalf("rate after the listener failed to start = %d, want 0", runtime.MemProfileRate)
 	}
 }

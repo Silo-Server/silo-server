@@ -1,37 +1,23 @@
 package debugserver
 
-import (
-	"os"
-	"runtime"
-	"strconv"
-	"strings"
-)
+import "runtime"
 
-// memoryProfileRate is the mean number of bytes allocated between heap
-// profile samples while the listener is on. Go keeps a record of every
-// distinct sampled stack until the process exits, about 550 bytes each. At
-// Go's default of 512 KiB a busy server collects tens of megabytes of them in
-// a day; four times that rate halves the records and still finds a holder of
-// ten megabytes.
-const memoryProfileRate = 2 << 20
+// startupRate is the heap profile rate Go started with: one sample per
+// 512 KiB allocated, or what GODEBUG=memprofilerate asked for.
+var startupRate = runtime.MemProfileRate
 
 // SetMemoryProfiling turns heap profile sampling on or off. Go samples in
 // every program that links a heap profile handler, whether or not anything
-// serves it, so a process without the listener turns it off, as early in main
-// as it can: what was sampled before stays recorded. GODEBUG=memprofilerate
-// overrides both. Go reads it only at startup, so it is applied here too for
-// a GODEBUG that came from .env.
+// serves it, and keeps a record of every distinct sampled stack until the
+// process exits: tens of megabytes on a busy server. So a process without the
+// listener turns it off, as early in main as it can.
+//
+// On is always the rate Go started with. A profile weighs every record by the
+// current rate, so another one would misstate what was allocated before main.
 func SetMemoryProfiling(on bool) {
-	rate := 0
 	if on {
-		rate = memoryProfileRate
+		runtime.MemProfileRate = startupRate
+	} else {
+		runtime.MemProfileRate = 0
 	}
-	for setting := range strings.SplitSeq(os.Getenv("GODEBUG"), ",") {
-		if value, ok := strings.CutPrefix(setting, "memprofilerate="); ok {
-			if n, err := strconv.Atoi(value); err == nil {
-				rate = n
-			}
-		}
-	}
-	runtime.MemProfileRate = rate
 }
