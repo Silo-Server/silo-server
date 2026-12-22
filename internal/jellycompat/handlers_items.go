@@ -4197,6 +4197,10 @@ func (h *ItemsHandler) upgradeProgressPageToDetail(ctx context.Context, session 
 		// A failed import must not retry the entire history one item at a time.
 		var err error
 		detailsByID, err = h.content.GetItemDetailsByIDs(ctx, session, upgradeIDs, libraryID, detailBatchOptions{Fields: query.requestedFields, Strict: true})
+		if err == nil {
+			// A canceled lookup can skip details without an error of its own.
+			err = ctx.Err()
+		}
 		if err != nil {
 			return err
 		}

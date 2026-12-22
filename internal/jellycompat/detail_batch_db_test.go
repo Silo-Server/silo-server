@@ -429,6 +429,19 @@ func (s *failedEpisodeAudio) ListSettingValuesForResolution(ctx context.Context,
 	return s.UserStore.ListSettingValuesForResolution(ctx, query)
 }
 
+// cancelingEpisodes cancels the request once its episodes are grouped, before
+// any series detail build starts.
+type cancelingEpisodes struct {
+	episodeListSource
+	cancel context.CancelFunc
+}
+
+func (e *cancelingEpisodes) GetByIDs(ctx context.Context, ids []string) ([]*models.Episode, error) {
+	episodes, err := e.episodeListSource.GetByIDs(ctx, ids)
+	e.cancel()
+	return episodes, err
+}
+
 func TestWatchedImportBatchFailureDB(t *testing.T) {
 	t.Run("episode files", func(t *testing.T) {
 		files := &failedEpisodeFiles{}
@@ -480,6 +493,19 @@ func TestWatchedImportBatchFailureDB(t *testing.T) {
 				content.detailSvc.SetUserStoreProvider(&completedProgressStoreProvider{store: &failedEpisodeAudio{UserStore: store, settings: settings}})
 				checkWatchedBatchFailure(t, f, new(atomic.Int32), "Episode", 0)
 			})
+		}
+	})
+	t.Run("canceled lookup", func(t *testing.T) {
+		f := newDetailBatchFixture(t, nil)
+		content := f.batched.ContentService.(*directContentService)
+		ctx, cancel := context.WithCancel(t.Context())
+		content.episodeRepo = &cancelingEpisodes{episodeListSource: content.episodeRepo, cancel: cancel}
+		req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/Items?IsPlayed=true&Fields=MediaSources&IncludeItemTypes=Episode", nil)
+		req.Header.Set("X-Emby-Token", f.token)
+		rec := httptest.NewRecorder()
+		f.batchedH.ServeHTTP(rec, req)
+		if ctx.Err() == nil || rec.Code == http.StatusOK {
+			t.Fatalf("import canceled during its detail lookup: status %d, context error %v", rec.Code, ctx.Err())
 		}
 	})
 }
