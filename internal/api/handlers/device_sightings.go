@@ -29,12 +29,14 @@ import (
 // records nothing: the device belongs to the administrator viewing as the
 // account, not to the account's profile.
 type DeviceSightings struct {
-	seen *cache.TTLCache[struct{}]
+	// seen holds the app each device was last registered with, so a device is
+	// registered again as soon as its app changes.
+	seen *cache.TTLCache[deviceApp]
 }
 
 // NewDeviceSightings returns an empty sightings recorder.
 func NewDeviceSightings() *DeviceSightings {
-	return &DeviceSightings{seen: cache.NewTTLCache[struct{}]()}
+	return &DeviceSightings{seen: cache.NewTTLCache[deviceApp]()}
 }
 
 type clientHeadersContextKey struct{}
@@ -46,42 +48,44 @@ func WithClientHeaders(ctx context.Context, h http.Header) context.Context {
 	return context.WithValue(ctx, clientHeadersContextKey{}, h)
 }
 
-// reportedApp returns the app version and build the request's client reported.
-// A build means nothing without its version, so it is empty when that is.
-func reportedApp(ctx context.Context) (version, build string) {
+// deviceApp is the app version and build a client reported. A build means
+// nothing without its version, so it is empty when that is.
+type deviceApp struct{ version, build string }
+
+func reportedApp(ctx context.Context) deviceApp {
 	h, _ := ctx.Value(clientHeadersContextKey{}).(http.Header)
-	version = clientmetadata.Normalize(headerText(h.Get("X-Silo-Client-Version")), clientmetadata.Version)
+	version := clientmetadata.Normalize(headerText(h.Get("X-Silo-Client-Version")), clientmetadata.Version)
 	if version == "" {
-		return "", ""
+		return deviceApp{}
 	}
-	return version, clientmetadata.Normalize(headerText(h.Get("X-Silo-Client-Build")), clientmetadata.Build)
+	return deviceApp{version, clientmetadata.Normalize(headerText(h.Get("X-Silo-Client-Build")), clientmetadata.Build)}
 }
 
-// sightingKey includes the app version and build, so a device is registered
-// again as soon as its app is updated.
-func sightingKey(profileID, deviceID, version, build string) string {
-	return strings.Join([]string{profileID, deviceID, version, build}, "\x00")
+func sightingKey(profileID, deviceID string) string {
+	return profileID + "\x00" + deviceID
 }
 
 // due reports whether the device should be registered now. It marks the device
 // seen before returning true. The check and mark are not atomic, so every
 // concurrent request that observes a miss may perform an idempotent upsert.
-func (s *DeviceSightings) due(key string) bool {
+func (s *DeviceSightings) due(profileID, deviceID string, app deviceApp) bool {
 	if s.seen == nil {
 		return true
 	}
-	if _, seen := s.seen.Get(key); seen {
+	key := sightingKey(profileID, deviceID)
+	// A request that names no app says nothing new about a device just seen.
+	if last, seen := s.seen.Get(key); seen && (last == app || app == deviceApp{}) {
 		return false
 	}
-	s.seen.Set(key, struct{}{}, deviceSeenThrottle)
+	s.seen.Set(key, app, deviceSeenThrottle)
 	return true
 }
 
 // forget clears the throttle mark after a failed registration, so the next
 // request from the device retries instead of waiting out the window.
-func (s *DeviceSightings) forget(key string) {
+func (s *DeviceSightings) forget(profileID, deviceID string) {
 	if s.seen != nil {
-		s.seen.Invalidate(key)
+		s.seen.Invalidate(sightingKey(profileID, deviceID))
 	}
 }
 
@@ -119,14 +123,13 @@ func (s *DeviceSightings) record(
 	if claims := apimw.GetClaims(ctx); claims != nil && claims.ImpersonatorUserID != nil {
 		return
 	}
-	version, build := reportedApp(ctx)
-	key := sightingKey(profileID, device.DeviceID, version, build)
-	if !s.due(key) {
+	app := reportedApp(ctx)
+	if !s.due(profileID, device.DeviceID, app) {
 		return
 	}
 	store, err := storeOf()
 	if err != nil {
-		s.forget(key)
+		s.forget(profileID, device.DeviceID)
 		slog.WarnContext(ctx, "failed to access user store to register device", "component", "api",
 			"profile_id", profileID, "device_id", device.DeviceID, "error", logredact.SanitizeText(err.Error()))
 		return
@@ -140,10 +143,10 @@ func (s *DeviceSightings) record(
 		DeviceID:       device.DeviceID,
 		DeviceName:     device.DeviceName,
 		DevicePlatform: device.DevicePlatform,
-		ClientVersion:  version,
-		ClientBuild:    build,
+		ClientVersion:  app.version,
+		ClientBuild:    app.build,
 	}); err != nil {
-		s.forget(key)
+		s.forget(profileID, device.DeviceID)
 		slog.WarnContext(ctx, "failed to register request device", "component", "api",
 			"profile_id", profileID, "device_id", device.DeviceID, "error", logredact.SanitizeText(err.Error()))
 	}

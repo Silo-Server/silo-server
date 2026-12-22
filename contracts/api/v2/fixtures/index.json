@@ -7247,7 +7247,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"9f817210bec50b9161c44e040213a2e21d93d500b611a2cc2ef6ee744f94f1cb\""
+        "ETag": "W/\"fc801302e4e5a4044e4a1b377bf38410758977776b83eb6957405cc5dfb5300f\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminInsightsCapabilities",

@@ -123,6 +123,20 @@ func (s *PostgresUserStore) RegisterDevice(ctx context.Context, entry userstore.
 	if err != nil {
 		return fmt.Errorf("registering device %q: %w", entry.DeviceID, err)
 	}
+	if entry.ClientVersion == "" {
+		return nil
+	}
+	// The profiles on a device share its app, so their rows follow. This is
+	// its own statement so two profiles registering at once can't deadlock.
+	_, err = s.pool.Exec(ctx,
+		`UPDATE user_devices SET client_version = $4, client_build = $5
+		 WHERE user_id = $1 AND device_id = $3 AND profile_id <> $2
+		   AND (client_version, client_build) IS DISTINCT FROM ($4, $5)`,
+		s.userID, entry.ProfileID, entry.DeviceID, entry.ClientVersion, entry.ClientBuild,
+	)
+	if err != nil {
+		return fmt.Errorf("recording the app of device %q: %w", entry.DeviceID, err)
+	}
 	return nil
 }
 

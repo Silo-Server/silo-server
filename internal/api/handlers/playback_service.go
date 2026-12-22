@@ -331,9 +331,11 @@ func (h *PlaybackHandler) StartPlaybackV2(ctx context.Context, caller PlaybackCa
 	if err != nil {
 		return playback.DecisionResponseV3{}, playbackOperationError(http.StatusBadRequest, "bad_request", "Invalid playback request")
 	}
-	response, err := h.startPlaybackWithRetryV3(playbackCallerRequest(ctx, caller), body)
+	start := playbackCallerRequest(ctx, caller)
+	response, err := h.startPlaybackWithRetryV3(start, body)
 	if err == nil && response.Outcome == playback.OutcomePlayableV3 {
-		h.recordStartingDevice(ctx, caller.UserID, caller.ProfileID, caller.DeclaredDevice)
+		// The caller's app identity, whichever header set declared it.
+		h.recordStartingDevice(WithClientHeaders(ctx, start.Header), caller.UserID, caller.ProfileID, caller.DeclaredDevice)
 	}
 	return withNativeServerFeaturesV3(response), err
 }

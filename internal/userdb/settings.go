@@ -1,6 +1,7 @@
 package userdb
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"strings"
@@ -114,6 +115,18 @@ func RegisterDevice(db *sql.DB, entry userstore.DeviceEntry) error {
 	)
 	if err != nil {
 		return fmt.Errorf("registering device %q: %w", entry.DeviceID, err)
+	}
+	if entry.ClientVersion == "" {
+		return nil
+	}
+	// The profiles on a device share its app, so their rows follow.
+	_, err = db.ExecContext(context.Background(),
+		`UPDATE user_devices SET client_version = ?, client_build = ?
+		 WHERE device_id = ? AND profile_id <> ? AND (client_version <> ? OR client_build <> ?)`,
+		entry.ClientVersion, entry.ClientBuild, entry.DeviceID, entry.ProfileID, entry.ClientVersion, entry.ClientBuild,
+	)
+	if err != nil {
+		return fmt.Errorf("recording the app of device %q: %w", entry.DeviceID, err)
 	}
 	return nil
 }

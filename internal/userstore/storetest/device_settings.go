@@ -140,8 +140,9 @@ func RunDeviceRename(t *testing.T, newStore func(*testing.T) userstore.UserStore
 		t.Fatalf("registering again: %q", got)
 	}
 
-	// The app version and build are replaced together, and a registration
-	// that names no version (a settings write) keeps both.
+	// The app version and build are replaced together on every profile's row
+	// for the device, and a registration that names no version (a settings
+	// write) keeps both.
 	app := func(version, build string) string {
 		t.Helper()
 		if err := registry.RegisterDevice(ctx, userstore.DeviceEntry{ProfileID: "a", DeviceID: "one", ClientVersion: version, ClientBuild: build}); err != nil {
@@ -151,12 +152,14 @@ func RunDeviceRename(t *testing.T, newStore func(*testing.T) userstore.UserStore
 		if err != nil {
 			t.Fatal(err)
 		}
+		got := map[string]string{}
 		for _, d := range list {
-			if d.ProfileID == "a" && d.DeviceID == "one" {
-				return d.ClientVersion + "/" + d.ClientBuild
-			}
+			got[d.ProfileID+"/"+d.DeviceID] = d.ClientVersion + "/" + d.ClientBuild
 		}
-		return ""
+		if got["b/one"] != got["a/one"] || got["a/two"] != "/" {
+			t.Fatalf("apps by device = %v, want both profiles' rows for one device alike and the other device untouched", got)
+		}
+		return got["a/one"]
 	}
 	if first, kept, updated := app("1.3.0", "30"), app("", ""), app("1.4.0", ""); first != "1.3.0/30" || kept != "1.3.0/30" || updated != "1.4.0/" {
 		t.Fatalf("app after registering, without a version, and updated: %q, %q, %q", first, kept, updated)

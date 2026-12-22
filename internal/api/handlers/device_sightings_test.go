@@ -122,11 +122,11 @@ func TestEffectiveReadRegistersOnlyTheCallersOwnDevice(t *testing.T) {
 		}
 	})
 
-	// The throttle does not hide an app update: the device registers again
-	// with its new build.
+	// The throttle does not hide an app update or a rollback: the device
+	// registers again with the build it now runs.
 	t.Run("app updated", func(t *testing.T) {
 		handler, store := newValuesTestHandler(t)
-		for _, build := range []string{"30", "31"} {
+		for _, build := range []string{"30", "31", "30"} {
 			headers := http.Header{"X-Silo-Client-Version": {"1.3.0"}, "X-Silo-Client-Build": {build}}
 			readEffectiveAs(t, WithClientHeaders(ctx, headers), handler, EffectiveSettingsQuery{})
 			if got := registeredDevice(t, store, "profile-1", "device-1"); got == nil || got.ClientVersion != "1.3.0" || got.ClientBuild != build {

@@ -97,12 +97,13 @@ export function DevicesCard({ userId }: { userId: number }) {
               titleKind="name"
               meta={
                 <>
-                  {[
-                    platformLabel(device.device_platform),
-                    formatAppVersion(device.client_version, device.client_build),
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
+                  {platformLabel(device.device_platform)}
+                  {device.client_version ? (
+                    <>
+                      {" · "}
+                      <bdi>{formatAppVersion(device.client_version, device.client_build)}</bdi>
+                    </>
+                  ) : null}
                   {device.override_count > 0 ? (
                     <>
                       {" · "}

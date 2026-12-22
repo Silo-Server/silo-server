@@ -596,6 +596,7 @@ func registerAdminInsightsCapabilities(reg *Registry) {
 		out.Body.ProfileFilter = available
 		out.Body.Library = available
 		out.Body.Breakdowns = available
+		out.Body.ClientBuild = available
 		out.Body.AIUsage = available
 		out.Body.Problems = available
 		out.Body.ProblemsPage = available

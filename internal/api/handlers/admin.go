@@ -1188,8 +1188,7 @@ func buildAdminDeviceSummaries(
 			device.DevicePlatform,
 			device.LastSeenAt,
 		)
-		// ListDevices answers latest seen first, so the first version found
-		// is the one the device reported most recently on any profile.
+		// Every profile's row for a device carries the app it last reported.
 		if current != nil && current.device.ClientVersion == "" {
 			current.device.ClientVersion, current.device.ClientBuild = device.ClientVersion, device.ClientBuild
 		}
