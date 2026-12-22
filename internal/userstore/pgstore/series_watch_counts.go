@@ -135,18 +135,27 @@ func (s *PostgresUserStore) querySeriesWatchCounts(ctx context.Context, profileI
 }
 
 // SeriesPlayCounts is SeriesEpisodeRollupStore's plays rollup. It counts the
-// plays catalog's seriesPlaysJoin sorts by, for the series on one page, and in
+// plays catalog's episodePlaysJoin sorts by, for the series on one page, and in
 // the same shape: grouped per episode, rather than looking up history for each
 // progress row.
 func (s *PostgresUserStore) SeriesPlayCounts(ctx context.Context, profileID string, seriesIDs []string) (map[string]int, error) {
-	result := make(map[string]int, len(seriesIDs))
-	if len(seriesIDs) == 0 {
+	return s.episodePlayCounts(ctx, profileID, seriesIDs, "series_id")
+}
+
+// SeasonPlayCounts counts a season's plays independently of its siblings.
+func (s *PostgresUserStore) SeasonPlayCounts(ctx context.Context, profileID string, seasonIDs []string) (map[string]int, error) {
+	return s.episodePlayCounts(ctx, profileID, seasonIDs, "season_id")
+}
+
+func (s *PostgresUserStore) episodePlayCounts(ctx context.Context, profileID string, ids []string, parentColumn string) (map[string]int, error) {
+	result := make(map[string]int, len(ids))
+	if len(ids) == 0 {
 		return result, nil
 	}
 	rows, err := s.pool.Query(ctx, `
-		SELECT per_episode.series_id, SUM(per_episode.plays)::int
+		SELECT per_episode.`+parentColumn+`, SUM(per_episode.plays)::int
 		FROM (
-			SELECT e.series_id, GREATEST(COUNT(*) FILTER (WHERE played.in_history), 1) AS plays
+			SELECT e.`+parentColumn+`, GREATEST(COUNT(*) FILTER (WHERE played.in_history), 1) AS plays
 			FROM episodes e
 			JOIN (
 				SELECT h.media_item_id, TRUE AS in_history
@@ -162,24 +171,24 @@ func (s *PostgresUserStore) SeriesPlayCounts(ctx context.Context, profileID stri
 				  AND p.completed = TRUE
 				  AND `+visibleProgressSQL("p")+`
 			) played ON played.media_item_id = e.content_id
-			WHERE e.series_id = ANY($3::text[])
-			GROUP BY e.series_id, e.content_id
+			WHERE e.`+parentColumn+` = ANY($3::text[])
+			GROUP BY e.`+parentColumn+`, e.content_id
 		) per_episode
-		GROUP BY per_episode.series_id`, s.userID, profileID, seriesIDs)
+		GROUP BY per_episode.`+parentColumn, s.userID, profileID, ids)
 	if err != nil {
-		return nil, fmt.Errorf("counting series plays: %w", err)
+		return nil, fmt.Errorf("counting episode plays: %w", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var seriesID string
+		var id string
 		var plays int
-		if err := rows.Scan(&seriesID, &plays); err != nil {
-			return nil, fmt.Errorf("scanning series play count: %w", err)
+		if err := rows.Scan(&id, &plays); err != nil {
+			return nil, fmt.Errorf("scanning episode play count: %w", err)
 		}
-		result[seriesID] = plays
+		result[id] = plays
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterating series play counts: %w", err)
+		return nil, fmt.Errorf("iterating episode play counts: %w", err)
 	}
 	return result, nil
 }

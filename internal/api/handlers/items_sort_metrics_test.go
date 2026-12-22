@@ -162,8 +162,8 @@ func TestListSortMetricsDatesSeriesByEpisodeViews(t *testing.T) {
 	}
 }
 
-// seriesViewedAtStore adds a fixed series rollup to a user store; only
-// SeriesLatestViewedAt, SeasonLatestViewedAt, SeriesPlayCounts and SeriesEpisodeWatchCounts answer.
+// seriesViewedAtStore adds a fixed series and season rollup to a user store;
+// only the reads the sort metrics use answer.
 type seriesViewedAtStore struct {
 	userstore.UserStore
 	userstore.SeriesEpisodeRollupStore
@@ -178,6 +178,14 @@ func (s seriesViewedAtStore) SeriesEpisodeWatchCounts(context.Context, string, [
 
 func (s seriesViewedAtStore) SeriesPlayCounts(context.Context, string, []string) (map[string]int, error) {
 	return s.plays, nil
+}
+
+func (s seriesViewedAtStore) SeasonEpisodeWatchCounts(context.Context, string, []string) (map[string]userstore.SeriesWatchCounts, error) {
+	return nil, nil
+}
+
+func (s seriesViewedAtStore) SeasonPlayCounts(context.Context, string, []string) (map[string]int, error) {
+	return nil, nil
 }
 
 func (s seriesViewedAtStore) SeriesLatestViewedAt(_ context.Context, _ string, seriesIDs []string) (map[string]string, error) {

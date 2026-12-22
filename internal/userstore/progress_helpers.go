@@ -309,6 +309,8 @@ type SeriesEpisodeRollupStore interface {
 	// episode's visible completed history rows, or one for a visible completed
 	// progress row without any. Series without one are absent.
 	SeriesPlayCounts(ctx context.Context, profileID string, seriesIDs []string) (map[string]int, error)
+	// SeasonPlayCounts adds the same plays up by season row instead.
+	SeasonPlayCounts(ctx context.Context, profileID string, seasonIDs []string) (map[string]int, error)
 }
 
 // HomeDismissalItemReader reads a profile's dismissals of specific items on

@@ -116,6 +116,11 @@ works; the client contract is in
 - The catalog cursor only switches to the mixed member relation when a
   collection holds an episode or season member, so a titles-only collection
   keeps its plain title query.
+- Plays and resume points are stored under the episode. The mixed member
+  relation credits them to the episode's season as well as its series, for the
+  watched, last watched and in-progress rules, the date viewed, plays and
+  progress sorts, and the numbers a sorted card shows. Queries that can't
+  return a season leave that lookup out.
 - Cards name their series and numbers (`S30E10`, or the season number).
   jellycompat lists an episode member as an `Episode` and a season member as
   a `Season`; Play all plays an episode member as itself and a season member

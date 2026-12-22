@@ -1882,9 +1882,9 @@ func (qb *QueryBuilder) consumeIntArgs(values []int) ([]string, []any) {
 }
 
 // progressSortPlan orders titles by how far the profile is into them: the
-// resume point over the runtime, or for a series the watched share of its
-// episodes (seriesProgressJoin). A title that is untouched or finished has no
-// progress and sorts last.
+// resume point over the runtime, or for a series or season the watched share
+// of its episodes (episodeProgressJoin). A title that is untouched or finished
+// has no progress and sorts last.
 func (qb *QueryBuilder) progressSortPlan() (string, []string, []any) {
 	if qb.mediaScope == "ebook" {
 		return qb.ebookProgressSortPlan()
@@ -1893,9 +1893,9 @@ func (qb *QueryBuilder) progressSortPlan() (string, []string, []any) {
 	// the lookup in episodes. Such a scope also leaves out rows without a
 	// resume point, which have no ratio: they are the finished episodes, most
 	// of a long history.
-	holdsSeries := MediaScopeMatchesItemType(qb.mediaScope, "series")
+	parents := qb.episodeParents()
 	resumableOnly := ""
-	if holdsSeries {
+	if len(parents) > 0 {
 		resumableOnly = `
 			  AND uwp.position_seconds > 0`
 	}
@@ -1925,9 +1925,10 @@ func (qb *QueryBuilder) progressSortPlan() (string, []string, []any) {
 		qb.alias,
 	)
 	expr, joins := "sort_progress.progress_ratio", []string{joinSQL}
-	if holdsSeries {
-		joins = append(joins, qb.seriesProgressJoin())
-		expr = "COALESCE(sort_series_progress.progress_ratio, sort_progress.progress_ratio)"
+	// A row is a series, a season or neither, so at most one parent has a ratio.
+	for _, parent := range parents {
+		joins = append(joins, qb.episodeProgressJoin(parent))
+		expr = "COALESCE(" + parent.progressJoin() + ".progress_ratio, " + expr + ")"
 	}
 	return expr, joins, []any{qb.userID, qb.profileID}
 }
@@ -2100,7 +2101,7 @@ func (qb *QueryBuilder) ebookDateViewedSortPlan() (string, []string, []any) {
 }
 
 // playsSortPlan counts each title's finished plays: its visible history rows,
-// or one for a finished progress row without any. A series counts its
+// or one for a finished progress row without any. A series or season counts its
 // episodes' plays, which is where they are recorded.
 func (qb *QueryBuilder) playsSortPlan() (string, []string, []any) {
 	if qb.mediaScope == "ebook" {
@@ -2149,22 +2150,18 @@ func (qb *QueryBuilder) playsSortPlan() (string, []string, []any) {
 		qb.argIdx+1,
 		qb.alias,
 	)
-	expr := `NULLIF(GREATEST(
-		COALESCE(sort_history_plays.play_count, 0),
-		COALESCE(sort_progress_plays.completed_play_count, 0)
-	), 0)`
+	counts := []string{
+		"COALESCE(sort_history_plays.play_count, 0)",
+		"COALESCE(sort_progress_plays.completed_play_count, 0)",
+	}
 	joins := []string{historyJoin, progressJoin}
 	// As in dateViewedSortPlan, only a scope that can hold a series pays for
 	// the lookup in episodes.
-	if MediaScopeMatchesItemType(qb.mediaScope, "series") {
-		joins = append(joins, qb.seriesPlaysJoin())
-		expr = `NULLIF(GREATEST(
-		COALESCE(sort_history_plays.play_count, 0),
-		COALESCE(sort_progress_plays.completed_play_count, 0),
-		COALESCE(sort_series_plays.play_count, 0)
-	), 0)`
+	for _, parent := range qb.episodeParents() {
+		joins = append(joins, qb.episodePlaysJoin(parent))
+		counts = append(counts, "COALESCE("+parent.playsJoin()+".play_count, 0)")
 	}
-	return expr, joins, []any{qb.userID, qb.profileID}
+	return "NULLIF(GREATEST(" + strings.Join(counts, ", ") + "), 0)", joins, []any{qb.userID, qb.profileID}
 }
 
 func (qb *QueryBuilder) ebookPlaysSortPlan() (string, []string, []any) {

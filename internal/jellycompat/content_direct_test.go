@@ -351,6 +351,10 @@ func (s *seriesRollupCountingStore) SeriesPlayCounts(context.Context, string, []
 	return map[string]int{}, nil
 }
 
+func (s *seriesRollupCountingStore) SeasonPlayCounts(context.Context, string, []string) (map[string]int, error) {
+	return map[string]int{}, nil
+}
+
 // TestCompatDetailBatchOptionsKeepRequestedFields pins which detail parts a
 // Jellyfin Fields list keeps: a part the client asked for must not be skipped.
 func TestCompatDetailBatchOptionsKeepRequestedFields(t *testing.T) {

@@ -47,6 +47,7 @@
 ./internal/catalog/reattribute TestWholeItemMovesCollectionSeasonsDB
 ./internal/catalog TestLibraryCollectionCatalogPagesEpisodeAndSeasonMembersDB
 ./internal/catalog TestLibraryCollectionWatchedFilterJudgesEpisodeAndSeasonMembersDB
+./internal/api/handlers TestLibraryCollectionCreditsEpisodePlaysToSeasonMembersDB
 ./internal/catalog TestLibraryCollectionFileRulesJudgeEpisodeAndSeasonMembersDB
 ./internal/shuffle TestShuffleSpannedCollectionMembersDB
 ./internal/shuffle TestShuffleSeriesMemberBesideASeasonDB

@@ -265,6 +265,13 @@ func TestPostgresSeriesLatestViewedAtDB(t *testing.T) {
 	if want := map[string]int{"series-history": 3, "series-progress": 2}; !maps.Equal(plays, want) {
 		t.Fatalf("SeriesPlayCounts = %v, want %v", plays, want)
 	}
+	plays, err = newStore(pool, 1).SeasonPlayCounts(t.Context(), "p", []string{"s1", "s2", "s3", "s4", "s5"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]int{"s1": 2, "s2": 1, "s3": 2}; !maps.Equal(plays, want) {
+		t.Fatalf("SeasonPlayCounts = %v, want %v", plays, want)
+	}
 }
 
 // progressReads lists the index and the rows read, including those a filter

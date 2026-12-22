@@ -82,10 +82,15 @@ func loadSeriesAvailability(ctx context.Context, store availabilityStore, access
 // before it assembles its cards, so it can count their seasons alongside its
 // other card lookups instead of after them.
 func seriesItemIDs(items []*models.MediaItem) []string {
+	return itemIDsOfType(items, itemTypeSeries)
+}
+
+// itemIDsOfType is the distinct content IDs of the items of one type.
+func itemIDsOfType(items []*models.MediaItem, itemType string) []string {
 	var ids []string
 	seen := map[string]struct{}{}
 	for _, item := range items {
-		if item == nil || item.Type != itemTypeSeries || item.ContentID == "" {
+		if item == nil || item.Type != itemType || item.ContentID == "" {
 			continue
 		}
 		if _, ok := seen[item.ContentID]; ok {
