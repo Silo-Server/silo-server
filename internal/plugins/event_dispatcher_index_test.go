@@ -11,6 +11,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/events"
+	"github.com/Silo-Server/silo-server/internal/pluginhost"
 )
 
 // countingDispatchStore is a taskInstallationStore that counts every read the
@@ -262,6 +263,67 @@ func TestDispatcherDeliversOncePerInstallation(t *testing.T) {
 	}
 	if got := recorder.take(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("deliveries = %+v, want %+v", got, want)
+	}
+}
+
+// dispatchingPublisher hands each published envelope straight to a dispatcher
+// and waits for its deliveries.
+type dispatchingPublisher struct{ dispatcher *EventDispatcher }
+
+func (p dispatchingPublisher) Publish(ctx context.Context, env events.Envelope) error {
+	p.dispatcher.dispatchEnvelope(ctx, env)
+	return nil
+}
+
+// newTargetFixture returns a RuntimeHost bound to silo.sender and the
+// deliveries its events cause. Installations 1 and 2 subscribe and share a
+// plugin ID, so filtering by plugin cannot tell them apart; 3 subscribes as
+// another plugin and 4 doesn't subscribe.
+func newTargetFixture() (*pluginhost.RuntimeHostServer, *deliveryRecorder) {
+	const event = "plugin.silo.sender.greet"
+	store := &countingDispatchStore{}
+	store.install(&Installation{ID: 1, PluginID: "silo.peer", Enabled: true}, eventConsumer(1, "events", event))
+	store.install(&Installation{ID: 2, PluginID: "silo.peer", Enabled: true}, eventConsumer(2, "events", event))
+	store.install(&Installation{ID: 3, PluginID: "silo.other", Enabled: true}, eventConsumer(3, "events", event))
+	store.install(&Installation{ID: 4, PluginID: "silo.deaf", Enabled: true}, eventConsumer(4, "events", "scan.completed"))
+	recorder := &deliveryRecorder{}
+	d := NewEventDispatcher(newFakeBus(), nil, store, recorder, newMemoryDeliveryStore(), 4)
+	return pluginhost.NewRuntimeHostServer(dispatchingPublisher{d}, nil, "silo.sender"), recorder
+}
+
+func TestPublishEventToInstallationReachesOnlyItsTarget(t *testing.T) {
+	host, recorder := newTargetFixture()
+	for _, tc := range []struct {
+		name   string
+		target int64
+		want   []delivery
+	}{
+		{"subscriber", 2, []delivery{{installationID: 2, capabilityID: "events", eventName: "plugin.silo.sender.greet"}}},
+		{"not subscribed", 4, nil},
+	} {
+		if _, err := host.PublishEventToInstallation(context.Background(), &pluginv1.PublishEventToInstallationRequest{
+			TargetInstallationId: tc.target,
+			EventName:            "greet",
+		}); err != nil {
+			t.Fatalf("%s: PublishEventToInstallation: %v", tc.name, err)
+		}
+		if got := recorder.take(); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: deliveries = %+v, want %+v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestPublishEventToReachesOnlyItsPlugin(t *testing.T) {
+	host, recorder := newTargetFixture()
+	if _, err := host.PublishEventTo(context.Background(), &pluginv1.PublishEventToRequest{
+		TargetPluginId: "silo.other",
+		EventName:      "greet",
+	}); err != nil {
+		t.Fatalf("PublishEventTo: %v", err)
+	}
+	want := []delivery{{installationID: 3, capabilityID: "events", eventName: "plugin.silo.sender.greet"}}
+	if got := recorder.take(); !reflect.DeepEqual(got, want) {
+		t.Errorf("deliveries = %+v, want %+v", got, want)
 	}
 }
 
