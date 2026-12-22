@@ -361,7 +361,8 @@ func TestCollectorDeletesWhenReleasingFailsDB(t *testing.T) {
 		return nil, nil
 	}
 
-	stats, err := NewCollector(pool, store, ns).Collect(t.Context(), 5)
+	// One deletion reaches only the earlier row, so the error is the release's.
+	stats, err := NewCollector(pool, store, ns).Collect(t.Context(), 1)
 	if !errors.Is(err, errCheck) || stats.Deleted != 1 {
 		t.Fatalf("collected %+v, %v; want one deletion and the failed check reported", stats, err)
 	}
