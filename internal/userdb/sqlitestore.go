@@ -313,12 +313,18 @@ func (s *SQLiteUserStore) ListProgressPage(_ context.Context, profileID, status 
 	return ListProgressPage(s.db, profileID, status, after, limit)
 }
 
+// ListInProgressInLibraries returns every in-progress entry: as for
+// ListProgressFiltered below, library membership lives in Postgres.
+func (s *SQLiteUserStore) ListInProgressInLibraries(_ context.Context, profileID string, _ []int, limit, offset int) ([]userstore.WatchProgress, error) {
+	return ListProgress(s.db, profileID, "in_progress", limit, offset)
+}
+
 // ListProgressFiltered cannot push the type/library predicate down: the
 // per-user SQLite store has no catalog tables (media_items/episodes/
 // media_item_libraries live in the shared Postgres schema). It therefore
 // returns the status page unfiltered — a valid coarse superset — and relies on
 // the caller's in-memory type check and library-scoped hydration to narrow it.
-func (s *SQLiteUserStore) ListProgressFiltered(_ context.Context, profileID, status string, _ []string, _ []int, limit, offset int) ([]userstore.WatchProgress, error) {
+func (s *SQLiteUserStore) ListProgressFiltered(_ context.Context, profileID, status string, _ []string, _ *int, limit, offset int) ([]userstore.WatchProgress, error) {
 	return ListProgress(s.db, profileID, status, limit, offset)
 }
 

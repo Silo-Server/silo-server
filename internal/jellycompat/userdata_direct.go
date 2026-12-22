@@ -199,11 +199,7 @@ func (s *directUserDataService) ListProgressFiltered(ctx context.Context, sessio
 		return nil, fmt.Errorf("open user store: %w", err)
 	}
 
-	var libraryIDs []int
-	if libraryID != nil {
-		libraryIDs = []int{*libraryID}
-	}
-	entries, err := store.ListProgressFiltered(ctx, session.ProfileID, status, types, libraryIDs, limit, offset)
+	entries, err := store.ListProgressFiltered(ctx, session.ProfileID, status, types, libraryID, limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("list filtered progress: %w", err)
 	}

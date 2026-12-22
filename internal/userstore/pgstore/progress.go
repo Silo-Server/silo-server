@@ -920,6 +920,25 @@ func (s *PostgresUserStore) ListProgress(ctx context.Context, profileID, status 
 	return s.queryProgressRows(ctx, query, s.userID, profileID, limit, offset)
 }
 
+// ListInProgressInLibraries requires an episode's own membership, as its card
+// does: a series can be in a library that has none of its episodes.
+//
+// Without OFFSET 0 the planner may hash every title of the libraries before
+// reading one progress row, which costs far more than probing for each row.
+func (s *PostgresUserStore) ListInProgressInLibraries(ctx context.Context, profileID string, libraryIDs []int, limit, offset int) ([]userstore.WatchProgress, error) {
+	query := progressListSelect + progressStatusPredicate("in_progress") + `
+		  AND (EXISTS (
+			SELECT 1 FROM media_item_libraries mil
+			WHERE mil.content_id = user_watch_progress.media_item_id AND mil.media_folder_id = ANY($5::int[]) OFFSET 0
+		  ) OR EXISTS (
+			SELECT 1 FROM episode_libraries el
+			WHERE el.episode_id = user_watch_progress.media_item_id AND el.media_folder_id = ANY($5::int[]) OFFSET 0
+		  ))
+		ORDER BY updated_at DESC, media_item_id
+		LIMIT $3 OFFSET $4`
+	return s.queryProgressRows(ctx, query, s.userID, profileID, limit, offset, libraryIDs)
+}
+
 func (s *PostgresUserStore) ListProgressItemIDs(ctx context.Context, profileID string) ([]string, error) {
 	rows, err := s.pool.Query(ctx, `SELECT media_item_id`+progressVisibleFrom, s.userID, profileID)
 	if err != nil {
@@ -979,18 +998,18 @@ func (s *PostgresUserStore) ListProgressPage(ctx context.Context, profileID, sta
 }
 
 // ListProgressFiltered mirrors the status branches of ListProgress and AND-s in
-// an EXISTS pre-filter so the requested item types and/or libraries are resolved
+// an EXISTS pre-filter so the requested item types and/or library are resolved
 // in SQL instead of after a full-set scan. Movies/series resolve through
 // media_items; episodes live in the separate episodes table joined via
 // series_id → media_items (a plain media_items join would miss them); the
 // optional library predicate hits media_item_libraries. With
-// `ORDER BY updated_at DESC, media_item_id`, the completed branch's `completed = TRUE` keeps
+// `ORDER BY updated_at DESC`, the completed branch's `completed = TRUE` keeps
 // idx_uwp_profile_completed_cursor in play and the in_progress branch's
 // `position_seconds > 0` keeps idx_uwp_profile_resumable in play, while the
 // EXISTS sub-selects ride media_item_libraries_pkey. The filter is coarse
 // (callers re-check access/parental exclusions over the hydrated rows), and an
-// empty types slice with no libraries degrades to the plain status listing.
-func (s *PostgresUserStore) ListProgressFiltered(ctx context.Context, profileID, status string, types []string, libraryIDs []int, limit, offset int) ([]userstore.WatchProgress, error) {
+// empty types slice with a nil libraryID degrades to the plain status listing.
+func (s *PostgresUserStore) ListProgressFiltered(ctx context.Context, profileID, status string, types []string, libraryID *int, limit, offset int) ([]userstore.WatchProgress, error) {
 	args := []any{s.userID, profileID}
 
 	var statusClause string
@@ -1004,7 +1023,7 @@ func (s *PostgresUserStore) ListProgressFiltered(ctx context.Context, profileID,
 	}
 
 	var filterClause string
-	filterClause, args = buildProgressCatalogFilter(types, libraryIDs, args)
+	filterClause, args = buildProgressCatalogFilter(types, libraryID, args)
 
 	args = append(args, limit, offset)
 	limitPlaceholder := fmt.Sprintf("$%d", len(args)-1)
@@ -1023,7 +1042,7 @@ func (s *PostgresUserStore) ListProgressFiltered(ctx context.Context, profileID,
 			  AND hhi.media_item_id = user_watch_progress.media_item_id
 			  AND user_watch_progress.updated_at <= hhi.hidden_before
 		  )
-		ORDER BY updated_at DESC, media_item_id
+		ORDER BY updated_at DESC
 		LIMIT ` + limitPlaceholder + ` OFFSET ` + offsetPlaceholder
 
 	rows, err := s.pool.Query(ctx, query, args...)
@@ -1047,10 +1066,10 @@ func (s *PostgresUserStore) ListProgressFiltered(ctx context.Context, profileID,
 }
 
 // buildProgressCatalogFilter builds the EXISTS pre-filter that constrains
-// user_watch_progress rows to the requested item types and/or libraries. It
+// user_watch_progress rows to the requested item types and/or library. It
 // appends any new bind args to args and returns the SQL fragment (a leading
 // " AND (...)" or empty when no filter applies) plus the grown args slice.
-func buildProgressCatalogFilter(types []string, libraryIDs []int, args []any) (string, []any) {
+func buildProgressCatalogFilter(types []string, libraryID *int, args []any) (string, []any) {
 	wantEpisode := false
 	nonEpisode := make([]string, 0, len(types))
 	for _, t := range types {
@@ -1065,12 +1084,12 @@ func buildProgressCatalogFilter(types []string, libraryIDs []int, args []any) (s
 	}
 
 	typed := len(nonEpisode) > 0 || wantEpisode
-	if !typed && len(libraryIDs) == 0 {
+	if !typed && libraryID == nil {
 		return "", args
 	}
 
 	// A library-only request (no types) must match both movies and episodes in
-	// those libraries, so include both branches when no type was requested.
+	// that library, so include both branches when no type was requested.
 	includeMovie := !typed || len(nonEpisode) > 0
 	includeEpisode := !typed || wantEpisode
 
@@ -1079,15 +1098,11 @@ func buildProgressCatalogFilter(types []string, libraryIDs []int, args []any) (s
 		args = append(args, nonEpisode)
 		typePlaceholder = fmt.Sprintf("$%d", len(args))
 	}
-	if len(libraryIDs) > 0 {
-		args = append(args, libraryIDs)
-		libPlaceholder = fmt.Sprintf("ANY($%d::int[])", len(args))
+	if libraryID != nil {
+		args = append(args, *libraryID)
+		libPlaceholder = fmt.Sprintf("$%d", len(args))
 	}
 
-	// Without OFFSET 0 the planner may hash every title of the libraries before
-	// reading one progress row, which costs far more than probing for each row
-	// of the few pages a profile reads.
-	const probePerRow = " OFFSET 0"
 	branches := make([]string, 0, 2)
 	if includeMovie {
 		var sb strings.Builder
@@ -1100,7 +1115,7 @@ func buildProgressCatalogFilter(types []string, libraryIDs []int, args []any) (s
 			sb.WriteString(" AND lower(mi.type) = ANY(" + typePlaceholder + ")")
 		}
 		if libPlaceholder != "" {
-			sb.WriteString(" AND mil.media_folder_id = " + libPlaceholder + probePerRow)
+			sb.WriteString(" AND mil.media_folder_id = " + libPlaceholder)
 		}
 		sb.WriteString(")")
 		branches = append(branches, sb.String())
@@ -1114,7 +1129,7 @@ func buildProgressCatalogFilter(types []string, libraryIDs []int, args []any) (s
 		}
 		sb.WriteString(" WHERE e.content_id = user_watch_progress.media_item_id")
 		if libPlaceholder != "" {
-			sb.WriteString(" AND mil.media_folder_id = " + libPlaceholder + probePerRow)
+			sb.WriteString(" AND mil.media_folder_id = " + libPlaceholder)
 		}
 		sb.WriteString(")")
 		branches = append(branches, sb.String())

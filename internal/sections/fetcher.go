@@ -624,7 +624,7 @@ func (f *Fetcher) fetchContinueWatchingSection(ctx context.Context, resolved Res
 			var entries []userstore.WatchProgress
 			var err error
 			if len(scanLibraryIDs) > 0 {
-				entries, err = store.ListProgressFiltered(ctx, profileID, "in_progress", nil, scanLibraryIDs, pageLimit, offset)
+				entries, err = store.ListInProgressInLibraries(ctx, profileID, scanLibraryIDs, pageLimit, offset)
 			} else {
 				entries, err = store.ListProgress(ctx, profileID, "in_progress", pageLimit, offset)
 			}

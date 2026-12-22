@@ -134,6 +134,10 @@ type UserStore interface {
 	ClearResumePosition(ctx context.Context, profileID, mediaItemID string, at time.Time) (bool, error)
 	GetProgress(ctx context.Context, profileID, mediaItemID string) (*WatchProgress, error)
 	ListProgress(ctx context.Context, profileID, status string, limit, offset int) ([]WatchProgress, error)
+	// ListInProgressInLibraries is ListProgress "in_progress" for the movies,
+	// audiobooks and episodes that are themselves in one of libraryIDs. It is a
+	// coarse pre-filter: callers still check each title's access and files.
+	ListInProgressInLibraries(ctx context.Context, profileID string, libraryIDs []int, limit, offset int) ([]WatchProgress, error)
 	// ListProgressPage is the keyset form of ListProgress: the same status
 	// predicate and hidden-item exclusion, ordered by (updated_at DESC,
 	// media_item_id DESC), returning at most limit rows strictly after the key
@@ -153,14 +157,14 @@ type UserStore interface {
 	// without re-reading the rows it already holds.
 	ListCompletedProgressSince(ctx context.Context, profileID string, since, until time.Time, limit int) ([]WatchProgress, error)
 	// ListProgressFiltered is ListProgress with an additional SQL pre-filter on
-	// the backing catalog item's type and/or libraries, so a filtered listing
+	// the backing catalog item's type and/or library, so the watched-items path
 	// no longer scans the whole status set before discarding non-matching rows.
 	// types is matched case-insensitively against media_items.type ("episode"
-	// resolves through the separate episodes table); an empty libraryIDs drops
-	// the library predicate, and both empty degrades to the
+	// resolves through the separate episodes table); a nil libraryID drops the
+	// library predicate, and an empty types + nil libraryID degrades to the
 	// plain status listing. It is a coarse pre-filter: callers still apply
 	// access/parental exclusions over the returned rows.
-	ListProgressFiltered(ctx context.Context, profileID, status string, types []string, libraryIDs []int, limit, offset int) ([]WatchProgress, error)
+	ListProgressFiltered(ctx context.Context, profileID, status string, types []string, libraryID *int, limit, offset int) ([]WatchProgress, error)
 	ListProgressByMediaItems(ctx context.Context, profileID string, mediaItemIDs []string) (map[string]WatchProgress, error)
 	// ListProgressSince returns rows whose server cursor exceeds the opaque
 	// cursor token (empty = full delta), in cursor order, with the next cursor.

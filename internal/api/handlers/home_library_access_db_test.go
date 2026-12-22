@@ -118,7 +118,8 @@ func TestHomeRowLibrariesStayWithinAccessDB(t *testing.T) {
 }
 
 // A row reads a capped number of in-progress titles. The ones in libraries it
-// leaves out don't count, so an older title it can show is still found.
+// leaves out don't count, so an older title it can show is still found. An
+// episode counts by its own library, not by those of its series.
 func TestLeftOutTitlesDontFillTheProgressScanDB(t *testing.T) {
 	f := newHomeLibraryFixture(t)
 	prefix := f.ids[0] + "-scan"
@@ -134,8 +135,13 @@ func TestLeftOutTitlesDontFillTheProgressScanDB(t *testing.T) {
 		f.exec(t, `INSERT INTO media_items (content_id,type,title) SELECT $1||n,$2,$1||n FROM generate_series(1,1001) n`, prefix+"-b-"+itemType, itemType)
 		f.exec(t, `INSERT INTO media_item_libraries (content_id,media_folder_id) SELECT $1||n,$2 FROM generate_series(1,1001) n`, prefix+"-b-"+itemType, f.b)
 	}
+	shared := prefix + "-shared-series"
+	f.exec(t, `INSERT INTO media_items (content_id,type,title) VALUES ($1,'series',$1)`, shared)
+	f.exec(t, `INSERT INTO media_item_libraries (content_id,media_folder_id) SELECT $1,unnest($2::int[])`, shared, []int{f.a, f.b})
+	f.exec(t, `INSERT INTO episodes (content_id,series_id,season_number,episode_number,title,overview,runtime) SELECT $1||'-e'||n,$1,1,n,$1,'',0 FROM generate_series(1,1001) n`, shared)
+	f.exec(t, `INSERT INTO episode_libraries (episode_id,media_folder_id) SELECT $1||'-e'||n,$2 FROM generate_series(1,1001) n`, shared, f.b)
 	f.exec(t, `INSERT INTO user_watch_progress (user_id,profile_id,media_item_id,position_seconds,duration_seconds,completed)
-		SELECT $1,$2,$3||n,400,1000,false FROM generate_series(1,1001) n`, f.account, f.profile, prefix+"-b-movie")
+		SELECT $1,$2,started||n,400,1000,false FROM unnest($3::text[]) started, generate_series(1,1001) n`, f.account, f.profile, []string{prefix + "-b-movie", shared + "-e"})
 	f.exec(t, `WITH files AS (INSERT INTO media_files (content_id,media_folder_id,file_path) SELECT $3||n,$4,'/'||$3||n FROM generate_series(1,1001) n RETURNING id,content_id)
 		INSERT INTO ebook_reader_progress (user_id,profile_id,content_id,file_id,location,progress) SELECT $1,$2,content_id,id,'x',0.4 FROM files`,
 		f.account, f.profile, prefix+"-b-ebook", f.b)
