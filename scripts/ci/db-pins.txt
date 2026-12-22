@@ -422,6 +422,11 @@
 ./internal/catalog TestLibraryCollectionListCountsMembersOnceDB
 ./internal/catalog TestLibraryCollectionListReadsOnlyShownMembersDB
 
+# Language suggestions: every settings read lists the catalog's languages, so
+# it searches by language where that reads less than listing every title.
+./internal/catalog TestOriginalLanguagesDB
+./internal/catalog TestOriginalLanguagesCostDB
+
 # Person lookups resolve their metadata providers with one statement and reuse
 # them: later lookups in the window issue none, and a plugin change drops them.
 ./internal/metadata TestPersonRefreshReusesResolvedProvidersDB
