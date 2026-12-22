@@ -19,9 +19,11 @@ import (
 // share (childArtworkPlan), keeps the child's art where the selector keeps it,
 // and stores what it read only after the child rows and their jobs were written.
 //
-// Only a canonical write decides a child's art: a localized season row takes no
-// local art (splitProviderImagePath routes a local source into the source
-// column, which the localization row never reads), so it has nothing to select.
+// Only a canonical write selects a child's art. A write in another language may
+// replace a provider's image on a row whose text is in that language, but never
+// local or uploaded art. A localized season row takes no local art either
+// (splitProviderImagePath routes a local source into the source column, which
+// the localization row never reads), so such a write has nothing to select.
 
 // ---- Carrying a library's fresh child views to the write
 
