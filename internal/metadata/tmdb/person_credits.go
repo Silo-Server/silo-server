@@ -67,8 +67,8 @@ type personCreditsResponse struct {
 // PersonCredits lists the movies and series a TMDB person is credited on,
 // one entry per title, newest first and undated titles last. Only the
 // credits the library keeps for a title count (see libraryCastLimit), and
-// appearances as themselves are left out. Results are cached for
-// the response cache TTL.
+// appearances as themselves or in archive footage are left out. Results are
+// cached for the response cache TTL.
 func (c *Client) PersonCredits(ctx context.Context, personID int) ([]PersonCredit, error) {
 	if personID <= 0 {
 		return nil, fmt.Errorf("tmdb: person id must be > 0 (got %d)", personID)
@@ -196,7 +196,12 @@ func normalizePersonCredits(resp personCreditsResponse) []PersonCredit {
 	return out
 }
 
-// isAppearance reports a cast credit where the person plays themselves.
+// archiveFootage ends the character of a credit for footage shot for another
+// title, such as "Various Roles (archive footage)".
+const archiveFootage = "(archive footage)"
+
+// isAppearance reports a cast credit where the person plays themselves or is
+// seen only in archive footage.
 func isAppearance(entry personCreditEntry) bool {
 	for _, genre := range entry.GenreIDs {
 		if slices.Contains(appearanceGenres, genre) {
@@ -204,6 +209,9 @@ func isAppearance(entry personCreditEntry) bool {
 		}
 	}
 	character := strings.ToLower(strings.TrimSpace(entry.Character))
+	if strings.HasSuffix(character, archiveFootage) {
+		return true
+	}
 	for _, self := range []string{"self", "himself", "herself", "themselves", "themself"} {
 		if character == self || strings.HasPrefix(character, self+" ") || strings.HasPrefix(character, self+"(") {
 			return true

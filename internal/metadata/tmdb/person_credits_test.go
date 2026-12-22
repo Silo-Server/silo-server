@@ -15,8 +15,9 @@ import (
 // billed cast, directing, writing and production crew, and series creators),
 // so a requested title shows up under In library once it arrives. An
 // appearance as themselves (talk shows, award shows, "Self" cameos) is not a
-// part in the title, so it is left out, and so is a series credit for one or
-// two episodes: the library keeps only a series' regular cast and crew.
+// part in the title, so it is left out, as is archive footage (a title with
+// another role stays, under that role alone), and so is a series credit for
+// one or two episodes: the library keeps only a series' regular cast and crew.
 func TestPersonCreditsListsTheTitlesThePersonWorkedOn(t *testing.T) {
 	var gotPath string
 	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
@@ -27,6 +28,8 @@ func TestPersonCreditsListsTheTitlesThePersonWorkedOn(t *testing.T) {
 		    {"id": 615, "media_type": "tv", "name": "Guest Spot Show", "first_air_date": "1999-03-28", "character": "Marianne (voice)", "episode_count": 1},
 		    {"id": 59941, "media_type": "tv", "name": "The Tonight Show", "first_air_date": "2014-02-17", "character": "Self - Guest", "genre_ids": [10767]},
 		    {"id": 2000, "media_type": "movie", "title": "Awards Night", "release_date": "2019-02-24", "character": "Herself"},
+		    {"id": 2001, "media_type": "movie", "title": "Silent Clowns", "release_date": "2023-02-24", "character": "Various Roles (Archive Footage)"},
+		    {"id": 9999, "media_type": "movie", "title": "Directed Film", "release_date": "2022-05-01", "character": "(archive footage)"},
 		    {"id": 1234, "media_type": "movie", "title": "Terminator Genisys", "release_date": "2015-06-23", "character": "Sarah Connor", "popularity": 12.5, "vote_average": 5.9},
 		    {"id": 777, "media_type": "tv", "name": "Talk Hour", "first_air_date": "2020-01-01", "character": "Guest", "genre_ids": [10767]},
 		    {"id": 5555, "media_type": "movie", "title": "Untitled Project", "release_date": "", "character": "Lead"},

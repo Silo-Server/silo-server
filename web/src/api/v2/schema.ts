@@ -40878,7 +40878,7 @@ export interface components {
       year?: number;
     };
     PersonMissingTitles: {
-      /** @description A page of the person's movies and series the library does not have, newest first and undated titles last; titles with the same date order by media type, then TMDB ID. Appearances as themselves are left out. Each carries its request state: with requests turned off the list stays, and a title without an active request reads requests_disabled. Empty, never null */
+      /** @description A page of the person's movies and series the library does not have, newest first and undated titles last; titles with the same date order by media type, then TMDB ID. Appearances as themselves or in archive footage are left out. Each carries its request state: with requests turned off the list stays, and a title without an active request reads requests_disabled. Empty, never null */
       items: components["schemas"]["PersonMissingTitle"][];
       /** @description Cursor state */
       page: components["schemas"]["PageInfo"];
