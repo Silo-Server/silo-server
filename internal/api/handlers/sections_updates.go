@@ -41,29 +41,38 @@ func (p profilePage) settingsRows(filter catalog.AccessFilter) []sections.Resolv
 }
 
 // addServerVersions sets each locked row's ServerVersion: the row this page
-// would list if the profile unlocked that row and kept its position.
+// would list if the profile unlocked that row alone and kept its position.
 func (p profilePage) addServerVersions(rows []sections.ResolvedSection, filter catalog.AccessFilter) {
+	locked := map[string]int{} // section id to its index in rows
 	for i := range rows {
-		if !rows[i].Locked {
-			continue
+		if rows[i].Locked {
+			locked[rows[i].ID] = i
 		}
-		id := rows[i].ID
-		unlocked := p
-		unlocked.rows, unlocked.overrides = slices.Clone(p.rows), slices.Clone(p.overrides)
-		for j, row := range unlocked.rows {
-			if row.ID == id {
-				unlocked.rows[j] = p.server.Row(id)
-			}
+	}
+	if len(locked) == 0 {
+		return
+	}
+	var unlocked profilePage
+	for _, row := range p.server.Rows {
+		if _, ok := locked[row.ID]; ok {
+			unlocked.rows = append(unlocked.rows, row)
 		}
-		for j, o := range unlocked.overrides {
-			if o.SectionID == id {
-				unlocked.overrides[j] = sections.ProfileSectionOverride{ID: o.ID, SectionID: id, Position: o.Position}
-			}
+	}
+	for _, o := range p.overrides {
+		if _, ok := locked[o.SectionID]; ok {
+			unlocked.overrides = append(unlocked.overrides, sections.ProfileSectionOverride{ID: o.ID, SectionID: o.SectionID, Position: o.Position})
 		}
-		listed := unlocked.settingsRows(filter)
-		if j := slices.IndexFunc(listed, func(s sections.ResolvedSection) bool { return s.ID == id }); j >= 0 {
-			rows[i].ServerVersion = &listed[j]
-		}
+	}
+	// The hero is the one thing a row's version takes from the rest of the
+	// page, which stays locked. A row out of the profile's reach is never it.
+	candidates := slices.Clone(rows)
+	for i := range candidates {
+		candidates[i].Hidden = candidates[i].Hidden || !sectionAllowedByAccess(candidates[i], filter)
+	}
+	for _, version := range unlocked.settingsRows(filter) {
+		i := locked[version.ID]
+		version.Featured = sectionAllowedByAccess(version, filter) && sections.HeroIfReplaced(candidates, i, version)
+		rows[i].ServerVersion = &version
 	}
 }
 

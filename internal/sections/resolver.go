@@ -213,6 +213,18 @@ func PickHero(rows []ResolvedSection) {
 	}
 }
 
+// HeroIfReplaced reports whether replacement would be the page's hero in the
+// place of rows[i]. The rows are not modified.
+func HeroIfReplaced(rows []ResolvedSection, i int, replacement ResolvedSection) bool {
+	if replacement.heroBid == bidNone {
+		return false
+	}
+	page := slices.Clone(rows)
+	page[i] = replacement
+	PickHero(page)
+	return page[i].Featured
+}
+
 // ForClient returns the sections a client receives, in display order. The
 // web app receives every section. Any other client loses the page's hero
 // banner when the admin limited it to the web: the web shows the featured
