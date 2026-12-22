@@ -32,10 +32,10 @@ var ErrActingAsAccount = fmt.Errorf("%w: an administrator acting as the account"
 var ErrSetupCodeSessionNotAllowed = fmt.Errorf("%w: a session a setup code opened", ErrSessionNotAllowed)
 
 // originRefusal is the refusal for a session whose origin may not take an
-// action: ErrSetupCodeSessionNotAllowed for a setup code's session,
+// action: ErrSetupCodeSessionNotAllowed for a setup code's session or one it let in,
 // ErrSessionNotAllowed for every other.
 func originRefusal(origin SessionOrigin) error {
-	if origin.OpenedVia == models.SessionOpenedSetupCode {
+	if origin.OpenedVia == models.SessionOpenedSetupCode || origin.FromSetupCode {
 		return ErrSetupCodeSessionNotAllowed
 	}
 	return ErrSessionNotAllowed
