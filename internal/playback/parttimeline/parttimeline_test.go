@@ -69,10 +69,12 @@ func TestSavedPoint(t *testing.T) {
 		{name: "an earlier part changed length", files: rescanned, row: userstore.WatchProgress{PositionSeconds: 155, DurationSeconds: 240, LastFileID: new(2), FilePositionSeconds: new(35.0)}, want: Point{2, 35}},
 		{name: "another part is missing", files: []*models.MediaFile{missing, two}, row: userstore.WatchProgress{PositionSeconds: 155, DurationSeconds: 240, LastFileID: new(2), FilePositionSeconds: new(35.0)}, want: Point{2, 35}},
 		{name: "stopped as the first part ended", files: files, row: userstore.WatchProgress{PositionSeconds: 120, DurationSeconds: 240, LastFileID: new(1), FilePositionSeconds: new(120.0)}, want: Point{2, 0}},
+		{name: "another library's copy is longer", files: append([]*models.MediaFile{part(4, 1, 130, 8)}, files...), row: userstore.WatchProgress{PositionSeconds: 120, DurationSeconds: 240, LastFileID: new(1), FilePositionSeconds: new(120.0)}, want: Point{2, 0}},
 		{name: "the file is gone", files: files, row: userstore.WatchProgress{PositionSeconds: 155, DurationSeconds: 240, LastFileID: new(77), FilePositionSeconds: new(35.0)}, want: Point{2, 35}},
 		{name: "the file is gone and so is a part", files: []*models.MediaFile{missing, two}, row: userstore.WatchProgress{PositionSeconds: 155, DurationSeconds: 240, LastFileID: new(77), FilePositionSeconds: new(35.0)}, err: ErrIncomplete},
 		{name: "saved on a single file", files: files, row: userstore.WatchProgress{PositionSeconds: 155, DurationSeconds: 240, LastFileID: new(9)}, want: Point{2, 35}},
 		{name: "imported for the whole item", files: files, row: userstore.WatchProgress{PositionSeconds: 155, DurationSeconds: 240}, want: Point{2, 35}},
+		{name: "imported from a server whose copy runs longer", files: files, row: userstore.WatchProgress{PositionSeconds: 60, DurationSeconds: 250, LastFileID: new(2)}, want: Point{1, 60}},
 		{name: "Jellyfin play from before the field", files: files, row: userstore.WatchProgress{PositionSeconds: 35, DurationSeconds: 120, LastFileID: new(2)}, want: Point{2, 35}},
 		{name: "Jellyfin play that never stopped", files: files, row: userstore.WatchProgress{PositionSeconds: 35, DurationSeconds: 120}, want: Point{1, 35}},
 	} {

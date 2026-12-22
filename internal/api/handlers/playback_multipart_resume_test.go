@@ -216,6 +216,23 @@ func TestMultipartStartThatCannotResumeKeepsTheBookmark(t *testing.T) {
 	})
 }
 
+// A play that is still held must not bring back an item finished elsewhere.
+func TestMultipartHoldOutlastsAnotherDeviceFinishing(t *testing.T) {
+	two := moviePart(t, 42, 2, 120)
+	s := newPartServer(t, moviePart(t, 41, 1, 120), two)
+	s.bookmarkPartTwo(42)
+	two.MissingSince = new(time.Now())
+	tv := s.start(41).SessionID
+	two.MissingSince = nil
+	phone := s.start(42, at(0)).SessionID
+	s.report(phone, 1, 118)
+	s.wantSaved("finished on the phone", 0, true)
+	s.report(tv, 1, 50)
+	s.wantSaved("while the TV is still held", 0, true)
+	s.stop(tv, 2, 60)
+	s.wantSaved("after the TV stops", 0, true)
+}
+
 // Passing the point is remembered, even after another device saves.
 func TestMultipartHoldStaysReleased(t *testing.T) {
 	one := moviePart(t, 41, 1, 120)

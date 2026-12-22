@@ -187,47 +187,46 @@ func (t Timeline) At(position float64) Point {
 	return Point{Index: 1}
 }
 
-// spansItem reports whether a row's position is on the whole item.
-func (t Timeline) spansItem(row userstore.WatchProgress) bool {
-	return row.FilePositionSeconds != nil || math.Abs(row.DurationSeconds-t.Total()) <= clockSlack
-}
-
-// SavedPoint resolves a progress row to a part of anchor's presentation.
-//
-// The file the row names and the position inside it come first: they still hold
-// when an earlier part's duration has changed or another part is missing. A row
-// whose file is gone, or belongs to another cut, falls back to the whole-item
-// position. A row without a position inside a file has one of two clocks. Its
-// duration tells them apart: imports and offline sync save the whole item, and
-// Jellyfin plays from before this field saved the position inside one file.
-func SavedPoint(files []*models.MediaFile, anchor *models.MediaFile, row userstore.WatchProgress) (Point, error) {
-	if !IsVideoPart(anchor) {
-		// The client that stitches an audiobook saves the whole item itself.
-		timeline, err := New(files, anchor)
-		if err != nil {
-			return Point{}, err
-		}
-		return timeline.At(row.PositionSeconds), nil
-	}
-	var last *models.MediaFile
+// insideFile returns the file row's position counts inside, and the position
+// there. ok is false when it counts on the whole item. A row that saved the
+// position inside its file says so. Any other saved a single clock, and its
+// duration tells which: Jellyfin plays from before that field saved the duration
+// of the file they played. Everything else that saves a row (imports, watch
+// providers, sync uploads) means the whole title, whose length can differ from
+// Silo's.
+func insideFile(files []*models.MediaFile, anchor *models.MediaFile, row userstore.WatchProgress) (file *models.MediaFile, local float64, ok bool) {
 	if row.LastFileID != nil {
 		if i := slices.IndexFunc(files, func(file *models.MediaFile) bool { return file != nil && file.ID == *row.LastFileID }); i >= 0 {
-			last = files[i]
+			file = files[i]
 		}
 	}
-	if row.FilePositionSeconds != nil && SamePresentation(last, anchor) {
-		return afterEnd(files, last, *row.FilePositionSeconds), nil
+	if row.FilePositionSeconds != nil {
+		return file, *row.FilePositionSeconds, SamePresentation(file, anchor)
+	}
+	if file == nil {
+		file = anchor
+	}
+	return file, row.PositionSeconds, SamePresentation(file, anchor) && math.Abs(row.DurationSeconds-float64(file.Duration)) <= clockSlack
+}
+
+// countsWholeItem reports whether row's position_seconds is on the whole item.
+func countsWholeItem(files []*models.MediaFile, anchor *models.MediaFile, row userstore.WatchProgress) bool {
+	_, _, inside := insideFile(files, anchor, row)
+	return row.FilePositionSeconds != nil || !inside
+}
+
+// SavedPoint resolves a progress row to a part of anchor's presentation. The
+// file the row names and the position inside it come first: they still hold when
+// an earlier part's duration has changed or another part is missing. A row
+// whose file is gone, or belongs to another cut, uses the whole-item position.
+func SavedPoint(files []*models.MediaFile, anchor *models.MediaFile, row userstore.WatchProgress) (Point, error) {
+	// The client that stitches an audiobook always saves the whole item.
+	if IsVideoPart(anchor) {
+		if file, local, ok := insideFile(files, anchor, row); ok {
+			return afterEnd(files, file, local), nil
+		}
 	}
 	timeline, err := New(files, anchor)
-	if err == nil && timeline.spansItem(row) {
-		return timeline.At(row.PositionSeconds), nil
-	}
-	if last == nil {
-		last = anchor
-	}
-	if SamePresentation(last, anchor) && row.FilePositionSeconds == nil && (last.Duration <= 0 || row.PositionSeconds <= float64(last.Duration)) {
-		return afterEnd(files, last, row.PositionSeconds), nil
-	}
 	if err != nil {
 		return Point{}, err
 	}
@@ -252,14 +251,23 @@ func HoldFor(files []*models.MediaFile, anchor *models.MediaFile, row userstore.
 	return timeline.Offset(point.Index) + point.Local
 }
 
-// afterEnd is local inside file's part, or the start of the next part when no
-// present copy goes on past local: the play stopped as its part ended.
+// afterEnd is local inside file's part, or the start of the next part when the
+// play stopped as its part ended. A part ends with its longest present copy in
+// file's library, which Save placed it by. Without one there, any library's do.
 func afterEnd(files []*models.MediaFile, file *models.MediaFile, local float64) Point {
-	var longest float64
+	var longest, elsewhere float64
 	for _, other := range files {
-		if other != nil && other.MissingSince == nil && SamePart(other, file) {
-			longest = max(longest, float64(other.Duration))
+		if other == nil || other.MissingSince != nil || !SamePart(other, file) {
+			continue
 		}
+		if other.MediaFolderID == file.MediaFolderID {
+			longest = max(longest, float64(other.Duration))
+		} else {
+			elsewhere = max(elsewhere, float64(other.Duration))
+		}
+	}
+	if longest == 0 {
+		longest = elsewhere
 	}
 	if longest > 0 && local >= longest && file.PresentationPartIndex < file.PresentationPartTotal {
 		return Point{Index: file.PresentationPartIndex + 1}
@@ -283,7 +291,7 @@ func StartPoint(files []*models.MediaFile, requested *models.MediaFile, row *use
 		}
 		return Point{}, false, nil
 	}
-	if row != nil && row.PositionSeconds > 0 && timeline.spansItem(*row) {
+	if row != nil && row.PositionSeconds > 0 && countsWholeItem(files, requested, *row) {
 		if behind := row.PositionSeconds - position; behind >= -1 && behind <= resumeRewind {
 			saved, err := SavedPoint(files, requested, *row)
 			if err != nil {

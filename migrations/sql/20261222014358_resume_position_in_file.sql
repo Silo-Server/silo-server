@@ -27,7 +27,25 @@ CREATE TRIGGER clear_replaced_file_position
                             OR NEW.last_file_id IS DISTINCT FROM OLD.last_file_id))
     EXECUTE FUNCTION clear_replaced_file_position();
 
+-- normalized_request.multipart_start is the server's own record of a start: the
+-- part that plays and the saved point it must not replace yet. An older server
+-- rewrites the request on a replan and leaves out a key it does not know.
+-- +goose StatementBegin
+CREATE FUNCTION keep_multipart_start() RETURNS trigger AS $$
+BEGIN
+    NEW.normalized_request := jsonb_set(NEW.normalized_request, '{multipart_start}', OLD.normalized_request->'multipart_start');
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+-- +goose StatementEnd
+CREATE TRIGGER keep_multipart_start
+    BEFORE UPDATE OF normalized_request ON playback_v3_attempts
+    FOR EACH ROW WHEN (OLD.normalized_request ? 'multipart_start' AND NOT NEW.normalized_request ? 'multipart_start')
+    EXECUTE FUNCTION keep_multipart_start();
+
 -- +goose Down
+DROP TRIGGER keep_multipart_start ON playback_v3_attempts;
+DROP FUNCTION keep_multipart_start();
 DROP TRIGGER clear_replaced_file_position ON user_watch_progress;
 DROP FUNCTION clear_replaced_file_position();
 ALTER TABLE user_watch_progress DROP COLUMN last_file_position_seconds;

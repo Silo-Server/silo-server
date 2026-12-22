@@ -1343,8 +1343,8 @@ const mediaDurationQuery = `
 		WITH part AS (
 			SELECT media_folder_id, edition_key, presentation_group_key, multipart, part_index, MAX(duration) AS duration
 			FROM (
-				SELECT *, presentation_kind IN ('multipart_movie', 'split_episode') AND presentation_part_total > 1 AS multipart,
-				       CASE WHEN presentation_kind IN ('multipart_movie', 'split_episode') THEN presentation_part_index END AS part_index
+				SELECT *, presentation_kind = 'multipart_movie' AND presentation_part_total > 1 AS multipart,
+				       CASE WHEN presentation_kind = 'multipart_movie' THEN presentation_part_index END AS part_index
 				FROM media_files
 				WHERE content_id = $1 AND missing_since IS NULL
 			) file

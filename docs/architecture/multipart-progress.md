@@ -17,8 +17,9 @@ A null `last_file_position_seconds` means `position_seconds` counts inside one f
 single-file row has it null. Multipart rows from before the column need no backfill,
 because native clients saved nothing for a part and Jellyfin apps saved the position
 inside the file. Imports, watch providers and sync uploads can save a whole-item position
-without a file. Their `duration_seconds` matches the item's total, which tells the two apart.
-A new importer has to keep that true: `GetMediaDuration` adds up the parts for this reason.
+too, and their duration can differ from Silo's total. A row with a null column therefore counts
+inside a file only when `duration_seconds` is that file's own length. A new importer must save
+the length of the whole item, so `GetMediaDuration` adds up the parts of a movie.
 
 Every writer of the position sets or clears the column. An older server doesn't know it,
 so the `clear_replaced_file_position` trigger clears it when the position, duration or file
@@ -26,7 +27,9 @@ changes and the column doesn't. The trigger can also clear a correct value when 
 to another part at the same local position. The whole-item position then places the point.
 
 `internal/playback/parttimeline` does the conversion for native playback and for the Jellyfin
-layer. Don't add part arithmetic elsewhere.
+layer. Don't add part arithmetic elsewhere. Jellyfin apps see the resumed part listed first. A
+Jellyfin download that names no file still gets the catalog's first version (`DownloadFileID`),
+because the resume point can move between two ranges of the same download.
 
 ## Order between sessions
 
@@ -46,7 +49,9 @@ servers, so any of them can decide.
 ## Starts that can't resume
 
 The point is protected by `multipart_start.hold_until_seconds` in the attempt's durable
-request, so any server applies it. The attempt saves nothing until its position on the whole
-item reaches that value. The first save past it removes the value, so rewinding saves normally.
+request, so any server applies it. The attempt saves no position until it reaches that value on
+the whole item, whatever the row holds by then. The first save past it removes the value, so
+rewinding saves normally. Finishing the item always counts.
 `multipart_start.part_index` names the part that plays, which lets a replan use the requested
-copy when the playing copy's row is gone.
+copy when the playing copy's row is gone. An older server drops `multipart_start` when it
+rewrites the request on a replan, so the `keep_multipart_start` trigger puts it back.

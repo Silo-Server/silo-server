@@ -1699,6 +1699,7 @@
 ./internal/playback/planstore TestProgressAcceptTimeFollowsTheLockHolderDB
 ./internal/playback/planstore TestStopReceiptKeepsTheLastPlayedTimeDB
 ./internal/playback/planstore TestReleasedMultipartHoldSurvivesAReplanDB
+./internal/playback/planstore TestOlderServersReplanKeepsTheMultipartStartDB
 ./internal/playback/planstore TestMarkWatchedOrdersAfterBlockedBatchDB
 ./internal/playback/planstore TestReplayedProgressDoesNotWaitOnTheAttemptLockDB
 ./internal/playback/planstore TestWatchPartyPreparationDB

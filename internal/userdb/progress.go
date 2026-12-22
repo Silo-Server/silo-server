@@ -39,13 +39,15 @@ type playbackOrder struct {
 	// stop marks sample as an explicit stop's. It yields only to another
 	// playback session that saved after this one last played.
 	stop bool
+	// paused makes a stop's order also yield to a later write without a session.
+	paused bool
 }
 
 // Explicit writes always apply, except a stop against another session that
 // played later. A legacy report cannot establish order against an existing
 // position. Only compare fractions when the saved date actually contains them.
 const resumeWriteAllowedSQL = `(? OR CASE
- WHEN ? THEN NOT (COALESCE(watch_progress.resume_session_id <> ?, FALSE) AND watch_progress.resume_at_ns > ?)
+ WHEN ? THEN NOT (COALESCE(watch_progress.resume_session_id <> ?, ?) AND watch_progress.resume_at_ns > ?)
  WHEN NOT ? THEN FALSE
  WHEN watch_progress.resume_at_ns IS NOT NULL THEN watch_progress.resume_at_ns < excluded.resume_at_ns
  WHEN instr(watch_progress.updated_at, '.') > 0 THEN julianday(watch_progress.updated_at) < julianday(?)
@@ -59,7 +61,7 @@ func resumeWriteAllowedArgs(order playbackOrder, at time.Time) []any {
 		sessionID, playedNS = order.sample.SessionID, order.sample.AcceptedAt.UnixNano()
 	}
 	return []any{
-		order.sample == nil || order.always, order.stop, sessionID, playedNS,
+		order.sample == nil || order.always, order.stop, sessionID, order.paused, playedNS,
 		order.sample != nil && !order.sample.AcceptedAt.IsZero(),
 		at.UTC().Format(time.RFC3339Nano), at.UTC().Format(time.RFC3339),
 	}
@@ -77,13 +79,12 @@ func resumeOrderNS(at time.Time, sample *userstore.PlaybackSample) int64 {
 // Keep the exact sample time separate from the whole-second visible timestamp.
 // For rows without a sample time, julianday handles fractional Jellyfin writes.
 func setPlaybackProgress(db preferenceSettingsExecutor, profileID, mediaItemID string, position, duration float64, thresholds userstore.ProgressThresholds, order playbackOrder, hints *userstore.VersionHints, at time.Time) (bool, error) {
-	rawPosition := position
+	raw := position
 	position, completed, skip := userstore.ResolveProgressState(position, duration, thresholds)
-	if skip {
+	sample := order.sample
+	if skip || sample.Holds(raw, completed) {
 		return false, nil
 	}
-	sample := order.sample
-	held := sample.Holds(rawPosition)
 	var sessionID string
 	if sample != nil {
 		sessionID = sample.SessionID
@@ -140,15 +141,12 @@ func setPlaybackProgress(db preferenceSettingsExecutor, profileID, mediaItemID s
 			last_file_position_seconds = excluded.last_file_position_seconds,
 			updated_at = excluded.updated_at,
 			event_at = excluded.updated_at
-		-- A held position is short of the saved point its play could not
-		-- resume from. It leaves that point alone until the session passes it.
-		WHERE (NOT ? OR watch_progress.position_seconds = 0 OR watch_progress.resume_session_id = ?)
-		  AND ` + resumeWriteAllowedSQL
+		WHERE ` + resumeWriteAllowedSQL
 	hasHints := hints != nil
 	args := []any{
 		profileID, mediaItemID, position, duration, completed, resumeNS, sessionID,
 		fileID, resolution, hdr, codec, edition, filePosition, stamp, stamp, profileID, mediaItemID,
-		order.stop, hasHints, hasHints, hasHints, hasHints, hasHints, held, sessionID,
+		order.stop, hasHints, hasHints, hasHints, hasHints, hasHints,
 	}
 	result, err := db.Exec(query, append(args, resumeWriteAllowedArgs(order, at)...)...)
 	if err != nil {

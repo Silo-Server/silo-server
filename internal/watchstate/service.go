@@ -250,18 +250,15 @@ func (s *Service) RecordFinalPlaybackStop(
 // completes a row stored incomplete. A stop below the minimum resume
 // threshold, or one whose write fails, leaves the row to the next stop.
 //
-// It writes no resume progress. The caller's client reports progress as the
-// play goes, and a stale copy's stop would only move that point back. The
-// version hints are written only by the stop that records the play, after the
-// row, so a stale copy cannot replace a newer play's hints; a failed hints
-// write is returned but does not undo the record.
+// It writes no resume progress. The caller's client reports its position and
+// file as the play goes, in order with other sessions, and a stale copy's stop
+// would only move them back.
 func (s *Service) RecordPlaybackStopOnce(
 	ctx context.Context,
 	userID int,
 	profileID, targetID string,
 	duration, position float64,
 	watchedAt time.Time,
-	hints userstore.VersionHints,
 	thresholds userstore.ProgressThresholds,
 	historyID string,
 ) (PlaybackStopResult, error) {
@@ -303,11 +300,6 @@ func (s *Service) RecordPlaybackStopOnce(
 	result.HistoryID = historyID
 	if entry.Completed {
 		s.notifyWatchedCompleted(ctx, userID, profileID, []string{targetID})
-	}
-	if hints.FileID > 0 {
-		if err := store.UpdateProgressHints(ctx, profileID, targetID, hints); err != nil {
-			return result, err
-		}
 	}
 	return result, nil
 }

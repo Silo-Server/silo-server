@@ -38,7 +38,8 @@ func isVideoPartVersion(version catalog.FileVersion) bool {
 type compatProgress struct {
 	position, duration float64
 	thresholds         userstore.ProgressThresholds
-	// hints name the part and the position inside it; nil for a single file.
+	// hints name the file that played, with the position inside it for a part.
+	// Nil when the report doesn't identify the file.
 	hints *userstore.VersionHints
 }
 
@@ -52,6 +53,10 @@ func (h *PlaybackHandler) itemProgress(ctx context.Context, itemID string, sourc
 	}
 	progress.duration = float64(source.Version.Duration)
 	if !isVideoPartVersion(source.Version) {
+		if identified {
+			version := source.Version
+			progress.hints = &userstore.VersionHints{FileID: source.FileID, Resolution: version.Resolution, HDR: version.HDR, CodecVideo: version.CodecVideo, EditionKey: version.EditionKey}
+		}
 		return progress, true
 	}
 	if !identified {
@@ -104,7 +109,8 @@ func resumedPart(versions []catalog.FileVersion, data *catalog.SeasonUserData) i
 // openResumedPart resolves the saved point to a part and lists that part first.
 // Rows that hold only a whole-item position, such as imports, resolve too. A
 // point at the end of a part opens the next one from its start.
-func openResumedPart(versions []catalog.FileVersion, data *catalog.SeasonUserData) {
+func openResumedPart(detail *upstreamItemDetail) {
+	versions, data := detail.Versions, detail.UserData
 	if data == nil || data.PositionSeconds <= 0 {
 		return
 	}
@@ -141,6 +147,7 @@ func openResumedPart(versions []catalog.FileVersion, data *catalog.SeasonUserDat
 	}
 	data.LastFileID, data.FilePositionSeconds = &part.ID, &point.Local
 	i := resumedPart(versions, data)
+	detail.DownloadFileID = versions[0].FileID
 	opened := versions[i]
 	copy(versions[1:i+1], versions[:i])
 	versions[0] = opened

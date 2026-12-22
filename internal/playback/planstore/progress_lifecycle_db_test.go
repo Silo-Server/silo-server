@@ -476,6 +476,25 @@ func TestStopReceiptKeepsTheLastPlayedTimeDB(t *testing.T) {
 	}
 }
 
+// An older server rewrites the request on a replan without the server's record
+// of the start, which has to outlast that.
+func TestOlderServersReplanKeepsTheMultipartStartDB(t *testing.T) {
+	ctx, pool, store, session := newLifecycleAttemptDB(t)
+	for _, statement := range []string{
+		`UPDATE playback_v3_attempts SET normalized_request = jsonb_set(normalized_request, '{multipart_start}', '{"part_index": 2, "hold_until_seconds": 155}') WHERE session_id = $1::uuid`,
+		`UPDATE playback_v3_attempts SET normalized_request = (normalized_request - 'multipart_start') || '{"quality_preference": "720p"}' WHERE session_id = $1::uuid`,
+	} {
+		if _, err := pool.Exec(ctx, statement, session); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := store.GetAttempt(ctx, session)
+	if err != nil || got.NormalizedRequest.QualityPreference != "720p" || got.NormalizedRequest.MultipartStart == nil ||
+		*got.NormalizedRequest.MultipartStart != (playback.MultipartStartV3{PartIndex: 2, HoldUntilSeconds: 155}) {
+		t.Fatalf("request = %+v, %v, want the start kept through the rewrite", got.NormalizedRequest, err)
+	}
+}
+
 // An attempt that passed the point it protected stays free of it, including
 // when a replan that began before then writes its older copy of the request.
 func TestReleasedMultipartHoldSurvivesAReplanDB(t *testing.T) {

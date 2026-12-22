@@ -178,10 +178,10 @@ func RunPlaybackReports(t *testing.T, store userstore.UserStore) {
 		t.Fatal(err)
 	}
 	earlier := time.Now().UTC().Add(-10 * time.Minute)
-	report := func(t *testing.T, item, session string, position float64, givesWay bool, started time.Time) bool {
+	report := func(t *testing.T, item, session string, position float64, stop bool, started time.Time) bool {
 		t.Helper()
 		completed, err := userstore.SavePlaybackReport(ctx, store, userstore.PlaybackReport{
-			ProfileID: "p1", MediaItemID: item, Position: position, Duration: 1000, GivesWay: givesWay,
+			ProfileID: "p1", MediaItemID: item, Position: position, Duration: 1000, Stop: stop,
 			Hints:   &userstore.VersionHints{FileID: 2, FilePositionSeconds: &position},
 			Session: userstore.PlaybackSample{SessionID: session, AcceptedAt: started},
 		})
@@ -222,6 +222,26 @@ func RunPlaybackReports(t *testing.T, store userstore.UserStore) {
 		t.Error("a late stop that finished the item did not report it watched")
 	}
 	want(t, "late stop that finishes", item, 420, true)
+	// A paused app repeats its position after the viewer marked the item watched.
+	paused := uuid.NewString()
+	started := time.Now().UTC().Add(-time.Minute)
+	pause := func() {
+		t.Helper()
+		if _, err := userstore.SavePlaybackReport(ctx, store, userstore.PlaybackReport{ProfileID: "p1", MediaItemID: paused, Position: 300, Duration: 1000, Paused: true,
+			Session: userstore.PlaybackSample{SessionID: "app", AcceptedAt: started}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	report(t, paused, "app", 290, false, started)
+	pause()
+	want(t, "pausing", paused, 300, false)
+	if err := store.MarkWatched(ctx, "p1", paused, 1000); err != nil {
+		t.Fatal(err)
+	}
+	pause()
+	want(t, "repeating the pause after a mark", paused, 0, true)
+	report(t, paused, "app", 310, false, started)
+	want(t, "playing again", paused, 310, true)
 	report(t, item, "older app", 250, true, time.Time{})
 	want(t, "stop of a play without a start time", item, 250, true)
 }

@@ -2765,7 +2765,7 @@ func (h *PlaybackHandler) handlePlaybackReport(w http.ResponseWriter, r *http.Re
 	// point, matching the native playback persistence rule. A paused client keeps
 	// repeating its position, which must not take the resume point from a device
 	// that has played since.
-	if positionSeconds > 0 && h.saveReportedPosition(r.Context(), session, playSession, req.MediaSourceID, positionSeconds, stop || req.IsPaused) {
+	if positionSeconds > 0 && h.saveReportedPosition(r.Context(), session, playSession, req.MediaSourceID, positionSeconds, stop, req.IsPaused) {
 		refreshTasteProfile = true
 	}
 	if refreshTasteProfile && playSession.ItemID != "" {
@@ -2796,9 +2796,8 @@ func (h *PlaybackHandler) handlePlaybackReport(w http.ResponseWriter, r *http.Re
 }
 
 // saveReportedPosition saves a report's position as the item's resume point and
-// reports whether it marked the item watched. givesWay marks a stop or a paused
-// report (see userstore.PlaybackReport).
-func (h *PlaybackHandler) saveReportedPosition(ctx context.Context, session *Session, playSession *PlaybackSession, mediaSourceID string, position float64, givesWay bool) bool {
+// reports whether it marked the item watched.
+func (h *PlaybackHandler) saveReportedPosition(ctx context.Context, session *Session, playSession *PlaybackSession, mediaSourceID string, position float64, stop, paused bool) bool {
 	if h.storeProvider == nil || playSession.ItemID == "" {
 		return false
 	}
@@ -2816,7 +2815,7 @@ func (h *PlaybackHandler) saveReportedPosition(ctx context.Context, session *Ses
 		Position: progress.position, Duration: progress.duration, Thresholds: progress.thresholds, Hints: progress.hints,
 		// Every server shares the play's ID and start, and a revived upstream
 		// session keeps them.
-		Session: userstore.PlaybackSample{SessionID: playSession.ID, AcceptedAt: playSession.CreatedAt}, GivesWay: givesWay,
+		Session: userstore.PlaybackSample{SessionID: playSession.ID, AcceptedAt: playSession.CreatedAt}, Stop: stop, Paused: paused,
 	})
 	if err != nil || !completed {
 		return false

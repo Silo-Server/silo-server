@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -122,6 +124,26 @@ func postStoppedReport(handler *PlaybackHandler, body string) {
 	handler.HandleSessionPlayingStopped(httptest.NewRecorder(), req)
 }
 
+// The file a Jellyfin play names travels with its position, so a late stop of
+// the single-file version can't rename the file a newer play saved.
+func TestJellyfinStopKeepsANewerPlaysFile(t *testing.T) {
+	files, versions := twoPartMovie()
+	whole := testCompatVersion()
+	whole.FileID, whole.Duration = 44, 240
+	handler, _, store := newVersionedReportHandler(t, true, append(versions, whole), 44)
+	handler.itemFiles = files
+	postProgressReport(handler, partReport(handler, 44, 100, false))
+	if got, err := store.GetProgress(t.Context(), "profile-1", "movie-1"); err != nil || got == nil || got.LastFileID == nil || *got.LastFileID != 44 {
+		t.Fatalf("saved %+v, %v, want file 44", got, err)
+	}
+	bookmarkPartTwo(t, store)
+	postStoppedReport(handler, partReport(handler, 44, 110, false))
+	got, err := store.GetProgress(t.Context(), "profile-1", "movie-1")
+	if err != nil || got == nil || got.PositionSeconds != 155 || got.LastFileID == nil || *got.LastFileID != 43 || got.FilePositionSeconds == nil || *got.FilePositionSeconds != 35 {
+		t.Fatalf("saved %+v, %v, want 35 seconds into file 43", got, err)
+	}
+}
+
 // Jellyfin resumes from a position inside the first version it lists.
 func TestJellyfinOpensTheResumedPart(t *testing.T) {
 	for _, tc := range []struct {
@@ -144,7 +166,7 @@ func TestJellyfinOpensTheResumedPart(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			_, versions := twoPartMovie()
 			data := seasonUserDataFromProgress(&tc.row)
-			openResumedPart(versions, data)
+			openResumedPart(&upstreamItemDetail{Versions: versions, UserData: data})
 			entry := toUpstreamProgress(tc.row)
 			dto := userDataDTO("item", false, data, false, &entry)
 			if versions[0].FileID != tc.first || dto.PlaybackPositionTicks != secondsToTicks(tc.position) {
@@ -166,6 +188,29 @@ func TestJellyfinOpensTheResumedPart(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The resume point can move between two ranges of one download, so a download
+// that names no file keeps the catalog's first version.
+func TestJellyfinDownloadIgnoresTheResumedPart(t *testing.T) {
+	handler, encodedID, firstPart := newStaticDirectPlayHandler(t)
+	files, versions := twoPartMovie()
+	files[0].FilePath = handler.fileResolver.(testCompatFileResolver).file.FilePath
+	files[1].FilePath = filepath.Join(t.TempDir(), "cd2.mkv")
+	if err := os.WriteFile(files[1].FilePath, []byte("second part"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	handler.downloads = newTestDownloadService(true, true, files...)
+	detail := &upstreamItemDetail{ContentID: "movie-1", Type: "movie", Versions: versions,
+		UserData: &catalog.SeasonUserData{PositionSeconds: 155, DurationSeconds: 240, LastFileID: new(43), FilePositionSeconds: new(35.0)}}
+	openResumedPart(detail)
+	if detail.Versions[0].FileID != 43 {
+		t.Fatalf("listed file %d first, want the resumed part", detail.Versions[0].FileID)
+	}
+	handler.content = &stubContentService{detail: detail}
+	if rec := serveDownload(handler, http.MethodGet, encodedID, nil); rec.Code != http.StatusOK || rec.Body.String() != firstPart {
+		t.Fatalf("download answered %d %q, want the first part", rec.Code, rec.Body.String())
 	}
 }
 

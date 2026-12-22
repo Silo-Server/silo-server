@@ -131,6 +131,10 @@ type upstreamItemDetail struct {
 	Crew             []catalog.CrewCredit    `json:"crew,omitempty"`
 	Videos           []catalog.ItemVideoInfo `json:"videos,omitempty"`
 	Extras           []catalog.ItemExtraInfo `json:"extras,omitempty"`
+	// DownloadFileID is the version a download that names none gets, when a
+	// resumed part is listed before it. Zero means the first version. Resuming
+	// moves with every play, and a download must not change files partway.
+	DownloadFileID int `json:"-"`
 	// Effective subtitle defaults for this viewer (profile, library and series
 	// scopes). ModeSet is false when no scope stores a subtitle mode.
 	SubtitleLanguage    string `json:"-"`

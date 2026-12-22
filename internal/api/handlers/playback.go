@@ -1140,7 +1140,7 @@ func (h *PlaybackHandler) persistProgress(ctx context.Context, session *playback
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to persist progress", "component", "api", "session", session.ID, "error", err)
 	}
-	if written && holdUntil > 0 && !accepted.Holds(frame.position) {
+	if written && holdUntil > 0 {
 		h.releaseMultipartHold(ctx, session.ID)
 	}
 	if completed {
@@ -1236,12 +1236,7 @@ func (h *PlaybackHandler) persistStopAndHistory(ctx context.Context, session *pl
 	hints := frame.hints
 	var result watchstate.PlaybackStopResult
 	if session.IsJellyfinCompat {
-		if hints.FilePositionSeconds != nil {
-			// A part's reports already name their file with the position. This
-			// stop can come after another session's save.
-			hints = userstore.VersionHints{}
-		}
-		result, err = watchSvc.RecordPlaybackStopOnce(ctx, session.UserID, session.ProfileID, targetID, duration, position, stoppedAt, hints, thresholds, compatPlayHistoryID(session.ID))
+		result, err = watchSvc.RecordPlaybackStopOnce(ctx, session.UserID, session.ProfileID, targetID, duration, position, stoppedAt, thresholds, compatPlayHistoryID(session.ID))
 	} else if historyID != "" {
 		var targets []watchstate.LeafWatchTarget
 		if (nativeEnd.expiry == nil || nativeEnd.expiry.Sequence > 0) && thresholds.Watched(position, duration) {

@@ -22,9 +22,10 @@ type PlaybackSample struct {
 	HoldUntil float64
 }
 
-// Holds reports whether position is still short of the point s protects.
-func (s *PlaybackSample) Holds(position float64) bool {
-	return s != nil && position < s.HoldUntil
+// Holds reports whether a write at position must leave the resume point alone.
+// Finishing the item always counts.
+func (s *PlaybackSample) Holds(position float64, completed bool) bool {
+	return s != nil && !completed && position < s.HoldUntil
 }
 
 // SequencedPlaybackProgressWriter commits an ordered heartbeat and its file
@@ -61,11 +62,13 @@ type PlaybackReport struct {
 	Hints *VersionHints
 	// Session names the play, and its AcceptedAt is when the play started.
 	Session PlaybackSample
-	// GivesWay marks a stop or a paused report. It applies while the row still
-	// holds this play's position, or no other session has saved since the play
-	// started. Reports carry no time of last play, but a play that moved more
-	// recently than the other session has saved since, so it owns the row.
-	GivesWay bool
+	// Stop and Paused mark a report that may repeat an old position. It applies
+	// while the row still holds this play's position, or no other session has
+	// saved since the play started. Reports carry no time of last play, but a
+	// play that moved more recently than the other session has saved since, so
+	// it owns the row. A paused report also gives way to a change a person made
+	// since the play started, which a stop doesn't.
+	Stop, Paused bool
 }
 
 // PlaybackReportWriter saves a report. A stop that gives way to another session
