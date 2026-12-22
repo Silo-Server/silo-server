@@ -199,6 +199,17 @@ func TestHandleStream_AbortsSessionWhenDirectPlayFileDisappearsAfterPreflight(t 
 	}
 }
 
+// replanningFileResolver runs replan while a request looks its file up.
+type replanningFileResolver struct {
+	testPlaybackFileResolver
+	replan func()
+}
+
+func (r replanningFileResolver) GetByID(ctx context.Context, id int) (*models.MediaFile, error) {
+	r.replan()
+	return r.testPlaybackFileResolver.GetByID(ctx, id)
+}
+
 // TestStreamAbortStopsTheTranscode: once a stream abort removes the session,
 // no stop or expiry finds it again, so the abort itself must close the
 // session's local transcode and stop its transport on a node.
@@ -223,7 +234,12 @@ func TestStreamAbortStopsTheTranscode(t *testing.T) {
 		t.Fatal("could not register the local transcode")
 	}
 	missing := &models.MediaFile{ID: 42, FilePath: filepath.Join(t.TempDir(), "gone.mkv")}
-	handler := NewStreamHandler(manager, testPlaybackFileResolver{file: missing})
+	// A replan moves the play to another transport while the request runs.
+	handler := NewStreamHandler(manager, replanningFileResolver{testPlaybackFileResolver{file: missing}, func() {
+		if err := manager.SetTranscodeRoute("transcoded", playback.TranscodeRoute{NodeURL: node.URL, TransportID: "transcoded-plan2"}); err != nil {
+			t.Error(err)
+		}
+	}})
 	handler.TM = playbackHandler.TranscodeManager()
 	handler.TeardownSession = playbackHandler.TeardownSession
 
@@ -241,8 +257,8 @@ func TestStreamAbortStopsTheTranscode(t *testing.T) {
 	}
 	select {
 	case path := <-stopped:
-		if path != "/transcode/transcoded-plan1" {
-			t.Fatalf("stopped %q on the node, want the session's transport", path)
+		if path != "/transcode/transcoded-plan2" {
+			t.Fatalf("stopped %q on the node, want the transport the play moved to", path)
 		}
 	default:
 		t.Fatal("the node was not told to stop the session's transport")

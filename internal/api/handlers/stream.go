@@ -815,6 +815,12 @@ func (h *StreamHandler) abortPlaybackSession(ctx context.Context, session *playb
 	if h == nil || session == nil || session.ID == "" {
 		return
 	}
+	// session is from the start of the request. A replan since then may have
+	// moved the play to another transcode, which is the one to tear down.
+	running := session
+	if live, err := h.sessionMgr.GetSession(session.ID); err == nil {
+		running = live
+	}
 	if err := h.sessionMgr.StopSession(session.ID); err != nil {
 		return
 	}
@@ -823,7 +829,7 @@ func (h *StreamHandler) abortPlaybackSession(ctx context.Context, session *playb
 	// later stop or expiry would close it from. This runs after the end is
 	// recorded, because stopping a node can take seconds.
 	if h.TeardownSession != nil {
-		defer h.TeardownSession(ctx, session)
+		defer h.TeardownSession(ctx, running)
 	}
 	h.finalizeSessionAbort(ctx, session, true, "stream_abort")
 	// An earlier stop that won the row and never finished is finished as
