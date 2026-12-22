@@ -447,3 +447,7 @@
 
 # Custom card overlays: hot-path card badge lookup uses a composite index on custom_overlay_items.
 ./internal/overlays TestCustomOverlayBadgeLookupUsesCompositeIndexDB
+
+# Playback progress: every player reports every few seconds, so one report has a
+# fixed number of statements and re-reads the attempt only when it raced.
+./internal/api/handlers TestPlaybackProgressStatementBudgetDB
