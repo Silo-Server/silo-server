@@ -1,15 +1,60 @@
 package opslog
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/Silo-Server/silo-server/internal/logfilter"
 )
+
+func TestHandlerSeparatesConsoleLevelFromCapture(t *testing.T) {
+	var console bytes.Buffer
+	var level slog.LevelVar
+	level.Set(slog.LevelError)
+	writer := &recordingWriter{}
+	inner := slog.NewJSONHandler(&console, &slog.HandlerOptions{Level: &level})
+	filter := logfilter.New(inner, "")
+	logger := slog.New(NewHandler(filter, writer, slog.LevelInfo, "node-a")).With("node", "a")
+
+	logger.Info("startup")
+	if console.Len() != 0 {
+		t.Errorf("INFO reached the ERROR console: %s", console.String())
+	}
+	logger.Error("disk full")
+	if !strings.Contains(console.String(), "disk full") {
+		t.Error("console missed ERROR at the ERROR level")
+	}
+
+	level.Set(slog.LevelDebug)
+	logger.Debug("debug probe")
+	if !strings.Contains(console.String(), "debug probe") {
+		t.Error("console missed DEBUG after level change")
+	}
+	console.Reset()
+	filter.SetQuiet("apiv2 request")
+	logger.Info("apiv2 request")
+	if console.Len() != 0 {
+		t.Errorf("muted request reached console: %s", console.String())
+	}
+
+	level.Set(slog.LevelError)
+	logger.Warn("low space")
+	if console.Len() != 0 {
+		t.Errorf("WARN reached console after raising level: %s", console.String())
+	}
+	want := []string{"startup", "disk full", "apiv2 request", "low space"}
+	if got := writer.messages(); !slices.Equal(got, want) {
+		t.Errorf("operational logs = %q, want %q", got, want)
+	}
+}
 
 // TestHandlerSnapshotsValuesTheCallerOwns logs a map and a slice, then changes
 // both the way a caller may once the log call returns. The consumer encodes

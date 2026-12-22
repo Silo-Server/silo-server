@@ -292,8 +292,11 @@ account session with `device_key_id` set and `opened_via = 'app_key'`.
 Opening the session takes the locks in the order above, then inserts the
 session, in one transaction, so a sign-in racing a revocation either is
 refused or has its session ended by it. A disabled account, and a revoked,
-waiting or denied key, opens nothing. A waiting or denied key is refused
-before any provider check, so it never causes a provider call. A request
+waiting or denied key, opens nothing. A waiting device can present a
+passkey approval on the same request. The server checks whether it can
+approve that key before contacting the provider and checks again under the
+account lock before activating the device. Other waiting and denied keys
+never cause a provider call. A request
 naming a key the server doesn't hold, or holds revoked, is refused after one
 signature check against a throwaway key, so that refusal takes about as long
 as a known key's.
@@ -388,13 +391,59 @@ app shows a code, and a key session approves it on
 app gets reports `HasPassword: false`, and a password sign-in for the account
 fails with the same answer as an unknown name.
 
-**Administrators.** Every key an administrator's `introduce` enrolls is stored
-`pending`, and the sealed answer is `approval_required` with no tokens, so a
-copied person key alone can't open an admin session. Keys from `enroll` start
-active: the enrolling session already proves the admin. A waiting device asks
-again with `sign-in` on a fresh challenge, no sooner than five seconds after
-its last try (`last_attempt_at`; sooner is 429 with `Retry-After`), and a key that
-has waited 24 hours, or was denied, answers `key_denied`.
+**Administrators.** A Silo Sync passkey can approve the administrator's
+new device in its first `introduce`. Without that independent proof the key
+starts `pending` and the sealed answer is `approval_required` with no tokens.
+A copied person key alone cannot open an admin session. Keys from `enroll`
+start active because the enrolling session already proves the admin.
+
+**Authorizing a passkey.** Servers that support these signatures advertise
+`ML-DSA-44-PASSKEY-APPROVAL-V1` alongside `ML-DSA-44-SHA256-KID` in the
+app key capability's `signature_suites`. The account's own administrator session, acting
+as the verified main profile, calls `PUT /auth/keys/passkey-approval` with the
+current person key ID, an account-specific credential tag and the public
+commitment for a separate ML-DSA-44 signing key. The personal client derives
+this key from the passkey PRF output and the Sync record ID, scoped to this
+server, account and person key. The client binds only passkeys it registered
+or explicitly verified under that session. It must never import trust from
+the encrypted account list. Registration cannot approve a waiting device.
+
+The person key row owns up to 16 active bindings in `passkey_approvals`.
+The account lock serializes changes with sign-in. The server checks the
+session under lock and records `user.passkey_approval_changed` on each update.
+Omitting the commitment retires the tag, including one whose registration
+has not arrived yet. A retired tag maps to an empty string so a delayed
+request cannot reinstate it. A different commitment requires a new tag.
+Replacing or revoking the person key ends all its bindings. On a full restore
+the live server's row wins, including its retired tags. A person key only the
+backup has loses its active bindings and keeps its retired tags, because this
+server can't tell which passkeys were removed after the backup
+(`dropRestoredPasskeys`). A backup from before the column was added restores
+with no bindings and no retired tags. In both cases the administrator
+authorizes the passkey again.
+A removed passkey leaves previously issued device keys and sessions intact.
+Deleting the encrypted record alone cannot contact individual servers, so
+clients must retire bindings on each server when removing an approval method.
+
+**Verifying a passkey.** The optional signed payload field
+`passkey_approval` contains `tag` and `sig`. The [wire format](../auth-api.md#app-key-sign-in)
+binds the signature to the purpose, server, account, person key, device key,
+fresh challenge and reply key. After the ordinary signatures verify, the
+server spends the challenge once and verifies the independent signature.
+Only a matching live binding on that exact person key grants approval.
+The server still enforces its provider checks, account and device status.
+The transaction opens the session and records `approval_method` as
+`passkey` on the introduction or pending approval. Simultaneous requests
+cannot approve the same device twice.
+
+This proof demonstrates possession of the separate signing secret for a
+fresh server challenge. The server has no direct view of the WebAuthn user
+verification that released the PRF output. A compromised device capable of
+copying that output could sign later challenges. Keep the output and derived
+private keys only in memory through the current restore, for at most five
+minutes. A saved credential ID, a recovery kit, pairing data or the account
+list alone cannot produce the proof. The Sync store receives neither server
+addresses nor account identifiers from this procedure.
 
 **Approving a waiting device.** `GET /auth/keys/pending` lists the account's
 waiting keys inside their 24 hours, oldest first. `POST
@@ -411,17 +460,14 @@ answers `key_denied`, and neither list shows it. Both decisions are recorded
 as domain audit actions on the account (`user.device_key_approved`,
 `user.device_key_denied`, with the key's ID).
 
-An administrator's new device is approved in one of two ways. From a device
-already signed in: a session opened by one of the administrator's own active
-device keys may approve. Or on the new device itself, by signing in on the
-server once there (a password or provider sign-in) and approving the waiting
-key as the main profile. The second is allowed on purpose: the person proved
-who they are to the server on that device, which is all an approval from
-another device proves. A waiting key can't approve itself, because it opens
-no session: its `sign-in` answers `approval_required` or 429 until someone
-approves it, or `key_denied` once it is denied or 24 hours old. (The service
-also refuses a session that names the key that opened it. That key is always
-active, so this is not what keeps a waiting device from approving itself.)
+An administrator can also approve a pending request on a fresh `sign-in`
+using the same passkey proof with the sign-in purpose. This completes the
+request immediately. Otherwise the administrator can use another eligible
+session or sign in directly on this device with a password or provider and
+approve the request as the main profile. Polling with only the waiting
+device key requires a fresh challenge on each attempt and a five-second
+interval between attempts (429 with `Retry-After` sooner). A denied key or
+one that has waited 24 hours answers `key_denied` even with a valid proof.
 
 **A cap on waiting keys.** Whoever holds an administrator's person key can call
 `introduce` again and again, and each call leaves a waiting row. An account
@@ -1493,7 +1539,7 @@ action per kind of change:
   is revoked, so it must not mint access that outlives that, nor read the
   person's devices.
 - `ActionManageKeys` (`enroll`, `PUT /auth/keys/person`,
-  `pending/{id}/approve`, `POST /auth/device/preapprove`,
+  `PUT /auth/keys/passkey-approval`, `pending/{id}/approve`, `POST /auth/device/preapprove`,
   `DELETE /auth/device/preapprovals/{id}`) and `ActionReadKeys`
   (`GET /auth/keys`, `GET /auth/keys/pending`, `pending/{id}/deny`,
   `GET /auth/device/preapprovals`) also need a
@@ -1546,7 +1592,7 @@ The key routes against each kind of session:
 |---|---|---|---|---|---|---|
 | `GET /auth/keys`, `GET /auth/keys/pending`, `GET /auth/device/preapprovals` | allowed | refused | refused | refused | refused; an empty list on a demo server | refused |
 | `pending/{id}/deny`, `DELETE /auth/device/preapprovals/{id}` | allowed | refused | refused | refused | refused | refused |
-| `enroll`, `PUT /auth/keys/person`, `pending/{id}/approve`, `POST /auth/device/preapprove`, `POST /auth/app-codes` | main profile only | refused | refused | refused | refused | refused |
+| `enroll`, `PUT /auth/keys/person`, `PUT /auth/keys/passkey-approval`, `pending/{id}/approve`, `POST /auth/device/preapprove`, `POST /auth/app-codes` | main profile only | refused | refused | refused | refused | refused |
 | `DELETE /auth/keys/devices/{id}` | allowed | refused | its own key only | refused | refused | refused |
 | `POST /api-keys`, the linking operations, `POST /account/password` | the operation's own rule | the operation's own rule | refused | the operation's own rule | refused | the operation's own rule |
 | `POST /account/password/add` | the operation's own rule | within 10 minutes of opening, and only when approved from a password, provider or own-key session | refused | refused (nothing recorded) | refused | refused |
@@ -1673,7 +1719,8 @@ own fail-closed answer, never a success.
 **The household's main profile.** Every profile of a household shares the
 account and its login session, so a change that creates lasting access to the
 account is limited to the household's main profile, the one that manages the
-household: `enroll`, `PUT /auth/keys/person`, `pending/{id}/approve` and
+household: `enroll`, `PUT /auth/keys/person`,
+`PUT /auth/keys/passkey-approval`, `pending/{id}/approve` and
 approving a device sign-in in advance (`POST /auth/device/preapprove`, a
 sign-in that lasts 30 days). Approving a device sign-in that is waiting now
 keeps no profile rule. The
@@ -2505,10 +2552,11 @@ server-wide. It is read from `server_settings` on each request, so a change on
 any node applies at once. While it is off, `getAppKeyCapability` reports
 `disabled`, and the challenge, `introduce`, `sign-in`, `enroll`, grant
 redemption, both app code issues and app code redemption,
-`PUT /auth/keys/person`, `pending/{id}/approve` and the signed
-form of `PUT /profiles/set` answer
-`capability_disabled`; the invitation lookup reports `app_join: false`. A person's own key list and its deletes, the pending
-list and `deny` stay open, so keys can be reviewed, revoked and refused.
+`PUT /auth/keys/person`, `pending/{id}/approve`, a new binding on
+`PUT /auth/keys/passkey-approval` and the signed form of
+`PUT /profiles/set` answer `capability_disabled`; the invitation lookup reports `app_join: false`. A person's own key list and its deletes, the pending
+list, `deny` and retiring a passkey stay open, so keys can be reviewed,
+revoked and refused. Demo mode also closes retiring a passkey.
 
 **Turning the switch off ends every session a key opened.** "The switch" is
 one fact everywhere it is read: the setting on and demo mode off
@@ -2650,7 +2698,7 @@ a transfer and the recovery command take before any row; see "Lock order").
 
 A session another app's key opened, if one still existed, would be answered
 403 `permission_denied` by the origin gate on `createAppCode`,
-`enrollAppKeys`, `approvePendingAppKey` and `replacePersonKey` before those
+`enrollAppKeys`, `approvePendingAppKey`, `putPasskeyApproval` and `replacePersonKey` before those
 operations' `capability_disabled`. Backups classify it as an access setting:
 a restore keeps the stricter of the live and the backed-up value.
 

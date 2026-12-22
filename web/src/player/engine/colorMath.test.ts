@@ -10,6 +10,7 @@ import {
   pqToNits,
   SDR_WHITE_NITS,
   TO_BT709,
+  TO_DISPLAY_P3,
   toneMapPixel,
   yuvToRGB,
 } from "./colorMath";
@@ -47,6 +48,10 @@ describe("bt2390", () => {
     }
   });
 
+  it("keeps highlights above the assumed source peak at the SDR ceiling", () => {
+    expect(bt2390(4000, 1000, SDR_WHITE_NITS)).toBeCloseTo(SDR_WHITE_NITS, 4);
+  });
+
   it("passes through when the source fits the target", () => {
     expect(bt2390(80, 100, 203)).toBe(80);
   });
@@ -75,6 +80,25 @@ describe("toneMapPixel", () => {
 });
 
 describe("yuvToRGB", () => {
+  it("decodes full-range 10- and 12-bit signals without lifting black or clipping white", () => {
+    for (const bits of [10, 12]) {
+      const mid = 2 ** (bits - 1);
+      const max = 2 ** bits - 1;
+      expect(yuvToRGB(0, mid, mid, bits, "bt2020", true)).toEqual([0, 0, 0]);
+      expect(yuvToRGB(max, mid, mid, bits, "bt2020", true)).toEqual([1, 1, 1]);
+      const red = yuvToRGB(
+        0.2126 * max,
+        mid - 0.114572 * max,
+        mid + 0.5 * max,
+        bits,
+        "bt709",
+        true,
+      );
+      expect(red[0]).toBeCloseTo(1, 4);
+      expect(red[1]).toBeCloseTo(0, 4);
+    }
+  });
+
   it("decodes limited-range 10-bit black, white and neutral gray", () => {
     for (const matrix of ["bt2020", "bt709"] as const) {
       expect(yuvToRGB(64, 512, 512, 10, matrix)).toEqual([0, 0, 0]);
@@ -102,6 +126,17 @@ describe("yuvToRGB", () => {
 });
 
 describe("source gamuts", () => {
+  it("preserves linear luminance and white through the extended P3 transform", () => {
+    for (const source of ["bt2020", "bt709", "p3"] as const) {
+      const m = TO_DISPLAY_P3[source];
+      for (let i = 0; i < 3; i++) {
+        expect(m[3 * i]! + m[3 * i + 1]! + m[3 * i + 2]!).toBeCloseTo(1, 5);
+        const [r, g, b] = LUMA_WEIGHTS.p3;
+        expect(r * m[i]! + g * m[i + 3]! + b * m[i + 6]!).toBeCloseTo(LUMA_WEIGHTS[source][i]!, 3);
+      }
+    }
+  });
+
   it("keep white white and weigh luminance to 1", () => {
     for (const primaries of ["bt2020", "bt709", "p3"] as const) {
       const m = TO_BT709[primaries];

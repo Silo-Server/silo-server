@@ -327,6 +327,87 @@ func TestMasterManifestGatesUnhealthyRemoteAdoption(t *testing.T) {
 	}
 }
 
+func TestCanceledMasterManifestKeepsPublishedRemoteTranscode(t *testing.T) {
+	const playlist = "/transcode/upstream-1/master.m3u8"
+	for _, tc := range []struct {
+		name, path  string
+		failedRelay bool
+	}{
+		{"discovery", "/hw-capabilities", false},
+		{"playlist", playlist, false},
+		{"discovery after a failed relay", "/hw-capabilities", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			var interrupted atomic.Bool
+			var stops atomic.Int32
+			node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodGet && r.URL.Path == tc.path &&
+					(!tc.failedRelay || stops.Load() > 0) && interrupted.CompareAndSwap(false, true) {
+					cancel()
+					<-r.Context().Done()
+					return
+				}
+				switch {
+				case r.Method == http.MethodDelete:
+					stops.Add(1)
+					w.WriteHeader(http.StatusNoContent)
+				case r.URL.Path == "/hw-capabilities":
+					writeJSON(w, http.StatusOK, playback.HWAccelInfo{ToneMapCapabilities: tonemap.Capabilities{testPQHardwareToneMap}})
+				case r.URL.Path == playlist:
+					if tc.failedRelay {
+						w.WriteHeader(http.StatusServiceUnavailable)
+						return
+					}
+					_, _ = w.Write([]byte("#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,\nseg_00000.ts\n"))
+				default:
+					http.NotFound(w, r)
+				}
+			}))
+			t.Cleanup(node.Close)
+			workers := nodepooltest.NewTranscodePool()
+			workers.SetNodes([]*nodepool.Node{{URL: node.URL, Enabled: true, Healthy: true}})
+			h, _, manager, store, source := newManifestToneMapFailoverHandler(t, node.URL, false)
+			h.RecipeNodeStore = &stubRecipeNodeStore{}
+			manager.sessions["upstream-1"].TranscodeNodeURL = node.URL
+			h.NodePlanner = nodepool.NewPlanner(nodepool.NewProxyPool(), workers)
+			store.Put(PlaybackSession{
+				ID: "play-1", CompatToken: "compat-token", RouteItemID: "item", MediaSources: []PlaybackMediaSource{source},
+				UpstreamSessionID: "upstream-1", UpstreamPlayMethod: "transcode", TranscodeStarted: true,
+				Recipe: &playback.RecipeCard{
+					SessionID: "upstream-1", TranscodeNodeURL: node.URL, MediaFileID: source.FileID,
+					AudioTrackIndex: compatAudioTrackIndexOrDefault(source), RequireAudioTrack: true,
+				},
+			})
+			get := func(ctx context.Context) int {
+				session := &Session{Token: "compat-token", StreamAppUserID: 7, ProfileID: "profile-1"}
+				req := httptest.NewRequestWithContext(context.WithValue(ctx, compatSessionKey, session), http.MethodGet,
+					"/Videos/item/master.m3u8?PlaySessionId=play-1&MediaSourceId="+source.ID, nil)
+				rr := httptest.NewRecorder()
+				h.HandleMasterManifest(rr, req)
+				return rr.Code
+			}
+			if code := get(ctx); !interrupted.Load() || code != http.StatusServiceUnavailable {
+				t.Fatalf("interrupted = %t, manifest status = %d, want cancellation and 503", interrupted.Load(), code)
+			}
+			if tc.failedRelay {
+				current, ok := store.Get("play-1")
+				if !ok || current.TranscodeStarted || current.Recipe != nil || current.RoutingAssignment != nil || stops.Load() != 1 {
+					t.Fatal("a retry must keep the play but start a replacement for the stopped worker")
+				}
+				return
+			}
+			if stops.Load() != 0 {
+				t.Fatalf("canceled reader sent %d stops", stops.Load())
+			}
+			if code := get(t.Context()); code != http.StatusOK {
+				t.Fatalf("next manifest status = %d, want a successful read from the same node", code)
+			}
+		})
+	}
+}
+
 // newRemoteTranscodeHandler builds a handler wired for the remote (offloaded)
 // transcode path: a fake node that accepts /transcode/start, an upstream
 // session carrying the native identity used to build the recipe, and a stub

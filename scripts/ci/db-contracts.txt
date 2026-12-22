@@ -27,6 +27,7 @@
 ./internal/catalog TestCatalogQuerySortsSeriesByEpisodeDateViewedDB
 ./internal/catalog TestCatalogStreamsWatchedEpisodesByDateViewedDB
 ./internal/catalog TestCatalogVideoAddedCursorPagesDB
+./internal/catalog TestRecentTVSectionUniqueCardsDB
 ./internal/catalog TestListResolutionsOrdersHighestFirstDB
 ./internal/catalog TestLibraryCollectionDrawsFromItsRulesLibrariesDB
 ./internal/catalog TestLibraryCollectionReplaceItemsWritesOnlyTheDifferenceDB
@@ -112,6 +113,9 @@
 ./internal/scanner TestHDR10PlusBackfillWaitsADayAfterANoFrameReadDB
 ./internal/scanner TestAttachmentBitrateBackfillRecomputesFontHeavyFilesOnceDB
 ./internal/scanner TestAttachmentBitrateBackfillResumesAfterStorageStallDB
+./internal/scanner TestRescanKeepsProbeWhenOnlySidecarsChangeDB
+./internal/scanner TestScanFileRechecksSidecarWriteAfterConcurrentScanDB
+./internal/scanner TestSidecarRescanRepairsLegacyVideoTracksDB
 ./internal/scanner TestRescanKeepsSidecarsItCouldNotListDB
 ./internal/scanner TestScanStateCarriesProbeRejectionDB
 ./internal/scanner TestRescanKeepsProbeFactsOfARejectedUnchangedFileDB
@@ -483,6 +487,9 @@
 ./internal/auth TestExistingAppKeysDB
 ./internal/auth TestPersonKeyRecoveryAfterEnrollmentStopsDB
 ./internal/auth TestPendingKeyApproveDB
+./internal/auth TestPasskeyApprovalDB
+./internal/auth TestPasskeyApprovalRecheckDB
+./internal/auth TestPasskeyBindingDB
 ./internal/auth TestPendingKeyDenyDB
 ./internal/auth TestAdminAppKeyAuthorityDB
 ./internal/auth TestAdminRevokeDeviceKeyEndsItsSessionDB
@@ -2220,6 +2227,7 @@
 ./internal/nodecontrol TestRequireNodeWithTheCredentialRegistryDB
 ./internal/opslog TestInsertNodeBatchStampsTheNodeAndClearsABadAddressDB
 ./internal/opslog TestInsertNodeBatchClampsTimestampsDB
+./internal/opslog TestInsertNodeBatchReportsRejectedEntriesDB
 
 # A proxy's own receipt key is looked up in the real credential registry and
 # never answers with a transcode node's key.
@@ -2387,6 +2395,11 @@
 # move, and reports a renumber that failed. A reordered series whose provider
 # does not answer keeps its episodes.
 ./internal/metadata TestDefaultOrderSeriesMergesProvidersByNumberDB
+./internal/metadata TestDefaultOrderTranslationWithoutPluginIDDB
+./internal/metadata TestDefaultOrderArtworkPluginDoesNotNumberDB
+./internal/metadata TestDefaultOrderFallbackDoesNotFollowMergeDB
+./internal/metadata TestDefaultOrderFallbackNeedsItsProviderIDDB
+./internal/metadata TestDefaultOrderFallbackRequiresCompleteRefreshDB
 ./internal/metadata TestDefaultOrderRefreshUnlistsStaleSecondaryEpisodesDB
 ./internal/metadata TestDefaultOrderListingNeedsTheProvidersSeasonsDB
 ./internal/catalog TestCalendarAndUpcomingSkipUnlistedEpisodesDB
@@ -2636,6 +2649,29 @@
 
 # Open media responses end when the login session behind them is revoked or expires.
 ./internal/auth TestLiveSessionsDB
+
+# Native /api/v2 batch and bulk endpoints: atomic updates, concurrency locking,
+# authorization, library scoping, and watcher/notification side effects.
+./internal/api/handlers TestAdminCollectionBatchServiceValidationAndSyncDB
+./internal/api/handlers TestPatchFavoritesDB
+./internal/api/handlers TestPatchUnmatchedItemsIgnoredDB
+./internal/api/handlers TestPatchNotInterestedDB
+./internal/api/handlers TestApplyWatchedBatchDB
+./internal/catalog TestLookupAdminCatalogItemsDB
+./internal/catalog TestPatchCustomTagsBatchDB
+./internal/catalog TestDetailServiceGetItemCardsByIDsDB
+./internal/catalog TestLibraryCollectionManualBatchOpsDB
+./internal/catalog TestRatingsRepoPatchBatchDB
+./internal/notifications TestDeliveryRepositoryMarkReadBatchDB
+./internal/notifications TestInterestTrackingStoreUpdateWatchlistBatchForgetsPromotionsDB
+./internal/notifications TestWatchlistArrivalAfterSQLiteBatchRemovalDB
+./internal/notifications TestWatchlistArrivalRetriesOnlyUnreadableProfileDB
+./internal/userstore/pgstore TestTitleAllowancesPatchBatchDB
+./internal/userstore/pgstore TestPostgresCollectionPatchDB
+./internal/userstore/pgstore TestPostgresUpdateFavoritesBatchAtomicAndConcurrent
+./internal/userstore/pgstore TestPostgresUpdateNotInterestedBatchAtomicAndConcurrent
+./internal/userstore/pgstore TestPostgresApplyWatchedBatchAtomicAndConcurrent
+./internal/userstore/pgstore TestPostgresUpdateWatchlistBatchAtomicAndConcurrent
 
 # Custom card overlays: CRUD/ETag isolation, diff-only explicit item sync,
 # external ID resolution, live collection badges, and viewer access scoping.

@@ -264,6 +264,7 @@ func probeWithRunner(
 // inventoryRunner records the outcome of one probe. Listing commands have
 // no source kind. Only the two AMD filters share SDR checks.
 type inventoryRunner struct {
+	canGroup                    bool
 	run                         CommandRunner
 	unfinished                  error
 	timedOut                    string
@@ -595,6 +596,9 @@ func probeInventory(
 	}
 	defer cleanupFixture()
 
+	// Keep multi-device checks independent. Older or reduced builds may
+	// lack the graph filters needed to test several conversions at once.
+	run.canGroup = len(devices) <= 1 && FilterListingHas(filters, "split") && FilterListingHas(filters, "concat") && FilterListingHas(filters, "setpts")
 	capabilities := make(Capabilities, 0, 2)
 	if swCap, ok := probeSoftwareCapability(ctx, run, ffmpegPath, fixturePath, filters, encoders); ok {
 		capabilities = append(capabilities, swCap)
@@ -626,8 +630,8 @@ func probeSoftwareCapability(
 			continue
 		}
 		hasFallback := i+1 < len(candidates)
-		kinds, _ := smokeSourceKinds(ctx, run, ffmpegPath, probeCommandTimeout, smokeKinds, hasFallback, func(kind SourceKind) []string {
-			return softwareSmokeArgs(fixturePath, kind, candidate)
+		kinds, _ := smokeSourceKinds(ctx, run, ffmpegPath, probeCommandTimeout, smokeKinds, hasFallback, func(kind SourceKind) smokeConversion {
+			return softwareSmoke(fixturePath, kind, candidate)
 		})
 		if betterProbeCandidate(selectedFilter, selectedKinds, candidate, kinds) {
 			selectedFilter = candidate
@@ -840,11 +844,10 @@ func hardwareSmokeSourceKinds(ctx context.Context, run *inventoryRunner, ffmpegP
 		opening := validated[0]
 		for _, device := range devices {
 			warnIfDRMVendorUnreadable(ctx, filter, device)
-			supported, failure := smokeSourceKinds(ctx, run, ffmpegPath, hardwareProbeCommandTimeout(backend), []SourceKind{opening}, true, func(kind SourceKind) []string {
-				return hardwareSmokeArgs(fixturePath, backend, filter, device, kind)
-			})
-			if len(supported) == 0 {
-				return nil, failure
+			args := hardwareSmokeArgs(fixturePath, backend, filter, device, opening)
+			output, err := runBoundedWithTimeout(ctx, hardwareProbeCommandTimeout(backend), run.forKind(opening), ffmpegPath, args...)
+			if err != nil {
+				return nil, smokeFailureLine(output, err)
 			}
 		}
 		remaining, firstFailure := hardwareSmokeAcrossDevices(ctx, run, ffmpegPath, fixturePath, backend, filter, devices, validated[1:], false)
@@ -857,8 +860,8 @@ func hardwareSmokeAcrossDevices(ctx context.Context, run *inventoryRunner, ffmpe
 	firstFailure := ""
 	for _, device := range devices {
 		warnIfDRMVendorUnreadable(ctx, filter, device)
-		supported, failure := smokeSourceKinds(ctx, run, ffmpegPath, hardwareProbeCommandTimeout(backend), validated, shortCircuitOnFirstFailure, func(kind SourceKind) []string {
-			return hardwareSmokeArgs(fixturePath, backend, filter, device, kind)
+		supported, failure := smokeSourceKinds(ctx, run, ffmpegPath, hardwareProbeCommandTimeout(backend), validated, shortCircuitOnFirstFailure, func(kind SourceKind) smokeConversion {
+			return hardwareSmoke(fixturePath, backend, filter, device, kind)
 		})
 		if firstFailure == "" {
 			firstFailure = failure
@@ -1045,7 +1048,7 @@ func requiredSourceKinds(filter string) []SourceKind {
 	return kinds
 }
 
-// smokeSourceKinds runs one bounded conversion per source kind and returns only
+// smokeSourceKinds checks each source kind and returns only
 // the kinds whose command completed successfully, and the first failure's
 // error line. When shortCircuitOnFirstFailure is set (a preferred filter that
 // has a listed fallback), failing the opening SourcePQ smoke stops immediately
@@ -1057,14 +1060,28 @@ func smokeSourceKinds(
 	commandTimeout time.Duration,
 	candidates []SourceKind,
 	shortCircuitOnFirstFailure bool,
-	argsFor func(SourceKind) []string,
+	conversion func(SourceKind) smokeConversion,
 ) ([]SourceKind, string) {
 	kinds := make([]SourceKind, 0, len(candidates))
 	firstFailure := ""
+	var verified []SourceKind
+	// Spend only what is left of the opening check's deadline on the group.
+	// An incomplete result leaves the rest of the individual checks intact.
+	deadline := time.Now().Add(commandTimeout)
 	for i, kind := range candidates {
-		output, err := runBoundedWithTimeout(ctx, commandTimeout, run.forKind(kind), ffmpegPath, argsFor(kind)...)
+		if slices.Contains(verified, kind) {
+			kinds = append(kinds, kind)
+			continue
+		}
+		current := conversion(kind)
+		output, err := runBoundedWithTimeout(ctx, commandTimeout, run.forKind(kind), ffmpegPath, current.args()...)
 		if err == nil {
 			kinds = append(kinds, kind)
+			if i == 0 && run.canGroup && current.groupable && len(candidates) > 2 {
+				groupCtx, cancel := context.WithDeadline(ctx, deadline)
+				verified = smokeTogether(groupCtx, run.run, ffmpegPath, current, candidates[1:], conversion)
+				cancel()
+			}
 		} else {
 			if firstFailure == "" {
 				firstFailure = smokeFailureLine(output, err)

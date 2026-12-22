@@ -603,10 +603,8 @@ func (h *ItemsHandler) listPlayableTargets(ctx context.Context, v ItemViewer, it
 }
 
 // playableTargetInputForItem builds the resolver input for one displayed card.
-// Response rows find their own target with playableTargetKeyForItem, which
-// keys off the same fields — including the anchor hint, so a series that
-// appears on two recently-added arrival event cards resolves each card
-// separately instead of both taking the first card's answer.
+// Keep the anchor hint in sync with playableTargetKeyForItem so each row
+// receives the playback target resolved for its own hint.
 func playableTargetInputForItem(item *models.MediaItem) catalog.PlayableTargetInput {
 	return catalog.PlayableTargetInput{
 		ContentID: item.ContentID,
@@ -633,14 +631,14 @@ func (h *ItemsHandler) resolvePlayableTargets(ctx context.Context, v ItemViewer,
 		return map[string]catalog.PlayableTarget{}
 	}
 	store, _, _ := h.viewerUserStore(ctx, v)
-	targets, err := h.playableTargets.ResolveTargets(ctx, catalog.PlayableTargetQuery{
-		UserID:        v.accountID(ctx),
-		ProfileID:     v.ProfileID,
-		LibraryIDs:    libraryIDs,
-		Access:        filter,
-		Items:         inputs,
-		ProgressStore: store,
+	return h.optionalPlayableTargets(ctx, catalog.PlayableTargetQuery{
+		UserID: v.accountID(ctx), ProfileID: v.ProfileID, LibraryIDs: libraryIDs,
+		Access: filter, Items: inputs, ProgressStore: store,
 	})
+}
+
+func (h *ItemsHandler) optionalPlayableTargets(ctx context.Context, query catalog.PlayableTargetQuery) map[string]catalog.PlayableTarget {
+	targets, err := h.playableTargets.ResolveTargets(ctx, query)
 	if err != nil {
 		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "resolving playable poster targets", "component", "api", "error", err)
 		return map[string]catalog.PlayableTarget{}
