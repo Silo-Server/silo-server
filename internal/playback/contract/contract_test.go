@@ -454,6 +454,9 @@ func TestSchemasRejectMutatedGoldenBodies(t *testing.T) {
 		{"playable plan with no source quality rung", "decision_response.json", func(body map[string]any) {
 			body["playback_plan"].(map[string]any)["available_qualities"] = []any{}
 		}},
+		{"seek origin on a failure recovery", "replan_request.json", func(body map[string]any) {
+			body["seek_from_seconds"] = 12
+		}},
 	}
 	for _, operation := range []playback.ReplanOperationV3{
 		playback.ReplanOperationTrackChangeV3,

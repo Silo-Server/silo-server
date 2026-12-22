@@ -1035,7 +1035,7 @@ type ReplanRequestV3 struct {
 	PositionSeconds   float64  `json:"position_seconds"`
 	// SeekFromSeconds is where playback was when the viewer sought, on a
 	// seek_reanchor from a client that can't skip a progressive remux's
-	// lead-in. A forward seek then never starts at or before it.
+	// lead-in. A forward seek then starts past it when a keyframe is near.
 	SeekFromSeconds         *float64 `json:"seek_from_seconds,omitempty"`
 	Metered                 bool     `json:"metered"`
 	BandwidthEstimateKbps   *int     `json:"bandwidth_estimate_kbps,omitempty"`

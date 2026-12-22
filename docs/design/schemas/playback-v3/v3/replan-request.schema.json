@@ -916,6 +916,23 @@
     {
       "if": {
         "required": [
+          "seek_from_seconds"
+        ]
+      },
+      "then": {
+        "required": [
+          "operation"
+        ],
+        "properties": {
+          "operation": {
+            "const": "seek_reanchor"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
           "bandwidth_estimate_source"
         ]
       },

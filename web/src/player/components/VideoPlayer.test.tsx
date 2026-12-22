@@ -631,6 +631,109 @@ describe("VideoPlayer room catch-up", () => {
     expect(onReanchorSeek).toHaveBeenLastCalledWith(1500);
   });
 
+  describe("forward skips on a progressive remux", () => {
+    const remuxFrom = (start: number, origin = start) =>
+      fixturePlanV3({
+        ...directPlan,
+        delivery: "server_remux_progressive",
+        timeline: {
+          ...directPlan.timeline,
+          source_start_seconds: start,
+          stream_origin_seconds: origin,
+          timeline_offset_seconds: origin,
+          player_start_seconds: start - origin,
+          can_seek_anywhere: false,
+        },
+      });
+
+    // The first skip's stream lands while the second skip's replan is still
+    // in flight, which clears the pending seek before its answer arrives.
+    it("takes the answer to a second skip that starts past its target", async () => {
+      const onReanchorSeek = vi.fn(() => new Promise<boolean>(() => {}));
+      const { container, rerenderPlayer } = renderPlayer({ plan: remuxFrom(100), onReanchorSeek });
+      const video = container.querySelector("video")!;
+      await act(async () => {});
+      fireEvent.loadedMetadata(video);
+      fireFrameTimeUpdate(video);
+
+      act(() => void controls.current!.onSeek(105));
+      rerenderPlayer({ plan: remuxFrom(100), onReanchorSeek, replanning: true });
+      act(() => void controls.current!.onSeek(110));
+      expect(onReanchorSeek.mock.calls).toEqual([
+        [105, 100],
+        [110, 100],
+      ]);
+
+      for (const [planRevision, replanning] of [
+        [2, true],
+        [3, false],
+      ] as const) {
+        rerenderPlayer({
+          plan: remuxFrom(112.5),
+          onReanchorSeek,
+          replanning,
+          planRevision,
+          streamUrl: `/api/v1/stream/session-1?revision=${planRevision}`,
+        });
+        await act(async () => {});
+      }
+      expect(onReanchorSeek).toHaveBeenCalledTimes(2);
+      expect(controls.current!.currentTime).toBe(112.5);
+    });
+
+    it("does not treat a skip back and then part of the way forward as a forward skip", async () => {
+      const onReanchorSeek = vi.fn(() => new Promise<boolean>(() => {}));
+      const { container, rerenderPlayer } = renderPlayer({ plan: remuxFrom(100), onReanchorSeek });
+      const video = container.querySelector("video")!;
+      await act(async () => {});
+      fireEvent.loadedMetadata(video);
+      video.currentTime = 30;
+      fireFrameTimeUpdate(video);
+
+      act(() => void controls.current!.onSeek(120));
+      rerenderPlayer({ plan: remuxFrom(100), onReanchorSeek, replanning: true });
+      act(() => void controls.current!.onSeek(125));
+      expect(onReanchorSeek).toHaveBeenLastCalledWith(125);
+    });
+
+    it("reopens an idle stream where it is, not past it", async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      try {
+        const onReanchorSeek = vi.fn(async () => true);
+        const { container, rerenderPlayer } = renderPlayer({
+          plan: remuxFrom(1514),
+          onReanchorSeek,
+        });
+        const video = container.querySelector("video")!;
+        await act(async () => {});
+        fireEvent.loadedMetadata(video);
+        video.currentTime = 1;
+        fireFrameTimeUpdate(video);
+        act(() => void controls.current!.onSeek(1520));
+        expect(onReanchorSeek).toHaveBeenLastCalledWith(1520, 1515);
+
+        rerenderPlayer({
+          plan: remuxFrom(1520, 1514),
+          onReanchorSeek,
+          planRevision: 2,
+          streamUrl: "/api/v1/stream/session-1?revision=2",
+        });
+        await act(async () => {});
+        fireEvent.loadedMetadata(video);
+        video.currentTime = 6;
+        fireFrameTimeUpdate(video);
+        fireEvent.pause(video);
+        vi.setSystemTime(Date.now() + 61_000);
+        fireEvent.play(video);
+        await act(async () => {});
+        expect(onReanchorSeek).toHaveBeenCalledTimes(2);
+        expect(onReanchorSeek).toHaveBeenLastCalledWith(1520);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
   it("ignores the old stream while a late room start is reanchoring", async () => {
     let finishReanchor: (ok: boolean) => void = () => {};
     const onReanchorSeek = vi.fn(

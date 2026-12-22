@@ -3558,41 +3558,74 @@ func (h *PlaybackHandler) prepareTransportTimelineV3(ctx context.Context, sessio
 	}
 }
 
-// maxCopySeekLookaheadSeconds bounds how far past a forward seek's target
-// nextCopySeekAnchorV3 looks for a keyframe.
-const maxCopySeekLookaheadSeconds = 16
+const (
+	// maxCopySeekLookaheadSeconds bounds how far past a forward seek's target
+	// nextCopySeekAnchorV3 looks for a keyframe.
+	maxCopySeekLookaheadSeconds = 16
+	// copySeekLookaheadTimeout bounds the whole look-ahead. The replan holds its
+	// slot and the session's locks meanwhile, and the client stops waiting.
+	copySeekLookaheadTimeout = 5 * time.Second
+	// copySeekStepSeconds is far enough before a keyframe, or before the end of
+	// the file, that FFmpeg's input seek lands on an earlier one.
+	copySeekStepSeconds = 0.25
+)
 
-// nextCopySeekAnchorV3 finds a keyframe past from for a forward seek whose own
-// keyframe is at or before from. A browser can't skip a progressive remux's
-// lead-in, so it would play from that keyframe and the seek would not move
-// playback forward. The copy seek resolver answers the last keyframe at or
+// nextCopySeekAnchorV3 finds the first keyframe past from for a forward seek
+// whose own keyframe is at or before from. A browser can't skip a progressive
+// remux's lead-in, so it would play from that keyframe and the seek would not
+// move playback forward. The copy seek resolver answers the last keyframe at or
 // before a position, so this asks it for positions past the target, doubling
-// the distance. It reports false when the source has no such keyframe within
-// maxCopySeekLookaheadSeconds or can't be probed; the seek then starts at its
-// own keyframe.
+// the distance, then steps back over the keyframes a doubling passed. It
+// reports false when the source has no such keyframe within
+// maxCopySeekLookaheadSeconds, or none was found before the probes failed or
+// ran out of time; the seek then starts at its own keyframe.
 func (h *PlaybackHandler) nextCopySeekAnchorV3(ctx context.Context, session *playback.Session, file *models.MediaFile, requested, from float64) (preparedTimelineV3, bool) {
 	resolver := h.copySeekAnchor
 	if resolver == nil {
 		resolver = playback.ResolveCopySeekAnchor
 	}
-	for ahead := 1.0; ahead <= maxCopySeekLookaheadSeconds; ahead *= 2 {
-		seek := requested + ahead
-		if file.Duration > 0 && seek >= float64(file.Duration) {
-			break
-		}
+	ctx, cancel := context.WithTimeout(ctx, copySeekLookaheadTimeout)
+	defer cancel()
+	probe := func(seek float64) (preparedTimelineV3, bool) {
 		origin, startSegment, err := resolver(ctx, h.playbackConfig().FFmpegPath, file.FilePath, seek, 2)
 		if err != nil {
-			slog.WarnContext(ctx, "could not find a later keyframe for a forward seek",
+			slog.WarnContext(ctx, "could not finish looking for a later keyframe for a forward seek",
 				"component", "api",
 				"playback_session_id", session.ID,
 				"requested_seek_seconds", requested,
 				"error", err,
 			)
+			return preparedTimelineV3{}, false
+		}
+		return preparedTimelineV3{seekSeconds: seek, streamOriginSeconds: origin, startSegmentNumber: startSegment}, true
+	}
+	// passed is the furthest position known to have no keyframe between from
+	// and itself.
+	passed := requested
+	for ahead := 1.0; ahead <= maxCopySeekLookaheadSeconds; ahead *= 2 {
+		seek := requested + ahead
+		if file.Duration > 0 {
+			seek = min(seek, float64(file.Duration)-copySeekStepSeconds)
+		}
+		if seek <= passed {
 			break
 		}
-		if origin > from {
-			return preparedTimelineV3{seekSeconds: seek, streamOriginSeconds: origin, startSegmentNumber: startSegment}, true
+		found, ok := probe(seek)
+		if !ok {
+			break
 		}
+		if found.streamOriginSeconds <= from {
+			passed = seek
+			continue
+		}
+		for found.streamOriginSeconds-copySeekStepSeconds > passed {
+			earlier, ok := probe(found.streamOriginSeconds - copySeekStepSeconds)
+			if !ok || earlier.streamOriginSeconds <= from || earlier.streamOriginSeconds >= found.streamOriginSeconds {
+				break
+			}
+			found = earlier
+		}
+		return found, true
 	}
 	return preparedTimelineV3{}, false
 }
@@ -7307,7 +7340,9 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 		StreamState:          h.v3SessionStreamState(r.Context(), session, effectiveFile, result, transport, mode),
 	}
 	if seekScopedRecovery {
-		replacement.PositionSeconds = &req.PositionSeconds
+		// A forward seek's stream can start at a keyframe past its target.
+		position := max(req.PositionSeconds, result.Plan.Timeline.SourceStartSeconds)
+		replacement.PositionSeconds = &position
 		replacement.PositionSequence = record.LastSequence
 		replacement.PreservePaused = true
 	}

@@ -1927,7 +1927,7 @@ export function VideoPlayer({
 
       resetRoomCatchupRate();
 
-      const from = pendingSeekTimeRef.current ?? elementMediaPosition();
+      const from = elementMediaPosition();
       forwardSeekRef.current =
         !watchTogetherRoomId && from !== null && seconds > from
           ? { from, seconds, sent: false }
@@ -2073,6 +2073,8 @@ export function VideoPlayer({
       if (planChangeInFlightRef.current) afterPlanChangeRef.current = { revision, run: reconnect };
       else reconnect();
     };
+    // This reopens the stream at `position`; it isn't the viewer's skip.
+    forwardSeekRef.current = null;
     const accepted = reanchorAt(position);
     if (accepted === false) fallBack();
     else if (accepted !== true) accepted.then((ok) => ok || fallBack(), fallBack);
@@ -3279,13 +3281,14 @@ export function VideoPlayer({
     const unheldPendingSeek = () => (pendingSeekIsHeld() ? null : pendingSeekTimeRef.current);
     // A stream that starts past the forward seek it was asked for is the
     // server's answer to it: the target's own keyframe was not ahead. The
-    // seek is done, and the controls follow the stream.
+    // seek is done, and the controls follow the stream. A plan that landed
+    // before that answer cleared the pending seek; replanSeekRef carries it.
     const forwardSeek = forwardSeekRef.current;
     const forwardStart = toMediaTime(effectiveInitialPosition, planTimelineOffsetRef.current);
     if (
       forwardSeek?.sent &&
       !replanningRef.current &&
-      pendingSeekTimeRef.current === forwardSeek.seconds &&
+      (pendingSeekTimeRef.current ?? replanSeekRef.current?.seconds) === forwardSeek.seconds &&
       forwardStart > forwardSeek.seconds
     ) {
       forwardSeekRef.current = null;

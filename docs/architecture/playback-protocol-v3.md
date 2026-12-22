@@ -153,7 +153,7 @@ These are the protocol-v3 feature strings this server version advertises:
 | `parallel_range_origin_v1` | The client sends it in `client_features`; the plan's `stream.parallel_range_url` may then name where to read the file's ranges over several connections (§4.2), unless the client also sends `header_authenticated_media_v1`. The client promises to use that URL exactly as given, adding no account token to it, and to read `stream.url` when the plan has none |
 | `paused_timeout_v1` | The client sends it in `client_features` and promises to leave the player, with its own notice, on `410 playback_session_paused_timeout`: the server ended the session because it stayed paused longer than the administrator allows (§6.3). A client without it gets `410 playback_session_ended` for the same end. Attempt-sticky |
 | `dv8_base_layer_compatibility_ids_v1` | The server honors `dv8_base_layer_compatibility_ids` on an `original_http` delivery, which limits `client_dv8_base_layer_fallback_v1` to the base-layer compatibility ids it names (§3). A server without it does not honor the list, and one whose delivery schema is closed rejects it as an unknown field, so a client sends the list only when this is advertised |
-| `seek_from_v1` | A `seek_reanchor` may carry `seek_from_seconds`, so a forward seek on a progressive remux never starts at or before where playback was (§5). A server without it rejects the field |
+| `seek_from_v1` | A `seek_reanchor` may carry `seek_from_seconds`, so a forward seek on a progressive remux starts past where playback was when it finds a keyframe near the target (§5). A server without it rejects the field |
 
 `plan_source_duration_v1` is the reason feature detection is a list and not a version
 number: without it, a client cannot tell a server that never sends the runtime
@@ -1435,10 +1435,11 @@ the window is open-ended and seeks go through the server. A browser can't seek
 in such a response at all: it drops `player_start_seconds` and plays from the
 keyframe. A client like that sends `seek_from_seconds`, where playback was, with
 a forward `seek_reanchor` (`seek_from_v1`). When the target's keyframe is not
-past that position, the stream starts at a later keyframe, looked for up to 16
-seconds past the target, and `source_start_seconds` names it instead of the
-target, with `player_start_seconds` 0. Without such a keyframe the target's own
-keyframe stands. The response ends
+past that position, the stream starts at the first keyframe that is, looked for
+up to 16 seconds past the target, and `source_start_seconds` names it instead of
+the target, with `player_start_seconds` 0. The target's own keyframe stands when
+there is no such keyframe, or when none was found within 5 seconds or before a
+probe failed. The response ends
 cleanly only when FFmpeg read the source to its end. If reading the source fails
 partway, or FFmpeg fails, the server aborts the response instead (no final chunk
 on HTTP/1.1, a stream reset on HTTP/2). A client must treat an incomplete
