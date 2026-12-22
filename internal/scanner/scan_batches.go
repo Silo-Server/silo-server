@@ -167,8 +167,11 @@ func (s *Scanner) processPrimaryPaths(ctx context.Context, run *scopeRun, primar
 	close(jobs)
 	wg.Wait()
 	stopProgress()
+	// Queue the scope's series before the last statistics refresh, so the
+	// matcher never waits for it and the refresh counts their rows.
+	flushErr := flushSeries()
 	stopStatistics()
-	return errors.Join(loadErr, flushSeries())
+	return errors.Join(loadErr, flushErr)
 }
 
 type seriesQueueBatchKey struct{}

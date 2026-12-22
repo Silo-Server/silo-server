@@ -13,6 +13,8 @@ const (
 	scanStatisticsInterval = 2 * time.Second
 	// Below this many new files a bad plan costs too little to matter.
 	defaultScanStatisticsMinFiles = 200
+	// The scan waits for its last refresh, so slow storage must not hold it up.
+	scanStatisticsTimeout = 30 * time.Second
 )
 
 // refreshImportStatistics analyzes the tables a large import fills, while it
@@ -32,7 +34,9 @@ func (s *Scanner) refreshImportStatistics(ctx context.Context, run *scopeRun) (s
 		if added-analyzedAt < minFiles || ctx.Err() != nil {
 			return
 		}
-		analyzed, err := s.fileRepo.analyzeAfterGrowth(ctx, added-analyzedAt)
+		refreshCtx, cancel := context.WithTimeout(ctx, scanStatisticsTimeout)
+		defer cancel()
+		analyzed, err := s.fileRepo.analyzeAfterGrowth(refreshCtx, added-analyzedAt)
 		if err != nil {
 			if ctx.Err() == nil {
 				slog.WarnContext(ctx, "scanner: refreshing planner statistics failed", "component", "scanner",
