@@ -19,6 +19,8 @@ import {
   watchTimeSummary,
 } from "./historyFormat";
 
+const SEPARATOR = " · ";
+
 const EM_DASH = "—";
 
 const MEDIA_TYPE_LABELS: Record<string, MessageKey> = {
@@ -111,7 +113,7 @@ export function HistoryTableRow({
           {row.device_platform || appVersion ? (
             <div className="text-muted-foreground text-[0.6875rem]">
               {row.device_platform}
-              {row.device_platform && appVersion ? " · " : null}
+              {row.device_platform && appVersion ? SEPARATOR : null}
               {appVersion ? <bdi>{appVersion}</bdi> : null}
             </div>
           ) : null}
