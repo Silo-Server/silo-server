@@ -505,6 +505,74 @@ func assertHistorySeasonFilterDB(t *testing.T) {
 	if err != nil || len(seriesPage.Items) != 2 {
 		t.Fatalf("series filter = %+v, err=%v; want 2 episode sessions", seriesPage.Items, err)
 	}
+	assertHistorySyntheticSeasonFilterDB(t, pool, h, userID, now)
+}
+
+// assertHistorySyntheticSeasonFilterDB filters by the "<series>-S<number>" IDs
+// the catalog gives seasons that have episodes but no seasons row.
+func assertHistorySyntheticSeasonFilterDB(t *testing.T, pool *pgxpool.Pool, h *AdminHandler, userID int, now time.Time) {
+	t.Helper()
+	ctx := t.Context()
+	for _, stmt := range []string{
+		`INSERT INTO media_items (content_id, type, title) VALUES ('series-2', 'series', 'No Season Rows'), ('series-3', 'series', 'Lookalike')`,
+		`INSERT INTO episodes (content_id, series_id, season_number, episode_number, title) VALUES
+			('bare-s0e1', 'series-2', 0, 1, 'Special'), ('bare-s1e1', 'series-2', 1, 1, 'One'),
+			('bare-s1e2', 'series-2', 1, 2, 'Two'), ('bare-s2e1', 'series-2', 2, 1, 'Three')`,
+		// A stored season of another series whose ID reads as series-2's season 2.
+		`INSERT INTO seasons (content_id, series_id, season_number, title) VALUES ('series-2-S02', 'series-3', 1, 'Season 1')`,
+		`INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title) VALUES ('lookalike-e1', 'series-3', 'series-2-S02', 1, 1, 'Stored')`,
+	} {
+		if _, err := pool.Exec(ctx, stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, row := range []struct{ id, profile, item string }{
+		{"bare-special", "p-alice", "bare-s0e1"},
+		{"bare-one", "p-alice", "bare-s1e1"},
+		{"bare-two", "p-alice", "bare-s1e2"},
+		{"bare-two-bob", "p-bob", "bare-s1e2"},
+		{"bare-three", "p-alice", "bare-s2e1"},
+		{"lookalike", "p-alice", "lookalike-e1"},
+	} {
+		ended := now.Add(time.Duration(i-10) * time.Hour)
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO admin_playback_history
+				(session_id, user_id, profile_id, profile_name, media_item_id, media_file_id, play_method, started_at, ended_at, watched_seconds, completed)
+			VALUES ($1, $2, $3, $3, $4, 0, 'direct', $5, $6, 600, true)`,
+			row.id, userID, row.profile, row.item, ended.Add(-20*time.Minute), ended); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		name   string
+		filter AdminPlaybackHistoryFilter
+		want   []string
+	}{
+		{"season without a row", AdminPlaybackHistoryFilter{SeasonID: "series-2-S01"}, []string{"bare-two-bob", "bare-two", "bare-one"}},
+		{"specials without a row", AdminPlaybackHistoryFilter{SeasonID: "series-2-S00"}, []string{"bare-special"}},
+		{"one profile", AdminPlaybackHistoryFilter{SeasonID: "series-2-S01", ProfileID: "p-alice"}, []string{"bare-two", "bare-one"}},
+		{"stored season with a lookalike ID", AdminPlaybackHistoryFilter{SeasonID: "series-2-S02"}, []string{"lookalike"}},
+	} {
+		// One row a page, so the cursor bounds follow the season arguments.
+		var got []string
+		var after *AdminPlaybackHistoryPageKey
+		for range len(tc.want) + 1 {
+			page, err := h.ListAdminPlaybackHistoryPage(ctx, tc.filter, after, 1)
+			if err != nil {
+				t.Fatalf("%s: %v", tc.name, err)
+			}
+			for _, item := range page.Items {
+				got = append(got, item.SessionID)
+				after = &AdminPlaybackHistoryPageKey{EndedAt: item.EndedAt, SessionID: item.SessionID}
+			}
+			if !page.HasMore {
+				break
+			}
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s: sessions = %v, want %v", tc.name, got, tc.want)
+		}
+	}
 }
 
 func assertInsightsEdgeCasesDB(t *testing.T, pool *pgxpool.Pool, h *AdminHandler) {

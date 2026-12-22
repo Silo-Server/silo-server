@@ -219,7 +219,16 @@ func buildAdminPlaybackHistoryWhere(filter AdminPlaybackHistoryFilter, after *Ad
 	}
 	if filter.SeasonID != "" {
 		args = append(args, filter.SeasonID)
-		conditions = append(conditions, fmt.Sprintf("h.media_item_id IN (SELECT content_id FROM episodes WHERE season_id = $%d)", len(args)))
+		p := len(args)
+		match := fmt.Sprintf("season_id = $%d", p)
+		// A season with no stored row goes by "<series>-S<number>", which no
+		// episode's season_id holds. A stored season with such an ID wins, as
+		// it does when the catalog resolves the ID.
+		if seriesID, seasonNumber, ok := parseSyntheticSeasonID(filter.SeasonID); ok {
+			args = append(args, seriesID, seasonNumber)
+			match += fmt.Sprintf(" OR (series_id = $%d AND season_number = $%d AND NOT EXISTS (SELECT 1 FROM seasons WHERE content_id = $%d))", p+1, p+2, p)
+		}
+		conditions = append(conditions, "h.media_item_id IN (SELECT content_id FROM episodes WHERE "+match+")")
 	}
 	if filter.Completed != nil {
 		add("h.completed = ", *filter.Completed)
